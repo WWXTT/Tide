@@ -17,7 +17,11 @@
     python distill_student.py train --shards <round目录|npz|glob,...> \
         [--student-run ...] [--init-params <msgpack> | --scratch] \
         [--channels 128] [--rnn-channels 512] [--lr 1e-4] [--epochs 3] [--batch 64] \
-        [--alpha 1.0] [--beta 0.5] [--tau 1.0]
+        [--alpha 1.0] [--beta 0.5] [--tau 1.0] \
+        [--fallback-weight 0.2] [--first-cast-weight 1.0] [--chain-step-weight 1.0] \
+        [--chain-dims 0|3]
+    · 2026-11-28「密度 + 链进度」合并实验：--first-cast-weight 20 --chain-step-weight 3
+      --chain-dims 3（链进度派生见 chain_features.py；评测侧须由 tide_env_tcp 补算同样维度）。
     · 按局切 5% 验证集；损失 = α·KL(softmax(teacher_logits/τ) ‖ softmax(student)) +
       β·(V_s−V_t)²（双方 logits 均已由网络按合法行屏蔽 −1e9，非法行 p_T≈0 不参与）；
     · optax adam + 全局范数裁剪 0.5（镜像主训练）；--lr 恒定；
@@ -69,6 +73,7 @@ except ModuleNotFoundError as _e:
 from eval_checkpoint import args_from_run
 from eval_matrix import pair_seed_offset
 from behavior_probe import behavior_of
+import chain_features
 
 DECKS = ("red", "green", "blue")
 STEPS_PER_SHARD = 2000
@@ -539,11 +544,16 @@ def expand_shards(spec: str):
     return [Path(x) for x in _glob.glob(spec)]
 
 
-def load_dataset(shard_files):
+def load_dataset(shard_files, chain_dims: int = 0, value_progress: bool = False):
     """全部分片 → 拼接数组 + 逐局全局局号 game_keys。
 
     分片内 game_idx 是 round 内局号（collect 侧序号），跨轮/跨分片拼接会撞号——
-    逐分片用 np.unique(return_inverse) 重映射成全局局号（向量式，无逐步 Python 循环）。"""
+    逐分片用 np.unique(return_inverse) 重映射成全局局号（向量式，无逐步 Python 循环）。
+
+    chain_dims（2026-11-28）：>0 时在每题 global 尾部追加 `chain_features` 派生的
+    链进度维度（默认 0 = 原 100 维口径不变）。派生只读 cards/chosen_card_id/game_idx，
+    不依赖 C# 协议；评测侧由 `tide_env_tcp` 用同一函数补算。
+    """
     keys = ("cards", "global", "actions_flat", "n_actions", "rstate",
             "teacher_logits", "teacher_value", "game_idx", "chosen")
     parts = {k: [] for k in keys}
@@ -552,8 +562,14 @@ def load_dataset(shard_files):
     next_gid = 0
     for f in shard_files:
         z = np.load(f)
+        g_block = z["global"]
+        if chain_dims:
+            dims = chain_features.chain_dims(z["cards"])[:, :chain_dims]
+            g_block = chain_features.append_chain_dims(g_block, dims)
+        if value_progress:
+            parts.setdefault("progress", []).append(chain_features.progress(z["cards"]))
         for k in keys:
-            parts[k].append(z[k])
+            parts[k].append(g_block if k == "global" else z[k])
         offs = z["actions_offsets"]
         if offsets is None:
             offsets = offs                    # 首片保留全长（n+1，含首个 0）
@@ -565,6 +581,19 @@ def load_dataset(shard_files):
     data = {k: np.concatenate(v, axis=0) for k, v in parts.items()}
     data["actions_offsets"] = offsets
     data["game_keys"] = np.concatenate(gkeys)
+    if value_progress:
+        # 价值目标（2026-11-28 用户定：链进度当价值，真实胜负留到自对弈阶段）：
+        # y = 本局链进度终点 − 当前进度（剩余里程碑比例），截到 [0,1]——比「当前进度」
+        # 更像回报（"还差多少能走通线"），且随开局推进单调下降，关键步的正确性直接体现在
+        # 它把 y 减小得更早。
+        prog = data["progress"].astype(np.float64)
+        y = np.zeros_like(prog)
+        gk = data["game_keys"]
+        for g in np.unique(gk):
+            sel = np.where(gk == g)[0]
+            p_end = prog[sel[-1]]
+            y[sel] = np.clip(p_end - prog[sel], 0.0, 1.0)
+        data["teacher_value"] = y.astype(np.float32)
     # 脚本分片的选中卡 ID（方案 A 加权用）；教师/旧分片没有该列 → None
     if all("chosen_card_id" in np.load(f).files for f in shard_files):
         data["chosen_card_id"] = np.concatenate(
@@ -583,7 +612,8 @@ def cmd_train(cli):
             if not got:
                 raise SystemExit(f"[!] --shards 无匹配：{spec}")
             files.extend(got)
-    data, uniq_games = load_dataset(files)
+    data, uniq_games = load_dataset(files, chain_dims=cli.chain_dims,
+                                    value_progress=cli.value_progress)
     n = len(data["cards"])
     print(f"[data] {len(files)} 片 · {n} 决策步 · {len(uniq_games)} 局", flush=True)
 
@@ -607,6 +637,34 @@ def cmd_train(cli):
     else:
         print("[weight] 无 chosen_card_id 或无 --line-cards → 全部权重 1.0", flush=True)
 
+    # 2026-11-28「密度」加权（用户定：与链进度特征一起改）：每局**首次**施放目标卡的步
+    # ×--first-cast-weight，其前后各一步 ×--chain-step-weight。
+    # 动机（实测）：全部施放步只占 11.4% 的步，但「每局第一次开链」只占 900/97059=0.93%，
+    # 模型可以在重复回收上拿分而学不会「什么时候该开链」。×20 后该步的损失质量约 15%。
+    gk_all = data["game_keys"]
+    if cid is not None and line_cards and (cli.first_cast_weight > 1.0 or cli.chain_step_weight > 1.0):
+        first_idx = {}
+        for i, c in enumerate(cid):
+            if c and str(c) in line_cards:
+                g = int(gk_all[i])
+                if g not in first_idx:
+                    first_idx[g] = i
+        phase_w = np.ones(n, dtype=np.float32)
+        for g, i in first_idx.items():
+            phase_w[i] = float(cli.first_cast_weight)
+            if i - 1 >= 0 and int(gk_all[i - 1]) == g:
+                phase_w[i - 1] = max(phase_w[i - 1], float(cli.chain_step_weight))
+            if i + 1 < n and int(gk_all[i + 1]) == g:
+                phase_w[i + 1] = max(phase_w[i + 1], float(cli.chain_step_weight))
+        step_w = step_w * phase_w
+        total_w = float(step_w.sum())
+        print(f"[weight] 首次开链步 {len(first_idx)} 个 ×{cli.first_cast_weight}"
+              f" · 前后步 ×{cli.chain_step_weight} · 链步损失质量占比="
+              f"{float(step_w[phase_w > 1.5].sum() / max(total_w, 1e-9)) * 100:.1f}%", flush=True)
+    if cli.chain_dims:
+        print(f"[feature] global 100 → {data['global'].shape[1]}（+{cli.chain_dims} 链进度维）",
+              flush=True)
+
     rng = np.random.default_rng(42)
     n_val = max(1, round(len(uniq_games) * 0.05)) if len(uniq_games) > 1 else 0
     val_games = set(rng.choice(uniq_games, size=n_val, replace=False)) if n_val else set()
@@ -623,7 +681,7 @@ def cmd_train(cli):
     student_run = resolve_student_run(cli.student_run)
     agent = create_tide_agent(channels=cli.channels, rnn_channels=cli.rnn_channels,
                               rnn_type=args.rnn_type)
-    dummy = sample_input()
+    dummy = sample_input(global_extra=cli.chain_dims)
     dummy = jax.tree.map(lambda x: x[None, ...] if x is not None else None, dummy)
     init_from = None
     if cli.scratch:
@@ -677,6 +735,11 @@ def cmd_train(cli):
             pick = jnp.take_along_axis(logp, chosen[:, None], axis=-1)[:, 0]
             w = (chosen >= 0).astype(jnp.float32) * sw
             ce = -(pick * w).sum() / jnp.maximum(w.sum(), 1.0)
+            # 价值目标（2026-11-28）：链进度剩余量 y 已写进 teacher_value 列。
+            # 只用 --value-progress 时启用；否则 value 头不训（旧口径 v_mse 恒 0）。
+            if cli.value_progress:
+                v_loss = (((v_s - t_value) ** 2) * w).sum() / jnp.maximum(w.sum(), 1.0)
+                return ce + beta * v_loss, (ce, v_loss)
             return ce, (ce, 0.0)
         # 非法行双方 logits 均已被网络置 −1e9（学生侧由重建 obs 的 [0]valid 列屏蔽，
         # 教师侧存储时即屏蔽）→ softmax 后 p_T≈0 不参与 KL——等价于只对合法行算
@@ -691,6 +754,65 @@ def cmd_train(cli):
     chosen_all = jnp.asarray(data["chosen"], dtype=jnp.int32)
     opt = optax.chain(optax.clip_by_global_norm(0.5), optax.adam(cli.lr))
     opt_state = opt.init(params)
+
+    # ---- 落盘/中途读数（2026-11-28：JAX CPU 曾在中途 XNNPACK INTERNAL 崩溃，丢了 2h45m）----
+    last_dir = student_run / "last"
+    last_dir.mkdir(parents=True, exist_ok=True)
+
+    def save_ckpt(step):
+        tmp = last_dir / "params.msgpack.tmp"
+        with open(tmp, "wb") as f:
+            f.write(flax.serialization.to_bytes(params))
+        os.replace(tmp, last_dir / "params.msgpack")   # 原子替换，崩溃不留半截权重
+        (last_dir / "meta.json").write_text(json.dumps({
+            "step": step, "update": step, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "distill": True, "epochs": cli.epochs, "lr": cli.lr, "partial": True,
+        }, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    # 关键步命中（--val-metrics）：val 上只算 argmax 是否落在脚本选中行
+    #   top1_all   = 全部有标签步
+    #   top1_genel = 施放目标卡（归根）的步
+    #   top1_first = 每局首次施放目标卡那一步
+    val_mask_first = np.zeros(n, dtype=bool)
+    if cli.val_metrics and cid is not None and line_cards:
+        first_seen = set()
+        for i in range(n):
+            c = cid[i]
+            if c and str(c) in line_cards:
+                g = int(data["game_keys"][i])
+                if g not in first_seen:
+                    first_seen.add(g)
+                    val_mask_first[i] = True
+
+    @jax.jit
+    def logits_fn(p, cards, glob_, acts, rstate_in):
+        _, logits, _ = agent.apply(p, rstate_in, {
+            "cards_": cards, "global_": glob_, "actions_": acts, "h_actions_": None})
+        return logits
+
+    def val_hit_rates():
+        """val 逐步 argmax 命中（分 全部/施放目标卡/首次施放）。"""
+        hits = {"all": [0, 0], "genel": [0, 0], "first": [0, 0]}
+        for s in range(0, len(va_idx), cli.batch):
+            sel = va_idx[s:s + cli.batch]
+            cards_b, glob_b, acts_b, rstate_b, _tl, _tv, _sw = make_batch(sel)
+            lg = np.asarray(logits_fn(params, cards_b, glob_b, acts_b, rstate_b))
+            for j, i in enumerate(sel):
+                c = int(data["chosen"][i])
+                nb = int(data["n_actions"][i])
+                if c < 0 or c >= nb:
+                    continue
+                ok = int(np.argmax(lg[j, :nb]) == c)
+                hits["all"][0] += ok
+                hits["all"][1] += 1
+                cid_i = cid[i] if cid is not None else ""
+                if cid_i and str(cid_i) in line_cards:
+                    hits["genel"][0] += ok
+                    hits["genel"][1] += 1
+                    if val_mask_first[i]:
+                        hits["first"][0] += ok
+                        hits["first"][1] += 1
+        return {k: (round(v[0] / v[1], 4) if v[1] else None) for k, v in hits.items()}, hits
 
     jsonl_p = student_run / "distill_train.jsonl"
     jsonl_p.parent.mkdir(parents=True, exist_ok=True)
@@ -715,23 +837,31 @@ def cmd_train(cli):
                 logf.flush()
                 print(f"  [train] epoch {epoch + 1} update {upd}: loss={float(loss):.6f} "
                       f"kl={float(kl):.6f} v_mse={float(vm):.6f}", flush=True)
+                if cli.save_every and upd % cli.save_every == 0:
+                    save_ckpt(upd)
+                    print(f"  [ckpt] update {upd} → {last_dir / 'params.msgpack'}", flush=True)
             if len(va_idx):
                 vloss, (vkl, vvm) = loss_fn(params, *make_batch(va_idx), chosen_all[va_idx])
                 rec = {"update": upd, "epoch": epoch + 1, "split": "val",
                        "loss": float(vloss), "kl": float(vkl), "v_mse": float(vvm),
                        "batch": int(len(va_idx))}
+                if cli.val_metrics:
+                    rates, raw = val_hit_rates()
+                    rec["hit"] = rates
+                    rec["hit_n"] = {k: v[1] for k, v in raw.items()}
                 logf.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 logf.flush()
                 print(f"  [val] epoch {epoch + 1}: loss={float(vloss):.6f} "
-                      f"kl={float(vkl):.6f} v_mse={float(vvm):.6f}", flush=True)
+                      f"kl={float(vkl):.6f} v_mse={float(vvm):.6f}"
+                      + (f" · hit all={rec['hit']['all']} genel={rec['hit']['genel']}"
+                         f" first={rec['hit']['first']}" if cli.val_metrics else ""), flush=True)
+                if cli.save_every:
+                    save_ckpt(upd)
 
-    last_dir = student_run / "last"
-    last_dir.mkdir(parents=True, exist_ok=True)
-    with open(last_dir / "params.msgpack", "wb") as f:
-        f.write(flax.serialization.to_bytes(params))
+    save_ckpt(upd)
     (last_dir / "meta.json").write_text(json.dumps({
         "step": upd, "update": upd, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "distill": True, "epochs": cli.epochs, "lr": cli.lr,
+        "distill": True, "epochs": cli.epochs, "lr": cli.lr, "partial": False,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
 
     cfg_p = student_run / "config.json"
@@ -749,6 +879,10 @@ def cmd_train(cli):
                     "alpha": cli.alpha, "beta": cli.beta, "tau": cli.tau,
                     "lr": cli.lr, "epochs": cli.epochs, "updates": upd,
                     "line_cards": sorted(line_cards), "fallback_weight": cli.fallback_weight,
+                    "first_cast_weight": cli.first_cast_weight,
+                    "chain_step_weight": cli.chain_step_weight,
+                    "chain_dims": cli.chain_dims,
+                    "value_progress": bool(cli.value_progress),
                     "line_games": len(line_games),
                     "init_params": "" if cli.scratch else str(init_from)},
     })
@@ -794,6 +928,23 @@ def main():
                    help="方案 A 加权：命中这些卡 ID 的局算「线内」（默认绿·归根 C_D1A00009；逗号分隔）")
     t.add_argument("--fallback-weight", type=float, default=0.2,
                    help="方案 A 加权：非线内步的损失权重（默认 0.2；0=只用线内局）")
+    t.add_argument("--first-cast-weight", type=float, default=1.0,
+                   help="密度加权（2026-11-28）：每局首次施放 --line-cards 那一步的损失权重"
+                        "（1=不启用；本轮实验用 20）")
+    t.add_argument("--chain-step-weight", type=float, default=1.0,
+                   help="密度加权：首次施放步前后各一步的损失权重（1=不启用；本轮实验用 3）")
+    t.add_argument("--chain-dims", type=int, default=0, choices=[0, 1, 2, 3],
+                   help="链进度特征维数（0=不改输入；3=池地≥3/已施放归根/开链闩位，见 "
+                        "chain_features.py）。>0 时 global 编码器首层形状变化，热启动会重初始化该层")
+    t.add_argument("--value-progress", action="store_true",
+                   help="价值目标=链进度剩余量（2026-11-28 用户定）：y=clip(本局进度终点−当前进度,0,1)，"
+                        "loss += beta·加权MSE。默认关（value 头不训）。真实胜负留到自对弈阶段")
+    t.add_argument("--save-every", type=int, default=0,
+                   help="每 N 个 update 原子落一次 last/params.msgpack（0=只在结尾落）。2026-11-28 加："
+                        "JAX CPU 曾在 update 3700 处 XNNPACK INTERNAL 崩溃，整轮权重全丢")
+    t.add_argument("--val-metrics", action="store_true",
+                   help="每 epoch 在 val 上额外报 argmax 命中率（全部步 / 施放目标卡步 / 每局首次施放步），"
+                        "写进 distill_train.jsonl 的 hit 字段")
     t.add_argument("--alpha", type=float, default=1.0)
     t.add_argument("--beta", type=float, default=0.5)
     t.add_argument("--tau", type=float, default=1.0)

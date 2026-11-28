@@ -68,7 +68,7 @@ namespace TideSim
                 branch = new BranchEntryData
                 {
                     settle = (int)BranchSettleKind.Gate,
-                    gateId = "FirstCardThisTurn",
+                    gateId = "FirstEffectThisTurn",
                     then = new List<AtomicEffectEntry> { new AtomicEffectEntry { refId = "a4b823fc", value = 2 } },
                 },
             };

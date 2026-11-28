@@ -8,8 +8,9 @@ namespace CardCore
     /// ① 产出条件族（自由分支·Outcome，2026-10-05 定案收敛五项）：DmgKillsTarget/DeclareHit/DeclareMiss
     ///   读当前目标的 EffectOutcome 即时判定；ProphecyHit/Miss 为延迟验证——引擎拦截为 PendingProphecy，
     ///   由 ProphecySystem 在验证时刻结算（此处兜底恒假）。
-    /// ② 局面状态族（有限分支·Gate，2026-09-22）读 EffectExecutionContext（生命/卡组/生物对比、准备阶段
-    ///   抽牌、首张出牌）——通用门，任意主效果原子可挂，per-target 结果恒同。
+    /// ② 局面状态族（有限分支·Gate，2026-09-22）读 EffectExecutionContext（生命/卡组/生物对比、
+    ///   本回合第一个效果、「唯一」无条件门）——通用门，任意主效果原子可挂，per-target 结果恒同；
+    ///   2026-11-29 起主动效果与自动（触发/登场）效果**都可挂**：谓词只读局面，不看效果形态。
     /// 有限分支语义（2026-10-09 定案）：达标 → Then 奖励；不达标 → 不奖励也不惩罚（纯条件奖励）。
     /// 产出族其余条件（TargetSurvived/Overkill/TargetStillWounded/Overheal）已删（2026-10-05 用户定案）。
     /// 拦截式改写族（DmgRewrite*）已随四条改写迁往唯一光环退役（2026-10-05）。
@@ -46,9 +47,14 @@ namespace CardCore
                 case "ProphecyMiss":
                     return false;
 
-                // ---- 局面状态族（有限分支·Gate，2026-09-22 定案：读 context 而非产出，通用门——任意主效果原子可挂）----
+                // ---- 局面状态族（有限分支·Gate，2026-09-22 定案：读 context 而非产出，通用门——任意主效果原子可挂；
+                //      2026-11-29 起同时支持主动与自动（触发/登场）效果挂载：谓词只读局面，与效果形态无关）----
                 // per-target 评估结果恒同（幂等读局面），沿用逐目标评估无害。
-                case "DrawnInStandbyThisTurn": // 本回合第一张抽到的卡（宿主卡身份，效果抽牌不算）
+                case "Unique": // 唯一（2026-11-29 由「命运一抽」改版）：纯构筑限量标识，**奖励无条件触发**——
+                    // 限量改走唯一门（每卡组 1 张，ComposerCatalog.IsUniqueGate），不再看准备阶段是否自然抽到。
+                    return true;
+                case "DrawnInStandbyThisTurn": // 已废弃（2026-11-29 唯一改版，表行 GateId 已改 Unique）——
+                    // 保留旧键仅作存档数据兜底；无门引用，判定回落「准备阶段自然抽到」。
                     return HostCard(context) != null
                         && MatchStatsService.Instance?.WasDrawnInStandbyThisTurn(context.Controller, HostCard(context)) == true;
                 case "LifeBelowOpp":   // 生命低于对手
@@ -63,13 +69,22 @@ namespace CardCore
                     return Opp(context) != null && CreatureCount(context, context.Controller) < CreatureCount(context, Opp(context));
                 case "CreaturesAboveOpp": // 场上生物高于对手
                     return Opp(context) != null && CreatureCount(context, context.Controller) > CreatureCount(context, Opp(context));
-                case "FirstCardThisTurn": // 本回合使用的第一张卡（CardPlayEvent 宣言点已计数，含正在结算的这张；
-                    // 预评口径（SimulatedPreview，2026-10-21 金圈时序）：宣言未计入——本回合尚无出牌（0）
-                    // =这张将是第一张，金圈应在出牌前就亮；结算期不置旗读真实计数（==1）。
+                case "FirstEffectThisTurn": // 本回合的第一个效果（2026-11-29 由「本回合使用的第一张卡」改口径）：
+                    // **自己的回合中、该玩家第一个「发动」的效果**——主动与自动都算（法术/激活/响应/事件触发/
+                    // 登场各算一次），计数源 MatchStatsService.EffectsStarted（ExecuteAsync 入口登记，含正在
+                    // 结算的这个，故结算期读 1 即「自己就是第一个」）。旧口径读 CardsPlayed（只数出牌宣言），
+                    // 已废弃。
+                    // 预评口径（SimulatedPreview，2026-10-21 金圈时序）：宣言未登记——本回合尚未发动效果（0）
+                    // = 这将是第一个，金圈应在发动前就亮。
+                    if (context?.Controller == null) return false;
+                    var gateCore = GameCore.Instance;
+                    if (gateCore?.TurnEngine != null && gateCore.TurnEngine.TurnPlayer != null
+                        && gateCore.TurnEngine.TurnPlayer != context.Controller)
+                        return false; // 不是自己的回合 → 本门恒假（「自己的回合中」是门语义的一部分）
                     return MatchStatsService.Instance != null
                         && MatchStatsService.Instance.GetStat(context.Controller,
-                            MatchStatsService.CardsPlayed, StatScope.ThisTurn)
-                            == (context != null && context.SimulatedPreview ? 0 : 1);
+                            MatchStatsService.EffectsStarted, StatScope.ThisTurn)
+                            == (context.SimulatedPreview ? 0 : 1);
                 // ---- 局面状态族·二批（2026-09-22 追加，预算 2）----
                 case "LandsGe7":   // 操控地数量 ≥ 7（地牌=元素池中未耗尽的地牌张数）
                     return context?.Controller != null && context.ElementPool != null
@@ -78,7 +93,7 @@ namespace CardCore
                                    //  **key 名保留 LandsGt9 兼容存量数据**，语义以原子表行「操控地数量≥9」为准）
                     return context?.Controller != null && context.ElementPool != null
                         && context.ElementPool.GetPooledCards(context.Controller).Count >= 9;
-                case "HandEmpty":  // 手牌数量 = 0（预评口径同 FirstCardThisTurn：手里只剩本张=打出后即空）
+                case "HandEmpty":  // 手牌数量 = 0（预评口径同 FirstEffectThisTurn：手里只剩本张=发动后即空）
                     return context?.Controller != null
                         && (context.ZoneManager?.GetCards(context.Controller, Zone.Hand)?.Count ?? 1)
                             == (context.SimulatedPreview ? 1 : 0);
@@ -122,14 +137,15 @@ namespace CardCore
                 case "ProphecyHit":
                 case "ProphecyMiss":
                 // 局面状态族（有限分支·Gate，2026-09-22）
-                case "DrawnInStandbyThisTurn":
+                case "Unique":
+                case "DrawnInStandbyThisTurn": // 已废弃键（2026-11-29 唯一改版）——仅存档数据兜底
                 case "LifeBelowOpp":
                 case "LifeAboveOpp":
                 case "DeckBelowOpp":
                 case "DeckAboveOpp":
                 case "CreaturesBelowOpp":
                 case "CreaturesAboveOpp":
-                case "FirstCardThisTurn":
+                case "FirstEffectThisTurn":
                 // 局面状态族·二批（2026-09-22 追加）
                 case "LandsGe7":
                 case "LandsGt9":

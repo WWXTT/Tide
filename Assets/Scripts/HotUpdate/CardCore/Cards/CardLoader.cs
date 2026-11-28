@@ -979,6 +979,13 @@ namespace CardCore
             foreach (var card in cards)
             {
                 if (card?.Effects == null) continue;
+                // 唯一分支限量（2026-11-29 定案）：一张卡最多 1 个「唯一」分支——卡组侧再按卡限量
+                //（每卡组只能有一张卡带一个此分支）。此处只报错不整卡拒绝：旧档热更内容仍可载入对局，
+                // 构筑侧（合成器保存闸/卡组校验）会拦。
+                int uniqueBranches = ComposerCatalog.CountUniqueGateBranches(card);
+                if (uniqueBranches > 1)
+                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：挂了 {uniqueBranches} 个「唯一」分支"
+                                  + "——一张卡最多 1 个（每卡组只允许一张卡带一个此分支的效果）");
                 foreach (var eff in card.Effects)
                 {
                     if (eff == null) continue;

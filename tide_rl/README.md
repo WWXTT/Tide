@@ -1,10 +1,12 @@
 # Tide RL —— Phase 3 Python 侧（路线 1：简单 MLP/GRU）
 
-> **⚠ 2026-11-18 审计注：本 README 是 2026-09-30 v0 时代旧稿，几乎全册过期，仅存档**——
-> 维度（65/36/6/80/128）、stdio 桥接、E: 盘路径、`Assets/Scripts/AI` 目录、jax 0.4.35、菜单名等
-> 均已变。**现行权威 = [docs/AI训练说明.md](../docs/AI训练说明.md)**：契约 v15/卡特征 116/卡槽 191/
-> 动作 14 维、TCP 桥接（`tide_env.py` 头注）、训练副本 `C:\UnityProject\Tide_train`
-> （`start_training_traincopy.ps1`）、入口参数与六格评估口径。
+> **⚠ 本 README 是 v0 时代旧稿，仅「容量口径」「导出 ONNX / 部署约束」两节按现行契约重写过
+> （2026-11-29），其余章节（1–7 节、文件结构总览、与 ygo-agent 差异表）仍是 2026-09 存档，
+> 勿按它改代码。** 现行权威 = [docs/AI训练说明.md](../docs/AI训练说明.md) +
+> [docs/二期训练架构_实施计划.md](../docs/二期训练架构_实施计划.md)：契约 **v22 / 卡槽 191 /
+> 卡特征 158 / global 100 / 动作 26 维 / MaxActions 512**、卡身份池 16384 / EffectType 池 4096
+> （P-1 稳定派生下标，manifest 已退役）、TCP 桥接（`tide_env.py` 头注）、训练副本
+> `C:\UnityProject\Tide_train`（`start_training_traincopy.ps1`）、入口参数与六格评估口径。
 
 ## 文件清单
 
@@ -284,26 +286,37 @@ powershell -ExecutionPolicy Bypass -File sync_model_to_main.ps1         # 训练
 ```
 
 - **复制/刷新**（`make_train_copy.ps1 [-Refresh]`）：排除 `.git/Library/Temp/Logs/obj/...`
-  与训练产物（`tide_rl\logs`、`tide_rl\exports`、`card_identity_manifest.json`——manifest
-  是临时工程自有状态，跨刷新保留、只在训练侧追加）。Library 不复制，首个 batchmode 启动
-  会重新导入一次（几分钟）。
+  与训练产物（`tide_rl\logs`、`tide_rl\exports`、`card_identity_manifest.json`）。Library
+  不复制，首个 batchmode 启动会重新导入一次（几分钟）。
 - **改了卡/效果表后**：先在主工程跑 `Tools/构建三色主题卡组` 重建引用链（效果 ID 变会牵动
   卡 ID 与卡组引用），再 `-Refresh` 刷新快照。`-Refresh` 会作废依赖旧代码的在跑训练
   （脚本检测到训练进程会警告）。
-- **回拷**（`sync_model_to_main.ps1`）：manifest（训练侧权威整份覆盖，训练开局 Register
-  全池=超集）+ 最新 run 的 best/last + exports/Resources 产物；随后在主工程 tide_rl 用
+- **回拷**（`sync_model_to_main.ps1`）：最新 run 的 best/last + exports 产物（+ manifest
+  存档件，P-1 后它已不参与训练/导出，**身份下标不靠它对齐**）；随后在主工程 tide_rl 用
   `.venv-export` 跑 `export_onnx.py` 完成部署导出。
 
-### 容量口径（2026-09-21 扩容定案）
+### 容量口径（P-1 稳定下标；2026-11-29 按 v22 重写）
 
-- **精确身份表 256→1024**（C# `TideCardIndex.Capacity` ↔ Python `N_CARD_POOL`）：占行的
-  是「原子实例级身份」（原子类型+参数+目标域组合 / 结构骨架 / 关键词组合），**不是卡**——
-  白板卡不占行、同原子跨卡共享行；1024 ≈ 千张常用卡的互异效果实例余量。触顶静默降级不崩
-  （新哈希记 0，类型+参数通路照常）。
-- **EffectType 类型表 128→256**（Python `N_EFFECT_TYPES`）：给原子表规划扩到 256 种留
-  embedding 余量。**容量≠免重训**——真加原子行时表指纹变、manifest 全体换血、需重训（设计行为）。
-- 改卡/效果表（原子表不动）：manifest 追加式永不作废，不强制重训重导出；在跑训练被
-  进程缓存+快照双重隔离零影响。
+- **池尺寸 = 两张 embedding 权重表的行数**：卡身份 16384（C# `TideCardIndex.Capacity` ↔ Python
+  `N_CARD_POOL`）、EffectType 4096（`CardIdentityService.MaxTypeIndex`+1 ↔ `N_EFFECT_TYPES`）。
+  这两张表本身就是**权重**——改池尺寸 = 改权重形状 = 旧 checkpoint / ONNX 全部作废
+  （`OnnxTidePolicy.ValidateModelLayout` 拒载）。所以「容量」不是「免重训开关」。
+- **身份下标是纯函数派生，不是追加分配**（P-1，2026-11-19 落地）：`index = 1 + SplitMix64(hash)
+  % (pool-1)`，hash 0 → 0（无该成分/token）。单源在 `CardIdentityService.SplitMix64/StableIndex`，
+  Python 侧 `tide_features.splitmix64` 同式对拍（`Tools/验证/稳定下标（P-1）`，并入规范总校验 F 段）。
+  占行的仍是「原子实例级身份」（原子类型 + 参数 + 目标域组合 / 结构骨架 / 关键词组合），**不是卡**
+  ——白板卡不占行、同原子跨卡共享行；两个身份撞到同一行就共用该行（百类规模期望碰撞 ~2 次，不崩）。
+- **`card_identity_manifest.json` 已退役**（仅存档，不参与训练、导出、部署）：跨进程/双机同号
+  由派生式保证，不再有「manifest 追加式、部署前先 sync 回主工程、双端分叉」这套问题。
+- **改单个原子效果 = 新哈希落新行，旧行不换血**：`造成4伤`→`造成5伤` 这类参数改动得到一个新行号；
+  旧行号永不重排，已训行不串台，也**不需要**重写任何清单。代价是**新行是冷 embedding**——训练期
+  没有梯度访问过它，导出的是初始化值，该效果在模型眼里等同于「新卡」。缓解：类型下标行是参数
+  无关的（4伤/5伤同一行，已训）+ 参数块（value / costTotal 等浮点通路）仍提供迁移信号，所以数值
+  微调损失有限；换目标域、换结算方式、换原子类型则冷得多。恢复水平走**短程热启动续训**
+  （`--init-params` 按形状匹配合并、Adam 从零），不必从头重跑。
+- **仍需重训的三类**：① 维度 / 池尺寸变；② 维度不变但语义改义（复用死维、改某维含义——加载闸
+  查不出来，模型能加载但观测语义错，最危险）；③ 动作行集变（环境变，旧策略分布偏移，须续训 +
+  重评）。判定表见 [docs/AI训练说明.md §5](../docs/AI训练说明.md)。
 
 ---
 
@@ -351,13 +364,15 @@ cd tide_rl
 .venv-export/Scripts/python.exe export_onnx.py --ckpt logs/<run>/last/params.msgpack
 ```
 
-产出（自动复制到 `Assets/Resources/`——Sentis 运行时无 ONNX 文件解析器，编辑器
-ScriptedImporter 把 Resources 下的 .onnx 转 ModelAsset 供加载）：
-- `tide_policy.onnx` —— 推理图（batch 已脱皮：rstate 512 / cards 80×65 / global 36 /
-  actions 128×6 → rstate_next / logits(非法已掩 -1e9) / value），manifest 指纹等元数据在
-  model metadata；opset 23，全标准算子；单文件自包含 ~7MB（导出脚本会把权重嵌回并
-  自动清理 jax2onnx 中间产物 `.onnx.data`）
-- `tide_policy_fixture.json` —— 数值对拍样例（JAX 参考输出）
+产出（`--no-unity-copy` 关闭时自动复制到 `Assets/Art/AIModels/`——Sentis 运行时无 ONNX 文件
+解析器，编辑器 ScriptedImporter 把 .onnx 转 ModelAsset，随 YooAsset 热更包下发；旧
+`Assets/Resources/` 位置只是三级回落的末位兜底）：
+- `tide_policy.onnx` —— 推理图（batch 已脱皮：rstate 512 / cards 191×158 / global 100 /
+  actions 512×26 → rstate_next / logits(非法已掩 -1e9) / value），布局与池尺寸写进 model
+  metadata（`tide.layout_version=22` 等，**P-1 后无 manifest 指纹**）；opset 23，全标准算子；
+  单文件自包含 ~17MB（2026-11-29 实测 16.8MB；导出脚本会把权重嵌回并自动清理 jax2onnx
+  中间产物 `.onnx.data`）
+- `tide_policy_fixture.json` —— 数值对拍样例（JAX 参考输出 + 同份 layout/dims 头）
 
 脚本内置两道验证：onnxruntime vs JAX 逐输出对拍（容差 5e-3，实测 ~2e-6）+ 非法动作
 掩码抽检。已知坑：jax2onnx 0.16.1 的 JitPlugin 与 jax 0.11.1 的 `Var` 内部签名不兼容，
@@ -366,7 +381,9 @@ ScriptedImporter 把 Resources 下的 .onnx 转 ModelAsset 供加载）：
 
 ### Unity 侧验证（编辑器菜单）
 
-- `Tools/AI/ONNX 策略/1. 数值对拍 (fixture)` —— Sentis 后端 vs JAX 参考输出
+- `Tools/AI/模型fixture自检` —— Sentis 后端 vs JAX 参考输出（`OnnxFixtureSelfCheck`，读部署目录
+  fixture；max|Δ| 远超容差=编辑器加载的是陈旧/错导入模型 → Reimport；容差内但实战异常=喂入
+  /rstate 链路问题）
 - `Tools/AI/模型vs脚本主题批量对局` —— 口径镜像训练评估（模型 Cards.json 随机 30 /
   脚本主题整组 SimpleAI+AutoMatch、随机座次、轮遍三主题分主题统计），胜率可与
   训练日志 eval win_rate_vs_theme 直接对照
@@ -375,22 +392,36 @@ ScriptedImporter 把 Resources 下的 .onnx 转 ModelAsset 供加载）：
 
 | 文件 | 角色 |
 |---|---|
-| `Assets/Scripts/AI/NeuralAI/OnnxTidePolicy.cs` | Sentis 推理器（rstate 管理 + argmax） |
-| `Assets/Scripts/AI/NeuralAI/NeuralAI.cs` | 整回合驱动器（SimpleAI 同形，`TakeTurn(BattleController)` 可直接替换 `BattleController` 里的 SimpleAI） |
-| `Assets/Editor/NeuralAI/OnnxPolicyMenu.cs` | 上面两个验证菜单 |
+| `Assets/Scripts/HotUpdate/AI/NeuralAI/OnnxTidePolicy.cs` | Sentis 推理器（rstate 管理 + argmax + `ValidateModelLayout` 维度/池尺寸闸） |
+| `Assets/Scripts/HotUpdate/AI/NeuralAI/NeuralAI.cs` | 整回合驱动器（SimpleAI 同形，`TakeTurn(BattleController)` 可直接替换 `BattleController` 里的 SimpleAI） |
+| `Assets/Scripts/HotUpdate/AI/NeuralAI/NeuralAiDriver.cs` | 热更侧驱动：三级加载（YooAsset → AssetDatabase → Resources）+ 拒载响亮回落 SimpleAI |
+| `Assets/Editor/验证/AI对战/OnnxFixtureSelfCheck.cs`、`OnnxBatchBattle.cs` | 上面两个验证菜单（另有 `NeuralDeployGuard` 做部署对账） |
 
-活体对局接入：`BattleController.RunAiTurn` 里把 `_ai.TakeTurn(this)` 换成
-`_neural.TakeTurn(this)`，对局开始时调 `ResetEpisode()`（GRU 状态归零）。
+活体对局接入走 `BattleDecisionLoop` 逐步驱动（与训练同一份驱动，见
+[docs/逐步驱动共享_重构计划.md](../docs/逐步驱动共享_重构计划.md)）；`NeuralAI` 整回合入口保留，
+供批量对局/回放路径使用。
 
-### 部署约束（改任何一处都要重导出/重训）
+### 部署约束（P-1 后：加载闸 = 维度 + 池尺寸自证，无 manifest 对账）
 
-- **卡身份 manifest 必须同一份**：`TideCardIndex` 绑定 `tide_rl/card_identity_manifest.json`
-  （追加式），embedding 行号才不串台。onnx metadata 里存了导出时的 manifest sha256。
-  临时工程训练时 manifest 归临时工程所有——部署前先 `sync_model_to_main.ps1` 同步回主工程
-  再导出。训练期间避免在主工程跑会登记新卡身份的菜单（AI 对战窗口 Neural 大脑），防双端分叉。
-- 观测/动作布局（65/36/6 维、MAX_ACTIONS=128）改了 → 重导出；原子表（97 条 EffectType）
-  变更 → 全体身份换血，需重训。
-- 自对弈权重是「当前回合玩家」视角：部署喂模型自己回合的决策点即可（与训练评估口径一致）。
+- **加载闸**（`OnnxTidePolicy.ValidateModelLayout`）：
+  - 4 个输入 shape 逐值相等：`rstate` 512 / `cards` 191×158 / `global` 100 / `actions` 512×26；
+  - 图常量里必须有两张 embedding 表：卡身份 **16384** 行、EffectType **4096** 行（P-1 前的
+    1024/256 池模型直接判「作废重导出」）。
+  不符即抛 `InvalidOperationException`，`NeuralAiDriver` 响亮回落 SimpleAI。
+- **导出侧同代自证**（`export_onnx.py`）：ONNX metadata 写 `tide.layout_version=22` /
+  `nCard=158` / `nGlobal=100` / `nAction=26` / `maxActions=512` / `rnnChannels=512` /
+  `tide.card_pool_size=16384` / `tide.type_pool_size=4096`，fixture 头同值；导出末尾用
+  onnxruntime **实读图输入 shape** 与本侧常量对账（metadata 忘写也拦得住）+ JAX/ORT 数值对拍。
+- **必须重导出（通常还要重训或热启动合并）**：观测/动作维度、池尺寸、网络结构任一变化 →
+  权重形状变 → 旧 checkpoint 与旧 ONNX 同时作废。
+- **改卡/原子内容（不动维度与池尺寸）**：旧 ONNX 不必重导出也能加载、不会报错（身份下标在游戏
+  侧算，查的还是同一张 16384 行表）；但新身份行是**冷行**（见「容量口径」），效果等同新卡——
+  要恢复水平就续训，训完再导出新权重。
+- **自对弈权重是「当前回合玩家」视角**：部署只喂神经座自己的决策点（与逐步驱动统一口径一致，
+  见 [docs/AI训练说明.md §4.7](../docs/AI训练说明.md)）。
+- **现状（2026-11-29 实测）**：`Assets/Art/AIModels/tide_policy.onnx` 是 2026-11-27 导出的
+  **v20 过渡件**（fixture 头 `layout_version 20 / nCard 157 / nGlobal 88 / nAction 20`），按 v22
+  契约必被拒载——真模型重训 + 重导出前，难度 2 的模型 AI 不可用。
 
 ---
 

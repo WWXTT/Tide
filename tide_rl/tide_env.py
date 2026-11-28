@@ -56,6 +56,7 @@ class TideEnv(TideEnvTcp):
         model_theme: str = "",        # vs 脚本口径模型侧卡组主题（""=Cards 随机 30；红镜像传 "red"）
         model_doped: str = "",        # 掺卡口径主题（""=旧行为；阶段二传 "red"=整组每种−1+池随机补足）
         picks_mode: str = "macro",    # v22 二期 S2a：目标拾取行模式 macro/step/both（默认 macro）
+        chain_dims: int = 0,          # 2026-11-28：Python 侧派生链进度维数（0=旧 100 维口径）
         startup_timeout: float = 300.0,
         step_timeout: float = 120.0,
         connect_retry_interval: float = 2.0,
@@ -77,6 +78,9 @@ class TideEnv(TideEnvTcp):
             picks_mode: 目标拾取行模式（v22 二期 S2a）：macro=选项提交行（默认）/ step=A6
                         逐步行 / both=并存（诊断）。经 reset 协议 picksMode 下发、
                         info.picksMode 回显断言
+            chain_dims: 2026-11-28「密度 + 链进度」实验用：>0 时 env 在解析 obs 后追加
+                        `chain_features.chain_dims` 派生维（C# 观测不动）。评测必须与
+                        训练 run 的 config.json distill.chain_dims 一致，否则网络输入维度不符。
             startup_timeout: Unity batchmode 启动 + 建立连接的总超时
             step_timeout: 单步 socket 读超时
         """
@@ -102,6 +106,7 @@ class TideEnv(TideEnvTcp):
             model_theme=model_theme,
             model_doped=model_doped,
             picks_mode=picks_mode,
+            chain_dims=chain_dims,
         )
 
     # ===================================================== Unity 发现 =====================================================

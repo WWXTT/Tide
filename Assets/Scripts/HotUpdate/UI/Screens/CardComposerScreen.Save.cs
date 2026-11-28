@@ -256,6 +256,15 @@ namespace SynergyUI
                 return;
             }
 
+            // 唯一分支限量保存闸（2026-11-29 定案）：一张卡最多挂 1 个「唯一」分支
+            //（卡组侧再按卡限量=每卡组只能有一张卡带一个此分支；混合两槽各挂一个的情况在此拦死）。
+            int uniqueBranches = ComposerCatalog.CountUniqueGateBranches(_card);
+            if (uniqueBranches > 1)
+            {
+                ShowToast($"「唯一」分支一张卡最多挂 1 个（现 {uniqueBranches} 个）——每卡组只允许一张卡带一个此分支的效果");
+                return;
+            }
+
             // 形状拦截（2026-10-15 深夜三类卡改版）：
             // 法术=主动 1~3（总效果数 ≤4）；结界=主动全拒。
             if (_kind == CardKind.Spell)

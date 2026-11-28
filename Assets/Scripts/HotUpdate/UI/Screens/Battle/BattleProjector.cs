@@ -84,7 +84,7 @@ namespace SynergyUI
         {
             On<CardPlayEvent>(_ => { QueueFans(); QueueField(); });            // 出牌→单位/地牌落格
             // 金圈时序（2026-10-21 命运一抽绿→金修复）：入扇对账发生在 CardEnterHandEvent（移动内），
-            // 早于 DrawnInStandbyThisTurn 的登记（CardDrawEvent——MatchStats 订阅在 GameCore 构造期，
+            // 早于旧门 DrawnInStandbyThisTurn 的登记（CardDrawEvent——MatchStats 订阅在 GameCore 构造期，
             // 同一分派内先跑）——门卡首评恒绿；抽牌事件（此刻登记已完成）补一次刷扇重评即金。
             On<CardDrawEvent>(_ => QueueFans());
             On<CardZoneChangeEvent>(e => // 离场微拖尾（L2-2·阶段4）：弃牌/牌库弃置/除外——起点→对应

@@ -810,7 +810,7 @@ namespace CardCore.AI
                 // 见底的费被下一张归根/沃土吃掉就永远出不来（2026-11-15 实测：12 地仍 0 次施放）。
                 if (scriptTurn == 7 && name == NamePanther && GameActions.CanAffordCast(core, me, card, 0))
                     return 9990f;
-                bool first = IsFirstCardThisTurn(core, me);
+                bool first = IsFirstEffectThisTurn(core, me);
                 bool spiritOnField = HasSpiritOnField(core, me);
                 float s = ScriptScore(core, me, scriptTurn, name, first, spiritOnField);
                 if (s > 0f) return s;
@@ -829,7 +829,7 @@ namespace CardCore.AI
                 else ramp = 2200f;                                             // 中期：让位给保命/清场
                 if (lands >= LandTarget) ramp = 1200f;                          // 20 地后收手
                 // 首卡/减费链：本回合还没出牌的萌芽/沃土最赚（首卡门 +2 层减费）
-                if (IsFirstCardThisTurn(core, me)) ramp += 800f;
+                if (IsFirstEffectThisTurn(core, me)) ramp += 800f;
                 return ramp;
             }
 
@@ -838,7 +838,7 @@ namespace CardCore.AI
                 // 小精灵（2026-11-15 用户定案：**每回合只要有就必须是第一张牌**，从头到尾不变）——
                 // 首卡全额优先（8000），把 −2 层减费交出去；不是首卡时只是普通 1 费 4 甲填线。
                 // 价值口径（2026-11-16）：第一只 = 1/1 + 2 甲 + 减 2 费 = 4；第二只只值 2。
-                if (IsFirstCardThisTurn(core, me)) return 4000f;
+                if (IsFirstEffectThisTurn(core, me)) return 4000f;
                 return 2000f;
             }
 
@@ -1551,7 +1551,7 @@ namespace CardCore.AI
         /// 所以「可达费」= 当前可用费 + 最多补 1 块地。</summary>
         private static bool SpiritComboReady(GameCore core, Player me)
         {
-            if (!IsFirstCardThisTurn(core, me)) return false;
+            if (!IsFirstEffectThisTurn(core, me)) return false;
             bool hasReturn = HandCopies(core, me, NameReturn) > 0;
             bool hasBloom = HandCopies(core, me, NameBloom) > 0;
             if (!hasReturn && !hasBloom) return false;
@@ -1775,11 +1775,13 @@ namespace CardCore.AI
             return false;
         }
 
-        private static bool IsFirstCardThisTurn(GameCore core, Player me)
+        /// <summary>本回合是否还没发动过效果（2026-11-29：原「本回合首张出牌」口径 → 「本回合第一个效果」，
+        /// 与 FirstEffectThisTurn 门同源 MatchStatsService.EffectsStarted——门=计数==1（含自己），故预判=计数==0）。</summary>
+        private static bool IsFirstEffectThisTurn(GameCore core, Player me)
         {
             var stats = MatchStatsService.Instance;
             if (stats == null) return false;
-            return stats.GetStat(me, MatchStatsService.CardsPlayed, StatScope.ThisTurn) == 0;
+            return stats.GetStat(me, MatchStatsService.EffectsStarted, StatScope.ThisTurn) == 0;
         }
 
         private static int CardsPlayedThisTurn(GameCore core, Player me)

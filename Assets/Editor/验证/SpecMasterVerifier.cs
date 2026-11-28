@@ -19,9 +19,9 @@ namespace CardCore.Editor.Tests
     /// 任何一项 FAIL 给出「项名 + 具体卡/原子 + 原因」。
     /// ■ A 对账三件套：A1 卡表合并 SHA256（Cards.json + Effects.json + Configs/原子表_*.json，
     ///   按相对路径 Ordinal 排序后拼接原文，输出前 8 位）；A2 布局版本 C#(TideObservation) vs
-    ///   Python(tide_rl/tide_features.py)。A3（ONNX stamp）2026-11-02 已删——与卡表 hash 不同域，恒假警报。
-    ///   域不同（stamp=导出时 card_identity_manifest.json 整文件 sha256），按定案只 WARN 不 FAIL，
-    ///   附链路上下文（fixture↔磁盘 manifest、manifest table 指纹↔当前原子表指纹、fixture 布局字段）。
+    ///   Python(tide_rl/tide_features.py)。A3（ONNX stamp）2026-11-02 已删——与卡表 hash 不同域，恒假警报；
+    ///   其附带的 fixture↔manifest / manifest 表指纹↔原子表指纹对账也已随 P-1 稳定下标（2026-11-19）退役，
+    ///   模型代际改由 OnnxTidePolicy 的「输入维度 + 池尺寸」自证（见 F1）。
     /// ■ B 颜色规范：反射复用 CardPipelineVerifier.RunColorAudit（单源不改），捕获其 Console 输出汇总。
     /// ■ C 减费三选一：复用 EffectComposerScreen 单源判定（DiscountConflictOf / BranchRewardCapViolationOf）。
     /// ■ D 目标口径回归：自动构造对局——D1 诱敌 3 敌 LAE 组合枚举（夹具同 LaeMultiTargetVerifier①）；

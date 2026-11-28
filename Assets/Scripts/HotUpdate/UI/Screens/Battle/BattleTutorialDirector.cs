@@ -885,8 +885,9 @@ namespace SynergyUI
         /// <summary>分段回退重入核心（TryResetTrial 与败局弹窗共用，2026-10-21 用户定案「败局重开=
         /// 右上重置同款路径」）：退段账后 JumpTo 段首换场步——重铺/进账/段首卡全走正片路径。
         /// compensateDraw=教学二末段**回合中段**重置的补账（清本回合统计+按首抽口径补抽牌库顶命运牌
-        /// ——本回合已无准备抽牌，CardsPlayed 残留让 FirstCardThisTurn 门恒假、金圈需 CardDrawEvent
-        /// 补刷）；败局重开不补：回合将翻转（死亡在 AI 回合→驱动其收尾，玩家新考验回合自然准备抽牌
+        /// ——本回合已无准备抽牌；旧口径下 CardsPlayed 残留会让首卡门恒假，新口径（2026-11-29
+        /// FirstEffectThisTurn 读 EffectsStarted）同理：清回合层+补抽后金圈需 CardDrawEvent 补刷）；
+        /// 败局重开不补：回合将翻转（死亡在 AI 回合→驱动其收尾，玩家新考验回合自然准备抽牌
         /// =命运之牌）——再补即双抽。</summary>
         private void JumpToSegmentStart(int target, TutorialConfig tutorial, bool compensateDraw)
         {

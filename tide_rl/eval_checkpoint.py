@@ -80,6 +80,21 @@ def pick_ckpt(run_dir: Path, split: str) -> tuple[Path, dict]:
     raise SystemExit(f"[!] {run_dir} 下没有 best/ 或 last/ 的 params.msgpack")
 
 
+def chain_dims_of(run_dir: Path) -> int:
+    """run 的派生链进度维数（2026-11-28 密度+链进度实验；缺省 0 = 旧 100 维口径）。
+
+    读 config.json 的 distill.chain_dims——训练侧写死在此，评测侧必须同值，否则
+    global 编码器首层形状不符、无法载权重（训练/评测观测维度必须一致）。"""
+    cfg_path = Path(run_dir) / "config.json"
+    if not cfg_path.exists():
+        return 0
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return 0
+    return int((cfg.get("distill") or {}).get("chain_dims") or 0)
+
+
 def args_from_run(run_dir: Path) -> tuple[Args, Path | None]:
     """用 run 的 config.json 还原网络结构/环境参数（结构必须与训练时一致才能载权重）。"""
     args = Args()
@@ -144,7 +159,7 @@ def main():
 
     # ===== 建网络 + 载权重（照 train() 的 L555-580 口径：dummy obs/rstate 只用于 init 出参数树）=====
     agent = create_tide_agent(channels=args.channels, rnn_channels=args.rnn_channels, rnn_type=args.rnn_type)
-    dummy_obs = sample_input()
+    dummy_obs = sample_input(global_extra=chain_dims_of(run_dir))
     dummy_obs = jax.tree.map(lambda x: x[None, ...], dummy_obs)
     params = agent.init(jax.random.PRNGKey(args.seed), init_rstate(args.rnn_type), dummy_obs)
     # 跨树加载（2026-11-26 用户定）：strict from_bytes 在参数树变更（如 S3-3 aux 2→3）后拒载旧 ckpt；
@@ -166,6 +181,7 @@ def main():
         model_theme=args.model_theme,
         model_doped=args.model_doped,
         startup_timeout=args.startup_timeout,
+        chain_dims=chain_dims_of(run_dir),
         step_timeout=args.step_timeout,
     )
 

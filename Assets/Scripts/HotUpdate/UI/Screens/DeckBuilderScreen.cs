@@ -491,8 +491,7 @@ namespace SynergyUI
                 ShowToast($"卡组已达上限 {MaxDeckCards} 张");
                 return;
             }
-            // 构筑规则②：限量槽（唯一门/同名仪典=每卡组 1 张；容量门=每 10 张牌库卡 1 张——
-            // 2026-11-02 命运一抽改版）。容量按「添加后」的卡组规模投影：卡组长大会、上限随之升高
+            // 构筑规则②：限量槽（唯一门/同名仪典=每卡组 1 张；2026-11-29「唯一」改版——容量门已退役）
             var card = CardCatalog.GetById(id);
             if (card != null)
             {
@@ -501,9 +500,7 @@ namespace SynergyUI
                     var cap = ComposerCatalog.SlotCapacity(slot.Key, DeckBuildCount + 1);
                     if (DeckCardKeyCount(slot.Key) + 1 > cap)
                     {
-                        ShowToast(cap == 1
-                            ? $"「{slot.Display}」每卡组限 1 张——已有 {NameOf(DeckCardHoldingKey(slot.Key))}"
-                            : $"「{slot.Display}」已达当前上限（卡组每 10 张可带 1 张，{DeckBuildCount + 1} 张上限 {cap} 张）");
+                        ShowToast($"「{slot.Display}」每卡组限 1 张——已有 {NameOf(DeckCardHoldingKey(slot.Key))}");
                         return;
                     }
                 }
@@ -524,7 +521,7 @@ namespace SynergyUI
             return null;
         }
 
-        /// <summary>卡组内持有指定构筑限量键的卡数——容量门添加拦截用。</summary>
+        /// <summary>卡组内持有指定构筑限量键的卡数——唯一门添加拦截用（恒 1 张上限）。</summary>
         private int DeckCardKeyCount(string key)
         {
             int n = 0;
@@ -1683,8 +1680,8 @@ namespace SynergyUI
                 return;
             }
 
-            // 构筑规则②：限量槽超额（唯一门/仪典=每卡组 1 张；容量门=每 10 张牌库卡 1 张——
-            // 2026-11-02 命运一抽改版）——添加口已拦，此处兜底旧档载入/卡数据热改
+            // 构筑规则②：限量槽超额（唯一门/仪典=每卡组 1 张；2026-11-29「唯一」改版，容量门已退役）
+            // ——添加口已拦，此处兜底旧档载入/卡数据热改
             var slotFirst = new Dictionary<string, ComposerCatalog.DeckUniqueSlot>();
             var slotCounts = new Dictionary<string, int>();
             foreach (var id in _deckCardIds)

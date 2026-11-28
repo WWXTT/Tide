@@ -28,7 +28,7 @@ namespace CardCore
             new Dictionary<Player, Dictionary<string, int>>();
         private readonly Dictionary<Player, Dictionary<string, int>> _turn =
             new Dictionary<Player, Dictionary<string, int>>();
-        /// <summary>本回合「第一张抽到的卡」实例集（2026-09-22 状态门 DrawnInStandbyThisTurn 用；
+        /// <summary>本回合「第一张抽到的卡」实例集（2026-09-22 旧状态门 DrawnInStandbyThisTurn 用；
         /// FirstDrawOfTurn==true 只有回合开始自然抽牌一个置位点——效果抽牌不进集）。TurnStart 清零。</summary>
         private readonly Dictionary<Player, HashSet<Card>> _standbyDrawn =
             new Dictionary<Player, HashSet<Card>>();
@@ -49,6 +49,8 @@ namespace CardCore
         public const string StandbySkipped = "StandbySkipped";           // 跳过自己准备阶段次数
         public const string CreaturesDied = "CreaturesDied";             // 己方随从死亡次数
         public const string CardsPlayed = "CardsPlayed";                 // 使用卡牌次数（使用宣言）
+        public const string EffectsStarted = "EffectsStarted";           // 已发动的效果数（主动+自动；
+                                                                         // 2026-11-29「本回合的第一个效果」门读它）
         public const string SpellsCast = "SpellsCast";                   // 施放法术次数
         public const string DamageDealt = "DamageDealt";                 // 造成伤害量（点）
         public const string DamageTaken = "DamageTaken";                 // 受到伤害量（点）
@@ -158,10 +160,17 @@ namespace CardCore
         }
 
         /// <summary>该卡是否为本回合第一张抽到的（2026-09-22 状态门 DrawnInStandbyThisTurn；
-        /// 效果抽牌不算——只有 FirstDrawOfTurn 自然抽牌入集）</summary>
+        /// 效果抽牌不算——只有 FirstDrawOfTurn 自然抽牌入集）。**2026-11-29 起无门消费**（命运一抽→
+        /// 唯一 改恒真判定），保留实例集供后续条件/日志复用。</summary>
         public bool WasDrawnInStandbyThisTurn(Player player, Card card)
             => player != null && card != null
                && _standbyDrawn.TryGetValue(player, out var set) && set.Contains(card);
+
+        /// <summary>记一次效果发动（2026-11-29「本回合的第一个效果」门的数据源）：
+        /// **主动与自动都算**（法术/激活/响应/事件触发各一次），一个 EffectInstance 恰好一次——
+        /// 由 <c>EffectExecutor.ExecuteAsync</c> 在结算入口记，早于该效果自身的门判定（故门读到 1=自己
+        /// 就是本回合第一个）。被发动无效（NegateActivation）的也记：发动本身已经发生。</summary>
+        public void RecordEffectStarted(Player player) => Add(player, EffectsStarted, 1);
 
         /// <summary>清空（GameCore.Reset 调用；幂等重挂订阅防 ClearAll 后静默漏挂）</summary>
         public void ClearAll()
@@ -174,8 +183,8 @@ namespace CardCore
         }
 
         /// <summary>清本回合层（_turn+_standbyDrawn，OnTurnEndedClear 同口径）——教学「重置考验」用：
-        /// 重铺后回合不推进，残留 CardsPlayed 会让 FirstCardThisTurn 门恒假（重置后首卡奖励不触发）、
-        /// 旧首抽集合是脏读面；_game 全局累计不动。</summary>
+        /// 重铺后回合不推进，残留统计会让 FirstEffectThisTurn 门（读 EffectsStarted）与首卡类奖励继续
+        /// 按重铺前的计数判定；_game 全局累计不动。</summary>
         public void ClearTurnScope()
         {
             _turn.Clear();

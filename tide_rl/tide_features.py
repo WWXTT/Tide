@@ -73,12 +73,11 @@ TYPE_ID_START = 29
 N_TYPE_SLOTS = 12        # [29..40] 原子 EffectType 下标（2026-10-16 6→12，正式卡满配9+余量3）
 ATOM_PARAM_START = 41    # [41..] 参数块
 ATOM_PARAM_DIM = 9      # 与 C# CardIdentityService.AtomParamDim 对齐（v19 2026-11-20: 6→9）
-# 精确身份 embedding 表大小，与 C# TideCardIndex.Capacity 对齐（超出容量 C# 侧记 0）。
-# TideCardIndex 为追加式分配 + manifest 持久化（tide_rl/card_identity_manifest.json）：
-# 新哈希只在末尾续排，训练/部署同一份清单 → 已训行永不串台。
-# 容量口径（2026-09-21 扩容 256→1024）：占行的是「原子实例级身份」（原子类型+参数+目标域
-# 组合 / 结构骨架 / 关键词组合），不是卡——白板卡不占行、同原子跨卡共享行；
-# 1024 ≈ 千张常用卡的互异效果实例余量；触顶静默降级（新哈希记 0，类型+参数通路照常）。
+# 精确身份 embedding 表大小，与 C# TideCardIndex.Capacity 对齐。占行的是「原子实例级身份」
+# （原子类型+参数+目标域组合 / 结构骨架 / 关键词组合），不是卡——白板卡不占行、同原子跨卡
+# 共享行；两个身份撞到同一行=共用该行（不崩，不做探测）。
+# 分配语义见下面「P-1（2026-11-19 C 方案稳定下标）」段：**纯函数派生、无追加、无「触顶记 0」**
+# ——只有 hash 0（无该成分/token）才映射到 0 行；旧「追加式分配 + 未登记=0 + 触顶静默降级」已废弃。
 # ---- v3 卡特征命名下标（契约 §4 追加段；v5 2026-10-29：删 CARD_F_AWAKEN，坐标位前移）----
 CARD_F_LANDTRAIT = 14   # 地牌特性（复用神佑死维）
 CARD_F_POS_X = 149      # 格坐标 x/7（-1=未落格；v6 盘面重塑 Width 8→7；v19 参数块 6→9 维 113→149）
@@ -96,8 +95,9 @@ CARD_F_DEATHTOLL = 152  # 死亡计数原始层数（2026-11-20 原子属性化�
 # 仅存档不参与训练/导出）。card embedding 1024→16384（~16× 参数）、type 256→4096。
 N_CARD_POOL = 16384
 # EffectType embedding 表：EffectType 枚举名 → 稳定下标（1 基，splitmix64(FNV1a64(枚举名))）。
-# P-1 后与 manifest type 行无关（追加式冻结分配已废弃）；4096 = 稳定派生池（122 type 期望
-# 碰撞 ~1.8，见 §0.4.5——碰撞=共享 embedding 行可接受，不做按插入序探测）。
+# P-1 后与 manifest type 行无关（冻结分配已废弃）；4096 是稳定派生池，碰撞期望随 type 数平方
+# 增长（n 类时 ≈ n²/(2·4096)，百级规模约 2 次）——撞了就共享 embedding 行（可接受，不做按插入序
+# 探测）。新增一个 EffectType = 只多一行冷 embedding，不重排任何旧下标（见 §0.4.5）。
 N_EFFECT_TYPES = 4096
 
 
@@ -317,8 +317,14 @@ TARGETED_ACTION_TYPES = (0, 2, 3, 8, 9, 10, 13)  # 13=DiscardChoice（A0 逐张�
 H_ACTIONS_SHAPE = (N_HISTORY_ACTIONS, H_ACTIONS_FEATS)
 
 
-def sample_input():
-    """生成样本输入（用于模型初始化）。卡身份槽填示例下标/参数，覆盖全部通路。"""
+def sample_input(global_extra: int = 0):
+    """生成样本输入（用于模型初始化）。卡身份槽填示例下标/参数，覆盖全部通路。
+
+    global_extra（2026-11-28）：在 100 维全局块后追加 `global_extra` 个 0 维占位——
+    供 Python 侧派生特征（`chain_features` 的链进度 3 维）建网络用；默认 0 时行为与
+    既有 100 维口径完全一致。C# 观测本身不变（LAYOUT_VERSION 不动），评测侧由
+    `tide_env_tcp` 收到 obs 后补算同样的维度。
+    """
     history_actions = np.zeros(H_ACTIONS_SHAPE, dtype=np.float32)
     cards = np.zeros((MAX_CARDS, N_CARD_FEATURES), dtype=np.float32)
     for i in range(MAX_CARDS):
@@ -331,7 +337,7 @@ def sample_input():
         for s in range(N_TYPE_SLOTS):
             for p in range(ATOM_PARAM_DIM):
                 cards.flat[b + ATOM_PARAM_START + s * ATOM_PARAM_DIM + p] = float(s + p)
-    global_ = np.zeros(N_GLOBAL_FEATURES, dtype=np.float32)
+    global_ = np.zeros(N_GLOBAL_FEATURES + int(global_extra), dtype=np.float32)
     legal_actions = np.zeros((MAX_ACTIONS, N_ACTION_FEATURES), dtype=np.float32)
     legal_actions[:, 0] = 1.0  # valid
     return {

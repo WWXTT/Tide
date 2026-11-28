@@ -459,14 +459,16 @@ namespace CardCore
 
         /// ============ 有限分支门槛行（原 SituationGate 11 行共享——身份改从类型派生，
         /// GateId 列保留作显示/兼容；判定谓词仍由 BranchConditionEvaluator 按 GateId 注册） ============
-        GateFirstDrawOfTurn,   // 命运一抽（DrawnInStandbyThisTurn；2026-11-02 退役唯一，限量走容量门）
+        GateFirstDrawOfTurn,   // 唯一（Unique；2026-11-29 由「命运一抽」改版：判定恒真、每卡组限 1 张；
+                               // 旧档 gateId DrawnInStandbyThisTurn 由评估器兜底为原条件）
         GateLifeBelow,         // 生命值低于对手（LifeBelowOpp）
         GateLifeAbove,         // 生命值高于对手（LifeAboveOpp）
         GateDeckBelow,         // 卡组剩余低于对手（DeckBelowOpp）
         GateDeckAbove,         // 卡组剩余高于对手（DeckAboveOpp）
         GateCreatureBelow,     // 场上生物低于对手（CreaturesBelowOpp）
         GateCreatureAbove,     // 场上生物高于对手（CreaturesAboveOpp）
-        GateFirstCardOfTurn,   // 本回合使用的第一张卡（FirstCardThisTurn）
+        GateFirstCardOfTurn,   // 本回合的第一个效果（FirstEffectThisTurn；2026-11-29 由
+                               // 「本回合使用的第一张卡」改口径：主动+自动都算，按效果发动计数）
         GateLandsAtLeast7,     // 操控地数量≥7（LandsGe7）
         GateLandsAtMost3,      // 操控地数量≤3（LandsLe3——2026-11-03 红套火灵奖励门）
         GateHandEmpty,         // 手牌数量为0（HandEmpty）
@@ -722,7 +724,7 @@ namespace CardCore
         public IGameEvent TriggeringEvent { get; set; }
 
         /// <summary>预评标志（2026-10-21 金圈时序）：金圈/扇区预评（尚未宣言出牌）置 true——
-        /// FirstCardThisTurn/HandEmpty 按「这张打出后」口径评估；结算期上下文不置（读真实计数）。</summary>
+        /// FirstEffectThisTurn/HandEmpty 按「这张打出后」口径评估（前者读效果发动计数、后者读手牌数）；结算期上下文不置。</summary>
         public bool SimulatedPreview;
 
         /// <summary>区域管理器</summary>

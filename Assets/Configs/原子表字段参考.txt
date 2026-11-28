@@ -1,6 +1,15 @@
 2026-11-05 ID 冻结：ID 列改为永久稳定引用键（永不改写/回收）；新增 TextHash 列 = sha256(DisplayName.Trim())
   前 8 位，仅作新建行初始 ID / 同文查重 / 文本漂移检测三用——改 DisplayName 不再换 ID（落盘查重见
   Config/atom_id_ledger.py 与 Tools/验证/原子表 ID 台账体检）。
+
+★ 现行身份/重训口径（2026-11-29 注 —— **覆盖下文历史日志里出现的「进表指纹 / 全体身份换血 /
+  manifest 重导出」等旧说法**）：原子身份哈希 = 冻结 refId + 实例参数（value/str/kinds/amp）+ 分支
+  身份段，**表内容编辑不换血、新增行不影响既有卡**（2026-11-05 拆整表指纹盐）；embedding 下标
+  = 1 + SplitMix64(hash) % (pool-1) 纯派生（P-1 2026-11-19；池 16384/4096；manifest 文件仅存档）。
+  所以「改一条原子效果」= 该原子实例落一个新行（冷行，模型眼里等同新卡，需续训/热启动），其余卡
+  不受影响、旧权重不作废；只有改观测/动作维度或 embedding 池尺寸才作废旧权重。详见
+  tide_rl/README.md §容量口径 与 docs/AI训练说明.md §5。
+
 原子表字段参考（5 张：原子表_一般效果/原子表_关键词/原子表_指示物/原子表_光环/原子表_系统，
 原单表 AttributeValueConfig.json 已于 2026-10-31 拆分退役；2026-09-11 生成；2026-09-16 补 TargetKinds/MountKinds；
 2026-09-22 重写；2026-10-03/04 多轮同步与费用位置数组化——历史定案全文见 git 历史；
@@ -323,7 +332,7 @@ SkipTurn×4（整回合/End/Standby/Main 相位档）、ModifyGameRule×21（场
   9 动态费用 DynamicCost  临摹/变形赋予：不可作 Then 奖励（主干照旧）
   空串 = 普通行（主干/奖励资格走派生谓词 ComposerCatalog.CanBeTrunkRow/CanBeRewardRow）。
   旧值 主动/分支奖励/随机幅度(正向)/上限锁定 已删（2026-10-07 派生化/翻转）。
-  MountKinds 不进表指纹——改它不触发卡身份换血，只影响装载校验与合成器可挂范围。
+  MountKinds 不进身份哈希——改它不触发卡身份换血，只影响装载校验与合成器可挂范围。
 
 【Tags】效果标签（中文 CSV 可并列）。现行词表两组：
   · 层行为三型（指示物计价/行为判定，与 CounterSpec.Class 同源）：
@@ -371,14 +380,15 @@ SkipTurn×4（整回合/End/Standby/Main 相位档）、ModifyGameRule×21（场
                refId 指向它）。改 DisplayName 须重推 ID。2026-10-08 已全量重推（42 行换新）。
                空理论上不可被引用（当前无空 ID 行）。
   EnumName   = 中文短名（装载后落到 config.DisplayName 作显示名——与 EffectType 名字错位是
-               历史遗留）；进表指纹，改名=身份换血。
-  DisplayName= 展示模板（装载后落到 config.Description）；{value}/{target} 占位；不进指纹。
-  Polarity   = 极性 [-1,1]：-1 有害 / +1 有益 / 0 中性。进表指纹；合成器限选、
+               历史遗留）；**不进身份哈希**（2026-11-05 起身份 = 冻结 refId + 实例参数；表内容
+               编辑不换血），改名只影响显示名与 原子表ID别名.json 对账。
+  DisplayName= 展示模板（装载后落到 config.Description）；{value}/{target} 占位；不进身份哈希。
+  Polarity   = 极性 [-1,1]：-1 有害 / +1 有益 / 0 中性。**不进身份哈希**（同上）；合成器限选、
                代价错侧改写、错边转化黑白补偿由它驱动。
   特殊裁定   = 效果间交互的裁定注记（2026-10-31 阶段B 新列，12 行）：中文短句，纯注释讲解——
                「这条效果与其它效果交互时怎么裁定」（如无实体「伤害钳为 1 后仍可被易损放大」、
                绝缘体「不拦添加，但失效/沉睡层对其零效果」）；**与代码无关**：不参与装载/展示/计价，装载器不解析，
-               不改 DisplayName、不影响 ID/表指纹。null=无裁定。
+               不改 DisplayName、不影响 ID/身份哈希。null=无裁定。
   参数       = 实例级字符串参数声明（2026-10-31 阶段B 新列）：None/CardRef/CardName/Dimension
                四值——None=不需要 str；CardRef=引用卡 ID（装载期须在卡库解析到该卡）；
                CardName=宣言卡名；Dimension=「维度:值」编码。装载校验口

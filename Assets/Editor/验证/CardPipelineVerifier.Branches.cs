@@ -715,19 +715,14 @@ namespace CardCore.Editor
             surgePool.PooledCards.Clear();
             surgePool2.PooledCards.Clear();
             // 段界回合一并复位（同旧口径：段尾停在对手回合）——阶梯在 p1 回合累计了 9 次
-            // CardsPlayed，下一状态门段（FirstCardThisTurn）依赖回合翻转清零计数。
-            EnsureMainPhase(core, p2);
+            // CardsPlayed；下一状态门段的 FirstEffectThisTurn 门要求「自己的回合」且读回合层统计
+            //（回合翻转清零），故把回合翻回 p1（2026-11-29 改口径后不再用假 TurnStartEvent 兜）。
+            EnsureMainPhase(core, p1);
+            // 回合层清零（等价旧「假 TurnStartEvent」那步）：EnsureMainPhase 在已是 p1 主阶段时**直接返回**、
+            // 不会触发 TurnEnd，本段前面打出的卡已把 EffectsStarted 累到 >0——不显式清会让「第一个效果」恒假。
+            CardCore.MatchStatsService.Instance.ClearTurnScope();
 
             // ---- 7. 局面状态门（评估器直测 + 口径断言；有限分支 2026-10-09 还原）----
-            // 回合层清零（shield 跳过自动化防抽牌副作用；事件订阅照常分发清 _turn）
-            var stateShield = new TurnStartAutomationShield();
-            RuleHooks.RegisterTurnStartInterceptor(stateShield);
-            try
-            {
-                EventManager.Instance.Publish(new TurnStartEvent { TurnPlayer = p1, TurnNumber = 700 });
-                GameActions.DrainStack(core);
-            }
-            finally { RuleHooks.UnregisterTurnStartInterceptor(stateShield); }
 
             var sctx = new EffectExecutionContext
             { Controller = p1, ZoneManager = core.ZoneManager, ElementPool = core.ElementPool };
@@ -754,11 +749,14 @@ namespace CardCore.Editor
             Assert(EvalGate("CreaturesBelowOpp") == (crP1 < crP2) && EvalGate("CreaturesAboveOpp") == (crP1 > crP2),
                    $"状态门：场上生物对比与实际一致（{crP1} vs {crP2}）");
 
-            Assert(!EvalGate("FirstCardThisTurn"), "状态门：回合开始未出牌 → 非首张");
-            EventManager.Instance.Publish(new CardPlayEvent { Player = p1 });
-            Assert(EvalGate("FirstCardThisTurn"), "状态门：本回合首张出牌宣言 → 真（CardsPlayed ThisTurn==1）");
-            EventManager.Instance.Publish(new CardPlayEvent { Player = p1 });
-            Assert(!EvalGate("FirstCardThisTurn"), "状态门：第二张出牌后 → 假");
+            Assert(!EvalGate("FirstEffectThisTurn"), "状态门：回合开始未发动效果 → 非首个");
+            // 2026-11-29 口径：本门数「本回合发动过的效果」（主动+自动都算），源=EffectsStarted。
+            CardCore.MatchStatsService.Instance.RecordEffectStarted(p1);
+            Assert(EvalGate("FirstEffectThisTurn"), "状态门：本回合第一个效果发动 → 真（EffectsStarted ThisTurn==1）");
+            CardCore.MatchStatsService.Instance.RecordEffectStarted(p1);
+            Assert(!EvalGate("FirstEffectThisTurn"), "状态门：第二个效果发动后 → 假（EffectsStarted==2）");
+            // 唯一（2026-11-29 由命运一抽改版）：判定恒真，限量在构筑侧（唯一门）
+            Assert(EvalGate("Unique"), "状态门：唯一 → 恒真（奖励无条件触发）");
 
             // 前面段可能已把牌库抽空：补两张探针卡（本测试只验抽牌事件登记；禁抽令按回合计，若命中则下方前置断言报出）
             for (int i = 0; i < 2; i++)

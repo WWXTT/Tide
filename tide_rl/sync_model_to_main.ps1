@@ -2,14 +2,15 @@
 # 训练产物回拷：临时工程 -> 主工程
 #
 # 回拷内容：
-#   - tide_rl\card_identity_manifest.json —— 训练侧为权威整份覆盖（训练开局 Register
-#     全池=超集；部署链路约束「训练/部署 manifest 必须同一份」）
 #   - tide_rl\logs\<最新 run>\ —— best/last checkpoint + stats.jsonl
 #   - tide_rl\exports\ —— 若曾在临时工程内导出过 onnx（可选）
 #   - Assets\Art\AIModels\tide_policy* —— export_onnx 默认复制的部署产物（onnx+fixture 成对）
+#   - tide_rl\card_identity_manifest.json —— 存档件随份覆盖。**P-1（2026-11-19）起身份下标是
+#     SplitMix64 纯派生（OnnxTidePolicy/TideCardIndex 不读清单），同步它只为留档，不影响
+#     训练/部署的身份一致性。**
 #
-# 之后建议在主工程 tide_rl 用 .venv-export 跑 export_onnx.py 完成部署导出
-# （manifest 已同步，身份一致）。训练在跑时禁止同步（manifest 并发写）。
+# 之后在主工程 tide_rl 用 .venv-export 跑 export_onnx.py 完成部署导出。
+# 训练在跑时禁止同步（manifest 仍会被写，整份覆盖易丢行）。
 # ============================================================================
 
 param(
@@ -28,7 +29,7 @@ if ($running) {
     exit 1
 }
 
-# ---- 1) manifest（训练侧权威覆盖）----
+# ---- 1) manifest（存档件随份覆盖；不参与身份/部署）----
 $srcManifest = "$TrainRoot\tide_rl\card_identity_manifest.json"
 $dstManifest = "$Main\tide_rl\card_identity_manifest.json"
 if (Test-Path $srcManifest) {
@@ -37,10 +38,10 @@ if (Test-Path $srcManifest) {
     if (Test-Path $dstManifest) {
         $dstCount = (Get-Content $dstManifest | Where-Object { $_ -match '^\d+ \d+$' }).Count
     }
-    Write-Host "manifest：训练侧 $srcCount 条 -> 主工程 $dstCount 条（训练侧为权威，整份覆盖）"
+    Write-Host "manifest（存档件）：训练侧 $srcCount 条 -> 主工程 $dstCount 条，整份覆盖；身份下标由派生式决定，不读此文件"
     if ($srcCount -lt $dstCount -and -not $Force) {
-        Write-Warning ("训练侧条数少于主工程（主工程期间登记过新卡身份，或临时工程 manifest 从零重建）——" +
-                      "覆盖会丢主工程多出的行，该模型遇到对应卡时身份要重新登记续训。确认无碍请加 -Force。")
+        Write-Warning ("训练侧条数少于主工程——影响仅限历史存档，不影响身份/加载（P-1 后清单不参与训练/导出）。" +
+                      "确认要覆盖请加 -Force。")
         exit 1
     }
     Copy-Item $srcManifest $dstManifest -Force

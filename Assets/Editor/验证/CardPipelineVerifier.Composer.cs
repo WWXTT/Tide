@@ -374,7 +374,7 @@ namespace CardCore.Editor
             // 判定谓词仍在 BranchConditionEvaluator；总数不锚（随表扩缩），成员锚定）----
             var drawGates = CardCore.ComposerCatalog.SituationGates;
             Assert(drawGates.Length >= 7 && drawGates.All(g => g.ProducerTag == null)
-                   && drawGates.Any(g => g.Id == "FirstCardThisTurn") && drawGates.Any(g => g.Id == "DrawnInStandbyThisTurn")
+                   && drawGates.Any(g => g.Id == "FirstEffectThisTurn") && drawGates.Any(g => g.Id == "Unique")
                    && drawGates.Any(g => g.Id == "LifeBelowOpp") && drawGates.Any(g => g.Id == "CreaturesAboveOpp")
                    && drawGates.Any(g => g.Id == "LandsLe3") && drawGates.Any(g => g.Id == "HandEmpty")
                    && drawGates.Any(g => g.Id == "LifeLe7"),
@@ -416,10 +416,10 @@ namespace CardCore.Editor
             Assert(drawGates.All(g => gateRowsFromTable.Any(r => r.GateId == g.Id && r.Budget == g.Budget))
                    && drawGates.All(g => gatePremium.TryGetValue(g.Id, out var pb) && pb == g.Budget),
                    "门槛预算三面同源：表 Budget 列 = 目录 Budget = BuildGatePremium（逐项相等——预算唯一来源=表）");
-            Assert(drawGates.First(g => g.Id == "DrawnInStandbyThisTurn").Budget == 3
+            Assert(drawGates.First(g => g.Id == "Unique").Budget == 3
                    && drawGates.First(g => g.Id == "LifeBelowOpp").Budget == 1
-                   && drawGates.First(g => g.Id == "FirstCardThisTurn").Budget == 2,
-                   "状态门预算锚：命运一抽 3 / 生命低于对手 1 / 首张出牌 2（表 Budget 列——2026-11-05 表定档）");
+                   && drawGates.First(g => g.Id == "FirstEffectThisTurn").Budget == 2,
+                   "状态门预算锚：唯一 3 / 生命低于对手 1 / 本回合第一个效果 2（表 Budget 列——2026-11-05 表定档，2026-11-29 改名）");
             Assert(drawGates.First(g => g.Id == "LandsLe3").Budget == 2
                    && drawGates.First(g => g.Id == "HandEmpty").Budget == 2
                    && drawGates.First(g => g.Id == "LifeLe7").Budget == 2,
@@ -669,13 +669,13 @@ namespace CardCore.Editor
                    $"代价 {price4:0.#} 点（≤{SynergyUI.EffectComposerScreen.CostDiscountCap}）→ 合规");
 
             // ---- ④ 有限分支 4 点 → 超区间（0~3） ----
-            var gate4 = ParallelFx(GateAtom(AtomicEffectType.DealDamage, 1, "FirstCardThisTurn",
+            var gate4 = ParallelFx(GateAtom(AtomicEffectType.DealDamage, 1, "FirstEffectThisTurn",
                 Atom(AtomicEffectType.DrawCard, 3)));
             string rGate4 = SynergyUI.EffectComposerScreen.BranchRewardCapViolationOf(gate4);
             Assert(rGate4 != null && rGate4.Contains("有限分支") && rGate4.Contains("超区间"),
                    $"有限分支奖励费超 3 → 报错（实际：{rGate4 ?? "未报"}）");
             // 反例：有限分支奖励 3 内 → 合规
-            var gate1 = ParallelFx(GateAtom(AtomicEffectType.DealDamage, 1, "FirstCardThisTurn",
+            var gate1 = ParallelFx(GateAtom(AtomicEffectType.DealDamage, 1, "FirstEffectThisTurn",
                 Atom(AtomicEffectType.DrawCard, 1)));
             string rGate1 = SynergyUI.EffectComposerScreen.BranchRewardCapViolationOf(gate1);
             Assert(rGate1 == null, $"有限分支奖励费 3 内 → 合规（实际：{rGate1 ?? "合规"}）");
@@ -693,7 +693,7 @@ namespace CardCore.Editor
             Assert(rEngine4 == null, $"自由分支奖励费 6 内 → 合规（实际：{rEngine4 ?? "合规"}）");
 
             // ---- ⑥ 三选一：分支 + 代价 → 违规 ----
-            var branchCard = SpellOf(ParallelFx(GateAtom(AtomicEffectType.DealDamage, 1, "FirstCardThisTurn",
+            var branchCard = SpellOf(ParallelFx(GateAtom(AtomicEffectType.DealDamage, 1, "FirstEffectThisTurn",
                 Atom(AtomicEffectType.DrawCard, 1))));
             SetCost(branchCard, Atom(AtomicEffectType.DealDamage, 1));
             string rBranch = SynergyUI.EffectComposerScreen.DiscountConflictOf(branchCard);
@@ -907,8 +907,9 @@ namespace CardCore.Editor
             ng2.Effects[0].TriggerTiming = (int)TriggerTiming.Activate_Active;
             ng2.Effects[1].TriggerTiming = (int)TriggerTiming.Activate_Active;
             var rng2 = CardCostService.Derive(ng2);
-            Assert(CardCompositionCost.FreeAttrBaseOf(ng2) == 1 && rng2.DerivedCost[ManaType.Gray] == 4f,
-                   "计价锚：NoGuard+2技能 → 底1（预算优先 攻+首槽）+超槽恒1灰+S 3灰 = 灰4（2026-11-14 基础属性归灰后旧灰1红2绿2 退役）");
+            Assert(CardCompositionCost.FreeAttrBaseOf(ng2) == 0 && rng2.DerivedCost[ManaType.Gray] == 4f,
+                   "计价锚：NoGuard+2技能 → 底0（结构项 攻+2槽=3 占满 3 点预算）+ 属性 8 点全灰 4 = 灰4"
+                   + "（2026-11-28 统一底盘口径：三卡型同式、结构项=槽+攻/守，旧「底1+超槽恒1灰+S3灰」生物特例退役——总价等价）");
 
             // ---- 底盘纯函数（2026-10-15 卡型默认分配定案）：SurplusOf=免费点（生物=3−攻守→属性1+opt-out；
             //      非生物=3−效果槽）；StructuralSurcharge=超槽加价（生物=每槽；非生物=结构项>3 差额）----

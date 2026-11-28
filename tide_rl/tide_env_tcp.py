@@ -84,6 +84,7 @@ class TideEnvTcp(gym.Env):
         model_theme: str = "",
         model_doped: str = "",
         picks_mode: str = "macro",
+        chain_dims: int = 0,
     ):
         """
         Args:
@@ -104,6 +105,9 @@ class TideEnvTcp(gym.Env):
                          "macro"=多步计划只产选项提交行（默认；[20]=1，选中后 OpenAndAutoComplete
                          按共享序一次选满提交）/ "step"=A6 逐步行（首步行+闸内拾取，现状口径）/
                          "both"=并存（仅诊断，摊薄 logits 不进训练）。info.picksMode 回显供断言
+            chain_dims: Python 侧派生链进度维数（2026-11-28 密度+链进度实验；0=旧的 100 维口径）。
+                         >0 时在 `_parse_obs` 末尾用 `chain_features.chain_dims` 追加同样维度——
+                         C# 观测不变（LAYOUT_VERSION 不动），训练 shard 与评测必须同源。
         """
         super().__init__()
 
@@ -115,6 +119,8 @@ class TideEnvTcp(gym.Env):
         self.model_theme = model_theme
         self.model_doped = model_doped
         self.picks_mode = picks_mode  # v22 二期 S2a：macro/step/both（reset 可按次覆盖）
+        # 派生链进度维数（0=旧口径；>0 时 obs["global_"] 在解析后追加同样维数）
+        self.chain_dims = int(chain_dims)
         self._last_model_theme = ""  # 最近一局实际下发的模型卡组主题（"all" 随机后的具体 key）
 
         self.sock = None
@@ -132,7 +138,7 @@ class TideEnvTcp(gym.Env):
                     low=0, high=999, shape=(MAX_CARDS, N_CARD_FEATURES), dtype=np.float32
                 ),
                 "global_": spaces.Box(
-                    low=0, high=999, shape=(N_GLOBAL_FEATURES,), dtype=np.float32
+                    low=0, high=999, shape=(N_GLOBAL_FEATURES + self.chain_dims,), dtype=np.float32
                 ),
                 "actions_": spaces.Box(
                     low=0, high=999, shape=(MAX_ACTIONS, N_ACTION_FEATURES), dtype=np.float32
@@ -198,6 +204,13 @@ class TideEnvTcp(gym.Env):
         self.last_n_actions = int(n_actions)
         actions = actions.reshape(-1, N_ACTION_FEATURES)[:n_actions]
         actions = pad_or_truncate_actions(actions, MAX_ACTIONS)
+
+        # 派生链进度维（2026-11-28 密度+链进度实验）：C# 只发 100 维，追加维在此补算——
+        # 训练 shard 用 chain_features.chain_dims 同一函数生成，两端口径一致才允许 eval。
+        if self.chain_dims:
+            import chain_features
+            dims = chain_features.chain_dims(cards[None, ...])[:, : self.chain_dims]
+            global_ = np.concatenate([global_, dims[0]], axis=0).astype(np.float32)
 
         # 不携带任何掩码字段（2026-11-02 清理）：动作行 [0] 位即 valid 标志，
         # 编码器/导出图/消费脚本一律经 tide_features.action_valid_mask 自算

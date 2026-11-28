@@ -646,14 +646,23 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 
 ## 5. 哪些改动必须重训
 
+> **判据（P-1 2026-11-19 起）**：模型能否加载只看「维度 + embedding 池尺寸」
+> （`OnnxTidePolicy.ValidateModelLayout`），不再有卡表/清单指纹对账；身份下标是
+> `1 + SplitMix64(hash) % (pool-1)` 纯派生。所以**改一条原子/一张卡的内容不会作废旧行**——
+> 变化处只落一个新行，那一行是**冷 embedding**（训练期没梯度访问过），该效果等同新卡；
+> 其余卡不受影响，要恢复水平就续训/热启动。口径详解见
+> [tide_rl/README.md §容量口径](../tide_rl/README.md)。
+
 | 改动 | 要重训？ | 能否预先判断 |
 |---|---|---|
-| 卡表 / 原子表 / 费用公式 | ✅ 必须 | ✅ 用 `Tools/规范总校验` 对账 |
-| 观测特征 / 布局版本 | ✅ 必须 | ✅ 编码器自检 |
-| 动作空间（LAE 枚举/动作特征/交互参数） | ✅ 必须 | ✅ `audit_action_space.py` + §4.5；布局 v18 后旧模型作废 |
+| 维度 / 布局版本 / embedding 池尺寸（`N_CARD_FEATURES`、`NAction`、`NGlobal`、`MaxCards`、`N_CARD_POOL`、`N_EFFECT_TYPES`） | ✅ 必须（权重形状变，旧 checkpoint/ONNX 直接拒载） | ✅ 编码器自检 + `Tools/验证/稳定下标（P-1）` 常量对账 |
+| 观测特征**改义**（维度不变：复用死维 / 改某维含义） | ✅ 必须（加载闸查不出，模型能加载但语义错，最危险） | ⚠️ 人判 |
+| 动作空间（LAE 枚举/动作特征/交互参数） | ✅ 必须 | ✅ `audit_action_space.py` + §4.5；当前布局 v22 |
 | 奖励函数 / λ | ✅ 必须 | ✅ 跑 100 局看 reward 分布 |
 | **对战规则**（后手护甲/开局补偿等） | ✅ 必须 | 见 §4.6：headless 当前缺后手 +5 甲（2026-11-20） |
 | 网络结构 | ✅ 新增模块必须重训（二期 S1-5 起：`--init-params` 形状匹配合并可继承**同名同形状**的旧叶子，2026-11-26） | ⚠️ 半预判 |
+| **原子表内容**：改一行原子的参数/数值/目标域、改卡的原子组合、新增原子行（维度与池都不动） | ⚠️ **不必从头**：旧 checkpoint/ONNX 仍能加载（不拒载）；但该原子实例的精确身份行是新**冷行**，等于新卡 → 续训 / 热启动恢复 | ✅ 影响面 = 引用它的卡（先例 2026-11-18 费用重推导：4 张卡需重学、其余不受影响） |
+| 费用公式 / Tier 档位（→ 参数块 [8] `costTotal` 变，不新增身份行） | ⚠️ 旧权重可加载，属观测数值漂移 → 续训 + 重评 | ✅ `Tools/规范总校验` 对账 |
 | 超参（lr/熵/clip） | ❌ 不用重训，重跑即可 | ❌ 只能看曲线 |
 | 表现层 | ❌ | — |
 
@@ -718,16 +727,16 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
   **来源卡当前 Zone**（`FeatureKeyExceptSource`，同区同内容副本仍折叠）——牌库顶（Deck）与手牌
   （Hand）不再互并。修后 DeckVerifier 目标 **40/40**（⑨ 两条转绿）。
 
-- **ONNX 导出 → manifest stamp → 游戏内接线**：新权重必须重跑 `tide_rl/export_onnx.py` 重导出（同时写
-  layoutVersion/dims 与卡表指纹进 onnx metadata），再经热更收集器进 `AIModel` 组。
+- **ONNX 导出 → 部署对账 → 游戏内接线**：新权重必须重跑 `tide_rl/export_onnx.py` 重导出（写
+  layoutVersion/dims 与 embedding 池尺寸进 onnx metadata；**P-1 2026-11-19 起不再写卡表指纹 /
+  manifest stamp**——判代只靠「输入维度 + 池尺寸」），再经热更收集器进 `AIModel` 组。
   旧代模型（2026-10-14）已于 2026-11-18 归档至 `Assets/Art/AIModels_Retired/tide_policy.onnx`
-  （`AIModels` 现为空目录，难度 2 恒回落 SimpleAI）：其 manifest 是 `faf5ba09…`，
-  当前卡表是 `a533bf8c…`（2026-11-18 费用重推导后；2026-11-17 曾为 `07b55a17`）——两者不匹配，
-  加载侧 `OnnxTidePolicy.ValidateModelLayout`（dims 硬校验）或卡身份清单会拒，
-  `NeuralAiDriver` 响亮回落 SimpleAI（`Assets/Scripts/HotUpdate/AI/NeuralAI/NeuralAiDriver.cs:97`）。
-  **（2026-11-24 更新：「AIModels 为空」是 11-18 的口径；其后部署过过渡模型，现目录内是 11-23 导出的
-  v20 模型〔fixture 头 `layout_version 20 / nCard 157 / nGlobal 88`〕。布局升 v21 定稿〔158/100〕后它同样被
-  `ValidateModelLayout` 拒载回落 SimpleAI——重训 + 重导出前难度 2 的模型 AI 不可用。）**
+  （当时的拒载判据是 manifest `faf5ba09…` vs 卡表 `a533bf8c…` 不匹配；该判据已由
+  `OnnxTidePolicy.ValidateModelLayout`（dims + 池尺寸硬校验）取代），
+  `NeuralAiDriver` 响亮回落 SimpleAI（`Assets/Scripts/HotUpdate/AI/NeuralAI/NeuralAiDriver.cs:91`）。
+  **（2026-11-29 更新：`Assets/Art/AIModels` 现放 2026-11-27 导出的 v20 过渡件〔fixture 头
+  `layout_version 20 / nCard 157 / nGlobal 88 / nAction 20`〕；当前契约 v22〔158/100/26/池
+  16384·4096〕会直接拒载——重训 + 重导出前难度 2 的模型 AI 不可用。）**
   **入口已接、缺的是"训练完 → 重导出 → 换模型"这一步**：木桩测试难度 2 = `NeuralAiDriver`（模型）；
   联机空椅 `btn-add-ai` = `NetAiFiller` 回环客户端（决策层 `NetClientBrain` 启发式，是否接模型见
   原《表现侧待完成项》（已删除） §6 M2）。不阻断开训。
@@ -778,6 +787,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 | 2026-11-24 | **布局升 v21（卡组分布与策略分界，§4.3）**：己方牌库块改「每种唯一卡一槽 + [157] 张数」、+g[88..95] 己方牌库开局标签、+g[96] 截断标记；同批攻/守资格入内容身份（原子槽 [10]/[11]、结构哈希、卡特征 [7] 加攻资格闸）。卡特征 157→158 / globals 88→97 / 动作 20 不变 | 绿 60 张此前被 30 槽截断只见 2 种卡、己方无牌库标签（红蓝费档几乎重合只能靠颜色分）；实施中发现火灵·攻/守仅攻守资格不同却观测逐位相同（红·快攻只见 4 种）——用户定案攻/守=带发动条件的主动效果，按效果行同构补进身份。旧 checkpoint/ONNX/fixture 全废（库内 v20 ONNX 加载期拒载回落 SimpleAI）；验证器 40/40（A7 后全绿）；**待验收**，证据见附 A.1 |
 | 2026-11-24 晚 | **v21 定稿=100（回到一期训练目标 B0.3，用户拍板；「不再讨论 v22」已作废——2026-11-26 起为 v22）**：+g[97]/g[98] 双方手牌上限（RuleHooks 单源）+g[99] 己方超上限剩余待弃（A0 逐张弃配套）。globals 97→100 / 其余三维不变 | 手牌上限三特征（契约 §2·II）；DeckVerifier ⓪/①b/⑪ 断言（起手 8 张>7→g[99]=1、对手座次 0、三套预组 7/7）；旧口径 grep 归零（`NGlobal = 97`/`N_GLOBAL_FEATURES = 97`/`158/97` 代码 0 行）；**待验收** |
 | 2026-11-26 | **二期 S1 表示层**（[二期训练架构_实施计划](二期训练架构_实施计划.md) §3）：原子 token 化 + 1 层 set-attention 替换三路 masked-sum；三路可学习权重 α；身份通路 dropout p=0.1；Actor/Critic 卡槽 query-attention 池化 + 动作行 attend 卡槽；辅助头；`--init-params` 形状匹配合并。**S1b 牌库集合编码**（同日追加）：Actor/Critic 各自对己方牌库块（30 槽）做 query=global 的 attention → Dense 并入 context。布局 v21 不变、C# 零改动；参数 4,188,545→4,336,006（S1）→4,402,054（S1b，68 叶子） | 均值池化把 191 槽压成 1 个向量、原子集合被求和丢掉组合性（计划 §1 C1b/C3）；牌库块一直在观测里但被均值池化吃掉，「我满编了哪几种卡」没有独立通路（计划 §2.5 D3）。**待验收**：实施差异与证据见计划 §3「S1 / S1b 实施记录」 |
+| 2026-11-29 | **对局规则变更（属 §5「对战规则」= 必须重训项）**：① 局面门「命运一抽」→「**唯一**」（`GateId=Unique`）：判定**恒真**（奖励无条件触发），限量从容量门（每 10 张 1 张）改为**唯一门（每卡组 1 张）**，容量门整族删除（`ComposerCatalog.IsCapacityGate`/`SlotCapacity` 分支退役）；旧键 `DrawnInStandbyThisTurn` 仅存档/教学数据兜底。② 局面门「本回合使用的第一张卡」→「**本回合的第一个效果**」（`GateId=FirstEffectThisTurn`）：**自己的回合中**该玩家第一个**发动**的效果，主动+自动都算（旧口径只数出牌宣言 `CardsPlayed`）；新数据源 `MatchStatsService.EffectsStarted`（`EffectExecutor.ExecuteAsync` 入口每实例记一次）。观测/动作维度与池尺寸**未变**（布局仍 v22/158/100/26），旧 checkpoint 可加载但策略分布已偏移 | 观测契约不变≠环境不变：两个门的判定口径都换了，旧权重按旧规则学的价值/策略会系统性偏差（§5「对战规则」行）；教学数据（TutorialEffects 12 处 gate 键）已同批改名；`Assets/Art/AIModels` 的 v20 过渡件本就配 v22 拒载，重训时一并重导出 |
 
 ## 10. 未来拓展：人类对局日志（模仿学习）
 

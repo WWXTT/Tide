@@ -49,7 +49,7 @@ from tide_env import TideEnv
 from train_tide_complete import (
     Args, THEME_KEYS, evaluate_greedy, parse_eval_themes,
 )
-from eval_checkpoint import resolve_run_dir, pick_ckpt, args_from_run
+from eval_checkpoint import resolve_run_dir, pick_ckpt, args_from_run, chain_dims_of
 
 DECK_ORDER = ("red", "green", "blue")
 CN = {"red": "红", "green": "绿", "blue": "蓝"}
@@ -205,16 +205,17 @@ def main():
         raise SystemExit(f"[!] --model-themes 非法：{bad or mt_spec!r}")
 
     # ===== 建网络 + 载权重（与 eval_checkpoint 同口径）=====
+    chain = chain_dims_of(run_dir)
     agent = create_tide_agent(channels=args.channels, rnn_channels=args.rnn_channels,
                               rnn_type=args.rnn_type)
-    dummy_obs = sample_input()
+    dummy_obs = sample_input(global_extra=chain)
     dummy_obs = jax.tree.map(lambda x: x[None, ...], dummy_obs)
     params = agent.init(jax.random.PRNGKey(args.seed), init_rstate(args.rnn_type), dummy_obs)
     with open(ckpt, "rb") as f:
         params = flax.serialization.from_bytes(params, f.read())
     jit_apply = jax.jit(agent.apply)
     print(f"[ckpt] {ckpt}（split={meta.get('_split')} step={meta.get('step')} "
-          f"update={meta.get('update')} time={meta.get('time')}）", flush=True)
+          f"update={meta.get('update')} time={meta.get('time')} chain_dims={chain}）", flush=True)
 
     env = TideEnv(
         unity_path=args.unity_path,
@@ -226,6 +227,7 @@ def main():
         model_doped=args.model_doped,
         startup_timeout=args.startup_timeout,
         step_timeout=args.step_timeout,
+        chain_dims=chain,
     )
 
     t0 = time.time()

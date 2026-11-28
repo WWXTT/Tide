@@ -212,6 +212,13 @@ namespace SynergyUI
                 if (nested)
                     errors.Add($"{name}：效果「{fxName}」的分支奖励里再嵌分支（不能被两种分支叠加强化）");
             }
+
+            // 唯一分支限量（2026-11-29 定案）：一张卡最多 1 个「唯一」分支——
+            // 「一个卡组只能有一张卡带有一个此分支的效果」；卡组级按卡计数，此处按分支计数兜底。
+            int uniqueBranches = CardCore.ComposerCatalog.CountUniqueGateBranches(card);
+            if (uniqueBranches > 1)
+                errors.Add($"{name}：挂了 {uniqueBranches} 个「唯一」分支——一张卡最多 1 个"
+                           + "（每卡组只允许一张卡带一个此分支的效果）");
             return errors;
         }
 

@@ -136,7 +136,7 @@ namespace CardCore.Editor.Tests
                         refId = DealRow(), value = 1,
                         branch = new BranchEntryData
                         {
-                            settle = 1, gateId = "FirstCardThisTurn",
+                            settle = 1, gateId = "FirstEffectThisTurn",
                             then = new List<AtomicEffectEntry> { new AtomicEffectEntry { refId = EmberId, value = 1 } },
                         },
                     },

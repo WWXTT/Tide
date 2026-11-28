@@ -267,6 +267,11 @@ namespace CardCore
 
             var effect = instance.Definition;
 
+            // 效果发动计数（2026-11-29「本回合的第一个效果」门的数据源）：主动/自动都记，一个实例恰一次；
+            // 放在发动无效判定之前——被无效的发动也是「发动过」，槽位已占；且必须早于本效果内部的任何
+            // 门判定，门读到 1 才表示「自己就是本回合第一个」。
+            MatchStatsService.Instance?.RecordEffectStarted(instance.Controller);
+
             // 动态数量（2026-11-14）：声明期收集表落在本次执行的原子图上——计价（若需现付）/
             // 目标选取（按 N 消费预选队列）同表；幂等。
             CostDerivationService.ApplyDynamicCounts(effect, instance.DynamicCounts);
@@ -323,7 +328,7 @@ namespace CardCore
                 Duration = effect.Duration,               // 组合层编排属性随 context 下发（参照 ModeIndex 先例）
                 TriggerLimitPerTurn = effect.TriggerLimitPerTurn, // 次数档随授予传入关键词台账（2026-10-07 深夜）
                 SummonDropZone = effect.SummonDropZone,
-                CastCard = instance.CastCard, // 施放链路宿主卡（状态门 DrawnInStandbyThisTurn 用）
+                CastCard = instance.CastCard, // 施放链路宿主卡（旧状态门 DrawnInStandbyThisTurn 兜底用；新「唯一」门不用它）
                 ResolvingEffect = effect, // P9b：引用卡槽按 (来源卡ID, 效果序号) 解析卡组期绑定
                 RespondedEntry = instance.RespondedEntry, // E1-1 响应绑定透传：反制原子读它打标（跟谁入栈反制谁）
                 Interaction = instance.Interaction, // 声明期交互参数（P1 2026-11-19 v0.3）：移动格/宣言名

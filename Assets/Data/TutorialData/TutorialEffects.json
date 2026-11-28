@@ -88,8 +88,8 @@
     },
     {
       "id": "E9FC6D18",
-      "name": "对对方目标造成1点伤害；若为本回合使用的第一张卡，再对对方目标造成1点伤害",
-      "hash": "E9FC6D18",
+      "name": "对对方目标造成1点伤害；若为本回合的第一个效果，再对对方目标造成1点伤害",
+      "hash": "689BFAEA",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -109,7 +109,7 @@
             ],
             "branch": {
               "settle": 1,
-              "gateId": "FirstCardThisTurn",
+              "gateId": "FirstEffectThisTurn",
               "then": [
                 {
                   "refId": "a4b823fc",
@@ -1728,8 +1728,8 @@
     },
     {
       "id": "1458E272",
-      "name": "对一个对方单位附加1层紊乱；若为本回合使用的第一张卡，磨对手牌库2张",
-      "hash": "1458E272",
+      "name": "对一个对方单位附加1层紊乱；若为本回合的第一个效果，磨对手牌库2张",
+      "hash": "8A81154B",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1753,7 +1753,7 @@
         },
         {
           "kind": 1,
-          "gid": "FirstCardThisTurn",
+          "gid": "FirstEffectThisTurn",
           "then": [
             {
               "refId": "e81b5f7e",
@@ -1768,8 +1768,8 @@
     },
     {
       "id": "C64722D6",
-      "name": "将一个对方单位弹回手牌；若为本回合使用的第一张卡，为己方角色添加4层护甲",
-      "hash": "C64722D6",
+      "name": "将一个对方单位弹回手牌；若为本回合的第一个效果，为己方角色添加4层护甲",
+      "hash": "123CA656",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1793,7 +1793,7 @@
         },
         {
           "kind": 1,
-          "gid": "FirstCardThisTurn",
+          "gid": "FirstEffectThisTurn",
           "then": [
             {
               "refId": "9ff1954d",
@@ -1808,8 +1808,8 @@
     },
     {
       "id": "F76F20C5",
-      "name": "消灭一个对方生物；若为本回合使用的第一张卡，磨对手牌库2张",
-      "hash": "F76F20C5",
+      "name": "消灭一个对方生物；若为本回合的第一个效果，磨对手牌库2张",
+      "hash": "DBDBC01D",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1833,7 +1833,7 @@
         },
         {
           "kind": 1,
-          "gid": "FirstCardThisTurn",
+          "gid": "FirstEffectThisTurn",
           "then": [
             {
               "refId": "e81b5f7e",
@@ -1848,8 +1848,8 @@
     },
     {
       "id": "C672DDD7",
-      "name": "将一个对方单位从本局游戏中抹除；若为本回合使用的第一张卡，为己方角色添加4层护甲",
-      "hash": "C672DDD7",
+      "name": "将一个对方单位从本局游戏中抹除；若为本回合的第一个效果，为己方角色添加4层护甲",
+      "hash": "B3C16EDF",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1873,7 +1873,7 @@
         },
         {
           "kind": 1,
-          "gid": "FirstCardThisTurn",
+          "gid": "FirstEffectThisTurn",
           "then": [
             {
               "refId": "9ff1954d",
@@ -2218,7 +2218,7 @@
     {
       "id": "6229F9B6",
       "name": "对一个己方角色附加1层减半；若为本回合第一张牌，再获得4层护甲",
-      "hash": "7702FE1C",
+      "hash": "DDA16ADB",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2244,7 +2244,7 @@
         },
         {
           "kind": 1,
-          "gid": "FirstCardThisTurn",
+          "gid": "FirstEffectThisTurn",
           "then": [
             {
               "refId": "9ff1954d",
@@ -2358,8 +2358,8 @@
     },
     {
       "id": "6AAD18EB",
-      "name": "冻结一个对方地牌：横置并放置1层冻结指示物，冻结期间无法重置，持有者回合结束时自动解除1层冻结；若为本回合使用的第一张卡，将双方墓地各2张洗回牌库",
-      "hash": "3F54D56A",
+      "name": "冻结一个对方地牌：横置并放置1层冻结指示物，冻结期间无法重置，持有者回合结束时自动解除1层冻结；若为本回合的第一个效果，将双方墓地各2张洗回牌库",
+      "hash": "63DA676D",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2381,7 +2381,7 @@
             ],
             "branch": {
               "settle": 1,
-              "gateId": "FirstCardThisTurn",
+              "gateId": "FirstEffectThisTurn",
               "then": [
                 {
                   "refId": "9af09c90",
@@ -2399,8 +2399,8 @@
     },
     {
       "id": "C2F5F7ED",
-      "name": "将对手牌库顶的1张牌送入墓地；若为本回合使用的第一张卡，将双方墓地的2张卡洗回牌库",
-      "hash": "C2F5F7ED",
+      "name": "将对手牌库顶的1张牌送入墓地；若为本回合的第一个效果，将双方墓地的2张卡洗回牌库",
+      "hash": "8B4C887E",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2422,7 +2422,7 @@
             ],
             "branch": {
               "settle": 1,
-              "gateId": "FirstCardThisTurn",
+              "gateId": "FirstEffectThisTurn",
               "then": [
                 {
                   "refId": "9af09c90",
@@ -2856,8 +2856,8 @@
     },
     {
       "id": "EA8346E6",
-      "name": "对3个对方战场的生物各附加1层紊乱指示物（期间不能以玩家为攻击目标，持有者回合结束时自动解除一层）；若为本回合使用的第一张卡，将双方墓地各2张洗回牌库",
-      "hash": "45516A8B",
+      "name": "对3个对方战场的生物各附加1层紊乱指示物（期间不能以玩家为攻击目标，持有者回合结束时自动解除一层）；若为本回合的第一个效果，将双方墓地各2张洗回牌库",
+      "hash": "870AB856",
       "timing": 19,
       "activation": 2,
       "selection": 1,
@@ -2881,7 +2881,7 @@
         },
         {
           "kind": 1,
-          "gid": "FirstCardThisTurn",
+          "gid": "FirstEffectThisTurn",
           "then": [
             {
               "refId": "9af09c90",
@@ -3856,8 +3856,8 @@
     },
     {
       "id": "FXGREEN01",
-      "name": "地牌上限+1，并从卡组随机将1张带元素费用的卡横置加入元素池；若为本回合使用的第一张卡，为一手牌添加2层绿色费用减少指示物",
-      "hash": "A1CE6161",
+      "name": "地牌上限+1，并从卡组随机将1张带元素费用的卡横置加入元素池；若为本回合的第一个效果，为一手牌添加2层绿色费用减少指示物",
+      "hash": "7AB01470",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3876,7 +3876,7 @@
         },
         {
           "kind": 1,
-          "gid": "FirstCardThisTurn",
+          "gid": "FirstEffectThisTurn",
           "then": [
             {
               "refId": "48083c16",
@@ -4162,8 +4162,8 @@
     },
     {
       "id": "FXGREEN09",
-      "name": "登场时，为己方角色添加2层护甲；若为本回合使用的第一张卡，为一手牌添加2层绿色费用减少指示物",
-      "hash": "36D7FCB7",
+      "name": "登场时，为己方角色添加2层护甲；若为本回合的第一个效果，为一手牌添加2层绿色费用减少指示物",
+      "hash": "210F74DF",
       "cost": [
         0.0,
         0.0,
@@ -4182,7 +4182,7 @@
         },
         {
           "kind": 1,
-          "gid": "FirstCardThisTurn",
+          "gid": "FirstEffectThisTurn",
           "then": [
             {
               "refId": "48083c16",
@@ -4769,8 +4769,8 @@
     },
     {
       "id": "99725E71",
-      "name": "登场时，若它是本回合使用的第一张卡，召唤1个教学生物2衍生物",
-      "hash": "E5F69742",
+      "name": "登场时，若它是本回合的第一个效果，召唤1个教学生物2衍生物",
+      "hash": "6341C9A3",
       "steps": [
         {
           "kind": 0,
@@ -4778,7 +4778,7 @@
             "refId": "1dae71b7",
             "branch": {
               "settle": 1,
-              "gateId": "FirstCardThisTurn",
+              "gateId": "FirstEffectThisTurn",
               "then": [
                 {
                   "refId": "f3ca462e",
