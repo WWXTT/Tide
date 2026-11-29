@@ -24,8 +24,10 @@ namespace SynergyUI
         public string Name = "";
         public string CostText = "";    // 如「红2 灰1」（文本兜底——方格缺数据时卡面仍可显示）
         public ElementCost Costs;       // 费用明细（净费口径——CardNetCost.NetCostOf 实时推导，P4 2026-10-29）
-        public ElementCost PayloadCost; // 代价色构成（2026-11-03 CostSquares Cost2 组数据源：施放期代价
-                                        // 按色生成面 PayloadGrantByColor，与净费抵扣/地牌门槛同源；null=无代价）
+        public ElementCost PayloadCost; // 代价色构成（CostSquares Cost2 组数据源；null=无代价）。口径分叉
+                                        // （2026-11-30）：FromHand=施放期桶 PayloadCostOf（引擎实付——与净费
+                                        // 抵扣/地牌门槛同源）；FromCardDataFull=构筑期 PreviewPayloadOf（法术
+                                        // 含主动行代价——与卡池行「费用=消耗+代价」同屏对齐）
         public string StatsText = "";   // 如「3/2」「耐久2」
         public string TypeText = "";    // 生物/法术/结界…
         public string KeywordsText = "";
@@ -50,7 +52,11 @@ namespace SynergyUI
         public bool AttackAbility, GuardAbility;
         public string PayloadText = "";                  // cost 区：代价行（PayloadCost 产黑白元素等；空=藏区）
         public List<string> KeywordChips;                // keys 区：关键词中文简称芯片（null/空=藏区）
-        public List<(string Name, int Layers)> CounterChips; // stats 区：指示物简称+层数（空=藏区）
+        public List<(string Name, int Layers, CardCore.Attribute.CounterPolarity Polarity)> CounterChips;
+                                                        // stats 区：指示物简称+层数+极性（空=藏区）。
+                                                        // 极性（2026-11-30 用户定案）：ACardView states
+                                                        // 拼行按极性染色——Positive 绿/Negative 红/Neutral 白
+                                                        //（ValueText 色板；「已横置」恒白）
         public string ActiveEffectText = "";             // effect 区：唯一主动效果全文（空=藏区）
         /// <summary>effect 行费用组（2026-11-06 方格改版）：带效果级代价的主动=净费
         ///（ActiveEffectNetCost=发动费−抵扣），无代价行=锚价/模式费账单；全零=藏费用行。</summary>
@@ -128,9 +134,10 @@ namespace SynergyUI
             }
             else if (d.Supertype == Cardtype.Enchantment) it.AttrDurability = CardCompositionCost.TotalDurabilityOf(d);
             it.PayloadText = PayloadTextOf(d);
-            // 代价色构成（2026-11-06 预览补齐）：与手牌 FromHand 同口径——合成器/卡组构筑的
-            // ACard 预览同样显 Cost2 代价方格（此前只有手牌填，预览恒缺）。
-            it.PayloadCost = PayloadCostOf(d);
+            // 代价色构成（2026-11-06 预览补齐；2026-11-30 口径改版）：构筑期预览走 PreviewPayloadOf
+            // ——法术主动行代价此前恒缺席（施放期桶只收非主动行，17/18 代价卡是法术 → Cost2 恒藏），
+            // 改与卡池行「费用=消耗+代价」（CardRowText.FeeOf）同屏对齐；手牌 FromHand 仍走施放期桶。
+            it.PayloadCost = PreviewPayloadOf(d);
             it.EffectSpeed = EffectSpeedOf(d); // effect 行速度标签（2026-11-06：类别驱动单源）
 
             // keys 芯片：印刷关键词（合成期无运行态，无授予/净化合并）
@@ -153,7 +160,8 @@ namespace SynergyUI
                 for (int i = 0; i < castable.Count; i++)
                 {
                     var fx = castable[i];
-                    var text = AtomText.RenderEffectSummary(new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, d);
+                    var text = AtomText.RenderEffectSummary(new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, d,
+                        AtomTextColor.UiCard); // 条件黄（2026-11-30 着色定案：UI 静态面奖励白）
                     it.ActiveEffectLabels.Add(SpellEffectLabel(fx, i));
                     it.ActiveEffectLines.Add(text ?? "");
                     // 费用组=净费（无代价=模式费）；2026-11-09 逐色进位：卡侧费=引擎实扣整数
@@ -170,7 +178,8 @@ namespace SynergyUI
                     if (fx == null || rowSet != null && rowSet.Contains(fx)) continue;
                     var timing = (TriggerTiming)fx.TriggerTiming;
                     var isActive = timing == TriggerTiming.Activate_Active || timing == TriggerTiming.Activate_Instant;
-                    var text = AtomText.RenderEffectSummary(new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, d);
+                    var text = AtomText.RenderEffectSummary(new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, d,
+                        AtomTextColor.UiCard); // 条件黄（2026-11-30 着色定案：UI 静态面奖励白）
                     if (string.IsNullOrEmpty(text)) continue;
                     if (isActive && string.IsNullOrEmpty(it.ActiveEffectText))
                     {
@@ -189,9 +198,9 @@ namespace SynergyUI
         }
 
         /// <summary>施放期代价色构成 → Cost2 方格数据（2026-11-06 提单源）：FromHand（手牌扇/战斗）
-        /// 与 FromCardDataFull（合成器/卡组构筑预览）共用——施放期桶口径（2026-11-08 代价效果级化：
-        /// 非主动效果行入桶；主动效果级代价走行级 ActiveEffectPayloadCost(s)）。
-        /// null=无施放期代价（SetPayloadCosts(null)=藏 Cost2 组）。</summary>
+        /// 专用——施放期桶口径（2026-11-08 代价效果级化：非主动效果行入桶；主动效果级代价走行级
+        /// ActiveEffectPayloadCost(s)）。FromCardDataFull 2026-11-30 起改走构筑期口径
+        /// PreviewPayloadOf（法术含主动行代价）。null=无施放期代价（SetPayloadCosts(null)=藏 Cost2 组）。</summary>
         private static ElementCost PayloadCostOf(CardData data)
         {
             var grant = CardCostService.PayloadGrantByColor(data);
@@ -199,6 +208,18 @@ namespace SynergyUI
             var payloadCost = new ElementCost();
             foreach (var kv in grant) payloadCost[kv.Key] = kv.Value;
             return payloadCost.IsZero ? null : payloadCost;
+        }
+
+        /// <summary>构筑期预览代价（2026-11-30 预览费条代价补齐）：法术=择一主动模式的效果级代价
+        ///（CardRowText.SpellModePayloadOf——与卡池行费标同一模式选择；该模式无代价时回落施放期桶
+        /// PayloadCostOf，现表无法术非主动行代价形态）；生物/结界=施放期桶 PayloadCostOf（引擎实付
+        /// 口径不变）。只服务 FromCardDataFull（合成器/卡组构筑预览）——FromHand 对局口径不经过此处。</summary>
+        private static ElementCost PreviewPayloadOf(CardData d)
+        {
+            if (d == null) return null;
+            if (d.Supertype == Cardtype.Spell)
+                return CardRowText.SpellModePayloadOf(d) ?? PayloadCostOf(d);
+            return PayloadCostOf(d);
         }
 
         /// <summary>法术效果行标题（2026-11-01 抉择上卡·承袭原模式窗选项文案口径）：
@@ -293,6 +314,16 @@ namespace SynergyUI
             bool autoSuppressed = !insulatorActive
                                   && CardCore.Attribute.SuppressRules.IsAutoSuppressed(sup.nullify, sup.sleep);
 
+            // 着色策略（2026-11-30 用户定案）：本地模式有引擎对象→对战面（有限分支 Gate 奖励逐门
+            // 绿/红，判定单源=IsGateArmedPreview，金圈同口径）；网络/快照模式→UI 静态面（条件黄、奖励白）。
+            // 被压行不传策略（null=零标签）——TMP 内层色标签会压过 SuppressedText 外层灰显，
+            // 删除线灰显完整性优先于分支着色。
+            var colors = v.CoreCard != null
+                ? AtomTextColor.ForBattle(a => BranchConditionEvaluator.IsGateArmedPreview(v.CoreCard, a?.branch))
+                : AtomTextColor.UiCard;
+            var activeColors = activeSuppressed ? null : colors;
+            var autoColors = autoSuppressed ? null : colors;
+
             // keys 芯片：运行态关键词优先（含授予/净化），回落印刷；本体关键词被压（沉睡/失效）
             // → 芯片划线灰显（与引擎 HasKeyword 读假同口：SuppressRules.IsAutoSuppressed）
             var keywords = v.Runtime?.Keywords ?? data?.Keywords?.ToArray();
@@ -300,7 +331,7 @@ namespace SynergyUI
                 it.KeywordChips = keywords.Where(k => !string.IsNullOrEmpty(k))
                     .Select(k => SuppressedText(KeywordZh(k), autoSuppressed)).ToList();
 
-            // stats 芯片：运行态指示物（层数≠0 且非内部读数层）
+            // stats 芯片：运行态指示物（层数≠0 且非内部读数层）；极性随规格（2026-11-30 states 染色）
             if (v.Runtime?.Counters != null)
             {
                 foreach (var c in v.Runtime.Counters)
@@ -308,8 +339,9 @@ namespace SynergyUI
                     if (c == null || c.Value == 0) continue;
                     var spec = CardCore.Attribute.CounterRules.Find(c.Key);
                     if (spec != null && spec.LayerRole == CardCore.Attribute.CounterLayerRole.Reading) continue;
-                    (it.CounterChips ??= new List<(string, int)>())
-                        .Add((string.IsNullOrEmpty(spec?.DisplayName) ? c.Key : spec.DisplayName, c.Value));
+                    (it.CounterChips ??= new List<(string, int, CardCore.Attribute.CounterPolarity)>())
+                        .Add((string.IsNullOrEmpty(spec?.DisplayName) ? c.Key : spec.DisplayName, c.Value,
+                            spec?.Polarity ?? CardCore.Attribute.CounterPolarity.Neutral));
                 }
             }
 
@@ -330,7 +362,8 @@ namespace SynergyUI
                 for (int i = 0; i < castable.Count; i++)
                 {
                     var fx = castable[i];
-                    var text = AtomText.RenderEffectSummary(new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, data);
+                    var text = AtomText.RenderEffectSummary(new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, data,
+                        activeColors); // 2026-11-30 着色：对战面逐门绿/红（被压行=白零标签，灰显不穿色）
                     it.ActiveEffectLabels.Add(SpellEffectLabel(fx, i));
                     it.ActiveEffectLines.Add(string.IsNullOrEmpty(text)
                         ? "" : SuppressedText(text, activeSuppressed)); // 2026-11-06：公式文本退役——纯摘要
@@ -348,7 +381,8 @@ namespace SynergyUI
                     if (fx == null || rowSet != null && rowSet.Contains(fx)) continue;
                     var timing = (TriggerTiming)fx.TriggerTiming;
                     var isActive = timing == TriggerTiming.Activate_Active || timing == TriggerTiming.Activate_Instant;
-                    var text = AtomText.RenderEffectSummary(new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, data);
+                    var text = AtomText.RenderEffectSummary(new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, data,
+                        isActive ? activeColors : autoColors); // 2026-11-30 着色：主动/被动各按其压制态给策略
                     if (string.IsNullOrEmpty(text)) continue;
                     if (isActive && string.IsNullOrEmpty(it.ActiveEffectText))
                     {

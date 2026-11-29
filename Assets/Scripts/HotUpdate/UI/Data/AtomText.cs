@@ -354,14 +354,17 @@ namespace SynergyUI
                     refNoun = AxisPhraseOf(refAxis, true, -1);
                 body = body.Replace("{reference}", refNoun);
             }
-            // {衍生物} → 模板卡名（2026-10-09 衍生物召唤配套）：SummonToken 的 str 指向真实生物卡——
-            // 未填/未解析显「未指定模板」/原样 ID；表行括注「{衍生物}=字符串参数指向…」整段折叠为卡名
+            // {衍生物} → 模板卡名（2026-10-09 衍生物召唤配套；2026-11-30 用户定案改版）：SummonToken
+            // 的 str 指向真实生物卡——卡名落主句占位符（表行 f3ca462e 已改「召唤{value}个{衍生物}…」，
+            // 渲染=「召唤1个潮痕碑」）；未填/未解析显「未指定模板」/原样 ID。旧表文本的括注
+            // 「（{衍生物}=字符串参数指向…复制）」是审核注记，同段剥离不进文案（热更前旧数据兜底；
+            // 同特殊裁定列 2026-11-28 口径）。
             if (body.Contains("{衍生物}"))
             {
                 var tplCard = CardCatalog.GetById(atom.str);
                 string tokenName = tplCard != null ? tplCard.CardName
                     : string.IsNullOrEmpty(atom.str) ? "未指定模板" : atom.str;
-                body = body.Replace("{衍生物}=字符串参数指向一张真实生物/结界卡，实例=该卡全参数复制", tokenName)
+                body = body.Replace("（{衍生物}=字符串参数指向一张真实生物/结界卡，实例=该卡全参数复制）", "")
                            .Replace("{衍生物}", tokenName);
             }
             // 数值随机（RandomAmplitude&gt;0）：区间文本「x至x」已表达随机语义（2026-10-09 句式定案）——不再冠「随机」前缀
@@ -399,8 +402,12 @@ namespace SynergyUI
         /// 开头时机前缀（2026-10-09 定案；2026-11-06 速度显示改版：主动效果无前缀——速度不再属于
         /// 效果文字，归卡面 effect 行 lbl-skill-speed 独显（CardOverlayItem.EffectSpeed 按卡类别：
         /// 生物0/结界无/法术底盘分配））：非主动=「{时机}，」（"登场时，…"）；空效果不加前缀；
-        /// 时机不在中文表（异常组合）无前缀。</summary>
-        public static string RenderEffectSummary(EffectGraphData graph, CardData owner = null)
+        /// 时机不在中文表（异常组合）无前缀。
+        /// 富文本着色（2026-11-30 用户定案，只控色不控字号）：colors=null（默认）零标签——
+        /// 战报/导出/验证器链路输出与改版前逐字节一致；UiCard=分支条件黄；ForBattle=条件黄+
+        /// 有限分支（Gate）奖励逐门绿/红（口径见 AtomTextColor 头注）。</summary>
+        public static string RenderEffectSummary(EffectGraphData graph, CardData owner = null,
+            AtomTextColor colors = null)
         {
             if (graph?.header == null) return "";
             var h = graph.header;
@@ -414,7 +421,7 @@ namespace SynergyUI
                     {
                         // 引擎主干行短式正文（2026-10-09 八引擎定案「自由分支·{名}{x}」）；非引擎行照表行模板
                         string body = EngineShortBody(s.atomic, (TriggerTiming)h.TriggerTiming) ?? RenderAtomEntry(s.atomic, h);
-                        var suffix = BranchSuffix(s.atomic);
+                        var suffix = BranchSuffix(s.atomic, colors);
                         // 条件载体行（2026-11-01）：宿主原子行本身就是同一条局面门时，正文=条件从句本身，
                         // 直接以分支后缀成句（「如果生命值≤7，…」），不重复渲染前置条件（旧文本会出现
                         // 「生命值≤7，如果生命值≤7，…」的双写）。用于「仅当X时」型效果的主序列占位原子。
@@ -432,7 +439,9 @@ namespace SynergyUI
                             : (string.IsNullOrEmpty(s.conditionId) ? "?" : s.conditionId);
                         string reward = s.thenSteps != null && s.thenSteps.Count > 0
                             ? RenderRewardAtomEntry(s.thenSteps[0]) : "（未设奖励）";
-                        parts.Add($"[{gate}]→{reward}");
+                        // 门标签条件黄（2026-11-30 着色定案）；奖励不染——遗留步骤无原子载荷，
+                        // 逐门预评只服务 kind=0 槽级 branch。
+                        parts.Add($"[{ColorCondition(colors, gate)}]→{reward}");
                     }
                     else if (s.kind == 2) parts.Add($"抉择（{s.choices?.Count ?? 0} 模式）");
                 }
@@ -489,8 +498,11 @@ namespace SynergyUI
         /// <summary>槽级 branch 载荷的后缀文本（两槽定案）：无载荷返回空串。
         /// 产出条件（Outcome）与局面门（Gate，2026-10-09 还原）=自然句式「，如果{从句}，{奖励}」
         /// （2026-10-05 文本表述定案；局面门不达标无事——纯条件奖励，无逆转句）；
-        /// 引擎（2026-10-09 短式化）=「→{奖励}」——引擎身份+参数在正文「自由分支·{名}{x}」（EngineShortBody）。</summary>
-        public static string BranchSuffix(AtomicEffectEntry atom)
+        /// 引擎（2026-10-09 短式化）=「→{奖励}」——引擎身份+参数在正文「自由分支·{名}{x}」（EngineShortBody）。
+        /// 富文本着色（2026-11-30 定案）：colors 非空时条件从句包黄；Gate 奖励按逐门预评包绿/红
+        /// （ForBattle 才有回调——UiCard 奖励白）；Outcome 奖励恒白（产出结算前不可预判）；
+        /// Engine 臂与代价门不染。</summary>
+        public static string BranchSuffix(AtomicEffectEntry atom, AtomTextColor colors = null)
         {
             var b = atom?.branch;
             if (BranchEntryRules.IsPhantom(b)) return ""; // 含 null；JsonUtility 幽灵 settle 不当真分支
@@ -523,11 +535,12 @@ namespace SynergyUI
                         string more = b.then != null && b.then.Count > 1 ? $" 等{b.then.Count}个原子" : "";
                         return $"，【代价】{costAtom}{more}";
                     }
-                    // 局面门（有限分支）：DisplayName 即自然从句（如"生命值低于对手"）
+                    // 局面门（有限分支）：DisplayName 即自然从句（如"生命值低于对手"）。
+                    // 奖励着色（2026-11-30 定案）：ForBattle 逐门预评——能达成绿/未达成红。
                     var sc = ComposerCatalog.SituationGates.FirstOrDefault(g => g.Id == b.gateId);
                     string scond = sc != null ? sc.DisplayName
                         : (string.IsNullOrEmpty(b.gateId) ? "？" : b.gateId);
-                    return $"，如果{scond}，{reward}";
+                    return $"，如果{ColorCondition(colors, scond)}，{ColorGateReward(colors, reward, atom)}";
                 case BranchSettleKind.Outcome:
                     var oc = ComposerCatalog.OutcomeConditions.FirstOrDefault(g => g.Id == b.outcomeId);
                     string clause;
@@ -535,7 +548,8 @@ namespace SynergyUI
                         clause = string.IsNullOrEmpty(oc.IfClause) ? oc.DisplayName.TrimEnd('时') : oc.IfClause;
                     else
                         clause = string.IsNullOrEmpty(b.outcomeId) ? "？" : b.outcomeId;
-                    return $"，如果{clause}，{reward}";
+                    // 奖励恒不染（2026-11-30 定案：产出条件结算前不可预评——绿/红只属有限分支）
+                    return $"，如果{ColorCondition(colors, clause)}，{reward}";
                 default:
                     return ""; // 越界 settle——IsPhantom 已滤，防御兜底
             }
@@ -672,6 +686,61 @@ namespace SynergyUI
         private static List<AtomicEffectInstance> ToInstances(List<AtomicEffectEntry> then)
             => then?.Select(CardEffectConverter.ConvertAtomForUI).Where(i => i != null).ToList()
                ?? new List<AtomicEffectInstance>();
+
+        // ======================================== 富文本着色辅助（2026-11-30 用户定案） ========================================
+
+        /// <summary>条件从句包黄（colors=null 零标签原样返回——策略口径见 AtomTextColor 头注）。</summary>
+        private static string ColorCondition(AtomTextColor colors, string text)
+            => colors == null || string.IsNullOrEmpty(text)
+                ? text : $"<color={AtomTextColor.ConditionHex}>{text}</color>";
+
+        /// <summary>有限分支（Gate）奖励按逐门预评包色：不可评估/静态面=白（原样返回）；
+        /// true=能达成→绿；false=未达成→红（绿/红引用战报 ValueText 色板单源）。</summary>
+        private static string ColorGateReward(AtomTextColor colors, string text, AtomicEffectEntry atom)
+        {
+            if (colors == null || string.IsNullOrEmpty(text)) return text;
+            var armed = colors.GateArmedOf(atom);
+            if (armed == null) return text;
+            string hex = armed == true
+                ? CardCore.Effects.ValueText.UpHex : CardCore.Effects.ValueText.DownHex;
+            return $"<color={hex}>{text}</color>";
+        }
+    }
+
+    // ======================================== 效果文字着色策略（2026-11-30 用户定案） ========================================
+
+    /// <summary>效果文字富文本着色策略（2026-11-30 用户定案：只控色不控字号）：
+    /// · 主干白 = 不加标签（保持卡面 prefab 底色）；
+    /// · 分支条件（Gate/Outcome 从句）黄 <see cref="ConditionHex"/>；
+    /// · 分支奖励在 UI 界面白 = 不加标签；对战界面**有限分支（Gate）**奖励逐门预评——
+    ///   能达成绿/未达成红（色板对齐战报 ValueText：绿 #6BFF73/红 #FF6152）；
+    /// · Outcome 奖励恒不上绿红（产出结算前不可预判）；Engine 自由分支奖励与主干同默认白；
+    ///   CostGate 哨兵不染（本就不落盘）。
+    /// null（默认）= 零标签——战报三流/导出/验证器链路输出与改版前逐字节一致
+    ///（与 ValueText richValues=false 同款纪律）。消费面只应从显示模型层（CardOverlayItem）
+    /// 与战斗提示口传入，日志/导出侧不得传非空策略。
+    /// 新类同文件收口——新文件进不了已生成 csproj 是老坑（CardNetCost 先例）。</summary>
+    public sealed class AtomTextColor
+    {
+        /// <summary>分支条件黄（2026-11-30 新定——战报色板无黄席）。</summary>
+        public const string ConditionHex = "#FFD400";
+
+        private readonly Func<AtomicEffectEntry, bool?> _gateArmed;
+
+        private AtomTextColor(Func<AtomicEffectEntry, bool?> gateArmed) => _gateArmed = gateArmed;
+
+        /// <summary>UI 静态面（构筑/合成/放大、网络模式无引擎对象的卡面）：条件黄、奖励白。</summary>
+        public static readonly AtomTextColor UiCard = new AtomTextColor(null);
+
+        /// <summary>对战面：条件黄 + 有限分支奖励逐门绿/红。gateArmed(atom) 返回
+        /// null=该门不可评估（未知门/CostGate 哨兵/无对局）→奖励白；true=绿；false=红。
+        /// 判定单源=BranchConditionEvaluator.IsGateArmedPreview（金圈同口径）。</summary>
+        public static AtomTextColor ForBattle(Func<AtomicEffectEntry, bool?> gateArmed)
+            => new AtomTextColor(gateArmed);
+
+        /// <summary>该原子槽的有限分支预评（静态面/无回调=null=不上色）。</summary>
+        internal bool? GateArmedOf(AtomicEffectEntry atom)
+            => atom == null ? null : _gateArmed?.Invoke(atom);
     }
 }
 

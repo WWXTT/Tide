@@ -15,6 +15,9 @@ namespace SynergyUI
     ///   法术卡级费恒 0（主动锚价构筑期不计卡费，施放时择一现付），消耗=所选主动效果的净锚价
     ///   （CardComposerScreen.ActiveEffectNetCost ?? AnchorCost），代价=该效果级代价——逐模式取
     ///   「净锚价+代价」最高者（与 CardCostService 最大模式费 / 施放账单 GetCardCost 同向）。
+    ///   法术的择一模式选择（BestSpellModeOf）2026-11-30 起与构筑预览费条 Cost2 共用单源
+    ///  （CardOverlayItem.PreviewPayloadOf → SpellModePayloadOf——卡池行费标与预览费条代价同一模式）。
+
     /// · **类别+基础属性**：生物「生物 属性攻/血」、结界「结界 耐久N」、场地「场地 耐久N」
     ///   （类别名=CardSorter.TypeName 同源）、法术「法术 速度N」（CardOverlayItem.EffectSpeedOf 同源）。
     /// </summary>
@@ -33,27 +36,43 @@ namespace SynergyUI
         public static string FeeTextOf(CardData card) => FeeOf(card).ToString();
 
         /// <summary>法术费用（择一模式，取最高）：净锚价+效果级代价；无主动效果=0。
+        /// 模式选择=BestSpellModeOf 单源（2026-11-30 提取——与构筑预览费条 Cost2 共用，防两处各选漂移）。
         /// 净锚价=带代价行时的抵扣后实付（ActiveEffectNetCost），无代价行=锚价快照（卡面同款回落，
         /// 二者互斥——无代价行时 payload 必为 null，省一次转换）。</summary>
         private static float SpellFeeOf(CardData card)
         {
-            float best = 0f;
-            if (card.Effects == null) return best;
+            var best = BestSpellModeOf(card);
+            if (best == null) return 0f;
+            var net = CardComposerScreen.ActiveEffectNetCost(best);
+            float fee = net != null ? net.Total : best.AnchorCost?.Total ?? 0f;
+            return fee + (CardComposerScreen.EffectPayloadCostOf(best)?.Total ?? 0f);
+        }
+
+        /// <summary>法术择一模式（「净费+代价」最高者；并列取先见者）：FeeOf 行费标与
+        /// SpellModePayloadOf（构筑预览费条 Cost2）共用同一选择。null=无主动效果。</summary>
+        private static CardEffectData BestSpellModeOf(CardData card)
+        {
+            CardEffectData best = null;
+            float bestSum = 0f;
+            if (card == null || card.Effects == null) return null;
             foreach (var fx in card.Effects)
             {
-                if (!CardComposerScreen.IsActiveEffect(fx)) continue;
+                if (fx == null || !CardComposerScreen.IsActiveEffect(fx)) continue;
                 var net = CardComposerScreen.ActiveEffectNetCost(fx);
-                float fee;
-                float payload = 0f;
-                if (net != null)
-                {
-                    fee = net.Total; // 已扣代价——加回代价即抵扣前锚价
-                    payload = CardComposerScreen.EffectPayloadCostOf(fx)?.Total ?? 0f;
-                }
-                else fee = fx.AnchorCost?.Total ?? 0f;
-                if (fee + payload > best) best = fee + payload;
+                float fee = net != null ? net.Total : fx.AnchorCost?.Total ?? 0f;
+                float payload = CardComposerScreen.EffectPayloadCostOf(fx)?.Total ?? 0f;
+                if (best == null || fee + payload > bestSum) { bestSum = fee + payload; best = fx; }
             }
             return best;
+        }
+
+        /// <summary>法术择一模式的效果级代价按色面（2026-11-30 预览费条代价补齐）：构筑预览
+        /// Cost2 的法术数据源——与卡池行费标 FeeOf 同一模式（BestSpellModeOf 单源）。
+        /// null=无主动效果或该模式无代价。</summary>
+        public static ElementCost SpellModePayloadOf(CardData card)
+        {
+            var best = BestSpellModeOf(card);
+            return best == null ? null : CardComposerScreen.EffectPayloadCostOf(best);
         }
 
         /// <summary>类别+基础属性参数（行尾 meta）：生物 属性x/x、结界/场地 耐久x、法术 速度x。</summary>

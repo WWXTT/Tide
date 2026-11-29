@@ -62,6 +62,11 @@ namespace SynergyUI
         private Action<KeywordEvent> _onKeyword;
         private Action<EffectUsageChangedEvent> _onUsage;
         private Action<TurnStartEvent> _onTurn;
+        // 局面级输入（2026-11-30 有限分支门刷新）：生命/元素池变化影响卡面奖励绿/红着色
+        //（LifeBelowOpp 族/LandsGe7 族门），不做 IsFor 过滤——局面变化与宿主卡无关也须重评
+        private Action<LifeChangeEvent> _onLife;
+        private Action<ElementPoolGainEvent> _onPoolGain;
+        private Action<ElementPoolPayEvent> _onPoolPay;
 
         private static GameObject _backPrefab;   // ACardBack prefab 静态缓存（EnsureBackPrefab 单次 Load）
         private static bool _backPrefabTried;
@@ -187,7 +192,10 @@ namespace SynergyUI
             if (hasKeys) SetText(_keysText, string.Join("　", item.KeywordChips));
 
             // states 区（指示物行——2026-10-30 prefab 补节点后接线；2026-11-15 横置并入）：
-            // 名称×层数并一行 +「已横置」常显项（地牌/生物横置态——地牌从 PooledCard 覆写进 Runtime）
+            // 名称×层数并一行 +「已横置」常显项（地牌/生物横置态——地牌从 PooledCard 覆写进 Runtime）。
+            // 极性染色（2026-11-30 用户定案）：指示物按规格极性包色——Positive 绿/Negative 红/
+            // Neutral 白（ValueText 色板单源，与战报数值/浮字同调色板）；「已横置」非效果恒白。
+            // states des 富文本已开（prefab，与 SuppressedText 消费同区）。
             bool hasCounters = full && item.CounterChips != null && item.CounterChips.Count > 0;
             bool tapped = full && item.IsTapped;
             bool hasStates = hasCounters || tapped;
@@ -195,7 +203,12 @@ namespace SynergyUI
             if (hasStates)
             {
                 var parts = new List<string>();
-                if (hasCounters) parts.AddRange(item.CounterChips.Select(c => c.Name + "×" + c.Layers));
+                if (hasCounters) parts.AddRange(item.CounterChips.Select(c =>
+                    c.Polarity == CardCore.Attribute.CounterPolarity.Positive
+                        ? $"<color={CardCore.Effects.ValueText.UpHex}>{c.Name}×{c.Layers}</color>"
+                        : c.Polarity == CardCore.Attribute.CounterPolarity.Negative
+                            ? $"<color={CardCore.Effects.ValueText.DownHex}>{c.Name}×{c.Layers}</color>"
+                            : c.Name + "×" + c.Layers));
                 if (tapped) parts.Add("已横置");
                 SetText(_statesText, string.Join("　", parts)); // 全角空格分隔（既有行内风格）
             }
@@ -288,10 +301,18 @@ namespace SynergyUI
             _onKeyword = e => { if (IsFor(e.Target)) Rebuild(); };
             _onUsage = e => { if (e.EffectId == null || IsFor(e.Source)) Rebuild(); }; // null=整账重置播报
             _onTurn = e => Rebuild();                                              // x 随回合归零
+            // 局面级门输入（2026-11-30 有限分支奖励绿/红着色）：无 IsFor——生命差/地牌未耗尽数
+            // 是全局局面，任何变化都可能翻转本卡门的达成态
+            _onLife = e => Rebuild();
+            _onPoolGain = e => Rebuild();
+            _onPoolPay = e => Rebuild();
             bus.Subscribe(_onCounter);
             bus.Subscribe(_onKeyword);
             bus.Subscribe(_onUsage);
             bus.Subscribe(_onTurn);
+            bus.Subscribe(_onLife);
+            bus.Subscribe(_onPoolGain);
+            bus.Subscribe(_onPoolPay);
             _subscribed = true;
         }
 
@@ -304,6 +325,9 @@ namespace SynergyUI
                 if (_onKeyword != null) bus.Unsubscribe(_onKeyword);
                 if (_onUsage != null) bus.Unsubscribe(_onUsage);
                 if (_onTurn != null) bus.Unsubscribe(_onTurn);
+                if (_onLife != null) bus.Unsubscribe(_onLife);
+                if (_onPoolGain != null) bus.Unsubscribe(_onPoolGain);
+                if (_onPoolPay != null) bus.Unsubscribe(_onPoolPay);
             }
             _subscribed = false;
         }

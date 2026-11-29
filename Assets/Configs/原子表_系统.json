@@ -385,9 +385,9 @@
   },
   {
     "ID": "f3ca462e",
-    "TextHash": "3652505f",
+    "TextHash": "7b36f34e",
     "EnumName": "召唤衍生物",
-    "DisplayName": "召唤{value}个衍生物至指定落区，并赋予一层遗忘指示物（{衍生物}=字符串参数指向一张真实生物/结界卡，实例=该卡全参数复制）",
+    "DisplayName": "召唤{value}个{衍生物}至指定落区，并赋予一层遗忘指示物",
     "EffectType": "SummonToken",
     "TargetFilter": null,
     "Polarity": 1,

@@ -190,7 +190,8 @@ namespace SynergyUI
             On<RevealCardsEvent>(_ => QueueFans());
             // 棋盘数字条：黑白钱包与地牌横置跨回合清零（TurnStart）、角色生命（LifeChange）、
             // 钱包入账/支付（ElementPool 两事件）——RefreshField 全量对账覆盖
-            On<TurnStartEvent>(_ => { _clearPendingPins(); QueueField(); }); // 出牌选格残单随回合清
+            On<TurnStartEvent>(_ => { _clearPendingPins(); QueueFans(); QueueField(); }); // 出牌选格残单随回合清；
+            // QueueFans（2026-11-30 有限分支门刷新）：回合计数清零——FirstEffectThisTurn 门随翻章重评（卡面绿/红）
             On<PhaseStartEvent>(e => // TurnStart 先于切阶段发布：缺此订阅 View.Phase 滞留上回合 End（回合≥2 点单位被误拒）；
             {                     // 阶段播报（2026-10-26 事件序喂数）：相位事件载荷→PhaseAnnounce op
                                   //（轮外即时入 HUD 队列按 1s/拍播出——同帧瞬态 Standby 不再被合帧对账吞掉）
@@ -204,6 +205,7 @@ namespace SynergyUI
                                     // 对账（此刻引擎即中间态）；在播（结算回放期）=行随帧放（终值归
                                     // 步进快照/攻击步另有命中节拍）→照旧只置脏（抑制期丢弃）。
                 if (_presentationBusy == null || !_presentationBusy()) RefreshField();
+                QueueFans(); // 2026-11-30 有限分支门刷新：LifeBelowOpp/AboveOpp/Le7 门随生命差重评（卡面绿/红）
                 QueueField();
                 // 值浮字按 Cause 分流（2026-11-13 P2·§3.5 去重 1）：伤害/回复/疲劳路径各有专属演出
                 //与浮字（Damage/Heal/Fatigue op）——LifeChange 不再重复出值；None=旧发布点视同伴随。
@@ -299,10 +301,12 @@ namespace SynergyUI
                 });
                 QueueField();
             });
-            On<ElementPoolGainEvent>(_ => QueueField());
+            On<ElementPoolGainEvent>(_ => { QueueFans(); QueueField(); }); // QueueFans（2026-11-30 有限分支门刷新）：
+            // 钱包入账联动元素差口径门重评（与 Pay 同口）
             On<ElementPoolPayEvent>(e => // 最近实付账单（入场演出颜色口径——须与入场载荷同步，防后步付费覆写前步颜色）
             {
                 _film?.OnPaid(e); // 记账本+打出法术扣费粒子 op（Present 路由）
+                QueueFans(); // 2026-11-30 有限分支门刷新：支付耗尽地牌——LandsGe7/Gt9/Le3 门随未耗尽数重评（卡面绿/红）
                 QueueField();
             });
             // 放地入池（2026-10-14）：入池路径只发本事件（移区不发 CardMove/ZoneChange）——手牌收卡+地格计数即时对账
@@ -334,6 +338,8 @@ namespace SynergyUI
                         D1 = e.D1, D2 = e.D2, Flag = e.Success,
                     });
             });
+            On<EffectUsageChangedEvent>(_ => QueueFans()); // 2026-11-30 有限分支门刷新：
+            // FirstEffectThisTurn 门读 EffectsStarted 计数——本回合首个效果发动后其余卡该门翻红，随发即重评
             On<GameOverEvent>(e => { _onGameOver(e); _film?.OnGameOver(e); }); // 后者=剧本封卷（End 帧+行归帧+落盘）
         }
 

@@ -193,8 +193,10 @@ namespace SynergyUI
                     {
                         var spec = CardCore.Attribute.CounterRules.Find(c.Key);
                         if (spec != null && spec.LayerRole == CardCore.Attribute.CounterLayerRole.Reading) continue;
-                        (role.CounterChips ??= new List<(string, int)>())
-                            .Add((string.IsNullOrEmpty(spec?.DisplayName) ? c.Key : spec.DisplayName, c.Value));
+                        // 极性随规格（2026-11-30 states 染色：Positive 绿/Negative 红/Neutral 白）
+                        (role.CounterChips ??= new List<(string, int, CardCore.Attribute.CounterPolarity)>())
+                            .Add((string.IsNullOrEmpty(spec?.DisplayName) ? c.Key : spec.DisplayName, c.Value,
+                                spec?.Polarity ?? CardCore.Attribute.CounterPolarity.Neutral));
                     }
                     items.Add(role);
                     if (_roleCellOf?.Invoke(p) is { } roleCell) // 选中角色→角色格出面片（2026-10-16 晚定案）
@@ -829,6 +831,9 @@ namespace SynergyUI
         {
             // 2026-10-17 提示并入：提示全文（效果文/响应说明）优先，空回落标题（如「回合结束，手牌超出
             // 7张，请选择丢弃」——标题即"在为什么选目标"），再空回落通用文案；计数（x/y）同面板尾随
+            // 富文本（2026-11-30 着色定案）：提示可携带分支条件黄/奖励绿红标签——写前确保 TMP 开富文本
+            //（prefab 缺省不受控，UiKit.Label 关闭先例），关着会裸显 <color> 标签
+            _labelNum.richText = true;
             string head = _prompt ?? (string.IsNullOrWhiteSpace(_title) ? "目标数量" : _title);
             _labelNum.text = $"{head}（{_picked.Count}/{_max}）";
             bool ready = _picked.Count >= _min && _picked.Count <= _max;

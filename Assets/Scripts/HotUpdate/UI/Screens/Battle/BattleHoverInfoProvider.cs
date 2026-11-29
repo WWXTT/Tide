@@ -192,15 +192,25 @@ namespace SynergyUI
             int activeIdx = 0;
             _pendingEffectRows = null; // 防跨悬停残留（换卡不带上一张的行）
             _pendingEffectSpeed = null;
+            // 着色策略（2026-11-30 用户定案）：本地模式悬停单位卡为宿主→对战面（条件黄+有限分支
+            // Gate 奖励逐门绿/红，IsGateArmedPreview 单源）；无引擎对象→UI 静态面（条件黄、奖励白）
+            var colors = card.CoreCard != null
+                ? AtomTextColor.ForBattle(a => BranchConditionEvaluator.IsGateArmedPreview(card.CoreCard, a?.branch))
+                : AtomTextColor.UiCard;
             if (data?.Effects != null)
             {
                 foreach (var fx in data.Effects)
                 {
                     if (fx == null) continue;
                     var timing = (TriggerTiming)fx.TriggerTiming;
-                    var text = AtomText.RenderEffectSummary(new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, data);
+                    bool isActiveRow = timing == TriggerTiming.Activate_Active || timing == TriggerTiming.Activate_Instant;
+                    // 被压行零标签（FromHand 同口径）——灰显删除线不被内嵌色打断
+                    var rowColors = isActiveRow ? (activeSuppressed ? null : colors)
+                                                : (autoSuppressed ? null : colors);
+                    var text = AtomText.RenderEffectSummary(new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, data,
+                        rowColors);
                     if (string.IsNullOrEmpty(text)) continue;
-                    if (timing == TriggerTiming.Activate_Active || timing == TriggerTiming.Activate_Instant)
+                    if (isActiveRow)
                     {
                         // 2026-11-09 逐色进位：悬停费用=引擎发动时实扣整数（与支付终点同 ε）
                         var anchorBill = ElementPaymentValidator.CeilBill(fx.AnchorCost);

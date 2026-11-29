@@ -90,6 +90,9 @@ namespace SynergyUI
                 var rt = (RectTransform)live.Go.transform;
                 rt.SetParent(b.Slot, false);
                 UiKit.Stretch(rt);
+                rt.localScale = Vector3.one; // 归位池化残缩放（2026-11-30）：上一槽位施加的 localScale
+                // （如 DeckBuilder 放大卡 ×ZoomCardScale）随实例进池——槽级缩放是槽自己的事，
+                // 实例恒 1；不归位则 zoom 实例换进 token-expansion/slot 后卡面放大回不去。
                 live.Go.SetActive(true);
                 live.Binding = b;
                 live.View.Apply(b.Item, b.Layout);

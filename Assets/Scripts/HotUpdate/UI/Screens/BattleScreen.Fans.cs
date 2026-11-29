@@ -506,9 +506,9 @@ namespace SynergyUI
         }
 
         /// <summary>卡上有限分支（settle=1 局面门）当前是否达成（金圈判据，2026-10-19 教学二）：
-        /// 扫主动效果原子的槽级 Gate 载荷，用局面评估器预评（CastCard=该卡，与结算期
-        /// ApplySituationGateAsync 的 HostCard 同口径）；无门/未知条件恒 false。局面门族
-        /// 条件只读 context 局面（outcome 不参与），传全新 EffectOutcome 即可。</summary>
+        /// 扫效果原子的槽级 Gate 载荷，逐门预评。2026-11-30 判定迁 BranchConditionEvaluator.
+        /// IsGateArmedPreview 单源（对战卡面奖励绿/红着色同源；Controller 由 P1 改读卡控制者——
+        /// 手牌卡等价）；无门/未知条件/不可评估恒 false（金圈口径收紧 null 不当达成）。</summary>
         private bool GateArmedNow(Card card)
         {
             var data = (card as CardWrapper)?.GetData();
@@ -518,19 +518,7 @@ namespace SynergyUI
                 if (fx?.Steps == null) continue;
                 foreach (var step in fx.Steps)
                 {
-                    var b = step?.atomic?.branch;
-                    if (b == null || b.settle != 1 || string.IsNullOrEmpty(b.gateId)) continue;
-                    var ctx = new EffectExecutionContext
-                    {
-                        Controller = P1,
-                        Source = card,
-                        CastCard = card,
-                        ZoneManager = Core.ZoneManager,
-                        ElementPool = Core.ElementPool,
-                        SimulatedPreview = true, // 预评口径：按「这张打出后」评估（首卡计 0、手牌剩 1 等）
-                    };
-                    if (BranchConditionEvaluator.Evaluate(b.gateId, new EffectOutcome(),
-                            b.condParam, b.condStr, ctx))
+                    if (BranchConditionEvaluator.IsGateArmedPreview(card, step?.atomic?.branch) == true)
                         return true;
                 }
             }

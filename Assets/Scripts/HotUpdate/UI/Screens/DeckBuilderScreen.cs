@@ -794,8 +794,10 @@ namespace SynergyUI
         /// <summary>预览卡费条（2026-10-28 preview-panel 重构）：preview-stage/CostSquares 烘焙
         /// 实例直填——空卡=Clear 清空；0费=单块灰「0」占位（2026-11-03，条本体常驻，prefab 布局恒定）。
         /// P4 §1（2026-10-29）：item.Costs 已是净费口径（CardNetCost.NetCostOf 实时推导）。
-        /// Cost2 代价组（2026-11-06 预览补齐）：与手牌同口径——FromCardDataFull 已填 PayloadCost
-        ///（施放期代价色构成），null=藏 Cost2（SetPayloadCosts 现成语义）。</summary>
+        /// Cost2 代价组（2026-11-06 预览补齐；2026-11-30 口径改版）：FromCardDataFull 填构筑期口径
+        /// PayloadCost（法术=择一主动模式效果级代价 PreviewPayloadOf、生物/结界=施放期桶）——与卡池行
+        /// 「费用=消耗+代价」（CardRowText.FeeOf 单源）同屏对齐；手牌扇费条仍走施放期桶口径。
+        /// null=藏 Cost2（SetPayloadCosts 现成语义）。</summary>
         private void RefreshPreviewCost(CardOverlayItem item)
         {
             if (_previewCost == null) return;
@@ -1059,6 +1061,10 @@ namespace SynergyUI
                     SetText(row, "des", item.ActiveEffectText); // 标题留烘焙默认「主动效果」
                     ACardView.SetRowCost(row, item.ActiveEffectCost, item.ActiveEffectPayloadCost);
                 }
+                // 富文本保险（2026-11-30 着色定案）：des 全文来自 FromCardDataFull（分支条件黄标签），
+                // 写前确保 TMP 开富文本——关着会裸显 <color> 标签（UiKit.Label 默认关先例）
+                var desTmp = UiKit.FindDeep(row, "des")?.GetComponentInChildren<TMP_Text>(true);
+                if (desTmp != null) desTmp.richText = true;
                 // 速度徽章：技能恒速 0（HeroSkillSystem 口径），与法术行的类别推导无关
                 SetVisible(row, "lbl-skill-speed", true);
                 SetText(row, "lbl-skill-speed", "发动速度0");

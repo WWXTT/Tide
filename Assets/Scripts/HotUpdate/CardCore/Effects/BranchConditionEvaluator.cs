@@ -163,5 +163,34 @@ namespace CardCore
         {
             return conditionId == "ProphecyHit" || conditionId == "ProphecyMiss";
         }
+
+        /// <summary>有限分支（Gate）逐门预评单源（2026-11-30 用户定案：对战卡面奖励绿/红着色）：
+        /// 「host 这张卡现在打出/触发，该门是否即达成」——与 BattleScreen.Fans.GateArmedNow（金圈判据）
+        /// 同口径的 SimulatedPreview 预评（FirstEffectThisTurn/HandEmpty 按「打出后」读数），Controller
+        /// 读宿主卡控制者（金圈原用 P1——手牌卡等价，战场单位/对手卡由此泛化）。
+        /// 返回 null=不可评估（非 Gate 载荷/空 gateId/CostGate 哨兵/未知门/无活动对局）——消费方
+        /// 据此不上色；true=能达成；false=未达成。局面门族条件只读局面（outcome 不参与），
+        /// 传全新 EffectOutcome 即可；**不可**改用 BranchEngines.EvaluateActiveCondition（拼抢
+        /// 分支有弃牌副作用）。UI 消费面=AtomTextColor.ForBattle 回调。</summary>
+        public static bool? IsGateArmedPreview(Card host, BranchEntryData b)
+        {
+            if (host == null || b == null || (BranchSettleKind)b.settle != BranchSettleKind.Gate
+                || string.IsNullOrEmpty(b.gateId))
+                return null;
+            if (b.gateId == ComposerCatalog.CostGateId) return null; // 代价门=UI 哨兵不落盘，防御
+            if (!IsKnownCondition(b.gateId)) return null;             // 未知门（含存档废键）不上色
+            var core = GameCore.Instance;
+            if (core == null || core.ZoneManager == null || core.ElementPool == null) return null;
+            var ctx = new EffectExecutionContext
+            {
+                Controller = host.GetController(),
+                Source = host,
+                CastCard = host,
+                ZoneManager = core.ZoneManager,
+                ElementPool = core.ElementPool,
+                SimulatedPreview = true, // 预评口径：按「这张打出/触发后」评估（首效果计 0、手牌剩 1 等）
+            };
+            return Evaluate(b.gateId, new EffectOutcome(), b.condParam, b.condStr, ctx);
+        }
     }
 }
