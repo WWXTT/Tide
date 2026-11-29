@@ -306,6 +306,8 @@ public static ResponseOption PickFor(GameCore core, Player holder, List<Response
 
 ### 4.2 多效果英雄技能
 
+> **2026-11-29 用户定案：技能不能抉择**——技能卡资格改为恰好 1 个主动效果；`PickHeroSkillEffect`/`effectIndex` 仅保留签名兼容，恒 0。本节“多效果取 index”的 AI 能力随之作废（`EffectComposer` 法术仍可 1~3 效果抉择，不在此列）。
+
 `AiStrategy.cs` 新增虚方法：
 
 ```csharp

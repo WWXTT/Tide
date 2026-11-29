@@ -169,6 +169,54 @@ namespace SynergyUI
             return null;
         }
 
+        /// <summary>单一面积域判定（全取单域化，2026-11-29 用户定案：「全部生物」「全部结界」是
+        /// 两个域）：恰一个 selector 且为**可全取区域**（战场/手牌/墓地/除外区/元素池，非角色/场地/Self；
+        /// 牌库不开放——2026-11-29 口径，单源=TargetAxisRules.IsAllTargetSelector）。</summary>
+        private static bool IsSingleAreaDomain(TargetAxis axis)
+            => axis != null && axis.Selectors.Count == 1
+               && TargetAxisRules.IsAllTargetSelector(axis.Selectors[0]);
+
+        /// <summary>原子表第一个可全取域（全取默认域，2026-11-29）：DomainOptionsOf 表序首个
+        /// 单面积 selector 选项（如「造成伤害」域=生物/结界/角色 → 默认「生物」域）。
+        /// null=该行无可全取域（牌库/墓地/除外区/元素池/纯角色/场地等）。</summary>
+        private static string FirstAreaDomainOption(AtomicEffectConfig cfg, bool grantRow)
+        {
+            foreach (var opt in DomainOptionsOf(cfg, grantRow))
+                if (TargetAxisRules.TryParseDomain(opt, out var axis) && IsSingleAreaDomain(axis))
+                    return opt;
+            return null;
+        }
+
+        /// <summary>全取单域化落值（2026-11-29 用户定案：「全部生物」「全部结界」是两个域）：
+        /// count=0 且有效域不是单一面积域 → atom.domain 钉到原子表第一个可用域；返回 true=改了域
+        /// （调用方负责刷新 des / dd-domain / 计价）。无可全取域（会被收 1）不动。</summary>
+        private static bool PinTakeAllDomain(AtomicEffectConfig cfg, bool grantRow, AtomicEffectEntry atom)
+        {
+            if (atom == null || atom.count != 0) return false;
+            var axis = CountAxisOf(cfg, atom);
+            if (IsSingleAreaDomain(axis)) return false;
+            if (!TargetAxisRules.AllowsAllTarget(axis)) return false;
+            var pinned = FirstAreaDomainOption(cfg, grantRow);
+            if (string.IsNullOrEmpty(pinned) || atom.domain == pinned) return false;
+            atom.domain = pinned;
+            return true;
+        }
+
+        /// <summary>作用范围下拉同步（全取钉域后调用）：按 atom.domain 选中对应选项，不触发
+        /// onValueChanged（避免回写/重绑环）；无该选项=保持占位不动。</summary>
+        private static void SyncDomainDropdown(RectTransform placeholder, AtomicEffectConfig cfg, bool grantRow,
+            AtomicEffectEntry atom)
+        {
+            var node = UiKit.FindDeep(placeholder, "dd-domain");
+            var dd = node?.GetComponent<TMP_Dropdown>() ?? node?.GetComponentInChildren<TMP_Dropdown>(true);
+            if (dd == null) return;
+            var options = DomainOptionsOf(cfg, grantRow);
+            int idx = options.IndexOf(atom.domain);
+            if (idx < 0) return;
+            dd.SetValueWithoutNotify(idx);
+            dd.RefreshShownValue();
+        }
+
         /// <summary>每原子目标行（placeholder：dd-num 目标数量 1/2/3 + rand 随机目标 Toggle——2026-10-09
         /// 数量/随机下沉每原子；2026-10-20 增 dd-select 目标选择方式=预选/结算期）：写 atom.count/atom.rand
         /// /atom.defer（未声明=首档占位/显 off 不写回——回落效果级）；
@@ -181,7 +229,10 @@ namespace SynergyUI
         /// 2026-11-14 动态数量（用户定案）：dd-num 在 1/2/3/全部 之外增「动态」档——仅**主干原子**
         /// 开放（allowDynamic=true 由槽位传入；奖励/代价原子不收）；动态=任意数量目标窗（1..候选数），
         /// 费用=基准×实际目标数（不享数量档减免）。选中时若效果还是自动，自动切「主动」并提示
-        /// （动态必须发动时计费；结界/光环/引擎钉档拒绝）。allowDynamic=false 不出现该档。</summary>
+        /// （动态必须发动时计费；结界/光环/引擎钉档拒绝）。allowDynamic=false 不出现该档。
+        /// 2026-11-29 代价门数量收口（用户定案）：代价原子推导价必须 ≤CostDiscountCap(3)——代价=消灭
+        /// 目标数量恒 1（单原子价 3 已是上限，多目标无价差）；造成伤害的数值上限 3 在参数编辑器收口
+        /// （见 MakeRewardSlot）。</summary>
         private void BindAtomTargetRow(RectTransform host, AtomicEffectEntry atom, Action refresh,
             bool pinCountOne = false, bool costGate = false, bool allowDynamic = false)
         {
@@ -209,11 +260,12 @@ namespace SynergyUI
                 atom.count = 1;
             }
 
-            // 「全部」档开放面（2026-11-07 关键词特判修订）：关键词行=赋予己方战场生物——开放 0 档
-            // 数量档（2026-11-07 定案，按**作用域**不按原子族；2026-11-18 NoWhole 位退役——
-            // 有无 Domain 即区分点，无域行本面板不显示）：战场/手牌允许 1/2/3/全部（全域）；
-            // 牌库/墓地/除外区/元素池只允许 1/2/3（全域=超模，如磨牌全磨对手牌库）；Self 只 1。
-            // 指示物/关键词/一般效果同口径——不再按“赋予形态”区分。
+            // 「全部」档开放面（2026-11-07 关键词特判修订；2026-11-29 用户定案放宽）：关键词行=赋予己方
+            // 战场生物——开放 0 档数量档（2026-11-07 定案，按**作用域**不按原子族；2026-11-18 NoWhole 位
+            // 退役——有无 Domain 即区分点，无域行本面板不显示）：域含**至少一个**战场/手牌 selector 即允许
+            // 1/2/3/全部；混合域里的角色 selector 不再阻断全取档（2026-11-29——如「造成伤害」域含双方角色，
+            // 执行期只吃面积目标、剔角色实体，见 TargetAxisRules.AllowsAllTarget）；牌库/墓地/除外区/
+            // 元素池/Self/场地只允许 1/2/3（全域=超模，如磨牌全磨对手牌库）。指示物/关键词/一般效果同口径。
             var mounts = MountKindExtensions.ParseCsv(cfg.MountKinds);
             bool isKeywordRow = mounts.Contains(MountKind.Keyword);
             bool isCounterRow = !isKeywordRow && mounts.Contains(MountKind.Counter);
@@ -261,7 +313,25 @@ namespace SynergyUI
                                    + "（仅主动效果主干/非召唤/可多选域）——数量已收为 1");
                     atom.count = 1;
                 }
-                int[] tiers = costGate ? new[] { 1, 2, 3 } // 代价门恒 1/2/3（禁整体档——A2 定案，创作期即拦）
+                // 全取单域化（2026-11-29 用户定案：「全部生物」「全部结界」是两个域）：首次选全取/载入
+                // count=0 且当前有效域不是单一面积域时，作用范围钉到**原子表第一个可用域**
+                // （DomainOptionsOf 表序首个可全取 selector）——全取只吃该域，不再把多个 selector 并成
+                // 一个「全部」；随后 dd-domain 按 atom.domain 显示所选域（des 行同步重写）。
+                if (PinTakeAllDomain(cfg, grantRow, atom))
+                    BindAtomDes(host, cfg, atom);
+                // 代价门·消灭（2026-11-29 用户定案）：代价=消灭只能 1 个目标——单原子价 3 已是减免
+                // 上限（CostDiscountCap），多目标（两具己方单位）换同样 3 点减免既无价差也无意义；
+                // 载入的 count>1 旧数据在此归一（与显示/保存同口径）。
+                bool devourCost = costGate && cfg != null
+                    && cfg.EnumName == nameof(AtomicEffectType.Devour);
+                if (devourCost && atom.count != 1)
+                {
+                    Debug.LogWarning($"[EffectComposer] 代价=消灭（{atom.refId}）只允许 1 个目标"
+                                   + "（单原子价 3=减免上限）——数量已收为 1");
+                    atom.count = 1;
+                }
+                int[] tiers = devourCost ? new[] { 1 } // 代价=消灭：目标数量恒 1（2026-11-29 定案）
+                    : costGate ? new[] { 1, 2, 3 } // 代价门恒 1/2/3（禁整体档——A2 定案，创作期即拦）
                     : pinCountOne ? new[] { 1 }
                     : allowsAll ? (dynamicAllowed ? new[] { 1, 2, 3, 0, AtomicEffectInstance.DynamicTargetCount } : CountTiers)
                     : allowsMulti ? (dynamicAllowed ? new[] { 1, 2, 3, AtomicEffectInstance.DynamicTargetCount } : new[] { 1, 2, 3 })
@@ -303,6 +373,14 @@ namespace SynergyUI
                                 return;
                             }
                         }
+                        // 首次选「全部」=全取单域化（2026-11-29 用户定案：「全部生物」「全部结界」
+                        // 是两个域）：域不是单一面积域时钉到原子表第一个可用域，并同步 des/作用范围
+                        // 下拉（表序首个选项）；只选了一个域的全取不重钉。
+                        if (v == 0 && PinTakeAllDomain(cfg, grantRow, atom))
+                        {
+                            BindAtomDes(host, cfg, atom);
+                            SyncDomainDropdown(row, cfg, grantRow, atom);
+                        }
                         refresh?.Invoke(); // 数量影响计价/摘要——随改随刷
                     },
                     "目标数量：这个原子发动时选取几个目标——点选项看各档说明。"
@@ -319,7 +397,7 @@ namespace SynergyUI
                         _ => "弹窗由你选 3 个目标（费用 2 倍）。",
                     });
                 if (ddCount != null)
-                    ddCount.interactable = allowsMulti && !pinCountOne; // 可改=非 Self 域可多选；钉 1/锁域=不可改
+                    ddCount.interactable = allowsMulti && !pinCountOne && !devourCost; // 可改=非 Self 域可多选；钉 1/锁域/代价消灭=不可改
             }
             BindCountCore();
 
@@ -356,6 +434,7 @@ namespace SynergyUI
                         domDd.onValueChanged.AddListener(i =>
                         {
                             atom.domain = domOptions[Mathf.Clamp(i, 0, domOptions.Count - 1)];
+                            BindAtomDes(host, cfg, atom); // 作用范围 des 行随域换选重写（全取单域化后所见即所判）
                             refresh?.Invoke(); // 域影响候选/摘要/价签——随改随刷
                         });
                         UiKit.DescribedOptions(domDd,

@@ -28,23 +28,12 @@ namespace SynergyUI
             {
                 case ComposeMode.Parallel:
                 {
-                    // 独立效果（2026-11-18：召唤衍生物等）：只保留该原子一槽，关闭第二槽/屏蔽右侧库。
-                    bool standalone = HasStandaloneAtom();
-                    if (standalone)
-                    {
-                        var solo = _graph.steps.FirstOrDefault(s => s?.kind == 0 && s.atomic != null
-                            && ComposerCatalog.IsStandaloneAtomRow(AtomicEffectTable.GetByHashId(s.atomic.refId)));
-                        _graph.steps.Clear();
-                        if (solo != null) _graph.steps.Add(new EffectStepData { kind = 0, atomic = solo.atomic });
-                        _selSlot = SelKind.Parallel;
-                        _selSlotIndex = 0;
-                    }
                     // 并列（2026-10-23 五分类回归纯并列）：两槽原子、无分支——分支两形态独立成 chip
                     // 减费三选一（2026-11-02）：宿主已挂代价 → 并列封锁单槽（并列添加两个效果与代价互斥；
                     // 第二槽不可选中/不可再填——已填原子卡保留删除通道可清）
                     bool costLock = HostHasCost();
                     RectTransform firstEmptySlot = null;
-                    int slotCount = standalone ? 1 : ParallelSlotCount;
+                    int slotCount = ParallelSlotCount;
                     for (int i = 0; i < slotCount; i++)
                     {
                         int idx = i;
@@ -60,8 +49,6 @@ namespace SynergyUI
                             if (step.kind == 0 && step.atomic != null)
                                 MakeAtomCard(slot, step.atomic, idx, SelKind.Parallel);
                             else MakeReadonlyStepBadge(slot, step); // 抉择等只读
-                            if (standalone)
-                                MakeHint(slot, "独立效果：其他槽已关闭、右侧原子已屏蔽——只能改本效果时机/数量");
                         }
                         else
                         {
@@ -458,11 +445,13 @@ namespace SynergyUI
             if (text != null)
             {
                 // 2026-10-24 定案：换行/溢出表现归预制体（Text Wrapping Mode 在 prefab 上改）——代码只填字
-                text.text = (expanded ? "▼ " : "▶ ") + AtomText.RenderAtomEntry(atom, _graph.header)
-                    + (atom?.branch != null
-                       && (BranchSettleKind)atom.branch.settle == BranchSettleKind.Engine
-                       && (BranchEngineKind)atom.branch.engine == BranchEngineKind.DeathToll
-                        ? "［死亡计数增幅］" : "");
+                // 2026-11-29 死亡计数增幅面板入口移除：旧［死亡计数增幅］尾巴同步停用（branch 形态已随
+                // 2026-11-20 原子属性化失效；atom.deathToll 的「增幅」标注由 AtomText.RenderAtomEntry 自带）
+                text.text = (expanded ? "▼ " : "▶ ") + AtomText.RenderAtomEntry(atom, _graph.header);
+                // + (atom?.branch != null
+                //    && (BranchSettleKind)atom.branch.settle == BranchSettleKind.Engine
+                //    && (BranchEngineKind)atom.branch.engine == BranchEngineKind.DeathToll
+                //     ? "［死亡计数增幅］" : "");
                 UiKit.Size(text, fw: 1f);
             }
 
@@ -506,43 +495,47 @@ namespace SynergyUI
 
         /// <summary>prefab 的 amplification Toggle（2026-11-10 用户定案）：只对带 {value} 的非引擎原子、
         /// 且无其他分支时显示。打开=DeathToll 增幅（engineParam=9=计数上限 9）；关闭=拆标记。
-        /// 切换后 RefreshName 同步 lbl-effect-name / lbl-effect-cost。</summary>
+        /// 切换后 RefreshName 同步 lbl-effect-name / lbl-effect-cost。
+        /// **2026-11-29 用户定案：死亡计数增幅太复杂，先从面板移除（当前无卡使用，未来版本再做）**——
+        /// 预制体 amplification 节点常隐、旧接线整段注释停用。旧实现写的是 engine=DeathToll 分支标记，
+        /// 而 2026-11-20 起增幅开关已迁原子属性 atom.deathToll（converter 装载会剥离旧分支）；恢复时
+        /// 必须按 atom.deathToll + CostDerivationService.DeathTollEnableFee（+2 平费）重接，勿照抄旧写法。</summary>
         private void BindAmplificationToggle(RectTransform editor, AtomicEffectEntry atom, SelKind selKind)
         {
+            // 面板入口移除（2026-11-29）：节点常隐，不再建/写任何增幅标记。
             var toggle = UiKit.FindDeep(editor, "amplification")?.GetComponent<Toggle>();
-            if (toggle == null || atom == null)
-            {
-                if (toggle != null) toggle.gameObject.SetActive(false);
-                return;
-            }
-            var cfg = AtomicEffectTable.GetByHashId(atom.refId);
-            bool eligible = selKind == SelKind.Parallel && cfg != null
-                            && !ComposerCatalog.IsEngineTrunkRow(cfg)
-                            && !string.IsNullOrEmpty(cfg.Description) && cfg.Description.Contains("{value}");
-            var branch = atom.branch;
-            bool isDt = branch != null
-                        && (BranchSettleKind)branch.settle == BranchSettleKind.Engine
-                        && (BranchEngineKind)branch.engine == BranchEngineKind.DeathToll;
-            bool hasOther = branch != null && !isDt;
-            toggle.gameObject.SetActive(eligible && !hasOther);
-            if (!eligible || hasOther) return;
+            if (toggle != null) toggle.gameObject.SetActive(false);
+            return;
 
-            toggle.SetIsOnWithoutNotify(isDt && branch.engineParam == 9);
-            toggle.onValueChanged.RemoveAllListeners();
-            toggle.onValueChanged.AddListener(on =>
-            {
-                if (on)
-                    atom.branch = new BranchEntryData
-                    {
-                        settle = (int)BranchSettleKind.Engine,
-                        engine = (int)BranchEngineKind.DeathToll,
-                        engineParam = 9, // 增幅：积累上限 9
-                    };
-                else
-                    atom.branch = null;
-                RefreshName(); // lbl-effect-name + lbl-effect-cost
-                RefreshAll();
-            });
+            // ==== 旧实现（2026-11-10；2026-11-29 面板移除，整段注释停用——勿恢复旧写法）====
+            // var cfg = AtomicEffectTable.GetByHashId(atom.refId);
+            // bool eligible = selKind == SelKind.Parallel && cfg != null
+            //                 && !ComposerCatalog.IsEngineTrunkRow(cfg)
+            //                 && !string.IsNullOrEmpty(cfg.Description) && cfg.Description.Contains("{value}");
+            // var branch = atom.branch;
+            // bool isDt = branch != null
+            //             && (BranchSettleKind)branch.settle == BranchSettleKind.Engine
+            //             && (BranchEngineKind)branch.engine == BranchEngineKind.DeathToll;
+            // bool hasOther = branch != null && !isDt;
+            // toggle.gameObject.SetActive(eligible && !hasOther);
+            // if (!eligible || hasOther) return;
+            //
+            // toggle.SetIsOnWithoutNotify(isDt && branch.engineParam == 9);
+            // toggle.onValueChanged.RemoveAllListeners();
+            // toggle.onValueChanged.AddListener(on =>
+            // {
+            //     if (on)
+            //         atom.branch = new BranchEntryData
+            //         {
+            //             settle = (int)BranchSettleKind.Engine,
+            //             engine = (int)BranchEngineKind.DeathToll,
+            //             engineParam = 9, // 增幅：积累上限 9
+            //         };
+            //     else
+            //         atom.branch = null;
+            //     RefreshName(); // lbl-effect-name + lbl-effect-cost
+            //     RefreshAll();
+            // });
         }
         /// <summary>prefab 烘焙的卡片头部小按钮绑定（组件缺失补建；visible=false 直接隐藏）。</summary>
         private static void BindCardButton(RectTransform node, string label, bool visible, Action onClick)

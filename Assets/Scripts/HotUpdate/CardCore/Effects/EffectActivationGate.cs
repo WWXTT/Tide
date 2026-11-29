@@ -13,19 +13,18 @@ namespace CardCore
     /// · 顺序不回退：净费先付、代价后执行（与卡层 cast 同序）；
     /// · 可用性 = 净费可付 ∧ 代价可支付（<see cref="CostPayability"/>——资敌白嫖/手牌不足在此拦，
     ///   不可付 → 效果不可发动：引擎 CanActivate 拒 + UI 灰显）。
-    /// 不开放的口：技能栏（技能卡禁带代价——资格闸 CanBeSkillCard 拦，见 HeroSkillSystem；
-    /// IsSkillSource 分流保底：技能源效果即便带代价也不套本闸抵扣）；触发式（ElementCostPrepaid，
-    /// 不经引擎现付段）。
+    /// 不开放的口：触发式（ElementCostPrepaid，不经引擎现付段）。
+    /// **技能栏已开放（2026-11-29 用户定案）**：技能=主动效果，速度固定 0，其余同口径——
+    /// 技能效果允许带代价，净费/代价执行与主动效果共用本闸（旧「技能禁带代价」资格闸已删）。
     /// 消费口：EffectExecutor.CanActivate 预检 / ExecuteAsync 现付段 / 两个合成器净费显示 / 验证器。
     /// </summary>
     public static class EffectActivationGate
     {
-        /// <summary>是否走本闸：主动效果 + 携带效果级代价 + 非技能源。
+        /// <summary>是否走本闸：主动效果 + 携带效果级代价（技能源同口径）。
         /// （引擎预检与现付段共用；false = 调用方走既有 CostHandlerRegistry/全额路径。）</summary>
         public static bool Applies(EffectDefinition effect, Entity source, List<CostInstance> specialCosts)
             => effect != null && effect.IsActivatedEffect
-               && specialCosts != null && specialCosts.Count > 0
-               && !HeroSkillSystem.IsSkillSource(source);
+               && specialCosts != null && specialCosts.Count > 0;
 
         /// <summary>代价抵扣点数：特殊代价里全部 Payload 原子的全价合计
         ///（<see cref="CostDerivationService.PayloadUnitGrant"/> 单源——与构筑期计价同锚）。

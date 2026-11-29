@@ -137,7 +137,8 @@ namespace SynergyUI
             else
             {
                 des.text = costGate
-                    ? "支付代价：使用时强制发动下方代价原子——减免等值费用（全价≤3，抵扣只作用该原子可产出色的卡费；保存回写卡级代价行）"
+                    ? "支付代价：使用时强制发动下方代价原子——减免等值费用（全价≤3；消灭只允许 1 个目标、"
+                      + "造成伤害数值≤3；抵扣只作用该原子可产出色的卡费；保存回写卡级代价行）"
                     : "有限分支：达标发放下方奖励，不达标不奖励也不惩罚（奖励免费）";
                 UiKit.Size(des, fw: 1f);
             }
@@ -396,6 +397,12 @@ namespace SynergyUI
                                     input.text = reward.value.ToString();
                                     return;
                                 }
+                                // 代价=造成伤害（2026-11-29 用户定案）：数值上限 3——伤害 1 点=1 费，
+                                // 3 点即减免上限 CostDiscountCap；输入直接收口（不靠下方超限回退跳回旧值）
+                                if (costGate && cfg != null
+                                    && cfg.EnumName == nameof(AtomicEffectType.DealDamage)
+                                    && v > CostDiscountCap)
+                                    v = CostDiscountCap;
                                 int prev = reward.value;
                                 reward.value = v;
                                 if (costGate)
@@ -411,6 +418,7 @@ namespace SynergyUI
                                         ShowToast($"代价减免 {pts:0.#} 点超上限（≤{CostDiscountCap}）——参数已回退");
                                         return;
                                     }
+                                    input.text = reward.value.ToString(); // 回显收口后的值（如输入 7→3）
                                 }
                                 RefreshText();
                             });
@@ -771,7 +779,7 @@ namespace SynergyUI
         {
             if (!(payload is LibPayload lp)) return false;
             if (IsCostGate(b)) return CostGateCandidate(lp, CostGateColors());
-            if (!lp.CanBeBranchReward || lp.IsWrongSideOnly) return false;
+            if (!lp.CanBeBranchReward) return false; // 2026-11-29：奖励不查错边（IsWrongSideOnly 只管主干/代价槽）
             if (b != null && IsCurseEngine((BranchEngineKind)b.engine)) return true; // 原子载荷无 6 费帽
             if (b != null && ComposerCatalog.IsAtomOnlyEngine((BranchEngineKind)b.engine))
                 return EngineRewardWithinCap(lp.Entry(), b);

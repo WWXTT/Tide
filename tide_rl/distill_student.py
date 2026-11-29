@@ -564,7 +564,9 @@ def load_dataset(shard_files, chain_dims: int = 0, value_progress: bool = False)
         z = np.load(f)
         g_block = z["global"]
         if chain_dims:
-            dims = chain_features.chain_dims(z["cards"])[:, :chain_dims]
+            # 2026-11-29：第 4 维（兑现缺口）要用 global 块（g[58..63] 元素可用量），
+            # 旧 3 维只用 cards；两端口径必须同参。
+            dims = chain_features.chain_dims(z["cards"], z["global"])[:, :chain_dims]
             g_block = chain_features.append_chain_dims(g_block, dims)
         if value_progress:
             parts.setdefault("progress", []).append(chain_features.progress(z["cards"]))
@@ -619,36 +621,49 @@ def cmd_train(cli):
 
     # 方案 A（2026-11-28 用户定）：按「线是否真的打出来」给步权重——含目标 key 卡的局=1.0，
     # 其余（脚本兜底/简单策略）=--fallback-weight（默认 0.2）。不做局级过滤，保留坏手牌覆盖。
+    # 2026-11-29 口径修复：判据必须限定 **PlayCard 施放**——归根会被当铺地打出（PlayLand 行同样
+    # 带 chosen_card_id=C_D1A00009），旧判据把 74% 的局（552/746）算成「线内/首次开链」，
+    # 权重实际打在铺地步上（计划 §3.2c 实测）。
     line_cards = {c.strip() for c in (cli.line_cards or "").split(",") if c.strip()}
     step_w = np.ones(n, dtype=np.float32)
     line_games = set()
     cid = data.get("chosen_card_id")
+    gk_all = data["game_keys"]
+    # 选中行动作类型：沿 actions_flat[off+chosen] 取一次，line/first-cast 共用（chosen<0/越界 → -1）
+    _off = data["actions_offsets"]
+    _chosen = data["chosen"]
+    _pos = _off[:-1] + _chosen
+    _ok = (_chosen >= 0) & (_chosen < data["n_actions"])
+    chosen_type = np.full(n, -1, dtype=np.int16)
+    chosen_type[_ok] = data["actions_flat"][_pos[_ok], ACTION_F_TYPE].astype(np.int16)
+    is_cast = chosen_type == 0                       # PlayCard
+    hit = (np.zeros(n, dtype=bool) if cid is None
+           else np.isin(np.asarray([str(c) for c in cid]), list(line_cards)))
+    n_land = int((hit & (chosen_type == 1)).sum())   # 归根被当地打出的步（合计会误导，单列出来）
     if cid is not None and line_cards:
-        gk_all = data["game_keys"]
-        for i, c in enumerate(cid):
-            if c and str(c) in line_cards:
-                line_games.add(int(gk_all[i]))
+        for i in np.nonzero(hit & is_cast)[0]:
+            line_games.add(int(gk_all[i]))
         if line_games:
             step_w = np.where(np.isin(gk_all, list(line_games)), 1.0,
                               float(cli.fallback_weight)).astype(np.float32)
         print(f"[weight] line_cards={sorted(line_cards)} line_games={len(line_games)}/{len(uniq_games)}"
               f" · fallback={cli.fallback_weight} · line步占比="
-              f"{float((step_w > 0.5).mean()) * 100:.1f}%", flush=True)
+              f"{float((step_w > 0.5).mean()) * 100:.1f}%"
+              f" · 判据=PlayCard（已跳过归根铺地步 {n_land}）", flush=True)
     else:
         print("[weight] 无 chosen_card_id 或无 --line-cards → 全部权重 1.0", flush=True)
 
-    # 2026-11-28「密度」加权（用户定：与链进度特征一起改）：每局**首次**施放目标卡的步
+    # 2026-11-28「密度」加权（用户定：与链进度特征一起改）：每局**首次施放**目标卡的步
     # ×--first-cast-weight，其前后各一步 ×--chain-step-weight。
-    # 动机（实测）：全部施放步只占 11.4% 的步，但「每局第一次开链」只占 900/97059=0.93%，
-    # 模型可以在重复回收上拿分而学不会「什么时候该开链」。×20 后该步的损失质量约 15%。
-    gk_all = data["game_keys"]
+    # 动机（实测）：施放归根步只占 3.47%（3,368/97,059），「每局第一次开链」只占 900/97059=0.93%，
+    # 模型可以在重复回收上拿分而学不会「什么时候该开链」。
+    # 2026-11-29 修复：选点限定 PlayCard（旧版只看 chosen_card_id → 552/746 局的 ×20 打在铺地步）。
     if cid is not None and line_cards and (cli.first_cast_weight > 1.0 or cli.chain_step_weight > 1.0):
         first_idx = {}
-        for i, c in enumerate(cid):
-            if c and str(c) in line_cards:
-                g = int(gk_all[i])
-                if g not in first_idx:
-                    first_idx[g] = i
+        for i in np.nonzero(hit & is_cast)[0]:
+            g = int(gk_all[i])
+            if g not in first_idx:
+                first_idx[g] = int(i)
         phase_w = np.ones(n, dtype=np.float32)
         for g, i in first_idx.items():
             phase_w[i] = float(cli.first_cast_weight)
@@ -925,17 +940,19 @@ def main():
     t.add_argument("--epochs", type=int, default=3)
     t.add_argument("--batch", type=int, default=64)
     t.add_argument("--line-cards", default="C_D1A00009",
-                   help="方案 A 加权：命中这些卡 ID 的局算「线内」（默认绿·归根 C_D1A00009；逗号分隔）")
+                   help="方案 A 加权：**PlayCard 施放**过这些卡 ID 的局算「线内」"
+                        "（默认绿·归根 C_D1A00009；逗号分隔）。2026-11-29 修复：铺地（PlayLand）不计")
     t.add_argument("--fallback-weight", type=float, default=0.2,
                    help="方案 A 加权：非线内步的损失权重（默认 0.2；0=只用线内局）")
     t.add_argument("--first-cast-weight", type=float, default=1.0,
-                   help="密度加权（2026-11-28）：每局首次施放 --line-cards 那一步的损失权重"
-                        "（1=不启用；本轮实验用 20）")
+                   help="密度加权（2026-11-28）：每局首次**施放**（PlayCard）--line-cards 那一步的损失权重"
+                        "（1=不启用；2026-11-29 修复：不再把铺地当施放）")
     t.add_argument("--chain-step-weight", type=float, default=1.0,
                    help="密度加权：首次施放步前后各一步的损失权重（1=不启用；本轮实验用 3）")
-    t.add_argument("--chain-dims", type=int, default=0, choices=[0, 1, 2, 3],
-                   help="链进度特征维数（0=不改输入；3=池地≥3/已施放归根/开链闩位，见 "
-                        "chain_features.py）。>0 时 global 编码器首层形状变化，热启动会重初始化该层")
+    t.add_argument("--chain-dims", type=int, default=0, choices=[0, 1, 2, 3, 4, 5],
+                   help="链进度特征维数（0=不改输入；3=池地/归根次数/开链闩位；"
+                        "4=+兑现缺口（离阿格洛斯差多少）；5=再+开链缺口（归根费+牺牲代价差多少），"
+                        "见 chain_features.py）。>0 时 global 编码器首层形状变化，热启动会重初始化该层")
     t.add_argument("--value-progress", action="store_true",
                    help="价值目标=链进度剩余量（2026-11-28 用户定）：y=clip(本局进度终点−当前进度,0,1)，"
                         "loss += beta·加权MSE。默认关（value 头不训）。真实胜负留到自对弈阶段")

@@ -314,8 +314,8 @@ SkipTurn×4（整回合/End/Standby/Main 相位档）、ModifyGameRule×21（场
   AoE 不用专用原子：TargetKinds 定域 + 全取档 = 分区全体（波及语义）；
   计价按档位因子（数量 1/1.5/2/全部3——原「期望 4 目标」口径已退役）。
 
-【MountKinds】MountKind.cs 10 值布局 0..9（2026-10-07 仅可转换+深夜终版；2026-10-31 墓碑清理：
-  原 7/9 空洞删除、紧凑重排；中文 CSV，双轨解析）：
+【MountKinds】MountKind.cs 11 值布局 0..10（2026-10-07 仅可转换+深夜终版；2026-10-31 墓碑清理：
+  原 7/9 空洞删除、紧凑重排；2026-11-29 追加位 10 不可组合；中文 CSV，双轨解析）：
   0 关键词 Keyword        关键词行：卡面印刷+授予双通道；默认可作连接光环（黑名单走位 7）
   1 指示物 Counter        指示物行：效果作用自身（存储态 TargetKinds=自己），赋予域可覆写任意卡；
                           持续与计价由 CounterSpec 四分类承载，效果级持续档不生效
@@ -330,6 +330,9 @@ SkipTurn×4（整回合/End/Standby/Main 相位档）、ModifyGameRule×21（场
                           + 永久属性增加/减少（一般效果表 2 行）——名单在表不在代码
   8 有限分支 SituationGate 门槛行身份/挂载/预算位（判定谓词在代码）
   9 动态费用 DynamicCost  临摹/变形赋予：不可作 Then 奖励（主干照旧）
+  10 不可组合 NoCompose   显式禁组合：CanBeTrunkRow/CanBeRewardRow 恒 false，不参与组合/代价/奖励；
+                          2026-11-29 起替代「无 Domain 即不可组合」懒判据。首批：攻击/守卫/设置攻血费/
+                          宣判/展示/牺牲/蛰伏/额外回合/跳过回合×3/召唤衍生物（直引执行照旧）。
   空串 = 普通行（主干/奖励资格走派生谓词 ComposerCatalog.CanBeTrunkRow/CanBeRewardRow）。
   旧值 主动/分支奖励/随机幅度(正向)/上限锁定 已删（2026-10-07 派生化/翻转）。
   MountKinds 不进身份哈希——改它不触发卡身份换血，只影响装载校验与合成器可挂范围。

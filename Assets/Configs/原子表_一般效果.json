@@ -10,7 +10,12 @@
     "Polarity": -1,
     "MountKinds": "",
     "Tags": "伤害产出族",
-    "Tier": "Dm1"
+    "ManaList": [
+      0,
+      1,
+      0,
+      0
+    ]
   },
   {
     "ID": "599fcc9a",
@@ -23,7 +28,12 @@
     "Polarity": 1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "Dm1_25"
+    "ManaList": [
+      0,
+      0,
+      0,
+      0.5
+    ]
   },
   {
     "ID": "af7bd26e",
@@ -45,34 +55,44 @@
   },
   {
     "ID": "03c85bc4",
-    "TextHash": "03c85bc4",
+    "TextHash": "d028d62f",
     "Domain": "双方牌库:卡",
     "EnumName": "抽卡",
-    "DisplayName": "抽{value}张卡",
+    "DisplayName": "从牌库抽{target}张卡",
     "EffectType": "DrawCard",
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "Dm0_5"
+    "ManaList": [
+      0,
+      0,
+      2,
+      0
+    ]
   },
   {
     "ID": "43ac095e",
-    "TextHash": "4d9be4e1",
+    "TextHash": "8404dfb7",
     "Domain": "双方手牌:卡",
     "EnumName": "弃牌",
-    "DisplayName": "弃掉{value}张手牌",
+    "DisplayName": "从对手手牌中弃掉{target}张手牌",
     "EffectType": "DiscardCard",
     "TargetFilter": null,
     "Polarity": -1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "D0"
+    "ManaList": [
+      0,
+      0,
+      3,
+      0
+    ]
   },
   {
     "ID": "c3673dae",
     "TextHash": "aae02093",
-    "Domain": "双方战场:生物",
+    "Domain": "双方战场:生物;双方战场:结界",
     "EnumName": "弹回",
     "DisplayName": "将{target}从场上返回手牌",
     "EffectType": "ReturnToHand",
@@ -80,7 +100,12 @@
     "Polarity": -1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "D0"
+    "ManaList": [
+      0,
+      2,
+      0,
+      0
+    ]
   },
   {
     "ID": "c03ef9fe",
@@ -93,7 +118,12 @@
     "Polarity": 1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "Dm0_5"
+    "ManaList": [
+      0,
+      0,
+      0,
+      2
+    ]
   },
   {
     "ID": "63a5dc1a",
@@ -106,7 +136,12 @@
     "Polarity": -1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "Dp1"
+    "ManaList": [
+      0,
+      5,
+      0,
+      0
+    ]
   },
   {
     "ID": "9af09c90",
@@ -119,7 +154,12 @@
     "Polarity": 1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "Dm1"
+    "ManaList": [
+      0,
+      0,
+      0,
+      1
+    ]
   },
   {
     "ID": "c2abbd1f",
@@ -132,7 +172,12 @@
     "MountKinds": null,
     "Tags": null,
     "参数": "CardName",
-    "Tier": "Dp1"
+    "ManaList": [
+      0,
+      0,
+      5,
+      0
+    ]
   },
   {
     "ID": "38c7d7a4",
@@ -145,7 +190,12 @@
     "Polarity": 1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "Dp1"
+    "ManaList": [
+      0,
+      0,
+      0,
+      5
+    ]
   },
   {
     "ID": "361a6544",
@@ -158,7 +208,12 @@
     "Polarity": 0,
     "MountKinds": null,
     "Tags": null,
-    "Tier": "Dm1"
+    "ManaList": [
+      0,
+      0,
+      0.5,
+      0
+    ]
   },
   {
     "ID": "46607eb2",
@@ -171,7 +226,12 @@
     "Polarity": -1,
     "MountKinds": null,
     "Tags": "衰退型",
-    "Tier": "Dm1",
+    "ManaList": [
+      0,
+      0,
+      1,
+      0
+    ],
     "特殊裁定": "对手有手牌被展示时，可以选择锁定被展示的卡，没有时改为随机，不可指定"
   },
   {
@@ -185,7 +245,12 @@
     "Polarity": 1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "Dm1"
+    "ManaList": [
+      0,
+      1,
+      0,
+      0
+    ]
   },
   {
     "ID": "7b8c45bc",
@@ -198,7 +263,12 @@
     "Polarity": -1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "Dm0_5"
+    "ManaList": [
+      0,
+      2,
+      0,
+      0
+    ]
   },
   {
     "ID": "3c4f3a60",
@@ -211,7 +281,12 @@
     "Polarity": -1,
     "MountKinds": null,
     "Tags": null,
-    "Tier": "Dp1"
+    "ManaList": [
+      0,
+      5,
+      0,
+      0
+    ]
   },
   {
     "ID": "c3d65a3d",
@@ -223,7 +298,12 @@
     "Polarity": -1,
     "MountKinds": null,
     "Tags": null,
-    "Tier": "Dm0_5"
+    "ManaList": [
+      0,
+      0,
+      2,
+      0
+    ]
   },
   {
     "ID": "f1cf5ce6",
@@ -235,7 +315,12 @@
     "Polarity": -1,
     "MountKinds": null,
     "Tags": null,
-    "Tier": "D0"
+    "ManaList": [
+      0,
+      0,
+      3,
+      0
+    ]
   },
   {
     "ID": "22f33a1a",
@@ -248,7 +333,12 @@
     "Polarity": 0,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "D0"
+    "ManaList": [
+      0,
+      2,
+      0,
+      0
+    ]
   },
   {
     "ID": "ea2c9eb3",
@@ -261,7 +351,12 @@
     "Polarity": 1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "D0"
+    "ManaList": [
+      0,
+      0,
+      0,
+      2
+    ]
   },
   {
     "ID": "799fb440",
@@ -272,9 +367,14 @@
     "EffectType": "SkipTurn",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": null,
+    "MountKinds": "不可组合",
     "Tags": null,
-    "Tier": "Dp3"
+    "ManaList": [
+      0,
+      0,
+      9,
+      0
+    ]
   },
   {
     "ID": "a50b8c19",
@@ -287,7 +387,12 @@
     "Polarity": -1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "D0"
+    "ManaList": [
+      0,
+      3,
+      0,
+      0
+    ]
   },
   {
     "ID": "70150d27",
@@ -300,7 +405,12 @@
     "Polarity": -1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "D0"
+    "ManaList": [
+      0,
+      3,
+      0,
+      0
+    ]
   },
   {
     "ID": "96155537",
@@ -313,7 +423,12 @@
     "Polarity": -1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "Dp1_5"
+    "ManaList": [
+      6,
+      0,
+      0,
+      0
+    ]
   },
   {
     "ID": "cab6ae97",
@@ -325,7 +440,12 @@
     "Polarity": 1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "D0"
+    "ManaList": [
+      0,
+      0,
+      0,
+      3
+    ]
   },
   {
     "ID": "85b7e5ac",
@@ -338,7 +458,12 @@
     "Polarity": 0,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "Dm0_5"
+    "ManaList": [
+      0,
+      0,
+      2,
+      0
+    ]
   },
   {
     "ID": "84136d36",
@@ -348,9 +473,14 @@
     "EffectType": "Sacrifice",
     "TargetFilter": null,
     "Polarity": 0,
-    "MountKinds": "",
+    "MountKinds": "不可组合",
     "Tags": null,
-    "Tier": "Dm1_5"
+    "ManaList": [
+      1,
+      0,
+      0,
+      0
+    ]
   },
   {
     "ID": "9d6b3aef",
@@ -362,7 +492,12 @@
     "TargetFilter": null,
     "Polarity": -1,
     "Tags": null,
-    "Tier": "Dp1_5"
+    "ManaList": [
+      0,
+      6,
+      0,
+      0
+    ]
   },
   {
     "ID": "e81b5f7e",
@@ -375,12 +510,17 @@
     "Polarity": -1,
     "MountKinds": "不可随机",
     "Tags": null,
-    "Tier": "Dm0_5"
+    "ManaList": [
+      0,
+      0,
+      2,
+      0
+    ]
   },
   {
     "ID": "831af31d",
     "TextHash": "df31e8c5",
-    "Domain": "双方战场:生物",
+    "Domain": "双方战场:生物;双方战场:结界",
     "EnumName": "弹回牌库顶",
     "DisplayName": "将{target}放回持有者牌库顶",
     "EffectType": "BounceToTop",
@@ -388,7 +528,12 @@
     "Polarity": -1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "D0"
+    "ManaList": [
+      0,
+      3,
+      0,
+      0
+    ]
   },
   {
     "ID": "c5340751",
@@ -401,7 +546,12 @@
     "Polarity": 1,
     "MountKinds": "不可作为连接光环,不可随机",
     "Tags": "",
-    "Tier": "Dm1"
+    "ManaList": [
+      1,
+      0,
+      0,
+      0
+    ]
   },
   {
     "ID": "8ae22c02",
@@ -414,7 +564,12 @@
     "Polarity": -1,
     "MountKinds": "不可作为连接光环,不可随机",
     "Tags": "",
-    "Tier": "Dm1"
+    "ManaList": [
+      1,
+      0,
+      0,
+      0
+    ]
   },
   {
     "ID": "0afd7173",
@@ -427,7 +582,12 @@
     "Polarity": 1,
     "MountKinds": "不可作为连接光环,不可随机",
     "Tags": "",
-    "Tier": "Dm1"
+    "ManaList": [
+      1,
+      0,
+      0,
+      0
+    ]
   },
   {
     "ID": "e97b8001",
@@ -440,7 +600,12 @@
     "Polarity": -1,
     "MountKinds": "不可作为连接光环,不可随机",
     "Tags": "",
-    "Tier": "Dm1"
+    "ManaList": [
+      1,
+      0,
+      0,
+      0
+    ]
   },
   {
     "ID": "0afb06ce",
@@ -453,7 +618,12 @@
     "Polarity": 1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "D0"
+    "ManaList": [
+      0,
+      0,
+      0,
+      3
+    ]
   },
   {
     "ID": "5756fa58",
@@ -463,9 +633,14 @@
     "EffectType": "TakeExtraTurn",
     "TargetFilter": null,
     "Polarity": 1,
-    "MountKinds": "",
+    "MountKinds": "不可组合",
     "Tags": null,
-    "Tier": "Dp3"
+    "ManaList": [
+      0,
+      0,
+      9,
+      0
+    ]
   },
   {
     "ID": "0da83d4b",
@@ -475,8 +650,14 @@
     "EffectType": "SkipTurn",
     "TargetFilter": null,
     "Polarity": -1,
+    "MountKinds": "不可组合",
     "Tags": null,
-    "Tier": "D0"
+    "ManaList": [
+      0,
+      0,
+      3,
+      0
+    ]
   },
   {
     "ID": "0c2e45ba",
@@ -486,8 +667,14 @@
     "EffectType": "SkipTurn",
     "TargetFilter": null,
     "Polarity": -1,
+    "MountKinds": "不可组合",
     "Tags": null,
-    "Tier": "Dp1"
+    "ManaList": [
+      0,
+      0,
+      5,
+      0
+    ]
   },
   {
     "ID": "7d1275e9",
@@ -497,8 +684,14 @@
     "EffectType": "SkipTurn",
     "TargetFilter": null,
     "Polarity": -1,
+    "MountKinds": "不可组合",
     "Tags": null,
-    "Tier": "Dp1"
+    "ManaList": [
+      0,
+      0,
+      5,
+      0
+    ]
   },
   {
     "ID": "9a143fed",
@@ -510,7 +703,12 @@
     "Polarity": 1,
     "Tags": null,
     "参数": "CardName",
-    "Tier": "D0"
+    "ManaList": [
+      0,
+      0,
+      3,
+      0
+    ]
   },
   {
     "ID": "5d05c712",
@@ -522,7 +720,12 @@
     "Polarity": 1,
     "Tags": null,
     "参数": "CardName",
-    "Tier": "Dm0_5"
+    "ManaList": [
+      0,
+      0,
+      2,
+      0
+    ]
   },
   {
     "ID": "f9848d5e",
@@ -534,14 +737,18 @@
     "Polarity": 1,
     "Tags": null,
     "参数": "Dimension",
-    "Tier": "Dm1"
+    "ManaList": [
+      0,
+      0,
+      1,
+      0
+    ]
   },
   {
     "ID": "c69e2b96",
-    "TextHash": "c69e2b96",
-    "Domain": "己方战场:生物",
+    "TextHash": "01f6d44c",
     "EnumName": "移动",
-    "DisplayName": "将{target}移动到空格",
+    "DisplayName": "将己方战场上的生物移动到空格",
     "EffectType": "MoveUnit",
     "TargetFilter": null,
     "Polarity": 0,
@@ -598,7 +805,7 @@
     "ID": "247c2ae1",
     "TextHash": "8fcb60ed",
     "Domain": "对方战场:结界;对方战场:生物; 对方角色",
-    "RefDomain": "己方战场:结界;己方战场:生物; 己方角色",
+    "RefDomain": "己方战场:生物; 己方角色",
     "RefFilter": "Armored",
     "RefPick": "Cast",
     "RefRequired": true,
@@ -627,21 +834,12 @@
     "Polarity": -1,
     "MountKinds": "",
     "Tags": null,
-    "Tier": "D0"
-  },
-  {
-    "ID": "f1992573",
-    "TextHash": "f1992573",
-    "Domain": "对方手牌:卡",
-    "EnumName": "筛选展示",
-    "DisplayName": "选择一个卡牌类别，展示对手手中对应类型的牌",
-    "EffectType": "RevealByDimension",
-    "TargetFilter": null,
-    "Polarity": -1,
-    "MountKinds": "",
-    "Tags": null,
-    "参数": "Dimension",
-    "Tier": "Dm0_5"
+    "ManaList": [
+      0,
+      0,
+      3,
+      0
+    ]
   },
   {
     "ID": "b5998037",
@@ -654,21 +852,12 @@
     "Polarity": 0,
     "MountKinds": "不可作为连接光环,不可随机",
     "Tags": null,
-    "Tier": "Dm0_5"
-  },
-  {
-    "ID": "479e3d5f",
-    "TextHash": "479e3d5f",
-    "EnumName": "预言",
-    "DisplayName": "隐藏预言对手下回合首张出牌的类别，命中则触发奖励",
-    "EffectType": "ProphecyNextCard",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "有限分支",
-    "Tags": null,
-    "参数": "Dimension",
-    "ManaList": null,
-    "Budget": 3
+    "ManaList": [
+      1,
+      0,
+      0,
+      0
+    ]
   },
   {
     "ID": "b55fddb8",
@@ -681,7 +870,12 @@
     "Polarity": 1,
     "MountKinds": "不可随机",
     "Tags": null,
-    "Tier": "Dm1_25"
+    "ManaList": [
+      0.5,
+      0,
+      0,
+      0
+    ]
   },
   {
     "ID": "8d37285d",
@@ -691,7 +885,7 @@
     "EffectType": "Dormancy",
     "TargetFilter": null,
     "Polarity": 0,
-    "MountKinds": "",
+    "MountKinds": "不可组合",
     "Tags": null,
     "ManaList": null
   }

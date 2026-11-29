@@ -234,8 +234,15 @@ namespace CardCore.Attribute
                 && def.Effects.Any(a => a != null && TargetResolver.IsEdict(a.Type));
 
             // 全取（Whole/WholeUnion）：候选全取——潜行照常命中（范围波及），不受帷幕收窄。
+            // 2026-11-29（全取档放宽配套）：角色实体不参与全取——与逐原子口径同源（2026-11-06 定案；
+            // 混合域现在也能开全取，共享域同样只吃战场/手牌面积目标）。候选恰全为角色时保留，防角色
+            // 专属域原子全取空转。
             if (SelectionModeRules.IsTakeAll(def.SelectionMode))
-                return candidates;
+            {
+                var nonRole = new List<Entity>();
+                foreach (var c in candidates) if (!(c is Player)) nonRole.Add(c);
+                return nonRole.Count > 0 || candidates.Count == 0 ? nonRole : candidates;
+            }
 
             // 目标随机（RandomTarget 正交标志，2026-09-16 自 SelectionMode 移出）：不弹窗，随机种子自动抽取；
             // 从完整候选域抽（对方侧潜行可被随机命中——绕过选择），

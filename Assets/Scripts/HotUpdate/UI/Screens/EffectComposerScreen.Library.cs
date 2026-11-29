@@ -345,17 +345,6 @@ namespace SynergyUI
         private static IEnumerable<AtomicEffectConfig> AllTableRows()
             => AtomicEffectTable.GetAll().Where(r => r != null && !string.IsNullOrEmpty(r.EnumName));
 
-        /// <summary>当前效果图是否含独立原子（2026-11-18：召唤衍生物独占——不与其他效果组合）。</summary>
-        private bool HasStandaloneAtom()
-        {
-            if (_graph?.steps == null) return false;
-            foreach (var s in _graph.steps)
-                if (s != null && s.kind == 0 && s.atomic != null
-                    && ComposerCatalog.IsStandaloneAtomRow(AtomicEffectTable.GetByHashId(s.atomic.refId)))
-                    return true;
-            return false;
-        }
-
         /// <summary>原子行搜索语料（2026-10-13）：名∪描述模板∪Tags∪MountKinds∪TargetKinds
         ///（后三者中文 CSV 直收——搜「关键词」「指示物」「连接光环」等类别词即中）。</summary>
         private static string AtomCorpus(AtomicEffectConfig row)
@@ -372,20 +361,14 @@ namespace SynergyUI
             {
                 case ComposeMode.Parallel:
                 {
-                    // 独立效果（2026-11-18：召唤衍生物等无域原子）：选中后关闭其他槽、屏蔽右侧库。
-                    if (HasStandaloneAtom())
-                    {
-                        contextZh = "独立效果：其他槽已关闭、右侧原子已屏蔽——只能改本效果时机/数量";
-                        return _ => false;
-                    }
                     contextZh = _selSlotIndex == 1
                         ? "并列槽 2（主动原子·非错边）"
                         : "并列槽 1（主动原子·非错边）";
-                    // 五分类：并列无分支——引擎行不入并列槽（要引擎请切自由分支）
-                    // 独立原子（无 Domain）例外：仍列在并列库，选中后独占整条效果。
-                    return lp => lp.CanBeTrunk && !lp.IsWrongSideOnly && !lp.IsEngineTrunk
-                                 && ((lp.Cfg?.GetTargetKindList()?.Count ?? 0) > 0
-                                     || ComposerCatalog.IsStandaloneAtomRow(lp.Cfg));
+                    // 五分类：并列无分支——引擎行不入并列槽（要引擎请切自由分支）。
+                    // 2026-11-29：组合资格改由 MountKinds.NoCompose 显式位承担——不再看有无 Domain；
+                    // 攻击/守卫/牺牲/蛰伏/召唤/额外回合等行标 NoCompose 后由 CanBeTrunkRow 排除，
+                    // 抽牌/弃牌/移动/检索/成长/宣言等无域效果照常可组合。
+                    return lp => lp.CanBeTrunk && !lp.IsWrongSideOnly && !lp.IsEngineTrunk;
                 }
                 case ComposeMode.FreeBranch:
                 {
@@ -410,7 +393,9 @@ namespace SynergyUI
                                          && (wantPositive ? lp.Cfg.Polarity >= 0.5f : lp.Cfg.Polarity <= -0.5f);
                         }
                         contextZh = "Then 奖励（单个原子——原子费×宿主时机系数 ≤6）";
-                        return lp => b != null && lp.CanBeBranchReward && !lp.IsWrongSideOnly
+                        // 2026-11-29 用户定案：奖励=减费执行效果，不涉及错边——不再按 IsWrongSideOnly 过滤
+                        //（错边只限制主干/代价槽；奖励原子照常执行，效果方向由原子自身域/极性决定）。
+                        return lp => b != null && lp.CanBeBranchReward
                                      && EngineRewardWithinCap(lp.Entry(), b);
                     }
                     contextZh = "主干（引擎行——倒计时/拼抢/运势/死亡计数/元素充盈/团结/附加诅咒·祝福）";
@@ -436,13 +421,13 @@ namespace SynergyUI
                         contextZh = b != null
                             ? $"Then 奖励（单个原子·与第一槽同色·≤{cap} 费）"
                             : null;
-                        return lp => b != null && lp.CanBeBranchReward && !lp.IsWrongSideOnly
+                        return lp => b != null && lp.CanBeBranchReward
                                      && RewardColorAllowed(lp, slotColors)
                                      && RewardWithinFilterCap(lp.Entry(), cap);
                     }
                     contextZh = "主干（1~2 原子内联·非错边——引擎行请切自由分支）";
-                    return lp => lp.CanBeTrunk && !lp.IsWrongSideOnly && !lp.IsEngineTrunk
-                                 && (lp.Cfg?.GetTargetKindList()?.Count ?? 0) > 0;
+                    // 2026-11-29：组合资格=MountKinds.NoCompose 显式位（不再按有无 Domain 过滤）。
+                    return lp => lp.CanBeTrunk && !lp.IsWrongSideOnly && !lp.IsEngineTrunk;
                 }
                 case ComposeMode.LinkAura:
                 case ComposeMode.RangeAura:
@@ -890,14 +875,15 @@ namespace SynergyUI
         }
 
         /// <summary>点击库行 = 替换左侧选中槽（2026-10-23 五分类路由）；选中槽不合适该原子时 toast 提示。
-        /// 错边原子（单侧锁行）不入效果区——2026-11-03 双侧域定案后单侧行也不可作代价，直接拦。
+        /// 错边原子（单侧锁行）不入**效果区/主干槽**——2026-11-03 双侧域定案后单侧行也不可作代价，直接拦；
+        /// **奖励槽不查错边**（2026-11-29 用户定案：奖励=减费执行效果，效果方向由原子自身域/极性决定）。
         /// 光环双形态/门槛选中态不走本口（条目/仪典/门槛行各有专属 OnClick）。</summary>
         private void QuickAdd(LibPayload payload)
         {
-            // 表级错边原子（域锁错侧——如 弃牌/送墓 锁己方域）：效果区禁错边
-            if (payload.IsWrongSideOnly)
+            // 表级错边原子（域锁错侧——如 弃牌/送墓 锁己方域）：效果区禁错边；奖励槽放行
+            if (payload.IsWrongSideOnly && _selSlot != SelKind.Reward)
             {
-                ShowToast("错边原子（单侧锁行）不可入效果区——单侧行也不可作代价（2026-11-03 双侧域定案），请换双侧行");
+                ShowToast("错边原子（单侧锁行）不可入效果区——请换双侧行");
                 return;
             }
 
@@ -1037,18 +1023,6 @@ namespace SynergyUI
         private void ReplaceParallel(AtomicEffectEntry entry)
         {
             _graph.steps ??= new List<EffectStepData>();
-            // 独立原子（2026-11-18）：独占整条效果——清空其他槽，固定落槽 1。
-            if (entry != null && ComposerCatalog.IsStandaloneAtomRow(
-                    AtomicEffectTable.GetByHashId(entry.refId)))
-            {
-                _graph.steps.Clear();
-                _graph.steps.Add(new EffectStepData { kind = 0, atomic = entry });
-                _expandedAtoms.Add(entry);
-                _selSlot = SelKind.Parallel;
-                _selSlotIndex = 0;
-                RefreshSlots();
-                return;
-            }
             int s = Mathf.Clamp(_selSlotIndex, 0, ParallelSlotCount - 1);
             bool wasEmpty = s >= _graph.steps.Count;
             if (wasEmpty)

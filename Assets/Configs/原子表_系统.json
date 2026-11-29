@@ -8,7 +8,7 @@
     "EffectType": "Attack",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "系统",
+    "MountKinds": "系统,不可组合",
     "Tags": null,
     "ManaList": null
   },
@@ -21,7 +21,7 @@
     "EffectType": "Guard",
     "TargetFilter": null,
     "Polarity": 0,
-    "MountKinds": "系统",
+    "MountKinds": "系统,不可组合",
     "Tags": null,
     "ManaList": null
   },
@@ -36,7 +36,12 @@
     "Polarity": 0,
     "MountKinds": "动态费用",
     "Tags": "换区清除型",
-    "Tier": "Dm1_5"
+    "ManaList": [
+      0,
+      0,
+      0,
+      0
+    ]
   },
   {
     "ID": "dccd2254",
@@ -50,7 +55,12 @@
     "MountKinds": "动态费用",
     "Tags": "换区清除型",
     "参数": "CardRef",
-    "Tier": "Dm1_5"
+    "ManaList": [
+      0,
+      0,
+      0,
+      0
+    ]
   },
   {
     "ID": "70034aee",
@@ -61,7 +71,7 @@
     "EffectType": "SetPower",
     "TargetFilter": "",
     "Polarity": 0,
-    "MountKinds": "系统",
+    "MountKinds": "系统,不可组合",
     "Tags": null,
     "ManaList": null
   },
@@ -74,7 +84,7 @@
     "EffectType": "SetLife",
     "TargetFilter": "",
     "Polarity": 0,
-    "MountKinds": "系统",
+    "MountKinds": "系统,不可组合",
     "Tags": null,
     "ManaList": null
   },
@@ -87,7 +97,7 @@
     "EffectType": "SetCost",
     "TargetFilter": null,
     "Polarity": 0,
-    "MountKinds": "系统",
+    "MountKinds": "系统,不可组合",
     "Tags": null,
     "ManaList": null
   },
@@ -99,7 +109,7 @@
     "EffectType": "DeclareVictory",
     "TargetFilter": null,
     "Polarity": 0,
-    "MountKinds": "系统",
+    "MountKinds": "系统,不可组合",
     "Tags": null,
     "ManaList": null
   },
@@ -385,5 +395,19 @@
     "Tags": null,
     "参数": "CardRef",
     "ManaList": null
+  },
+  {
+    "ID": "479e3d5f",
+    "TextHash": "442f1762",
+    "EnumName": "预言",
+    "DisplayName": "隐藏预言对手下回合首张使用的卡的类别，命中则触发奖励",
+    "EffectType": "ProphecyNextCard",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "有限分支",
+    "Tags": null,
+    "参数": "Dimension",
+    "ManaList": null,
+    "Budget": 3
   }
 ]

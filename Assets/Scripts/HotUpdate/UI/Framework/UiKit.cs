@@ -571,6 +571,7 @@ namespace SynergyUI
 
             var btn = rt.gameObject.AddComponent<UButton>();
             btn.targetGraphic = img;
+            UiClickSfx.Attach(btn); // 全部按钮点击音（2026-11-29 用户定案：按名分型，默认通用点击）
             var colors = btn.colors;
             colors.normalColor = Color.white;
             colors.highlightedColor = new Color(1.22f, 1.22f, 1.22f, 1f); // 对标 .btn:hover 提亮
@@ -614,6 +615,7 @@ namespace SynergyUI
 
             var btn = node.GetComponent<UButton>();
             if (btn == null) btn = node.gameObject.AddComponent<UButton>();
+            UiClickSfx.Attach(btn); // 全部按钮点击音（2026-11-29：烘焙节点按名分型；屏默认由屏根补挂）
             btn.onClick.RemoveAllListeners();
             if (onClick != null)
                 btn.onClick.AddListener(() => { Debug.Log($"[UI点击] {name}"); onClick(); });
@@ -1535,7 +1537,10 @@ namespace SynergyUI
             if (lbl != null) lbl.text = text;
             var button = btnT.GetComponent<Button>();
             if (button != null)
+            {
+                UiClickSfx.Attach(button); // 弹窗键点击音（btn-ok=确认 / btn-no=取消——名分型）
                 button.onClick.AddListener(() => { tcs.TrySetResult(result); Close(); });
+            }
         }
     }
 }

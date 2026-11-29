@@ -652,10 +652,12 @@ namespace SynergyUI
             public bool CanBeTrunk => ComposerCatalog.CanBeTrunkRow(Cfg);
 
             /// <summary>槽内 Then 奖励资格（2026-10-07 位 3 删除后派生=CanBeRewardRow）：
-            /// 派生主干资格 ∩ 非引擎行（预算/非错边过滤在调用点）。</summary>
+            /// 派生主干资格 ∩ 非引擎行（预算/颜色过滤在调用点；**2026-11-29 用户定案：奖励不查错边**——
+            /// 奖励=减费执行效果，效果方向由原子自身域/极性决定，错边只限制主干/代价槽）。</summary>
             public bool CanBeBranchReward => ComposerCatalog.CanBeRewardRow(Cfg);
 
-            /// <summary>错边原子（内容契约：只能进代价栏）——p≠0 且表级域锁错侧，或 p=0 单侧域锁。
+            /// <summary>错边原子（内容契约：只能进代价栏；**仅主干槽/代价槽判定用，奖励不查**）——
+            /// p≠0 且表级域锁错侧，或 p=0 单侧域锁。
             /// 与 CardEffectConverter 代价校验同口径（2026-10-28 P1：WrongSide 删除——侧别判定内联，
             /// 行为等价；代价栏合法载体=p<0 锁己方，其余形态 UI 处置归 P4）。</summary>
             public bool IsWrongSideOnly

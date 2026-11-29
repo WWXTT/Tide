@@ -54,6 +54,9 @@ namespace CardCore.AI.NeuralEnv
 
         private static int _gameId;
         private static BinaryWriter _bin;         // 本局记录流（BeginGame 开 / EndGame 收）
+        private static bool _greenCycleTested;    // 2026-11-29：执行器验证每局只演一次
+        private static int _forcedRow = -1;       // 2026-11-29 教师标定：本步强制落的行下标（复合行）
+        private static int _suppressGenelTurn = -1; // 2026-11-29 教师标定：该回合的归根步不落标（复合行已含）
         private static int _steps, _unmatched, _attemptsFailed;
         private static int _p1Genel, _p2Genel;    // 双方卡组归根张数（绿侧判据，与探针同式）
         private static int? _seed;
@@ -69,6 +72,8 @@ namespace CardCore.AI.NeuralEnv
                 _gameId++;
                 _seed = seed;
                 _steps = _unmatched = _attemptsFailed = 0;
+                _greenCycleTested = false;   // 2026-11-29：执行器验证「每局最多一次」，须按局复位
+                _forcedRow = -1; _suppressGenelTurn = -1;
                 _p1Genel = deck1?.Count(cd => cd != null && cd.CardName == "归根") ?? 0;
                 _p2Genel = deck2?.Count(cd => cd != null && cd.CardName == "归根") ?? 0;
                 _bin = new BinaryWriter(new FileStream(Path.Combine(OutputDir, $"bc_{_gameId}.bin"),
@@ -128,6 +133,71 @@ namespace CardCore.AI.NeuralEnv
                 int nf = TideObservation.NAction;
                 while (valid < legal.Count && feats[valid * nf] > 0.5f) valid++;
                 if (valid == 0) return null; // 冻结兜底态（唯一 EndTurn 行也是合法——valid 恒≥1；0=异常）
+
+                // ---- 2026-11-29 一次性执行器验证（TIDE_GREENCYCLE_TEST=1；每局最多一次）----
+                // 目的：证明 GreenCycle（牺牲→归根 复合）真的把两步都执行了。只写日志，正常产物不受影响。
+                // 2026-11-29 改文件：TideLog 无 sink 时写 Console，而 batchmode 的 -logFile 只收 Debug.Log
+                // ——实测 headless 日志里没有任何本段输出（只有 Debug.Log 的 [green-state]），
+                // 因此改为直接写 <bc_raw>/greencycle_probe.log（与 bc_*.bin 同目录，见 ProbeLog）。
+                if (!_greenCycleTested
+                    && Environment.GetEnvironmentVariable("TIDE_GREENCYCLE_TEST") == "1")
+                {
+                    // 2026-11-29 二次修正：首版在**每局第一个决策点**就落 `_greenCycleTested=true`，
+                    // 而 turn1 手里必然没有「归根+单位」→ 6 局全是 hasGc=False，等于没测。
+                    // 现在只在**真的枚举出复合行**那一步执行并落标（每局最多一次）。
+                    int gi = legal.Actions.FindIndex(x => x.Type == TideActionType.GreenCycle);
+                    if (gi >= 0)
+                    {
+                        _greenCycleTested = true;
+                        ProbeLog($"[GreenCycleProbe] rows={legal.Actions.Count} hasGc=True valid={valid} turn={core.TurnEngine.TurnNumber}");
+                        int handBefore = CountGenel(core.ZoneManager.GetCards(me, Zone.Hand));
+                        int poolBefore = CountGenel(core.ZoneManager.GetCards(me, Zone.ElementPool));
+                        int gyBefore = core.ZoneManager.GetCards(me, Zone.Graveyard)?.Count ?? -1;
+                        var gyNamesBefore = Names(core.ZoneManager.GetCards(me, Zone.Graveyard));
+                        int sacRows = legal.Actions.FindAll(x => x.Type == TideActionType.HeroSkill).Count;
+                        bool ok = LegalActionEnumerator.Apply(core, me, legal.Actions[gi]);
+                        int handAfter = CountGenel(core.ZoneManager.GetCards(me, Zone.Hand));
+                        int poolAfter = CountGenel(core.ZoneManager.GetCards(me, Zone.ElementPool));
+                        int gyAfter = core.ZoneManager.GetCards(me, Zone.Graveyard)?.Count ?? -1;
+                        var gyNamesAfter = Names(core.ZoneManager.GetCards(me, Zone.Graveyard));
+                        ProbeLog($"[GreenCycleTest] ok={ok} sacRows={sacRows} " +
+                            $"genelHand {handBefore}->{handAfter} genelPool {poolBefore}->{poolAfter} " +
+                            $"grave {gyBefore}->{gyAfter} turn={core.TurnEngine.TurnNumber} " +
+                            $"stackEmpty={core.StackEngine.IsEmpty}");
+                        ProbeLog($"[GreenCycleSac] graveBefore=[{gyNamesBefore}] graveAfter=[{gyNamesAfter}]");
+                        if (!ok)
+                        {
+                            // 2026-11-29 失败诊断：牺牲成功而归根失败时，看「归根行还在不在」与「谁的回合/什么阶段」
+                            var en3 = new LegalActionEnumerator();
+                            en3.Enumerate(core, me);
+                            int genelRows = en3.Actions.FindAll(x =>
+                                x.Type == TideActionType.PlayCard && x.Card != null &&
+                                x.Card.ID == LegalActionEnumerator.GreenReturnCardId).Count;
+                            int skillRows = en3.Actions.FindAll(x => x.Type == TideActionType.HeroSkill).Count;
+                            float genelCost = -1f;
+                            for (int k = 0; k < en3.Actions.Count; k++)
+                                if (en3.Actions[k].Type == TideActionType.PlayCard && en3.Actions[k].Card != null &&
+                                    en3.Actions[k].Card.ID == LegalActionEnumerator.GreenReturnCardId)
+                                { genelCost = en3.Features[k * TideObservation.NAction + 5]; break; }
+                            ProbeLog($"[GreenCycleFail] rowsAfter={en3.Actions.Count} genelRows={genelRows} " +
+                                $"genelCost={genelCost} skillRows={skillRows} phase={core.TurnEngine.CurrentPhase?.Phase} " +
+                                $"meIsTurnPlayer={ReferenceEquals(core.TurnEngine.TurnPlayer, me)} " +
+                                $"stackEmpty={core.StackEngine.IsEmpty}");
+                            // 2026-11-29 第二轮诊断：失败时到底剩哪些行、手里/池里是什么
+                            var sb = new System.Text.StringBuilder();
+                            foreach (var a3 in en3.Actions)
+                                sb.Append((int)a3.Type).Append(':')
+                                  .Append(a3.Card != null ? (ScriptActionProbe.CardNameOf(a3.Card) ?? a3.Card.ID) : "-")
+                                  .Append(" | ");
+                            var handNow = core.ZoneManager.GetCards(me, Zone.Hand);
+                            var poolNow = core.ZoneManager.GetCards(me, Zone.ElementPool);
+                            var handNames = string.Join("、", handNow.ConvertAll(c => ScriptActionProbe.CardNameOf(c) ?? "?"));
+                            var poolNames = string.Join("、", poolNow.ConvertAll(c => ScriptActionProbe.CardNameOf(c) ?? "?"));
+                            ProbeLog($"[GreenCycleFail2] rows=[{sb}] hand=[{handNames}] pool=[{poolNames}]");
+                        }
+                        if (ok) return null; // 已代为执行：本步不落标签（验证用，不污染采集口径）
+                    }
+                }
                 var obs = TideObservation.Build(core, me, false, board);
                 return new Pending
                 {
@@ -147,10 +217,28 @@ namespace CardCore.AI.NeuralEnv
             }
         }
 
-        /// <summary>出牌（PlayBestAffordableCard / 战前法术）：成功才落标签。</summary>
+        /// <summary>出牌（PlayBestAffordableCard / 战前法术）：成功才落标签。
+        /// TIDE_KEY_PROBE=1 时把关键牌（归根/阿格洛斯/沃土/小精灵）的出牌记到 probe 日志（T5 线验收用）。</summary>
         public static void CommitPlayCard(Pending p, Player me, Card card, int mode,
             List<Entity> targets, bool success)
-            => Commit(p, me, TideActionType.PlayCard, card, mode, targets, null, null, false, success);
+        {
+            // 2026-11-29 教师标定：复合行（献 N + 归根）落标后，同回合的归根施放不再单独落标——
+            // 复合行已包含这一步，否则模型会学到「献完再打一次归根」。
+            if (_suppressGenelTurn >= 0 && p != null && p.Turn == _suppressGenelTurn
+                && card != null && (ScriptActionProbe.CardNameOf(card) ?? "") == "归根")
+            {
+                _suppressGenelTurn = -1;
+                return;
+            }
+            if (Environment.GetEnvironmentVariable("TIDE_KEY_PROBE") == "1" && card != null)
+            {
+                var nm = ScriptActionProbe.CardNameOf(card) ?? card.ID;
+                if (nm == "归根" || nm == "系命者 阿格洛斯" || nm == "沃土" || nm == "小精灵")
+                    ProbeLog($"[Key] g={_gameId} turn={(p != null ? p.Turn : -1)} seat={SeatOf(me)} " +
+                             $"card={nm} ok={success}");
+            }
+            Commit(p, me, TideActionType.PlayCard, card, mode, targets, null, null, false, success);
+        }
 
         /// <summary>放地（PlayLands）：colorChoice null=缺省主色（匹配任意同行）。</summary>
         public static void CommitPlayLand(Pending p, Player me, Card card, ManaType? colorChoice, bool success)
@@ -162,10 +250,39 @@ namespace CardCore.AI.NeuralEnv
             => Commit(p, me, TideActionType.Attack, attackerCard, 0, null, null, target,
                 attackerCard == null, success);
 
-        /// <summary>英雄技能（UseHeroSkill）。</summary>
+        /// <summary>英雄技能（UseHeroSkill）。TIDE_SAC_PROBE=1 时额外记录「献了几张、献了谁」。
+        /// 2026-11-29 教师标定：牺牲成功且该步存在 K 与之相等的复合行（GreenCycle）→ **改标复合行**，
+        /// 并把同回合紧随的归根步从录制里丢掉（复合行已包含归根，否则模型会学到「献完再打一次归根」）。</summary>
         public static void CommitHeroSkill(Pending p, Player me, int effectIndex,
             List<Entity> targets, bool success)
-            => Commit(p, me, TideActionType.HeroSkill, null, effectIndex, targets, null, null, false, success);
+        {
+            if (Environment.GetEnvironmentVariable("TIDE_SAC_PROBE") == "1")
+                ProbeLog($"[HeroSkill] turn={(p != null ? p.Turn : -1)} idx={effectIndex} ok={success} " +
+                         $"n={(targets != null ? targets.Count : 0)} " +
+                         $"names=[{string.Join("、", (targets ?? new List<Entity>()).ConvertAll(t => t is Card c ? (ScriptActionProbe.CardNameOf(c) ?? c.ID) : "?"))}]");
+            if (success && p != null)
+            {
+                int gc = FindGreenCycleRow(p, targets != null ? targets.Count : 0);
+                if (gc >= 0)
+                {
+                    _forcedRow = gc;
+                    _suppressGenelTurn = p.Turn;
+                }
+            }
+            Commit(p, me, TideActionType.HeroSkill, null, effectIndex, targets, null, null, false, success);
+        }
+
+        /// <summary>找 PicksRemaining==n 的复合行（K 变体；-1=没有）。</summary>
+        private static int FindGreenCycleRow(Pending p, int n)
+        {
+            if (n <= 0) return -1;
+            for (int i = 0; i < p.ValidRows; i++)
+            {
+                var a = p.Rows[i];
+                if (a.Type == TideActionType.GreenCycle && a.PicksRemaining == n) return i;
+            }
+            return -1;
+        }
 
         /// <summary>战场卡主动效果（ActivateBattlefieldAbilities）。</summary>
         public static void CommitActivate(Pending p, Player me, EffectDefinition def, Card source, bool success)
@@ -194,7 +311,16 @@ namespace CardCore.AI.NeuralEnv
             try
             {
                 int chosen = -1;
-                for (int i = 0; i < p.ValidRows; i++)
+                int forcedType = -1;
+                // 2026-11-29 教师标定：复合行（GreenCycle）标定命中时直接用该行下标落标，
+                // 并把写出的类型改成行真实类型（14），否则 shard 里 type 仍是 HeroSkill(5)。
+                if (_forcedRow >= 0 && _forcedRow < p.ValidRows)
+                {
+                    chosen = _forcedRow;
+                    forcedType = (int)p.Rows[chosen].Type;
+                }
+                _forcedRow = -1;
+                for (int i = 0; i < p.ValidRows && chosen < 0; i++)
                 {
                     var a = p.Rows[i];
                     if (a.Type != type) continue;
@@ -238,7 +364,7 @@ namespace CardCore.AI.NeuralEnv
                 _bin.Write(p.Turn);
                 _bin.Write(OwnTurnOf(p.Me, p.Turn));
                 _bin.Write(SeatOf(p.Me));
-                _bin.Write((int)type);
+                _bin.Write(forcedType >= 0 ? forcedType : (int)type);
                 _bin.Write(mode);
                 WriteCardId(card);
                 WriteFloats(p.ObsCards);
@@ -284,6 +410,34 @@ namespace CardCore.AI.NeuralEnv
 
         private static int SeatOf(Player p)
             => p != null && GameCore.Instance != null && ReferenceEquals(p, GameCore.Instance.Player1) ? 0 : 1;
+
+        /// <summary>2026-11-29 执行器验证日志：写 &lt;OutputDir&gt;/greencycle_probe.log（与 bc_*.bin 同目录）。
+        /// 为什么不走 TideLog：它在 headless 无 sink 时写 Console，而 batchmode 的 `-logFile` 只收
+        /// Debug.Log——实测钩子输出在 `Logs/tide_headless_*.log` 里完全看不到。写文件最省事且可 grep。</summary>
+        private static void ProbeLog(string line)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(OutputDir)) return;
+                File.AppendAllText(Path.Combine(OutputDir, "greencycle_probe.log"),
+                    line + "\n", Encoding.UTF8);
+            }
+            catch { /* 验证日志失败不影响采集 */ }
+        }
+
+        /// <summary>2026-11-29 执行器验证用：卡名列表（「牺牲了谁」取证）。</summary>
+        private static string Names(List<Card> cards)
+            => cards == null ? "" : string.Join("、", cards.ConvertAll(c => ScriptActionProbe.CardNameOf(c) ?? "?"));
+
+        /// <summary>2026-11-29 执行器验证用：某区里「归根」张数（按 CardName 计，与探针同式）。</summary>
+        private static int CountGenel(List<Card> cards)
+        {
+            if (cards == null) return -1;
+            int n = 0;
+            foreach (var c in cards)
+                if (c != null && (ScriptActionProbe.CardNameOf(c) ?? "") == "归根") n++;
+            return n;
+        }
 
         private static int OwnTurnOf(Player p, int turn)
             => ReferenceEquals(p, GameCore.Instance.Player1) ? (turn + 1) / 2 : turn / 2;

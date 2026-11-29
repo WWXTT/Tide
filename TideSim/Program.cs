@@ -92,6 +92,10 @@ namespace TideSim
             if (args.Length > 0 && args[0] == "--a4-shaping-probe")
                 return A4ShapingProbe.Run();
 
+            // 动作预测 S1 探针（2026-11-29）：CardPlayability 的 unmetMask/fixable 读数
+            if (args.Length > 0 && args[0] == "--playability-probe")
+                return PlayabilityProbe.Run();
+
             // 临时元素持有钳（2026-11-21 定案验收）：每类型钱包余额 ≤ 地牌上限，超发即弃
             if (args.Length > 0 && args[0] == "--wallet-clamp-probe")
                 return WalletClampProbe.Run();

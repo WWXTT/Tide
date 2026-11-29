@@ -8,29 +8,29 @@ namespace CardCore
 {
     /// <summary>
     /// 英雄技能系统（2026-10-15 深夜三类卡改版：技能载体从结界改为**法术**）：
-    /// - **资格**：法术（Spell）且挂 1~3 个效果、全部为主动效果
-    ///   （TriggerTiming ∈ {Activate_Active, Activate_Instant}——响应式不算，主阶段按钮发不出去）；
-    ///   旧「结界+恰好1主动+耐久≥1」资格随结界禁主动整体退役；
+    /// - **资格**：法术（Spell）且挂**恰好 1 个**主动效果（2026-11-29 用户定案：技能不能抉择——
+    ///   旧 1~3 个/多效果弹窗择定口径作废）；TriggerTiming ∈ {Activate_Active, Activate_Instant}
+    ///   （响应式不算，主阶段按钮发不出去）；旧「结界+恰好1主动+耐久≥1」资格随结界禁主动整体退役；
     /// - **选卡来源**：构筑时任选全卡池一张法术（skillCardId），**不占卡组 30-60 张、不进牌库**——
     ///   开局 InitGame 从卡池生成实例直接放入 FieldZone（英雄技能栏）；
     /// - **发动经济**：每回合限 1 次（横置闸——发动成功经 ActivateEffect 通用路径横置，
     ///   回合开始 ResetSkillForTurn 解横置；接替旧耐久池−1/归零休眠/+1回充，耐久层整体退役）；
     ///   费用=**锚价现付**（2026-11-01 定案，推翻 2026-10-18「免锚价+抉择另收1灰」口径）：
-    ///   与法术施放/主动效果同一价源（CostDerivationService.DeriveElementCosts），
-    ///   多效果（抉择）技能按所选效果锚价付（UI 技能栏费用显示本就是锚价口径——两端口径就此合流）；
+    ///   与法术施放/主动效果同一价源（CostDerivationService.DeriveElementCosts）；
+    ///   **技能效果可带代价**（2026-11-29 用户定案：与主动效果同口径，净费/代价执行共用
+    ///   EffectActivationGate；速度固定 0——不开放抉择，仅单效果）；
     ///   发动速度恒 0（不吃法术槽位盈余）；卡费(出牌费)不付；
-    /// - **抉择**：挂 >1 效果时发动同样弹窗三选一（UI 侧 ShowChoiceOverlay；effectIndex 参数传递）；
     /// - **发动**：走通用主动路径（GameActions.ActivateEffect）：声明→入栈→可被响应/两层无效。
-    /// 接线：GameActions.ActivateHeroSkill（声明口，签名扩展 effectIndex——AI/脚本/UI 兼容缺省 0）。
+    /// 接线：GameActions.ActivateHeroSkill（声明口；effectIndex 保留兼容，单效果卡恒 0）。
     /// </summary>
     public static class HeroSkillSystem
     {
         // ======================================== 资格与解析 ========================================
 
         /// <summary>技能卡资格（构筑标记门槛 + InitGame 落位守卫共用）：
-        /// 法术 && 1~3 个效果 && 全部为主动效果（19/20，响应式不算）
-        /// && **不带代价**（2026-11-01 定案，与「主动效果禁代价」同口径——技能栏不开放
-        /// EffectActivationGate 净费闸，代价行在技能发动路径不会被正确执行/抵扣）
+        /// 法术 && **恰好 1 个**主动效果（2026-11-29 用户定案：技能不能抉择；旧 1~3 个/多效果口径作废）
+        /// && **允许效果级代价**（2026-11-29 用户定案：技能=主动效果，速度固定 0，其余同口径——
+        /// EffectActivationGate 净费闸/代价执行已覆盖技能源；旧「技能禁带代价」2026-11-01 口径作废）
         /// && **不带分支载荷**（2026-11-02 用户定案：「手牌为0抽1」这类门奖励、产出条件、
         /// 引擎奖励一律不能挂到角色技能上——技能只允许效果本体）
         /// && **效果数值上限 value=1**（2026-11-02 定案：value≥2 的原子不能挂成技能——
@@ -39,7 +39,7 @@ namespace CardCore
         public static bool CanBeSkillCard(CardData data)
         {
             if (data == null || data.Supertype != Cardtype.Spell) return false;
-            if (data.Effects == null || data.Effects.Count < 1 || data.Effects.Count > 3) return false;
+            if (data.Effects == null || data.Effects.Count != 1) return false;
             foreach (var e in data.Effects)
             {
                 int timing = e?.TriggerTiming ?? -1;
@@ -47,7 +47,6 @@ namespace CardCore
                     && timing != (int)TriggerTiming.Activate_Instant)
                     return false;
             }
-            if (CardCostService.HasPayloadCost(data)) return false;
             if (SkillBranchViolations(data).Count > 0) return false;
             if (SkillValueViolations(data).Count > 0) return false;
             return true;
@@ -59,14 +58,13 @@ namespace CardCore
             if (data == null) return "卡不存在";
             if (data.Supertype != Cardtype.Spell) return "只有法术可以作为英雄技能";
             int count = data.Effects?.Count ?? 0;
-            if (count < 1 || count > 3) return $"技能卡须挂 1~3 个主动效果（现 {count} 个效果）";
+            if (count != 1) return $"技能卡须挂恰好 1 个主动效果（现 {count} 个效果——技能不能抉择）";
             foreach (var e in data.Effects)
             {
                 int timing = e?.TriggerTiming ?? -1;
                 if (timing != (int)TriggerTiming.Activate_Active && timing != (int)TriggerTiming.Activate_Instant)
                     return "技能卡的效果必须全部为主动效果（不能是被动/触发/响应式）";
             }
-            if (CardCostService.HasPayloadCost(data)) return "技能卡不能带代价（主动效果禁代价同理）";
             var branchHits = SkillBranchViolations(data);
             if (branchHits.Count > 0)
                 return $"{data.CardName} 技能效果带了分支载荷：{string.Join("；", branchHits)}"
@@ -185,7 +183,7 @@ namespace CardCore
             return null;
         }
 
-        /// <summary>技能卡的全部主动效果（运行时口径：转换后的 EffectDefinition，1~3 条）。
+        /// <summary>技能卡的主动效果（运行时口径：转换后的 EffectDefinition，资格卡恒 1 条）。
         /// 空 = 无可发动效果（防御性：资格校验之外的兜底，如卡面被运行时改写）。
         ///（P12 充能排除已随 2026-11-05 充能系统动作化改版失效——充能不再是卡上效果。）</summary>
         public static List<EffectDefinition> SkillEffectsOf(Card skillCard)
@@ -205,7 +203,7 @@ namespace CardCore
                && (c as CardWrapper)?.GetData()?.Supertype == Cardtype.Spell;
 
         /// <summary>单效果便捷口（构筑期 UI 预览/费用显示用）：恰好一个主动效果时返回它；
-        /// 0 个或多个（需弹窗抉择）返回 null。</summary>
+        /// 0 个或 >1（资格应拒绝）返回 null。</summary>
         public static EffectDefinition SkillEffectOf(Card skillCard)
         {
             var activated = SkillEffectsOf(skillCard);
@@ -325,7 +323,8 @@ namespace CardCore
         // ======================================== 发动 ========================================
 
         /// <summary>
-        /// 发动英雄技能（主阶段声明口）= 发动技能卡的主动效果之一（>1 效果时由 UI 弹窗择定，effectIndex 传递）。
+        /// 发动英雄技能（主阶段声明口）= 发动技能卡**唯一的**主动效果（2026-11-29 起技能不能抉择；
+        /// effectIndex 仅保留旧签名兼容，恒取 0）。
         /// 守卫：回合玩家 + 主阶段 + 技能卡在 FieldZone 且**未横置**（每回合一次闸，回合开始解横置）
         /// + 未被沉默 + 效果 CanActivate 预检（时点/条件/费用可付性含目标域非空）。
         /// 成功 → 通用 ActivateEffect：入栈（可被响应/两层无效）→ 横置=声明期代价（通用 ShouldTap 路径）

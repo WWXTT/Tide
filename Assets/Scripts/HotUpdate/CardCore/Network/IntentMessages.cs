@@ -109,7 +109,7 @@ namespace CardCore.Network
 
     /// <summary>发动英雄技能（2026-10-21 协议补课：技能格 2026-10-15 加入，此后协议首个新 intent）。
     /// 守卫与效果解析全在服务器侧 HeroSkillSystem.ActivateAsync（回合玩家+主阶段+每回合横置闸+
-    /// 沉默+CanActivate 预检）；effectIndex=多效果技能的抉择（单效果恒 0，UI 弹窗择定后随 intent 公开）。</summary>
+    /// 沉默+CanActivate 预检）；effectIndex 仅保留兼容——2026-11-29 起技能恰好 1 效果、不能抉择，恒 0。</summary>
     [MemoryPackable]
     public partial class MsgIntentActivateHeroSkill
     {

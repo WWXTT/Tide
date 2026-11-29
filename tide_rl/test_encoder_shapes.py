@@ -186,7 +186,7 @@ def _entropy(logits, n_legal):
 # ---------------------------------------------------------------- 各段
 
 def test_layout():
-    assert N_CARD_FEATURES == 158 and MAX_CARDS == 191 and N_ACTION_FEATURES == 26
+    assert N_CARD_FEATURES == 160 and MAX_CARDS == 191 and N_ACTION_FEATURES == 26
     assert N_GLOBAL_FEATURES == 100 and N_ID_SLOTS == 14 and N_TYPE_SLOTS == 12 and ATOM_PARAM_DIM == 9
     assert CARD_ID_START + N_ID_SLOTS == TYPE_ID_START
     assert TYPE_ID_START + N_TYPE_SLOTS == ATOM_PARAM_START

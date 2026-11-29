@@ -188,7 +188,7 @@ namespace SynergyUI
                 {
                     // 2026-11-15 目标选择对齐：targets 与人类「结算帧选择窗」同口径下发——
                     // 脚本可精确指定祭哪几张/选哪几个（缺省/"auto"=引擎按策略代选，行为同旧）。
-                    // mode=效果序号（多效果技能抉择，单效果恒 0）；动态数量按目标张数计 N。
+                    // mode=效果序号（法术多模式抉择；技能 2026-11-29 起恰好 1 效果，恒 0）；动态数量按目标张数计 N。
                     var skillCard = HeroSkillSystem.ResolveSkillCard(core, me);
                     var effects = skillCard != null ? HeroSkillSystem.SkillEffectsOf(skillCard) : null;
                     var def = effects != null && effects.Count > 0

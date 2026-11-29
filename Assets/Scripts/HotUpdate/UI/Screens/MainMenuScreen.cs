@@ -21,6 +21,10 @@ namespace SynergyUI
         protected override string PrefabName => "MainUI";
         protected override string RootName => "main-menu";
 
+        /// <summary>主界面选项点击音=确认音（2026-11-29 用户定案：确定 + 主界面选项走 sfx_ui_confirm）：
+        /// 名字分型仍优先（btn-settings-close 等取消族照走取消音），其余入口按钮走确认音。</summary>
+        protected override SfxId DefaultButtonSfx => SfxId.UiConfirm;
+
         private RectTransform _teachingNode;
         private Button _teachingButton;
         private TMP_Text _teachingLabel;

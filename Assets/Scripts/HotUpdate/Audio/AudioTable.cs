@@ -27,7 +27,9 @@ namespace Tide.HotUpdate
     }
 
     /// <summary>关键音效 id（Audio.json 的 sfx[].id 同名映射；计划 §0 四类：抽牌/命中/死亡/胜负；
-    /// 2026-11-27 第一版 UI 音效入库补三类：点击/确认/取消——走 UIScreen.BindButton 按名分型；
+    /// 2026-11-27 第一版 UI 音效入库补三类：点击/确认/取消——2026-11-29 起**全部 UI 按钮**经
+    /// <c>SynergyUI.UiClickSfx</c> 组件发音（不挂 onClick，重绑不清音）：名字分型（返回/取消族=
+    /// UiCancel、确定/保存/开始族=UiConfirm）+ 屏默认（主界面选项=UiConfirm）+ 兜底 UiClick；
     /// 2026-11-27 战斗只保留五类：攻击宣言/攻击命中/效果发动/发动失败/统一入场——
     /// 由 <see cref="BattleAudioBridge"/> 订阅引擎事件触发；横置等事件不配音。</summary>
     public enum SfxId

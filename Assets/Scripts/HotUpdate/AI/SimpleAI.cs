@@ -344,10 +344,10 @@ namespace SynergyUI
         private static readonly HashSet<string> _unsupportedAtomLogged = new HashSet<string>();
 
         /// <summary>AI 无法正确执行的原子（2026-11-15 审计 §1.1；P1 2026-11-19 v0.3 更新）：
-        /// 原两条裁剪已删除——MoveUnit 选格经 InteractionParams.MoveX/Z（PickMoveCell 策略口）、
-        /// SearchDeck/DeclareHand/DeclareDeck 宣言经 DeclaredName（PickDeclaration 策略口，候选=
-        /// DeclarationCandidates「只读已读到的」）随发动透传，见 TryBuildInteraction。本闸当前
-        /// 无条目，保留口子给未来新增交互原子（接线前照旧裁剪防白付）。</summary>
+        /// MoveUnit 选格经 InteractionParams.MoveX/Z（PickMoveCell 策略口）随发动透传；
+        /// 检索/强夺/窃取**2026-11-29 起不再猜名**——宣言默认空字符串（空转，相当于无奖励卡），
+        /// 不在此闸；使用权重由空转训练结果自然形成，不另加代码惩罚。本闸当前无条目，
+        /// 保留口子给未来新增交互原子（接线前照旧裁剪防白付）。</summary>
         private static bool UnsupportedForAi(EffectDefinition def)
         {
             return false;
@@ -355,40 +355,38 @@ namespace SynergyUI
 
         /// <summary>不支持原子的裁剪取证（§0.2.6 所有裁剪留日志）：每效果 Id 一次 TideLog 级告警；
         /// TIDE_DEBUG_AI=1 时逐次 Console 明细（与 TIDE_DEBUG_PLAY 同款探针口径）。
-        /// P1（2026-11-19 v0.3）：source 兼带「move-nocell/declare-empty」（无空格/无已读卡名
-        /// ——不发动，非缺陷取证）。</summary>
+        /// source 现仅「move-nocell/move-multitarget」等移动放弃；宣言空串不报（2026-11-29：默认空宣言=空转，
+        /// 不另加惩罚，使用权重由训练结果自然形成）。</summary>
         private static void LogUnsupportedSkip(EffectDefinition def, string source)
         {
             if (def == null) return;
             string key = def.Id ?? def.DisplayName ?? "?";
             if (_unsupportedAtomLogged.Add(key))
-                TideLog.Warn($"[AI] 跳过 AI 无法执行的效果（选格/卡名交互缺失或候选空，防白付代价）：{source} {def.DisplayName}（{key}）——见 docs/AI与脚本执行修复_修改计划.md §1 / v0.3");
+                TideLog.Warn($"[AI] 跳过 AI 无法执行的效果（移动无空格/多目标等，防白付代价）：{source} {def.DisplayName}（{key}）——见 docs/AI与脚本执行修复_修改计划.md §1 / v0.3");
             if (Environment.GetEnvironmentVariable("TIDE_DEBUG_AI") == "1")
                 Console.WriteLine($"[dbg-ai] skip unsupported effect={key} src={source}");
         }
 
-        /// <summary>声明期交互参数构造（P1 2026-11-19 v0.3；v20 +召唤落位）：含移动/宣言/召唤原子的
-        /// 效果在发动前由策略择格（PickMoveCell）/择名（PickDeclaration）/择落位计划
-        ///（PickSummonPlacement——默认 null=默认计划，打法零变化），随 GameActions.* 透传到结算期
-        /// handler。返回 false=不发动（无合法空格/候选空/策略放弃——不白付代价）。
+        /// <summary>声明期交互参数构造（P1 2026-11-19 v0.3；v20 +召唤落位）：含移动/召唤原子的
+        /// 效果在发动前由策略择格（PickMoveCell）/择落位计划（PickSummonPlacement——默认 null=默认计划），
+        /// 随 GameActions.* 透传到结算期 handler。
+        /// **2026-11-29 用户定案**：检索/强夺/窃取的**宣言默认空字符串**——AI 不再猜卡名/择名；
+        /// 空宣言=效果空转（相当于无奖励的卡），使用权重由空转训练结果自然形成，不另加代码惩罚。
+        /// 返回 false=不发动（无合法空格/策略放弃——不白付代价）。
         /// targets=已选目标（移动单目标 v1：取首个己方战场单位；多目标不发动，v0.3 §8）。</summary>
         private bool TryBuildInteraction(GameCore core, Player me, Card source, EffectDefinition def,
             List<Entity> targets, out InteractionParams interaction)
         {
             interaction = null;
-            AtomicEffectInstance moveAtom = null, declareAtom = null, summonAtom = null;
+            AtomicEffectInstance moveAtom = null, summonAtom = null;
             if (def?.Effects != null)
                 foreach (var a in def.Effects)
                 {
                     if (a == null) continue;
                     if (a.Type == AtomicEffectType.MoveUnit && moveAtom == null) moveAtom = a;
                     if (a.Type == AtomicEffectType.SummonToken && summonAtom == null) summonAtom = a;
-                    if ((a.Type == AtomicEffectType.SearchDeck
-                         || a.Type == AtomicEffectType.DeclareHand
-                         || a.Type == AtomicEffectType.DeclareDeck)
-                        && string.IsNullOrWhiteSpace(a.StringValue) && declareAtom == null) declareAtom = a;
                 }
-            if (moveAtom == null && declareAtom == null && summonAtom == null) return true; // 无交互原子：旧行为
+            if (moveAtom == null && summonAtom == null) return true; // 无交互原子（含宣言：默认空宣言，交给 handler 空转）
 
             // v20 召唤落位（2026-11-20 计划 §3.3）：策略择计划——默认返回 null=默认计划
             ///（结算期 SummonPlacementRules.DefaultCell 旧行为，600 局镜像基线不破）；锚点计划与
@@ -413,24 +411,6 @@ namespace SynergyUI
                         interaction.SummonCells = picked;
                     }
                 }
-            }
-
-            if (declareAtom != null)
-            {
-                var names = DeclarationCandidates.For(core, me, declareAtom);
-                if (names.Count == 0)
-                {
-                    LogUnsupportedSkip(def, "declare-empty"); // 无已读卡名：不发动（v0.3 §4.3）
-                    return false;
-                }
-                var pick = _strategy.PickDeclaration(core, me, null, declareAtom.Type.ToString(), names);
-                if (string.IsNullOrEmpty(pick))
-                {
-                    LogUnsupportedSkip(def, "declare-pick-null");
-                    return false;
-                }
-                interaction = interaction ?? new InteractionParams();
-                interaction.DeclaredName = pick;
             }
 
             if (moveAtom != null)
@@ -500,7 +480,7 @@ namespace SynergyUI
             if (!_strategy.AllowHeroSkillActivation(core, me))
                 return false;
 
-            // 阶段4（2026-11-15 审计 §2.4）：多效果技能经策略择一（默认 0=旧行为）；
+            // 阶段4（2026-11-15 审计 §2.4）：技能效果恒 0（2026-11-29 起技能恰好 1 效果、不能抉择）；
             // 阶段1闸（§1.2）改按**所选效果**判：含 AI 无法执行的原子（选格/无预置卡名）→ 不发动。
             var skillCard2 = HeroSkillSystem.ResolveSkillCard(core, me);
             var skillEffects = HeroSkillSystem.SkillEffectsOf(skillCard2);
@@ -782,10 +762,33 @@ namespace SynergyUI
                     if (spec.AutoTake) continue; // 引擎自动取——不预选
                     if (spec.EffCount == -1)
                     {
-                        // 牺牲是“任意数量/全取”语义；不能交给引擎自动取（2026-11-16 实测
-                        // T5 自动取 12、T7 自动取 4，导致 T7 循环费不够）。这里显式全选。
-                        if (spec.Atom != null && spec.Atom.Type == AtomicEffectType.Sacrifice)
-                            picked.AddRange(spec.Candidates);
+                        // 自由数量（牺牲/蛰伏）：**脚本必须显式给目标**——不丢给引擎代选，也不"全选"。
+                        // 2026-11-29 数据修复（61D64777 count 1→-1）后：候选过策略排序，返回列表的
+                        // **长度就是本次要献的张数**（GreenRampStrategy：T3 按缺口 1~3 / T5 全部池地+小精灵 /
+                        // T7 全部池地+非阿格洛斯单位）；空表=策略本次不献。
+                        // 旧实现 `AddRange(spec.Candidates)` 是"原始候选全选"——会把归根/阿格洛斯一起烧掉、
+                        // 且绕开策略取舍，已废弃（用户 2026-11-29：三方必须一致，只有表现层可以不同）。
+                        if (spec.Atom != null && (spec.Atom.Type == AtomicEffectType.Sacrifice
+                                                  || spec.Atom.Type == AtomicEffectType.Dormancy))
+                        {
+                            // 候选先过**共享策略**（与 LAE/模型同一份 HeroSkillTargetPolicy）：
+                            // 牺牲排除归根 + 场上阿格洛斯；蛰伏只留池里未横置地。
+                            // 不先过滤的话，策略拿到的原始候选会包含全池卡 → 实测把 12~21 张（含归根/
+                            // 阿格洛斯）一起烧掉（2026-11-29 数据修复后首轮冒烟）。
+                            var cands = spec.Atom.Type == AtomicEffectType.Sacrifice
+                                ? HeroSkillTargetPolicy.OrderSacrifice(core, me, spec.Candidates)
+                                : HeroSkillTargetPolicy.OrderDormancy(core, me, spec.Candidates);
+                            var req = new TargetSelectionRequest
+                            {
+                                Candidates = cands,
+                                Chooser = me,
+                                MinCount = 0,
+                                MaxCount = cands != null ? cands.Count : 0,
+                                PromptAtom = spec.Atom.Type,
+                            };
+                            var curated = AiStrategy.DispatchOrder(_strategy, core, me, req);
+                            if (curated != null && curated.Count > 0) picked.AddRange(curated);
+                        }
                         continue;
                     }
                     IEnumerable<Entity> specOrdered;

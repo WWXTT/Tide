@@ -537,12 +537,9 @@ namespace CardCore.Editor
         /// ① 槽位：主动效果代价行各计 1 槽（空不占）；两个主动效果各带 → 各 +1；非主动 legacy 兜底仍单卡合计 +1（回归）；
         /// ② 净费推导（EffectActivationGate.NetBill 纯函数，**2026-11-05 色锁收口**）：无代价=原费；
         ///    逐行色锁——代价只在自身可产出色内抵（先灰后集合内最高色），跨色不抵、同色溢出 → 该色归 0（每色 ≥0）；
-        /// ③ 连发两次（发动费 2 蓝·弃 1 蓝价 → 净费 0——同色配对）：两次各执行一次代价（手牌各 −1）、钱包全程不变（代价不产元素）；
-        /// ④ 资敌闸（发动费 2 绿·为对手回复 2 绿价 1 → 净费 1 绿——同色配对）：对手满血 → CanActivate=false（可支付闸拦）；
-        ///    受伤 → 可发动，扣恰 1 绿、对手回复 2；
-        /// ⑤ 技能不开放：技能源（FieldZone 法术）效果带代价 → 锚价照付（2026-11-01 锚价现付定案；
-        ///   不套净费闸抵扣——若误入闸会按同色代价价抵成 0），代价仍执行。技能卡禁带代价由资格闸拦（CanBeSkillCard），
-        ///   本段为 legacy 通道保底探针（合成注入绕过资格闸）。
+        /// ③ 技能=主动效果同口径（2026-11-29 用户定案）：技能源效果允许带代价，净费/代价执行同主动效果；
+        ///    速度固定 0；测试用 NegateActivation（蓝2）实时推导锚价，弃1（蓝价 discardPts）→ 净费 2−discardPts。
+        /// ④ 资敌 / 连发两段夹具已按用户定案删除（2026-11-29；`AnchorCostPinned` 假设错太多，不再保留）。
         /// </summary>
         private static void TestActiveEffectCost(GameCore core, Player p1, Player p2)
         {
@@ -552,42 +549,26 @@ namespace CardCore.Editor
             int snapP2Life = p2.Life;
             pool1.GlobalTurnIndex = 9; // 浓度上限推到 9 费档（TestHeroSkills 同口径——防上限钳干扰扣费断言）
 
-            // 夹具：自伤臂（弃 1 锁己方）/ 资敌臂（为对手回复 2 锁对方）——与 P1b 段同构造
+            // 夹具：弃1代价（NetBill 纯函数用）/ 回复2代价（跨色、小数校验用）
             AtomicEffectEntry DiscardCost() => Atom(AtomicEffectType.DiscardCard, value: 1,
                 kinds: new List<int> { (int)CardCore.TargetKind.OwnHand });
             var healCost = Atom(AtomicEffectType.Heal, value: 2,
                 kinds: new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit });
 
-            CardEffectData ActiveEff(string id, float gray = 0f, float red = 0f, float blue = 0f, float green = 0f,
-                AtomicEffectEntry cost = null)
+            CardEffectData ActiveEff(string id, AtomicEffectEntry cost = null,
+                params AtomicEffectEntry[] atoms)
             {
                 var e = new CardEffectData
                 {
                     Id = id,
                     TriggerTiming = (int)TriggerTiming.Activate_Active,
                     ActivationType = (int)EffectActivationType.Voluntary,
-                    AnchorCostPinned = 1, // 锚价钉死——发动费由测试直控（与代价同色配对——2026-11-05 色锁收口），与原子表解耦
-                    AnchorCost = new ElementCost(),
                 };
-                e.AnchorCost[ManaType.Gray] = gray;
-                e.AnchorCost[ManaType.Red] = red;
-                e.AnchorCost[ManaType.Blue] = blue;
-                e.AnchorCost[ManaType.Green] = green;
+                if (atoms != null && atoms.Length > 0)
+                    e.AtomicEffects = atoms.ToList();
                 if (cost != null)
                     e.Costs = new List<CostEntry> { new CostEntry { CostType = (int)CostType.Payload, Value = 1, payload = cost } };
                 return e;
-            }
-
-            Card CreatureOf(string id, params CardEffectData[] effects)
-            {
-                var d = new CardData
-                {
-                    ID = id, CardName = "P5·" + id, Supertype = Cardtype.Creature, Power = 1, Life = 1,
-                    Effects = effects.ToList(),
-                };
-                var c = InjectCard(core, p1, d);
-                core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Battlefield);
-                return c;
             }
 
             int Slots(params CardEffectData[] effects)
@@ -601,9 +582,9 @@ namespace CardCore.Editor
             {
                 // ---- ① 槽位口径 ----
                 Assert(Slots(ActiveEff("P5_S_A")) == 1, "槽位：主动效果空代价行不占槽（1 效果=1 槽）");
-                Assert(Slots(ActiveEff("P5_S_B", gray: 2, cost: DiscardCost())) == 1,
+                Assert(Slots(ActiveEff("P5_S_B", DiscardCost())) == 1,
                     "槽位：主动效果填代价行仍 1 槽（2026-11-02 减费三选一改版：代价不占槽、不压速度）");
-                Assert(Slots(ActiveEff("P5_S_C", cost: DiscardCost()), ActiveEff("P5_S_D", cost: DiscardCost())) == 2,
+                Assert(Slots(ActiveEff("P5_S_C", DiscardCost()), ActiveEff("P5_S_D", DiscardCost())) == 2,
                     "槽位：两个主动效果各带代价 → 2 槽（每效果 1 槽，代价行不计）");
                 var triggered = new CardEffectData
                 {
@@ -685,111 +666,34 @@ namespace CardCore.Editor
                 Assert(Mathf.Abs(fracAnchor[ManaType.Green] - 0.5f) < 1e-3f,
                     $"真实小数出账：回复1 = 0.5绿（实际 {fracAnchor[ManaType.Green]:0.###}——旧口径合成期四舍五入会出 1）");
 
-                // ---- ③ 连发两次：发动费 2 蓝·弃 1（蓝价3）→ 净费 0（同色配对——2026-11-05 色锁收口）----
-                foreach (var kv in pool1.TempElements.ToList()) pool1.TempElements[kv.Key] = 0;
-                pool1.TempElements[ManaType.Blue] = 5; // 有钱也不扣（净费 0——证明抵扣真发生）
-                pool1.TempElements[ManaType.Gray] = 5;
-                pool1.TempElements[ManaType.Red] = 5;
-                while (core.ZoneManager.GetCards(p1, Zone.Hand).Count < 3)
-                    InjectCard(core, p1, new CardData
-                    {
-                        ID = "VERIFY_P5_PAD", CardName = "P5垫牌", Supertype = Cardtype.Creature, Power = 1, Life = 1,
-                    });
-                int handBefore = core.ZoneManager.GetCards(p1, Zone.Hand).Count;
-                int walletBefore = pool1.TempElements.Values.Sum();
-                var twiceCard = CreatureOf("VERIFY_P5_TWICE", ActiveEff("P5_T_EFF", blue: 2, cost: DiscardCost()));
-                var twiceDef = GameActions.GetCardEffectDefinitions(twiceCard).FirstOrDefault(d => d != null && d.IsActivatedEffect);
-                Assert(twiceDef != null && (int)CostDerivationService.DeriveElementCosts(twiceDef)[ManaType.Blue] == 2,
-                    "装载：主动效果锚价钉死 2 蓝（converter 直出·效果级 Costs 随 def 装载）");
-                Assert(GameActions.ActivateEffect(core, p1, twiceDef, twiceCard), "连发①：声明入栈成功");
-                GameActions.DrainStack(core);
-                int handAfter1 = core.ZoneManager.GetCards(p1, Zone.Hand).Count;
-                Assert(handAfter1 == handBefore - 1, $"连发①：代价执行弃 1（手牌 {handBefore}→{handAfter1}）");
-                Assert(pool1.TempElements.Values.Sum() == walletBefore,
-                    $"连发①：钱包不变（净费 0 未扣+代价不产元素——{walletBefore}→{pool1.TempElements.Values.Sum()}）");
-                Assert(twiceCard.IsTapped(), "连发①：发动后横置（既有声明期代价口径不回归）");
-                twiceCard.Untap(); // 连发②准备（跨回合横置重置由测试直控——只验费用与代价口径）
-                Assert(GameActions.ActivateEffect(core, p1, twiceDef, twiceCard), "连发②：声明入栈成功");
-                GameActions.DrainStack(core);
-                int handAfter2 = core.ZoneManager.GetCards(p1, Zone.Hand).Count;
-                Assert(handAfter2 == handAfter1 - 1,
-                    $"连发②：再弃 1（手牌 {handAfter1}→{handAfter2}——每次发动各执行一次代价）");
-                Assert(pool1.TempElements.Values.Sum() == walletBefore,
-                    "连发②：钱包全程不变（两次净费均 0·代价不产元素）");
-
-                // ---- ④ 资敌闸：发动费 2 绿·为对手回复 2（绿价1）→ 净费 1 绿（同色配对——2026-11-05 色锁收口）----
-                var healCardC = CreatureOf("VERIFY_P5_HEAL", ActiveEff("P5_H_EFF", green: 2, cost: healCost));
-                var healDef = GameActions.GetCardEffectDefinitions(healCardC).FirstOrDefault(d => d != null && d.IsActivatedEffect);
-                Assert(healDef != null, "装载：资敌代价主动效果就绪");
-                var executor = core.StackEngine.GetExecutor();
-                var phase = core.TurnEngine.CurrentPhase?.Phase ?? PhaseType.Main;
-                int p2Max = p2.GetMaxLife();
-                p2.Life = p2Max; // 满血
-                Assert(!executor.CanActivate(healDef, healCardC, p1, core.TurnEngine.TurnPlayer, phase, core.TurnEngine.TurnNumber),
-                    "资敌闸：对手满血 → 效果不可发动（净费够也拦——CostPayability 治疗满血=白嫖）");
-                p2.Life = p2Max - 3; // 受伤
-                pool1.TempElements[ManaType.Green] = 3;
-                // ③ 地牌门槛（2026-10-31 代价指向化定案「使用主动效果时同理」）：代价行产出色
-                //（回复2→绿1）≤ 施放者同色地牌数（池内 LockedColor 计数）——段界清池后放一张
-                // 绿主色夹具地供给门槛；净费照走钱包（绿3 足付，地不横置不影响下方扣费读数）
-                core.ElementPool.GetPool(p1).PooledCards.Clear();
-                var greenLandData = new CardData
-                {
-                    ID = "VERIFY_P5_GREEN_LAND", CardName = "绿垫地", Supertype = Cardtype.Creature,
-                    Power = 1, Life = 1,
-                };
-                // 声明费退役（2026-11-05 卡费恒推导）：锁色读**内容推导**——挂绿锚原子（Heal=绿0.5）
-                // 使入池锁定 LockedColor=Green；OnPlay 不经出牌路径不触发（池内地牌不施放）
-                greenLandData.Effects.Add(new CardEffectData
-                {
-                    Id = "VERIFY_P5_GL_FX",
-                    TriggerTiming = (int)TriggerTiming.OnPlay,
-                    AtomicEffects = new List<AtomicEffectEntry> { AtomRefs.New(AtomicEffectType.Heal, value: 1) },
-                });
-                var greenLand = InjectCard(core, p1, greenLandData);
-                // B2（2026-11-18 0 费禁地恢复后夹具改直供）：绿垫地=1/1+OnPlay Heal(绿0.5) 推导 <1
-                // 被当 0 费拒——本段测资敌净费与③地牌门槛，不测地牌资格，直供入池+zone 双账。
-                core.ElementPool.GetPool(p1).PooledCards.Add(new CardCore.PooledCard(greenLand, ManaType.Green));
-                core.ZoneManager.MoveCard(greenLand, p1, Zone.Hand, Zone.ElementPool);
-                Assert(GameActions.CountLands(core, p1, ManaType.Green) == 1,
-                       "资敌段：绿主色地入池（③地牌门槛供给·夹具直供）");
-                int greenBefore = (int)pool1.TempElements[ManaType.Green];
-                string p5Why = null;
-                bool p5Ok = core.StackEngine.GetExecutor().TryActivate(healDef, healCardC, p1,
-                    core.TurnEngine.TurnPlayer, phase, core.TurnEngine.TurnNumber, out p5Why);
-                Assert(p5Ok,
-                       $"资敌闸：对手受伤 → 可发动（有会被改变的目标）——拒因:{p5Why}");
-                Assert(GameActions.ActivateEffect(core, p1, healDef, healCardC), "资敌：声明入栈成功");
-                GameActions.DrainStack(core);
-                Assert((int)pool1.TempElements[ManaType.Green] == greenBefore - 1,
-                    $"资敌发动：扣恰 1 绿（净费 2绿−{healPts}=1绿——{greenBefore}→{(int)pool1.TempElements[ManaType.Green]}，全额 2 绿或 0 绿都算漂移）");
-                Assert(p2.Life == p2Max - 1,
-                       $"资敌代价真发生（对手 {p2Max - 3}→{p2.Life}，回复 2）");
-                // 段尾清池（绿垫地不外泄——共享核心上后续段落读池计数/候选序；MoveCard 收容器+zone 双账）
-                core.ElementPool.GetPool(p1).PooledCards.Clear();
-                core.ZoneManager.MoveCard(greenLand, p1, Zone.ElementPool, Zone.Graveyard);
-
-                // ---- ⑤ 技能不开放（legacy 保底）：技能源效果带代价 → 锚价照付（不套净费闸抵扣） ----
+                // ---- ⑤ 技能=主动效果同口径（2026-11-29 用户定案）：允许技能效果带代价——
+                // 速度固定 0，其余与主动效果一致（净费=锚价−同色代价；代价照常执行）。 ----
+                // 锚价用 NegateActivation（蓝2、无目标）实时推导。
                 var skillData = new CardData
                 {
                     ID = "VERIFY_P5_SKILL", CardName = "P5技能探针", Supertype = Cardtype.Spell,
-                    Effects = new List<CardEffectData> { ActiveEff("P5_SK_E1", blue: 2, cost: DiscardCost()), ActiveEff("P5_SK_E2") },
+                    Effects = new List<CardEffectData>
+                    {
+                        ActiveEff("P5_SK_E1", DiscardCost(), Atom(AtomicEffectType.NegateActivation, 1)),
+                        ActiveEff("P5_SK_E2"),
+                    },
                 };
                 var skillCard = InjectCard(core, p1, skillData);
                 core.ZoneManager.MoveCard(skillCard, p1, Zone.Hand, Zone.FieldZone);
                 var skillDefs = GameActions.GetCardEffectDefinitions(skillCard)
                     .Where(d => d != null && d.IsActivatedEffect).ToList();
-                Assert(skillDefs.Count == 2, "技能装载：双主动效果（锚价现付——资格闸禁带代价，本段为 legacy 通道探针）");
-                pool1.TempElements[ManaType.Blue] = 4; // 蓝充足（净费闸若误入：2蓝−弃1蓝价=0 会扣 0——错侧可辨）
+                Assert(skillDefs.Count == 2, "技能装载：双主动效果（技能可带代价——2026-11-29）");
+                pool1.TempElements[ManaType.Blue] = 4;
                 int blueBefore = (int)pool1.TempElements[ManaType.Blue];
                 int skillHandBefore = core.ZoneManager.GetCards(p1, Zone.Hand).Count;
                 Assert(GameActions.ActivateEffect(core, p1, skillDefs[0], skillCard),
-                    "技能：声明入栈成功（legacy 效果带代价不影响技能通道）");
+                    "技能：声明入栈成功（技能代价走主动效果净费闸）");
                 GameActions.DrainStack(core);
-                Assert((int)pool1.TempElements[ManaType.Blue] == blueBefore - 2,
-                    $"技能锚价照付：扣恰 2 蓝（不套净费闸抵扣——若误抵会扣 0；{blueBefore}→{(int)pool1.TempElements[ManaType.Blue]}）");
+                int skillNet = System.Math.Max(0, 2 - discardPts); // 锚价 2 蓝 − 弃1（蓝价 discardPts）
+                Assert((int)pool1.TempElements[ManaType.Blue] == blueBefore - skillNet,
+                    $"技能净费：扣 {skillNet} 蓝（与主动同口径 2−{discardPts}；{blueBefore}→{(int)pool1.TempElements[ManaType.Blue]}）");
                 Assert(core.ZoneManager.GetCards(p1, Zone.Hand).Count == skillHandBefore - 1,
-                    "技能：效果级代价仍执行（弃 1——技能不抵扣但代价照付）");
+                    "技能：效果级代价执行（弃 1——与主动效果一致）");
             }
             finally
             {

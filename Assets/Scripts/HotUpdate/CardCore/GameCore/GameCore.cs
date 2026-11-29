@@ -587,7 +587,7 @@ namespace CardCore
         /// <param name="p2ExtraOpeningDraws">P2 起手额外抽牌数（挑战模式）：对称起手填完后追加，
         /// 手牌无上限截断（HAND_SIZE_LIMIT 无强制点，已核实）。缺省 0 行为不变。</param>
         /// <param name="skillCardId1">P1 英雄技能卡 ID（2026-10-15 改版：任选一张法术，卡池生成落
-        /// FieldZone——不占卡组张数、不进牌库）；未标记/查无此卡/不合格（非法术或效果非 1~3 主动）
+        /// FieldZone——不占卡组张数、不进牌库）；未标记/查无此卡/不合格（非法术或效果非恰好 1 主动）
         /// = 本局无技能。缺省 null。</param>
         /// <param name="skillCardId2">P2 英雄技能卡 ID，同上。</param>
         /// <param name="startingPlayer">本局先手（对局准备流程硬币注入，2026-10-17）：null=Player1 历史现状；

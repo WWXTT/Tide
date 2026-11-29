@@ -196,7 +196,7 @@ namespace CardCore.Network
         }
 
         /// <summary>技能标记宽松校验（2026-10-15 改版：技能=任选一张法术，**不要求在卡组内**）：
-        /// 非空须为卡池内合格技能法术（1~3 主动效果）；不合格置 null 按无技能开局
+        /// 非空须为卡池内合格技能法术（恰好 1 主动效果；2026-11-29 起技能不能抉择）；不合格置 null 按无技能开局
         ///（摘要口径不含技能标记，不构成拒握手理由）。</summary>
         private string SanitizeSkillCardId(string skillCardId, string[] cardIds, int seat)
         {
@@ -204,7 +204,7 @@ namespace CardCore.Network
             var data = CardCatalog.GetById(skillCardId);
             if (data == null || !HeroSkillSystem.CanBeSkillCard(data))
             {
-                TideLog.Warn($"[NetRoom] 座位 {seat} 技能标记 {skillCardId} 资格不符（非法术或效果非 1~3 主动）——按无技能开局");
+                TideLog.Warn($"[NetRoom] 座位 {seat} 技能标记 {skillCardId} 资格不符（非法术或效果非恰好 1 主动）——按无技能开局");
                 return null;
             }
             return skillCardId;

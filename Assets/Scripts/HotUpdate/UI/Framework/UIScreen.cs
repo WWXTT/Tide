@@ -83,6 +83,10 @@ namespace SynergyUI
             Bind(manager, parent);
             CreateRoot();
             Build();
+            // 全部按钮点击音（2026-11-29 用户定案）：Build 后屏根全量补挂 UiClickSfx——烘焙按钮/
+            // Build 内克隆的按钮一并覆盖；屏默认音随 <see cref="DefaultButtonSfx"/> 写入（主界面=确认）。
+            // 运行时实例化的行/卡按钮由 UIManager 根上的 UiClickSfxAutoAttach 周期扫补。
+            UiClickSfx.AttachAll(Root, DefaultButtonSfx);
             // 异形屏安全区避让（2026-10-21）：Build 后挂屏根（prefab 屏/回落空根/纯代码屏
             // 三路径的 Root 此刻均已就位）——TipPanel 等屏内弹层随屏根同缩，无需各自处理。
             if (Root != null && Root.GetComponent<SafeAreaFitter>() == null)
@@ -139,8 +143,10 @@ namespace SynergyUI
         }
 
         /// <summary>深度查找按钮并接线点击（按钮可挂在节点自身或其子级）。
-        /// 点击音（2026-11-27 第一版 UI 音效入库）：显式 sfx 参数优先；缺省按 <see cref="ButtonSfx"/>
-        /// 对按钮名自动分型（返回/关闭族=取消音、确认/开始族=确认音、其余=通用点击音）。
+        /// 点击音（2026-11-27 第一版；2026-11-29 全量收口）：音由按钮上的
+        /// <see cref="UiClickSfx"/> 组件独立收点击（不走 onClick 监听——重绑 RemoveAllListeners
+        /// 不会清掉音效），本口只把解析好的最终分型写入组件：显式 sfx 参数优先，其次按钮名分型
+        /// <see cref="ButtonSfxOrNull"/>，再回落屏默认 <see cref="DefaultButtonSfx"/>（主界面=确认音）。
         /// 声音只挂本接线层一处——UIManager.Back 等导航口不再播，避免与按钮音叠加。</summary>
         protected UButton BindButton(string name, Action onClick, SfxId? sfx = null)
         {
@@ -151,28 +157,40 @@ namespace SynergyUI
                 if (rt != null) Debug.LogError($"[{GetType().Name}] 节点无 Button 组件：{name}");
                 return null;
             }
-            var sfxId = sfx ?? ButtonSfx(name);
-            btn.onClick.AddListener(() => { Debug.Log($"[UI点击] {name}"); Tide.HotUpdate.AudioService.PlaySfx(sfxId); onClick?.Invoke(); });
+            var sfxId = sfx ?? ButtonSfxOrNull(name) ?? DefaultButtonSfx;
+            UiClickSfx.Attach(btn, sfxId);
+            btn.onClick.AddListener(() => { Debug.Log($"[UI点击] {name}"); onClick?.Invoke(); });
             return btn;
         }
 
+        /// <summary>屏级默认点击音（2026-11-29 用户定案）：主界面选项=确认音（UiConfirm），
+        /// 其余屏=通用点击（UiClick）。按钮名分型（取消/确认族）优先于本默认；烘焙按钮经
+        /// UIScreen.Mount 屏根全量补挂时写入同名组件。</summary>
+        protected virtual SfxId DefaultButtonSfx => SfxId.UiClick;
+
         /// <summary>按钮名 → 点击音分型（纯静态函数，数据层可断言）：名字命中取消族=UiCancel、
-        /// 确认族=UiConfirm、其余=UiClick。英文关键词 ToLowerInvariant 后子串匹配，中文直接匹配——
-        /// 与"深度按名绑定"约定同源（存量按钮形如 btn-back / btn-room-start / btn-cancel）。
-        /// 不入两族的关键词一律降级为通用点击音（不会无声）。</summary>
-        public static SfxId ButtonSfx(string name)
+        /// 确认族=UiConfirm、其余=null（由调用方回落到屏默认/通用点击）。英文关键词
+        /// ToLowerInvariant 后子串匹配，中文直接匹配——与"深度按名绑定"约定同源（存量按钮形如
+        /// btn-back / btn-room-start / btn-cancel / btn-ok / btn-no）。
+        /// 不入两族的名字一律降级为通用点击音（不会无声）。</summary>
+        public static SfxId? ButtonSfxOrNull(string name)
         {
-            if (string.IsNullOrEmpty(name)) return SfxId.UiClick;
+            if (string.IsNullOrEmpty(name)) return null;
             var n = name.ToLowerInvariant();
             if (n.Contains("cancel") || n.Contains("back") || n.Contains("close") || n.Contains("quit")
+                || n.Contains("exit") || n.Contains("btn-no")
                 || name.Contains("取消") || name.Contains("返回") || name.Contains("关闭") || name.Contains("退出"))
                 return SfxId.UiCancel;
             if (n.Contains("confirm") || n.Contains("ok") || n.Contains("start") || n.Contains("ready")
-                || n.Contains("save") || n.Contains("apply")
-                || name.Contains("确定") || name.Contains("确认") || name.Contains("开始"))
+                || n.Contains("save") || n.Contains("apply") || n.Contains("accept") || n.Contains("btn-yes")
+                || name.Contains("确定") || name.Contains("确认") || name.Contains("开始")
+                || name.Contains("保存") || name.Contains("应用"))
                 return SfxId.UiConfirm;
-            return SfxId.UiClick;
+            return null;
         }
+
+        /// <summary>按钮名 → 点击音分型（兜底口：未知名字=通用点击音）。</summary>
+        public static SfxId ButtonSfx(string name) => ButtonSfxOrNull(name) ?? SfxId.UiClick;
 
         /// <summary>深度查找 TMP 输入框；找不到 LogError 并返回 null。</summary>
         protected UInputField FindInput(string name)

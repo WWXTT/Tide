@@ -207,26 +207,13 @@ namespace CardCore.Attribute
                 }
                 else if (tierWritten)
                 {
-                    var tierCfg = CardCore.ValueSystemConfigManager.Instance.GetOrCreateConfig().AtomTierConfig;
-                    var spec = AtomColorRules.For(type, entry.EnumName);
-                    if (!tierCfg.TryGetD(entry.Tier, out _))
-                    {
-                        TideLog.Error($"[AtomicEffectTable] 未知档位 '{entry.Tier}'（EnumName={entry.EnumName}，"
-                                      + $"ID={entry.ID}）——AtomTier 表无同名字段，本行不计价；加档位或改拼写");
-                        config.ManaList = null;
-                    }
-                    else if (!AtomColorRules.TryGetSingleColor(spec, out var tierColor))
-                    {
-                        TideLog.Error($"[AtomicEffectTable] 行色不可 Tier 生成（EnumName={entry.EnumName}，"
-                                      + $"ID={entry.ID}，生成色={spec}）——AtomColorRules 未收录/豁免/多色行请直写 ManaList");
-                        config.ManaList = null;
-                    }
-                    else
-                    {
-                        config.ManaList = ElementCost.FromValue(tierColor, tierCfg.PriceOf(entry.Tier));
-                        config.Tier = entry.Tier;                 // 溯源（展开值已进 ManaList，此字段仅供对账/合成器判别）
-                        config.Color = tierColor.ToString();
-                    }
+                    // 2026-11-29 用户定案：**Tier 降级为仅检测列**——不再在装载期展开成 ManaList 参与定价。
+                    // 全表已于同日迁移为显式 ManaList；仍有 Tier-only 行说明漏迁，装载期只告警不炸，
+                    // 该行按「零价载体」装载，交由 CardPipelineVerifier 的 Tier 对账警告暴露。
+                    config.Tier = entry.Tier;   // 仅供对账（价 = Base+Slope×d，色 = AtomColorRules）
+                    config.ManaList = null;
+                    TideLog.Warn($"[AtomicEffectTable] Tier-only 行未迁移（EnumName={entry.EnumName}，ID={entry.ID}，"
+                                 + $"Tier={entry.Tier}）——已按零价装载；请补 ManaList（2026-11-29 全量迁移口径）");
                 }
                 else
                 {

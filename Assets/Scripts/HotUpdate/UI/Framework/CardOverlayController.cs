@@ -127,6 +127,7 @@ namespace SynergyUI
             var live = new LiveCard { Go = go, View = view };
             live.ClickButton = go.AddComponent<UguiButton>();
             live.ClickButton.transition = Selectable.Transition.None;
+            UiClickSfx.Attach(live.ClickButton); // 全部按钮点击音（2026-11-29）：卡面即时挂，不等扫补
             live.ClickButton.onClick.AddListener(() => { if (live.Binding != null) live.Binding.OnClick?.Invoke(); });
 
             var removeGo = view.RemoveButton;
@@ -134,6 +135,7 @@ namespace SynergyUI
             {
                 live.RemoveButton = removeGo.AddComponent<UguiButton>();
                 live.RemoveButton.transition = Selectable.Transition.None;
+                UiClickSfx.Attach(live.RemoveButton);
                 live.RemoveButton.onClick.AddListener(() => { if (live.Binding != null) live.Binding.OnRemoveClick?.Invoke(); });
             }
             return live;

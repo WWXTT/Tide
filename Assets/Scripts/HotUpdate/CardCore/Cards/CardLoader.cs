@@ -1043,13 +1043,8 @@ namespace CardCore
                     if (atomCount > 2)
                         TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName}) 效果 {def.Id}："
                                        + $"主序列主干原子 {atomCount} 个超两槽上限 2（2026-10-05 并列定案；Then 奖励不计入）");
-                    // 独立原子（2026-11-18：召唤衍生物等无域原子）必须独占一条效果——不能与其他主干原子组合。
-                    bool hasStandalone = mainAtoms.Any(a => a != null
-                        && ComposerCatalog.IsStandaloneAtomRow(
-                            Attribute.AtomicEffectTable.GetByHashId(a.RowHashId)));
-                    if (hasStandalone && atomCount > 1)
-                        TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName}) 效果 {def.Id}："
-                                       + "独立效果原子（召唤衍生物等）不能与其他主干原子组合——请拆成独立效果");
+                    // 独立原子独占校验已删（2026-11-29 用户定案）：召唤衍生物=普通无域原子——
+                    // 可组合/可作效果引用/可作奖励；无目标参数，故不可作代价。
 
                     // 效果级作用范围交集校验已删（2026-11-02「取消并列效果收缩作用域」定案——
                     // 2026-10-04 相同目标定案的收窄闸）：并列原子结算期各按自身域独立解析
@@ -1163,7 +1158,7 @@ namespace CardCore
                     // 固有全域原子告警块已删（2026-09-21 退役——全域用 TargetKinds+全取档组合表达）
 
                     // 槽级分支载荷校验（2026-10-05 两槽定案；2026-10-07 奖励资格派生化）：
-                    // Then 奖励须有派生奖励资格（CanBeRewardRow——非规则光环/非仅连接光环/非引擎行）；
+                    // Then 奖励须有派生奖励资格（CanBeRewardRow——非规则光环/门槛/引擎行/不可组合行）；
                     /// 引擎参数按 EngineParamRange 钳制口径诊断
                     void CheckBranchPayload(AtomicEffectEntry atom, string where)
                     {
@@ -1177,7 +1172,7 @@ namespace CardCore
                                 var row = Attribute.AtomicEffectTable.GetByHashId(r.refId);
                                 if (!ComposerCatalog.CanBeRewardRow(row))
                                     TideLog.Warn($"[CardLoader] 卡 {card.ID}({card.CardName}) 效果 {eff.Id} 原子 {atom.refId}({where})："
-                                                   + $"Then 奖励原子 {r.refId} 无派生奖励资格（场地光环/仅连接光环/引擎行不可作奖励）");
+                                                   + $"Then 奖励原子 {r.refId} 无派生奖励资格（不可组合/场地光环/引擎行不可作奖励）");
                                 // 奖励位召唤（2026-11-20 定案，与卡合成保存闸 RewardSummonCapMessage 同口径）：
                                 // ①数量恒 1——Max(1,·) 容忍旧档 value=0/1（运行时 SummonTokenHandler 同钳 1），
                                 //   >1 仅 Warn（按 1 结算——直改数据兜底，作者侧已被 UI 禁存）；

@@ -220,7 +220,7 @@
         3.0,
         0.0,
         0.0,
-        5.0
+        7.0
       ],
       "tags": [
         "训练池"
@@ -590,7 +590,7 @@
       "costList": [
         0.0,
         0.0,
-        8.0,
+        6.0,
         0.0
       ],
       "tags": [
@@ -695,7 +695,7 @@
       "costList": [
         0.0,
         0.0,
-        1.0,
+        0.0,
         0.0
       ],
       "hash": "0201413F"
@@ -733,7 +733,7 @@
       "costList": [
         0.0,
         0.0,
-        4.0,
+        2.0,
         0.0
       ],
       "hash": "839C120A"
@@ -982,25 +982,6 @@
       "hash": "342E1BF0"
     },
     {
-      "id": "C_151CFC33",
-      "cardName": "训练·远窥",
-      "supertype": "Spell",
-      "tags": [
-        "训练池"
-      ],
-      "effectIds": [
-        "EF907DC7"
-      ],
-      "speedBonus": 2,
-      "costList": [
-        0.0,
-        0.0,
-        2.0,
-        0.0
-      ],
-      "hash": "151CFC33"
-    },
-    {
       "id": "C_2CA20E42",
       "cardName": "训练·洞察",
       "supertype": "Spell",
@@ -1014,29 +995,29 @@
       "costList": [
         0.0,
         0.0,
-        3.0,
+        2.0,
         0.0
       ],
       "hash": "2CA20E42"
     },
     {
-      "id": "C_EC887E12",
-      "cardName": "训练·侦察",
+      "id": "C_151CFC33",
+      "cardName": "训练·远窥",
       "supertype": "Spell",
       "tags": [
         "训练池"
       ],
       "effectIds": [
-        "0064968F"
+        "EF907DC7"
       ],
       "speedBonus": 2,
       "costList": [
         0.0,
         0.0,
-        2.0,
+        1.0,
         0.0
       ],
-      "hash": "EC887E12"
+      "hash": "151CFC33"
     },
     {
       "id": "C_84D035FE",
@@ -1193,27 +1174,6 @@
       "hash": "36460A2A"
     },
     {
-      "id": "C_829190D8",
-      "cardName": "训练·抉择·干扰",
-      "supertype": "Spell",
-      "tags": [
-        "训练池"
-      ],
-      "effectIds": [
-        "24BDB1EE",
-        "0064968F",
-        "206D1B2C"
-      ],
-      "speedBonus": 2,
-      "costList": [
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "hash": "829190D8"
-    },
-    {
       "id": "C_D2FB9D0B",
       "cardName": "训练·检索",
       "supertype": "Spell",
@@ -1282,7 +1242,7 @@
         3.0,
         0.0,
         0.0,
-        3.0
+        5.0
       ],
       "tags": [
         "训练池"
@@ -1374,7 +1334,7 @@
       "supertype": "Spell",
       "costList": [
         0.0,
-        3.0,
+        2.0,
         0.0,
         0.0
       ],
@@ -1513,7 +1473,7 @@
       "supertype": "Spell",
       "costList": [
         0.0,
-        3.0,
+        2.0,
         0.0,
         0.0
       ],
@@ -1595,7 +1555,7 @@
       "supertype": "Spell",
       "costList": [
         0.0,
-        12.0,
+        9.0,
         0.0,
         0.0
       ],
@@ -1614,7 +1574,7 @@
       "supertype": "Spell",
       "costList": [
         0.0,
-        12.0,
+        6.0,
         0.0,
         0.0
       ],
@@ -1635,7 +1595,7 @@
         0.0,
         0.0,
         0.0,
-        4.0
+        3.0
       ],
       "speedBonus": 2,
       "tags": [
@@ -1674,7 +1634,7 @@
       "power": 6,
       "life": 6,
       "costList": [
-        10.0,
+        9.0,
         0.0,
         0.0,
         0.0

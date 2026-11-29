@@ -19,13 +19,13 @@ from tide_features import (
 from tide_encoder import TideCardEncoder, TideEncoder
 
 # ---- 1. 布局自洽（与 TideObservation.cs 手工对齐）----
-assert N_CARD_FEATURES == 158, N_CARD_FEATURES  # v19：153（+死亡计数）；v20：157（+团结邻接[153]+引擎奖励摘要[154..156]）；v21：158（+countInZone[157]）
+assert N_CARD_FEATURES == 160, N_CARD_FEATURES  # v19：153；v20：157；v21：158；v23（动作预测）：160（+[158] unmetMask、+[159] fixableThisTurn）
 assert CARD_ID_START + N_ID_SLOTS == TYPE_ID_START            # [15..28] 紧接 [29..]
 assert TYPE_ID_START + N_TYPE_SLOTS == ATOM_PARAM_START        # [29..40] 紧接 [41..]
 # 参数块后还有尾部追加维（v20：[149..150] 坐标对 + [151] zoneKind + [152] 死亡计数 + [153] 团结邻接
 # + [154..156] 引擎奖励摘要；v21：+[157] countInZone），参数块终点=尾部块起点而非总长
 assert ATOM_PARAM_START + N_TYPE_SLOTS * ATOM_PARAM_DIM == 149
-assert N_CARD_FEATURES - (ATOM_PARAM_START + N_TYPE_SLOTS * ATOM_PARAM_DIM) == 9  # 尾块 9 维=坐标x/z+zoneKind+死亡计数+团结邻接+引擎奖励摘要3+同区张数（v19 起含死亡计数、v20 +4、v21 +1；旧断言 8/3 已随版本漂移作废）
+assert N_CARD_FEATURES - (ATOM_PARAM_START + N_TYPE_SLOTS * ATOM_PARAM_DIM) == 11  # 尾块 11 维=坐标x/z+zoneKind+死亡计数+团结邻接+引擎奖励摘要3+同区张数+unmetMask+fixable（v23 +2）
 print(f"[1] 布局自洽 OK: N_CARD_FEATURES={N_CARD_FEATURES}, "
       f"ids[{CARD_ID_START}..{CARD_ID_START+N_ID_SLOTS}) types[{TYPE_ID_START}..{TYPE_ID_START+N_TYPE_SLOTS}) "
       f"params[{ATOM_PARAM_START}..{N_CARD_FEATURES})")

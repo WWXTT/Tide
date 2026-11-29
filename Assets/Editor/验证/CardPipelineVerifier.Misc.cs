@@ -567,14 +567,15 @@ namespace CardCore.Editor
             foreach (var orphan in core.ZoneManager.GetCards(p1, Zone.ElementPool).ToList())
                 core.ZoneManager.GetZoneContainer(p1).Remove(orphan, Zone.ElementPool);
 
-            // ---- 1. 表行锚（2026-11-19 P0 无域化：行无 Domain/TargetKinds，候选域在 NoDomainTargetScopes 白名单） ----
+            // ---- 1. 表行锚（P0 无域化：行无 Domain/TargetKinds，候选域在 NoDomainTargetScopes 白名单；
+            // 2026-11-29 用户确认：牺牲=1 灰费，不是 0 费） ----
             var cfg = CardCore.Attribute.AtomicEffectTable.GetByType(AtomicEffectType.Sacrifice);
-            Assert(cfg != null && cfg.TotalUnitCost == 0f && cfg.Polarity == 0f
+            Assert(cfg != null && cfg.TotalUnitCost == 1f && cfg.Polarity == 0f
                    && string.IsNullOrEmpty(cfg.Domain)
                    && (cfg.GetTargetKindList()?.Count ?? 0) == 0
                    && (cfg.TargetFilter ?? "") == ""
                    && ElementAffinities.GetAffinityForEffect(AtomicEffectType.Sacrifice).IsGeneric,
-                   $"牺牲表行：0费 Pol=0 无 Domain（P0 2026-11-19 无域原子——候选域在 NoDomainTargetScopes 白名单，"
+                   $"牺牲表行：1 灰费 Pol=0 无 Domain（P0 2026-11-19 无域原子——候选域在 NoDomainTargetScopes 白名单，"
                    + $"不在行；Domain='{cfg?.Domain ?? "<null>"}'；kinds="
                    + $"{(cfg != null && cfg.GetTargetKindList() != null ? string.Join("/", cfg.GetTargetKindList()) : "<null>")}）");
             // 无域白名单（与 LAE/声明期闸同源）：牺牲=己方战场生物/结界+己方元素池卡，Prefix 行模式
@@ -1637,21 +1638,21 @@ namespace CardCore.Editor
 
             // ---- ④ 展开正确性：Tier 行装载 ManaList = 生成色 × PriceOf（价差>0.01 报出）----
             // 注：零价档（Dm1_5=0）展开后 IsZero、PrimaryColor 回落 Gray——色比较只对非零价行做。
+            // 2026-11-29 用户定案：Tier 降级为**仅检测列**——不再参与定价，价不符只告警、不判失败。
             var driftHits = new List<string>();
             foreach (var cfg in CardCore.Attribute.AtomicEffectTable.GetAll())
             {
                 if (cfg == null || string.IsNullOrEmpty(cfg.Tier)) continue;
                 float price = tierCfg.PriceOf(cfg.Tier);
-                float loaded = cfg.ManaList?.Total ?? 0f;
-                bool colorOk = price <= 0f
-                               || cfg.ManaList == null // 未知档/色不可生成行已 Error 不计价，不算漂移
-                               || cfg.ManaList.PrimaryColor.ToString() == cfg.Color;
-                if (System.Math.Abs(price - loaded) > 0.01f || !colorOk)
-                    driftHits.Add($"{cfg.DisplayName}({cfg.HashId}) Tier={cfg.Tier} 期望={price} 实载={loaded} 色={cfg.Color}");
+                float? loaded = cfg.ManaList?.Total; // Tier 行已不展开；ManaList 为显式直写价
+                if (loaded == null || System.Math.Abs(price - loaded.Value) > 0.01f)
+                {
+                    driftHits.Add($"{cfg.DisplayName}({cfg.HashId}) Tier={cfg.Tier} 标准价={price} 显式价={(loaded?.ToString() ?? "无")}");
+                }
             }
-            foreach (var h in driftHits) Debug.LogError($"[P9-8 展开漂移] {h}");
-            Assert(driftHits.Count == 0,
-                   $"P9-8d 展开正确性：Tier 行装载价 = 生成色×PriceOf（价差>0.01 命中 {driftHits.Count}）");
+            foreach (var h in driftHits) Debug.LogWarning($"[P9-8 提示] Tier 与显式 ManaList 价不符：{h}");
+            Debug.LogWarning($"[P9-8d] Tier 对账（仅告警）：不符 {driftHits.Count} 行"
+                             + $"（Tier 不参与定价，价以 ManaList 为准）");
 
             // ---- ⑤ 八档价快照（Base/Slope 有意调价时同步本断言——防误录乱档）----
             float[] expected = { 0f, 0.5f, 1f, 2f, 3f, 5f, 6f, 9f };

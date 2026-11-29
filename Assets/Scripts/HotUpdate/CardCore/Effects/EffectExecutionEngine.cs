@@ -191,7 +191,7 @@ namespace CardCore
             var elementCosts = CostDerivationService.DeriveElementCosts(effect);
             // 技能发动费（2026-11-01 定案，推翻 2026-10-18「免锚价+抉择另收1灰」）：
             // 技能源照走锚价预检（与法术施放/主动效果同价源；UI 技能栏费用显示同为锚价口径）；
-            // 特殊代价（牺牲等效果机制）不属「费用」，照收——技能卡禁带代价由资格闸拦（CanBeSkillCard）
+            // 技能效果级代价=主动效果同口径（2026-11-29）：允许带代价，净费/代价执行走 EffectActivationGate。
             // 临摹/变形发动补价（2026-10-23 开放元素限制——并入灰档=彩元素可补差；灰档支付链六色皆可垫付）：
             // 被变形卡的主动效果按变形前后声明费差额补差——预检与 ExecuteAsync 现付段同口径（付不出=不可发动）
             {
@@ -212,7 +212,7 @@ namespace CardCore
                 };
                 // P5（2026-10-29）：主动效果带效果级代价行 → 发动闸接管费用预检
                 //（净费=发动费−Σ代价价可付 ∧ CostPayability 代价可支付——资敌白嫖/手牌不足在此拦）；
-                // 技能栏不开放（IsSkillSource 分流保底；技能卡禁带代价由资格闸 CanBeSkillCard 拦）。
+                // 2026-11-29 技能同口径（技能允许带代价，不再分流）。
                 if (EffectActivationGate.Applies(effect, source, specialCosts))
                 {
                     var gateReason = EffectActivationGate.RejectReason(effect, source, elementCosts, specialCosts, costContext);
@@ -371,9 +371,8 @@ namespace CardCore
 
             // P5（2026-10-29）：主动效果代价行=发动期抵扣——净费 = 发动费 − Σ代价价
             //（ReduceBuckets 先灰后最高费用色、逐色 ≥0、可归零；只读不改推导费）。
-            // 净费先付、代价后执行（与卡层 cast 同序）；技能栏不套抵扣（IsSkillSource 分流保底；
-            // 技能卡禁带代价由资格闸拦——2026-11-01）、触发式（ElementCostPrepaid）不经此段、
-            // 法术 cast（skipElementCost）元素费已在卡费扣讫。
+            // 净费先付、代价后执行（与卡层 cast 同序）；技能源同口径（2026-11-29 技能允许带代价）、
+            // 触发式（ElementCostPrepaid）不经此段、法术 cast（skipElementCost）元素费已在卡费扣讫。
             var payBill = elementCosts;
             if (EffectActivationGate.Applies(effect, instance.Source, specialCosts))
                 payBill = EffectActivationGate.NetBill(elementCosts, specialCosts);

@@ -553,43 +553,49 @@ namespace CardCore
 
         /// <summary>主干槽可落资格（2026-10-07 位 0「入效果栏」删除后派生，合成器 LibPayload 与装载校验共用）：
         /// 非规则光环即可（原位 7「仅可」已删）。引擎行经 EngineTrunk
-        /// 位进主干槽（填槽即自由分支）；系统/攻守行有资格但被合成器库过滤隐藏；关键词/指示物行以授予形态落槽。
+        /// 位进主干槽（填槽即自由分支）；关键词/指示物行以授予形态落槽。
         /// 2026-10-23 有限分支入表：门槛行（位 8）不得作主干——表行只承载门槛身份/挂载/预算，
         /// 防门槛行漏进原子库与卡组合。
-        ///（2026-10-31 P12「充能行可作主干」已随 2026-11-05 充能系统动作化改版失效——充能不再是卡上效果，
-        ///  充能表行已删，充能=任意手牌卡可宣的速度0系统动作。）</summary>
+        /// **2026-11-29 不可组合位（NoCompose）：显式禁组合**——攻击/守卫/设置攻血费/宣判/展示/
+        /// 牺牲/蛰伏/额外回合/跳过回合等；替代此前「无 Domain 即排除」的懒判据
+        /// （无域不再等于不可组合，抽牌/弃牌/移动/检索/成长/宣言/召唤衍生物等照常组合）。</summary>
         public static bool CanBeTrunkRow(Attribute.AtomicEffectConfig row)
-            => row != null && !HasMountBit(row, MountKind.RuleAura) && !HasMountBit(row, MountKind.SituationGate);
+            => row != null && !HasMountBit(row, MountKind.RuleAura)
+               && !HasMountBit(row, MountKind.SituationGate)
+               && !HasMountBit(row, MountKind.NoCompose);
+
+        /// <summary>奖励上下文受限行（2026-11-29）：奖励解析没有响应栈/目标域上下文——
+        /// 发动无效/效果无效（需 context.RespondedEntry）与无域「筛选展示」（需手牌 TargetKinds）
+        /// 作奖励会静默空转；奖励原子与奖励效果引用资格排除（主效果/卡直接引用照旧）。
+        /// 有域后的筛选展示行不排除（域可解析手牌）。</summary>
+        public static bool IsRewardContextLimitedRow(Attribute.AtomicEffectConfig row)
+            => row != null && (row.EnumName == nameof(AtomicEffectType.NegateActivation)
+                || row.EnumName == nameof(AtomicEffectType.NegateEffect)
+                || (row.EnumName == nameof(AtomicEffectType.RevealByDimension)
+                    && (row.GetTargetKindList()?.Count ?? 0) == 0));
 
         /// <summary>槽内 Then 奖励资格（2026-10-07 位 3「分支奖励」删除后派生）：
         /// 派生主干资格 ∩ 非引擎行（引擎行=条件载体零域，不作奖励）。
-        /// 预算/可逆转/非错边过滤在调用点照旧。
+        /// 预算/可逆转/颜色过滤在调用点照旧（**2026-11-29 起不再查错边**——奖励=减费执行效果）。
         /// 2026-10-23 有限分支入表：门槛行随主干排除一并出局（位 8）。
         /// 2026-10-24 动态费用位：临摹/变形赋予挂位 9 排除出奖励——补差随局内动态情况，
         /// 奖励入价锚定在构筑期无法覆盖；主干照旧。
-        /// 2026-10-31 召唤衍生物曾挂位 9 排除出奖励（模板费随引用卡绑定浮动）；
-        /// 2026-11-18 摘位恢复奖励资格（引用卡填入后费用即定=可锚价；2026-11-20 起奖励位
-        /// 数量恒 1、模板费+2 受 BranchRewardCapOf 上限约束——详见该函数头注）。
-        ///（2026-10-31 P12「充能行排除出奖励」已随 2026-11-05 充能系统动作化改版失效——充能行已删。）
-        /// （2026-10-13 晚「主动发动」位已删：动态计价原子触发式预付与主动现付同额同源
-        ///（ResolveTemplate→ContentPriceOf）——主动/自动自由选择。）</summary>
+        /// 2026-11-29 不可组合位：NoCompose 行随主干资格一并排除（攻击/守卫/牺牲/蛰伏/额外回合等）。
+        /// 召唤衍生物 2026-11-29 定案：作为**普通无域原子**——可组合/可引用/可奖励，只是无目标参数
+        /// 因而不可作代价（不作为 NoCompose，不在此排除）。
+        /// 同日补 <see cref="IsRewardContextLimitedRow"/>：无效化/无域筛选展示作奖励无上下文=空转。</summary>
         public static bool CanBeRewardRow(Attribute.AtomicEffectConfig row)
             => CanBeTrunkRow(row) && !HasMountBit(row, MountKind.EngineTrunk)
-               && !HasMountBit(row, MountKind.DynamicCost);
+               && !HasMountBit(row, MountKind.DynamicCost)
+               && !IsRewardContextLimitedRow(row);
 
         /// <summary>直接引用专属行（2026-11-20 定案）：位 9 动态费用行=补差随局内动态情况、
         /// 构筑期无法锚价——组合排除不依赖系统位，效果合成器库整库隐藏（IsLockedKeywordRow 读本谓词）。
         /// 现行仅模拟/变形（2026-11-08 曾挂「系统」位整库隐藏，2026-11-20 摘除改挂本位）；
-        /// 蛰伏/牺牲等无域原子不经本口——无 Domain 由并列槽谓词天然排除。
+        /// 其余不可组合行走位 10（NoCompose）——两者分工：本位=资格保留、仅库隐藏；位 10=资格排除。
         /// 资格/装载/执行照旧：CanBeTrunkRow 保留（数据可挂），卡直接引用与卡组合界面绑定引用卡不变。</summary>
         public static bool IsDirectReferenceOnlyRow(Attribute.AtomicEffectConfig row)
             => HasMountBit(row, MountKind.DynamicCost);
-
-        /// <summary>独立原子（2026-11-18 用户定案，留扩展口）：无 Domain、不能与其他效果组合，
-        /// 但仍需在「并列效果」库可见并可编辑自身时机/数量。现仅召唤衍生物；
-        /// 未来同类无域原子在此登记（UI 的槽封锁/库屏蔽/落槽清空均读本谓词）。</summary>
-        public static bool IsStandaloneAtomRow(Attribute.AtomicEffectConfig row)
-            => row != null && row.EnumName == nameof(AtomicEffectType.SummonToken);
 
         // ========================================（充能识别族已删） ========================================
         // IsChargeAtom/IsChargeRow/IsChargeEffect/HasChargeEffect 整族随 2026-11-05 改版删除；

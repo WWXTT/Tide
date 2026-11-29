@@ -31,6 +31,10 @@ namespace SynergyUI
         public UIManager(RectTransform root)
         {
             _root = root ?? throw new ArgumentNullException(nameof(root));
+            // 全部按钮点击音（2026-11-29 用户定案）：Canvas 根常驻扫补——屏根 Build 后才实例化的
+            // 列表行/卡面按钮没有经过工厂/屏根补挂，由它按 Selectable 登记表周期补 UiClickSfx。
+            if (_root.GetComponent<UiClickSfxAutoAttach>() == null)
+                _root.gameObject.AddComponent<UiClickSfxAutoAttach>();
         }
 
         /// <summary>当前栈顶界面，无则返回 null。</summary>

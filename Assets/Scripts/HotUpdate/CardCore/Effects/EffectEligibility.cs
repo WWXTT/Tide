@@ -126,8 +126,12 @@ namespace CardCore
         /// 驻场持续语义，奖励是单次结算）∧ 无场地光环步（RuleAura 驻场全局唯一）∧ 非空原子
         /// ∧ **无代价行**（代价=费用抵扣不是奖励——全价≤3、同色逐行抵扣口径）∧ **无任何嵌套分支**
         ///（含遗留 kind=1 门步折算后的 Gate/Outcome 载荷——奖励=并列整效果单次结算，条件/引擎
-        /// 嵌套请拆独立效果；深扫递归 Then）∧ **无 Domain 原子**（奖励发射/目标解析走域管线——
-        /// 与「无Domain不参与效果组合」同口径，深扫含嵌套 Then）∧ **并列形状（1~2 主干原子）**
+        /// 嵌套请拆独立效果；深扫递归 Then）∧ **无不可组合原子**（2026-11-29 用户定案：资格改由
+        /// MountKinds.NoCompose 显式位承担，不再以「有无 Domain」切割——抽牌/弃牌/移动/检索/成长/
+        /// 宣言等无域效果照常可作奖励；攻击/守卫/牺牲/蛰伏/额外回合等标 NoCompose 行拒绝
+        ///（召唤衍生物是普通无域原子：可组合/引用/奖励，无目标参数故不可作代价）；
+        /// 无效化/无域筛选展示等需响应栈/目标域上下文的行拒绝——奖励解析无此上下文会空转）
+        /// ∧ **并列形状（1~2 主干原子）**
         ///（与合成器并列槽同口径——奖励是扁平并列效果，不是长链编排）。
         /// 不限发动方式与极性——奖励发射口 LaunchReward 自理（固定三直发/自动三按外层效果头时机
         /// 评估），奖励目标由控制者结算期弹选（极性=目标侧语义，与诅咒/祝福载荷的极性闸不同源）。
@@ -155,8 +159,10 @@ namespace CardCore
                 if (a.Branch != null)
                     return "分支嵌套效果不可作奖励（奖励=并列整效果单次结算——条件/引擎嵌套请拆独立效果）";
                 var row = CardCore.Attribute.AtomicEffectTable.GetByType(a.Type);
-                if (row != null && row.GetTargetKindList().Count == 0)
-                    return "效果含无目标域原子（检索/强夺等无域行）——不可作奖励";
+                if (row != null && ComposerCatalog.HasMountBit(row, MountKind.NoCompose))
+                    return "效果含不可组合原子（攻击/守卫/牺牲/蛰伏/召唤/额外回合等）——不可作奖励";
+                if (row != null && ComposerCatalog.IsRewardContextLimitedRow(row))
+                    return "效果含奖励上下文受限原子（无效化/无域筛选展示——奖励无响应栈/目标域）——不可作奖励";
                 trunkCount++;
             }
             if (trunkCount == 0) return "空效果（无原子）";

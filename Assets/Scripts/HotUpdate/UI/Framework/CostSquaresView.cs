@@ -23,6 +23,8 @@ namespace SynergyUI
     /// 根下），代价组无处安放、SetPayloadCosts 空转。
     /// 自愈兜底：无模板→代码自建 tpl-square；无预制体→Mount 纯代码节点；引用者烘焙
     /// 同名节点→直接复用（不实例化）。
+    /// 2026-11-29：新增「未知费用」态（SetCostsUnknown）——单块灰底「?」，供动态数量/模拟·变形/
+    /// 召唤衍生物等构筑期不可知最终费用的效果在费用组占位。
     /// </summary>
     public sealed class CostSquaresView : MonoBehaviour
     {
@@ -104,6 +106,15 @@ namespace SynergyUI
         private static readonly List<(int mana, float value)> ZeroFeeSquares =
             new List<(int mana, float value)> { ((int)ManaType.Gray, 0f) };
 
+        /// <summary>未知费用占位（2026-11-29 用户定案）：动态数量/模拟·变形/召唤衍生物等构筑期
+        /// 不可知最终费用的效果——费用组显示单块灰「?」（同 0 费占位尺）。负数哨兵值=未知，
+        /// 与 0 占位区分；正常计价恒 &gt;0（MergeSorted 亦滤 &gt;0），哨兵不会从真实账单流入。</summary>
+        private static readonly List<(int mana, float value)> UnknownFeeSquares =
+            new List<(int mana, float value)> { ((int)ManaType.Gray, UnknownFeeValue) };
+
+        /// <summary>未知费用哨兵值（色块文本显示「?」——见 ApplySquare）。</summary>
+        private const float UnknownFeeValue = -1f;
+
         /// <summary>费用主口径（2026-10-04 位置数组：ElementCost，下标=ManaType 枚举序号）。
         /// null=清空**费用组**（不动代价组）；全零=单块灰「0」占位（2026-11-03——0费卡不再空白）。
         /// 色块生成序=DisplayRank 定案序（红蓝绿灰
@@ -126,6 +137,15 @@ namespace SynergyUI
         {
             EnsureGroups();
             ApplyCosts(_feeGroup, MergeSorted(costs));
+        }
+
+        /// <summary>未知费用（2026-11-29 用户定案）：最终费用构筑期不可知——费用组显示单块
+        /// 灰底「?」占位（不动代价组）。消费方：效果组合界面动态数量/模拟·变形/召唤衍生物
+        /// （见 EffectComposerScreen.UnknownCostReason）。</summary>
+        public void SetCostsUnknown()
+        {
+            EnsureGroups();
+            ApplyCosts(_feeGroup, UnknownFeeSquares);
         }
 
         /// <summary>代价组成（2026-11-03 双组改版）：色块插 Cost2 标签后；**有代价才显示
@@ -217,6 +237,7 @@ namespace SynergyUI
         /// <summary>色块落值：Image 染块底色 + 数量文本写数（单行不折行、不吃射线）；
         /// 底色/数字色=六组配色定案（BlockColor/DigitColor，覆盖模板文本默认色）。
         /// 数量=真实小数（2026-10-30）：0.## 直显（2 →「2」、0.5 →「0.5」、2.4 →「2.4」）。
+        /// 负数哨兵（<see cref="UnknownFeeValue"/>）=未知费用，文本写「?」（2026-11-29 用户定案）。
         /// 不写尺寸/字号（2026-11-03 删除自动布局——克隆即模板态）。</summary>
         private void ApplySquare(RectTransform sq, int mana, float value)
         {
@@ -228,7 +249,7 @@ namespace SynergyUI
             }
             var t = sq.GetComponentInChildren<TMP_Text>(true);
             if (t == null) return;
-            t.text = value.ToString("0.##");
+            t.text = value < 0f ? "?" : value.ToString("0.##");
             t.textWrappingMode = TextWrappingModes.NoWrap; // 数量恒单行（多位数不让模板折行设置折成两行）
             t.raycastTarget = false;
             t.color = DigitColor((ManaType)mana);

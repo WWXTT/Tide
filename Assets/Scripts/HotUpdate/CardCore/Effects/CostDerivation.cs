@@ -122,11 +122,9 @@ namespace CardCore
             // 幂等；未传（构筑预览/AI 估值）= 未解析，按 base×1 计。
             ApplyDynamicCounts(effect, dynamicCounts);
 
-            // 锚价钉死（2026-10-20 教学段七配套）：手作行 cost 列为权威——直出不推导
-            //（null/空=0 费钉死）；法术施放锚价/合成器预览等全部消费面同口单源。
-            // 缺省不钉=实时推导（历史唯一口径，正式表零影响）。
-            if (effect != null && effect.AnchorCostPinned)
-                return effect.AnchorCostPin != null ? effect.AnchorCostPin.Clone() : new ElementCost();
+            // 2026-11-29 用户定案：锚价钉死（旧「手作行 cost 列为权威」口径）**整条删除**——
+            // 全部效果一律实时推导，不再读 costPin；数据侧 9 处钉价已同批清零
+            //（TrainingEffects 2 + TutorialEffects 7）。旧注释「直出不推导/缺省不钉」作废。
 
             // 逐色累加（float 全程不取整——2026-10-30 真实小数定案，10-18「合成期取整出整数」退役：
             // 本层恒出真值小数；卡层 CardCostService 在代价抵扣前逐色向上取整，支付终点 NormalizeBill
@@ -1052,24 +1050,56 @@ namespace CardCore
         /// p=0（中性）不可作代价（null,false）。
         /// 2026-11-03 双侧域定案：只收表行 TargetKinds **同时含己方与对方条目**的双侧行——
         /// 只能作用于单方面的行（SideLock=±1 纯己方/纯对方）不可作代价（镜像改写单侧行语义的
-        /// 放行口就此关闭；空域行同判不可入）；双侧行收窄到锁定侧成员（免写=null 表示表默认域同效）。
+        /// 放行口就此关闭）；双侧行收窄到锁定侧成员（免写=null 表示表默认域同效）。
+        /// 2026-11-29：资格改由 MountKinds.NoCompose 显式位判定（不再「空域即不可入」）；
+        /// 抽牌/弃牌 Domain 已加回（双方牌库/双方手牌），正常走表行双侧域；NoDomainCostKinds 仅作缺域兼容兜底。
         /// 返回 (kinds, eligible)：kinds=null 表示免写（表默认域同效）；合成器放置口与候选过滤共用本口。</summary>
+        /// <summary>无域行代价兼容兜底（2026-11-29 抽牌/弃牌 Domain 已加回「双方牌库:卡」/「双方手牌:卡」，
+        /// 正常不再走本表；保留防缺域旧数据/直接引用）。极性照旧：抽牌=双方牌库（p&gt;0→对方牌库）、
+        /// 弃牌=双方手牌（p&lt;0→己方手牌）。其余无域行返回 null（仍不可作代价）。</summary>
+        private static List<int> NoDomainCostKinds(AtomicEffectConfig cfg)
+        {
+            if (cfg == null || !Enum.TryParse<AtomicEffectType>(cfg.EnumName, out var type)) return null;
+            switch (type)
+            {
+                case AtomicEffectType.DrawCard:
+                    return new List<int> { (int)TargetKind.OwnDeck, (int)TargetKind.EnemyDeck };
+                case AtomicEffectType.DiscardCard:
+                    return new List<int> { (int)TargetKind.OwnHand, (int)TargetKind.EnemyHand };
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>代价栏有效域（表行域入口）：p≠0 且锁在受益方反面的原子才可作代价；域=表行 TargetKinds
+        /// （空域行按 <see cref="NoDomainCostKinds"/> 缺域兜底——2026-11-29 抽牌/弃牌 Domain 已加回，
+        /// 正常不再走）。双侧行收窄到锁定侧成员（免写=null 表示表默认域同效）；合成器放置口与候选过滤共用本口。</summary>
         public static (List<int> kinds, bool eligible) PayloadCostDomain(AtomicEffectConfig cfg)
-            => PayloadCostDomain(cfg, cfg?.GetTargetKindList());
+        {
+            var row = cfg?.GetTargetKindList();
+            if (row == null || row.Count == 0) row = NoDomainCostKinds(cfg);
+            return PayloadCostDomain(cfg, row);
+        }
 
         /// <summary>组装效果代价版（2026-10-16）：域判定按条目**有效域**（组合期已解析的 entry.kinds，null 回落表默认）。
         /// 免写(null)=有效域本就整侧匹配——调用方保持条目原 kinds 不动。</summary>
         public static (List<int> kinds, bool eligible) PayloadCostDomain(AtomicEffectConfig cfg, List<int> effectiveKinds)
         {
             if (cfg == null) return (null, false);
+            // 2026-11-29：不可组合行（NoCompose）一律不可作代价——资格改由 MountKinds 显式位判定，
+            // 不再以「有无 Domain」切割（抽牌/弃牌 Domain 已加回；无域移动 p=0 本就不作代价）。
+            if (ComposerCatalog.HasMountBit(cfg, MountKind.NoCompose)) return (null, false);
             var kinds = effectiveKinds;
+            if (kinds == null || kinds.Count == 0) return (null, false); // 无目标参数：不可作代价
             float p = Math.Clamp(cfg.Polarity, -1f, 1f);
             if (p == 0f) return (null, false); // p=0 不可作代价（2026-10-28 P1b）
 
             // ③ 双侧域闸（2026-11-03 定案）：单侧行（纯己方/纯对方，SideLock=±1）与空域行不可作代价——
             // 代价只收同时含己方与对方条目的双侧行，锁侧由下方收窄段统一收窄（单侧行镜像放行口关闭）。
+            // 2026-11-29：抽牌/弃牌 Domain 已加回；NoDomainCostKinds 仅缺域兜底。
             var rowKinds = cfg.GetTargetKindList();
-            if (rowKinds.Count == 0 || SideLock(rowKinds) != 0)
+            if (rowKinds == null || rowKinds.Count == 0) rowKinds = NoDomainCostKinds(cfg);
+            if (rowKinds == null || rowKinds.Count == 0 || SideLock(rowKinds) != 0)
                 return (null, false);
 
             bool wantEnemy = p > 0f; // 锁定侧 = 受益方反面：p<0 锁己方 / p>0 锁对方（资敌臂恢复）
@@ -1298,7 +1328,9 @@ namespace CardCore
             return result;
         }
 
-        /// <summary>代价行扫描体（PayloadCostViolations 单源）：逐原子按①极性0/②无目标/③域单侧上报。</summary>
+        /// <summary>代价行扫描体（PayloadCostViolations 单源）：逐原子按①极性0/②无目标/③域单侧上报。
+        /// 2026-11-29：② 以**条目有效域**为准（entry.kinds 优先→表行域→缺域兜底）——抽牌/弃牌 Domain
+        /// 已加回，正常走表行双侧域；NoDomainCostKinds 仅缺域兼容。</summary>
         private static void CheckPayloadCostRows(List<CostEntry> rows, string where, List<string> result)
         {
             if (rows == null) return;
@@ -1310,16 +1342,25 @@ namespace CardCore
                     if (pe == null || string.IsNullOrEmpty(pe.refId)) continue; // 空 refId=非 Payload 条目占位
                     var cfg = AtomicEffectTable.GetByHashId(pe.refId);
                     if (cfg == null) continue; // 悬空引用另有装载校验点名
+                    if (ComposerCatalog.HasMountBit(cfg, MountKind.NoCompose))
+                    {
+                        result.Add($"{where} 代价栏原子[{cfg.DisplayName}#{pe.refId}] 标「不可组合」" +
+                                   "——不可组合原子不能进代价栏（2026-11-29 定案），请移出");
+                        continue;
+                    }
+                    var rowKinds = cfg.GetTargetKindList();
+                    var gateKinds = rowKinds != null && rowKinds.Count > 0 ? rowKinds : NoDomainCostKinds(cfg);
+                    var entryKinds = pe.kinds != null && pe.kinds.Count > 0 ? pe.kinds : gateKinds;
                     float p = Math.Clamp(cfg.Polarity, -1f, 1f);
                     if (p == 0f)
                         result.Add($"{where} 代价栏原子[{cfg.DisplayName}#{pe.refId}] 极性=0" +
                                    "——极性0的原子不能进代价栏（2026-11-02 定案），请移出或换非中性行");
-                    else if (cfg.GetTargetKindList().Count == 0)
+                    else if (entryKinds == null || entryKinds.Count == 0)
                         result.Add($"{where} 代价栏原子[{cfg.DisplayName}#{pe.refId}] 无 {{target}} 参数" +
                                    "——没有目标参数的原子不能翻转成代价（代价须可指向受损方），请移出或换带目标行");
-                    else if (SideLock(cfg.GetTargetKindList()) != 0)
+                    else if (gateKinds != null && SideLock(gateKinds) != 0)
                     {
-                        string kindsZh = string.Join(",", cfg.GetTargetKindList()
+                        string kindsZh = string.Join(",", gateKinds
                             .Select(k => TargetKindRules.ZhNameOf((TargetKind)k)));
                         result.Add($"{where} 代价栏原子[{cfg.DisplayName}#{pe.refId}] 域单侧（{kindsZh}）" +
                                    "——只能作用于单方面的原子不能作代价（2026-11-03 定案），请换 TargetKinds 含己方与对方的双侧行");

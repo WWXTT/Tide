@@ -193,6 +193,11 @@ namespace CardCore
                 }
                 int take = req.MinCount;
                 if (req.MinCount <= 0 && req.MaxCount > 1) take = req.Candidates.Count;
+                // 2026-11-29 三方圆一：目标必须由决策方显式给出；走到这里=有人没给（脚本/模型 bug）。
+                // 只对「自由数量」的牺牲/蛰伏留痕（修好后正常路径不应再出现），便于回归发现。
+                if (req.PromptAtom == AtomicEffectType.Sacrifice || req.PromptAtom == AtomicEffectType.Dormancy)
+                    Console.WriteLine($"[TargetAuto] {req.PromptAtom} 走了引擎代选（候选 {req.Candidates.Count}，取 {take}）"
+                                      + "——目标应由决策方显式给出");
                 return AutoSelect(req.Candidates, take);
             }
 

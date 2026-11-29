@@ -677,6 +677,22 @@ namespace CardCore
                 TideLog.Warn($"[CardEffectConverter] 原子 {type}（行 {entry.refId}）行 Domain='{config.Domain}'"
                              + " 非合法新语法（旧词表残留？）——无轴，该原子无候选");
 
+            // 2026-11-29 无域执行域（用户清空 Domain 的抽牌/弃牌/移动三行）：MoveUnit 的目标语义
+            // =「己方战场:生物」（新行文本已写死）——表行 Domain 移除后由代码兜底补 kinds+轴：
+            // 目标窗/AI spec/候选预检仍走域管线，且只列生物（角色=Player 不是移动对象；handler 亦只认 Card）。
+            // 抽牌（控制器抽）/弃牌（对手手牌由被弃方自选）自结算，不补域。
+            if (type == AtomicEffectType.MoveUnit && axis == null
+                && (entry.kinds == null || entry.kinds.Count == 0)
+                && string.IsNullOrEmpty(entry.domain))
+            {
+                kinds = new List<int> { (int)TargetKind.OwnLivingUnit };
+                if (TargetAxisRules.TryParseDomain("己方战场:生物", out var moveAxis))
+                {
+                    moveAxis.Filter = filter;
+                    axis = moveAxis;
+                }
+            }
+
             // 内容契约（2026-09-11 定案；2026-10-03 用户定案收缩）：效果栏错边剔除只保留
             // 「有益原子锁对方域」（对对手有益）——仍只能进代价栏（Payload）；
             // 「有害原子锁己方域」（负面效果指向自己——自缚式设计）在效果栏放行，
@@ -691,19 +707,31 @@ namespace CardCore
                 return null;
             }
 
-            // 数量装载守卫（2026-11-07 定案：按**作用域**，不按原子族；2026-11-18 NoWhole 位退役——
-            // 有无 Domain 即区分点：无域行轴空恒收 1，不再按行标）：
-            // ① count=0（全域）仅允许**战场/手牌**（AllowsAllTarget）——这两处目标数量可预测（3~5），
-            //    1/2/3/全部合理；牌库/墓地/除外区/元素池取全域严重超模（如磨牌全磨对手牌库）→ 收 1。
+            // 数量装载守卫（2026-11-07 定案；2026-11-29 全取档放宽+单域化）：
+            // ① count=0（全域）要求域含**至少一个可全取 selector**（AllowsAllTarget）——战场/手牌/
+            //    墓地/除外区/元素池开放（初始可为 0、对局推进才积累，如回收墓地全部/冻结全部地牌）；
+            //    牌库/角色/场地不开放（不阻断同域其它 selector）；混合域里的角色 selector 不阻断全取
+            //    （执行期剔除角色实体，2026-11-06 定案）；无可用域 → 收 1。
             // ② count=2/3 任意非 Self 域允许；Self 域收 1。
+            // ③ 全取单域化（2026-11-29 用户定案）：「全部生物」「全部结界」是两个域——多 selector 行
+            //    count=0 默认收窄到**原子表第一个可用面积域**（下方 FirstAllTargetDomain），不并成多域。
             int effectiveCount = entry.count;
             bool allowsAll = TargetAxisRules.AllowsAllTarget(axis);
             if (effectiveCount == 0 && !allowsAll)
             {
                 TideLog.Warn($"[CardEffectConverter] 原子 {type}（行 {entry.refId}）count=0（全域）但域 '"
-                             + (axis?.Zh ?? "空") + "' 非「战场/手牌」（2026-11-07 定案：全域仅战场/手牌，"
-                             + "牌库/墓地/除外区/元素池/角色/Self 不收）——已收为 1");
+                             + (axis?.Zh ?? "空") + "' 无可全取区域（2026-11-29 定案：全取需战场/手牌/墓地/"
+                             + "除外区/元素池；牌库/角色/场地不开放——角色 selector 不阻断，执行期剔除角色实体）"
+                             + "——已收为 1");
                 effectiveCount = 1;
+            }
+            // 全取单域化（2026-11-29 用户定案：「全部生物」「全部结界」是两个域）：count=0 但轴仍
+            // 多 selector（旧数据/直改 JSON 未写实例域）→ 默认收窄到**原子表第一个可用面积域**——
+            // 全取只吃该域，不再把多个 selector 并成一个「全部」；与组合器首次选全取时钉域同口径。
+            if (effectiveCount == 0 && axis != null && axis.Selectors.Count > 1)
+            {
+                var singleDomain = TargetAxisRules.FirstAllTargetDomain(axis);
+                if (singleDomain != null) axis = singleDomain;
             }
             bool singleOnly = axis == null
                               || (axis.Selectors.Count > 0

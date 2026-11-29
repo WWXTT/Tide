@@ -127,7 +127,9 @@ namespace SynergyUI
 
         /// <summary>代价减费上限：每条代价行全价 ≤3（2026-11-03 当日两改：先放宽回 4，同日收回 3——
         /// 寒锥/退潮/缓兵/蚀忆四张 4 点行随收回报超限，降回 ≤3 由表侧跟进）。
-        /// 口径=代价行全价（逐原子 PayloadUnitGrant 求和）——抵扣色容量另有运行时钳，本闸管构筑期。</summary>
+        /// 口径=代价行全价（逐原子 PayloadUnitGrant 求和）——抵扣色容量另有运行时钳，本闸管构筑期。
+        /// 2026-11-29 用户定案（输入侧收口）：代价门里「消灭」目标数量恒 1（单原子价 3=上限）、
+        /// 「造成伤害」数值上限 3——见 EffectComposerScreen.AtomRows / EffectComposerScreen.AtomEditor 对应注释。</summary>
         public const int CostDiscountCap = 3;
         /// <summary>有限分支减费区间上限（2026-11-20 迁 ComposerCatalog 单源——本处 const 别名，
         /// 装载期 CheckBranchPayload/卡合成保存闸/衍生物选卡器与 UI 共用一处口径）。</summary>
@@ -666,11 +668,13 @@ namespace SynergyUI
 
         /// <summary>锁定关键词行（移出原子库、不可组合、不展示）：攻击/守卫
         /// + 位 4 系统内部行（2026-10-04：修改攻击力/生命值/费用等——留给系统，不暴露给玩家组合）
-        /// + 直接引用专属行（2026-11-20：动态费用位——模拟/变形自系统位摘除后由本口隐藏，卡直接引用照旧）。
+        /// + 直接引用专属行（2026-11-20：动态费用位——模拟/变形自系统位摘除后由本口隐藏，卡直接引用照旧）
+        /// + 位 10 不可组合行（2026-11-29：牺牲/蛰伏/额外回合/跳过回合/召唤衍生物等——显式禁组合）。
         /// 引擎主干行（位 5，2026-10-05 回表）**不在锁定期**——玩家直接在原子库选，填槽即自由分支。</summary>
         private static bool IsLockedKeywordRow(AtomicEffectConfig r)
             => r != null && (IsFixedBattleAtom(r.EnumName)
                 || ComposerCatalog.HasMountBit(r, MountKind.SystemInternal)
+                || ComposerCatalog.HasMountBit(r, MountKind.NoCompose)
                 || ComposerCatalog.IsDirectReferenceOnlyRow(r));
 
     }

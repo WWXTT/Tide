@@ -209,7 +209,8 @@ class TideEnvTcp(gym.Env):
         # 训练 shard 用 chain_features.chain_dims 同一函数生成，两端口径一致才允许 eval。
         if self.chain_dims:
             import chain_features
-            dims = chain_features.chain_dims(cards[None, ...])[:, : self.chain_dims]
+            # 2026-11-29：第 4 维（兑现缺口）要读 global 的 g[58..63]；训练侧同参。
+            dims = chain_features.chain_dims(cards[None, ...], global_[None, ...])[:, : self.chain_dims]
             global_ = np.concatenate([global_, dims[0]], axis=0).astype(np.float32)
 
         # 不携带任何掩码字段（2026-11-02 清理）：动作行 [0] 位即 valid 标志，

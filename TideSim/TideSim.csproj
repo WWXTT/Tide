@@ -59,8 +59,12 @@
     <Compile Include="..\Assets\Scripts\HotUpdate\AI\NeuralEnv\LegalActionEnumerator.cs" Link="Shared\NeuralEnv\LegalActionEnumerator.cs" />
     <!-- 2026-11-28：SimpleAI 的 BC 录制钩子（ScriptBcRecorder）同属 NeuralEnv，TideSim 需同源码编译。 -->
     <Compile Include="..\Assets\Scripts\HotUpdate\AI\NeuralEnv\ScriptBcRecorder.cs" Link="Shared\NeuralEnv\ScriptBcRecorder.cs" />
+    <!-- 2026-11-29：ScriptBcRecorder 引用 ScriptActionProbe（纯 C#，无 UnityEngine）——补入编译，恢复 TideSim 可构建。 -->
+    <Compile Include="..\Assets\Scripts\HotUpdate\AI\NeuralEnv\ScriptActionProbe.cs" Link="Shared\NeuralEnv\ScriptActionProbe.cs" />
     <Compile Include="..\Assets\Scripts\HotUpdate\AI\NeuralEnv\TideObservation.cs" Link="Shared\NeuralEnv\TideObservation.cs" />
     <Compile Include="..\Assets\Scripts\HotUpdate\AI\NeuralEnv\FieldValueReward.cs" Link="Shared\NeuralEnv\FieldValueReward.cs" />
+    <!-- 动作预测 S1（2026-11-29）：每卡可打性判定（纯 C#，无 UnityEngine） -->
+    <Compile Include="..\Assets\Scripts\HotUpdate\AI\NeuralEnv\CardPlayability.cs" Link="Shared\NeuralEnv\CardPlayability.cs" />
   </ItemGroup>
 
 </Project>

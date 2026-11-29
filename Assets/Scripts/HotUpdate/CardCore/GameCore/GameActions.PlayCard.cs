@@ -619,8 +619,8 @@ namespace CardCore
         }
 
         /// <summary>主序列召唤原子数量（v20 2026-11-20 计划 §3.2，UI 落位窗触发判定）：
-        /// 0=无召唤。召唤为独立原子（独占一条效果），主序列至多一只；数量=Max(1,value)
-        ///（与运行时 SummonTokenHandler 同口径钳）。</summary>
+        /// 0=无召唤。召唤为不可组合原子（MountKinds.NoCompose，2026-11-29 收紧——新合成器不与其他原子同槽；
+        /// 历史数据若并列也按本口径扫全部原子），数量=Max(1,value)（与运行时 SummonTokenHandler 同口径钳）。</summary>
         public static int MainSummonCount(EffectDefinition def)
         {
             if (def?.Effects == null) return 0;

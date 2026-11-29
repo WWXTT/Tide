@@ -1,5 +1,11 @@
 # AI 动作空间·移动与宣言 规格 v0.3（2026-11-15）
 
+> **2026-11-29 用户定案（覆盖下文宣言口径）**：检索/强夺/窃取的**宣言默认空字符串**——AI/训练不再猜名、
+> 不再枚举候选名；空宣言=效果空转（相当于无奖励卡），使用权重由空转训练结果自然形成，不另加代码惩罚；
+> LAE 只产一行 `InteractionParams`（DeclaredName=null），动作特征 [16] declaredNameIndex 对这类行恒 −1。
+> **窥探=RevealByDimension**（训练·侦察 / 训练·侦测）已删除原子行与悬空引用；训练·抉择·干扰
+>（effectIds 含 0064968F）一并删除；训练·远窥/训练·窥探保留。
+>
 > **2026-11-19 晚状态：本规格已实施（P1，[AI动作空间补全_修改计划](AI动作空间补全_修改计划.md) §2）**：
 > `InteractionParams` 透传链落地（声明入栈→结算 handler 消费）、LAE 移动行=目标×合法空格（MaxMoveRows=18）
 > /宣言行=候选名（MaxDeclareRows=16）、`UnsupportedForAi` 对 MoveUnit/SearchDeck/DeclareHand/DeclareDeck

@@ -8,12 +8,13 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// A4 塑形单价探针（2026-11-24 回到一期训练目标·阶段 A4 验收，临时——B1 后删）：
-    /// 用户口径「手牌 3 / 地牌 2 / 横置净 +1，不对关键牌做特殊约束」——
-    /// ① 权重常量钉死（Hand=3/Land=2/Mana=1/Any=1/Life=1）；
+    /// A4 塑形单价探针（2026-11-24 建；2026-11-29 v4 更新）：
+    /// 用户口径「手牌 3 / 地牌 2 / 横置净 +1；角色生命/护甲 1.2；生物属性走推导 0.5/点」——
+    /// ① 权重常量钉死（Hand=3/Land=2/Mana=1/Any=1/Life=1.2/Armor=1.2/CreatureStatUnit=0.5）；
     /// ② 手牌项：7 张（上限）时 Φ 手牌项 = 21；第 8 张仍 +3（不翻倍，与「超出部分回合末
     ///    先 +3 后 −3」自洽）；
-    /// ③ 地 +1 块 = +2；④ 横置产色 = +1（地价不变 + 元素 1.0）；⑤ Any 彩 +1（不溢价）。
+    /// ③ 地 +1 块 = +2；④ 横置产色 = +1（地价不变 + 元素 1.0）；⑤ Any 彩 +1（不溢价）；
+    /// ⑥ 角色护甲 +1 层 = +2（v4）。
     /// 用法：dotnet run --project TideSim -- --a4-shaping-probe
     /// </summary>
     internal static class A4ShapingProbe
@@ -45,7 +46,10 @@ namespace TideSim
             Assert(Near(FieldValueReward.LandTokenWeight) == 2f, $"LandTokenWeight = {FieldValueReward.LandTokenWeight}（期望 2）");
             Assert(Near(FieldValueReward.ManaWeight) == 1f && Near(FieldValueReward.WildManaWeight) == 1f,
                 $"ManaWeight/Any = {FieldValueReward.ManaWeight}/{FieldValueReward.WildManaWeight}（期望 1/1 不溢价）");
-            Assert(Near(FieldValueReward.LifeWeight) == 1f, $"LifeWeight = {FieldValueReward.LifeWeight}（期望 1）");
+            // 2026-11-29 v4.2：生命 1.2 / 护甲 1.2 / 生物属性走推导 0.5 费/点
+            Assert(Near(FieldValueReward.LifeWeight) == 0.6f, $"LifeWeight = {FieldValueReward.LifeWeight}（期望 0.6）");
+            Assert(Near(FieldValueReward.ArmorWeight) == 0.6f, $"ArmorWeight = {FieldValueReward.ArmorWeight}（期望 0.6）");
+            Assert(Near(FieldValueReward.CreatureStatUnit) == 0.5f, $"CreatureStatUnit = {FieldValueReward.CreatureStatUnit}（期望 0.5）");
 
             var me = core.TurnEngine.TurnPlayer;
             var zm = core.ZoneManager;
@@ -102,6 +106,41 @@ namespace TideSim
             pool.TempElements[ManaType.Any] = pool.TempElements.GetValueOrDefault(ManaType.Any) + 1;
             float res5 = FieldValueReward.ResourceValue(core, me, true);
             Assert(Near(res5 - res4) == 1f, $"Any 彩 +1 → Δ = {Near(res5 - res4)}（期望 +1）");
+
+            // ── ⑥ v4：角色护甲 1 层 = 2 费（与生命同价） ──
+            float res6 = FieldValueReward.ResourceValue(core, me, true);
+            me.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter, 1);
+            float res7 = FieldValueReward.ResourceValue(core, me, true);
+            Assert(Near(res7 - res6) == 0.6f, $"角色护甲 +1 层 → Δ = {Near(res7 - res6)}（期望 +0.6）");
+
+            // v4.2 诊断：抽样 2/2 生物，打印推导档位/能力/算得价值（核对“2/2=2 + 能力”口径）
+            foreach (var s in catalog.Where(c => c.Supertype == Cardtype.Creature && (c.Power ?? 0) == 2 && (c.Life ?? 0) == 2).Take(4))
+            {
+                var d = CardCostService.Derive(s);
+                int content = CardCostService.ContentPriceOf(s);
+                Console.WriteLine($"    [2/2] {s.CardName} 攻={s.AttackAbility} 守={s.GuardAbility} "
+                    + $"推导档={d.DerivedTier} K={d.K} E={d.EAnchor} 主动槽={d.ActiveEffectCount} "
+                    + $"无底盘内容全价={content}（内容−档位={content - d.DerivedTier}）");
+            }
+            foreach (var s in catalog.Where(c => c.Supertype == Cardtype.Creature && (c.Power ?? 0) == 0 && (c.Life ?? 0) == 2).Take(3))
+            {
+                var d = CardCostService.Derive(s);
+                int content = CardCostService.ContentPriceOf(s);
+                Console.WriteLine($"    [0/2] {s.CardName} 攻={s.AttackAbility} 守={s.GuardAbility} "
+                    + $"推导档={d.DerivedTier} 无底盘内容全价={content}（内容−档位={content - d.DerivedTier}）");
+            }
+
+            // v4.3 诊断：全卡表「无底盘内容全价 − 推导档位」分布（=3 表示入场恰好抵消手牌 3 + 费用 n）
+            var diffs = new Dictionary<int, int>();
+            foreach (var s in catalog)
+            {
+                if (s == null) continue;
+                int diff = CardCostService.ContentPriceOf(s) - CardCostService.Derive(s).DerivedTier;
+                diffs.TryGetValue(diff, out var n);
+                diffs[diff] = n + 1;
+            }
+            Console.WriteLine("    [内容−档位分布] " + string.Join("，", diffs.OrderByDescending(kv => kv.Value)
+                .Select(kv => $"{kv.Key}:{kv.Value}张")));
 
             Console.WriteLine(_fail == 0 ? "A4 塑形单价探针：全部通过" : $"A4 塑形单价探针：{_fail} 项失败");
             return _fail == 0 ? 0 : 1;

@@ -82,9 +82,9 @@ namespace CardCore.AI.NeuralEnv
         // checkpoint/ONNX/fixture 全部作废；OnnxTidePolicy 按 pool size 拒旧模型（P-1 §0.4.3）。
         // v17（2026-11-19 P1 v0.3 移动/宣言）：动作特征 14→**17** 维——+[14]moveCellX/[15]moveCellZ
         ///（Interaction.MoveX/Z，-1=无）、[16]declaredNameIndex（宣言候选序号 0..15，-1=无）。
-        // 移动行=目标×合法空格（MaxMoveRows=18）、宣言行=候选名（MaxDeclareRows=16，只读已读到的
-        // 卡名——DeclarationCandidates 单源）；UnsupportedForAi 对 MoveUnit/SearchDeck/DeclareHand/
-        // DeclareDeck 的裁剪删除。旧 checkpoint/ONNX/fixture 全部作废（v0.3 原文的 v16 号已被 P-1 占用）。
+        // **2026-11-29 用户定案**：检索/强夺/窃取宣言默认空字符串，不再枚举候选名 → [16] 对这类行恒 -1
+        //（维度保留不删，旧模型仍可载；训练按空宣言样本降权）。移动行=目标×合法空格（MaxMoveRows=18）；
+        // UnsupportedForAi 对 MoveUnit 的裁剪已删除。旧 checkpoint/ONNX/fixture 全部作废（v0.3 原文的 v16 号已被 P-1 占用）。
         // v18（2026-11-19 P2 永久物落格）：动作特征 17→**18** 维——+[17]placementCell（己方
         // UnitCells 格下标 0..8，-1=非落格行）。永久物（生物/结界）PlayCard/RespondPlay 行×空格
         // 逐格展开（MaxPlaceRows=9），Apply 声明成功即 PinCard（镜像 SimpleAI.TryPinPlacement 时点）。
@@ -135,7 +135,7 @@ namespace CardCore.AI.NeuralEnv
         // reset 选项 picksMode=macro（默认）/step/both。卡特征 158/卡槽 191/globals 100 不变；
         // 动作编码器输入 276→282——旧 checkpoint/ONNX/fixture 全部作废（热启动走
         // merge_params_by_shape 并树，v21 动作编码器 kernel 变 reshaped）。
-        public const int LayoutVersion = 22;
+        public const int LayoutVersion = 23; // v23 2026-11-29 动作预测：+2 卡特征（unmetMask[158]/fixableThisTurn[159]）
         public const int MaxCardsPerPlayer = 77; // v10：43→77（墓地 4→30、除外 8 入册）
         // v9 己方牌库块（尾接全局块，不走 ZoneLayout 每玩家偏移语义——专用 DeckBase+排序名次路径）：
         // v21 起槽=**唯一卡种类**上限（每种唯一卡一槽、[157] 写张数）——超过 30 种按排序键截断
@@ -206,7 +206,12 @@ namespace CardCore.AI.NeuralEnv
         // 每种唯一卡占一槽，张数在此读）；其余各区（手牌/战场/墓地/牌库顶/…）恒 1。
         // 不变量：valid=1 ⇔ countInZone≥1；空槽/对方隐藏手牌以外恒 0 的槽只有空槽。
         public const int CountSlot = EngineRewardValue0Slot + 1;               // [157]
-        public const int NCard = CountSlot + 1; // v19：116→153（+死亡计数维）；v20：→157（+邻接/奖励摘要 4 维）；v21：→158（+同区张数维）；python N_CARD_FEATURES 同步
+        // 动作预测两维（v23 2026-11-29；CardPlayability 判定，FillPlayability 在 legal 枚举后回填）：
+        // [158] unmetMask：1 费用不足 / 2 缺对应色 / 4 目标不合法 / 8 代价未满足 / 16 其他；0=可用
+        // [159] fixableThisTurn：0/1（费用不足/缺色可由本回合放地补上）
+        public const int UnmetMaskSlot = CountSlot + 1;                        // [158]
+        public const int FixableSlot = UnmetMaskSlot + 1;                      // [159]
+        public const int NCard = FixableSlot + 1; // v19：153；v20：157；v21：158；v23：160（+unmetMask/fixable）；python N_CARD_FEATURES 同步
         // globals v3（50 维，契约 §5——重排序+归一化+放逐计数+弹药维；v2 g[48] 冗余删除）：
         //   g[0..16] 双方生命/30、回合/40、相位、座次、各区计数（墓地/30、牌库/60、放逐新）；
         //   g[17..28] 临时钱包 12 维；g[29] 栈占用；g[30..31] 势能 Φ/30；g[32..33] 地牌上限/14；
@@ -270,6 +275,9 @@ namespace CardCore.AI.NeuralEnv
         public float[] Globals = new float[NGlobal];
 
         private Player _me;
+        // v23 动作预测：槽位→卡引用（仅 WriteCard 路径登记；牌库分组/隐藏卡不登记），
+        // legal 枚举后由 FillPlayability 回填 [158]/[159]。
+        private readonly Card[] _slotCards = new Card[MaxCardsTotal];
 
         /// <summary>从核心构建快照（me = 当前回合玩家；Main 决策点视角——无棋盘降级入口）。</summary>
         public static TideObservation Build(GameCore core)
@@ -701,8 +709,11 @@ namespace CardCore.AI.NeuralEnv
         ///（GroupDeckForEncoding）用同一函数复算特征行，写入与合并判据不会两套。</summary>
         private void WriteCard(LayerEngine layer, Card c, int slot, bool tappedOverride, float posX, float posZ,
             int zoneKind, float adjacencyOwn = 0f, int countInZone = 1)
-            => WriteCardRow(Cards, slot * NCard, _me, layer, c, tappedOverride, posX, posZ, zoneKind, adjacencyOwn,
+        {
+            if (c != null && slot >= 0 && slot < _slotCards.Length) _slotCards[slot] = c; // v23 动作预测回填用
+            WriteCardRow(Cards, slot * NCard, _me, layer, c, tappedOverride, posX, posZ, zoneKind, adjacencyOwn,
                 countInZone);
+        }
 
         /// <summary>卡特征行写入（v21 自 WriteCard 抽出）：buf[b..b+NCard) = 卡 c 的全特征。
         /// **不清行**——调用方保证目标行已是零（新观测数组，或 GroupDeckForEncoding 的已清探针）；
@@ -780,6 +791,33 @@ namespace CardCore.AI.NeuralEnv
             // v21 同区张数 [157]：己方牌库块=该唯一卡组内张数（WriteOwnDeck 传入），其余区恒 1
             //（WriteConcealedCard 直写）；原始计数不归一化、钳 99（与费用 [5] 同族）。
             buf[b + CountSlot] = Clamp(countInZone, 0f, 99f);
+        }
+
+        /// <summary>v23 动作预测回填：legal 枚举完成后写每张已登记卡的 [158] unmetMask / [159] fixable。
+        /// 只判**己方**卡（对方卡写 0）；动作行归属用 legal.Actions 里出现的卡（目标合法性单源）。
+        /// 必须在 BattleDecisionLoop.BuildStop 的 legal 枚举之后调用（obs 先建、legal 后枚举）。</summary>
+        public void FillPlayability(GameCore core, Player me, LegalActionEnumerator legal)
+        {
+            var withRows = new HashSet<Card>();
+            if (legal?.Actions != null)
+                foreach (var a in legal.Actions)
+                    if (a.Card != null) withRows.Add(a.Card);
+
+            for (int slot = 0; slot < _slotCards.Length; slot++)
+            {
+                var c = _slotCards[slot];
+                if (c == null) continue;
+                int b = slot * NCard;
+                if (me == null || !ReferenceEquals(c.GetController(), me))
+                {
+                    Cards[b + UnmetMaskSlot] = 0f;
+                    Cards[b + FixableSlot] = 0f;
+                    continue;
+                }
+                var (mask, fixable) = CardPlayability.Evaluate(core, me, c, withRows.Contains(c));
+                Cards[b + UnmetMaskSlot] = mask;
+                Cards[b + FixableSlot] = fixable ? 1f : 0f;
+            }
         }
 
         private void WriteGlobals(GameCore core, Player me, Player opp, bool responseContext,

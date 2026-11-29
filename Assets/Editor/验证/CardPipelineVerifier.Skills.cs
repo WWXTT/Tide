@@ -71,7 +71,9 @@ namespace CardCore.Editor
                     Id = "VERIFY_HS_T" + i, TriggerTiming = (int)TriggerTiming.Activate_Active,
                     AtomicEffects = new List<AtomicEffectEntry> { AtomRefs.New(AtomicEffectType.DrawCard, value: 1) },
                 });
-            Assert(HeroSkillSystem.CanBeSkillCard(triple), "资格：法术 3 个全主动合格（抉择上限）");
+            Assert(!HeroSkillSystem.CanBeSkillCard(triple)
+                   && HeroSkillSystem.SkillIneligibleReason(triple) != null,
+                   "资格：3 个主动不合格——技能不能抉择（2026-11-29 起恰好 1 个效果）");
 
             var quad = new CardData { ID = "VERIFY_HS_QUAD", CardName = "四效果法术探针", Supertype = Cardtype.Spell };
             for (int i = 0; i < 4; i++)

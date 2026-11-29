@@ -146,6 +146,9 @@ namespace CardCore.AI.NeuralEnv
         // 只进不出（单调）；绿=池地≥3/施放归根/重铺/阿格洛斯落地；红=池地≥3/血偿/炸弹/双法术；
         // 蓝=池地≥2/深潭碑/潮汐/潮痕碑衍生物。info.chainBits/chainDone 仍供 stats 与 aux 第三标签。
         private readonly int[] _chainBits = new int[2];       // 每座位里程碑闩位 bit0..3
+        // 2026-11-29 用户定案：同一卡/动作本局首次被引擎拒绝不扣分（允许「先出牌、再反推缺哪块地」
+        // 的探索）；重复尝试同一无效动作才扣 NoProgressPenalty，防确定性策略无限重试。
+        private readonly HashSet<string> _freeRejectionKeys = new HashSet<string>();
         private readonly string[] _seatTheme = { "", "" };    // 每座位卡组主题（green/red/blue/""）
         private readonly int[] _redSpellTurn = { -1, -1 };    // 红链：本回合已打出的法术记账
         private readonly bool[] _redBlood = new bool[2];
@@ -405,6 +408,7 @@ namespace CardCore.AI.NeuralEnv
             _seatTheme[1] = DetectTheme(deck2);
             _redSpellTurn[0] = _redSpellTurn[1] = -1;
             _redBlood[0] = _redBlood[1] = _redBomb[0] = _redBomb[1] = false;
+            _freeRejectionKeys.Clear(); // 2026-11-29：每局重置「首次拒绝免罚」键集
             // P3（2026-11-19 §4.1 建·A0 2026-11-24 逐张弃）：模型座手牌上限弃牌改停靠决策
             //（DiscardChoice 行=每张手牌一行，引擎有界循环逐张推进）——
             // 自对弈（_modelPlayer=null）双座皆模型；vs 模式仅模型座。
@@ -499,11 +503,12 @@ namespace CardCore.AI.NeuralEnv
             float reward;
             if (outcome.Status == LoopStepStatus.Rejected)
             {
-                // 引擎拒绝（枚举/引擎口径漂移）：小额扣分（即时信号：引导避开无效动作）。
-                // 2026-09-22 符号修复：此前误传 +NoProgressPenalty（正奖励）——拒绝动作反而
-                // +0.05，构成可刷的奖励泉；取负恢复扣分本意。λ=0 基线不扣分（保持「reward
-                // 只有终局 ±1」纯终局口径；流动靠 loop 内摘除保证）。
-                reward = _shapingLambda > 0f ? -BattleDecisionLoop.NoProgressPenalty : 0f;
+                // 引擎拒绝（枚举/引擎口径漂移）：**本局同一卡/动作首次免罚**（2026-11-29 用户定案——
+                // 允许「先尝试出牌、被拒后再反推缺哪块地」的探索）；重复尝试同一无效动作才扣
+                // NoProgressPenalty（防确定性策略无限重试）。λ=0 基线恒 0。
+                string key = RejectionKey(_loop.LastAction);
+                reward = _shapingLambda > 0f && !_freeRejectionKeys.Add(key)
+                    ? -BattleDecisionLoop.NoProgressPenalty : 0f;
             }
             else if (outcome.Status != LoopStepStatus.Advanced)
             {
@@ -657,6 +662,12 @@ namespace CardCore.AI.NeuralEnv
 
         private int SeatOf(Player p)
             => p == null || _core == null ? -1 : (ReferenceEquals(p, _core.Player1) ? 0 : 1);
+
+        /// <summary>「首次拒绝免罚」键（2026-11-29）：动作类型 + 卡 ID；无卡=`-`。
+        /// TideAction 是值类型（struct），默认值 Type=0/Card=null 得到 "0:-"，不参与判空。
+        /// 同一键本局只免一次，重复无效动作照扣。</summary>
+        private static string RejectionKey(TideAction a)
+            => $"{a.Type}:{a.Card?.ID ?? "-"}";
 
         /// <summary>地数（地牌池张数）——成长指标口径：池里每张=一线永久产出。</summary>
         private int LandCountOf(Player p)

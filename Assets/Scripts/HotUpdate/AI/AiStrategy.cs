@@ -388,8 +388,8 @@ namespace CardCore.AI
         /// 先甩 1 费填充牌会把绿地榨干——所以 3 费起让技能先落地。默认 false（出牌优先）。</summary>
         public virtual bool SkillBeforeCards(GameCore core, Player me) => false;
 
-        /// <summary>多效果英雄技能的效果择一（2026-11-15 审计 §2.4）：默认 0=旧行为（AI 恒用
-        /// 第一个效果）；派生策略可按场面覆写。越界值由调用方钳回 0。</summary>
+        /// <summary>英雄技能效果选择（2026-11-15 审计 §2.4；2026-11-29 起技能恰好 1 效果、不能抉择）：
+        /// 恒 0，保留签名兼容旧策略覆写；资格卡 effects 恒 1 条。</summary>
         public virtual int PickHeroSkillEffect(GameCore core, Player me, IReadOnlyList<EffectDefinition> effects) => 0;
 
         /// <summary>响应窗口决策（2026-11-02 AI 响应窗·任务A）：AI 侧响应候选（对手回合连锁窗）
@@ -434,9 +434,10 @@ namespace CardCore.AI
             IReadOnlyList<(int x, int z)> cells)
             => cells != null && cells.Count > 0 ? cells[0] : (-1, -1);
 
-        /// <summary>宣言卡名（2026-11-19 P1 v0.3）：candidates=已读到的卡名（DeclarationCandidates
-        /// 单源——检索=己方牌库去重名、强夺/窃取=对手手牌/牌库已展示卡名，非空）。默认取首；
-        /// null/空串=放弃（效果不发动）。</summary>
+        /// <summary>宣言卡名（2026-11-19 P1 v0.3；**2026-11-29 起 SimpleAI 不再调用**——检索/强夺/窃取
+        /// 默认空宣言、空转降权，本钩子保留给未来人工辅助/脚本）：candidates=已读到的卡名
+        ///（DeclarationCandidates 单源——检索=己方牌库去重名、强夺/窃取=对手手牌/牌库已展示卡名）。
+        /// 默认取首；null/空串=放弃。</summary>
         public virtual string PickDeclaration(GameCore core, Player me, Card source, string atomType,
             IReadOnlyList<string> candidates)
             => candidates != null && candidates.Count > 0 ? candidates[0] : null;

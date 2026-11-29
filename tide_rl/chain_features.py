@@ -11,6 +11,9 @@
   d0 = 己方元素池张数 / POOL_NORM           （zoneKind==1 且 controller==0 的行数）
   d1 = 己方元素池里的「归根」张数 / GENEL_NORM（= 已施放次数；归根打出后落元素池，实测单调）
   d2 = 开链闩位                            （d0≥3 且 d1≥1 → 1）
+  d3 = 兑现缺口（2026-11-29 加）：离「打出系命者 阿格洛斯」还差多少 → clamp(shortfall/14, 0, 1)
+       （需要 global 块：g[58..61]=己方四色可用元素/10、g[62]=Any/10、g[63]=总量/20；
+        cost = 9 灰 + 2 红 + 3 绿 = 14；shortfall = max(0, 14-总量, 2-红, 3-绿)）
 
 口径核对（2026-11-28 实测，来自采集 shard）：
 - 决策步 chosen 行的 source 槽 `cards[source][1]` 恒为 0 → **controller 0 = 决策者（己方）**，
@@ -32,16 +35,20 @@ CTRL_SLOT = 1
 VALID_SLOT = 0
 IDENT_COLS = list(range(15, 29))   # 原子哈希 [15..26] + 结构 [27] + 组合 [28]
 
-N_CHAIN_DIMS = 3
+N_CHAIN_DIMS = 5
 POOL_NORM = 14.0       # 与 g[32..33] 地牌上限 /14 同量级
 GENEL_NORM = 11.0      # 绿「归根」牌库张数（ScriptBcRecorder p1Genel 实测 11）
 
 GENEL_CARD_ID = "C_D1A00009"
-# 「归根」/「系命者 阿格洛斯」的内容身份键（2026-11-28 从施放步的 source 槽实测导出）
+# 「归根」/「系命者 阿格洛斯」的内容身份键（从施放步的 source 槽实测导出）
+# 2026-11-29 重导：换 era（卡表解冻 + probe 新一代代码）后 AGROS 键漂移——
+# 旧 (13303,0,…,2683,3524) 在新 era shard 里 0 命中，导致 agros_landed 恒 0（静默失效）。
+# 现键从 `...1795930000` 的 89 个阿格洛斯施放步重导（distinct=1）。
+# **卡表/代码再变时必须重导**（脚本：对 chosen_card_id=该卡 ∧ type=PlayCard 的步取 source 槽 identity）。
 GENEL_IDENT = (15134.0, 11307.0, 0.0, 0.0, 0.0, 0.0, 0.0,
                0.0, 0.0, 0.0, 0.0, 0.0, 14873.0, 5262.0)
-AGROS_IDENT = (13303.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-               0.0, 0.0, 0.0, 141.0, 0.0, 2683.0, 3524.0)
+AGROS_IDENT = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+               0.0, 0.0, 0.0, 141.0, 0.0, 16276.0, 3524.0)
 BATTLE_ZONE = 0        # 战场
 GRAVE_ZONE = 3         # 墓地（落地后阵亡也会走到这里）
 
@@ -94,14 +101,86 @@ def progress(cards_block) -> np.ndarray:
     return (m / 3.0).astype(np.float32)
 
 
-def chain_dims(cards_block) -> np.ndarray:
-    """(n, MAX_CARDS, N_CARD_FEATURES) → (n, 3) 归一化链进度特征（训练/评测同源）。"""
+def chain_dims(cards_block, global_block=None) -> np.ndarray:
+    """(n, MAX_CARDS, N_CARD_FEATURES) [+ (n, N_GLOBAL)] → (n, k) 归一化链进度特征。
+
+    global_block 为 None 时只出 3 维（旧口径，兼容既有 shard/评测）；
+    给了则出 4 维（+ d3 兑现缺口）。训练与评测必须同参，否则维数/语义不一致。"""
     pool = pool_count(cards_block)
     casts = genel_casts(cards_block)
     latch = ((pool >= 3) & (casts >= 1)).astype(np.float32)
-    return np.stack([np.minimum(pool, POOL_NORM) / POOL_NORM,
-                     np.minimum(casts, GENEL_NORM) / GENEL_NORM,
-                     latch], axis=1).astype(np.float32)
+    dims = [np.minimum(pool, POOL_NORM) / POOL_NORM,
+            np.minimum(casts, GENEL_NORM) / GENEL_NORM,
+            latch]
+    if global_block is not None:
+        dims.append(agros_gap(cards_block, global_block))
+        dims.append(composite_gap(cards_block, global_block))
+    return np.stack(dims, axis=1).astype(np.float32)
+
+
+# ---- d3 兑现缺口（2026-11-29）----
+# 观测 v19 的剩余可用元素块：g[58..61]=己方灰/红/蓝/绿（/10，钱包+未横置地牌）、
+# g[62]=己方 Any（/10）、g[63]=己方总量（/20）。
+# 成本**不硬编码**：读阿格洛斯自身卡行特征 [5]（声明费用和，引擎已按推导口径算好）。
+# 2026-11-29 实测教训：卡表 costList=[9,2,0,3] 不能直接当账单（脚本用 11 绿+3 彩打出过），
+# 硬编码颜色约束会算出「永远差 0.14」的假缺口——一律以卡行费用为准。
+G_AVAIL_START = 58
+G_AVAIL_ANY = 62
+G_AVAIL_TOTAL = 63
+CARD_F_COST = 5
+
+
+def avail_elements(global_block) -> np.ndarray:
+    """(n, N_GLOBAL) → (n, 5) 己方剩余可用元素（灰/红/蓝/绿/Any，未归一化）。"""
+    g = np.asarray(global_block, dtype=np.float32)
+    col = g[:, G_AVAIL_START:G_AVAIL_START + 4] * 10.0
+    any_ = g[:, G_AVAIL_ANY] * 10.0
+    return np.concatenate([col, any_[:, None]], axis=1)
+
+
+def agros_cost(cards_block) -> np.ndarray:
+    """(n, MAX_CARDS, F) → (n,) 己方阿格洛斯卡行上的费用（任一在己方区域的副本取最大；0=没有）。"""
+    cards_block = np.asarray(cards_block, dtype=np.float32)
+    valid, self_, _zone = _self_rows(cards_block)
+    ident = np.all(np.isclose(cards_block[:, :, IDENT_COLS],
+                              np.asarray(AGROS_IDENT, dtype=np.float32)), axis=2)
+    m = valid & self_ & ident
+    cost = np.where(m, cards_block[:, :, CARD_F_COST], 0.0)
+    return cost.max(axis=1).astype(np.float32)
+
+
+def agros_gap(cards_block, global_block) -> np.ndarray:
+    """(n,) 兑现缺口 0..1：离「打出阿格洛斯」还差多少（按卡行费用与当前可用总量算）。
+
+    gap = clamp((cost − 可用总量) / cost, 0, 1)；成本取卡行 [5]（引擎推导口径），不硬编码颜色。
+    没有阿格洛斯卡行 → 1.0（不可兑现）。"""
+    cost = agros_cost(cards_block)
+    total = np.asarray(global_block, dtype=np.float32)[:, G_AVAIL_TOTAL] * 20.0
+    gap = np.where(cost > 0, np.clip((cost - total) / np.maximum(cost, 1.0), 0.0, 1.0), 1.0)
+    return gap.astype(np.float32)
+
+
+# ---- d4 开链缺口（2026-11-29 用户定：只补「费用和代价」两类缺口）----
+# 开链动作 = 英雄技能「牺牲」（约 2 费 = 代价）+ 归根（8 费）= 总价 10。
+# 归根费用读卡行 [5]（引擎推导口径）；牺牲的技能费取卡表 `教学·2` 的 costList=2
+#（TutorialCards.json；卡表变则同步改本常量——它是*特征*用的参考价，不是计费权威）。
+SAC_SKILL_COST = 2.0
+
+
+def composite_gap(cards_block, global_block) -> np.ndarray:
+    """(n,) 开链缺口 0..1：离「献 1 张 + 归根」这个复合动作还差多少费用。
+
+    gap = clamp((归根费用 + 牺牲技能费 − 可用总量) / 总价, 0, 1)；无归根本 → 1.0。"""
+    cards_block = np.asarray(cards_block, dtype=np.float32)
+    valid, self_, _zone = _self_rows(cards_block)
+    ident = np.all(np.isclose(cards_block[:, :, IDENT_COLS],
+                              np.asarray(GENEL_IDENT, dtype=np.float32)), axis=2)
+    need = np.where(valid & self_ & ident, cards_block[:, :, CARD_F_COST], 0.0) \
+        .max(axis=1).astype(np.float32)
+    total = np.asarray(global_block, dtype=np.float32)[:, G_AVAIL_TOTAL] * 20.0
+    price = need + SAC_SKILL_COST
+    gap = np.where(need > 0, np.clip((price - total) / np.maximum(price, 1.0), 0.0, 1.0), 1.0)
+    return gap.astype(np.float32)
 
 
 def append_chain_dims(global_block, dims) -> np.ndarray:

@@ -45,7 +45,7 @@ from tide_features import (
 from tide_env import TideEnv
 
 from train_tide_complete import Args, THEME_KEYS
-from eval_checkpoint import resolve_run_dir, pick_ckpt, args_from_run
+from eval_checkpoint import resolve_run_dir, pick_ckpt, args_from_run, chain_dims_of
 from eval_matrix import pair_seed_offset
 
 # 原教师门阈值（2026-11-26 定，2026-11-28 教师路线废止后只作参考线/读数基线，不再判过门）
@@ -202,7 +202,10 @@ def main():
     # ===== 建网络 + 载权重（eval_checkpoint 同口径）=====
     agent = create_tide_agent(channels=args.channels, rnn_channels=args.rnn_channels,
                               rnn_type=args.rnn_type)
-    dummy_obs = sample_input()
+    # 2026-11-29：链进度维必须与训练/评测同参——否则 global 首层按 100 维建网、ckpt 的 105 维
+    # 会被 merge 成 reshape（该层重新初始化），探针读数全废（本轮实测踩到）。口径取 run config。
+    chain = chain_dims_of(run_dir)
+    dummy_obs = sample_input(global_extra=chain)
     dummy_obs = jax.tree.map(lambda x: x[None, ...] if x is not None else None, dummy_obs)
     params = agent.init(jax.random.PRNGKey(args.seed), init_rstate(args.rnn_type), dummy_obs)
     with open(ckpt, "rb") as f:
@@ -228,6 +231,7 @@ def main():
         model_doped=args.model_doped,
         startup_timeout=args.startup_timeout,
         step_timeout=args.step_timeout,
+        chain_dims=chain,
     )
 
     per_game = []

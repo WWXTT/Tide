@@ -568,17 +568,63 @@ namespace CardCore
             || type == AtomicEffectType.AddCostDownBlue
             || type == AtomicEffectType.AddCostDownGreen;
 
-        /// <summary>全域（count=0）合法域（2026-11-07 定案）：仅**战场/手牌**——这两处目标数量可预测
-        ///（一般 3~5 个），1/2/3/全部合理；牌库/墓地/除外区/元素池取全域会严重超模（如磨牌全磨对手牌库），
-        /// 只允许 1/2/3；角色（Player）与 Self 不进全域。场地（ZoneOf=None 天然不含）同角色口径
-        /// 不进全域——显式排除防回归（场地特殊化 2026-11-18）。</summary>
+        /// <summary>全取开放区域（2026-11-29 用户定案）：**只有牌库/角色/场地不开放全取**——
+        /// 战场/手牌/墓地/除外区/元素池都允许（这些区域初始可为 0、对局推进才慢慢积累，如绿预组
+        /// 「回收墓地全部」、蓝预组「冻结全部地牌」；牌库是完整牌库、角色/场地每侧至多 1 张，取全域超模）。
+        /// 消费方：AllowsAllTarget / FirstAllTargetDomain / 合成器全取域钉选（同一口径）。</summary>
+        public static bool IsAllTargetZone(Zone zone)
+            => zone == Zone.Battlefield || zone == Zone.Hand || zone == Zone.Graveyard
+               || zone == Zone.Exile || zone == Zone.ElementPool;
+
+        /// <summary>可全取 selector（非 Self/角色/场地，且区域在 <see cref="IsAllTargetZone"/>）——
+        /// 合成器 UI 与装载期单域化共用。</summary>
+        public static bool IsAllTargetSelector(TargetSelector s)
+            => s != null && s.Region != TargetRegion.Self
+               && !TargetRegionRules.IsCharacter(s.Region)
+               && !TargetRegionRules.IsFieldRegion(s.Region)
+               && IsAllTargetZone(TargetRegionRules.ZoneOf(s.Region));
+
+        /// <summary>全域（count=0）合法域（2026-11-07 定案；2026-11-29 用户定案放宽）：
+        /// 域中**至少一个**可全取 selector（战场/手牌/墓地/除外区/元素池）即可开全取；
+        /// 牌库/角色/场地**不开放**（不阻断同域其它 selector——全取是单域语义，见 FirstAllTargetDomain）；
+        /// 其余未知区域保守拒绝。**角色 selector 不阻断**（全取执行时剔除角色实体，角色仍可 1/2/3 指名）；
+        /// 例：双方战场:生物 + 双方角色 → 可全取（只吃生物）；双方牌库:卡 → 不可全取；
+        /// 双方墓地:卡 / 双方元素池:卡 → 可全取（回收/冻结全类效果）。</summary>
         public static bool AllowsAllTarget(TargetAxis axis)
-            => axis != null && axis.Selectors.Count > 0 && axis.Selectors.All(s =>
-                s != null && s.Region != TargetRegion.Self
-                && !TargetRegionRules.IsCharacter(s.Region)
-                && !TargetRegionRules.IsFieldRegion(s.Region)
-                && (TargetRegionRules.ZoneOf(s.Region) == Zone.Battlefield
-                    || TargetRegionRules.ZoneOf(s.Region) == Zone.Hand));
+        {
+            if (axis == null || axis.Selectors.Count == 0) return false;
+            bool any = false;
+            foreach (var s in axis.Selectors)
+            {
+                if (s == null) return false;
+                if (s.Region == TargetRegion.Self) continue;              // 自己：单体，不参与全取
+                if (TargetRegionRules.IsCharacter(s.Region)) continue;    // 角色：单体（Player），不参与
+                if (TargetRegionRules.IsFieldRegion(s.Region)) continue;  // 场地：每侧至多 1 张，不参与
+                var zone = TargetRegionRules.ZoneOf(s.Region);
+                if (zone == Zone.Deck) continue;                          // 牌库：不开放（不阻断其它域）
+                if (IsAllTargetZone(zone)) { any = true; continue; }
+                return false; // 未知区域：保守禁全取
+            }
+            return any;
+        }
+
+        /// <summary>全取单域化（2026-11-29 用户定案：「全部生物」「全部结界」是**两个域**）：
+        /// 全取只作用于一个可全取域——取轴上**第一个**可全取 selector（战场/手牌/墓地/除外区/元素池，
+        /// 非角色/场地/Self）单独成轴（其余 selector 不参与全取）；无可用 selector 返回 null
+        /// （调用方按原轴/收 1）。消费方：CardEffectConverter 装载（多 selector 行 count=0 默认收窄到
+        /// 第一个域）与效果组合器（首次选全取时把作用范围钉到原子表第一个可用域）。</summary>
+        public static TargetAxis FirstAllTargetDomain(TargetAxis axis)
+        {
+            if (axis == null) return null;
+            foreach (var s in axis.Selectors)
+            {
+                if (!IsAllTargetSelector(s)) continue;
+                var single = new TargetAxis { Filter = axis.Filter };
+                single.Selectors.Add(s);
+                return single;
+            }
+            return null;
+        }
 
         /// <summary>行域收窄变体枚举（2026-11-06 dd-domain 通用域下拉选项源；2026-11-07 极性单选定案后
         /// 合成器已改逐 selector 直接收窄，本方法**当前无调用**——保留避免动公共面，勿再用于

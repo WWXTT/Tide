@@ -158,8 +158,9 @@ namespace CardCore.AI.NeuralEnv
         // ③ 非决策座的响应窗：AI 座走 AiResponder（PickFor）现状链、人类座自动让过（不弹窗）。
         private bool _gameMode;
 
-        // 回合内无进展防护：引擎拒绝（枚举/引擎口径漂移）的动作按签名本回合摘除 + 小额扣分——
-        // 否则确定性策略会无限重选同一无效动作，回合冻结烧满步数上限、对局永不自然终局
+        // 回合内无进展防护：引擎拒绝（枚举/引擎口径漂移）的动作按签名本回合摘除；扣分归 driver——
+        // 2026-11-29 起「本局同一卡/动作首次拒绝免罚」，重复才扣 NoProgressPenalty。
+        // 摘除仍保留：否则确定性策略会无限重选同一无效动作，回合冻结烧满步数上限、对局永不自然终局
         private readonly HashSet<string> _bannedThisTurn = new HashSet<string>();
         private int _banTurnStamp = -1;
         private int _actionsThisTurn;
@@ -168,6 +169,10 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>动作引擎应用成功后即调（推进前——回合号口径与原 driver Step 内联位一致）。
         /// driver 挂 TrackModelBehavior（B4 行为仪表：Apply 成功才计数）。</summary>
         public Action<TideAction> AfterActionApplied;
+
+        /// <summary>最近一次 Apply 解析出的动作行（含被拒行；2026-11-29 起供 driver 做
+        /// 「同一卡首次被拒不扣分」的键——Rejected 分支读，其他分支不依赖）。</summary>
+        public TideAction LastAction { get; private set; }
 
         // ==== 终态/停靠只读口（driver 协议与奖励消费）====
         public bool IsGameOver => _gameOver;
@@ -299,6 +304,7 @@ namespace CardCore.AI.NeuralEnv
             }
 
             var a = _legal.Actions[actionIndex];
+            LastAction = a;
             _actionsThisTurn++;
 
             // 停滞判和：唯一行=兜底动作（EndTurn/PassPriority）连续达标 → 判和收口（winner=null →
@@ -1024,6 +1030,8 @@ namespace CardCore.AI.NeuralEnv
                 _legal.RemoveAll(_bannedThisTurn); // 本回合已判无效的动作不再出现在选项表
                 _legal.AppendFallback(_responseStop); // 空表冻结兜底（2026-09-30：停靠态与引擎瞬态错位/摘除清空时补 PassPriority/EndTurn 保流动）
             }
+            // v23 动作预测：obs 先建、legal 后枚举——此处按最终行集回填 [158]/[159]
+            obs.FillPlayability(_core, _decider, _legal);
             return new BattleDecisionStop
             {
                 Obs = obs,

@@ -290,8 +290,8 @@ namespace SynergyUI
             var placeBtn = transform.Find("btn/Place")?.GetComponent<Button>();
             var squares = (transform.Find("btn/NowCost/CostSquares") ?? transform.Find("btn/CostSquares"))
                 ?.GetComponent<CostSquaresView>();
-            if (UseButton == null && useBtn != null) { UseButton = useBtn; UseButton.onClick.AddListener(OnUseClicked); }
-            if (PlaceButton == null && placeBtn != null) { PlaceButton = placeBtn; PlaceButton.onClick.AddListener(OnPlaceClicked); }
+            if (UseButton == null && useBtn != null) { UseButton = useBtn; UiClickSfx.Attach(UseButton); UseButton.onClick.AddListener(OnUseClicked); }
+            if (PlaceButton == null && placeBtn != null) { PlaceButton = placeBtn; UiClickSfx.Attach(PlaceButton); PlaceButton.onClick.AddListener(OnPlaceClicked); }
             if (CostSquares == null) CostSquares = squares;
         }
 

@@ -24,7 +24,7 @@ namespace SynergyUI
     /// 一次、刷新只切选中态（Outline 烘焙 disabled，只切 enabled）。
     ///
         /// 构筑规则（2026-10-11 定案）：① 必须标记英雄技能（资格=HeroSkillSystem.CanBeSkillCard
-        /// ——法术且 1~3 个主动效果），技能栏空=构成约束不过、不可保存；② 唯一效果（唯一门/同名
+        /// ——法术且恰好 1 个主动效果；2026-11-29 起技能不能抉择），技能栏空=构成约束不过、不可保存；② 唯一效果（唯一门/同名
         /// 仪典）每卡组限 1 张——添加口+保存口双拦；③ 卡组 30-60 张、卡可重复任意张。
         /// 黑白代价覆盖（2026-10-26 定案）：需黑/白元素的卡须至少带 1 张对应补偿色的代价卡
         /// （数量不限）——构成约束不过、不可保存。
@@ -404,7 +404,7 @@ namespace SynergyUI
                 MakeCatalogRow(card);
         }
 
-        /// <summary>卡型谓词：技能=HeroSkillSystem.CanBeSkillCard（法术且 1~3 个主动效果）——
+        /// <summary>卡型谓词：技能=HeroSkillSystem.CanBeSkillCard（法术且恰好 1 个主动效果）——
         /// 独立第四档；「法术」档含技能资格卡（技能卡本就是法术）。</summary>
         private static bool KindMatch(CardData c, string kindZh)
         {
@@ -1077,7 +1077,7 @@ namespace SynergyUI
         }
 
         /// <summary>切换英雄技能（2026-11-13 入口改版：点中栏预览的主动效果行；旧卡池行「技能」
-        /// 钮退役）：资格=法术且 1~3 主动——不合格 toast 原因；选新即替换，无取消钮。
+        /// 钮退役）：资格=法术且恰好 1 个主动（2026-11-29 起技能不能抉择）——不合格 toast 原因；选新即替换，无取消钮。
         /// 调用口只有确认弹窗后的 ConfirmSetSkill（2026-11-13 用户定案：点效果行不再直换技能）。</summary>
         private void SetSkill(CardData card)
         {

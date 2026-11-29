@@ -74,8 +74,7 @@ namespace SynergyUI
         // 技能=一回合一次重复用的法术（2026-11-01 锚价现付定案）：与同名法术**不同速**——
         // 发动速度恒 0（不吃法术槽位盈余）；费用=所选效果锚价现付（引擎 DeriveElementCosts 同源，
         // 技能栏费用显示同为锚价口径——两端口径合流，推翻 2026-10-18「免锚价+抉择另收1灰」）。
-        // 多效果技能与法术同款施放时抉择（Region 面板 PickRegionOptionAsync——2026-10-16 弹窗
-        // 退役后的唯一抉择 UI，AI 侧 TideActionType.HeroSkill 的 ModeIndex 同为效果序号）。
+        // 2026-11-29 起技能恰好 1 效果、不能抉择（effectIndex 恒 0）；法术多模式仍走 Region 面板抉择。
 
         /// <summary>技能发动费文案（与引擎锚价现付同源：逐色 ceil——支付终点 NormalizeBill 同口径）。</summary>
         private static string SkillFeeZh(EffectDefinition fx)

@@ -31,9 +31,9 @@ namespace CardCore.Editor
         /// </summary>
         private static void TestComposerModel()
         {
-            // ---- 1. MountKind 值域（2026-10-31 墓碑清理：原位 7/9 空洞删除，紧凑重排 0..9）----
-            Assert(System.Linq.Enumerable.Range(0, 10).All(v => System.Enum.IsDefined(typeof(CardCore.MountKind), v)),
-                   "MountKind 值域 0..9 连续（无空洞——退役位已实删，不留占位）");
+            // ---- 1. MountKind 值域（2026-10-31 墓碑清理 0..9；2026-11-29 追加 NoCompose=10）----
+            Assert(System.Linq.Enumerable.Range(0, 11).All(v => System.Enum.IsDefined(typeof(CardCore.MountKind), v)),
+                   "MountKind 值域 0..10 连续（无空洞——退役位已实删，不留占位）");
             Assert((int)CardCore.MountKind.Keyword == 0
                    && (int)CardCore.MountKind.Counter == 1
                    && (int)CardCore.MountKind.NoRandom == 2
@@ -43,8 +43,9 @@ namespace CardCore.Editor
                    && (int)CardCore.MountKind.RuleAura == 6
                    && (int)CardCore.MountKind.NoLinkAura == 7
                    && (int)CardCore.MountKind.SituationGate == 8
-                   && (int)CardCore.MountKind.DynamicCost == 9,
-                   "MountKind 位锚：Keyword=0/Counter=1/NoRandom=2/LinkAura=3/SystemInternal=4/EngineTrunk=5/RuleAura=6/NoLinkAura=7/SituationGate=8/DynamicCost=9");
+                   && (int)CardCore.MountKind.DynamicCost == 9
+                   && (int)CardCore.MountKind.NoCompose == 10,
+                   "MountKind 位锚：Keyword=0/Counter=1/NoRandom=2/LinkAura=3/SystemInternal=4/EngineTrunk=5/RuleAura=6/NoLinkAura=7/SituationGate=8/DynamicCost=9/NoCompose=10");
             var dualAuraKinds = CardCore.MountKindExtensions.ParseCsv("关键词,可以作为连接光环");
             var noAuraKinds = CardCore.MountKindExtensions.ParseCsv("不可作为连接光环");
             Assert(dualAuraKinds.Count == 2
@@ -58,9 +59,13 @@ namespace CardCore.Editor
                    && CardCore.MountKindExtensions.ParseCsv("8").Contains(CardCore.MountKind.SituationGate)
                    && CardCore.MountKindExtensions.ParseCsv("9").Count == 1
                    && CardCore.MountKindExtensions.ParseCsv("9").Contains(CardCore.MountKind.DynamicCost)
+                   && CardCore.MountKindExtensions.ParseCsv("10").Count == 1
+                   && CardCore.MountKindExtensions.ParseCsv("10").Contains(CardCore.MountKind.NoCompose)
+                   && CardCore.MountKindExtensions.ParseCsv("不可组合").Count == 1
+                   && CardCore.MountKindExtensions.ParseCsv("不可组合").Contains(CardCore.MountKind.NoCompose)
                    && CardCore.MountKindExtensions.ParseCsv("有限分支").Count == 1
                    && CardCore.MountKindExtensions.ParseCsv("有限分支").Contains(CardCore.MountKind.SituationGate),
-                   "MountKinds 词表：可（3）/不可（7）中文与数字双轨解析通过；数字轨 7/8/9 分别命中 NoLinkAura/有限分支/动态费用");
+                   "MountKinds 词表：可（3）/不可（7）/不可组合（10）中文与数字双轨解析通过；数字轨 7/8/9/10 命中对应位");
             // 引擎参数范围与奖励预算（2026-10-09 自平衡统一：全引擎预算 -1；2026-11-10 死亡计数改版——
             // engineParam=增幅档/满值：0=普通满 6、9=增幅满 9 兼 ×4 计价标记，不再派生门槛；
             // 手填参数=运势点数线/倒计时/团结 x/附加诅咒·祝福张数）
@@ -274,10 +279,9 @@ namespace CardCore.Editor
                    + "（2026-11-20 模拟/变形/蛰伏摘除——组合排除改挂各自机制，不再依赖系统位）");
             foreach (var row in internalRows)
             {
-                Assert(CardCore.ComposerCatalog.CanBeTrunkRow(row),
-                       $"系统行 {row.EnumName} 保留主干挂载资格（数据可挂——仅 UI 不暴露）");
-                Assert(CardCore.ComposerCatalog.CanBeRewardRow(row),
-                       $"系统行 {row.EnumName} 奖励挂载资格");
+                Assert(!CardCore.ComposerCatalog.CanBeTrunkRow(row)
+                       && !CardCore.ComposerCatalog.CanBeRewardRow(row),
+                       $"系统行 {row.EnumName} 标「不可组合」——主干/奖励资格均排除（2026-11-29）");
             }
             // 模拟/变形（2026-11-20 摘系统位）：动态费用位=直接引用专属——库隐藏但不锁资格，卡直接引用照旧
             var morphRows = new[] { "Morph", "GrantMorph" }
@@ -289,19 +293,23 @@ namespace CardCore.Editor
                    && !CardCore.ComposerCatalog.CanBeRewardRow(r)),
                    "模拟/变形：非系统、动态费用位=直接引用专属（库隐藏·主干资格保留·不作 Then 奖励——"
                    + "卡直接引用+卡组合界面绑定引用卡照旧）");
-            // 蛰伏：非系统、无 Domain——并列槽谓词（无 TargetKind 不入）天然排除，不参与组合
+            // 蛰伏/牺牲：显式「不可组合」位（2026-11-29 定案——不再以无 Domain 作判据）
             var dormancyRow = CardCore.Attribute.AtomicEffectTable.GetByEnumName("Dormancy");
             Assert(dormancyRow != null
                    && !CardCore.ComposerCatalog.HasMountBit(dormancyRow, CardCore.MountKind.SystemInternal)
-                   && string.IsNullOrEmpty(dormancyRow.Domain)
-                   && (dormancyRow.GetTargetKindList()?.Count ?? 0) == 0
-                   && CardCore.ComposerCatalog.CanBeTrunkRow(dormancyRow),
-                   "蛰伏：非系统、无 Domain（并列槽谓词排除——不参与组合；无域直引照旧，2026-11-19 P0）");
-            // 2026-11-18 召唤衍生物退出动态费用：引用卡填入后费用即定，普通/引擎奖励均允许。
+                   && CardCore.ComposerCatalog.HasMountBit(dormancyRow, CardCore.MountKind.NoCompose)
+                   && !CardCore.ComposerCatalog.CanBeTrunkRow(dormancyRow)
+                   && !CardCore.ComposerCatalog.CanBeRewardRow(dormancyRow),
+                   "蛰伏：显式不可组合位（2026-11-29）——不参与组合/奖励；直引执行照旧");
+            // 召唤衍生物 2026-11-29 定案：**普通无域原子**——可组合/可引用/可奖励；
+            // 无目标参数故不可作代价（不由 NoCompose 承担）。
             var summonRowForReward = CardCore.Attribute.AtomicEffectTable.GetByType(
                 CardCore.AtomicEffectType.SummonToken);
-            Assert(CardCore.ComposerCatalog.CanBeRewardRow(summonRowForReward),
-                   "召唤衍生物可作奖励（2026-11-18 退出动态费用）");
+            Assert(summonRowForReward != null
+                   && !CardCore.ComposerCatalog.HasMountBit(summonRowForReward, CardCore.MountKind.NoCompose)
+                   && CardCore.ComposerCatalog.CanBeTrunkRow(summonRowForReward)
+                   && CardCore.ComposerCatalog.CanBeRewardRow(summonRowForReward),
+                   "召唤衍生物：普通无域原子（可组合/引用/奖励；无目标不可代价——2026-11-29）");
 
             // ---- 2. 槽级载荷端到端（合成器产出形态 = TestBranchEngines 数据形态）----
             // 引擎载荷（settle=3）：任意主干原子可挂，EngineKind/Then 转存进原子 Branch 槽
@@ -389,22 +397,23 @@ namespace CardCore.Editor
                    && gateRowsFromTable.All(r => !CardCore.ComposerCatalog.CanBeRewardRow(r)),
                    "门槛行挂位 8 有限分支：不得作主干/奖励（CanBeTrunkRow/CanBeRewardRow 排除；行数与目录一致随表漂移）");
             // 动态费用行（2026-10-24 定案）：临摹/变形赋予挂位 9——费用随局内动态情况（补差），
-            // 不可作 Then 奖励；2026-11-18 召唤衍生物退出动态费用（引用卡填入后费用即定），
-            // 可作普通/引擎奖励。
+            // 不可作 Then 奖励；2026-11-18 召唤衍生物曾退出动态费用（可奖励），**2026-11-29 收紧**：
+            // 改挂不可组合位（NoCompose）——不参与组合/奖励，卡直接引用照旧。
             var morphRow = CardCore.Attribute.AtomicEffectTable.GetByEnumName("Morph");
             var grantMorphRow = CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantMorph");
             var summonTokenRow = CardCore.Attribute.AtomicEffectTable.GetByEnumName("SummonToken");
             Assert(CardCore.ComposerCatalog.HasMountBit(morphRow, CardCore.MountKind.DynamicCost)
                    && CardCore.ComposerCatalog.HasMountBit(grantMorphRow, CardCore.MountKind.DynamicCost)
-                   && !CardCore.ComposerCatalog.HasMountBit(summonTokenRow, CardCore.MountKind.DynamicCost),
-                   "动态费用位 9：临摹/变形赋予挂位；召唤衍生物不挂（2026-11-18 费用引用后即定）");
+                   && !CardCore.ComposerCatalog.HasMountBit(summonTokenRow, CardCore.MountKind.DynamicCost)
+                   && !CardCore.ComposerCatalog.HasMountBit(summonTokenRow, CardCore.MountKind.NoCompose),
+                   "动态费用位 9：临摹/变形赋予挂位；召唤衍生物=普通无域行（2026-11-29）");
             Assert(!CardCore.ComposerCatalog.CanBeRewardRow(morphRow)
                    && !CardCore.ComposerCatalog.CanBeRewardRow(grantMorphRow)
                    && CardCore.ComposerCatalog.CanBeRewardRow(summonTokenRow)
                    && CardCore.ComposerCatalog.CanBeTrunkRow(morphRow)
                    && CardCore.ComposerCatalog.CanBeTrunkRow(grantMorphRow)
                    && CardCore.ComposerCatalog.CanBeTrunkRow(summonTokenRow),
-                   "动态费用行不作 Then 奖励；召唤衍生物可作奖励（引用绑定后锚价可计）");
+                   "动态费用行不作 Then 奖励；召唤衍生物可组合/可奖励（2026-11-29）");
             Assert(CardCore.ComposerCatalog.IsOutcomeCondition("DmgKillsTarget")
                    && CardCore.ComposerCatalog.IsOutcomeCondition("DeclareHit")
                    && !CardCore.ComposerCatalog.IsOutcomeCondition("LifeBelowOpp")
@@ -669,26 +678,27 @@ namespace CardCore.Editor
                    $"代价 {price4:0.#} 点（≤{SynergyUI.EffectComposerScreen.CostDiscountCap}）→ 合规");
 
             // ---- ④ 有限分支 4 点 → 超区间（0~3） ----
+            // 2026-11-29：锚价钉死退役——用伤害原子 1 红/点做奖励费夹具（value=4 → 4）。
             var gate4 = ParallelFx(GateAtom(AtomicEffectType.DealDamage, 1, "FirstEffectThisTurn",
-                Atom(AtomicEffectType.DrawCard, 3)));
+                Atom(AtomicEffectType.DealDamage, 4)));
             string rGate4 = SynergyUI.EffectComposerScreen.BranchRewardCapViolationOf(gate4);
             Assert(rGate4 != null && rGate4.Contains("有限分支") && rGate4.Contains("超区间"),
                    $"有限分支奖励费超 3 → 报错（实际：{rGate4 ?? "未报"}）");
             // 反例：有限分支奖励 3 内 → 合规
             var gate1 = ParallelFx(GateAtom(AtomicEffectType.DealDamage, 1, "FirstEffectThisTurn",
-                Atom(AtomicEffectType.DrawCard, 1)));
+                Atom(AtomicEffectType.DealDamage, 3)));
             string rGate1 = SynergyUI.EffectComposerScreen.BranchRewardCapViolationOf(gate1);
             Assert(rGate1 == null, $"有限分支奖励费 3 内 → 合规（实际：{rGate1 ?? "合规"}）");
 
             // ---- ⑤ 自由分支 7 点 → 超区间（0~6） ----
             var engine7 = ParallelFx(EngineAtom(AtomicEffectType.EngineCountdown, 0,
-                CardCore.BranchEngineKind.Countdown, 0, Atom(AtomicEffectType.DrawCard, 6)));
+                CardCore.BranchEngineKind.Countdown, 0, Atom(AtomicEffectType.DealDamage, 7)));
             string rEngine7 = SynergyUI.EffectComposerScreen.BranchRewardCapViolationOf(engine7);
             Assert(rEngine7 != null && rEngine7.Contains("自由分支") && rEngine7.Contains("超区间"),
                    $"自由分支奖励费超 6 → 报错（实际：{rEngine7 ?? "未报"}）");
-            // 反例：自由分支奖励 6 内 → 合规（抽牌表价 2/张：value 3 = 6 恰在界内）
+            // 反例：自由分支奖励 6 内 → 合规
             var engine4 = ParallelFx(EngineAtom(AtomicEffectType.EngineCountdown, 0,
-                CardCore.BranchEngineKind.Countdown, 0, Atom(AtomicEffectType.DrawCard, 3)));
+                CardCore.BranchEngineKind.Countdown, 0, Atom(AtomicEffectType.DealDamage, 6)));
             string rEngine4 = SynergyUI.EffectComposerScreen.BranchRewardCapViolationOf(engine4);
             Assert(rEngine4 == null, $"自由分支奖励费 6 内 → 合规（实际：{rEngine4 ?? "合规"}）");
 

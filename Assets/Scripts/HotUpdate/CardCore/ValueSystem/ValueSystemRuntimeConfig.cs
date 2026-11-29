@@ -67,7 +67,7 @@ namespace CardCore
         public float TargetCount1 = 1.0f;        // 目标数量 1：基准
         public float TargetCount2 = 1.5f;        // 目标数量 2
         public float TargetCount3 = 2.0f;        // 目标数量 3
-        public float TargetCountAll = 3.0f;      // 目标数量 全部（0=域内全取；-1 任意同此档）
+        public float TargetCountAll = 3.0f;      // 目标数量 全部（0=域内全取；-1 任意同此档）：×3（2026-11-29 用户定案 4→3）
 
         /// <summary>目标数量→计价系数。越界口径：N&gt;3 视同全部；-1（任意·运行时自选）同全部；-2/其他未声明=单目标基准。</summary>
         public float TargetCountFactor(int count)

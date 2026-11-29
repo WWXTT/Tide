@@ -85,7 +85,7 @@ namespace CardCore
         // ElementPool.TryPayCostWithAutoTap / TryPayBillWithAutoTap。
 
         /// <summary>
-        /// 主阶段：发动英雄技能（2026-10-15 改版：技能=法术，每回合一次，>1 效果时弹窗择定）。
+        /// 主阶段：发动英雄技能（2026-10-15 改版：技能=法术，每回合一次；2026-11-29 起恰好 1 效果、不能抉择）。
         /// 逻辑全在 HeroSkillSystem.ActivateAsync（守卫+计费+效果）；effectIndex 缺省 0（单效果卡免抉择）。
         /// </summary>
         public static async Cysharp.Threading.Tasks.UniTask<bool> ActivateHeroSkill(GameCore core, Player player, int effectIndex = 0)

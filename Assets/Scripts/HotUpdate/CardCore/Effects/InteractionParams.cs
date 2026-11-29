@@ -35,11 +35,12 @@ namespace CardCore
         public int DeclaredIndex = -1;
     }
 
-    /// <summary>AI/训练可用的宣言候选名单（2026-11-15 v0.3 用户口径：**只使用已读到的卡名**）：
-    /// SearchDeck（检索）→ 己方牌库去重名（己方信息天然全可读）；
+    /// <summary>AI/训练可用的宣言候选名单（2026-11-15 v0.3 用户口径；**2026-11-29 起 AI/训练不再调用**——
+    /// 检索/强夺/窃取宣言默认空字符串：不猜名、空宣言=空转，训练按空宣言样本降权；本类保留供未来
+    /// 人工辅助/工具使用）：SearchDeck（检索）→ 己方牌库去重名（己方信息天然全可读）；
     /// DeclareHand（强夺）→ 对手手牌中带 ExposedCounter（展示指示物）卡的去重名；
     /// DeclareDeck（窃取）→ 对手牌库中带 ExposedCounter 卡的去重名。
-    /// 按区间隔不混（换区即清展示——RevealRules 既有生命周期）；候选为空=不发动（非空转）。
+    /// 按区间隔不混（换区即清展示——RevealRules 既有生命周期）；候选为空=空表。
     /// 禁止枚举对手未展示卡名/全池卡名（v0.3 §7.4）。</summary>
     public static class DeclarationCandidates
     {

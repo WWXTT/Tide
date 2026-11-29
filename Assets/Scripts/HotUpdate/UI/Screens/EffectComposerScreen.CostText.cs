@@ -141,13 +141,15 @@ namespace SynergyUI
             }
             if (_costBadgeView != null)
             {
-                var (badgeCost, badgePay) = CostBadgeCosts();
-                // 0费=单块灰「0」占位（2026-11-03 手牌定案·2026-11-06 全局统一）——净费全零也 SetCosts
-                if (badgeCost != null) _costBadgeView.SetCosts(badgeCost);
+                var (badgeCost, badgePay, unknown) = CostBadgeCosts();
+                // 0费=单块灰「0」占位（2026-11-03 手牌定案·2026-11-06 全局统一）——净费全零也 SetCosts；
+                // 未知费用（2026-11-29）=单块灰「?」占位（动态数量/模拟·变形/召唤衍生物——见 UnknownCostReason）
+                if (unknown) _costBadgeView.SetCostsUnknown();
+                else if (badgeCost != null) _costBadgeView.SetCosts(badgeCost);
                 else _costBadgeView.Clear();
                 _costBadgeView.SetPayloadCosts(badgePay); // 效果级代价组（null=藏 Cost2）
                 if (_costBadgeNode != null)
-                    _costBadgeNode.gameObject.SetActive(badgeCost != null || badgePay != null);
+                    _costBadgeNode.gameObject.SetActive(unknown || badgeCost != null || badgePay != null);
             }
         }
 
@@ -156,7 +158,9 @@ namespace SynergyUI
         /// ＋分支段（2026-10-09 定案：只声明「分支（奖励免费）」——奖励锚价/上限不随段列出，
         /// 超上限提示由槽区校验红框承载、保存已禁；分支段独立于主干校验恒显——超限时主干段隐藏，
         /// 分支段在案提示）；光环=条目平价直列（2026-10-12：箭头费入条目价、预览卡携带预选箭头，
-        /// 无「费用（光环条目）：」冠语）；主干校验违规/转换失败/推导异常→对应段空串。</summary>
+        /// 无「费用（光环条目）：」冠语）；主干校验违规/转换失败/推导异常→对应段空串。
+        /// 2026-11-29：最终费用不可知（动态数量/模拟·变形/召唤衍生物）→ 主干段显「费用：？」+原因，
+        /// 不再给确定数字（与徽标「?」同口径）。</summary>
         private string EffectCostText()
         {
             try
@@ -179,7 +183,10 @@ namespace SynergyUI
         /// ② 合计行=合计真值（真实小数）＋对战实付（逐色进1——整数费两值同则省略）＋分支段；
         /// ③ 代价行=「代价（臂）：名 值（价P）→ 净费 X（实付 Y·进1）」（带代价行才显）。
         /// 光环=「合计 X（N 条目）」（光环价入卡价非对战现付——不附实付段）；转换失败只留分支段。
-        /// 完整构成仍留悬浮描述条（EffectCostText——与顶栏同源不冲突）。</summary>
+        /// 完整构成仍留悬浮描述条（EffectCostText——与顶栏同源不冲突）。
+        /// 2026-11-29：最终费用不可知（<see cref="UnknownCostReason"/>）→ **构成行照常展开**：
+        /// 可算原子给真值，动态数量给「基数 X×N＝？」，模拟/变形/未绑模板召唤标「？/＋？」；
+        /// 合计行=「合计 可算部分 X＋？」+原因+分支段（不再整段只写「合计 ？」丢掉已知项）。</summary>
         private string CostSummaryText()
         {
             try
@@ -193,6 +200,20 @@ namespace SynergyUI
                 if (!ZonesAllValid()) return branch;
                 var (body, total, def) = ParallelCostBreakdown();
                 if (def == null) return branch; // 转换失败=旧口径：只留分支段
+                // 未知费用（2026-11-29 用户定案；同日文本修正）：不再整段只写「合计 ？」——
+                // 构成行照常展开（逐原子可算项给真值，不可算项标 ?/原因），合计行给「可算部分 X＋？」。
+                var unknown = UnknownCostReason(def);
+                if (unknown != null)
+                {
+                    var unknownLines = new List<string>();
+                    if (body.Length > 0) unknownLines.Add(body);
+                    var known = KnownSubtotalOf(def);
+                    var unknownSumLine = known.IsZero ? "合计 ？" : $"合计 {CostZh(known)}＋？";
+                    unknownSumLine += $"（{unknown}）";
+                    if (branch.Length > 0) unknownSumLine += "｜" + branch;
+                    unknownLines.Add(unknownSumLine);
+                    return string.Join("\n", unknownLines);
+                }
                 var lines = new List<string>();
                 if (body.Length > 0) lines.Add(body); // ① 构成行（逐原子公式链）
                 var sumLine = $"合计 {CostZh(total)}"; // ② 合计行：真值＋代价抵扣＋净费＋对战实付＋分支
@@ -215,9 +236,8 @@ namespace SynergyUI
                 }
                 var pay = PayZh(total);
                 if (pay != CostZh(total)) sumLine += $"｜对战实付 {pay}（小数逐色进1）";
-                // 动态数量（2026-11-14）：构筑期无目标数——预览按 1 个基础价显示，发动时按实际数×基础
-                if (CostDerivationService.HasDynamicAtom(def))
-                    sumLine += "｜动态数量：发动时按实际目标数×基础计费（预览按 1 个）";
+                // 动态数量/模拟·变形/未绑模板召唤已在上方 unknown 分支单独处理（构成行给可算项，
+                // 合计行「可算部分＋？」）；此路径是费用完全可算的常规合计。
                 if (branch.Length > 0) sumLine += "｜" + branch;
                 lines.Add(sumLine);
                 // ③「代价→净费」段已随 2026-11-06 方格改版退役——信息进费用徽标双组
@@ -230,42 +250,127 @@ namespace SynergyUI
             }
         }
 
+        /// <summary>最终费用不可知分项（2026-11-29 用户定案）：主序列原子含
+        /// ① 动态数量（<see cref="AtomicEffectInstance.DynamicTargetCount"/>——发动时按实际目标数计费）；
+        /// ② 模拟/变形（Morph/GrantMorph——表行锚价 0，运行时按变形前后费差以彩元素补价）；
+        /// ③ 召唤衍生物（SummonToken——模板在卡牌合成界面绑定，本屏解析不到最终单价；旧档直绑
+        ///    str 且解析成功的例外，按已知价）。</summary>
+        private static (bool dynamic, bool morph, bool summon) UnknownCostKinds(EffectDefinition def)
+        {
+            bool dynamic = false, morph = false, summon = false;
+            if (def?.Effects != null)
+                foreach (var atom in def.Effects)
+                {
+                    if (atom == null) continue;
+                    if (atom.TargetCount == AtomicEffectInstance.DynamicTargetCount) dynamic = true;
+                    switch (atom.Type)
+                    {
+                        case AtomicEffectType.Morph:
+                        case AtomicEffectType.GrantMorph:
+                            morph = true;
+                            break;
+                        case AtomicEffectType.SummonToken:
+                            // 模板可解析（旧档直绑 str）=单价可知；卡组合界面绑定/未绑=本屏不可知
+                            CardData tpl = string.IsNullOrEmpty(atom.StringValue) ? null
+                                : CardCore.Attribute.Handlers.SummonTokenHandler.ResolveTemplate?.Invoke(atom.StringValue);
+                            if (tpl == null) summon = true;
+                            break;
+                    }
+                }
+            return (dynamic, morph, summon);
+        }
+
+        /// <summary>最终费用是否不可知（原因文案；null=费用可知）：消费方=徽标（SetCostsUnknown「?」）
+        /// 与顶栏合计行/悬浮构成（「合计 ？」）。分项展示见 <see cref="UnknownCostAtomNote"/>。</summary>
+        private static string UnknownCostReason(EffectDefinition def)
+        {
+            var (dynamic, morph, summon) = UnknownCostKinds(def);
+            if (!dynamic && !morph && !summon) return null;
+            var parts = new List<string>();
+            if (dynamic) parts.Add("动态数量按发动时实际目标数计");
+            if (morph) parts.Add("模拟/变形按变形前后费差补价");
+            if (summon) parts.Add("召唤衍生物按卡组合界面所选模板");
+            return string.Join("；", parts);
+        }
+
+        /// <summary>原子级不可知注记（2026-11-29 文本修正）：null=该原子费用可完整计算；
+        /// 动态数量=「基数 X×N＝？」（X=未解析按 1 个的原子基数，N=发动时实际目标数）；
+        /// 模拟/变形=按费差补价；召唤未绑模板=表行基准可算、模板段待定。</summary>
+        private static string UnknownCostAtomNote(AtomicEffectInstance atom)
+        {
+            if (atom == null) return null;
+            if (atom.TargetCount == AtomicEffectInstance.DynamicTargetCount)
+                return "动态数量×N＝？（N=发动时实际目标数）";
+            if (atom.Type == AtomicEffectType.Morph || atom.Type == AtomicEffectType.GrantMorph)
+                return "？模拟/变形按变形前后费差补价";
+            if (atom.Type == AtomicEffectType.SummonToken
+                && (string.IsNullOrEmpty(atom.StringValue)
+                    || CardCore.Attribute.Handlers.SummonTokenHandler.ResolveTemplate?.Invoke(atom.StringValue) == null))
+                return "？召唤模板在卡组合界面绑定，模板段构筑期不可算（表行基准照列）";
+            return null;
+        }
+
+        /// <summary>可算部分合计（2026-11-29 文本修正）：从整效果推导合计中**扣掉动态数量原子**
+        /// （其基数×N 未知；未解析时推导按 1 个计，故扣掉该原子 shim 的整段贡献）——其余原子
+        /// （含未绑模板召唤的表行基准、模拟/变形锚价 0、引擎附加费）都算可算部分。
+        /// 供「合计 可算部分 X＋？」使用；不再整段丢成 ?。</summary>
+        private static ElementCost KnownSubtotalOf(EffectDefinition def)
+        {
+            if (def == null) return new ElementCost();
+            var sum = CostDerivationService.DeriveElementCosts(def, 0);
+            if (sum == null) return new ElementCost();
+            foreach (var atom in BillableAtomsOf(def))
+            {
+                if (atom == null || atom.TargetCount != AtomicEffectInstance.DynamicTargetCount) continue;
+                var part = CostDerivationService.DeriveElementCosts(PricingShim(def, atom), 0);
+                if (part == null) continue;
+                foreach (var color in part.NonzeroColors())
+                    sum[color] = Math.Max(0f, sum[color] - part[color]);
+            }
+            return sum;
+        }
+
         /// <summary>费用徽标双组（2026-11-06 方格改版：原「代价→净费」③段公式文本退役）：
         /// 费用组=净费（光环=条目合计；并列=推导合计；带效果级代价=全费−抵扣=NetBill——
         /// 2026-11-10 R4 阶段3 起不限主动档：非主动效果带代价门同样显示净费）；
         /// 代价组=效果级代价分色面（PayloadGrantByColor——Cost2，有代价才显组）。
-        /// def 经 PreviewEffectWithCosts（代价门哨兵→临时 Costs 只读合成）。无效组合=null。</summary>
-        private (ElementCost fee, ElementCost pay) CostBadgeCosts()
+        /// def 经 PreviewEffectWithCosts（代价门哨兵→临时 Costs 只读合成）。无效组合=null。
+        /// 2026-11-29：unknown=最终费用构筑期不可知（<see cref="UnknownCostReason"/>）——费用组
+        /// 由调用方改显「?」占位（fee=null，不定账单）；代价组照常（代价面本身可算）。</summary>
+        private (ElementCost fee, ElementCost pay, bool unknown) CostBadgeCosts()
         {
             try
             {
                 if (IsAuraMode(_mode))
                 {
                     var (auraTotal, n) = AuraCostTotal();
-                    return (n > 0 ? auraTotal : null, null);
+                    return (n > 0 ? auraTotal : null, null, false);
                 }
-                if (!ZonesAllValid()) return (null, null);
+                if (!ZonesAllValid()) return (null, null, false);
                 var def = PreviewEffectWithCosts();
-                if (def == null) return (null, null);
-                var badge = CostDerivationService.DeriveElementCosts(def, 0);
+                if (def == null) return (null, null, false);
                 var special = def.Costs != null
                     ? def.Costs.Where(c => c != null && c.Type != CostType.ElementConsume).ToList()
                     : null;
-                //（2026-11-10 R4 阶段3：去 IsActivatedEffect 前置——非主动效果带代价门同样
-                //  费用组=净费；代价组仍显示代价分色面 PayloadGrantByColor）
-                if (special != null && special.Count > 0
-                    && EffectActivationGate.DeductionPoints(special) > 0)
-                    badge = EffectActivationGate.NetBill(badge, special); // 带代价行——费用组=净费
                 var grant = special != null && special.Count > 0
                     ? CardCostService.PayloadGrantByColor(special) : null;
                 var pay = new ElementCost();
                 if (grant != null)
                     foreach (var kv in grant) pay[kv.Key] = kv.Value;
-                return (badge, pay.IsZero ? null : pay);
+                // 未知费用（2026-11-29）：费用组不出数（调用方 SetCostsUnknown），只留代价组
+                if (UnknownCostReason(def) != null)
+                    return (null, pay.IsZero ? null : pay, true);
+                var badge = CostDerivationService.DeriveElementCosts(def, 0);
+                //（2026-11-10 R4 阶段3：去 IsActivatedEffect 前置——非主动效果带代价门同样
+                //  费用组=净费；代价组仍显示代价分色面 PayloadGrantByColor）
+                if (special != null && special.Count > 0
+                    && EffectActivationGate.DeductionPoints(special) > 0)
+                    badge = EffectActivationGate.NetBill(badge, special); // 带代价行——费用组=净费
+                return (badge, pay.IsZero ? null : pay, false);
             }
             catch
             {
-                return (null, null);
+                return (null, null, false);
             }
         }
 
@@ -285,7 +390,8 @@ namespace SynergyUI
 
         /// <summary>分支段文本（2026-10-09 定案）：引擎/其余分支只声明「分支（奖励免费）」；
         /// **代价门**（2026-11-10 R4 阶段3）显示「代价（减免 N）」——代价=费用抵扣不是奖励
-        ///（N=逐原子全价 PayloadUnitGrant 合计，≤3 上限由槽区校验拦）；
+        ///（N=逐原子全价 PayloadUnitGrant 合计，≤3 上限由槽区校验拦；2026-11-29 起输入侧已先收口——
+        /// 代价=消灭数量恒 1、造成伤害数值≤3，见 BindAtomTargetRow/MakeRewardSlot）；
         /// **附加诅咒/祝福例外**（同日附加指示物定案）——不再奖励免费：按分支实际载荷费用减半向上取整入价
         ///（2026-11-06 载荷效果化：载荷=效果库组合效果引用——按引用效果锚价取费；
         /// EngineBranchSurchargeHalfOf 与卡价 DeriveElementCosts.EngineBranchSurcharge 同源）；
@@ -354,10 +460,21 @@ namespace SynergyUI
         /// （与 RewardDerivedCost 同手法）。逐原子 shim 各自为真值（2026-10-30 真实小数定案：
         /// 合成期不再逐色取整），分账加总与合计允许浮点尾差——合计行才是真值。
         /// 2026-10-10 参与变量写全：逐原子不再只报数——展开「基准×系数链＝结果」
-        ///（AtomCostFormula 与 ComputeAtomCost 同批判定原语，如 造成伤害5：基准1红×5×速度档2＝10红）。</summary>
+        ///（AtomCostFormula 与 ComputeAtomCost 同批判定原语，如 造成伤害5：基准1红×5×速度档2＝10红）。
+        /// 2026-11-29：最终费用不可知（<see cref="UnknownCostReason"/>）→ **仍逐原子展开**：
+        /// 可算原子「基准×系数链＝真值」；动态数量「基数 X×N＝？」；模拟/变形「？」；
+        /// 未绑模板召唤「基准＋？」——合计行另由 <see cref="KnownSubtotalOf"/> 给可算部分。</summary>
         private string ParallelCostText()
         {
-            var (body, total, _) = ParallelCostBreakdown();
+            var (body, total, def) = ParallelCostBreakdown();
+            if (def == null) return "";
+            var unknown = UnknownCostReason(def);
+            if (unknown != null)
+            {
+                var known = KnownSubtotalOf(def);
+                var sumLine = known.IsZero ? "合计 ？" : $"合计 {CostZh(known)}＋？";
+                return (body.Length > 0 ? body + "｜" : "") + sumLine + $"（{unknown}）";
+            }
             return body.Length == 0 ? "" : body + $"｜合计 {CostZh(total)}";
         }
 
@@ -380,6 +497,29 @@ namespace SynergyUI
                 var (baseExpr, factors) = CostDerivationService.AtomCostFormula(atom, shim,
                     CostDerivationService.PricingVisitDomain(shim, atom));
                 var chain = factors.Count == 0 ? baseExpr : baseExpr + "×" + string.Join("×", factors);
+                var note = UnknownCostAtomNote(atom);
+                if (note != null)
+                {
+                    if (atom.TargetCount == AtomicEffectInstance.DynamicTargetCount)
+                    {
+                        // 动态数量：只列可算的基准与固定系数；数量 N 留给发动时——「基数 X×N＝？」
+                        var fixedFactors = factors.Where(f => !f.StartsWith("动态", StringComparison.Ordinal)).ToList();
+                        var fixedChain = fixedFactors.Count == 0
+                            ? baseExpr : baseExpr + "×" + string.Join("×", fixedFactors);
+                        parts.Add($"{AtomPartLabel(atom)}：{fixedChain}×N＝？（基数 {atomCost}，N=发动时实际目标数）");
+                    }
+                    else if (atom.Type == AtomicEffectType.SummonToken)
+                    {
+                        // 未绑模板：表行基准可算，模板段待定——基准照列，尾部 ?
+                        parts.Add($"{AtomPartLabel(atom)}：{chain}＝{atomCost}＋？");
+                    }
+                    else
+                    {
+                        // 模拟/变形：表行锚价 0，最终按变形前后费差补价
+                        parts.Add($"{AtomPartLabel(atom)}：？");
+                    }
+                    continue;
+                }
                 // 引擎附加费（附加诅咒/祝福分支减半入价）非乘法链——尾注展开，防「公式≠结果」
                 //（2026-11-06 载荷效果化：载荷=效果引用时按引用效果锚价取费——HalfOf 双通道同源）
                 var b = atom.Branch;

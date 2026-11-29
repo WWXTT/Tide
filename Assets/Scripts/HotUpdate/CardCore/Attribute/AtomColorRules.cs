@@ -39,7 +39,7 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.AddHeroAttack, SpecColor.Gray },              // 2026-11-14 基础属性归灰：角色攻击力=灰（原红）
             { CardCore.AtomicEffectType.Devour, SpecColor.Red },                      // 消灭=红
             { CardCore.AtomicEffectType.Smash, SpecColor.Red },                       // 摧毁=场面移除
-            { CardCore.AtomicEffectType.Sacrifice, SpecColor.Red },
+            { CardCore.AtomicEffectType.Sacrifice, SpecColor.Gray },                  // 2026-11-29 用户定案：牺牲=1 灰（原红作废——牺牲是资源转换不是场面移除）
             { CardCore.AtomicEffectType.Exile, SpecColor.Red },                       // 特例：除外=红（从场上移除=场面）
             { CardCore.AtomicEffectType.ReturnToHand, SpecColor.Red },                // 弹回=从场上移除（除外同口径；表 2026-11-05 回红定案，11-04 蓝口径作废）
             { CardCore.AtomicEffectType.BounceToTop, SpecColor.Red },
