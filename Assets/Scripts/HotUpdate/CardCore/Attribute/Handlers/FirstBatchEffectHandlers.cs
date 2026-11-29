@@ -361,8 +361,9 @@ namespace CardCore.Attribute.Handlers
             var targeted = context.Targets?.OfType<Card>().ToList();
             int fallback = effect.Value > 0 ? context.GetValueAfterModifiers(effect.Value) : 1;
             var graveyard = context.ZoneManager.GetCards(controller, Zone.Graveyard).ToList();
-            // 2026-11-18 定案：value=99 = 「全部」（归根）。目标选择在 count=99 时会因需要 99 张
-            // 候选而失败、整张牌不结算；这里对「全部」直接取整墓，忽略目标列表。
+            // value=99 = 「全部」：**已废弃（2026-11-30 归根改 count=0 全域/selection=Whole 正规表达，
+            // 替代口径=目标选择层全取，不再经 value 魔数）**。路径保留兜底手写数据（99 仍取整墓、
+            // 忽略目标列表——旧行为不变），现行表数据已无 99 用例。
             List<Card> toRecover = effect.Value >= 99
                 ? graveyard
                 : (targeted != null && targeted.Count > 0

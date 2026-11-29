@@ -351,8 +351,8 @@ namespace CardCore
                     {
                         string rej0 = null;
                         bool okR = opt.SourceCard != null && PlayCardInResponse(core, p, opt.SourceCard, opt.Targets, opt.ModeIndex, null, opt.DynamicCounts, out rej0);
-                        if (Environment.GetEnvironmentVariable("TIDE_DEBUG_RESP") == "1" && opt.SourceCard != null && opt.Label != null && opt.Label.Contains("乱锋"))
-                            Console.WriteLine($"[dbg-resp-play] 乱锋 ok={okR} reason={rej0 ?? "-"} priority={(core.StackEngine.CurrentPriorityHolder == null ? "-" : (ReferenceEquals(core.StackEngine.CurrentPriorityHolder, core.Player1) ? "P1" : "P2"))}");
+                        if (Environment.GetEnvironmentVariable("TIDE_DEBUG_RESP") == "1" && opt.SourceCard != null && opt.Label != null && opt.Label.Contains("潮落"))
+                            Console.WriteLine($"[dbg-resp-play] 潮落 ok={okR} reason={rej0 ?? "-"} priority={(core.StackEngine.CurrentPriorityHolder == null ? "-" : (ReferenceEquals(core.StackEngine.CurrentPriorityHolder, core.Player1) ? "P1" : "P2"))}");
                         return okR;
                     }
                 case ResponseOption.ResponseKind.ActivatedAbility:

@@ -319,30 +319,6 @@ namespace CardCore.Editor
             return true;
         }
 
-        /// <summary>仅重推费用（2026-11-05 三池口径）：不动任何 ID——不含 RegenAtomicTableIds，
-        /// 主干是 RegenOneDeck（正式池）+ RegenTutorialAndPresetTables（教学/预组）+ RegenTrainingTables（训练池），
-        /// 三者与全量入口共用同一套落盘代码，区别只在「不重推原子 id、不换卡/效果号」。
-        /// 每条路径落盘前都过 HasDuplicateCardIds。</summary>
-        [MenuItem("Tools/仅重推费用（三池·不动ID）")]
-        public static void RegenerateCardCostsOnly()
-        {
-            var noRenames = new Dictionary<string, string>(); // 冻结后不存在换号：空映射即「只重推费用」
-            string path = SynergyUI.CardDataPaths.FileIn("Cards.json");
-            if (File.Exists(path))
-            {
-                RegenOneDeck(path, noRenames);
-            }
-            else
-            {
-                Debug.LogWarning($"[Regen] 找不到正式卡表 {path}（玩家池空=设计态，跳过）");
-            }
-
-            RemapTutorialAtomRefs(noRenames);   // 空映射＝无操作，保留与全量入口同序
-            RegenTutorialAndPresetTables();     // 教学池 + 三套预组
-            RegenTrainingTables(noRenames);     // 训练池
-            RunDiscountExclusiveAudit();        // 费用推导收尾：减费三选一自动汇报（只报不改）
-        }
-
         /// <summary>原子表 ID 台账（2026-11-05 定案：**ID 冻结**，取代旧的「ID=sha256(DisplayName) 重推」）。
         ///
         /// 旧口径（2026-09-16 三层推导链）把 ID 当内容派生值：改 DisplayName → 换 ID → 调用方重映射全库引用。
@@ -732,7 +708,7 @@ namespace CardCore.Editor
         /// HashEffect/HashCard 依赖链，换号连坐效果 id/卡 id，卡表 effectIds 引用须同步重指。
         /// 流程：①全库（含未挂卡条的独立条目）refId 旧→新重映射；②悬空守卫——重映射后仍有未知
         /// refId = 中止不落盘（列明细人工处置，防 ③ 整库重写把剔原子后的缺内容写死）；③清档重写：
-        /// 逐条 Save（id 重算 + 锚价快照按**现行原子表**实时推导——「仅重推费用」入口亦经此刷新
+        /// 逐条 Save（id 重算 + 锚价快照按**现行原子表**实时推导——全量重推入口亦经此刷新
         /// 全库快照；清档防旧 id 条目残留，upsert 不删旧行）；④效果 id 旧→新 + 原子旧→新映射回写
         /// Cards.json（effectIds 列=效果引用与关键词原子引用混装，按目标分表查换；payload.refId 同步）。
         /// 返回 false=存在悬空引用已中止，调用方应放弃本轮推导。

@@ -129,7 +129,10 @@ namespace SynergyUI
         /// 寒锥/退潮/缓兵/蚀忆四张 4 点行随收回报超限，降回 ≤3 由表侧跟进）。
         /// 口径=代价行全价（逐原子 PayloadUnitGrant 求和）——抵扣色容量另有运行时钳，本闸管构筑期。
         /// 2026-11-29 用户定案（输入侧收口）：代价门里「消灭」目标数量恒 1（单原子价 3=上限）、
-        /// 「造成伤害」数值上限 3——见 EffectComposerScreen.AtomRows / EffectComposerScreen.AtomEditor 对应注释。</summary>
+        /// 「造成伤害」数值上限 3——见 EffectComposerScreen.AtomRows / EffectComposerScreen.AtomEditor 对应注释。
+        /// 2026-11-30 用户定案（锁侧收口）：代价域下拉按锁侧=受益方反面解析且单域锁死不可选
+        ///（抽牌代价=对方牌库·对手抽牌 / 弃牌代价=己方手牌·自己弃牌）、目标域含牌库数量恒 1
+        ///（隐藏区不可逐张指定）——见 EffectComposerScreen.AtomRows 对应注释。</summary>
         public const int CostDiscountCap = 3;
         /// <summary>有限分支减费区间上限（2026-11-20 迁 ComposerCatalog 单源——本处 const 别名，
         /// 装载期 CheckBranchPayload/卡合成保存闸/衍生物选卡器与 UI 共用一处口径）。</summary>

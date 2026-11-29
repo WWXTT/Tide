@@ -23,7 +23,7 @@ namespace TideSim
     ///   （蓝自己施放法术 → 评估恰 1 次；旧「己方回合负例」属第二版口径，断言已随第三版翻新）。
     /// · 断言只认外部证据：KeywordAppliedEvent(元素充盈) 播报明细（含触发口/判据归属）、以碑为源的
     ///   AtomicDamageEvent、TempCounter 挂层/手牌读数、区域终态；不读引擎内部状态下结论。
-    /// 用法：dotnet run --project TideSim -- --tutorial-scenario（红快攻 9 场景 + 蓝充盈 6 场景一起跑）
+    /// 用法：dotnet run --project TideSim -- --tutorial-scenario（红快攻 7 场景 + 蓝充盈 6 场景一起跑；红场景数 2026-11-30 炸弹出组改版 9→7）
     /// </summary>
     internal static class BlueFullnessScenarioCheck
     {
@@ -231,7 +231,7 @@ namespace TideSim
                 switch (entry.id)
                 {
                     case "tide-trigger-on-play":
-                        Assert(_bluePlays >= 1, "① 蓝确实释放法术（潮汐 0 费走钱包，全程不横置地）");
+                        Assert(_bluePlays >= 1, "① 蓝确实释放法术（潮起 0 费走钱包，全程不横置地）");
                         Assert(_fullness.Count == 1, $"① 充盈触发恰 1 次（实际 {_fullness.Count}）");
                         Assert(_fullness.Count == 1 && _fullness[0].Contains("效果结算后") && _fullness[0].Contains("≥ 2"),
                             $"① 触发口=效果结算后·判据 ≥x（明细：{_fullness.FirstOrDefault() ?? "无"}）");
@@ -244,7 +244,7 @@ namespace TideSim
                         break;
 
                     case "deep-echo-on-play":
-                        Assert(_bluePlays >= 1, "② 蓝确实释放法术（潮汐 0 费）");
+                        Assert(_bluePlays >= 1, "② 蓝确实释放法术（潮起 0 费）");
                         Assert(_fullness.Count == 1, $"② 充盈触发恰 1 次（实际 {_fullness.Count}）");
                         // 2026-11-18 深潭碑改版：Then=召唤1个潮痕碑（4耐久衍生物），不再回响复制。
                         var token = In(core, p1, Zone.Battlefield, "潮痕碑");
@@ -283,7 +283,7 @@ namespace TideSim
                         break;
 
                     case "once-per-turn":
-                        Assert(_bluePlays >= 2, $"⑤ 蓝同回合至少连放两张法术（实际 {_bluePlays}，潮汐抽牌可能带出额外可打牌）");
+                        Assert(_bluePlays >= 2, $"⑤ 蓝同回合至少连放两张法术（实际 {_bluePlays}，潮起抽牌可能带出额外可打牌）");
                         Assert(_fullness.Count == 2,
                             $"⑤ ≥ 判据+无每回合上限：首张差2、次张差3 都触发（实际 {_fullness.Count}）");
                         Assert(_monumentDamage.Count == 2 && _monumentDamage.All(d => d.Dmg == 2),

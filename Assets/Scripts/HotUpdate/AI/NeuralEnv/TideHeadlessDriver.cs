@@ -181,7 +181,7 @@ namespace CardCore.AI.NeuralEnv
         // ---- 链进度闩位（S3-3；2026-11-28 曾删链奖励，2026-11-29 P0 恢复为可配 λ）----
         // 三预组各自的 4 段里程碑闩位（按座位独立计数；事件层更新，含脚本开手/对手回合）。
         // 只进不出（单调）；绿=池地≥3/施放归根/重铺/阿格洛斯落地；红=池地≥3/血偿/炸弹/双法术；
-        // 蓝=池地≥2/深潭碑/潮汐/潮痕碑衍生物。info.chainBits/chainDone 仍供 stats 与 aux 第三标签。
+        // 蓝=池地≥2/深潭碑/潮起/潮痕碑衍生物（2026-11-30 潮汐更名潮起，里程碑语义不变）。info.chainBits/chainDone 仍供 stats 与 aux 第三标签。
         private readonly int[] _chainBits = new int[2];       // 每座位里程碑闩位 bit0..3
         /// <summary>链进度势能奖励系数（P0 2026-11-29 恢复）：r += λ_chain·ΔΦ_chain，
         /// Φ_chain=Σ 已闩位权重（bit0 1 / bit1 1/2 / bit2 1/4 / bit3 1/8，再 /4）——per 座次，
@@ -711,7 +711,7 @@ namespace CardCore.AI.NeuralEnv
             if (theme == "green" && (_chainBits[seat] & 2) != 0) LatchChain(seat, 2);
         }
 
-        /// <summary>S3-3 里程碑：出牌类（归根/阿格洛斯/血偿/炸弹/深潭碑/潮汐；红 combo 同回合双法术）。</summary>
+        /// <summary>S3-3 里程碑：出牌类（归根/阿格洛斯/血偿/炸弹/深潭碑/潮起；红 combo 同回合双法术）。</summary>
         private void OnChainCardPlay(CardPlayEvent e)
         {
             if (_writerProbeNoop()) return;
@@ -743,7 +743,7 @@ namespace CardCore.AI.NeuralEnv
             else if (theme == "blue")
             {
                 if (NameHas(card, "深潭碑")) LatchChain(seat, 1);
-                else if (NameHas(card, "潮汐")) LatchChain(seat, 2);
+                else if (NameHas(card, "潮起")) LatchChain(seat, 2);
             }
         }
 

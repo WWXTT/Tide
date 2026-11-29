@@ -321,6 +321,8 @@ namespace SynergyUI
             var rewardCfg = AtomicEffectTable.GetByHashId(reward?.refId);
             // 传实例（2026-11-06 代价门第二槽修复）：代价原子的锁侧镜像 kinds（如对方牌库）
             // 必须进作用范围行——此前只按表行极性收窄，代价实例锁侧被吞。
+            // 2026-11-30 起 domain 亦带锁侧（BindAtomTargetRow 载入归一：空/错侧 → 锁定侧首选项），
+            // 与 kinds 同侧一致，des/下拉所见即锁侧。
             // 双通道（2026-11-10 R4）：效果引用单通道时无原子可显示——des 行隐藏，避免残留「—」占位。
             if (reward != null) BindAtomDes(area, rewardCfg, reward);
             else UiKit.FindDeep(area, "des")?.gameObject.SetActive(false);

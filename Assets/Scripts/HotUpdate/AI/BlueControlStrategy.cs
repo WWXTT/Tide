@@ -6,16 +6,19 @@ using CardCore.Attribute;
 
 namespace CardCore.AI
 {
-    /// 蓝套（2026-11-18 卡组重做后口径：潮汐×12 / 深潭碑×8 / 乱锋×6 / 寒冬×4；回潮/潮痕碑已退组）：
-    /// 以**带充盈的深潭碑结界**为核心——T2 起放 2 地、下 1 个结界，然后潮汐连打触发结界（抽到潮汐继续打）。
-    /// · 充盈触发=第三版「己方释放法术后·仅法术」（BranchEngines，2026-11-18 定稿）——潮汐是法术，
-    ///   自己连打潮汐即可触发自己的碑；
+    /// 蓝套（2026-11-18 卡组重做后口径：潮起×12 / 深潭碑×8 / 潮落×6 / 寒冬×4；回潮/潮痕碑已退组；
+    /// 2026-11-30 改名：潮汐→潮起、乱锋→潮落，潮落效果改「抽1张＋本回合首个效果→双方墓地各2张洗回」，
+    /// 不再是紊乱控制牌）：
+    /// 以**带充盈的深潭碑结界**为核心——T2 起放 2 地、下 1 个结界，然后潮起连打触发结界（抽到潮起继续打）。
+    /// · 充盈触发=第三版「己方释放法术后·仅法术」（BranchEngines，2026-11-18 定稿）——潮起是法术，
+    ///   自己连打潮起即可触发自己的碑；
     /// · 判据=剩余元素差 **≥** 门槛（2026-11-13 起；旧「恰好=门槛」判据七退役）；
     /// · 深潭碑触发召唤潮痕碑衍生物（不入手牌、无遗忘到期）——潮痕碑本体不在卡组，只经召唤出现，
     ///   是主制胜轴；
     /// · 碑的耐久按「每次触发扣固定表值」消耗（2026-11-20：ValueSystemConfig
-    ///   GameRules.AutoEffectDurabilityCost，默认 1；旧「每次 −1」硬编码与「每 3 次扣整份」均已退役）。
-    /// 乱锋/冻结作控制（只在对手回合响应：乱锋只控生物、冻结只冻对方地牌）；蛰伏（英雄技能，
+    /// GameRules.AutoEffectDurabilityCost，默认 1；旧「每次 −1」硬编码与「每 3 次扣整份」均已退役）。
+    /// 潮落=过牌＋条件回收（**己方回合首张打**才吃得到「本回合第一个效果」回收窗，见 ForcePlayCard）；
+    /// 冻结只在对手回合响应（只冻对方地牌）；蛰伏（英雄技能，
     /// 2026-11-18 替换隐匿）：充盈踩不到档时
     /// 横置全部未横置地攒费，下个自己的准备阶段回本等量临时彩元素。
     /// </summary>
@@ -26,8 +29,8 @@ namespace CardCore.AI
 
         // ==================== 基础运转（2026-11-18 用户定案） ====================
         // 蓝套=2 地启动的爆牌节奏：T1 **全局**只下 1 地、跳过所有操作（旧「1 碑+隐匿」路径已删）；
-        // T2 起 放 2 地、下 1 个结界，然后潮汐连打触发结界（抽到潮汐继续打）。
-        // 冻结/乱锋只在对手回合用（响应），冻结只冻对方地牌，乱锋只控生物。
+        // T2 起 放 2 地、下 1 个结界，然后潮起连打触发结界（抽到潮起继续打）。
+        // 冻结只在对手回合用（响应），只冻对方地牌；潮落 2026-11-30 改版后是己方回合的过牌+回收件。
         private int _steleTurnStamp = -1;
         private int _recycleTurnStamp = -1;
         private bool _needChaoXiAfterStele;
@@ -78,7 +81,7 @@ namespace CardCore.AI
         }
 
         /// <summary>铺地节奏（2026-11-18 三段式）：T1 最多 1 张、T2 起最多 2 张；
-        /// **潮汐/深潭碑=启动件不铺**；到达 2 地的优先级高于留 key 牌（乱锋最后一张也照铺；回潮已退组，寒冬不作地）。</summary>
+        /// **潮起/深潭碑=启动件不铺**；到达 2 地的优先级高于留 key 牌（潮落最后一张也照铺；回潮已退组，寒冬不作地）。</summary>
         public override bool ShouldLand(GameCore core, Player me, Card card)
         {
             // 蓝 4 地停手线（2026-11-18 用户定案；同红 LandStop=3 的口径，策略侧钳总量）。
@@ -89,17 +92,17 @@ namespace CardCore.AI
             if (LandsThisTurn(core, me) >= cap) return false;
 
             string name = CardNameOf(card);
-            // （0 费不可作地是全局规则：潮汐/碑本来入不了池，策略不需要再按名字挡）
+            // （0 费不可作地是全局规则：潮起/碑本来入不了池，策略不需要再按名字挡）
 
             // 寒冬：**不作地**（2026-11-18 定案——它是 4 地保底线的强开卡，当肥料吃掉就永远打不出）
             if (name == "寒冬") return false;
 
-            // 2026-11-18 用户定案：**先到 2 地，再谈留牌**——本回合没放满时，乱锋
-            // 即使只剩 1 张也照铺（2 地达标 → 充盈能触发，收益远大于留一张控制）。
+            // 2026-11-18 用户定案：**先到 2 地，再谈留牌**——本回合没放满时，潮落
+            // 即使只剩 1 张也照铺（2 地达标 → 充盈能触发，收益远大于留一张过牌）。
             return base.ShouldLand(core, me, card);
         }
 
-        /// <summary>固定操作（三段式②）：无碑先下碑（深潭碑 &gt; 潮痕碑）→ 有碑且手里有潮汐就连续触发。</summary>
+        /// <summary>固定操作（三段式②）：无碑先下碑（深潭碑 &gt; 潮痕碑）→ 有碑且手里有潮起就连续触发；潮落（墓地有卡时）抢首张吃回收窗。</summary>
         public override Card ForcePlayCard(GameCore core, Player me)
         {
             if (core?.TurnEngine == null || !ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return null;
@@ -108,43 +111,51 @@ namespace CardCore.AI
             var hand = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
             bool steleOnBoard = HasOwnOverflowEnchantment(core, me);
 
-            // 2026-11-18 用户定案：**乱锋只在对手回合用**——己方回合不再为"首张卡洗回"强制打它。
-            // （原「墓地有可回收件就首张打乱锋」的强制动作已删：那是它 37 次全打在自己回合的根因。）
+            // 2026-11-30 潮落改版（原乱锋）：抽1张＋「本回合第一个效果→双方墓地各2张洗回」——
+            // 回收窗要求它是本回合**首个**结算的效果，故抢在碑落地/潮起连打之前首张打出；
+            // 墓地（任一方）没卡时回收是空转，不当首张、交给后面按分值自然出（它也是法术，照样喂充盈）。
+            bool anyGraveCard = (core.ZoneManager.GetCards(me, Zone.Graveyard)?.Count ?? 0) > 0
+                             || (core.ZoneManager.GetCards(me.Opponent, Zone.Graveyard)?.Count ?? 0) > 0;
+            if (anyGraveCard)
+            {
+                var chaoluo = hand.FirstOrDefault(c => c != null && CardNameOf(c) == "潮落" && playable(core, c));
+                if (chaoluo != null) return chaoluo;
+            }
 
-            // 固定循环（2026-11-18 用户定案·最终口径）：
-            // · 使用碑**依赖手里有潮汐**；潮汐的使用不依赖碑；
-            // · 顺序：**手里所有碑（含回响刚复制出来的临时碑）先全部落地 → 再打潮汐**；
-            // · 每打一张潮汐后回到"碑先落地"这一步——复制体进手就立刻打出去，再接下一张潮汐；
-            // · 手里没有潮汐时，只把**临时复制碑**打掉（会被回合末移除），永久碑留在手里。
+            // 固定循环（2026-11-18 用户定案·最终口径；2026-11-30 潮汐更名潮起）：
+            // · 使用碑**依赖手里有潮起**；潮起的使用不依赖碑；
+            // · 顺序：**手里所有碑（含回响刚复制出来的临时碑）先全部落地 → 再打潮起**；
+            // · 每打一张潮起后回到"碑先落地"这一步——复制体进手就立刻打出去，再接下一张潮起；
+            // · 手里没有潮起时，只把**临时复制碑**打掉（会被回合末移除），永久碑留在手里。
             bool IsStele(Card c) => c != null && (CardNameOf(c) == "深潭碑" || CardNameOf(c) == "潮痕碑");
             bool IsTemp(Card c) => c != null && c.GetCounterCount(CounterRules.TempCounter) > 0;
-            bool playable(Card c) => !core.StackEngine.IsPendingCast(c);
+            bool playable(GameCore g, Card c) => c != null && !g.StackEngine.IsPendingCast(c);
 
-            // 新分支：已经 4 地、仍达不到充盈 → 用潮汐过牌找寒冬；寒冬到手就停手，交给蛰伏结束回合
+            // 新分支：已经 4 地、仍达不到充盈 → 用潮起过牌找寒冬；寒冬到手就停手，交给蛰伏结束回合
             if ((core.ElementPool.GetPooledCards(me)?.Count ?? 0) >= 4 && !CanOverflowTrigger(core, me)
                 && !hand.Any(c => c != null && CardNameOf(c) == "寒冬"))
             {
-                var drawTide = hand.FirstOrDefault(c => c != null && CardNameOf(c) == "潮汐" && playable(c));
+                var drawTide = hand.FirstOrDefault(c => c != null && CardNameOf(c) == "潮起" && playable(core, c));
                 if (drawTide != null) return drawTide;
             }
 
-            var chaoshi = hand.FirstOrDefault(c => c != null && CardNameOf(c) == "潮汐" && playable(c));
+            var chaoshi = hand.FirstOrDefault(c => c != null && CardNameOf(c) == "潮起" && playable(core, c));
 
             if (chaoshi != null)
             {
-                // 有潮汐：任何碑（永久或临时复制）都先落地，再打潮汐
-                var anyStele = hand.FirstOrDefault(c => IsStele(c) && playable(c));
+                // 有潮起：任何碑（永久或临时复制）都先落地，再打潮起
+                var anyStele = hand.FirstOrDefault(c => IsStele(c) && playable(core, c));
                 if (anyStele != null) return anyStele;
                 return chaoshi;
             }
 
-            // 没潮汐：只清临时复制碑（永久碑留手，不当废牌打）
-            var tempStele = hand.FirstOrDefault(c => IsStele(c) && IsTemp(c) && playable(c));
+            // 没潮起：只清临时复制碑（永久碑留手，不当废牌打）
+            var tempStele = hand.FirstOrDefault(c => IsStele(c) && IsTemp(c) && playable(core, c));
             if (tempStele != null) return tempStele;
             return null;
         }
 
-        /// <summary>对手场上生物攻击力合计（乱锋使用条件：&gt; 4）。</summary>
+        /// <summary>对手场上生物攻击力合计（通用扰乱候选 disrupt 的使用条件：&gt; 4）。</summary>
         private static int EnemyTotalPower(GameCore core, Player opp)
         {
             int sum = 0;
@@ -191,9 +202,9 @@ namespace CardCore.AI
         public override float CardPlayScore(GameCore core, Player me, Card card,
             Func<Card, bool> containsHarmfulAtom, Func<Card, float> totalCost)
         {
-            // 蓝套 2026-11-13（碑阵）：充盈控制——结界（碑）铺场是第一位，回响续牌、回潮洗碑回收。
+            // 蓝套 2026-11-13（碑阵）：充盈控制——结界（碑）铺场是第一位，回响续牌、潮落条件回收。
             // - 潮痕碑（充盈·2 伤）= 主制胜轴；深潭碑（充盈·召唤潮痕碑）= 续航源（每次触发直接补一个衍生物）。
-            // - 乱锋 = 控制；潮汐 = 过牌；回潮 = 洗碑回收 / 防自抽干。
+            // - 潮起 = 过牌；潮落（2026-11-30 改版）= 过牌＋首效回收（己方回合首张，见 ForcePlayCard）。
             // - 蛰伏（英雄技能）：充盈踩不到档时横置全部地攒费，见 WantHeroSkill/OrderTargetCandidates。
             float score = 0f;
             bool oppHasBoard = me.Opponent != null
@@ -202,8 +213,8 @@ namespace CardCore.AI
             int myDeck = core.ZoneManager.GetCards(me, Zone.Deck)?.Count ?? 0;
 
             // ===== 基础运转节奏（2026-11-18 用户定案）=====
-            // ① 场上没碑：先下结界（深潭碑=召唤 > 潮痕碑=2伤），潮汐先收着；
-            // ② 场上有碑：潮汐连打（每张己方法术都触发充盈），新碑降权（先触发，别叠）。
+            // ① 场上没碑：先下结界（深潭碑=召唤 > 潮痕碑=2伤），潮起先收着；
+            // ② 场上有碑：潮起连打（每张己方法术都触发充盈），新碑降权（先触发，别叠）。
             bool steleOnBoard = HasOwnOverflowEnchantment(core, me);
             // 寒冬：正常循环起不来（充盈触发不了）时的保底强开——优先打出，冻住对方全部地。
             if (CardNameOf(card) == "寒冬" && !CanOverflowTrigger(core, me)) score += 900f;
@@ -246,8 +257,9 @@ namespace CardCore.AI
             if (hand <= 4 && HasBranchAtom(card, AtomicEffectType.DrawCard))
                 score += 120f;
 
-            // 回潮（洗回双方墓地）：2026-11-13 改版——碑阵要续航，**墓地里有碑就先洗碑回牌库再抽**；
-            // 墓地没碑时仍只作防自抽干保险（前期主动洗回=给对手续牌，降权）。
+            // 洗回双方墓地（回潮旧口径沿用于潮落）：2026-11-13 改版——碑阵要续航，**墓地里有碑就先洗碑
+            // 回牌库再抽**；墓地没碑时仍只作防自抽干保险（前期主动洗回=给对手续牌，降权——
+            // 潮落的洗回是「首效」条件奖励非主干，此档只影响它的次序权重，回收窗由 ForcePlayCard 抢位）。
             if (HasBranchAtom(card, AtomicEffectType.ShuffleIntoDeck))
             {
                 int graveMonuments = CountGraveMonuments(core, me);
@@ -263,11 +275,12 @@ namespace CardCore.AI
         // ==================== 蓝套速度牌准入（2026-11-04 用户定案） ====================
 
         /// <summary>扰乱价值（弹回口径）：卡费 + 关键词/指示物溢价（连击 +6）。
-        /// 被乱锋控住的单位返回 -1——**一律不弹**（它已经打不到角色了，弹回去等于送它重下）。</summary>
+        /// 被紊乱（RushSickness）控住的单位返回 -1——**一律不弹**（它已经打不到角色了，弹回去等于送它重下；
+        /// 旧「乱锋」紊乱源 2026-11-30 改版退组，本判据对任何紊乱来源仍成立）。</summary>
         private static int DisruptValue(Card c)
         {
             if (c == null || !c.IsAlive) return -1;
-            if (KeywordRules.HasRushSickness(c)) return -1; // 被乱锋控住 → 不弹
+            if (KeywordRules.HasRushSickness(c)) return -1; // 被紊乱控住 → 不弹
             int v = 0;
             var cost = GameActions.GetCardCost(c, 0);
             if (cost != null)
@@ -276,7 +289,7 @@ namespace CardCore.AI
             return v;
         }
 
-        /// <summary>弹回的最佳目标：价值 ≥3 且未被乱锋控住；取最高价值，没有返回 null（→ 留手当土地）。</summary>
+        /// <summary>弹回的最佳目标：价值 ≥3 且未被紊乱控住；取最高价值，没有返回 null（→ 留手当土地）。</summary>
         private static Card BestBounceTarget(GameCore core, Player me)
         {
             var opp = me?.Opponent;
@@ -290,7 +303,7 @@ namespace CardCore.AI
             return best;
         }
 
-        /// <summary>敌方场上是否有被乱锋控住的单位（有 → 不用减半：它打不到角色，减半是浪费）。</summary>
+        /// <summary>敌方场上是否有被紊乱控住的单位（有 → 不用减半：它打不到角色，减半是浪费）。</summary>
         private static bool AnyEnemyRushed(GameCore core, Player me)
         {
             var opp = me?.Opponent;
@@ -300,25 +313,26 @@ namespace CardCore.AI
             return false;
         }
 
-        /// <summary>减半生效中（自己身上带减半护盾）→ 本回合不用乱锋（两条防御别叠着浪费）。</summary>
+        /// <summary>减半生效中（自己身上带减半护盾）→ 本回合不用紊乱（两条防御别叠着浪费）。</summary>
         private static bool HalveShieldActive(Player me)
             => me != null && me.GetEffectiveCounterCount("HalveShield") > 0;
 
         public override List<Entity> PickSpellTargets(GameCore core, Player me, Card card, int modeIndex)
         {
-            // 弹回：只弹价值 ≥3 且未被乱锋控住的卡；没有合格目标 → 空表（本次不打，留着当土地）
+            // 弹回：只弹价值 ≥3 且未被紊乱控住的卡；没有合格目标 → 空表（本次不打，留着当土地）
             if (HasBranchAtom(card, AtomicEffectType.ReturnToHand))
             {
                 var t = BestBounceTarget(core, me);
                 return t != null ? new List<Entity> { t } : new List<Entity>();
             }
-            // 回潮（洗回）：2026-11-13 改版——优先把**阵亡的碑**洗回牌库（碑=引擎，抽回来才能续循环），
-            // 其次才洗潮汐/回潮这类过牌消耗品（旧口径只洗这两张，碑死了永远回不来）。
+            // 洗回（潮落首效回收/回潮同口）：2026-11-13 改版——优先把**阵亡的碑**洗回牌库
+            //（碑=引擎，抽回来才能续循环），其次才洗潮起/潮落这类过牌消耗品（旧口径只洗这两张，
+            // 碑死了永远回不来；2026-11-30 名单随改名/改版刷新）。
             if (HasBranchAtom(card, AtomicEffectType.ShuffleIntoDeck))
             {
                 var grave = core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>();
                 var picks = new List<Entity>();
-                foreach (var name in new[] { "寒冬", "乱锋", "潮痕碑", "深潭碑", "潮汐", "回潮" })
+                foreach (var name in new[] { "寒冬", "潮落", "潮痕碑", "深潭碑", "潮起", "回潮" })
                 {
                     var c = grave.FirstOrDefault(x => x is IHasName n && n.CardName == name && !picks.Contains(x));
                     if (c != null) picks.Add(c);
@@ -350,14 +364,12 @@ namespace CardCore.AI
                 .Any(hc => hc != null && CardNameOf(hc) == "寒冬" && !core.StackEngine.IsPendingCast(hc));
             if (winterReady && (core.ElementPool.GetPooledCards(me)?.Count ?? 0) >= 4)
                 return core.ElementPool.GetPooledCards(me).Any(pc => pc != null && !pc.IsTapped);
-            // 潮汐优先：手里还有潮汐就先让它吃剩余元素去触发，蛰伏押后——否则横置后差值=0，整轮潮汐全空转。
-            bool hasChaoXi = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
-                .Any(hc => hc != null && CardNameOf(hc) == "潮汐" && !core.StackEngine.IsPendingCast(hc));
-            if (hasChaoXi) return false;
-            // 2026-11-18 用户定案：循环打完，**手里有乱锋就留费用**（给对手回合的响应），没有才蛰伏。
-            bool hasLuanFeng = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
-                .Any(hc => hc != null && CardNameOf(hc) == "乱锋" && !core.StackEngine.IsPendingCast(hc));
-            if (hasLuanFeng) return false;
+            // 潮起优先：手里还有潮起就先让它吃剩余元素去触发，蛰伏押后——否则横置后差值=0，整轮潮起全空转。
+            bool hasChaoQi = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+                .Any(hc => hc != null && CardNameOf(hc) == "潮起" && !core.StackEngine.IsPendingCast(hc));
+            if (hasChaoQi) return false;
+            // 2026-11-30 潮落改版：不再是响应件（旧「手里有乱锋就留费用给对手回合」闸随紊乱移除退役），
+            // 没打出去的潮落等下回合正常出——直接进蛰伏判定。
             return core.ElementPool.GetPooledCards(me).Any(pc => pc != null && !pc.IsTapped);
         }
 
@@ -492,7 +504,7 @@ namespace CardCore.AI
         /// <summary>铺地优先级：缺蓝地时蓝锁候选置顶（一天一块，先保证打断弹药）。</summary>
         public override float LandPriority(GameCore core, Player me, Card card, Func<Card, float> totalCost)
         {
-            // 2026-11-18 用户定案：冻结/乱锋多余件优先铺地（留 1 张 key，其余转费源）。
+            // 2026-11-18 用户定案：冻结类控制多余件优先铺地（留 1 张 key，其余转费源；旧乱锋源 2026-11-30 已改版）。
             if (IsControlKey(card))
             {
                 string name = CardNameOf(card);
@@ -528,18 +540,20 @@ namespace CardCore.AI
             // 2026-11-18 用户定案（**全局固定序**）：T1 = 只下 1 地，跳过所有操作，直接结束回合。
             if (core.TurnEngine.TurnNumber <= 1) return true;
 
-            // 2026-11-18 用户定案：**冻结/乱锋只在对手回合用**（响应）——自己回合留手，
-            // 不当作普通解场牌打出去（冻结只冻对方地牌、乱锋只控生物，见 PickResponse/PickSpellTargets）。
+            // 2026-11-18 用户定案：**冻结只在对手回合用**（响应）——自己回合留手，
+            // 不当作普通解场牌打出去（冻结只冻对方地牌，见 PickResponse/PickSpellTargets）。
             // 例外：**寒冬**是己方回合的强开工具（T4 蛰伏 → 下回合 6 费寒冬冻住对方全部地），不留手。
             // 2026-11-18 用户定案：寒冬不是 key 牌——优先铺成地（见 ShouldLand）。
+            //（旧「乱锋只控生物留手」闸随 2026-11-30 潮落改版退役：它不再是紊乱牌，RushSickness
+            //  分支对本卡组已无命中源，保留作通用防御。）
             if (CardNameOf(card) != "寒冬" && HasBranchAtom(card, AtomicEffectType.Freeze)
                 || HasBranchAtom(card, AtomicEffectType.RushSickness))
                 return true;
 
             // 2026-11-04 用户定案（蓝套速度牌）：
-            // · 回潮（0 费洗回）——拿到就用，不走留牌逻辑；
-            // · 薄壁（减半）——对手生物已被乱锋控住时不用（它打不到角色）；
-            // · 乱锋——减半生效中不用（两条防御别叠着浪费）。
+            // · 洗回轴（潮落的条件回收/旧回潮）——拿到就用，不走留牌逻辑；
+            // · 薄壁（减半）——对手生物已被紊乱控住时不用（它打不到角色）；
+            // · 紊乱——减半生效中不用（两条防御别叠着浪费）。
             if (HasBranchAtom(card, AtomicEffectType.ShuffleIntoDeck)) return false;
             if (HasBranchAtom(card, AtomicEffectType.ProtectionHalve) && AnyEnemyRushed(core, me)) return true;
             if (HasBranchAtom(card, AtomicEffectType.RushSickness) && HalveShieldActive(me)) return true;
@@ -605,7 +619,7 @@ namespace CardCore.AI
         /// </summary>
         public override ResponseOption PickResponse(GameCore core, Player me, List<ResponseOption> options)
         {
-            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_RESP") == "1") { EffectInstance t0 = null; foreach (var o0 in core.StackEngine.GetStackContents() ?? new List<EffectInstance>()) if (o0 != null) t0 = o0; Console.WriteLine($"[dbg-resp-in] me={(ReferenceEquals(me, core.Player1) ? "P1" : "P2")} turn={(ReferenceEquals(core.TurnEngine.TurnPlayer, me) ? "self" : "opp")} phase={core.TurnEngine.CurrentPhase?.Phase} top={(t0?.Controller == null ? "-" : (ReferenceEquals(t0.Controller, core.Player1) ? "P1" : "P2"))} opts={options?.Count ?? 0} enemyPow={EnemyTotalPower(core, me?.Opponent)} luanFengSeen={options != null && options.Any(o => o != null && o.SourceCard != null && CardNameOf(o.SourceCard) == "乱锋")}"); }
+            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_RESP") == "1") { EffectInstance t0 = null; foreach (var o0 in core.StackEngine.GetStackContents() ?? new List<EffectInstance>()) if (o0 != null) t0 = o0; Console.WriteLine($"[dbg-resp-in] me={(ReferenceEquals(me, core.Player1) ? "P1" : "P2")} turn={(ReferenceEquals(core.TurnEngine.TurnPlayer, me) ? "self" : "opp")} phase={core.TurnEngine.CurrentPhase?.Phase} top={(t0?.Controller == null ? "-" : (ReferenceEquals(t0.Controller, core.Player1) ? "P1" : "P2"))} opts={options?.Count ?? 0} enemyPow={EnemyTotalPower(core, me?.Opponent)}"); }
             if (options == null || options.Count == 0) return null;
             if (Environment.GetEnvironmentVariable("TIDE_DEBUG_RESP") == "1")
             {
@@ -624,7 +638,7 @@ namespace CardCore.AI
 
             // 手牌 instant 候选分类（每张连同其模式原子与施放费）
             ResponseOption cheapest = null; int cheapestCost = int.MaxValue;
-            ResponseOption bounce = null, freeze = null, disrupt = null, luanFeng = null, directDamage = null;
+            ResponseOption bounce = null, freeze = null, disrupt = null, directDamage = null;
             ResponseOption spellban = null; // 组3 无实体候选（宣攻专道专用）
             int directDamageValue = 0;
             bool oppHasCreature = false;
@@ -634,8 +648,6 @@ namespace CardCore.AI
 
             foreach (var o in options)
             {
-                // 2026-11-18：乱锋可能以 ActivatedAbility 候选出现（不走 HandCard 分支）——先按卡名抓，再走 Kind 过滤
-                if (o != null && o.SourceCard != null && luanFeng == null && CardNameOf(o.SourceCard) == "乱锋" && EnemyTotalPower(core, opp) >= 4) luanFeng = o;
                 if (o == null || o.Kind != ResponseOption.ResponseKind.HandCard || o.SourceCard == null) continue;
                 // 组3 无实体卡（幻壁·GrantSpellban，2026-11-02 蓝套v3 用户口径）：剥离通用候选池，
                 // 只走下方宣攻专道——不在自家/非宣攻窗口被「低费换高费」当燃料烧掉。
@@ -644,15 +656,11 @@ namespace CardCore.AI
                     if (atom != null && atom.Type == AtomicEffectType.GrantSpellban) { isSpellban = true; break; }
                 if (isSpellban) { if (spellban == null) spellban = o; continue; }
                 int cost = TotalCostOf(core, o.SourceCard, o.ModeIndex);
-                // 2026-11-18：按卡名识别乱锋（原子的 ModeAtoms 走不到分支行，曾导致响应层永远选不中）
-                if (luanFeng == null && CardNameOf(o.SourceCard) == "乱锋" && EnemyTotalPower(core, opp) >= 4) luanFeng = o;
                 if (cost < cheapestCost) { cheapestCost = cost; cheapest = o; }
                 foreach (var atom in ModeAtoms(o.SourceCard, o.ModeIndex))
                 {
                     if (atom == null) continue;
                     if (atom.Type == AtomicEffectType.ReturnToHand && bounce == null && oppHasCreature) bounce = o;
-                    else if (atom.Type == AtomicEffectType.RushSickness && luanFeng == null
-                             && EnemyTotalPower(core, opp) >= 4) luanFeng = o; // 乱锋：只在对手回合、对方总攻 >= 4
                     else if (atom.Type == AtomicEffectType.Freeze && freeze == null
                              && HasEnemyPoolLand(core, opp)) freeze = o; // 2026-11-18：有对方地牌即合格
                     else if (disrupt == null && oppHasCreature && IsDisruptAtom(atom.Type)) disrupt = o; // 2026-11-18：有生物即合格
@@ -664,19 +672,8 @@ namespace CardCore.AI
                 }
             }
 
-            // 2026-11-18 用户定案：**乱锋只在对手回合用，且对手场上攻击力合计 > 4 才用**
-            //（小场面不值得交控制，留给真正压血的回合）。
-            if (luanFeng != null)
-            {
-                // 乱锋：把目标钉死——对方场上攻击力最高的 3 个（不足 3 个就全给）
-                var lfTargets = (core.ZoneManager.GetCards(opp, Zone.Battlefield) ?? new List<Card>())
-                    .Where(c => c != null && c.IsAlive && c.IsLivingUnit())
-                    .OrderByDescending(c => core.LayerEngine?.CalculatePower(c) ?? 0)
-                    .Take(3).Cast<Entity>().ToList();
-                luanFeng.Targets = lfTargets;
-                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_RESP") == "1") Console.WriteLine($"[dbg-resp-pick] 乱锋 targets={lfTargets.Count}");
-                return luanFeng;
-            }
+            // （2026-11-30 潮落改版：原「乱锋只在对手回合、对方总攻>4 才用+钉死前 3 目标」特道随紊乱
+            //  移除整体退役——潮落是己方回合过牌+回收件，不再参与响应窗。）
             if (disrupt != null && EnemyTotalPower(core, opp) >= 4) return disrupt;
             if (freeze != null && HasEnemyPoolLand(core, opp)) return freeze; // 冻结：只冻对方地牌
 
@@ -730,7 +727,7 @@ namespace CardCore.AI
             if (list == null || list.Count <= 1) return list;
             var opp = me?.Opponent;
 
-            // 乱锋：优先控攻击力最高的对方单位（2026-11-18 用户定案）——目标按攻击力降序。
+            // 紊乱：优先控攻击力最高的对方单位（2026-11-18 用户定案，旧乱锋口径——对任何紊乱来源成立）。
             if (req.PromptAtom == AtomicEffectType.RushSickness)
                 return list.OrderByDescending(e => e is Card u && u.IsAlive && u.IsLivingUnit()
                         ? (core.LayerEngine?.CalculatePower(u) ?? 0) : -1).ToList();

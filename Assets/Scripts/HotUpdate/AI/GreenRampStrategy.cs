@@ -27,10 +27,10 @@ namespace CardCore.AI
     /// </summary>
     public sealed class GreenRampStrategy : AiStrategy
     {
-        private const string NameSpirit = "小精灵";   // 2/2；1 绿；登场己方角色 +2 甲；首卡 → 手牌 −2 绿
+        private const string NameSpirit = "小精灵";   // 2/2；1 绿；登场己方角色 +2 甲；专一（2026-11-30 改版，恒触发）→ 手牌 −2 绿
         private const string NameSprout = "萌芽";     // 成长 1 + 首卡减费（历史卡名，现卡组无）
         private const string NameBloom = "沃土";      // 6 绿；地牌上限 +3 + 从牌库拉 3 张带元素费用的卡入池；代价：敌方单位 +6 护甲
-        private const string NameReturn = "归根";     // 8 绿；墓地全部回手（效果 D1A00020；当前 count=1 断点见预组方案 §1.3.2）；地少抽 1
+        private const string NameReturn = "归根";     // 推导 6 绿（2026-11-30 重推）；墓地全部回手（效果 D1A00020；target=全域 count=0——旧 value=99/count=1 断点已修，见预组方案 §1.2）；「地少抽 1」分支已删
         private const string NameRecycle = "回收";    // 全墓地回手（2026-11-16 绿线循环）
         private const string NameSeal = "封印";       // 封印一个对方单位（绿线保命）
         private const string NameWitheredGuard = "枯木守卫"; // 2/8 守护+帷幕，优先级低于暗影豹
@@ -831,7 +831,9 @@ namespace CardCore.AI
                 else if (holdsKey && lands < 11) ramp = 3000f;                 // 手里有暗影豹：冲 11 费
                 else ramp = 2200f;                                             // 中期：让位给保命/清场
                 if (lands >= LandTarget) ramp = 1200f;                          // 20 地后收手
-                // 首卡/减费链：本回合还没出牌的萌芽/沃土最赚（首卡门 +2 层减费）
+                // 首卡/减费链：本回合还没出牌的萌芽/沃土最赚。
+                // 【口径已过时 2026-11-30】小精灵减费门槛改「专一」（GateId=Devotion，奖励无条件触发）——
+                // 「首卡门」不再存在，减费不再依赖出牌次序；本行 +800 的首卡偏好保留为顺序习惯，评分未跟调。
                 if (IsFirstEffectThisTurn(core, me)) ramp += 800f;
                 return ramp;
             }
@@ -841,6 +843,8 @@ namespace CardCore.AI
                 // 小精灵（2026-11-15 用户定案：**每回合只要有就必须是第一张牌**，从头到尾不变）——
                 // 首卡全额优先（8000），把 −2 层减费交出去；不是首卡时只是普通 1 费 4 甲填线。
                 // 价值口径（2026-11-16）：第一只 = 1/1 + 2 甲 + 减 2 费 = 4；第二只只值 2。
+                // 【口径已过时 2026-11-30】小精灵门槛改「专一」（Devotion，恒真）——每只登场都给
+                // −2 层减费，非首卡 2000 分低估；首/非首评分保留未跟调（固定序 T1/T3 实际仍首卡出，影响小）。
                 if (IsFirstEffectThisTurn(core, me)) return 4000f;
                 return 2000f;
             }
@@ -1551,7 +1555,9 @@ namespace CardCore.AI
         /// <summary>首卡连招是否成立（2026-11-15 用户口径，小精灵 1 绿）：
         /// 本回合还没出牌 ∧ 手里有**归根或沃土**（−2 层减费的落点）∧ 这一手真的开得出来。
         /// 小精灵 1 费只会横置 1 块地 → 这块正好变可祭废料（+1 彩），牺牲后腾 1 槽再补 1 块地（+1 费），
-        /// 所以「可达费」= 当前可用费 + 最多补 1 块地。</summary>
+        /// 所以「可达费」= 当前可用费 + 最多补 1 块地。
+        /// 【口径已过时 2026-11-30】小精灵门槛改「专一」（Devotion，恒真）——首卡条件不再是减费
+        /// 前提，本谓词保留为「固定序仍偏好先出小精灵」的顺序闸，判定语义未跟调。</summary>
         private static bool SpiritComboReady(GameCore core, Player me)
         {
             if (!IsFirstEffectThisTurn(core, me)) return false;

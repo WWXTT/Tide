@@ -62,11 +62,8 @@ namespace SynergyUI
         private Action<KeywordEvent> _onKeyword;
         private Action<EffectUsageChangedEvent> _onUsage;
         private Action<TurnStartEvent> _onTurn;
-        // 局面级输入（2026-11-30 有限分支门刷新）：生命/元素池变化影响卡面奖励绿/红着色
-        //（LifeBelowOpp 族/LandsGe7 族门），不做 IsFor 过滤——局面变化与宿主卡无关也须重评
-        private Action<LifeChangeEvent> _onLife;
-        private Action<ElementPoolGainEvent> _onPoolGain;
-        private Action<ElementPoolPayEvent> _onPoolPay;
+        //（局面级三事件 Life/ElementPoolGain/Pay 订阅已随 2026-11-30 二次定案整撤：卡面着色改
+        // 固定色不随局面翻转，「能否触发」归金圈美术——不再需要生命差/地牌数变化驱动重评。）
 
         private static GameObject _backPrefab;   // ACardBack prefab 静态缓存（EnsureBackPrefab 单次 Load）
         private static bool _backPrefabTried;
@@ -301,18 +298,10 @@ namespace SynergyUI
             _onKeyword = e => { if (IsFor(e.Target)) Rebuild(); };
             _onUsage = e => { if (e.EffectId == null || IsFor(e.Source)) Rebuild(); }; // null=整账重置播报
             _onTurn = e => Rebuild();                                              // x 随回合归零
-            // 局面级门输入（2026-11-30 有限分支奖励绿/红着色）：无 IsFor——生命差/地牌未耗尽数
-            // 是全局局面，任何变化都可能翻转本卡门的达成态
-            _onLife = e => Rebuild();
-            _onPoolGain = e => Rebuild();
-            _onPoolPay = e => Rebuild();
             bus.Subscribe(_onCounter);
             bus.Subscribe(_onKeyword);
             bus.Subscribe(_onUsage);
             bus.Subscribe(_onTurn);
-            bus.Subscribe(_onLife);
-            bus.Subscribe(_onPoolGain);
-            bus.Subscribe(_onPoolPay);
             _subscribed = true;
         }
 
@@ -325,9 +314,6 @@ namespace SynergyUI
                 if (_onKeyword != null) bus.Unsubscribe(_onKeyword);
                 if (_onUsage != null) bus.Unsubscribe(_onUsage);
                 if (_onTurn != null) bus.Unsubscribe(_onTurn);
-                if (_onLife != null) bus.Unsubscribe(_onLife);
-                if (_onPoolGain != null) bus.Unsubscribe(_onPoolGain);
-                if (_onPoolPay != null) bus.Unsubscribe(_onPoolPay);
             }
             _subscribed = false;
         }

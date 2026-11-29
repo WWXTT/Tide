@@ -11,20 +11,22 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// 教学式固定盘面场景回归（2026-11-04 建，2026-11-13 削弱版改版）——红快攻策略的**行为级**验证：
+    /// 教学式固定盘面场景回归（2026-11-04 建，2026-11-13 削弱版改版；2026-11-30 炸弹出组改版）——
+    /// 红快攻策略的**行为级**验证（场景 7 个）：
     /// · 血偿：只打生命 &gt;4 的敌方单位；没有就留手（手里没别的牌可出才考虑打脸）。
-    /// · 活体炸弹：参照必须是「活得过自己代价」的那只——只剩 1 只己方生物时留手；
-    ///   2 只时参照取「不会被对手代价挑走的那只」，主伤 + 首卡奖励落脸。
-    /// · 斩杀线：活体炸弹先（首卡 +2）→ 血偿收尾，9 伤正好杀；顺序反了参照会被血偿代价吃掉。
     /// · 拆波：对手有未横置守卫或留费 ≥4，且我方 ≥2 只同攻（≥2）可攻击单位 →
     ///   出牌循环前先打一轮（先攻后铺）；混编（4攻+2攻）不拆。
+    /// · 战后收尾（2026-11-30 新增，替旧「炸弹+血偿 combo」斩杀线）：生物攻击完成 →
+    ///   有代价生物 + 对手有效生命 ≤5 + 手里有血偿 → 资源反问（差 1/2 红放产红新地——
+    ///   红套=多余的血偿当地）→ 打最后 5 点。断言顺序：attack &lt; land &lt; play。
+    /// 活体炸弹场景已随 2026-11-30 出组整删（引擎级连锁口径保留在 TideSim/ChainCastCheck.cs）。
     ///
     /// 盘面来自 Assets/TutorialData/红快攻策略场景.json——scenario 块与教学配置
     /// （Assets/Configs/TutorialConfig2.json）同构，直接反序列化成教学侧同一 TutorialScenario
     /// 数据类，经 TutorialScenarioSeeder 静默注入（教学直入口径：InitGame(deferStart) →
     /// 棋盘 → Seeder.Apply → StartGame），随后 SimpleAI(RedAggro) 以 TakeTurn 走完整回合。
-    /// 断言只认外部证据：牌去了哪个区 / 生命读数 / 事件先后（CardPlayEvent vs AttackDeclarationEvent），
-    /// 不读策略内部状态下结论。
+    /// 断言只认外部证据：牌去了哪个区 / 生命读数 / 事件先后（CardPlayEvent vs AttackDeclarationEvent
+    /// vs ElementPoolAddEvent），不读策略内部状态下结论。
     /// 两张法术「只有先结算的那张付代价」的引擎级口径见 TideSim/ChainCastCheck.cs（--chain-cast）。
     /// 用法：dotnet run --project TideSim -- --tutorial-scenario
     /// </summary>
@@ -41,7 +43,7 @@ namespace TideSim
 
         private sealed class TraceLine
         {
-            public string Kind;   // play / attack
+            public string Kind;   // play / attack / land（地牌入池，2026-11-30 收尾轨迹）
             public int Seq;       // 全局先后序号
             public string Detail; // 卡名
         }
@@ -92,7 +94,7 @@ namespace TideSim
                 return 1;
             }
 
-            Console.WriteLine("【教学场景回归】红快攻（2026-11-13 削弱版）：血偿/活体炸弹准入 + 斩杀线排序 + 拆波"
+            Console.WriteLine("【教学场景回归】红快攻（2026-11-30 炸弹出组改版）：血偿准入 + 拆波 + 战后血偿收尾"
                               + "（固定盘面，注入走 TutorialScenarioSeeder）");
             foreach (var entry in file.scenarios)
                 RunScenario(entry);
@@ -137,8 +139,14 @@ namespace TideSim
                 if (e?.AttackingPlayer == core.Player1)
                     _trace.Add(new TraceLine { Kind = "attack", Seq = ++_seq, Detail = NameOf(e.Attacker) });
             };
+            Action<ElementPoolAddEvent> onLandAdd = e =>
+            {
+                if (e?.Player == core.Player1)
+                    _trace.Add(new TraceLine { Kind = "land", Seq = ++_seq, Detail = NameOf(e.AddedCard) });
+            };
             EventManager.Instance.Subscribe(onPlay);
             EventManager.Instance.Subscribe(onAttack);
+            EventManager.Instance.Subscribe(onLandAdd);
             try
             {
                 // 教学直入口径（BattleController.StartNewGame(scenario≠null) 同序）：
@@ -148,6 +156,14 @@ namespace TideSim
 
                 var p1 = core.Player1;
                 var p2 = core.Player2;
+                // 收尾场景夹具（2026-11-30）：注入的地牌全未横置——横置前 2 块制造「3 地只剩 1 红」，
+                // 主阶段血偿（净红 2）付不起才会留到战后收尾。StartGame 后、TakeTurn 前设置
+                //（TakeTurn 不再触发回合开始解横置，SkipElementPool 为防御性 no-op）。
+                if (entry.id == "post-combat-blood-finisher")
+                {
+                    var pooled = core.ElementPool.GetPool(p1).PooledCards;
+                    for (int i = 0; i < pooled.Count && i < 2; i++) pooled[i].IsTapped = true;
+                }
                 _earlyCombatProbe = AiStrategy.RedAggro.WantEarlyCombat(core, p1);
                 new SimpleAI(AiStrategy.RedAggro).TakeTurn(new BattleController()); // P1 走一个完整回合
 
@@ -170,58 +186,47 @@ namespace TideSim
                         Assert(Life(Unit(core, p2, "教学·8")) == 2, "② 5 伤砸在 7 血单位身上（7→2）");
                         break;
 
-                    case "burst-hold-one-creature":
-                        // 2026-11-13：炸弹=参照攻（门奖励已删）。只有 1 只生物时它等于「拿它换 2 点」，
-                        // 不能终结 → ShouldHold 扣住（只下火苗，炸弹留手）。
-                        Assert(In(core, p1, Zone.Hand, "活体炸弹") != null, "③ 只有 1 只生物：活体炸弹留手（还在手）");
-                        Assert(Unit(core, p1, "火苗") != null, "③ 正常出牌循环（火苗已下场）");
-                        Assert(p2.Life == 28, $"③ 炸弹没打出去（只掉了火苗的 2 点攻击，30→28，实际 {p2.Life}）");
-                        break;
-
-                    case "burst-hit-two-creatures":
-                        // 2 只生物但炸弹不能终结（2 < 30）、也没有血偿凑斩杀 → ShouldHold 扣住：
-                        // 不为 2 点伤害白送一只生物。本回合只走攻击（火苗 2 + 预组·28 4 = 6）。
-                        Assert(In(core, p1, Zone.Hand, "活体炸弹") != null, "④ 2 只生物但炸不终结：留手（还在手）");
-                        Assert(Unit(core, p1, "预组·28") != null, "④ 两只生物都没被牺牲");
-                        Assert(p2.Life == 24, $"④ 只走攻击（火苗 2 + 预组·28 4 = 6，30→24，实际 {p2.Life}）");
-                        break;
-
-                    case "burst-combo-lethal":
-                        // 场景：P2 7 命。排序=活体炸弹先（参照攻 2）→ 血偿收尾（5）= 7 斩杀。
-                        // 两张的代价各吃一只己方生物（炸弹挑预组·28、血偿吃火苗）。
-                        Assert(p2.Life <= 0, $"⑨ 本回合斩杀（P2 生命 {p2.Life}）");
-                        Assert(In(core, p1, Zone.Graveyard, "活体炸弹") != null, "⑨ 活体炸弹已结算（进墓地）");
-                        Assert(In(core, p1, Zone.Graveyard, "血偿") != null, "⑨ 血偿已结算（进墓地）");
+                    case "post-combat-blood-finisher":
+                        // 2026-11-30 战后收尾（替旧炸弹+血偿 combo 斩杀线）：P2 4 命、P1 3 地横 2（剩 1 红）、
+                        // 手[血偿×2]、场[火苗]。主阶段血偿付不起（差 1 红）；火苗攻击 4→2；
+                        // 战后收尾：第二张血偿入池当第 4 地（锁红）→ 血偿打脸 5 点，P2 ≤0。
+                        Assert(p2.Life <= 0, $"⑦ 战后收尾完成斩杀（P2 生命 {p2.Life}）");
+                        Assert(In(core, p1, Zone.Graveyard, "血偿") != null, "⑦ 收尾血偿已结算（进墓地）");
+                        Assert(core.ElementPool.GetPool(p1).PooledCards.Count == 4, "⑦ 元素池 4 张（多余血偿已当第 4 地）");
+                        Assert(Unit(core, p1, "火苗") == null && In(core, p1, Zone.Graveyard, "火苗") != null,
+                            "⑦ 火苗作为血偿代价被消灭（不在场、进墓地）");
                         {
-                            int seqBomb = _trace.Where(t => t.Kind == "play" && t.Detail == "活体炸弹").Select(t => t.Seq).FirstOrDefault();
+                            int seqAttack = FirstSeq("attack");
+                            int seqLand = _trace.Where(t => t.Kind == "land" && t.Detail == "血偿").Select(t => t.Seq).FirstOrDefault();
                             int seqBlood = _trace.Where(t => t.Kind == "play" && t.Detail == "血偿").Select(t => t.Seq).FirstOrDefault();
-                            Assert(seqBomb > 0 && seqBlood > 0 && seqBomb < seqBlood, "⑨ 排序：活体炸弹先打、血偿收尾");
+                            Assert(seqAttack > 0 && seqBlood > 0 && seqAttack < seqBlood, "⑦ 顺序：攻击完成后才打出收尾血偿");
+                            Assert(seqLand > 0 && seqAttack < seqLand && seqLand < seqBlood, "⑦ 顺序：attack < 地牌入池（血偿当第 4 地）< 血偿打出");
                         }
                         break;
 
                     case "wave-split-same-atk":
-                        Assert(_earlyCombatProbe, "⑤ 策略闸：同攻 2/2×2 + 对手留 4 费 → WantEarlyCombat=true");
-                        Assert(FirstSeq("attack") > 0 && FirstSeq("play") > 0, "⑤ 本回合攻击与出牌都发生过");
-                        Assert(FirstSeq("attack") < FirstSeq("play"), "⑤ 拆波序：首个攻击宣言早于首次出牌（先攻后铺）");
-                        Assert(CountBefore("attack", FirstSeq("play")) >= 2, "⑤ 第一波两只 2/2 都在铺场前完成攻击宣言");
+                        Assert(_earlyCombatProbe, "③ 策略闸：同攻 2/2×2 + 对手留 4 费 → WantEarlyCombat=true");
+                        Assert(FirstSeq("attack") > 0 && FirstSeq("play") > 0, "③ 本回合攻击与出牌都发生过");
+                        Assert(FirstSeq("attack") < FirstSeq("play"), "③ 拆波序：首个攻击宣言早于首次出牌（先攻后铺）");
+                        Assert(CountBefore("attack", FirstSeq("play")) >= 2, "③ 第一波两只 2/2 都在铺场前完成攻击宣言");
                         break;
 
                     case "wave-mixed-no-split":
-                        Assert(!_earlyCombatProbe, "⑥ 策略闸：混编 4攻+2攻 → WantEarlyCombat=false（不拆）");
-                        Assert(FirstSeq("attack") > 0 && FirstSeq("play") > 0, "⑥ 本回合攻击与出牌都发生过");
-                        Assert(FirstSeq("play") < FirstSeq("attack"), "⑥ 常规序：首次出牌早于首个攻击宣言（先铺后攻）");
+                        Assert(!_earlyCombatProbe, "④ 策略闸：混编 4攻+2攻 → WantEarlyCombat=false（不拆）");
+                        Assert(FirstSeq("attack") > 0 && FirstSeq("play") > 0, "④ 本回合攻击与出牌都发生过");
+                        Assert(FirstSeq("play") < FirstSeq("attack"), "④ 常规序：首次出牌早于首个攻击宣言（先铺后攻）");
                         break;
 
                     case "blood-face-no-cards":
-                        Assert(In(core, p1, Zone.Hand, "血偿") == null, "⑧ 血偿：无牌可出 → 主阶段打出（不在手）");
-                        Assert(p2.Life == 25, $"⑧ 5 伤打脸（30→25，实际 {p2.Life}）");
-                        Assert(Life(Unit(core, p2, "教学·3")) == 1, "⑧ 小怪没吃伤害（仍 1 血）");
+                        Assert(In(core, p1, Zone.Hand, "血偿") == null, "⑥ 血偿：无牌可出 → 主阶段打出（不在手）");
+                        Assert(p2.Life == 25, $"⑥ 5 伤打脸（30→25，实际 {p2.Life}）");
+                        Assert(Life(Unit(core, p2, "教学·3")) == 1, "⑥ 小怪没吃伤害（仍 1 血）");
                         break;
 
                     case "wave-split-guard":
-                        Assert(_earlyCombatProbe, "⑦ 策略闸（守卫臂）：对手未横置守卫 → WantEarlyCombat=true");
-                        Assert(FirstSeq("attack") > 0 && FirstSeq("play") > 0, "⑦ 本回合攻击与出牌都发生过");
-                        Assert(FirstSeq("attack") < FirstSeq("play"), "⑦ 拆波序：首个攻击宣言早于首次出牌（先攻后铺）");
+                        Assert(_earlyCombatProbe, "⑤ 策略闸（守卫臂）：对手未横置守卫 → WantEarlyCombat=true");
+                        Assert(FirstSeq("attack") > 0 && FirstSeq("play") > 0, "⑤ 本回合攻击与出牌都发生过");
+                        Assert(FirstSeq("attack") < FirstSeq("play"), "⑤ 拆波序：首个攻击宣言早于首次出牌（先攻后铺）");
                         break;
 
                     default:
@@ -235,6 +240,7 @@ namespace TideSim
             {
                 EventManager.Instance.Unsubscribe(onPlay);
                 EventManager.Instance.Unsubscribe(onAttack);
+                EventManager.Instance.Unsubscribe(onLandAdd);
                 AiStrategyRegistry.Clear();
                 ResponseWindowService.AiResponder = null;
                 TargetSelectionService.AiOrder = null;

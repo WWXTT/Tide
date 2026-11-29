@@ -34,8 +34,8 @@ namespace SynergyUI
             /// 或重复——不过不可保存）。仅 Check(DeckData) 口径（绑定数据随 DeckData 携带）。</summary>
             public List<string> TokenErrors = new List<string>();
             /// <summary>专一纯度违规（2026-11-30 定案，卡组级硬约束——不过不可保存）：卡组含专一卡时，
-            /// 所有专一分支奖励内容须完全一致，且任何卡不得携带其他有限分支/自由分支效果。
-            /// 单源 ComposerCatalog.AuditDevotion；卡级兜底见 CheckEffectLegality。</summary>
+            /// 只能由一种卡携带专一（不同卡即使奖励内容相同也不得同带，同名多张可），且任何卡不得
+            /// 携带其他有限分支/自由分支效果。单源 ComposerCatalog.AuditDevotion；卡级兜底见 CheckEffectLegality。</summary>
             public List<string> DevotionErrors = new List<string>();
             /// <summary>含该色的册数（出牌费口径，与统计区色点行同语义）。</summary>
             public Dictionary<ManaType, int> CardsByColor = new Dictionary<ManaType, int>();
@@ -119,9 +119,9 @@ namespace SynergyUI
                 }
             }
 
-            // 专一纯度（2026-11-30 定案，卡组级硬约束）：含专一卡时——所有专一分支奖励内容须完全一致，
-            // 且任何卡不得携带其他有限分支/自由分支效果。单源 ComposerCatalog.AuditDevotion
-            //（构筑添加口/联机提交同口径）；卡级兜底（>1 个专一/专一混挂）见 CheckEffectLegality。
+            // 专一纯度（2026-11-30 定案，卡组级硬约束）：含专一卡时——只能由一种卡携带专一
+            //（不同卡即使奖励内容相同也不得同带），且任何卡不得携带其他有限分支/自由分支效果。
+            // 单源 ComposerCatalog.AuditDevotion（构筑添加口/联机提交同口径）；卡级兜底见 CheckEffectLegality。
             report.DevotionErrors.AddRange(ComposerCatalog.AuditDevotion(resolved).Problems);
             return report;
         }

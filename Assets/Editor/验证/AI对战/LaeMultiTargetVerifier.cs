@@ -50,7 +50,7 @@ namespace CardCore.Editor.Tests
         private const string EnemyCName = "火灵·守";   // 1 血
         private const string OwnBigName = "虚空巨像"; // 9/9
         // P0 无域原子 prefix-k 场景（2026-11-19）：牺牲/蛰伏夹具素材（卡名定位——ID 随内容重推漂移）
-        private const string LandName = "教学·1";             // 地（池候选素材）
+        private const string LandName = "教学生物1";           // 地（池候选素材；原教学·1 已并入——2026-11-30 查重）
         private const string AgrosName = "系命者 阿格洛斯";   // 场上排除项（HeroSkillTargetPolicy.OrderSacrifice 白名单排除）
 
         private readonly struct Check
@@ -609,8 +609,8 @@ namespace CardCore.Editor.Tests
         {
             var catalog = CardCatalog.LoadAll().ToList();
             var unitData = ByName(catalog, "教学·2");
-            var landData = ByName(catalog, "教学·1");
-            checks.Add(new Check(unitData != null && landData != null, "教学·2/教学·1 在卡池（区域特征场景前提）"));
+            var landData = ByName(catalog, "教学生物1");
+            checks.Add(new Check(unitData != null && landData != null, "教学·2/教学生物1 在卡池（区域特征场景前提）"));
             if (unitData == null || landData == null) return;
 
             var core = GameCore.Instance;
@@ -633,7 +633,7 @@ namespace CardCore.Editor.Tests
                     zm.MoveCard(unit, p1, unit.GetZone(), Zone.Battlefield);
                     var lands = new List<Card>();
                     foreach (var c in zm.GetCards(p1, Zone.Hand).Concat(zm.GetCards(p1, Zone.Deck))
-                                 .Where(c => IsName(c, "教学·1")).ToList())
+                                 .Where(c => IsName(c, "教学生物1")).ToList())
                     {
                         if (lands.Count >= 2) break;
                         lands.Add(c);
@@ -646,7 +646,7 @@ namespace CardCore.Editor.Tests
                         pool.PooledCards.Add(new PooledCard(c, ManaType.Green));
                         zm.MoveCard(c, p1, c.GetZone(), Zone.ElementPool);
                     }
-                    checks.Add(new Check(lands.Count == 2, $"池内 2 张教学·1（实际 {lands.Count}）"));
+                    checks.Add(new Check(lands.Count == 2, $"池内 2 张教学生物1（实际 {lands.Count}）"));
 
                     var lae = new LegalActionEnumerator();
                     lae.Enumerate(core, p1);

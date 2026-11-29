@@ -213,11 +213,11 @@ namespace SynergyUI
                     : data?.Effects?.FirstOrDefault(e => e != null && e.Id == req.PromptEffectId);
                 if (fx != null)
                 {
-                    // 着色（2026-11-30 定案）：选择提示=战斗面——条件黄+有限分支奖励逐门绿/红
-                    //（宿主卡为锚，IsGateArmedPreview 单源）；label-num TMP 消费处须开富文本
+                    // 着色（2026-11-30 二次定案=固定色）：条件黄/奖励绿/代价红，不随局面重评
+                    //（「能否触发」归金圈美术）；label-num TMP 消费处须开富文本
                     string body = AtomText.RenderEffectSummary(
                         new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, data,
-                        AtomTextColor.ForBattle(a => BranchConditionEvaluator.IsGateArmedPreview(host, a?.branch)));
+                        AtomTextColor.On);
                     string fxName = string.IsNullOrEmpty(fx.DisplayName) ? title : fx.DisplayName;
                     return $"【{CardDisplayName(host)}·{fxName}】{body}\n——为上述效果选择目标";
                 }

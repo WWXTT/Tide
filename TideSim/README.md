@@ -54,8 +54,9 @@ dotnet run --project TideSim -- --games 50 --matchup red-blue --seed 20261104
 回归入口（不跑对局）：
 
 ```powershell
-dotnet run --project TideSim -- --scenario          # 红快攻策略闸（血偿/活体炸弹准入 + 拆波）
-dotnet run --project TideSim -- --tutorial-scenario # 固定盘面（红快攻9场景 + 蓝充盈 + 自由分支）
+dotnet run --project TideSim -- --scenario          # 红快攻策略闸（血偿准入 + 拆波 + 战后收尾资源闸，2026-11-30）
+dotnet run --project TideSim -- --tutorial-scenario # 固定盘面（红快攻7场景 + 蓝充盈 + 自由分支）
+dotnet run --project TideSim -- --red-lethal-ab     # 新旧红策略 A/B（同卡组先后手各 100；--games 200）
 dotnet run --project TideSim -- --chain-cast        # 连锁直伤：两张法术各付一次代价（1 生物时第二张效果无效）+ 参照快照
 dotnet run --project TideSim -- --deck-rule         # 卡组校验：代价×门奖励互斥（含改版前活体炸弹负例）
 dotnet run --project TideSim -- --keyword-scenario  # 教学二关键词课常驻回归口

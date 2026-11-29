@@ -463,6 +463,21 @@ namespace CardCore.AI
         public virtual Card PickAttackTimeSpell(GameCore core, Player me, Card attacker, Entity target,
             List<Entity> outTargets) => null;
 
+        // ======================================== 战后收尾（2026-11-30 红预组改版） ========================================
+
+        /// <summary>战斗后是否进入「收尾」循环（2026-11-30 红预组改版；默认 false=零行为变化）。
+        /// SimpleAI 在生物攻击完成后、激励之前先问本口，true 再调 <see cref="BeginPostCombatFinisher"/>。
+        /// 红套用法：对手有效生命 ≤5 + 有代价生物 + 手里有血偿时，资源反问（剩余费用 / 0–2 块新地）
+        /// 后打完最后 5 点。</summary>
+        public virtual bool WantsPostCombatFinisher(GameCore core, Player me) => false;
+
+        /// <summary>进入收尾循环：策略在此固化本回合的收尾计划（红=BloodFinisherPlan）；
+        /// 返回 false=不进入（SimpleAI 直接走旧战后流程）。循环结束必调 <see cref="EndPostCombatFinisher"/>。</summary>
+        public virtual bool BeginPostCombatFinisher(GameCore core, Player me) => false;
+
+        /// <summary>退出收尾循环（无论是否成功；SimpleAI 在 finally 中调用——策略状态必须复位）。</summary>
+        public virtual void EndPostCombatFinisher(GameCore core, Player me) { }
+
         // ======================================== 共用小工具（策略实现用） ========================================
 
         /// <summary>取某区域组的候选（按引擎原序；2026-11-15 共享规格 v0.2 §4）：

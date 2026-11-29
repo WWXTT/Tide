@@ -391,7 +391,8 @@ namespace SynergyUI
         /// <summary>分支段文本（2026-10-09 定案）：引擎/其余分支只声明「分支（奖励免费）」；
         /// **代价门**（2026-11-10 R4 阶段3）显示「代价（减免 N）」——代价=费用抵扣不是奖励
         ///（N=逐原子全价 PayloadUnitGrant 合计，≤3 上限由槽区校验拦；2026-11-29 起输入侧已先收口——
-        /// 代价=消灭数量恒 1、造成伤害数值≤3，见 BindAtomTargetRow/MakeRewardSlot）；
+        /// 代价=消灭数量恒 1、造成伤害数值≤3，见 BindAtomTargetRow/MakeRewardSlot；2026-11-30 补收口——
+        /// 代价目标域含牌库数量恒 1、域下拉按锁侧解析且单域锁死，见 BindAtomTargetRow）；
         /// **附加诅咒/祝福例外**（同日附加指示物定案）——不再奖励免费：按分支实际载荷费用减半向上取整入价
         ///（2026-11-06 载荷效果化：载荷=效果库组合效果引用——按引用效果锚价取费；
         /// EngineBranchSurchargeHalfOf 与卡价 DeriveElementCosts.EngineBranchSurcharge 同源）；

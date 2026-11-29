@@ -1166,7 +1166,7 @@ namespace CardCore.Editor
             // ---- 22. 费用指示物端到端：**已按 2026-11-05 用户定案删除** ----
             // 理由：卡费是运行时恒推导（GetCardCost→CardCostService.Derive），不再有「手填声明费」这回事；
             // 端到端验证防的是人写错内容，不是替代码验算推导公式。费用/加减层的正确性归
-            // CardCostService/CostDerivation 的单测与「仅重推费用」工具的审计日志。
+            // CardCostService/CostDerivation 的单测与全量重推工具（Tools/重推导测试卡表费用与ID）的审计日志。
 
             // ---- 23. 再生·角色侧：**已按 2026-11-05 用户定案删除** ----
             // 理由：关键词=生物专属（HasKeyword 角色恒 false——角色光环读数与物化授予通道

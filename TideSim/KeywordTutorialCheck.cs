@@ -320,15 +320,15 @@ namespace TideSim
             try
             {
                 var p1 = core.Player1; var p2 = core.Player2;
-                Assert(Attack(core, p1, "C_8E45017F", OnField(core, p2, "C_FC5BC585")), "先攻甲→2/4甲 宣言成功");
-                Assert(Attack(core, p1, "C_732BCF71", OnField(core, p2, "C_FC5BC585#2")), "连击甲→2/4乙 宣言成功");
+                Assert(Attack(core, p1, "C_8E45017F", OnField(core, p2, "C_7EC71004")), "先攻甲→2/4① 宣言成功");
+                Assert(Attack(core, p1, "C_732BCF71", OnField(core, p2, "C_7EC71004#2")), "连击甲→2/4② 宣言成功");
                 Assert(Attack(core, p1, "C_8E45017F#2", OnField(core, p2, "C_036D0A6A")), "先攻乙→2/8甲 宣言成功");
                 Assert(Attack(core, p1, "C_732BCF71#2", OnField(core, p2, "C_036D0A6A#2")), "连击乙→2/8乙 宣言成功");
 
                 Assert(OnField(core, p1, "C_8E45017F") != null, "先攻甲一步打死 2/4：无伤存活");
-                Assert(OnField(core, p2, "C_FC5BC585") == null, "2/4甲 已死");
+                Assert(OnField(core, p2, "C_7EC71004") == null, "2/4① 已死");
                 Assert(OnField(core, p1, "C_732BCF71") != null, "连击甲首段打死 2/4：无伤存活");
-                Assert(OnField(core, p2, "C_FC5BC585#2") == null, "2/4乙 已死");
+                Assert(OnField(core, p2, "C_7EC71004#2") == null, "2/4② 已死");
                 Assert(OnField(core, p1, "C_8E45017F#2") == null, "先攻乙打 2/8：被 2 点反击打死");
                 var t28a = OnField(core, p2, "C_036D0A6A");
                 Assert(t28a != null && t28a.GetLife() == 4, $"2/8甲 只挨 4 点（剩 {t28a?.GetLife() ?? -1}）");

@@ -506,7 +506,7 @@ namespace SynergyUI
                 }
 
                 // 专一纯度（2026-11-30 定案，添加口预检——保存口/联机提交同源）：当前卡组 + 本卡模拟
-                // 跑 ComposerCatalog.AuditDevotion——含专一卡时奖励内容须全同、全卡组禁其他分支效果。
+                // 跑 ComposerCatalog.AuditDevotion——含专一卡时只能一种卡带专一、全卡组禁其他分支效果。
                 // （卡级「一张卡最多 1 个专一/专一不混挂」属卡数据缺陷，走 CheckEffectLegality 兜底。）
                 if (ComposerCatalog.ScanDevotion(card).DevotionBranches > 0
                     || ComposerCatalog.HasNonDevotionBranch(card))
@@ -1082,7 +1082,7 @@ namespace SynergyUI
                     SetText(row, "des", item.ActiveEffectText); // 标题留烘焙默认「主动效果」
                     ACardView.SetRowCost(row, item.ActiveEffectCost, item.ActiveEffectPayloadCost);
                 }
-                // 富文本保险（2026-11-30 着色定案）：des 全文来自 FromCardDataFull（分支条件黄标签），
+                // 富文本保险（2026-11-30 着色定案）：des 全文来自 FromCardDataFull（条件黄/奖励绿/代价红标签），
                 // 写前确保 TMP 开富文本——关着会裸显 <color> 标签（UiKit.Label 默认关先例）
                 var desTmp = UiKit.FindDeep(row, "des")?.GetComponentInChildren<TMP_Text>(true);
                 if (desTmp != null) desTmp.richText = true;
@@ -1746,7 +1746,7 @@ namespace SynergyUI
                 return;
             }
             // 专一纯度（2026-11-30 定案，保存口兜底——添加口已拦，此处兜旧档载入/卡数据热改）：
-            // 含专一卡时奖励内容须完全一致、全卡组禁其他有限分支/自由分支效果
+            // 含专一卡时只能一种卡带专一、全卡组禁其他有限分支/自由分支效果
             if (composition.DevotionErrors.Count > 0)
             {
                 ShowToast($"卡组专一纯度违规 ×{composition.DevotionErrors.Count}（首项：{composition.DevotionErrors[0]}）——不可保存");

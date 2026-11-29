@@ -32,7 +32,7 @@ namespace CardCore.Attribute
         public static readonly Dictionary<CardCore.AtomicEffectType, SpecColor> SpecColorOf =
             new Dictionary<CardCore.AtomicEffectType, SpecColor>
         {
-            // ---- 场面（红）：改变场上数字（存亡/移场；攻/血/耐久自 2026-11-14 改归灰）----
+            // ---- 场面（红）：改变场上数字（存亡/移场；文本级攻/血/耐久 2026-11-14 归灰——指示物版四行 2026-11-30 回彩色，见各条）----
             { CardCore.AtomicEffectType.DealDamage, SpecColor.Red },
             { CardCore.AtomicEffectType.LifeLoss, SpecColor.Red },                    // 流失=扣上限直伤（伤害族；表 2026-11-05 回红定案，11-03 绿口径作废）
             { CardCore.AtomicEffectType.DrainLife, SpecColor.Red | SpecColor.Green }, // 特例：吸取=伤害(红)+回复(绿) 双色
@@ -46,9 +46,9 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.BounceToBottom, SpecColor.Red },
             { CardCore.AtomicEffectType.GainControl, SpecColor.Red },
             { CardCore.AtomicEffectType.ChangeOwner, SpecColor.Red },
-            { CardCore.AtomicEffectType.AddPowerUp, SpecColor.Gray },                  // 2026-11-14 基础属性归灰：攻击力增加=灰（原红）
-            { CardCore.AtomicEffectType.AddPowerDown, SpecColor.Gray },                // 2026-11-14 基础属性归灰：攻击力减少=灰（原红）
-            { CardCore.AtomicEffectType.AddLifeDown, SpecColor.Gray },                 // 2026-11-14 基础属性归灰：生命值减少=灰（2026-11-02「生命族全绿」作废）
+            { CardCore.AtomicEffectType.AddPowerUp, SpecColor.Blue },                  // 2026-11-30 指示物行回彩色：攻击力增加=蓝（0.5 蓝/层；2026-11-14 归灰口径该行作废——文本级永久档仍灰）
+            { CardCore.AtomicEffectType.AddPowerDown, SpecColor.Red },                 // 2026-11-30 指示物行回彩色：攻击力减少=红（0.5 红/层；2026-11-14 归灰口径该行作废）
+            { CardCore.AtomicEffectType.AddLifeDown, SpecColor.Green },                // 2026-11-30 指示物行回彩色：生命值减少=绿（0.5 绿/层；2026-11-14 归灰口径该行作废）
             { CardCore.AtomicEffectType.AddPermanentPowerUp, SpecColor.Gray },         // 2026-11-14 基础属性归灰：永久攻=灰（原红；永久档单价仍 1 灰/点）
             { CardCore.AtomicEffectType.AddPermanentPowerDown, SpecColor.Gray },       // 2026-11-14 基础属性归灰：永久攻=灰
             { CardCore.AtomicEffectType.AddPermanentLifeUp, SpecColor.Gray },          // 2026-11-14 基础属性归灰：永久血=灰（原绿）
@@ -82,7 +82,7 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.ReturnFromGraveyard, SpecColor.Green },        // 苏生=墓地资源回流
             { CardCore.AtomicEffectType.IncreaseLandCap, SpecColor.Green },            // 成长=资源（地牌槽）
             { CardCore.AtomicEffectType.RemoveDebuffs, SpecColor.Green },              // 净化=解除负面（2026-10-28 P2a 先例）
-            { CardCore.AtomicEffectType.AddLifeUp, SpecColor.Gray },                   // 2026-11-14 基础属性归灰：生命值增加=灰（回复 Heal 仍绿）
+            { CardCore.AtomicEffectType.AddLifeUp, SpecColor.Green },                  // 2026-11-30 指示物行回彩色：生命值增加=绿（0.5 绿/层；回复 Heal 仍绿；2026-11-14 归灰口径该行作废）
             { CardCore.AtomicEffectType.AddArmor, SpecColor.Green },                   // 护甲=绿（生存轴，非基础属性）
             { CardCore.AtomicEffectType.GrantToughness, SpecColor.Green },             // 坚韧=减伤=生存（减半同口径）
             { CardCore.AtomicEffectType.ProtectionHalve, SpecColor.Green },            // 减半指示物=生存减伤（2026-11-15 用户定案绿，与坚韧同轴；11-05 灰口径作废）

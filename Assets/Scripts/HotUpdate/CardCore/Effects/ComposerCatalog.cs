@@ -520,8 +520,8 @@ namespace CardCore
         /// <summary>「专一」门的 gateId（2026-11-30 定案）：纯构筑纯度标识——判定恒真（同「唯一」，
         /// 奖励无条件触发，见 BranchConditionEvaluator "Devotion" case），对局内不看条件；
         /// 构筑约束全在卡组面（<see cref="AuditDevotion"/> 单源）：
-        /// ① 卡组内所有专一分支的奖励内容须**完全一致**（<see cref="DevotionRewardKeyOf"/>——「一种专一」
-        ///   由奖励内容定义；多张卡/同卡多册可共存，用户 2026-11-30 拍板）；
+        /// ① 卡组只能由**一种卡**携带专一分支——2026-11-30 追加定案：两张不同卡即使奖励内容
+        ///   完全相同也不得同带（「一种卡带一种专一效果」）；同一种卡多册可共存；
         /// ② 卡组一旦含专一卡，任何卡不得再携带其他有限分支（含唯一门）/自由分支效果
         ///   （<see cref="HasNonDevotionBranch"/>）。
         /// 卡级另有两条兜底（DeckCompositionValidator.CheckEffectLegality / CardComposerScreen 保存闸 /
@@ -534,19 +534,11 @@ namespace CardCore
         public static bool IsDevotionGate(string gateId)
             => gateId == DevotionGateId;
 
-        /// <summary>专一分支奖励内容键：整个 BranchEntryData 的 JsonUtility 序列化（字段序=声明序，稳定；
-        /// 专一分支的 settle/gateId 恒定，差异只来自奖励内容——effectId 奖励通道、then 原子列、发动方式
-        /// tactivate 全覆盖）。仅作相等比对，不落盘。</summary>
-        public static string DevotionRewardKeyOf(BranchEntryData b)
-            => UnityEngine.JsonUtility.ToJson(b);
-
-        /// <summary>单卡专一扫描结果（<see cref="ScanDevotion"/> 一次遍历产出三面）。</summary>
+        /// <summary>单卡专一扫描结果（<see cref="ScanDevotion"/> 一次遍历产出两面）。</summary>
         public sealed class DevotionScan
         {
             /// <summary>专一分支出现次数（**不去重**，同 CountUniqueGateBranches 口径）——一张卡最多 1 个。</summary>
             public int DevotionBranches;
-            /// <summary>首个专一分支（奖励键基准；null=本卡无专一）。</summary>
-            public BranchEntryData FirstDevotion;
             /// <summary>是否携带专一以外的分支载荷：非幽灵 branch（settle 1/2/3——有限门/产出条件/事件引擎，
             /// 唯一门在内）、旧 kind==1 条件步（then/else 奖励）、引擎主干原子（元素充盈/团结/附加诅咒/附加祝福
             /// ——填入槽即自由分支；诅咒/祝福奖励走 str 旧通道可无 branch 载荷，按表行位兜住）。</summary>
@@ -599,10 +591,7 @@ namespace CardCore
             if (b != null && !BranchEntryRules.IsPhantom(b))
             {
                 if ((BranchSettleKind)b.settle == BranchSettleKind.Gate && IsDevotionGate(b.gateId))
-                {
                     s.DevotionBranches++;
-                    if (s.FirstDevotion == null) s.FirstDevotion = b;
-                }
                 else
                     s.OtherBranch = true; // 有限门（含唯一）/产出条件/事件引擎——专一以外的一切分支形态
             }
@@ -627,13 +616,14 @@ namespace CardCore
 
         /// <summary>卡组专一纯度审计（单源；消费方：DeckCompositionValidator.Check、DeckBuilderScreen
         /// 添加口预检、NetMatchHandshake.ValidateDeckSubmit）：无专一 → 恒过；有专一 →
-        /// ① 所有专一分支奖励键须一致（首个冲突点名两卡）；② 任何卡不得携带其他分支载荷（点名首例）。
+        /// ① 卡组只能有**一种卡**携带专一分支（两张不同卡即使奖励内容相同也拒，2026-11-30 追加；
+        ///    同一种卡多册可共存）；② 任何卡不得携带其他分支载荷（点名首例）。
         /// 调用方负责去重/解析卡实例（断链卡此处跳过，由各自的缺卡检查另报）。</summary>
         public static DevotionAudit AuditDevotion(IEnumerable<CardData> cards)
         {
             var audit = new DevotionAudit();
             if (cards == null) return audit;
-            string firstKey = null, firstName = null, offender = null;
+            string firstCardKey = null, firstName = null, offender = null;
             foreach (var card in cards)
             {
                 if (card == null) continue;
@@ -642,14 +632,14 @@ namespace CardCore
                 if (scan.DevotionBranches > 0)
                 {
                     audit.HasDevotion = true;
-                    var key = DevotionRewardKeyOf(scan.FirstDevotion);
-                    if (firstKey == null)
+                    var cardKey = string.IsNullOrEmpty(card.ID) ? name : card.ID;
+                    if (firstCardKey == null)
                     {
-                        firstKey = key;
+                        firstCardKey = cardKey;
                         firstName = name;
                     }
-                    else if (key != firstKey && audit.Problems.Count == 0)
-                        audit.Problems.Add($"专一奖励内容须完全一致（{firstName} 与 {name} 的专一奖励不同）");
+                    else if (cardKey != firstCardKey && audit.Problems.Count == 0)
+                        audit.Problems.Add($"专一只允许一种卡携带（已有「{firstName}」，不能同时带「{name}」）");
                 }
                 if (scan.OtherBranch && offender == null) offender = name;
             }

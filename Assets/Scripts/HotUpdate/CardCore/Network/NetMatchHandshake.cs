@@ -238,9 +238,9 @@ namespace CardCore.Network
             if (slotExamples.Count > 0)
                 problems.Add($"卡组含超额限量卡 ×{slotExamples.Count}（如 {slotExamples[0]}——唯一门/仪典每卡组限 1 张）");
 
-            // 专一纯度（2026-11-30 定案）：含专一卡时——所有专一分支奖励内容须完全一致，
-            // 且任何卡不得携带其他有限分支/自由分支效果。与 DeckBuilderScreen 添加口/保存口
-            // 同口径（ComposerCatalog.AuditDevotion 单源，按卡去重）。
+            // 专一纯度（2026-11-30 定案）：含专一卡时——卡组只能由一种卡携带专一（不同卡即使
+            // 奖励内容相同也不得同带），且任何卡不得携带其他有限分支/自由分支效果。与
+            // DeckBuilderScreen 添加口/保存口同口径（ComposerCatalog.AuditDevotion 单源，按卡去重）。
             var devotionCards = new List<CardData>();
             foreach (var id in submit.CardIds.Distinct())
             {

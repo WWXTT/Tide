@@ -13,7 +13,7 @@ namespace TideSim
     /// </summary>
     internal static class EraseAllProbe
     {
-        private const string LandId = "C_3D10E1A5";   // 教学·1（地牌）
+        private const string LandId = "C_7EC71001";   // 教学生物1（地牌；原教学·1 C_3D10E1A5 已并入——2026-11-30 查重）
         private const string EraseId = "C_91CE77A8";  // 枯竭
         private const int RngSeed = 20261115;
 

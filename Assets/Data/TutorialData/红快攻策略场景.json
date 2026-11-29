@@ -1,741 +1,515 @@
 ﻿{
-    "_说明":  "红快攻 AI 策略教学式固定盘面（2026-11-04 建，2026-11-13 削弱版改版：追击（连击）除组、两张都挂「消灭一个己方生物」代价；卡组数量 2026-11-30 调整为血偿 ×8/活体炸弹 ×2，原各 ×5）。验证血偿/活体炸弹准入、斩杀线排序与拆波。scenario 块与 Assets/Configs/TutorialConfig2.json 的 TutorialScenario 逐字段同构，经 TutorialScenarioSeeder 静默注入（教学直入口径）。断言在 TideSim/TutorialScenarioCheck.cs（dotnet run --project TideSim -- --tutorial-scenario）；两张法术的连锁/代价口径另由 TideSim/ChainCastCheck.cs 引擎级取证（--chain-cast）。",
-    "_卡表":  {
-                "C_E105FABA":  "血偿（法术：对一敌方单位 5 伤；净红 3 + 代价=消灭一个己方生物）",
-                "C_5705F9FE":  "活体炸弹（法术：以己方生物为参照打等攻伤害；净 0 + 代价=消灭一个己方生物）",
-                "C_138CE290":  "火苗 2/2（0 费，可攻击）",
-                "C_57BA44EC":  "火灵·攻 1/1（1 红；登场给己方单位 +2 攻，地≤3 再抽 1）",
-                "C_5F93DCDD":  "火灵·守 1/1（noAttack，不可攻击）",
-                "C_DA499FAE":  "教学·3 1/1（填充牌）",
-                "C_03E4B181":  "教学·8 7/7（血偿的 7 血目标）",
-                "C_FFF2FD83":  "预组·28 4/5（高单位价值=对手代价必挑走的那只）",
-                "C_C4A9FF45":  "林地守卫 1/7（Guardian，未横置守卫臂用）",
-                "C_11B82155":  "教学·35（地牌载体，tokenType 锁红）"
-            },
-    "scenarios":  [
-                      {
-                          "id":  "blood-hold-1hp",
-                          "name":  "① 血偿对 1/1 不打（留手）",
-                          "note":  "P1 手[血偿,火苗] 地3红+钱包1灰（火苗充能加价走钱包） 场空；P2 场上仅 1/1（教学·3）。无生命\u003e4 的目标→血偿留手到无牌可出才打脸（2026-11-13 代价改「消灭一个己方生物」：火苗先下场当牺牲位，血偿出手将其消灭）。",
-                          "scenario":  {
-                                           "startTurn":  10,
-                                           "firstPlayer":  "P1",
-                                           "player":  {
-                                                          "life":  30,
-                                                          "fatigue":  0,
-                                                          "bank":  [
-                                                                       1,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0
-                                                                   ],
-                                                          "lands":  [
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        }
-                                                                    ],
-                                                          "units":  [
-
-                                                                    ],
-                                                          "hand":  [
-                                                                       "C_E105FABA",
-                                                                       "C_138CE290"
-                                                                   ],
-                                                          "deck":  [
-                                                                       "C_DA499FAE",
-                                                                       "C_DA499FAE"
-                                                                   ],
-                                                          "grave":  [
-
-                                                                    ]
-                                                      },
-                                           "ai":  {
-                                                      "life":  30,
-                                                      "fatigue":  0,
-                                                      "bank":  [
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0
-                                                               ],
-                                                      "lands":  [
-
-                                                                ],
-                                                      "units":  [
-                                                                    {
-                                                                        "card":  "C_DA499FAE"
-                                                                    }
-                                                                ],
-                                                      "hand":  [
-
-                                                               ],
-                                                      "deck":  [
-                                                                   "C_DA499FAE",
-                                                                   "C_DA499FAE"
-                                                               ],
-                                                      "grave":  [
-
-                                                                ]
-                                                  }
-                                       }
-                      },
-                      {
-                          "id":  "blood-hit-7hp",
-                          "name":  "② 血偿对 7 血目标打",
-                          "note":  "P1 手[血偿] 地3红 场上一只火灵·守（不可攻击，读数不被补刀污染；2026-11-13 血偿代价改「消灭一个己方生物」——须有牺牲位）；P2 场上 7/7（教学·8）。出现生命\u003e4 的正经目标→血偿出手，5 伤砸 7 血（7→2）。",
-                          "scenario":  {
-                                           "startTurn":  10,
-                                           "firstPlayer":  "P1",
-                                           "player":  {
-                                                          "life":  30,
-                                                          "fatigue":  0,
-                                                          "bank":  [
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0
-                                                                   ],
-                                                          "lands":  [
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        }
-                                                                    ],
-                                                          "units":  [
-                                                                        {
-                                                                            "card":  "C_5F93DCDD"
-                                                                        }
-                                                                    ],
-                                                          "hand":  [
-                                                                       "C_E105FABA"
-                                                                   ],
-                                                          "deck":  [
-                                                                       "C_DA499FAE",
-                                                                       "C_DA499FAE"
-                                                                   ],
-                                                          "grave":  [
-
-                                                                    ]
-                                                      },
-                                           "ai":  {
-                                                      "life":  30,
-                                                      "fatigue":  0,
-                                                      "bank":  [
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0
-                                                               ],
-                                                      "lands":  [
-
-                                                                ],
-                                                      "units":  [
-                                                                    {
-                                                                        "card":  "C_03E4B181"
-                                                                    }
-                                                                ],
-                                                      "hand":  [
-
-                                                               ],
-                                                      "deck":  [
-                                                                   "C_DA499FAE",
-                                                                   "C_DA499FAE"
-                                                               ],
-                                                      "grave":  [
-
-                                                                ]
-                                                  }
-                                       }
-                      },
-                      {
-                          "id":  "burst-hold-one-creature",
-                          "name":  "③ 活体炸弹：己方只有 1 生物 → 留手（不终结就不白送生物）",
-                          "note":  "P1 手[活体炸弹,火苗] 地3红 场空；P2 30 命空场。炸弹=参照攻（门奖励已删）：1 只生物时等于「拿它换 2 点」且不能终结 → ShouldHold 扣住，只下火苗（炸弹留在手里；火苗随后打脸 2，30→28）。",
-                          "scenario":  {
-                                           "startTurn":  10,
-                                           "firstPlayer":  "P1",
-                                           "player":  {
-                                                          "life":  30,
-                                                          "fatigue":  0,
-                                                          "bank":  [
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0
-                                                                   ],
-                                                          "lands":  [
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        }
-                                                                    ],
-                                                          "units":  [
-
-                                                                    ],
-                                                          "hand":  [
-                                                                       "C_5705F9FE",
-                                                                       "C_138CE290"
-                                                                   ],
-                                                          "deck":  [
-                                                                       "C_DA499FAE",
-                                                                       "C_DA499FAE"
-                                                                   ],
-                                                          "grave":  [
-
-                                                                    ]
-                                                      },
-                                           "ai":  {
-                                                      "life":  30,
-                                                      "fatigue":  0,
-                                                      "bank":  [
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0
-                                                               ],
-                                                      "lands":  [
-
-                                                                ],
-                                                      "units":  [
-
-                                                                ],
-                                                      "hand":  [
-
-                                                               ],
-                                                      "deck":  [
-                                                                   "C_DA499FAE",
-                                                                   "C_DA499FAE"
-                                                               ],
-                                                      "grave":  [
-
-                                                                ]
-                                                  }
-                                       }
-                      },
-                      {
-                          "id":  "burst-hit-two-creatures",
-                          "name":  "④ 活体炸弹：2 生物但不终结 → 留手（不为 2 点白送一只）",
-                          "note":  "P1 场[火苗 2/2 + 预组·28 4/5] 手[活体炸弹] 地3红；P2 30 命空场。炸弹=参照攻 2，单发不终结、也没有血偿凑斩杀 → ShouldHold 扣住（不为 2 点白送一只生物）；本回合只走攻击（火苗 2 + 预组·28 4 = 6，30→24）。",
-                          "scenario":  {
-                                           "startTurn":  10,
-                                           "firstPlayer":  "P1",
-                                           "player":  {
-                                                          "life":  30,
-                                                          "fatigue":  0,
-                                                          "bank":  [
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0
-                                                                   ],
-                                                          "lands":  [
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        }
-                                                                    ],
-                                                          "units":  [
-                                                                        {
-                                                                            "card":  "C_138CE290"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_FFF2FD83"
-                                                                        }
-                                                                    ],
-                                                          "hand":  [
-                                                                       "C_5705F9FE"
-                                                                   ],
-                                                          "deck":  [
-                                                                       "C_DA499FAE",
-                                                                       "C_DA499FAE"
-                                                                   ],
-                                                          "grave":  [
-
-                                                                    ]
-                                                      },
-                                           "ai":  {
-                                                      "life":  30,
-                                                      "fatigue":  0,
-                                                      "bank":  [
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0
-                                                               ],
-                                                      "lands":  [
-
-                                                                ],
-                                                      "units":  [
-
-                                                                ],
-                                                      "hand":  [
-
-                                                               ],
-                                                      "deck":  [
-                                                                   "C_DA499FAE",
-                                                                   "C_DA499FAE"
-                                                               ],
-                                                      "grave":  [
-
-                                                                ]
-                                                  }
-                                       }
-                      },
-                      {
-                          "id":  "wave-split-same-atk",
-                          "name":  "⑤ 同攻 2/2×2 + 对手留 4 费 → 拆波（先攻后铺）",
-                          "note":  "P1 场上=火苗×2（同 2 攻）手[火灵·攻]；P2 留费 4（bank 4 红，留费臂）。拆波开启：出牌循环前先打一轮，两只 2/2 的攻击宣言都早于第一次出牌。",
-                          "scenario":  {
-                                           "startTurn":  10,
-                                           "firstPlayer":  "P1",
-                                           "player":  {
-                                                          "life":  30,
-                                                          "fatigue":  0,
-                                                          "bank":  [
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0
-                                                                   ],
-                                                          "lands":  [
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        }
-                                                                    ],
-                                                          "units":  [
-                                                                        {
-                                                                            "card":  "C_138CE290"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_138CE290"
-                                                                        }
-                                                                    ],
-                                                          "hand":  [
-                                                                       "C_57BA44EC"
-                                                                   ],
-                                                          "deck":  [
-                                                                       "C_DA499FAE",
-                                                                       "C_DA499FAE"
-                                                                   ],
-                                                          "grave":  [
-
-                                                                    ]
-                                                      },
-                                           "ai":  {
-                                                      "life":  30,
-                                                      "fatigue":  0,
-                                                      "bank":  [
-                                                                   0,
-                                                                   4,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0
-                                                               ],
-                                                      "lands":  [
-
-                                                                ],
-                                                      "units":  [
-
-                                                                ],
-                                                      "hand":  [
-
-                                                               ],
-                                                      "deck":  [
-                                                                   "C_DA499FAE",
-                                                                   "C_DA499FAE"
-                                                               ],
-                                                      "grave":  [
-
-                                                                ]
-                                                  }
-                                       }
-                      },
-                      {
-                          "id":  "wave-mixed-no-split",
-                          "name":  "⑥ 混编 4攻+2攻 → 不拆（先铺后攻）",
-                          "note":  "P1 场上=预组·28(4攻)+火苗(2攻) 手[火灵·攻]；P2 留费 4。同攻条件不满足→拆波关闭，走旧序：出牌循环先于战斗。",
-                          "scenario":  {
-                                           "startTurn":  10,
-                                           "firstPlayer":  "P1",
-                                           "player":  {
-                                                          "life":  30,
-                                                          "fatigue":  0,
-                                                          "bank":  [
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0
-                                                                   ],
-                                                          "lands":  [
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        }
-                                                                    ],
-                                                          "units":  [
-                                                                        {
-                                                                            "card":  "C_FFF2FD83"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_138CE290"
-                                                                        }
-                                                                    ],
-                                                          "hand":  [
-                                                                       "C_57BA44EC"
-                                                                   ],
-                                                          "deck":  [
-                                                                       "C_DA499FAE",
-                                                                       "C_DA499FAE"
-                                                                   ],
-                                                          "grave":  [
-
-                                                                    ]
-                                                      },
-                                           "ai":  {
-                                                      "life":  30,
-                                                      "fatigue":  0,
-                                                      "bank":  [
-                                                                   0,
-                                                                   4,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0
-                                                               ],
-                                                      "lands":  [
-
-                                                                ],
-                                                      "units":  [
-
-                                                                ],
-                                                      "hand":  [
-
-                                                               ],
-                                                      "deck":  [
-                                                                   "C_DA499FAE",
-                                                                   "C_DA499FAE"
-                                                               ],
-                                                      "grave":  [
-
-                                                                ]
-                                                  }
-                                       }
-                      },
-                      {
-                          "id":  "wave-split-guard",
-                          "name":  "⑦ 同攻 2/2×2 + 对手未横置守卫 → 拆波（守卫臂）",
-                          "note":  "P1 场上=火苗×2（同 2 攻）手[火灵·攻]；P2 场上=林地守卫(1/7 Guardian，未横置)、留费 0。拆波触发条件的另一半：对手有未横置守卫。",
-                          "scenario":  {
-                                           "startTurn":  10,
-                                           "firstPlayer":  "P1",
-                                           "player":  {
-                                                          "life":  30,
-                                                          "fatigue":  0,
-                                                          "bank":  [
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0
-                                                                   ],
-                                                          "lands":  [
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        }
-                                                                    ],
-                                                          "units":  [
-                                                                        {
-                                                                            "card":  "C_138CE290"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_138CE290"
-                                                                        }
-                                                                    ],
-                                                          "hand":  [
-                                                                       "C_57BA44EC"
-                                                                   ],
-                                                          "deck":  [
-                                                                       "C_DA499FAE",
-                                                                       "C_DA499FAE"
-                                                                   ],
-                                                          "grave":  [
-
-                                                                    ]
-                                                      },
-                                           "ai":  {
-                                                      "life":  30,
-                                                      "fatigue":  0,
-                                                      "bank":  [
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0
-                                                               ],
-                                                      "lands":  [
-
-                                                                ],
-                                                      "units":  [
-                                                                    {
-                                                                        "card":  "C_C4A9FF45"
-                                                                    }
-                                                                ],
-                                                      "hand":  [
-
-                                                               ],
-                                                      "deck":  [
-                                                                   "C_DA499FAE",
-                                                                   "C_DA499FAE"
-                                                               ],
-                                                      "grave":  [
-
-                                                                ]
-                                                  }
-                                       }
-                      },
-                      {
-                          "id":  "blood-face-no-cards",
-                          "name":  "⑧ 血偿：手里没别的牌可出 → 直接打脸",
-                          "note":  "P1 手[血偿] 地3红 场上一只火灵·守（2026-11-13 血偿代价改「消灭一个己方生物」——须有牺牲位）；P2 场上仅 1/1（教学·3）。没有 \u003e4 血目标且无牌可出 → 主阶段打脸 5 伤（30→25），小怪不掉血。",
-                          "scenario":  {
-                                           "startTurn":  10,
-                                           "firstPlayer":  "P1",
-                                           "player":  {
-                                                          "life":  30,
-                                                          "fatigue":  0,
-                                                          "bank":  [
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0
-                                                                   ],
-                                                          "lands":  [
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        }
-                                                                    ],
-                                                          "units":  [
-                                                                        {
-                                                                            "card":  "C_5F93DCDD"
-                                                                        }
-                                                                    ],
-                                                          "hand":  [
-                                                                       "C_E105FABA"
-                                                                   ],
-                                                          "deck":  [
-                                                                       "C_DA499FAE",
-                                                                       "C_DA499FAE"
-                                                                   ],
-                                                          "grave":  [
-
-                                                                    ]
-                                                      },
-                                           "ai":  {
-                                                      "life":  30,
-                                                      "fatigue":  0,
-                                                      "bank":  [
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0
-                                                               ],
-                                                      "lands":  [
-
-                                                                ],
-                                                      "units":  [
-                                                                    {
-                                                                        "card":  "C_DA499FAE"
-                                                                    }
-                                                                ],
-                                                      "hand":  [
-
-                                                               ],
-                                                      "deck":  [
-                                                                   "C_DA499FAE",
-                                                                   "C_DA499FAE"
-                                                               ],
-                                                      "grave":  [
-
-                                                                ]
-                                                  }
-                                       }
-                      },
-                      {
-                          "id":  "burst-combo-lethal",
-                          "name":  "⑨ 斩杀线：活体炸弹先（参照攻 2）→ 血偿收尾，7 伤正好杀",
-                          "note":  "P1 场[火苗 2/2 + 预组·28 4/5] 手[活体炸弹,血偿] 地3红；P2 7 命空场。排序=炸弹先（参照攻 2）→ 血偿 5 = 7 斩杀；两张的代价各吃一只己方生物（炸弹挑预组·28、血偿吃火苗）。",
-                          "scenario":  {
-                                           "startTurn":  10,
-                                           "firstPlayer":  "P1",
-                                           "player":  {
-                                                          "life":  30,
-                                                          "fatigue":  0,
-                                                          "bank":  [
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0,
-                                                                       0
-                                                                   ],
-                                                          "lands":  [
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_11B82155",
-                                                                            "tokenType":  "Red"
-                                                                        }
-                                                                    ],
-                                                          "units":  [
-                                                                        {
-                                                                            "card":  "C_138CE290"
-                                                                        },
-                                                                        {
-                                                                            "card":  "C_FFF2FD83"
-                                                                        }
-                                                                    ],
-                                                          "hand":  [
-                                                                       "C_5705F9FE",
-                                                                       "C_E105FABA"
-                                                                   ],
-                                                          "deck":  [
-                                                                       "C_DA499FAE",
-                                                                       "C_DA499FAE"
-                                                                   ],
-                                                          "grave":  [
-
-                                                                    ]
-                                                      },
-                                           "ai":  {
-                                                      "life":  7,
-                                                      "fatigue":  0,
-                                                      "bank":  [
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0,
-                                                                   0
-                                                               ],
-                                                      "lands":  [
-
-                                                                ],
-                                                      "units":  [
-
-                                                                ],
-                                                      "hand":  [
-
-                                                               ],
-                                                      "deck":  [
-                                                                   "C_DA499FAE",
-                                                                   "C_DA499FAE"
-                                                               ],
-                                                      "grave":  [
-
-                                                                ]
-                                                  }
-                                       }
-                      }
-                  ]
+    "_说明": "红快攻 AI 策略教学式固定盘面（2026-11-04 建，2026-11-13 削弱版改版，2026-11-30 活体炸弹出组改版：炸弹场景①删除，斩杀线场景改「战后血偿 5 点收尾」；卡组数量 2026-11-30 调整为火灵攻/守各5+火苗10+血偿10）。验证血偿准入、拆波与战后收尾（攻击后资源反问 0–2 块产红新地补最后 5 点）。scenario 块与 Assets/Configs/TutorialConfig2.json 的 TutorialScenario 逐字段同构，经 TutorialScenarioSeeder 静默注入（教学直入口径）。断言在 TideSim/TutorialScenarioCheck.cs（dotnet run --project TideSim -- --tutorial-scenario）；两张法术的连锁/代价口径另由 TideSim/ChainCastCheck.cs 引擎级取证（--chain-cast）。",
+    "_卡表": {
+        "C_E105FABA": "血偿（法术：对一敌方单位 5 伤；净红 2 + 代价=消灭一个己方生物）",
+        "C_138CE290": "火苗 2/2（0 费，可攻击）",
+        "C_57BA44EC": "火灵·攻 1/1（1 红；登场给己方单位 +2 攻，地≤3 再抽 1）",
+        "C_5F93DCDD": "火灵·守 1/1（noAttack，不可攻击）",
+        "C_DA499FAE": "教学·3 1/1（填充牌）",
+        "C_03E4B181": "教学·8 7/7（血偿的 7 血目标）",
+        "C_FFF2FD83": "预组·28 4/5（高单位价值=对手代价必挑走的那只）",
+        "C_C4A9FF45": "林地守卫 1/7（Guardian，未横置守卫臂用）",
+        "C_11B82155": "教学·35（地牌载体，tokenType 锁红）"
+    },
+    "scenarios": [
+        {
+            "id": "blood-hold-1hp",
+            "name": "① 血偿对 1/1 不打（留手）",
+            "note": "P1 手[血偿,火苗] 地3红+钱包1灰（火苗充能加价走钱包） 场空；P2 场上仅 1/1（教学·3）。无生命>4 的目标→血偿留手到无牌可出才打脸（2026-11-13 代价改「消灭一个己方生物」：火苗先下场当牺牲位，血偿出手将其消灭）。",
+            "scenario": {
+                "startTurn": 10,
+                "firstPlayer": "P1",
+                "player": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        }
+                    ],
+                    "units": [],
+                    "hand": [
+                        "C_E105FABA",
+                        "C_138CE290"
+                    ],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                },
+                "ai": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [],
+                    "units": [
+                        {
+                            "card": "C_DA499FAE"
+                        }
+                    ],
+                    "hand": [],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                }
+            }
+        },
+        {
+            "id": "blood-hit-7hp",
+            "name": "② 血偿对 7 血目标打",
+            "note": "P1 手[血偿] 地3红 场上一只火灵·守（不可攻击，读数不被补刀污染；2026-11-13 血偿代价改「消灭一个己方生物」——须有牺牲位）；P2 场上 7/7（教学·8）。出现生命>4 的正经目标→血偿出手，5 伤砸 7 血（7→2）。",
+            "scenario": {
+                "startTurn": 10,
+                "firstPlayer": "P1",
+                "player": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        }
+                    ],
+                    "units": [
+                        {
+                            "card": "C_5F93DCDD"
+                        }
+                    ],
+                    "hand": [
+                        "C_E105FABA"
+                    ],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                },
+                "ai": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [],
+                    "units": [
+                        {
+                            "card": "C_03E4B181"
+                        }
+                    ],
+                    "hand": [],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                }
+            }
+        },
+        {
+            "id": "wave-split-same-atk",
+            "name": "③ 同攻 2/2×2 + 对手留 4 费 → 拆波（先攻后铺）",
+            "note": "P1 场上=火苗×2（同 2 攻）手[火灵·攻]；P2 留费 4（bank 4 红，留费臂）。拆波开启：出牌循环前先打一轮，两只 2/2 的攻击宣言都早于第一次出牌。",
+            "scenario": {
+                "startTurn": 10,
+                "firstPlayer": "P1",
+                "player": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        }
+                    ],
+                    "units": [
+                        {
+                            "card": "C_138CE290"
+                        },
+                        {
+                            "card": "C_138CE290"
+                        }
+                    ],
+                    "hand": [
+                        "C_57BA44EC"
+                    ],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                },
+                "ai": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        4,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [],
+                    "units": [],
+                    "hand": [],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                }
+            }
+        },
+        {
+            "id": "wave-mixed-no-split",
+            "name": "④ 混编 4攻+2攻 → 不拆（先铺后攻）",
+            "note": "P1 场上=预组·28(4攻)+火苗(2攻) 手[火灵·攻]；P2 留费 4。同攻条件不满足→拆波关闭，走旧序：出牌循环先于战斗。",
+            "scenario": {
+                "startTurn": 10,
+                "firstPlayer": "P1",
+                "player": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        }
+                    ],
+                    "units": [
+                        {
+                            "card": "C_FFF2FD83"
+                        },
+                        {
+                            "card": "C_138CE290"
+                        }
+                    ],
+                    "hand": [
+                        "C_57BA44EC"
+                    ],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                },
+                "ai": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        4,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [],
+                    "units": [],
+                    "hand": [],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                }
+            }
+        },
+        {
+            "id": "wave-split-guard",
+            "name": "⑤ 同攻 2/2×2 + 对手未横置守卫 → 拆波（守卫臂）",
+            "note": "P1 场上=火苗×2（同 2 攻）手[火灵·攻]；P2 场上=林地守卫(1/7 Guardian，未横置)、留费 0。拆波触发条件的另一半：对手有未横置守卫。",
+            "scenario": {
+                "startTurn": 10,
+                "firstPlayer": "P1",
+                "player": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        }
+                    ],
+                    "units": [
+                        {
+                            "card": "C_138CE290"
+                        },
+                        {
+                            "card": "C_138CE290"
+                        }
+                    ],
+                    "hand": [
+                        "C_57BA44EC"
+                    ],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                },
+                "ai": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [],
+                    "units": [
+                        {
+                            "card": "C_C4A9FF45"
+                        }
+                    ],
+                    "hand": [],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                }
+            }
+        },
+        {
+            "id": "blood-face-no-cards",
+            "name": "⑥ 血偿：手里没别的牌可出 → 直接打脸",
+            "note": "P1 手[血偿] 地3红 场上一只火灵·守（2026-11-13 血偿代价改「消灭一个己方生物」——须有牺牲位）；P2 场上仅 1/1（教学·3）。没有 >4 血目标且无牌可出 → 主阶段打脸 5 伤（30→25），小怪不掉血。",
+            "scenario": {
+                "startTurn": 10,
+                "firstPlayer": "P1",
+                "player": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        }
+                    ],
+                    "units": [
+                        {
+                            "card": "C_5F93DCDD"
+                        }
+                    ],
+                    "hand": [
+                        "C_E105FABA"
+                    ],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                },
+                "ai": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [],
+                    "units": [
+                        {
+                            "card": "C_DA499FAE"
+                        }
+                    ],
+                    "hand": [],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                }
+            }
+        },
+        {
+            "id": "post-combat-blood-finisher",
+            "name": "⑦ 战后收尾：攻击后放产红新地（多余血偿）→ 血偿补最后 5 点斩杀",
+            "note": "P1 场[火苗 2/2] 手[血偿×2] 地3红（其中 2 块已横置——注入后 C# 侧手动横置，剩 1 红）；P2 4 命空场。主阶段：血偿付不起（差 1 红）也不当地（停手线 3）；火苗攻击 P2（4→2）。战后收尾（2026-11-30）：1 红 + 代价生物（火苗）+ 手里血偿 → 资源反问差 1 红 → 第二张血偿入池当第 4 地（锁红）→ 血偿打脸 5 点收尾（P2 ≤0，火苗作为代价被消灭）。",
+            "scenario": {
+                "startTurn": 10,
+                "firstPlayer": "P1",
+                "player": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        }
+                    ],
+                    "units": [
+                        {
+                            "card": "C_138CE290"
+                        }
+                    ],
+                    "hand": [
+                        "C_E105FABA",
+                        "C_E105FABA"
+                    ],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                },
+                "ai": {
+                    "life": 4,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [],
+                    "units": [],
+                    "hand": [],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                }
+            }
+        }
+    ]
 }

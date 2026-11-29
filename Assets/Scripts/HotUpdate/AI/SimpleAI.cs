@@ -257,6 +257,40 @@ namespace SynergyUI
             if (!core.IsGameOver)
                 await DoCombatAsync(core, me);
 
+            // 4.4 战后收尾（2026-11-30 红预组改版）：生物攻击完成后，策略要求时进入「收尾」循环
+            //     ——红=补 0–2 块计划内新地后打出最后 5 点血偿。放在激励之前：避免激励把收尾
+            //     要用的 1 红花掉。默认策略 WantsPostCombatFinisher=false，其余套牌零变化。
+            //     循环最多 4 轮（够 2 块地 + 出牌）；铺地/出牌均走既有 PlayLands/出牌管线
+            //     （ShouldLand/WantLand/ShouldHold 在收尾态由策略收窄到计划内动作）。
+            if (!core.IsGameOver
+                && _strategy.WantsPostCombatFinisher(core, me)
+                && _strategy.BeginPostCombatFinisher(core, me))
+            {
+                try
+                {
+                    for (int round = 0; round < 4 && !core.IsGameOver; round++)
+                    {
+                        bool landProgress = false;
+                        if (_strategy.WantsLandTopUp(core, me))
+                        {
+                            int before = core.ElementPool.GetPooledCards(me)?.Count ?? 0;
+                            PlayLands(core, me);
+                            int after = core.ElementPool.GetPooledCards(me)?.Count ?? 0;
+                            landProgress = after > before;
+                        }
+                        bool cardProgress = await PlayBestAffordableCardAsync(core, me);
+                        if (!landProgress && !cardProgress) break;
+                        await SettleAfterAiActionAsync(core, me);
+                        await PaceAsync();
+                    }
+                    SettleStack(core);
+                }
+                finally
+                {
+                    _strategy.EndPostCombatFinisher(core, me);
+                }
+            }
+
             // 4.5 战斗间再动（2026-09-21 激励时机修复 + 2026-11-01 技能优先）：
             //     先发动英雄技能（红=重整：解最高攻攻击者的横置，立刻再打一波），再补牌
             //     （激励/火灵等只有在攻击者横置后才有候选）；随后第二波攻击让解横置者再动一次。

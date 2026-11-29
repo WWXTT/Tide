@@ -55,6 +55,13 @@ namespace SynergyUI
         /// 计价按既定 fallback 回落数量口径，装载完成后恢复正解。</summary>
         public static List<CardData> LoadAll()
         {
+            // 2026-11-30 显示/判定同源：CardCatalog 是 Unity 侧唯一卡源——装载入口自注入 SummonToken
+            // 模板解析器（与 BattleController/AiDuelRunner/NetBattleChannel/合成器五处手工注入同值
+            // CardCatalog.GetById）。此前仅战斗/合成器上下文注入，卡组构筑等纯显示面解析器=null →
+            // 奖励位召唤按表行锚价 0 推 → 深潭碑（Then=召唤潮痕碑）充盈门槛卡面渲染 1，与战斗判定
+            //（模板价+2=2，蓝充盈场景断言口径）分叉。本口每次调用重申（AiDuelRunner 收尾置 null 后，
+            // 界面任意一次取卡即恢复）；装载中重入 GetById 走既有空表防护，计价回落不变。
+            CardCore.Attribute.Handlers.SummonTokenHandler.ResolveTemplate = GetById;
             // 装载中禁 Invalidate（2026-10-26 首切效果表 NRE 修复，10-22 分账修复漏堵的口）：
             // _tutorialStampUtc 在教学表解析成功后才记账（坏 JSON 重试语义），解析途中回调
             // GetById 的盯盘必见「tutorial mtime ≠ MinValue」判过期 → 重入 LoadAll 走本行
@@ -234,6 +241,10 @@ namespace SynergyUI
         /// （教学演示数值错乱的通道）。mtime 查盘按 2 秒节流防高频 IO。</summary>
         public static CardData GetById(string id)
         {
+            // 2026-11-30 显示/判定同源（详见 LoadAll 头注）：GetById 是显示层取卡热路径——
+            // 缓存新鲜时不经过 LoadAll，解析器重申放这里才能覆盖「AiDuelRunner 收尾置 null 后
+            // 界面继续浏览」的场景（每次一次静态写，成本可忽略）。
+            CardCore.Attribute.Handlers.SummonTokenHandler.ResolveTemplate = GetById;
             if (_byId == null)
                 LoadAll();
             else if ((DateTime.UtcNow - _lastStaleCheckUtc).TotalSeconds >= 2)

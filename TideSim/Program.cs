@@ -53,6 +53,13 @@ namespace TideSim
             if (args.Length > 0 && args[0] == "--scenario")
                 return ScenarioCheck.Run();
 
+            // 新旧红策略 A/B（2026-11-30 红预组改版验收）：同卡组先后手各半，收尾行为签名计数
+            if (args.Length > 0 && args[0] == "--red-lethal-ab")
+            {
+                var ab = SimOptions.Parse(args);
+                return RedLethalAbCheck.Run(ab.Games, ab.Seed, ab.MaxTurns, ab.Detail);
+            }
+
             // 召唤落位专项探针（2026-11-20 计划 §7-5/6/8）：LAE 计划行/特征/折叠、Apply 逐只落位、
             // 默认计划 A/B、观测 v20 常量与数值——命令行可跑的自动化证据
             if (args.Length > 0 && args[0] == "--summon-placement-probe")
@@ -77,6 +84,10 @@ namespace TideSim
             // 枯竭「全取」探针（2026-11-15 临时，验完删）：对手元素池一次抹光
             if (args.Length > 0 && args[0] == "--erase-all-probe")
                 return EraseAllProbe.Run();
+
+            // 查重/门预算/颜色锚数据层探针（2026-11-30 临时，验完删）
+            if (args.Length > 0 && args[0] == "--dedupe-color-gate-probe")
+                return DedupeColorGateProbe.Run();
 
             // 手牌上限基值 7 / 自己回合无上限（2026-11-18 规则改版验收）
             if (args.Length > 0 && args[0] == "--hand-overflow-probe")
@@ -190,7 +201,8 @@ namespace TideSim
             Console.WriteLine("          [--matchup all|cross|mirror|red-blue|red-green|blue-green]");
             Console.WriteLine("          [--detail] [--quiet] [--match-log]");
             Console.WriteLine("  TideSim --scenario            场景回归（红快攻策略闸门直调断言）");
-            Console.WriteLine("  TideSim --tutorial-scenario   教学式固定盘面回归（红快攻9场景 + 蓝充盈6场景 + 自由分支10场景）");
+            Console.WriteLine("  TideSim --red-lethal-ab       新旧红策略 A/B（同卡组，先后手各 100；--games 200）");
+            Console.WriteLine("  TideSim --tutorial-scenario   教学式固定盘面回归（红快攻7场景 + 蓝充盈6场景 + 自由分支10场景）");
             Console.WriteLine("  TideSim --keyword-scenario    教学二关键词课回归（basics_plus 结构 + 11 段引擎断言）");
             Console.WriteLine("  TideSim --tutorial-guide-audit 教学表现层审计（四档 guide mask/highlight/pause 静态校验）");
             Console.WriteLine("  TideSim --hunt-reset          狩猎探针（生物∪角色比生命择敌 + 横置强击 + 击杀重置 + 幂等）");

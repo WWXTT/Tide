@@ -38,8 +38,8 @@ namespace SynergyUI
     }
 
     /// <summary>战斗 VFX 路由表（Phase 1 2026-10-23）：按颜色+角色查粒子 prefab。
-    /// 资产=Assets/Art/VFX/BattleVfxCatalog.prefab（Assets/Editor/配置/BattleVfxCatalogBuilder
-    /// 菜单生成）；运行时由 BattleVfxFx 加载实例化取件，不常驻场景。
+    /// 资产=Assets/Art/VFX/BattleVfxCatalog.prefab（2026-11-30 起生成器菜单已删，直接在
+    /// prefab 上手改 entries）；运行时由 BattleVfxFx 加载实例化取件，不常驻场景。
     /// Find 精确匹配（缺配/未命中返回 null——调用方兜底 BattleEffectFx 的 MagicOrb+Impact）；
     /// 同 (color,role) 多条时取数组首条（次选条目排在后面，调序即换件）。</summary>
     public class BattleVfxCatalog : MonoBehaviour

@@ -161,7 +161,7 @@ namespace SynergyUI
                 {
                     var fx = castable[i];
                     var text = AtomText.RenderEffectSummary(new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, d,
-                        AtomTextColor.UiCard); // 条件黄（2026-11-30 着色定案：UI 静态面奖励白）
+                        AtomTextColor.On); // 固定色（2026-11-30 二次定案）：条件黄/奖励绿/代价红
                     it.ActiveEffectLabels.Add(SpellEffectLabel(fx, i));
                     it.ActiveEffectLines.Add(text ?? "");
                     // 费用组=净费（无代价=模式费）；2026-11-09 逐色进位：卡侧费=引擎实扣整数
@@ -179,7 +179,7 @@ namespace SynergyUI
                     var timing = (TriggerTiming)fx.TriggerTiming;
                     var isActive = timing == TriggerTiming.Activate_Active || timing == TriggerTiming.Activate_Instant;
                     var text = AtomText.RenderEffectSummary(new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, d,
-                        AtomTextColor.UiCard); // 条件黄（2026-11-30 着色定案：UI 静态面奖励白）
+                        AtomTextColor.On); // 固定色（2026-11-30 二次定案）：条件黄/奖励绿/代价红
                     if (string.IsNullOrEmpty(text)) continue;
                     if (isActive && string.IsNullOrEmpty(it.ActiveEffectText))
                     {
@@ -314,13 +314,11 @@ namespace SynergyUI
             bool autoSuppressed = !insulatorActive
                                   && CardCore.Attribute.SuppressRules.IsAutoSuppressed(sup.nullify, sup.sleep);
 
-            // 着色策略（2026-11-30 用户定案）：本地模式有引擎对象→对战面（有限分支 Gate 奖励逐门
-            // 绿/红，判定单源=IsGateArmedPreview，金圈同口径）；网络/快照模式→UI 静态面（条件黄、奖励白）。
+            // 着色策略（2026-11-30 二次定案=固定色）：不再分对战/静态面、不随局面重评——
+            // 「能否触发」归金圈美术表现（GateArmedNow→IsGateArmedPreview 单源）。
             // 被压行不传策略（null=零标签）——TMP 内层色标签会压过 SuppressedText 外层灰显，
-            // 删除线灰显完整性优先于分支着色。
-            var colors = v.CoreCard != null
-                ? AtomTextColor.ForBattle(a => BranchConditionEvaluator.IsGateArmedPreview(v.CoreCard, a?.branch))
-                : AtomTextColor.UiCard;
+            // 删除线灰显完整性优先于着色。
+            var colors = AtomTextColor.On;
             var activeColors = activeSuppressed ? null : colors;
             var autoColors = autoSuppressed ? null : colors;
 

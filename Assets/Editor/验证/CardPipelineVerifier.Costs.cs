@@ -140,7 +140,7 @@ namespace CardCore.Editor
 
                 // ---- ② 净费 0 的卡可付（免费卡合法）----
                 // 2026-11-08 效果级化：代价挂主动效果 Costs（法术施放=使用所选主动效果——
-                // 真实免费代价卡形态，同教学潮汐族；模式行计弃牌闸、锚价净费单源）
+                // 真实免费代价卡形态，同教学潮起族（旧名潮汐）；模式行计弃牌闸、锚价净费单源）
                 var freeData = new CardData
                 {
                     ID = "VERIFY_FREE_COST", CardName = "免费代价卡", Supertype = Cardtype.Spell,
@@ -227,7 +227,7 @@ namespace CardCore.Editor
                        "代价执行真发生（弃 1 手牌——填充卡离手）");
 
                 // ---- ⑥ 法术主动行代价·声明期闸（2026-11-09 补闸回归）----
-                // 潮汐族形态：法术唯一主动效果行带 Payload 代价（资敌抽1=蓝生成面）。此前 payloadCosts
+                // 潮起族形态（旧名潮汐）：法术唯一主动效果行带 Payload 代价（资敌抽1=蓝生成面）。此前 payloadCosts
                 // 只收非主动行，「仅主动行带代价」的法术在无代价早退处整段跳闸——③地牌门槛的法术
                 // 模式分支不可达：0基价+代价净费归零的法术无同色地也照常声明入栈弹连锁窗。
                 var gateData = new CardData
@@ -349,7 +349,7 @@ namespace CardCore.Editor
                 return inst != null ? CostDerivationService.PayloadUnitGrant(inst) : 0;
             }
 
-            CardData FoeCard(string id, AtomicEffectEntry payload)
+            CardData FoeCard(string id, AtomicEffectEntry payload, AtomicEffectEntry extraFeeAtom = null)
             {
                 var d = new CardData
                 {
@@ -361,6 +361,9 @@ namespace CardCore.Editor
                     // **一次取整**（最大余数法）——Heal1 的绿 0.45 争不到余数被吸收（绿桶 0、抵扣无
                     // 落牙）；Heal 提到 2 → 红 0.9+绿 0.9、payInt=round(1.8)=2 → 绿得 1 → 抵扣落牙
                     //（Pre4→Net3·Applied1）。绿色分量非「0.5 绿/点直进绿桶」，须 ≥0.5 且争到取整余数。
+                    // 2026-11-30 指示物行回彩色：AddPowerUp 载荷=蓝账单（0.5 蓝/层），抵扣须费内有
+                    // 蓝桶——+1/+1 臂经 extraFeeAtom 加 DrawCard1（蓝 2×0.9 → 蓝桶 2）落牙
+                    //（Pre6→Net5·Applied1，探针实证）；治疗臂照旧用绿桶，不带蓝牙。
                     AttackAbility = true, GuardAbility = true,
                     Power = 2, Life = 2,
                     Effects = new List<CardEffectData>
@@ -368,12 +371,14 @@ namespace CardCore.Editor
                         new CardEffectData
                         {
                             Id = id + "_EFF",
-                            AtomicEffects = new List<AtomicEffectEntry>
-                                { Atom(AtomicEffectType.DealDamage, value: 1, kinds: new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit }),
-                                  Atom(AtomicEffectType.Heal, value: 2) }, // 绿色分量（×0.9 后 0.9，一次取整争到 1 绿）
                         },
                     },
                 };
+                var feeAtoms = new List<AtomicEffectEntry>
+                    { Atom(AtomicEffectType.DealDamage, value: 1, kinds: new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit }),
+                      Atom(AtomicEffectType.Heal, value: 2) }; // 绿色分量（×0.9 后 0.9，一次取整争到 1 绿）
+                if (extraFeeAtom != null) feeAtoms.Add(extraFeeAtom);
+                d.Effects[0].AtomicEffects = feeAtoms;
                 if (payload != null)
                     d.Effects[0].Costs = new List<CostEntry> { new CostEntry { payloads = new List<AtomicEffectEntry> { payload } } };
                 return d;
@@ -426,7 +431,8 @@ namespace CardCore.Editor
                        $"资敌治疗代价净费 −{healPrice}（抵扣前费 {healPre}〔含代价栏占槽差额〕 → 净费 {healPre - healPrice}）");
                 int buffPrice = FoePrice(plusOneFoe);
                 Assert(buffPrice == 1, $"资敌 +1/+1 的代价价=1（实际 {buffPrice}）");
-                var buffData = FoeCard("VERIFY_FOE_BUFF", plusOneFoe);
+                // 蓝牙：AddPowerUp 载荷 2026-11-30 回蓝后须费内有蓝桶才落牙（同治疗臂绿桶机制）
+                var buffData = FoeCard("VERIFY_FOE_BUFF", plusOneFoe, Atom(AtomicEffectType.DrawCard, value: 1));
                 int buffPre = PreTotal(buffData);
                 Assert(NetTotal(buffData) == buffPre - buffPrice,
                        $"资敌 +1/+1 代价净费 −{buffPrice}（抵扣前费 {buffPre}〔含代价栏占槽差额〕 → 净费 {buffPre - buffPrice}）");

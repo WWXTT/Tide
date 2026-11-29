@@ -55,8 +55,9 @@ namespace CardCore
                     // 限量改走唯一门（每卡组 1 张，ComposerCatalog.IsUniqueGate），不再看准备阶段是否自然抽到。
                     return true;
                 case "Devotion": // 专一（2026-11-30 定案）：纯构筑纯度标识，**奖励无条件触发**——
-                    // 构筑约束改走卡组纯度审计（ComposerCatalog.AuditDevotion：卡组内所有专一分支
-                    // 奖励内容须完全一致，且不得携带其他任何有限分支/自由分支效果），对局内不再看条件。
+                    // 构筑约束改走卡组纯度审计（ComposerCatalog.AuditDevotion：卡组只能由一种卡带专一
+                    // ——不同卡即使奖励内容相同也不得同带，同名多张可；且不得携带其他任何有限分支/
+                    // 自由分支效果），对局内不再看条件。
                     return true;
                 case "DrawnInStandbyThisTurn": // 已废弃（2026-11-29 唯一改版，表行 GateId 已改 Unique）——
                     // 保留旧键仅作存档数据兜底；无门引用，判定回落「准备阶段自然抽到」。
@@ -177,7 +178,8 @@ namespace CardCore
         /// 返回 null=不可评估（非 Gate 载荷/空 gateId/CostGate 哨兵/未知门/无活动对局）——消费方
         /// 据此不上色；true=能达成；false=未达成。局面门族条件只读局面（outcome 不参与），
         /// 传全新 EffectOutcome 即可；**不可**改用 BranchEngines.EvaluateActiveCondition（拼抢
-        /// 分支有弃牌副作用）。UI 消费面=AtomTextColor.ForBattle 回调。</summary>
+        /// 分支有弃牌副作用）。消费面=金圈 GateArmedNow（卡面文字着色已于 2026-11-30 二次定案改固定色，
+        /// 不再走此口）。</summary>
         public static bool? IsGateArmedPreview(Card host, BranchEntryData b)
         {
             if (host == null || b == null || (BranchSettleKind)b.settle != BranchSettleKind.Gate

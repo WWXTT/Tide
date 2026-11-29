@@ -14,7 +14,8 @@ namespace TideSim
     /// 「己方战场:生物; 己方战场:结界;己方元素池:卡」——落点由解析层选定（结算期弹窗 /
     /// AI 与无头代选 / 超时兜底），handler 只做规则送墓 + 逐卡 +1 临时彩元素。
     ///
-    /// 盘面 = 教学一 basics_10 时点：教学·2（C_95DC98E5）在场 + 教学·1（C_3D10E1A5）地牌在池，
+    /// 盘面 = 教学一 basics_10 时点：教学·2（C_95DC98E5）在场 + 教学生物1（C_7EC71001）地牌在池
+    /// （原教学·1 C_3D10E1A5 已并入教学生物1——2026-11-30 查重去重），
     /// 注入走 TutorialScenarioSeeder（教学同口径）。断言只认外部证据：区移动 / 临时钱包
     /// TempElements[Any] / 元素池 PooledCards，不读 handler 内部状态。
     ///
@@ -29,7 +30,7 @@ namespace TideSim
     {
         private const int RngSeed = 20261114;
         private const string UnitId = "C_95DC98E5";  // 教学·2（效果宿主=牺牲原子唯一引用者）
-        private const string LandId = "C_3D10E1A5";  // 教学·1（basics_09 放置的地牌）
+        private const string LandId = "C_7EC71001";  // 教学生物1（basics_09 放置的地牌；原教学·1 已并入）
 
         private static int _fail;
         private static GameBoard.BoardState _board;

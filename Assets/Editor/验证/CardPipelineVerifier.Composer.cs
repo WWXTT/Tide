@@ -387,10 +387,10 @@ namespace CardCore.Editor
                    && drawGates.Any(g => g.Id == "LandsLe3") && drawGates.Any(g => g.Id == "HandEmpty")
                    && drawGates.Any(g => g.Id == "LifeLe7") && drawGates.Any(g => g.Id == "Devotion"),
                    "局面门目录与产出无关（任意主干原子可挂，含二批三门；总数随目录扩缩不锚）");
-            // 专一门（2026-11-30 定案）：表行 Budget=5 镜像唯一（门预算只是奖励放置上限与观测面，
-            // 不改费用推导方向）；判定恒真 + 卡组纯度审计另有专段（TestBranchEngines 7a）
-            Assert(drawGates.First(g => g.Id == "Devotion").Budget == 5,
-                   "专一门预算锚：5（表 Budget 列，镜像「唯一」）");
+            // 专一门（2026-11-30 定案）：表行 Budget=2（同日晚由镜像唯一的 5 降为 2，不再镜像——
+            // 门预算只是奖励放置上限与观测面，不改费用推导方向）；判定恒真 + 卡组纯度审计另有专段（TestBranchEngines 7a）
+            Assert(drawGates.First(g => g.Id == "Devotion").Budget == 2,
+                   "专一门预算锚：2（表 Budget 列——2026-11-30 定案降 2，不再镜像「唯一」）");
             // 门槛行不入主干/奖励（2026-10-23 入表：位 8 排除——防门槛行漏进原子库与卡组合）；
             // GateId 非空对齐目录派生口径（预言行带位 8 但走预言维度、非局面门——目录不收）
             var gateRowsFromTable = CardCore.Attribute.AtomicEffectTable.GetAll()
@@ -429,10 +429,10 @@ namespace CardCore.Editor
             Assert(drawGates.All(g => gateRowsFromTable.Any(r => r.GateId == g.Id && r.Budget == g.Budget))
                    && drawGates.All(g => gatePremium.TryGetValue(g.Id, out var pb) && pb == g.Budget),
                    "门槛预算三面同源：表 Budget 列 = 目录 Budget = BuildGatePremium（逐项相等——预算唯一来源=表）");
-            Assert(drawGates.First(g => g.Id == "Unique").Budget == 3
+            Assert(drawGates.First(g => g.Id == "Unique").Budget == 5
                    && drawGates.First(g => g.Id == "LifeBelowOpp").Budget == 1
                    && drawGates.First(g => g.Id == "FirstEffectThisTurn").Budget == 2,
-                   "状态门预算锚：唯一 3 / 生命低于对手 1 / 本回合第一个效果 2（表 Budget 列——2026-11-05 表定档，2026-11-29 改名）");
+                   "状态门预算锚：唯一 5 / 生命低于对手 1 / 本回合第一个效果 2（表 Budget 列——唯一 2026-11-30 由 3 提至 5；2026-11-05 表定档，2026-11-29 改名）");
             Assert(drawGates.First(g => g.Id == "LandsLe3").Budget == 2
                    && drawGates.First(g => g.Id == "HandEmpty").Budget == 2
                    && drawGates.First(g => g.Id == "LifeLe7").Budget == 2,
@@ -726,6 +726,33 @@ namespace CardCore.Editor
             int slotsAfter = CostDerivationService.CountEffectSlots(noCost);
             Assert(slotsBefore == slotsAfter && slotsAfter == 1,
                    $"挂代价不计槽（挂前 {slotsBefore} / 挂后 {slotsAfter}——灰槽位费已删）");
+
+            // ---- ⑧ 代价门锁侧（2026-11-30 用户定案：域=受益方反面·单域锁死；牌库数量恒 1） ----
+            // DomainOptionsOf 代价语境（costGate=true）按 CostLockPolarity 取反收窄：抽牌(p=+1)
+            // 代价=对方牌库（对手抽牌·资敌）、弃牌(p=−1)代价=己方手牌（自己弃牌·自伤）、弹回(p=−1)
+            // 双 selector 均锁己方；效果语境（false）照旧行极性——回归零漂移。数量恒 1（牌库域）
+            // 的 tiers 归一在 BindAtomTargetRow 局部（deckCost），本节断言其判定源=锁侧选项与极性。
+            var drawCfg = Cfg(AtomicEffectType.DrawCard);
+            var discardCfg = Cfg(AtomicEffectType.DiscardCard);
+            Assert(SynergyUI.EffectComposerScreen.CostLockPolarity(drawCfg) == -1f
+                   && SynergyUI.EffectComposerScreen.CostLockPolarity(discardCfg) == 1f,
+                   "代价锁侧极性：p>0→−1（锁对方·资敌）/ p<0→+1（锁己方·自伤）——与 PayloadCostDomain wantEnemy 同口径");
+            var drawCost = SynergyUI.EffectComposerScreen.DomainOptionsOf(drawCfg, false, true);
+            Assert(drawCost.Count == 1 && drawCost[0] == "对方牌库:卡",
+                   $"代价=抽牌 域=对方牌库·对手抽牌（实际：{string.Join(";", drawCost)}）");
+            var drawEff = SynergyUI.EffectComposerScreen.DomainOptionsOf(drawCfg, false);
+            Assert(drawEff.Count == 1 && drawEff[0] == "己方牌库:卡",
+                   $"效果=抽牌 域=己方牌库（回归不变）（实际：{string.Join(";", drawEff)}）");
+            var discardCost = SynergyUI.EffectComposerScreen.DomainOptionsOf(discardCfg, false, true);
+            Assert(discardCost.Count == 1 && discardCost[0] == "己方手牌:卡",
+                   $"代价=弃牌 域=己方手牌·自己弃牌（实际：{string.Join(";", discardCost)}）");
+            var discardEff = SynergyUI.EffectComposerScreen.DomainOptionsOf(discardCfg, false);
+            Assert(discardEff.Count == 1 && discardEff[0] == "对方手牌:卡",
+                   $"效果=弃牌 域=对方手牌（回归不变）（实际：{string.Join(";", discardEff)}）");
+            var returnCost = SynergyUI.EffectComposerScreen.DomainOptionsOf(
+                Cfg(AtomicEffectType.ReturnToHand), false, true);
+            Assert(returnCost.Count == 2 && returnCost[0] == "己方战场:生物" && returnCost[1] == "己方战场:结界",
+                   $"代价=弹回 双 selector 均锁己方侧（实际：{string.Join(";", returnCost)}）");
         }
 
         /// <summary>

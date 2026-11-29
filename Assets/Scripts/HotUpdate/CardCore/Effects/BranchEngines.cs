@@ -730,7 +730,7 @@ namespace CardCore
                 });
                 // 2026-11-18 用户定案（第三版·**己方释放法术后**触发）：只评估**施放者本人**，
                 // 且仅当施放物是**法术**——结界/生物（深潭碑等）施放不触发（回响自繁殖断链）；
-                // 蓝套自己的法术（潮汐/回潮）能触发自己的碑。
+                // 蓝套自己的法术（潮起/寒冬/潮落，2026-11-30 更名与改版后口径）能触发自己的碑。
                 if (note.caster != null && note.card is IHasSupertype hs && hs.Supertype == Cardtype.Spell)
                     EvaluateManaSurplusEngines(note.caster, core);
             }

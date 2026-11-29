@@ -192,11 +192,9 @@ namespace SynergyUI
             int activeIdx = 0;
             _pendingEffectRows = null; // 防跨悬停残留（换卡不带上一张的行）
             _pendingEffectSpeed = null;
-            // 着色策略（2026-11-30 用户定案）：本地模式悬停单位卡为宿主→对战面（条件黄+有限分支
-            // Gate 奖励逐门绿/红，IsGateArmedPreview 单源）；无引擎对象→UI 静态面（条件黄、奖励白）
-            var colors = card.CoreCard != null
-                ? AtomTextColor.ForBattle(a => BranchConditionEvaluator.IsGateArmedPreview(card.CoreCard, a?.branch))
-                : AtomTextColor.UiCard;
+            // 着色策略（2026-11-30 二次定案=固定色）：条件黄/奖励绿/代价红，不随局面重评——
+            // 「能否触发」归金圈美术表现（GateArmedNow→IsGateArmedPreview 单源）
+            var colors = AtomTextColor.On;
             if (data?.Effects != null)
             {
                 foreach (var fx in data.Effects)

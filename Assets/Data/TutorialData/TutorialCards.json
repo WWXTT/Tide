@@ -46,26 +46,6 @@
       "hash": "DA499FAE"
     },
     {
-      "id": "C_3D10E1A5",
-      "cardName": "教学·1",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "power": 1,
-      "life": 2,
-      "costList": [
-        1.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学",
-        "训练池"
-      ],
-      "hash": "1BD7389C"
-    },
-    {
       "id": "C_C279F399",
       "cardName": "教学·5",
       "supertype": "Creature",
@@ -1496,7 +1476,7 @@
     },
     {
       "id": "C_DDB09243",
-      "cardName": "潮汐",
+      "cardName": "潮起",
       "supertype": "Spell",
       "costList": [
         0.0,
@@ -1511,7 +1491,7 @@
       "effectIds": [
         "C9BDE58E"
       ],
-      "hash": "69535E51"
+      "hash": "0DAD0F90"
     },
     {
       "id": "C_3FE20343",
@@ -1715,7 +1695,7 @@
       "costList": [
         0.0,
         0.0,
-        0.0,
+        2.0,
         0.0
       ],
       "tags": [
@@ -1828,7 +1808,7 @@
     },
     {
       "id": "C_F604F751",
-      "cardName": "乱锋",
+      "cardName": "潮落",
       "supertype": "Spell",
       "costList": [
         0.0,
@@ -1843,7 +1823,7 @@
       "effectIds": [
         "EA8346E6"
       ],
-      "hash": "C81B3812"
+      "hash": "14054B4B"
     },
     {
       "id": "C_DF45065E",
@@ -1950,9 +1930,9 @@
       "supertype": "Creature",
       "attackAbility": true,
       "costList": [
+        0.0,
+        0.0,
         1.0,
-        0.0,
-        0.0,
         0.0
       ],
       "tags": [
@@ -1973,9 +1953,9 @@
       "supertype": "Creature",
       "guardAbility": true,
       "costList": [
+        0.0,
+        0.0,
         1.0,
-        0.0,
-        0.0,
         0.0
       ],
       "tags": [
@@ -2146,24 +2126,6 @@
         "教学"
       ],
       "hash": "732BCF71"
-    },
-    {
-      "id": "C_FC5BC585",
-      "cardName": "教学·白板2/4甲",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "power": 2,
-      "life": 4,
-      "costList": [
-        1.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学"
-      ],
-      "hash": "FC5BC585"
     },
     {
       "id": "C_036D0A6A",
@@ -3005,7 +2967,7 @@
         0.0,
         1.0
       ],
-      "hash": "6FF064D1"
+      "hash": "5777F63F"
     },
     {
       "id": "C_046A30F8",
@@ -3231,9 +3193,9 @@
         0.0,
         0.0,
         0.0,
-        2.0
+        6.0
       ],
-      "hash": "20867D97"
+      "hash": "C7F9D467"
     },
     {
       "id": "C_D1A00010",
@@ -3304,7 +3266,7 @@
       "costList": [
         0.0,
         0.0,
-        4.0,
+        3.0,
         0.0
       ],
       "tags": [
@@ -3314,7 +3276,7 @@
       "effectIds": [
         "7A11E001"
       ],
-      "hash": "369A54F0"
+      "hash": "B0A6F36B"
     },
     {
       "id": "C_7EC71001",

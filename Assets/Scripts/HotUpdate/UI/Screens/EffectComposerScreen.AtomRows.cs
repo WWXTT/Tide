@@ -79,6 +79,18 @@ namespace SynergyUI
             return $"作用范围：{scope}{refSeg} 筛选标签：{filter} 极性：{polarity} 费用基准：{mana}";
         }
 
+        /// <summary>代价锁侧极性（2026-11-30 用户定案·单源）：代价原子锁**受益方反面**——
+        /// p&gt;0（有益）→ −1（锁对方=资敌，如抽牌代价=对手抽牌）、p&lt;0（有害）→ +1（锁己方=自伤，
+        /// 如弃牌代价=自己弃牌）、p=0 → 0。与 CostDerivationService.PayloadCostDomain 的
+        /// wantEnemy=p&gt;0 同口径（阈值 0，非 NarrowByPolarity 的 ±0.5 档——代价候选行极性恒 ±1
+        /// 无分歧，但判定阈值以本口为准）；DomainOptionsOf 代价语境经取反极性收窄，验证器共用本口
+        ///（public 与 AtomText.Render 同惯例——Editor 验证程序集直调）。</summary>
+        public static float CostLockPolarity(AtomicEffectConfig cfg)
+        {
+            float p = UnityEngine.Mathf.Clamp(cfg?.Polarity ?? 0f, -1f, 1f);
+            return p > 0f ? -1f : p < 0f ? 1f : 0f;
+        }
+
         /// <summary>dd-domain 选项集（2026-11-07 极性单选定案，用户定案）：Domain 逐段出选项，一段一项：
         /// ① 已是单侧的段（己方/对方…）**原样一项、不按极性解析**——单侧写法是刻意的：单侧域不可作
         /// 代价（代价只收「Domain 支持双方、能用域解析出执行方」的行），把它补成双方会误开代价口；
@@ -92,10 +104,17 @@ namespace SynergyUI
         /// 授予行保底三侧生物授予域**只对行域没有实际目标（空域/仅 Self 的旧存储态行）补**；
         /// 行域已声明手牌/牌库/战场等实际区域时按 Domain 解析，不再补战场三侧。
         /// 返回实际域选项表（空实例域=占位显示首项不写回；一项也显示——域必须可见，
-        /// 空 Domain 行由 BindAtomTargetRow 的 hasDomain 整行隐藏）。</summary>
-        internal static List<string> DomainOptionsOf(AtomicEffectConfig cfg, bool grantRow)
+        /// 空 Domain 行由 BindAtomTargetRow 的 hasDomain 整行隐藏）。
+        /// 2026-11-30 代价锁侧（用户定案）：costGate=true 时②的收窄方向**取反**——代价原子锁
+        /// 受益方反面（p&gt;0 → 对方侧=资敌 / p&lt;0 → 己方侧=自伤，如抽牌代价=对方牌库·对手抽牌、
+        /// 弃牌代价=己方手牌·自己弃牌），与 CostDerivationService.PayloadCostDomain 的 wantEnemy=p&gt;0
+        /// 同口径（单源=CostLockPolarity）；单侧段照旧原样（代价门候选只收双侧行，理论不出现）。
+        /// public 与 AtomText.Render 同惯例——Editor 验证程序集直调（代价门锁侧断言）。</summary>
+        public static List<string> DomainOptionsOf(AtomicEffectConfig cfg, bool grantRow, bool costGate = false)
         {
             float rowPol = UnityEngine.Mathf.Clamp(cfg?.Polarity ?? 0f, -1f, 1f);
+            // 收窄极性（2026-11-30）：代价语境取反（受益方反面）；效果语境照旧行极性。
+            float narrowPol = costGate ? CostLockPolarity(cfg) : rowPol;
             bool auraRow = Enum.TryParse<AtomicEffectType>(cfg?.EnumName ?? "", out var auraType)
                 && RuleAuraComponents.IsAuraLike(auraType);
             var domOptions = new List<string>();
@@ -112,9 +131,10 @@ namespace SynergyUI
                     if (grantRow && TargetRegionRules.IsFieldRegion(selector.Region)) continue;
                     // 单段轴：单侧 selector 原样；Both selector 按极性收窄成单侧（p=0 原样）。
                     // 不再产 己方/对方/双方 三个变体——双方段只出极性那一侧，单侧段不出对侧。
+                    // 代价语境走 narrowPol（取反=锁定侧，2026-11-30 定案）。
                     var single = new TargetAxis();
                     single.Selectors.Add(selector);
-                    string eff = TargetAxisRules.NarrowByPolarity(single, rowPol).Zh;
+                    string eff = TargetAxisRules.NarrowByPolarity(single, narrowPol).Zh;
                     if (!domOptions.Contains(eff)) domOptions.Add(eff);
                 }
             // 授予行保底三侧：只在行域**没有实际目标**（空域/仅 Self 的旧存储态行）时补——
@@ -232,7 +252,11 @@ namespace SynergyUI
         /// （动态必须发动时计费；结界/光环/引擎钉档拒绝）。allowDynamic=false 不出现该档。
         /// 2026-11-29 代价门数量收口（用户定案）：代价原子推导价必须 ≤CostDiscountCap(3)——代价=消灭
         /// 目标数量恒 1（单原子价 3 已是上限，多目标无价差）；造成伤害的数值上限 3 在参数编辑器收口
-        /// （见 MakeRewardSlot）。</summary>
+        /// （见 MakeRewardSlot）。
+        /// 2026-11-30 代价门锁侧收口（用户定案）：① 域下拉按代价锁侧=受益方反面解析（DomainOptionsOf
+        /// costGate 语境·单源 CostLockPolarity）且单域锁死不可选，空/错侧 domain 载入归一到锁定侧
+        ///（抽牌=对方牌库·对手抽牌 / 弃牌=己方手牌·自己弃牌）；② 目标域含牌库 → 数量恒 1
+        ///（隐藏区不可逐张指定）。</summary>
         private void BindAtomTargetRow(RectTransform host, AtomicEffectEntry atom, Action refresh,
             bool pinCountOne = false, bool costGate = false, bool allowDynamic = false)
         {
@@ -330,7 +354,20 @@ namespace SynergyUI
                                    + "（单原子价 3=减免上限）——数量已收为 1");
                     atom.count = 1;
                 }
+                // 代价门·牌库域（2026-11-30 用户定案）：目标域含牌库 → 数量恒 1——牌库是隐藏区
+                // 不可逐张指定，多目标档无意义（如抽牌代价=对手抽 1 张）。载入 count>1 旧数据归一；
+                // 判定按有效轴区域（CountAxisOf：实例域→行域），侧别收窄不改区域、与域归一顺序无关。
+                bool deckCost = costGate && cfg != null
+                    && CountAxisOf(cfg, atom)?.Selectors.Any(s =>
+                           s != null && TargetRegionRules.ZoneOf(s.Region) == Zone.Deck) == true;
+                if (deckCost && atom.count != 1)
+                {
+                    Debug.LogWarning($"[EffectComposer] 代价原子 {cfg.EnumName}（{atom.refId}）目标域含牌库"
+                                   + "（隐藏区不可逐张指定——2026-11-30 定案）——数量已收为 1");
+                    atom.count = 1;
+                }
                 int[] tiers = devourCost ? new[] { 1 } // 代价=消灭：目标数量恒 1（2026-11-29 定案）
+                    : deckCost ? new[] { 1 } // 代价=牌库域：目标数量恒 1（2026-11-30 定案）
                     : costGate ? new[] { 1, 2, 3 } // 代价门恒 1/2/3（禁整体档——A2 定案，创作期即拦）
                     : pinCountOne ? new[] { 1 }
                     : allowsAll ? (dynamicAllowed ? new[] { 1, 2, 3, 0, AtomicEffectInstance.DynamicTargetCount } : CountTiers)
@@ -397,7 +434,7 @@ namespace SynergyUI
                         _ => "弹窗由你选 3 个目标（费用 2 倍）。",
                     });
                 if (ddCount != null)
-                    ddCount.interactable = allowsMulti && !pinCountOne && !devourCost; // 可改=非 Self 域可多选；钉 1/锁域/代价消灭=不可改
+                    ddCount.interactable = allowsMulti && !pinCountOne && !devourCost && !deckCost; // 可改=非 Self 域可多选；钉 1/锁域/代价消灭/代价牌库域=不可改
             }
             BindCountCore();
 
@@ -415,7 +452,7 @@ namespace SynergyUI
                 Debug.LogWarning("[EffectComposer] placeholder 行缺 dd-domain 下拉（作用域不可选）——检查 EffectUI.prefab");
             else
             {
-                var domOptions = DomainOptionsOf(cfg, grantRow);
+                var domOptions = DomainOptionsOf(cfg, grantRow, costGate);
                 domNode.gameObject.SetActive(domOptions.Count > 0);
                 if (domOptions.Count > 0)
                 {
@@ -427,7 +464,24 @@ namespace SynergyUI
                     {
                         domDd.ClearOptions();
                         domDd.AddOptions(domOptions);
-                        int domCur = domOptions.IndexOf(atom.domain); // 空/legacy/词表外 → -1 → 占位首项不写回
+                        // 代价门载入归一（2026-11-30 用户定案）：域必须落锁侧值——空 domain（「占位
+                        // 首项不写回」在代价门退役）或历史误写的错侧值（2026-11-30 前下拉按效果
+                        // 极性解析、点选写回所致）一律归一到锁定侧首选项，des 行随改重写；快照豁免
+                        // 由此失效的存量行全价重算（抽牌/弃牌 ≤3 过闸，属归一应有语义）。
+                        if (costGate && !domOptions.Contains(atom.domain))
+                        {
+                            Debug.LogWarning($"[EffectComposer] 代价原子 {cfg.EnumName}（{atom.refId}）作用域"
+                                           + $"「{atom.domain ?? "空"}」不在锁定侧选项内——已归一为「{domOptions[0]}」"
+                                           + "（代价锁侧=受益方反面·2026-11-30 定案）");
+                            atom.domain = domOptions[0];
+                            BindAtomDes(host, cfg, atom);
+                        }
+                        // 代价门单域锁死（2026-11-30 用户定案）：锁侧后仅一个域（如抽牌=对方牌库、
+                        // 弃牌=己方手牌）时下拉不可换选——域由代价极性决定非用户选择；多 selector
+                        // 代价行（如弹回=己方生物/己方结界两域）保留域内可选（侧别已锁对）。
+                        if (costGate && domOptions.Count == 1)
+                            domDd.interactable = false;
+                        int domCur = domOptions.IndexOf(atom.domain); // 空/legacy/词表外 → -1 → 占位首项不写回（代价门已上方归一必命中）
                         domDd.SetValueWithoutNotify(Mathf.Max(0, domCur));
                         domDd.RefreshShownValue();
                         domDd.onValueChanged.RemoveAllListeners();

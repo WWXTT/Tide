@@ -507,8 +507,9 @@ namespace SynergyUI
 
         /// <summary>卡上有限分支（settle=1 局面门）当前是否达成（金圈判据，2026-10-19 教学二）：
         /// 扫效果原子的槽级 Gate 载荷，逐门预评。2026-11-30 判定迁 BranchConditionEvaluator.
-        /// IsGateArmedPreview 单源（对战卡面奖励绿/红着色同源；Controller 由 P1 改读卡控制者——
-        /// 手牌卡等价）；无门/未知条件/不可评估恒 false（金圈口径收紧 null 不当达成）。</summary>
+        /// IsGateArmedPreview 单源（Controller 由 P1 改读卡控制者——手牌卡等价；卡面文字着色已于
+        /// 2026-11-30 二次定案改固定色，金圈是该判定唯一消费面）；无门/未知条件/不可评估恒 false
+        /// （金圈口径收紧 null 不当达成）。</summary>
         private bool GateArmedNow(Card card)
         {
             var data = (card as CardWrapper)?.GetData();

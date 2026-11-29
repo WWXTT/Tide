@@ -868,10 +868,10 @@ namespace CardCore.Editor
                 $"客户端拒绝 ContentSig 漂移的服务器（{sigReason}）");
 
             // 构成断言：指纹段确实覆盖卡层（同 ID 改 ConfigHash → 摘要必须变）
-            // hash 列由「仅重推费用（三池·不动ID）」回填——未回填时此处响亮红提示先跑回填
+            // hash 列由「Tools/重推导测试卡表费用与ID」回填——未回填时此处响亮红提示先跑回填
             var hashSample = pool.FirstOrDefault(c => !string.IsNullOrEmpty(c.ConfigHash));
             Assert(hashSample != null,
-                "卡表 hash 指纹列已回填（存在 ConfigHash 非空卡——若红：先跑 Tools/仅重推费用（三池·不动ID））");
+                "卡表 hash 指纹列已回填（存在 ConfigHash 非空卡——若红：先跑 Tools/重推导测试卡表费用与ID）");
             if (hashSample != null)
             {
                 string original = hashSample.ConfigHash;

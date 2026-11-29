@@ -474,7 +474,7 @@ namespace CardCore.Editor
                 Assert(!GameActions.AddToElementPool(core, p1, nonCreature), "地牌资格：魔法等非生物超类拒绝");
             // 0 费禁地（2026-11-18 恢复）：净费 0 但锁色候选非空的卡（主动效果锚价开格、锚价不入卡费）
             // 才命中本闸——白板生物推导 0 但运行口径有底灰不触发；形态取自 15:06 生产证据
-            // （闸蓝地被「0费卡不可作为地牌」拒）。本套件与 TideSim/LandEligibilityProbe（潮汐断言）
+            // （闸蓝地被「0费卡不可作为地牌」拒）。本套件与 TideSim/LandEligibilityProbe（潮起断言，2026-11-30 潮汐更名潮起）
             // 是此规则的自动化反证口（资敌/闸蓝地夹具已改直供不再走业务闸，B2）。
             var freeLandData = new CardData
             {

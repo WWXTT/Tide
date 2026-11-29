@@ -831,7 +831,7 @@ namespace SynergyUI
         {
             // 2026-10-17 提示并入：提示全文（效果文/响应说明）优先，空回落标题（如「回合结束，手牌超出
             // 7张，请选择丢弃」——标题即"在为什么选目标"），再空回落通用文案；计数（x/y）同面板尾随
-            // 富文本（2026-11-30 着色定案）：提示可携带分支条件黄/奖励绿红标签——写前确保 TMP 开富文本
+            // 富文本（2026-11-30 着色定案）：提示可携带分支条件黄/奖励绿/代价红标签——写前确保 TMP 开富文本
             //（prefab 缺省不受控，UiKit.Label 关闭先例），关着会裸显 <color> 标签
             _labelNum.richText = true;
             string head = _prompt ?? (string.IsNullOrWhiteSpace(_title) ? "目标数量" : _title);

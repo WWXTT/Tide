@@ -25,7 +25,7 @@ namespace TideSim
         {
             var all = CardCatalog.LoadAll();
             Console.WriteLine($"【蓝套可作地探针】卡表 {all.Count} 张");
-            foreach (var name in new[] { "潮汐", "回潮", "乱锋", "潮痕碑", "深潭碑" })
+            foreach (var name in new[] { "潮起", "回潮", "潮落", "潮痕碑", "深潭碑" })
             {
                 var data = all.FirstOrDefault(c => c.CardName == name);
                 if (data == null) { Console.WriteLine($"  ✗ {name} 未找到"); _fail++; continue; }
@@ -38,15 +38,15 @@ namespace TideSim
             }
 
             // 0 费禁地（2026-11-18 恢复）静态口径：命中本闸的是「净费 0 且锁色候选非空」的卡——
-            // 潮汐（印制 0 费、主动锚价开蓝格、净费 0）即此型；白板生物推导 0 但运行口径有底灰
+            // 潮起（印制 0 费、主动锚价开蓝格、净费 0）即此型；白板生物推导 0 但运行口径有底灰
             // 且无锁色，不触发本闸。锁色非空 ⇒ 拒因只能是 0 费。
-            var chaoxi = all.FirstOrDefault(c => c.CardName == "潮汐");
-            Assert(chaoxi != null, "前置：潮汐在卡表");
+            var chaoxi = all.FirstOrDefault(c => c.CardName == "潮起");
+            Assert(chaoxi != null, "前置：潮起在卡表");
             if (chaoxi != null)
             {
-                Assert(GameActions.IsFreeCastCard(chaoxi), "前置：IsFreeCastCard 认定潮汐（净费 0）");
+                Assert(GameActions.IsFreeCastCard(chaoxi), "前置：IsFreeCastCard 认定潮起（净费 0）");
                 Assert(ElementPoolSystem.GetLandColorChoices(chaoxi).Count > 0,
-                    "前置：潮汐锁色候选非空（毛锚价开蓝格）——拒因只能是 0 费");
+                    "前置：潮起锁色候选非空（毛锚价开蓝格）——拒因只能是 0 费");
                 Assert(!ElementPoolSystem.CanPlaceAsLand(chaoxi),
                     "0 费禁地：CanPlaceAsLand 拒绝零费卡（静态口径——UI/AI 预检同口）");
             }

@@ -7,38 +7,40 @@ using CardCore.Attribute;
 namespace CardCore.AI
 {
     /// <summary>
-    /// 红快攻（2026-11-13 削弱版：**追击（连击）除组**，卡组=火灵·攻/火灵·守/火苗/血偿/活体炸弹，
-    /// 火苗 ×10、血偿 ×8/活体炸弹 ×2（2026-11-30 数量调整，原两张各 ×5）——余烬与火苗功能完全相同，
-    /// 按牌库查重定案并入火苗）：
+    /// 红快攻（2026-11-30 改版）：**活体炸弹已出组**，卡组 30 张 = 火灵·攻 ×5 / 火灵·守 ×5 /
+    /// 火苗 ×10 / 血偿 ×10（原血偿5/炸弹5 → 血偿8/炸弹2 → 炸弹全除组、余额并入血偿；
+    /// 余烬与火苗功能相同，按牌库查重定案并入火苗）。炸弹的参照族判定/出牌口径已随出组整删
+    /// （2026-11-30；旧版冻结副本见 TideSim/RedAggroLegacyStrategy.cs，仅供 A/B）。
     ///
     /// 卡组两条线：0 费 2/2 火种铺场（火苗 ×10，纯攻击无守卫）+ 1 费火灵（登场 +2 攻，攻/守两版）
-    /// + 血偿（5 伤敌）/活体炸弹（参照直伤）——两张都挂并列代价「**消灭一个己方生物**」。
-    /// 消灭锚红 3 → 血偿锚价钉死 6 净红 3；活体炸弹锚 3 净 0（红只 3 地，两张正好同回合付得起）。
+    /// + 血偿 ×10（5 伤敌，挂并列代价「**消灭一个己方生物**」，现表净红 2/张）。
     ///
     /// **代价的引擎口径（2026-11-13 定案，TideSim --chain-cast 取证）**：
-    /// ① 发动前闸：声明期确认每张卡都有有效代价才允许发动——两张卡各自都看到那只唯一生物，
+    /// ① 发动前闸：声明期确认每张卡都有有效代价才允许发动——两张血偿各自都看到那只唯一生物，
     ///    所以两张都能上栈连锁。
     /// ② 结算期先付代价、代价失败=该张效果无效（CostCompensationService.PayPayloadsAsync 返回 false
     ///    → EffectExecutionEngine 空转）——所以第二张结算时若已无生物可牺牲，那张牌白打（0 伤）。
-    /// ③ 参照在**发动时**取：参照族的攻/命在代价执行前快照（context.RefPowerSnapshot），
-    ///    之后参照被代价自己杀掉/移走也不影响本次伤害（BurstDamage 不再按活值空转）。
-    /// ④ 代价与门奖励不能并存（卡组合法性硬约束，DeckCompositionValidator.CheckEffectLegality）：
-    ///    活体炸弹原来的「本回合首卡 +2」门奖励已删——它只按参照攻打。
-    /// 由此的斩杀线：**每张法术各吃一只己方生物**——1 只生物时两张只能成一张（血偿 5 或炸弹=参照攻），
-    /// 2 只以上才能 `血偿 5 + 参照攻`（例：2/2 参照 = 7 伤）。
+    /// 由此的斩杀线：**每张血偿各吃一只己方生物、5 伤**——1 只生物时第二张白打；双血偿同回合
+    /// 净红 2×2=4 也超 3 地（3 红）付不起，主阶段单回合最多一张血偿。
     /// 火灵奖励门由「手牌为0」换「操控地≤3」（LandsLe3，2026-11-16 曾削到 ≤2，同日改回 ≤3）——早期地少=快攻奖励窗，越早下越赚。
     /// 放地口径（2026-11-03 用户定案）：**铺到 3 块就停**——3 块地=每回合 3 红，血偿打得动；
     /// 第 4 块地只多 1 红、没有新牌可打；门=≤3 时第 4 块地落地才关门（停手线 3 恰好不关）。
     /// 3 块之前按「打不出的牌当地」自然铺，不主动烧能打的牌。
+    /// **例外——战后收尾**（2026-11-30 新增，见下）按资源补 0–2 块地，可越过停手线。
+    ///
+    /// **战后收尾（2026-11-30 定案，血偿 5 点收尾）**：生物攻击完成 → 有代价生物 + 对手有效生命
+    /// ≤5（有效生命=生命+护甲；5 点正好斩杀）+ 手里有血偿 → 反问资源：剩余费用够 2 红直接打
+    ///（0 块新地）；差 1/2 红则放 1/2 块**能产红的**新地（红套=多余的血偿；火灵卡面 1 灰锁灰，
+    /// 灰不垫红，不够格）补费再打。主阶段（出牌/留手/目标/攻击）完全走旧逻辑；新增的只有
+    /// 战斗后的这 5 点，不是回合开始铺地，也不是旧的双法术 combo。若生物在战斗中被换掉
+    /// （代价生物没了）收尾自然不成立。
     ///
     /// 打法口径（用户 2026-11-02 四条，2026-11-13 随代价改版收缩）：
     /// ① 对手**有可阻拦生物**时，加攻/激励优先给**高生命**的己方单位（1 点伤害就能点掉 1 命攻兵）；
-    /// ② **斩杀线 = 血偿 5 + 活体炸弹（参照攻）**——两张各吃一只生物，1 只时只能成一张；
+    /// ② **斩杀线 = 单张血偿 5 伤/回合 + 战后收尾的 5 点**——每张血偿各吃一只己方生物；
     /// ③ **只带守卫的火灵**留着保护大哥——场上还没有大哥（攻击 ≥4、被火灵 +2 养过的 2/2）之前不打；
     /// ④ **哪个 2/2 火种被养到 4 攻，谁就是大哥**：加攻把攻击**分散**到不同单位
     ///    （总伤害不变、更稳；连击已除组，不再有「集中爆发」口径）。
-    /// ⑤ **活体炸弹只当终结牌**：伤害=参照攻（门奖励已删）；参照优先取「不会被代价挑走的那只」。
-    ///    不能直接终结、也不能和血偿凑斩杀（≥2 只生物）时留手——否则等于白送一只生物换同额伤害。
     /// 攻击口径沿用 2026-11-01：致死斩杀 &gt; 正收益解场 &gt; 打脸（赚的换子照换）。
     /// 代价目标=己方生物（2026-11-13 起）；候选 &gt;1 时对手选消灭哪个（DispatchOrder 按对手视角最大化损失）。
     /// </summary>
@@ -48,14 +50,23 @@ namespace CardCore.AI
         public override string DisplayName => "红快攻";
 
         /// <summary>地牌停手线（2026-11-03 用户定案）：火灵的免费抽牌门是「操控地≤3」（2026-11-16 曾削到 ≤2，同日改回）——
-        /// 3 块地=每回合 3 红，血偿（红3）打得动；3 红是这个卡组的运转下限，停手线 3 时奖励门恰好仍开
-        /// （第 4 块地才关门）。3 块之前仍只在「打不出的牌」里铺地（不主动烧能打的牌）。</summary>
+        /// 3 块地=每回合 3 红，血偿（净红 2）打得动；3 红是这个卡组的运转下限，停手线 3 时奖励门恰好仍开
+        /// （第 4 块地才关门）。3 块之前仍只在「打不出的牌」里铺地（不主动烧能打的牌）。
+        /// 例外：战后收尾（2026-11-30）按资源反问可越过停手线补 0–2 块**产红**新地（见 WantsLandTopUp）。</summary>
         private const int LandStop = 3;
 
-        /// <summary>是否允许把这张打不出的牌当地：地数未到 3 才放行；且**异色费牌不当土地**
+        /// <summary>是否允许把这张打不出的牌当地：
+        /// · 收尾态（2026-11-30）只放行**计划内**的下一块产红废牌（SimpleAI 战后收尾循环调用）；
+        /// · 旧口径：地数未到 3 才放行；且**异色费牌不当土地**
         ///（红套无蓝绿源——异色费卡打不出就留手，别烧成异色地自断 3 红）。</summary>
         public override bool ShouldLand(GameCore core, Player me, Card card)
         {
+            if (_postCombatFinisher && _finisherPlan != null)
+            {
+                int played = LandCount(core, me) - _finisherStartLands;
+                return played >= 0 && played < _finisherPlan.Lands.Count
+                       && ReferenceEquals(card, _finisherPlan.Lands[played]);
+            }
             if (LandCount(core, me) >= LandStop) return false;
             var cost = GameActions.GetCardCost(card, 0);
             if (cost != null)
@@ -70,53 +81,144 @@ namespace CardCore.AI
         private static int LandCount(GameCore core, Player me)
             => core.ElementPool.GetPooledCards(me)?.Count ?? 0;
 
-        /// <summary>参照直伤法术（G6 收口 2026-11-08 数据驱动化）：数据信号=分段原子（表行 RefDomain）
-        /// ×负极性——不再按枚举点名；现池=活体炸弹。</summary>
-        private static bool IsBurstSpell(Card card)
-            => DataOf(card)?.Supertype == Cardtype.Spell
-               && HasSegmentedAtom(card, negative: true);
+        // ======================================== 战后收尾（2026-11-30 血偿 5 点收尾） ========================================
 
-        /// <summary>对手的代价挑法口径（AiStrategy.OrderOpponentChosenCostTargets）：单位价值
-        /// (攻+血)/2 最高者先死。</summary>
-        private static Card DoomedCostTarget(GameCore core, Player me)
+        /// <summary>收尾计划：Blood=要打出的血偿；Lands=补费用的产红新地（0..2 张，按放地顺序）。
+        /// 地牌锁红理由：红账单只能用红/任意付（灰不垫红），且红套里锁色候选含红的废牌
+        /// 只有血偿本身（火灵卡面 1 灰→锁灰，火苗 0 费禁地）——「多余的血偿当地」即资源反问的答案。</summary>
+        private sealed class BloodFinisherPlan
         {
-            Card worst = null;
-            float worstValue = float.MinValue;
-            foreach (var c in OwnLivingUnits(core, me))
-            {
-                float v = (PowerOf(core, c) + c.GetLife()) / 2f;
-                if (v > worstValue) { worst = c; worstValue = v; }
-            }
-            return worst;
+            public Card Blood;
+            public List<Card> Lands = new List<Card>();   // 0..2 张，按放地顺序
         }
 
-        /// <summary>活体炸弹的参照（伤害=其当前攻击力）：优先「不会被对手代价挑走」的攻击力最高者；
-        /// 只剩 1 只时也可用——参照在**发动时**已快照攻/命（2026-11-13 定案），
-        /// 代价随后把它杀掉不影响本次伤害（所以 1 只生物时炸弹 = 拿这只换等同其攻击力的一击）。</summary>
-        private static Card BestBurstReference(GameCore core, Player me)
+        /// <summary>收尾态标志（SimpleAI 战斗后收尾循环期间为 true；回合串行 + finally 复位，
+        /// 红镜像共用单例亦安全）。主阶段恒 false=旧行为零变化。</summary>
+        private bool _postCombatFinisher;
+
+        /// <summary>本回合收尾计划（Begin 时固化；End 清空）。</summary>
+        private BloodFinisherPlan _finisherPlan;
+
+        /// <summary>收尾起始地数（放地进度=LandCount−本值，按序取 Lands[played]）。</summary>
+        private int _finisherStartLands;
+
+        /// <summary>战斗后是否进入收尾循环（2026-11-30）：能建出收尾计划即进。</summary>
+        public override bool WantsPostCombatFinisher(GameCore core, Player me)
+            => TryBuildBloodFinisher(core, me, out _);
+
+        /// <summary>进入收尾循环：固化收尾计划与起始地数。</summary>
+        public override bool BeginPostCombatFinisher(GameCore core, Player me)
         {
-            var units = OwnLivingUnits(core, me);
-            if (units.Count == 0) return null;
-            if (units.Count >= 2)
+            _finisherPlan = TryBuildBloodFinisher(core, me, out var p) ? p : null;
+            _postCombatFinisher = _finisherPlan != null;
+            _finisherStartLands = LandCount(core, me);
+            return _postCombatFinisher;
+        }
+
+        /// <summary>退出收尾循环：状态复位（SimpleAI 在 finally 调用）。</summary>
+        public override void EndPostCombatFinisher(GameCore core, Player me)
+        {
+            _postCombatFinisher = false;
+            _finisherPlan = null;
+        }
+
+        /// <summary>收尾循环内的补地闸（2026-11-30）：计划还有地没放完才要补（非收尾态恒 false=旧行为）。
+        /// 循环里 PlayLands 由本口触发，ShouldLand/WantLand 同步收窄到计划内下一块。</summary>
+        public override bool WantsLandTopUp(GameCore core, Player me)
+        {
+            if (!_postCombatFinisher || _finisherPlan == null) return false;
+            int played = LandCount(core, me) - _finisherStartLands;
+            return played >= 0 && played < _finisherPlan.Lands.Count;
+        }
+
+        /// <summary>收尾循环内的主动铺地闸：只放行计划内的下一块（其余 false=默认行为）。</summary>
+        public override bool WantLand(GameCore core, Player me, Card card)
+        {
+            if (!_postCombatFinisher || _finisherPlan == null) return false;
+            int played = LandCount(core, me) - _finisherStartLands;
+            return played >= 0 && played < _finisherPlan.Lands.Count
+                   && ReferenceEquals(card, _finisherPlan.Lands[played]);
+        }
+
+        /// <summary>收尾判定（2026-11-30 定案，5 点收尾）：对手有效生命 ≤5（5 伤正好斩杀；
+        /// 有效生命=生命+护甲，圣盾/减半盾未计——红对局通常没有，遇到再扩展）+ 有代价生物 +
+        /// 手里一张血偿且 5 伤 ≥ 有效生命；然后反问资源：
+        /// k=0 剩余费用直接付得起（0 块新地）；k=1..2 差 1/2 红 → 放 k 块产红新地后付得起。
+        /// 约束：地数+k ≤ 地牌槽上限；k 张互不相同的可作地牌废牌（不含这张血偿、能产红）；
+        /// 放完后 CanPayCostWithAutoTap(血偿账单−k 红) 为真；代价生物仍在。</summary>
+        private bool TryBuildBloodFinisher(GameCore core, Player me, out BloodFinisherPlan plan)
+        {
+            plan = null;
+            var opp = me?.Opponent;
+            if (opp == null) return false;
+
+            int effLife = opp.Life + opp.GetEffectiveCounterCount(KeywordRules.ArmorCounter);
+            if (effLife <= 0 || effLife > 5) return false;          // 5 点收尾（≤5=正好斩杀）
+            if (OwnLivingUnits(core, me).Count == 0) return false;  // 血偿代价=消灭一个己方生物
+
+            var blood = HandCards(core, me).FirstOrDefault(IsDirectDamageSpell);
+            if (blood == null) return false;
+            if (DirectDamageValue(blood) < effLife) return false;   // 这张的 5 伤 ≥ 对手有效生命
+
+            var cost = GameActions.GetCardCost(blood, 0);
+            if (cost == null) return false;
+
+            // k = 0：现有剩余费用（钱包+未横置地）直接付得起
+            if (GameActions.CanAffordCast(core, me, blood, 0))
             {
-                var doomed = DoomedCostTarget(core, me);
-                Card best = null;
-                int bestPow = -1;
-                foreach (var c in units)
+                plan = new BloodFinisherPlan { Blood = blood };
+                return true;
+            }
+
+            // k = 1..2：补产红新地（越过停手线，但只在本回合真能收尾时执行）
+            for (int k = 1; k <= 2; k++)
+            {
+                if (LandCount(core, me) + k > core.ElementPool.GetLandCap(me)) continue;
+                if (!core.ElementPool.CanAddLand(me)) continue;
+
+                var lands = ChooseFinisherLands(core, me, blood, k);
+                if (lands.Count < k) continue;
+                if (CanPayWithExtraLands(core, me, cost, lands))
                 {
-                    if (ReferenceEquals(c, doomed)) continue;
-                    int pow = PowerOf(core, c);
-                    if (pow > bestPow) { best = c; bestPow = pow; }
+                    plan = new BloodFinisherPlan { Blood = blood, Lands = lands };
+                    return true;
                 }
-                if (best != null) return best;
             }
-            // 兜底（只有 1 只 / 参照被排他后为空）：取攻击力最高者
-            return units.OrderByDescending(c => PowerOf(core, c)).FirstOrDefault();
+            return false;
         }
 
-        /// <summary>活体炸弹主伤（结算期参照还活着时能落在受害者身上的量）：没有可用参照=0。</summary>
-        private static int BestBurstPower(GameCore core, Player me)
-            => BestBurstReference(core, me) is Card c ? PowerOf(core, c) : 0;
+        /// <summary>废牌选择（红套单色）：手里除这张血偿外的「可作地牌 + 锁色候选含红」的牌，
+        /// 按废牌优先级（多余血偿最优先）取前 k 张。火灵卡面 1 灰锁灰、火苗 0 费禁地——
+        /// 红套里实际够格的只有多余的血偿；混色套需更精确支付规划，本阶段不做。</summary>
+        private static List<Card> ChooseFinisherLands(GameCore core, Player me, Card blood, int k)
+            => HandCards(core, me)
+                .Where(c => !ReferenceEquals(c, blood))
+                .Where(c => ElementPoolSystem.CanPlaceAsLand(core, c, me))
+                .Where(c => ElementPoolSystem.GetLandColorChoices(c).Contains(ManaType.Red))
+                .OrderBy(FinisherFodderPriority)
+                .Take(k)
+                .ToList();
+
+        /// <summary>收尾废牌优先级：多余血偿（法术直伤）最优先，其次其它能产红的生物/牌。</summary>
+        private static int FinisherFodderPriority(Card c)
+            => IsDirectDamageSpell(c) ? 0        // 多余血偿：打不出的这张换 1 红，值
+             : IsGuardOnly(c) ? 1                // 只守卫的产红废牌（当前红套无此档，留档）
+             : IsCreatureCard(c) ? 2             // 产红生物废牌（同上）
+             : 3;                                // 其它非 0 费可作地牌
+
+        /// <summary>补地可付性（预演）：账单每抵一块产红新地减 1 红，再看现有资源付不付得起。
+        /// 例：血偿红 2，现有 1 红，k=1 → 账单改红 1，可付；现有 0 红，k=2 → 账单改红 0，可付。</summary>
+        private static bool CanPayWithExtraLands(GameCore core, Player me, ElementCost cost, List<Card> lands)
+        {
+            var adjusted = cost.Clone();
+            foreach (var land in lands)
+            {
+                var colors = ElementPoolSystem.GetLandColorChoices(land);
+                if (!colors.Contains(ManaType.Red)) return false; // 计划内的地必须真能产红
+                adjusted[ManaType.Red] = Math.Max(0f, adjusted[ManaType.Red] - 1f);
+            }
+            return core.ElementPool.CanPayCostWithAutoTap(adjusted, me);
+        }
 
         public override float CardPlayScore(GameCore core, Player me, Card card,
             Func<Card, bool> containsHarmfulAtom, Func<Card, float> totalCost)
@@ -134,26 +236,13 @@ namespace CardCore.AI
 
             // ② 血偿（5 伤直伤）：抽到、付得起就打；对手进斩杀线时提最高。
             //    代价会吃掉一只己方生物（对手挑最高单位价值），斩杀线优先、平时当解牌。
+            //    收尾态（2026-11-30）：计划内这张=最后 5 点，提最高（2500）——收尾循环里
+            //    其余牌全被 ShouldHold 扣住，评分只决定它自己先于谁，不引入新行为。
             if (IsDirectDamageSpell(card))
-                score += me.Opponent != null && me.Opponent.Life <= 5 ? 1300f : 700f;
-
-            // ③ 活体炸弹（2026-11-13 削弱版，门奖励已删）：净 0 红，主伤=参照攻，
-            //    但要赔上「对手挑走的那只」己方生物。排序口径：
-            //    · 能直接终结（参照攻 ≥ 对手生命）→ 提最高；
-            //    · 和血偿凑斩杀（5 + 参照攻 ≥ 对手生命，且 ≥2 只生物各付得起代价）→ 排在血偿**前面**；
-            //    · 其余情况压后（ShouldHold 扣着，不白送生物）。
-            if (IsBurstSpell(card))
-            {
-                int power = BestBurstPower(core, me);
-                bool hasRef = BestBurstReference(core, me) != null;
-                int oppLife = me.Opponent?.Life ?? int.MaxValue;
-                bool bombLethal = hasRef && power > 0 && power >= oppLife;
-                bool combo = hasRef && power > 0 && OwnLivingUnits(core, me).Count >= 2
-                             && HasDirectDamageInHand(core, me) && 5 + power >= oppLife;
-                if (bombLethal) score += 1600f;
-                else if (combo) score += 1400f;   // 必须压过血偿的 1300/700，先出炸弹
-                else score += 60f;
-            }
+                score += (_postCombatFinisher && _finisherPlan != null
+                          && ReferenceEquals(card, _finisherPlan.Blood))
+                         ? 2500f
+                         : (me.Opponent != null && me.Opponent.Life <= 5 ? 1300f : 700f);
 
             score -= cost * 5f; // 低费先出
             return score;
@@ -161,28 +250,19 @@ namespace CardCore.AI
 
         /// <summary>
         /// 攒牌/让位闸：
+        /// · 收尾态（2026-11-30）：只放行计划内那张血偿——其余全扣，防止收尾循环把 1 红花在
+        ///   火灵/火苗上、破坏第二块地的账。
         /// · 火灵·守（只带守卫）——留到大哥登场再下（生命 ≤10 自救除外）。
-        /// · 活体炸弹——门奖励已删（2026-11-13），它的价值只剩「参照攻」换掉一只己方生物：
-        ///   只有能直接终结、或与血偿凑斩杀（≥2 只生物各付一次代价）时才出手，其余一律留手。
         /// 血偿的代价=**消灭一个己方生物**（候选 &gt;1 时对手选）——场上没有己方生物时引擎闸拦
         ///（不可付），本口不需额外留手；弃牌相关闸归蓝套。
         /// </summary>
         public override bool ShouldHold(GameCore core, Player me, Card card)
         {
+            if (_postCombatFinisher && _finisherPlan != null)
+                return !ReferenceEquals(card, _finisherPlan.Blood); // 收尾时只允许血偿出牌
 
             if (IsGuardOnly(card) && !HasBigBrother(core, me) && me.Life > 10)
                 return true;
-            // 活体炸弹（2026-11-13）：只当终结牌——不能终结就留手（代价是白送一只生物）。
-            if (IsBurstSpell(card))
-            {
-                int power = BestBurstPower(core, me);
-                int oppLife = me.Opponent?.Life ?? int.MaxValue;
-                if (power <= 0) return true;
-                bool lethal = power >= oppLife;
-                bool combo = OwnLivingUnits(core, me).Count >= 2
-                             && HasDirectDamageInHand(core, me) && 5 + power >= oppLife;
-                return !(lethal || combo);
-            }
 
             // 血偿（2026-11-04 用户定案）：**只处理生命 >4 的目标**——有小怪但没有大目标时留着
             //（5 伤砸 1/1 是烧牌，还赔一只生物）；只有「手里再没有别的牌可出」时才直接打脸。
@@ -207,24 +287,16 @@ namespace CardCore.AI
             return false;
         }
 
-        /// <summary>手里还有没有「别的、付得起、非本族法术」的牌可出（血偿的「无牌可出才打脸」判据）。
-        /// 只数生物/其它非这三张速度牌——避免与 ShouldHold 自递归。</summary>
+        /// <summary>手里还有没有「别的、付得起、非直伤法术」的牌可出（血偿的「无牌可出才打脸」判据）。
+        /// 只数生物/其它非速度牌——避免与 ShouldHold 自递归。</summary>
         private static bool HasOtherPlayable(GameCore core, Player me, Card self)
         {
             foreach (var c in HandCards(core, me))
             {
                 if (c == null || ReferenceEquals(c, self)) continue;
-                if (IsDirectDamageSpell(c) || IsBurstSpell(c)) continue;
+                if (IsDirectDamageSpell(c)) continue;
                 if (GameActions.CanAffordCast(core, me, c, 0)) return true;
             }
-            return false;
-        }
-
-        /// <summary>手里有没有付得起的血偿（活体炸弹的「和血偿凑斩杀」判据）。</summary>
-        private static bool HasDirectDamageInHand(GameCore core, Player me)
-        {
-            foreach (var c in HandCards(core, me))
-                if (IsDirectDamageSpell(c) && GameActions.CanAffordCast(core, me, c, 0)) return true;
             return false;
         }
 
@@ -326,8 +398,7 @@ namespace CardCore.AI
         /// 连锁响应（2026-11-13 削弱版收缩）：**我的攻击被守卫拦下时**（对手宣告阻拦 → 攻方响应窗），
         /// 3 红只够一张血偿——用它把守卫打死，守卫结算失效 → 攻击回到原目标。
         /// 抉择：开路后本回合剩余伤害够斩 → 打；否则只是打死一个守卫也不亏（5 伤换守卫）。
-        /// 连击已于 2026-11-13 除组；活体炸弹不在响应窗里跟（主伤参照会被自己的代价杀掉，
-        /// 且响应出牌吃不到首卡 +2——留给主阶段当终结牌）。
+        /// 连击已于 2026-11-13 除组；活体炸弹已随 2026-11-30 出组整删，响应窗只剩血偿一条线。
         /// 其余响应面（防守方守卫决策等）一律交回内置启发（返回 null）。
         /// </summary>
         public override ResponseOption PickResponse(GameCore core, Player me, List<ResponseOption> options)
@@ -374,9 +445,17 @@ namespace CardCore.AI
         }
 
         /// <summary>血偿的目标口径（2026-11-04 用户定案）：只处理生命 &gt;4 的敌方单位
-        /// （没有就不打，留给打脸时机）。</summary>
+        /// （没有就不打，留给打脸时机）。收尾态（2026-11-30）例外：计划内这张直指对手角色——
+        /// 收尾的目的就是打完最后 5 点，不再等「正经目标」。</summary>
         public override List<Entity> PickSpellTargets(GameCore core, Player me, Card card, int modeIndex)
         {
+            // 收尾（2026-11-30）：计划内血偿直接打脸收掉最后 5 点
+            if (IsDirectDamageSpell(card)
+                && _postCombatFinisher && _finisherPlan != null
+                && ReferenceEquals(card, _finisherPlan.Blood)
+                && me?.Opponent != null)
+                return new List<Entity> { me.Opponent };
+
             if (IsDirectDamageSpell(card))
             {
                 var best = (core.ZoneManager.GetCards(me?.Opponent, Zone.Battlefield) ?? new List<Card>())
@@ -416,8 +495,8 @@ namespace CardCore.AI
         }
 
         /// <summary>直伤开路（守卫死亡、攻击回到原目标）后，本回合剩余伤害是否足以斩杀：
-        /// 这一击的打脸值 + 其它未横置攻击手的有效伤害 + 手里其它可付直伤/活体炸弹
-        /// （排除刚用的这张；血偿已吃掉首卡，活体炸弹不再计首卡奖励）。</summary>
+        /// 这一击的打脸值 + 其它未横置攻击手的有效伤害 + 手里其它可付直伤（排除刚用的这张）。
+        /// 活体炸弹已随 2026-11-30 出组整删，不再计入。</summary>
         private static bool CanFinishAfterOpen(GameCore core, Player me, int thisHit, Card exclude)
         {
             var opp = me?.Opponent;
@@ -437,11 +516,6 @@ namespace CardCore.AI
                 if (ReferenceEquals(c, exclude)) continue;
                 if (IsDirectDamageSpell(c) && GameActions.CanAffordCast(core, me, c, 0))
                     burst += DirectDamageValue(c);
-                else if (IsBurstSpell(c) && GameActions.CanAffordCast(core, me, c, 0))
-                {
-                    int power = BestBurstPower(core, me);
-                    if (power > 0) burst += power;
-                }
             }
             return burst >= opp.Life;
         }
@@ -478,18 +552,10 @@ namespace CardCore.AI
                 || req.PromptAtom == AtomicEffectType.ModifyPower)
                 return OrderBuffTargets(core, me, list);
 
-            // 活体炸弹主伤：打脸。（步5 spec 驱动：注册表分派替代类型相等特判——受体窗请求
-            // 由引擎 spec 计划发起并带 SpecRole=Target；参照窗同表命中但候选全己方，
-            // OrderBurstVictimTargets 对己方候选稳定保序，两侧行为与旧口径一致。）
-            if (req.PromptAtom != null && IsReferenceRow(req.PromptAtom.Value, -1f))
-                return OrderBurstVictimTargets(core, me, list);
-
-            // 血偿直伤（5 伤）/ 活体炸弹奖励（2 伤）：前者只处理生命 >4 的目标（没有就打脸）；
-            // 后者先补刀/解小阻拦。
+            // 血偿直伤（5 伤）：只处理生命 >4 的目标（没有就打脸）。
+            // 活体炸弹的主伤/奖励行已随 2026-11-30 出组整删（参照族分支不再接管）。
             if (req.PromptAtom == AtomicEffectType.DealDamage)
-                return req.PromptValue <= 2
-                    ? OrderBombRewardTargets(core, me, list)
-                    : OrderBloodPriceTargets(core, me, list);
+                return OrderBloodPriceTargets(core, me, list);
 
             return list;
         }
@@ -509,21 +575,13 @@ namespace CardCore.AI
         public override IEnumerable<Entity> OrderBeneficialTargets(GameCore core, Player me, IEnumerable<Entity> candidates)
             => OrderBuffTargets(core, me, candidates?.ToList() ?? new List<Entity>());
 
-        /// <summary>有害目标排序：红套直伤=打脸——角色优先，角色不可指才回落生物威胁降序；
-        /// 候选全是己方生物时（参照 spec——SpecRole=Reference 的参照窗）取「攻击力最高、且不是
-        /// 对手代价会挑走的那只」——参照若被自己的代价杀掉，炸弹主伤恒空转（2026-11-13 实测）。</summary>
+        /// <summary>有害目标排序：红套直伤=打脸——角色优先，角色不可指才回落生物威胁降序。
+        /// 活体炸弹的「候选全己方=参照窗」分支已随 2026-11-30 出组整删。</summary>
         public override IEnumerable<Entity> OrderHarmfulTargets(GameCore core, Player me, IEnumerable<Entity> candidates)
         {
             var list = candidates?.ToList() ?? new List<Entity>();
             var opp = me?.Opponent;
             if (opp != null && list.Contains(opp)) return OrderFaceTargets(core, me, list);
-            // 活体炸弹的参照目标：候选全是己方生物 → 排除对手必挑走的那只后按攻击力降序
-            if (list.Count > 0 && list.All(e => e is Card c && ReferenceEquals(c.GetController(), me)))
-            {
-                var doomed = DoomedCostTarget(core, me);
-                return list.OrderByDescending(e => ReferenceEquals(e, doomed) ? int.MinValue : PowerOf(core, (Card)e))
-                           .ToList();
-            }
             return base.OrderHarmfulTargets(core, me, list);
         }
 
@@ -531,7 +589,7 @@ namespace CardCore.AI
         {
             var combat = core.CombatSystem;
 
-            // ① 全队斩杀（2026-11-13：连击已除组，按血偿+炸弹的实伤口径）：这一波够杀 → 全队打脸
+            // ① 全队斩杀（2026-11-30 口径：连击已除组、炸弹已出组，按攻击+至多一张血偿）：这一波够杀 → 全队打脸
             if (CanLethalThisTurn(core, me, opp) && combat.CanAttackTarget(unit, opp, me)) return opp;
 
             // ② 单兵致死
@@ -629,37 +687,6 @@ namespace CardCore.AI
                 .ToList();
         }
 
-        /// <summary>活体炸弹主伤：直接打脸（角色优先），敌方生物按攻击力降序兜底。</summary>
-        private static List<Entity> OrderBurstVictimTargets(GameCore core, Player me, List<Entity> list)
-        {
-            var opp = me?.Opponent;
-            return list.OrderByDescending(e =>
-                    opp != null && ReferenceEquals(e, opp) ? 2
-                    : e is Card c && c.IsAlive && ReferenceEquals(c.GetController(), opp) ? 1
-                    : 0)
-                .ThenByDescending(e => e is Card cc && ReferenceEquals(cc.GetController(), opp)
-                    ? PowerOf(core, cc) : int.MinValue)
-                .ToList();
-        }
-
-        /// <summary>活体炸弹的奖励（2 伤）：对手生命 ≤2 时补刀直接赢；否则优先解能一击打死的
-        /// 小阻拦生物（守卫中/带守护更优先），都不成立才补脸。</summary>
-        private static List<Entity> OrderBombRewardTargets(GameCore core, Player me, List<Entity> list)
-        {
-            var opp = me?.Opponent;
-            if (opp != null && opp.Life <= 2 && list.Contains(opp))
-                return OrderBurstVictimTargets(core, me, list);
-
-            var guarder = PendingGuarder(core, me);
-            return list.OrderByDescending(e =>
-                    e is Card c && c.IsAlive && ReferenceEquals(c.GetController(), opp) && c.GetLife() <= 2
-                        ? 1000 + (c.HasGuardAbility() ? 100 : 0) + PowerOf(core, c)
-                          + (guarder != null && ReferenceEquals(c, guarder) ? 50 : 0)
-                    : opp != null && ReferenceEquals(e, opp) ? 1
-                    : 0)
-                .ToList();
-        }
-
         // ---------------- 小件 ----------------
 
         private static CardData DataOf(Card card) => (card as CardWrapper)?.GetData();
@@ -754,12 +781,11 @@ namespace CardCore.AI
             return best;
         }
 
-        /// <summary>本回合能否斩杀（2026-11-13 削弱版口径）：场上未横置攻击手的伤害合计
-        /// + 手里付得起的直伤/活体炸弹，≥ 对手生命。口径按引擎实测（--chain-cast）：
-        /// · 血偿 = 5 伤；活体炸弹 = 参照攻；**两张各吃一只己方生物**（代价在结算期执行，
-        ///   代价失败=该张效果无效）——所以 1 只生物时两张只能成一张，取更高的那张；
-        ///   2 只以上才能 5 + 参照攻 一起打满。
-        /// 法术斩杀成功率高于生物攻击（结算即中，不会被守卫改道），故把法术打脸值算满。</summary>
+        /// <summary>本回合能否斩杀（攻击宣言目标用，2026-11-30 炸弹出组后口径）：场上未横置
+        /// 攻击手的伤害合计 + 手里付得起的**至多一张血偿**（主阶段净红最多付一张），≥ 对手生命。
+        /// 血偿须有代价生物（≥1 只）才成立。法术斩杀成功率高于生物攻击（结算即中、不会被守卫
+        /// 改道），故把法术打脸值算满。战后收尾（0–2 块补地的 5 点）不参与本判定——由
+        /// TryBuildBloodFinisher 在攻击完成后另问。</summary>
         private static bool CanLethalThisTurn(GameCore core, Player me, Player opp)
         {
             if (opp == null) return false;
@@ -768,9 +794,8 @@ namespace CardCore.AI
                 if (c.HasAttackAbility() && core.CombatSystem.CanDeclareAttack(c, me))
                     burst += EffectiveDamage(core, c);
 
-            int units = OwnLivingUnits(core, me).Count;
-            bool bloodReady = false, bombReady = false;
-            int bloodValue = 0, bombValue = 0;
+            bool bloodReady = false;
+            int bloodValue = 0;
             foreach (var c in HandCards(core, me))
             {
                 if (!GameActions.CanAffordCast(core, me, c, 0)) continue;
@@ -779,19 +804,10 @@ namespace CardCore.AI
                     bloodReady = true;
                     bloodValue = Math.Max(bloodValue, DirectDamageValue(c));
                 }
-                else if (IsBurstSpell(c) && !bombReady)
-                {
-                    int power = BestBurstPower(core, me);
-                    if (power > 0) { bombReady = true; bombValue = power; }
-                }
             }
 
-            if (bloodReady && bombReady)
-                burst += units >= 2 ? bloodValue + bombValue : Math.Max(bloodValue, bombValue);
-            else if (bloodReady && units >= 1)
+            if (bloodReady && OwnLivingUnits(core, me).Count >= 1) // 代价生物在场才吃得到这 5 伤
                 burst += bloodValue;
-            else if (bombReady && units >= 1)
-                burst += bombValue;
             return burst >= opp.Life;
         }
 

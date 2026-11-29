@@ -31,8 +31,8 @@
           "bank": [0, 0, 0, 0, 0, 0],
           "lands": [],
           "units": [
-            { "card": "C_FC5BC585", "x": 2, "z": 4 },
-            { "card": "C_FC5BC585", "x": 3, "z": 4 },
+            { "card": "C_7EC71004", "x": 2, "z": 4 },
+            { "card": "C_7EC71004", "x": 3, "z": 4 },
             { "card": "C_036D0A6A", "x": 4, "z": 4 },
             { "card": "C_036D0A6A", "x": 5, "z": 4 }
           ],
@@ -84,13 +84,13 @@
         {
           "type": "attack",
           "attacker": "C_8E45017F",
-          "target": "C_FC5BC585",
+          "target": "C_7EC71004",
           "hint": "用【教学·先攻甲】攻击对面的 2/4——先攻抢在反击前出手"
         },
         {
           "type": "attack",
           "attacker": "C_732BCF71",
-          "target": "C_FC5BC585#2",
+          "target": "C_7EC71004#2",
           "hint": "用【教学·连击甲】攻击另一只 2/4"
         },
         {
