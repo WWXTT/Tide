@@ -11,6 +11,9 @@ Tide 简化 Actor-Critic 模型（路线 1：MLP/GRU）。
 - logits 增加一项 **动作行 attend 卡槽**（动作行对全部卡槽的一次 attention 读出，不再只靠
   gather 源/目标两张卡）；
 - 辅助头 aux = [剩余步数/512, timeout 概率, 到达链目标态]（训练期 MSE，不进 reward、不改最优策略；第三维=S3-3 2026-11-26）。
+- 动作预测辅助头（v23 动作预测 S3，2026-11-29）：mask_logits (batch, 191) = 每卡槽「下一步是否可用」
+  （训练期 BCE，`mask_aux_coef`；标签由 rollout_common 按「同座次下一条决策点 + 身份列对齐」构造，
+  不进 reward、不改最优策略；见 docs/动作预测_实施计划.md §3.1）。
 
 二期 S1b（2026-11-26，同计划 §3 S1-3b）牌库集合编码：v21 的己方牌库块（cards[154..183]，每种唯一卡
 一槽 + [157] 张数）一直在观测里，但被上面的卡槽池化和其他 160 多个槽混在一起读。现在 Actor / Critic
@@ -20,8 +23,9 @@ Tide 简化 Actor-Critic 模型（路线 1：MLP/GRU）。
 
 部署面（S1-6，改本文件前必读）：ONNX 由 __call__ 导出，输出必须仍是
 rstate_next / logits / value 三个；export_onnx.py 及全部评估/探针/蒸馏调用方都按 3 元组解包
-agent.apply——所以辅助头不进 __call__ 的返回值，训练侧用 method=TideRNNAgent.forward_with_aux
-取带 aux 的 4 元组。两条路径构造的参数树相同（__call__ 也构造辅助头，只是丢弃其输出，
+agent.apply——所以辅助头不进 __call__ 的返回值，训练侧用 method=TideRNNAgent.forward_with_mask
+取带 aux + mask_logits 的 5 元组（forward_with_aux 保留旧 4 元组口径，内部转调前者）。
+两条路径构造的参数树相同（__call__ 也构造辅助头/动作预测头，只是丢弃其输出，
 导出图里被死码消除）。
 """
 
@@ -34,6 +38,7 @@ import flax
 import flax.linen as nn
 
 from tide_encoder import TideEncoder, DECK_BASE, DECK_END
+from tide_features import MAX_CARDS
 
 
 default_fc_init = nn.initializers.orthogonal(scale=jnp.sqrt(2))
@@ -285,17 +290,26 @@ class TideRNNAgent(nn.Module):
     @nn.compact
     def __call__(self, rstate, x, id_keep=None):
         """部署/评估入口：返回 3 元组（不带 aux）——ONNX 导出与全部既有调用方走这条
-        （输出 rstate_next / logits / value 数量不变）。辅助头仍在本方法内构造（与
-        forward_with_aux 同一棵参数树），aux 输出丢弃，导出图里被死码消除。
+        （输出 rstate_next / logits / value 数量不变）。辅助头与动作预测头仍在本方法内构造
+        （与 forward_with_mask 同一棵参数树），输出丢弃，导出图里被死码消除。
 
-        Args / Returns: 见 forward_with_aux（少最后一项 aux）。
+        Args / Returns: 见 forward_with_mask（少 aux 与 mask_logits）。
         """
         new_rstate, logits, value, _ = self.forward_with_aux(rstate, x, id_keep)
         return new_rstate, logits, value
 
     @nn.compact
     def forward_with_aux(self, rstate, x, id_keep=None):
-        """训练用前向：带辅助头输出。
+        """训练用前向：带辅助头输出（旧 4 元组口径，保留给既有单测/调用方）。
+
+        Args / Returns: 见 forward_with_mask（少最后一项 mask_logits）。
+        """
+        new_rstate, logits, value, aux, _ = self.forward_with_mask(rstate, x, id_keep)
+        return new_rstate, logits, value, aux
+
+    @nn.compact
+    def forward_with_mask(self, rstate, x, id_keep=None):
+        """训练用前向：带 aux + 动作预测辅助头（v23 动作预测 S3，2026-11-29）。
 
         Args:
             rstate: (h, c) or h — RNN 隐状态
@@ -304,11 +318,13 @@ class TideRNNAgent(nn.Module):
                      见 tide_encoder.TideCardEncoder）
 
         Returns:
-            new_rstate, logits, value, aux
+            new_rstate, logits, value, aux, mask_logits
               logits: (batch, max_actions)
               value:  (batch,)
               aux:    (batch, AUX_DIM=3) = [剩余步数/512（线性）, timeout 概率（sigmoid）,
                       到达链目标态概率（sigmoid）——S3-3 2026-11-26 扩第三维]
+              mask_logits: (batch, MAX_CARDS) = 每卡槽「下一步是否可用」的 logit
+                      （训练期 sigmoid+BCE；评估/导出不取用，__call__ 路径丢弃）
         """
         c = self.channels
 
@@ -389,7 +405,23 @@ class TideRNNAgent(nn.Module):
         # 维 0 线性（剩余步数），维 1..AUX_DIM-1 sigmoid（概率型：timeout / 到达链目标态）
         aux = jnp.concatenate([aux_raw[:, :1], nn.sigmoid(aux_raw[:, 1:])], axis=-1)  # (batch, AUX_DIM)
 
-        return new_rstate, logits, value, aux
+        # 7. 动作预测辅助头（v23 动作预测 S3，docs/动作预测_实施计划.md §3.1）：
+        #    每卡槽一个 logit =「该卡在下一条同座次决策点是否可用」。**逐卡槽共享权重打分**
+        #    （卡槽编码 + 全局上下文），不做 191 路独立输出——独立输出会把卡片身份绑在槽位上，
+        #    换槽即失效。输出层零初始化：起步 logit=0（p=0.5），不冲击主干。
+        #    只进训练 loss（mask_aux_coef），不进 reward、不改最优策略；__call__ 丢弃。
+        card_ctx = jnp.broadcast_to(
+            enhanced_global[:, None, :], cards.shape[:2] + enhanced_global.shape[-1:])
+        mask_in = jnp.concatenate([cards, card_ctx], axis=-1)      # (B, MAX_CARDS, 2c)
+        mask_hidden = nn.relu(nn.Dense(
+            max(32, c // 4), dtype=self.dtype, param_dtype=self.param_dtype,
+            kernel_init=default_fc_init)(mask_in))
+        mask_logits = nn.Dense(
+            1, dtype=self.dtype, param_dtype=self.param_dtype,
+            kernel_init=nn.initializers.zeros, bias_init=nn.initializers.zeros,
+        )(mask_hidden)[..., 0]                                     # (B, MAX_CARDS)
+
+        return new_rstate, logits, value, aux, mask_logits
 
 
 def create_tide_agent(

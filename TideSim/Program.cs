@@ -96,6 +96,10 @@ namespace TideSim
             if (args.Length > 0 && args[0] == "--playability-probe")
                 return PlayabilityProbe.Run();
 
+            // 动作预测 S2 零漂移 A/B（2026-11-29）：21 局 obs+LAE+FillPlayability 开关两臂对拍
+            if (args.Length > 0 && args[0] == "--playability-drift")
+                return PlayabilityDriftProbe.Run();
+
             // 临时元素持有钳（2026-11-21 定案验收）：每类型钱包余额 ≤ 地牌上限，超发即弃
             if (args.Length > 0 && args[0] == "--wallet-clamp-probe")
                 return WalletClampProbe.Run();

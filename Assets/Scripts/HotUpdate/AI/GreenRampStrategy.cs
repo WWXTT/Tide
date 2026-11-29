@@ -8,10 +8,12 @@ namespace CardCore.AI
 {
     /// <summary>
     /// 绿·慢速 AI（口径基准=docs/预组改造方案.md §1，2026-11-18）：
-    /// **固定序轮转引擎**（scriptTurn = 绿先手 ? TurnNumber : TurnNumber-1，一套 T1/T3/T5/T7）：
+    /// **固定序轮转引擎**（T 编号 = 全局回合刻度：先手 = TurnNumber，后手 = TurnNumber-1；
+    /// T1/T3/T5/T7 = 先手全局 1/3/5/7、后手全局 2/4/6/8，即双方各自第 1/2/3/4 次行动）：
     ///   · T1：下 1 地 → 小精灵①（首卡 → 沃土 −2）；
     ///   · T3：下 2 地 → 小精灵②（再 −2）→ 沃土②（6−4=2 费）拉 3 张进池 → 地 6；
-    ///   · T5：下 2 地 → 沃土（6 费）拉 3 → 地 11 → 牺牲（11 地全献 → 11 彩）→ 归根（8 彩付、剩 3 彩，
+    ///   · T5：**先手全局第 5 回合 / 后手全局第 6 回合**（各自第 3 次行动）：
+    ///     下 2 地 → 沃土（6 费）拉 3 → 地 11 → 牺牲（11 地全献 → 11 彩）→ 归根（8 彩付、剩 3 彩，
     ///     回收 15 张）→ 重铺 11 地 + 3 彩 = 14 费 → **阿格洛斯落地**（第 12 张）；
     ///     （2026-11-18 更正：T5 不再前置小精灵首卡——11-16 的旧口径已作废，见预组方案 §1.3。）
     ///   · T7+：有阿格洛斯=每回合 牺牲 → 归根 → 阿格洛斯；牺牲名单=场上非归根/非阿格洛斯单位+池里全部，
@@ -110,9 +112,9 @@ namespace CardCore.AI
             EnsureTurnState(core, me);
             if (!base.WantHeroSkill(core, me)) return false;
             // T1/T3 固定步骤期间不牺牲（第一次跳费只靠小精灵/沃土）。
-            if (IsLoopDeck(core, me) && OwnTurn(core, me) < 5) return false;
+            if (IsLoopDeck(core, me) && TurnScale(core, me) < 5) return false;
             // T3 循环卡组只走“小精灵→沃土”，不牺牲。
-            if (IsLoopDeck(core, me) && OwnTurn(core, me) == 3) return false;
+            if (IsLoopDeck(core, me) && TurnScale(core, me) == 3) return false;
             // T5 循环：必须先打完沃土（_loopT5Bloom），再允许牺牲；否则池里的核心件会让技能抢在沃土前发动。
             if (IsLoopT5(core, me) && !_loopT5Bloom) return false;
             // T5 全取循环：沃土打完后，先牺牲（池 11 地全献，2026-11-18 口径；旧「9 次」为 11-15/16 费线），再归根。
@@ -130,7 +132,7 @@ namespace CardCore.AI
                 && HasSpiritOnField(core, me)
                 && (!IsLoopDeck(core, me) || _loopT5Bloom)) return true;
             // T7+ 新循环：场上 1 只时先用沃土找第二只，不刷新；2 只以后才刷新最低属性的旧阿格洛斯。
-            if (OwnTurn(core, me) >= 7
+            if (TurnScale(core, me) >= 7
                 && !_loopSacrificedThisTurn && AgrosOnField(core, me) > 0
                 && HandCopies(core, me, NameReturn) > 0
                 && ((AgrosOnField(core, me) >= 2 && HandCopies(core, me, NamePanther) == 0)
@@ -140,7 +142,7 @@ namespace CardCore.AI
             {
                 _t7RefreshAgros = AgrosOnField(core, me) >= 2
                     && HandCopies(core, me, NamePanther) == 0;
-                _loopSacrificeTurn = OwnTurn(core, me); _loopSacrificedThisTurn = true; T7PostSacrifice = true;
+                _loopSacrificeTurn = TurnScale(core, me); _loopSacrificedThisTurn = true; T7PostSacrifice = true;
                 return true;
             }
             // 脚本 T3（2026-11-15 用户口径：T3 要跳费）：小精灵先出、沃土还差 1~4 点时，
@@ -210,19 +212,19 @@ namespace CardCore.AI
             // 牺牲和归根绑定：手里没有归根，就不使用牺牲。
             if (isSacrifice && HandCopies(core, me, NameReturn) == 0) return false;
             // T7+ 自愿牺牲：只要手里有归根就允许，并在技能入口置状态（不依赖目标选择回调）。
-            if (isSacrifice && OwnTurn(core, me) >= 7)
+            if (isSacrifice && TurnScale(core, me) >= 7)
             {
-                _loopSacrificeTurn = OwnTurn(core, me); _loopSacrificedThisTurn = true; T7PostSacrifice = true;
+                _loopSacrificeTurn = TurnScale(core, me); _loopSacrificedThisTurn = true; T7PostSacrifice = true;
                 return true;
             }
             // T1/T3 固定步骤期间不牺牲（第一次跳费只靠小精灵/沃土）。
-            if (isSacrifice && OwnTurn(core, me) < 5) return false;
+            if (isSacrifice && TurnScale(core, me) < 5) return false;
             // T7 循环必须手里有第二张归根；只有 1 张时不牺牲，按普通评分。
-            if (isSacrifice && OwnTurn(core, me) >= 7
+            if (isSacrifice && TurnScale(core, me) >= 7
                 && HandCopies(core, me, NameReturn) < 2) return false;
             // T3 循环卡组不牺牲。
             if (isSacrifice && IsLoopDeck(core, me) && core.TurnEngine != null
-                && OwnTurn(core, me) == 3) return false;
+                && TurnScale(core, me) == 3) return false;
             // T5 全取循环：沃土打完后，允许牺牲全部池地（11 地口径）+ 小精灵。
             if (isSacrifice && IsLoopT5(core, me)
                 && _loopT5Bloom && !_loopT5Sacrificed) return true;
@@ -257,7 +259,7 @@ namespace CardCore.AI
             // T5 沃土之前不允许技能抢跑，否则会先牺牲、沃土永远打不出来。
             if (IsLoopT5(core, me) && !_loopT5Bloom) return false;
             // T3 循环卡组不牺牲，先出小精灵/沃土。
-            if (IsLoopDeck(core, me) && OwnTurn(core, me) == 3) return false;
+            if (IsLoopDeck(core, me) && TurnScale(core, me) == 3) return false;
             // T5 全取循环：沃土打完后，牺牲必须先于归根。
             if (IsLoopT5(core, me) && _loopT5Bloom && !_loopT5Sacrificed
                 && HandCopies(core, me, NameReturn) > 0) return true;
@@ -405,14 +407,15 @@ namespace CardCore.AI
         {
             scriptTurn = 0;
             if (core.TurnEngine == null || !ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
-            // 2026-11-16 修正：用户口径 T1/T3/T5/T7 是**绿方自己的回合序**。
-            // 绿在后手时，它的 T1 是全局 T2、T3 是全局 T4、T5 是全局 T6、T7 是全局 T8。
-            int own = ReferenceEquals(core.Player1, me)
+            // T 编号是**全局回合刻度**，不是“自己的第 N 回合”：
+            // 先手 T1/T3/T5/T7 = 全局 1/3/5/7，后手 = 全局 2/4/6/8（= 双方各自第 1/2/3/4 次行动）。
+            // T5 = 先手全局第 5 回合 / 后手全局第 6 回合。
+            int tScale = ReferenceEquals(core.Player1, me)
                 ? core.TurnEngine.TurnNumber
                 : core.TurnEngine.TurnNumber - 1;
-            if (own == 3) { scriptTurn = 3; return true; }
-            if (own == 5) { scriptTurn = 5; return true; }
-            if (own >= 7) { scriptTurn = 7; return true; }
+            if (tScale == 3) { scriptTurn = 3; return true; }
+            if (tScale == 5) { scriptTurn = 5; return true; }
+            if (tScale >= 7) { scriptTurn = 7; return true; }
             return false;
         }
 
@@ -467,7 +470,7 @@ namespace CardCore.AI
                     // 2026-11-16：第一组三回合（T1/T3/T5）的第二次成长仍在 T5 优先于母巢；
                     // T7 起不再强制沃土，把费让给母巢+召唤。
                     if (name == NameBloom && core.TurnEngine != null
-                        && OwnTurn(core, me) <= 5 && HandCopies(core, me, NameBloom) > 0) return 9800f;
+                        && TurnScale(core, me) <= 5 && HandCopies(core, me, NameBloom) > 0) return 9800f;
                     break;
                 case 7:
                     if (name == NameSpirit && firstCard) return 9900f;
@@ -483,7 +486,7 @@ namespace CardCore.AI
         /// 不再把地/小精灵全烧光（否则回收时手牌超上限、核心被除外）。</summary>
         public override int HeroSkillTargetCap(GameCore core, Player me)
         {
-            if (OwnTurn(core, me) < 7) return -1;
+            if (TurnScale(core, me) < 7) return -1;
             var hand = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
             int need = 0;
             foreach (var name in new[] { NameReturn, NamePanther })
@@ -506,8 +509,8 @@ namespace CardCore.AI
         {
             var effects = HeroSkillSystem.SkillEffectsOf(HeroSkillSystem.ResolveSkillCard(core, me));
             if (effectIndex < 0 || effectIndex >= effects.Count || effects[effectIndex]?.Id != "FXGREEN08") return null;
-            int own = OwnTurn(core, me);
-            if (own < 5) return null; // T1/T3 引擎自动（T3 小精灵）
+            int tScale = TurnScale(core, me);
+            if (tScale < 5) return null; // T1/T3 引擎自动（T3 小精灵）
             // 原始候选：场上全部 + 池两路收（包装 + 区内实际卡，避免漏沃土拉的卡）——
             // 排除归根/场上阿格洛斯与「场上段→池段」排序单源在 HeroSkillTargetPolicy.OrderSacrifice
             var raw = new List<Entity>();
@@ -536,9 +539,9 @@ namespace CardCore.AI
             {
                 _loopT5Sacrificed = true; LoopT5PostSacrifice = true;
             }
-            if (OwnTurn(core, me) >= 7)
+            if (TurnScale(core, me) >= 7)
             {
-                _loopSacrificeTurn = OwnTurn(core, me);
+                _loopSacrificeTurn = TurnScale(core, me);
                 _loopSacrificedThisTurn = true;
                 T7PostSacrifice = true;
             }
@@ -554,7 +557,7 @@ namespace CardCore.AI
                 _loopT5Sacrificed = true; LoopT5PostSacrifice = true;
                 return true;
             }
-            if (OwnTurn(core, me) >= 7
+            if (TurnScale(core, me) >= 7
                 && !_loopSacrificedThisTurn && AgrosOnField(core, me) > 0
                 && HandCopies(core, me, NameReturn) > 0
                 && ((AgrosOnField(core, me) >= 2 && HandCopies(core, me, NamePanther) == 0)
@@ -564,7 +567,7 @@ namespace CardCore.AI
             {
                 _t7RefreshAgros = AgrosOnField(core, me) >= 2
                     && HandCopies(core, me, NamePanther) == 0;
-                _loopSacrificeTurn = OwnTurn(core, me); _loopSacrificedThisTurn = true; T7PostSacrifice = true;
+                _loopSacrificeTurn = TurnScale(core, me); _loopSacrificedThisTurn = true; T7PostSacrifice = true;
                 return true;
             }
             return false;
@@ -771,10 +774,10 @@ namespace CardCore.AI
             if (name == NameReturn && _returnUsedThisTurn) return 0f;
 
             // T1 固定只打一张小精灵；第二张留给 T3 的「小精灵 → 沃土」。
-            if (OwnTurn(core, me) == 1 && name == NameSpirit && _fixedStep >= 1) return 0f;
+            if (TurnScale(core, me) == 1 && name == NameSpirit && _fixedStep >= 1) return 0f;
 
             // T7+：大生物/守卫优先；地到 16 后沃土不再成长。
-            if (OwnTurn(core, me) >= 7)
+            if (TurnScale(core, me) >= 7)
             {
                 if (name == NamePanther) return 9990f;
                 if (name == NameWitheredGuard)
@@ -891,16 +894,16 @@ namespace CardCore.AI
             // 让 归根 → 牺牲 → 归根 → 阿格洛斯 成为最后动作，手里只留 1 张 key（归根/阿格洛斯）。
             if (LoopT5PostSacrifice && ((card as IHasName)?.CardName == NameSpirit || (card as IHasName)?.CardName == NameBloom)) return true;
             // T1 固定只打一张小精灵；第二张留到 T3。
-            if (OwnTurn(core, me) == 1 && NameOf(card) == NameSpirit && _fixedStep >= 1)
+            if (TurnScale(core, me) == 1 && NameOf(card) == NameSpirit && _fixedStep >= 1)
                 return true;
             // 归根：每回合最多一张，且必须等牺牲完成后再打。
             if (NameOf(card) == NameReturn)
             {
-                if (OwnTurn(core, me) >= 7 && _loopSacrificedThisTurn && !_returnUsedThisTurn)
+                if (TurnScale(core, me) >= 7 && _loopSacrificedThisTurn && !_returnUsedThisTurn)
                     return false; // T7 牺牲后必须把这张归根打出去
                 if (_returnUsedThisTurn) return true;
                 if (IsLoopT5(core, me) && !_loopT5Sacrificed) return true;
-                if (OwnTurn(core, me) >= 7 && !_loopSacrificedThisTurn) return true;
+                if (TurnScale(core, me) >= 7 && !_loopSacrificedThisTurn) return true;
             }
             // 脚本回合（T3 收尾回收 / T5 循环）：回收必须能落地，不能被动「墓地不足 2 张」的攒牌闸拦住。
             // 但 T5 循环（2026-11-15）多一条：**同一回合的第二张归根不打**——墓地只剩 1 张时打回收
@@ -918,7 +921,7 @@ namespace CardCore.AI
             if (scriptTurn == 7 && NameOf(card) == NamePanther) return false;
             // T7 起（用户口径：T7 才是留费开虚化的回合）：手里有虚化时，**留 3 费**给下一拍对手回合，
             // 非终端牌如果会花掉这 3 费就留手；暗影豹/荒原猎兽仍可打（它们是终端，不为虚化让路）。
-            if (OwnTurn(core, me) >= 7
+            if (TurnScale(core, me) >= 7
                 && ReferenceEquals(core.TurnEngine.TurnPlayer, me)
                 && HandCopies(core, me, NameVeil) > 0
                 && NameOf(card) != NameVeil
@@ -963,7 +966,7 @@ namespace CardCore.AI
             // 池中阿格洛斯仍算可用（§4.5 三位置口径），牺牲/归根随时回收；占着手牌位反而在 T5
             // 少一块可铺余册（7 地费线缺 1 的成因之一）。没有阿格洛斯时不空过：余册兜底（落到下方
             // 保留数规则，仍不烧 T3 key 的小精灵/沃土首册）。
-            if (IsLoopDeck(core, me) && OwnTurn(core, me) == 1 && TotalLands(core, me) < 1)
+            if (IsLoopDeck(core, me) && TurnScale(core, me) == 1 && TotalLands(core, me) < 1)
             {
                 if (name == NamePanther) return true;
                 if (HandCopies(core, me, NamePanther) > 0) return false;
@@ -975,7 +978,7 @@ namespace CardCore.AI
             if (IsLoopDeck(core, me) && (name == NameSpirit || name == NameBloom
                 || name == NameReturn || name == NamePanther))
             {
-                int n = OwnTurn(core, me);
+                int n = TurnScale(core, me);
                 int need;
                 if (n <= 1) need = name == NameSpirit ? 2 : name == NameBloom ? 2 : name == NameReturn ? 1 : 0;
                 else if (n == 3) need = name == NameSpirit ? 1 : name == NameBloom ? 2 : name == NameReturn ? 1 : 0;
@@ -988,14 +991,14 @@ namespace CardCore.AI
                 return HandCopies(core, me, name) > need;
             }
             // T1 固定只铺 1 张“未知”（阿格洛斯），不能把 key 小精灵/沃土铺掉，也不能铺到上限。
-            if (OwnTurn(core, me) == 1)
+            if (TurnScale(core, me) == 1)
             {
                 if (name != NamePanther) return false;
                 if (TotalLands(core, me) >= 1) return false;
             }
             // T5 之前 key = 小精灵×2 / 沃土×2 / 归根×1，不能当地铺掉；
             // T5 之后 key 变成 归根 + 阿格洛斯。
-            if (OwnTurn(core, me) < 5)
+            if (TurnScale(core, me) < 5)
             {
                 // 按数量保留：2 小精灵 / 2 沃土 / 1 归根 是 key；多出来的才算余牌。
                 if (name == NameSpirit) return HandCopies(core, me, NameSpirit) > 2;
@@ -1006,10 +1009,10 @@ namespace CardCore.AI
             if (card != null && card.GetCounterCount(CounterRules.CostDownGreenCounter) > 0) return false;
             // T1 固定铺小精灵，不铺封印——否则 T5 手牌只剩 1 张未知。
             if (IsLoopDeck(core, me) && core.TurnEngine != null
-                && OwnTurn(core, me) == 1 && name == NameSeal) return false;
+                && TurnScale(core, me) == 1 && name == NameSeal) return false;
             // 阿格洛斯 T1~T5 可当“未知”铺地（之后被牺牲/归根回手）；T7 起是终端，不再当土地。
             if (name == NamePanther && core.TurnEngine != null
-                && OwnTurn(core, me) >= 7) return false;
+                && TurnScale(core, me) >= 7) return false;
             // 2026-11-16 全取循环：key 只剩一张归根，其余卡全部可以当地填池到上限
             //（此前 沃土/小精灵 被 T3/T5 保护，导致 T5 0 地、整套卡死）。
             if (TotalReturnCopies(core, me) >= 5)
@@ -1169,7 +1172,7 @@ namespace CardCore.AI
                 var poolSet = new HashSet<Entity>(CandidatesInZone(req, 0, 2));
                 // T7+ 新循环：祭全部池地 + 非阿格洛斯战场单位；
                 // 只有 1 只阿格洛斯且手里没有第二只时，连它一起祭，归根后重召刷新。
-                if (OwnTurn(core, me) >= 7)
+                if (TurnScale(core, me) >= 7)
                 {
                     // 刷新模式：全选候选（含场上阿格洛斯）；
                     // 非刷新模式（手里有第二张阿格洛斯）：保留旧阿格洛斯，只祭其它卡。
@@ -1191,7 +1194,7 @@ namespace CardCore.AI
                             .FirstOrDefault();
                         if (lowest != null) sac.Add(lowest);
                     }
-                    _loopSacrificeTurn = OwnTurn(core, me); _loopSacrificedThisTurn = true; T7PostSacrifice = true;
+                    _loopSacrificeTurn = TurnScale(core, me); _loopSacrificedThisTurn = true; T7PostSacrifice = true;
                     return sac;
                 }
                 // 固定脚本 T5（2026-11-15 用户口径）：**场上小精灵 + 一块非绿色地** 一起祭。
@@ -1347,7 +1350,7 @@ namespace CardCore.AI
             if (atom == AtomicEffectType.AddCostDownGreen)
             {
                 // T1/T3 两层 -2 强制都落在沃土，且优先已经带一层的那张（6→4→2）。
-                if (IsLoopDeck(core, me) && (OwnTurn(core, me) == 1 || OwnTurn(core, me) == 3))
+                if (IsLoopDeck(core, me) && (TurnScale(core, me) == 1 || TurnScale(core, me) == 3))
                 {
                     var blooms = list.Where(e => e is Card c && NameOf(c) == NameBloom).ToList();
                     if (blooms.Count > 0)
@@ -1434,7 +1437,7 @@ namespace CardCore.AI
                 Console.WriteLine($"[dbg-green] recover-cand turn={core.TurnEngine?.TurnNumber} name={name}");
             // T5 固定序（2026-11-15 用户口径）：归根**必须先把沃土捞回来**（T5 目标=小精灵→归根→沃土），
             // 所以 T5 的沃土回收分压过小精灵/豹；否则会捞成小精灵×2+豹，沃土留在墓地，T5 打不出沃土。
-            if (core?.TurnEngine != null && OwnTurn(core, me) == 5 && name == NameBloom) return 1250f;
+            if (core?.TurnEngine != null && TurnScale(core, me) == 5 && name == NameBloom) return 1250f;
             // 虚化循环的「回收三格」= 小精灵 + 归根 + **虚化或豹**（2026-11-15 用户口径）：
             //  · 豹还打不出去（地+彩 <12）→ 第三格给虚化（保住对手回合的减伤）；
             //  · 豹打得出去 → 只把第三格换成豹（回收它 → 下一拍直接 9/9 系命再打一轮）。
@@ -1485,7 +1488,7 @@ namespace CardCore.AI
             // T3 给沃土（成长引擎），T5/T7 给归根（回收 4→2 是循环的启动费）。
             // 旧口径在 T5 会把折扣给沃土（6→4），归根仍是 4 费，回收永远差费打不出来。
             // T1/T3 循环：两层 -2 都必须落在沃土（6→2），不能给归根。
-            if (IsLoopDeck(core, me) && (OwnTurn(core, me) == 1 || OwnTurn(core, me) == 3))
+            if (IsLoopDeck(core, me) && (TurnScale(core, me) == 1 || TurnScale(core, me) == 3))
             {
                 if (name == NameBloom) return 130f;
                 if (name == NameReturn) return 60f;
@@ -1804,16 +1807,17 @@ namespace CardCore.AI
             return false;
         }
 
-        /// <summary>绿方自己的回合序：先手 T1=全局1，后手 T1=全局2。</summary>
-        private static int OwnTurn(GameCore core, Player me)
+        /// <summary>全局回合刻度（T 编号）：先手 = TurnNumber，后手 = TurnNumber-1。
+        /// T5 = 刻度 5：**先手全局第 5 回合 / 后手全局第 6 回合**（各自第 3 次行动）。</summary>
+        private static int TurnScale(GameCore core, Player me)
             => core?.TurnEngine == null ? 0
                 : ReferenceEquals(core.Player1, me)
                     ? core.TurnEngine.TurnNumber
                     : core.TurnEngine.TurnNumber - 1;
 
-        /// <summary>T5 全取循环：本方第 5 回合 且 是循环卡组。</summary>
+        /// <summary>T5 全取循环：先手 T5 / 后手 T6 且是循环卡组。</summary>
         private static bool IsLoopT5(GameCore core, Player me)
-            => OwnTurn(core, me) == 5 && IsLoopDeck(core, me);
+            => TurnScale(core, me) == 5 && IsLoopDeck(core, me);
 
         private static int GyCount(GameCore core, Player me)
             => (core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>()).Count;
@@ -1914,7 +1918,7 @@ namespace CardCore.AI
         private static bool NestActivationShort(GameCore core, Player me, out int shortBy)
         {
             shortBy = 0;
-            if (core?.TurnEngine == null || OwnTurn(core, me) < 7) return false;
+            if (core?.TurnEngine == null || TurnScale(core, me) < 7) return false;
             var units = (core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>())
                 .Where(c => c != null && c.IsAlive && c.IsLivingUnit()).ToList();
             bool battle = units.Any(c => NameOf(c) == NameBattleNest);

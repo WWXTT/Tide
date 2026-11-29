@@ -85,6 +85,9 @@ class TideEnvTcp(gym.Env):
         model_doped: str = "",
         picks_mode: str = "macro",
         chain_dims: int = 0,
+        mask_shaping_lambda: float = 0.0,
+        chain_reward_lambda: float = 0.0,
+        hero_deadline_lambda: float = 0.0,
     ):
         """
         Args:
@@ -108,6 +111,15 @@ class TideEnvTcp(gym.Env):
             chain_dims: Python 侧派生链进度维数（2026-11-28 密度+链进度实验；0=旧的 100 维口径）。
                          >0 时在 `_parse_obs` 末尾用 `chain_features.chain_dims` 追加同样维度——
                          C# 观测不变（LAYOUT_VERSION 不动），训练 shard 与评测必须同源。
+            mask_shaping_lambda: 动作预测 S4（v23 2026-11-29 晚）mask 事件奖励 λ——0=关闭（默认，
+                         旧行为零差）；>0 时每局随 reset 下发 maskShapingLambda + maskShapingSet=1，
+                         Unity 侧按「解锁 +w / 打出 +w」逐事件加 λ·w（只增不减）。
+            chain_reward_lambda: 链进度势能系数（P0 2026-11-29 恢复 S3-3；默认 0=关）——>0 时随
+                         reset 下发 chainLambda + chainSet=1，Unity 侧 r += λ·ΔΦ_chain（per 座次、
+                         只增不减；绿 T5 阿格洛斯判定跑用 0.1）。
+            hero_deadline_lambda: 时限奖励系数（K1 2026-11-29；默认 0=关）——阿格洛斯真正落地
+                         按全局回合刻度付款：≤5 全款（T5 = 先手全局 5 / 后手全局 6）/ 6 半价 /
+                         ≥7 零，款=λ×卡价。>0 时随 reset 下发 heroDeadlineLambda + heroDeadlineSet=1。
         """
         super().__init__()
 
@@ -115,6 +127,9 @@ class TideEnvTcp(gym.Env):
         self.port = port
         self.max_steps = max_steps
         self.reward_lambda = reward_lambda
+        self.mask_shaping_lambda = mask_shaping_lambda
+        self.chain_reward_lambda = chain_reward_lambda
+        self.hero_deadline_lambda = hero_deadline_lambda
         self.opponent = opponent
         self.model_theme = model_theme
         self.model_doped = model_doped
@@ -272,6 +287,16 @@ class TideEnvTcp(gym.Env):
             payload["seed"] = int(seed_req)
         payload["shapingLambda"] = float(self.reward_lambda)
         payload["shapingSet"] = 1
+        # 动作预测 S4（v23 2026-11-29 晚）：mask 事件奖励 λ——恒发 maskShapingSet=1（含 0=关闭），
+        # 与 shapingSet 同口径；旧 Unity 不认识该键 = 忽略（驱动默认 0）→ 零行为差。
+        payload["maskShapingLambda"] = float(self.mask_shaping_lambda)
+        payload["maskShapingSet"] = 1
+        # P0（2026-11-29）：链进度奖励系数——恒发 chainSet=1（含 0=关）；旧 Unity 忽略该键。
+        payload["chainLambda"] = float(self.chain_reward_lambda)
+        payload["chainSet"] = 1
+        # K1（2026-11-29）：时限奖励系数——恒发 heroDeadlineSet=1（含 0=关）。
+        payload["heroDeadlineLambda"] = float(self.hero_deadline_lambda)
+        payload["heroDeadlineSet"] = 1
         # v22 二期 S2a：目标拾取行模式（macro=默认/step=A6 现状/both=诊断）——非法值在此响亮失败
         # （打到 Unity 才回落 = 整个 run 白跑错口径）
         picks = str((options or {}).get("picksMode") or self.picks_mode or "macro")

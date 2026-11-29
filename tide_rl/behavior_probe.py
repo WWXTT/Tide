@@ -1,7 +1,8 @@
 """绿行为探针（原三专精教师门证据工具；2026-11-28 教师路线废止后**保留为只读读数工具**）。
 
 跑真局产出 teacher_behavior.json——绿的四项行为到达率：
-  t5_agros_rate（mAgrosTurn ∈ 1..10 的局 / 总局）、chain_rate（mChain>0 的局 / 总局）、
+  t5_agros_rate（阿格洛斯在全局回合刻度 ≤5 落地：先手全局≤5 / 后手全局≤6）、
+  chain_rate（mChain>0 的局 / 总局）、
   full_sac_rate（单次献祭目标数 ≥11 的局 / 总局）、wotu_per_game（mGrow 合计 / 总局）。
 四项阈值随文件保留作**参考线**（原教师门阈值，2026-11-28 起不再有门语义）；BC/DAgger
 阶段用这四项判行为保持率。红/蓝也可跑（诊断用），但阈值语义只对绿定义。
@@ -50,7 +51,7 @@ from eval_matrix import pair_seed_offset
 
 # 原教师门阈值（2026-11-26 定，2026-11-28 教师路线废止后只作参考线/读数基线，不再判过门）
 DEFAULT_BEHAVIOR_THRESHOLDS = {
-    "t5_agros_rate": 0.20,   # T5 阿格洛斯（作为卡打出·全局 ≤10 回合）≥ 20% 绿局
+    "t5_agros_rate": 0.20,   # T5 阿格洛斯（真正入场·全局回合刻度 ≤5：先手≤5 / 后手≤6）≥ 20% 绿局
     "chain_rate": 0.50,      # 牺牲→回收链（mChain）≥ 50% 绿局
     "full_sac_rate": 0.30,   # 满献（单次牺牲目标数 ≥11）≥ 30% 绿局
     "wotu_per_game": 1.5,    # 沃土打出 ≥ 1.5 次/绿局
@@ -143,7 +144,14 @@ def run_script_game(env, deck, opp, seat, seed):
 
 def summarize(per_game, thresholds):
     games = len(per_game)
-    t5 = sum(1 for g in per_game if 1 <= g["mAgrosTurn"] <= 10)
+    # T5 = 全局回合刻度 ≤5：先手 = 全局回合号，后手 = 全局回合号 - 1（后手 T5 = 全局第 6 回合）。
+    def _t5(g):
+        t = g["mAgrosTurn"]
+        if not t or t <= 0:
+            return False
+        scale = t if g["seat"] == "P1" else t - 1
+        return scale <= 5
+    t5 = sum(1 for g in per_game if _t5(g))
     chain = sum(1 for g in per_game if g["mChain"] > 0)
     full = sum(1 for g in per_game if any(s >= FULL_SAC_TARGETS for s in g["sac_sizes"]))
     grow = sum(g["mGrow"] for g in per_game)

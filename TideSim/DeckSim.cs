@@ -129,7 +129,8 @@ namespace TideSim
 
         // ======================================== 装载 ========================================
 
-        private static DeckSpec LoadDeck(string name)
+        // internal（2026-11-29）：动作预测 S2 零漂移 A/B 探针复用同一装载口径，不另写一份 JSON 解析
+        internal static DeckSpec LoadDeck(string name)
         {
             var path = CardDataPaths.TutorialFileIn(name + ".json");
             if (!File.Exists(path))
@@ -231,7 +232,8 @@ namespace TideSim
 
         // ======================================== 单局 ========================================
 
-        private static GameResult Play(DeckSpec a, DeckSpec b, bool aIsP1, int seed, int maxTurns, bool detail, bool matchLog = false, bool lockOrder = false)
+        // internal（2026-11-29）：动作预测 S2 零漂移 A/B 探针复用同一单局执行路径（同一 seed ⇒ 同一局）
+        internal static GameResult Play(DeckSpec a, DeckSpec b, bool aIsP1, int seed, int maxTurns, bool detail, bool matchLog = false, bool lockOrder = false)
         {
             var r = new GameResult();
             var d1 = aIsP1 ? a : b;

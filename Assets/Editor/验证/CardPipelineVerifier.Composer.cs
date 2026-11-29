@@ -385,8 +385,12 @@ namespace CardCore.Editor
                    && drawGates.Any(g => g.Id == "FirstEffectThisTurn") && drawGates.Any(g => g.Id == "Unique")
                    && drawGates.Any(g => g.Id == "LifeBelowOpp") && drawGates.Any(g => g.Id == "CreaturesAboveOpp")
                    && drawGates.Any(g => g.Id == "LandsLe3") && drawGates.Any(g => g.Id == "HandEmpty")
-                   && drawGates.Any(g => g.Id == "LifeLe7"),
+                   && drawGates.Any(g => g.Id == "LifeLe7") && drawGates.Any(g => g.Id == "Devotion"),
                    "局面门目录与产出无关（任意主干原子可挂，含二批三门；总数随目录扩缩不锚）");
+            // 专一门（2026-11-30 定案）：表行 Budget=5 镜像唯一（门预算只是奖励放置上限与观测面，
+            // 不改费用推导方向）；判定恒真 + 卡组纯度审计另有专段（TestBranchEngines 7a）
+            Assert(drawGates.First(g => g.Id == "Devotion").Budget == 5,
+                   "专一门预算锚：5（表 Budget 列，镜像「唯一」）");
             // 门槛行不入主干/奖励（2026-10-23 入表：位 8 排除——防门槛行漏进原子库与卡组合）；
             // GateId 非空对齐目录派生口径（预言行带位 8 但走预言维度、非局面门——目录不收）
             var gateRowsFromTable = CardCore.Attribute.AtomicEffectTable.GetAll()

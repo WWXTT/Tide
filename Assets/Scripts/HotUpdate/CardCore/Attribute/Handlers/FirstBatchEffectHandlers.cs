@@ -67,6 +67,9 @@ namespace CardCore.Attribute.Handlers
     /// 代价栏 Payload 锁己方 {5}（解析出己方手牌卡）→ 弃自己 = 资源支付语义。
     /// 交互目标解析层已由被弃方本人（=效果控制者）钉选的手牌**真子集**视为已自选沿用，防双弹；
     /// 全量候选（代价付费步/域填充）不视为钉选，照常弹窗。
+    /// 2026-11-30 S3b 回归修复：正在被释放的卡（context.CastCard，S3b 后施放中仍留手）**不是合法
+    /// 弃牌目标**——代价/效果两侧一致（声明期 ② 门槛同口径已剔本卡）；「寒冬是唯一手牌」由此在
+    /// 声明期即整卡不可用（CheckDiscardCostSelfExclusion「另有一张」闸），付费步候选为空 → 白打。
     /// </summary>
     public class DiscardCardHandler : AtomicEffectHandlerBase
     {
@@ -132,7 +135,10 @@ namespace CardCore.Attribute.Handlers
                 ?? context.Controller.Opponent;
             if (victim == null) return (null, null, count);
 
-            return (victim, context.ZoneManager.GetCards(victim, Zone.Hand).ToList(), count);
+            // 2026-11-30 S3b 回归修复：施放中的宿主卡不作弃牌目标（见类头注释）。
+            var hand = context.ZoneManager.GetCards(victim, Zone.Hand)
+                .Where(c => !ReferenceEquals(c, context.CastCard)).ToList();
+            return (victim, hand, count);
         }
 
         /// <summary>启发式代选（代弃方视角）：价值升序弃最差——费用低→攻击低 优先。</summary>

@@ -400,7 +400,8 @@ namespace CardCore.AI
 
         /// <summary>主动技能/场上能力发动闸（2026-11-15 用户口径）：`SimpleAI` 在「自愿队列 / 场上能力」
         /// 两条通道发动前先问策略——返回 false 即跳过这次发动。默认 true=与之前同行为。
-        /// 绿套用它把「牺牲」锁进固定脚本（T3 不许祭、T5 只祭小精灵），否则启发式会一次烧 3 张。</summary>
+        /// 绿套用它把「牺牲」锁进固定脚本（T3 不许祭、T5 按脚本名单献池里全部 + 场上小精灵），
+        /// 否则启发式会一次烧 3 张。</summary>
         public virtual bool AllowVoluntaryActivation(GameCore core, Player me, Card source, string effectName)
             => true;
 

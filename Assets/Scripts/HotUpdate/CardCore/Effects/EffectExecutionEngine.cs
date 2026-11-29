@@ -384,7 +384,10 @@ namespace CardCore
                     Payer = instance.Controller,
                     ZoneManager = _zoneManager,
                     ElementPool = _elementPool,
-                    Source = instance.Source
+                    Source = instance.Source,
+                    // 2026-11-30 S3b 回归修复：施放中的卡（留手）不作代价目标——法术=CastCard，
+                    // 场上主动效果=源卡（不在手，排除自然空转）。
+                    CastCard = instance.CastCard ?? instance.Source as Card
                 };
 
                 // 顺序（2026-10-16 恢复 2026-10-04 旧序——对齐 GameActions.ResolveCardCastAsync，

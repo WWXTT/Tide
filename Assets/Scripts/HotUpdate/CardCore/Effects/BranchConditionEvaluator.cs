@@ -8,8 +8,9 @@ namespace CardCore
     /// ① 产出条件族（自由分支·Outcome，2026-10-05 定案收敛五项）：DmgKillsTarget/DeclareHit/DeclareMiss
     ///   读当前目标的 EffectOutcome 即时判定；ProphecyHit/Miss 为延迟验证——引擎拦截为 PendingProphecy，
     ///   由 ProphecySystem 在验证时刻结算（此处兜底恒假）。
-    /// ② 局面状态族（有限分支·Gate，2026-09-22）读 EffectExecutionContext（生命/卡组/生物对比、
-    ///   本回合第一个效果、「唯一」无条件门）——通用门，任意主效果原子可挂，per-target 结果恒同；
+/// ② 局面状态族（有限分支·Gate，2026-09-22）读 EffectExecutionContext（生命/卡组/生物对比、
+///   本回合第一个效果、「唯一」「专一」两个无条件门——纯构筑限量/纯度标识）——通用门，任意主
+///   效果原子可挂，per-target 结果恒同；
     ///   2026-11-29 起主动效果与自动（触发/登场）效果**都可挂**：谓词只读局面，不看效果形态。
     /// 有限分支语义（2026-10-09 定案）：达标 → Then 奖励；不达标 → 不奖励也不惩罚（纯条件奖励）。
     /// 产出族其余条件（TargetSurvived/Overkill/TargetStillWounded/Overheal）已删（2026-10-05 用户定案）。
@@ -52,6 +53,10 @@ namespace CardCore
                 // per-target 评估结果恒同（幂等读局面），沿用逐目标评估无害。
                 case "Unique": // 唯一（2026-11-29 由「命运一抽」改版）：纯构筑限量标识，**奖励无条件触发**——
                     // 限量改走唯一门（每卡组 1 张，ComposerCatalog.IsUniqueGate），不再看准备阶段是否自然抽到。
+                    return true;
+                case "Devotion": // 专一（2026-11-30 定案）：纯构筑纯度标识，**奖励无条件触发**——
+                    // 构筑约束改走卡组纯度审计（ComposerCatalog.AuditDevotion：卡组内所有专一分支
+                    // 奖励内容须完全一致，且不得携带其他任何有限分支/自由分支效果），对局内不再看条件。
                     return true;
                 case "DrawnInStandbyThisTurn": // 已废弃（2026-11-29 唯一改版，表行 GateId 已改 Unique）——
                     // 保留旧键仅作存档数据兜底；无门引用，判定回落「准备阶段自然抽到」。
@@ -138,6 +143,7 @@ namespace CardCore
                 case "ProphecyMiss":
                 // 局面状态族（有限分支·Gate，2026-09-22）
                 case "Unique":
+                case "Devotion": // 专一（2026-11-30）：纯构筑纯度标识，判定恒真（同 Unique）
                 case "DrawnInStandbyThisTurn": // 已废弃键（2026-11-29 唯一改版）——仅存档数据兜底
                 case "LifeBelowOpp":
                 case "LifeAboveOpp":

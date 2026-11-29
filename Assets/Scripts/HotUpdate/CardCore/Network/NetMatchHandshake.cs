@@ -238,6 +238,17 @@ namespace CardCore.Network
             if (slotExamples.Count > 0)
                 problems.Add($"卡组含超额限量卡 ×{slotExamples.Count}（如 {slotExamples[0]}——唯一门/仪典每卡组限 1 张）");
 
+            // 专一纯度（2026-11-30 定案）：含专一卡时——所有专一分支奖励内容须完全一致，
+            // 且任何卡不得携带其他有限分支/自由分支效果。与 DeckBuilderScreen 添加口/保存口
+            // 同口径（ComposerCatalog.AuditDevotion 单源，按卡去重）。
+            var devotionCards = new List<CardData>();
+            foreach (var id in submit.CardIds.Distinct())
+            {
+                var dc = CardCatalog.GetById(id);
+                if (dc != null) devotionCards.Add(dc);
+            }
+            problems.AddRange(ComposerCatalog.AuditDevotion(devotionCards).Problems);
+
             // 卡表命中（服务器本地 CardCatalog 解析）
             var missingCards = submit.CardIds.Where(id => CardCatalog.GetById(id) == null).Distinct().ToList();
             if (missingCards.Count > 0)

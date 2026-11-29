@@ -757,6 +757,68 @@ namespace CardCore.Editor
             Assert(!EvalGate("FirstEffectThisTurn"), "状态门：第二个效果发动后 → 假（EffectsStarted==2）");
             // 唯一（2026-11-29 由命运一抽改版）：判定恒真，限量在构筑侧（唯一门）
             Assert(EvalGate("Unique"), "状态门：唯一 → 恒真（奖励无条件触发）");
+            // 专一（2026-11-30 定案）：判定恒真，纯度约束在构筑侧（AuditDevotion，见下方 7a 段）
+            Assert(EvalGate("Devotion"), "状态门：专一 → 恒真（奖励无条件触发）");
+
+            // ---- 7a. 专一纯度审计（2026-11-30 定案；ComposerCatalog.AuditDevotion/ScanDevotion 单源直测）----
+            CardData DevotionFixture(string id, string name, params AtomicEffectEntry[] atoms)
+                => new CardData
+                {
+                    ID = id, CardName = name, Supertype = Cardtype.Creature, Power = 1, Life = 1,
+                    Effects = new List<CardEffectData>
+                    {
+                        new CardEffectData
+                        {
+                            Id = id + "-fx", DisplayName = name + "效果",
+                            AtomicEffects = atoms.ToList(),
+                        },
+                    },
+                };
+            var devSame1 = DevotionFixture("VERIFY_DEV_A", "专一甲",
+                GateAtom(CardCore.AtomicEffectType.DealDamage, 3, "Devotion",
+                    AtomRefs.New(CardCore.AtomicEffectType.DrawCard, value: 2)));
+            var devSame2 = DevotionFixture("VERIFY_DEV_A2", "专一甲同款",
+                GateAtom(CardCore.AtomicEffectType.DealDamage, 3, "Devotion",
+                    AtomRefs.New(CardCore.AtomicEffectType.DrawCard, value: 2)));
+            var devDiff = DevotionFixture("VERIFY_DEV_B", "专一乙",
+                GateAtom(CardCore.AtomicEffectType.DealDamage, 3, "Devotion",
+                    AtomRefs.New(CardCore.AtomicEffectType.DrawCard, value: 3)));
+            var devUniquePeer = DevotionFixture("VERIFY_DEV_U", "唯一同伴",
+                GateAtom(CardCore.AtomicEffectType.DealDamage, 3, "Unique",
+                    AtomRefs.New(CardCore.AtomicEffectType.DrawCard, value: 1)));
+            var devPlain = DevotionFixture("VERIFY_DEV_P", "无分支卡",
+                AtomRefs.New(CardCore.AtomicEffectType.DealDamage, 3));
+            var devEnginePeer = DevotionFixture("VERIFY_DEV_E", "引擎同伴",
+                new AtomicEffectEntry { refId = "fd645778" }); // 元素充盈行（引擎主干位=自由分支；ID 冻结不改）
+            Assert(CardCore.ComposerCatalog.AuditDevotion(new[] { devSame1, devSame2, devPlain }).Ok,
+                "专一纯度：多卡同奖励内容 + 无分支卡 → 过（多卡可共存，2026-11-30 用户拍板）");
+            var devConflict = CardCore.ComposerCatalog.AuditDevotion(new[] { devSame1, devDiff });
+            Assert(!devConflict.Ok && devConflict.Problems.Count == 1 && devConflict.Problems[0].Contains("奖励内容"),
+                "专一纯度：奖励内容不一致（then 值 2 vs 3）→ 拒");
+            var devMixed = CardCore.ComposerCatalog.AuditDevotion(new[] { devSame1, devUniquePeer });
+            Assert(!devMixed.Ok && devMixed.Problems.Any(p => p.Contains("不允许携带其他")),
+                "专一纯度：卡组含专一 + 唯一门卡 → 拒（唯一属有限分支，同在禁列）");
+            var devEngine = CardCore.ComposerCatalog.AuditDevotion(new[] { devSame1, devEnginePeer });
+            Assert(!devEngine.Ok && devEngine.Problems.Any(p => p.Contains("不允许携带其他")),
+                "专一纯度：卡组含专一 + 引擎主干原子卡（元素充盈）→ 拒（填入槽即自由分支）");
+            Assert(CardCore.ComposerCatalog.AuditDevotion(new[] { devUniquePeer, devPlain }).Ok,
+                "专一纯度：无专一卡组不受约束（唯一门+无分支卡照常组）→ 过");
+            // 卡级两兜底：一卡两专一（>1）/专一混挂他分支（DevotionBranches>0 ∧ OtherBranch）
+            var devDirty2 = DevotionFixture("VERIFY_DEV_D2", "双专一脏卡",
+                GateAtom(CardCore.AtomicEffectType.DealDamage, 3, "Devotion",
+                    AtomRefs.New(CardCore.AtomicEffectType.DrawCard, value: 2)),
+                GateAtom(CardCore.AtomicEffectType.DealDamage, 3, "Devotion",
+                    AtomRefs.New(CardCore.AtomicEffectType.DrawCard, value: 2)));
+            Assert(CardCore.ComposerCatalog.ScanDevotion(devDirty2).DevotionBranches == 2,
+                "专一卡级：一卡两专一分支可检出（卡组校验/合成器保存闸按此拦）");
+            var devDirtyMix = DevotionFixture("VERIFY_DEV_DM", "专一混挂脏卡",
+                GateAtom(CardCore.AtomicEffectType.DealDamage, 3, "Devotion",
+                    AtomRefs.New(CardCore.AtomicEffectType.DrawCard, value: 2)),
+                GateAtom(CardCore.AtomicEffectType.DealDamage, 3, "Unique",
+                    AtomRefs.New(CardCore.AtomicEffectType.DrawCard, value: 1)));
+            var dirtyMixScan = CardCore.ComposerCatalog.ScanDevotion(devDirtyMix);
+            Assert(dirtyMixScan.DevotionBranches == 1 && dirtyMixScan.OtherBranch,
+                "专一卡级：专一+唯一混挂可检出");
 
             // 前面段可能已把牌库抽空：补两张探针卡（本测试只验抽牌事件登记；禁抽令按回合计，若命中则下方前置断言报出）
             for (int i = 0; i < 2; i++)

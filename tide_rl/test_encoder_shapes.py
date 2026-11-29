@@ -44,9 +44,9 @@ from tide_encoder import (
 )
 from tide_agent import (
     TideActor, TideCritic, TideRNNAgent, create_tide_agent,
-    merge_params_by_shape, AUX_REMAIN_STEPS_DIV, _deck_read,
+    merge_params_by_shape, AUX_REMAIN_STEPS_DIV, AUX_DIM, _deck_read,
 )
-from rollout_common import rollout_single_env, compute_advantages_simple
+from rollout_common import rollout_single_env, compute_advantages_simple, mask_aux_labels
 
 CHANNELS = 128
 TAIL_START = ATOM_PARAM_START + N_TYPE_SLOTS * ATOM_PARAM_DIM  # 149：参数块之后的尾部状态维起点
@@ -54,7 +54,7 @@ CARD_F_ZONE, CARD_F_POS_X = 151, 149     # v21 卡特征尾部下标（zoneKind 
 CARD_F_COUNT = N_CARD_FEATURES - 1       # [157] countInZone（同区张数；己方牌库块=该唯一卡的张数）
 # 二期 S1 + S1b + S2a 参数量（一期 4,188,545：−Embed_3 1,536 + S1 148,997 + S1b 66,048
 # + S2a 768 = 动作编码器输入 20→26 维（276→282）的 kernel 增量）
-N_TOTAL_PARAMS = 4_402_822
+N_TOTAL_PARAMS = 4_411_464  # v23 动作预测 S3（2026-11-29）：+mask 辅助头（逐槽打分 Dense 2 层）
 
 # 二期 S1 / S1b 新增模块（--init-params 形状匹配合并时应全部落在 fresh）
 NEW_MODULES = {
@@ -191,7 +191,8 @@ def test_layout():
     assert CARD_ID_START + N_ID_SLOTS == TYPE_ID_START
     assert TYPE_ID_START + N_TYPE_SLOTS == ATOM_PARAM_START
     assert TAIL_START == 149
-    print(f"[1] 布局常量自洽 OK: cards 191x158 / global 100 / actions 512x26 / "
+    print(f"[1] 布局常量自洽 OK: cards {MAX_CARDS}x{N_CARD_FEATURES} / global {N_GLOBAL_FEATURES} / "
+          f"actions {MAX_ACTIONS}x{N_ACTION_FEATURES} / "
           f"ids[{CARD_ID_START}..{CARD_ID_START + N_ID_SLOTS}) "
           f"types[{TYPE_ID_START}..{TYPE_ID_START + N_TYPE_SLOTS})")
 
@@ -235,11 +236,17 @@ def test_shapes():
     rstate, logits, value = agent.apply(params, init_rstate(), batch)
     assert rstate.shape == (1, 512) and logits.shape == (1, MAX_ACTIONS) and value.shape == (1,)
     full = agent.apply(params, init_rstate(), batch, method=TideRNNAgent.forward_with_aux)
-    assert len(full) == 4 and full[3].shape == (1, 2)
+    assert len(full) == 4 and full[3].shape == (1, AUX_DIM)
     assert all(max_abs(a, b) == 0.0 for a, b in zip((rstate, logits, value), full))
     assert bool((full[3][:, 1] > 0).all() and (full[3][:, 1] < 1).all()), "aux[1] 应为 sigmoid 概率"
+    # v23 动作预测 S3：forward_with_mask 多出每卡槽 logit（191 维），aux 前四项逐位不变
+    full5 = agent.apply(params, init_rstate(), batch, method=TideRNNAgent.forward_with_mask)
+    assert len(full5) == 5 and full5[4].shape == (1, MAX_CARDS)
+    assert all(max_abs(a, b) == 0.0 for a, b in zip(full, full5[:4]))
+    assert np.allclose(np.asarray(full5[4]), 0.0), "mask 头输出层零初始化 → 起步 logit 恒 0"
     print(f"[2] Agent 前向 OK: __call__ → rstate {rstate.shape} logits {logits.shape} value {value.shape}；"
-          f"forward_with_aux → +aux {full[3].shape} | 参数量 {n_params:,}（{len(flat(params))} 叶子）")
+          f"forward_with_aux → +aux {full[3].shape}；forward_with_mask → +mask {full5[4].shape}（零初始化）| "
+          f"参数量 {n_params:,}（{len(flat(params))} 叶子）")
 
 
 def test_masks():
@@ -523,6 +530,59 @@ def test_rollout_labels():
           f"timeout=0 | dropout 乘子取值 0 与 1/(1-p)、保留率 {keep_frac:.4f}、与实际前向逐位一致 | p=0 时不产 id_keep")
 
 
+def _hand_obs(steps):
+    """构造 mask 标签单测用的最小 obs 列表。
+
+    steps: [ (seat_hand_list, dones_flag) ]，每项 hand_list = [(slot, ident, mask, fixable), ...]
+    只写 cards 键（mask_aux_labels 只读它）。
+    """
+    out, dones = [], []
+    for hand, done in steps:
+        cards = np.zeros((MAX_CARDS, N_CARD_FEATURES), np.float32)
+        for slot, ident, mask, fixable in hand:
+            cards[slot, 0] = 1.0                      # valid
+            cards[slot, 1] = 0.0                      # controller=我
+            cards[slot, 151] = 2.0                    # zoneKind=手牌
+            cards[slot, 15:29] = ident                # 身份列（同一张卡的匹配键）
+            cards[slot, 158] = float(mask)
+            cards[slot, 159] = float(fixable)
+        out.append({"cards": cards})
+        dones.append(done)
+    return out, dones
+
+
+def test_mask_aux_labels():
+    A, B = 1.0, 2.0                                   # 两种卡的身份哈希（14 列同值即可区分）
+    steps = [
+        ([(5, A, 1, 1), (6, B, 4, 0)], False),        # 0：同座次；A 费用不足且 fixable
+        ([(5, A, 0, 0), (6, B, 4, 0)], False),        # 1：A 变可用
+        ([(5, B, 4, 0)], False),                      # 2：换座次（这些行是另一座的手牌）
+        ([(6, B, 4, 0)], False),                      # 3：同座次回来；A 已离手
+    ]
+    obs, dones = _hand_obs(steps)
+    seats = [0, 0, 1, 0]
+    target, valid, fixable = mask_aux_labels(obs, seats, dones)
+    assert target.shape == (4, MAX_CARDS) and valid.shape == target.shape
+    # 0 → 1（同座次下一步）：A 变可用=1、B 不可用=0；两槽都计 loss；A 的 fixable 留读
+    assert target[0, 5] == 1.0 and target[0, 6] == 0.0
+    assert valid[0, 5] == 1.0 and valid[0, 6] == 1.0 and fixable[0, 5] == 1.0
+    # 1 → 3：A 在下一步已不在手牌 → 不计；B 仍在但不可用 → target 0 / valid 1
+    assert valid[1, 5] == 0.0 and valid[1, 6] == 1.0 and target[1, 6] == 0.0
+    # 2 是另一座次的手牌 → 不判
+    assert valid[2].sum() == 0.0
+    # 3 之后没有同座次决策点 → 本窗末步无效
+    assert valid[3].sum() == 0.0
+    # 局边界截断：dones[0]=True（第 0 步即终局）→ 第 1 步已是新局，0 找不到同局下一步 → 不计
+    dones2 = [True, False, False, False]
+    _, valid2, _ = mask_aux_labels(obs, seats, dones2)
+    assert valid2[0].sum() == 0.0
+    # 座次缺失（旧协议）：全零，不炸
+    t3, v3, f3 = mask_aux_labels(obs, None, dones)
+    assert t3.sum() == 0.0 and v3.sum() == 0.0 and f3.sum() == 0.0
+    print(f"[11b] mask 标签 OK: 同座次下一步 A 1→0 可用 → target=1；B 不可用 → 0；A 离手 → valid=0；"
+          f"换座次不判；局边界截断；座次缺失全零")
+
+
 def test_ppo_update():
     try:
         import train_tide_complete as ttc
@@ -548,18 +608,26 @@ def test_ppo_update():
     ts = TrainState.create(apply_fn=agent.apply, params=params, tx=optax.adam(args.learning_rate))
     ppo_update = ttc.make_ppo_update(args)
 
-    def run(keep):
+    def run(keep, mask_target=None, mask_valid=None):
+        n_rows = len(data["actions"])
+        mt = (jnp.zeros((n_rows, MAX_CARDS), jnp.float32) if mask_target is None
+              else jnp.asarray(mask_target, jnp.float32))
+        mv = (jnp.zeros((n_rows, MAX_CARDS), jnp.float32) if mask_valid is None
+              else jnp.asarray(mask_valid, jnp.float32))
         new_ts, loss, diag = ppo_update(
             ts, ttc.stack_obs(data["obs"]), ttc.stack_rstates(data["rstates"]),
             jnp.asarray(data["actions"]), jnp.asarray(data["logprobs"]),
             jnp.asarray(advantages), jnp.asarray(returns),
-            jnp.asarray(data["aux_labels"]), jnp.asarray(data["aux_mask"]), keep)
+            jnp.asarray(data["aux_labels"]), jnp.asarray(data["aux_mask"]),
+            mt, mv, keep)
         return new_ts, float(loss), [float(x) for x in diag]
 
-    ts1, loss, (pg, vf, ent, kl, clip, aux) = run(jnp.asarray(data["id_keep"]))
-    assert np.isfinite(loss) and all(np.isfinite(x) for x in (pg, vf, ent, kl, clip, aux))
+    ts1, loss, (pg, vf, ent, kl, clip, aux, mask_aux) = run(jnp.asarray(data["id_keep"]))
+    assert np.isfinite(loss) and all(np.isfinite(x) for x in (pg, vf, ent, kl, clip, aux, mask_aux))
     assert abs(kl) < 1e-6 and clip == 0.0, f"复用采样掩码时首个 epoch 的 ratio 应精确为 1: kl={kl} clip={clip}"
     assert aux > 0, "标签齐全时辅助头损失应为正"
+    # v23 动作预测 S3：合成观测没有「己方手牌」行 → mask_valid 全 0，masked BCE 分母护栏 → 0
+    assert mask_aux == 0.0, f"无有效 mask 行时 mask 辅助损失应为 0，得到 {mask_aux}"
     g = flat(ts1.params)
     assert all(bool(jnp.isfinite(v).all()) for v in g.values()), "更新后参数出现 NaN/inf"
     # 一步更新后辅助头输出层（Dense_2）必须已动；隐层 Dense_1 这一步梯度恒 0（输出层零初始化），不动属正常
@@ -568,12 +636,31 @@ def test_ppo_update():
     assert np.array_equal(np.asarray(g["params/Dense_1/kernel"]),
                           np.asarray(flat(params)["params/Dense_1/kernel"]))
     perm = np.random.default_rng(18).permutation(len(data["actions"]))
-    _, _, (_, _, _, kl_other, _, _) = run(jnp.asarray(data["id_keep"])[perm])
-    _, _, (_, _, _, kl_off, _, _) = run(None)
+    _, _, (_, _, _, kl_other, _, _, _) = run(jnp.asarray(data["id_keep"])[perm])
+    _, _, (_, _, _, kl_off, _, _, _) = run(None)
     assert kl_other > 50 * max(kl, 1e-12) and kl_off > 50 * max(kl, 1e-12), (kl, kl_other, kl_off)
-    print(f"[11] PPO 更新链路 OK: loss={loss:.4f} aux_loss={aux:.4f} ent={ent:.3f} | 复用采样掩码 KL={kl:.2e} "
-          f"clip=0（ratio≡1）| 对照：换成别人的掩码 KL={kl_other:.2e}、关闭 dropout KL={kl_off:.2e} "
-          "| 更新后参数全有限、辅助头输出层已动")
+    # v23 动作预测 S3：给 5 步 × 3 槽有效标签 → mask 损失 > 0，且总损失恰多出 coef·mask_loss；
+    # 输出层（Dense_4，零初始化）在首个更新步就开始动，隐层 Dense_3 本步梯度恒 0
+    n_rows = len(data["actions"])
+    mt = np.zeros((n_rows, MAX_CARDS), np.float32)
+    mv = np.zeros((n_rows, MAX_CARDS), np.float32)
+    mt[:5, :3] = 1.0
+    mv[:5, :3] = 1.0
+    ts_m, loss_m, diag_m = run(jnp.asarray(data["id_keep"]), mt, mv)
+    mask_aux_m = diag_m[6]
+    assert mask_aux_m > 0, f"有标签时 mask 辅助损失应为正，得到 {mask_aux_m}"
+    assert abs((loss_m - loss) - args.mask_aux_coef * mask_aux_m) < 1e-4, \
+        f"mask 损失应线性计入总损失：Δloss={loss_m - loss} vs coef·mask={args.mask_aux_coef * mask_aux_m}"
+    gm = flat(ts_m.params)
+    assert not np.array_equal(np.asarray(gm["params/Dense_4/kernel"]),
+                              np.asarray(flat(params)["params/Dense_4/kernel"])), "mask 头输出层未被更新"
+    assert np.array_equal(np.asarray(gm["params/Dense_3/kernel"]),
+                          np.asarray(flat(params)["params/Dense_3/kernel"])), \
+        "mask 头隐层本步梯度应恒 0（输出层零初始化）"
+    print(f"[11] PPO 更新链路 OK: loss={loss:.4f} aux_loss={aux:.4f} mask_aux={mask_aux:.4f} ent={ent:.3f} | "
+          f"复用采样掩码 KL={kl:.2e} clip=0（ratio≡1）| 对照：换成别人的掩码 KL={kl_other:.2e}、"
+          f"关闭 dropout KL={kl_off:.2e} | 有效 mask 标签 loss={loss_m:.4f}（+coef·{mask_aux_m:.4f}）、"
+          "mask 头输出层已动 | 更新后参数全有限")
 
 
 def test_merge():
@@ -734,8 +821,8 @@ def test_deck_set():
 
 def main():
     for test in (test_layout, test_shapes, test_masks, test_init_equivalence, test_batch_independence,
-                 test_finite, test_grad, test_alpha, test_dropout, test_rollout_labels, test_ppo_update,
-                 test_merge, test_entropy, test_deck_set):
+                 test_finite, test_grad, test_alpha, test_dropout, test_rollout_labels,
+                 test_mask_aux_labels, test_ppo_update, test_merge, test_entropy, test_deck_set):
         test()
         sys.stdout.flush()
     print("\n全部通过 ✔")

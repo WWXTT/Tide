@@ -347,6 +347,7 @@ namespace CardCore
                 ElementPool = core.ElementPool,
                 Source = player, // 来源=角色（来源归因定案 2026-09-09）
                 PreselectedCostTargets = preselected, // 出牌两阶段（2026-10-04）：声明期预选代价目标沿用
+                CastCard = card, // 2026-11-30 S3b 回归修复：施放中的卡（留手）不作代价目标
             };
             if (!await CostCompensationService.PayPayloadsAsync(specialCosts, costCtx))
             {
@@ -896,6 +897,7 @@ namespace CardCore
                 ZoneManager = core.ZoneManager,
                 ElementPool = core.ElementPool,
                 Source = player,
+                CastCard = card, // 2026-11-30 S3b 回归修复：弃牌可付计数扣除施放中的本卡（与②剔除同口径）
             };
             List<CostInstance> gateCosts = specialCosts;
             if (hasModeCosts) // 法术模式行代价一并验付（与 CanAffordCast.AllPayable 镜像同口径）

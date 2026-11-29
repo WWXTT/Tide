@@ -130,13 +130,16 @@ namespace SynergyUI
         /// 统一口径，2026-10-06 隔离；2026-10-14 补token过滤——IsTokenCard 文档口径本就含随机组卡，
         /// 此前漏滤致 4 张衍生物模板混入随机卡组）——教学局按 id 组卡（TutorialLibrary.BuildDeck），不经本过滤。
         /// 构筑限量键（唯一门/仪典=每卡组 1 张，2026-11-29「唯一」改版；容量门已退役）
-        /// ——随机组卡同口径（DeckUniqueSlots/SlotCapacity 单源）。</summary>
+        /// ——随机组卡同口径（DeckUniqueSlots/SlotCapacity 单源）。
+        /// 专一门卡**整族排除**（2026-11-30 用户定案）：专一=围绕构筑的纯度机制（含专一卡即禁其他
+        /// 一切分支效果、多专一奖励须逐字节一致），随机单遍填充保纯逻辑绕且收益低——留给玩家自组。</summary>
         public static List<CardData> RandomDeckFrom(List<CardData> catalog)
         {
             var keyCounts = new Dictionary<string, int>();
             var deck = new List<CardData>(RandomDeckSize);
             foreach (var c in catalog.Where(c => !CardCatalog.IsTeachingCard(c) && !CardCatalog.IsTokenCard(c)
-                                                 && !CardCatalog.IsTrainingCard(c)) // 训练池（2026-11-03 分家）：不进随机局
+                                                 && !CardCatalog.IsTrainingCard(c) // 训练池（2026-11-03 分家）：不进随机局
+                                                 && ComposerCatalog.CountDevotionGateBranches(c) == 0) // 专一卡不进随机局（2026-11-30）
                        .OrderBy(_ => Guid.NewGuid()))
             {
                 var slots = ComposerCatalog.DeckUniqueSlots(c);

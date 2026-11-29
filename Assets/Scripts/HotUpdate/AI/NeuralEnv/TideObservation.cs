@@ -794,7 +794,10 @@ namespace CardCore.AI.NeuralEnv
         }
 
         /// <summary>v23 动作预测回填：legal 枚举完成后写每张已登记卡的 [158] unmetMask / [159] fixable。
-        /// 只判**己方**卡（对方卡写 0）；动作行归属用 legal.Actions 里出现的卡（目标合法性单源）。
+        /// **写入范围（契约 §1）＝己方手牌（zoneKind=2）+ 己方战场（zoneKind=0）**；其余区
+        ///（牌库块 6/墓地 3/除外 9/元素池 1/场地卡 10/牌库顶虚拟手牌 7）与对方卡一律写 0——
+        /// 这些区没有「能不能打出」的语义，写 1/4 会污染 B/C 的标签与 Φ。
+        /// 动作行归属用 legal.Actions 里出现的卡（目标合法性单源）。
         /// 必须在 BattleDecisionLoop.BuildStop 的 legal 枚举之后调用（obs 先建、legal 后枚举）。</summary>
         public void FillPlayability(GameCore core, Player me, LegalActionEnumerator legal)
         {
@@ -808,7 +811,9 @@ namespace CardCore.AI.NeuralEnv
                 var c = _slotCards[slot];
                 if (c == null) continue;
                 int b = slot * NCard;
-                if (me == null || !ReferenceEquals(c.GetController(), me))
+                int zoneKind = (int)Cards[b + ZoneKindSlot];
+                bool inScope = zoneKind == 0 || zoneKind == 2; // 战场 / 手牌（契约 §1 写入范围）
+                if (!inScope || me == null || !ReferenceEquals(c.GetController(), me))
                 {
                     Cards[b + UnmetMaskSlot] = 0f;
                     Cards[b + FixableSlot] = 0f;

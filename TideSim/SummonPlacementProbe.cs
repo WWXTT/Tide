@@ -152,9 +152,11 @@ namespace TideSim
                 Assert(tokenCells.Distinct().Count() == tokenCells.Count, "每格一卡（Resync 钉格唯一性）");
             }
 
-            Console.WriteLine("—— D 观测 v20（157/88/20 + 占用码/邻接/奖励摘要）");
-            Assert(TideObservation.NCard == 157 && TideObservation.NGlobal == 88
-                   && TideObservation.NAction == 20 && TideObservation.LayoutVersion == 20,
+            Console.WriteLine("—— D 观测（v23 当前布局：160/100/26 + v20 占用码/邻接/奖励摘要语义不变）");
+            // v23（2026-11-29 动作预测 S2）复核：v20 加的 g[70..87] 语义未变，只是常量随版本前移；
+            // 旧值 157/88/20/v20 在此断言会恒红（v21→22→23 一路加维），故改按当前契约断言。
+            Assert(TideObservation.NCard == 160 && TideObservation.NGlobal == 100
+                   && TideObservation.NAction == 26 && TideObservation.LayoutVersion == 23,
                 $"常量 NCard={TideObservation.NCard} NGlobal={TideObservation.NGlobal} "
                 + $"NAction={TideObservation.NAction} Layout={TideObservation.LayoutVersion}");
             var obs = TideObservation.Build(core, core.Player1, false, _board);

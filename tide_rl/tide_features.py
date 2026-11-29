@@ -46,6 +46,16 @@ N_CARD_FEATURES = 160  # v23（2026-11-29 动作预测）：158→160（+[158] u
 #   +[154..156] 引擎奖励摘要 EngineRewardOf（载荷数钳3/首奖励原子类型/首奖励值钳99——不进身份哈希）；
 #   v21（2026-11-24 卡组分布与策略分界）：→158（+[157] countInZone 同区张数——己方牌库块=该唯一卡
 #   组内张数（原始计数不归一化、钳 99）、其余区恒 1、空槽 0；不变量 valid=1 ⇔ countInZone≥1）
+# ---- v23 动作预测 S3（2026-11-29）：卡特征列下标（B 辅助头标签用；与 TideObservation.cs 同源）----
+# 计划 docs/动作预测_实施计划.md §1/§3.1。只读列下标——改 C# 布局必须同批改这里，否则标签静默错位。
+CARD_SLOT_VALID = 0
+CARD_SLOT_CONTROLLER = 1
+CARD_ID_SLOTS = slice(15, 29)      # 身份 14 列（12 原子哈希 + 结构 + 组合）——跨步「同一张卡」的匹配键
+CARD_SLOT_ZONE_KIND = 151
+CARD_SLOT_UNMET_MASK = 158         # unmetMask：0=可用 / 1 费用 / 2 缺色 / 4 无动作行 / 8 代价 / 16 其他
+CARD_SLOT_FIXABLE = 159            # fixableThisTurn：0/1
+ZONE_KIND_HAND = 2                 # C# ZoneKindOf：战场=0 / 元素池=1 / 手牌=2
+
 # 内容身份三通路（CardIdentityService 推导、TideCardIndex/原子表注册下标）：
 #   1) 精确哈希 [15..28]（14 槽）：[15..26] 十二个原子内容哈希（跨效果按执行序展平，槽位即顺序，
 #      参数敏感——「造成4伤」是独立行）、[27] 组合结构哈希、[28] 关键词/tag/光环组合哈希。

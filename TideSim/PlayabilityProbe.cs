@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using CardCore;
@@ -8,8 +8,8 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// 动作预测 S1 探针（2026-11-29）：CardPlayability 的 mask/fixable 在夹具局面下的读数。
-    /// 只验证判定口径，不动观测布局（LayoutVersion 仍 22）。
+    /// 动作预测 S1/S2 探针（2026-11-29）：CardPlayability 的 mask/fixable 在夹具局面下的读数，
+    /// 以及 S2 的观测契约（LayoutVersion 23 / NCard 160）与 FillPlayability 写入范围。
     /// 用法：dotnet run --project TideSim -- --playability-probe
     /// </summary>
     internal static class PlayabilityProbe
@@ -24,8 +24,18 @@ namespace TideSim
 
         public static int Run()
         {
-            Console.WriteLine("【动作预测 S1：CardPlayability mask/fixable】");
+            Console.WriteLine("【动作预测 S1/S2：CardPlayability mask/fixable + 观测布局 v23】");
             var catalog = CardCatalog.LoadAll().ToList();
+
+            // ── S2 布局常量（v23 2026-11-29：卡特征 158→160、+[158] unmetMask +[159] fixable）──
+            Assert(TideObservation.LayoutVersion == 23 && TideObservation.NCard == 160
+                && TideObservation.UnmetMaskSlot == 158 && TideObservation.FixableSlot == 159
+                && TideObservation.NGlobal == 100 && TideObservation.NAction == 26
+                && TideObservation.MaxCardsTotal == 191,
+                $"[S2-0] 布局 v23 常量：layout={TideObservation.LayoutVersion} NCard={TideObservation.NCard}"
+                + $" 槽=[{TideObservation.UnmetMaskSlot}]/[{TideObservation.FixableSlot}]"
+                + $" NGlobal={TideObservation.NGlobal} NAction={TideObservation.NAction}"
+                + $" MaxCardsTotal={TideObservation.MaxCardsTotal}");
             var unit = catalog.First(c => c.CardName == "教学·2");
             var core = GameCore.Instance;
             var deck1 = Enumerable.Repeat(unit, 12).ToList();
@@ -135,7 +145,8 @@ namespace TideSim
                 if (cost3 != null)
                     pool3.TempElements[ManaType.Any] = (int)Math.Ceiling(cost3.Total);
                 var (mF, fF) = CardPlayability.Evaluate(core, me3, card3, hasActionRow: true);
-                Console.WriteLine($"    [F] 带代价卡 {payloadCard.CardName}（空场）→ mask={mF} fixable={fF}（期望 8=代价未满足）");
+                Console.WriteLine($"    [F] 带代价卡 {payloadCard.CardName}（空场）→ mask={mF} fixable={fF}"
+                    + "（参考读数、不设断言；代价位断言见 [G]）");
             }
             else
             {
@@ -177,8 +188,66 @@ namespace TideSim
                 Console.WriteLine("    [G] 跳过：卡表没找到「血偿」");
             }
 
-            Console.WriteLine(_fail == 0 ? "动作预测 S1 探针：全部通过" : $"动作预测 S1 探针：{_fail} 项失败");
+            // H) S2 观测回填（FillPlayability）：写入范围=己方手牌+战场，其余区/对方恒 0；空池 → 手牌 mask=1
+            {
+                var dimCard = catalog.First(c => c.CardName == "教学·2");
+                core.InitGame(CardLoader.BuildDeck(Enumerable.Repeat(dimCard, 12).ToList(), 1),
+                              CardLoader.BuildDeck(Enumerable.Repeat(dimCard, 8).ToList(), 1));
+                var me5 = core.TurnEngine.TurnPlayer;
+                var zm5 = core.ZoneManager;
+                while (zm5.GetCards(me5, Zone.Hand).Count < 4)
+                {
+                    var top5 = zm5.GetCards(me5, Zone.Deck).FirstOrDefault();
+                    if (top5 == null) break;
+                    zm5.MoveCard(top5, me5, Zone.Deck, Zone.Hand);
+                }
+                // 墓地放一张（范围外区：应恒 0——旧实现按 controller 判会把墓地卡写成 4/1）
+                var toGrave = zm5.GetCards(me5, Zone.Hand).LastOrDefault();
+                if (toGrave != null) zm5.MoveCard(toGrave, me5, Zone.Hand, Zone.Graveyard);
+                // 清空临时元素（不 Clear 字典：WriteGlobals g[17..22] 直接索引四色键，字典缺键会抛
+                //  KeyNotFound——生产侧从未 Clear/Remove，这里按值清零以保持同一字典形态）
+                var pool5 = core.ElementPool.GetPool(me5);
+                foreach (var key in pool5.TempElements.Keys.ToList()) pool5.TempElements[key] = 0;
+                for (int i = 0; i <= (int)ManaType.Green; i++)
+                    if (!pool5.TempElements.ContainsKey((ManaType)i)) pool5.TempElements[(ManaType)i] = 0;
+                if (!pool5.TempElements.ContainsKey(ManaType.Any)) pool5.TempElements[ManaType.Any] = 0;
+
+                var obs = TideObservation.Build(core, me5, false, null);
+                var legal = new LegalActionEnumerator();
+                legal.Enumerate(core, me5);
+                obs.FillPlayability(core, me5, legal);
+
+                int handRows = 0, handCost = 0, deckRows = 0, deckBad = 0;
+                int graveRows = 0, graveBad = 0, oppRows = 0, oppBad = 0;
+                for (int s = 0; s < TideObservation.MaxCardsTotal; s++)
+                {
+                    int b = s * TideObservation.NCard;
+                    if (obs.Cards[b] < 0.5f) continue; // 空槽
+                    int zk = (int)obs.Cards[b + TideObservation.ZoneKindSlot];
+                    bool own = obs.Cards[b + 1] < 0.5f;
+                    int mask = (int)obs.Cards[b + TideObservation.UnmetMaskSlot];
+                    int fix = (int)obs.Cards[b + TideObservation.FixableSlot];
+                    if (own && zk == 2)
+                    {
+                        handRows++;
+                        if ((mask & CardPlayability.ReasonCost) != 0) handCost++;
+                    }
+                    else if (own && (zk == 6 || zk == 7)) { deckRows++; if (mask != 0 || fix != 0) deckBad++; }
+                    else if (own && zk == 3) { graveRows++; if (mask != 0 || fix != 0) graveBad++; }
+                    else if (!own) { oppRows++; if (mask != 0 || fix != 0) oppBad++; }
+                }
+                Console.WriteLine($"    [H] 行数：手牌={handRows}（费用不足 {handCost}）牌库块={deckRows} "
+                    + $"墓地={graveRows} 对方={oppRows}");
+                Assert(handRows > 0 && handCost == handRows,
+                    $"[H] 空池 → 己方手牌 [158] 全含费用不足位（{handCost}/{handRows}）");
+                Assert(deckRows > 0 && deckBad == 0, $"[H] 牌库块范围外恒 0（{deckRows} 行，越界 {deckBad}）");
+                Assert(graveBad == 0, $"[H] 墓地范围外恒 0（{graveRows} 行，越界 {graveBad}）");
+                Assert(oppBad == 0, $"[H] 对方卡恒 0（{oppRows} 行，越界 {oppBad}）");
+            }
+
+            Console.WriteLine(_fail == 0 ? "动作预测 S1/S2 探针：全部通过" : $"动作预测 S1/S2 探针：{_fail} 项失败");
             return _fail == 0 ? 0 : 1;
         }
     }
 }
+

@@ -37,6 +37,9 @@ opponent=simpleai+theme，Unity 零改）；checkpoints=历史快照池当对手
 LAYOUT_VERSION 保持 21）在本脚本里的三处接线：
 - 辅助头（S1-4）：loss += aux_coef·MSE(aux, [剩余步数/512, timeout])，标签由 rollout_common 按局回填；
   不进 reward、不改最优策略。stats.jsonl 增 aux_loss / aux_labeled_frac。
+- 动作预测辅助头（S3，v23 2026-11-29）：loss += mask_aux_coef·masked BCE(mask_logits, 手牌下一步是否可用)，
+  标签由 rollout_common.mask_aux_labels 按「同座次下一条决策点 + 身份列对齐」构造；不进 reward、
+  不改最优策略。stats.jsonl 增 mask_aux_loss / mask_pos_rate / mask_valid_rows / fixable_to_usable。
 - 身份通路 dropout（S1-2）：rollout 逐步抽掩码并记录，更新期用**同一个**掩码重算
   （ratio 首个 epoch 精确为 1）；--identity-dropout 0 可关（TIDE_TRAIN_OVERRIDE 同样可改）。
 - --init-params（S1-5）：由严格结构匹配改为形状匹配合并，启动时打印 loaded/fresh 清单。
@@ -220,22 +223,24 @@ def make_ppo_update(args):
     也能用合成批单测这条更新链路。
 
     返回 ppo_update(ts, b_obs, b_rstates, b_actions, b_old_logprobs, b_advantages, b_returns,
-                    b_aux_labels, b_aux_mask, b_id_keep) → (ts, loss, 诊断六元组)
+                    b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep) → (ts, loss, 诊断七元组)
       b_aux_labels (N,3) / b_aux_mask (N,)：辅助头标签与有效性（rollout_common 按局回填；
       三维=[剩余步数/512, timeout, 到达链目标态]——S3-3 2026-11-26 扩第三维，旧 2 维
       checkpoint 热启动时 aux 头经 merge_params_by_shape 落 fresh）
+      b_mask_target / b_mask_valid (N, MAX_CARDS)：动作预测 S3 标签（2026-11-29）——每手牌
+      「同座次下一条决策点是否可用」与有效性（rollout_common.mask_aux_labels 构造；离手/无下一步=0）
       b_id_keep (N, MAX_CARDS, N_ID_SLOTS) 或 None：该批样本采样时用的身份 dropout 乘子
       ——必须与 rollout 记录的同一个（ratio 首个 epoch 精确为 1），None = 关闭 dropout
-      诊断六元组 = (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss)
+      诊断七元组 = (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss)
     """
 
     @jax.jit
     def ppo_update(ts, b_obs, b_rstates, b_actions, b_old_logprobs, b_advantages, b_returns,
-                   b_aux_labels, b_aux_mask, b_id_keep):
+                   b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep):
         def loss_fn(params):
-            _, logits, values, aux_pred = ts.apply_fn(
+            _, logits, values, aux_pred, mask_logits = ts.apply_fn(
                 params, b_rstates, b_obs, id_keep=b_id_keep,
-                method=TideRNNAgent.forward_with_aux)
+                method=TideRNNAgent.forward_with_mask)
             logp_all = jax.nn.log_softmax(logits)
             logp_a = logp_all[jnp.arange(b_actions.shape[0]), b_actions]
             logratio = logp_a - b_old_logprobs
@@ -250,11 +255,18 @@ def make_ppo_update(args):
             # （分母护栏，梯度也是 0，不出 NaN）
             aux_sq_err = (aux_pred - b_aux_labels) ** 2                    # (N, 3)
             aux_loss = (aux_sq_err.sum(axis=-1) * b_aux_mask).sum() / jnp.maximum(b_aux_mask.sum(), 1.0)
-            loss = pg_loss + args.vf_coef * v_loss - args.ent_coef * entropy + args.aux_coef * aux_loss
+            # 动作预测辅助头（v23 2026-11-29）：每卡槽「下一步是否可用」的 masked BCE。
+            # 手写 BCE-with-logits（max(x,0) − x·y + log1p(exp(−|x|))）避免额外依赖；
+            # 无效槽（非手牌/已离手/窗口末无下一步）不计，全无效时分母护栏 → 0、梯度 0。
+            mask_bce = (jnp.maximum(mask_logits, 0.0) - mask_logits * b_mask_target
+                        + jnp.log1p(jnp.exp(-jnp.abs(mask_logits))))
+            mask_loss = (mask_bce * b_mask_valid).sum() / jnp.maximum(b_mask_valid.sum(), 1.0)
+            loss = (pg_loss + args.vf_coef * v_loss - args.ent_coef * entropy
+                    + args.aux_coef * aux_loss + args.mask_aux_coef * mask_loss)
             # 诊断量（不进梯度）：k3 KL 估计（恒非负）与 clip 触发率——epoch≥2 才有意义
             approx_kl = ((ratios - 1.0) - logratio).mean()
             clipfrac = (jnp.abs(ratios - 1.0) > args.clip_coef).mean()
-            return loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss)
+            return loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss)
 
         (loss, diag), grads = jax.value_and_grad(loss_fn, has_aux=True)(ts.params)
         ts = ts.apply_gradients(grads=grads)
@@ -300,6 +312,10 @@ class Args:
     # 二期 S1-4（2026-11-26）：辅助头损失权重——aux = [剩余步数/512, timeout 概率] 的 MSE，
     # 只做辅助任务（不进 reward、不改最优策略）；0 = 关闭辅助头
     aux_coef: float = 0.1
+    # 动作预测 S3（v23 2026-11-29，docs/动作预测_实施计划.md §3.1）：mask 辅助头损失权重——
+    # 每手牌「同一座次下一步是否可用」的 masked BCE，只做辅助任务（不进 reward、不改最优策略）；
+    # 0 = 关闭该项（与 aux_coef 独立配置，便于单变量回滚）
+    mask_aux_coef: float = 0.1
     # 二期 S1-2（2026-11-26）：身份通路训练期 dropout 概率 p——逐身份槽以 p 置 0（保留者 ×1/(1-p)），
     # 逼网络依赖类型/参数通路；评估/导出恒关闭。掩码采样与更新期复用同一个，见 rollout_common
     identity_dropout: float = 0.1
@@ -327,6 +343,19 @@ class Args:
     # 对脚本胜率 0.35→0.1）——λ 现降 10 倍。势能口径 2026-11-23 v2 起改回**含手牌**
     #（includeHand:true；手牌每张固定 3 费/地牌每块 2 费，A4 2026-11-24），「剔除手牌」旧口径已废弃。
     reward_lambda: float = 0.005
+    # 动作预测 S4（v23 2026-11-29 晚用户口径，docs/动作预测_实施计划.md §4）：mask 事件奖励 λ——
+    # ① 手牌卡本局首次「不可用→可用」 +w；② 从手牌打出/施放 +w（放地不算）；留着不加不减。
+    # **有意改策略**（压囤牌、推 tempo），不是势能、不声称 telescoping；0 = 关闭（回滚点）。
+    # 初值 0.002；经 reset 协议 maskShapingLambda 下发。
+    mask_shaping_lambda: float = 0.002
+    # P0（2026-11-29）：链进度势能系数（S3-3 恢复）——绿 T5 阿格洛斯判定跑用 **0.1**；
+    # 历史初值 0.02 只占回报 ~2%。0=关（闩位计数照常）。经 reset 协议 chainLambda 下发。
+    chain_reward_lambda: float = 0.0
+    # K1：时限奖励系数——阿格洛斯真正落地按**全局回合刻度**付款：
+    # ≤5（T5 = 先手全局第 5 回合 / 后手全局第 6 回合）全款 / 6 半价 / ≥7 零
+    #（款=λ×卡价）。默认 0=关；绿 T5 判定跑用 0.05（≈0.5~0.7 回报，量级 ≲ 终局 ±1）。
+    # 经 reset 协议 heroDeadlineLambda 下发。
+    hero_deadline_lambda: float = 0.0
     # 对手位口径（A1 2026-11-24 回到一期训练目标起 CLI --opponent 显式指定、优先于 TIDE_TRAIN_OVERRIDE）：
     # selfplay = 主题自对弈（**非一期验收口径**，诊断/掺卡实验用）；simpleai = 模型 vs 脚本主题卡组
     #（座次随机=先后手各半，**一期只认这个**——preflight/certify 硬闸断言）。默认仍 selfplay 保持
@@ -714,6 +743,9 @@ def train(args: Args):
         project_path=args.project_path,
         max_steps=args.max_episode_steps,
         reward_lambda=args.reward_lambda,
+        mask_shaping_lambda=args.mask_shaping_lambda,
+        chain_reward_lambda=args.chain_reward_lambda,
+        hero_deadline_lambda=args.hero_deadline_lambda,
         opponent=args.opponent,
         model_theme=args.model_theme,
         model_doped=args.model_doped,
@@ -909,11 +941,19 @@ def train(args: Args):
             # 本 update 窗口内完结对局的 W/L/D（视角口径与 evaluate_greedy 一致：
             # vs 脚本训练按模型座次判、自对弈训练按先手座次判）
             win_window = loss_window = draw_window = 0
+            # 动作预测 S4（v23 2026-11-29 晚）：本窗口 mask 事件奖励读数——Σ 逐局 mMaskSum
+            # 与占比分母（|塑形|+|终局|，与 shaping_share 同口径）
+            mask_reward_sum = 0.0
+            mask_reward_abs = 0.0
+            hero_reward_sum = 0.0
+            hero_reward_abs = 0.0
+            reward_abs_total = 0.0
             # 2026-11-23 B4 行为仪表（用户口径）：本窗口模型侧「牺牲 + 回收」与 14 费大哥落地。
             # 数据源=终局 info 的 mSac/mRec/mChain/mAgros/mAgrosTurn（driver TrackModelBehavior，
             # Apply 成功才计）——与 action_usage_stats 的「选中了哪行」口径互补。
             behav_win = {"games": 0, "green_games": 0, "sac": 0, "rec": 0, "chain_games": 0,
-                         "agros": 0, "agros_games": 0, "agros_t5_games": 0, "agros_turn_min": 0}
+                         "agros": 0, "agros_games": 0, "agros_t5_games": 0,
+                "agros_turn_min": 0}
 
             # ==================== Rollout ====================
             rollout_data = []
@@ -949,6 +989,15 @@ def train(args: Args):
                     shaping_abs = abs(ep.shaping_ret)
                     terminal_abs = abs(ep.ret - ep.shaping_ret)
                     episode_shaping_shares.append(shaping_abs / max(shaping_abs + terminal_abs, 1e-8))
+                    # 动作预测 S4：mask 事件奖励累计（info.mMaskSum）+ 占比分母
+                    _b0 = getattr(ep, "behavior", None) or {}
+                    _mrw = float(_b0.get("mask_rew", 0.0))
+                    mask_reward_sum += _mrw
+                    mask_reward_abs += abs(_mrw)
+                    _hrw = float(_b0.get("hero_rew", 0.0))
+                    hero_reward_sum += _hrw
+                    hero_reward_abs += abs(_hrw)
+                    reward_abs_total += shaping_abs + terminal_abs
 
                     # 2026-11-23 B4：本局行为计数（老协议无 behavior → 空 dict，按 0 计）
                     b = getattr(ep, "behavior", None) or {}
@@ -965,8 +1014,11 @@ def train(args: Args):
                         if n_agros > 0:
                             behav_win["agros"] += n_agros
                             behav_win["agros_games"] += 1
-                            # 绿自家 T5 ≈ 全局第 9(P1)/10(P2) 回合 → 用 ≤10 作「T5 档前落地」
-                            if 0 < t_agros <= 10:
+                            # T5 = 全局回合刻度 ≤5：先手 = 全局回合号（全局第 5 回合），
+                            # 后手 = 全局回合号 - 1（全局第 6 回合）。
+                            _ms = int(getattr(ep, "model_seat", -1))
+                            t_scale = t_agros if _ms != 1 else t_agros - 1
+                            if 0 < t_scale <= 5:
                                 behav_win["agros_t5_games"] += 1
                             if behav_win["agros_turn_min"] == 0 or 0 < t_agros < behav_win["agros_turn_min"]:
                                 behav_win["agros_turn_min"] = t_agros
@@ -1031,9 +1083,12 @@ def train(args: Args):
                 # 学习者样本可更新，跳过本窗口 PPO（梯度无定义），其余统计照记
                 print(f"[!] update {update}: 本窗口无学习者决策步，跳过 PPO 更新", flush=True)
                 loss = float("nan")
-                pg_loss = v_loss = entropy = approx_kl = clipfrac = aux_loss = 0.0
+                pg_loss = v_loss = entropy = approx_kl = clipfrac = aux_loss = mask_loss = 0.0
                 explained_var = 0.0
                 aux_labeled_frac = 0.0
+                mask_valid_rows = 0
+                mask_pos_rate = 0.0
+                fixable_to_usable = 0.0
                 skip_update = True
             else:
                 skip_update = False
@@ -1068,6 +1123,21 @@ def train(args: Args):
                     [d["aux_labels"][d["learner"]] for d in rollout_data]), dtype=jnp.float32)
                 b_aux_mask = jnp.array(np.concatenate(
                     [d["aux_mask"][d["learner"]] for d in rollout_data]), dtype=jnp.float32)
+                # 动作预测 S3（v23 2026-11-29）：mask 标签与有效性同序同过滤；fixable 只算读数
+                b_mask_target_np = np.concatenate(
+                    [d["mask_target"][d["learner"]] for d in rollout_data])
+                b_mask_valid_np = np.concatenate(
+                    [d["mask_valid"][d["learner"]] for d in rollout_data])
+                b_mask_fixable_np = np.concatenate(
+                    [d["mask_fixable"][d["learner"]] for d in rollout_data])
+                b_mask_target = jnp.array(b_mask_target_np, dtype=jnp.float32)
+                b_mask_valid = jnp.array(b_mask_valid_np, dtype=jnp.float32)
+                mask_valid_rows = int(b_mask_valid_np.sum())
+                mask_pos_rate = float((b_mask_target_np * b_mask_valid_np).sum()
+                                      / max(mask_valid_rows, 1))
+                fix_rows = float((b_mask_fixable_np * b_mask_valid_np).sum())
+                fixable_to_usable = float((b_mask_target_np * b_mask_fixable_np
+                                           * b_mask_valid_np).sum() / max(fix_rows, 1e-8))
                 b_id_keep = None
                 if all(d["id_keep"] is not None for d in rollout_data):
                     b_id_keep = jnp.array(np.concatenate(
@@ -1079,10 +1149,10 @@ def train(args: Args):
             # 采样口径、clip 窗口接管——单 epoch 时代 clip 恒不触发（2026-09-29 修正）。
             if not skip_update:
                 for _ in range(args.update_epochs):
-                    train_state, loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss) = ppo_update(
+                    train_state, loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss) = ppo_update(
                         train_state, b_obs, b_rstates, b_actions,
                         b_old_logprobs, b_advantages, b_returns,
-                        b_aux_labels, b_aux_mask, b_id_keep,
+                        b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep,
                     )
 
             update_time = time.time() - update_start
@@ -1122,10 +1192,26 @@ def train(args: Args):
                 # （[身份, 类型, 参数]，和为 3；初值 [1,1,1]——「模型多信哪条通路」直接读这一项）
                 "aux_loss": float(aux_loss),
                 "aux_labeled_frac": round(aux_labeled_frac, 4),
+                # 动作预测 S3（v23 2026-11-29）：mask 辅助头读数——loss / 正样本率 /
+                # 计 loss 的卡槽行数 / fixable→下一步可用转化率（读数，不进奖励）
+                "mask_aux_loss": float(mask_loss),
+                "mask_pos_rate": round(mask_pos_rate, 4),
+                "mask_valid_rows": mask_valid_rows,
+                "fixable_to_usable": round(fixable_to_usable, 4),
+                "mask_aux_coef": args.mask_aux_coef,
                 "identity_dropout": args.identity_dropout,
                 "alpha": [round(w, 4) for w in pathway_weights(train_state.params)],
                 # 塑形配置与占比（2026-11-02 补）：λ=0 基线跑出的行 share 恒 0 可直接对账
                 "shaping_lambda": args.reward_lambda,
+                # 动作预测 S4（v23 2026-11-29 晚）：mask 事件奖励——λ / 本窗累计 / 占比（|mask| / 全部奖励
+                # 绝对值之和）。λ=0 时三项为 0/0.0（回滚对照行可直接对账）；只读读数，不进判据。
+                "mask_shaping_lambda": args.mask_shaping_lambda,
+                "mask_reward_sum": round(mask_reward_sum, 6),
+                "mask_reward_share": round(mask_reward_abs / max(reward_abs_total, 1e-8), 4),
+                # K1（2026-11-29）：时限奖励——λ / 本窗累计 / 占比
+                "hero_deadline_lambda": args.hero_deadline_lambda,
+                "hero_reward_sum": round(hero_reward_sum, 6),
+                "hero_reward_share": round(hero_reward_abs / max(reward_abs_total, 1e-8), 4),
                 # GAE λ（S3-5 2026-11-26）：每行都带——默认 0.98 / 回退 0.95 口径行级留痕，
                 # 与 config.json / 启动横幅三口同值
                 "gae_lambda": args.gae_lambda,
@@ -1173,7 +1259,8 @@ def train(args: Args):
                 },
                 # 2026-11-23 B4（用户口径）：「模型是否学会牺牲+回收 / 能否 T5 落地 14 费大哥」。
                 # 口径=Apply 成功才计（driver TrackModelBehavior），不是"选中了某行"。
-                # chain_games / green_games = 走通回收链的绿局占比；agros_t5_games = T5 档（≤全局 10 回合）落地局数。
+                # chain_games / green_games = 走通回收链的绿局占比；
+                # agros_t5_games = T5 档（全局回合刻度 ≤5：先手全局第 5 回合 / 后手全局第 6 回合）。
                 "model_behavior": behav_win,
             }
             with open(log_dir / "stats.jsonl", "a", encoding="utf-8") as f:
@@ -1196,6 +1283,9 @@ def train(args: Args):
                 print(f"  [S1] aux_loss {float(aux_loss):.4f}（标签覆盖 {aux_labeled_frac:.0%}）| "
                       f"α 身份/类型/参数 {_a[0]:.2f}/{_a[1]:.2f}/{_a[2]:.2f} | "
                       f"身份 dropout p={args.identity_dropout}", flush=True)
+                print(f"  [S3] mask_aux_loss {float(mask_loss):.4f} | 正样本率 {mask_pos_rate:.1%} | "
+                      f"计 loss 行 {mask_valid_rows} | fixable→可用 {fixable_to_usable:.1%} | "
+                      f"coef {args.mask_aux_coef}", flush=True)
                 # 对手池轮换证据（2026-11-02 C 期）：累计来源分布单独成行——分主题/分快照
                 # 可直接对账（与 stats.jsonl 的 oppPool 字段、info.opponentSource 同口径）
                 if args.opponent_pool != "current" or args.fsp:
@@ -1528,6 +1618,22 @@ if __name__ == "__main__":
                         help="目标拾取行模式（二期 S2a v22，默认 macro）：macro=多步计划只产选项"
                              "提交行（一次完成）；step=A6 逐步行（现状）；both=并存（仅诊断）。"
                              "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--mask-aux-coef", type=float, default=None,
+                        help="动作预测 S3 辅助头权重（v23 2026-11-29，默认 0.1）：每手牌"
+                             "「同座次下一步是否可用」的 masked BCE，只进 loss；0 = 关闭。"
+                             "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--hero-deadline-lambda", type=float, default=None,
+                        help="K1 时限奖励 λ（默认 0=关）：阿格洛斯真正落地时按全局回合刻度付款，"
+                             "≤5 全款（T5：先手全局5/后手全局6）/ 6 半价 / ≥7 零（款=λ×卡价）；绿 T5 判定跑用 0.05。"
+                             "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--chain-reward-lambda", type=float, default=None,
+                        help="链进度势能 λ（P0 2026-11-29 恢复 S3-3，默认 0=关）：绿 T5 判定跑用 0.1；"
+                             "r += λ·Δ(里程碑闩位加权)，per 座次只增不减。"
+                             "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--mask-shaping-lambda", type=float, default=None,
+                        help="动作预测 S4 mask 事件奖励 λ（v23 2026-11-29 晚，默认 0.002）："
+                             "解锁 +w / 打出 +w（各按卡内容全价），留着不加不减；0 = 关闭（回滚对照）。"
+                             "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
     parser.add_argument("--opponent", default=None, choices=("selfplay", "simpleai", "script"),
                         help="对手位口径（A1 2026-11-24 回到一期训练目标）：一期验收只认 simpleai"
                              "（script=simpleai 别名，进协议前归一）；优先于 TIDE_TRAIN_OVERRIDE——"
@@ -1604,6 +1710,30 @@ if __name__ == "__main__":
         args.picks_mode = cli.picks_mode
     if args.picks_mode not in ("macro", "step", "both"):
         raise SystemExit(f"[!] picks_mode 须为 macro/step/both，得到 {args.picks_mode!r}")
+
+    # --mask-aux-coef（动作预测 S3，v23 2026-11-29）：命令行优先；须 ≥0（0 = 关闭该辅助任务）
+    if cli.mask_aux_coef is not None:
+        args.mask_aux_coef = cli.mask_aux_coef
+    if args.mask_aux_coef < 0.0:
+        raise SystemExit(f"[!] mask_aux_coef 须 ≥0，得到 {args.mask_aux_coef}")
+
+    # --mask-shaping-lambda（动作预测 S4，v23 2026-11-29）：命令行优先；须 ≥0（0 = 关闭回滚点）
+    if cli.mask_shaping_lambda is not None:
+        args.mask_shaping_lambda = cli.mask_shaping_lambda
+    if args.mask_shaping_lambda < 0.0:
+        raise SystemExit(f"[!] mask_shaping_lambda 须 ≥0，得到 {args.mask_shaping_lambda}")
+
+    # --hero-deadline-lambda（K1）：命令行优先；须 ≥0
+    if cli.hero_deadline_lambda is not None:
+        args.hero_deadline_lambda = cli.hero_deadline_lambda
+    if args.hero_deadline_lambda < 0.0:
+        raise SystemExit(f"[!] hero_deadline_lambda 须 ≥0，得到 {args.hero_deadline_lambda}")
+
+    # --chain-reward-lambda（P0）：命令行优先；须 ≥0
+    if cli.chain_reward_lambda is not None:
+        args.chain_reward_lambda = cli.chain_reward_lambda
+    if args.chain_reward_lambda < 0.0:
+        raise SystemExit(f"[!] chain_reward_lambda 须 ≥0，得到 {args.chain_reward_lambda}")
 
     # A1（2026-11-24 回到一期训练目标）：口径显式化——命令行 --opponent 优先于 TIDE_TRAIN_OVERRIDE
     #（口径不是超参：环境变量 JSON 只许改超参，不许无感换口径）。script=simpleai 别名，进协议前归一。

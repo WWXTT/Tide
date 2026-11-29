@@ -504,6 +504,27 @@ namespace SynergyUI
                         return;
                     }
                 }
+
+                // 专一纯度（2026-11-30 定案，添加口预检——保存口/联机提交同源）：当前卡组 + 本卡模拟
+                // 跑 ComposerCatalog.AuditDevotion——含专一卡时奖励内容须全同、全卡组禁其他分支效果。
+                // （卡级「一张卡最多 1 个专一/专一不混挂」属卡数据缺陷，走 CheckEffectLegality 兜底。）
+                if (ComposerCatalog.ScanDevotion(card).DevotionBranches > 0
+                    || ComposerCatalog.HasNonDevotionBranch(card))
+                {
+                    var simCards = new List<CardData>();
+                    foreach (var deckId in _deckCardIds)
+                    {
+                        var c = CardCatalog.GetById(deckId);
+                        if (c != null) simCards.Add(c);
+                    }
+                    simCards.Add(card);
+                    var audit = ComposerCatalog.AuditDevotion(simCards);
+                    if (!audit.Ok)
+                    {
+                        ShowToast(audit.Problems[0] + "——不可添加");
+                        return;
+                    }
+                }
             }
             _deckCardIds.Add(id);
             RefreshAll();
@@ -1722,6 +1743,13 @@ namespace SynergyUI
             if (composition.ShapeErrors.Count > 0)
             {
                 ShowToast($"卡组含 {composition.ShapeErrors.Count} 项类型形状违规（首项：{composition.ShapeErrors[0]}）——不可保存");
+                return;
+            }
+            // 专一纯度（2026-11-30 定案，保存口兜底——添加口已拦，此处兜旧档载入/卡数据热改）：
+            // 含专一卡时奖励内容须完全一致、全卡组禁其他有限分支/自由分支效果
+            if (composition.DevotionErrors.Count > 0)
+            {
+                ShowToast($"卡组专一纯度违规 ×{composition.DevotionErrors.Count}（首项：{composition.DevotionErrors[0]}）——不可保存");
                 return;
             }
 

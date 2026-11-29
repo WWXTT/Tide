@@ -43,7 +43,7 @@ namespace CardCore.AI.NeuralEnv
         public int ModelChain;
         /// <summary>本局模型侧「系命者 阿格洛斯」（14 费）落地次数。</summary>
         public int ModelAgros;
-        /// <summary>首次落地时的全局回合号（0=从未落地）。绿自家 T5 ≈ 全局第 9(P1)/10(P2) 回合。</summary>
+        /// <summary>首次落地时的全局回合号（0=从未落地）。绿：先手 T5 / 后手 T6。</summary>
         public int ModelAgrosTurnMin;
         // ---- 2026-11-23 追加：绿成长 / 红法术线（用户口径：招牌操作是否真的学到）----
         /// <summary>绿「沃土」成功打出次数（PlayCard，地落不计）——地成长指标。</summary>
@@ -73,6 +73,13 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>decider 座位是否到达链终点里程碑（bit3：绿=大哥落地 / 红=combo / 蓝=潮痕碑召唤）——
         /// aux 第三标签「本局是否到达目标态」的数据源。</summary>
         public bool ChainDone;
+        // ---- 动作预测 S4（v23 2026-11-29 晚）：mask 事件奖励累计（协议 info.mMaskSum；只读读数）----
+        /// <summary>本局累计的 mask 事件奖励（解锁 +w / 打出 +w，各乘 λ_mask；λ_mask=0 时恒 0）。
+        /// 用于 stats.mask_reward_sum / 占比体检——「囤牌」与「解锁空转」的观测口。</summary>
+        public float MaskRewardSum;
+        // ---- K1 时限奖励（2026-11-29）：本局命中 T5 目录的时限奖励累计（协议 info.mHeroBonus）----
+        /// <summary>本局累计的时限奖励（全局回合刻度 ≤5 全款 / 6 半价；λ=0 时恒 0）。</summary>
+        public float HeroRewardSum;
     }
 
     /// <summary>
@@ -109,6 +116,36 @@ namespace CardCore.AI.NeuralEnv
         // TideHeadlessServer.HandleReset 的 shapingSet=1 显式下发，含 0=关闭塑形）
         private float _shapingLambda = 0.005f;
 
+        // 动作预测 S4（v23 2026-11-29，docs/动作预测_实施计划.md §4；**2026-11-29 晚用户改口径**）：
+        // mask 事件奖励——**不是势能**。两类只增不减的事件，各按「卡的无底盘内容全价」计：
+        //   ① 解锁：己方手牌一张卡本局首次从「不可用」变成「可用」 → +w；
+        //   ② 打出：己方从手牌打出/施放一张卡（含响应施放） → +w；放地不算（PlayLand 不发 CardPlayEvent）。
+        // 「一直留着」不加不减。**有意改变最优策略**（压囤牌、推 tempo）——不再声称 telescoping。
+        // 解锁按卡实例在本局只付一次（防横置/重置反复刷）；打出一张一付（每次施放各计）。
+        // 默认 0=关闭；reset 协议 maskShapingSet=1 时按局覆盖（含 0）；回滚点=λ 置 0。
+        private float _maskShapingLambda = 0f;
+        /// <summary>每座次本局事件分值累计（w 单位，只增）——步内 Δ 即该步奖励（λ×Δ）。</summary>
+        private readonly float[] _maskScore = new float[2];
+        /// <summary>手牌卡上一次的 unmetMask（-1/缺省=本局首次见到，不算「解锁」）。</summary>
+        private readonly Dictionary<Card, int> _maskPrevUnmet = new Dictionary<Card, int>();
+        /// <summary>本局已付过「解锁」事件的卡实例（每卡一次）。</summary>
+        private readonly HashSet<Card> _maskUnlocked = new HashSet<Card>();
+        /// <summary>本步行动方座次（Step 开头写；BuildResult 消费后置 -1）——事件只记行动方，</summary>
+        private int _maskActorSeat = -1;
+        private float _maskScoreAtStepStart;
+        private float _maskRewardSum; // 本局事件奖励累计（读数：stats.mask_reward_sum）
+
+        // ---- K1 时限奖励：链④阿格洛斯**真正入场**时按回合付款 ----
+        // 款 = λ_hero × w(卡) × 折扣；折扣按 T5/T6 付款：
+        // 先手 T5 / 后手 T6 全款；再晚一回合（先手 T6 / 后手 T7）半价；更晚 0。
+        // 链进度本身没有时间维度，只靠链奖励模型会把大哥留到 T8~T20；本项把「T5」直接写进奖励。
+        // 默认 0=关；reset 协议 heroDeadlineSet=1 时按局覆盖。
+        public const int HeroDeadlineTurn = 5;   // 付款阈值：先手 T5 = 回合号 5；后手 T6 折算为 5
+        private float _heroDeadlineLambda = 0f;
+        private readonly float[] _heroBonus = new float[2];
+        private float _heroBonusAtStepStart;
+        private float _heroRewardSum; // 本局时限奖励累计（读数：stats.hero_reward_sum）
+
         // ==== 决策点循环（2026-11-27 S1 抽取到 BattleDecisionLoop；原 L1/L2/L3 收口常量与
         // 停靠/摘除/指纹状态全部随迁，数值不动——观测/动作布局（v22）与超参零改动）====
         private readonly BattleDecisionLoop _loop = new BattleDecisionLoop();
@@ -141,11 +178,15 @@ namespace CardCore.AI.NeuralEnv
         private int _mSpellTurn = -1;      // 本轮记录的血偿/炸弹所属回合
         private bool _mBloodThisTurn, _mBombThisTurn;
 
-        // ---- 链进度闩位（S3-3 遗留的**只读仪表**；2026-11-28 链奖励已删）----
+        // ---- 链进度闩位（S3-3；2026-11-28 曾删链奖励，2026-11-29 P0 恢复为可配 λ）----
         // 三预组各自的 4 段里程碑闩位（按座位独立计数；事件层更新，含脚本开手/对手回合）。
         // 只进不出（单调）；绿=池地≥3/施放归根/重铺/阿格洛斯落地；红=池地≥3/血偿/炸弹/双法术；
         // 蓝=池地≥2/深潭碑/潮汐/潮痕碑衍生物。info.chainBits/chainDone 仍供 stats 与 aux 第三标签。
         private readonly int[] _chainBits = new int[2];       // 每座位里程碑闩位 bit0..3
+        /// <summary>链进度势能奖励系数（P0 2026-11-29 恢复）：r += λ_chain·ΔΦ_chain，
+        /// Φ_chain=Σ 已闩位权重（bit0 1 / bit1 1/2 / bit2 1/4 / bit3 1/8，再 /4）——per 座次，
+        /// 只增不减（γ=1 下 telescoping，只改入账位置）。0=关（闩位计数照常，info 仪表免费）。</summary>
+        private float _chainLambda = 0f;
         // 2026-11-29 用户定案：同一卡/动作本局首次被引擎拒绝不扣分（允许「先出牌、再反推缺哪块地」
         // 的探索）；重复尝试同一无效动作才扣 NoProgressPenalty，防确定性策略无限重试。
         private readonly HashSet<string> _freeRejectionKeys = new HashSet<string>();
@@ -192,6 +233,22 @@ namespace CardCore.AI.NeuralEnv
             _shapingLambda = lambda;
         }
 
+        /// <summary>按局覆盖链进度奖励系数（P0 2026-11-29；reset 协议透传）。0=关奖励
+        ///（闩位计数照常）；P0 判定跑用 0.1（历史初值 0.02 只占回报 ~2%，太弱是首要嫌疑）；
+        /// 不调用保持 0（旧行为零差）。</summary>
+        public void SetChainLambda(float lambda) => _chainLambda = lambda;
+
+        /// <summary>K1 时限奖励系数：阿格洛斯真正落地按全局回合刻度付款——
+        /// ≤5 全款（T5：先手全局5/后手全局6）、6 半价、≥7 零；款=λ×w(卡)×折扣。0=关（默认）；不调用保持 0。</summary>
+        public void SetHeroDeadlineLambda(float lambda) => _heroDeadlineLambda = lambda;
+
+        /// <summary>动作预测 S4（v23 2026-11-29 晚用户口径）：按局覆盖 mask 事件奖励系数 λ。
+        /// 0 = 关闭（默认）；不调用保持 0（旧客户端/旧脚本零行为差）。</summary>
+        public void SetMaskShapingLambda(float lambda)
+        {
+            _maskShapingLambda = lambda;
+        }
+
         /// <summary>模型座次（0=P1 先手 / 1=P2）；自对弈为 -1。协议 info.modelSeat 用。</summary>
         public int ModelSeat
             => _modelPlayer == null || _core == null ? -1
@@ -218,6 +275,7 @@ namespace CardCore.AI.NeuralEnv
             // S3-3（2026-11-26 二期 §5）：链进度里程碑闩位——事件层按座位记账（含脚本回合；
             // λ=0 时闩位照常，info.chainBits 免费仪表）。
             EventManager.Instance.Subscribe<CardPlayEvent>(OnChainCardPlay);
+            EventManager.Instance.Subscribe<CardPlayEvent>(OnMaskCardPlay); // 动作预测 S4：打出事件计分
             EventManager.Instance.Subscribe<ElementPoolAddEvent>(OnChainPoolAdd);
             EventManager.Instance.Subscribe<CardZoneChangeEvent>(OnChainZoneChange);
         }
@@ -395,6 +453,17 @@ namespace CardCore.AI.NeuralEnv
             // 2026-11-23 行为仪表：每局清零（B4「牺牲+回收」/ 14 费大哥落地计数）
             _mSac = _mRec = _mAgros = _mAgrosTurnMin = _mChain = 0;
             _mSacSeen = false;
+            // 动作预测 S4：mask 事件奖励每局清零（分值/上次 mask/已付解锁/本步行动方）
+            _maskScore[0] = _maskScore[1] = 0f;
+            _maskPrevUnmet.Clear();
+            _maskUnlocked.Clear();
+            _maskActorSeat = -1;
+            _maskScoreAtStepStart = 0f;
+            _maskRewardSum = 0f;
+            // K1 时限奖励每局清零
+            _heroBonus[0] = _heroBonus[1] = 0f;
+            _heroBonusAtStepStart = 0f;
+            _heroRewardSum = 0f;
             // 2026-11-23 追加：红/绿招牌操作（成长 / 法术斩杀线）每局清零
             _mGrow = _mBlood = _mBomb = _mCombo = 0;
             _mLandT1 = _mLandT3 = -1;
@@ -493,6 +562,17 @@ namespace CardCore.AI.NeuralEnv
             float before = _shapingLambda > 0f
                 ? FieldValueReward.ComputePotential(_core, me, includeHand: true)
                 : 0f;
+            // P0（2026-11-29 恢复）：链进度势能基线——本步动手前 decider 的闩位（独立于 λ·ΔΦ）
+            int chainBefore = SeatOf(me) is >= 0 and <= 1 ? _chainBits[SeatOf(me)] : 0;
+
+            // 动作预测 S4（v23 2026-11-29 晚用户口径）：事件奖励——本步行动方登记 + 起始分值快照。
+            // 分值在本步内由两类事件累加：①从手牌打出（OnMaskCardPlay，事件即时）；
+            // ②解锁（BuildResult 在新停靠点上扫手牌 mask 0 跃迁）。收尾在 BuildResult 里
+            // 按 λ×(score_now − score_at_step_start) 记奖励——只增不减。
+            int maskActorSeat = SeatOf(me);
+            _maskActorSeat = maskActorSeat is 0 or 1 ? maskActorSeat : -1;
+            _maskScoreAtStepStart = _maskActorSeat >= 0 ? _maskScore[_maskActorSeat] : 0f;
+            _heroBonusAtStepStart = _maskActorSeat >= 0 ? _heroBonus[_maskActorSeat] : 0f;
 
             // 决策循环单源：应用→推进→L1 指纹（loop 内；B4 仪表经 AfterActionApplied 钩子在
             // 推进前即时计——与原 Step 内联位逐位一致，回合号口径不变）
@@ -533,6 +613,18 @@ namespace CardCore.AI.NeuralEnv
                 reward = _shapingLambda * delta;
             }
 
+            // P0（2026-11-29 恢复 S3-3 链进度势能）：λ_chain·ΔΦ_chain，per 座次、只增不减；
+            // 与 λ·ΔΦ 塑形/终局 ±1 并列相加，互不改写。λ_chain=0 时整段跳过。
+            if (_chainLambda != 0f)
+            {
+                int seatMe = SeatOf(me);
+                if (seatMe is >= 0 and <= 1)
+                    reward += _chainLambda * ((_chainBits[seatMe] & 1) - (chainBefore & 1)
+                                              + ((_chainBits[seatMe] & 2) - (chainBefore & 2)) / 2f
+                                              + ((_chainBits[seatMe] & 4) - (chainBefore & 4)) / 4f
+                                              + ((_chainBits[seatMe] & 8) - (chainBefore & 8)) / 8f) / 4f;
+            }
+
             return BuildResult(reward);
         }
 
@@ -541,6 +633,64 @@ namespace CardCore.AI.NeuralEnv
         {
             if (seat is < 0 or > 1) return;
             _chainBits[seat] |= 1 << bit;
+        }
+
+        // ==================== 动作预测 S4（v23 2026-11-29 晚用户口径）：mask 事件奖励 ====================
+
+        /// <summary>从手牌打出/施放一张卡 → 行动方 +w（含响应施放；只看 FromZone=Hand；放地不算）。
+        /// 只记本步行动方（_maskActorSeat）——脚本对手的出牌不给模型记分。</summary>
+        private void OnMaskCardPlay(CardPlayEvent e)
+        {
+            if (_maskShapingLambda <= 0f || e == null) return;
+            if (e.FromZone != Zone.Hand) return;
+            int seat = SeatOf(e.Player);
+            if (seat < 0 || seat != _maskActorSeat) return;
+            _maskScore[seat] += MaskCardValue(e.PlayedCard);
+        }
+
+        /// <summary>手牌「不可用 → 可用」跃迁 → 行动方 +w（每卡本局一次，防横置/重置反复刷）。
+        /// mask 判定复用 CardPlayability + 本停靠点合法行集（与观测 [158] 同源）。</summary>
+        private void ScanMaskUnlocks(GameCore core, Player me, LegalActionEnumerator legal)
+        {
+            int seat = SeatOf(me);
+            if (seat < 0) return;
+            HashSet<Card> withRows = null;
+            if (legal?.Actions != null)
+            {
+                withRows = new HashSet<Card>();
+                foreach (var a in legal.Actions)
+                    if (a.Card != null) withRows.Add(a.Card);
+            }
+            var hand = core.ZoneManager.GetCards(me, Zone.Hand);
+            var seen = new HashSet<Card>();
+            if (hand != null)
+            {
+                foreach (var c in hand)
+                {
+                    if (c == null) continue;
+                    seen.Add(c);
+                    var (mask, _) = CardPlayability.Evaluate(core, me, c, withRows != null && withRows.Contains(c));
+                    int prev = _maskPrevUnmet.TryGetValue(c, out int p) ? p : -1;
+                    if (prev > 0 && mask == 0 && _maskUnlocked.Add(c))
+                        _maskScore[seat] += MaskCardValue(c);
+                    _maskPrevUnmet[c] = mask;
+                }
+            }
+            // 离手卡清出上次 mask（latch 保留：回手不再付第二次解锁）
+            if (_maskPrevUnmet.Count > 0)
+            {
+                var stale = new List<Card>();
+                foreach (var kv in _maskPrevUnmet)
+                    if (!seen.Contains(kv.Key)) stale.Add(kv.Key);
+                foreach (var c in stale) _maskPrevUnmet.Remove(c);
+            }
+        }
+
+        /// <summary>事件计价权重 = 该卡无底盘内容全价（与 Φ 同源）。</summary>
+        private static float MaskCardValue(Card c)
+        {
+            var data = (c as CardWrapper)?.GetData();
+            return data == null ? 0f : CardCostService.ContentPriceOf(data);
         }
 
         /// <summary>卡名包含匹配（卡面全名如「系命者 阿格洛斯」——子串口径）。</summary>
@@ -571,8 +721,9 @@ namespace CardCore.AI.NeuralEnv
             var card = e.PlayedCard;
             if (theme == "green")
             {
+                // 2026-11-29 用户定案：链④「阿格洛斯落地」只认**真正入场**（OnChainZoneChange 的
+                // Battlefield 跃迁）——宣言不算：被反制/未结算/当土地打出都不该算链通。
                 if (NameHas(card, "归根")) LatchChain(seat, 1);
-                else if (NameHas(card, "阿格洛斯")) LatchChain(seat, 3);
             }
             else if (theme == "red")
             {
@@ -596,7 +747,8 @@ namespace CardCore.AI.NeuralEnv
             }
         }
 
-        /// <summary>S3-3 蓝链④：潮痕碑衍生物入场战场（召唤 token 不走 CardPlayEvent——走移区）。</summary>
+        /// <summary>入场类链里程碑：蓝链④潮痕碑衍生物、绿链④阿格洛斯——**真正进入战场**才计
+        ///（2026-11-29 用户定案：宣言/被反制/当土地打出都不算）。</summary>
         private void OnChainZoneChange(CardZoneChangeEvent e)
         {
             if (_writerProbeNoop()) return;
@@ -604,6 +756,28 @@ namespace CardCore.AI.NeuralEnv
             int seat = SeatOf(e.Controller);
             string theme = seat is < 0 or > 1 ? "" : _seatTheme[seat];
             if (theme == "blue" && NameHas(e.Card, "潮痕碑")) LatchChain(seat, 3);
+            else if (theme == "green" && NameHas(e.Card, "阿格洛斯"))
+            {
+                LatchChain(seat, 3);
+                // 行为仪表（B4）同步改为「真正落地」：旧口径在 PlayCard 宣言时计，会把被反制/
+                // 未结算的施放也算成召唤（且当土地打出的假阳性此前另靠 asCard 判）。
+                if (_modelPlayer == null || seat == SeatOf(_modelPlayer))
+                {
+                    _mAgros++;
+                    int t = _core.TurnEngine.TurnNumber;   // 全局回合号（仪表口径；T5 刻度换算见下）
+                    if (_mAgrosTurnMin == 0 || t < _mAgrosTurnMin) _mAgrosTurnMin = t;
+                }
+                // K1 时限奖励：按**全局回合刻度**付款——≤5 全款 / 6 半价 / ≥7 零。
+                if (_heroDeadlineLambda > 0f)
+                {
+                    // 全局回合刻度：先手 = TurnNumber，后手 = TurnNumber-1（T5 = 先手全局5 / 后手全局6）。
+                    int tGlobal = _core.TurnEngine.TurnNumber;
+                    int tScale = seat == 0 ? tGlobal : tGlobal - 1;
+                    float decay = tScale <= HeroDeadlineTurn ? 1f
+                                : (tScale == HeroDeadlineTurn + 1 ? 0.5f : 0f);
+                    if (decay > 0f) _heroBonus[seat] += _heroDeadlineLambda * MaskCardValue(e.Card) * decay;
+                }
+            }
         }
 
         /// <summary>链事件空守卫：核心未初始化或局未开始时忽略（ResetCore 早段的事件火花）。</summary>
@@ -639,6 +813,7 @@ namespace CardCore.AI.NeuralEnv
             EventManager.Instance.Unsubscribe<CombatDamageEvent>(OnCombatDamage); // 2026-11-23 战斗伤害记账
             // S3-3：链进度闩位订阅随驱动器生命周期反订阅（防跨局/跨进程泄漏）
             EventManager.Instance.Unsubscribe<CardPlayEvent>(OnChainCardPlay);
+            EventManager.Instance.Unsubscribe<CardPlayEvent>(OnMaskCardPlay);
             EventManager.Instance.Unsubscribe<ElementPoolAddEvent>(OnChainPoolAdd);
             EventManager.Instance.Unsubscribe<CardZoneChangeEvent>(OnChainZoneChange);
             ScriptActionProbe.UnsubscribeAll(); // S3-0a 探针（进程级一次性订阅）随 Dispose 归零
@@ -697,9 +872,10 @@ namespace CardCore.AI.NeuralEnv
             if (_debugB4)
                 Console.WriteLine($"[B4] turn={_core.TurnEngine.TurnNumber} type={a.Type} id={id} "
                     + $"name={(a.Card as IHasName)?.CardName} seat={SeatOf(_modelPlayer)}");
-            // ⚠ 口径关键（2026-11-23 实测踩坑）：绿套地牌池是用卡做的，「阿格洛斯/归根 当土地打出」
-            // 走的是 PlayLand（实测 turn=2 就把 14 费卡当地落场）。因此「召唤成功」必须要求
-            // PlayCard/RespondPlay，否则会把地落当成召唤（agros_turn=2 那种假阳性）。
+            // 口径关键（更新 2026-11-29 晚，用户定案）：
+            //  · 绿「阿格洛斯」不再在这里计——改由 OnChainZoneChange 的**真正入场**计（宣言不算）；
+            //  · 其余仍按「动作来源是出牌」判：绿套地牌池是用卡做的，「归根/沃土 当土地打出」走
+            //    PlayLand（实测 turn=2 就把 14 费卡当地落场），asCard 判可挡掉地落假阳性。
             bool asCard = a.Type == TideActionType.PlayCard || a.Type == TideActionType.RespondPlay;
             if (id == IdGreenSacrifice)
             {
@@ -714,10 +890,9 @@ namespace CardCore.AI.NeuralEnv
             }
             else if (id == IdGreenAgros)
             {
-                if (!asCard) return;           // 阿格洛斯当地落不算「召唤」
-                _mAgros++;
-                int t = _core.TurnEngine.TurnNumber;
-                if (_mAgrosTurnMin == 0 || t < _mAgrosTurnMin) _mAgrosTurnMin = t;
+                // 2026-11-29 用户定案：召唤计数改由 OnChainZoneChange（真正入场）计——
+                // 此处不再计（宣言即计会把被反制/未结算的施放算成召唤）。
+                return;
             }
             // ---- 2026-11-23 追加：绿成长 / 红法术线 ----
             else if (id == IdGreenGrow)
@@ -795,6 +970,40 @@ namespace CardCore.AI.NeuralEnv
             // 停靠观测/动作表/L1-L3 外显/回合计数：loop.BuildStop 单源（四路枚举 + 回合切换复位，
             // 2026-11-27 S1 迁入 BattleDecisionLoop——本方法只组装训练协议 info 键，集合不变）。
             var stop = _loop.BuildStop();
+
+            // 动作预测 S4（2026-11-29 晚用户口径）：事件奖励收尾——
+            //   ① 新停靠点=本步行动方自己的决策点 → 扫手牌 mask 0 跃迁（解锁 +w，每卡本局一次）；
+            //   ② 无论新停靠点是谁，把本步行动方的分值增量按 λ 记入本步奖励（打出事件已在 Apply 内入账）。
+            // 只增不减：留着不加不减；不再有任何「扣回」项。
+            int actorSeat = _maskActorSeat;
+            if (actorSeat is 0 or 1)
+            {
+                if (_maskShapingLambda > 0f)
+                {
+                    if (stop.Decider != null && SeatOf(stop.Decider) == actorSeat)
+                        ScanMaskUnlocks(_core, stop.Decider, stop.Legal);
+                    float maskDelta = _maskScore[actorSeat] - _maskScoreAtStepStart;
+                    if (maskDelta > 0f)
+                    {
+                        float add = _maskShapingLambda * maskDelta;
+                        reward += add;
+                        _maskRewardSum += add; // 读数：stats.mask_reward_sum（只读，不参与判据）
+                    }
+                }
+                // K1（2026-11-29）：时限奖励——阿格洛斯真正落地按回合付款（款在事件里算好），
+                // 本步结清行动方这一段的增量；只增不减。
+                if (_heroDeadlineLambda > 0f)
+                {
+                    float heroDelta = _heroBonus[actorSeat] - _heroBonusAtStepStart;
+                    if (heroDelta > 0f)
+                    {
+                        reward += heroDelta;
+                        _heroRewardSum += heroDelta; // 读数：stats.hero_reward_sum
+                    }
+                }
+                _maskActorSeat = -1; // 单步消费
+            }
+
             return new TideStepResult
             {
                 Obs = stop.Obs,
@@ -831,6 +1040,10 @@ namespace CardCore.AI.NeuralEnv
                 // S3-3 遗留：decider 链闩位（只读仪表；终局步=全量）
                 ChainBits = SeatOf(stop.Decider) is >= 0 and <= 1 ? _chainBits[SeatOf(stop.Decider)] : 0,
                 ChainDone = SeatOf(stop.Decider) is >= 0 and <= 1 && (_chainBits[SeatOf(stop.Decider)] & 8) != 0,
+                // 动作预测 S4（v23 晚）：本局 mask 事件奖励累计（协议 info.mMaskSum；只读读数）
+                MaskRewardSum = _maskRewardSum,
+                // K1（2026-11-29）：本局时限奖励累计（协议 info.mHeroBonus；只读读数）
+                HeroRewardSum = _heroRewardSum,
             };
         }
 

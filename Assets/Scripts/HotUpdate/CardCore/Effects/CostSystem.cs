@@ -67,6 +67,12 @@ namespace CardCore
         /// **按 payload 原子序**逐原子存候选（ExecutePayloadAtomAsync 按 atomIndex 沿用，不重选）；
         /// 无域原子位为 null。null = 非出牌路径（主动/动态效果），结算期照常解析。</summary>
         public List<List<Entity>> PreselectedCostTargets;
+
+        /// <summary>宿主施放卡（2026-11-30 S3b 回归修复）：正在被释放的卡 S3b 后**留在手牌**——
+        /// 代价目标解析/弃牌可付计数须沿用声明期「本卡不作代价目标」口径（EvaluatePayloadGate ②
+        /// 的 RemoveAll 同源），否则付费步重解析全手牌会把施放中的卡本身捞回弃牌候选。
+        /// null=非施放路径（场上主动效果/重放等），无排除语义。</summary>
+        public Card CastCard;
     }
 
     // ================================================================
@@ -397,6 +403,7 @@ namespace CardCore
                 Duration = DurationType.Once,          // 与 PayloadUnitGrant 计价同口径
                 SummonDropZone = Zone.Battlefield,
                 IsCostPayload = true,                  // 2026-11-04 日志口径：代价原子执行标（销毁事件据此标「代价」）
+                CastCard = ctx.CastCard,               // 2026-11-30 S3b 回归修复：施放中的卡不作代价目标（DiscardCard 等消费）
             };
 
             List<Entity> targets;
@@ -471,6 +478,10 @@ namespace CardCore
                 };
                 targets = EffectHandlerRegistry.ResolveCandidates(atom.TargetKinds, atom.Filter, resolveCtx, atom.Axis)
                     ?? new List<Entity>();
+                // 2026-11-30 S3b 回归修复：施放中的卡（留手）不作代价目标——与声明期 ② 目标门槛
+                // 的 RemoveAll(本卡) 同口径（此前仅声明期剔除，付费步重解析全手牌把本卡又捞回来，
+                // 弃牌代价可把施放中的自己弃掉）。单位/地牌域分支不剔（源单位自牺牲合法）。
+                targets.RemoveAll(e => ReferenceEquals(e, ctx.CastCard));
             }
 
             if (hasDomain && targets.Count == 0)

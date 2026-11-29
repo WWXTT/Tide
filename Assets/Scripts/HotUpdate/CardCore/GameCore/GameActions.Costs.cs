@@ -244,6 +244,7 @@ namespace CardCore
                 ZoneManager = core.ZoneManager,
                 ElementPool = core.ElementPool,
                 Source = player,
+                CastCard = card, // 2026-11-30 S3b 回归修复：弃牌可付计数扣除施放中的本卡（与上方「另有一张」闸双保险）
             });
         }
 

@@ -265,6 +265,21 @@ namespace SynergyUI
                 return;
             }
 
+            // 专一卡级保存闸（2026-11-30 定案，镜像上一闸）：一张卡最多挂 1 个「专一」分支，
+            // 且专一不与其他分支（有限门/产出条件/事件引擎/引擎主干原子）混挂——混挂卡进不了
+            // 任何合法卡组（卡组纯度恒不过）。卡组级约束（多卡奖励全同/他卡禁分支）在卡组界面拦。
+            var devotionScan = ComposerCatalog.ScanDevotion(_card);
+            if (devotionScan.DevotionBranches > 1)
+            {
+                ShowToast($"「专一」分支一张卡最多挂 1 个（现 {devotionScan.DevotionBranches} 个）");
+                return;
+            }
+            if (devotionScan.DevotionBranches > 0 && devotionScan.OtherBranch)
+            {
+                ShowToast("「专一」与其他分支不能混挂——带专一的卡不得再携带其他有限分支/自由分支效果");
+                return;
+            }
+
             // 形状拦截（2026-10-15 深夜三类卡改版）：
             // 法术=主动 1~3（总效果数 ≤4）；结界=主动全拒。
             if (_kind == CardKind.Spell)

@@ -771,13 +771,6 @@
       "hash": "80DCABEF",
       "timing": 19,
       "activation": 2,
-      "cost": [
-        0.0,
-        3.0,
-        0.0,
-        0.0,
-        0.0
-      ],
       "steps": [
         {
           "kind": 0,
@@ -800,13 +793,6 @@
       "hash": "3E7640C3",
       "timing": 19,
       "activation": 2,
-      "cost": [
-        0.0,
-        0.0,
-        0.0,
-        3.0,
-        0.0
-      ],
       "steps": [
         {
           "kind": 0,
@@ -891,13 +877,6 @@
       "hash": "53F4B61C",
       "timing": 19,
       "activation": 2,
-      "cost": [
-        0.0,
-        3.0,
-        0.0,
-        0.0,
-        0.0
-      ],
       "steps": [
         {
           "kind": 0,
@@ -921,13 +900,6 @@
       "hash": "6B854B3D",
       "timing": 19,
       "activation": 2,
-      "cost": [
-        0.0,
-        0.0,
-        0.0,
-        3.0,
-        0.0
-      ],
       "steps": [
         {
           "kind": 0,
@@ -4444,6 +4416,13 @@
       "hash": "7AF74D26",
       "timing": 19,
       "activation": 2,
+      "cost": [
+        10.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "steps": [
         {
           "kind": 0,
@@ -4461,6 +4440,13 @@
       "hash": "35B9F9FB",
       "timing": 19,
       "activation": 2,
+      "cost": [
+        6.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "steps": [
         {
           "kind": 0,
@@ -4541,6 +4527,13 @@
       "hash": "09FAC8E6",
       "timing": 19,
       "activation": 2,
+      "cost": [
+        10.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "steps": [
         {
           "kind": 0,
@@ -4558,6 +4551,13 @@
       "hash": "F25C4C15",
       "timing": 19,
       "activation": 2,
+      "cost": [
+        4.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "steps": [
         {
           "kind": 0,
@@ -4762,9 +4762,9 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "03c85bc4",
+            "refId": "43ac095e",
             "kinds": [
-              8
+              5
             ]
           }
         }

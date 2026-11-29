@@ -204,7 +204,13 @@ namespace CardCore.Editor.TideHeadless
                     TideStepResult result = req.op == "reset"
                         ? HandleReset(driver, req.opponent, req.shapingLambda, req.theme, req.modelTheme,
                                       req.modelDoped, req.shapingSet != 0, req.modelSeat, req.seed,
-                                      req.picksMode)
+                                      req.picksMode,
+                                      maskShapingLambda: req.maskShapingLambda,
+                                      maskShapingExplicit: req.maskShapingSet != 0,
+                                      chainLambda: req.chainLambda,
+                                      chainExplicit: req.chainSet != 0,
+                                      heroDeadlineLambda: req.heroDeadlineLambda,
+                                      heroDeadlineExplicit: req.heroDeadlineSet != 0)
                         : HandleStep(driver, req.action);
 
                     string resp = Serialize(req.op, result);
@@ -322,7 +328,10 @@ namespace CardCore.Editor.TideHeadless
         private static TideStepResult HandleReset(TideHeadlessDriver driver, string opponent,
             float shapingLambda = 0f, string themeKey = null, string modelThemeKey = null,
             string modelDopedKey = null, bool shapingExplicit = false, string modelSeatKey = null,
-            int seed = 0, string picksModeKey = null)
+            int seed = 0, string picksModeKey = null,
+            float maskShapingLambda = 0f, bool maskShapingExplicit = false,
+            float chainLambda = 0f, bool chainExplicit = false,
+            float heroDeadlineLambda = 0f, bool heroDeadlineExplicit = false)
         {
             // v22 S2a（2026-11-26 二期）：拾取行模式——macro（默认）=多步计划只产选项提交行
             //（OpenAndAutoComplete 按共享序一次选满提交，时域/粒度修复）；step=A6 逐步行；
@@ -342,6 +351,21 @@ namespace CardCore.Editor.TideHeadless
             // 键 = 不调用，保持驱动默认 0.005（旧行为，塑形常开）
             if (shapingExplicit)
                 driver.SetShapingLambda(shapingLambda);
+
+            // 动作预测 S4（v23 2026-11-29）：mask 事件奖励 λ——maskShapingSet=1 时按局覆盖
+            //（含 0=关闭）；不带该组键的老客户端不调用，驱动默认 0（零行为差）。
+            if (maskShapingExplicit)
+                driver.SetMaskShapingLambda(maskShapingLambda);
+
+            // P0（2026-11-29）：链进度奖励系数——chainSet=1 时按局覆盖（含 0=关奖励，闩位照常）；
+            // 不带该组键的老客户端不调用，驱动默认 0（零行为差）。
+            if (chainExplicit)
+                driver.SetChainLambda(chainLambda);
+
+            // K1（2026-11-29）：时限奖励系数——heroDeadlineSet=1 时按局覆盖（含 0=关）；
+            // 不带该组键的老客户端不调用，驱动默认 0（零行为差）。
+            if (heroDeadlineExplicit)
+                driver.SetHeroDeadlineLambda(heroDeadlineLambda);
 
             // 评估协议 v2（2026-11-22 配对终版）——座次与种子解析：
             //   modelSeatKey："0"=钉 P1 / "1"=钉 P2 / 空·未带·非法=掷币（非法 LogWarning 不静默）；
@@ -620,6 +644,10 @@ namespace CardCore.Editor.TideHeadless
                     // aux 第三标签「本局是否到达目标态」的回传源
                     chainBits = r.ChainBits,
                     chainDone = r.ChainDone,
+                    // 动作预测 S4（v23 晚）：mask 事件奖励累计（读数）
+                    mMaskSum = r.MaskRewardSum,
+                    // K1（2026-11-29）：时限奖励累计（读数）
+                    mHeroBonus = r.HeroRewardSum,
                 },
             };
             return JsonUtility.ToJson(resp);
@@ -637,7 +665,7 @@ namespace CardCore.Editor.TideHeadless
         // modelSeat 用字符串（2026-11-22 评估协议 v2）：JsonUtility 缺省 int=0，若用 int 型
         // 老客户端不发该键会被误钉 P1；字符串缺省 null=掷币。"0"=P1/"1"=P2。
         // seed int，0=不钉（缺省兼容），>0=钉对局种子。
-        [Serializable] public class HeadlessRequest { public string op; public int action; public string opponent; public float shapingLambda; public int shapingSet; public string theme; public string modelTheme; public string modelDoped; public string modelSeat; public int seed; public string picksMode; }
+        [Serializable] public class HeadlessRequest { public string op; public int action; public string opponent; public float shapingLambda; public int shapingSet; public float maskShapingLambda; public int maskShapingSet; public float chainLambda; public int chainSet; public float heroDeadlineLambda; public int heroDeadlineSet; public string theme; public string modelTheme; public string modelDoped; public string modelSeat; public int seed; public string picksMode; }
         [Serializable] public class HeadlessObs { public List<float> cards; public List<float> globals; public List<float> actions; public int nActions; }
         // v2 布局握手字段（2026-09-30 契约第 5 节）：layoutVersion / dims / decisionSeat；
         // P-1（2026-11-19）dims 增 cardPoolSize/typePoolSize（稳定下标池尺寸两侧对账）
@@ -650,7 +678,11 @@ namespace CardCore.Editor.TideHeadless
             // 2026-11-23 追加：绿成长（沃土打出 / T1·T3 地数）+ 红法术线（血偿/炸弹/同回合斩杀尝试）
             public int mGrow; public int mLandT1; public int mLandT3; public int mBlood; public int mBomb; public int mCombo;
             // 2026-11-23 考察项：攻击目标分类——safe=打已横置且无警戒（不吃反击）/ risky=未横置或有警戒 / face=打角色
-            public int mAtkSafe; public int mAtkRisky; public int mAtkFace; public int mAtkAny; }
+            public int mAtkSafe; public int mAtkRisky; public int mAtkFace; public int mAtkAny;
+            // 动作预测 S4（v23 2026-11-29 晚）：本局 mask 事件奖励累计（λ_mask=0 时恒 0；只读读数）
+            public float mMaskSum;
+            // K1：本局时限奖励累计（全局回合刻度 ≤5 = T5；λ_hero=0 时恒 0；只读读数）
+            public float mHeroBonus; }
         [Serializable] public class HeadlessResponse { public string op; public HeadlessObs obs; public float reward; public bool done; public HeadlessInfo info; }
     }
 }

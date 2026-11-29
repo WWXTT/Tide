@@ -12,7 +12,10 @@ import numpy as np
 import jax
 from collections import namedtuple
 
-from tide_features import init_rstate, MAX_CARDS, N_ID_SLOTS
+from tide_features import (init_rstate, MAX_CARDS, N_ID_SLOTS,
+                           CARD_SLOT_VALID, CARD_SLOT_CONTROLLER, CARD_ID_SLOTS,
+                           CARD_SLOT_ZONE_KIND, CARD_SLOT_UNMET_MASK, CARD_SLOT_FIXABLE,
+                           ZONE_KIND_HAND)
 # 辅助头标签的归一化除数与模型输出共用一个常量（AUX_REMAIN_STEPS_DIV）——两侧各写一份就会漂
 from tide_agent import AUX_REMAIN_STEPS_DIV
 
@@ -55,7 +58,80 @@ def _behavior_of(info):
             # 链进度闩位（decider 座位；终局步=全量；只作读数/aux 标签，无奖励）
             "chain_bits": int(info.get("chainBits", 0)),
             "chain_done": 1 if info.get("chainDone") else 0,
+            # 动作预测 S4（v23 2026-11-29 晚）：本局 mask 事件奖励累计（info.mMaskSum；λ=0 时恒 0）
+            "mask_rew": float(info.get("mMaskSum", 0.0)),
+            # K1（2026-11-29）：本局时限奖励累计（info.mHeroBonus；λ_hero=0 时恒 0）
+            "hero_rew": float(info.get("mHeroBonus", 0.0)),
             }
+
+
+def _hand_slots(cards):
+    """己方手牌槽下标：valid ∧ controller=0（我）∧ zoneKind=手牌（v23 观测列，见 tide_features）。"""
+    c = np.asarray(cards, dtype=np.float32)
+    keep = ((c[:, CARD_SLOT_VALID] > 0.5)
+            & (c[:, CARD_SLOT_CONTROLLER] < 0.5)
+            & (np.rint(c[:, CARD_SLOT_ZONE_KIND]) == ZONE_KIND_HAND))
+    return np.nonzero(keep)[0]
+
+
+def mask_aux_labels(obs_list, seats, dones):
+    """动作预测 S3 标签（2026-11-29，docs/动作预测_实施计划.md §3.1）：
+
+    「该手牌在**同一条座次的下一个决策点**是否可用」= BCE 目标；只对手牌槽有效。
+    对齐方式=身份列 [15..29) 逐位相等（同内容卡可互换——副本张数不影响语义）；
+    该卡已离手（打掉/弃掉/进牌库）或窗口内找不到下一步 → 该槽 valid=0（不计 loss）。
+    座次缺失（旧协议 seats=None）→ 全零（训练侧 mask 全 0，loss=0，零破坏）。
+
+    Args:
+        obs_list: 每步 obs dict（至少含 "cards"）
+        seats: 每步行动方座次（info.toPlay）或 None
+        dones: 每步是否 episode 结束
+
+    Returns:
+        (target, valid, fixable) 各 (T, MAX_CARDS) float32：
+          target=1[下一步该卡可用]；valid=1 该槽参与 loss；fixable=1[t 时该卡 fixable=1]
+          （fixable 只用于读数「fixable_to_usable」转化率，不是训练目标）
+    """
+    n = len(obs_list)
+    target = np.zeros((n, MAX_CARDS), dtype=np.float32)
+    valid = np.zeros((n, MAX_CARDS), dtype=np.float32)
+    fixable = np.zeros((n, MAX_CARDS), dtype=np.float32)
+    if seats is None or n == 0:
+        return target, valid, fixable
+    seats = np.asarray(seats)
+    dones = np.asarray(dones, dtype=bool)
+    # obs 字典的键是 "cards_"（tide_features.sample_input / tide_env 口径）；兼容直接传 "cards"
+    key = "cards_" if "cards_" in obs_list[0] else "cards"
+    cards = [np.asarray(o[key], dtype=np.float32) for o in obs_list]
+
+    for i in range(n):
+        hand_i = _hand_slots(cards[i])
+        if hand_i.size == 0:
+            continue
+        # 同一条局内、同座次的下一条决策点（跨 episode 边界不算——那是另一局的手牌）
+        j = -1
+        for k in range(i + 1, n):
+            if dones[k - 1]:
+                break
+            if seats[k] == seats[i]:
+                j = k
+                break
+        if j < 0:
+            continue
+        hand_j = _hand_slots(cards[j])
+        if hand_j.size == 0:
+            continue
+        id_j = cards[j][hand_j][:, CARD_ID_SLOTS]
+        for s in hand_i:
+            ident = cards[i][s, CARD_ID_SLOTS]
+            hit = np.nonzero((id_j == ident).all(axis=1))[0]
+            if hit.size == 0:
+                continue  # 该卡已离手/不在手牌 → 本步不计
+            t = hand_j[hit[0]]
+            target[i, s] = 1.0 if cards[j][t, CARD_SLOT_UNMET_MASK] == 0.0 else 0.0
+            valid[i, s] = 1.0
+            fixable[i, s] = 1.0 if cards[i][s, CARD_SLOT_FIXABLE] > 0.5 else 0.0
+    return target, valid, fixable
 
 
 def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rnn_type="gru",
@@ -109,6 +185,9 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
               本窗口内的步拿得到标签；窗口末仍未完结的局 aux_mask=0（aux loss 不计）
               id_keep (num_steps, MAX_CARDS, N_ID_SLOTS) float32 = 身份通路 dropout 乘子
               （identity_dropout>0 时才有；对手步占位为全 1——该步本就不入学习者批次）
+              mask_target/mask_valid/mask_fixable (num_steps, MAX_CARDS) float32 = 动作预测 S3
+              标签（v23 2026-11-29）：手牌「同座次下一条决策点是否可用」/ 该槽是否计 loss /
+              该卡 t 时 fixable（只作读数）；座次缺失时全零。见 mask_aux_labels。
         next_obs, next_rstate: 窗口末尾状态（交给下一窗口续跑）
         rng
         episodes: 本窗口内完结 episode 的 [EpisodeStats, ...]（含跨窗口累计）
@@ -315,6 +394,11 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
             for k in id_keep_list
         ])  # (num_steps, MAX_CARDS, N_ID_SLOTS)
 
+    # ---- 动作预测 S3 标签（v23 2026-11-29）：同座次下一条决策点「该手牌是否可用」----
+    # 需整窗 obs + 座次（seats）；窗口末没有下一条决策点的步 valid=0（不计 loss），
+    # 口径见 mask_aux_labels。
+    mask_target, mask_valid, mask_fixable = mask_aux_labels(obs_list, seats_list, dones_list)
+
     data = {
         "obs": obs_list,
         "rstates": rstates_list,
@@ -330,6 +414,11 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
         "aux_labels": aux_labels,
         "aux_mask": aux_mask,
         "id_keep": id_keep_arr,
+        # 动作预测 S3（v23 2026-11-29）：每手牌「同座次下一步是否可用」BCE 标签 + 有效性 +
+        # t 时 fixable（后者只作读数）。座次缺失时全零（loss=0）。
+        "mask_target": mask_target,
+        "mask_valid": mask_valid,
+        "mask_fixable": mask_fixable,
         # L3-A 循环治理指标（§5.4/§5.6，train 侧聚合进 stats.jsonl）：
         #   events/budget = 收口次数（loopReason 分桶）/ pruned = 被剪步数 / steps = 窗口步数
         #   max_turn_actions = 单回合步数峰值（info.turnActions 的 max，健康值 ≤60）

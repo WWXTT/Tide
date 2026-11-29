@@ -515,6 +515,149 @@ namespace CardCore
             return b != null && (BranchSettleKind)b.settle == BranchSettleKind.Gate && IsUniqueGate(b.gateId) ? 1 : 0;
         }
 
+        // ======================================== 专一门·卡组纯度（2026-11-30 定案） ========================================
+
+        /// <summary>「专一」门的 gateId（2026-11-30 定案）：纯构筑纯度标识——判定恒真（同「唯一」，
+        /// 奖励无条件触发，见 BranchConditionEvaluator "Devotion" case），对局内不看条件；
+        /// 构筑约束全在卡组面（<see cref="AuditDevotion"/> 单源）：
+        /// ① 卡组内所有专一分支的奖励内容须**完全一致**（<see cref="DevotionRewardKeyOf"/>——「一种专一」
+        ///   由奖励内容定义；多张卡/同卡多册可共存，用户 2026-11-30 拍板）；
+        /// ② 卡组一旦含专一卡，任何卡不得再携带其他有限分支（含唯一门）/自由分支效果
+        ///   （<see cref="HasNonDevotionBranch"/>）。
+        /// 卡级另有两条兜底（DeckCompositionValidator.CheckEffectLegality / CardComposerScreen 保存闸 /
+        /// CardLoader 装载告警）：一张卡最多 1 个专一分支；专一与其他分支不得混挂同一张卡。
+        /// 不进 DeckUniqueSlots 限量槽体系——专一不是「每卡组 1 张」的限制，<see cref="IsUniqueGate"/>
+        /// 的结构化/后缀两分支均不会命中它。</summary>
+        public const string DevotionGateId = "Devotion";
+
+        /// <summary>专一门判定（结构化单源：gateId == <see cref="DevotionGateId"/>——表行名不承担判定，改名不破校验）。</summary>
+        public static bool IsDevotionGate(string gateId)
+            => gateId == DevotionGateId;
+
+        /// <summary>专一分支奖励内容键：整个 BranchEntryData 的 JsonUtility 序列化（字段序=声明序，稳定；
+        /// 专一分支的 settle/gateId 恒定，差异只来自奖励内容——effectId 奖励通道、then 原子列、发动方式
+        /// tactivate 全覆盖）。仅作相等比对，不落盘。</summary>
+        public static string DevotionRewardKeyOf(BranchEntryData b)
+            => UnityEngine.JsonUtility.ToJson(b);
+
+        /// <summary>单卡专一扫描结果（<see cref="ScanDevotion"/> 一次遍历产出三面）。</summary>
+        public sealed class DevotionScan
+        {
+            /// <summary>专一分支出现次数（**不去重**，同 CountUniqueGateBranches 口径）——一张卡最多 1 个。</summary>
+            public int DevotionBranches;
+            /// <summary>首个专一分支（奖励键基准；null=本卡无专一）。</summary>
+            public BranchEntryData FirstDevotion;
+            /// <summary>是否携带专一以外的分支载荷：非幽灵 branch（settle 1/2/3——有限门/产出条件/事件引擎，
+            /// 唯一门在内）、旧 kind==1 条件步（then/else 奖励）、引擎主干原子（元素充盈/团结/附加诅咒/附加祝福
+            /// ——填入槽即自由分支；诅咒/祝福奖励走 str 旧通道可无 branch 载荷，按表行位兜住）。</summary>
+            public bool OtherBranch;
+        }
+
+        /// <summary>单卡专一扫描（遍历形状同 CountUniqueGateBranches：Steps 含 thenSteps/elseSteps/choices
+        /// 嵌套 + AtomicEffects）。消费方：CountDevotionGateBranches / HasNonDevotionBranch / AuditDevotion。</summary>
+        public static DevotionScan ScanDevotion(CardData card)
+        {
+            var s = new DevotionScan();
+            if (card?.Effects == null) return s;
+            foreach (var fx in card.Effects)
+            {
+                if (fx == null) continue;
+                ScanDevotionSteps(fx.Steps, s);
+                ScanDevotionAtoms(fx.AtomicEffects, s);
+            }
+            return s;
+        }
+
+        private static void ScanDevotionSteps(List<EffectStepData> steps, DevotionScan s)
+        {
+            if (steps == null) return;
+            foreach (var step in steps)
+            {
+                if (step == null) continue;
+                // 旧步骤形态条件门（then/else 奖励）——DeckCompositionValidator.CheckEffectLegality 同口径
+                if (step.kind == 1 && ((step.thenSteps?.Count ?? 0) > 0 || (step.elseSteps?.Count ?? 0) > 0))
+                    s.OtherBranch = true;
+                ScanDevotionAtom(step.atomic, s);
+                ScanDevotionAtoms(step.thenSteps, s);
+                ScanDevotionAtoms(step.elseSteps, s);
+                if (step.choices == null) continue;
+                foreach (var choice in step.choices)
+                    ScanDevotionSteps(choice?.steps, s);
+            }
+        }
+
+        private static void ScanDevotionAtoms(List<AtomicEffectEntry> atoms, DevotionScan s)
+        {
+            if (atoms == null) return;
+            foreach (var atom in atoms) ScanDevotionAtom(atom, s);
+        }
+
+        private static void ScanDevotionAtom(AtomicEffectEntry atom, DevotionScan s)
+        {
+            if (atom == null) return;
+            var b = atom.branch;
+            if (b != null && !BranchEntryRules.IsPhantom(b))
+            {
+                if ((BranchSettleKind)b.settle == BranchSettleKind.Gate && IsDevotionGate(b.gateId))
+                {
+                    s.DevotionBranches++;
+                    if (s.FirstDevotion == null) s.FirstDevotion = b;
+                }
+                else
+                    s.OtherBranch = true; // 有限门（含唯一）/产出条件/事件引擎——专一以外的一切分支形态
+            }
+            if (HasMountBit(Attribute.AtomicEffectTable.GetByHashId(atom.refId), MountKind.EngineTrunk))
+                s.OtherBranch = true; // 引擎主干原子=自由分支（2026-10-07 定案「填入槽即自由分支」）
+        }
+
+        /// <summary>卡内「专一」门分支出现次数（不去重；镜像 CountUniqueGateBranches）：一张卡最多 1 个。</summary>
+        public static int CountDevotionGateBranches(CardData card) => ScanDevotion(card).DevotionBranches;
+
+        /// <summary>卡是否携带专一以外的分支载荷（有限门/产出条件/事件引擎/旧条件步/引擎主干原子）。</summary>
+        public static bool HasNonDevotionBranch(CardData card) => ScanDevotion(card).OtherBranch;
+
+        /// <summary>卡组专一纯度审计结果（Problems=人读问题串，空=合规）。</summary>
+        public sealed class DevotionAudit
+        {
+            /// <summary>卡组是否含专一分支（false 时卡组不受专一约束，Problems 恒空）。</summary>
+            public bool HasDevotion;
+            public List<string> Problems = new List<string>();
+            public bool Ok => Problems.Count == 0;
+        }
+
+        /// <summary>卡组专一纯度审计（单源；消费方：DeckCompositionValidator.Check、DeckBuilderScreen
+        /// 添加口预检、NetMatchHandshake.ValidateDeckSubmit）：无专一 → 恒过；有专一 →
+        /// ① 所有专一分支奖励键须一致（首个冲突点名两卡）；② 任何卡不得携带其他分支载荷（点名首例）。
+        /// 调用方负责去重/解析卡实例（断链卡此处跳过，由各自的缺卡检查另报）。</summary>
+        public static DevotionAudit AuditDevotion(IEnumerable<CardData> cards)
+        {
+            var audit = new DevotionAudit();
+            if (cards == null) return audit;
+            string firstKey = null, firstName = null, offender = null;
+            foreach (var card in cards)
+            {
+                if (card == null) continue;
+                var name = string.IsNullOrEmpty(card.CardName) ? card.ID : card.CardName;
+                var scan = ScanDevotion(card);
+                if (scan.DevotionBranches > 0)
+                {
+                    audit.HasDevotion = true;
+                    var key = DevotionRewardKeyOf(scan.FirstDevotion);
+                    if (firstKey == null)
+                    {
+                        firstKey = key;
+                        firstName = name;
+                    }
+                    else if (key != firstKey && audit.Problems.Count == 0)
+                        audit.Problems.Add($"专一奖励内容须完全一致（{firstName} 与 {name} 的专一奖励不同）");
+                }
+                if (scan.OtherBranch && offender == null) offender = name;
+            }
+            if (audit.HasDevotion && offender != null)
+                audit.Problems.Add($"带专一的卡组不允许携带其他有限分支/自由分支效果（如 {offender}）");
+            return audit;
+        }
+
         // ======================================== 可挂范围判定（MountKinds=唯一权威，合成器/装载共用） ========================================
 
         /// <summary>表行挂载位判定小工具（全判定统一走 ParseCsv——空串=空集=未声明）。</summary>

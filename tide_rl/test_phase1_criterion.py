@@ -60,7 +60,7 @@ def run():
     verdict = next(c["verdict"] for c in r["per_cell"] if c["key"] == key)
     check(verdict == "fail", f"明显未达：verdict={verdict}（区间不跨 0 → fail）")
 
-    # ---- ④ 饱和格（绿镜先手 base=0.965，B2 重测表值）：不退步 ≥ 基线−5pp ----
+    # ---- ④ 饱和格（绿镜先手 base=0.900，2026-11-29 重测表值 90/100）：不退步 ≥ 基线−5pp ----
     sat = SATURATED_CELLS[0]
     r = judge(cells_with(sat_delta=-0.02))
     v_ok = next(c["verdict"] for c in r["per_cell"] if c["key"] == sat)
@@ -97,15 +97,15 @@ def run():
     check(key in cand["below"] and cand["worst"][0] == key,
           f"候选门：Δ=−8pp 计入 below（{len(cand['below'])} 格）")
 
-    # ---- ⑦ 6 格门槛同步：= 基线（Δ≥0），不再是基线+15pp；基线值随 B2 重测更新 ----
-    check(abs(cell_threshold("red", 0) - 0.602) < 1e-9,
-          f"6 格门槛=基线（实际 {cell_threshold('red', 0)}，B2 前为 0.745=基线+15pp）")
+    # ---- ⑦ 6 格门槛同步：= 基线（Δ≥0），不再是基线+15pp；基线值随 2026-11-29 重测更新 ----
+    check(abs(cell_threshold("red", 0) - 0.607) < 1e-9,
+          f"6 格门槛=基线（实际 {cell_threshold('red', 0)}，11-29 重测前为 0.602/更早 0.745=基线+15pp）")
 
-    # ---- ⑧ 统计原语 sanity ----
+    # ---- ⑧ 统计原语 sanity（基线侧按 BASE_N=100 合成方差，2026-11-29 起） ----
     d, lo, hi = delta_ci(110, 200, 0.5)
     check(abs(d - 0.05) < 1e-9
-          and abs((hi - lo) / 2 - 1.96 * (((0.55 * 0.45) / 200 + (0.5 * 0.5) / 200) ** 0.5)) < 1e-9,
-          "delta_ci：点估计=Δ、半宽=1.96·σ_合成")
+          and abs((hi - lo) / 2 - 1.96 * (((0.55 * 0.45) / 200 + (0.5 * 0.5) / 100) ** 0.5)) < 1e-9,
+          "delta_ci：点估计=Δ、半宽=1.96·σ_合成（模型侧 200 / 基线侧 100）")
     check(abs(wilson_lower(0, 200) - 0.0) < 1e-9 and wilson_lower(200, 200) > 0.97,
           "wilson_lower 边界（0/200→0、200/200→≈0.981）")
 

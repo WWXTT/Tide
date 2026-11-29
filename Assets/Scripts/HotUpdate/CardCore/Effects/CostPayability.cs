@@ -35,8 +35,8 @@ namespace CardCore
             int value = Math.Max(0, atom.Value);
             switch (atom.Type)
             {
-                case AtomicEffectType.DiscardCard: // 锁己方手牌
-                    return ZoneCount(zm, payer, Zone.Hand) >= value;
+                case AtomicEffectType.DiscardCard: // 锁己方手牌（施放中的宿主卡不计——2026-11-30）
+                    return DiscardableHandCount(zm, payer, ctx) >= value;
 
                 case AtomicEffectType.LifeLoss: // 流失生命/上限——不允许代价致死（严格 >）
                     return payer.Life > value;
@@ -90,8 +90,8 @@ namespace CardCore
             int value = Math.Max(0, atom.Value);
             switch (atom.Type)
             {
-                case AtomicEffectType.DiscardCard: // 弃 N·手牌 ≥1 即可付（不足量弃光=溢出）
-                    return value <= 0 || ZoneCount(zm, payer, Zone.Hand) >= 1;
+                case AtomicEffectType.DiscardCard: // 弃 N·手牌 ≥1 即可付（不足量弃光=溢出；施放中宿主卡不计）
+                    return value <= 0 || DiscardableHandCount(zm, payer, ctx) >= 1;
                 case AtomicEffectType.MillCard:    // 磨 N·牌库 ≥1 即可付（同溢出口径）
                     return value <= 0 || ZoneCount(zm, payer, Zone.Deck) >= 1;
                 default:
@@ -139,7 +139,7 @@ namespace CardCore
                         string reason = atom.Type switch
                         {
                             AtomicEffectType.DiscardCard
-                                => ZoneCount(zm, payer, Zone.Hand) >= value ? null : $"手牌不足（需弃 {value} 张，现 {ZoneCount(zm, payer, Zone.Hand)} 张）",
+                                => DiscardableHandCount(zm, payer, ctx) >= value ? null : $"手牌不足（需弃 {value} 张，现 {DiscardableHandCount(zm, payer, ctx)} 张——施放中的本卡不计）",
                             AtomicEffectType.LifeLoss
                                 => payer != null && payer.Life > value ? null : $"生命不足（代价不允许致死：需生命 > {value}）",
                             AtomicEffectType.MillCard
@@ -284,6 +284,18 @@ namespace CardCore
             if (zm == null || player == null) return 0;
             var cards = zm.GetCards(player, zone);
             return cards?.Count ?? 0;
+        }
+
+        /// <summary>可弃手牌数（2026-11-30 S3b 回归修复）：扣除正在被释放的宿主卡（CastCard 施放中
+        /// 仍留手）——与 CheckDiscardCostSelfExclusion「本卡不计」/声明期 ② 目标门槛剔除同口径；
+        /// ctx 无 CastCard（非施放路径）= 原手牌计数不变。</summary>
+        private static int DiscardableHandCount(ZoneManager zm, Player payer, CostContext ctx)
+        {
+            if (zm == null || payer == null) return 0;
+            var hand = zm.GetCards(payer, Zone.Hand);
+            int n = hand?.Count ?? 0;
+            if (ctx?.CastCard != null && hand != null && hand.Any(c => ReferenceEquals(c, ctx.CastCard))) n--;
+            return n;
         }
 
         /// <summary>域候选解析（支付者视角——与 EvaluatePayloadGate 目标门槛同源谓词）。</summary>
