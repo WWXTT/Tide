@@ -698,14 +698,16 @@ namespace CardCore
                && !HasMountBit(row, MountKind.NoCompose);
 
         /// <summary>奖励上下文受限行（2026-11-29）：奖励解析没有响应栈/目标域上下文——
-        /// 发动无效/效果无效（需 context.RespondedEntry）与无域「筛选展示」（需手牌 TargetKinds）
-        /// 作奖励会静默空转；奖励原子与奖励效果引用资格排除（主效果/卡直接引用照旧）。
+        /// 发动无效/效果无效（需 context.RespondedEntry）与无域「筛选展示」（须有指向手牌的
+        /// 域声明，无域则筛选空转）作奖励会静默空转；奖励原子与奖励效果引用资格排除（主效果/卡直接引用照旧）。
         /// 有域后的筛选展示行不排除（域可解析手牌）。</summary>
         public static bool IsRewardContextLimitedRow(Attribute.AtomicEffectConfig row)
             => row != null && (row.EnumName == nameof(AtomicEffectType.NegateActivation)
                 || row.EnumName == nameof(AtomicEffectType.NegateEffect)
                 || (row.EnumName == nameof(AtomicEffectType.RevealByDimension)
-                    && (row.GetTargetKindList()?.Count ?? 0) == 0));
+                    // 2.5a：无域判定=行轴判空（行级 kinds 视图退役）
+                    && (TargetAxisRules.TryParseDomain(row.Domain, out var revAxis)
+                        ? EffectDomainResolver.IsEmpty(revAxis) : true)));
 
         /// <summary>槽内 Then 奖励资格（2026-10-07 位 3「分支奖励」删除后派生）：
         /// 派生主干资格 ∩ 非引擎行（引擎行=条件载体零域，不作奖励）。
@@ -748,8 +750,9 @@ namespace CardCore
         {
             if (row == null || string.IsNullOrEmpty(row.EnumName)) return false;
             if (!row.EnumName.StartsWith("Grant")) return false;
-            var kinds = row.GetTargetKindList();
-            return kinds != null && kinds.Count == 1 && kinds[0] == (int)TargetKind.Self;
+            // 2.5a：{Self} 行域判定=轴纯自己（行级 kinds 视图退役）
+            return TargetAxisRules.TryParseDomain(row.Domain, out var gAxis)
+                && EffectDomainResolver.IsSelfOnly(gAxis);
         }
 
         /// <summary>关键词 id 是否可作连接光环条目（2026-09-23 定案·数据驱动；2026-10-07 晚默认翻转）：

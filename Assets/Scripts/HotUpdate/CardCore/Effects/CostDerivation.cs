@@ -177,7 +177,7 @@ namespace CardCore
         /// 持续/落区/数量/动态/缺陷全部自组合层（def）取（2026-09-10 上移定案）。
         /// </summary>
         private static void VisitBillableAtoms(EffectDefinition effect, int modeIndex,
-            Action<AtomicEffectInstance, List<int>> visit)
+            Action<AtomicEffectInstance, TargetAxis> visit)
         {
             // 有效组合域（mode 感知，2026-09-10 极性输入）：per-mode 域优先，回落主序列域
             var domain = ResolveVisitDomain(effect, modeIndex);
@@ -220,22 +220,21 @@ namespace CardCore
             }
         }
 
-        /// <summary>计价访问域（per-mode 优先回落主序列域——VisitBillableAtoms 共用）。</summary>
-        private static List<int> ResolveVisitDomain(EffectDefinition effect, int modeIndex)
-            => effect.ChoiceDomains != null && modeIndex >= 0 && modeIndex < effect.ChoiceDomains.Length
-               && effect.ChoiceDomains[modeIndex] != null && effect.ChoiceDomains[modeIndex].Count > 0
-                ? effect.ChoiceDomains[modeIndex]
-                : effect.TargetDomain;
+        /// <summary>计价访问域（per-mode ChoiceDomains 已随 P12 抉择退役恒 null——遗留分支删除；
+        /// 2026-11-30 2.5a：域=原子轴并集，def.TargetDomain 读取退役）。</summary>
+        private static TargetAxis ResolveVisitDomain(EffectDefinition effect, int modeIndex)
+            => EffectDomainResolver.UnionAxisOf(effect);
 
         /// <summary>计价域（2026-10-09 逐原子目标制）：逐原子模式按**该原子自身域**计价——
         /// 错边拆分/无目标数量豁免都吃域侧别，喂共享并集会让单侧原子误判成双侧；
-        /// 共享口径（header 声明）照旧用组合域。域原样不极性过滤（与解析域/旧单原子口径一致）。</summary>
-        private static List<int> PricingDomain(EffectDefinition effect, AtomicEffectInstance atom, List<int> shared)
+        /// 共享口径照旧用组合域。域原样不极性过滤（与解析域/旧单原子口径一致）。
+        /// 2026-11-30 2.5a：域=原子轴（kinds 读取退役；计价消费面只判空域）。</summary>
+        private static TargetAxis PricingDomain(EffectDefinition effect, AtomicEffectInstance atom, TargetAxis shared)
             => effect != null && effect.PerAtomTargets
-                ? atom?.TargetKinds ?? new List<int>()
+                ? atom?.Axis
                 : shared;
 
-        private static void AccumulateElementCost(AtomicEffectInstance atom, EffectDefinition def, List<int> domain, Dictionary<ManaType, float> byColor)
+        private static void AccumulateElementCost(AtomicEffectInstance atom, EffectDefinition def, TargetAxis domain, Dictionary<ManaType, float> byColor)
         {
             var cfg = ResolvePricingConfig(atom); // 行身份（2026-10-03）：变体行按 RowHashId 取锚
 
@@ -605,7 +604,7 @@ namespace CardCore
         /// ——计价侧 2026-11-24 迁到属性口径（此前漏迁：属性化后所有死亡计数原子都没吃到加价）。</summary>
         private static bool IsAmplifiedDeathToll(AtomicEffectInstance atom)
             => atom != null && atom.DeathToll;
-        private static float ComputeAtomCost(AtomicEffectInstance atom, EffectDefinition def, List<int> domain, AtomicEffectConfig cfg)
+        private static float ComputeAtomCost(AtomicEffectInstance atom, EffectDefinition def, TargetAxis domain, AtomicEffectConfig cfg)
         {
             // 系数链全程不取整（2026-10-12 起）——效果出口逐色取整见 DeriveElementCosts 头注（2026-10-18）。
             float amount = ComputeAtomBaseAmount(atom, def, cfg);
@@ -622,7 +621,7 @@ namespace CardCore
             // 无目标域（2026-10-03 规则光环配套）：数量是目标数量语义，无目标可乘——恒 ×1
             //（否则规则光环按表锚价虚高"全部"档倍数）。
             float n = QuantityFactor(atom, def);
-            if ((domain == null || domain.Count == 0) && n > 1f)
+            if (EffectDomainResolver.IsEmpty(domain) && n > 1f)
                 n = 1f;
             if (n > 1f)
                 amount *= n;
@@ -644,7 +643,7 @@ namespace CardCore
 
         /// <summary>死亡计数的开启费（2026-11-24 用户定案）：+2 平费（=同原子开/关 deathToll 的总费差）。
         /// UI 费用构成/测试共用。旧「+3×正常总费」口径退役。</summary>
-        public static float AmplificationFeeOf(AtomicEffectInstance atom, EffectDefinition def, List<int> domain)
+        public static float AmplificationFeeOf(AtomicEffectInstance atom, EffectDefinition def, TargetAxis domain)
         {
             if (!IsAmplifiedDeathToll(atom) || def == null) return 0f;
             return DeathTollEnableFee;
@@ -824,7 +823,7 @@ namespace CardCore
         /// 模板段按补偿后逐色桶（2026-10-07 表价清零口径已随锚价复收逆转）。
         /// </summary>
         public static Dictionary<ManaType, float> ComputeAtomCostByColor(AtomicEffectInstance atom, EffectDefinition def,
-            List<int> domain, AtomicEffectConfig cfg)
+            TargetAxis domain, AtomicEffectConfig cfg)
         {
             // 总价与分色份额内部均不取整（float 比例拆分天然保额）——
             // 出口取整在 DeriveElementCosts（2026-10-18 效果合成阶段逐色四舍五入）。
@@ -891,7 +890,7 @@ namespace CardCore
 
         /// <summary>计价访问域（费用预览公式展开用）：per-mode 域优先回落主序列域、逐原子目标制
         /// 换该原子自身域——与 DeriveElementCosts 内部同口径，防公式与数值两口各算各的。</summary>
-        public static List<int> PricingVisitDomain(EffectDefinition effect, AtomicEffectInstance atom, int modeIndex = 0)
+        public static TargetAxis PricingVisitDomain(EffectDefinition effect, AtomicEffectInstance atom, int modeIndex = 0)
             => PricingDomain(effect, atom, ResolveVisitDomain(effect, modeIndex));
 
         /// <summary>单原子计价公式展开（效果合成器顶栏费用预览——把参与变量写全，如
@@ -904,7 +903,7 @@ namespace CardCore
         /// 基准内的乘法在数值侧折叠为一次 round（ComputeAtomBaseAmount），展开链只作显示——
         /// 末端结果由调用方取 DeriveElementCosts 实值，不重算。</summary>
         public static (string baseExpr, List<string> factorExprs) AtomCostFormula(
-            AtomicEffectInstance atom, EffectDefinition def, List<int> domain)
+            AtomicEffectInstance atom, EffectDefinition def, TargetAxis domain)
         {
             var factors = new List<string>();
             if (atom == null) return ("基准0", factors);
@@ -915,7 +914,7 @@ namespace CardCore
             // 错边拆分已随黑白获得经济删除 2026-10-28 P1）
             bool dynamic = atom.TargetCount == AtomicEffectInstance.DynamicTargetCount;
             float n = QuantityFactor(atom, def);
-            if ((domain == null || domain.Count == 0) && n > 1f) n = 1f; // 无目标域不乘数量（同 ComputeAtomCost）
+            if (EffectDomainResolver.IsEmpty(domain) && n > 1f) n = 1f; // 无目标域不乘数量（同 ComputeAtomCost；2.5a 改轴判空）
             if (dynamic)
             {
                 // 动态数量：已解析且可乘=「动态×N」；未解析/无目标域=列说明（数值侧 base×1）。
@@ -1054,61 +1053,24 @@ namespace CardCore
         /// 2026-11-29：资格改由 MountKinds.NoCompose 显式位判定（不再「空域即不可入」）；
         /// 抽牌/弃牌 Domain 已加回（双方牌库/双方手牌），正常走表行双侧域；NoDomainCostKinds 仅作缺域兼容兜底。
         /// 返回 (kinds, eligible)：kinds=null 表示免写（表默认域同效）；合成器放置口与候选过滤共用本口。</summary>
-        /// <summary>无域行代价兼容兜底（2026-11-29 抽牌/弃牌 Domain 已加回「双方牌库:卡」/「双方手牌:卡」，
-        /// 正常不再走本表；保留防缺域旧数据/直接引用）。极性照旧：抽牌=双方牌库（p&gt;0→对方牌库）、
-        /// 弃牌=双方手牌（p&lt;0→己方手牌）。其余无域行返回 null（仍不可作代价）。</summary>
-        private static List<int> NoDomainCostKinds(AtomicEffectConfig cfg)
-        {
-            if (cfg == null || !Enum.TryParse<AtomicEffectType>(cfg.EnumName, out var type)) return null;
-            switch (type)
-            {
-                case AtomicEffectType.DrawCard:
-                    return new List<int> { (int)TargetKind.OwnDeck, (int)TargetKind.EnemyDeck };
-                case AtomicEffectType.DiscardCard:
-                    return new List<int> { (int)TargetKind.OwnHand, (int)TargetKind.EnemyHand };
-                default:
-                    return null;
-            }
-        }
 
-        /// <summary>代价栏有效域（表行域入口）：p≠0 且锁在受益方反面的原子才可作代价；域=表行 TargetKinds
-        /// （空域行按 <see cref="NoDomainCostKinds"/> 缺域兜底——2026-11-29 抽牌/弃牌 Domain 已加回，
-        /// 正常不再走）。双侧行收窄到锁定侧成员（免写=null 表示表默认域同效）；合成器放置口与候选过滤共用本口。</summary>
-        public static (List<int> kinds, bool eligible) PayloadCostDomain(AtomicEffectConfig cfg)
-        {
-            var row = cfg?.GetTargetKindList();
-            if (row == null || row.Count == 0) row = NoDomainCostKinds(cfg);
-            return PayloadCostDomain(cfg, row);
-        }
-
-        /// <summary>组装效果代价版（2026-10-16）：域判定按条目**有效域**（组合期已解析的 entry.kinds，null 回落表默认）。
-        /// 免写(null)=有效域本就整侧匹配——调用方保持条目原 kinds 不动。</summary>
-        public static (List<int> kinds, bool eligible) PayloadCostDomain(AtomicEffectConfig cfg, List<int> effectiveKinds)
+        /// <summary>代价栏有效域（2026-11-30 2.5b kinds 退场改轴）：p≠0 且**行域双侧**才可作代价；
+        /// 锁定轴=行域按**受益方反面**折叠（p&gt;0→对方 / p&lt;0→己方，与 CostLockPolarity 同口径）。
+        /// 返回（锁定轴, 是否合格）——轴=null=不可作代价。消费口：代价候选解析/组合器放置。
+        /// 实例级显式 domain（组合期已解析）由调用方经 EffectDomainResolver.Resolve 自行收窄——
+        /// 本口只裁定行资格与锁定方向。（旧 kinds 集/MirrorDomain 镜像防御分支随 kinds 退场删除——
+        /// 双侧行闸后常规输入不可达；NoDomainCostKinds 兜底随行域补齐退役。）</summary>
+        public static (TargetAxis lockedAxis, bool eligible) PayloadCostDomain(AtomicEffectConfig cfg)
         {
             if (cfg == null) return (null, false);
-            // 2026-11-29：不可组合行（NoCompose）一律不可作代价——资格改由 MountKinds 显式位判定，
-            // 不再以「有无 Domain」切割（抽牌/弃牌 Domain 已加回；无域移动 p=0 本就不作代价）。
             if (ComposerCatalog.HasMountBit(cfg, MountKind.NoCompose)) return (null, false);
-            var kinds = effectiveKinds;
-            if (kinds == null || kinds.Count == 0) return (null, false); // 无目标参数：不可作代价
+            if (!TargetAxisRules.TryParseDomain(cfg.Domain, out var rowAxis)) return (null, false); // 无域行不可作代价（抽牌/弃牌 Domain 已在行）
             float p = Math.Clamp(cfg.Polarity, -1f, 1f);
             if (p == 0f) return (null, false); // p=0 不可作代价（2026-10-28 P1b）
-
-            // ③ 双侧域闸（2026-11-03 定案）：单侧行（纯己方/纯对方，SideLock=±1）与空域行不可作代价——
-            // 代价只收同时含己方与对方条目的双侧行，锁侧由下方收窄段统一收窄（单侧行镜像放行口关闭）。
-            // 2026-11-29：抽牌/弃牌 Domain 已加回；NoDomainCostKinds 仅缺域兜底。
-            var rowKinds = cfg.GetTargetKindList();
-            if (rowKinds == null || rowKinds.Count == 0) rowKinds = NoDomainCostKinds(cfg);
-            if (rowKinds == null || rowKinds.Count == 0 || SideLock(rowKinds) != 0)
-                return (null, false);
-
-            bool wantEnemy = p > 0f; // 锁定侧 = 受益方反面：p<0 锁己方 / p>0 锁对方（资敌臂恢复）
-            var side = kinds.Where(k => TargetKindRules.IsEnemySide(k) == wantEnemy).ToList();
-            if (side.Count > 0)
-                return side.Count == kinds.Count ? (null, true) : (side, true);
-
-            var mirrored = TargetKindRules.MirrorDomain(kinds); // 纯反面侧 → 逆转到锁定侧（防御分支：双侧行闸后常规输入不可达）
-            return SideLock(mirrored) == (wantEnemy ? 1 : -1) ? (mirrored, true) : (null, false);
+            if (EffectDomainResolver.AxisSide(rowAxis) != 0) return (null, false); // 双侧域闸（2026-11-03：单侧行/空域行不可作代价）
+            float lockPol = p > 0f ? -1f : 1f; // 锁定侧 = 受益方反面：p<0 锁己方 / p>0 锁对方（资敌臂）
+            var lockedAxis = TargetAxisRules.NarrowByPolarity(rowAxis, lockPol);
+            return (lockedAxis, true);
         }
 
         /// <summary>代价契约要求的侧锁（2026-10-28 P1b）：p&lt;0 → −1（锁己方·自伤）；
@@ -1173,7 +1135,7 @@ namespace CardCore
             return 3;
         }
 
-        private static void AccumulateSubEffects(AtomicEffectInstance atom, EffectDefinition def, List<int> domain, Dictionary<ManaType, float> byColor)
+        private static void AccumulateSubEffects(AtomicEffectInstance atom, EffectDefinition def, TargetAxis domain, Dictionary<ManaType, float> byColor)
         {
             // 元/复合效果的子效果同样计入费用。
             if (atom.SubEffects == null) return;
@@ -1185,26 +1147,13 @@ namespace CardCore
         }
 
         /// <summary>域侧别锁定（极性折价输入）：-1=纯己方锁 / +1=纯对方锁 / 0=双侧或无目标（可选最优边，不折）。</summary>
-        public static int SideLock(List<int> domain)
-        {
-            if (domain == null || domain.Count == 0) return 0;
-            bool own = false, enemy = false;
-            foreach (var k in domain)
-            {
-                if (TargetKindRules.IsEnemySide(k)) enemy = true;
-                else own = true;
-            }
-            if (own && !enemy) return -1;
-            if (enemy && !own) return 1;
-            return 0;
-        }
 
         // ======================================== 代价型原子极性裁定（2026-11-02 定案） ========================================
 
         /// <summary>代价型原子表（2026-11-02 用户定案）：效果栏里「指向自己」时只可能是代价、
-        /// 无收益面的原子类型 → 构成「指向自己即代价」的 TargetKind 白名单。
-        /// 命中（原子有效指向纯己方侧且含白名单位）= 效果栏计 0 费 + <see cref="SelfCostViolations"/>
-        /// 上报；代价语义应改走代价栏（payloads/Costs 行·色锁抵扣）或把 kinds 改指对侧。
+        /// 无收益面的原子类型 → 构成「指向自己即代价」的白名单（2.5c 改轴形状谓词，kinds 退场）。
+        /// 命中（原子有效指向纯己方侧且覆盖承受形状）= 效果栏计 0 费 + <see cref="SelfCostViolations"/>
+        /// 上报；代价语义应改走代价栏（payloads/Costs 行·色锁抵扣）或把 domain 改指对侧。
         /// 至少覆盖用户点名四类：弃牌@己方手牌 / 造成伤害@Self（自伤）/ 消灭己方 / 磨己方牌库；
         /// 同族补：摧毁己方无生命单位、生命流失@己方、永久属性减少@己方。
         /// **不得按表行 Polarity&lt;0 泛化**——Polarity 只说明「对目标有害」，不说明目标是谁。
@@ -1212,32 +1161,60 @@ namespace CardCore
         /// 泛化会误杀；现参照域独立走 RefDomain 列、Domain 恒为受体域——两域分离后该形态不可再产生。
         /// 白名单机制保留：防未来「有害原子行域纯己方」的同类误定价——注意参照族行 Domain 指受体
         ///（对方侧），天然不触本闸。）</summary>
-        private static readonly Dictionary<AtomicEffectType, HashSet<int>> SelfCostAtoms = new Dictionary<AtomicEffectType, HashSet<int>>
+        /// <summary>自指代价白名单（2026-11-30 2.5c kinds 退场改轴谓词）：类型 → 轴形状谓词
+        ///（纯己方侧前提下，原子域须覆盖该类型的「代价承受形状」）。</summary>
+        private static readonly Dictionary<AtomicEffectType, Func<TargetAxis, bool>> SelfCostAtoms = new Dictionary<AtomicEffectType, Func<TargetAxis, bool>>
         {
-            { AtomicEffectType.DiscardCard, new HashSet<int> { (int)TargetKind.OwnHand } },          // 弃牌@己方手牌
-            { AtomicEffectType.DealDamage, new HashSet<int> { (int)TargetKind.Self, (int)TargetKind.OwnLivingUnit } }, // 自伤（角色=Self/己方单位）
-            { AtomicEffectType.Devour, new HashSet<int> { (int)TargetKind.OwnLivingUnit } },         // 消灭己方生物
-            { AtomicEffectType.Smash, new HashSet<int> { (int)TargetKind.OwnNonLivingUnit } },       // 摧毁己方地/结界
-            { AtomicEffectType.MillCard, new HashSet<int> { (int)TargetKind.OwnDeck } },             // 磨己方牌库
-            { AtomicEffectType.LifeLoss, new HashSet<int> { (int)TargetKind.Self, (int)TargetKind.OwnLivingUnit } }, // 己方生命流失
-            { AtomicEffectType.AddPermanentPowerDown, new HashSet<int> { (int)TargetKind.OwnLivingUnit } }, // 永久攻减@己方（原永久属性减少拆轴承袭）
-            { AtomicEffectType.AddPermanentLifeDown, new HashSet<int> { (int)TargetKind.OwnLivingUnit } },  // 永久血减@己方（同上）
+            { AtomicEffectType.DiscardCard, a => EffectDomainResolver.ContainsZone(a, Zone.Hand, RegionSide.Own) },                     // 弃牌@己方手牌
+            { AtomicEffectType.DealDamage, a => EffectDomainResolver.HasSelf(a) || ContainsOwnUnit(a) },                                 // 自伤（角色=Self/己方生物）
+            { AtomicEffectType.Devour, ContainsOwnUnit },                                                                                // 消灭己方生物
+            { AtomicEffectType.Smash, a => ContainsOwnEnchant(a) || HasOwnField(a) },                                                    // 摧毁己方地/结界
+            { AtomicEffectType.MillCard, a => EffectDomainResolver.ContainsZone(a, Zone.Deck, RegionSide.Own) },                         // 磨己方牌库
+            { AtomicEffectType.LifeLoss, a => EffectDomainResolver.HasSelf(a) || ContainsOwnUnit(a) },                                   // 己方生命流失
+            { AtomicEffectType.AddPermanentPowerDown, ContainsOwnUnit },                                                                 // 永久攻减@己方
+            { AtomicEffectType.AddPermanentLifeDown, ContainsOwnUnit },                                                                  // 永久血减@己方
         };
 
-        /// <summary>是否「代价型原子指向自己」：类型在 <see cref="SelfCostAtoms"/> 白名单、
-        /// 有效指向（原子自身 kinds 优先，回落效果级共享域）纯己方侧、且含该类型的白名单位。
-        /// 含对侧成员=可改打对手（非纯代价），不命中。</summary>
+        /// <summary>是否「代价型原子指向自己」（2026-11-30 2.5c 轴谓词版）：类型在
+        /// <see cref="SelfCostAtoms"/> 白名单、有效指向（原子轴优先，回落效果级并集轴）纯己方侧、
+        /// 且轴覆盖该类型的代价承受形状。含对侧成员=可改打对手（非纯代价），不命中。</summary>
         public static bool IsSelfDirectedCostAtom(AtomicEffectInstance atom, EffectDefinition def = null)
         {
             if (atom == null) return false;
-            if (!SelfCostAtoms.TryGetValue(atom.Type, out var costKinds)) return false;
-            var kinds = atom.TargetKinds != null && atom.TargetKinds.Count > 0
-                ? atom.TargetKinds
-                : def?.TargetDomain;
-            if (kinds == null || kinds.Count == 0) return false;
-            if (SideLock(kinds) != -1) return false; // 纯己方侧才成立
-            return kinds.Any(costKinds.Contains);
+            if (!SelfCostAtoms.TryGetValue(atom.Type, out var shapePred)) return false;
+            var axis = !EffectDomainResolver.IsEmpty(atom.Axis)
+                ? atom.Axis
+                : EffectDomainResolver.UnionAxisOf(def);
+            if (EffectDomainResolver.IsEmpty(axis)) return false;
+            if (EffectDomainResolver.AxisSide(axis) != -1) return false; // 纯己方侧才成立
+            return shapePred(axis);
         }
+
+        /// <summary>己方生物形状（战场己侧 selector 不含结界类别，或己侧角色）。</summary>
+        private static bool ContainsOwnUnit(TargetAxis axis)
+            => axis != null && axis.Selectors.Any(s => s != null
+               && ((TargetRegionRules.ZoneOf(s.Region) == Zone.Battlefield
+                    && (TargetRegionRules.SideOf(s.Region) == RegionSide.Own
+                        || TargetRegionRules.SideOf(s.Region) == RegionSide.Both)
+                    && (s.Categories & TargetCategory.Enchantment) == 0)
+                   || (TargetRegionRules.IsCharacter(s.Region)
+                       && (TargetRegionRules.SideOf(s.Region) == RegionSide.Own
+                           || TargetRegionRules.SideOf(s.Region) == RegionSide.Both))));
+
+        /// <summary>己方结界形状（战场己侧 selector 含结界类别）。</summary>
+        private static bool ContainsOwnEnchant(TargetAxis axis)
+            => axis != null && axis.Selectors.Any(s => s != null
+               && TargetRegionRules.ZoneOf(s.Region) == Zone.Battlefield
+               && (TargetRegionRules.SideOf(s.Region) == RegionSide.Own
+                   || TargetRegionRules.SideOf(s.Region) == RegionSide.Both)
+               && (s.Categories & TargetCategory.Enchantment) != 0);
+
+        /// <summary>己方场地形状。</summary>
+        private static bool HasOwnField(TargetAxis axis)
+            => axis != null && axis.Selectors.Any(s => s != null
+               && TargetRegionRules.IsFieldRegion(s.Region)
+               && (TargetRegionRules.SideOf(s.Region) == RegionSide.Own
+                   || TargetRegionRules.SideOf(s.Region) == RegionSide.Both));
 
         /// <summary>极性校验（2026-11-02）：扫整卡全部计费原子，报出「代价型原子指向自己」组合——
         /// 每条含效果名 + 原子行 + 指向 + 表锚价（未按极性裁定时的全价口径，供人工核对意图）。
@@ -1277,8 +1254,11 @@ namespace CardCore
             if (IsSelfDirectedCostAtom(atom, def))
             {
                 var cfg = ResolvePricingConfig(atom);
-                var kinds = atom.TargetKinds != null && atom.TargetKinds.Count > 0 ? atom.TargetKinds : def?.TargetDomain;
-                string kindsZh = kinds == null ? "?" : string.Join(",", kinds.Select(k => TargetKindRules.ZhNameOf((TargetKind)k)));
+                // 2026-11-30 2.5b：报文域源=轴短语（kinds 视图退役）
+                var axisZh = !EffectDomainResolver.IsEmpty(atom.Axis)
+                    ? atom.Axis.Zh
+                    : (EffectDomainResolver.UnionAxisOf(def).Zh ?? "?");
+                string kindsZh = string.IsNullOrEmpty(axisZh) ? "?" : axisZh;
                 string anchor = cfg?.ManaList != null ? AnchorZh(cfg.ManaList) : "?";
                 result.Add($"效果[{def.DisplayName ?? def.Id}] 原子[{cfg?.DisplayName ?? atom.Type.ToString()}] 指向[{kindsZh}]" +
                            $"（代价型·指向自己·表锚价{anchor}）——效果栏已按极性裁定计 0 费；" +
@@ -1329,8 +1309,8 @@ namespace CardCore
         }
 
         /// <summary>代价行扫描体（PayloadCostViolations 单源）：逐原子按①极性0/②无目标/③域单侧上报。
-        /// 2026-11-29：② 以**条目有效域**为准（entry.kinds 优先→表行域→缺域兜底）——抽牌/弃牌 Domain
-        /// 已加回，正常走表行双侧域；NoDomainCostKinds 仅缺域兼容。</summary>
+        /// 2026-11-30 2.5b：kinds 退场——②③ 以**行域轴**为准（实例显式 domain 由
+        /// PayloadCostDomain 锁定轴裁定，单侧行在资格口已拦）。</summary>
         private static void CheckPayloadCostRows(List<CostEntry> rows, string where, List<string> result)
         {
             if (rows == null) return;
@@ -1348,22 +1328,17 @@ namespace CardCore
                                    "——不可组合原子不能进代价栏（2026-11-29 定案），请移出");
                         continue;
                     }
-                    var rowKinds = cfg.GetTargetKindList();
-                    var gateKinds = rowKinds != null && rowKinds.Count > 0 ? rowKinds : NoDomainCostKinds(cfg);
-                    var entryKinds = pe.kinds != null && pe.kinds.Count > 0 ? pe.kinds : gateKinds;
                     float p = Math.Clamp(cfg.Polarity, -1f, 1f);
                     if (p == 0f)
                         result.Add($"{where} 代价栏原子[{cfg.DisplayName}#{pe.refId}] 极性=0" +
                                    "——极性0的原子不能进代价栏（2026-11-02 定案），请移出或换非中性行");
-                    else if (entryKinds == null || entryKinds.Count == 0)
+                    else if (!TargetAxisRules.TryParseDomain(cfg.Domain, out var gateAxis))
                         result.Add($"{where} 代价栏原子[{cfg.DisplayName}#{pe.refId}] 无 {{target}} 参数" +
                                    "——没有目标参数的原子不能翻转成代价（代价须可指向受损方），请移出或换带目标行");
-                    else if (gateKinds != null && SideLock(gateKinds) != 0)
+                    else if (EffectDomainResolver.AxisSide(gateAxis) != 0)
                     {
-                        string kindsZh = string.Join(",", gateKinds
-                            .Select(k => TargetKindRules.ZhNameOf((TargetKind)k)));
-                        result.Add($"{where} 代价栏原子[{cfg.DisplayName}#{pe.refId}] 域单侧（{kindsZh}）" +
-                                   "——只能作用于单方面的原子不能作代价（2026-11-03 定案），请换 TargetKinds 含己方与对方的双侧行");
+                        result.Add($"{where} 代价栏原子[{cfg.DisplayName}#{pe.refId}] 域单侧（{gateAxis.Zh}）" +
+                                   "——只能作用于单方面的原子不能作代价（2026-11-03 定案），请换 Domain 含己方与对方的双侧行");
                     }
                 }
             }

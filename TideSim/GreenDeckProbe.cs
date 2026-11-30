@@ -54,7 +54,7 @@ namespace TideSim
                     var cost = CardCore.CostDerivationService.DeriveElementCosts(def, 0);
                     var net = CardCore.EffectActivationGate.NetBill(cost, def.Costs);
                     Console.WriteLine($"   fx {def.Id} mode={def.SelectionMode} cnt={def.TargetCount} "
-                        + $"domain=[{string.Join(",", def.TargetDomain ?? new List<int>())}] "
+                        + $"axis=[{(def.Effects != null && def.Effects.Count > 0 && def.Effects[0].Axis != null ? def.Effects[0].Axis.Zh : "空")}] "
                         + $"推导价=[{Fmt(cost)}] 净费=[{Fmt(net)}] pinned={def.AnchorCostPinned} name={def.DisplayName}");
                 }
             }

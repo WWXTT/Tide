@@ -370,9 +370,7 @@ namespace CardCore
 
         /// <summary>地牌域代价（己方/对方元素池）：与单位域同走「只作用一个目标 + 对手选」。</summary>
         private static bool IsLandCostDomain(AtomicEffectInstance atom)
-            => atom?.TargetKinds != null
-               && atom.TargetKinds.Any(k => k == (int)TargetKind.OwnElementPool
-                                           || k == (int)TargetKind.EnemyElementPool);
+            => EffectDomainResolver.ContainsZone(atom?.Axis, Zone.ElementPool); // 2.5a：kinds 读取改轴
 
         /// <summary>执行单个 Payload 原子：按其自身域解析目标，无域以无目标执行（2026-10-28 P1：只执行、不发放）。
         /// 单位域原子（2026-10-31 定案）只作用于一个单位：存活候选唯一直接用；候选 &gt;1 由**对手**现选
@@ -388,9 +386,9 @@ namespace CardCore
         {
             if (atom == null) return true;
 
-            bool hasDomain = atom.TargetKinds != null && atom.TargetKinds.Count > 0;
+            bool hasDomain = !EffectDomainResolver.IsEmpty(atom?.Axis); // 2.5a：kinds 读取改轴
 
-            var executor = hasDomain && CostDerivationService.SideLock(atom.TargetKinds) == 1 && ctx.Payer.Opponent != null
+            var executor = hasDomain && EffectDomainResolver.AxisSide(atom.Axis) == 1 && ctx.Payer.Opponent != null
                 ? ctx.Payer.Opponent
                 : ctx.Payer;
 
@@ -436,7 +434,7 @@ namespace CardCore
                         ZoneManager = ctx.ZoneManager,
                         ElementPool = ctx.ElementPool,
                     };
-                    var candidates = EffectHandlerRegistry.ResolveCandidates(atom.TargetKinds, atom.Filter, resolveCtx, atom.Axis)
+                    var candidates = EffectHandlerRegistry.ResolveCandidates(atom.Axis, atom.Filter, resolveCtx) /* 2.5a：kinds 读取改轴 */
                         ?? new List<Entity>();
                     candidates.RemoveAll(e => e == null || (e is Card unit && !unit.IsAlive));
                     if (candidates.Count == 0) return false; // 无可指定单位：不执行（声明期闸已拦，此处兜底响应窗口内恶化）
@@ -476,7 +474,7 @@ namespace CardCore
                     ZoneManager = ctx.ZoneManager,
                     ElementPool = ctx.ElementPool,
                 };
-                targets = EffectHandlerRegistry.ResolveCandidates(atom.TargetKinds, atom.Filter, resolveCtx, atom.Axis)
+                targets = EffectHandlerRegistry.ResolveCandidates(atom.Axis, atom.Filter, resolveCtx) /* 2.5a：kinds 读取改轴 */
                     ?? new List<Entity>();
                 // 2026-11-30 S3b 回归修复：施放中的卡（留手）不作代价目标——与声明期 ② 目标门槛
                 // 的 RemoveAll(本卡) 同口径（此前仅声明期剔除，付费步重解析全手牌把本卡又捞回来，

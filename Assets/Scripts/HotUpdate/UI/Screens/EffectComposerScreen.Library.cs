@@ -970,12 +970,9 @@ namespace SynergyUI
                 entry.str = protection;
             if (!payload.IsKeywordAtom && !payload.IsCounterAtom) return entry;
             // 关键词/指示物（2026-11-07 关键词特判·2026-11-08 指示物对齐同口径）：entry.domain/
-            // entry.kinds 均不写——落槽=行默认域按极性定侧（关键词=己方战场:生物；指示物 p≠0
-            // 收窄单侧）；x个/全域由 atom.count 承载（0=全域）；域换选经 dd-domain 写 atom.domain。
-            // 指示物 {1..8}「任意卡」旧存储态随之退役——显式 kinds 令渲染/产轴走 NarrowByKinds
-            // 停在「双方」，与极性定侧后的域下拉占位错位（lbl-effect-name 不随单侧选择，2026-11-08 修复）。
+            // 落槽不写域——行默认域按极性定侧（关键词=己方战场:生物；指示物 p≠0 收窄单侧）；
+            // x个/全域由 atom.count 承载（0=全域）；域换选经 dd-domain 写 atom.domain。
             // 印刷通道（卡牌组合界面直加的本体关键词）不走本入口，免疫驱散。
-            entry.kinds = null;
             entry.domain = null;
             if (!payload.IsKeywordAtom) return entry; // 指示物：持续由 CounterSpec 承载，无关键词 id
             // 关键词 id 与 CardLoader.LoadKeywords 同源：TryGetKeywordId 映射，否则枚举名去 Grant 前缀

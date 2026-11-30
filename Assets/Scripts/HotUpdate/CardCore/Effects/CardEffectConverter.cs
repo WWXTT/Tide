@@ -166,7 +166,10 @@ namespace CardCore
             // 效果级作用范围（2026-10-04 相同目标定案）：header 声明优先，未声明回落原子域交集；
             // 组合 filter = 成员带域原子 Filter token 之 AND；TargetCount 哨兵 -2 回落表级。
             // （引擎头字段通道已随两槽定案退役——引擎条件挂槽级原子 Branch 载荷，倒计时换算见上方。）
-            PrecomputeDomains(def, data.TargetKinds);
+            // ---- 组合层域预计算（2026-11-30 2.5b kinds 退场）：header 声明链随 TargetKinds/
+            // TargetDomain 字段删除退役——全部效果恒逐原子目标制（PerAtomTargets=true），
+            // 组合 filter=成员轴 filter 并集；候选解析逐原子走自身轴。
+            PrecomputeDomains(def);
 
             // 胜利宣判闸（2026-09-16 定案）：含 DeclareVictory 原子的效果一律强制——纯强制批
             // 合成双 Pass 直接结算（宣判即终局，见 StackEngine.FinishResolution 拆轮）。
@@ -197,29 +200,8 @@ namespace CardCore
             def.TargetCount = data.TargetCount != -2 ? data.TargetCount : FallbackTargetCount(def);
 
             // SelectionMode 推导（2026-10-05 通用属性七项定案）：效果级作用范围已声明时，
-            // 选择模式不再独立生效——由 作用范围域宽 × 目标数 推导（随机目标=正交标志不入推导）：
-            // 域单值 → 单范围档（0/1/2）；域多值 → 多范围档（3/4/5）；数量 1=选一、N>1/任意(-1)=选多、0=全取。
-            // 未声明作用范围（存量数据）沿用存储值——两代数据同链共存；
-            // 逐原子目标制（2026-10-09）：未声明=逐原子解析，存储值仅作该模式档位提示
-            //（全取档→各原子全取；None→按选一），实际目标由各原子自身域解析。
-            if (data.TargetKinds != null && data.TargetKinds.Count > 0)
-            {
-                bool union = def.TargetDomain != null && def.TargetDomain.Count > 1;
-                if (def.TargetCount == 0)
-                    def.SelectionMode = union ? SelectionMode.WholeUnion : SelectionMode.Whole;
-                else if (def.TargetCount == 1)
-                    def.SelectionMode = union ? SelectionMode.SingleUnion : SelectionMode.Single;
-                else
-                    def.SelectionMode = union ? SelectionMode.MultipleUnion : SelectionMode.Multiple;
-            }
-
-            // Self 域找回（2026-09-11；2026-09-16 Self 溶解为 Single）：组合域恰为 {Self}
-            //（关键词/关键词型效果）且未显式声明选择模式 → 自动 Single（选一=源卡自身，不弹交互）。
-            if (def.TargetDomain != null && def.TargetDomain.Count == 1
-                && def.TargetDomain[0] == (int)TargetKind.Self && data.SelectionMode < 0)
-            {
-                def.SelectionMode = SelectionMode.Single;
-            }
+            // 选择模式推导（2026-11-30 2.5b）：header 声明链随 TargetKinds 字段删除退役——
+            // 未声明存储值原样保留（主动/自动效果不写模式），逐原子解析口径不变。
 
             // 强制类目标闸（2026-09-16 三类弹窗口径定案）：强制类（Mandatory）自动入栈自动执行、
             // **无目标选择窗口**——目标必须构筑期明确。声明选一/选多（执行期弹选）属数据错误：
@@ -228,8 +210,7 @@ namespace CardCore
             if (activationType == EffectActivationType.Mandatory
                 && (SelectionModeRules.IsPickOne(def.SelectionMode) || SelectionModeRules.IsPickMany(def.SelectionMode))
                 && !def.RandomTarget
-                && !(def.SelectionMode == SelectionMode.Single && def.TargetDomain != null
-                     && def.TargetDomain.Count == 1 && def.TargetDomain[0] == (int)TargetKind.Self))
+                && !def.RandomTarget)
             {
                 TideLog.Warn($"[CardEffectConverter] 卡 {sourceCardId} 效果 {def.Id} 为强制类但声明选一/选多" +
                                  "（强制类无目标选择窗口，目标须构筑期明确）——已覆写为 WholeUnion");
@@ -250,7 +231,7 @@ namespace CardCore
                     // 内容契约（2026-10-28 P1b 定案）：代价收 **p≠0 且锁在受益方反面** 的原子——
                     // p<0（有害）锁己方（自伤）、p>0（有益）锁对方（资敌）；p=0（中性）一律剔除。
                     // 合成器放置口经 CostDerivationService.PayloadCostDomain 收窄/镜像（双侧域→锁定侧），
-                    // 装载期按条目有效域校验（存储 kinds 已收窄——表行默认域为双侧）。
+                    // 装载期按条目有效域校验（kinds 已 2026-11-30 退场——按条目 domain/表行 Domain 产轴判侧）。
                     // 空 payload（refId 为空——非 Payload 代价的占位/迁移残留）不作 Payload 处理
                     var payloadList = costEntry.AllPayloads();
                     if (payloadList.Count > 0)
@@ -432,7 +413,8 @@ namespace CardCore
                 return;
             }
             // 隐蔽域（对方手牌/对方牌库）：信息不可指定，恒随机——动态数量要求手动选数量，冲突。
-            if (atom.TargetKinds != null && TargetKindRules.AllHiddenZone(atom.TargetKinds))
+            //（2026-11-30 2.5a：kinds 读取改轴）
+            if (EffectDomainResolver.AllHiddenZone(atom.Axis))
             {
                 TideLog.Warn($"[CardEffectConverter] 卡 {sourceCardId} 效果 {effectId} 原子 {atom.Type}："
                              + "隐蔽域不收动态数量（目标恒随机）——已收为 1 并保持随机");
@@ -516,15 +498,16 @@ namespace CardCore
         /// <summary>条目是否关键词型 Grant（2026-11-07 关键词特判后按**表行域**判）：Grant 族原子，
         /// 且该表行目标域恰为 {Self}。2026-11-07 起关键词行改「己方战场:生物」（效果层=赋予通道），
         /// 不再有自指行——本判定对现行关键词恒 false，旧自指行（若有）仍按关键词型处理。
-        /// 实例 kinds [0] 不再视为自指（NarrowByKinds 对纯 Self kinds 不收窄，按行域走）。</summary>
+        ///（kinds 已 2026-11-30 退场——NarrowByKinds 随删，{Self} 判定=轴纯自己，按行域走）。</summary>
         private static bool IsKeywordStyleEntry(AtomicEffectEntry entry)
         {
             if (entry == null || string.IsNullOrEmpty(entry.refId)) return false;
             var row = Attribute.AtomicEffectTable.GetByHashId(entry.refId);
             if (row == null || string.IsNullOrEmpty(row.EnumName)) return false;
             if (!row.EnumName.StartsWith("Grant")) return false;
-            var kinds = row.GetTargetKindList();
-            return kinds != null && kinds.Count == 1 && kinds[0] == (int)TargetKind.Self;
+            // 2.5a：{Self} 行域判定=轴纯自己（行级 kinds 视图退役）
+            return TargetAxisRules.TryParseDomain(row.Domain, out var kAxis)
+                && EffectDomainResolver.IsSelfOnly(kAxis);
         }
 
         /// <summary>UI 编辑出口（2026-09-14 合成器重做）：原子条目 → 运行时实例（内容契约照常生效——
@@ -599,7 +582,7 @@ namespace CardCore
         }
 
         /// <summary>引用型唯一转换口（2026-09-14 彻底引用化）：refId → 表行 → 运行时实例。
-        /// 枚举/默认域/Filter/极性/MountKinds 全部从行解析；增量只读 value/str/amp/kinds/branch。
+        /// 枚举/默认域/Filter/极性/MountKinds 全部从行解析；增量只读 value/str/amp/domain/branch（kinds 已退场）。
         /// branch 载荷递归转换（Then 奖励同引用化口径；引擎倒计时初值换算在 ConvertOne 收口）。</summary>
         private static AtomicEffectInstance ConvertAtomicEffect(AtomicEffectEntry entry, bool allowWrongSide = false)
         {
@@ -616,37 +599,32 @@ namespace CardCore
                 return null;
             }
 
-            // 目标域解析单源（2026-11-30 域解析单一化）：基底域选择（entry.domain→行 Domain）、
-            // FilterConflicts 拦截、实例 kinds 收窄、极性单侧折叠（p≠0 无条件——显式 kinds 只能
-            // 收窄、不得用双侧集恢复双方）、全取钉域、kinds 由最终轴派生，全部收敛
-            // EffectDomainResolver.Resolve——本口不再出现第二份收窄实现（原「kinds 显式则跳过
-            // 极性折叠」的双实现歧义删除；洗回 p=+1 因不变量自然落己方，无 refId 特判）。
-            // 豁免（resolver 内判）：光环行不产轴（方向由 RuleAuraScope 承载）；参照行 entry.kinds
-            // 不作受体域源（参照轴仍由下方 RefDomain 独立产轴）；代价 payload 锁侧走
-            // PayloadCostDomain，不涉本口。
-            List<int> kinds;
+            // 目标域解析单源（2026-11-30 域解析单一化；2026-11-30 2.5c kinds 退场）：基底域选择
+            //（entry.domain→行 Domain）、FilterConflicts 拦截、极性单侧折叠（p≠0 无条件）、
+            // 全取钉域，全部收敛 EffectDomainResolver.Resolve——本口不再出现第二份收窄实现
+            //（原「kinds 显式则跳过极性折叠」的双实现歧义随 kinds 退场删除；洗回 p=+1 因不变量
+            // 自然落己方，无 refId 特判）。
+            // 豁免（resolver 内判）：光环行不产轴（方向由 RuleAuraScope 承载）；参照行受体域不走
+            // 本口（参照轴仍由下方 RefDomain 独立产轴）；代价 payload 锁侧走 PayloadCostDomain。
             string filter = config.TargetFilter ?? "";
             // 场地光环行（2026-11-06 加 Domain 列）：本口下方 Value 矫正与参照轴守卫仍需此标记。
             bool auraRow = RuleAuraComponents.IsAuraLike(type);
             var resolved = EffectDomainResolver.Resolve(config, entry, entry.count);
-            kinds = resolved.Kinds;
             TargetAxis axis = resolved.Axis;
 
             float polarity = Math.Clamp(config.Polarity, -1f, 1f);
 
             // 2026-11-29 无域执行域（用户清空 Domain 的抽牌/弃牌/移动三行）：MoveUnit 的目标语义
-            // =「己方战场:生物」（新行文本已写死）——表行 Domain 移除后由代码兜底补 kinds+轴：
+            // =「己方战场:生物」（新行文本已写死）——表行 Domain 移除后由代码兜底补轴：
             // 目标窗/AI spec/候选预检仍走域管线，且只列生物（角色=Player 不是移动对象；handler 亦只认 Card）。
             // 抽牌（控制器抽）/弃牌（对手手牌由被弃方自选）自结算，不补域。
             if (type == AtomicEffectType.MoveUnit && axis == null
-                && (entry.kinds == null || entry.kinds.Count == 0)
                 && string.IsNullOrEmpty(entry.domain))
             {
                 if (TargetAxisRules.TryParseDomain("己方战场:生物", out var moveAxis))
                 {
                     moveAxis.Filter = filter;
                     axis = moveAxis;
-                    kinds = EffectDomainResolver.KindsOfAxis(axis); // 兜底轴同源派生区级视图（2026-11-30 单一化）
                 }
             }
 
@@ -656,10 +634,11 @@ namespace CardCore
             // 错边限制完整保留在代价栏（ConvertPayloadForDisplay 的 allowWrongSide 路径）。
             // 中性（p=0）与双侧域不受限（双侧「同时作用双方」由专用原子/组合表达）。
             if (!allowWrongSide && polarity > 0f
-                && CostDerivationService.SideLock(kinds) == 1)
+                && EffectDomainResolver.AxisSide(axis) == 1)
             {
                 // 数据质量诊断（与 WarnCostNonConformance 同级）：错边原子被剔除——装载可见不炸
-                TideLog.Warn($"[CardEffectConverter] 原子 {type}（极性 {polarity:0.#}，域 [{string.Join(",", kinds)}]）" +
+                //（2026-11-30 2.5b：错边判定走轴——kinds 局部变量随 kinds 退场删除）
+                TideLog.Warn($"[CardEffectConverter] 原子 {type}（极性 {polarity:0.#}，域 [{axis?.Zh ?? "空"}]）" +
                                "违反内容契约：效果栏不可挂「有益锁对方域」原子（对对手有益只能进代价栏），已剔除该效果");
                 return null;
             }
@@ -708,8 +687,8 @@ namespace CardCore
                 effectiveCount = 1;
             }
 
-            // 参照域三列落库（2026-11-08 目标选择重构步2 §2.1：**只读填充**——目标/参照来源尚未切换，
-            // 旧 kinds 路径照旧；ReferenceAxis != null 即「分段原子」标记，步3 引擎据此分流 Refs/Targets）。
+            // 参照域三列落库（2026-11-08 目标选择重构步2 §2.1：**只读填充**——ReferenceAxis != null
+            // 即「分段原子」标记，步3 引擎据此分流 Refs/Targets；kinds 已 2026-11-30 退场）。
             // 参照轴可见性过滤之外可挂 RefFilter 属性条件（护盾猛击「具有护甲的」——2026-11-08 参照化）。
             TargetAxis refAxis = null;
             var refPick = Attribute.RefPick.Cast;
@@ -726,7 +705,7 @@ namespace CardCore
                 else
                 {
                     TideLog.Warn($"[CardEffectConverter] 原子 {type}（行 {entry.refId}）RefDomain='"
-                                 + config.RefDomain + "' 非法——参照轴不挂（参照回落旧 kinds 路径）");
+                                 + config.RefDomain + "' 非法——参照轴不挂（kinds 已退场，无回落路径）");
                 }
                 if (!string.IsNullOrEmpty(config.RefPick)
                     && Enum.TryParse(config.RefPick, out Attribute.RefPick parsedPick))
@@ -747,7 +726,6 @@ namespace CardCore
                 StringValue = entry.str ?? "",
                 RowHashId = entry.refId, // 来源行身份（2026-10-03：同枚举多行各自锚价——计价按行取锚）
                 Mana = null, // ManaList 已随彻底引用化删除（全数据 0 使用）
-                TargetKinds = kinds,
                 TargetCount = effectiveCount, // 每原子数量覆盖（-2=未声明回落效果级；全域仅限战场/手牌域）
                 RandomTarget = entry.rand,   // 每原子随机覆盖（-1=未声明回落效果级）
                 DeferSelect = entry.defer,   // 每原子目标选择方式（0=预选=默认/1=效果处理时选）
@@ -755,7 +733,6 @@ namespace CardCore
                 Filter = filter,             // 域词表双读后的合并 filter（无域声明=表行 TargetFilter ?? ""，与旧口径一致）
                 Axis = axis,                 // 两轴（P1-b）：行声明 Region 且实例无显式域时挂载；null=回落旧口径
                 ReferenceAxis = refAxis,     // 参照轴（步2 只读落库）：行 RefDomain 产轴；null=非分段原子
-                ReferenceKinds = refAxis != null ? config.GetReferenceKindList() : null,
                 RefPick = refPick,
                 RefRequired = refRequired,
                 Polarity = polarity,
@@ -849,11 +826,26 @@ namespace CardCore
         /// <summary>代价栏 Payload 条目 → 原子实例（2026-10-28 P1b 契约同步：p≠0 且锁在受益方反面——
         /// p<0 锁己方 / p>0 锁对方；p=0 与锁错侧条目 Error 剔除返回 null，与 ConvertOne 代价转换同口径；
         /// 表行缺失同 null）。
+        /// 锁定轴装载归一（2026-12-01 重接 2026-11-30 cost-gate「载入归一」，2.5c kinds 退场时断链）：
+        /// 行级条目（无实例 domain）的轴经 <see cref="CostDerivationService.PayloadCostDomain"/> 单源裁定
+        ///（双侧闸+受益方反面折叠）——Resolve 的极性折叠是效果栏自然语义（p&lt;0→对方），与代价锁侧反向；
+        /// 实例级显式 domain 组合期已按声明侧解析，保持 Resolve 结果交由下方 requiredSide 判定。
         /// 消费面：CardCostService.SumPayloadPrice（代价抵扣）/ GameActions.CollectCardSpecialCosts（付费步）。</summary>
         public static AtomicEffectInstance ConvertPayloadForDisplay(AtomicEffectEntry entry, string contextLabel = null)
         {
             var atom = entry == null ? null : ConvertAtomicEffect(entry, allowWrongSide: true);
             if (atom == null) return null;
+            var cfgRow = entry != null && !string.IsNullOrEmpty(entry.refId)
+                ? Attribute.AtomicEffectTable.GetByHashId(entry.refId) : null;
+            if (cfgRow != null && string.IsNullOrEmpty(entry.domain))
+            {
+                var (lockedAxis, costEligible) = CostDerivationService.PayloadCostDomain(cfgRow);
+                if (costEligible && lockedAxis != null)
+                {
+                    lockedAxis.Filter = atom.Axis?.Filter; // 行属性过滤随轴保留（Resolve 原样携带）
+                    atom.Axis = lockedAxis;
+                }
+            }
             // A2 定案（2026-11-05）：代价不支持全域——count=0（域内全取）只允许单目标多选（1/2/3）。
             if (entry.count == 0)
             {
@@ -869,7 +861,9 @@ namespace CardCore
                 atom.TargetCount = 1;
             }
             int requiredSide = CostDerivationService.PayloadCostRequiredSideLock(atom.Polarity);
-            if (requiredSide != 0 && CostDerivationService.SideLock(atom.TargetKinds) == requiredSide) return atom;
+            // 行级条目已被上方 PayloadCostDomain 归一到锁定侧，此处判恒过；显式 domain 条目按声明侧判定
+            //（2026-12-01 起：原 2.5a「kinds 读取改轴」注释口径随 SideLock(atom.TargetKinds) 退场）。
+            if (requiredSide != 0 && EffectDomainResolver.AxisSide(atom.Axis) == requiredSide) return atom;
             // 2026-11-02 代价栏翻转限制：报错须可定位（contextLabel=「卡 id 效果 id」——缺省调用面
             // CardCostService/GameActions 无法提供，退回原子行 id pe.refId）
             string where = string.IsNullOrEmpty(contextLabel)
@@ -878,30 +872,20 @@ namespace CardCore
             string why;
             if (requiredSide == 0)
                 why = "极性=0（中性原子不能进代价栏——2026-11-02 定案）";
-            else if (atom.TargetKinds == null || atom.TargetKinds.Count == 0)
+            else if (EffectDomainResolver.IsEmpty(atom.Axis))
                 why = "无目标参数（没有 {target} 的原子不能翻转成代价——2026-11-02 定案）";
             else
-                why = $"锁侧不符（SideLock={CostDerivationService.SideLock(atom.TargetKinds)}≠{requiredSide}；代价只收锁在受益方反面的原子）";
+                why = $"锁侧不符（AxisSide={EffectDomainResolver.AxisSide(atom.Axis)}≠{requiredSide}；代价只收锁在受益方反面的原子）";
             TideLog.Error($"[CardEffectConverter] 代价栏 Payload 契约拒绝：{where} {why}——已剔除");
             return null;
         }
 
-        /// <summary>
-        /// 组合域预计算：效果级作用范围声明优先（2026-10-04 相同目标定案——并列全体原子共享）；
-        /// 未声明（2026-10-09 逐原子目标制）=逐原子模式——组合域改为主序列原子域**并集**
-        /// （含抉择 per-mode），仅供展示/可发动预检/AI；结算期各原子按自身极性过滤域独立解析。
-        /// 无目标原子（域空）不参与并集；分支奖励原子不参与（奖励目标结算期各自解析）。
-        /// </summary>
-        private static void PrecomputeDomains(EffectDefinition def, List<int> headerKinds)
+        /// <summary>组合域预计算（2026-11-30 2.5b kinds 退场后瘦形）：全部效果恒逐原子目标制；
+        /// 组合 filter=成员带域原子 Filter token 的 AND 并集（TargetFilter 字段保留——候选/预检仍消费）。</summary>
+        private static void PrecomputeDomains(EffectDefinition def)
         {
-            // 逐原子判别（2026-10-09）：header 无有效声明 → 逐原子目标制；声明的旧数据保持共享单选
-            def.PerAtomTargets = headerKinds == null
-                                 || !headerKinds.Any(k => Enum.IsDefined(typeof(TargetKind), k));
-            def.TargetDomain = DomainOfMode(def, 0, headerKinds);
+            def.PerAtomTargets = true;
             def.TargetFilter = CombinedFilterOfMode(def, 0);
-
-            // ChoiceDomains 已随 2026-10-31 P12 抉择退役恒 null（运行时不再生成 RuntimeStepKind.Choice；
-            // 遗留字段仅存档兼容，无读写消费方）
         }
 
         /// <summary>某模式的主序列原子（Steps 非空走步骤枚举，否则扁平 Effects）。</summary>
@@ -912,26 +896,6 @@ namespace CardCore
             return def.Effects;
         }
 
-        private static List<int> DomainOfMode(EffectDefinition def, int modeIndex, List<int> headerKinds)
-        {
-            // 效果级作用范围（2026-10-04 相同目标定案）：header 声明优先——并列全体原子共享同一份
-            // 选中目标；无效值滤除后为空视同未声明，回落原子域并集（2026-10-09 逐原子目标制——
-            // 旧交集口径随断链拦截退役；并集仅供展示/预检/AI，结算期逐原子自解析）。
-            if (headerKinds != null)
-            {
-                var declared = headerKinds
-                    .Where(k => Enum.IsDefined(typeof(TargetKind), k))
-                    .Distinct().OrderBy(k => k).ToList();
-                if (declared.Count > 0) return declared;
-            }
-            List<int> domain = null;
-            foreach (var atom in MainSequence(def, modeIndex))
-            {
-                if (atom?.TargetKinds == null || atom.TargetKinds.Count == 0) continue;
-                domain = TargetKindRules.Union(domain, atom.TargetKinds);
-            }
-            return domain ?? new List<int>();
-        }
 
         /// <summary>组合 filter：成员带域原子 Filter token 的并集去重（token 间 AND 语义，多原子合并同款）。</summary>
         private static string CombinedFilterOfMode(EffectDefinition def, int modeIndex)
@@ -939,7 +903,7 @@ namespace CardCore
             var tokens = new List<string>();
             foreach (var atom in MainSequence(def, modeIndex))
             {
-                if (atom?.TargetKinds == null || atom.TargetKinds.Count == 0) continue;
+                if (EffectDomainResolver.IsEmpty(atom?.Axis)) continue; // 2.5a：kinds 读取改轴
                 foreach (var t in (atom.Filter ?? "").Split(','))
                 {
                     var trimmed = t.Trim();

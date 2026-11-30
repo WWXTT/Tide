@@ -263,77 +263,7 @@ namespace CardCore
             _zoneManager = zoneManager;
         }
 
-        /// <summary>
-        /// 获取候选目标列表（2026-09-10 目标域模型）：按 TargetKind 序号集合组装候选池。
-        /// 自己（0）= 源卡自身（2026-09-11 Self 找回——关键词/关键词型效果的专属域）；
-        /// 单位种类（1-4）= 战场生物/非生物 + 该侧角色（角色=有生命单位）；
-        /// 卡种类（5-16）= 对应功能区域的卡。
-        /// </summary>
-        public List<Entity> GetCandidates(List<int> kinds, string targetFilter, EffectExecutionContext context)
-        {
-            var candidates = new List<Entity>();
-
-            if (context.Controller == null || _zoneManager == null || kinds == null)
-                return candidates;
-
-            var opponent = context.Controller.Opponent;
-
-            foreach (var kind in kinds)
-            {
-                if (!System.Enum.IsDefined(typeof(TargetKind), kind)) continue;
-                switch ((TargetKind)kind)
-                {
-                    // 自己：源卡自身（须在战场存活——瞬间在发动区/已死者不入选）
-                    case TargetKind.Self:
-                        if (context.Source != null && context.Source.IsAlive && context.Source is Card)
-                            candidates.Add(context.Source);
-                        break;
-
-                    // 单位种类：战场有生命（生物+该侧角色）/ 无生命（战场非生物持久物）
-                    case TargetKind.OwnLivingUnit:
-                        candidates.AddRange(CreaturesOf(context.Controller));
-                        candidates.Add(context.Controller);
-                        break;
-                    case TargetKind.EnemyLivingUnit:
-                        if (opponent != null)
-                        {
-                            candidates.AddRange(CreaturesOf(opponent));
-                            candidates.Add(opponent);
-                        }
-                        break;
-                    case TargetKind.OwnNonLivingUnit:
-                        candidates.AddRange(NonLivingOf(context.Controller));
-                        break;
-                    case TargetKind.EnemyNonLivingUnit:
-                        if (opponent != null)
-                            candidates.AddRange(NonLivingOf(opponent));
-                        break;
-
-                    // 卡种类：对应功能区域（15/16 回落发动区——E1-1 修订后非目标域，反制走 RespondedEntry）
-                    default:
-                        var (zone, own) = TargetKindRules.ZoneOf(kind);
-                        var owner = own ? context.Controller : opponent;
-                        if (owner != null)
-                            candidates.AddRange(GetZoneCards(owner, zone));
-                        break;
-                }
-            }
-
-            // 去重（同实体可能经多种类重复入池）
-            candidates = candidates.Distinct().ToList();
-
-            // 潜行隐藏口径（2026-09-13 定案；扰魔已随 2026-10-13 整体退役）：候选域保留对方侧潜行/隐密——
-            // "不可被选取"= 存在此范围但**弹窗不显示**，只有手动选择层滤（TargetResolver.ExcludeUnselectable）；
-            // 随机（RandomTarget 标志）与全取档（Whole/WholeUnion）绕过选择、照常命中（范围波及）。
-            // 指名路径无引擎硬校验（EffectTargeting 死基建已删从未接通）；预选路径（FilterPreselectedTargets）只校验紊乱+帷幕。
-            // 法术护盾在效果执行时消耗（EffectHandlerRegistry），此处不滤。
-
-            // 突袭紊乱限制（定案，与攻击同口径）：紊乱指示物存在期间，其发动的效果不准以玩家为目标
-            if (KeywordRules.HasRushSickness(context.Source))
-                candidates.RemoveAll(c => c is Player);
-
-            return candidates;
-        }
+        // kinds→候选旧路径已随 2026-11-30 2.5c TargetKind 删除退役（候选唯一来源=TargetAxisResolver.GetCandidates）。
 
         /// <summary>
         /// 手动选择显示域（2026-09-13 潜行定案；2026-10-04 隐密同口径；扰魔 2026-10-13 整体退役；

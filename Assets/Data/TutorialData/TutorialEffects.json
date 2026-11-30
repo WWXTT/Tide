@@ -3,7 +3,7 @@
     {
       "id": "23E6AFE9",
       "name": "消灭一个对方生物",
-      "hash": "23E6AFE9",
+      "hash": "B84DFAE8",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -17,10 +17,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "a50b8c19",
-            "kinds": [
-              2
-            ]
+            "refId": "a50b8c19"
           }
         }
       ]
@@ -28,7 +25,7 @@
     {
       "id": "E58E7758",
       "name": "随机消灭一个对方生物",
-      "hash": "E58E7758",
+      "hash": "96D27503",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -43,9 +40,6 @@
           "kind": 0,
           "atom": {
             "refId": "a50b8c19",
-            "kinds": [
-              2
-            ],
             "count": 1,
             "rand": 1
           }
@@ -55,7 +49,7 @@
     {
       "id": "6178B429",
       "name": "先缄默目标，再消灭目标",
-      "hash": "6178B429",
+      "hash": "FC42CBC4",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -69,19 +63,13 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c770c18f",
-            "kinds": [
-              2
-            ]
+            "refId": "c770c18f"
           }
         },
         {
           "kind": 0,
           "atom": {
-            "refId": "a50b8c19",
-            "kinds": [
-              2
-            ]
+            "refId": "a50b8c19"
           }
         }
       ]
@@ -89,7 +77,7 @@
     {
       "id": "E9FC6D18",
       "name": "对对方目标造成1点伤害；若为本回合的第一个效果，再对对方目标造成1点伤害",
-      "hash": "689BFAEA",
+      "hash": "F7A0D22C",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -104,18 +92,12 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 1,
               "gateId": "FirstEffectThisTurn",
               "then": [
                 {
-                  "refId": "a4b823fc",
-                  "kinds": [
-                    2
-                  ]
+                  "refId": "a4b823fc"
                 }
               ]
             }
@@ -126,7 +108,7 @@
     {
       "id": "B6C60DE7",
       "name": "对对方目标造成1点伤害；若场上生物低于对手，再对对方目标造成1点伤害",
-      "hash": "B6C60DE7",
+      "hash": "95A22B54",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -141,18 +123,12 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 1,
               "gateId": "CreaturesBelowOpp",
               "then": [
                 {
-                  "refId": "a4b823fc",
-                  "kinds": [
-                    2
-                  ]
+                  "refId": "a4b823fc"
                 }
               ]
             }
@@ -163,7 +139,7 @@
     {
       "id": "29F8C17F",
       "name": "对对方目标造成1点伤害；若卡组剩余高于对手，再对对方目标造成1点伤害",
-      "hash": "29F8C17F",
+      "hash": "CA49A0AC",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -178,18 +154,12 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 1,
               "gateId": "DeckAboveOpp",
               "then": [
                 {
-                  "refId": "a4b823fc",
-                  "kinds": [
-                    2
-                  ]
+                  "refId": "a4b823fc"
                 }
               ]
             }
@@ -200,7 +170,7 @@
     {
       "id": "A082AF8E",
       "name": "对对方目标造成1点伤害；若此伤害消灭了目标，抽1张牌",
-      "hash": "A082AF8E",
+      "hash": "4D815263",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -215,9 +185,6 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 2,
               "outcomeId": "DmgKillsTarget",
@@ -234,7 +201,7 @@
     {
       "id": "D2F79EF4",
       "name": "对对方目标造成1点伤害；若生命值低于对手，再对对方目标造成1点伤害",
-      "hash": "D2F79EF4",
+      "hash": "46FCE114",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -249,18 +216,12 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 1,
               "gateId": "LifeBelowOpp",
               "then": [
                 {
-                  "refId": "a4b823fc",
-                  "kinds": [
-                    2
-                  ]
+                  "refId": "a4b823fc"
                 }
               ]
             }
@@ -271,7 +232,7 @@
     {
       "id": "95ADEEFE",
       "name": "对对方目标造成1点伤害；若操控地数量≥7，抽1张牌",
-      "hash": "95ADEEFE",
+      "hash": "A4ED13DA",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -286,9 +247,6 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 1,
               "gateId": "LandsGe7",
@@ -305,7 +263,7 @@
     {
       "id": "E0C8F461",
       "name": "对对方目标造成1点伤害；若本回合准备阶段抽到本卡，再对对方目标造成3点伤害",
-      "hash": "E0C8F461",
+      "hash": "EC0E8D0B",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -320,19 +278,13 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 1,
               "gateId": "DrawnInStandbyThisTurn",
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 3,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 3
                 }
               ]
             }
@@ -343,7 +295,7 @@
     {
       "id": "0A8886CD",
       "name": "对对方目标造成1点伤害；若场上生物高于对手，再对对方目标造成1点伤害",
-      "hash": "0A8886CD",
+      "hash": "37F828FD",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -358,18 +310,12 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 1,
               "gateId": "CreaturesAboveOpp",
               "then": [
                 {
-                  "refId": "a4b823fc",
-                  "kinds": [
-                    2
-                  ]
+                  "refId": "a4b823fc"
                 }
               ]
             }
@@ -380,7 +326,7 @@
     {
       "id": "1F3DB443",
       "name": "对对方目标造成1点伤害；若卡组剩余低于对手，再对对方目标造成1点伤害",
-      "hash": "1F3DB443",
+      "hash": "605F1DD1",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -395,18 +341,12 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 1,
               "gateId": "DeckBelowOpp",
               "then": [
                 {
-                  "refId": "a4b823fc",
-                  "kinds": [
-                    2
-                  ]
+                  "refId": "a4b823fc"
                 }
               ]
             }
@@ -417,7 +357,7 @@
     {
       "id": "8DB8409B",
       "name": "对对方目标造成1点伤害；若生命值高于对手，再对对方目标造成1点伤害",
-      "hash": "8DB8409B",
+      "hash": "91DCBA2A",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -432,18 +372,12 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 1,
               "gateId": "LifeAboveOpp",
               "then": [
                 {
-                  "refId": "a4b823fc",
-                  "kinds": [
-                    2
-                  ]
+                  "refId": "a4b823fc"
                 }
               ]
             }
@@ -454,7 +388,7 @@
     {
       "id": "414EDEB4",
       "name": "代价对自己造成1点伤害并获得1黑；对对方目标造成1点伤害；若己方生命值≤7，再对对方目标造成2点伤害",
-      "hash": "414EDEB4",
+      "hash": "188465CF",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -469,19 +403,13 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 1,
               "gateId": "LifeLe7",
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 2,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 2
                 }
               ]
             }
@@ -492,7 +420,7 @@
     {
       "id": "608055F5",
       "name": "对对方目标造成1点伤害；若手牌数量为0，再对对方目标造成2点伤害",
-      "hash": "608055F5",
+      "hash": "B1CCEF78",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -507,19 +435,13 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 1,
               "gateId": "HandEmpty",
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 2,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 2
                 }
               ]
             }
@@ -530,7 +452,7 @@
     {
       "id": "03271DDF",
       "name": "倒计时2——回合开始计数-1，归零时对对方目标造成2点伤害",
-      "hash": "75EB5BAB",
+      "hash": "29E57ECD",
       "timing": 33,
       "activation": 1,
       "limit": 1,
@@ -546,10 +468,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 2,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 2
                 }
               ]
             }
@@ -560,7 +479,7 @@
     {
       "id": "6BCD785C",
       "name": "点击掷两个骰子，运势一，则【对对方单位造成1点伤害(本回合0/1)】",
-      "hash": "076FAD93",
+      "hash": "85967E98",
       "timing": 33,
       "activation": 1,
       "limit": 1,
@@ -575,10 +494,7 @@
               "engineParam": 1,
               "then": [
                 {
-                  "refId": "a4b823fc",
-                  "kinds": [
-                    2
-                  ]
+                  "refId": "a4b823fc"
                 }
               ]
             }
@@ -589,7 +505,7 @@
     {
       "id": "1BB8B2DA",
       "name": "点击掷两个骰子，运势二，则【对对方单位造成2点伤害(本回合0/1)】",
-      "hash": "1CBC985A",
+      "hash": "B9D7B76A",
       "timing": 33,
       "activation": 1,
       "limit": 1,
@@ -605,10 +521,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 2,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 2
                 }
               ]
             }
@@ -619,7 +532,7 @@
     {
       "id": "B3A90B8C",
       "name": "点击掷两个骰子，运势三，则【对对方单位造成3点伤害(本回合0/1)】",
-      "hash": "52538BA1",
+      "hash": "D42AB8F1",
       "timing": 33,
       "activation": 1,
       "limit": 1,
@@ -635,10 +548,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 3,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 3
                 }
               ]
             }
@@ -649,7 +559,7 @@
     {
       "id": "BC5252DD",
       "name": "点击掷两个骰子，运势四，则【对对方单位造成4点伤害(本回合0/1)】",
-      "hash": "2AFCC96D",
+      "hash": "9EC13154",
       "timing": 33,
       "activation": 1,
       "limit": 1,
@@ -665,10 +575,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 4,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 4
                 }
               ]
             }
@@ -679,7 +586,7 @@
     {
       "id": "179CECE8",
       "name": "点击掷两个骰子，运势五，则【对对方单位造成5点伤害(本回合0/1)】",
-      "hash": "1BAD2F7A",
+      "hash": "910CF9B8",
       "timing": 33,
       "activation": 1,
       "limit": 1,
@@ -695,10 +602,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 5,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 5
                 }
               ]
             }
@@ -709,7 +613,7 @@
     {
       "id": "60011B78",
       "name": "点击掷两个骰子，运势六，则【对对方单位造成6点伤害(本回合0/1)】",
-      "hash": "3D6B7010",
+      "hash": "609B887F",
       "timing": 33,
       "activation": 1,
       "limit": 1,
@@ -725,10 +629,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 6,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 6
                 }
               ]
             }
@@ -739,7 +640,7 @@
     {
       "id": "AE2C3BF2",
       "name": "攻击宣言时双方各从手牌暗选舍弃一张卡（可拒绝视为费用0）比费用，差额≥门槛时对对方目标造成6点伤害（未弃牌/抉择法术视为费用0）",
-      "hash": "CC963DB6",
+      "hash": "84BF0C60",
       "timing": 7,
       "activation": 1,
       "limit": 1,
@@ -754,10 +655,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 6,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 6
                 }
               ]
             }
@@ -771,13 +669,6 @@
       "hash": "80DCABEF",
       "timing": 19,
       "activation": 2,
-      "cost": [
-        0.0,
-        3.0,
-        0.0,
-        0.0,
-        0.0
-      ],
       "steps": [
         {
           "kind": 0,
@@ -800,13 +691,6 @@
       "hash": "3E7640C3",
       "timing": 19,
       "activation": 2,
-      "cost": [
-        0.0,
-        0.0,
-        0.0,
-        3.0,
-        0.0
-      ],
       "steps": [
         {
           "kind": 0,
@@ -826,7 +710,7 @@
     {
       "id": "CC0DE001",
       "name": "诅咒载荷（组合效果）：对对方单位造成3点伤害，共两段",
-      "hash": "39E95B1A",
+      "hash": "04075E55",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -841,20 +725,14 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 3,
-            "kinds": [
-              2
-            ]
+            "value": 3
           }
         },
         {
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 3,
-            "kinds": [
-              2
-            ]
+            "value": 3
           }
         }
       ]
@@ -862,7 +740,7 @@
     {
       "id": "CC0DE002",
       "name": "祝福载荷（组合效果）：回复12点生命",
-      "hash": "83C496EE",
+      "hash": "F3BA6922",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -877,10 +755,7 @@
           "kind": 0,
           "atom": {
             "refId": "599fcc9a",
-            "value": 12,
-            "kinds": [
-              1
-            ]
+            "value": 12
           }
         }
       ]
@@ -891,13 +766,6 @@
       "hash": "53F4B61C",
       "timing": 19,
       "activation": 2,
-      "cost": [
-        0.0,
-        3.0,
-        0.0,
-        0.0,
-        0.0
-      ],
       "steps": [
         {
           "kind": 0,
@@ -921,13 +789,6 @@
       "hash": "6B854B3D",
       "timing": 19,
       "activation": 2,
-      "cost": [
-        0.0,
-        0.0,
-        0.0,
-        3.0,
-        0.0
-      ],
       "steps": [
         {
           "kind": 0,
@@ -948,7 +809,7 @@
     {
       "id": "540FB6C9",
       "name": "对目标造成1点伤害",
-      "hash": "540FB6C9",
+      "hash": "99668823",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -962,10 +823,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "a4b823fc",
-            "kinds": [
-              2
-            ]
+            "refId": "a4b823fc"
           }
         }
       ]
@@ -973,7 +831,7 @@
     {
       "id": "4E21BFCF",
       "name": "元素井入场：对敌方单位造成1点伤害；自身获得1层潜行",
-      "hash": "8D0CB19B",
+      "hash": "F90CC56B",
       "cost": [
         0.0,
         1.0,
@@ -985,10 +843,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "a4b823fc",
-            "kinds": [
-              2
-            ]
+            "refId": "a4b823fc"
           }
         },
         {
@@ -1003,7 +858,7 @@
     {
       "id": "38B76368",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多1，对对方单位造成1点伤害",
-      "hash": "052F237A",
+      "hash": "52060057",
       "timing": 35,
       "activation": 1,
       "limit": 1,
@@ -1017,10 +872,7 @@
               "engine": 5,
               "then": [
                 {
-                  "refId": "a4b823fc",
-                  "kinds": [
-                    2
-                  ]
+                  "refId": "a4b823fc"
                 }
               ]
             }
@@ -1056,7 +908,7 @@
     {
       "id": "72E637F4",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多2，对对方单位造成2点伤害",
-      "hash": "4D5C0545",
+      "hash": "157C00B5",
       "timing": 35,
       "activation": 1,
       "limit": 1,
@@ -1071,10 +923,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 2,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 2
                 }
               ]
             }
@@ -1085,7 +934,7 @@
     {
       "id": "3A891EB7",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多1，冻结一个对方单位",
-      "hash": "81E0560B",
+      "hash": "FBE1F6E6",
       "timing": 35,
       "activation": 1,
       "limit": 1,
@@ -1100,9 +949,7 @@
               "then": [
                 {
                   "refId": "973884b1",
-                  "kinds": [
-                    2
-                  ]
+                  "domain": "对方战场:生物"
                 }
               ]
             }
@@ -1113,7 +960,7 @@
     {
       "id": "37833543",
       "name": "冻结一个对方单位",
-      "hash": "37833543",
+      "hash": "5A1E4253",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1130,9 +977,7 @@
           "kind": 0,
           "atom": {
             "refId": "973884b1",
-            "kinds": [
-              2
-            ]
+            "domain": "对方战场:生物"
           }
         }
       ]
@@ -1140,7 +985,7 @@
     {
       "id": "972C6301",
       "name": "冻结两个对方单位",
-      "hash": "972C6301",
+      "hash": "1E9B6A12",
       "timing": 19,
       "activation": 2,
       "selection": 1,
@@ -1157,9 +1002,7 @@
           "kind": 0,
           "atom": {
             "refId": "973884b1",
-            "kinds": [
-              2
-            ]
+            "domain": "对方战场:生物"
           }
         }
       ]
@@ -1167,7 +1010,7 @@
     {
       "id": "09A6106C",
       "name": "将一个对方单位弹回手牌",
-      "hash": "09A6106C",
+      "hash": "25689769",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1183,10 +1026,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c3673dae",
-            "kinds": [
-              2
-            ]
+            "refId": "c3673dae"
           }
         }
       ]
@@ -1194,7 +1034,7 @@
     {
       "id": "73DB24E3",
       "name": "使一个对方单位失去3点生命",
-      "hash": "73DB24E3",
+      "hash": "B4FBF612",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1202,8 +1042,8 @@
       "cost": [
         0.0,
         0.0,
-        0.0,
         1.5,
+        0.0,
         0.0
       ],
       "steps": [
@@ -1211,10 +1051,7 @@
           "kind": 0,
           "atom": {
             "refId": "d3d792bb",
-            "value": 3,
-            "kinds": [
-              2
-            ]
+            "value": 3
           }
         }
       ]
@@ -1244,7 +1081,7 @@
     {
       "id": "033AFF67",
       "name": "赋予一个己方结界1层潜行",
-      "hash": "033AFF67",
+      "hash": "69089B1A",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1261,9 +1098,6 @@
           "kind": 0,
           "atom": {
             "refId": "1b6a20e9",
-            "kinds": [
-              3
-            ],
             "domain": "己方战场:结界"
           }
         }
@@ -1295,13 +1129,13 @@
     {
       "id": "2C78A233",
       "name": "登场时，一个己方单位获得2层攻击力增加指示物；若操控地数量≤3，抽1张卡",
-      "hash": "E3DDEFC5",
+      "hash": "5F907047",
       "selection": 0,
       "count": 1,
       "cost": [
         0.0,
-        0.0,
         1.0,
+        0.0,
         0.0,
         0.0
       ],
@@ -1311,9 +1145,6 @@
           "atom": {
             "refId": "39a3106c",
             "value": 2,
-            "kinds": [
-              1
-            ],
             "branch": {
               "settle": 1,
               "gateId": "LandsLe3",
@@ -1330,7 +1161,7 @@
     {
       "id": "099F66FB",
       "name": "倒计时3：归零时获得帷幕（重挂）",
-      "hash": "85B22414",
+      "hash": "071795D0",
       "timing": 33,
       "activation": 1,
       "steps": [
@@ -1345,10 +1176,7 @@
               "then": [
                 {
                   "refId": "407eb771",
-                  "value": 0,
-                  "kinds": [
-                    1
-                  ]
+                  "value": 0
                 }
               ]
             }
@@ -1359,7 +1187,7 @@
     {
       "id": "2F27F745",
       "name": "赋予一个己方单位再生；代价：一个敌方单位获得6层护甲",
-      "hash": "2F27F745",
+      "hash": "D50408CB",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -1377,10 +1205,7 @@
           "turns": 0,
           "payload": {
             "refId": "9ff1954d",
-            "value": 6,
-            "kinds": [
-              2
-            ]
+            "value": 6
           }
         }
       ],
@@ -1388,10 +1213,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "ea1df378",
-            "kinds": [
-              1
-            ]
+            "refId": "ea1df378"
           }
         }
       ]
@@ -1424,7 +1246,7 @@
     {
       "id": "76EF235B",
       "name": "一个己方单位永久+1生命；若操控地数量≥9，一个己方单位永久+1攻击",
-      "hash": "76EF235B",
+      "hash": "40EC3EA9",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1441,18 +1263,12 @@
           "kind": 0,
           "atom": {
             "refId": "0afd7173",
-            "kinds": [
-              1
-            ],
             "branch": {
               "settle": 1,
               "gateId": "LandsGt9",
               "then": [
                 {
-                  "refId": "c5340751",
-                  "kinds": [
-                    1
-                  ]
+                  "refId": "c5340751"
                 }
               ]
             }
@@ -1463,7 +1279,7 @@
     {
       "id": "41A6D862",
       "name": "以己方生物{target}为参照，选择一个己方单位获得等同其生命的护甲；代价：一个敌方单位获得6层护甲",
-      "hash": "A83916A5",
+      "hash": "1D38ABC4",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -1481,10 +1297,7 @@
           "turns": 0,
           "payload": {
             "refId": "9ff1954d",
-            "value": 6,
-            "kinds": [
-              2
-            ]
+            "value": 6
           }
         }
       ],
@@ -1493,9 +1306,6 @@
           "kind": 0,
           "atom": {
             "refId": "1936751b",
-            "kinds": [
-              1
-            ],
             "valueExpr": "ref.life"
           }
         }
@@ -1504,7 +1314,7 @@
     {
       "id": "9170B00B",
       "name": "倒计时3：归零时获得警戒（重挂）",
-      "hash": "22FDB7B1",
+      "hash": "47864665",
       "timing": 33,
       "activation": 1,
       "steps": [
@@ -1519,10 +1329,7 @@
               "then": [
                 {
                   "refId": "4cf22304",
-                  "value": 0,
-                  "kinds": [
-                    1
-                  ]
+                  "value": 0
                 }
               ]
             }
@@ -1533,7 +1340,7 @@
     {
       "id": "B4AA343A",
       "name": "倒计时3：归零时获得狩猎（重挂）",
-      "hash": "ED90B60E",
+      "hash": "4036E846",
       "timing": 33,
       "activation": 1,
       "steps": [
@@ -1548,10 +1355,7 @@
               "then": [
                 {
                   "refId": "a81e2068",
-                  "value": 0,
-                  "kinds": [
-                    1
-                  ]
+                  "value": 0
                 }
               ]
             }
@@ -1562,7 +1366,7 @@
     {
       "id": "D0C61A63",
       "name": "登场时，为角色添加2点护甲",
-      "hash": "9032F5D7",
+      "hash": "C6687316",
       "activation": 1,
       "selection": 0,
       "count": 1,
@@ -1578,10 +1382,7 @@
           "kind": 0,
           "atom": {
             "refId": "9ff1954d",
-            "value": 2,
-            "kinds": [
-              1
-            ]
+            "value": 2
           }
         }
       ]
@@ -1589,7 +1390,7 @@
     {
       "id": "E404DB9B",
       "name": "倒计时1：归零时为角色回复2点生命",
-      "hash": "5458F96F",
+      "hash": "F43BBE87",
       "timing": 33,
       "activation": 1,
       "steps": [
@@ -1604,10 +1405,7 @@
               "then": [
                 {
                   "refId": "599fcc9a",
-                  "value": 2,
-                  "kinds": [
-                    1
-                  ]
+                  "value": 2
                 }
               ]
             }
@@ -1618,7 +1416,7 @@
     {
       "id": "62607D6E",
       "name": "对一个对方单位附加1层紊乱",
-      "hash": "62607D6E",
+      "hash": "FAABA47C",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1634,10 +1432,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "d3ed120d",
-            "kinds": [
-              2
-            ]
+            "refId": "d3ed120d"
           }
         }
       ]
@@ -1645,7 +1440,7 @@
     {
       "id": "6584F222",
       "name": "将一个对方单位从场上除外",
-      "hash": "6584F222",
+      "hash": "49E0BDC2",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1661,10 +1456,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "63a5dc1a",
-            "kinds": [
-              2
-            ]
+            "refId": "63a5dc1a"
           }
         }
       ]
@@ -1672,7 +1464,7 @@
     {
       "id": "643BFF5D",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多3，弃掉对手一张手牌",
-      "hash": "A2F1CAF8",
+      "hash": "D1711FFB",
       "timing": 35,
       "activation": 1,
       "limit": 1,
@@ -1686,10 +1478,7 @@
               "engine": 5,
               "then": [
                 {
-                  "refId": "43ac095e",
-                  "kinds": [
-                    6
-                  ]
+                  "refId": "43ac095e"
                 }
               ]
             }
@@ -1700,7 +1489,7 @@
     {
       "id": "302E1C7E",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多1，为己方角色回复2点生命",
-      "hash": "DFDD014D",
+      "hash": "EB30F883",
       "timing": 35,
       "activation": 1,
       "limit": 1,
@@ -1715,10 +1504,7 @@
               "then": [
                 {
                   "refId": "599fcc9a",
-                  "value": 2,
-                  "kinds": [
-                    1
-                  ]
+                  "value": 2
                 }
               ]
             }
@@ -1729,7 +1515,7 @@
     {
       "id": "735B2360",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多3，将一个对方单位弹回手牌",
-      "hash": "75B409A7",
+      "hash": "09628E6A",
       "timing": 35,
       "activation": 1,
       "limit": 1,
@@ -1743,10 +1529,7 @@
               "engine": 5,
               "then": [
                 {
-                  "refId": "c3673dae",
-                  "kinds": [
-                    2
-                  ]
+                  "refId": "c3673dae"
                 }
               ]
             }
@@ -1757,7 +1540,7 @@
     {
       "id": "1458E272",
       "name": "对一个对方单位附加1层紊乱；若为本回合的第一个效果，磨对手牌库2张",
-      "hash": "8A81154B",
+      "hash": "54C03683",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1773,10 +1556,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "d3ed120d",
-            "kinds": [
-              2
-            ]
+            "refId": "d3ed120d"
           }
         },
         {
@@ -1785,10 +1565,7 @@
           "then": [
             {
               "refId": "e81b5f7e",
-              "value": 2,
-              "kinds": [
-                8
-              ]
+              "value": 2
             }
           ]
         }
@@ -1797,7 +1574,7 @@
     {
       "id": "C64722D6",
       "name": "将一个对方单位弹回手牌；若为本回合的第一个效果，为己方角色添加4层护甲",
-      "hash": "123CA656",
+      "hash": "D24968EA",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1813,10 +1590,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c3673dae",
-            "kinds": [
-              2
-            ]
+            "refId": "c3673dae"
           }
         },
         {
@@ -1825,10 +1599,7 @@
           "then": [
             {
               "refId": "9ff1954d",
-              "value": 4,
-              "kinds": [
-                1
-              ]
+              "value": 4
             }
           ]
         }
@@ -1837,7 +1608,7 @@
     {
       "id": "F76F20C5",
       "name": "消灭一个对方生物；若为本回合的第一个效果，磨对手牌库2张",
-      "hash": "DBDBC01D",
+      "hash": "5772C6E7",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1853,10 +1624,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "a50b8c19",
-            "kinds": [
-              2
-            ]
+            "refId": "a50b8c19"
           }
         },
         {
@@ -1865,10 +1633,7 @@
           "then": [
             {
               "refId": "e81b5f7e",
-              "value": 2,
-              "kinds": [
-                8
-              ]
+              "value": 2
             }
           ]
         }
@@ -1877,7 +1642,7 @@
     {
       "id": "C672DDD7",
       "name": "将一个对方单位从本局游戏中抹除；若为本回合的第一个效果，为己方角色添加4层护甲",
-      "hash": "B3C16EDF",
+      "hash": "E6AE3446",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1894,9 +1659,7 @@
           "kind": 0,
           "atom": {
             "refId": "96155537",
-            "kinds": [
-              2
-            ]
+            "domain": "对方战场:生物；对方战场:结界"
           }
         },
         {
@@ -1905,10 +1668,7 @@
           "then": [
             {
               "refId": "9ff1954d",
-              "value": 4,
-              "kinds": [
-                1
-              ]
+              "value": 4
             }
           ]
         }
@@ -1917,7 +1677,7 @@
     {
       "id": "66635E75",
       "name": "冻结敌方全体单位",
-      "hash": "66635E75",
+      "hash": "D86DF4D4",
       "timing": 19,
       "activation": 2,
       "selection": 2,
@@ -1933,9 +1693,7 @@
           "kind": 0,
           "atom": {
             "refId": "973884b1",
-            "kinds": [
-              2
-            ]
+            "domain": "对方战场:生物"
           }
         }
       ]
@@ -1943,7 +1701,7 @@
     {
       "id": "88C651B8",
       "name": "将两个对方单位弹回手牌",
-      "hash": "88C651B8",
+      "hash": "D74A1ECF",
       "timing": 19,
       "activation": 2,
       "selection": 1,
@@ -1959,10 +1717,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c3673dae",
-            "kinds": [
-              2
-            ]
+            "refId": "c3673dae"
           }
         }
       ]
@@ -1970,7 +1725,7 @@
     {
       "id": "F95F6FB2",
       "name": "磨对手牌库2张",
-      "hash": "F95F6FB2",
+      "hash": "5B8D4672",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -1985,10 +1740,7 @@
           "kind": 0,
           "atom": {
             "refId": "e81b5f7e",
-            "value": 2,
-            "kinds": [
-              8
-            ]
+            "value": 2
           }
         }
       ]
@@ -2019,7 +1771,7 @@
     {
       "id": "3D311137",
       "name": "对一个对方单位附加1层沉睡",
-      "hash": "3D311137",
+      "hash": "DA31ABA3",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2035,10 +1787,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "9bbc7348",
-            "kinds": [
-              2
-            ]
+            "refId": "9bbc7348"
           }
         }
       ]
@@ -2046,7 +1795,7 @@
     {
       "id": "ADBE1C34",
       "name": "磨对手牌库3张",
-      "hash": "ADBE1C34",
+      "hash": "67537FB4",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -2061,10 +1810,7 @@
           "kind": 0,
           "atom": {
             "refId": "e81b5f7e",
-            "value": 3,
-            "kinds": [
-              8
-            ]
+            "value": 3
           }
         }
       ]
@@ -2072,7 +1818,7 @@
     {
       "id": "9A7B877E",
       "name": "磨对手牌库4张",
-      "hash": "9A7B877E",
+      "hash": "A9F5AF7E",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -2087,10 +1833,7 @@
           "kind": 0,
           "atom": {
             "refId": "e81b5f7e",
-            "value": 4,
-            "kinds": [
-              8
-            ]
+            "value": 4
           }
         }
       ]
@@ -2098,7 +1841,7 @@
     {
       "id": "1976F557",
       "name": "对一个己方单位附加1层无实体；若己方角色生命≤7，为己方单位添加4层护甲",
-      "hash": "1976F557",
+      "hash": "4F8CD93A",
       "timing": 20,
       "activation": 2,
       "selection": 0,
@@ -2114,10 +1857,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "6c38edaa",
-            "kinds": [
-              1
-            ]
+            "refId": "6c38edaa"
           }
         },
         {
@@ -2126,10 +1866,7 @@
           "then": [
             {
               "refId": "9ff1954d",
-              "value": 4,
-              "kinds": [
-                1
-              ]
+              "value": 4
             }
           ]
         }
@@ -2138,7 +1875,7 @@
     {
       "id": "48EA9774",
       "name": "对一个对方单位附加3层紊乱",
-      "hash": "48EA9774",
+      "hash": "98D17696",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2155,10 +1892,7 @@
           "kind": 0,
           "atom": {
             "refId": "d3ed120d",
-            "value": 3,
-            "kinds": [
-              2
-            ]
+            "value": 3
           }
         }
       ]
@@ -2166,7 +1900,7 @@
     {
       "id": "88825E61",
       "name": "登场时，赋予一个己方单位1层潜行",
-      "hash": "88825E61",
+      "hash": "A4015BD9",
       "selection": 0,
       "count": 1,
       "cost": [
@@ -2180,10 +1914,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "1b6a20e9",
-            "kinds": [
-              1
-            ]
+            "refId": "1b6a20e9"
           }
         }
       ]
@@ -2191,7 +1922,7 @@
     {
       "id": "851A70F1",
       "name": "元素充盈：剩余元素差达到或超过门槛时，对一个对方单位造成2点伤害",
-      "hash": "851A70F1",
+      "hash": "438A4314",
       "timing": 35,
       "activation": 1,
       "limit": 1,
@@ -2206,10 +1937,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 2,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 2
                 }
               ]
             }
@@ -2246,7 +1974,7 @@
     {
       "id": "6229F9B6",
       "name": "对一个己方角色附加1层减半；若为本回合第一张牌，再获得4层护甲",
-      "hash": "DDA16ADB",
+      "hash": "139009E1",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2263,9 +1991,6 @@
           "kind": 0,
           "atom": {
             "refId": "f4918303",
-            "kinds": [
-              1
-            ],
             "domain": "己方角色"
           }
         },
@@ -2276,9 +2001,6 @@
             {
               "refId": "9ff1954d",
               "value": 4,
-              "kinds": [
-                1
-              ],
               "domain": "己方角色"
             }
           ]
@@ -2288,7 +2010,7 @@
     {
       "id": "8728D3BB",
       "name": "将对方战场的生物全部弹回手牌；代价：对手抽1张牌",
-      "hash": "8728D3BB",
+      "hash": "D8DC8E26",
       "timing": 19,
       "activation": 2,
       "selection": 2,
@@ -2307,10 +2029,7 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "03c85bc4",
-            "kinds": [
-              8
-            ]
+            "refId": "03c85bc4"
           }
         }
       ],
@@ -2318,10 +2037,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c3673dae",
-            "kinds": [
-              2
-            ]
+            "refId": "c3673dae"
           }
         }
       ]
@@ -2329,7 +2045,7 @@
     {
       "id": "13DF0561",
       "name": "将双方墓地的2张卡洗回牌库",
-      "hash": "13DF0561",
+      "hash": "ABEAC5C4",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2347,10 +2063,6 @@
           "atom": {
             "refId": "9af09c90",
             "value": 2,
-            "kinds": [
-              9,
-              10
-            ],
             "count": 2
           }
         }
@@ -2359,7 +2071,7 @@
     {
       "id": "F1C619E7",
       "name": "将1张己方墓地的卡返回手牌",
-      "hash": "F1C619E7",
+      "hash": "F054F06C",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2375,10 +2087,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c03ef9fe",
-            "kinds": [
-              9
-            ]
+            "refId": "c03ef9fe"
           }
         }
       ]
@@ -2386,7 +2095,7 @@
     {
       "id": "6AAD18EB",
       "name": "冻结一个对方地牌：横置并放置1层冻结指示物，冻结期间无法重置，持有者回合结束时自动解除1层冻结；若为本回合的第一个效果，将双方墓地各2张洗回牌库",
-      "hash": "63DA676D",
+      "hash": "C2AF2836",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2403,19 +2112,13 @@
           "kind": 0,
           "atom": {
             "refId": "973884b1",
-            "kinds": [
-              14
-            ],
+            "domain": "对方元素池:卡",
             "branch": {
               "settle": 1,
               "gateId": "FirstEffectThisTurn",
               "then": [
                 {
                   "refId": "9af09c90",
-                  "kinds": [
-                    9,
-                    10
-                  ],
                   "count": 2
                 }
               ]
@@ -2427,7 +2130,7 @@
     {
       "id": "C2F5F7ED",
       "name": "将对手牌库顶的1张牌送入墓地；若为本回合的第一个效果，将双方墓地的2张卡洗回牌库",
-      "hash": "8B4C887E",
+      "hash": "865EC86B",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2444,19 +2147,12 @@
           "kind": 0,
           "atom": {
             "refId": "e81b5f7e",
-            "kinds": [
-              8
-            ],
             "branch": {
               "settle": 1,
               "gateId": "FirstEffectThisTurn",
               "then": [
                 {
                   "refId": "9af09c90",
-                  "kinds": [
-                    9,
-                    10
-                  ],
                   "count": 2
                 }
               ]
@@ -2468,7 +2164,7 @@
     {
       "id": "31CE6ACE",
       "name": "重置一个己方单位",
-      "hash": "C0DD9F94",
+      "hash": "4ED75EBA",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2484,10 +2180,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "473d915e",
-            "kinds": [
-              1
-            ]
+            "refId": "473d915e"
           }
         }
       ]
@@ -2495,7 +2188,7 @@
     {
       "id": "FC0E95E4",
       "name": "对一个敌方单位造成5点伤害",
-      "hash": "5045A383",
+      "hash": "3C512E8F",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2514,10 +2207,7 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "a50b8c19",
-            "kinds": [
-              1
-            ]
+            "refId": "a50b8c19"
           }
         }
       ],
@@ -2527,9 +2217,6 @@
           "atom": {
             "refId": "a4b823fc",
             "value": 5,
-            "kinds": [
-              2
-            ],
             "count": 1
           }
         }
@@ -2538,7 +2225,7 @@
     {
       "id": "8200C531",
       "name": "一个己方单位获得连击",
-      "hash": "1584F195",
+      "hash": "12CD5273",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2557,10 +2244,7 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "70150d27",
-            "kinds": [
-              13
-            ]
+            "refId": "70150d27"
           }
         }
       ],
@@ -2568,10 +2252,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "8c988c18",
-            "kinds": [
-              1
-            ]
+            "refId": "8c988c18"
           }
         }
       ]
@@ -2579,7 +2260,7 @@
     {
       "id": "C5180E36",
       "name": "一个目标流失1生命",
-      "hash": "29FB5630",
+      "hash": "BC4847FF",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2595,11 +2276,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "7b8c45bc",
-            "kinds": [
-              1,
-              2
-            ]
+            "refId": "7b8c45bc"
           }
         }
       ]
@@ -2607,7 +2284,7 @@
     {
       "id": "0909E61B",
       "name": "以己方生物为参照，对一个对方单位造成等同其攻击力的伤害",
-      "hash": "0DB87806",
+      "hash": "E2EAE966",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -2624,10 +2301,7 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "a50b8c19",
-            "kinds": [
-              1
-            ]
+            "refId": "a50b8c19"
           }
         }
       ],
@@ -2636,9 +2310,6 @@
           "kind": 0,
           "atom": {
             "refId": "2cca9b23",
-            "kinds": [
-              1
-            ],
             "valueMax": 9,
             "valueExpr": "ref.power"
           }
@@ -2648,7 +2319,7 @@
     {
       "id": "C9BDE58E",
       "name": "抽1张卡，【代价】对手抽1张卡",
-      "hash": "C9BDE58E",
+      "hash": "8BCAA537",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -2665,10 +2336,7 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "03c85bc4",
-            "kinds": [
-              8
-            ]
+            "refId": "03c85bc4"
           }
         }
       ],
@@ -2684,7 +2352,7 @@
     {
       "id": "1B5250E3",
       "name": "冻结1个对方战场的生物：横置并放置1层冻结指示物，冻结期间无法重置，持有者回合结束时自动解除1层冻结，【代价】对手抽1张卡",
-      "hash": "1B5250E3",
+      "hash": "423AF7EC",
       "timing": 19,
       "activation": 2,
       "selection": 2,
@@ -2702,10 +2370,7 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "03c85bc4",
-            "kinds": [
-              8
-            ]
+            "refId": "03c85bc4"
           }
         }
       ],
@@ -2714,9 +2379,7 @@
           "kind": 0,
           "atom": {
             "refId": "973884b1",
-            "kinds": [
-              2
-            ]
+            "domain": "对方战场:生物"
           }
         }
       ]
@@ -2724,7 +2387,7 @@
     {
       "id": "84969C65",
       "name": "将1个对方牌库的卡牌库顶的2张牌送入墓地，【代价】对手抽1张卡",
-      "hash": "84969C65",
+      "hash": "E2AA78DE",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -2741,10 +2404,7 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "03c85bc4",
-            "kinds": [
-              8
-            ]
+            "refId": "03c85bc4"
           }
         }
       ],
@@ -2753,10 +2413,7 @@
           "kind": 0,
           "atom": {
             "refId": "e81b5f7e",
-            "value": 2,
-            "kinds": [
-              8
-            ]
+            "value": 2
           }
         }
       ]
@@ -2764,7 +2421,7 @@
     {
       "id": "9C4515B2",
       "name": "抽2张卡，【代价】对手抽1张卡",
-      "hash": "9C4515B2",
+      "hash": "2F043458",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -2781,10 +2438,7 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "03c85bc4",
-            "kinds": [
-              8
-            ]
+            "refId": "03c85bc4"
           }
         }
       ],
@@ -2801,7 +2455,7 @@
     {
       "id": "42CBFCF7",
       "name": "赋予1个对方战场的生物1层沉睡，沉睡期间横置无法重置，自动效果无效，持有者回合结束时自动解除一层沉睡，【代价】对手抽1张卡",
-      "hash": "42CBFCF7",
+      "hash": "F6B7AA6B",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -2820,10 +2474,7 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "03c85bc4",
-            "kinds": [
-              8
-            ]
+            "refId": "03c85bc4"
           }
         }
       ],
@@ -2831,10 +2482,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "9bbc7348",
-            "kinds": [
-              2
-            ]
+            "refId": "9bbc7348"
           }
         }
       ]
@@ -2842,7 +2490,7 @@
     {
       "id": "91133E76",
       "name": "将1个对方牌库的卡牌库顶的3张牌送入墓地，【代价】对手抽1张卡",
-      "hash": "91133E76",
+      "hash": "9A649841",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -2859,10 +2507,7 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "03c85bc4",
-            "kinds": [
-              8
-            ]
+            "refId": "03c85bc4"
           }
         }
       ],
@@ -2871,10 +2516,7 @@
           "kind": 0,
           "atom": {
             "refId": "e81b5f7e",
-            "value": 3,
-            "kinds": [
-              8
-            ]
+            "value": 3
           }
         }
       ]
@@ -2882,7 +2524,7 @@
     {
       "id": "EA8346E6",
       "name": "抽1张卡；若为本回合的第一个效果，将双方墓地各2张洗回牌库",
-      "hash": "14BE4DB4",
+      "hash": "69DBCF75",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -2905,10 +2547,6 @@
           "then": [
             {
               "refId": "9af09c90",
-              "kinds": [
-                9,
-                10
-              ],
               "count": 2
             }
           ]
@@ -2918,7 +2556,7 @@
     {
       "id": "CC86792A",
       "name": "地牌上限+2（无上限），并从卡组随机将2张带元素费用的卡横置加入元素池，【代价】为1个对方战场的生物或对方角色添加护甲指示物，受到伤害时每吸收一点伤害消耗6层护甲",
-      "hash": "CC86792A",
+      "hash": "FF7435C2",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -2936,10 +2574,7 @@
           "turns": 0,
           "payload": {
             "refId": "9ff1954d",
-            "value": 6,
-            "kinds": [
-              2
-            ]
+            "value": 6
           }
         }
       ],
@@ -2956,7 +2591,7 @@
     {
       "id": "C578A49D",
       "name": "引擎奖励·倒计时·造成伤害×2",
-      "hash": "C578A49D",
+      "hash": "1279193E",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -2971,10 +2606,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 2,
-            "kinds": [
-              2
-            ]
+            "value": 2
           }
         }
       ]
@@ -2982,7 +2614,7 @@
     {
       "id": "A335E361",
       "name": "引擎奖励·运势·造成伤害",
-      "hash": "A335E361",
+      "hash": "A138BC90",
       "timing": 33,
       "activation": 1,
       "cost": [
@@ -2996,10 +2628,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "a4b823fc",
-            "kinds": [
-              2
-            ]
+            "refId": "a4b823fc"
           }
         }
       ]
@@ -3007,7 +2636,7 @@
     {
       "id": "F7F2D3C3",
       "name": "引擎奖励·运势·造成伤害×2",
-      "hash": "F7F2D3C3",
+      "hash": "BDFAE408",
       "timing": 33,
       "activation": 1,
       "cost": [
@@ -3022,10 +2651,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 2,
-            "kinds": [
-              2
-            ]
+            "value": 2
           }
         }
       ]
@@ -3033,7 +2659,7 @@
     {
       "id": "496D84D2",
       "name": "引擎奖励·运势·造成伤害×3",
-      "hash": "496D84D2",
+      "hash": "EC7C858E",
       "timing": 33,
       "activation": 1,
       "cost": [
@@ -3048,10 +2674,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 3,
-            "kinds": [
-              2
-            ]
+            "value": 3
           }
         }
       ]
@@ -3059,7 +2682,7 @@
     {
       "id": "641B5EAE",
       "name": "引擎奖励·运势·造成伤害×4",
-      "hash": "641B5EAE",
+      "hash": "9B906B6A",
       "timing": 33,
       "activation": 1,
       "cost": [
@@ -3074,10 +2697,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 4,
-            "kinds": [
-              2
-            ]
+            "value": 4
           }
         }
       ]
@@ -3085,7 +2705,7 @@
     {
       "id": "0B6DEF6D",
       "name": "引擎奖励·运势·造成伤害×5",
-      "hash": "0B6DEF6D",
+      "hash": "3ECE4CFD",
       "timing": 33,
       "activation": 1,
       "cost": [
@@ -3100,10 +2720,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 5,
-            "kinds": [
-              2
-            ]
+            "value": 5
           }
         }
       ]
@@ -3111,7 +2728,7 @@
     {
       "id": "9DD0AAFB",
       "name": "引擎奖励·运势·造成伤害×6",
-      "hash": "9DD0AAFB",
+      "hash": "2DA0FA6C",
       "timing": 33,
       "activation": 1,
       "cost": [
@@ -3126,10 +2743,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 6,
-            "kinds": [
-              2
-            ]
+            "value": 6
           }
         }
       ]
@@ -3137,7 +2751,7 @@
     {
       "id": "30423ED2",
       "name": "引擎奖励·拼点·造成伤害×6",
-      "hash": "30423ED2",
+      "hash": "FC1FC608",
       "timing": 7,
       "activation": 1,
       "cost": [
@@ -3152,10 +2766,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 6,
-            "kinds": [
-              2
-            ]
+            "value": 6
           }
         }
       ]
@@ -3163,7 +2774,7 @@
     {
       "id": "32768F97",
       "name": "引擎奖励·死亡计数·造成伤害×6",
-      "hash": "32768F97",
+      "hash": "2E75771C",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3178,10 +2789,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 6,
-            "kinds": [
-              2
-            ]
+            "value": 6
           }
         }
       ]
@@ -3189,7 +2797,7 @@
     {
       "id": "5244FA6F",
       "name": "引擎奖励·元素充盈·造成伤害",
-      "hash": "5244FA6F",
+      "hash": "C0BDF83A",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3203,10 +2811,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "a4b823fc",
-            "kinds": [
-              2
-            ]
+            "refId": "a4b823fc"
           }
         }
       ]
@@ -3214,7 +2819,7 @@
     {
       "id": "A2FE44F2",
       "name": "引擎奖励·元素充盈·造成伤害×2",
-      "hash": "A2FE44F2",
+      "hash": "2F9DCE2F",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3229,10 +2834,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 2,
-            "kinds": [
-              2
-            ]
+            "value": 2
           }
         }
       ]
@@ -3240,7 +2842,7 @@
     {
       "id": "700A320B",
       "name": "引擎奖励·元素充盈·造成伤害×3",
-      "hash": "700A320B",
+      "hash": "F899C337",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3255,10 +2857,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 3,
-            "kinds": [
-              2
-            ]
+            "value": 3
           }
         }
       ]
@@ -3266,7 +2865,7 @@
     {
       "id": "82BEE13D",
       "name": "引擎奖励·元素充盈·造成伤害×4",
-      "hash": "82BEE13D",
+      "hash": "510EA6E5",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3281,10 +2880,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 4,
-            "kinds": [
-              2
-            ]
+            "value": 4
           }
         }
       ]
@@ -3292,7 +2888,7 @@
     {
       "id": "2A0EDEB3",
       "name": "引擎奖励·元素充盈·造成伤害×5",
-      "hash": "2A0EDEB3",
+      "hash": "57B436EC",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3307,10 +2903,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 5,
-            "kinds": [
-              2
-            ]
+            "value": 5
           }
         }
       ]
@@ -3318,7 +2911,7 @@
     {
       "id": "A439A146",
       "name": "引擎奖励·元素充盈·造成伤害×6",
-      "hash": "A439A146",
+      "hash": "E55D038A",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3333,10 +2926,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 6,
-            "kinds": [
-              2
-            ]
+            "value": 6
           }
         }
       ]
@@ -3344,7 +2934,7 @@
     {
       "id": "6774291E",
       "name": "引擎奖励·附加诅咒·造成伤害×6",
-      "hash": "6774291E",
+      "hash": "93B47438",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3359,10 +2949,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 6,
-            "kinds": [
-              2
-            ]
+            "value": 6
           }
         }
       ]
@@ -3370,7 +2957,7 @@
     {
       "id": "3921B380",
       "name": "引擎奖励·附加祝福·回复生命×12",
-      "hash": "3921B380",
+      "hash": "B1DA1B51",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3385,10 +2972,7 @@
           "kind": 0,
           "atom": {
             "refId": "599fcc9a",
-            "value": 12,
-            "kinds": [
-              1
-            ]
+            "value": 12
           }
         }
       ]
@@ -3418,7 +3002,7 @@
     {
       "id": "F946B51E",
       "name": "引擎奖励·团结·造成伤害×4",
-      "hash": "F946B51E",
+      "hash": "A6B4FF54",
       "timing": 35,
       "activation": 1,
       "cost": [
@@ -3433,10 +3017,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 4,
-            "kinds": [
-              2
-            ]
+            "value": 4
           }
         }
       ]
@@ -3466,7 +3047,7 @@
     {
       "id": "269D2661",
       "name": "引擎奖励·元素充盈·冻结",
-      "hash": "269D2661",
+      "hash": "D9C43F92",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3481,9 +3062,7 @@
           "kind": 0,
           "atom": {
             "refId": "973884b1",
-            "kinds": [
-              2
-            ]
+            "domain": "对方战场:生物"
           }
         }
       ]
@@ -3491,7 +3070,7 @@
     {
       "id": "FBE8AC66",
       "name": "引擎奖励·倒计时·帷幕×0",
-      "hash": "FBE8AC66",
+      "hash": "454A8221",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3506,10 +3085,7 @@
           "kind": 0,
           "atom": {
             "refId": "407eb771",
-            "value": 0,
-            "kinds": [
-              1
-            ]
+            "value": 0
           }
         }
       ]
@@ -3539,7 +3115,7 @@
     {
       "id": "7C65BC0E",
       "name": "引擎奖励·倒计时·警戒×0",
-      "hash": "7C65BC0E",
+      "hash": "553A1DBF",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3554,10 +3130,7 @@
           "kind": 0,
           "atom": {
             "refId": "4cf22304",
-            "value": 0,
-            "kinds": [
-              1
-            ]
+            "value": 0
           }
         }
       ]
@@ -3565,7 +3138,7 @@
     {
       "id": "1BBBAB5B",
       "name": "引擎奖励·倒计时·狩猎×0",
-      "hash": "1BBBAB5B",
+      "hash": "06A1581A",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3580,10 +3153,7 @@
           "kind": 0,
           "atom": {
             "refId": "a81e2068",
-            "value": 0,
-            "kinds": [
-              1
-            ]
+            "value": 0
           }
         }
       ]
@@ -3591,7 +3161,7 @@
     {
       "id": "F6B7BFE1",
       "name": "引擎奖励·倒计时·回复生命×2",
-      "hash": "F6B7BFE1",
+      "hash": "B05A9025",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3606,10 +3176,7 @@
           "kind": 0,
           "atom": {
             "refId": "599fcc9a",
-            "value": 2,
-            "kinds": [
-              1
-            ]
+            "value": 2
           }
         }
       ]
@@ -3617,7 +3184,7 @@
     {
       "id": "2F38FF7E",
       "name": "引擎奖励·元素充盈·弃牌",
-      "hash": "2F38FF7E",
+      "hash": "326DF09E",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3631,10 +3198,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "43ac095e",
-            "kinds": [
-              6
-            ]
+            "refId": "43ac095e"
           }
         }
       ]
@@ -3642,7 +3206,7 @@
     {
       "id": "F786FF4A",
       "name": "引擎奖励·元素充盈·回复生命×2",
-      "hash": "F786FF4A",
+      "hash": "7C8AE381",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3657,10 +3221,7 @@
           "kind": 0,
           "atom": {
             "refId": "599fcc9a",
-            "value": 2,
-            "kinds": [
-              1
-            ]
+            "value": 2
           }
         }
       ]
@@ -3668,7 +3229,7 @@
     {
       "id": "7E9A402E",
       "name": "引擎奖励·元素充盈·弹回",
-      "hash": "7E9A402E",
+      "hash": "235EC1EF",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3682,10 +3243,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c3673dae",
-            "kinds": [
-              2
-            ]
+            "refId": "c3673dae"
           }
         }
       ]
@@ -3693,7 +3251,7 @@
     {
       "id": "290FA5F0",
       "name": "引擎奖励·元素充盈·回响",
-      "hash": "290FA5F0",
+      "hash": "7407D804",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3708,12 +3266,6 @@
           "kind": 0,
           "atom": {
             "refId": "85b7e5ac",
-            "kinds": [
-              1,
-              2,
-              3,
-              4
-            ],
             "count": 1
           }
         }
@@ -3740,7 +3292,7 @@
     {
       "id": "871ED866",
       "name": "对对方单位附加1层沉睡",
-      "hash": "871ED866",
+      "hash": "2E30F28B",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -3756,10 +3308,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "9bbc7348",
-            "kinds": [
-              2
-            ]
+            "refId": "9bbc7348"
           }
         }
       ]
@@ -3767,7 +3316,7 @@
     {
       "id": "7899C88A",
       "name": "对对方单位附加1层失效",
-      "hash": "086639B2",
+      "hash": "EC25F043",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -3783,11 +3332,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c770c18f",
-            "kinds": [
-              2,
-              4
-            ]
+            "refId": "c770c18f"
           }
         }
       ]
@@ -3795,7 +3340,7 @@
     {
       "id": "AC81853B",
       "name": "赋予一个己方单位绝缘体",
-      "hash": "AC81853B",
+      "hash": "8A3EE7D7",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -3811,10 +3356,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "764236ed",
-            "kinds": [
-              1
-            ]
+            "refId": "764236ed"
           }
         }
       ]
@@ -3822,7 +3364,7 @@
     {
       "id": "CFE6FF68",
       "name": "驱散一个对方单位",
-      "hash": "CFE6FF68",
+      "hash": "E79746D2",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -3839,9 +3381,7 @@
           "kind": 0,
           "atom": {
             "refId": "22f33a1a",
-            "kinds": [
-              2
-            ]
+            "domain": "对方战场:生物"
           }
         }
       ]
@@ -3849,7 +3389,7 @@
     {
       "id": "40CEACFC",
       "name": "对对方单位造成1点伤害",
-      "hash": "40CEACFC",
+      "hash": "34063482",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -3865,10 +3405,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "a4b823fc",
-            "kinds": [
-              2
-            ]
+            "refId": "a4b823fc"
           }
         }
       ]
@@ -3876,7 +3413,7 @@
     {
       "id": "FXGREEN01",
       "name": "地牌上限+1，并从卡组随机将1张带元素费用的卡横置加入元素池；若为本回合的第一个效果，为一手牌添加2层绿色费用减少指示物",
-      "hash": "7AB01470",
+      "hash": "FB851E36",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -3899,10 +3436,7 @@
           "then": [
             {
               "refId": "48083c16",
-              "value": 2,
-              "kinds": [
-                5
-              ]
+              "value": 2
             }
           ]
         }
@@ -3910,15 +3444,15 @@
     },
     {
       "id": "FXGREEN02",
-      "name": "地牌上限+3，并从卡组随机将3张带元素费用的卡横置加入元素池",
-      "hash": "C8F0163B",
+      "name": "地牌上限+2，并从卡组随机将2张带元素费用的卡横置加入元素池（锁绿）",
+      "hash": "309A44F1",
       "timing": 19,
       "activation": 2,
       "cost": [
         0.0,
         0.0,
         0.0,
-        9.0,
+        6.0,
         0.0
       ],
       "steps": [
@@ -3926,7 +3460,7 @@
           "kind": 0,
           "atom": {
             "refId": "cab6ae97",
-            "value": 3
+            "value": 2
           }
         }
       ]
@@ -3934,7 +3468,7 @@
     {
       "id": "FXGREEN03",
       "name": "将3张己方墓地的卡返回手牌；若操控地数量≥9，为己方单位或角色添加4层护甲",
-      "hash": "61FE4534",
+      "hash": "5FA65308",
       "timing": 19,
       "activation": 2,
       "selection": 1,
@@ -3951,9 +3485,6 @@
           "kind": 0,
           "atom": {
             "refId": "c03ef9fe",
-            "kinds": [
-              9
-            ],
             "count": 3
           }
         },
@@ -3963,10 +3494,7 @@
           "then": [
             {
               "refId": "9ff1954d",
-              "value": 4,
-              "kinds": [
-                1
-              ]
+              "value": 4
             }
           ]
         }
@@ -3975,7 +3503,7 @@
     {
       "id": "FXGREEN04",
       "name": "将一个对方战场生物从本局游戏中抹除；若操控地数量≥9，为己方单位或角色添加4层护甲",
-      "hash": "84F6682E",
+      "hash": "CAEAC0E3",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -3992,9 +3520,6 @@
           "kind": 0,
           "atom": {
             "refId": "96155537",
-            "kinds": [
-              2
-            ],
             "domain": "对方战场:生物"
           }
         },
@@ -4004,10 +3529,7 @@
           "then": [
             {
               "refId": "9ff1954d",
-              "value": 4,
-              "kinds": [
-                1
-              ]
+              "value": 4
             }
           ]
         }
@@ -4016,7 +3538,7 @@
     {
       "id": "FXGREEN05",
       "name": "将一个对方战场结界从本局游戏中抹除；若操控地数量≥9，为己方单位或角色添加4层护甲",
-      "hash": "E8D1EFAC",
+      "hash": "08D8F264",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -4033,9 +3555,6 @@
           "kind": 0,
           "atom": {
             "refId": "96155537",
-            "kinds": [
-              4
-            ],
             "domain": "对方战场:结界"
           }
         },
@@ -4045,10 +3564,7 @@
           "then": [
             {
               "refId": "9ff1954d",
-              "value": 4,
-              "kinds": [
-                1
-              ]
+              "value": 4
             }
           ]
         }
@@ -4057,7 +3573,7 @@
     {
       "id": "FXGREEN06",
       "name": "将对方元素池中的所有地牌从本局游戏中抹除；若操控地数量≥9，为己方单位或角色添加4层护甲",
-      "hash": "B3A6D9E8",
+      "hash": "5FA545F4",
       "timing": 19,
       "activation": 2,
       "selection": 2,
@@ -4074,9 +3590,6 @@
           "kind": 0,
           "atom": {
             "refId": "96155537",
-            "kinds": [
-              14
-            ],
             "domain": "对方元素池:卡"
           }
         },
@@ -4086,10 +3599,7 @@
           "then": [
             {
               "refId": "9ff1954d",
-              "value": 4,
-              "kinds": [
-                1
-              ]
+              "value": 4
             }
           ]
         }
@@ -4098,7 +3608,7 @@
     {
       "id": "FXGREEN07",
       "name": "对一个己方角色附加1层无实体；代价：一个敌方单位获得6层护甲",
-      "hash": "BCE955E2",
+      "hash": "8B9A16BC",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -4118,10 +3628,7 @@
           "turns": 0,
           "payload": {
             "refId": "9ff1954d",
-            "value": 6,
-            "kinds": [
-              2
-            ]
+            "value": 6
           }
         }
       ],
@@ -4130,9 +3637,6 @@
           "kind": 0,
           "atom": {
             "refId": "6c38edaa",
-            "kinds": [
-              1
-            ],
             "domain": "己方角色"
           }
         }
@@ -4158,7 +3662,7 @@
     {
       "id": "FXGREEN09",
       "name": "登场时，为己方角色添加2层护甲；专一：为一手牌添加2层绿色费用减少指示物",
-      "hash": "0CB76F54",
+      "hash": "01E7E787",
       "cost": [
         0.0,
         0.0,
@@ -4179,10 +3683,7 @@
               "then": [
                 {
                   "refId": "48083c16",
-                  "value": 2,
-                  "kinds": [
-                    5
-                  ]
+                  "value": 2
                 }
               ]
             }
@@ -4193,7 +3694,7 @@
     {
       "id": "FXGREEN11",
       "name": "登场时，赋予一个己方单位狩猎；代价：对己方单位造成2点伤害",
-      "hash": "F8EB2ED4",
+      "hash": "2BDF56E7",
       "selection": 0,
       "count": 1,
       "cost": [
@@ -4212,9 +3713,6 @@
           "payload": {
             "refId": "a4b823fc",
             "value": 2,
-            "kinds": [
-              1
-            ],
             "domain": "己方角色"
           }
         }
@@ -4223,10 +3721,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "a81e2068",
-            "kinds": [
-              1
-            ]
+            "refId": "a81e2068"
           }
         }
       ]
@@ -4234,7 +3729,7 @@
     {
       "id": "FXGREEN12",
       "name": "赋予一个己方单位狩猎；代价：对我方角色造成3点伤害",
-      "hash": "735BD3EC",
+      "hash": "A32D0E94",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -4255,9 +3750,6 @@
           "payload": {
             "refId": "a4b823fc",
             "value": 3,
-            "kinds": [
-              1
-            ],
             "domain": "己方角色"
           }
         }
@@ -4266,10 +3758,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "a81e2068",
-            "kinds": [
-              1
-            ]
+            "refId": "a81e2068"
           }
         }
       ]
@@ -4303,14 +3792,14 @@
     {
       "id": "962BF790",
       "name": "全体攻击力增加2",
-      "hash": "7884CB71",
+      "hash": "B95A93DF",
       "timing": 6,
       "activation": 1,
       "selection": 2,
       "cost": [
         0.0,
-        0.0,
         3.0,
+        0.0,
         0.0,
         0.0
       ],
@@ -4319,10 +3808,7 @@
           "kind": 0,
           "atom": {
             "refId": "39a3106c",
-            "value": 2,
-            "kinds": [
-              1
-            ]
+            "value": 2
           }
         }
       ]
@@ -4330,7 +3816,7 @@
     {
       "id": "FD74D899",
       "name": "全体生命值增加2",
-      "hash": "400F14F4",
+      "hash": "D38D1035",
       "timing": 6,
       "activation": 1,
       "selection": 2,
@@ -4346,10 +3832,7 @@
           "kind": 0,
           "atom": {
             "refId": "7a97f666",
-            "value": 2,
-            "kinds": [
-              1
-            ]
+            "value": 2
           }
         }
       ]
@@ -4357,7 +3840,7 @@
     {
       "id": "D1A00011",
       "name": "团结4，回合结束时全体攻击力增加2",
-      "hash": "38B9AE07",
+      "hash": "B757A2AD",
       "timing": 6,
       "activation": 1,
       "limit": -1,
@@ -4375,9 +3858,6 @@
                 {
                   "refId": "39a3106c",
                   "value": 2,
-                  "kinds": [
-                    1
-                  ],
                   "count": 10
                 }
               ]
@@ -4389,7 +3869,7 @@
     {
       "id": "D1A00012",
       "name": "团结4，回合结束时全体生命值增加2",
-      "hash": "0D71D1AD",
+      "hash": "8E90B88C",
       "timing": 6,
       "activation": 1,
       "limit": -1,
@@ -4407,9 +3887,6 @@
                 {
                   "refId": "7a97f666",
                   "value": 2,
-                  "kinds": [
-                    1
-                  ],
                   "count": 10
                 }
               ]
@@ -4493,14 +3970,14 @@
     {
       "id": "D1A00016",
       "name": "回合结束时，全体攻击力增加2、全体生命值增加2",
-      "hash": "8F79B1A7",
+      "hash": "BD084193",
       "timing": 6,
       "activation": 1,
       "selection": 2,
       "cost": [
         0.0,
-        0.0,
         3.0,
+        0.0,
         3.0,
         0.0
       ],
@@ -4510,9 +3987,6 @@
           "atom": {
             "refId": "39a3106c",
             "value": 2,
-            "kinds": [
-              1
-            ],
             "count": 10
           }
         },
@@ -4521,9 +3995,6 @@
           "atom": {
             "refId": "7a97f666",
             "value": 2,
-            "kinds": [
-              1
-            ],
             "count": 10
           }
         }
@@ -4556,7 +4027,7 @@
     {
       "id": "D1A00020",
       "name": "将己方墓地全部卡返回手牌",
-      "hash": "91019678",
+      "hash": "4C5C72D1",
       "timing": 19,
       "activation": 2,
       "selection": 2,
@@ -4572,10 +4043,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c03ef9fe",
-            "kinds": [
-              9
-            ]
+            "refId": "c03ef9fe"
           }
         }
       ]
@@ -4583,7 +4051,7 @@
     {
       "id": "D1A00021",
       "name": "封印一个对方单位",
-      "hash": "35628BEB",
+      "hash": "107F861E",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -4599,10 +4067,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c336be8f",
-            "kinds": [
-              2
-            ]
+            "refId": "c336be8f"
           }
         }
       ]
@@ -4610,7 +4075,7 @@
     {
       "id": "07F57EE1",
       "name": "手中累计死亡计数；此卡在场上时，其他生物死亡→对对方造成6+计数伤害（1死亡=1伤，满6，离场清零）",
-      "hash": "E1710305",
+      "hash": "10BC8C3A",
       "timing": 31,
       "activation": 1,
       "limit": 1,
@@ -4627,9 +4092,6 @@
           "atom": {
             "refId": "a4b823fc",
             "value": 6,
-            "kinds": [
-              2
-            ],
             "branch": {
               "settle": 3,
               "engine": 4,
@@ -4670,7 +4132,7 @@
     {
       "id": "29C47333",
       "name": "与此卡相邻的单位数（生物/结界/角色/非空地牌格各算一）达到4时，对目标造成4点伤害",
-      "hash": "95F18278",
+      "hash": "95829DEE",
       "timing": 35,
       "activation": 1,
       "limit": 1,
@@ -4686,10 +4148,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 4,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 4
                 }
               ]
             }
@@ -4717,7 +4176,7 @@
     {
       "id": "7A11E001",
       "name": "冻结对方全部地牌：横置并放置1层冻结指示物，冻结期间无法重置，持有者回合结束时自动解除1层冻结",
-      "hash": "9E7DAC70",
+      "hash": "D3E8F35B",
       "timing": 19,
       "activation": 2,
       "selection": 2,
@@ -4736,10 +4195,7 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "43ac095e",
-            "kinds": [
-              5
-            ]
+            "refId": "43ac095e"
           }
         }
       ],
@@ -4748,9 +4204,7 @@
           "kind": 0,
           "atom": {
             "refId": "973884b1",
-            "kinds": [
-              14
-            ]
+            "domain": "对方元素池:卡"
           }
         }
       ]

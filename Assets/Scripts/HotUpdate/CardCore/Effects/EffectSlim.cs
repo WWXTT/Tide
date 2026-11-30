@@ -11,9 +11,9 @@ namespace CardCore
     // 效果瘦存储 DTO（2026-09-14 效果引用化 v2·大修定案；2026-10-09 写侧修订）：
     //
     // 原子不内嵌六字段全量——**引用原子表行 ID**（表首列 8-hex）+ 只存增量：
-    //   原子=AtomicEffectEntry { refId(表行ID), value, str, amp, kinds }（本体即引用型）
+    //   原子=AtomicEffectEntry { refId(表行ID), value, str, amp }（本体即引用型；kinds 已 2026-11-30 2.5b 退场）
     // 2026-10-09 写侧按值省略定案（修订 09-14「字段数恒 5」条）：落盘只写**偏离默认的增量**——
-    //   默认值列（value=1/str=""/amp=0/kinds 空/count=-2/rand=-1/幽灵 branch/各 0 档 header 列）
+    //   默认值列（value=1/str=""/amp=0/count=-2/rand=-1/幽灵 branch/各 0 档 header 列）
     //   一律不写；读侧（JsonUtility/TideJson）对缺失字段回落**字段初始值**——哨兵初始值即语义默认，
     //   旧全量文件与新紧凑文件共存互读（EmitCompact 统一发射口）。
     //
@@ -89,7 +89,6 @@ namespace CardCore
         public int selection = -1;     // SelectionMode（-1=None；0-5=六值定案 2026-09-16）——初始值=省略哨兵
         public int count = -2;         // TargetCount（>0=N；0=全部；-1=任意[玩家自选数量=0费]；-3=动态数量[base×N，仅主动效果]；-2=未声明）——初始值=省略哨兵
         public int random;             // RandomTarget（0/1——目标随机正交标志，与"选多少"无关）
-        public List<int> kinds;        // 效果级作用范围（2026-10-04 相同目标定案）：null=未声明（空列不写，向后兼容）
         public int dropZone;           // SummonDropZone
         public int arrows;             // 光环形态（2026-09-23）：HexDirection Flags——箭头随效果合成，挂卡并集
         public List<LinkAuraData> linkAuras;  // 光环条目（非光环效果 null——空列不写，向后兼容）
@@ -291,8 +290,6 @@ namespace CardCore
                 SelectionMode = dto.selection,
                 TargetCount = dto.count,
                 RandomTarget = dto.random,
-                TargetKinds = dto.kinds != null && dto.kinds.Count > 0
-                    ? new List<int>(dto.kinds) : null, // 效果级作用范围（2026-10-04）——空列=未声明
                 SummonDropZone = dto.dropZone,
                 ArrowDirections = dto.arrows,
                 LinkAuras = dto.linkAuras != null && dto.linkAuras.Count > 0
@@ -348,7 +345,6 @@ namespace CardCore
             if (d.random != 0) o["random"] = d.random;
             if (d.dropZone != 0) o["dropZone"] = d.dropZone;
             if (d.arrows != 0) o["arrows"] = d.arrows;
-            if (d.kinds != null && d.kinds.Count > 0) o["kinds"] = new JArray(d.kinds);
             if (d.linkAuras != null && d.linkAuras.Count > 0)
             {
                 var auras = new JArray(d.linkAuras.Where(a => a != null).Select(EmitLinkAura).Where(x => x != null));
@@ -476,7 +472,6 @@ namespace CardCore
             if (a.value != 1) o["value"] = a.value;
             if (!string.IsNullOrEmpty(a.str)) o["str"] = a.str;
             if (a.amp != 0f) o["amp"] = a.amp;
-            if (a.kinds != null && a.kinds.Count > 0) o["kinds"] = new JArray(a.kinds);
             if (!string.IsNullOrEmpty(a.domain)) o["domain"] = a.domain; // 域词表声明（P0-1）——按值省略：空=不写=旧档缺键回落 null
             if (a.count != -2) o["count"] = a.count;
             if (a.rand != -1) o["rand"] = a.rand;

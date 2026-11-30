@@ -58,8 +58,7 @@ namespace CardCore
         public string value;       // "{n}" 绑定 或 字面量数字串
         public string str;         // "{s}" 绑定 或 字面量
         public float amp;
-        public List<int> kinds;
-        public string domain;
+        public string domain; // 2.5c：kinds 死字段删除（域=Domain 唯一口径）
     }
 
     /// <summary>词条表：全部已装包的词条定义（惰性单源；装卸随注册表失效）。
@@ -204,7 +203,6 @@ namespace CardCore
                     value = v,
                     str = sv,
                     amp = b.amp,
-                    kinds = b.kinds != null && b.kinds.Count > 0 ? new List<int>(b.kinds) : null,
                     domain = b.domain,
                 });
             }
@@ -296,7 +294,6 @@ namespace CardCore
             foreach (var b in def.body ?? new List<CompositeAtomBodyAtom>())
                 sb.Append(b?.refId ?? "").Append('|').Append(b?.value ?? "").Append('|').Append(b?.str ?? "")
                   .Append('|').Append(b?.amp ?? 0f).Append('|')
-                  .Append(string.Join(",", (b?.kinds ?? new List<int>()).OrderBy(k => k)))
                   .Append('|').Append(b?.domain ?? "").Append(';');
             return MurmurHash3.Hash32(sb.ToString()).ToString("X8");
         }

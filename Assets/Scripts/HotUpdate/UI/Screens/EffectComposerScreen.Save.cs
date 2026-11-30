@@ -506,8 +506,7 @@ namespace SynergyUI
                 : null;
             // 扁平投影（converter 双通道兼容——Steps 非空走 Steps）
             effect.AtomicEffects = ProjectLinear(saved);
-            // 逐原子目标制（2026-10-09）：header.TargetKinds 恒空防夹带（作用范围不再手选——各原子自身域独立解析）
-            effect.TargetKinds = null;
+            // 逐原子目标制（2026-10-09；2026-11-30 2.5b TargetKinds 字段删除——无残留可清）
             // 目标数量档 1/2/3（全部档 2026-10-09 退役，AOE 另出专用原子行）：存量 0/-1 归一未声明
             //（converter 回落 1）——效果级值此后仅作未声明原子的回落，编辑口在每原子卡面行
             if (effect.TargetCount == 0 || effect.TargetCount == -1
@@ -666,8 +665,8 @@ namespace SynergyUI
                 {
                     if (Cfg == null) return false;
                     float p = UnityEngine.Mathf.Clamp(Cfg.Polarity, -1f, 1f);
-                    var kinds = Cfg.GetTargetKindList();
-                    int side = CostDerivationService.SideLock(kinds);
+                    int side = CardCore.TargetAxisRules.TryParseDomain(Cfg.Domain, out var wAxis)
+                        ? CardCore.EffectDomainResolver.AxisSide(wAxis) : 0; // 2.5b：行域轴侧别
                     if (p > 0f) return side == 1;   // 有益锁对方（对对手有益）
                     if (p < 0f) return side == -1;  // 有害锁己方（自伤——代价合法载体）
                     return side != 0;               // 零极性单侧锁

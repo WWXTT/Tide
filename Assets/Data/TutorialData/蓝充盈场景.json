@@ -1,5 +1,5 @@
 ﻿{
-    "_说明": "元素充盈教学式固定盘面（2026-11-18 第三版语义）：仅施放者本人释放法术、整条连锁结算后评估其场上引擎；己方剩余元素−对方剩余元素（封顶6）≥x 即触发。①③⑤⑥=蓝(P1)自己释放0费潮起触发；②=深潭碑召唤潮痕碑；④=红只攻击不施放→零评估。断言在 TideSim/BlueFullnessScenarioCheck.cs。",
+    "_说明": "元素充盈教学式固定盘面（2026-11-18 第三版语义）：仅施放者本人释放法术、整条连锁结算后评估其场上引擎；己方剩余元素−对方剩余元素（封顶6）≥x 即触发。①③⑤⑥=蓝(P1)自己释放0费潮起触发；②=深潭碑召唤潮痕碑；④=红只攻击不施放→零评估；⑦⑧⑨=寒冬硬门槛盘面（2026-11-30 v4，GameActions.PlayCard 直调显式施放、不跑 SimpleAI——旧策略会扣住寒冬/开蛰伏破坏盘面）：⑦=5费付3剩2+冻5地→差2触发；⑧=4费付3剩1→差1零触发（策略侧硬门槛的引擎负证）；⑨=寒冬后连打潮起（召唤体潮痕碑同回合即参评→连锁反应）。断言在 TideSim/BlueFullnessScenarioCheck.cs。",
     "_卡表": {
         "C_DF45065E": "潮痕碑（结界·耐久4·0费·效果851A70F1：充盈 ≥ 门槛→对一个对方单位2伤；门槛x=Then锚价推导=2）",
         "C_2BD6EDE2": "深潭碑（结界·耐久4·0费·效果3442A01E：充盈 ≥ 门槛→召唤1个潮痕碑（4耐久衍生物）；门槛x=Then锚价推导=2）",
@@ -8,7 +8,8 @@
         "C_03E4B181": "教学·8 7/7（充盈2伤的存活读数目标/场景④攻击者）",
         "C_DA499FAE": "教学·3 1/1（1灰填充牌）",
         "C_11B82155": "教学·35（地牌载体，tokenType 锁色；场景⑥蓝方抽到即铺=剩余元素+1的确定量）",
-        "C_DDB09243": "潮起（法术·0费·抽1；己方释放法术=充盈评估口）"
+        "C_DDB09243": "潮起（法术·0费·抽1；己方释放法术=充盈评估口）",
+        "C_7A11E001": "寒冬（法术·净费蓝3·效果7A11E001：冻结对方全部地牌（横置+1层冻结）；代价=弃自己1张手牌；策略侧 5 费硬门槛见 BlueControlStrategy.WinterPlayable）"
     },
     "scenarios": [
         {
@@ -447,6 +448,295 @@
                     "hand": [],
                     "deck": [
                         "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                }
+            }
+        },
+        {
+            "id": "winter-trigger-after-freeze",
+            "name": "⑦ 寒冬冻 5 地后：付 3 剩 2，差 2 ≥ 门槛→充盈触发（5 费硬门槛正证）",
+            "note": "蓝(P1)场=深潭碑+5未横置蓝地+手[寒冬,教学·3]；红(P2)5未横置红地空场空手。PlayCard 直调施放寒冬（弃牌代价剔除施放中本卡→吃教学·3）：付蓝3后蓝剩2；红5地全横置+冻结→红剩0；差2≥x(2)→深潭碑召唤1个潮痕碑（4耐久衍生物）。施放前5−5=0<2——付费前评估不会触发，钉死「付费后评估」。",
+            "scenario": {
+                "startTurn": 10,
+                "firstPlayer": "P1",
+                "player": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        }
+                    ],
+                    "units": [
+                        {
+                            "card": "C_2BD6EDE2"
+                        }
+                    ],
+                    "hand": [
+                        "C_7A11E001",
+                        "C_DA499FAE"
+                    ],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                },
+                "ai": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        }
+                    ],
+                    "units": [],
+                    "hand": [],
+                    "deck": [
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                }
+            }
+        },
+        {
+            "id": "winter-four-mana-no-trigger",
+            "name": "⑧ 4 费强打寒冬：付 3 剩 1，差 1 < 门槛→零触发（硬门槛负证）",
+            "note": "盘面同⑦但蓝只有4未横置蓝地。4费强行施放寒冬（引擎允许，策略层硬门槛不会这么打）：付蓝3后蓝剩1；红5地全横置+冻结→红剩0；差1<2→零充盈播报、无潮痕碑、深潭碑耐久仍4。证明「4费即使打了也不触发」。",
+            "scenario": {
+                "startTurn": 10,
+                "firstPlayer": "P1",
+                "player": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        }
+                    ],
+                    "units": [
+                        {
+                            "card": "C_2BD6EDE2"
+                        }
+                    ],
+                    "hand": [
+                        "C_7A11E001",
+                        "C_DA499FAE"
+                    ],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                },
+                "ai": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        }
+                    ],
+                    "units": [],
+                    "hand": [],
+                    "deck": [
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                }
+            }
+        },
+        {
+            "id": "winter-then-tide-continues",
+            "name": "⑨ 5 费档放完寒冬继续打潮起：双卡参评→连锁反应（播报 3 条）",
+            "note": "盘面同⑦，手[寒冬,潮起,潮起,教学·3]。先寒冬（弃牌代价吃1张，手里至少剩1张潮起）→深潭碑触发召唤潮痕碑#1；再打潮起（0费）→差2→深潭碑与场上潮痕碑#1 **都参评**（召唤体当回合即吃评估）：深潭碑再召唤#2、潮痕碑#1 发2伤落红脸。断言=播报3条/潮痕碑2个/深潭碑耐久4→2/潮痕碑#1耐久4→3/红30→28/蓝剩余仍2。",
+            "scenario": {
+                "startTurn": 10,
+                "firstPlayer": "P1",
+                "player": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Blue"
+                        }
+                    ],
+                    "units": [
+                        {
+                            "card": "C_2BD6EDE2"
+                        }
+                    ],
+                    "hand": [
+                        "C_7A11E001",
+                        "C_DDB09243",
+                        "C_DDB09243",
+                        "C_DA499FAE"
+                    ],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                },
+                "ai": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        },
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        }
+                    ],
+                    "units": [],
+                    "hand": [],
+                    "deck": [
                         "C_DA499FAE"
                     ],
                     "grave": []

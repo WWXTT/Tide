@@ -605,13 +605,14 @@ namespace SynergyUI
                 MakeDeckRow(ids[i], CardCatalog.GetById(ids[i]), counts[i]);
 
             // 分区：引用卡（2026-11-13 自动引用改版）——卡组效果引用的模板卡随组自动收进
-            // 衍生物区（RecomputeTokenZone 单源），此处只读展示（不可删——断引用须移除引用卡）
+            // 衍生物区（RecomputeTokenZone 单源），此处只读展示（不可删——断引用须移除引用卡）；
+            // 2026-11-30 追加：技能槽引用的技能卡同区展示，flag 位「技能」区分引用来源
             var externalRefs = CollectExternalReferences();
             if (externalRefs.Count > 0)
             {
                 MakeSectionHeader($"引用卡（自动）·{externalRefs.Count}", _deckList.Content);
                 foreach (var refId in externalRefs)
-                    MakeReferenceRow(refId);
+                    MakeReferenceRow(refId, refId == _skillCardId ? "技能" : "引用");
             }
         }
 
@@ -681,8 +682,8 @@ namespace SynergyUI
 
         /// <summary>引用卡行（2026-11-13 自动引用改版）：卡组效果引用但不在卡组内的卡
         /// （SummonToken/GrantMorph 目标）——行点击=预览、无 +/−（要断引用须移除引用它的卡）；
-        /// flag 位灰字「引用」区分。断链引用红字。</summary>
-        private void MakeReferenceRow(string refId)
+        /// flag 位灰字区分来源（默认「引用」；2026-11-30 技能槽引用传「技能」）。断链引用红字。</summary>
+        private void MakeReferenceRow(string refId, string flagText = "引用")
         {
             var row = Clone(_deckTemplates, "tpl-row-deck", _deckList.Content);
             if (row == null) return;
@@ -703,18 +704,27 @@ namespace SynergyUI
 
             BindCost(row, card);
             SetText(row, "name", NameOf(card));
-            SetText(row, "flag", "引用", UiStyle.TextHint);
+            SetText(row, "flag", flagText, UiStyle.TextHint);
             if (rowBtn != null)
                 rowBtn.onClick.AddListener(() => ShowPreview(card));
         }
 
         /// <summary>外部引用行枚举：衍生物区（自动=全部引用 ∪ 旧档绑定目标，RecomputeTokenZone
         /// 已在 RefreshAll 先行重算）中不在主卡组内的 id——区内含在组卡时只列外部的
-        ///（在组普通卡留在普通区不重复列）。收集口径单源=DeckTokenSupport.CollectReferencedTemplateIds。</summary>
+        /// （在组普通卡留在普通区不重复列）。收集口径单源=DeckTokenSupport.CollectReferencedTemplateIds。
+        /// 2026-11-30 用户定案：技能槽引用的技能卡（skillCardId，英雄技能=卡组级引用、不占卡组张数）
+        /// 同屏收进引用卡区（红/绿/蓝预组技能同口径）——**仅显示不入 _tokenCardIds**（存盘
+        /// tokenCardIds 口径不变，防换技能后旧技能卡残留死引用）；在组内不重复列、断链不列
+        /// （技能槽未设置/失效另有提示）。</summary>
         private List<string> CollectExternalReferences()
         {
             var inDeck = new HashSet<string>(_deckCardIds);
-            return _tokenCardIds.Where(id => !string.IsNullOrEmpty(id) && !inDeck.Contains(id)).ToList();
+            var result = _tokenCardIds.Where(id => !string.IsNullOrEmpty(id) && !inDeck.Contains(id)).ToList();
+            if (!string.IsNullOrEmpty(_skillCardId) && !inDeck.Contains(_skillCardId)
+                && CardCatalog.GetById(_skillCardId) != null
+                && !result.Contains(_skillCardId))
+                result.Add(_skillCardId);
+            return result;
         }
 
         /// <summary>单卡异常标记（左栏行尾红字/中栏 note，短词）：形状违规。</summary>

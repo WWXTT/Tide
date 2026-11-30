@@ -232,9 +232,12 @@ namespace CardCore
             return e is Card c && ReferenceEquals(c.GetController() ?? c.GetOwner(), opp);
         }
 
-        /// <summary>域内是否含对方侧卡区（送牌族判定输入）。</summary>
+        /// <summary>域内是否含对方侧卡区（送牌族判定输入；2026-11-30 2.5a：kinds 读取改轴——
+        /// 卡区=Hand/Deck/Graveyard/Exile/ElementPool 五功能区，战场/角色/场地/Self 不在内）。</summary>
         private static bool HasEnemyCardZone(AtomicEffectInstance atom)
-            => atom.TargetKinds.Any(k => TargetKindRules.IsCardKind(k) && TargetKindRules.IsEnemySide(k));
+            => atom?.Axis != null && atom.Axis.Selectors.Any(s => s != null
+               && TargetRegionRules.SideOf(s.Region) == RegionSide.Opposing
+               && TargetRegionRules.ZoneOf(s.Region) is not Zone.None and not Zone.Battlefield);
 
         /// <summary>治疗会被改变（与 DamagedFilter 同口径：未满血，或满血仍有实得——反疗改写/
         /// 丰盈溢出，单源 RuleAuraComponents.IsHealMeaningfulAtFullHp，2026-11-02 补丰盈支）。</summary>
@@ -262,22 +265,24 @@ namespace CardCore
         // ======================================== 内部 ========================================
 
         // ---- 单位域代价（2026-10-31 用户定案：代价支付禁用全域） ----
-        // 代价原子指向战场单位（TargetKind 1-4）时只作用于**一个**单位（结算期经
+        // 代价原子域指向战场单位时只作用于**一个**单位（结算期经
         // TargetSelectionService 现选：本地弹选/联机反问/AI 自动代选），不再全域逐目标结算。
         // 可付性=能指定一个目标即可（无数值门槛；1/1 指定扣成 -1/-1 亦成立，死亡照常）——
         // 代价量级限制归数据侧，不在引擎闸。
 
-        /// <summary>单位域代价原子（TargetKinds 含战场单位种类 1-4）。</summary>
+        /// <summary>单位域代价原子（旧判据=kinds 含战场单位种类 1-4——轴等价=战场/角色/场地
+        /// selector 任一在场；场地派生 kinds 3/4 同属单位位，2026-11-30 2.5a 改轴判定）。</summary>
         public static bool IsUnitDomainCost(AtomicEffectInstance atom)
-            => atom != null && atom.TargetKinds != null
-               && atom.TargetKinds.Any(k => TargetKindRules.IsUnitKind(k));
+            => atom != null && atom.Axis != null && atom.Axis.Selectors.Any(s => s != null
+               && (TargetRegionRules.ZoneOf(s.Region) == Zone.Battlefield
+                   || (s.Region != TargetRegion.Self
+                       && (TargetRegionRules.IsCharacter(s.Region) || TargetRegionRules.IsFieldRegion(s.Region)))));
 
         private static bool HasDomain(AtomicEffectInstance atom)
-            => atom.TargetKinds != null && atom.TargetKinds.Count > 0;
+            => !EffectDomainResolver.IsEmpty(atom?.Axis);
 
         private static bool IsSelfDomain(AtomicEffectInstance atom)
-            => atom.TargetKinds != null && atom.TargetKinds.Count == 1
-               && atom.TargetKinds[0] == (int)TargetKind.Self;
+            => EffectDomainResolver.IsSelfOnly(atom?.Axis);
 
         private static int ZoneCount(ZoneManager zm, Player player, Zone zone)
         {
@@ -310,7 +315,7 @@ namespace CardCore
                 ZoneManager = zm,
                 ElementPool = ctx?.ElementPool,
             };
-            return Attribute.EffectHandlerRegistry.ResolveCandidates(atom.TargetKinds, atom.Filter, resolveCtx, atom.Axis)
+            return Attribute.EffectHandlerRegistry.ResolveCandidates(atom.Axis, atom.Filter, resolveCtx) // 2.5a：kinds 读取改轴
                    ?? new List<Entity>();
         }
 

@@ -484,8 +484,8 @@ namespace CardCore
             for (int i = 0; i < payloadCost.Payloads.Count; i++)
             {
                 var atom = payloadCost.Payloads[i];
-                if (atom == null || atom.TargetKinds == null || atom.TargetKinds.Count == 0) continue; // 无域原子：无目标语义照常执行
-                var current = Attribute.EffectHandlerRegistry.ResolveCandidates(atom.TargetKinds, atom.Filter, resolveCtx, atom.Axis);
+                if (EffectDomainResolver.IsEmpty(atom?.Axis)) continue; // 无域原子：无目标语义照常执行（2.5a 改轴）
+                var current = Attribute.EffectHandlerRegistry.ResolveCandidates(atom.Axis, atom.Filter, resolveCtx); // 2.5a 改轴
                 if (current != null) current.RemoveAll(e => ReferenceEquals(e, card)); // 本卡施放中仍留来源区（S3b）：不作自己的代价目标
                 if (current == null || current.Count == 0) return true; // 该原子域已空：必然全灭
                 // 单位域代价（2026-10-31 定案）：声明期不预选（该位恒 null）——无预选目标可验；
@@ -942,7 +942,7 @@ namespace CardCore
             {
                 foreach (var atom in payloadCost.Payloads)
                 {
-                    if (atom == null || atom.TargetKinds == null || atom.TargetKinds.Count == 0)
+                    if (EffectDomainResolver.IsEmpty(atom?.Axis)) // 2.5a：kinds 读取改轴
                     {
                         byAtom.Add(null); // 无域原子（无目标语义）：可发动
                         continue;
@@ -955,7 +955,7 @@ namespace CardCore
                         ZoneManager = core.ZoneManager,
                         ElementPool = core.ElementPool,
                     };
-                    var resolved = Attribute.EffectHandlerRegistry.ResolveCandidates(atom.TargetKinds, atom.Filter, resolveCtx);
+                    var resolved = Attribute.EffectHandlerRegistry.ResolveCandidates(atom.Axis, atom.Filter, resolveCtx); // 2.5a 改轴
                     // 出牌两阶段（2026-10-04 定案）原文：代价也是一个完整效果，先选定其目标；代价无法执行（无目标）→ 发动无效。
                     if (resolved != null) resolved.RemoveAll(e => ReferenceEquals(e, card)); // 声明期本卡尚在手：不作代价目标
                     var list = resolved ?? new List<Entity>();

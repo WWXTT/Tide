@@ -221,6 +221,23 @@ namespace CardCore.Editor
         ///    完整候选域含、随机可命中（绕过选择）；全部档（TargetCount≤0）≡全取；选一/选多预检用显示域
         ///    （唯一候选被隐藏时不可发动；扰魔断言已随 2026-10-13 退役改隐密）。
         /// </summary>
+        /// <summary>共享轴原子夹具（2.5a）：对方战场:生物；对方角色 单原子——旧 kind[2]
+        /// 共享池（对方生物+角色）的轴同形；filter 可选（如 Stealth）。</summary>
+        private static System.Collections.Generic.List<CardCore.AtomicEffectInstance> SharedEnemyUnitAxis(string filter = null)
+        {
+            CardCore.TargetAxisRules.TryParseDomain("对方战场:生物；对方角色", out var axis);
+            axis.Filter = filter ?? ""; // 轴路径的 filter 由 axis.Filter 承载（ResolveCandidates 忽略散参 filter）
+            return new System.Collections.Generic.List<CardCore.AtomicEffectInstance>
+            {
+                new CardCore.AtomicEffectInstance
+                {
+                    Type = CardCore.AtomicEffectType.DealDamage,
+                    Axis = axis,
+                    Filter = filter ?? "",
+                },
+            };
+        }
+
         private static void TestRandomness(GameCore core, Player p1, Player p2)
         {
             EnsureMainPhase(core, p1);
@@ -282,8 +299,8 @@ namespace CardCore.Editor
                 ZoneManager = core.ZoneManager,
                 ElementPool = core.ElementPool,
             };
-            var kinds = new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit };
-            var full = CardCore.Attribute.EffectHandlerRegistry.ResolveCandidates(kinds, "", ctx);
+            CardCore.TargetAxisRules.TryParseDomain("对方战场:生物", out var kindsAxis);
+            var full = CardCore.Attribute.EffectHandlerRegistry.ResolveCandidates(kindsAxis, "", ctx);
             Assert(full.Contains(hiddenUnit) && full.Contains(plain),
                    "隐密口径：完整候选域含隐密单位（范围波及/随机可命中——域层不再剔除）");
             var manual = CardCore.TargetResolver.ExcludeUnselectable(full, p1);
@@ -291,17 +308,23 @@ namespace CardCore.Editor
                    "隐密口径：手动显示域不含隐密（弹窗不显示，AI/无头代替选取同口径）");
 
             // ---- 2. 目标随机：TargetCount=2 不弹交互、从完整域抽取 ----
+            // 2026-11-30 2.5a：域读轴（UnionAxisOf）——kinds-only 直构 def 补共享轴原子
+            //（对方战场:生物；对方角色——旧 kind[2] 池=对方生物+角色 同形；TargetDomain 字段留 2.5b 删）
             var def = new CardCore.EffectDefinition
             {
                 Id = "VERIFY_RANDOM_2",
                 SelectionMode = CardCore.SelectionMode.Multiple, // 单范围·选多（域={EnemyLivingUnit}）
                 RandomTarget = true,
                 TargetCount = 2,
-                TargetDomain = new List<int>(kinds),
+                Effects = SharedEnemyUnitAxis(),
             };
             var picked = CardCore.Attribute.EffectHandlerRegistry
                 .ResolveCompositionTargetsAsync(def, ctx).GetAwaiter().GetResult();
-            Assert(picked.Count == 2 && picked.All(t => full.Contains(t)),
+            // 随机参考域=def 自身轴同域（2026-11-30 2.5a SharedEnemyUnitAxis=对方生物+角色——
+            // 旧参考 full 只列生物，角色 p2 入候选后 ⊆ 断言失配；2026-12-01 参考域随轴改同域）
+            CardCore.TargetAxisRules.TryParseDomain("对方战场:生物；对方角色", out var randRefAxis);
+            var randFull = CardCore.Attribute.EffectHandlerRegistry.ResolveCandidates(randRefAxis, "", ctx);
+            Assert(picked.Count == 2 && picked.All(t => randFull.Contains(t)),
                    $"单位随机：抽 2 且成员 ⊆ 完整候选域（实际 {picked.Count} 个）");
 
             // 随机可命中隐密（概率断言：候选=p2+hiddenUnit+plain 共 3，抽 2 单轮命中概率 2/3；40 轮全 miss ≈ 1e-19）
@@ -319,11 +342,11 @@ namespace CardCore.Editor
                 Id = "VERIFY_RANDOM_ALL",
                 SelectionMode = CardCore.SelectionMode.Multiple,
                 RandomTarget = true,
-                TargetDomain = new List<int>(kinds),
+                Effects = SharedEnemyUnitAxis(),
             };
             var pickedAll = CardCore.Attribute.EffectHandlerRegistry
                 .ResolveCompositionTargetsAsync(defAll, ctx).GetAwaiter().GetResult();
-            Assert(pickedAll.Count == full.Count, $"单位随机：全部档 ≡ 全取（{pickedAll.Count} vs {full.Count}）");
+            Assert(pickedAll.Count == randFull.Count, $"单位随机：全部档 ≡ 全取（{pickedAll.Count} vs {randFull.Count}）");
 
             // ---- 3. 选一预检走显示域：唯一候选是扰魔 → 不可发动 ----
             var loneDef = new CardCore.EffectDefinition
@@ -333,8 +356,8 @@ namespace CardCore.Editor
                 TargetCount = 1,
                 // Stealth filter = 仅指潜行中——完整候选只剩新造的潜行单位（普通/隐密被 filter 排除），
                 // 而选一/选多显示域又把它隐藏 → "完整域有候选、显示域空"的正交样本
-                TargetDomain = new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit },
                 TargetFilter = "Stealth",
+                Effects = SharedEnemyUnitAxis("Stealth"),
             };
             var stealthUnit = Spawn(p2, 1, 1);
             stealthUnit.AddCounters(CardCore.Attribute.CounterRules.StealthCounter, 1); // 潜行已指示物化（2026-10-08）
@@ -392,7 +415,7 @@ namespace CardCore.Editor
                 ZoneManager = core.ZoneManager,
                 ElementPool = core.ElementPool,
             };
-            var enemyKinds = new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit };
+            // 2.5c kinds 退场：enemyKinds 列表删除（SharedEnemyUnitAxis 轴即「对方战场:生物；对方角色」）
 
             // ---- 1. 帷幕：不拦攻击（攻击侧由守卫承担） ----
             var curtain = Spawn(p2, 2, 5, Attribute.KeywordRules.Taunt);
@@ -407,7 +430,8 @@ namespace CardCore.Editor
             var manualDef = new CardCore.EffectDefinition
             {
                 Id = "VERIFY_TAUNT_M", SelectionMode = CardCore.SelectionMode.Single,
-                TargetCount = 1, TargetDomain = new List<int>(enemyKinds),
+                TargetCount = 1,
+                Effects = SharedEnemyUnitAxis(),
             };
             var manualPicked = CardCore.Attribute.EffectHandlerRegistry
                 .ResolveCompositionTargetsAsync(manualDef, ctx).GetAwaiter().GetResult();
@@ -418,7 +442,8 @@ namespace CardCore.Editor
             {
                 Id = "VERIFY_TAUNT_R", SelectionMode = CardCore.SelectionMode.Single,
                 RandomTarget = true,
-                TargetCount = 1, TargetDomain = new List<int>(enemyKinds),
+                TargetCount = 1,
+                Effects = SharedEnemyUnitAxis(),
             };
             var randPicked = CardCore.Attribute.EffectHandlerRegistry
                 .ResolveCompositionTargetsAsync(randDef, ctx).GetAwaiter().GetResult();
@@ -428,7 +453,7 @@ namespace CardCore.Editor
             var fullDef = new CardCore.EffectDefinition
             {
                 Id = "VERIFY_TAUNT_F", SelectionMode = CardCore.SelectionMode.Whole,
-                TargetDomain = new List<int>(enemyKinds),
+                Effects = SharedEnemyUnitAxis(),
             };
             var fullPicked = CardCore.Attribute.EffectHandlerRegistry
                 .ResolveCompositionTargetsAsync(fullDef, ctx).GetAwaiter().GetResult();
@@ -451,7 +476,8 @@ namespace CardCore.Editor
                 ZoneManager = core.ZoneManager,
                 ElementPool = core.ElementPool,
             };
-            var cands = CardCore.Attribute.EffectHandlerRegistry.ResolveCandidates(enemyKinds, "", sickCtx);
+            CardCore.TargetAxisRules.TryParseDomain("对方战场:生物", out var sickAxis);
+            var cands = CardCore.Attribute.EffectHandlerRegistry.ResolveCandidates(sickAxis, "", sickCtx);
             Assert(!cands.Contains(p2) && cands.Contains(other),
                    "紊乱：效果候选域剔除角色（源紊乱的效果不可指角色）");
             Assert(!combat.CanAttackTarget(sick, p2, p1) && combat.CanAttackTarget(sick, other, p1),
@@ -518,8 +544,9 @@ namespace CardCore.Editor
                     SelectionMode = (int)CardCore.SelectionMode.WholeUnion, // 全域=组合期全取档（2026-09-21）
                     AtomicEffects = new List<AtomicEffectEntry>
                     {
-                        // 双侧域 {1,2}（SideLock=0 不属错边）；显式费红4=1×1×期望4 口径
-                        AtomRefs.New(CardCore.AtomicEffectType.DealDamage, value: 1, kinds: new List<int> { 1, 2 })
+                        // 声明双 kinds{1,2}（SideLock=0 不属错边）——2026-11-30 极性单侧不变量后
+                        // 运行时收窄对方侧（轴=对方战场:生物）；显式费红4 沿旧口径不再随目标数联动
+                        AtomRefs.New(CardCore.AtomicEffectType.DealDamage, value: 1, domain: "双方战场:生物")
                     },
                 });
                 var sweepCard = InjectCard(core, p1, sweepCardData);
@@ -573,16 +600,15 @@ namespace CardCore.Editor
                 core.ZoneManager.GetZoneContainer(p1).Remove(orphan, Zone.ElementPool);
 
             // ---- 1. 表行锚（P0 无域化：行无 Domain/TargetKinds，候选域在 NoDomainTargetScopes 白名单；
-            // 2026-11-29 用户确认：牺牲=1 灰费，不是 0 费） ----
+            // 2026-12-01 用户定案：牺牲=0 费（承认 2026-11-30 20:43 批清零新口径；旧「1 灰费」口径作废）） ----
             var cfg = CardCore.Attribute.AtomicEffectTable.GetByType(AtomicEffectType.Sacrifice);
-            Assert(cfg != null && cfg.TotalUnitCost == 1f && cfg.Polarity == 0f
+            Assert(cfg != null && cfg.TotalUnitCost == 0f && cfg.Polarity == 0f
                    && string.IsNullOrEmpty(cfg.Domain)
-                   && (cfg.GetTargetKindList()?.Count ?? 0) == 0
+                   && (CardCore.TargetAxisRules.TryParseDomain(cfg.Domain, out var sacRowAxis) ? CardCore.EffectDomainResolver.IsEmpty(sacRowAxis) : true)
                    && (cfg.TargetFilter ?? "") == ""
                    && ElementAffinities.GetAffinityForEffect(AtomicEffectType.Sacrifice).IsGeneric,
-                   $"牺牲表行：1 灰费 Pol=0 无 Domain（P0 2026-11-19 无域原子——候选域在 NoDomainTargetScopes 白名单，"
-                   + $"不在行；Domain='{cfg?.Domain ?? "<null>"}'；kinds="
-                   + $"{(cfg != null && cfg.GetTargetKindList() != null ? string.Join("/", cfg.GetTargetKindList()) : "<null>")}）");
+                   $"牺牲表行：0 费 Pol=0 无 Domain（P0 2026-11-19 无域原子——候选域在 NoDomainTargetScopes 白名单，"
+                   + $"不在行；Domain='{cfg?.Domain ?? "<null>"}'；域=Domain 唯一口径，2026-11-30 kinds 退场）");
             // 无域白名单（与 LAE/声明期闸同源）：牺牲=己方战场生物/结界+己方元素池卡，Prefix 行模式
             string sacScopeDomain, sacScopeFilter;
             CardCore.TargetAxis sacAxis = null;
@@ -650,9 +676,9 @@ namespace CardCore.Editor
             };
             var land = InjectCard(core, p1, landData);
             Assert(GameActions.AddToElementPool(core, p1, land), "牺牲段：地牌入池");
-            // 无域白名单域串产轴收候选（与声明期闸 NoDomainDeclarableBlockReason/LAE 同一口径——行 kinds 恒空）
+            // 无域白名单域串产轴收候选（与声明期闸 NoDomainDeclarableBlockReason/LAE 同一口径——行 Domain 恒空）
             var rowCandidates = CardCore.Attribute.EffectHandlerRegistry.ResolveCandidates(
-                null, sacScopeFilter, ctx, sacAxis);
+                sacAxis, sacScopeFilter, ctx);
             Assert(rowCandidates.Contains(mine) && rowCandidates.Contains(mineEnchant) && rowCandidates.Contains(land)
                    && !rowCandidates.Contains(foeUnit) && !rowCandidates.Contains(foeEnchant),
                    "牺牲候选域：己方生物/结界/池内地牌入候选，对手单位不入（无域白名单轴=己方三区，2026-11-19 P0）");
@@ -757,7 +783,7 @@ namespace CardCore.Editor
             var cfg = CardCore.Attribute.AtomicEffectTable.GetByType(AtomicEffectType.Dormancy);
             Assert(cfg != null && cfg.TotalUnitCost == 0f && cfg.Polarity == 0f
                    && string.IsNullOrEmpty(cfg.Domain)
-                   && (cfg.GetTargetKindList()?.Count ?? 0) == 0
+                   && (CardCore.TargetAxisRules.TryParseDomain(cfg.Domain, out var sacRowAxis) ? CardCore.EffectDomainResolver.IsEmpty(sacRowAxis) : true)
                    && (cfg.TargetFilter ?? "") == "",
                    $"蛰伏表行：0费 Pol=0 无 Domain（P0 2026-11-19 无域原子——Domain='{cfg?.Domain ?? "<null>"}'）");
             // ---- 2. 白名单锚：己方元素池:卡（Prefix 行模式）----

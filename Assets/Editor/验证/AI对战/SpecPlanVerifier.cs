@@ -94,7 +94,7 @@ namespace CardCore.Editor.Tests
                         {
                             new AtomicEffectEntry
                             {
-                                refId = row.HashId, kinds = new List<int> { 1 }, count = 1,
+                                refId = row.HashId, domain = "己方战场:生物", count = 1,
                                 valueExpr = "ref.power", valueMax = 12,
                             },
                         },
@@ -274,8 +274,8 @@ namespace CardCore.Editor.Tests
                         SelectionMode = -1, TargetCount = -2,
                         AtomicEffects = new List<AtomicEffectEntry>
                         {
-                            new AtomicEffectEntry { refId = row.HashId, value = 1, kinds = new List<int> { 2 }, count = 1 },
-                            new AtomicEffectEntry { refId = row.HashId, value = 2, kinds = new List<int> { 2 }, count = 1 },
+                            new AtomicEffectEntry { refId = row.HashId, value = 1, domain = "对方战场:生物", count = 1 },
+                            new AtomicEffectEntry { refId = row.HashId, value = 2, domain = "对方战场:生物", count = 1 },
                         },
                     },
                 },
@@ -472,7 +472,7 @@ namespace CardCore.Editor.Tests
             foreach (var c in cases)
             {
                 var cfg = Attribute.AtomicEffectTable.GetByType(c.type);
-                var entry = new AtomicEffectEntry { refId = cfg.HashId, kinds = new List<int> { c.kind }, count = 1 };
+                var entry = new AtomicEffectEntry { refId = cfg.HashId, domain = c.kind == 1 ? "己方战场:生物" : "对方战场:生物", count = 1 };
                 string rendered = AtomText.Render(cfg, entry, null);
                 checks.Add(new Check(!string.IsNullOrEmpty(rendered)
                     && !rendered.Contains("{reference}") && !rendered.Contains("{target}")

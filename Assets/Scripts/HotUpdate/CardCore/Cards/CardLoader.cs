@@ -971,7 +971,7 @@ namespace CardCore
         /// （可见不炸——坏卡点名，装载不中断）。
         /// 同场校验组合上限：主序列原子 ≤ 2（2026-09-10 攻/守效果化定案——
         /// 三种合法组合形式：抉择 / 条件奖励(门) / 并列；超限告警不拦截）。
-        /// 单范围域宽校验（2026-09-16 六值定案）：模式 0/1/2 要求组合域单一 TargetKind——
+        /// 单范围域宽校验（2026-09-16 六值定案）：模式 0/1/2 要求组合域单一区域形状——
         /// 一个 {target} 只能从一个范围选择，多范围域须用 3/4/5。
         /// </summary>
         private static void ValidateComboDomains(List<CardData> cards)
@@ -1062,24 +1062,22 @@ namespace CardCore
                     // 「作用范围须落在原子域交集内」拦截收窄）。合成器新数据 header 恒空，本闸原已不触。
 
                     // 单范围域宽校验（2026-09-16 六值定案核心）：一个 {target} 只能从一个范围选择——
-                    // 模式 0/1/2（Single/Multiple/Whole）要求组合域恰为单一 TargetKind，违反=数据错误
+                    // 模式 0/1/2（Single/Multiple/Whole）要求组合域恰为单一区域形状，违反=数据错误
                     //（converter 已覆写的强制 WholeUnion 不受影响；域空=无目标效果不在此列）。
                     // 逐原子目标制（2026-10-09）：组合域=并集仅作展示/预检，宽度不限——不在此校验。
+                    // 2026-12-01 死路注记：卡表 def 全部经 ConvertOne→PrecomputeDomains 置
+                    // PerAtomTargets=true，本分支对装载路径不可达——保留作未来共享单选口径的防御闸。
                     if (!def.PerAtomTargets && SelectionModeRules.IsSingleScope(def.SelectionMode))
                     {
-                        var modeDomains = new List<List<int>> { def.TargetDomain };
-                        if (def.ChoiceDomains != null)
-                            foreach (var cd in def.ChoiceDomains)
-                                if (cd != null && cd.Count > 0) modeDomains.Add(cd);
-                        foreach (var dom in modeDomains)
+                        // 域宽=SelectorShapeCount 区域形状计数（2026-11-30 2.5c 起=轴 selector 的
+                        //（区域×侧别×类别）去重计数——docs/目标域契约.md §9 轴助手单源；
+                        // 原「区级 kind 数/计划 §5.1」口径注释随 kinds 退场作废）。
+                        var domCount = EffectDomainResolver.SelectorShapeCount(EffectDomainResolver.UnionAxisOf(def));
+                        if (domCount > 1)
                         {
-                            if (dom != null && dom.Count > 1)
-                            {
-                                TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName}) 效果 {def.Id}："
-                                             + $"声明单范围模式 {def.SelectionMode}（{string.Join(",", dom)} 共 {dom.Count} 个范围）——"
-                                             + "一个 {{target}} 只能从一个范围选择，应改用多范围模式 3/4/5");
-                                break;
-                            }
+                            TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName}) 效果 {def.Id}："
+                                         + $"声明单范围模式 {def.SelectionMode}（共 {domCount} 个范围）——"
+                                         + "一个 {{target}} 只能从一个范围选择，应改用多范围模式 3/4/5");
                         }
                     }
 
@@ -1097,27 +1095,41 @@ namespace CardCore
                     }
 
                     // 逐原子目标制（2026-10-09）：无 header 声明=各原子按自身域独立解析，交集断链退役——
-                    // 改为单条效果作用域上限兜底：主序列原子极性过滤域**并集 ≤4 个不同 TargetKind**
+                    // 改为单条效果作用域上限兜底：主序列原子极性过滤域**并集 ≤4 个不同区域形状**
                     //（合成器加入门的装载期兜底；无域原子不计数）。
                     if (def.PerAtomTargets)
                     {
-                        var unionKinds = new HashSet<int>();
+                        // 并集宽度=逐原子轴 selector 的区域形状并集计数（2026-11-30 2.5b 起；
+                        // 2.5c SelectorShapeCount=（区域×侧别×类别）形状计数——docs/目标域契约.md §9
+                        // 轴助手单源；旧 TargetKinds/KindsOfAxis/「计划 §5.1」口径注释随 kinds 退场作废）
+                        var unionShapes = new System.Collections.Generic.HashSet<string>();
                         foreach (var atom in mainAtoms)
                         {
-                            if (atom == null) continue;
-                            foreach (var k in atom.TargetKinds ?? new List<int>())
-                                unionKinds.Add(k);
+                            if (atom == null || atom.Axis == null) continue;
+                            foreach (var sel in atom.Axis.Selectors)
+                            {
+                                if (sel == null) continue;
+                                if (sel.Region == TargetRegion.Self) { unionShapes.Add("self"); continue; }
+                                var zn = TargetRegionRules.ZoneOf(sel.Region).ToString();
+                                var sd = TargetRegionRules.SideOf(sel.Region).ToString();
+                                if (TargetRegionRules.IsCharacter(sel.Region)) { unionShapes.Add("role-" + sd); continue; }
+                                if (TargetRegionRules.IsFieldRegion(sel.Region)) { unionShapes.Add("field-" + sd); continue; }
+                                unionShapes.Add(zn + "-" + sd + "-bio");
+                                if ((sel.Categories & TargetCategory.Enchantment) != 0)
+                                    unionShapes.Add(zn + "-" + sd + "-ench");
+                            }
                         }
-                        if (unionKinds.Count > 4)
+                        if (unionShapes.Count > 4)
                             TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName}) 效果 {def.Id}："
-                                           + $"主序列原子作用域并集 {unionKinds.Count} 个超上限 4"
-                                           + $"（{TargetKindRules.Format(unionKinds.ToList())}）——逐原子目标制单条效果限 4 个作用范围");
+                                           + $"主序列原子作用域并集 {unionShapes.Count} 个超上限 4"
+                                           + $"（{unionShapes.Count} 个作用形状）——逐原子目标制单条效果限 4 个作用范围");
                         continue;
                     }
 
                     // 共享口径（header 声明）域非空恒过；域空=全无目标原子（无断链可断——
                     // 旧「带域原子交集空=断链」拦截已随逐原子目标制退役：域不交的组合现按各原子自解析，合法）。
-                    if (def.TargetDomain == null || def.TargetDomain.Count > 0) continue;
+                    //（2026-11-30 2.5a：判空增原子轴并集——TargetDomain 读取退役）
+                    if (!EffectDomainResolver.IsEmpty(EffectDomainResolver.UnionAxisOf(def))) continue;
                 }
             }
         }
@@ -1236,8 +1248,13 @@ namespace CardCore
                         if (a == null || string.IsNullOrEmpty(a.refId)) return false;
                         var row = Attribute.AtomicEffectTable.GetByHashId(a.refId);
                         if (row?.EnumName?.StartsWith("Grant") != true) return false;
-                        var kinds = row.GetTargetKindList();
-                        return kinds != null && kinds.Any(k => k >= 1 && k <= 4); // 可指向单位（别人）
+                        // 2.5a：可指向单位（kinds 1-4 等价）=行轴含战场/角色/场地 selector 任一
+                        return TargetAxisRules.TryParseDomain(row.Domain, out var gAxis)
+                            && gAxis.Selectors.Any(s => s != null
+                                && (TargetRegionRules.ZoneOf(s.Region) == Zone.Battlefield
+                                    || (s.Region != TargetRegion.Self
+                                        && (TargetRegionRules.IsCharacter(s.Region)
+                                            || TargetRegionRules.IsFieldRegion(s.Region)))));
                     }
                     bool grantsOthers = (eff.AtomicEffects ?? new List<AtomicEffectEntry>()).Any(GrantsOthers)
                         || (eff.Steps ?? new List<EffectStepData>()).Any(s => s != null && GrantsOthers(s.atomic));

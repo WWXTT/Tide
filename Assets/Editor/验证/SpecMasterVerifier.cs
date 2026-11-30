@@ -604,7 +604,7 @@ namespace CardCore.Editor.Tests
                     CostType = (int)CostType.Payload,
                     payloads = new List<AtomicEffectEntry>
                     {
-                        new AtomicEffectEntry { refId = "03c85bc4", kinds = new List<int> { 8 }, value = 1 },
+                        new AtomicEffectEntry { refId = "03c85bc4", domain = "对方牌库:卡", value = 1 },
                     },
                 },
             };

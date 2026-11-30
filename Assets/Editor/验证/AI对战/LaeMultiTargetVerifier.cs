@@ -374,8 +374,8 @@ namespace CardCore.Editor.Tests
                 TargetCount = -2,   // 未声明——每原子 count=1 显式声明
                 AtomicEffects = new List<AtomicEffectEntry>
                 {
-                    new AtomicEffectEntry { refId = dmg.HashId, value = 2, kinds = new List<int> { 2 }, count = 1 },
-                    new AtomicEffectEntry { refId = heal.HashId, value = 2, kinds = new List<int> { 1 }, count = 1 },
+                    new AtomicEffectEntry { refId = dmg.HashId, value = 2, domain = "对方战场:生物", count = 1 },
+                    new AtomicEffectEntry { refId = heal.HashId, value = 2, domain = "己方战场:生物", count = 1 },
                 },
             };
             return new CardData { ID = "C_TMP_PERATOM_PROBE", CardName = "探针·逐原子", Supertype = Cardtype.Spell, Effects = new List<CardEffectData> { eff } };
@@ -586,8 +586,8 @@ namespace CardCore.Editor.Tests
                 TargetCount = -2,
                 AtomicEffects = new List<AtomicEffectEntry>
                 {
-                    new AtomicEffectEntry { refId = bounce.HashId, value = 2, kinds = new List<int> { 2 }, count = 2 },
-                    new AtomicEffectEntry { refId = recover.HashId, value = 2, kinds = new List<int> { 9 }, count = 2 },
+                    new AtomicEffectEntry { refId = bounce.HashId, value = 2, domain = "对方战场:生物", count = 2 },
+                    new AtomicEffectEntry { refId = recover.HashId, value = 2, domain = "己方墓地:卡", count = 2 },
                 },
             };
             return new CardData { ID = "C_TMP_PARALLEL_PROBE", CardName = "探针·并列弹回回收", Supertype = Cardtype.Spell, Effects = new List<CardEffectData> { eff } };
@@ -1710,7 +1710,7 @@ namespace CardCore.Editor.Tests
                     CostType = (int)CostType.Payload,
                     payloads = new List<AtomicEffectEntry>
                     {
-                        new AtomicEffectEntry { refId = "03c85bc4", kinds = new List<int> { 8 }, value = 1 },
+                        new AtomicEffectEntry { refId = "03c85bc4", domain = "对方牌库:卡", value = 1 },
                     },
                 },
             };

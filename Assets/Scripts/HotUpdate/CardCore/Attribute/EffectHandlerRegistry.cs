@@ -168,13 +168,13 @@ namespace CardCore.Attribute
             return true;
         }
 
-        /// <summary>每实例有效目标参数（域模型）：实例解析域 + 实例 filter + 计数恒 1
+        /// <summary>每实例有效目标参数（域模型）：实例轴 + 实例 filter + 计数恒 1
         /// （2026-09-10 表级 TargetCount 列删除——分支奖励等免编排路径的单原子按 1 个目标结算；
-        /// 多目标需求由组合层 TargetCount 声明）。</summary>
-        private static (List<int> kinds, string filter, int count) GetEffectiveDomain(AtomicEffectInstance effect)
+        /// 多目标需求由组合层 TargetCount 声明。2026-11-30 2.5a：域=实例轴，TargetKinds 读取改轴）。</summary>
+        private static (TargetAxis axis, string filter, int count) GetEffectiveDomain(AtomicEffectInstance effect)
         {
             // 免编排路径无 def 可回落：实例每原子声明优先（2026-10-09），未声明恒 1（旧口径）
-            return (effect.TargetKinds ?? new List<int>(),
+            return (effect.Axis,
                     effect.Filter ?? "",
                     effect.TargetCount != -2 ? effect.TargetCount : 1);
         }
@@ -203,8 +203,10 @@ namespace CardCore.Attribute
         {
             if (def == null || context == null) return new List<Entity>();
 
-            // per-mode 域（ChoiceDomains）已随 2026-10-31 P12 抉择退役恒 null——统一 def.TargetDomain
-            var domain = def.TargetDomain;
+            // per-mode 域（ChoiceDomains）已随 2026-10-31 P12 抉择退役恒 null——
+            // 2026-11-30 2.5a：组合域=原子轴并集（UnionAxisOf；def.TargetDomain 读取退役——
+            // header 声明型 legacy 数据不在库，声明视图随 2.5b 删字段退役）
+            var domainAxis = EffectDomainResolver.UnionAxisOf(def);
             // 无目标效果（区域自结算类：抽卡/磨牌/看顶等，2026-09-11 语义修正）——
             // 域非空也不解析候选、不弹选（牌库是隐藏信息；handler 按域自结算）
             // 相同目标定案（2026-10-04）：None 但组合域含**可见区**且调用方未预选目标（触发式）不再早退——
@@ -213,17 +215,17 @@ namespace CardCore.Attribute
             // 消灭逐原子独立解析的退化兜底。域空/全隐藏区维持早退（隐藏区每原子兜底=首候选，不弹窗）。
             // 施放路径声明期已预选目标（instance.Targets 非空），不进本函数——域校验口径不变。
             if (def.SelectionMode == SelectionMode.None
-                && (domain == null || domain.Count == 0 || TargetKindRules.AllHiddenZone(domain)))
+                && (EffectDomainResolver.IsEmpty(domainAxis) || EffectDomainResolver.AllHiddenZone(domainAxis)))
                 return new List<Entity>();
             bool noneAsSingle = def.SelectionMode == SelectionMode.None; // None+可见域：按选一共享
-            if (domain == null || domain.Count == 0) return new List<Entity>(); // 无目标效果
+            if (EffectDomainResolver.IsEmpty(domainAxis)) return new List<Entity>(); // 无目标效果
 
-            var candidates = ResolveCandidates(domain, def.TargetFilter, context);
-            GameActions.Crumb($"comp-targets def={def.Id} mode={def.SelectionMode} dom={TargetKindRules.Format(domain)} cands={candidates.Count} sel={context.Controller?.Name}");
+            var candidates = ResolveCandidates(domainAxis, def.TargetFilter, context);
+            GameActions.Crumb($"comp-targets def={def.Id} mode={def.SelectionMode} axis={domainAxis.Zh} cands={candidates.Count} sel={context.Controller?.Name}");
             if (candidates.Count == 0)
             {
                 // Self 域空转诊断（原 Self 模式口径）：源不在候选（瞬间在发动区不在单位域）
-                if (domain.Count == 1 && domain[0] == (int)TargetKind.Self)
+                if (EffectDomainResolver.IsSelfOnly(domainAxis))
                     TideLog.Warn(
                         $"[TargetDomain] 域={{Self}} 但源不在候选内（瞬间在发动区？）——效果空转: {def.Id}");
                 return candidates;
@@ -266,8 +268,8 @@ namespace CardCore.Attribute
             {
                 // 选一个（2026-10-16 晚定案）：候选 ≤ 需求（无可选余地）自动取不弹窗——
                 // 落点可见性走历史记录；纯 Self 域=源卡自身同自动；AI/无头 Service 选首不变
-                if (ShouldAutoTake(domain, candidates.Count, need: 1, allSemantics: false))
-                    return AutoTake(candidates, 1, domain, context.Controller, allSemantics: false);
+                if (ShouldAutoTake(domainAxis, candidates.Count, need: 1, allSemantics: false))
+                    return AutoTake(candidates, 1, domainAxis, context.Controller, allSemantics: false);
                 return await TargetSelectionService.RequestAsync(new TargetSelectionRequest
                 {
                     Candidates = candidates,
@@ -295,9 +297,9 @@ namespace CardCore.Attribute
             int need = noneAsSingle ? 1 : (def.TargetCount > 0 ? def.TargetCount : candidates.Count);
             // 固定数量档（None 共享选一 / TargetCount>0）：候选 ≤ 需求自动取（2026-10-16 晚定案
             //——反转当日早间「一律弹选」口径，落点可见性走历史记录）；数量≤0=全取维持自动
-            if (ShouldAutoTake(domain, candidates.Count, need,
+            if (ShouldAutoTake(domainAxis, candidates.Count, need,
                     allSemantics: def.TargetCount <= 0 && !noneAsSingle))
-                return AutoTake(candidates, need, domain, context.Controller,
+                return AutoTake(candidates, need, domainAxis, context.Controller,
                     allSemantics: def.TargetCount <= 0 && !noneAsSingle);
             return await TargetSelectionService.RequestAsync(new TargetSelectionRequest
             {
@@ -315,25 +317,39 @@ namespace CardCore.Attribute
         /// 即自动取，不弹确认窗；「效果作用到哪儿」的可见性交给历史记录，不通过复杂化操作。
         /// 纯 Self 域（唯一候选=源卡自身——守护类关键词效果）与全取档（数量声明 ≤0=全部）
         /// 维持自动；AI/无头 Service 选首同结果。
-        /// 2026-11-02 提 public：LAE/SimpleAI 镜像「候选≤需求→引擎自动取不占选择权」口径（单源防漂移）。</summary>
-        public static bool ShouldAutoTake(List<int> kinds, int candidateCount, int need, bool allSemantics)
+        /// 2026-11-02 提 public：LAE/SimpleAI 镜像「候选≤需求→引擎自动取不占选择权」口径（单源防漂移）。
+        /// （2026-11-30 2.5a：轴版为本口单源——kinds 版保留至 2.5b 删参。）</summary>
+        public static bool ShouldAutoTake(TargetAxis axis, int candidateCount, int need, bool allSemantics)
             => allSemantics || candidateCount == 0 || candidateCount <= need
-               || (kinds != null && kinds.Count == 1 && kinds[0] == (int)TargetKind.Self);
+               || EffectDomainResolver.IsSelfOnly(axis);
 
         /// <summary>结算路径免弹自动取收敛口（2026-10-22 玩家反馈 B5）：ShouldAutoTake 命中处统一
         /// 经此口取前 need 个，并经 RuleHooks.OnAutoTargetTaken 抛出 (chooser, 取定目标)——UI 侧补
         /// 「已自动选定目标」反馈，消除单目标自动选定的无感知（玩家原话「发动好诡异」）。
         /// 仅在「确有选择余地被省略」（候选数 ∈ (0, need]）时抛——全体档/纯 Self 域/零候选不抛
         /// （全体效果逐次弹提示=刷屏；Self 域多见于入场即自动的关键词赋予，同为噪音）。
-        /// 取值口径与原各分支 Take(need) 逐一相同，行为零变化。</summary>
+        /// 取值口径与原各分支 Take(need) 逐一相同，行为零变化。
+        /// （2026-11-30 2.5b：kinds 版参数随 kinds 退场删除——Self 判定走
+        /// EffectDomainResolver.IsSelfOnly。）</summary>
         private static List<Entity> AutoTake(List<Entity> candidates, int need,
-            List<int> kinds, Player chooser, bool allSemantics)
+            TargetAxis axis, Player chooser, bool allSemantics)
         {
             var taken = candidates.Take(need).ToList();
-            bool selfDomain = kinds != null && kinds.Count == 1 && kinds[0] == (int)TargetKind.Self;
-            if (!allSemantics && !selfDomain && candidates.Count > 0 && candidates.Count <= need)
+            if (!allSemantics && !EffectDomainResolver.IsSelfOnly(axis)
+                && candidates.Count > 0 && candidates.Count <= need)
                 RuleHooks.OnAutoTargetTaken?.Invoke(chooser, taken);
             return taken;
+        }
+
+        /// <summary>按轴解析候选（域模型统一口径；TargetDomainService 预检复用）。
+        /// 2026-11-30 2.5b/2.5c：候选唯一来源=TargetAxisResolver（旧 kinds 回落路径随
+        /// TargetKind 删除退役）。</summary>
+        public static List<Entity> ResolveCandidates(TargetAxis axis, string filter, EffectExecutionContext context)
+        {
+            var candidates = TargetAxisResolver.GetCandidates(axis, context);
+            if (context?.Controller != null && context.Controller.IsAI)
+                candidates = TargetResolver.FilterEnemyDeadForAi(candidates, context.Controller);
+            return candidates;
         }
 
         /// <summary>
@@ -344,10 +360,10 @@ namespace CardCore.Attribute
         {
             if (effect == null || context == null) return new List<Entity>();
 
-            var (kinds, filter, count) = GetEffectiveDomain(effect);
-            if (kinds.Count == 0) return new List<Entity>(); // 无目标原子
+            var (axis, filter, count) = GetEffectiveDomain(effect);
+            if (EffectDomainResolver.IsEmpty(axis)) return new List<Entity>(); // 无目标原子
 
-            var candidates = ResolveCandidates(kinds, filter, context, effect.Axis);
+            var candidates = ResolveCandidates(axis, filter, context);
             // TargetCount: 0=全部, <0=任意（全部）, >0=取前 N 个
             return count > 0 ? candidates.Take(count).ToList() : candidates;
         }
@@ -365,21 +381,21 @@ namespace CardCore.Attribute
             AtomicEffectInstance reward, EffectExecutionContext context, string title = "选择奖励目标")
         {
             if (reward == null || context == null) return new List<Entity>();
-            var kinds = reward.TargetKinds ?? new List<int>();
-            if (kinds.Count == 0 || TargetKindRules.AllHiddenZone(kinds))
+            var axis = reward.Axis; // 2026-11-30 2.5a：kinds 读取改轴
+            if (EffectDomainResolver.IsEmpty(axis) || EffectDomainResolver.AllHiddenZone(axis))
                 return new List<Entity>(); // 无目标/隐藏区自结算
 
             int need = reward.TargetCount > 0 ? reward.TargetCount : 1; // 未声明=弹选 1（2026-10-07 口径）
             var full = TargetResolver.ApplyTauntRestriction(
-                ResolveCandidates(kinds, reward.Filter ?? "", context, reward.Axis), context);
+                ResolveCandidates(axis, reward.Filter ?? "", context), context);
             if (reward.RandomTarget == 1)
                 return need >= full.Count ? full : GameRng.PickN(full, need); // 随机=完整候选池抽取
 
             var pool = TargetResolver.ExcludeUnselectable(full, context.Controller);
             // 候选 ≤ 需求自动取（2026-10-16 晚定案——奖励落点可见性走历史记录，不弹确认）；
             // 纯 Self 域自指奖励维持自动；AI/无头 Service 选首结果不变
-            if (ShouldAutoTake(kinds, pool.Count, need, allSemantics: false))
-                return AutoTake(pool, need, kinds, context.Controller, allSemantics: false);
+            if (ShouldAutoTake(axis, pool.Count, need, allSemantics: false))
+                return AutoTake(pool, need, axis, context.Controller, allSemantics: false);
             return await TargetSelectionService.RequestAsync(new TargetSelectionRequest
             {
                 Candidates = pool,
@@ -401,19 +417,19 @@ namespace CardCore.Attribute
         {
             if (effect == null || context == null) return new List<Entity>();
 
-            var (kinds, filter, count) = GetEffectiveDomain(effect);
-            if (kinds.Count == 0) return new List<Entity>(); // 无目标原子
+            var (axis, filter, count) = GetEffectiveDomain(effect);
+            if (EffectDomainResolver.IsEmpty(axis)) return new List<Entity>(); // 无目标原子
 
             // 全隐藏区（2026-10-04 相同目标定案）：对方手牌/双方牌库=隐藏信息——不进交互选择，
             // 自动取首候选（与 AI/无头代选同口径）：DrawCard 等自结算原子无视目标；
             // RevealCard/AddCurse 等隐藏区消费原子拿首候选照常结算（防"从牌库选目标"弹窗）。
-            if (TargetKindRules.AllHiddenZone(kinds))
+            if (EffectDomainResolver.AllHiddenZone(axis))
             {
-                var hidden = ResolveCandidates(kinds, filter, context, effect.Axis);
+                var hidden = ResolveCandidates(axis, filter, context);
                 return hidden.Count > 0 ? new List<Entity> { hidden[0] } : new List<Entity>();
             }
 
-            var candidates = ResolveCandidates(kinds, filter, context, effect.Axis);
+            var candidates = ResolveCandidates(axis, filter, context);
             if (candidates.Count == 0) return candidates;
 
             // 固定数量：count<=0 视为全部
@@ -468,8 +484,8 @@ namespace CardCore.Attribute
             // 候选过滤只做可见性（ExcludeUnselectable，无帷幕/守护，§2.3）；受体侧由执行器
             // ResolveSegmentedTargetsAsync 从行 Domain 解析（不经本口）。
             bool refAtom = atom.ReferenceAxis != null;
-            var kinds = (refAtom ? atom.ReferenceKinds : atom.TargetKinds) ?? new List<int>();
-            if (kinds.Count == 0)
+            var resolveAxis = refAtom ? atom.ReferenceAxis : atom.Axis; // 2026-11-30 2.5a：kinds 读取改轴
+            if (EffectDomainResolver.IsEmpty(resolveAxis))
             {
                 // 2026-11-18：牺牲/蛰伏这类**无 Domain** 的原子，作用域写死在 handler 里；
                 // 解析口不能把「无域」当空目标——有预选时直接把预选列表交给 handler，
@@ -478,7 +494,6 @@ namespace CardCore.Attribute
                     return new List<Entity>(preselectQueue);
                 return new List<Entity>(); // 无域且无预选：handler 自结算/自选
             }
-            var resolveAxis = refAtom ? atom.ReferenceAxis : atom.Axis;
 
             bool noWindow = def.ActivationType == EffectActivationType.Mandatory; // 强制类无目标选择窗口
             bool randomPick = atom.EffectiveRandomTarget(def);
@@ -489,7 +504,7 @@ namespace CardCore.Attribute
                 && !SelectionModeRules.IsTakeAll(def.SelectionMode)
                 && preselectQueue != null && preselectQueue.Count > 0)
             {
-                var pool = ResolveCandidates(kinds, atom.Filter ?? "", context, resolveAxis);
+                var pool = ResolveCandidates(resolveAxis, atom.Filter ?? "", context);
                 int quota = effCount == -1 ? int.MaxValue : Math.Max(1, effCount);
                 var kept = new List<Entity>();
                 for (int i = 0; i < preselectQueue.Count && kept.Count < quota; i++)
@@ -521,10 +536,10 @@ namespace CardCore.Attribute
             }
 
             // 全隐藏区（对方手牌/双方牌库）：隐藏信息不进选择——自结算（与组合层早退口径一致）
-            if (TargetKindRules.AllHiddenZone(kinds)) return new List<Entity>();
+            if (EffectDomainResolver.AllHiddenZone(resolveAxis)) return new List<Entity>();
 
-            var candidates = ResolveCandidates(kinds, atom.Filter ?? "", context, resolveAxis);
-            GameActions.Crumb($"atom-targets {def.Id}/{atom.Type} kinds={TargetKindRules.Format(kinds)} "
+            var candidates = ResolveCandidates(resolveAxis, atom.Filter ?? "", context);
+            GameActions.Crumb($"atom-targets {def.Id}/{atom.Type} axis={resolveAxis.Zh} "
                 + $"pre={preselectQueue?.Count ?? 0} cands={candidates.Count} mode={def.SelectionMode} cnt={atom.EffectiveTargetCount(def)}");
             if (candidates.Count == 0) return candidates;
 
@@ -576,8 +591,8 @@ namespace CardCore.Attribute
             {
                 // 选一个（2026-10-16 晚定案，同组合层口径）：候选 ≤ 需求/纯 Self 域自动取
                 //（落点可见性走历史记录）；AI/无头 Service 选首不变
-                if (ShouldAutoTake(kinds, candidates.Count, need: 1, allSemantics: false))
-                    return AutoTake(candidates, 1, kinds, context.Controller, allSemantics: false);
+                if (ShouldAutoTake(resolveAxis, candidates.Count, need: 1, allSemantics: false))
+                    return AutoTake(candidates, 1, resolveAxis, context.Controller, allSemantics: false);
                 return await TargetSelectionService.RequestAsync(new TargetSelectionRequest
                 {
                     Candidates = candidates,
@@ -614,8 +629,8 @@ namespace CardCore.Attribute
             int need = effCount > 0 ? effCount : candidates.Count;
             // 数量档>0=固定 N：候选 ≤ 需求自动取（2026-10-16 晚定案——反转当日「一律弹选」，
             // 落点可见性走历史记录）；effCount≤0=全取维持自动
-            if (ShouldAutoTake(kinds, candidates.Count, need, allSemantics: effCount <= 0))
-                return AutoTake(candidates, need, kinds, context.Controller, allSemantics: effCount <= 0);
+            if (ShouldAutoTake(resolveAxis, candidates.Count, need, allSemantics: effCount <= 0))
+                return AutoTake(candidates, need, resolveAxis, context.Controller, allSemantics: effCount <= 0);
             return await TargetSelectionService.RequestAsync(new TargetSelectionRequest
             {
                 Candidates = candidates,
@@ -669,7 +684,7 @@ namespace CardCore.Attribute
             AtomicEffectType type, string domain, string filter, EffectExecutionContext context, out TargetAxis axis)
         {
             if (!TargetAxisRules.TryParseDomain(domain, out axis)) return null;
-            var candidates = ResolveCandidates(null, filter, context, axis);
+            var candidates = ResolveCandidates(axis, filter, context);
             if (type == AtomicEffectType.Dormancy)
                 candidates = CardCore.AI.HeroSkillTargetPolicy.OrderDormancy(
                     context != null ? context.ElementPool : null,
@@ -732,11 +747,11 @@ namespace CardCore.Attribute
                 if (atom.Branch?.Settle == BranchSettleKind.Engine
                     || ComposerCatalog.EngineKindOf(atom.Type) != BranchEngineKind.None) continue;
 
-                // 分段原子（步4）：域源切 RefDomain——kinds=ReferenceKinds、axis=ReferenceAxis、
-                // 候选只做可见性过滤（无帷幕/守护——参照不是被施加效果的对象，§2.3）。
+                // 分段原子（步4）：域源切 RefDomain——参照轴独立可见性过滤（无帷幕/守护——参照
+                // 不是被施加效果的对象，§2.3）。2026-11-30 2.5a：域=原子轴（kinds 读取退役）。
                 bool refAtom = atom.ReferenceAxis != null;
-                var kinds = (refAtom ? atom.ReferenceKinds : atom.TargetKinds) ?? new List<int>();
-                if (kinds.Count == 0)
+                var atomAxis = refAtom ? atom.ReferenceAxis : atom.Axis;
+                if (EffectDomainResolver.IsEmpty(atomAxis))
                 {
                     // P0（2026-11-19 无域原子目标）：牺牲/蛰伏这类作用域写死在 handler 的原子，
                     // 数量档=任意（-1）且命中 NoDomainTargetScopes 白名单时按白名单域产轴解析候选、
@@ -746,15 +761,14 @@ namespace CardCore.Attribute
                     continue;
                 }
                 if (atom.DeferSelect == 1) continue; // 效果处理时选——结算期问（必须选）
-                if (TargetKindRules.AllHiddenZone(kinds)) continue; // 隐藏区不进选择
+                if (EffectDomainResolver.AllHiddenZone(atomAxis)) continue; // 隐藏区不进选择
 
                 if (atom.EffectiveRandomTarget(def)) continue; // 随机：结算期自动抽取
                 int effCount = atom.DeclaredTargetCount(def); // 声明值（动态 -3 保留：动态=任意数量窗）
                 if (effCount == 0 || SelectionModeRules.IsTakeAll(def.SelectionMode))
                     continue; // 全取：结算期自动全取
 
-                var candidates = ResolveCandidates(kinds, atom.Filter ?? "", context,
-                    refAtom ? atom.ReferenceAxis : atom.Axis);
+                var candidates = ResolveCandidates(atomAxis, atom.Filter ?? "", context);
                 if (candidates.Count == 0) continue;
                 if (refAtom)
                     candidates = TargetResolver.ExcludeUnselectable(candidates, context.Controller);
@@ -770,19 +784,18 @@ namespace CardCore.Attribute
                 specs.Add(new AtomTargetSpec
                 {
                     Atom = atom,
-                    Kinds = kinds,
                     EffCount = effCount,
                     Candidates = candidates,
                     // 动态/任意档（-3/-1）必弹选；固定 N 档 allSemantics=false（effCount>0，同声明期旧判）
                     // 动态数量单候选=唯一解，免弹自动取 1（与固定档 ShouldAutoTake 同省操作口径）
                     AutoTake = dynamic
-                        ? ShouldAutoTake(kinds, candidates.Count, need: 1, allSemantics: false)
-                        : effCount > 0 && ShouldAutoTake(kinds, candidates.Count, effCount, false),
+                        ? ShouldAutoTake(atomAxis, candidates.Count, need: 1, allSemantics: false)
+                        : effCount > 0 && ShouldAutoTake(atomAxis, candidates.Count, effCount, false),
                     // spec 计划元数据（步4 起随域切换填齐；CollectSpecPlan 同口径）
                     SpecKey = $"atom:{atomIndex}/spec:0/role:{(refAtom ? "reference" : "target")}",
                     Role = refAtom ? TargetSpecRole.Reference : TargetSpecRole.Target,
                     AtomIndex = atomIndex,
-                    Axis = refAtom ? atom.ReferenceAxis : atom.Axis,
+                    Axis = atomAxis,
                     RefPick = atom.RefPick,
                     RefRequired = atom.RefRequired,
                     AiMode = AiPickMode.Enumerate,
@@ -796,8 +809,8 @@ namespace CardCore.Attribute
         /// （白名单域串产轴 + 蛰伏未横置过滤，2026-11-20——与拒发闸同口；引擎解析序；
         /// 排除/排序单源在 CardCore.AI.HeroSkillTargetPolicy——LAE 展开 prefix-k 前缀行前过滤，
         /// SimpleAI 预选同源）。候选空不建 spec（含蛰伏全横置——拒发闸同口拦下不扣费；
-        /// 该效果行回落单行 null=handler 自结算，与白名单前口径一致）。Kinds 置空（无域原子
-        /// 无 kinds 视图；同域分组/隐藏区等 kinds 消费口对 null 已安全）。</summary>
+        /// 该效果行回落单行 null=handler 自结算，与白名单前口径一致）。无域原子不产轴
+        ///（atom.Axis=null——同域分组/隐藏区等消费口对 null 已安全）。
         private static void AppendNoDomainSpec(EffectDefinition def, AtomicEffectInstance atom, int atomIndex,
             EffectExecutionContext context, List<AtomTargetSpec> specs)
         {
@@ -809,7 +822,6 @@ namespace CardCore.Attribute
             specs.Add(new AtomTargetSpec
             {
                 Atom = atom,
-                Kinds = null,
                 EffCount = -1,
                 Candidates = candidates,
                 AutoTake = false, // 任意数量档必弹选（与主路径 -1 口径一致）
@@ -828,7 +840,7 @@ namespace CardCore.Attribute
         {
             if (atom == null || atom.ReferenceAxis == null || context == null) return new List<Entity>();
             return TargetResolver.ExcludeUnselectable(
-                ResolveCandidates(atom.ReferenceKinds ?? new List<int>(), "", context, atom.ReferenceAxis),
+                ResolveCandidates(atom.ReferenceAxis, "", context), // 2.5a：参照 kinds 读取改轴
                 context.Controller);
         }
 
@@ -875,7 +887,6 @@ namespace CardCore.Attribute
                     // 组内首原子=偏好锚（SimpleAI 有害/有益排序按原子 Type 判定——共享组不丢偏好）
                     Atom = first.Atom,
                     Axis = first.Axis,
-                    Kinds = first.Kinds,
                     EffCount = first.EffCount,
                     Candidates = first.Candidates,
                     AutoTake = first.AutoTake,
@@ -892,12 +903,8 @@ namespace CardCore.Attribute
                 if (atom?.ReferenceAxis == null) continue;
                 var row = AtomicEffectTable.GetByHashId(atom.RowHashId);
                 TargetAxis victimAxis = null;
-                List<int> victimKinds = null;
                 if (row != null && TargetAxisRules.TryParseDomain(row.Domain, out var va))
-                {
                     victimAxis = va;
-                    victimKinds = row.GetTargetKindList();
-                }
                 specs.Add(new AtomTargetSpec
                 {
                     SpecKey = $"atom:{i}/spec:1/role:target",
@@ -905,7 +912,6 @@ namespace CardCore.Attribute
                     AtomIndex = i,
                     Atom = atom,
                     Axis = victimAxis,
-                    Kinds = victimKinds,
                     EffCount = 1,
                     Candidates = null, // 结算期解析（依赖参照就位）
                     AutoTake = false,
@@ -916,15 +922,12 @@ namespace CardCore.Attribute
             return specs;
         }
 
-        /// <summary>同域分组判定（② 的分组键）：kinds 序列 + filter + effCount + 轴短语等价
-        ///（随机/defer 档不并组——结算期自解析语义不同）。kinds 消费口径=EffectDomainResolver
-        /// 的**钉域前**区级视图（2026-11-30 阻断项 2：全取钉域只收窄候选 Axis，不收窄分组键
-        /// 粒度——否则 count=0 全取原子与同 kinds 指名原子误并组共享目标）。</summary>
+        /// <summary>同域分组判定（② 的分组键，2026-11-30 2.5b kinds 退场后=轴短语 + filter +
+        /// effCount 等价——同 Zh ⇒ 同域形；随机/defer 档不并组——结算期自解析语义不同）。</summary>
         private static bool SameTargetGroup(AtomTargetSpec a, AtomTargetSpec b)
         {
             if (a.Random || b.Random || a.Defer || b.Defer) return false;
             if (a.EffCount != b.EffCount || a.AutoTake != b.AutoTake) return false;
-            if ((a.Kinds ?? new List<int>()).SequenceEqual(b.Kinds ?? new List<int>()) == false) return false;
             if ((a.Atom?.Filter ?? "") != (b.Atom?.Filter ?? "")) return false;
             return (a.Axis?.Zh ?? "") == (b.Axis?.Zh ?? "");
         }
@@ -1055,15 +1058,16 @@ namespace CardCore.Attribute
         private static async UniTask<List<Entity>> AskCompositionDeclarationAsync(
             EffectDefinition def, EffectExecutionContext context, string title)
         {
-            // ChoiceDomains 已随 2026-10-31 P12 退役恒 null——统一 def.TargetDomain
-            var domain = def.TargetDomain;
-            if (domain == null || domain.Count == 0
-                || (def.SelectionMode == SelectionMode.None && TargetKindRules.AllHiddenZone(domain))
+            // ChoiceDomains 已随 2026-10-31 P12 退役恒 null——
+            // 2026-11-30 2.5a：组合域=原子轴并集（UnionAxisOf；def.TargetDomain 读取退役）
+            var domainAxis = EffectDomainResolver.UnionAxisOf(def);
+            if (EffectDomainResolver.IsEmpty(domainAxis)
+                || (def.SelectionMode == SelectionMode.None && EffectDomainResolver.AllHiddenZone(domainAxis))
                 || SelectionModeRules.IsTakeAll(def.SelectionMode)
                 || def.RandomTarget)
                 return new List<Entity>();
 
-            var candidates = ResolveCandidates(domain, def.TargetFilter, context);
+            var candidates = ResolveCandidates(domainAxis, def.TargetFilter, context);
             if (candidates.Count == 0) return new List<Entity>();
 
             bool edictExempt = def.Effects != null
@@ -1086,7 +1090,7 @@ namespace CardCore.Attribute
 
             if (noneAsSingle || SelectionModeRules.IsPickOne(def.SelectionMode))
             {
-                if (ShouldAutoTake(domain, candidates.Count, need: 1, allSemantics: false))
+                if (ShouldAutoTake(domainAxis, candidates.Count, need: 1, allSemantics: false))
                     return new List<Entity>();
                 var picked = await TargetSelectionService.RequestAsync(Build(1, 1, title));
                 return picked != null && picked.Count > 0 ? picked : null;
@@ -1097,7 +1101,7 @@ namespace CardCore.Attribute
                 return picked != null && picked.Count > 0 ? picked : null;
             }
             int need = noneAsSingle ? 1 : (def.TargetCount > 0 ? def.TargetCount : candidates.Count);
-            if (ShouldAutoTake(domain, candidates.Count, need,
+            if (ShouldAutoTake(domainAxis, candidates.Count, need,
                     allSemantics: def.TargetCount <= 0 && !noneAsSingle))
                 return new List<Entity>();
             var pickedN = await TargetSelectionService.RequestAsync(
@@ -1106,30 +1110,8 @@ namespace CardCore.Attribute
         }
 
         /// <summary>按域+filter 解析候选（域模型统一口径；TargetDomainService 预检复用）。
-        /// P1-b 两轴优先（2026-11-05 运行时切轴）：axis 非空（converter 从行 Region/Category 构建）
-        /// → TargetAxisResolver；null=回落旧 kinds/Domain 口径（kinds 恒为 converter 解析缓存，本签名可用）。</summary>
-        public static List<Entity> ResolveCandidates(List<int> kinds, string filter, EffectExecutionContext context,
-            TargetAxis axis = null)
-        {
-            List<Entity> candidates;
-            if (axis != null) candidates = TargetAxisResolver.GetCandidates(axis, context);
-            else
-            {
-                var resolver = new TargetResolver(context.ZoneManager);
-                candidates = resolver.GetCandidates(kinds, filter, context);
-                if (!string.IsNullOrEmpty(filter))
-                {
-                    var filters = resolver.ParseFilters(filter);
-                    candidates = resolver.ApplyFilters(candidates, filters, context);
-                }
-            }
-            // AI/自动代选：剔除对手侧「已标死未送墓」——否则会对着尸体反复选目标，
-            // 每段伤害都被 IsAlive 校验判无效（2026-11-20，问题=连锁多段伤害全打一具尸体）。
-            // 人类与无头脚本 context.Controller 非 AI → 候选不变（救回机制照旧）。
-            if (context?.Controller != null && context.Controller.IsAI)
-                candidates = TargetResolver.FilterEnemyDeadForAi(candidates, context.Controller);
-            return candidates;
-        }
+        /// 2026-11-30 2.5b：旧 (kinds,filter,ctx,axis) 签名与 TargetResolver kinds 回落路径随
+        /// kinds 退场删除——候选唯一来源=TargetAxis。</summary>
 
 
         /// <summary>
@@ -1186,8 +1168,6 @@ namespace CardCore.Attribute
     {
         /// <summary>来源原子实例（SimpleAI 有害/有益偏好按原子 Type 判定用；LAE 不消费）。</summary>
         public AtomicEffectInstance Atom;
-        /// <summary>原子有效域（atom.TargetKinds）。</summary>
-        public List<int> Kinds;
         /// <summary>每原子有效数量（EffectiveTargetCount）：>0=选 N（1=选一）、-1=任意数量。</summary>
         public int EffCount;
         /// <summary>两道过滤（帷幕收窄+显示域）后的交互候选（引擎 ResolveCandidates 返回序）。</summary>

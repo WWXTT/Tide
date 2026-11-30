@@ -813,8 +813,8 @@ namespace SynergyUI
                               + (colors.Count == 0 ? "无彩" : string.Join("/", colors.Select(ManaTypeNames.ZhNameOf))) + "）");
                     return;
                 }
-                var (kinds, _) = CostDerivationService.PayloadCostDomain(lp.Cfg);
-                if (kinds != null) entry.kinds = kinds; // p<0 锁己方·p>0 锁对方——代价域收窄/镜像
+                var (lockedAxis, _) = CostDerivationService.PayloadCostDomain(lp.Cfg);
+                if (lockedAxis != null) entry.domain = lockedAxis.Zh; // 2.5b：锁侧写 domain（p<0 锁己方·p>0 锁对方）
             }
             b.then = new List<AtomicEffectEntry> { entry };
             // 前 6 引擎=原子单通道：清掉任何残留效果引用（旧数据/切引擎）

@@ -38,7 +38,7 @@ namespace CardCore.Editor
                     TargetCount = 1,
                     AtomicEffects = new List<AtomicEffectEntry>
                     {
-                        AtomRefs.New(AtomicEffectType.DealDamage, value: 4, kinds: new List<int> { 2 }),
+                        AtomRefs.New(AtomicEffectType.DealDamage, value: 4, domain: "对方战场:生物"),
                         AtomRefs.New(AtomicEffectType.DrawCard, value: 1),
                     },
                 });
@@ -396,7 +396,7 @@ namespace CardCore.Editor
                 new CostEntry
                 {
                     payloads = new List<AtomicEffectEntry>
-                        { Atom(AtomicEffectType.DiscardCard, value: 1, kinds: new List<int> { (int)CardCore.TargetKind.OwnHand }) },
+                        { Atom(AtomicEffectType.DiscardCard, value: 1, domain: "己方手牌:卡") },
                 },
             };
             var quadDefs = GameActions.GetCardEffectDefinitions(new CardWrapper(quadSlot));

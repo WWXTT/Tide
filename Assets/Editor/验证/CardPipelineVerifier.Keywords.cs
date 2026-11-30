@@ -151,7 +151,7 @@ namespace CardCore.Editor
                 };
                 eff.AtomicEffects = new List<AtomicEffectEntry>
                 {
-                    AtomRefs.New(AtomicEffectType.Untap, value: 1, kinds: new List<int> { 0 }),
+                    AtomRefs.New(AtomicEffectType.Untap, value: 1, domain: "自己"),
                 };
                 return eff;
             }
@@ -176,20 +176,12 @@ namespace CardCore.Editor
             Assert(!charger.IsTapped(), "冲锋（登场效果）：入场即可用（解横置效果行成为空操作）");
             bool queuedAtEntry = core.StackEngine.HasPendingEffects; // 入场事件应已把 OnPlay 排进待发队列
             var conv = GameActions.GetCardEffectDefinitions(charger);
-            UnityEngine.Debug.Log("[KWDBG] charger 转换=" + string.Join(";", conv.Select(d =>
-                $"{d.Id}:触发式={d.IsTriggeredEffect},激活={d.ActivationType},域数={(d.TargetDomain == null ? -1 : d.TargetDomain.Count)}"
-                + $",模式={d.SelectionMode},filter={d.TargetFilter}"))
-                + $" | 入场即待发={queuedAtEntry}");
             GameActions.DrainStack(core); // 排干栈：登场效果结算
             EventManager.Instance.Unsubscribe<StackAddEvent>(OnStackAdd);
-            UnityEngine.Debug.Log($"[KWDBG] charger 本体上栈×{stackAdd} 已结算标记={chargerInstance?.IsResolved}"
-                                + $" 目标数={chargerInstance?.Targets?.Count} tapped={charger.IsTapped()} "
-                                + $"栈深={core.StackEngine.StackSize} 待发={core.StackEngine.HasPendingEffects} "
-                                + $"结算中={core.StackEngine.IsResolving}");
             Assert(!charger.IsTapped(),
                    $"冲锋（登场效果）：结算后解除横置（激励自己）（诊断：入场即待发={queuedAtEntry} 上栈×{stackAdd} "
                    + $"已结算={chargerInstance?.IsResolved} 目标数={chargerInstance?.Targets?.Count}——"
-                   + "上栈=0查触发注册/匹配；目标数=0查Self解析[Console搜TargetDomain警告]）");
+                   + "上栈=0查触发注册/匹配；目标空查轴解析[Console搜TargetDomain警告]）");
             Assert(combat.CanDeclareAttack(charger, p1) && combat.CanAttackTarget(charger, p2, p1),
                    "冲锋：无目标限制，可攻击玩家");
             var rusher = MakeEntry(EntryReadyEffect(true));
@@ -1220,8 +1212,12 @@ namespace CardCore.Editor
         private static bool PlayCardSync(GameCore core, Player player, Card card,
             List<Entity> targets = null, Zone fromZone = Zone.Hand, int modeIndex = 0)
         {
-            if (!GameActions.PlayCard(core, player, card, targets, fromZone, modeIndex))
+            if (!GameActions.PlayCard(core, player, card, targets, fromZone, modeIndex, out var rejectReason))
+            {
+                // 失败原因落日志（2026-12-01 诊断：法术/抉择/充盈段打出被拒时原因不再黑箱）
+                UnityEngine.Debug.LogWarning($"[Verify] PlayCardSync 拒绝：{(card == null ? "?" : CardCore.EffectText.Name(card))} mode={modeIndex} reason={rejectReason}");
                 return false;
+            }
             GameActions.DrainStack(core);
             return true;
         }

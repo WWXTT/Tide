@@ -84,7 +84,8 @@ namespace CardCore.Attribute
             if (context.Targets == null || context.Targets.Count == 0)
             {
                 // 无目标原子（域空）与无目标效果照常执行；其余缺目标视为无效
-                if (effect.TargetKinds == null || effect.TargetKinds.Count == 0)
+                //（2026-11-30 2.5a：kinds 读取改轴）
+                if (EffectDomainResolver.IsEmpty(effect.Axis))
                     return true;
                 return false;
             }

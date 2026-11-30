@@ -93,14 +93,13 @@ namespace CardCore.Editor.Tests
             => Attribute.AtomicEffectTable.GetByType(type);
 
         private static AtomicEffectEntry Entry(AtomicEffectType type, int value = 1, int count = 1,
-            string domain = null, List<int> kinds = null)
+            string domain = null)
             => new AtomicEffectEntry
             {
                 refId = Row(type)?.HashId,
                 value = value,
                 count = count,
                 domain = domain,
-                kinds = kinds,
             };
 
         // ======================================== A 关键词 ========================================
@@ -112,12 +111,9 @@ namespace CardCore.Editor.Tests
             Check(taunt != null, "A0 前置：原子表能取到 GrantTaunt 行");
             if (taunt == null) return;
 
-            // A1 表行：域=己方战场:生物，派生 kinds=[1]，关键词挂位
+            // A1 表行：域=己方战场:生物（2.5c kinds 退场——派生 kinds 断言随枚举删除退役）
             Check(taunt.Domain == "己方战场:生物",
                 $"A1 GrantTaunt 行 Domain='{taunt.Domain}'（期望 己方战场:生物）");
-            var tauntKinds = taunt.GetTargetKindList();
-            Check(tauntKinds.Count == 1 && tauntKinds[0] == (int)TargetKind.OwnLivingUnit,
-                $"A1 GrantTaunt 派生 kinds=[{string.Join(",", tauntKinds)}]（期望 [1]=己方生物）");
 
             // A2 converter：count=1 / count=0（战场可全域）与轴
             var one = CardEffectConverter.ConvertAtomForUI(Entry(AtomicEffectType.GrantTaunt, count: 1));
@@ -127,7 +123,7 @@ namespace CardCore.Editor.Tests
             Check(all != null && all.TargetCount == 0 && all.Axis != null && all.Axis.Zh == "己方战场:生物",
                 $"A2 count=0 → TargetCount={all?.TargetCount} 轴={all?.Axis?.Zh}（期望 0 不被收 / 己方战场:生物）");
             // 旧自指存储（kinds:[0]）不再压回自己——NarrowByKinds 对纯 Self kinds 不收窄，按行域走
-            var legacy = CardEffectConverter.ConvertAtomForUI(Entry(AtomicEffectType.GrantTaunt, count: 1, kinds: new List<int> { 0 }));
+            var legacy = CardEffectConverter.ConvertAtomForUI(Entry(AtomicEffectType.GrantTaunt, count: 1, domain: "自己"));
             Check(legacy != null && legacy.Axis != null && legacy.Axis.Zh == "己方战场:生物",
                 $"A2 旧档 kinds=[0] → 轴={legacy?.Axis?.Zh}（期望仍按行域 己方战场:生物——旧自指存储不夺域）");
 

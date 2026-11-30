@@ -184,8 +184,6 @@ namespace SynergyUI
                 selection = h.SelectionMode,
                 count = h.TargetCount,
                 random = h.RandomTarget,
-                kinds = h.TargetKinds != null && h.TargetKinds.Count > 0
-                    ? new List<int>(h.TargetKinds) : null, // 效果级作用范围（2026-10-04）——空表不写列
                 dropZone = h.SummonDropZone,
                 arrows = h.ArrowDirections,
                 linkAuras = h.LinkAuras != null && h.LinkAuras.Count > 0
@@ -237,8 +235,6 @@ namespace SynergyUI
                     SelectionMode = dto.selection,
                     TargetCount = dto.count,
                     RandomTarget = dto.random,
-                    TargetKinds = dto.kinds != null && dto.kinds.Count > 0
-                        ? new List<int>(dto.kinds) : null,
                     SummonDropZone = dto.dropZone,
                     ArrowDirections = dto.arrows,
                     LinkAuras = dto.linkAuras != null && dto.linkAuras.Count > 0

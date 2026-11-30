@@ -520,10 +520,15 @@ namespace SynergyUI
         /// 2026-10-16 async 化：await 替代同步阻塞；技能非出牌——舞台仅 hold 1 秒节奏，无卡面/箭头。</summary>
         private async Cysharp.Threading.Tasks.UniTask<bool> UseHeroSkillAsync(GameCore core, Player me)
         {
-            if (!_strategy.WantHeroSkill(core, me) && !_strategy.ForceHeroSkill(core, me))
-                return false;
-            if (!_strategy.AllowHeroSkillActivation(core, me))
-                return false;
+            bool want = _strategy.WantHeroSkill(core, me);
+            bool force = _strategy.ForceHeroSkill(core, me);
+            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                Console.WriteLine($"[dbg-skill] T{core.TurnEngine?.TurnNumber} want={want} force={force}");
+            if (!want && !force) return false;
+            bool allow = _strategy.AllowHeroSkillActivation(core, me);
+            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                Console.WriteLine($"[dbg-skill] T{core.TurnEngine?.TurnNumber} allow={allow}");
+            if (!allow) return false;
 
             // 阶段4（2026-11-15 审计 §2.4）：技能效果恒 0（2026-11-29 起技能恰好 1 效果、不能抉择）；
             // 阶段1闸（§1.2）改按**所选效果**判：含 AI 无法执行的原子（选格/无预置卡名）→ 不发动。
@@ -545,9 +550,12 @@ namespace SynergyUI
                 && !TryBuildInteraction(core, me, skillCard2, skillEffects[effectIndex], heroTargets, out skillInter))
                 return false;
             var __bcSkill = ScriptBcRecorder.BeginAction(core, me, _board); // S3-2 拦截（未启用=null）
+            string skillFail = null;
             var ok = heroTargets != null || skillInter != null
-                ? GameActions.ActivateHeroSkill(core, me, effectIndex, heroTargets, null, skillInter, out _)
+                ? GameActions.ActivateHeroSkill(core, me, effectIndex, heroTargets, null, skillInter, out skillFail)
                 : await GameActions.ActivateHeroSkill(core, me, effectIndex);
+            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                Console.WriteLine($"[dbg-skill] T{core.TurnEngine?.TurnNumber} targets={heroTargets?.Count} ok={ok} reason={skillFail}");
             ScriptBcRecorder.CommitHeroSkill(__bcSkill, me, effectIndex, heroTargets, ok); // S3-2（未启用=null 直通）
             if (ok)
             {
@@ -917,29 +925,31 @@ namespace SynergyUI
                 var spellDef = castable[Math.Clamp(modeIndex, 0, castable.Count - 1)];
                 if (spellDef == null) return null;
                 if (spellDef.SelectionMode == SelectionMode.None && !spellDef.PerAtomTargets) return null;
-                return spellDef.TargetDomain != null && spellDef.TargetDomain.Count > 0 ? spellDef : null;
+                // 2026-11-30 2.5a：域判空=原子轴并集（TargetDomain 读取退役）
+                return !EffectDomainResolver.IsEmpty(EffectDomainResolver.UnionAxisOf(spellDef)) ? spellDef : null;
             }
             foreach (var def in GetEffectDefinitions(card))
             {
                 if (def.IsActivatedEffect) continue; // 施放即结算的才会随出牌自动跑
                 if (def.SelectionMode == SelectionMode.None && !def.PerAtomTargets) continue; // 区域自结算：不选目标
                 var domain = DomainOfMode(def, modeIndex);
-                if (domain != null && domain.Count > 0) return def;
+                if (domain != null && !EffectDomainResolver.IsEmpty(domain)) return def;
             }
             return null;
         }
 
-        /// <summary>def 的组合域（ChoiceDomains 已随 2026-10-31 P12 抉择退役恒 null——恒 TargetDomain）。</summary>
-        private static List<int> DomainOfMode(EffectDefinition def, int modeIndex)
+        /// <summary>def 的组合域（ChoiceDomains 已随 2026-10-31 P12 抉择退役恒 null——
+        /// 2026-11-30 2.5a：域=原子轴并集，TargetDomain 读取退役）。</summary>
+        private static TargetAxis DomainOfMode(EffectDefinition def, int modeIndex)
         {
-            return def.TargetDomain;
+            return EffectDomainResolver.UnionAxisOf(def);
         }
 
         /// <summary>该卡第一个带域原子（仅作有害/有益目标偏好的参考；域/数量/模式判定已由
         /// FirstDomainEffect 的组合域口径承担）。modeIndex：抉择卡按所选模式扫描（主序列+
         /// 所选 choice 内原子，跳过分支奖励）。
         /// 无表行 fallback 原子（BounceToTop/Bottom 等读心预言先例）：converter 已把实例域
-        ///（条目声明 ?? 表级默认）存进 atomic.TargetKinds——实例带域同样参与偏好判定，
+        ///（条目声明 ?? 表级默认）解析进 atomic.Axis——实例带域同样参与偏好判定，
         /// 否则这类原子目标偏好失效回落引擎序（候选首位常=自己，观测到自指空放）。</summary>
         private static AtomicEffectInstance FirstTargetingAtomic(Card card, int modeIndex, out AtomicEffectConfig cfg)
         {
@@ -977,8 +987,9 @@ namespace SynergyUI
 
         /// <summary>原子是否带目标域：表行域非空，或无表行但实例域非空（fallback 原子）。</summary>
         private static bool HasTargetDomain(AtomicEffectInstance atomic, AtomicEffectConfig cfg)
-            => (cfg != null && cfg.GetTargetKindList().Count > 0)
-            || (atomic?.TargetKinds != null && atomic.TargetKinds.Count > 0);
+            => (cfg != null && CardCore.TargetAxisRules.TryParseDomain(cfg.Domain, out var hAxis)
+                && !EffectDomainResolver.IsEmpty(hAxis)) // 2.5b：行域轴判空
+            || !EffectDomainResolver.IsEmpty(atomic?.Axis); // 2.5a：实例域判空改轴
 
         /// <summary>卡效果转译（CardData → EffectDefinition 列表）；非 CardWrapper 或无效果返回空。</summary>
         private static List<EffectDefinition> GetEffectDefinitions(Card card)

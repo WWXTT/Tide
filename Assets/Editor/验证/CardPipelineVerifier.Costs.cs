@@ -31,7 +31,7 @@ namespace CardCore.Editor
 
             // 弃牌代价条目（p<0 锁己方手牌 {5}——新代价契约合法载体；表行默认双侧域不可裸用）
             AtomicEffectEntry DiscardPayload(int value = 1)
-                => Atom(AtomicEffectType.DiscardCard, value: value, kinds: new List<int> { (int)CardCore.TargetKind.OwnHand });
+                => Atom(AtomicEffectType.DiscardCard, value: value, domain: "己方手牌:卡");
             int PayloadPrice(int value = 1)
             {
                 var inst = CardEffectConverter.ConvertPayloadForDisplay(DiscardPayload(value));
@@ -77,7 +77,7 @@ namespace CardCore.Editor
                             {
                                 Id = id + "_EFF",
                                 AtomicEffects = new List<AtomicEffectEntry>
-                                    { Atom(AtomicEffectType.DealDamage, value: 1, kinds: new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit }) },
+                                    { Atom(AtomicEffectType.DealDamage, value: 1, domain: "对方战场:生物") },
                             },
                         },
                     };
@@ -110,7 +110,7 @@ namespace CardCore.Editor
 
                 // 同色对照：自伤红代价（DealDamage 己方单位）对含红桶的卡 → 色内抵扣真发生（只动红）
                 var dmgCost = Atom(AtomicEffectType.DealDamage, value: 1,
-                    kinds: new List<int> { (int)CardCore.TargetKind.OwnLivingUnit });
+                    domain: "己方战场:生物");
                 var dmgInst = CardEffectConverter.ConvertPayloadForDisplay(dmgCost);
                 Assert(dmgInst != null, "前置：自伤红代价合法（p<0 锁己方——代价契约）");
                 int dmgPts = CostDerivationService.PayloadUnitGrant(dmgInst);
@@ -243,7 +243,7 @@ namespace CardCore.Editor
                             Costs = new List<CostEntry>
                                 { new CostEntry { payloads = new List<AtomicEffectEntry> {
                                     Atom(AtomicEffectType.DrawCard, value: 1,
-                                         kinds: new List<int> { (int)CardCore.TargetKind.EnemyDeck }) } } },
+                                         domain: "对方牌库:卡") } } },
                         },
                     },
                 };
@@ -336,12 +336,14 @@ namespace CardCore.Editor
             Assert(Cfg(AtomicEffectType.AddPowerUp).Polarity > 0, "前置：AddPowerUp 行 p>0（资敌候选存在）");
             Assert(Cfg(AtomicEffectType.SetPower).Polarity == 0, "前置：SetPower 行 p=0（中性反例存在）");
 
-            // 资敌条目（p>0 锁对方 {2}——契约合法载体；表行默认双侧域不可裸用）
-            var healFoe = Atom(AtomicEffectType.Heal, value: 2, kinds: new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit });
-            var plusOneFoe = Atom(AtomicEffectType.AddPowerUp, value: 1, kinds: new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit });
-            var shieldFoe = Atom(AtomicEffectType.GrantDivineShield, value: 1, kinds: new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit });
-            var neutralFoe = Atom(AtomicEffectType.SetPower, value: 1, kinds: new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit });
-            var healWrongSide = Atom(AtomicEffectType.Heal, value: 2, kinds: new List<int> { (int)CardCore.TargetKind.OwnLivingUnit });
+            // 资敌条目（p>0 锁对方 {2}——契约合法载体；表行默认双侧域不可裸用）。
+            // 2026-12-01：healFoe 域加「对方角色」（③段闸/执行打受伤的 p2——战场清空后唯一
+            // 可变目标=角色；旧「对方战场:生物」在 2.5c 域严格校验下角色不入候选，闸/执行双红）
+            var healFoe = Atom(AtomicEffectType.Heal, value: 2, domain: "对方战场:生物；对方角色");
+            var plusOneFoe = Atom(AtomicEffectType.AddPowerUp, value: 1, domain: "对方战场:生物");
+            var shieldFoe = Atom(AtomicEffectType.GrantDivineShield, value: 1, domain: "对方战场:生物");
+            var neutralFoe = Atom(AtomicEffectType.SetPower, value: 1, domain: "对方战场:生物");
+            var healWrongSide = Atom(AtomicEffectType.Heal, value: 2, domain: "己方战场:生物");
 
             int FoePrice(AtomicEffectEntry e)
             {
@@ -361,9 +363,9 @@ namespace CardCore.Editor
                     // **一次取整**（最大余数法）——Heal1 的绿 0.45 争不到余数被吸收（绿桶 0、抵扣无
                     // 落牙）；Heal 提到 2 → 红 0.9+绿 0.9、payInt=round(1.8)=2 → 绿得 1 → 抵扣落牙
                     //（Pre4→Net3·Applied1）。绿色分量非「0.5 绿/点直进绿桶」，须 ≥0.5 且争到取整余数。
-                    // 2026-11-30 指示物行回彩色：AddPowerUp 载荷=蓝账单（0.5 蓝/层），抵扣须费内有
-                    // 蓝桶——+1/+1 臂经 extraFeeAtom 加 DrawCard1（蓝 2×0.9 → 蓝桶 2）落牙
-                    //（Pre6→Net5·Applied1，探针实证）；治疗臂照旧用绿桶，不带蓝牙。
+                    // 2026-12-01 用户定案（原子表权威·夹具跟表走）：AddPowerUp 载荷=红账单（0.5 红/层），
+                    // 抵扣走 fee 内 DealDamage1 的红桶；11-30 蓝表期加的 DrawCard1（蓝 2×0.9 → 蓝桶 2）
+                    // 保留为账单扩色冗余（Pre6→Net5·Applied1 总量口径不变）；治疗臂照旧用绿桶。
                     AttackAbility = true, GuardAbility = true,
                     Power = 2, Life = 2,
                     Effects = new List<CardEffectData>
@@ -375,7 +377,7 @@ namespace CardCore.Editor
                     },
                 };
                 var feeAtoms = new List<AtomicEffectEntry>
-                    { Atom(AtomicEffectType.DealDamage, value: 1, kinds: new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit }),
+                    { Atom(AtomicEffectType.DealDamage, value: 1, domain: "对方战场:生物"),
                       Atom(AtomicEffectType.Heal, value: 2) }; // 绿色分量（×0.9 后 0.9，一次取整争到 1 绿）
                 if (extraFeeAtom != null) feeAtoms.Add(extraFeeAtom);
                 d.Effects[0].AtomicEffects = feeAtoms;
@@ -431,7 +433,8 @@ namespace CardCore.Editor
                        $"资敌治疗代价净费 −{healPrice}（抵扣前费 {healPre}〔含代价栏占槽差额〕 → 净费 {healPre - healPrice}）");
                 int buffPrice = FoePrice(plusOneFoe);
                 Assert(buffPrice == 1, $"资敌 +1/+1 的代价价=1（实际 {buffPrice}）");
-                // 蓝牙：AddPowerUp 载荷 2026-11-30 回蓝后须费内有蓝桶才落牙（同治疗臂绿桶机制）
+                // 红桶：AddPowerUp 载荷账单=红（表 0.5 红/层·2026-12-01 用户定案）——DealDamage1 的
+                // 红桶即可落牙（同治疗臂绿桶机制）；11-30 蓝表期的 DrawCard1 蓝桶保留为冗余
                 var buffData = FoeCard("VERIFY_FOE_BUFF", plusOneFoe, Atom(AtomicEffectType.DrawCard, value: 1));
                 int buffPre = PreTotal(buffData);
                 Assert(NetTotal(buffData) == buffPre - buffPrice,
@@ -487,7 +490,7 @@ namespace CardCore.Editor
 
                 // ---- ⑥ 自伤臂回归：弃牌代价价与净费抵扣不因 P1b 漂移 ----
                 var discPayload = Atom(AtomicEffectType.DiscardCard, value: 1,
-                    kinds: new List<int> { (int)CardCore.TargetKind.OwnHand });
+                    domain: "己方手牌:卡");
                 int discPrice = FoePrice(discPayload);
                 Assert(discPrice > 0, $"自伤弃1代价价 > 0（实际 {discPrice}——P1 结果不漂移）");
                 var discData = FoeCard("VERIFY_FOE_DISC", discPayload);
@@ -557,9 +560,9 @@ namespace CardCore.Editor
 
             // 夹具：弃1代价（NetBill 纯函数用）/ 回复2代价（跨色、小数校验用）
             AtomicEffectEntry DiscardCost() => Atom(AtomicEffectType.DiscardCard, value: 1,
-                kinds: new List<int> { (int)CardCore.TargetKind.OwnHand });
+                domain: "己方手牌:卡");
             var healCost = Atom(AtomicEffectType.Heal, value: 2,
-                kinds: new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit });
+                domain: "对方战场:生物");
 
             CardEffectData ActiveEff(string id, AtomicEffectEntry cost = null,
                 params AtomicEffectEntry[] atoms)
@@ -665,7 +668,7 @@ namespace CardCore.Editor
                     TriggerTiming = (int)TriggerTiming.Activate_Active,
                     ActivationType = (int)EffectActivationType.Voluntary,
                     AtomicEffects = new List<AtomicEffectEntry> { Atom(AtomicEffectType.Heal, value: 1,
-                        kinds: new List<int> { (int)CardCore.TargetKind.OwnLivingUnit }) },
+                        domain: "己方战场:生物") },
                 };
                 var fracAnchor = CostDerivationService.DeriveElementCosts(
                     CardEffectConverter.ConvertOne(fracEff, "VERIFY_P5_FRAC"), 0);
@@ -750,7 +753,7 @@ namespace CardCore.Editor
             var fx = new CardEffectData { Id = "VERIFY_CEIL_HEAL", TriggerTiming = (int)TriggerTiming.Activate_Active,
                 ActivationType = (int)EffectActivationType.Voluntary,
                 AtomicEffects = new List<AtomicEffectEntry> { Atom(AtomicEffectType.Heal, value: 1,
-                    kinds: new List<int> { (int)TargetKind.OwnLivingUnit }) } };
+                    domain: "己方战场:生物") } };
             var fee = CostDerivationService.DeriveElementCosts(CardEffectConverter.ConvertOne(fx, "VERIFY_CEIL"), 0);
             Assert(System.Math.Abs(fee[ManaType.Green] - 0.5f) < 1e-3f, "效果组合阶段保留小数：回复1=0.5绿");
             var ceilFee = ElementPaymentValidator.CeilBill(fee);

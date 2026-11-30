@@ -169,7 +169,7 @@ namespace TideSim
             {
                 refId = damage.HashId,
                 value = 2,
-                kinds = new List<int> { 2 },
+                domain = "对方战场:生物",
                 deathToll = true, // 2026-11-20 原子属性化：开关与 rand/defer 同级
             };
             var fx = new CardEffectData
@@ -968,7 +968,7 @@ namespace TideSim
                     Console.WriteLine("    [注入] 夹具行缺失：DrawCard/DealDamage 原子行不可解析——⑳㉓ 场景将失败");
                     return;
                 }
-                AtomicEffectEntry OneDamage() => new AtomicEffectEntry { refId = dealRow, value = 1, kinds = new List<int> { 2 } };
+                AtomicEffectEntry OneDamage() => new AtomicEffectEntry { refId = dealRow, value = 1, domain = "对方战场:生物" };
 
                 var gateFx = new CardEffectData
                 {
@@ -1056,7 +1056,7 @@ namespace TideSim
                         new EffectStepData
                         {
                             kind = 0,
-                            atomic = new AtomicEffectEntry { refId = dealRow, value = 8, kinds = new List<int> { 2 } },
+                            atomic = new AtomicEffectEntry { refId = dealRow, value = 8, domain = "对方战场:生物" },
                         },
                     },
                 };
@@ -1127,7 +1127,7 @@ namespace TideSim
                         new CardCore.StepRef
                         {
                             kind = 0,
-                            atom = new AtomicEffectEntry { refId = dealRow, kinds = new List<int> { 2 } },
+                            atom = new AtomicEffectEntry { refId = dealRow, domain = "对方战场:生物" },
                         },
                     },
                 };
@@ -1176,7 +1176,7 @@ namespace TideSim
                                             // 2026-11-10 新规：前 6 引擎只收单个原子（不再用 effectId）
                                             then = new List<AtomicEffectEntry>
                                             {
-                                                new AtomicEffectEntry { refId = dealRow, value = 1, kinds = new List<int> { 2 } },
+                                                new AtomicEffectEntry { refId = dealRow, value = 1, domain = "对方战场:生物" },
                                             },
                                         },
                                     },

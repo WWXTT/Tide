@@ -285,7 +285,7 @@ namespace CardCore
             }
 
             var candidates = EffectHandlerRegistry.ResolveCandidates(
-                row.GetTargetKindList(), "", context, victimAxis);
+                victimAxis, "", context); // 2.5a：受体候选走轴（行级 kinds 视图退役）
             candidates = TargetResolver.ExcludeUnselectable(
                 TargetResolver.ApplyTauntRestriction(candidates, context, false), context.Controller);
             if (candidates.Count == 0) return none; // 受体域空=空转（旧 handler 口径）

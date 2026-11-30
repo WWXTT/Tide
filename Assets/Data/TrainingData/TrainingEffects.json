@@ -3,7 +3,7 @@
     {
       "id": "7ABD0919",
       "name": "训练·冻结单体",
-      "hash": "4ED8B6C3",
+      "hash": "991DE164",
       "timing": 19,
       "activation": 2,
       "selection": 3,
@@ -19,11 +19,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "973884b1",
-            "kinds": [
-              2,
-              14
-            ]
+            "refId": "973884b1"
           }
         }
       ]
@@ -31,7 +27,7 @@
     {
       "id": "206D1B2C",
       "name": "训练·单体圣盾",
-      "hash": "206D1B2C",
+      "hash": "FB709036",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -47,10 +43,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "98f36a22",
-            "kinds": [
-              1
-            ]
+            "refId": "98f36a22"
           }
         }
       ]
@@ -58,7 +51,7 @@
     {
       "id": "B76D311A",
       "name": "训练·单体复生",
-      "hash": "B76D311A",
+      "hash": "2FFDD36A",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -74,10 +67,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "2b5fb180",
-            "kinds": [
-              1
-            ]
+            "refId": "2b5fb180"
           }
         }
       ]
@@ -85,7 +75,7 @@
     {
       "id": "733E37EC",
       "name": "训练·单体双护甲",
-      "hash": "733E37EC",
+      "hash": "63488EA6",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -102,10 +92,7 @@
           "kind": 0,
           "atom": {
             "refId": "9ff1954d",
-            "value": 2,
-            "kinds": [
-              1
-            ]
+            "value": 2
           }
         }
       ]
@@ -113,7 +100,7 @@
     {
       "id": "C307B3C6",
       "name": "训练·沉睡压制",
-      "hash": "C307B3C6",
+      "hash": "D3A2F7CF",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -130,10 +117,7 @@
           "kind": 0,
           "atom": {
             "refId": "9bbc7348",
-            "value": 2,
-            "kinds": [
-              2
-            ]
+            "value": 2
           }
         }
       ]
@@ -141,7 +125,7 @@
     {
       "id": "961A7D88",
       "name": "训练·失效封锁",
-      "hash": "961A7D88",
+      "hash": "09A7BD11",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -157,10 +141,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c770c18f",
-            "kinds": [
-              2
-            ]
+            "refId": "c770c18f"
           }
         }
       ]
@@ -168,7 +149,7 @@
     {
       "id": "BD1C0123",
       "name": "训练·潜行遮蔽",
-      "hash": "BD1C0123",
+      "hash": "D78F7779",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -184,10 +165,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "1b6a20e9",
-            "kinds": [
-              1
-            ]
+            "refId": "1b6a20e9"
           }
         }
       ]
@@ -195,7 +173,7 @@
     {
       "id": "F134FCD2",
       "name": "训练·毒素浸染",
-      "hash": "F134FCD2",
+      "hash": "C512A3C4",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -212,10 +190,7 @@
           "kind": 0,
           "atom": {
             "refId": "3d68a8bf",
-            "value": 2,
-            "kinds": [
-              2
-            ]
+            "value": 2
           }
         }
       ]
@@ -223,7 +198,7 @@
     {
       "id": "9D4C9867",
       "name": "训练·全场冻结",
-      "hash": "826DDCBD",
+      "hash": "33C5B53D",
       "selection": 5,
       "cost": [
         0.0,
@@ -236,11 +211,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "973884b1",
-            "kinds": [
-              2,
-              14
-            ]
+            "refId": "973884b1"
           }
         }
       ]
@@ -248,7 +219,7 @@
     {
       "id": "1944C079",
       "name": "训练·亡语圣盾",
-      "hash": "1944C079",
+      "hash": "A954E717",
       "timing": 1,
       "selection": 0,
       "count": 1,
@@ -263,10 +234,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "98f36a22",
-            "kinds": [
-              1
-            ]
+            "refId": "98f36a22"
           }
         }
       ]
@@ -274,7 +242,7 @@
     {
       "id": "15EA53B2",
       "name": "训练·单体直击",
-      "hash": "15EA53B2",
+      "hash": "93725B52",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -291,10 +259,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 2,
-            "kinds": [
-              2
-            ]
+            "value": 2
           }
         }
       ]
@@ -302,7 +267,7 @@
     {
       "id": "5691211B",
       "name": "训练·双点散射",
-      "hash": "5691211B",
+      "hash": "BF95CD89",
       "timing": 19,
       "activation": 2,
       "selection": 1,
@@ -318,10 +283,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "a4b823fc",
-            "kinds": [
-              2
-            ]
+            "refId": "a4b823fc"
           }
         }
       ]
@@ -329,7 +291,7 @@
     {
       "id": "39F09104",
       "name": "训练·随机狙击",
-      "hash": "39F09104",
+      "hash": "AA2EB8E3",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -347,9 +309,6 @@
           "atom": {
             "refId": "a4b823fc",
             "value": 3,
-            "kinds": [
-              2
-            ],
             "rand": 1
           }
         }
@@ -381,7 +340,7 @@
     {
       "id": "D5A11E90",
       "name": "训练·锁手",
-      "hash": "D5A11E90",
+      "hash": "51CDD37D",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -396,9 +355,6 @@
           "kind": 0,
           "atom": {
             "refId": "46607eb2",
-            "kinds": [
-              6
-            ],
             "rand": 1
           }
         }
@@ -430,7 +386,7 @@
     {
       "id": "C8DF9729",
       "name": "训练·瞬刺",
-      "hash": "C8DF9729",
+      "hash": "B74BC84B",
       "timing": 20,
       "activation": 2,
       "selection": 0,
@@ -446,10 +402,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "a4b823fc",
-            "kinds": [
-              2
-            ]
+            "refId": "a4b823fc"
           }
         }
       ]
@@ -457,7 +410,7 @@
     {
       "id": "055C9CBF",
       "name": "训练·瞬盾",
-      "hash": "055C9CBF",
+      "hash": "0BEA399B",
       "timing": 20,
       "activation": 2,
       "selection": 0,
@@ -473,10 +426,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "98f36a22",
-            "kinds": [
-              1
-            ]
+            "refId": "98f36a22"
           }
         }
       ]
@@ -484,7 +434,7 @@
     {
       "id": "C0FEFE91",
       "name": "训练·反打",
-      "hash": "C0FEFE91",
+      "hash": "BE56409D",
       "timing": 21,
       "activation": 2,
       "selection": 0,
@@ -501,10 +451,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 2,
-            "kinds": [
-              2
-            ]
+            "value": 2
           }
         }
       ]
@@ -512,7 +459,7 @@
     {
       "id": "D96F4E48",
       "name": "训练·冰封响应",
-      "hash": "B4276BEC",
+      "hash": "8733D781",
       "timing": 21,
       "activation": 2,
       "selection": 3,
@@ -528,11 +475,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "973884b1",
-            "kinds": [
-              2,
-              14
-            ]
+            "refId": "973884b1"
           }
         }
       ]
@@ -562,7 +505,7 @@
     {
       "id": "9ECB3259",
       "name": "训练·夜袭",
-      "hash": "9ECB3259",
+      "hash": "090BAE40",
       "timing": 6,
       "activation": 1,
       "cost": [
@@ -577,9 +520,6 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "kinds": [
-              2
-            ],
             "rand": 1
           }
         }
@@ -760,7 +700,7 @@
     {
       "id": "C563C386",
       "name": "训练·血偿",
-      "hash": "C563C386",
+      "hash": "4AEEFA93",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -780,10 +720,7 @@
           "turns": 0,
           "payload": {
             "refId": "a4b823fc",
-            "value": 2,
-            "kinds": [
-              1
-            ]
+            "value": 2
           }
         }
       ],
@@ -792,10 +729,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 4,
-            "kinds": [
-              2
-            ]
+            "value": 4
           }
         }
       ]
@@ -803,7 +737,7 @@
     {
       "id": "858C5BF6",
       "name": "训练·三连击",
-      "hash": "858C5BF6",
+      "hash": "11887ED7",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -820,10 +754,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 3,
-            "kinds": [
-              2
-            ]
+            "value": 3
           }
         }
       ]
@@ -831,7 +762,7 @@
     {
       "id": "24BDB1EE",
       "name": "训练·磨牌",
-      "hash": "24BDB1EE",
+      "hash": "E5C82875",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -846,10 +777,7 @@
           "kind": 0,
           "atom": {
             "refId": "e81b5f7e",
-            "value": 2,
-            "kinds": [
-              8
-            ]
+            "value": 2
           }
         }
       ]
@@ -883,7 +811,7 @@
     {
       "id": "EDC375CA",
       "name": "训练·倒计时圣盾",
-      "hash": "92961AA4",
+      "hash": "9B7C4234",
       "timing": 33,
       "activation": 1,
       "steps": [
@@ -897,10 +825,7 @@
               "engineParam": 3,
               "then": [
                 {
-                  "refId": "98f36a22",
-                  "kinds": [
-                    1
-                  ]
+                  "refId": "98f36a22"
                 }
               ]
             }
@@ -911,7 +836,7 @@
     {
       "id": "D08B6731",
       "name": "训练·运势重锤",
-      "hash": "C2A4BD6C",
+      "hash": "2A01CBBA",
       "timing": 7,
       "activation": 1,
       "limit": 1,
@@ -927,10 +852,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 3,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 3
                 }
               ]
             }
@@ -966,7 +888,7 @@
     {
       "id": "293ECF43",
       "name": "训练·同心一击",
-      "hash": "73CADF10",
+      "hash": "2D3D9AF4",
       "timing": 35,
       "activation": 1,
       "limit": 1,
@@ -982,10 +904,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 4,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 4
                 }
               ]
             }
@@ -1076,7 +995,7 @@
     {
       "id": "AB268E33",
       "name": "训练·苏生",
-      "hash": "AB268E33",
+      "hash": "FE868279",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -1090,10 +1009,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "38c7d7a4",
-            "kinds": [
-              9
-            ]
+            "refId": "38c7d7a4"
           }
         }
       ]
@@ -1101,7 +1017,7 @@
     {
       "id": "CB406A7D",
       "name": "训练·放逐",
-      "hash": "CB406A7D",
+      "hash": "1B9485DC",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1117,10 +1033,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "63a5dc1a",
-            "kinds": [
-              2
-            ]
+            "refId": "63a5dc1a"
           }
         }
       ]
@@ -1128,7 +1041,7 @@
     {
       "id": "DB92D1F5",
       "name": "训练·沉睡诅咒",
-      "hash": "DB92D1F5",
+      "hash": "51B04999",
       "activation": 1,
       "cost": [
         0.0,
@@ -1142,10 +1055,7 @@
           "kind": 0,
           "atom": {
             "refId": "9bbc7348",
-            "value": 2,
-            "kinds": [
-              2
-            ]
+            "value": 2
           }
         }
       ]
@@ -1153,7 +1063,7 @@
     {
       "id": "B2615708",
       "name": "抽2张卡，【代价】从1个己方手牌的卡手牌中弃掉1张牌",
-      "hash": "B2615708",
+      "hash": "4CA42D0C",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -1170,10 +1080,7 @@
           "manaType": 0,
           "turns": 0,
           "payload": {
-            "refId": "43ac095e",
-            "kinds": [
-              5
-            ]
+            "refId": "43ac095e"
           }
         }
       ],
@@ -1213,7 +1120,7 @@
     {
       "id": "70CDB4B1",
       "name": "引擎奖励·倒计时·圣盾",
-      "hash": "70CDB4B1",
+      "hash": "A0FDD2A4",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -1227,10 +1134,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "98f36a22",
-            "kinds": [
-              1
-            ]
+            "refId": "98f36a22"
           }
         }
       ]
@@ -1238,7 +1142,7 @@
     {
       "id": "306BD07C",
       "name": "引擎奖励·附加诅咒·造成伤害×4",
-      "hash": "306BD07C",
+      "hash": "CAC977DE",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -1253,10 +1157,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 4,
-            "kinds": [
-              2
-            ]
+            "value": 4
           }
         }
       ]
@@ -1264,7 +1165,7 @@
     {
       "id": "D5402E56",
       "name": "引擎奖励·附加祝福·回复生命×8",
-      "hash": "D5402E56",
+      "hash": "D5C24530",
       "timing": 19,
       "activation": 2,
       "cost": [
@@ -1279,10 +1180,7 @@
           "kind": 0,
           "atom": {
             "refId": "599fcc9a",
-            "value": 8,
-            "kinds": [
-              1
-            ]
+            "value": 8
           }
         }
       ]
@@ -1290,7 +1188,7 @@
     {
       "id": "2556CF50",
       "name": "引擎奖励·运势·造成伤害×3",
-      "hash": "2556CF50",
+      "hash": "0CB7BB5F",
       "timing": 7,
       "activation": 1,
       "cost": [
@@ -1305,10 +1203,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 3,
-            "kinds": [
-              2
-            ]
+            "value": 3
           }
         }
       ]
@@ -1316,7 +1211,7 @@
     {
       "id": "02AA8CE2",
       "name": "训练·无实体卫队登场",
-      "hash": "02AA8CE2",
+      "hash": "AADBE287",
       "activation": 1,
       "cost": [
         0.0,
@@ -1330,9 +1225,7 @@
           "kind": 0,
           "atom": {
             "refId": "6c38edaa",
-            "kinds": [
-              0
-            ]
+            "domain": "自己"
           }
         }
       ]
@@ -1340,7 +1233,7 @@
     {
       "id": "1785A20A",
       "name": "训练·润泽",
-      "hash": "1785A20A",
+      "hash": "E61C6CFF",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1357,10 +1250,7 @@
           "kind": 0,
           "atom": {
             "refId": "599fcc9a",
-            "value": 3,
-            "kinds": [
-              1
-            ]
+            "value": 3
           }
         }
       ]
@@ -1368,7 +1258,7 @@
     {
       "id": "6313DF63",
       "name": "训练·斩首",
-      "hash": "6313DF63",
+      "hash": "73A751A8",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1384,10 +1274,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "a50b8c19",
-            "kinds": [
-              2
-            ]
+            "refId": "a50b8c19"
           }
         }
       ]
@@ -1395,7 +1282,7 @@
     {
       "id": "E25B8999",
       "name": "训练·抹消",
-      "hash": "E25B8999",
+      "hash": "2BF6BEEE",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1412,9 +1299,7 @@
           "kind": 0,
           "atom": {
             "refId": "96155537",
-            "kinds": [
-              2
-            ]
+            "domain": "对方战场:生物；对方战场:结界"
           }
         }
       ]
@@ -1422,7 +1307,7 @@
     {
       "id": "A3BBB218",
       "name": "训练·窥心",
-      "hash": "A3BBB218",
+      "hash": "1A36E89E",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1438,10 +1323,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "43ac095e",
-            "kinds": [
-              6
-            ]
+            "refId": "43ac095e"
           }
         }
       ]
@@ -1449,7 +1331,7 @@
     {
       "id": "A15A94B8",
       "name": "训练·退潮",
-      "hash": "A15A94B8",
+      "hash": "9727D27C",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1465,10 +1347,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c3673dae",
-            "kinds": [
-              2
-            ]
+            "refId": "c3673dae"
           }
         }
       ]
@@ -1476,7 +1355,7 @@
     {
       "id": "8C78A716",
       "name": "训练·蚀骨",
-      "hash": "8C78A716",
+      "hash": "043F4626",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1493,11 +1372,7 @@
           "kind": 0,
           "atom": {
             "refId": "7b8c45bc",
-            "value": 2,
-            "kinds": [
-              1,
-              2
-            ]
+            "value": 2
           }
         }
       ]
@@ -1505,7 +1380,7 @@
     {
       "id": "BF6957CF",
       "name": "训练·角力士·拼抢：攻击宣言时双方各从手牌暗选舍弃一张卡（可拒绝视为费用0）比费用，差额≥门槛时对对方目标造成4点伤害（未弃牌/抉择法术视为费用0）",
-      "hash": "C0057D0B",
+      "hash": "0227C2B6",
       "timing": 7,
       "activation": 1,
       "limit": 1,
@@ -1520,10 +1395,7 @@
               "then": [
                 {
                   "refId": "a4b823fc",
-                  "value": 4,
-                  "kinds": [
-                    2
-                  ]
+                  "value": 4
                 }
               ]
             }
@@ -1534,7 +1406,7 @@
     {
       "id": "C3D07616",
       "name": "训练·培育",
-      "hash": "C3D07616",
+      "hash": "B0A0BC97",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1550,10 +1422,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "0afd7173",
-            "kinds": [
-              1
-            ]
+            "refId": "0afd7173"
           }
         }
       ]
@@ -1561,7 +1430,7 @@
     {
       "id": "EC10549D",
       "name": "训练·破绽",
-      "hash": "EC10549D",
+      "hash": "9CECB14A",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1578,10 +1447,7 @@
           "kind": 0,
           "atom": {
             "refId": "86e0fa7c",
-            "value": 2,
-            "kinds": [
-              2
-            ]
+            "value": 2
           }
         }
       ]
@@ -1589,7 +1455,7 @@
     {
       "id": "5041C573",
       "name": "训练·削骨",
-      "hash": "5041C573",
+      "hash": "595260E6",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1597,8 +1463,8 @@
       "cost": [
         0.0,
         0.0,
-        0.0,
         1.0,
+        0.0,
         0.0
       ],
       "steps": [
@@ -1606,10 +1472,7 @@
           "kind": 0,
           "atom": {
             "refId": "d3d792bb",
-            "value": 2,
-            "kinds": [
-              2
-            ]
+            "value": 2
           }
         }
       ]
@@ -1617,7 +1480,7 @@
     {
       "id": "9B7308B7",
       "name": "训练·净除",
-      "hash": "9B7308B7",
+      "hash": "BCD906CE",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1634,9 +1497,7 @@
           "kind": 0,
           "atom": {
             "refId": "22f33a1a",
-            "kinds": [
-              1
-            ]
+            "domain": "己方战场:生物"
           }
         }
       ]
@@ -1644,7 +1505,7 @@
     {
       "id": "BA66529D",
       "name": "训练·疾行",
-      "hash": "BA66529D",
+      "hash": "9840E7EC",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1660,10 +1521,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "c69e2b96",
-            "kinds": [
-              1
-            ]
+            "refId": "c69e2b96"
           }
         }
       ]
@@ -1715,7 +1573,7 @@
     {
       "id": "6FF636FE",
       "name": "训练·天罚",
-      "hash": "6FF636FE",
+      "hash": "B79D0ACE",
       "timing": 19,
       "activation": 2,
       "selection": 2,
@@ -1731,10 +1589,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 3,
-            "kinds": [
-              2
-            ]
+            "value": 3
           }
         }
       ]
@@ -1742,7 +1597,7 @@
     {
       "id": "0110A569",
       "name": "训练·净化风暴",
-      "hash": "0110A569",
+      "hash": "83B3CECE",
       "timing": 19,
       "activation": 2,
       "selection": 2,
@@ -1758,9 +1613,7 @@
           "kind": 0,
           "atom": {
             "refId": "22f33a1a",
-            "kinds": [
-              2
-            ]
+            "domain": "对方战场:生物"
           }
         }
       ]
@@ -1768,7 +1621,7 @@
     {
       "id": "56012F1E",
       "name": "训练·增援号角",
-      "hash": "56012F1E",
+      "hash": "2D9C9C3E",
       "timing": 19,
       "activation": 2,
       "selection": 2,
@@ -1784,10 +1637,7 @@
           "kind": 0,
           "atom": {
             "refId": "9ff1954d",
-            "value": 2,
-            "kinds": [
-              1
-            ]
+            "value": 2
           }
         }
       ]
@@ -1795,7 +1645,7 @@
     {
       "id": "6BF56292",
       "name": "训练·三连射",
-      "hash": "6BF56292",
+      "hash": "0C2029E7",
       "timing": 19,
       "activation": 2,
       "selection": 1,
@@ -1812,10 +1662,7 @@
           "kind": 0,
           "atom": {
             "refId": "a4b823fc",
-            "value": 2,
-            "kinds": [
-              2
-            ]
+            "value": 2
           }
         }
       ]
@@ -1823,7 +1670,7 @@
     {
       "id": "08A59E5D",
       "name": "训练·群狼·增育",
-      "hash": "08A59E5D",
+      "hash": "AF4841BC",
       "activation": 1,
       "selection": 2,
       "cost": [
@@ -1837,10 +1684,7 @@
         {
           "kind": 0,
           "atom": {
-            "refId": "0afd7173",
-            "kinds": [
-              1
-            ]
+            "refId": "0afd7173"
           }
         }
       ]
@@ -1848,7 +1692,7 @@
     {
       "id": "6EFC3642",
       "name": "训练·再生卫队再生",
-      "hash": "6EFC3642",
+      "hash": "A6EB8D38",
       "activation": 1,
       "cost": [
         0.0,
@@ -1862,9 +1706,7 @@
           "kind": 0,
           "atom": {
             "refId": "ea1df378",
-            "kinds": [
-              0
-            ]
+            "domain": "自己"
           }
         }
       ]

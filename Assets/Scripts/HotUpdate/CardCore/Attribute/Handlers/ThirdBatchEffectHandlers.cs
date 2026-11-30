@@ -33,7 +33,7 @@ namespace CardCore.Attribute.Handlers
             int count = context.GetValueAfterModifiers(effect.Value);
             if (context.ZoneManager == null || context.Controller == null) return;
 
-            bool ownDeck = CostDerivationService.SideLock(effect.TargetKinds) != 1; // 对方锁→磨对手；其余→自己
+            bool ownDeck = EffectDomainResolver.AxisSide(effect.Axis) != 1; // 对方锁→磨对手；其余→自己（2.5a 改轴；空域=0 同旧判）
             var owner = ownDeck ? context.Controller
                 : (context.Controller.Opponent ?? context.Controller);
 

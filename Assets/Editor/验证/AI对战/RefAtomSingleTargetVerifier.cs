@@ -128,8 +128,8 @@ namespace CardCore.Editor.Tests
                     var ctx = new EffectExecutionContext { Source = p1, Controller = p1, ZoneManager = zm, ElementPool = core.ElementPool, ModeIndex = 0 };
                     var specs = Attribute.EffectHandlerRegistry.CollectAtomTargetSpecs(def, ctx);
                     checks.Add(new Check(def.PerAtomTargets && def.Effects.Count == 1
-                        && def.Effects[0].TargetKinds.SequenceEqual(new[] { 1 }),
-                        "活体炸弹应为逐原子单原子 kinds=[1]（双段改版：第一段=己方生物参照）"));
+                        && def.Effects[0].Axis != null && def.Effects[0].Axis.Zh.Contains("己方战场:生物"),
+                        "活体炸弹应为逐原子单原子（2.5c kinds 退场——参照轴=己方战场:生物）"));
                     checks.Add(new Check(specs.Count == 1 && specs[0].Candidates.Count == 2 && !specs[0].AutoTake
                         && !specs[0].Candidates.Contains(p1),
                         $"活体炸弹规格期望 1 spec / 2 候选（巨像+火灵·攻·角色被 NoRole 滤）占选择权，实际 "
@@ -225,8 +225,9 @@ namespace CardCore.Editor.Tests
                     var def = CardEffectConverter.ConvertAll(tmp.Effects, tmp.ID).First();
                     var ctx = new EffectExecutionContext { Source = p1, Controller = p1, ZoneManager = zm, ElementPool = core.ElementPool, ModeIndex = 0 };
                     var specs = Attribute.EffectHandlerRegistry.CollectAtomTargetSpecs(def, ctx);
-                    checks.Add(new Check(def.Effects.Count == 1 && def.Effects[0].TargetKinds.SequenceEqual(new[] { 1 }),
-                        "活体护甲缺省档应为单原子 kinds=[1]（双段改版：第一段=己方生物参照）"));
+                    checks.Add(new Check(def.Effects.Count == 1 && def.Effects[0].Axis != null
+                        && def.Effects[0].Axis.Zh.Contains("己方战场:生物"),
+                        "活体护甲缺省档应为单原子（2.5c kinds 退场——参照轴=己方战场:生物）"));
                     checks.Add(new Check(specs.Count == 1 && specs[0].Candidates.Count == 2 && !specs[0].AutoTake
                         && !specs[0].Candidates.Contains(p1),
                         $"活体护甲规格期望 1 spec / 2 候选（守卫+巨像·角色被 NoRole 滤），实际 "
@@ -290,8 +291,8 @@ namespace CardCore.Editor.Tests
             var def = CardEffectConverter.ConvertAll(real.Effects, real.ID).First();
             var atom = def.Effects.FirstOrDefault(a => a != null && a.Type == AtomicEffectType.LivingArmor);
             checks.Add(new Check(atom != null && string.IsNullOrEmpty(atom.StringValue)
-                && atom.TargetKinds != null && atom.TargetKinds.SequenceEqual(new[] { 1 }),
-                "教学真卡活体护甲应为 LivingArmor 原子 str 空（SelfUnit 已随双段改版退役）kinds=[1]（载荷链——表/教学 JSON 同步前提）"));
+                && atom.Axis != null && atom.Axis.Zh.Contains("己方战场:生物"),
+                "教学真卡活体护甲应为 LivingArmor 原子 str 空（SelfUnit 已随双段改版退役）参照轴=己方战场:生物（2.5c kinds 退场）"));
 
             var core = GameCore.Instance;
             var deck1 = new List<CardData>();
@@ -389,9 +390,10 @@ namespace CardCore.Editor.Tests
                     var def = CardEffectConverter.ConvertAll(tmp.Effects, tmp.ID).First();
                     var ctx = new EffectExecutionContext { Source = p1, Controller = p1, ZoneManager = zm, ElementPool = core.ElementPool, ModeIndex = 0 };
                     var specs = Attribute.EffectHandlerRegistry.CollectAtomTargetSpecs(def, ctx);
-                    checks.Add(new Check(def.Effects.Count == 1 && def.Effects[0].TargetKinds.SequenceEqual(new[] { 2 })
+                    checks.Add(new Check(def.Effects.Count == 1 && def.Effects[0].Axis != null
+                        && def.Effects[0].Axis.Zh.Contains("对方战场:生物")
                         && specs.Count == 1 && specs[0].Candidates.Count == 1 && specs[0].Candidates.Contains(p1),
-                        $"护盾猛击规格期望 单原子 kinds=[2] / 1 spec / 参照候选 1（具甲角色·RefFilter=Armored），实际 "
+                        $"护盾猛击规格期望 单原子（参照轴=对方战场:生物）/ 1 spec / 参照候选 1（具甲角色·RefFilter=Armored），实际 "
                         + string.Join(" ; ", specs.Select(s => $"{s.Atom.Type}:{s.Candidates.Count}c/auto={s.AutoTake}").ToArray())));
 
                     // LAE：单行 null（唯一具甲参照=ShouldAutoTake 命中免弹+受体 Auto——两个 spec 均不占
@@ -439,7 +441,7 @@ namespace CardCore.Editor.Tests
             string filterNow = cfg == null ? "行缺失" : $"域={cfg.Domain}/滤={cfg.TargetFilter ?? "无"}";
             checks.Add(new Check(cfg != null && !string.IsNullOrEmpty(cfg.HashId) && cfg.Domain == expectDomain
                 && (cfg.TargetFilter ?? "") == (expectFilter ?? ""),
-                $"{label}表行期望 域={expectDomain}/滤={expectFilter ?? "无"}（B2：TargetKinds 列删，域=Domain），实际 {filterNow}"));
+                $"{label}表行期望 域={expectDomain}/滤={expectFilter ?? "无"}（2.5c kinds 退场，域=Domain），实际 {filterNow}"));
         }
 
         /// <summary>内存合成临时卡（不落盘）：单原子 refId=表行 HashId·kinds=count=1，header 无 kinds。
@@ -461,7 +463,7 @@ namespace CardCore.Editor.Tests
                     new AtomicEffectEntry
                     {
                         refId = row.HashId,
-                        kinds = new List<int> { kind },
+                        domain = kind == 1 ? "己方战场:生物" : "对方战场:生物",
                         count = 1,
                         valueExpr = type == AtomicEffectType.BurstDamage ? "ref.power"
                             : type == AtomicEffectType.LivingArmor ? "ref.life"

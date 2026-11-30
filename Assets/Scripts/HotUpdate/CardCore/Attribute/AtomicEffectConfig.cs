@@ -57,23 +57,23 @@ namespace CardCore.Attribute
         public float CostMultiplier;
 
         /// <summary>目标种类集（**B2 2026-11-05 硬切：TargetKinds 列已删**——本字段退役删除；
-        /// kinds 视图经 <see cref="GetTargetKindList"/> 自 Domain 派生；候选走 TargetAxis）。
-        /// 卡效果 entry.kinds（实例收窄）保留在 AtomicEffectEntry——不经本字段。</summary>
+        /// 2026-11-30 2.5c kinds 退场：GetTargetKindList/entry.kinds 一并删除，候选唯一走 TargetAxis）。
+        /// 实例级域=AtomicEffectEntry.domain（唯一口）。</summary>
 
         /// <summary>域内属性过滤（逗号分隔属性 token：Damaged/Tapped/Untapped/Stealth/Power&gt;N 等）。
         /// 目标域重做 P0 契约：**只留属性 token**——声明了新语法 Domain 的行禁用类别性 token
         ///（NoRole/NotRole/Player/Living/Field——TargetAxisRules.FilterConflicts 拒）。</summary>
         public string TargetFilter;
 
-        /// <summary>目标域声明（目标域重做 P0·docs/目标域契约.md）：**新选择器语法优先**
+        /// <summary>目标域声明（目标域重做 P0·docs/目标域契约.md）：**新选择器语法是唯一合法形态**
         ///（domain := selector (";" selector)*；selector := region (":" category)*）——合法即产轴
-        ///（converter→TargetAxis→TargetAxisResolver）。旧 EffectDomain 词表 token 识别为 legacy：
-        /// 不产轴，回落 TargetKinds 旧口径（试点期兼容，P2 删）。空=未声明（旧 kinds 口径）。</summary>
+        ///（converter→TargetAxis→TargetAxisResolver）。旧 EffectDomain 词表 token=迁移未完成（红）；
+        /// 2026-11-30 2.5c 起 kinds 回落路径已删。空=无目标要求（无目标行）。</summary>
         public string Domain;
 
         // ---- 参照域三列（2026-11-08 目标选择重构 §2.1）：仅分段原子（活体炸弹/护甲）声明，其余行留空 ----
         /// <summary>参照域声明：复用 Domain 同一套选择器文法；与 Domain 各自独立产轴
-        ///（converter→ReferenceAxis），不再用 entry.kinds 顶替参照域。</summary>
+        ///（converter→ReferenceAxis；entry.kinds 已随 2026-11-30 kinds 退场删除）。</summary>
         public string RefDomain;
 
         /// <summary>参照侧属性过滤（2026-11-08 护盾猛击参照化）：逗号分隔属性 token
@@ -89,8 +89,10 @@ namespace CardCore.Attribute
         /// "true"/"false"，Newtonsoft 绑定 bool 天然兼容三态。缺省 true。</summary>
         public bool RefRequired = true;
 
-        /// <summary>极性（2026-09-10 定案）：-1=对对手释放有益（伤害/削弱类）；+1=对己方释放有益（治疗/增益类）；
-        /// 0=中性。表级列（EffectType 固有语义，实例不可覆盖）。配合 TargetKind 域侧别做错边折价（CostDerivation）。</summary>
+        /// <summary>极性（2026-09-10 定案）：-1=对对手释放**有害**（伤害/削弱类——原注释误写「有益」，
+        /// 2026-12-01 修正；效果栏自然语义=有害锁对方，代价栏按受益方反面锁己方）；+1=对己方释放有益（治疗/增益类）；
+        /// 0=中性。表级列（EffectType 固有语义，实例不可覆盖）。配合轴侧别（EffectDomainResolver.AxisSide——
+        /// 原 TargetKind 域侧别已随 2026-11-30 kinds 退场删除）做错边折价（CostDerivation）。</summary>
         public float Polarity;
 
         /// <summary>可装载范围（2026-09-11 定案；2026-10-06 中文化）：CSV MountKind **中文名**
@@ -192,20 +194,6 @@ namespace CardCore.Attribute
             return list;
         }
 
-        /// <summary>
-        /// 行级目标种类集只读视图（**2026-11-30 域解析单一化降格**：映射本体已迁
-        /// CardCore.EffectDomainResolver.KindsOfAxis 单源，本口仅委托）——供「是否有域/能否作代价」
-        /// 等**资格判断**使用。派生口径（区级语义）：自己→{0}；战场 selector→对应侧单位 kind
-        /// （Own→1/Enemy→2/Both→1,2）；区域 selector→Zone+Side 匹配的区域 kind（5..16）；
-        /// 角色 selector→对应侧单位 kind（角色经单位 kind 承载侧别——Player 滤器语义）；
-        /// 场地 selector→区级 kinds 3/4（Own→3/Enemy→4/Both→3,4——场地特殊化 2026-11-18）。
-        /// 类别细分（生物/结界/法术/卡）不进 kinds——候选走 TargetAxis（TargetAxisResolver）。
-        /// 空 Domain（无目标行）= 空集。
-        /// ⚠ 行级视图**不做极性折叠**——带极性（Polarity≠0）行的行为/显示必须消费
-        /// ResolvedEffectDomain.Kinds（EffectDomainResolver.Resolve 产出，已按极性单侧不变量
-        /// 折叠），不得用本口（否则带极性行会拿到未折叠的双方视图，与运行时轴分叉）。
-        /// </summary>
-        public List<int> GetTargetKindList() => KindListOf(Domain);
 
         /// <summary>行模板是否写目标名词占位（{target}）——模板决定「这个原子有没有可指名的目标」。</summary>
         public bool HasTargetNoun
@@ -220,17 +208,7 @@ namespace CardCore.Attribute
         /// CostDerivation.QuantityFactor（数量档恒 1）/ EffectComposerScreen.Slots（合成器 pinCountOne）。</summary>
         public bool IsSingleTargetRow => !string.IsNullOrEmpty(Domain) && !HasTargetNoun;
 
-        /// <summary>参照种类集（2026-11-08 目标选择重构 §2.1）：与目标域同一派生口径（2026-11-30 起
-        /// 单源=EffectDomainResolver.KindsOfAxis），源=RefDomain——参照轴独立，不做极性折叠。
-        /// 空/不可解析 RefDomain = 空集（非分段原子）。</summary>
-        public List<int> GetReferenceKindList() => KindListOf(RefDomain);
 
-        /// <summary>域声明 → 区级 kinds 视图（GetTargetKindList 的参数化本体——2026-11-30 起
-        /// 仅委托 CardCore.EffectDomainResolver.KindsOfAxis 单源；映射口径详见该口注释，
-        /// 本文件不再持有副本）。</summary>
-        private List<int> KindListOf(string domain)
-            => CardCore.EffectDomainResolver.KindsOfAxis(
-                CardCore.TargetAxisRules.TryParseDomain(domain, out var axis) ? axis : null);
     }
 
     /// <summary>原子行实例级字符串参数声明（2026-10-31 阶段B 表「参数」列）：
@@ -249,7 +227,8 @@ namespace CardCore.Attribute
     #region 属性枚举定义
 
     // EffectTargetType / EffectTargetScope 已删除（2026-09-10 目标域模型）：
-    // 取代者 = TargetKind 序号集合（Effects/TargetKind.cs）+ 组合层 SelectionMode。
+    // 取代者 = 域声明 Domain→TargetAxis 轴（Effects/TargetAxis.cs）+ 组合层 SelectionMode
+    //（原二取代者 TargetKind 序号集已随 2026-11-30 kinds 退场二次退役）。
     // 旧→新迁移映射见 Config/m1_schema_migration.py 与 Config/target_kinds_review.csv。
 
     // 效果持续时间类型 EffectDurationType 已删除：

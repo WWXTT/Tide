@@ -1458,7 +1458,7 @@ namespace CardCore.AI.NeuralEnv
             int modeIndex, Entity sourceOverride)
         {
             var domain = DomainOfMode(def, modeIndex);
-            if (domain == null || domain.Count == 0 || def.SelectionMode == SelectionMode.None) return null;
+            if (domain == null || EffectDomainResolver.IsEmpty(domain) || def.SelectionMode == SelectionMode.None) return null;
             var ctx = BuildTargetCtx(core, me, card, sourceOverride);
             var candidates = CardCore.Attribute.EffectHandlerRegistry.ResolveCandidates(domain, def.TargetFilter, ctx);
             if (candidates == null || candidates.Count == 0) return null;
@@ -2146,7 +2146,7 @@ namespace CardCore.AI.NeuralEnv
         /// 法术（2026-10-15 改版）：效果全为主动、施放时抉择其一——modeIndex=效果序号，
         /// 目标展开按所选那条（其余效果本局不发动）。
         /// v8（2026-11-02）：None 过滤对逐原子口径（PerAtomTargets）豁免——选择参数在原子上
-        ///（atom.kinds/effCount），header None 不代表无交互原子。</summary>
+        ///（atom.domain/count——kinds 已 2026-11-30 退场），header None 不代表无交互原子。</summary>
         private static EffectDefinition FirstDomainEffect(Card card, int modeIndex)
         {
             var defs = GetEffectDefinitions(card);
@@ -2159,22 +2159,24 @@ namespace CardCore.AI.NeuralEnv
                 var spellDef = castable[Math.Clamp(modeIndex, 0, castable.Count - 1)];
                 if (spellDef == null) return null;
                 if (spellDef.SelectionMode == SelectionMode.None && !spellDef.PerAtomTargets) return null;
-                return spellDef.TargetDomain != null && spellDef.TargetDomain.Count > 0 ? spellDef : null;
+                // 2026-11-30 2.5a：域判空=原子轴并集（TargetDomain 读取退役）
+                return !EffectDomainResolver.IsEmpty(EffectDomainResolver.UnionAxisOf(spellDef)) ? spellDef : null;
             }
             foreach (var def in defs)
             {
                 if (def.IsActivatedEffect) continue;
                 if (def.SelectionMode == SelectionMode.None && !def.PerAtomTargets) continue;
                 var domain = DomainOfMode(def, modeIndex);
-                if (domain != null && domain.Count > 0) return def;
+                if (domain != null && !EffectDomainResolver.IsEmpty(domain)) return def;
             }
             return null;
         }
 
-        /// <summary>def 的组合域（ChoiceDomains 已随 2026-10-31 P12 抉择退役恒 null——恒 TargetDomain）。</summary>
-        private static List<int> DomainOfMode(EffectDefinition def, int modeIndex)
+        /// <summary>def 的组合域（ChoiceDomains 已随 2026-10-31 P12 抉择退役恒 null——
+        /// 2026-11-30 2.5a：域=原子轴并集，TargetDomain 读取退役）。</summary>
+        private static TargetAxis DomainOfMode(EffectDefinition def, int modeIndex)
         {
-            return def.TargetDomain;
+            return EffectDomainResolver.UnionAxisOf(def);
         }
 
         /// <summary>目标解析上下文（镜像引擎来源归因：法术效果来源=角色、场上卡效果来源=该卡）。

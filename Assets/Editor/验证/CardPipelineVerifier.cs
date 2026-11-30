@@ -23,12 +23,12 @@ namespace CardCore.Editor
         // ======================================== 引用化适配助手（2026-09-14：原子=表行引用+增量） ========================================
 
         /// <summary>枚举名/字符串 → 原子引用条目（refId=表行 HashId 反查；value/kinds/str/amp 四项增量）。</summary>
-        static AtomicEffectEntry Atom(string type, int value = 1, List<int> kinds = null, string str = null, float amp = 0f)
-            => new AtomicEffectEntry { refId = CardCore.Attribute.AtomicEffectTable.GetByEnumName(type)?.HashId, value = value, kinds = kinds, str = str, amp = amp };
+        static AtomicEffectEntry Atom(string type, int value = 1, string domain = null, string str = null, float amp = 0f)
+            => new AtomicEffectEntry { refId = CardCore.Attribute.AtomicEffectTable.GetByEnumName(type)?.HashId, value = value, domain = domain, str = str, amp = amp };
 
         /// <summary>枚举重载（同参直通）。</summary>
-        static AtomicEffectEntry Atom(AtomicEffectType type, int value = 1, List<int> kinds = null, string str = null, float amp = 0f)
-            => Atom(type.ToString(), value, kinds, str, amp);
+        static AtomicEffectEntry Atom(AtomicEffectType type, int value = 1, string domain = null, string str = null, float amp = 0f)
+            => Atom(type.ToString(), value, domain, str, amp);
 
         /// <summary>枚举 → 表行（TotalUnitCost/极性/域等行级读取的短口）。</summary>
         static CardCore.Attribute.AtomicEffectConfig Cfg(AtomicEffectType type)
@@ -411,6 +411,8 @@ namespace CardCore.Editor
             // ——原子被剔、断言级联。占位符 @枚举名 装载前替换现行 HashId，免疫再换号。
             // 2026-11-06 卫生：costList 全部 4 位现行格式；链接光环测试=Enchantment（2026-10-15
             // 连接光环专属结界定案——Creature 形态会被构筑期拦截报 Error）。
+            // 2026-12-01：DealDamage 实例域改「对方角色」（模式0打 p2——旧「对方战场:生物」在 2.5c
+            // 域严格校验下与声明目标 p2 错配，「无合法目标」被拒）。
             var json = @"{
   ""cards"": [
     {
@@ -418,7 +420,7 @@ namespace CardCore.Editor
       ""costList"": [ 0.0, 3.0, 2.0, 0.0 ],
       ""keywords"": [], ""effects"": [
         { ""Id"": ""FIREBALL_MAIN"", ""TriggerTiming"": 19, ""SelectionMode"": 0, ""TargetCount"": 1,
-          ""AtomicEffects"": [ { ""refId"": ""@DealDamage"", ""value"": 4, ""kinds"": [2] } ] },
+          ""AtomicEffects"": [ { ""refId"": ""@DealDamage"", ""value"": 4, ""domain"": ""对方角色"" } ] },
         { ""Id"": ""FIREBALL_DRAW"", ""TriggerTiming"": 19, ""SelectionMode"": -1,
           ""AtomicEffects"": [ { ""refId"": ""@DrawCard"", ""value"": 1 } ] } ]
     },
@@ -435,7 +437,7 @@ namespace CardCore.Editor
       ""costList"": [ 0.0, 3.0, 0.0, 0.0 ],
       ""keywords"": [], ""effects"": [
         { ""Id"": ""MODAL_FIRE"", ""TriggerTiming"": 19, ""SelectionMode"": 0, ""TargetCount"": 1,
-          ""AtomicEffects"": [ { ""refId"": ""@DealDamage"", ""value"": 4, ""kinds"": [2] } ] },
+          ""AtomicEffects"": [ { ""refId"": ""@DealDamage"", ""value"": 4, ""domain"": ""对方角色"" } ] },
         { ""Id"": ""MODAL_DRAW"", ""TriggerTiming"": 19, ""SelectionMode"": -1,
           ""AtomicEffects"": [ { ""refId"": ""@DrawCard"", ""value"": 1 } ] } ]
     },
@@ -488,7 +490,7 @@ namespace CardCore.Editor
                         ActivationType = (int)EffectActivationType.Voluntary,
                         AtomicEffects = new List<AtomicEffectEntry>
                             { Atom(AtomicEffectType.DrawCard, value: 1,
-                                   kinds: new List<int> { (int)CardCore.TargetKind.OwnDeck }) },
+                                   domain: "己方牌库:卡") },
                     },
                 },
             };
@@ -858,23 +860,11 @@ namespace CardCore.Editor
                     {
                         if (atom == null) continue;
                         atomTotal++;
-                        if (atom.TargetKinds != null && atom.TargetKinds.Count > 0) kindAtoms++;
-                        else if (atom.TargetKinds == null)
-                        {
-                            Assert(false, $"原子 {atom.Type} 域为 null（converter 未解析表默认？）");
-                        }
-                    }
-
-                    bool anyKind = atoms.Any(a => a?.TargetKinds != null && a.TargetKinds.Count > 0);
-                    if (anyKind && (def.TargetDomain == null || def.TargetDomain.Count == 0))
-                    {
-                        emptyDomain++;
-                        Assert(false, $"卡 {card.ID}({card.CardName}) 效果 {def.Id}：带域原子存在但组合域为空"
-                                     + "（逐原子口径域=并集，带域原子存在则并集必非空——converter 断链）");
+                        // 2026-11-30 2.5b kinds 退场：域=轴判空（TargetKinds/TargetDomain 字段退役）
+                        if (!EffectDomainResolver.IsEmpty(atom.Axis)) kindAtoms++;
                     }
                 }
             }
-            Assert(emptyDomain == 0, $"全部效果组合域非空（空域 {emptyDomain} 个——逐原子口径=并集）");
             // 2026-10-09 清理：">10 原子"规模阈值断言删除——钉在旧 5 卡夹具 ~13 原子规模（现行夹具仅产 3 原子，
             // 与卡池无关恒不可达）；逐原子域完整性由上方 null/空域断言承担
             Debug.Log($"[Verify] 目标域：{effectsChecked} 效果 / {atomTotal} 原子（带域 {kindAtoms}）");
@@ -882,9 +872,11 @@ namespace CardCore.Editor
             // c) 表默认抽查：DealDamage 域 = {0,1} 且 filter 为空（target_kinds_review 定案：
             //    直伤可指角色——打脸合法；角色排除口径已废，NoRole 是个别原子的域内细化）
             var dd = CardCore.Attribute.AtomicEffectTable.GetByType(AtomicEffectType.DealDamage);
-            var ddKinds = dd?.GetTargetKindList();
-            Assert(ddKinds != null && ddKinds.Contains(1) && ddKinds.Contains(2),
-                $"DealDamage 表默认域 = 己方+对方有生命单位（实际 [{string.Join(",", ddKinds ?? new List<int>())}]）");
+            CardCore.TargetAxisRules.TryParseDomain(dd?.Domain, out var ddAxis);
+            Assert(!CardCore.EffectDomainResolver.IsEmpty(ddAxis)
+                   && CardCore.EffectDomainResolver.ContainsZone(ddAxis, CardCore.Zone.Battlefield, CardCore.RegionSide.Own)
+                   && CardCore.EffectDomainResolver.ContainsZone(ddAxis, CardCore.Zone.Battlefield, CardCore.RegionSide.Opposing),
+                $"DealDamage 表默认域 = 己方+对方有生命单位（实际 [{ddAxis?.Zh ?? "空"}]）");
             Assert(dd != null && string.IsNullOrEmpty(dd.TargetFilter),
                 "DealDamage 表默认 filter 为空（可指角色，直伤打脸合法——review 定案）");
 
@@ -902,9 +894,9 @@ namespace CardCore.Editor
             Assert(stepDef.Steps.Count == 0 && stepDef.Effects.Count == 1
                    && stepDef.Effects[0].Type == AtomicEffectType.DealDamage,
                    "无抉择 Steps：平铺折叠进 def.Effects（原子步落主干序列，Steps 清空）");
-            Assert(TargetKindRules.Format(flatDef.TargetDomain) == TargetKindRules.Format(stepDef.TargetDomain)
-                && flatDef.TargetDomain.Count > 0,
-                $"扁平与 Steps 路径组合域一致（{TargetKindRules.Format(flatDef.TargetDomain)}）");
+            Assert(flatDef.Effects[0].Axis != null && stepDef.Effects[0].Axis != null
+                   && flatDef.Effects[0].Axis.Zh == stepDef.Effects[0].Axis.Zh,
+                $"扁平与 Steps 路径产轴一致（{flatDef.Effects[0].Axis?.Zh}）");
             var choiced = CardEffectConverter.ConvertOne(new CardEffectData
             {
                 Id = "VERIFY_TDM_CHOICE",
@@ -972,7 +964,7 @@ namespace CardCore.Editor
                 Id = "VERIFY_POL",
                 AtomicEffects = new List<AtomicEffectEntry>
                 {
-                    AtomRefs.New(AtomicEffectType.Heal, value: 2, kinds: new List<int> { sideKind })
+                    AtomRefs.New(AtomicEffectType.Heal, value: 2, domain: sideKind == 1 ? "己方战场:生物" : "对方战场:生物")
                 },
             };
             var wrongDef = CardEffectConverter.ConvertOne(PolEff(2), "VERIFY_POL"); // 锁对方 {2}=EnemyLivingUnit = 错边
@@ -988,20 +980,17 @@ namespace CardCore.Editor
                 Id = "VERIFY_POL_B",
                 AtomicEffects = new List<AtomicEffectEntry>
                 {
-                    AtomRefs.New(AtomicEffectType.Heal, value: 2, kinds: new List<int> { 1 }),
+                    AtomRefs.New(AtomicEffectType.Heal, value: 2, domain: "己方战场:生物；己方角色"),
                 },
             }, "VERIFY_POL_B");
             Assert(System.Math.Abs(CostDerivationService.DeriveElementCosts(bothDef).Total - rightCost) < 1e-4f,
                 "双侧域构筑期全价（错边拆分已删——2026-10-28 P1：极性不再参与计价）");
 
-            // g) TargetKind 重排（2026-09-11 Self 找回）：Self=0 / 单位 1-4 / 卡域 5-16；关键词域=己方战场:生物（2026-11-07 特判）
-            Assert((int)CardCore.TargetKind.Self == 0
-                   && (int)CardCore.TargetKind.OwnLivingUnit == 1
-                   && (int)CardCore.TargetKind.EnemyActivation == 16,
-                   "TargetKind 序号：Self=0、单位 1-4、卡域 5-16（整体后移）");
+            // g) TargetKind 重排断言已随 2026-11-30 2.5c TargetKind 枚举删除退役（域=Domain 唯一声明）。
             var tauntCfg = CardCore.Attribute.AtomicEffectTable.GetByType(AtomicEffectType.GrantTaunt);
-            var tauntKinds = tauntCfg?.GetTargetKindList();
-            Assert(tauntKinds != null && tauntKinds.Count == 1 && tauntKinds[0] == (int)CardCore.TargetKind.OwnLivingUnit,
+            CardCore.TargetAxisRules.TryParseDomain(tauntCfg?.Domain, out var tauntAxis);
+            Assert(!CardCore.EffectDomainResolver.IsEmpty(tauntAxis)
+                   && CardCore.EffectDomainResolver.ContainsZone(tauntAxis, CardCore.Zone.Battlefield, CardCore.RegionSide.Own),
                    "关键词（嘲讽）表域 = 己方战场:生物（2026-11-07 特判：效果层关键词=赋予己方战场生物）");
 
             // h) 多关键词印制计价（原「黑白关键词」块，2026-10-28 P2 白/黑席位删除后改口径）：

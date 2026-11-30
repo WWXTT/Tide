@@ -38,24 +38,17 @@ namespace CardCore.Editor
                 AtomicEffects = new List<AtomicEffectEntry> { dmgEntry, plusEntry },
             }, "VERIFY_PA");
             Assert(perAtomDef.PerAtomTargets
-                   && TargetKindRules.Format(perAtomDef.TargetDomain) == "1,2,4",
-                $"无 header=逐原子模式+并集域（2026-11-30 域解析单一化口径：并集=各原子**最终轴派生**"
-                + $"区级视图并集——已极性折叠：伤害行 p=-1 → 对方战场生物+结界 → [2,4]、属性行 p=+1 → 己方生物 → [1]；"
-                + $"实际 flag={perAtomDef.PerAtomTargets} 域=[{TargetKindRules.Format(perAtomDef.TargetDomain)}]）");
-            var sharedDef = CardEffectConverter.ConvertOne(new CardEffectData
-            {
-                Id = "VERIFY_PA_SHARED",
-                TargetKinds = new List<int> { 2 }, // 旧数据：效果级作用范围声明（共享单选）
-                AtomicEffects = new List<AtomicEffectEntry> { dmgEntry },
-            }, "VERIFY_PA_SHARED");
-            Assert(!sharedDef.PerAtomTargets && TargetKindRules.Format(sharedDef.TargetDomain) == "2",
-                "header 声明=共享口径不回归（PerAtomTargets=false、域=声明值）");
+                   && perAtomDef.Effects.Count == 2
+                   && perAtomDef.Effects[0].Axis != null && perAtomDef.Effects[0].Axis.Zh.Contains("对方")
+                   && perAtomDef.Effects[1].Axis != null && perAtomDef.Effects[1].Axis.Zh.Contains("己方"),
+                $"无 header=逐原子模式（2026-11-30 2.5b：TargetDomain 字段退役——域=各原子轴，"
+                + $"伤害行 p=-1 轴对方、属性行 p=+1 轴己方；"
+                + $"实际 flag={perAtomDef.PerAtomTargets} 轴=[{perAtomDef.Effects[0].Axis?.Zh}/{perAtomDef.Effects[1].Axis?.Zh}]）");
+            // header 声明共享口径已随 2026-11-30 2.5b TargetKinds/TargetDomain 字段删除退役（原 sharedDef 断言删除）。
 
             // ---- 2. Union 助手（逐原子组合域=并集来源；运行时不做极性过滤——双域原子可选两侧、
             //     跨侧命中走错边黑白发放经济，与旧共享口径一致；极性收窄是合成器 UI 的选择集口径） ----
-            Assert(TargetKindRules.Format(TargetKindRules.Union(new List<int> { 2, 1 }, new List<int> { 3, 2 })) == "1,2,3"
-                   && TargetKindRules.Format(TargetKindRules.Union(null, new List<int> { 5 })) == "5",
-                "Union：并集升序去重、null 成员不参与");
+            // Union 助手断言已随 2026-11-30 2.5c TargetKind 删除退役（并集口径=UnionAxisOf 原子轴并集）。
 
             // ---- 3/4. 行为端到端：域不交双原子并列 + 无域原子共存（无头连弹自动代选） ----
             int seq = 0;
@@ -99,8 +92,8 @@ namespace CardCore.Editor
                     AtomicEffects = new List<AtomicEffectEntry>
                     {
                         // 显式域收窄（逐原子卡的标准形态：每原子声明自己的作用范围）——对方单位 {2}/己方单位 {1}
-                        AtomRefs.New(CardCore.AtomicEffectType.DealDamage, value: 2, kinds: new List<int> { 2 }),
-                        AtomRefs.New(CardCore.AtomicEffectType.AddPermanentPowerUp, value: 1, kinds: new List<int> { 1 }),
+                        AtomRefs.New(CardCore.AtomicEffectType.DealDamage, value: 2, domain: "对方战场:生物"),
+                        AtomRefs.New(CardCore.AtomicEffectType.AddPermanentPowerUp, value: 1, domain: "己方战场:生物"),
                     },
                 });
                 var paCard = InjectCard(core, p1, paCardData);
@@ -122,7 +115,7 @@ namespace CardCore.Editor
                     AtomicEffects = new List<AtomicEffectEntry>
                     {
                         AtomRefs.New(CardCore.AtomicEffectType.DrawCard, value: 1),             // 隐藏区（牌库）自结算
-                        AtomRefs.New(CardCore.AtomicEffectType.AddPermanentPowerUp, value: 1, kinds: new List<int> { 1 }),
+                        AtomRefs.New(CardCore.AtomicEffectType.AddPermanentPowerUp, value: 1, domain: "己方战场:生物"),
                     },
                 });
                 var paDrawCard = InjectCard(core, p1, paDrawData);
@@ -148,7 +141,9 @@ namespace CardCore.Editor
                         new CardCore.AtomicEffectInstance
                         {
                             Type = CardCore.AtomicEffectType.DealDamage, Value = 1,
-                            TargetKinds = new List<int> { 2 }, Polarity = -1f,
+                            Polarity = -1f,
+                            // 2.5b：直构实例域=Axis（TargetKinds 字段已删）
+                            Axis = CardCore.TargetAxisRules.TryParseDomain("对方战场:生物", out var mandAxis) ? mandAxis : null,
                             RowHashId = CardCore.Attribute.AtomicEffectTable.GetByType(CardCore.AtomicEffectType.DealDamage)?.HashId,
                         },
                     },
@@ -230,18 +225,15 @@ namespace CardCore.Editor
             // ---- 0. 表行锚（表为单一来源：颜色/价格钉断言已删——沉睡表价绿→黑随表改面漂移，不钉） ----
             var sleepCfg = CardCore.Attribute.AtomicEffectTable.GetAll()
                 .FirstOrDefault(c => c.EnumName == "Sleep" && c.DisplayName == "沉睡");
-            var sleepKinds = sleepCfg?.GetTargetKindList();
-            Assert(sleepKinds != null && sleepKinds.Count == 2
-                   && sleepKinds.Contains(0) == false && sleepKinds.Contains(1) && sleepKinds.Contains(2),
-                   "沉睡域 = {1,2}（表授予域=双方单位——「存储态=自己」口径已随表改面退役，自我沉睡经实例收窄 kinds={0} 表达）");
             Assert((sleepCfg?.TargetFilter ?? "") == ""
                    && CardCore.TargetAxisRules.TryParseDomain(sleepCfg?.Domain, out var sleepAxis)
                    && sleepAxis.Zh == "双方战场:生物",
-                   "沉睡域=双方战场:生物（B1 硬切·Domain 迁移；类别滤角色——NoRole 已随类别语义退役）");
+                   "沉睡域=双方战场:生物（B1 硬切·Domain 迁移；类别滤角色——NoRole 已随类别语义退役；"
+                   + "2.5b kinds 退场后域=Domain 唯一声明）");
 
             // ---- 0b. 域兜底断言（2026-10-31 沉睡只能以生物为目标定案）：结界=无生命建筑，词义上不可沉睡。
             // 目标域由表保证（沉睡行只列双方有生命单位 {1,2}+NoRole，无「无生命单位」{3,4}）——
-            // 此处只做现场解析断言，不加代码特判：用沉睡表行 kinds+filter 解析候选，
+            // 此处只做现场解析断言，不加代码特判：用沉睡表行 Domain+filter 解析候选（kinds 已退场），
             // 结界与角色不得在列、生物在列（正向对照防候选空转伪绿）。
             {
                 var probeCreature = InjectCard(core, p1, new CardData
@@ -261,8 +253,9 @@ namespace CardCore.Editor
                 {
                     Controller = p1, Source = p1, ZoneManager = core.ZoneManager, ElementPool = core.ElementPool,
                 };
-                var domain = Attribute.EffectHandlerRegistry.ResolveCandidates(sleepKinds, sleepCfg.TargetFilter, domainCtx,
-                    CardCore.TargetAxisRules.TryParseDomain(sleepCfg?.Domain, out var sleepAxis2) ? sleepAxis2 : null);
+                CardCore.TargetAxisRules.TryParseDomain(sleepCfg?.Domain, out var sleepDomainAxis);
+                var domain = Attribute.EffectHandlerRegistry.ResolveCandidates(
+                    sleepDomainAxis, sleepCfg.TargetFilter, domainCtx);
                 Assert(domain != null && domain.Contains(probeCreature), "沉睡域正向对照：生物在候选内");
                 Assert(domain.All(e => !(e is Card c && c.IsNonLivingUnit())),
                        "沉睡域不含无生命单位（结界不可沉睡——2026-10-31 定案）");
@@ -291,7 +284,7 @@ namespace CardCore.Editor
                     AtomicEffects = new List<AtomicEffectEntry>
                     {
                         // 直伤=红色锚（推导色随内容走，Declared Cost 仅显示缓存——P2a 改表后不钉色形）
-                        Atom(AtomicEffectType.DealDamage, value: 1, kinds: new List<int> { (int)CardCore.TargetKind.EnemyLivingUnit }),
+                        Atom(AtomicEffectType.DealDamage, value: 1, domain: "对方战场:生物"),
                         // 观测探针（2026-11-07 关键词特判后）：Grant 走 Temp，OnTurnEnd 发的关键词会在
                         // 同一回合末被清，不能作观测——改用攻击力增加指示物（Resident 持久），
                         // 锁实例域=自己；仅确认 OnTurnEnd 效果确实发动，不测关键词域/轨。
@@ -387,7 +380,7 @@ namespace CardCore.Editor
                     TriggerTiming = (int)TriggerTiming.OnPlay,
                     AtomicEffects = new List<AtomicEffectEntry>
                     {
-                        AtomRefs.New(AtomicEffectType.Sleep, value: 2, kinds: new List<int> { 0 }), // 收窄域={Self} 定长 2
+                        AtomRefs.New(AtomicEffectType.Sleep, value: 2, domain: "自己"), // 域=自己（2.5b kinds 退场）定长 2
                     },
                 });
                 var fixedCard = InjectCard(core, p1, fixedData);

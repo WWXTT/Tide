@@ -64,8 +64,8 @@ namespace SynergyUI
         /// <summary>行域是否恰为纯自指（{Self}）——印刷/自赋通道的判据。</summary>
         private static bool IsSelfOnly(CardCore.Attribute.AtomicEffectConfig row)
         {
-            var kinds = row?.GetTargetKindList();
-            return kinds != null && kinds.Count == 1 && kinds[0] == (int)TargetKind.Self;
+            return row != null && CardCore.TargetAxisRules.TryParseDomain(row.Domain, out var selfAxis)
+                   && CardCore.EffectDomainResolver.IsSelfOnly(selfAxis);
         }
     }
 }

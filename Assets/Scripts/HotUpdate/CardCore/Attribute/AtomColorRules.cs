@@ -32,7 +32,7 @@ namespace CardCore.Attribute
         public static readonly Dictionary<CardCore.AtomicEffectType, SpecColor> SpecColorOf =
             new Dictionary<CardCore.AtomicEffectType, SpecColor>
         {
-            // ---- 场面（红）：改变场上数字（存亡/移场；文本级攻/血/耐久 2026-11-14 归灰——指示物版四行 2026-11-30 回彩色，见各条）----
+            // ---- 场面（红）：改变场上数字（存亡/移场；文本级攻/血/耐久 2026-11-14 归灰——指示物版四行 11-30 起回彩色，12-01 用户定案再修（攻增红/攻减蓝/血减蓝·血增仍绿·原子表权威夹具跟表走），见各条）----
             { CardCore.AtomicEffectType.DealDamage, SpecColor.Red },
             { CardCore.AtomicEffectType.LifeLoss, SpecColor.Red },                    // 流失=扣上限直伤（伤害族；表 2026-11-05 回红定案，11-03 绿口径作废）
             { CardCore.AtomicEffectType.DrainLife, SpecColor.Red | SpecColor.Green }, // 特例：吸取=伤害(红)+回复(绿) 双色
@@ -46,9 +46,9 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.BounceToBottom, SpecColor.Red },
             { CardCore.AtomicEffectType.GainControl, SpecColor.Red },
             { CardCore.AtomicEffectType.ChangeOwner, SpecColor.Red },
-            { CardCore.AtomicEffectType.AddPowerUp, SpecColor.Blue },                  // 2026-11-30 指示物行回彩色：攻击力增加=蓝（0.5 蓝/层；2026-11-14 归灰口径该行作废——文本级永久档仍灰）
-            { CardCore.AtomicEffectType.AddPowerDown, SpecColor.Red },                 // 2026-11-30 指示物行回彩色：攻击力减少=红（0.5 红/层；2026-11-14 归灰口径该行作废）
-            { CardCore.AtomicEffectType.AddLifeDown, SpecColor.Green },                // 2026-11-30 指示物行回彩色：生命值减少=绿（0.5 绿/层；2026-11-14 归灰口径该行作废）
+            { CardCore.AtomicEffectType.AddPowerUp, SpecColor.Red },                   // 2026-12-01 用户定案：攻击力增加=红（0.5 红/层；原子表权威·夹具跟表走——11-30 蓝、11-14 归灰口径均作废）
+            { CardCore.AtomicEffectType.AddPowerDown, SpecColor.Blue },                // 2026-12-01 用户定案：攻击力减少=蓝（0.5 蓝/层；原子表权威·夹具跟表走——11-30 红、11-14 归灰口径均作废）
+            { CardCore.AtomicEffectType.AddLifeDown, SpecColor.Blue },                 // 2026-12-01 用户定案：生命值减少=蓝（0.5 蓝/层；原子表权威·夹具跟表走——11-30 绿、11-14 归灰口径均作废）
             { CardCore.AtomicEffectType.AddPermanentPowerUp, SpecColor.Gray },         // 2026-11-14 基础属性归灰：永久攻=灰（原红；永久档单价仍 1 灰/点）
             { CardCore.AtomicEffectType.AddPermanentPowerDown, SpecColor.Gray },       // 2026-11-14 基础属性归灰：永久攻=灰
             { CardCore.AtomicEffectType.AddPermanentLifeUp, SpecColor.Gray },          // 2026-11-14 基础属性归灰：永久血=灰（原绿）

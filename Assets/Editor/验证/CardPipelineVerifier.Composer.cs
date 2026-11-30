@@ -243,8 +243,9 @@ namespace CardCore.Editor
                    && convertedRows.All(r => CardCore.ComposerCatalog.HasMountBit(r, CardCore.MountKind.Counter))
                    && convertedRows.All(r =>
                    {
-                       var k = r.GetTargetKindList();
-                       return k != null && k.Count >= 1;
+                       var kShape = CardCore.TargetAxisRules.TryParseDomain(r.Domain, out var rAxis)
+                           ? CardCore.EffectDomainResolver.SelectorShapeCount(rAxis) : 0;
+                       return kShape >= 1;
                    }),
                    "圣盾/复生/潜行/法术护盾指示物行：位 1 指示物 + 授予域非空（授予域由合成器覆写收窄）");
             // 光环关键词下拉排除断言已删（2026-11-05 位 7 黑名单退役定案——下拉名单随表自由漂浮）
@@ -621,12 +622,12 @@ namespace CardCore.Editor
             }
             void SetCost(CardData c, AtomicEffectEntry a)
             {
-                // 2026-11-02 代价栏翻转限制（并行定案）：代价原子必须带锁侧 kinds
+                // 2026-11-02 代价栏翻转限制（并行定案）：代价原子必须带锁侧域
                 //（与效果合成器代价门候选同口——PayloadCostDomain 单源），否则
-                // ConvertPayloadForDisplay 契约拒绝计 0 价
-                var (lockKinds, _) = CostDerivationService.PayloadCostDomain(
+                // ConvertPayloadForDisplay 契约拒绝计 0 价。2026-11-30 2.5b：锁侧写 domain。
+                var (lockedAxis, _) = CostDerivationService.PayloadCostDomain(
                     CardCore.Attribute.AtomicEffectTable.GetByHashId(a.refId));
-                if (lockKinds != null) a.kinds = lockKinds;
+                if (lockedAxis != null) a.domain = lockedAxis.Zh;
                 // 2026-11-08 代价效果级化：代价行挂首效果 Costs（卡级行已整删）
                 c.Effects[0].Costs = new List<CostEntry>
                 {
@@ -753,6 +754,39 @@ namespace CardCore.Editor
                 Cfg(AtomicEffectType.ReturnToHand), false, true);
             Assert(returnCost.Count == 2 && returnCost[0] == "己方战场:生物" && returnCost[1] == "己方战场:结界",
                    $"代价=弹回 双 selector 均锁己方侧（实际：{string.Join(";", returnCost)}）");
+
+            // ---- ⑨ 域显示单一化（2026-11-30 阶段2：des/摘要/域下拉三处与运行时同口径） ----
+            // des 行 AtomParamLine 为 private static——反射直调（CardComposerScreen 探针同惯例）。
+            System.Reflection.MethodInfo paramLineOf = typeof(SynergyUI.EffectComposerScreen).GetMethod(
+                "AtomParamLine", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            string DesOf(CardCore.Attribute.AtomicEffectConfig c, CardCore.AtomicEffectEntry a)
+                => paramLineOf?.Invoke(null, new object[] { c, a }) as string;
+            // ① 洗回 实例 kinds[9,10]：三处都显示「己方墓地:卡」——极性单侧不变量的显示面
+            //    （实例双侧 kinds 不得恢复双方，显示/候选/摘要一个口径；载入不写回 atom.domain）。
+            var xhCfg = Cfg(AtomicEffectType.ShuffleIntoDeck);
+            var xhAtom = new CardCore.AtomicEffectEntry { refId = xhCfg.HashId, value = 1, domain = "双方墓地:卡" };
+            var xhDrop = SynergyUI.EffectComposerScreen.DomainOptionsOf(xhCfg, false);
+            Assert(xhDrop.Count == 1 && xhDrop[0] == "己方墓地:卡",
+                   $"洗回 域下拉=己方墓地:卡（p=+1 单侧；实际：{string.Join(";", xhDrop)}）");
+            string xhDes = DesOf(xhCfg, xhAtom);
+            Assert(xhDes != null && xhDes.Contains("作用范围：己方墓地:卡") && !xhDes.Contains("双方"),
+                   $"洗回 des 作用范围=己方墓地:卡（实例 kinds[9,10] 折叠显示；实际：{xhDes}）");
+            string xhRender = SynergyUI.AtomText.Render(xhCfg, xhAtom, null);
+            Assert(xhRender.Contains("己方墓地") && !xhRender.Contains("双方墓地"),
+                   $"洗回 摘要=「{xhRender}」——{{target}} 按 resolver 轴渲染（极性折叠显示，不再原样输出双方域）");
+            // ② 占卜 p=0：域下拉含「双方牌库:卡」（中性可双方，不被误折叠——极性单侧不变量的
+            //    p=0 豁免面）。
+            var scryDrop = SynergyUI.EffectComposerScreen.DomainOptionsOf(Cfg(AtomicEffectType.LookAtTopCards), false);
+            Assert(scryDrop.Contains("双方牌库:卡"),
+                   $"占卜 p=0 域下拉含双方牌库:卡（中性可双方；实际：{string.Join(";", scryDrop)}）");
+            // ③ 全取档（count=0）显示域==运行时钉域：伤害行 count=0 → des 作用范围=对方战场:生物
+            //    （resolver 钉域单 selector——不出现「全部生物、全部结界」式多域文案）。
+            var dmgCfg = Cfg(AtomicEffectType.DealDamage);
+            var wholeAtom = new CardCore.AtomicEffectEntry { refId = dmgCfg.HashId, value = 1, count = 0 };
+            string wholeDes = DesOf(dmgCfg, wholeAtom);
+            Assert(wholeDes != null && wholeDes.Contains("作用范围：对方战场:生物")
+                   && !wholeDes.Contains("对方战场:结界") && !wholeDes.Contains("对方角色"),
+                   $"全取档显示域=钉域（实际：{wholeDes}）——count=0 钉到第一个可全取域（resolver 单源，2026-11-29 口径）");
         }
 
         /// <summary>
@@ -1078,7 +1112,7 @@ namespace CardCore.Editor
                 new CostEntry
                 {
                     CostType = (int)CostType.Payload, Value = 4,
-                    payload = AtomRefs.New(AtomicEffectType.DiscardCard, value: 4, kinds: new List<int> { 5 }),
+                    payload = AtomRefs.New(AtomicEffectType.DiscardCard, value: 4, domain: "己方手牌:卡"),
                 },
             };
             var ov2 = CardCostService.Derive(overBaseline);

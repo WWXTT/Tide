@@ -18,8 +18,8 @@ namespace SynergyUI
     ///     正文第一个「目标」前插「随机」（"对随机目标造成3点伤害"；域名次冠名次前）。
     /// 计价/构筑读名义 Value 不变——此处只做展示层渲染（口径对齐 2026-09-13 两个随机定案）。
     ///
-    /// {target} 占位（2026-09-22 五轮）：按实例域 kinds 推导——null/多值 → 「目标」；
-    /// 单值 → TargetKind 中文名（"对己方单位造成1点伤害"）——目标域收窄后描述实时反映作用对象。
+    /// {target} 占位（2026-09-22 五轮；2026-11-30 起按实例域产轴推导）：轴空/多 selector → 「目标」；
+    /// 单 selector → 区域中文名（"对己方单位造成1点伤害"）——目标域收窄后描述实时反映作用对象。
     /// </summary>
     public static class AtomText
     {
@@ -62,91 +62,45 @@ namespace SynergyUI
             { TriggerTiming.OnCardCastSettled, "效果结算后" }, // 2026-11-06 判据七：任一方施放结算·连锁终点（双方施放都观察）
         };
 
-        /// <summary>TargetKind → 中文名（2026-10-06 单一来源迁 CardCore：TargetKindRules.ZhNameOf——
-        /// 表列 TargetKinds 中文 CSV 与 UI 显示同源，防两套口径）。</summary>
-        public static string TargetKindZhOf(TargetKind k)
-            => TargetKindRules.ZhNameOf(k);
-
-        /// <summary>{target} 占位的名词：单值实例域 → 中文名；null（表默认）/多值 → 「目标」。
-        /// 例外（2026-10-04 关键词行修复，2026-10-07 扩指示物行）：关键词/指示物行的 kinds=[Self]
-        /// 是「本体挂自己」存储态（合成器 AtomZh 两态命名、运行时自授予同源），而该行模板的
-        /// {target} 是叙事名次——受击对手或字面「目标」（"不会成为效果{target}"），不随域渲染，
-        /// 否则出"不会成为攻击和效果的自己"病句——回退「目标」。非授予类行（如沉睡复合域收窄到 Self）
-        /// 仍显「自己」，那是真实选择。
+        /// <summary>{target} 占位的名词（2026-11-30 阶段2 单源化）：有效域一律
+        /// EffectDomainResolver.Resolve——显示与运行时同口径（基底 entry.domain→行 Domain、
+        /// 极性折叠、Self 覆盖由 domain:"自己" 承载；**实例 domain 不再原样输出**）。轴非空 → 两轴短语；
+        /// 轴空（行域 legacy/非法）→ legacy 展示分支（CSV 顿号/单值玩家特化/双侧同域对统称）。
+        /// 例外（2026-10-04 关键词行修复，2026-10-07 扩指示物行，展示契约保留）：授予行
+        /// （Keyword/Counter 挂载位）实例 domain="自己" 是「本体挂自己」存储态（合成器 AtomZh
+        /// 两态命名、运行时自授予同源），而该行模板的 {target} 是叙事名次——保持旧行域短语渲染
+        ///（resolver 的「自己」轴不改写此形态，防"不会成为攻击和效果的自己"病句）；
+        /// 非授予类行（如沉睡实例收窄 Self）照 resolver 显示「自己」，那是真实选择。
         /// 玩家滤器特化（2026-10-13 定案，代码侧统一）：行 TargetFilter=Player（RoleOnlyFilter）且
         /// 有效域单值为 己方单位/对方单位 → 名词=「己方玩家/对方玩家」（表书写保持 {target} 统一，
         /// "对方单位玩家"病句与硬写规避都在此收敛）。实例域未声明时回落表行默认域。</summary>
         public static string TargetNoun(AtomicEffectConfig cfg, AtomicEffectEntry atom, int count = -1)
         {
-            // 目标域重做 P0（2026-11-05·契约）：行 Domain 为**新选择器语法**且实例无显式域/kinds
-            // → selector 短语（「双方战场的生物或双方角色」），优先于 legacy Domain 顿号 / 旧 kinds 侧词。
-            // 2026-11-06 极性定案：非场地效果按极性定侧（p<0→对方/p>0→己方）——P0 短语同步收窄，
-            // 文案与实际候选域一致（「对对方战场的生物或对方角色造成伤害」）。
-            // 2026-11-06 或连接定案：选择档（单选/多选·count!=0）多域以「或」连接——目标是诸域
-            // 并集里挑 N 个，顿号并例会读成「对每个域都造成伤害」；全部档（count=0）保持顿号。
-            // 注：实例显式 kinds 条目（组合器收窄）的候选走区域收窄轴（converter），
-            // 渲染保持旧侧词——文案与候选来源的统一留 P2 渲染收口。
-            bool p1bEntryDomain = !string.IsNullOrEmpty(atom?.domain);
-            bool p1bEntryKinds = atom != null && atom.kinds != null && atom.kinds.Count > 0;
             bool sel = SelectionOf(atom);
-            if (!p1bEntryDomain && !p1bEntryKinds && !string.IsNullOrEmpty(cfg?.Domain)
-                && TargetAxisRules.TryParseDomain(cfg.Domain, out var p0Axis))
-                return AxisPhraseOf(TargetAxisRules.NarrowByPolarity(p0Axis, cfg?.Polarity ?? 0f), sel, count);
+            var mounts = MountKindExtensions.ParseCsv(cfg?.MountKinds ?? "");
+            bool grantRow = mounts.Contains(MountKind.Keyword) || mounts.Contains(MountKind.Counter);
+            // 关键词/指示物「本体挂自己」存储态展示例外（见头注）：授予行实例 domain="自己"
+            // （2026-11-30 kinds 退场后由 domain 声明承载，旧 [0] 存储态已废）
+            // → 保持旧行域短语（不进 resolver 的「自己」轴改写）。
+            bool selfStorageDisplay = grantRow
+                && !string.IsNullOrEmpty(atom?.domain)
+                && TargetAxisRules.TryParseDomain(atom.domain, out var ssAxis)
+                && EffectDomainResolver.IsSelfOnly(ssAxis);
+            var resolvedAxis = selfStorageDisplay ? null : EffectDomainResolver.Resolve(cfg, atom).Axis;
+            if (resolvedAxis != null)
+                return AxisPhraseOf(resolvedAxis, sel, count);
+            if (selfStorageDisplay && !string.IsNullOrEmpty(cfg?.Domain)
+                && TargetAxisRules.TryParseDomain(cfg.Domain, out var storageRowAxis))
+                return AxisPhraseOf(storageRowAxis, sel, count); // 存储态例外=旧行域短语原口径（不折叠不收窄）
 
-            // P2-2 域优先（2026-11-04）：实例显式 token（关键词授予域等）→ 表行 Domain（多 token 原样 CSV）
-            // → 旧 kinds 口径。域显式即真实选择域——不受关键词 [Self] 存储态回退影响（授予卡显示所选域）。
-            // 2026-11-06：实例域为新选择器语法（dd-domain 通用化写入）→ 两轴短语（AxisPhrase）渲染；
-            // legacy token 多值在选择档同按「或」连末段（DomainPhrase·运行时已不解析，仅存量展示）。
-            if (!string.IsNullOrEmpty(atom?.domain))
-                return TargetAxisRules.TryParseDomain(atom.domain, out var entryAxis)
-                    ? AxisPhraseOf(entryAxis, sel, count) : DomainPhrase(atom.domain, sel);
-            // 行域新语法 + 实例 kinds 单值 → 按 converter 同口径收窄（NarrowByKinds）后两轴短语
-            //（2026-11-06 收口：此前回显行 Domain 原文——"双方战场:生物;双方战场:结界; 双方角色"
-            // 病句源；kinds 收窄语义与 CardEffectConverter 产轴一致）。
-            // 参照域行（步4 2026-11-08）：kinds 不再收窄受体域——{target} 恒为整行 Domain 短语
-            //（参照域独立，{reference} 走 RefDomain）。
-            if (!string.IsNullOrEmpty(cfg?.Domain) && atom?.kinds != null && atom.kinds.Count > 0
-                && TargetAxisRules.TryParseDomain(cfg.Domain, out var rowAxis))
-            {
-                if (!string.IsNullOrEmpty(cfg.RefDomain))
-                    return AxisPhraseOf(rowAxis, sel, count);
-                var narrowed = TargetAxisRules.NarrowByKinds(rowAxis, atom.kinds);
-                return narrowed != null && narrowed.Selectors.Count > 0
-                    ? AxisPhraseOf(narrowed, sel, count) : AxisPhraseOf(rowAxis, sel, count);
-            }
+            // legacy 展示分支（轴空/存储态例外）：旧词表 token CSV 顿号短语、行 legacy CSV、
+            // kinds 单值玩家特化、双侧同域对统称——均不涉及轴收窄（2026-11-30 阶段2 保留理由：
+            // 无新语法域可解，resolver 轴已空）。
+            if (!string.IsNullOrEmpty(atom?.domain)) return DomainPhrase(atom.domain, sel);
             if (!string.IsNullOrEmpty(cfg?.Domain)) return DomainPhrase(cfg.Domain, sel);
-            if (atom?.kinds != null && atom.kinds.Count == 1)
-            {
-                var m = MountKindExtensions.ParseCsv(cfg?.MountKinds ?? "");
-                bool selfStorage = (TargetKind)atom.kinds[0] == TargetKind.Self
-                    && (m.Contains(MountKind.Keyword) || m.Contains(MountKind.Counter));
-                if (!selfStorage)
-                    return PlayerNounOf(cfg, atom.kinds[0]) ?? TargetKindZhOf((TargetKind)atom.kinds[0]);
-            }
-            // 实例域未声明（kinds null）→ 表行默认域单值时同样参与玩家特化（跳过回合行先例）
-            if (atom?.kinds == null)
-            {
-                var tableKinds = cfg?.GetTargetKindList();
-                if (tableKinds != null && tableKinds.Count == 1)
-                    return PlayerNounOf(cfg, tableKinds[0]) ?? "目标";
-            }
-            // 双侧同域对（2026-11-02 洗回改版）：恰成一对的同区域两侧种类 →「双方墓地」统称
-            //（实例域优先；kinds 未声明回落表行默认域同判）
-            var pairZh = TargetKindRules.BothSidesNoun(atom?.kinds)
-                         ?? TargetKindRules.BothSidesNoun(cfg?.GetTargetKindList());
-            if (pairZh != null) return pairZh;
             return "目标";
         }
 
-        /// <summary>玩家滤器名词（null=非该口径，调用方走默认）：Filter=Player + 单值单位域
-        ///（己方单位/对方单位）→ 己方玩家/对方玩家。</summary>
-        private static string PlayerNounOf(AtomicEffectConfig cfg, int kind)
-        {
-            if (cfg == null || cfg.TargetFilter != "Player") return null;
-            if (kind == (int)TargetKind.OwnLivingUnit) return "己方玩家";
-            if (kind == (int)TargetKind.EnemyLivingUnit) return "对方玩家";
-            return null;
-        }
 
         /// <summary>域词表 CSV → 可读短语（legacy 渲染·S3b 收口 2026-11-05 临时映射）：token 本身已是中文
         ///（EffectDomain 词表），分隔逗号换顿号——「双方,双方角色」→「双方、双方角色」；选择档 orJoin=true
@@ -209,35 +163,21 @@ namespace SynergyUI
             => (categories & (TargetCategory.Creature | TargetCategory.Enchantment)) != 0
                && (categories & TargetCategory.Card) == 0 ? "个" : "张";
 
-        /// <summary>条目有效轴（展示口径，2026-11-06 极性定案）：实例 domain（新语法）优先 →
-        /// 行 Domain；kinds 显式 → NarrowByKinds（实例收窄/代价锁侧）；否则极性收窄
-        ///（NarrowByPolarity——非场地效果按极性定侧，与 converter 产轴同口径）。
-        /// 参照域行（步4 2026-11-08）：kinds 不承载受体域语义——恒极性收窄整行 Domain
-        ///（参照域独立走 {reference}→RefDomain，不再有「kinds 收窄空挂 null」形态）。</summary>
+        /// <summary>条目有效轴（2026-11-30 阶段2 改薄）：直通 EffectDomainResolver.Resolve 单源——
+        /// 基底 entry.domain→行 Domain、kinds 收窄/Self 覆盖、极性折叠与原手写序完全一致，
+        /// 显示层不再持有第二份「domain→kinds→极性」实现。参照域行：kinds 不作受体域源、
+        /// 极性折叠照常（resolver 内判）。</summary>
         private static TargetAxis EffectiveAxisOf(AtomicEffectConfig cfg, AtomicEffectEntry atom)
-        {
-            TargetAxis axis = null;
-            if (!string.IsNullOrEmpty(atom?.domain) && TargetAxisRules.TryParseDomain(atom.domain, out var domAxis))
-                axis = domAxis;
-            else if (!string.IsNullOrEmpty(cfg?.Domain) && TargetAxisRules.TryParseDomain(cfg.Domain, out var rowAxis))
-                axis = rowAxis;
-            if (axis == null) return null;
-            if (!string.IsNullOrEmpty(cfg?.RefDomain))
-                return TargetAxisRules.NarrowByPolarity(axis, cfg?.Polarity ?? 0f);
-            if (atom?.kinds != null && atom.kinds.Count > 0)
-            {
-                var narrowed = TargetAxisRules.NarrowByKinds(axis, atom.kinds);
-                return narrowed != null && narrowed.Selectors.Count > 0 ? narrowed : null;
-            }
-            return TargetAxisRules.NarrowByPolarity(axis, cfg?.Polarity ?? 0f);
-        }
+            => EffectDomainResolver.Resolve(cfg, atom).Axis;
 
-        /// <summary>全取面积轴（全部档名词用）：有效轴剔 自己/角色/场地 selector（角色默认不参与
-        /// 全取——与 ResolveAtomTargetsAsync 全取路径同口径；场地每侧至多 1 张、数量档恒 1，
-        /// 不进全取——场地特殊化 2026-11-18）；无面积 selector 返回 null。</summary>
+        /// <summary>全取面积轴（全部档名词用，2026-11-30 阶段2 改口径）：resolver 按 count=0
+        /// **钉域**解析（全取档显示域==运行时钉域，不出现「全部生物、全部结界」式多域文案），
+        /// 再剔 自己/角色/场地 selector（角色默认不参与全取——与 ResolveAtomTargetsAsync 全取路径
+        /// 同口径；场地每侧至多 1 张、数量档恒 1，不进全取——场地特殊化 2026-11-18）；无面积
+        /// selector 返回 null。</summary>
         private static TargetAxis AreaAxisOf(AtomicEffectConfig cfg, AtomicEffectEntry atom)
         {
-            var eff = EffectiveAxisOf(cfg, atom);
+            var eff = EffectDomainResolver.Resolve(cfg, atom, 0).Axis;
             if (eff == null) return null;
             var area = new TargetAxis { Filter = eff.Filter };
             foreach (var s in eff.Selectors)
@@ -253,23 +193,13 @@ namespace SynergyUI
         public static string TargetNoun(AtomicEffectConfig cfg, AtomicEffectEntry atom, CardEffectData header,
             int count = -1)
         {
-            if (!string.IsNullOrEmpty(atom?.domain)) // 实例域最高优先（2026-11-06：新语法按两轴短语渲染；
-                // 选择档按「或」连接多域——同 TargetNoun 两参重载口径）
-                return TargetAxisRules.TryParseDomain(atom.domain, out var entryAxis)
-                    ? AxisPhraseOf(entryAxis, SelectionOf(atom), count) : atom.domain;
-            if (header?.TargetKinds != null && header.TargetKinds.Count == 1)
-            {
-                var m = MountKindExtensions.ParseCsv(cfg?.MountKinds ?? "");
-                // 关键词（2026-11-07 特判）：效果层关键词=赋予己方战场生物——header 旧 [Self]
-                // 存储态不再回退「自己/目标」，改走行域名词（己方战场的…生物）。
-                if (!m.Contains(MountKind.Keyword))
-                {
-                    bool selfStorage = (TargetKind)header.TargetKinds[0] == TargetKind.Self
-                        && m.Contains(MountKind.Counter);
-                    return selfStorage ? "目标"
-                        : PlayerNounOf(cfg, header.TargetKinds[0]) ?? TargetKindZhOf((TargetKind)header.TargetKinds[0]);
-                }
-            }
+            if (!string.IsNullOrEmpty(atom?.domain)) // 实例域最高优先：resolver 轴（极性折叠显示——
+                // 2026-11-30 阶段2 定案：实例 domain 不再原样输出，与运行时同口径）；
+                // legacy token → resolver 回落行域折叠（旧词表原样输出的 legacy 展示退役）
+                return EffectDomainResolver.Resolve(cfg, atom).Axis is { } instAxis
+                    ? AxisPhraseOf(instAxis, SelectionOf(atom), count) : atom.domain;
+            // 效果级共享目标展示契约已随 2026-11-30 2.5b TargetKinds 字段删除退役
+            //（header 声明不再存在——并列共享目标=同轴原子分组，显示走各原子轴）。
             return TargetNoun(cfg, atom, count);
         }
 
@@ -308,7 +238,6 @@ namespace SynergyUI
             // 2026-11-30 抽牌/弃牌主语定案：表模板**不带 {target}**（域名词进模板会与效果组合界面
             // 的目标域/数量选择联动引发连锁限制），侧别由 DrawDiscardSubjectOf 按有效域推导主语
             // 前缀（「己方/对手」）——与 DrawCardHandler.DescribeTemplate 战报口径同源。
-            var cfgKinds = cfg?.GetTargetKindList();
             // 有效数量（2026-11-06 数量词全局显式定案）：-2（未声明）→ header.TargetCount 回落
             // → 仍 -2 归一 1（converter FallbackTargetCount 恒 1 同口径——代价/奖励原子 header=null
             // 走此归一）；-1（任意数量）不冠词。
@@ -332,7 +261,7 @@ namespace SynergyUI
             {
                 noun = TargetNoun(cfg, atom, header, dynamicCount ? AtomicEffectInstance.DynamicTargetCount
                     : quantified ? effCount : -1);
-                if (noun == "目标" && (cfgKinds?.Count ?? 0) > 0)
+                if (noun == "目标" && !string.IsNullOrEmpty(cfg?.Domain))
                 {
                     if (quantified) noun = effCount + "个目标"; // 回退名词非域非类别——保旧口径（2026-11-06「2个目标」）
                     else if (dynamicCount) noun = "若干目标";
@@ -400,45 +329,26 @@ namespace SynergyUI
             return body;
         }
 
-        /// <summary>抽牌/弃牌主语（2026-11-30 用户定案·单源）：「己方/对手」按有效域推导——与
-        /// DrawCardHandler.DescribeTemplate 战报口径同向（敌侧→「对手」/己侧→「己方」），null=不加前缀。
-        /// 推导序（与 TargetNoun 域源优先级一致）：① 实例 domain 新语法侧别（代价门锁定侧归一落此，
-        /// 如抽牌代价=「对方牌库:卡」→对手抽）；② 实例 kinds 收窄行域（落槽锁侧/组合器收窄，参照域行
-        /// 不收窄）；③ 行域按极性收窄（效果语境：抽牌 p&gt;0→己方抽、弃牌 p&lt;0→弃对方手牌）。
+        /// <summary>抽牌/弃牌主语（2026-11-30 用户定案；同日阶段2 改薄单源化）：「己方/对手」
+        /// 按有效域推导——域单源=EffectDomainResolver.Resolve（实例 domain 折叠显示/实例 kinds
+        /// 收窄含 Self 覆盖/行域极性折叠同一实现，不再另写三段推导序），与
+        /// DrawCardHandler.DescribeTemplate 战报口径同向（敌侧→「对手」/己侧→「己方」）。
         /// 双侧/混合/无域/p=0 → null（裸模板不加主语）。</summary>
         private static string DrawDiscardSubjectOf(AtomicEffectConfig cfg, AtomicEffectEntry atom)
         {
-            string SideOfAxis(TargetAxis axis)
+            var axis = EffectDomainResolver.Resolve(cfg, atom).Axis;
+            if (axis == null) return null;
+            bool anyOwn = false, anyEnemy = false;
+            foreach (var sel in axis.Selectors)
             {
-                if (axis == null) return null;
-                bool anyOwn = false, anyEnemy = false;
-                foreach (var sel in axis.Selectors)
-                {
-                    if (sel == null) continue;
-                    var side = TargetRegionRules.SideOf(sel.Region);
-                    if (side == RegionSide.Both) return null; // 双方段未收窄——推导不出单侧
-                    if (side == RegionSide.Own) anyOwn = true;
-                    else if (side == RegionSide.Opposing) anyEnemy = true;
-                }
-                if (anyOwn == anyEnemy) return null; // 空域或两侧混合
-                return anyEnemy ? "对手" : "己方";
+                if (sel == null) continue;
+                var side = TargetRegionRules.SideOf(sel.Region);
+                if (side == RegionSide.Both) return null; // 双方段未收窄（p=0）——推导不出单侧
+                if (side == RegionSide.Own) anyOwn = true;
+                else if (side == RegionSide.Opposing) anyEnemy = true;
             }
-            if (!string.IsNullOrEmpty(atom?.domain)
-                && TargetAxisRules.TryParseDomain(atom.domain, out var dAxis))
-            {
-                string s = SideOfAxis(dAxis);
-                if (s != null) return s;
-            }
-            if (!string.IsNullOrEmpty(cfg?.Domain) && TargetAxisRules.TryParseDomain(cfg.Domain, out var rowAxis))
-            {
-                // kinds 锁侧收窄（与 converter NarrowByKinds 同口径；参照域行 kinds 不收窄受体域）
-                var narrowed = atom?.kinds != null && atom.kinds.Count > 0 && string.IsNullOrEmpty(cfg.RefDomain)
-                    ? TargetAxisRules.NarrowByKinds(rowAxis, atom.kinds) : null;
-                string s = SideOfAxis(narrowed != null && narrowed.Selectors.Count > 0 ? narrowed
-                    : TargetAxisRules.NarrowByPolarity(rowAxis, cfg?.Polarity ?? 0f));
-                if (s != null) return s;
-            }
-            return null;
+            if (anyOwn == anyEnemy) return null; // 空域或两侧混合
+            return anyEnemy ? "对手" : "己方";
         }
 
         // 双侧域极性收缩侧词（原 DualSideScopeWord）已随 2026-11-02「取消并列效果收缩作用域」定案整删：
@@ -653,7 +563,7 @@ namespace SynergyUI
             var text = RenderAtomEntry(atom);
             var cfg = AtomicEffectTable.GetByHashId(atom?.refId);
             bool tplHasTarget = cfg != null && (cfg.Description ?? "").Contains("{target}");
-            if (!tplHasTarget && CostDerivationService.SideLock(atom?.kinds) == 1)
+            if (!tplHasTarget && EffectDomainResolver.AxisSide(EffectDomainResolver.Resolve(cfg, atom).Axis) == 1)
                 text = "对手" + text;
             return text;
         }

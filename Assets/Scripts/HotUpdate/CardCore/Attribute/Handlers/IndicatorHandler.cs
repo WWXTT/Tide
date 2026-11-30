@@ -449,9 +449,9 @@ namespace CardCore.Attribute.Handlers
     }
 
     /// <summary>
-    /// 反疗原子（2026-10-09，黑2，表行 6b9c4b90；原名堕落·仅角色，同日用户改名放开）：
+    /// 反疗原子（2026-10-09，黑2，表行 08a9fbf6（旧 ID 6b9c4b90 已随换号退役）；原名堕落·仅角色，同日用户改名放开）：
     /// 对{target}附加 {value} 层反疗指示物（DepravityCounter，Exception 生效自减）——
-    /// 任意有生命单位（生物+角色，双方；表行 TargetKinds=己方单位,对方单位·无 Filter）下一次
+    /// 任意有生命单位（生物+角色，双方；表行 Domain='双方战场:生物; 双方角色'·无 Filter）下一次
     /// 受到的治疗改写为等量伤害并消耗 1 层（改写口=EntityEffectExtensions.Heal 咽喉；
     /// 满血可选=DamagedFilter 豁免）。
     /// </summary>
@@ -561,11 +561,12 @@ namespace CardCore.Attribute.Handlers
     /// 2026-10-15：封顶退役）：① 效果控制者的地牌槽上限 **+value**（各自池生效不共享），可无限重复
     /// （ElementPool.AddLandCapBonus → GetLandCap 单点：地牌张数/支付浓度/出牌费用门槛/黑白钳同随）。
     /// ② 2026-10-31 改版·2026-11-01 修订：每 +1 上限就从牌库随机拉一张**带元素费用**的卡进元素池
-    /// （不指定锁色——缺省=主色即份额最多色）。「带元素费用」=GetLandColorChoices 非空
-    /// （卡面/各模式费 ∪ 主动效果锚价——单源，任意色费卡同入）；
+    /// （2026-11-30 用户定案：**锁绿**——绿预组沃土抽进来的地必须是绿地产色，否则 T4 的 6 绿沃土
+    /// 会因抽到红锁地而打不出；抽牌候选只收**能锁绿**的卡，无候选即停）。「带元素费用」=
+    /// GetLandColorChoices 非空（卡面/各模式费 ∪ 主动效果锚价——单源，任意色费卡同入）；
     /// **2026-11-03 用户定案：按 value 一次拉多张**——value=2 就是 +2 上限并连拉 2 张（逐张走
     /// AddCardToPool 权威闸：禁地令/地牌资格/上限余位任一被拒即少拉，牌库无带费卡即停）。
-    /// 拉进来的地**横置入场**（本回合周期不再产色）。
+    /// 拉进来的地**横置入场**（本回合周期不再产色），**锁绿**。
     /// 无目标原子（作用=效果控制者）。
     /// </summary>
     public class IncreaseLandCapHandler : AtomicEffectHandlerBase
@@ -589,17 +590,18 @@ namespace CardCore.Attribute.Handlers
             {
                 pool.AddLandCapBonus(player);              // 上限先加，腾出本次入池的槽位
 
-                // 牌库随机取一张带元素费用的卡横置入池（GameRng 种子可复播——网络对拍/回放确定性同发现原子）
+                // 牌库随机取一张带元素费用且**能锁绿**的卡横置入池（2026-11-30 锁绿；
+                // GameRng 种子可复播——网络对拍/回放确定性同发现原子）
                 var deck = zm.GetCards(player, Zone.Deck);
                 if (deck == null || deck.Count == 0) return;
                 var candidates = new List<Card>();
                 foreach (var card in deck)
-                    if (card != null && ElementPoolSystem.GetLandColorChoices(card).Count > 0)
+                    if (card != null && ElementPoolSystem.GetLandColorChoices(card).Contains(ManaType.Green))
                         candidates.Add(card);
                 if (candidates.Count == 0) return;
 
                 var pick = candidates[GameRng.Next(0, candidates.Count)];
-                if (!pool.AddCardToPool(pick, player)) return; // 不指定锁色=缺省主色（份额最多色）
+                if (!pool.AddCardToPool(pick, player, ManaType.Green)) return; // 2026-11-30：锁绿入场
 
                 // 横置入场：本回合周期不再产色
                 var pooled = pool.GetPool(player).PooledCards.Find(pc => pc != null && pc.SourceCard == pick);
@@ -611,7 +613,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => $"地牌上限+{Math.Max(1, effect?.Value ?? 1)}（无上限），并从牌库随机将等量带元素费用的卡横置加入元素池";
+            => $"地牌上限+{Math.Max(1, effect?.Value ?? 1)}（无上限），并从牌库随机将等量带元素费用的卡横置加入元素池（锁绿）";
     }
 
     /// <summary>攻击力减少指示物（每层 −1 攻）</summary>

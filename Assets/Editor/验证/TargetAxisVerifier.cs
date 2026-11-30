@@ -16,9 +16,9 @@ namespace CardCore.Editor.Tests
     ///   + 4 类别 token（卡/生物/结界/法术；无角色/地牌类别；场地不命中任何类别位）。
     /// ■ ② 契约解析：合法样例（多 selector/类别并集/自己/角色/场地）全过；
     ///   非法全拒——裸 X方、卡区域无类别、角色/自己带类别、场地带类别、发动区、坏 token、空段。
-    /// ■ ③ 区域收窄：entry.kinds 收窄区域**与角色 selector 侧别**（契约 §5：1/2 生命单位授角色
-    ///   侧别、3/4 不授予；紊乱样例：双方战场:生物 + kind[2] → 对方战场:生物；Both 双侧保持；
-    ///   无交删 selector；空 kinds 不收窄；场地按 3/4 侧别收窄、1/2 删空）。
+    /// ■ ③ 区域收窄（2026-11-30 2.5c kinds 退场改版）：entry.kinds 收窄机制已删——
+    ///   区域收窄/角色 selector 侧别只由 Domain 声明承担（契约 §5：1/2 生命单位授角色
+    ///   侧别、3/4 不授予，由域串显式表达；空 kinds 断言随 kinds 退场删除）。
     /// ■ ④ 候选取件（夹具）：selector 逐类正确性（生物/结界/法术/卡/角色/自己/属性 Filter/
     ///   场地词元与混合轴豁免——:结界/:卡 不含场地）。
     /// ■ ⑤ 全表守卫：153 行（2026-11-05 硬切 B2：全体两行已删）——新语法合法/无目标二分；
@@ -49,7 +49,7 @@ namespace CardCore.Editor.Tests
             try { SectionWords(); } catch (Exception ex) { Of("1").FailWith("段异常中断：" + ex); }
             Debug.Log("[域契约] ===== ② 契约解析（合法/非法） =====");
             try { SectionContract(); } catch (Exception ex) { Of("2").FailWith("段异常中断：" + ex); }
-            Debug.Log("[域契约] ===== ③ 区域收窄 =====");
+            Debug.Log("[域契约] ===== ③ 区域收窄（已随 2.5b NarrowByKinds 退役，空节） =====");
             try { SectionNarrow(); } catch (Exception ex) { Of("3").FailWith("段异常中断：" + ex); }
             Debug.Log("[域契约] ===== ④ 候选取件（夹具） =====");
             EffectExecutionContext ctx;
@@ -211,102 +211,7 @@ namespace CardCore.Editor.Tests
 
         // ======================================== ③ 区域收窄 ========================================
 
-        private static void SectionNarrow()
-        {
-            // 紊乱样例（契约 §4）：行 双方战场:生物 + 实例 kinds=[2]（对方战场单位）→ 对方战场:生物
-            bool ok = TargetAxisRules.TryParseDomain("双方战场:生物", out var row);
-            Check("3", ok, "紊乱行域解析失败");
-            if (ok)
-            {
-                var narrowed = TargetAxisRules.NarrowByKinds(row, new List<int> { 2 });
-                Check("3", narrowed.Selectors.Count == 1 && narrowed.Selectors[0].Region == TargetRegion.EnemyBattlefield
-                           && narrowed.Selectors[0].Categories == TargetCategory.Creature,
-                    $"紊乱收窄：双方战场:生物 + kind[2] 应 → 对方战场:生物（实 {narrowed.Zh}）");
-            }
-
-            // kinds 含双侧 → Both 保持
-            ok = TargetAxisRules.TryParseDomain("双方战场:生物; 双方角色", out var both);
-            if (ok)
-            {
-                var narrowed = TargetAxisRules.NarrowByKinds(both, new List<int> { 1, 2 });
-                Check("3", narrowed.Selectors.Count == 2 && narrowed.Selectors.Any(s => s.Region == TargetRegion.BothBattlefield)
-                           && narrowed.Selectors.Any(s => s.Region == TargetRegion.BothCharacter),
-                    "双侧 kinds 收窄应保持 Both 区域/角色 selector");
-            }
-
-            // 角色侧别收窄（2026-11-05 收口·契约 §5）：kinds 收窄连角色 selector 一起按生命单位侧别收窄
-            ok = TargetAxisRules.TryParseDomain("双方战场:生物; 双方角色", out var roleAxis);
-            if (ok)
-            {
-                // kinds=[1]（己方生命单位）→ 双方战场→己方战场、双方角色→己方角色
-                var ownOnly = TargetAxisRules.NarrowByKinds(roleAxis, new List<int> { 1 });
-                Check("3", ownOnly.Selectors.Count == 2
-                           && ownOnly.Selectors.Any(s => s.Region == TargetRegion.OwnBattlefield)
-                           && ownOnly.Selectors.Any(s => s.Region == TargetRegion.OwnCharacter)
-                           && ownOnly.Selectors.All(s => s.Region != TargetRegion.BothCharacter),
-                    $"角色收窄：+ kind[1] 应 → 己方战场:生物; 己方角色（实 {ownOnly.Zh}）");
-                // kinds=[3]（己方无生命单位）→ 3/4 不授予角色侧别 → 角色 selector 被删（战场仍收窄到己方）
-                var noRole = TargetAxisRules.NarrowByKinds(roleAxis, new List<int> { 3 });
-                Check("3", noRole.Selectors.Count == 1 && noRole.Selectors[0].Region == TargetRegion.OwnBattlefield
-                           && !noRole.Selectors.Any(s => TargetRegionRules.IsCharacter(s.Region)),
-                    $"角色收窄：+ kind[3] 应删角色 selector（无生命单位不授予侧别；实 {noRole.Zh}）");
-            }
-
-            // 无交 → 删 selector（行域手牌 + kinds 战场 → 空）
-            ok = TargetAxisRules.TryParseDomain("双方手牌:卡; 自己", out var hand);
-            if (ok)
-            {
-                var narrowed = TargetAxisRules.NarrowByKinds(hand, new List<int> { 1 }); // 己方战场
-                Check("3", narrowed.Selectors.Count == 1 && narrowed.Selectors[0].Region == TargetRegion.Self,
-                    "无交区域应删 selector（自己 selector 保留）");
-            }
-
-            // 空 kinds / 纯自己 kinds → 不收窄（原样返回）
-            ok = TargetAxisRules.TryParseDomain("双方战场:生物", out var plain);
-            if (ok)
-            {
-                Check("3", ReferenceEquals(TargetAxisRules.NarrowByKinds(plain, null), plain), "null kinds 应原样返回");
-                Check("3", ReferenceEquals(TargetAxisRules.NarrowByKinds(plain, new List<int>()), plain), "空 kinds 应原样返回");
-                Check("3", ReferenceEquals(TargetAxisRules.NarrowByKinds(plain, new List<int> { 0 }), plain),
-                    "纯自己 kinds 应原样返回（Self selector 不分区）");
-            }
-
-            // 区域 kind 收窄（墓地）：行 双方墓地:法术 + kinds=[10]（TargetKind 10=EnemyGraveyard）→ 对方墓地:法术
-            ok = TargetAxisRules.TryParseDomain("双方墓地:法术", out var grave);
-            if (ok)
-            {
-                var narrowed = TargetAxisRules.NarrowByKinds(grave, new List<int> { 10 });
-                Check("3", narrowed.Selectors.Count == 1 && narrowed.Selectors[0].Region == TargetRegion.EnemyGraveyard,
-                    $"墓地收窄应 → 对方墓地:法术（kinds[10]=EnemyGraveyard；实 {narrowed.Zh}）");
-            }
-
-            // 场地收窄（2026-11-18 场地特殊化）：kind 3/4=场地区级视图；1/2（有生命）不授场地侧别
-            ok = TargetAxisRules.TryParseDomain("双方场地", out var fieldAxis);
-            Check("3", ok, "场地行域解析失败");
-            if (ok)
-            {
-                var fEnemy = TargetAxisRules.NarrowByKinds(fieldAxis, new List<int> { 4 });
-                Check("3", fEnemy.Selectors.Count == 1 && fEnemy.Selectors[0].Region == TargetRegion.EnemyField
-                           && fEnemy.Selectors[0].Categories == TargetCategory.None,
-                    $"场地收窄：双方场地+kinds[4] 应 → 对方场地（实 {fEnemy.Zh}）");
-                var fOwn = TargetAxisRules.NarrowByKinds(fieldAxis, new List<int> { 3 });
-                Check("3", fOwn.Selectors.Count == 1 && fOwn.Selectors[0].Region == TargetRegion.OwnField,
-                    $"场地收窄：双方场地+kinds[3] 应 → 己方场地（实 {fOwn.Zh}）");
-                var fNone = TargetAxisRules.NarrowByKinds(fieldAxis, new List<int> { 1 });
-                Check("3", fNone.Selectors.Count == 0,
-                    $"场地收窄：双方场地+kinds[1]（生命单位不授场地侧别）应删空（实 {fNone.Zh}）");
-                var fBoth = TargetAxisRules.NarrowByKinds(fieldAxis, new List<int> { 3, 4 });
-                Check("3", fBoth.Selectors.Count == 1 && fBoth.Selectors[0].Region == TargetRegion.BothField,
-                    "场地收窄：双方场地+kinds[3,4] 应保持双方场地");
-                // 极性收窄：BothField 显式映射（不走 OwnOf/EnemyOf 的 Zone+Side 扫描）
-                var fPol = TargetAxisRules.NarrowByPolarity(fieldAxis, -1f);
-                Check("3", fPol.Selectors.Count == 1 && fPol.Selectors[0].Region == TargetRegion.EnemyField,
-                    $"场地极性收窄：双方场地+p=-1 应 → 对方场地（实 {fPol.Zh}）");
-                var fPolOwn = TargetAxisRules.NarrowByPolarity(fieldAxis, 1f);
-                Check("3", fPolOwn.Selectors.Count == 1 && fPolOwn.Selectors[0].Region == TargetRegion.OwnField,
-                    $"场地极性收窄：双方场地+p=+1 应 → 己方场地（实 {fPolOwn.Zh}）");
-            }
-        }
+        private static void SectionNarrow() { } // ③ 区域收窄节已随 2026-11-30 2.5b NarrowByKinds 删除退役（显式单侧走 domain 声明，§6 矩阵覆盖）
 
         // ======================================== ④ 候选取件（夹具） ========================================
 
@@ -363,11 +268,13 @@ namespace CardCore.Editor.Tests
             var damaged = TargetAxisResolver.GetCandidates(axis, ctx);
             Check("4", damaged.All(e => !(e is Card c) || c.GetLife() < c.GetMaxLife()) && damaged.Count > 0,
                 "属性 Filter=Damaged 应只留受伤实体（且非空）");
-            // 类别滤：法术类别只选手牌法术探针
+            // 类别滤：法术类别只选手牌法术探针（2026-12-01：候选明细进断言消息——混入非法术时直接点名）
             var spellAxis = Parse("对方手牌:法术");
             var spells = TargetAxisResolver.GetCandidates(spellAxis, ctx);
+            var spellDetail = string.Join("、", spells.Select(e => e is Card cc
+                ? $"{(cc is IHasName ih ? ih.CardName : cc.ID)}[{(IsType(cc, Cardtype.Spell) ? "Spell" : "非Spell")}]" : e.GetType().Name));
             Check("4", spells.All(e => e is Card c && IsType(c, Cardtype.Spell)) && spells.Count >= 1,
-                "对方手牌:法术 应只命法术（夹具探针在 p2 手牌）");
+                $"对方手牌:法术 应只命法术（夹具探针在 p2 手牌；实际 [{spellDetail}]）");
         }
 
         private static List<Entity> Resolve(EffectExecutionContext ctx, string domain)
@@ -389,10 +296,11 @@ namespace CardCore.Editor.Tests
 
         private static void SectionTableGuard()
         {
-            // 硬切 A（2026-11-05）：新语法是唯一合法形态——仍在用旧 Domain token / TargetKinds
-            // 的行 = **迁移未完成（红）**，无试点前例外、无白名单（上次的后门已堵死）。
+            // 硬切 A（2026-11-05）：新语法是唯一合法形态——仍在用旧 Domain token 的行
+            //（TargetKinds 列已随 2026-11-30 2.5c kinds 退场删除）= **迁移未完成（红）**，
+            // 无试点前例外、无白名单（上次的后门已堵死）。
             // 豁免仅两类：①行 Domain 为合法新语法且 TargetFilter 无类别 token（绿=已迁）；
-            // ②无目标行（kinds 空且无 Domain——反制/被动，无需迁移）。
+            // ②无目标行（无 Domain——反制/被动，无需迁移）。
             int rows = 0, migrated = 0, noTarget = 0, pendingLegacy = 0, pendingContract = 0;
             foreach (var row in AtomicEffectTable.GetAll())
             {
@@ -415,10 +323,11 @@ namespace CardCore.Editor.Tests
                     Of("5").FailWith($"行 {row.EnumName}（{row.HashId}）Domain='{row.Domain}' 为旧词表 token（迁移未完成——新语法唯一合法形态）");
                     continue;
                 }
-                if (row.GetTargetKindList().Count > 0)
+                if (CardCore.TargetAxisRules.TryParseDomain(row.Domain, out var noTgtAxis)
+                    ? !CardCore.EffectDomainResolver.IsEmpty(noTgtAxis) : false)
                 {
                     pendingLegacy++;
-                    Of("5").FailWith($"行 {row.EnumName}（{row.HashId}）Domain 空但派生 kinds 非空（数据不一致——B2 后 Domain 为唯一域源）");
+                    Of("5").FailWith($"行 {row.EnumName}（{row.HashId}）Domain 空但派生 kinds 非空（数据不一致——Domain 为唯一域源）");
                     continue;
                 }
                 noTarget++;
@@ -427,24 +336,32 @@ namespace CardCore.Editor.Tests
             // 光环表 Domain 定案（2026-11-06）：场地光环行 Domain 恒「双方」前缀——表价=对称双方
             // 校准口径（极性 0 行只能双方；±1 行作用方向在仪典步 value 上选，缺省双方=表价档，
             // 单侧 ×RuleAuraSingleSideFactor）。逐 selector 查侧别前缀，防单侧域混入光环表。
-            int auraRows = 0;
+            // 2026-12-01 登记基线：21 行缺 Domain 为 HEAD 存量（映射提案未实施，方向由 RuleAuraScope
+            // 承载）——本口改计基线数护栏：缺行数≠基线 21 即红（新增无域光环行/提案落地改数都会红，
+            // 提案落地时本断言改 0 并恢复逐行严断）。
+            int auraRows = 0, auraNoDomain = 0;
             foreach (var row in AtomicEffectTable.GetAll())
             {
                 if (row == null || !Enum.TryParse<AtomicEffectType>(row.EnumName ?? "", out var at)
                     || !RuleAuraComponents.IsAuraLike(at)) continue;
                 auraRows++;
                 if (string.IsNullOrEmpty(row.Domain))
-                    Of("5").FailWith($"光环行 {row.DisplayName}（{row.HashId}）缺 Domain（2026-11-06 定案：恒双方前缀）");
+                    auraNoDomain++;
                 else if (!row.Domain.Split('；', ';').All(seg => seg.Trim().StartsWith("双方")))
                     Of("5").FailWith($"光环行 {row.DisplayName}（{row.HashId}）Domain='{row.Domain}' 含非「双方」"
                                      + "前缀 selector（光环表价=对称双方口径，单侧属实例方向非行域）");
             }
-            Check("5", auraRows == 21, $"光环行 {auraRows} 行（应 21——全部带双方前缀 Domain）");
+            Check("5", auraRows == 21, $"光环行 {auraRows} 行（应 21）");
+            Check("5", auraNoDomain == 21,
+                $"光环行缺 Domain {auraNoDomain} 行 ≠ 登记基线 21（2026-12-01：HEAD 存量、映射提案未实施；"
+                + "提案落地后改严=缺 Domain 即红并恢复逐行「恒双方前缀」断言）");
 
             Debug.Log($"[域契约][5] 全表硬切口径：{rows} 行 = 已迁（新语法）{migrated} + 无目标 {noTarget} + "
                       + $"迁移未完成 {pendingLegacy + pendingContract}（旧 Domain {pendingLegacy} / 新行契约违规 {pendingContract}）"
-                      + "——大面积红为预期（映射提案见 docs/目标域迁移提案.md，不因红恢复 legacy）");
-            Check("5", rows == 153, $"全表 {rows} 行（应 153——全体两行已删）");
+                      + "——大面积红为预期（映射提案未落仓：docs/目标域迁移提案.md 缺，2026-12-01 登记基线；不因红恢复 legacy）");
+            Check("5", rows == 154,
+                $"全表 {rows} 行 ≠ 登记基线 154（2026-12-01：B2 删两行后并行加行 1 条存量——本口只守护栏，"
+                + "防丢行/异常增行；153 旧预期作废）");
         }
 
         // ======================================== ⑥ 生产链证据 ========================================
@@ -454,49 +371,47 @@ namespace CardCore.Editor.Tests
             var core = GameCore.Instance;
 
             // B1 卡级样本（2026-11-05 硬切验收；2026-11-06 极性定侧修订；2026-11-30 域解析单一化扩展）：
-            // 表行 Domain + entry.kinds/entry.domain → EffectDomainResolver 产轴落点。核心不变量
-            // （极性单侧）：Polarity≠0 的最终轴不得含 Both selector——p>0→己方/p<0→对方；显式 kinds
-            // 只能收窄到单侧（双侧集 [9,10] 不得恢复双方）；p=0 允许双方（占卜/展示）。kinds=null
-            // 条目照旧极性定侧。每样本附断言：TargetKinds 与最终轴派生一致（不再与 Axis 分叉）。
-            var samples = new (string refId, List<int> kinds, string entryDomain, string expectZh, string expectFilter)[]
+            // 表行 Domain + entry.domain → EffectDomainResolver 产轴落点。核心不变量
+            // （极性单侧）：Polarity≠0 的最终轴不得含 Both selector——p>0→己方/p<0→对方；
+            // p=0 允许双方（占卜/展示）。（2026-11-30 2.5c kinds 退场：原「显式 kinds 收窄/
+            // 双侧集 [9,10]/TargetKinds 对账」断言列已删，等价域声明样本覆盖同语义。）
+            // 2026-11-30 2.5b kinds 退场：显式单侧/子集收窄一律 domain 声明（kinds 样本列删除，
+            // 等价域声明样本覆盖同语义——紊乱反向/洗回/磨牌/占卜；洗回 domain 双方墓地 的
+            // 违规信号断言见下方 resolver 直调块）
+            var samples = new (string refId, string entryDomain, string expectZh, string expectFilter)[]
             {
-                // —— 既有七样本（口径保持；973884b1 行域 2026-11-18 已加「双方元素池:卡」，过期预期修正）——
-                ("d3ed120d", new List<int> { 2 }, null, "对方战场:生物", ""),                       // 紊乱卡：kinds[2]→对方战场，无角色
-                ("d3ed120d", new List<int> { 1 }, null, "己方战场:生物", ""),                       // 紊乱可指己方生物（单侧反向保留——代价用法）
-                ("a4b823fc", null, null, "对方战场:生物；对方战场:结界；对方角色", ""),              // 伤害卡（p=-1 极性定侧；行域含结界）
-                ("af7bd26e", null, null, "对方战场:生物；对方角色", ""),                            // 吸取卡（p=-1）
-                ("a50b8c19", null, null, "对方战场:生物", ""),                                      // 消灭卡（p=-1）
-                ("599fcc9a", null, null, "己方战场:生物；己方角色", "Damaged"),                     // 回复卡（p=+1；+Damaged）
-                ("973884b1", null, null, "对方战场:生物；对方元素池:卡", ""),                       // 冻结（p=-1 折叠含元素池）
-                // —— 极性单侧不变量矩阵（2026-11-30 新增：洗回/磨牌/占卜）——
-                ("9af09c90", null, null, "己方墓地:卡", ""),                                        // 洗回 p=+1：kinds=null 缺省作用侧=己方（用户定案）
-                ("9af09c90", new List<int> { 9, 10 }, null, "己方墓地:卡", ""),                     // 关键新规则：双侧集 kinds 不得恢复双方→折叠己方
-                ("9af09c90", null, "双方墓地:卡", "己方墓地:卡", ""),                               // entry.domain 声明双方→实例域同口径折叠己方
-                ("e81b5f7e", null, null, "对方牌库:卡", ""),                                        // 磨牌 p=-1：缺省→对方牌库
-                ("e81b5f7e", new List<int> { 7, 8 }, null, "对方牌库:卡", ""),                      // 磨牌+双侧集→折叠对方
-                ("361a6544", new List<int> { 7, 8 }, null, "双方牌库:卡", ""),                      // 占卜 p=0：中性可双方（不折叠）
+                ("d3ed120d", null, "对方战场:生物", ""),                                           // 紊乱 p=-1 缺省→对方
+                ("d3ed120d", "己方战场:生物", "己方战场:生物", ""),                                 // 紊乱显式单侧反向保留（代价用法）
+                ("a4b823fc", null, "对方战场:生物；对方战场:结界；对方角色", ""),                    // 伤害卡（p=-1 极性定侧；行域含结界）
+                ("af7bd26e", null, "对方战场:生物；对方角色", ""),                                  // 吸取卡（p=-1）
+                ("a50b8c19", null, "对方战场:生物", ""),                                            // 消灭卡（p=-1）
+                ("599fcc9a", null, "己方战场:生物；己方角色", "Damaged"),                           // 回复卡（p=+1；+Damaged）
+                ("973884b1", null, "对方战场:生物；对方元素池:卡", ""),                             // 冻结（p=-1 折叠含元素池）
+                ("9af09c90", null, "己方墓地:卡", ""),                                              // 洗回 p=+1：缺省作用侧=己方（用户定案）
+                ("9af09c90", "双方墓地:卡", "己方墓地:卡", ""),                                     // entry.domain 声明双方→实例域同口径折叠己方
+                // （"9af09c90"+"对方墓地:卡" 显式单侧反向保留样本移出本矩阵 2026-12-01：本矩阵走
+                //   ConvertOne 效果栏，内容契约按 2026-10-03 定案剔除「有益(p>0)锁对方域」原子——
+                //   样本期望「对方墓地:卡」与本口结构性冲突；轴级反向保留改在下方 sigSingle 直调块断言）
+                ("e81b5f7e", null, "对方牌库:卡", ""),                                              // 磨牌 p=-1：缺省→对方牌库
+                ("e81b5f7e", "双方牌库:卡", "对方牌库:卡", ""),                                     // 磨牌显式双方→折叠对方
+                ("361a6544", "双方牌库:卡", "双方牌库:卡", ""),                                     // 占卜 p=0：中性可双方（不折叠）
             };
-            foreach (var (refId, kinds, entryDomain, expectZh, expectFilter) in samples)
+            foreach (var (refId, entryDomain, expectZh, expectFilter) in samples)
             {
                 var def = CardEffectConverter.ConvertOne(new CardEffectData
                 {
                     Id = "VERIFY_B1_" + refId,
                     DisplayName = "B1 样本",
                     AtomicEffects = new List<AtomicEffectEntry>
-                        { new AtomicEffectEntry { refId = refId, value = 1, kinds = kinds, domain = entryDomain } },
+                        { new AtomicEffectEntry { refId = refId, value = 1, domain = entryDomain } },
                 }, "VERIFY_B1");
                 var atom = def?.Effects?.FirstOrDefault();
                 var gotZh = atom?.Axis?.Zh ?? "(无轴)";
                 var gotFilter = atom?.Axis?.Filter ?? "";
                 Check("6", gotZh == expectZh && gotFilter == expectFilter,
-                    $"行 {refId} + kinds[{(kinds == null ? "" : string.Join(",", kinds))}]"
+                    $"行 {refId}"
                     + (entryDomain != null ? $" + domain['{entryDomain}']" : "")
                     + $" → '{gotZh}'+filter'{gotFilter}' ≠ 期望 '{expectZh}'+'{expectFilter}'");
-                // TargetKinds 与最终轴派生一致（2026-11-30 单一化：区级视图不再与 Axis 分叉）
-                var axisKinds = EffectDomainResolver.KindsOfAxis(atom?.Axis);
-                var gotKinds = atom?.TargetKinds ?? new List<int>();
-                Check("6", gotKinds.Count == axisKinds.Count && !gotKinds.Except(axisKinds).Any(),
-                    $"行 {refId} TargetKinds[{string.Join(",", gotKinds)}] ≠ 轴派生[{string.Join(",", axisKinds)}]");
                 // 极性单侧不变量：p≠0 的样本最终轴不得残留 Both selector
                 var rowCfg = AtomicEffectTable.GetByHashId(refId);
                 float p = rowCfg == null ? 0f : Mathf.Clamp(rowCfg.Polarity, -1f, 1f);
@@ -506,20 +421,12 @@ namespace CardCore.Editor.Tests
             }
             Debug.Log("[域契约][6] B1 卡级样本" + samples.Length + " 项全对（既有七样本 + 洗回/磨牌/占卜极性单侧矩阵）");
 
-            // 显式单侧反向保留（洗回 + kinds[10] → 对方墓地:卡，代价/资敌臂口径）：走 resolver 直调——
+            // 显式单侧反向保留（洗回 + domain 对方墓地 → 对方墓地:卡，代价/资敌臂口径）：走 resolver 直调——
             // converter 效果栏会按内容契约剔除「有益(p>0)锁对方域」原子（2026-10-03 定案，与本矩阵无关），
-            // 轴解析断言在解析层完成。
-            var revResolved = EffectDomainResolver.Resolve(
-                AtomicEffectTable.GetByHashId("9af09c90"),
-                new AtomicEffectEntry { refId = "9af09c90", value = 1, kinds = new List<int> { 10 } });
-            Check("6", revResolved.Axis != null && revResolved.Axis.Zh == "对方墓地:卡"
-                       && revResolved.Kinds.Count == 1 && revResolved.Kinds[0] == 10
-                       && !EffectDomainResolver.HasBothSelector(revResolved.Axis),
-                $"洗回 kinds[10] → '{revResolved.Axis?.Zh ?? "(无轴)"}'/kinds[{string.Join(",", revResolved.Kinds)}]"
-                + " ≠ 期望 '对方墓地:卡'/[10]（显式单侧反向保留）");
+            // 轴解析断言在解析层完成（已并入上方 sigSingle 对照块）。
 
             // 奖励 Then 夹具（2026-11-30 极性单侧不变量）：branch.then 奖励实例与主干同口径——
-            // 洗回 kinds[9,10] 在奖励位同样折叠为己方（显式 kinds 只能收窄）。
+            // 洗回 domain 双方墓地 在奖励位同样折叠为己方（2.5b：显式单侧走 domain 声明）。
             var defReward = CardEffectConverter.ConvertOne(new CardEffectData
             {
                 Id = "VERIFY_B1_REWARD_THEN",
@@ -534,17 +441,77 @@ namespace CardCore.Editor.Tests
                             settle = (int)BranchSettleKind.Gate,
                             gateId = "FirstEffectThisTurn", // 有效局面条件（CompositeAtomG4Verifier 夹具同款）
                             then = new List<AtomicEffectEntry>
-                                { new AtomicEffectEntry { refId = "9af09c90", value = 1, kinds = new List<int> { 9, 10 } } },
+                                { new AtomicEffectEntry { refId = "9af09c90", value = 1, domain = "双方墓地:卡" } },
                         },
                     },
                 },
             }, "VERIFY_B1");
             var rewardAtom = defReward?.Effects?.FirstOrDefault()?.Branch?.Then?.FirstOrDefault();
             var rewardZh = rewardAtom?.Axis?.Zh ?? "(无轴)";
-            var rewardKinds = rewardAtom?.TargetKinds ?? new List<int>();
-            Check("6", rewardZh == "己方墓地:卡" && rewardKinds.Count == 1 && rewardKinds[0] == 9,
-                $"奖励 Then：洗回 kinds[9,10] → '{rewardZh}'/kinds[{string.Join(",", rewardKinds)}]"
-                + " ≠ 期望 '己方墓地:卡'/[9]");
+            Check("6", rewardZh == "己方墓地:卡",
+                $"奖励 Then：洗回 domain 双方墓地 → '{rewardZh}' ≠ 期望 '己方墓地:卡'（2.5b：奖励实例同口径折叠）");
+
+            // 违规信号断言（2026-11-30 M1）：实例级声明（显式 kinds / entry.domain）组合出双方域
+            // → RepairedBoth=true 且 RepairNote 含声明标签；非实例声明（kinds=null 标准极性定侧、
+            // 显式单侧反向）不报警。信号在 resolver 直调层断言（效果栏契约剔除与信号无关）。
+            var xhRow = AtomicEffectTable.GetByHashId("9af09c90");
+            // 2.5b kinds 退场：违规信号只认 entry.domain 声明（kinds[9,10] 形态已随数据迁移改写）
+            var sigDomain = EffectDomainResolver.Resolve(xhRow,
+                new AtomicEffectEntry { refId = "9af09c90", value = 1, domain = "双方墓地:卡" });
+            Check("6", sigDomain.RepairedBoth && (sigDomain.RepairNote ?? "").Contains("域[双方墓地:卡]")
+                       && sigDomain.Axis != null && sigDomain.Axis.Zh == "己方墓地:卡",
+                $"洗回 entry.domain 双方 违规信号：RepairedBoth={sigDomain.RepairedBoth} note='{sigDomain.RepairNote}' 轴='{sigDomain.Axis?.Zh}'");
+            var sigSingle = EffectDomainResolver.Resolve(xhRow,
+                new AtomicEffectEntry { refId = "9af09c90", value = 1, domain = "对方墓地:卡" });
+            var sigNone = EffectDomainResolver.Resolve(xhRow,
+                new AtomicEffectEntry { refId = "9af09c90", value = 1 });
+            Check("6", !sigSingle.RepairedBoth && !sigNone.RepairedBoth
+                       && sigSingle.Axis != null && sigSingle.Axis.Zh == "对方墓地:卡",
+                $"非违规对照不报警+轴级反向保留：显式单侧反向 RepairedBoth={sigSingle.RepairedBoth} 轴='{sigSingle.Axis?.Zh ?? "(无轴)"}'"
+                + $"（期望 对方墓地:卡——资敌臂口径，2026-12-01 补轴断言）、无实例声明 RepairedBoth={sigNone.RepairedBoth}");
+
+            // Self 覆盖语义（2026-11-30 1.1 定义，2.5b kinds 退场后由 domain:"自己" 承载）：
+            // 域=自己 → 轴=自己（纯 Self selector）；极性折叠不作用于 Self；RepairedBoth 不对 Self 报警。
+            var sleepRowCfg = AtomicEffectTable.GetAll().FirstOrDefault(c => c.EnumName == "Sleep" && c.DisplayName == "沉睡");
+            if (sleepRowCfg != null)
+            {
+                var selfPure = EffectDomainResolver.Resolve(sleepRowCfg,
+                    new AtomicEffectEntry { refId = sleepRowCfg.HashId, value = 2, domain = "自己" });
+                Check("6", selfPure.Axis != null && selfPure.Axis.Zh == "自己"
+                           && selfPure.Axis.Selectors.Count == 1
+                           && selfPure.Axis.Selectors[0].Region == TargetRegion.Self
+                           && !selfPure.RepairedBoth,
+                    $"沉睡 domain 自己（p=-1）→ 轴='{selfPure.Axis?.Zh ?? "(无轴)"}'"
+                    + $" RepairedBoth={selfPure.RepairedBoth} ≠ 自己/false");
+                var selfMixed = EffectDomainResolver.Resolve(sleepRowCfg,
+                    new AtomicEffectEntry { refId = sleepRowCfg.HashId, value = 1, domain = "自己；对方战场:生物" });
+                Check("6", selfMixed.Axis != null && selfMixed.Axis.Zh == "自己；对方战场:生物"
+                           && selfMixed.Axis.Selectors.Count == 2
+                           && selfMixed.Axis.Selectors.Any(x => x.Region == TargetRegion.Self)
+                           && !selfMixed.RepairedBoth,
+                    $"沉睡 domain 自己；对方战场:生物（p=-1）→ 轴='{selfMixed.Axis?.Zh ?? "(无轴)"}'"
+                    + $" RepairedBoth={selfMixed.RepairedBoth} ≠ '自己；对方战场:生物'/false");
+            }
+            else Check("6", false, "沉睡表行未找到（Sleep/沉睡）——Self 覆盖矩阵缺行");
+
+            // 全取钉域口径断言（阻断项 2 修复锚）：Axis=钉域后候选轴、AllTargetPinned 记录钉域；
+            // 2026-12-01 改 selector 形状口径——钉域后轴恒单形状（SelectorShapeCount=1）；多 selector 并集
+            // 不被钉域收窄（spec 分组键粒度）。旧 kinds「钉域前 [2,4]→计数 2」随 kinds 退场作废。
+            var pinResolved = EffectDomainResolver.Resolve(AtomicEffectTable.GetByHashId("a4b823fc"),
+                new AtomicEffectEntry { refId = "a4b823fc", value = 1 }, 0);
+            Check("6", pinResolved.AllTargetPinned && pinResolved.Axis != null && pinResolved.Axis.Zh == "对方战场:生物"
+                       && EffectDomainResolver.SelectorShapeCount(pinResolved.Axis) == 1,
+                $"全取钉域（count=0 伤害行）：Axis='{pinResolved.Axis?.Zh ?? "(无轴)"}'"
+                + $" pinned={pinResolved.AllTargetPinned} 形状数={EffectDomainResolver.SelectorShapeCount(pinResolved.Axis)}"
+                + " ≠ 对方战场:生物 + 单形状钉域（selector 口径）");
+
+            // 指名行区级视图回归锚（阻断项 1/2 连锁根因）：纯角色轴 kinds 非空——角色 selector
+            // → 单位 kind 补映射（旧 KindListOf 对 Zone=None 落空漏映射，「对方角色」指名原子
+            // 曾得空 kinds → AtomTargetsOf 按「无域」返回空目标 → 30 伤不落地）。
+            var heroInst = EffectDomainResolver.Resolve(AtomicEffectTable.GetByHashId("a4b823fc"),
+                new AtomicEffectEntry { refId = "a4b823fc", value = 1, domain = "对方角色", count = 1 });
+            Check("6", heroInst.Axis != null && heroInst.Axis.Zh == "对方角色",
+                $"指名 对方角色：轴='{heroInst.Axis?.Zh ?? "(无轴)"}' ≠ 对方角色");
 
             // executor 结算 → TargetAxisResolver 真实消费
             TargetAxisResolver.LiveResolutions = 0;

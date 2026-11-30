@@ -199,7 +199,7 @@ namespace CardCore.Tools
                 // 2026-09-10 目标域模型：原子新字段 + Mana 条目（旧 AEI_Value2/ManaTypeParam/ZoneParam/Duration/
                 // Target*Override/DynamicTargetCount 标签留作保留位——传输链休眠中，无兼容负担；
                 // Drawbacks 标签已随减费归入代价体系退役 2026-09-16）
-                ("AtomicEffectInstance", "TargetKinds"),
+                
                 ("AtomicEffectInstance", "ManaList"),
                 ("AtomicEffectInstance", "Domain"), // 并行会话 2026-11-08 引擎奖励效果化：MemoryPackDTOs 尾部追加（AEI_Domain）——注册行缺失阻塞编译，代补
                 ("SerializableAtomicEffectEntry", "Amplitude"), // amp 数值随机（2026-10-31 阶段D：手工定值退役并入哈希）

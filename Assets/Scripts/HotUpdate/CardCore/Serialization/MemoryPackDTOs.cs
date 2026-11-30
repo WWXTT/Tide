@@ -391,7 +391,7 @@ namespace CardCore.Serialization
     [MemoryPackable]
     public partial class SerializableAtomicEffectEntry
     {
-        // 2026-09-14 彻底引用化：原子 = 表行引用+增量（refId/value/str/amp/kinds）。
+        // 2026-09-14 彻底引用化：原子 = 表行引用+增量（refId/value/str/amp；kinds 已 2026-11-30 2.5b 退场）。
         // 旧 AEI_* 标签名沿用（refId 复用 AEI_Type 槽位——网络线格式随重构换血，无兼容负担）。
 
         [MemoryPackOrder(TagTable.AEI_Type)]
@@ -403,13 +403,10 @@ namespace CardCore.Serialization
         [MemoryPackOrder(TagTable.AEI_StringValue)]
         public string str;
 
-        [MemoryPackOrder(TagTable.AEI_TargetKinds)]
-        public int[] kinds;
-
         [MemoryPackOrder(TagTable.AEI_Amplitude)]
         public float amp;
 
-        // 域词表声明（2026-11-04 P0-1）：单中文 token（EffectDomain 词表）；null=未声明走 kinds 旧口径。
+        // 域词表声明（2026-11-04 P0-1）：单中文 token（EffectDomain 词表）；null=未声明走行域。
         // 尾部追加（TagTable.AEI_Domain）——旧 payload 缺成员反序列化得默认 null，线上格式向后兼容。
         [MemoryPackOrder(TagTable.AEI_Domain)]
         public string domain;
@@ -421,7 +418,6 @@ namespace CardCore.Serialization
                 refId = entry.refId,
                 value = entry.value,
                 str = entry.str,
-                kinds = entry.kinds?.ToArray() ?? System.Array.Empty<int>(),
                 amp = entry.amp,
                 domain = entry.domain,
             };
@@ -434,7 +430,6 @@ namespace CardCore.Serialization
                 refId = refId,
                 value = value,
                 str = str,
-                kinds = kinds != null ? new List<int>(kinds) : null,
                 amp = amp,
                 domain = domain,
             };

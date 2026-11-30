@@ -234,11 +234,12 @@ namespace CardCore.Attribute
                 }
 
                 // targeting / 发动 / 三分类：配置驱动，解析失败保留上面的兜底。
-                // B2（2026-11-05 硬切）：TargetKinds 列已删——kinds 视图经 config.GetTargetKindList()
-                // 自 Domain 派生；此处不再读列（JSON 残留键装载层忽略）。
+                // B2（2026-11-05 硬切）+ 2026-11-30 2.5c kinds 退场：TargetKinds 列与 GetTargetKindList()
+                // 视图均已删；此处不再读列（JSON 残留键装载层忽略）。
                 if (!string.IsNullOrEmpty(entry.TargetFilter)) config.TargetFilter = entry.TargetFilter;
                 // 目标域声明（目标域重做 P0 2026-11-05·docs/目标域契约.md）：Domain 列直通——
-                // 新选择器语法优先（converter 产轴），旧 EffectDomain token=legacy 回落 kinds（P2 删）。
+                // 新选择器语法产轴；旧 EffectDomain token 解析失败=无轴（迁移未完成由全表守卫报红；
+                // kinds 回落路径已随 2026-11-30 kinds 退场删除）。
                 // Region/Category 两列已随契约删除（P1-a/b 试点形态被本契约取代）。
                 config.Domain = entry.Domain;
                 config.Polarity = Math.Clamp(entry.Polarity, -1f, 1f);
@@ -353,28 +354,7 @@ namespace CardCore.Attribute
         /// 规则：实例域非空且与某行表级域**集合相等**且唯一 → 该行；否则取该类型**末次注册行**
         /// （与 GetByType 覆写语义一致——同枚举多行时运行时读的就是末行）。无行返回 null。
         /// </summary>
-        public static string ResolveRowId(string effectTypeName, List<int> instanceKinds)
-        {
-            AtomicEffectConfig last = null;
-            AtomicEffectConfig unique = null;
-            int uniqueCount = 0;
-            foreach (var cfg in _idMap.Values)
-            {
-                if (cfg == null || cfg.EnumName != effectTypeName || string.IsNullOrEmpty(cfg.HashId)) continue;
-                last = cfg;
-                if (instanceKinds != null && instanceKinds.Count > 0)
-                {
-                    var tableKinds = cfg.GetTargetKindList();
-                    if (tableKinds.Count == instanceKinds.Count && !tableKinds.Except(instanceKinds).Any())
-                    {
-                        unique = cfg;
-                        uniqueCount++;
-                    }
-                }
-            }
-            if (uniqueCount == 1) return unique.HashId;
-            return last?.HashId;
-        }
+
 
         /// <summary>通过 AtomicEffectType 获取配置</summary>
         public static AtomicEffectConfig GetByType(AtomicEffectType type)
@@ -459,8 +439,8 @@ namespace CardCore.Attribute
             public string TargetFilter;   // 逗号分隔属性 token（Damaged/Tapped/Untapped/...；类别 token 已禁）
 
             // ---- 目标域（目标域重做 P0 2026-11-05·docs/目标域契约.md）：Domain 列承载新选择器语法
-            //（domain := selector (";" selector)*；selector := region (":" category)*）——converter 优先产轴；
-            // 旧 EffectDomain 词表 token=legacy 回落 kinds（试点期兼容，P2 删）。
+            //（domain := selector (";" selector)*；selector := region (":" category)*）——converter 产轴；
+            // 旧 EffectDomain 词表 token 解析失败=无轴（迁移未完成；kinds 回落已随 2026-11-30 退场删除）。
             // Region/Category 两列（P1-a/b 试点形态）已随本契约删除——JSON 中的残留键装载层忽略。----
             public string Domain;
 

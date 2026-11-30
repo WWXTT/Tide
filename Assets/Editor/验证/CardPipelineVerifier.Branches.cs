@@ -600,17 +600,18 @@ namespace CardCore.Editor
             var surgePool2 = core.ElementPool.GetPool(p2);
             surgePool.PooledCards.Clear();
             surgePool2.PooledCards.Clear();
-            void SurgeWallets(int p1Blue, int p2Blue)
+            void SurgeWallets(int p1Red, int p2Red)
             {
                 foreach (ManaType t in System.Enum.GetValues(typeof(ManaType)))
                 { surgePool.TempElements[t] = 0; surgePool2.TempElements[t] = 0; }
-                // 2026-11-30 指示物行回彩色：AddPowerUp=蓝 0.5/层 → 载体账单 1 蓝/张，钱包随改蓝
-                //（原红钱包垫付灰账单口径随归灰作废；阶梯只看剩余总量，色盲——数值口径不变）
-                surgePool.TempElements[ManaType.Blue] = p1Blue;
-                surgePool2.TempElements[ManaType.Blue] = p2Blue;
+                // 2026-12-01 用户定案（原子表权威·夹具跟表走）：AddPowerUp=红 0.5/层 → 载体账单
+                // 1 红/张，钱包随之播种红（11-30 蓝钱包口径作废——表回红后蓝钱包付不起红账单；
+                // 阶梯只看剩余总量，色盲——数值口径不变）
+                surgePool.TempElements[ManaType.Red] = p1Red;
+                surgePool2.TempElements[ManaType.Red] = p2Red;
             }
-            // 载体：Spell+AddPowerUp2（蓝0.5/层→支付 1 蓝/张——2026-11-30 指示物行回彩色，原灰口径
-            // 作废；蓝钱包直付蓝账单，付后剩余总量恰 −1/张，阶梯按施放后差精确步进）。
+            // 载体：Spell+AddPowerUp2（红0.5/层→支付 1 红/张——2026-12-01 用户定案表回红口径，
+            // 11-30 蓝/更早灰口径作废；红钱包直付红账单，付后剩余总量恰 −1/张，阶梯按施放后差精确步进）。
             // 主动档（法术只挂主动效果——OnPlay 档会进 Derive E 桶与施放锚双扣）；
             // 不带 kinds——正极性原子锁对方域（kinds{2}）违反内容契约会被整颗剔除（空效果零费）。
             CardData SurgeSpell()
@@ -645,27 +646,27 @@ namespace CardCore.Editor
 
             // ---- 负证①：对手施放法术 → 己方引擎不评估（第三版「只评估施放者本人」）----
             EnsureMainPhase(core, p2); // p2 回合——p2 是施放者
-            SurgeWallets(p1Blue: 8, p2Blue: 1);
+            SurgeWallets(p1Red: 8, p2Red: 1);
             surgeDeck = core.ZoneManager.GetCards(p1, Zone.Deck).Count;
             Assert(SurgeCast(p2, SurgeSpell(), "opp-cast"), "元素充盈：对手1费载体打出（差 6 被压制侧）");
             Crumb("surge opp-cast: " + surgeState());
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == surgeDeck,
                    $"元素充盈：对手施放 → 己方引擎零评估（差 ≥6 也不发——只评估施放者本人；实际抽 {surgeDeck - core.ZoneManager.GetCards(p1, Zone.Deck).Count}）");
 
-            // ---- 主阶梯（p1 自己施放法术）：钱包 p1=8/p2=0 → 每张载体付 1 蓝，
+            // ---- 主阶梯（p1 自己施放法术）：钱包 p1=8/p2=0 → 每张载体付 1 红，
             //      付后 mine=7..2，差=min(mine,6)：6,6,5,4,3,2——
             //      门槛2双宿主差 ≥2 每档各 1（6 档 ×2=12）；门槛6宿主差 ≥6 两档各 3（2 档 ×3=6）；合计 18。----
             EnsureMainPhase(core, p1);
-            SurgeWallets(p1Blue: 8, p2Blue: 0);
+            SurgeWallets(p1Red: 8, p2Red: 0);
             surgeDeck = core.ZoneManager.GetCards(p1, Zone.Deck).Count;
-            // 负证②：非施放支付（直接扣款）不触发——p1 直付 2 蓝（付后差 6 ≥门槛，宿主预算全新），
+            // 负证②：非施放支付（直接扣款）不触发——p1 直付 2 红（付后差 6 ≥门槛，宿主预算全新），
             // 零抽=直付无评估的强证据（评估只在施放结算口）
-            core.ElementPool.TryPayCostWithAutoTap(CostOf((ManaType.Blue, 2f)), p1);
+            core.ElementPool.TryPayCostWithAutoTap(CostOf((ManaType.Red, 2f)), p1);
             Crumb("surge manualpay: " + surgeState());
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == surgeDeck,
                    "元素充盈：非出牌支付（直接扣款→差6）不触发——评估只在施放结算口");
             // 负证③：施放**生物**不评估（第三版「施放物必须是法术」）——1/1 白板入战场后送墓
-            SurgeWallets(p1Blue: 8, p2Blue: 0);
+            SurgeWallets(p1Red: 8, p2Red: 0);
             var surgeCreatureData = new CardData
             {
                 ID = "VERIFY_SURGE_CREATURE", CardName = "充盈生物载体", Supertype = Cardtype.Creature, Power = 1, Life = 1,
@@ -679,7 +680,7 @@ namespace CardCore.Editor
                    "元素充盈：施放生物 → 不评估（付后差 6 也不发——施放物必须是法术）");
             core.ZoneManager.MoveCard(surgeCreature, p1, Zone.Battlefield, Zone.Graveyard);
             // 阶梯六连：期望抽牌累计 5,10,12,14,16,18（差 6,6,5,4,3,2）
-            SurgeWallets(p1Blue: 8, p2Blue: 0);
+            SurgeWallets(p1Red: 8, p2Red: 0);
             int[] surgeStepDraw = { 5, 5, 2, 2, 2, 2 };
             int surgeCum = 0;
             for (int k = 0; k < surgeStepDraw.Length; k++)
@@ -691,7 +692,7 @@ namespace CardCore.Editor
                        $"元素充盈：载体{k + 1} 结算后累计抽 {surgeCum}（差 ≥2 双门槛2各1；差 ≥6 门槛6再 3；实际 −{surgeDeck - core.ZoneManager.GetCards(p1, Zone.Deck).Count}）");
             }
             // 同差重复评估（无每回合上限）：重钉差 2（钱包 3→付 1→2）再施放一张——两门槛2宿主再各发 1
-            SurgeWallets(p1Blue: 3, p2Blue: 0);
+            SurgeWallets(p1Red: 3, p2Red: 0);
             Assert(SurgeCast(p1, SurgeSpell(), "repeat"), "元素充盈：同差段载体（付后差仍2）打出");
             Crumb("surge repeat: " + surgeState());
             surgeCum += 2;
@@ -703,7 +704,7 @@ namespace CardCore.Editor
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == surgeDeck - surgeCum,
                    $"元素充盈：封顶 6——门槛 7 宿主（未封顶首步差 7 应发）死档零抽，合计恰 {surgeCum}（实际 −{surgeDeck - core.ZoneManager.GetCards(p1, Zone.Deck).Count}）");
             // 差 1 下界负证：付后差 1 < 门槛 2 → 全场宿主零发（≥x 判据的下界）
-            SurgeWallets(p1Blue: 2, p2Blue: 0);
+            SurgeWallets(p1Red: 2, p2Red: 0);
             Assert(SurgeCast(p1, SurgeSpell(), "diff1"), "元素充盈：下界段载体（付后差1）打出");
             Crumb("surge diff1: " + surgeState());
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == surgeDeck - surgeCum,

@@ -35,15 +35,25 @@ namespace CardCore.Attribute.Handlers
             if (context.Targets != null && context.Targets.Count > 0) return context.Targets;
 
             var picked = new List<Entity>();
-            var kinds = effect.TargetKinds ?? new List<int>();
-            foreach (var kind in kinds)
+            // 2026-11-30 2.5a：kinds 读取改轴——逐 selector 取 (zone, 侧)；Both 展开两侧
+            //（旧 kinds 视图 双方域=[own,enemy] 两项，展开等价）；Self/角色/场地（Zone=None）跳过
+            var axis = effect.Axis;
+            if (EffectDomainResolver.IsEmpty(axis)) return picked;
+            foreach (var sel in axis.Selectors)
             {
-                var (zone, own) = TargetKindRules.ZoneOf(kind);
+                if (sel == null || sel.Region == TargetRegion.Self) continue;
+                var zone = TargetRegionRules.ZoneOf(sel.Region);
                 if (zone == Zone.None) continue;
-                var player = own ? context.Controller : context.Controller.Opponent;
-                var cards = context.ZoneManager.GetCards(player, zone);
-                if (cards == null || cards.Count == 0) continue;
-                picked.Add(zone == Zone.Deck ? cards[0] : cards[GameRng.Next(0, cards.Count)]);
+                var side = TargetRegionRules.SideOf(sel.Region);
+                foreach (var own in new[] { true, false })
+                {
+                    if (own ? side != RegionSide.Own && side != RegionSide.Both
+                            : side != RegionSide.Opposing && side != RegionSide.Both) continue;
+                    var player = own ? context.Controller : context.Controller.Opponent;
+                    var cards = context.ZoneManager.GetCards(player, zone);
+                    if (cards == null || cards.Count == 0) continue;
+                    picked.Add(zone == Zone.Deck ? cards[0] : cards[GameRng.Next(0, cards.Count)]);
+                }
             }
             return picked;
         }
@@ -173,14 +183,21 @@ namespace CardCore.Attribute.Handlers
             if (context.Targets != null && context.Targets.Count > 0) return context.Targets;
 
             var picked = new List<Entity>();
-            var kinds = effect.TargetKinds ?? new List<int>();
-            foreach (var kind in kinds)
+            // 2026-11-30 2.5a：kinds 读取改轴——逐 selector 取 (zone, 侧)；Both 展开两侧
+            foreach (var sel in effect.Axis?.Selectors ?? new List<TargetSelector>())
             {
-                var (zone, own) = TargetKindRules.ZoneOf(kind);
+                if (sel == null || sel.Region == TargetRegion.Self) continue;
+                var zone = TargetRegionRules.ZoneOf(sel.Region);
                 if (zone != Zone.Hand) continue; // 筛选展示=手牌信息原子（表行域=对方手牌；其他域跳过）
-                var player = own ? context.Controller : context.Controller.Opponent;
-                var cards = context.ZoneManager.GetCards(player, zone);
-                if (cards != null) picked.AddRange(cards);
+                var side = TargetRegionRules.SideOf(sel.Region);
+                foreach (var own in new[] { true, false })
+                {
+                    if (own ? side != RegionSide.Own && side != RegionSide.Both
+                            : side != RegionSide.Opposing && side != RegionSide.Both) continue;
+                    var player = own ? context.Controller : context.Controller.Opponent;
+                    var cards = context.ZoneManager.GetCards(player, zone);
+                    if (cards != null) picked.AddRange(cards);
+                }
             }
             return picked;
         }

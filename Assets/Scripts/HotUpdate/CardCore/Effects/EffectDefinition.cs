@@ -95,7 +95,7 @@ namespace CardCore
         /// <summary>SummonToken 落区（战场/手牌/牌库三档，计价按落区系数）。</summary>
         public Zone SummonDropZone = Zone.Battlefield;
         /// <summary>目标选择模式（六值定案 2026-09-16：数量 1/N/全 × 范围宽 单/多；None=无目标/区域自结算）。
-        /// 一个 {target} 只能从一个范围选择——0/1/2 要求组合域单一 TargetKind（构筑期校验）。</summary>
+        /// 一个 {target} 只能从一个范围选择——0/1/2 要求组合域单一区域形状（构筑期校验）。</summary>
         public SelectionMode SelectionMode = SelectionMode.None;
         /// <summary>目标数量：&gt;0=N，0=全部，-1=任意（旧语义保留），-3=动态数量（仅逐原子口径；
         /// 效果级 -3 装载归一为未声明——动态数量只在每原子行开放）；-2=未声明回落表级 TargetCount。</summary>
@@ -113,17 +113,14 @@ namespace CardCore
         public int TriggerLimitPerTurn = -1;
         // 动态分支引擎 def 级字段（EngineKind/EngineParam/RewardAtoms/CountdownTurns）已随 2026-10-05
         // 两槽定案载荷化退役——引擎条件与 Then 奖励挂槽级原子 Branch 载荷（见 AtomicEffectInstance.Branch）。
-        /// <summary>预计算组合目标域（2026-10-09 逐原子目标制）：共享口径（header 声明）=主序列原子域交集；
-        /// 逐原子口径（PerAtomTargets）=并集——仅供展示/预检/AI，结算期各原子按自身极性过滤域独立解析。</summary>
-        public List<int> TargetDomain;
-        /// <summary>逐原子目标制（2026-10-09 定案）：无效果级作用范围声明（header.TargetKinds 空）时置位——
+        /// <summary>逐原子目标制（2026-10-09 定案）：无效果级作用范围声明（2.5b kinds 退场——header 声明已删，恒逐原子）时置位——
         /// 结算期主序列每个原子从自身有效域（极性过滤后）独立解析目标，数量档/随机档对各原子各自生效，
         /// 弹窗全部落结算期连续等待（AI/无头由 TargetSelectionService 自动代选）；强制类无窗口自动全取。
-        /// header 声明的旧数据保持共享单选语义（两代同链共存）。</summary>
+        /// header 声明链已随 2026-11-30 2.5b TargetKinds 字段删除退役——恒逐原子。</summary>
         public bool PerAtomTargets;
         /// <summary>组合域内属性过滤（成员带域原子的 Filter token 之 AND；converter 预计算）。</summary>
         public string TargetFilter;
-        /// <summary>per-mode 组合域（与 Choices 平行；无抉择为 null——用 TargetDomain）。</summary>
+        /// <summary>per-mode 组合域（2026-11-30 2.5b：TargetDomain/ChoiceDomains 已随 kinds 退场退役，恒 null——字段仅存档兼容）。</summary>
         public List<int>[] ChoiceDomains;
 
         /// <summary>
@@ -632,11 +629,6 @@ namespace CardCore
 
         /// <summary>Mana 字典（与卡计费同款表达；无 Mana 参数的原子为 null）。</summary>
         public Dictionary<ManaType, float> Mana;
-        /// <summary>解析后**有效**目标域区级视图（2026-11-30 域解析单一化改口径：converter 填，
-        /// 由最终受体轴 EffectDomainResolver.KindsOfAxis 派生——已含极性单侧折叠，带极性原子恒单侧，
-        /// 不再是「entry 显式收窄 ?? 表级默认」的未折叠视图）。候选唯一来源仍是 Axis；
-        /// 本字段供 SideLock/隐藏区/handler 区级路由消费，与轴不分叉。</summary>
-        public List<int> TargetKinds;
         /// <summary>动态数量哨兵（2026-11-14 定案）：-3=发动时由玩家选 1..候选数个目标，
         /// 费用=该原子基准费×实际目标数（**不享 PricingTier 数量档减免**，直乘）。仅主动效果可用
         /// （触发式/自动效果的元素费在构筑期已入卡价，无发动时二次收费时点——converter 装载收 1）。</summary>
@@ -705,7 +697,6 @@ namespace CardCore
         /// context.Targets（进 Refs）。运行时字段，不入网络 DTO。</summary>
         public TargetAxis ReferenceAxis;
         /// <summary>参照域 kinds 视图（行 RefDomain 派生；SideLock 等区级消费口用）。</summary>
-        public List<int> ReferenceKinds;
         /// <summary>参照收集时机（Cast=声明期选/Resolve=结算期问/Auto=不弹窗自动取）。</summary>
         public Attribute.RefPick RefPick;
         /// <summary>参照候选为空是否空转（v1 恒 true；false 留扩展位）。</summary>

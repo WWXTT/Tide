@@ -507,9 +507,9 @@ namespace CardCore.Editor
                 return data;
             }
 
-            // 定速法术（BaseSpeed 声明卡面速度）：kinds 实例域收窄 + 选一/全取选择
+            // 定速法术（BaseSpeed 声明卡面速度）：domain 实例域声明（2.5c kinds 退场）+ 选一/全取选择
             CardData SpeedSpellData(string id, int baseSpeed, AtomicEffectType atom, int value,
-                List<int> kinds, CardCore.SelectionMode mode = CardCore.SelectionMode.Single)
+                string domain, CardCore.SelectionMode mode = CardCore.SelectionMode.Single)
             {
                 var data = new CardData { ID = id, CardName = id, Supertype = Cardtype.Spell };
                 data.Effects.Add(new CardEffectData
@@ -519,12 +519,12 @@ namespace CardCore.Editor
                     TriggerTiming = (int)TriggerTiming.OnPlay,
                     BaseSpeed = baseSpeed,
                     SelectionMode = (int)mode,
-                    AtomicEffects = new List<AtomicEffectEntry> { AtomRefs.New(atom, value: value, kinds: kinds) },
+                    AtomicEffects = new List<AtomicEffectEntry> { AtomRefs.New(atom, value: value, domain: domain) },
                 });
                 return data;
             }
 
-            // AoE 法术：对全体敌人（kinds{2}=EnemyLivingUnit 对方生物+角色）value 伤
+            // AoE 法术：对全体敌人（domain=对方战场:生物）value 伤
             CardData AoEData(string id, int value = 1)
             {
                 var data = new CardData { ID = id, CardName = id, Supertype = Cardtype.Spell };
@@ -537,7 +537,7 @@ namespace CardCore.Editor
                     SelectionMode = (int)CardCore.SelectionMode.Whole,
                     AtomicEffects = new List<AtomicEffectEntry>
                     {
-                        AtomRefs.New(AtomicEffectType.DealDamage, value: value, kinds: new List<int> { 2 }),
+                        AtomRefs.New(AtomicEffectType.DealDamage, value: value, domain: "对方战场:生物"),
                     },
                 });
                 return data;
@@ -584,8 +584,8 @@ namespace CardCore.Editor
 
             // ---- T2 亡语真实管线（门禁豁免后：OnDeath 经 SBA 送墓真实触发）----
             // 2026-09-21 契约对齐：内容契约（2026-09-13）效果栏不可挂「有害原子+己方域」——
-            // 原版 kinds={1} 打己方宿主被 converter 剔除成白板（宿主不死）。改为宿主在 p2 侧、
-            // p1 以 kinds={2} 直伤对方宿主；仍测「1速直伤致死→SBA 真实送墓→亡语真实触发」。
+            // 原版域=己方直伤打己方宿主被 converter 剔除成白板（宿主不死）。改为宿主在 p2 侧、
+            // p1 以「对方战场:生物」直伤对方宿主；仍测「1速直伤致死→SBA 真实送墓→亡语真实触发」。
             // 账目修正：原 h0 在注入前取，「打出-1+亡语+1=持平」在亡语未触发时才成立（反账）；
             // 现亡语抽牌归宿主持有者 p2，断言 p2 净 +1。
             EnsureMainPhase(core, p1);
@@ -594,7 +594,7 @@ namespace CardCore.Editor
             {
                 var host2 = Spawn(p2, DeathrattleData("VERIFY_SBA_T2HOST", AtomicEffectType.DrawCard));
                 var bolt = InjectCard(core, p1,
-                    SpeedSpellData("VERIFY_SBA_T2BOLT", 1, AtomicEffectType.DealDamage, 1, new List<int> { 2 }));
+                    SpeedSpellData("VERIFY_SBA_T2BOLT", 1, AtomicEffectType.DealDamage, 1, "对方战场:生物"));
                 int h2 = Hand(p2);
                 Assert(PlayCardSync(core, p1, bolt, new List<Entity> { host2 }), "SBA·T2 直伤打出（打对方宿主）");
                 Assert(!host2.IsAlive && core.ZoneManager.IsCardInZone(host2, p2, Zone.Graveyard),
@@ -618,7 +618,7 @@ namespace CardCore.Editor
                 var m3 = Spawn(p1, Vanilla("VERIFY_SBA_M3"));
                 var hero = Spawn(p1, DeathrattleData("VERIFY_SBA_HERO", AtomicEffectType.DeclareVictory));
                 var heal2 = InjectCard(core, p1,
-                    SpeedSpellData("VERIFY_SBA_HEAL2", 2, AtomicEffectType.Heal, 2, new List<int> { 1 }));
+                    SpeedSpellData("VERIFY_SBA_HEAL2", 2, AtomicEffectType.Heal, 2, "己方战场:生物；己方角色"));
                 var aoe = InjectCard(core, p2, AoEData("VERIFY_SBA_AOE"));
 
                 Assert(GameActions.PlayCard(core, p2, aoe), "SBA·T4a P2 主阶段打出 AoE（对全体敌人1伤）");
@@ -670,7 +670,7 @@ namespace CardCore.Editor
                         BaseSpeed = 0,
                         SelectionMode = (int)CardCore.SelectionMode.Single,
                         AtomicEffects = new List<AtomicEffectEntry>
-                            { AtomRefs.New(AtomicEffectType.Heal, value: 2, kinds: new List<int> { 1 }) },
+                            { AtomRefs.New(AtomicEffectType.Heal, value: 2, domain: "己方战场:生物；己方角色") },
                     });
                 var heal1 = InjectCard(core, p1, heal1Data);
                 var aoe4c = InjectCard(core, p2, AoEData("VERIFY_SBA_T4C_AOE"));
@@ -703,7 +703,7 @@ namespace CardCore.Editor
             {
                 var m4d = Spawn(p1, Vanilla("VERIFY_SBA_T4D_M"));
                 var heal2d = InjectCard(core, p1,
-                    SpeedSpellData("VERIFY_SBA_T4D_HEAL", 2, AtomicEffectType.Heal, 2, new List<int> { 1, 2 }));
+                    SpeedSpellData("VERIFY_SBA_T4D_HEAL", 2, AtomicEffectType.Heal, 2, "己方战场:生物；己方角色"));
                 // 显式费绕开推导：DealDamage 30 全取推导=红120，超地牌帽(9)在 CanAfford 第一道门被拒
                 var aoe4dData = AoEData("VERIFY_SBA_T4D_AOE", 30);
                 aoe4dData.Cost = CostOf((ManaType.Red, 1));
@@ -840,22 +840,23 @@ namespace CardCore.Editor
                    $"三类定案：内容决定价 D(9伤)={spell9.DerivedTotal} > D(1伤)={spellCheap.DerivedTotal}");
 
             // ---- ② 域数据（表级） ----
-            void AssertKinds(AtomicEffectType type, int[] expect, string what)
+            void AssertDomains(AtomicEffectType type, string expect, string what)
             {
+                // 2.5c kinds 退场：表级域断言改 Domain 直读（Zh 规范化比较——分隔符全角/半角无关）
                 var row = CardCore.Attribute.AtomicEffectTable.GetByType(type);
                 Assert(row != null, $"{what}：表行存在");
                 if (row == null) return;
-                var kinds = row.GetTargetKindList().OrderBy(x => x).ToArray();
-                Assert(kinds.SequenceEqual(expect.OrderBy(x => x)),
-                       $"{what}：TargetKinds=[{string.Join(",", kinds)}]");
+                var ok = CardCore.TargetAxisRules.TryParseDomain(row.Domain, out var domAxis)
+                         && domAxis.Zh == expect;
+                Assert(ok, $"{what}：Domain=[{row?.Domain ?? "<null>"}] Zh=[{domAxis?.Zh ?? "?"}] ≠ 期望 [{expect}]");
             }
-            AssertKinds(AtomicEffectType.DealDamage, new[] { 1, 2, 3, 4 }, "伤害族开放无生命域·造成伤害");
+            AssertDomains(AtomicEffectType.DealDamage, "双方战场:生物；双方战场:结界；双方角色", "伤害族行域（未折叠表级声明）");
             // 2026-11-16「加强绿色」裁定（8b46a8d01）：冻结可指地牌——Domain 并入 双方元素池:卡
             //（表行「特殊裁定：可用以地牌为目标，被此效果横置的地牌不会在横置时产生元素」）。
             // 旧「B1 定案：冻结无元素池」口径作废；契约 §6 现语义=面积域不含元素池地牌、
             // 显式声明元素池区域 selector 才可达（本行即显式声明）。
-            AssertKinds(AtomicEffectType.Freeze, new[] { 1, 2, 13, 14 },
-                "冻结域 kinds={1,2,13,14}（13/14=双方元素池:卡——冻结可指地牌裁定）；域=Domain 列 双方战场:生物; 双方元素池:卡");
+            AssertDomains(AtomicEffectType.Freeze, "双方战场:生物；双方元素池:卡",
+                "冻结行域（未折叠表级声明——2026-11-16 可指地牌裁定；运行时 p=-1 极性折叠为对方侧）");
             var freezeRowB1 = CardCore.Attribute.AtomicEffectTable.GetByType(AtomicEffectType.Freeze);
             Assert(CardCore.TargetAxisRules.TryParseDomain(freezeRowB1?.Domain, out var freezeAxis)
                    && freezeAxis.Zh == "双方战场:生物；双方元素池:卡",

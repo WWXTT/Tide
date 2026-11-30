@@ -496,7 +496,7 @@ namespace SynergyUI
                 var shim = PricingShim(def, atom);
                 var atomCost = CostZh(CostDerivationService.DeriveElementCosts(shim, 0));
                 var (baseExpr, factors) = CostDerivationService.AtomCostFormula(atom, shim,
-                    CostDerivationService.PricingVisitDomain(shim, atom));
+                    CostDerivationService.PricingVisitDomain(shim, atom)); // 2.5a：PricingVisitDomain 已改轴返回
                 var chain = factors.Count == 0 ? baseExpr : baseExpr + "×" + string.Join("×", factors);
                 var note = UnknownCostAtomNote(atom);
                 if (note != null)
@@ -572,7 +572,6 @@ namespace SynergyUI
                 SelectionMode = def.SelectionMode,
                 TargetCount = def.TargetCount,
                 RandomTarget = def.RandomTarget,
-                TargetDomain = def.TargetDomain,
                 PerAtomTargets = def.PerAtomTargets,   // 逐原子口径（2026-10-09）：分账不回落共享臂
                 Effects = new List<AtomicEffectInstance> { atom },
             };
@@ -890,8 +889,7 @@ namespace SynergyUI
                 }
             }
 
-            // 逐原子目标制（2026-10-09）：header.TargetKinds 恒空（作用范围不再手选）——切形态清残留防夹带
-            h.TargetKinds = null;
+            // 逐原子目标制（2026-10-09；2026-11-30 2.5b TargetKinds 字段删除——无残留可清）
 
             _mode = newMode;
             _expandedAtoms.Clear();

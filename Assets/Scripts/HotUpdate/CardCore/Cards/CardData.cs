@@ -446,7 +446,7 @@ namespace CardCore
     /// refId 指向原子表行（原子表五分文件首列 8-hex）；枚举名/默认域/Filter/极性/
     /// MountKinds 一律装载时经 AtomicEffectTable.GetByHashId(refId) 从行解析（消费方自行查表）。
     /// 增量仅四项：value（唯一数值，模板含 {value} 才有语义）/ str（字符串参数：token 模板、
-    /// 关键词 id、宣言卡名）/ amp（数值随机幅度 0..1）/ kinds（实例域收窄，null=表行默认域）。
+    /// 关键词 id、宣言卡名）/ amp（数值随机幅度 0..1）。
     /// 旧 EffectType/ID/RandomAmplitude/TargetKinds/ManaList 字段已删——历史事故根源是
     /// 全字段内嵌与存储层引用的双轨转换，本定案消灭双轨。
     /// 构造请用 AtomRefs.New(AtomicEffectType, ...)（枚举→行 ID 反查工厂）。
@@ -458,10 +458,8 @@ namespace CardCore
         public int value = 1;         // 唯一可编辑数值（名义值：计价/描述/UI 读它，结算读掷值）
         public string str;            // 字符串参数（token 模板 ID、关键词 id、宣言卡名）
         public float amp;             // 数值随机幅度 0..1（0=off；span=round(|value|×amp)）
-        public List<int> kinds;       // 实例域收窄（TargetKind 序号；null=表行默认域）
-        public string domain;         // 域词表声明（2026-11-04 P0-1）：单中文 token（EffectDomain 词表 28 token）；
-                                      // null=未声明走 kinds 旧口径。非空时优先于 kinds 与表行 TargetKinds
-                                      //（converter 双读第一优先级）；不在表行 Domain 允许集内=告警但生效（迁移期排错）
+        public string domain;         // 域声明（选择器语法，2026-11-30 2.5b 起**唯一域口**——kinds 字段已退场）：
+                                      // null=未声明走表行 Domain 按极性折叠；非空=实例级覆盖（converter 第一优先级）
         public int count = -2;        // 每原子目标数量（2026-10-09：档 1/2/3；-2=未声明回落效果级 TargetCount；
                                       // -3=动态数量[2026-11-14：发动时选 1..候选数，费用=基础×N 不享档位]）
         public int rand = -1;         // 每原子目标随机（2026-10-09：1=随机抽不弹窗/0=弹窗；-1=未声明回落效果级 RandomTarget）
@@ -511,13 +509,13 @@ namespace CardCore
     public static class AtomRefs
     {
         public static AtomicEffectEntry New(AtomicEffectType type, int value = 1,
-            List<int> kinds = null, string str = null, float amp = 0f)
+            string domain = null, string str = null, float amp = 0f)
         {
             return new AtomicEffectEntry
             {
                 refId = Attribute.AtomicEffectTable.GetByType(type)?.HashId,
                 value = value,
-                kinds = kinds,
+                domain = domain,
                 str = str,
                 amp = amp,
             };
@@ -673,7 +671,6 @@ namespace CardCore
         public int RandomTarget;       // 目标随机（0/1）：绕过选择从完整候选域按种子抽取——与"选多少"（SelectionMode）正交
         // 效果级作用范围（2026-10-04 相同目标定案）：并列原子作用域交集内的统一选择——效果内
         // 全部原子共享同一份选中目标；null=未声明→回落原子域交集推导（存量兼容）。
-        public List<int> TargetKinds;
         // 历史字段·无运行时/计价消费方（2026-10-30 定案：效果不再有每回合生效次数上限）。
         // 保留只为存档/内容哈希稳定；2026-11-13 起引擎奖励也无每回合次数上限（频率由耐久/挂载价付费）。
         public int TriggerLimitPerTurn;

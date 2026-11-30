@@ -234,7 +234,10 @@ namespace CardCore
             //    结算期仍各自解析目标——预检拦死局，不替代执行）
             // CanActivate 的 context 是精简构造（无 ZoneManager），此处用完整域预检需要核心句柄——
             // 由调用方（SimpleAI/LegalActionEnumerator 已走 CanActivate）间接覆盖，引擎内先以 def 判域。
-            if (effect.TargetDomain != null && effect.TargetDomain.Count > 0 && _zoneManager != null)
+            // 2026-11-30 2.5a：预检域=原子轴并集（UnionAxisOf；def.TargetDomain 读取退役——
+            // header 声明型 legacy 数据不在库，声明视图随 2.5b 删字段退役）
+            var unionAxis = EffectDomainResolver.UnionAxisOf(effect);
+            if (!EffectDomainResolver.IsEmpty(unionAxis) && _zoneManager != null)
             {
                 var probe = new EffectExecutionContext
                 {
@@ -244,7 +247,7 @@ namespace CardCore
                     ElementPool = _elementPool,
                     ModeIndex = 0,
                 };
-                if (EffectHandlerRegistry.ResolveCandidates(effect.TargetDomain, effect.TargetFilter, probe).Count == 0)
+                if (EffectHandlerRegistry.ResolveCandidates(unionAxis, effect.TargetFilter, probe).Count == 0)
                 { reason = "无合法目标（场上没有该效果可选的对象）"; return false; }
             }
 

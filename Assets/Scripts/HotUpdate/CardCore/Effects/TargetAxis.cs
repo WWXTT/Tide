@@ -317,7 +317,8 @@ namespace CardCore
     /// domain := selector (";" selector)*；selector := region (":" category ("," category)*)?。
     /// 硬规则全拒（不猜不回落）：角色 selector 不得带类别；卡区域必须带类别；禁裸 X方；禁发动区；
     /// 声明新 Domain 的行 TargetFilter 禁类别性 token（NoRole/NotRole/Player/Living/Field——FilterConflicts）。
-    /// 旧 EffectDomain 词表 token（无 ":"/";" 形态）天然解析失败 → 调用方回落 TargetKinds legacy。
+    /// 旧 EffectDomain 词表 token（无 ":"/";" 形态）天然解析失败=无轴（kinds 回落已随 2026-11-30
+    /// kinds 退场删除——迁移未完成由全表守卫报红）。
     /// </summary>
     public static class TargetAxisRules
     {
@@ -394,114 +395,6 @@ namespace CardCore
             return false;
         }
 
-        /// <summary>entry.kinds 区域收窄（契约 §5：kinds 收窄区域**与角色 selector 的侧别**，
-        /// 类别取表行 Domain selector 原值）：逐 selector 按 kinds 的区域侧别集改写/删除——
-        /// Both 区域落在单侧收窄集 → 改写为该侧区域；无交集 → 删该 selector；角色 selector 按
-        /// 生命单位侧别同式收窄（1=OwnLivingUnit 授己方、2=EnemyLivingUnit 授对方；3/4 无生命
-        /// 单位不授予角色侧别）；kinds 空/含 0=自己 → 不收窄。返回收窄后新轴（入参不变）。</summary>
-        public static TargetAxis NarrowByKinds(TargetAxis axis, List<int> kinds)
-        {
-            if (axis == null || kinds == null || kinds.Count == 0) return axis;
-            bool selfOnly = kinds.All(k => k == (int)TargetKind.Self);
-            if (selfOnly) return axis; // 纯自己域：收窄无意义（自己 selector 不分区）
-
-            // 角色 selector 侧别授权（契约 §5）：只有生命单位 kind（1/2）授予角色侧别
-            bool roleOwn = kinds.Contains((int)TargetKind.OwnLivingUnit);
-            bool roleEnemy = kinds.Contains((int)TargetKind.EnemyLivingUnit);
-
-            // kinds → (zone, 侧别允许集)：1/2/3/4 都归战场侧别；区域 kind 归对应区侧别
-            var allowed = new Dictionary<Zone, bool>(); // zone -> 允许对方侧？（true=双侧均许）
-            var ownZones = new HashSet<Zone>();
-            var enemyZones = new HashSet<Zone>();
-            foreach (var k in kinds)
-            {
-                Zone zone; bool own;
-                switch ((TargetKind)k)
-                {
-                    case TargetKind.OwnLivingUnit:
-                    case TargetKind.OwnNonLivingUnit:
-                        zone = Zone.Battlefield; own = true; break;
-                    case TargetKind.EnemyLivingUnit:
-                    case TargetKind.EnemyNonLivingUnit:
-                        zone = Zone.Battlefield; own = false; break;
-                    default:
-                        var (kZone, kOwn) = TargetKindRules.ZoneOf(k);
-                        if (kZone == Zone.None) continue; // 0=自己已上方分流；未知 kind 跳过
-                        zone = kZone; own = kOwn; break;
-                }
-                if (own) ownZones.Add(zone);
-                else enemyZones.Add(zone);
-            }
-
-            var result = new TargetAxis { Filter = axis.Filter };
-            foreach (var s in axis.Selectors)
-            {
-                if (s.Region == TargetRegion.Self) { result.Selectors.Add(s); continue; } // 自己 selector 不受区域收窄
-                if (TargetRegionRules.IsCharacter(s.Region))
-                {
-                    // 角色 selector 按生命单位侧别收窄（不再无条件保留）：
-                    // 双方角色=双许留/仅己改己方/仅敌改对方/全无删；己方角色仅己方许留；对方角色仅对方许留
-                    switch (TargetRegionRules.SideOf(s.Region))
-                    {
-                        case RegionSide.Both:
-                            if (roleOwn && roleEnemy) result.Selectors.Add(s);
-                            else if (roleOwn) result.Selectors.Add(new TargetSelector { Region = TargetRegion.OwnCharacter, Categories = s.Categories });
-                            else if (roleEnemy) result.Selectors.Add(new TargetSelector { Region = TargetRegion.EnemyCharacter, Categories = s.Categories });
-                            break; // 双侧皆无授权 → 删
-                        case RegionSide.Own:
-                            if (roleOwn) result.Selectors.Add(s);
-                            break;
-                        case RegionSide.Opposing:
-                            if (roleEnemy) result.Selectors.Add(s);
-                            break;
-                    }
-                    continue;
-                }
-                if (TargetRegionRules.IsFieldRegion(s.Region))
-                {
-                    // 场地 selector 按侧别收窄（场地特殊化 2026-11-18）——不走区域映射
-                    //（ZoneOf=None，下方 ownZones/enemyZones 扫描不适用）：kind 3（己方无生命
-                    // 单位）=场地的己方区级视图、4=对方视图；1/2（有生命）不授场地侧别。
-                    // 双方场地=双许留/单许改写单侧/全无删（与角色同式）。
-                    bool fieldOwn = kinds.Contains((int)TargetKind.OwnNonLivingUnit);
-                    bool fieldEnemy = kinds.Contains((int)TargetKind.EnemyNonLivingUnit);
-                    switch (TargetRegionRules.SideOf(s.Region))
-                    {
-                        case RegionSide.Both:
-                            if (fieldOwn && fieldEnemy) result.Selectors.Add(s);
-                            else if (fieldOwn) result.Selectors.Add(new TargetSelector { Region = TargetRegion.OwnField, Categories = s.Categories });
-                            else if (fieldEnemy) result.Selectors.Add(new TargetSelector { Region = TargetRegion.EnemyField, Categories = s.Categories });
-                            break; // 双侧皆无授权 → 删
-                        case RegionSide.Own:
-                            if (fieldOwn) result.Selectors.Add(s);
-                            break;
-                        case RegionSide.Opposing:
-                            if (fieldEnemy) result.Selectors.Add(s);
-                            break;
-                    }
-                    continue;
-                }
-                var zone = TargetRegionRules.ZoneOf(s.Region);
-                var side = TargetRegionRules.SideOf(s.Region);
-                bool ownOk = ownZones.Contains(zone);
-                bool enemyOk = enemyZones.Contains(zone);
-                switch (side)
-                {
-                    case RegionSide.Both:
-                        if (ownOk && enemyOk) result.Selectors.Add(s);
-                        else if (ownOk) result.Selectors.Add(new TargetSelector { Region = OwnOf(s.Region), Categories = s.Categories });
-                        else if (enemyOk) result.Selectors.Add(new TargetSelector { Region = EnemyOf(s.Region), Categories = s.Categories });
-                        break; // 双侧都无 → 删
-                    case RegionSide.Own:
-                        if (ownOk) result.Selectors.Add(s);
-                        break;
-                    case RegionSide.Opposing:
-                        if (enemyOk) result.Selectors.Add(s);
-                        break;
-                }
-            }
-            return result;
-        }
 
         /// <summary>双侧区域 → 己方单侧区域（同区；非双侧原样返回）。</summary>
         private static TargetRegion OwnOf(TargetRegion region)

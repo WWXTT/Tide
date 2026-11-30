@@ -59,12 +59,12 @@ namespace TideSim
             var cost = new CostEntry { CostType = (int)CostType.Payload };
             cost.payloads = new List<AtomicEffectEntry>
             {
-                new AtomicEffectEntry { refId = "a50b8c19", kinds = new List<int> { 1 } }
+                new AtomicEffectEntry { refId = "a50b8c19", domain = "己方战场:生物" }
             };
             var main = new AtomicEffectEntry
             {
                 refId = "2cca9b23",
-                kinds = new List<int> { 1 },
+                domain = "己方战场:生物",
                 branch = new BranchEntryData
                 {
                     settle = (int)BranchSettleKind.Gate,

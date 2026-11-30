@@ -220,9 +220,6 @@ namespace SynergyUI
             sb.Append("BS:").Append(h.BaseSpeed).Append('|');
             if (h.RandomTarget != 0)
                 sb.Append("RT:1|");
-            // TK 段（2026-10-04 效果级作用范围）：功能字段参与哈希；空声明不写段（存量效果 id 零漂移）
-            if (h.TargetKinds != null && h.TargetKinds.Count > 0)
-                sb.Append("TK:").Append(string.Join(",", h.TargetKinds.Distinct().OrderBy(k => k))).Append('|');
             // AE 段单源化（2026-09-14 v2）：仅 steps 为空（引擎形态——奖励原子唯一承载）时计入；
             // steps 形态的 AtomicEffects 是旧投影冗余，不再参与哈希（否则同一效果两种存储两套 id）
             if ((h.AtomicEffects != null && h.AtomicEffects.Count > 0)
@@ -296,9 +293,7 @@ namespace SynergyUI
             sb.Append('[')
               .Append(a.refId).Append(',')
               .Append(a.value).Append(',')
-              .Append(a.str).Append(',')
-              .Append(string.Join(",", (a.kinds ?? new System.Collections.Generic.List<int>()).Distinct().OrderBy(k => k)))
-              .Append(",amp=").Append(a.amp.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
+              .Append(a.str).Append(',')              .Append(",amp=").Append(a.amp.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
               .Append(']');
             // 授予域 token（P2-2 2026-11-04）：非空才入哈希（按值省略——domain 空的旧卡零漂移）；
             // 同一关键词不同域（己方/双方）= 不同段 → 不同卡 ID。

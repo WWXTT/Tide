@@ -109,10 +109,13 @@ namespace CardCore.Attribute.Handlers
             if (context.PrimaryTarget is Player targeted) return targeted;
             if (context.Controller == null) return null;
 
-            var kinds = effect.TargetKinds != null && effect.TargetKinds.Count > 0
-                ? effect.TargetKinds
-                : AtomicEffectTable.GetByType(effect.Type)?.GetTargetKindList();
-            if (kinds != null && CostDerivationService.SideLock(kinds) == 1)
+            // 2026-11-30 2.5a：实例域侧别走轴（kinds 读取退役）；实例无轴回落行级视图（2.5b 随字段迁）
+            var axis = effect.Axis;
+            int side = !EffectDomainResolver.IsEmpty(axis)
+                ? EffectDomainResolver.AxisSide(axis)
+                : (CardCore.TargetAxisRules.TryParseDomain(AtomicEffectTable.GetByType(effect.Type)?.Domain, out var rowAxis)
+                    ? EffectDomainResolver.AxisSide(rowAxis) : 0);
+            if (side == 1)
                 return context.Controller.Opponent;
             return context.Controller;
         }

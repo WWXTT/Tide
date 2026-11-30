@@ -38,7 +38,7 @@ namespace CardCore
         /// [2]branchParam（settle=2 → condParam；settle=3 → engineParam；无分支=0。死亡计数 2026-11-20
         ///          原子属性化后不走分支——增幅开关=原子 deathToll 布尔，计数实时值在卡特征 [152] 死亡计数维）
         /// [3]branchBudget（settle=1 → 门槛行 Budget 列（灰，奖励锚价上限）；其余=0）
-        /// [4]kinds.Count [5]kinds[0] [6]kinds[last] [7]amp（沿用 2026-09-14 目标域模型四槽）
+        /// [4..6]kinds 三槽已随 2026-11-30 2.5b 退场删除（维度重排——基线需重采）[4]amp（原 [7]）
         /// [8]costTotal（该原子所属效果 e.Costs 合计全价 ≤3——「代价进观测」的直接落点，同效果原子共值冗余无害）
         /// 幅度由 AppendAtomParams 统一 Clamp（与观测数值特征同口径 [-99,999]）。
         /// 与类型下标构成「参数数值通路」：EffectType 嵌入行跨参数共享 + 参数线性投影 →
@@ -254,7 +254,6 @@ namespace CardCore
                 return;
             }
             var branch = BranchEntryRules.IsPhantom(a.branch) ? null : a.branch;
-            var kinds = (a.kinds ?? new List<int>()).Distinct().OrderBy(k => k).ToList();
             // [0] value：普通原子（含开 deathToll 增幅的原子——2026-11-20 原子属性化，value 仍是本体值）
             // =声明值；引擎主干原子（settle=Engine；DeathToll 分支已退役，排除子句为旧档残留防御）
             // =解析后门槛 x——显式 value>1 优先，其次 engineParam，缺省按 Then/effectId 锚价推导
@@ -267,9 +266,7 @@ namespace CardCore
             parms.Add(Clamp(branch?.settle ?? 0));
             parms.Add(Clamp(BranchParamOf(branch)));
             parms.Add(Clamp(BranchBudgetOf(branch)));
-            parms.Add(Clamp(kinds.Count));
-            parms.Add(kinds.Count > 0 ? kinds[0] : 0f);
-            parms.Add(kinds.Count > 0 ? kinds[kinds.Count - 1] : 0f);
+            // kinds 三槽已随 2026-11-30 2.5b kinds 退场删除（训练身份维度变化——基线需重采）
             parms.Add(Clamp(a.amp));
             parms.Add(Clamp(costTotal));
         }
@@ -343,7 +340,7 @@ namespace CardCore
         /// <summary>null 原子身份哨兵（全部 null 原子共一行；非 0——理由见 AtomHash）。</summary>
         private const ulong NullAtomHash = 0x6E756C6C61746F6DUL;
 
-        /// <summary>原子的全部可变参数（2026-09-10 目标域模型：EffectType+Value+ID+Mana+TargetKinds；
+        /// <summary>原子的全部可变参数（2026-09-10 目标域模型：EffectType+Value+ID+Mana；kinds/TargetKinds 已 2026-11-30 2.5b 退场；
         /// 编排属性已上移组合层——进 StructureHash 的效果级字段）。表行内容（费用/极性/域）不入哈希——
         /// 身份锚定冻结 refId，内容漂移检测归指纹列（工具链）。
         /// **不含分支段**（v19 2026-11-20 起本方法同时被 ContentId 复用——卡表 hash 列/效果 hash 列
@@ -354,7 +351,6 @@ namespace CardCore
             sb.Append(a.refId ?? string.Empty).Append('|')
               .Append(a.value).Append('|')
               .Append(a.str ?? string.Empty).Append('|')
-              .Append(TargetKindRules.Format(a.kinds ?? new List<int>())).Append('|')
               .Append(a.amp.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
         }
 

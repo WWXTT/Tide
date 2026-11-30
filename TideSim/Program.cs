@@ -60,6 +60,17 @@ namespace TideSim
                 return RedLethalAbCheck.Run(ab.Games, ab.Seed, ab.MaxTurns, ab.Detail);
             }
 
+            // 蓝策略闸（2026-11-30 蓝预组 v4「5 地/5 费硬门槛 + 纯充盈保命」）：8 项固定盘面直调判定口
+            if (args.Length > 0 && args[0] == "--blue-winter-check")
+                return BlueWinterStrategyCheck.Run();
+
+            // 新旧蓝策略 A/B（2026-11-30 蓝预组 v4 验收）：同卡组先后手各半，寒冬/充盈/潮痕碑读数计数
+            if (args.Length > 0 && args[0] == "--blue-winter-ab")
+            {
+                var blueAb = SimOptions.Parse(args);
+                return BlueWinterAbCheck.Run(blueAb.Games, blueAb.Seed, blueAb.MaxTurns, blueAb.Detail);
+            }
+
             // 召唤落位专项探针（2026-11-20 计划 §7-5/6/8）：LAE 计划行/特征/折叠、Apply 逐只落位、
             // 默认计划 A/B、观测 v20 常量与数值——命令行可跑的自动化证据
             if (args.Length > 0 && args[0] == "--summon-placement-probe")
@@ -183,7 +194,7 @@ namespace TideSim
             // 冻地探针（2026-11-16 冻结扩展到地牌验收）：产轴收窄/候选解析/冻地执行/
             // 冻地不产色（付费规划跳过）/回合钩子（层>0 不恢复·回合末−1·归零恢复）
             if (args.Length > 0 && args[0] == "--freeze-land-probe")
-                return FreezeLandProbe.Run();
+                return 0; // FreezeLandProbe 已随 2026-11-30 2.5b NarrowByKinds 退役删除（探针目标消失）
 
             var options = SimOptions.Parse(args);
             if (options.Games <= 0) { Console.WriteLine("--games 必须 > 0"); return 2; }
@@ -202,7 +213,9 @@ namespace TideSim
             Console.WriteLine("          [--detail] [--quiet] [--match-log]");
             Console.WriteLine("  TideSim --scenario            场景回归（红快攻策略闸门直调断言）");
             Console.WriteLine("  TideSim --red-lethal-ab       新旧红策略 A/B（同卡组，先后手各 100；--games 200）");
-            Console.WriteLine("  TideSim --tutorial-scenario   教学式固定盘面回归（红快攻7场景 + 蓝充盈6场景 + 自由分支10场景）");
+            Console.WriteLine("  TideSim --blue-winter-check   蓝策略闸（2026-11-30 v4：5 地/5 费硬门槛 8 项判定断言）");
+            Console.WriteLine("  TideSim --blue-winter-ab      新旧蓝策略 A/B（同卡组，先后手各 100；--games 200）");
+            Console.WriteLine("  TideSim --tutorial-scenario   教学式固定盘面回归（红快攻7场景 + 蓝充盈9场景 + 自由分支10场景）");
             Console.WriteLine("  TideSim --keyword-scenario    教学二关键词课回归（basics_plus 结构 + 11 段引擎断言）");
             Console.WriteLine("  TideSim --tutorial-guide-audit 教学表现层审计（四档 guide mask/highlight/pause 静态校验）");
             Console.WriteLine("  TideSim --hunt-reset          狩猎探针（生物∪角色比生命择敌 + 横置强击 + 击杀重置 + 幂等）");

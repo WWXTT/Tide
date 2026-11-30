@@ -32,40 +32,28 @@ namespace SynergyUI
             UiKit.Size(des, fw: 1f);
         }
 
-        /// <summary>原子表行四参数文本（2026-10-09 定案格式；P2-1 域优先）：
-        /// 作用范围=cfg.Domain 原文（多 token 原样 CSV）优先、空则旧 TargetKinds 原文（逐原子自身域）、
+        /// <summary>原子表行四参数文本（2026-10-09 定案格式；2026-11-30 阶段2 作用范围单源化）：
+        /// 作用范围=EffectDomainResolver 轴（实例 domain 折叠显示、kinds 收窄/Self 覆盖、极性折叠、
+        /// count=0 钉域——与候选/摘要/运行时同口径；实例 domain 不再原样输出）、
         /// 筛选标签=TargetFilter 原文（域内属性筛选）、极性=±1/0、费用基准=ManaList 非零色文本化
         ///（保留小数锚）；空项显「无」。</summary>
         private static string AtomParamLine(AtomicEffectConfig cfg, AtomicEffectEntry atom = null)
         {
-            // 作用范围（2026-11-06 极性定案）：p≠0 行显示极性收窄后的**有效**作用域（行域「双方」
-            // 只是双极性并集声明——非场地效果按极性定侧，与 converter 候选同口径）；p=0 显原文。
             // 场地光环行（2026-11-07 定案）：**不读 Domain**——作用方向由仪典步 value（RuleAuraScope）
-            // 承载（己方/对方/双方），这里直接显示所选范围。
-            // 实例域优先（2026-11-06 代价门第二槽修复）：实例显式 domain/kinds（代价锁侧镜像、
-            // 组合器收窄）= 真实候选域，优先于极性收窄——与 AtomText.TargetNoun/converter 同口径
-            //（kinds 收窄空回落极性收窄）。
+            // 承载（己方/对方/双方），这里直接显示所选范围（resolver 对光环行不产轴，豁免一致）。
             bool auraRow = Enum.TryParse<AtomicEffectType>(cfg?.EnumName ?? "", out var auraType)
                 && RuleAuraComponents.IsAuraLike(auraType);
             string scope;
             if (auraRow)
                 scope = RuleAuraSystem.RuleAuraScopeZh(atom?.value ?? (int)RuleAuraScope.Both);
-            else if (!string.IsNullOrEmpty(cfg?.Domain) && TargetAxisRules.TryParseDomain(cfg.Domain, out var scopeAxis))
+            else
             {
-                if (!string.IsNullOrEmpty(atom?.domain))
-                    scope = TargetAxisRules.TryParseDomain(atom.domain, out var instAxis) ? instAxis.Zh : atom.domain;
-                else if (!string.IsNullOrEmpty(cfg.RefDomain))
-                    // 参照域行（步4）：kinds 不收窄受体域——作用范围恒为极性收窄后的行 Domain
-                    scope = TargetAxisRules.NarrowByPolarity(scopeAxis, cfg.Polarity).Zh;
-                else if (atom?.kinds != null && atom.kinds.Count > 0)
-                {
-                    var narrowed = TargetAxisRules.NarrowByKinds(scopeAxis, atom.kinds);
-                    scope = narrowed != null && narrowed.Selectors.Count > 0 ? narrowed.Zh
-                            : TargetAxisRules.NarrowByPolarity(scopeAxis, cfg.Polarity).Zh;
-                }
-                else scope = TargetAxisRules.NarrowByPolarity(scopeAxis, cfg.Polarity).Zh;
+                // 作用范围单源（2026-11-30 阶段2）：resolver 轴（atom=null 行级显示=行域极性折叠；
+                // count=0 实例随 Resolve 默认钉域）；轴空（行域非法/legacy）→ 行域原文（legacy 展示）/「无」。
+                var scopeAxis = EffectDomainResolver.Resolve(cfg, atom).Axis;
+                scope = scopeAxis != null ? scopeAxis.Zh
+                    : !string.IsNullOrEmpty(cfg?.Domain) ? cfg.Domain : "无";
             }
-            else scope = !string.IsNullOrEmpty(cfg?.Domain) ? cfg.Domain : "无";
             string filter = string.IsNullOrEmpty(cfg?.TargetFilter) ? "无" : cfg.TargetFilter;
             float p = UnityEngine.Mathf.Clamp(cfg?.Polarity ?? 0f, -1f, 1f);
             string polarity = p > 0.5f ? "+1" : p < -0.5f ? "−1" : "0";
@@ -121,22 +109,21 @@ namespace SynergyUI
             // 光环不需要 Domain（2026-11-07 定案）：场地光环方向由作用范围下拉（己方/对方/双方）承载，
             // 连接光环只取箭头指向单位——本口对光环行一律不产选项（dd-domain 隐藏）。
             if (auraRow) return domOptions;
-            TargetAxisRules.TryParseDomain(cfg?.Domain, out var rowAxis); // 失败=null
-            if (rowAxis != null)
-                foreach (var selector in rowAxis.Selectors)
-                {
-                    if (selector == null) continue;
-                    // 场地特殊化 2026-11-18：赋加行（指示物/关键词）对场地空转——下拉不出场地选项
-                    //（静态拦口，与装载告警/运行时闸三面一致）；非赋加行按极性出 己方/对方/双方场地。
-                    if (grantRow && TargetRegionRules.IsFieldRegion(selector.Region)) continue;
-                    // 单段轴：单侧 selector 原样；Both selector 按极性收窄成单侧（p=0 原样）。
-                    // 不再产 己方/对方/双方 三个变体——双方段只出极性那一侧，单侧段不出对侧。
-                    // 代价语境走 narrowPol（取反=锁定侧，2026-11-30 定案）。
-                    var single = new TargetAxis();
-                    single.Selectors.Add(selector);
-                    string eff = TargetAxisRules.NarrowByPolarity(single, narrowPol).Zh;
-                    if (!domOptions.Contains(eff)) domOptions.Add(eff);
-                }
+            TargetAxisRules.TryParseDomain(cfg?.Domain, out var rowAxis); // 失败=null（授予行保底判定仍需）
+            // 选项轴单源（2026-11-30 阶段2）：逐 selector 单轴极性折叠走 EffectDomainResolver.
+            // ResolveRowOptions——UI 只做 场地过滤（grantRow）/去重/格式化，不再自持 NarrowByPolarity。
+            // 单侧 selector 原样；Both selector 按极性收窄成单侧（p=0 原样）；代价语境 narrowPol
+            //（取反=锁定侧，2026-11-30 定案）。
+            foreach (var optAxis in EffectDomainResolver.ResolveRowOptions(cfg, narrowPol))
+            {
+                var s0 = optAxis?.Selectors?.FirstOrDefault();
+                if (s0 == null) continue;
+                // 场地特殊化 2026-11-18：赋加行（指示物/关键词）对场地空转——下拉不出场地选项
+                //（静态拦口，与装载告警/运行时闸三面一致）；非赋加行按极性出 己方/对方/双方场地。
+                if (grantRow && TargetRegionRules.IsFieldRegion(s0.Region)) continue;
+                string eff = optAxis.Zh;
+                if (!domOptions.Contains(eff)) domOptions.Add(eff);
+            }
             // 授予行保底三侧：只在行域**没有实际目标**（空域/仅 Self 的旧存储态行）时补——
             // 行域已声明手牌/牌库/战场等实际区域时按 Domain 解析，不再补「己方/对方/双方战场:生物」
             //（费用增减等双方区域行按极性收窄到单侧手牌，不补战场）。
@@ -145,6 +132,9 @@ namespace SynergyUI
             if (grantRow && !rowHasRealTarget)
                 foreach (var g in new[] { "己方战场:生物", "对方战场:生物", "双方战场:生物" })
                 {
+                    // NarrowByPolarity 直调保留理由（2026-11-30 阶段2 grep 审计例外）：授予行保底
+                    // 三侧**占位生成**是 UI 职责（plan §阶段2「占位首项仍留在 UI」）——折叠对象是
+                    // 字面保底串而非行域/实例声明，resolver 无对应入口；极性来自行（无实例语境）。
                     string eff = rowPol != 0f && TargetAxisRules.TryParseDomain(g, out var gAxis)
                         ? TargetAxisRules.NarrowByPolarity(gAxis, rowPol).Zh : g;
                     if (!domOptions.Contains(eff)) domOptions.Add(eff);
@@ -178,52 +168,15 @@ namespace SynergyUI
             return true;
         }
 
-        /// <summary>数量档判定用有效轴（2026-11-07 定案）：实例域（dd-domain 换选）优先 → 行 Domain；
-        /// 与显示/运行时候选同源——全域只看区域（战场/手牌 vs 牌库/墓地/除外区/元素池）。</summary>
+        /// <summary>数量档判定用有效轴（2026-11-30 阶段2 单源化）：resolver 轴（实例域→行域、
+        /// kinds 收窄/Self 覆盖、极性折叠、count=0 钉域——与显示/运行时候选同源）；全域只看区域
+        ///（战场/手牌 vs 牌库/墓地/除外区/元素池），侧别收窄不改区域。</summary>
         private static TargetAxis CountAxisOf(AtomicEffectConfig cfg, AtomicEffectEntry atom)
-        {
-            if (!string.IsNullOrEmpty(atom?.domain)
-                && TargetAxisRules.TryParseDomain(atom.domain, out var inst)) return inst;
-            if (!string.IsNullOrEmpty(cfg?.Domain)
-                && TargetAxisRules.TryParseDomain(cfg.Domain, out var row)) return row;
-            return null;
-        }
+            => EffectDomainResolver.Resolve(cfg, atom).Axis;
 
-        /// <summary>单一面积域判定（全取单域化，2026-11-29 用户定案：「全部生物」「全部结界」是
-        /// 两个域）：恰一个 selector 且为**可全取区域**（战场/手牌/墓地/除外区/元素池，非角色/场地/Self；
-        /// 牌库不开放——2026-11-29 口径，单源=TargetAxisRules.IsAllTargetSelector）。</summary>
-        private static bool IsSingleAreaDomain(TargetAxis axis)
-            => axis != null && axis.Selectors.Count == 1
-               && TargetAxisRules.IsAllTargetSelector(axis.Selectors[0]);
-
-        /// <summary>原子表第一个可全取域（全取默认域，2026-11-29）：DomainOptionsOf 表序首个
-        /// 单面积 selector 选项（如「造成伤害」域=生物/结界/角色 → 默认「生物」域）。
-        /// null=该行无可全取域（牌库/墓地/除外区/元素池/纯角色/场地等）。</summary>
-        private static string FirstAreaDomainOption(AtomicEffectConfig cfg, bool grantRow)
-        {
-            foreach (var opt in DomainOptionsOf(cfg, grantRow))
-                if (TargetAxisRules.TryParseDomain(opt, out var axis) && IsSingleAreaDomain(axis))
-                    return opt;
-            return null;
-        }
-
-        /// <summary>全取单域化落值（2026-11-29 用户定案：「全部生物」「全部结界」是两个域）：
-        /// count=0 且有效域不是单一面积域 → atom.domain 钉到原子表第一个可用域；返回 true=改了域
-        /// （调用方负责刷新 des / dd-domain / 计价）。无可全取域（会被收 1）不动。</summary>
-        private static bool PinTakeAllDomain(AtomicEffectConfig cfg, bool grantRow, AtomicEffectEntry atom)
-        {
-            if (atom == null || atom.count != 0) return false;
-            var axis = CountAxisOf(cfg, atom);
-            if (IsSingleAreaDomain(axis)) return false;
-            if (!TargetAxisRules.AllowsAllTarget(axis)) return false;
-            var pinned = FirstAreaDomainOption(cfg, grantRow);
-            if (string.IsNullOrEmpty(pinned) || atom.domain == pinned) return false;
-            atom.domain = pinned;
-            return true;
-        }
-
-        /// <summary>作用范围下拉同步（全取钉域后调用）：按 atom.domain 选中对应选项，不触发
-        /// onValueChanged（避免回写/重绑环）；无该选项=保持占位不动。</summary>
+        /// <summary>作用范围下拉同步（全取选档后调用，2026-11-30 阶段2 改口径）：显示 resolver
+        /// **钉域轴**（count=0 显示域==运行时钉域——全取单域化由 resolver 负责，UI 只显示、
+        /// **不写回 atom.domain**），不触发 onValueChanged（避免回写/重绑环）；无该选项=保持占位不动。</summary>
         private static void SyncDomainDropdown(RectTransform placeholder, AtomicEffectConfig cfg, bool grantRow,
             AtomicEffectEntry atom)
         {
@@ -231,7 +184,8 @@ namespace SynergyUI
             var dd = node?.GetComponent<TMP_Dropdown>() ?? node?.GetComponentInChildren<TMP_Dropdown>(true);
             if (dd == null) return;
             var options = DomainOptionsOf(cfg, grantRow);
-            int idx = options.IndexOf(atom.domain);
+            var pinned = EffectDomainResolver.Resolve(cfg, atom).Axis?.Zh; // count=0 → 钉域轴
+            int idx = pinned != null ? options.IndexOf(pinned) : -1;
             if (idx < 0) return;
             dd.SetValueWithoutNotify(idx);
             dd.RefreshShownValue();
@@ -267,12 +221,12 @@ namespace SynergyUI
                 return;
             }
             var cfg = AtomicEffectTable.GetByHashId(atom?.refId);
-            bool hasDomain = (cfg?.GetTargetKindList()?.Count ?? 0) > 0;
+            bool hasDomain = !EffectDomainResolver.IsEmpty(EffectDomainResolver.ResolveRowForOptions(cfg, cfg?.Polarity ?? 0f));
             row.gameObject.SetActive(hasDomain && atom != null);
             if (!hasDomain || atom == null) return;
 
-            var kindList = cfg.GetTargetKindList();
-            bool hiddenDomain = kindList.Contains((int)TargetKind.EnemyHand) || kindList.Contains((int)TargetKind.EnemyDeck);
+            var domainAxis = EffectDomainResolver.ResolveRowForOptions(cfg, cfg.Polarity);
+            bool hiddenDomain = EffectDomainResolver.AllHiddenZone(domainAxis);
             if (hiddenDomain) atom.rand = 1;
             if (pinCountOne) atom.count = 1;
             // 代价禁整体档（A2 定案 2026-11-05 · 2026-11-06 创作期补闸）：count=0 只允许单目标多选——
@@ -337,12 +291,10 @@ namespace SynergyUI
                                    + "（仅主动效果主干/非召唤/可多选域）——数量已收为 1");
                     atom.count = 1;
                 }
-                // 全取单域化（2026-11-29 用户定案：「全部生物」「全部结界」是两个域）：首次选全取/载入
-                // count=0 且当前有效域不是单一面积域时，作用范围钉到**原子表第一个可用域**
-                // （DomainOptionsOf 表序首个可全取 selector）——全取只吃该域，不再把多个 selector 并成
-                // 一个「全部」；随后 dd-domain 按 atom.domain 显示所选域（des 行同步重写）。
-                if (PinTakeAllDomain(cfg, grantRow, atom))
-                    BindAtomDes(host, cfg, atom);
+                // 全取单域化（2026-11-29 用户定案）已收口 resolver（2026-11-30 阶段2）：载入/显示
+                // 均按 count=0 出钉域轴（CountAxisOf/AtomParamLine 消费 resolver），**不写回
+                // atom.domain**——数据归一属计划阶段 3；此处只随绑定刷新 des 显示。
+                BindAtomDes(host, cfg, atom);
                 // 代价门·消灭（2026-11-29 用户定案）：代价=消灭只能 1 个目标——单原子价 3 已是减免
                 // 上限（CostDiscountCap），多目标（两具己方单位）换同样 3 点减免既无价差也无意义；
                 // 载入的 count>1 旧数据在此归一（与显示/保存同口径）。
@@ -410,10 +362,9 @@ namespace SynergyUI
                                 return;
                             }
                         }
-                        // 首次选「全部」=全取单域化（2026-11-29 用户定案：「全部生物」「全部结界」
-                        // 是两个域）：域不是单一面积域时钉到原子表第一个可用域，并同步 des/作用范围
-                        // 下拉（表序首个选项）；只选了一个域的全取不重钉。
-                        if (v == 0 && PinTakeAllDomain(cfg, grantRow, atom))
+                        // 首次选「全部」：全取单域化由 resolver 负责（2026-11-30 阶段2——显示域=
+                        // 钉域轴、不写回 atom.domain）；此处同步 des 行与 dd-domain 的钉域显示。
+                        if (v == 0)
                         {
                             BindAtomDes(host, cfg, atom);
                             SyncDomainDropdown(row, cfg, grantRow, atom);
@@ -464,24 +415,28 @@ namespace SynergyUI
                     {
                         domDd.ClearOptions();
                         domDd.AddOptions(domOptions);
-                        // 代价门载入归一（2026-11-30 用户定案）：域必须落锁侧值——空 domain（「占位
-                        // 首项不写回」在代价门退役）或历史误写的错侧值（2026-11-30 前下拉按效果
-                        // 极性解析、点选写回所致）一律归一到锁定侧首选项，des 行随改重写；快照豁免
-                        // 由此失效的存量行全价重算（抽牌/弃牌 ≤3 过闸，属归一应有语义）。
+                        // 代价门载入显示归一（2026-11-30 用户定案·阶段2 改口径）：域必须**显示**锁定
+                        // 侧值——空 domain 或历史误写的错侧值一律显示锁定侧首选项（占位=首项），
+                        // **不再写回 atom.domain**（阶段2 定案：载入不改数据——运行时候选锁侧由
+                        // CostDerivationService.PayloadCostDomain 统一收窄，与此显示口径无关）；
+                        // des 行经 resolver 轴显示（作用范围单源，见 AtomParamLine）。
                         if (costGate && !domOptions.Contains(atom.domain))
                         {
                             Debug.LogWarning($"[EffectComposer] 代价原子 {cfg.EnumName}（{atom.refId}）作用域"
-                                           + $"「{atom.domain ?? "空"}」不在锁定侧选项内——已归一为「{domOptions[0]}」"
-                                           + "（代价锁侧=受益方反面·2026-11-30 定案）");
-                            atom.domain = domOptions[0];
-                            BindAtomDes(host, cfg, atom);
+                                           + $"「{atom.domain ?? "空"}」不在锁定侧选项内——显示归一为「{domOptions[0]}」"
+                                           + "（代价锁侧=受益方反面·2026-11-30 定案；数据不写回，归一属阶段 3）");
                         }
                         // 代价门单域锁死（2026-11-30 用户定案）：锁侧后仅一个域（如抽牌=对方牌库、
                         // 弃牌=己方手牌）时下拉不可换选——域由代价极性决定非用户选择；多 selector
                         // 代价行（如弹回=己方生物/己方结界两域）保留域内可选（侧别已锁对）。
                         if (costGate && domOptions.Count == 1)
                             domDd.interactable = false;
-                        int domCur = domOptions.IndexOf(atom.domain); // 空/legacy/词表外 → -1 → 占位首项不写回（代价门已上方归一必命中）
+                        // 当前显示值（2026-11-30 阶段2）：来自 resolver 轴——如 洗回+kinds[9,10] 显示
+                        // 「己方墓地:卡」（实例 domain 原文/折叠口径与 des/摘要一致）；实例 domain 原文
+                        // 不在选项表（双侧声明/历史错侧）→ 占位锁定侧首项，**载入不写回 atom.domain**。
+                        var domDisplay = EffectDomainResolver.Resolve(cfg, atom).Axis?.Zh;
+                        int domShow = domDisplay != null ? domOptions.IndexOf(domDisplay) : -1;
+                        int domCur = domShow >= 0 ? domShow : domOptions.IndexOf(atom.domain);
                         domDd.SetValueWithoutNotify(Mathf.Max(0, domCur));
                         domDd.RefreshShownValue();
                         domDd.onValueChanged.RemoveAllListeners();

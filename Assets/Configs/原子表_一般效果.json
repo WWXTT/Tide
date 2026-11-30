@@ -431,9 +431,9 @@
   },
   {
     "ID": "cab6ae97",
-    "TextHash": "cab6ae97",
+    "TextHash": "391b47ed",
     "EnumName": "成长",
-    "DisplayName": "地牌上限+{value}（无上限），并从卡组随机将{value}张带元素费用的卡横置加入元素池",
+    "DisplayName": "地牌上限+{value}（无上限），并从卡组随机将{value}张卡横置加入绿元素池",
     "EffectType": "IncreaseLandCap",
     "TargetFilter": null,
     "Polarity": 1,
@@ -475,7 +475,7 @@
     "MountKinds": "不可组合",
     "Tags": null,
     "ManaList": [
-      1,
+      0,
       0,
       0,
       0

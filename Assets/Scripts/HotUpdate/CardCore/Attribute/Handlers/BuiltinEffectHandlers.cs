@@ -42,7 +42,8 @@ namespace CardCore.Attribute.Handlers
         }
     }
 
-    // 固有全域原子（SweepDamage/SweepHeal）2026-09-21 退役——全域改由组合期 TargetKinds+全取档表达；
+    // 固有全域原子（SweepDamage/SweepHeal）2026-09-21 退役——全域改由组合期 domain+全取档表达
+    //（原「TargetKinds+全取档」表述随 2026-11-30 kinds 退场作废）；
     // Handler、注册与枚举位均已删（2026-10-05 墓碑清理）。
     // 2026-10-09 复归改道：全体对象不再走「全取档」（选取歧义），改独立原子——见 DealDamageAllEnemiesHandler。
 
@@ -54,7 +55,7 @@ namespace CardCore.Attribute.Handlers
     /// <summary>
     /// 宣告胜利（2026-09-15 终局原子，黑）：效果控制者的对手获得游戏胜利——
     /// 亡语「对手获得胜利」等终局效果载体。经 GameCore.EndGame→PublishGameOverOnce
-    ///（Ended 状态守卫幂等——同批已有终局时本宣告搁浅）。TargetKinds 置空（无目标原子）。
+    ///（Ended 状态守卫幂等——同批已有终局时本宣告搁浅）。无目标原子（域=空轴）。
     /// 含本原子的效果经 converter 闸一律强制（2026-09-16：纯强制批合成双 Pass 直接结算，宣判即终局）。
     /// ⚠ 方向未接线（2026-09-16 标记）：表内「效果控制者获得胜利」行与本行同 EffectType，
     /// AtomicEffectTable.GetByType 按 Type 查行互相遮蔽，且本 handler 硬编码 winner=对手——
@@ -108,8 +109,7 @@ namespace CardCore.Attribute.Handlers
             //（代价行战报/卡面纯模板），按原子域推导：锁对方侧（SideLock=+1）=「对手抽」——
             // 对手抽牌类代价（受惠侧执行抽牌方是对手，执行期由 GetDescription 补实名）；其余
             //（无域/己方/双侧）=「己方抽」——效果栏抽牌恒己方是内容契约，双侧域行只在代价栏收窄到对方。
-            bool enemy = effect.TargetKinds != null && effect.TargetKinds.Count > 0
-                         && CostDerivationService.SideLock(effect.TargetKinds) == 1;
+            bool enemy = EffectDomainResolver.AxisSide(effect.Axis) == 1; // 2.5a：kinds 读取改轴（空域=0 同旧判）
             return $"{(enemy ? "对手" : "己方")}抽 {effect.Value} 张牌";
         }
 
