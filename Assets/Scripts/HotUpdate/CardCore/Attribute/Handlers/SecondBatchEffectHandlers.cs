@@ -426,9 +426,12 @@ namespace CardCore.Attribute.Handlers
     /// **相位档改从行类型派生**——SkipTurn（整回合档，沿用原名）/SkipTurnStandby/SkipTurnMain/
     /// SkipTurnEnd → TurnSkipMode，StringValue 相位分派退役（表 EffectType 列未翻新期间行仍
     /// =SkipTurn，按 str 回落过渡；旧卡带 str=End/Standby/Main 新链路忽略）。
-    /// 整回合作废顺延；Standby 只跳其下回合准备阶段自动化（抽牌/重置/地牌推进，
-    /// 与 ITurnStartInterceptor 同口）；Main 只跳主要阶段（准备后直进结束，无出牌/攻击窗口）；
-    /// End 只跳结束阶段（进入即折返下一回合，不发 TurnEndEvent）。</summary>
+    /// **整回合档 2026-11-30 用户定案改为「操控回合锁」**（TurnEngine.LockNextTurnFor）：对手
+    /// 下回合完整走完每个阶段（重置/抽牌/地牌推进/各相位事件照常）但无法进行任何操作并自动
+    /// 结束回合（木桩 AI 行为）——旧「整回合作废顺延」与 TakeExtraTurn「获得额外回合」执行
+    /// 结果重复（都是让对方少一个/自己多一个回合），故废弃。Standby 只跳其下回合准备阶段自动化
+    /// （抽牌/重置/地牌推进，与 ITurnStartInterceptor 同口）；Main 只跳主要阶段（准备后直进
+    /// 结束，无出牌/攻击窗口）；End 只跳结束阶段（进入即折返下一回合，不发 TurnEndEvent）。</summary>
     public class SkipTurnHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.SkipTurn;
@@ -441,7 +444,10 @@ namespace CardCore.Attribute.Handlers
             if (player == null) return;
             var engine = CardCore.GameCore.Instance?.TurnEngine;
             if (engine == null) return;
-            engine.SkipNextTurnFor(player, ModeOf(effect));
+            if (ModeOf(effect) == TurnSkipMode.Whole)
+                engine.LockNextTurnFor(player); // 整回合档=操控回合锁（2026-11-30 改版，见类注）
+            else
+                engine.SkipNextTurnFor(player, ModeOf(effect));
             PublishEvent(new SkipTurnEvent { Player = player, Source = context.Source });
         }
 
@@ -469,7 +475,12 @@ namespace CardCore.Attribute.Handlers
             }
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "跳过回合";
+        /// <summary>整回合档=操控回合锁（2026-11-30 改版）：描述回落表行短名（操控心智）；
+        /// 相位档仍「跳过回合」。</summary>
+        protected override string DescribeTemplate(AtomicEffectInstance effect)
+            => ModeOf(effect) == TurnSkipMode.Whole
+                ? GetConfig(effect.Type)?.DisplayName ?? "操控回合"
+                : "跳过回合";
     }
 
     /// <summary>第二批 handler 工厂</summary>

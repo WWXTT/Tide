@@ -73,6 +73,15 @@ namespace CardCore
 
         // 额外回合 / 跳过回合（由原子效果 TakeExtraTurn / SkipTurn 驱动）
         private int _extraTurnsForCurrent = 0;
+        // 整回合档（2026-11-30 操控回合锁改版）：SkipTurn 整回合档不再作废整回合（与
+        // TakeExtraTurn「获得额外回合」执行结果重复），改为挂「操控回合锁」——对手下回合
+        // 完整走完每个阶段（重置/抽牌/地牌推进照常），但无法进行任何操作并自动结束回合
+        //（木桩 AI 行为）。行动闸/响应过滤/自动结束分别见 GameActions.RejectIfTurnLocked、
+        // CollectAvailableResponses、GameLoopController.Update。挂起集天然不可叠加（重复
+        // 施放同一目标不累积）；被锁玩家系统强制抉择（目标选择/弃牌等）照常——与木桩 AI 一致。
+        private readonly HashSet<Player> _lockNextTurn = new HashSet<Player>();
+        /// <summary>当前回合是否处于操控锁（StartNewTurn 一次性消费 _lockNextTurn 置位，回合结束随下一回合重算）。</summary>
+        private bool _turnLocked = false;
         private readonly HashSet<Player> _skipNextTurn = new HashSet<Player>();
         // 相位级跳过（2026-10-02 D2）：待定标记一次性消费
         private readonly HashSet<Player> _skipNextStandby = new HashSet<Player>();
@@ -145,6 +154,10 @@ namespace CardCore
             _turnPlayer = player;
             _turnNumber++;
             _endWindowPending = false; // 防御复位：上回合窗①未收口不应跨回合存活（终局中断等异常态）
+
+            // 操控回合锁（2026-11-30）：本回合玩家带挂起锁则一次性消费置位——本回合行动闸/响应
+            // 过滤/帧泵自动结束全程生效；未带锁（含额外回合等其他途径开始的回合）自然复位。
+            _turnLocked = player != null && _lockNextTurn.Remove(player);
 
             // ① 快照（池子边界）：纯只读；未接线 GameCore（独立测试）跳过
             _gameCore?.CaptureTurnStartSnapshot();
@@ -490,10 +503,27 @@ namespace CardCore
         }
 
         /// <summary>
+        /// 操控回合锁（2026-11-30 用户定案，接替 SkipTurn 整回合档的旧「整回合作废顺延」口径——
+        /// 旧口径与 TakeExtraTurn「获得额外回合」执行结果重复）：标记某玩家其下一个回合被操控——
+        /// 回合照常开始并完整走完每个阶段（准备自动化/抽牌/地牌推进/各相位事件照发），但该玩家
+        /// 全程无法进行任何主动操作，主阶段由帧泵自动结束回合（木桩 AI 行为）。
+        /// 挂起集不可叠加（重复施放同一目标不累积）；标记存活到该玩家下一次 StartNewTurn 消费。
+        /// 消费口/生效面见 _lockNextTurn 字段注。
+        /// </summary>
+        public void LockNextTurnFor(Player player)
+        {
+            if (player != null) _lockNextTurn.Add(player);
+        }
+
+        /// <summary>当前回合是否被操控锁（行动闸/响应过滤/自动结束统一判据）。</summary>
+        public bool IsCurrentTurnLocked => _turnLocked;
+
+        /// <summary>
         /// 标记某玩家跳过其下一个回合的指定档位（2026-10-02 D2：Whole/Standby/Main；2026-10-29 阶段3a：End）。
         /// Standby 档由 GameCore.OnTurnStarted 经 ConsumePendingStandbySkip 消费（跳准备阶段自动化）；
         /// Main 档在 AdvanceFromStandby 消费（准备阶段后直进结束阶段）；
         /// End 档在 OnEndPhaseStarted 消费（进入即折返，不发 TurnEndEvent）。
+        /// Whole 档 2026-11-30 起仅为兼容保留（SkipTurn 整回合档已改挂 LockNextTurnFor，现无调用方）。
         /// </summary>
         public void SkipNextTurnFor(Player player, TurnSkipMode mode)
         {

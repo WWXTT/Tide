@@ -33,6 +33,7 @@ namespace CardCore
                 return false;
             }
             if (core.TurnEngine.TurnPlayer != player) { reason = "现在不是你的回合"; return false; }
+            if (RejectIfTurnLocked(core, player, out reason)) return false; // 操控回合锁闸（2026-11-30）
 
             // 教学引导闸（2026-10-06）：先于常规资格——引导步骤语义优先（错误目标/锁定生物在此拒绝）
             var guideReject = RuleHooks.TutorialAttackGate?.Invoke(player, attacker, target);
@@ -223,6 +224,11 @@ namespace CardCore
                 Crumb($"CF-activate-reject def={effect.Id} reason=非回合方 by={player?.Name}");
                 return false;
             }
+            if (RejectIfTurnLocked(core, player, out reason))
+            {
+                Crumb($"CF-activate-reject def={effect.Id} reason=操控回合锁 by={player?.Name}"); // 操控回合锁闸（2026-11-30）
+                return false;
+            }
             if (core.TurnEngine.CurrentPhase?.Phase != PhaseType.Main)
             {
                 reason = $"效果发动只能在你的主阶段（当前：{core.TurnEngine.CurrentPhase?.Phase}）";
@@ -334,6 +340,11 @@ namespace CardCore
             reason = null;
             if (RejectIfPaused(core, out reason)) return false; // 暂停闸（2026-11-21 通用暂停系统）
             if (core == null || player == null || effect == null || source == null) { reason = "内部错误：空参数"; return false; }
+            if (RejectIfTurnLocked(core, player, out reason))
+            {
+                Crumb($"CF-activate-reject def={effect.Id} reason=操控回合锁 by={player?.Name}"); // 操控回合锁闸（2026-11-30）
+                return false;
+            }
             if (core.StackEngine.IsEmpty || core.StackEngine.IsResolving)
             {
                 reason = "响应窗口已关闭（栈空或结算中）";

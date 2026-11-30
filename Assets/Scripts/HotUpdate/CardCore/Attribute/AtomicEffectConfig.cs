@@ -193,13 +193,17 @@ namespace CardCore.Attribute
         }
 
         /// <summary>
-        /// 目标种类集（**B2 2026-11-05 硬切：TargetKinds 列已删——kinds 视图自 Domain 新语法派生**）。
-        /// 派生口径（区级语义，供 SideLock/隐藏区/装载校验等 17 个消费口）：自己→{0}；
-        /// 战场 selector→对应侧单位 kind（Own→1/Enemy→2/Both→1,2）；区域 selector→Zone+Side 匹配的
-        /// 区域 kind（5..16）；角色 selector→对应侧单位 kind（角色经单位 kind 承载侧别——Player 滤器语义）；
+        /// 行级目标种类集只读视图（**2026-11-30 域解析单一化降格**：映射本体已迁
+        /// CardCore.EffectDomainResolver.KindsOfAxis 单源，本口仅委托）——供「是否有域/能否作代价」
+        /// 等**资格判断**使用。派生口径（区级语义）：自己→{0}；战场 selector→对应侧单位 kind
+        /// （Own→1/Enemy→2/Both→1,2）；区域 selector→Zone+Side 匹配的区域 kind（5..16）；
+        /// 角色 selector→对应侧单位 kind（角色经单位 kind 承载侧别——Player 滤器语义）；
         /// 场地 selector→区级 kinds 3/4（Own→3/Enemy→4/Both→3,4——场地特殊化 2026-11-18）。
         /// 类别细分（生物/结界/法术/卡）不进 kinds——候选走 TargetAxis（TargetAxisResolver）。
         /// 空 Domain（无目标行）= 空集。
+        /// ⚠ 行级视图**不做极性折叠**——带极性（Polarity≠0）行的行为/显示必须消费
+        /// ResolvedEffectDomain.Kinds（EffectDomainResolver.Resolve 产出，已按极性单侧不变量
+        /// 折叠），不得用本口（否则带极性行会拿到未折叠的双方视图，与运行时轴分叉）。
         /// </summary>
         public List<int> GetTargetKindList() => KindListOf(Domain);
 
@@ -216,72 +220,17 @@ namespace CardCore.Attribute
         /// CostDerivation.QuantityFactor（数量档恒 1）/ EffectComposerScreen.Slots（合成器 pinCountOne）。</summary>
         public bool IsSingleTargetRow => !string.IsNullOrEmpty(Domain) && !HasTargetNoun;
 
-        /// <summary>战场 selector 是否含结界类别（派生无生命位 3/4 的条件）。</summary>
-        private bool wantNonLivingFor(CardCore.TargetSelector s)
-            => (s.Categories & CardCore.TargetCategory.Enchantment) != 0;
-
-        /// <summary>参照种类集（2026-11-08 目标选择重构 §2.1）：与目标域同一派生口径，源=RefDomain。
+        /// <summary>参照种类集（2026-11-08 目标选择重构 §2.1）：与目标域同一派生口径（2026-11-30 起
+        /// 单源=EffectDomainResolver.KindsOfAxis），源=RefDomain——参照轴独立，不做极性折叠。
         /// 空/不可解析 RefDomain = 空集（非分段原子）。</summary>
         public List<int> GetReferenceKindList() => KindListOf(RefDomain);
 
-        /// <summary>域声明 → 区级 kinds 视图（GetTargetKindList 的参数化本体）。</summary>
+        /// <summary>域声明 → 区级 kinds 视图（GetTargetKindList 的参数化本体——2026-11-30 起
+        /// 仅委托 CardCore.EffectDomainResolver.KindsOfAxis 单源；映射口径详见该口注释，
+        /// 本文件不再持有副本）。</summary>
         private List<int> KindListOf(string domain)
-        {
-            if (!CardCore.TargetAxisRules.TryParseDomain(domain, out var axis))
-                return new List<int>();
-            var kinds = new List<int>();
-            foreach (var s in axis.Selectors)
-            {
-                if (s == null) continue;
-                if (s.Region == CardCore.TargetRegion.Self)
-                {
-                    if (!kinds.Contains(0)) kinds.Add(0);
-                    continue;
-                }
-                // 场地 selector（场地特殊化 2026-11-18）：派生区级 kinds 3/4（己方/对方无生命单位
-                // ——场地的区级视图；与 CostPayability/SideLock/EffectExecutionEngine 预检等
-                // kinds 消费口同视角），Both 取 3,4。不走 ZoneOf 映射（场地 Zone=None）。
-                if (CardCore.TargetRegionRules.IsFieldRegion(s.Region))
-                {
-                    var fSide = CardCore.TargetRegionRules.SideOf(s.Region);
-                    if (fSide == CardCore.RegionSide.Own || fSide == CardCore.RegionSide.Both)
-                        if (!kinds.Contains(3)) kinds.Add(3);
-                    if (fSide == CardCore.RegionSide.Opposing || fSide == CardCore.RegionSide.Both)
-                        if (!kinds.Contains(4)) kinds.Add(4);
-                    continue;
-                }
-                var zone = CardCore.TargetRegionRules.ZoneOf(s.Region);
-                var side = CardCore.TargetRegionRules.SideOf(s.Region);
-                // 类别细分（2026-11-05 B2 修正）：战场 selector 的类别含结界才派生无生命位 3/4，
-                // 否则只派生有生命位 1/2——沉睡/牺牲等生物域行派生保持旧口径 {1,2}。
-                // 注：单位 kind 1-4 是跨区实体类（TargetKindRules.ZoneOf 返回 None）——战场位在此手写。
-                if (zone == Zone.Battlefield)
-                {
-                    if (side == CardCore.RegionSide.Own || side == CardCore.RegionSide.Both)
-                    {
-                        if (!kinds.Contains(1)) kinds.Add(1);
-                        if (wantNonLivingFor(s) && !kinds.Contains(3)) kinds.Add(3);
-                    }
-                    if (side == CardCore.RegionSide.Opposing || side == CardCore.RegionSide.Both)
-                    {
-                        if (!kinds.Contains(2)) kinds.Add(2);
-                        if (wantNonLivingFor(s) && !kinds.Contains(4)) kinds.Add(4);
-                    }
-                    continue;
-                }
-                for (int k = 5; k <= 16; k++)
-                {
-                    var (kZone, kOwn) = CardCore.TargetKindRules.ZoneOf(k);
-                    if (kZone != zone) continue;
-                    bool sideMatch = side == CardCore.RegionSide.Both
-                        || (side == CardCore.RegionSide.Own && kOwn)
-                        || (side == CardCore.RegionSide.Opposing && !kOwn);
-                    if (sideMatch && !kinds.Contains(k)) kinds.Add(k);
-                }
-            }
-            kinds.Sort();
-            return kinds;
-        }
+            => CardCore.EffectDomainResolver.KindsOfAxis(
+                CardCore.TargetAxisRules.TryParseDomain(domain, out var axis) ? axis : null);
     }
 
     /// <summary>原子行实例级字符串参数声明（2026-10-31 阶段B 表「参数」列）：

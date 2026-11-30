@@ -30,6 +30,26 @@ namespace CardCore
             return false;
         }
 
+        /// <summary>操控回合锁闸（2026-11-30）：被锁玩家在其被操控回合内的主动操作一律拒绝
+        ///（TurnEngine.LockNextTurnFor 口径——回合完整进行但「无法进行任何操作」，木桩 AI 行为）。
+        /// 前置于全部玩家意图入口（放地/产色/技能/装备/出牌/响应出牌/攻宣），与 RejectIfPaused
+        /// 同法；EndTurn 不在此闸内（被锁回合的「自动结束」本身走 EndTurn 正链，驱动器/帧泵收尾
+        /// 依赖它）；响应口经 CollectAvailableResponses 过滤（被锁玩家无候选=全程自动 Pass）；
+        /// 系统强制抉择（目标选择/弃牌等）不属主动操作，照常结算——与木桩 AI 一致。
+        /// 效果结算链不经玩家意图入口（见 RejectIfPaused 注），不受本闸影响。</summary>
+        private static bool RejectIfTurnLocked(GameCore core, Player player, out string reason)
+        {
+            if (core != null && player != null
+                && core.TurnEngine?.IsCurrentTurnLocked == true
+                && core.TurnEngine.TurnPlayer == player)
+            {
+                reason = "心智被操控：本回合无法进行任何操作";
+                return true;
+            }
+            reason = null;
+            return false;
+        }
+
         // ======================================== 地牌操作 ========================================
 
         /// <summary>
@@ -49,6 +69,7 @@ namespace CardCore
             if (RejectIfPaused(core, out reason)) return false; // 暂停闸（2026-11-21 通用暂停系统）
             if (core == null || player == null || card == null) { reason = "内部错误：空参数"; return false; }
             if (core.TurnEngine.TurnPlayer != player) { reason = "现在不是你的回合"; return false; }
+            if (RejectIfTurnLocked(core, player, out reason)) return false; // 操控回合锁闸（2026-11-30）
             if (core.TurnEngine.CurrentPhase?.Phase != PhaseType.Main)
             { reason = $"放地只能在你的主阶段（当前：{core.TurnEngine.CurrentPhase?.Phase}）"; return false; }
 
@@ -87,14 +108,19 @@ namespace CardCore
         /// <summary>
         /// 主阶段：发动英雄技能（2026-10-15 改版：技能=法术，每回合一次；2026-11-29 起恰好 1 效果、不能抉择）。
         /// 逻辑全在 HeroSkillSystem.ActivateAsync（守卫+计费+效果）；effectIndex 缺省 0（单效果卡免抉择）。
+        /// 操控回合锁闸（2026-11-30）：被锁回合拒绝。
         /// </summary>
         public static async Cysharp.Threading.Tasks.UniTask<bool> ActivateHeroSkill(GameCore core, Player player, int effectIndex = 0)
-            => await HeroSkillSystem.ActivateAsync(core, player, effectIndex);
+        {
+            if (RejectIfTurnLocked(core, player, out _)) return false; // 操控回合锁闸（2026-11-30）
+            return await HeroSkillSystem.ActivateAsync(core, player, effectIndex);
+        }
 
         /// <summary>带原因版（2026-11-03 失败提示细化）：技能发动全链同步（见 ActivateAsync 尾注），
         /// UI/网络泵线程直调同步核读拒绝文案。暂停闸（2026-11-21 通用暂停系统）前置。</summary>
         public static bool ActivateHeroSkill(GameCore core, Player player, int effectIndex, out string reason)
             => RejectIfPaused(core, out reason) ? false
+            : RejectIfTurnLocked(core, player, out reason) ? false // 操控回合锁闸（2026-11-30）
             : HeroSkillSystem.TryActivateSkill(core, player, effectIndex, out reason);
 
         /// <summary>动态数量/预选版（2026-11-14）：技能主动效果发动前已选目标与动态数量——
@@ -102,6 +128,7 @@ namespace CardCore
         public static bool ActivateHeroSkill(GameCore core, Player player, int effectIndex,
             List<Entity> targets, IReadOnlyList<int> dynamicCounts, out string reason)
             => RejectIfPaused(core, out reason) ? false
+            : RejectIfTurnLocked(core, player, out reason) ? false // 操控回合锁闸（2026-11-30）
             : HeroSkillSystem.TryActivateSkill(core, player, effectIndex, targets, dynamicCounts, out reason);
 
         /// <summary>交互参数版（2026-11-19 P1 v0.3）：interaction=声明期移动落格/宣言卡名——
@@ -109,6 +136,7 @@ namespace CardCore
         public static bool ActivateHeroSkill(GameCore core, Player player, int effectIndex,
             List<Entity> targets, IReadOnlyList<int> dynamicCounts, InteractionParams interaction, out string reason)
             => RejectIfPaused(core, out reason) ? false
+            : RejectIfTurnLocked(core, player, out reason) ? false // 操控回合锁闸（2026-11-30）
             : HeroSkillSystem.TryActivateSkill(core, player, effectIndex, targets, dynamicCounts, interaction, out reason);
 
         /// <summary>
@@ -120,6 +148,7 @@ namespace CardCore
             if (RejectIfPaused(core, out _)) return false; // 暂停闸（2026-11-21 通用暂停系统）
             if (core == null || player == null || creature == null) return false;
             if (core.TurnEngine.TurnPlayer != player) return false;
+            if (RejectIfTurnLocked(core, player, out _)) return false; // 操控回合锁闸（2026-11-30）
             if (core.TurnEngine.CurrentPhase?.Phase != PhaseType.Main) return false;
             if (!creature.IsAlive || creature.IsTapped()) return false;
             if (!creature.HasKeyword(Attribute.KeywordRules.LandTrait)) return false;
@@ -179,6 +208,7 @@ namespace CardCore
         {
             if (core == null || player == null || equipment == null) return false;
             if (core.TurnEngine.TurnPlayer != player) return false;
+            if (RejectIfTurnLocked(core, player, out _)) return false; // 操控回合锁闸（2026-11-30）
             if (core.TurnEngine.CurrentPhase?.Phase != PhaseType.Main) return false;
             if (!core.ZoneManager.IsCardInZone(equipment, player, Zone.Battlefield)) return false;
             if (!(equipment is CardWrapper w) || !EquipRules.IsEquipment(equipment)) return false;

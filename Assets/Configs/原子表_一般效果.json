@@ -360,10 +360,9 @@
   },
   {
     "ID": "799fb440",
-    "TextHash": "799fb440",
-    "Domain": "对方角色",
-    "EnumName": "跳过回合",
-    "DisplayName": "对手跳过下个回合",
+    "TextHash": "fbed4f71",
+    "EnumName": "心智冻结",
+    "DisplayName": "对手下个回合无法进行任何操作，自动结束回合（不可叠加）",
     "EffectType": "SkipTurn",
     "TargetFilter": null,
     "Polarity": -1,
@@ -372,7 +371,7 @@
     "ManaList": [
       0,
       0,
-      9,
+      12,
       0
     ]
   },
@@ -638,7 +637,7 @@
     "ManaList": [
       0,
       0,
-      9,
+      15,
       0
     ]
   },

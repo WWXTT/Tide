@@ -632,7 +632,10 @@ namespace CardCore
 
         /// <summary>Mana 字典（与卡计费同款表达；无 Mana 参数的原子为 null）。</summary>
         public Dictionary<ManaType, float> Mana;
-        /// <summary>解析后有效目标域（entry 显式收窄 ?? 表级默认；converter 填）。</summary>
+        /// <summary>解析后**有效**目标域区级视图（2026-11-30 域解析单一化改口径：converter 填，
+        /// 由最终受体轴 EffectDomainResolver.KindsOfAxis 派生——已含极性单侧折叠，带极性原子恒单侧，
+        /// 不再是「entry 显式收窄 ?? 表级默认」的未折叠视图）。候选唯一来源仍是 Axis；
+        /// 本字段供 SideLock/隐藏区/handler 区级路由消费，与轴不分叉。</summary>
         public List<int> TargetKinds;
         /// <summary>动态数量哨兵（2026-11-14 定案）：-3=发动时由玩家选 1..候选数个目标，
         /// 费用=该原子基准费×实际目标数（**不享 PricingTier 数量档减免**，直乘）。仅主动效果可用

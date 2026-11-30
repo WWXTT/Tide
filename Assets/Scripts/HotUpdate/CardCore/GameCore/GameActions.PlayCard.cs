@@ -48,6 +48,7 @@ namespace CardCore
             if (RejectIfPaused(core, out rejectReason)) return false; // 暂停闸（2026-11-21 通用暂停系统）
             if (core == null || player == null || card == null) { rejectReason = "内部错误：空参数"; return false; }
             if (core.TurnEngine.TurnPlayer != player) { rejectReason = "现在不是你的回合"; return false; }
+            if (RejectIfTurnLocked(core, player, out rejectReason)) return false; // 操控回合锁闸（2026-11-30）
             if (core.TurnEngine.CurrentPhase?.Phase != PhaseType.Main)
             { rejectReason = $"出牌只能在你的主阶段（当前：{core.TurnEngine.CurrentPhase?.Phase}）"; return false; }
 
@@ -179,6 +180,7 @@ namespace CardCore
             rejectReason = null;
             if (RejectIfPaused(core, out rejectReason)) return false; // 暂停闸（2026-11-21 通用暂停系统）
             if (core == null || player == null || card == null) { rejectReason = "内部错误：空参数"; return false; }
+            if (RejectIfTurnLocked(core, player, out rejectReason)) return false; // 操控回合锁闸（2026-11-30）
             if (core.StackEngine.IsEmpty || core.StackEngine.IsResolving)
             { rejectReason = "响应窗口已关闭（无可响应对象或结算中）"; return false; }
             if (core.StackEngine.CurrentPriorityHolder != player)

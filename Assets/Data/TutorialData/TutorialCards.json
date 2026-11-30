@@ -1925,7 +1925,7 @@
     },
     {
       "id": "C_57BA44EC",
-      "cardName": "火灵·攻",
+      "cardName": "火灵",
       "illustration": "FlameSwordsman",
       "supertype": "Creature",
       "attackAbility": true,
@@ -1944,11 +1944,11 @@
       ],
       "power": 1,
       "life": 1,
-      "hash": "88677C6C"
+      "hash": "83F63CEC"
     },
     {
       "id": "C_5F93DCDD",
-      "cardName": "火灵·守",
+      "cardName": "火灵",
       "illustration": "CharubinTheFireKnight",
       "supertype": "Creature",
       "guardAbility": true,
@@ -1967,7 +1967,7 @@
       ],
       "power": 1,
       "life": 1,
-      "hash": "98B2054E"
+      "hash": "83F63CEC"
     },
     {
       "id": "C_138CE290",
@@ -2015,7 +2015,7 @@
       "supertype": "Spell",
       "costList": [
         0.0,
-        3.0,
+        6.0,
         0.0,
         0.0
       ],
@@ -2761,9 +2761,9 @@
         0.0,
         0.0,
         0.0,
-        6.0
+        9.0
       ],
-      "hash": "2591BE50"
+      "hash": "22C325A7"
     },
     {
       "id": "C_60D27A90",
@@ -2986,7 +2986,7 @@
       ],
       "costList": [
         4.0,
-        0.0,
+        2.0,
         0.0,
         0.0
       ],
@@ -3134,49 +3134,46 @@
       "hash": "80DB08E1"
     },
     {
-      "id": "C_D1A00007",
-      "cardName": "工蜂母巢",
-      "supertype": "Creature",
-      "attackAbility": false,
-      "guardAbility": false,
-      "power": 3,
-      "life": 3,
-      "costList": [
-        1.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "ThemeGreenCountdown",
-        "教学"
-      ],
-      "effectIds": [
-        "D1A00018"
-      ],
-      "hash": "3E21B168"
-    },
-    {
-      "id": "C_D1A00008",
-      "cardName": "工蜂",
+      "cardName": "火苗",
+      "illustration": "Morinphen",
       "supertype": "Creature",
       "attackAbility": true,
-      "guardAbility": false,
-      "power": 3,
-      "life": 1,
+      "power": 1,
+      "life": 3,
+      "tags": [
+        "ThemeRedClash",
+        "教学"
+      ],
+      "effectIds": [],
       "costList": [
         0.0,
         0.0,
         0.0,
         0.0
       ],
+      "hash": "5FC1E57D",
+      "id": "C_5FC1E57D"
+    },
+    {
+      "cardName": "火苗",
+      "illustration": "DragonessTheWickedKnight",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "power": 3,
+      "life": 1,
       "tags": [
-        "ThemeGreenCountdown",
-        "教学",
-        "衍生物"
+        "ThemeRedClash",
+        "教学"
       ],
       "effectIds": [],
-      "hash": "C3C52B64"
+      "costList": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "hash": "8437571E",
+      "id": "C_8437571E"
     },
     {
       "id": "C_D1A00009",

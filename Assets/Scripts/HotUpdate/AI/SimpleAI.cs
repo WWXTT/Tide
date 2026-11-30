@@ -200,6 +200,17 @@ namespace SynergyUI
             if (core == null || me == null || me != core.TurnEngine.TurnPlayer) return;
             _board = ctrl.Board; // 阶段5：本回合棋盘（可能为 null——无棋盘局跳过落格）
 
+            // 操控回合锁短路（2026-11-30）：被操控回合木桩化——排干在途栈（双 Pass 自动拒绝
+            // 连锁）后直接结束回合（镜像 PassiveDummyAi）。下述动作链全会被 GameActions 锁闸
+            // 拒绝（RejectIfTurnLocked），短路避免逐动作空转；无头/AI 互打局不依赖帧泵自动结束。
+            if (core.TurnEngine.IsCurrentTurnLocked)
+            {
+                GameActions.DrainStack(core, 64);
+                if (!core.IsGameOver)
+                    GameActions.EndTurn(core, me);
+                return;
+            }
+
             // AI 目标排序钩子（2026-11-01）：本回合的自动目标选择按策略排序
             //（解横置选最高攻 / 代价选低攻或已横置 / 加攻集中同一生物——红快攻专用；
             // 代价候选>1 的对手选择段先经 AiStrategy.DispatchOrder 按对手视角重排，2026-11-02）。

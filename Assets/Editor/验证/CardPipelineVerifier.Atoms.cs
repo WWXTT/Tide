@@ -38,8 +38,9 @@ namespace CardCore.Editor
                 AtomicEffects = new List<AtomicEffectEntry> { dmgEntry, plusEntry },
             }, "VERIFY_PA");
             Assert(perAtomDef.PerAtomTargets
-                   && TargetKindRules.Format(perAtomDef.TargetDomain) == "1,2,3,4",
-                $"无 header=逐原子模式+并集域（B2 口径：并集=行 Domain 派生视图——伤害行 2026-11-05 扩含结界→位1..4、属性行生物位 1；"
+                   && TargetKindRules.Format(perAtomDef.TargetDomain) == "1,2,4",
+                $"无 header=逐原子模式+并集域（2026-11-30 域解析单一化口径：并集=各原子**最终轴派生**"
+                + $"区级视图并集——已极性折叠：伤害行 p=-1 → 对方战场生物+结界 → [2,4]、属性行 p=+1 → 己方生物 → [1]；"
                 + $"实际 flag={perAtomDef.PerAtomTargets} 域=[{TargetKindRules.Format(perAtomDef.TargetDomain)}]）");
             var sharedDef = CardEffectConverter.ConvertOne(new CardEffectData
             {
@@ -174,7 +175,16 @@ namespace CardCore.Editor
                 foreach (var c in saveP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Graveyard, Zone.Battlefield);
             }
             // ---- 6. 并集 >4 装载兜底（合成器加入门的 backstop） ----
-            var ddHash = CardCore.Attribute.AtomicEffectTable.GetByType(CardCore.AtomicEffectType.DealDamage)?.HashId;
+            // 2026-11-30 域解析单一化后 kinds 收窄到**行域并集内**——超限须靠多原子并集构造：
+            // 5 原子各声明落在自身行域内的区级 kind（伤害[2]/[4]、弃牌[6]、磨牌[8]、洗回[9]）
+            // → 效果级并集 5 > 4 触发兜底；各原子单侧反/正向均过效果栏契约（p>0 锁己方侧合法）。
+            string RowId(CardCore.AtomicEffectType t) => CardCore.Attribute.AtomicEffectTable.GetByType(t)?.HashId;
+            var overAtoms = "\"atomicEffects\":["
+                + $"{{\"refId\":\"{RowId(CardCore.AtomicEffectType.DealDamage)}\",\"value\":1,\"kinds\":[2]}},"
+                + $"{{\"refId\":\"{RowId(CardCore.AtomicEffectType.DealDamage)}\",\"value\":1,\"kinds\":[4]}},"
+                + $"{{\"refId\":\"{RowId(CardCore.AtomicEffectType.DiscardCard)}\",\"value\":1,\"kinds\":[6]}},"
+                + $"{{\"refId\":\"{RowId(CardCore.AtomicEffectType.MillCard)}\",\"value\":1,\"kinds\":[8]}},"
+                + $"{{\"refId\":\"{RowId(CardCore.AtomicEffectType.ShuffleIntoDeck)}\",\"value\":1,\"kinds\":[9]}}]";
             var prevSink = TideLog.Sink;
             var errs = new List<string>();
             TideLog.Sink = (level, msg) =>
@@ -185,21 +195,19 @@ namespace CardCore.Editor
             try
             {
                 var overJson = "{\"cards\":[{\"id\":\"VERIFY_PA_OVER\",\"cardName\":\"并集超限\","
-                             + "\"supertype\":\"Spell\",\"effects\":[{\"id\":\"E1\",\"triggerTiming\":19,\"atomicEffects\":[{\"refId\":\""
-                             + ddHash + "\",\"value\":1,\"kinds\":[2,4,6,8,10]"
-                             + "}]}]}]}";
-                CardLoader.LoadCardsFromText(overJson); // p=-1 全对方侧 5 域 → 并集 5 > 4
+                             + "\"supertype\":\"Spell\",\"effects\":[{\"id\":\"E1\",\"triggerTiming\":19," + overAtoms + "}]}]}";
+                CardLoader.LoadCardsFromText(overJson); // 5 原子区级并集 [2,4,6,8,9] → 5 > 4
                 Assert(errs.Any(e => e.Contains("并集") && e.Contains("超上限")),
                     "并集 >4 装载兜底：TideLog Error 点名超上限（逐原子单条效果限 4 个作用范围）");
 
                 errs.Clear();
                 var okJson = "{\"cards\":[{\"id\":\"VERIFY_PA_OK\",\"cardName\":\"并集合规\","
                            + "\"supertype\":\"Spell\",\"effects\":[{\"id\":\"E1\",\"triggerTiming\":19,\"atomicEffects\":[{\"refId\":\""
-                           + ddHash + "\",\"value\":1,\"kinds\":[2,4]"
+                           + RowId(CardCore.AtomicEffectType.DealDamage) + "\",\"value\":1,\"kinds\":[2,4]"
                            + "}]}]}]}";
                 CardLoader.LoadCardsFromText(okJson);
                 Assert(!errs.Any(),
-                    "并集 ≤4 合规装载：零 Error（主动时点 19 + 并集恰 4——无任何连带拒绝）");
+                    "并集 ≤4 合规装载：零 Error（主动时点 19 + 并集恰 2——无任何连带拒绝）");
             }
             finally
             {

@@ -616,66 +616,23 @@ namespace CardCore
                 return null;
             }
 
-            // 目标域（**B2 2026-11-05 硬切：Domain 新语法唯一入口，旧 EffectDomain 词表已删**）：
-            // kinds = entry.kinds（实例显式收窄）?? 行 Domain 派生视图（GetTargetKindList——SideLock/
-            // 隐藏区等区级消费口用）；候选一律走 axis（下方产轴）。filter = 行 TargetFilter（属性 token）。
-            // entry.domain 旧词表 token（历史授予域数据）不再解析——数据保留仅为卡 ID 不换血（重导另任务）。
+            // 目标域解析单源（2026-11-30 域解析单一化）：基底域选择（entry.domain→行 Domain）、
+            // FilterConflicts 拦截、实例 kinds 收窄、极性单侧折叠（p≠0 无条件——显式 kinds 只能
+            // 收窄、不得用双侧集恢复双方）、全取钉域、kinds 由最终轴派生，全部收敛
+            // EffectDomainResolver.Resolve——本口不再出现第二份收窄实现（原「kinds 显式则跳过
+            // 极性折叠」的双实现歧义删除；洗回 p=+1 因不变量自然落己方，无 refId 特判）。
+            // 豁免（resolver 内判）：光环行不产轴（方向由 RuleAuraScope 承载）；参照行 entry.kinds
+            // 不作受体域源（参照轴仍由下方 RefDomain 独立产轴）；代价 payload 锁侧走
+            // PayloadCostDomain，不涉本口。
             List<int> kinds;
             string filter = config.TargetFilter ?? "";
-            // 场地光环行（2026-11-06 加 Domain 列）：作用方向走 RuleAuraScope（entry.value→投放），
-            // 不参与目标解析——kinds 恒空（保持「空 Domain=无目标」的既有运行时行为，
-            // 防光环原子凭行域生成候选弹目标窗）。
+            // 场地光环行（2026-11-06 加 Domain 列）：本口下方 Value 矫正与参照轴守卫仍需此标记。
             bool auraRow = RuleAuraComponents.IsAuraLike(type);
-            // 参照域行（步4 §2.4）：Domain=受体域、RefDomain=参照域各自独立产轴——entry.kinds 不再
-            // 作为目标/参照域收窄源（仍照旧填 TargetKinds 供 SideLock/隐藏区等区级消费口）。
-            bool refRow = !auraRow && !string.IsNullOrEmpty(config.RefDomain);
-            kinds = auraRow ? new List<int>()
-                : entry.kinds != null && entry.kinds.Count > 0
-                ? new List<int>(entry.kinds)
-                : config.GetTargetKindList();
+            var resolved = EffectDomainResolver.Resolve(config, entry, entry.count);
+            kinds = resolved.Kinds;
+            TargetAxis axis = resolved.Axis;
 
             float polarity = Math.Clamp(config.Polarity, -1f, 1f);
-
-            // 目标域产轴（**B2：行/实例 Domain 新语法唯一域源**；空 Domain = 无目标）：
-            // ① entry.domain 为新语法（实例级覆盖）优先；② 行 Domain → 产轴；
-            // entry.kinds 只做区域收窄（NarrowByKinds：Both 落单侧改写、无交删 selector、
-            // 角色 selector 只由行 Domain 提供）。FilterConflicts → 告警不产轴（防御口）。
-            // 例外：场地光环行（2026-11-06 加 Domain 列）不产轴——「只有场地可同时作用于双方」
-            // 的产轴豁免落点：行 Domain 仅声明/展示（缺省双方=表价），方向由 RuleAuraScope 承载。
-            TargetAxis axis = null;
-            string domainDecl = null;
-            if (!auraRow && TargetAxisRules.TryParseDomain(entry.domain, out _)) domainDecl = entry.domain;
-            else if (!auraRow && TargetAxisRules.TryParseDomain(config.Domain, out _)) domainDecl = config.Domain;
-            if (domainDecl != null)
-            {
-                TargetAxisRules.TryParseDomain(domainDecl, out var parsedAxis); // 已验证必成功
-                if (TargetAxisRules.FilterConflicts(filter))
-                {
-                    TideLog.Warn($"[CardEffectConverter] 原子 {type}（行 {entry.refId}）新语法 Domain='{domainDecl}'"
-                                 + $" 与 TargetFilter='{filter}' 含类别性 token 冲突（契约规则 5）"
-                                 + "——不产轴（表数据错误，B1 后应无）");
-                }
-                else
-                {
-                    parsedAxis.Filter = filter;
-                    // 参照域行（步4）：受体轴不受 entry.kinds 收窄（§2.4 忽略 kinds 作为域源）；
-                    // 非参照行照旧 NarrowByKinds（实例收窄/代价锁侧）。
-                    var narrowed = TargetAxisRules.NarrowByKinds(parsedAxis, refRow ? null : entry.kinds);
-                    // 极性收窄（2026-11-06 用户定案：非场地效果一律按极性定作用侧——行域「双方」
-                    // 只是双极性并集声明，p<0→对方侧/p>0→己方侧；只有场地（仪典/场地光环，不经
-                    // 产轴路径）可同时作用于双方）。kinds 未显式声明（含参照域行——其 kinds 不承载
-                    // 受体域语义）的条目收窄；实例 kinds（手动收窄/代价锁侧）优先，不经此口。
-                    if (refRow || entry.kinds == null || entry.kinds.Count == 0)
-                        narrowed = TargetAxisRules.NarrowByPolarity(narrowed, polarity);
-                    // 步4（2026-11-08 目标选择重构）：删「收窄后空 selector 挂 null 回落 kinds 选参照」
-                    // 特例——参照域已由 RefDomain 独立承载（ReferenceAxis），Domain 恒为受体轴；
-                    // 非参照行 kinds ⊄ Domain 并集属数据错误，保留空轴（无候选，错误可见不静默回落）。
-                    axis = narrowed;
-                }
-            }
-            else if (!auraRow && !string.IsNullOrEmpty(config.Domain))
-                TideLog.Warn($"[CardEffectConverter] 原子 {type}（行 {entry.refId}）行 Domain='{config.Domain}'"
-                             + " 非合法新语法（旧词表残留？）——无轴，该原子无候选");
 
             // 2026-11-29 无域执行域（用户清空 Domain 的抽牌/弃牌/移动三行）：MoveUnit 的目标语义
             // =「己方战场:生物」（新行文本已写死）——表行 Domain 移除后由代码兜底补 kinds+轴：
@@ -685,11 +642,11 @@ namespace CardCore
                 && (entry.kinds == null || entry.kinds.Count == 0)
                 && string.IsNullOrEmpty(entry.domain))
             {
-                kinds = new List<int> { (int)TargetKind.OwnLivingUnit };
                 if (TargetAxisRules.TryParseDomain("己方战场:生物", out var moveAxis))
                 {
                     moveAxis.Filter = filter;
                     axis = moveAxis;
+                    kinds = EffectDomainResolver.KindsOfAxis(axis); // 兜底轴同源派生区级视图（2026-11-30 单一化）
                 }
             }
 
@@ -725,14 +682,9 @@ namespace CardCore
                              + "——已收为 1");
                 effectiveCount = 1;
             }
-            // 全取单域化（2026-11-29 用户定案：「全部生物」「全部结界」是两个域）：count=0 但轴仍
-            // 多 selector（旧数据/直改 JSON 未写实例域）→ 默认收窄到**原子表第一个可用面积域**——
-            // 全取只吃该域，不再把多个 selector 并成一个「全部」；与组合器首次选全取时钉域同口径。
-            if (effectiveCount == 0 && axis != null && axis.Selectors.Count > 1)
-            {
-                var singleDomain = TargetAxisRules.FirstAllTargetDomain(axis);
-                if (singleDomain != null) axis = singleDomain;
-            }
+            // 全取单域化（2026-11-29 用户定案）已收口 EffectDomainResolver（2026-11-30 域解析单一化
+            // M2：本口不再持有第二份 FirstAllTargetDomain 钉域实现——resolver 按 declaredCount 钉域
+            // 并记 AllTargetPinned，本口只消费钉域后的轴跑数量守卫）。
             bool singleOnly = axis == null
                               || (axis.Selectors.Count > 0
                                   && axis.Selectors.All(s => s != null

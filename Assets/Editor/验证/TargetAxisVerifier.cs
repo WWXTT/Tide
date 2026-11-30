@@ -453,36 +453,98 @@ namespace CardCore.Editor.Tests
         {
             var core = GameCore.Instance;
 
-            // B1 卡级样本（2026-11-05 硬切验收；2026-11-06 极性定侧修订）：表行 Domain + entry.kinds
-            // 收窄 → converter 产轴落点——kinds=null 的条目现按**极性收窄**（非场地效果 p<0→对方侧/
-            // p>0→己方侧，行域「双方」只是双极性并集声明），kinds 显式走 NarrowByKinds 不受极性影响。
-            var samples = new (string refId, List<int> kinds, string expectZh, string expectFilter)[]
+            // B1 卡级样本（2026-11-05 硬切验收；2026-11-06 极性定侧修订；2026-11-30 域解析单一化扩展）：
+            // 表行 Domain + entry.kinds/entry.domain → EffectDomainResolver 产轴落点。核心不变量
+            // （极性单侧）：Polarity≠0 的最终轴不得含 Both selector——p>0→己方/p<0→对方；显式 kinds
+            // 只能收窄到单侧（双侧集 [9,10] 不得恢复双方）；p=0 允许双方（占卜/展示）。kinds=null
+            // 条目照旧极性定侧。每样本附断言：TargetKinds 与最终轴派生一致（不再与 Axis 分叉）。
+            var samples = new (string refId, List<int> kinds, string entryDomain, string expectZh, string expectFilter)[]
             {
-                ("d3ed120d", new List<int> { 2 }, "对方战场:生物", ""),                       // 紊乱卡：kinds[2]→对方战场，无角色
-                ("d3ed120d", new List<int> { 1 }, "己方战场:生物", ""),                       // 紊乱可指己方生物（代价用法）
-                ("a4b823fc", null, "对方战场:生物；对方战场:结界；对方角色", ""),              // 伤害卡（p=-1 极性定侧；行域含结界）
-                ("af7bd26e", null, "对方战场:生物；对方角色", ""),                            // 吸取卡（p=-1）
-                ("a50b8c19", null, "对方战场:生物", ""),                                      // 消灭卡（p=-1）
-                ("599fcc9a", null, "己方战场:生物；己方角色", "Damaged"),                     // 回复卡（p=+1；+Damaged）
-                ("973884b1", null, "对方战场:生物", ""),                                      // 冻结（p=-1；无元素池）
+                // —— 既有七样本（口径保持；973884b1 行域 2026-11-18 已加「双方元素池:卡」，过期预期修正）——
+                ("d3ed120d", new List<int> { 2 }, null, "对方战场:生物", ""),                       // 紊乱卡：kinds[2]→对方战场，无角色
+                ("d3ed120d", new List<int> { 1 }, null, "己方战场:生物", ""),                       // 紊乱可指己方生物（单侧反向保留——代价用法）
+                ("a4b823fc", null, null, "对方战场:生物；对方战场:结界；对方角色", ""),              // 伤害卡（p=-1 极性定侧；行域含结界）
+                ("af7bd26e", null, null, "对方战场:生物；对方角色", ""),                            // 吸取卡（p=-1）
+                ("a50b8c19", null, null, "对方战场:生物", ""),                                      // 消灭卡（p=-1）
+                ("599fcc9a", null, null, "己方战场:生物；己方角色", "Damaged"),                     // 回复卡（p=+1；+Damaged）
+                ("973884b1", null, null, "对方战场:生物；对方元素池:卡", ""),                       // 冻结（p=-1 折叠含元素池）
+                // —— 极性单侧不变量矩阵（2026-11-30 新增：洗回/磨牌/占卜）——
+                ("9af09c90", null, null, "己方墓地:卡", ""),                                        // 洗回 p=+1：kinds=null 缺省作用侧=己方（用户定案）
+                ("9af09c90", new List<int> { 9, 10 }, null, "己方墓地:卡", ""),                     // 关键新规则：双侧集 kinds 不得恢复双方→折叠己方
+                ("9af09c90", null, "双方墓地:卡", "己方墓地:卡", ""),                               // entry.domain 声明双方→实例域同口径折叠己方
+                ("e81b5f7e", null, null, "对方牌库:卡", ""),                                        // 磨牌 p=-1：缺省→对方牌库
+                ("e81b5f7e", new List<int> { 7, 8 }, null, "对方牌库:卡", ""),                      // 磨牌+双侧集→折叠对方
+                ("361a6544", new List<int> { 7, 8 }, null, "双方牌库:卡", ""),                      // 占卜 p=0：中性可双方（不折叠）
             };
-            foreach (var (refId, kinds, expectZh, expectFilter) in samples)
+            foreach (var (refId, kinds, entryDomain, expectZh, expectFilter) in samples)
             {
                 var def = CardEffectConverter.ConvertOne(new CardEffectData
                 {
                     Id = "VERIFY_B1_" + refId,
                     DisplayName = "B1 样本",
                     AtomicEffects = new List<AtomicEffectEntry>
-                        { new AtomicEffectEntry { refId = refId, value = 1, kinds = kinds } },
+                        { new AtomicEffectEntry { refId = refId, value = 1, kinds = kinds, domain = entryDomain } },
                 }, "VERIFY_B1");
                 var atom = def?.Effects?.FirstOrDefault();
                 var gotZh = atom?.Axis?.Zh ?? "(无轴)";
                 var gotFilter = atom?.Axis?.Filter ?? "";
                 Check("6", gotZh == expectZh && gotFilter == expectFilter,
-                    $"行 {refId} + kinds[{(kinds == null ? "" : string.Join(",", kinds))}] → '{gotZh}'+filter'{gotFilter}'"
-                    + $" ≠ 期望 '{expectZh}'+'{expectFilter}'");
+                    $"行 {refId} + kinds[{(kinds == null ? "" : string.Join(",", kinds))}]"
+                    + (entryDomain != null ? $" + domain['{entryDomain}']" : "")
+                    + $" → '{gotZh}'+filter'{gotFilter}' ≠ 期望 '{expectZh}'+'{expectFilter}'");
+                // TargetKinds 与最终轴派生一致（2026-11-30 单一化：区级视图不再与 Axis 分叉）
+                var axisKinds = EffectDomainResolver.KindsOfAxis(atom?.Axis);
+                var gotKinds = atom?.TargetKinds ?? new List<int>();
+                Check("6", gotKinds.Count == axisKinds.Count && !gotKinds.Except(axisKinds).Any(),
+                    $"行 {refId} TargetKinds[{string.Join(",", gotKinds)}] ≠ 轴派生[{string.Join(",", axisKinds)}]");
+                // 极性单侧不变量：p≠0 的样本最终轴不得残留 Both selector
+                var rowCfg = AtomicEffectTable.GetByHashId(refId);
+                float p = rowCfg == null ? 0f : Mathf.Clamp(rowCfg.Polarity, -1f, 1f);
+                if (p != 0f && atom?.Axis != null)
+                    Check("6", !EffectDomainResolver.HasBothSelector(atom.Axis),
+                        $"行 {refId}（p={p:0.#}）最终轴 '{atom.Axis.Zh}' 仍含双方 selector——违反极性单侧不变量");
             }
-            Debug.Log("[域契约][6] B1 卡级样本七项全对（紊乱×2/伤害/吸取/消灭/回复/冻结）");
+            Debug.Log("[域契约][6] B1 卡级样本" + samples.Length + " 项全对（既有七样本 + 洗回/磨牌/占卜极性单侧矩阵）");
+
+            // 显式单侧反向保留（洗回 + kinds[10] → 对方墓地:卡，代价/资敌臂口径）：走 resolver 直调——
+            // converter 效果栏会按内容契约剔除「有益(p>0)锁对方域」原子（2026-10-03 定案，与本矩阵无关），
+            // 轴解析断言在解析层完成。
+            var revResolved = EffectDomainResolver.Resolve(
+                AtomicEffectTable.GetByHashId("9af09c90"),
+                new AtomicEffectEntry { refId = "9af09c90", value = 1, kinds = new List<int> { 10 } });
+            Check("6", revResolved.Axis != null && revResolved.Axis.Zh == "对方墓地:卡"
+                       && revResolved.Kinds.Count == 1 && revResolved.Kinds[0] == 10
+                       && !EffectDomainResolver.HasBothSelector(revResolved.Axis),
+                $"洗回 kinds[10] → '{revResolved.Axis?.Zh ?? "(无轴)"}'/kinds[{string.Join(",", revResolved.Kinds)}]"
+                + " ≠ 期望 '对方墓地:卡'/[10]（显式单侧反向保留）");
+
+            // 奖励 Then 夹具（2026-11-30 极性单侧不变量）：branch.then 奖励实例与主干同口径——
+            // 洗回 kinds[9,10] 在奖励位同样折叠为己方（显式 kinds 只能收窄）。
+            var defReward = CardEffectConverter.ConvertOne(new CardEffectData
+            {
+                Id = "VERIFY_B1_REWARD_THEN",
+                DisplayName = "B1 奖励 Then 夹具",
+                AtomicEffects = new List<AtomicEffectEntry>
+                {
+                    new AtomicEffectEntry
+                    {
+                        refId = "d3ed120d", value = 1,
+                        branch = new BranchEntryData
+                        {
+                            settle = (int)BranchSettleKind.Gate,
+                            gateId = "FirstEffectThisTurn", // 有效局面条件（CompositeAtomG4Verifier 夹具同款）
+                            then = new List<AtomicEffectEntry>
+                                { new AtomicEffectEntry { refId = "9af09c90", value = 1, kinds = new List<int> { 9, 10 } } },
+                        },
+                    },
+                },
+            }, "VERIFY_B1");
+            var rewardAtom = defReward?.Effects?.FirstOrDefault()?.Branch?.Then?.FirstOrDefault();
+            var rewardZh = rewardAtom?.Axis?.Zh ?? "(无轴)";
+            var rewardKinds = rewardAtom?.TargetKinds ?? new List<int>();
+            Check("6", rewardZh == "己方墓地:卡" && rewardKinds.Count == 1 && rewardKinds[0] == 9,
+                $"奖励 Then：洗回 kinds[9,10] → '{rewardZh}'/kinds[{string.Join(",", rewardKinds)}]"
+                + " ≠ 期望 '己方墓地:卡'/[9]");
 
             // executor 结算 → TargetAxisResolver 真实消费
             TargetAxisResolver.LiveResolutions = 0;

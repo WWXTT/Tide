@@ -528,12 +528,14 @@ namespace CardCore
         /// p&lt;0（有害）→ 对方侧 / p&gt;0（有益）→ 己方侧。仅改写 **Both 侧别** selector——
         /// 区域经 OwnOf/EnemyOf、角色直接 OwnCharacter/EnemyCharacter（角色 Zone=None，
         /// OwnOf 会误命中 Self）；单侧/自己 selector 原样（行已显式声明侧别）。
-        /// kinds 已显式声明的条目**不经此口**（实例收窄/代价锁侧优先）。p=0 或轴空原样返回；
-        /// 收窄结果恒非空（Both selector 必有单侧对应 token）。</summary>
+        /// 带极性判定阈值统一为 p != 0（2026-11-30 域解析单一化——旧 ±0.5 死区删除，表数据恒
+        /// -1/0/1 行为不变）；本口对**所有**受体轴无条件执行（极性单侧不变量：显式 kinds 只能
+        /// 收窄、不得恢复双方——调用纪律=解析单源 EffectDomainResolver，勿再各自判「kinds 显式
+        /// 则跳过」）。p=0 或轴空原样返回；收窄结果恒非空（Both selector 必有单侧对应 token）。</summary>
         public static TargetAxis NarrowByPolarity(TargetAxis axis, float polarity)
         {
             if (axis == null) return axis;
-            float p = polarity < -0.5f ? -1f : polarity > 0.5f ? 1f : 0f;
+            float p = polarity < 0f ? -1f : polarity > 0f ? 1f : 0f;
             if (p == 0f) return axis;
             var result = new TargetAxis { Filter = axis.Filter };
             foreach (var s in axis.Selectors)

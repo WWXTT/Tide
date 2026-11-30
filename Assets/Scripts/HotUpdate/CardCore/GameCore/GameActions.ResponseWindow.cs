@@ -16,11 +16,15 @@ namespace CardCore
         /// + 特殊代价 executor.CanActivate 内含 CostHandlerRegistry）——付不起的不进弹窗。
         /// 候选=0 → 调用方直接 Pass（跳过弹窗）。候选=守卫能力（速度1响应）+ 待发自愿效果 +
         /// 主动能力（回合方主阶段）+ 手牌响应卡（2026-10-16 二期窗口 UI 补接，见 ③）。
+        /// 操控回合锁（2026-11-30）：被锁回合玩家恒无候选（调用方自动 Pass）——被操控方全程
+        /// 让过，含连锁窗/守卫窗；不在此过滤会在 ProcessPriority 等到其决策=卡死。
         /// </summary>
         public static List<ResponseOption> CollectAvailableResponses(GameCore core, Player p)
         {
             var options = new List<ResponseOption>();
             if (core?.StackEngine == null || p == null || core.IsGameOver) return options;
+            if (core.TurnEngine?.IsCurrentTurnLocked == true && core.TurnEngine.TurnPlayer == p)
+                return options; // 操控回合锁：被锁玩家无响应候选=自动让过（2026-11-30）
             var engine = core.StackEngine;
 
             // ① 守卫能力（速度1响应）：栈上有对方的攻击宣言 → 己方未横置守卫生物

@@ -110,6 +110,20 @@ namespace CardCore
                         // 迟延补推进：AdvanceFromStandby 自带 Standby+无窗守卫，多余调用幂等
                         _turnEngine.AdvanceFromStandby();
                     }
+                    else if (foldPhase == PhaseType.Main
+                        && _turnEngine.IsCurrentTurnLocked
+                        && CardCore.TargetSelectionService.PendingRequests == 0)
+                    {
+                        // 操控回合锁自动结束（2026-11-30）：被锁回合无人驱动（玩家无法操作，
+                        // GameActions 各意图闸全拒），帧泵代为自动结束——「主→结束仅 IntentEndTurn」
+                        // 口径的唯一引擎例外（见 ⑧ 注）。走 GameActions.EndTurn 正链：窗①压窗
+                        // 排干收口/联机 intent 上报同口；不可结束态（栈未空/非激活/结算中）被
+                        // EndTurn 静默拒绝，本帧返回下帧重试，无需额外守卫。系统强制抉择未决
+                        // （目标选择待答）时与上两支同守卫让路。
+                        var lockCore = GameCore.Instance;
+                        if (lockCore != null && !lockCore.IsGameOver)
+                            GameActions.EndTurn(lockCore, _turnEngine.TurnPlayer);
+                    }
                 }
             }
         }

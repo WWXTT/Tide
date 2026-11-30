@@ -917,7 +917,9 @@ namespace CardCore.Attribute
         }
 
         /// <summary>同域分组判定（② 的分组键）：kinds 序列 + filter + effCount + 轴短语等价
-        ///（随机/defer 档不并组——结算期自解析语义不同）。</summary>
+        ///（随机/defer 档不并组——结算期自解析语义不同）。kinds 消费口径=EffectDomainResolver
+        /// 的**钉域前**区级视图（2026-11-30 阻断项 2：全取钉域只收窄候选 Axis，不收窄分组键
+        /// 粒度——否则 count=0 全取原子与同 kinds 指名原子误并组共享目标）。</summary>
         private static bool SameTargetGroup(AtomTargetSpec a, AtomTargetSpec b)
         {
             if (a.Random || b.Random || a.Defer || b.Defer) return false;

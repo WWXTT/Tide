@@ -527,9 +527,14 @@ namespace CardCore.Editor
                 Assert(GameActions.PlayCard(core, p1, sweepCard), "打出全域伤害（红4）");
                 GameActions.DrainStack(core);
 
-                Assert(a1.GetLife() == 4 && a2.GetLife() == 4 && b1.GetLife() == 4 && b2.GetLife() == 4
+                // 2026-11-30 极性单侧不变量（策略变更）：显式双 kinds{1,2} + p=-1 → 收窄对方侧
+                //（EffectDomainResolver 折叠，轴=对方战场:生物）——全域对称扫场自此需 p=0 行
+                // 或拆双原子表达；本夹具改验「全取档单侧结算」。
+                Assert(a1.GetLife() == 5 && a2.GetLife() == 5
+                       && b1.GetLife() == 4 && b2.GetLife() == 4
                        && p1.Life == p1Life && p2.Life == p2Life,
-                       "全域行为：双方全部生物各受 1（全取档结算，域={1,2}；角色不参与全取——2026-11-06 定案）");
+                       "全域行为（单侧）：对方全部生物各受 1（全取档结算；己方生物不动——"
+                       + "显式双 kinds{1,2}+p=-1 按极性单侧不变量收窄对方侧，2026-11-30；角色不参与全取——2026-11-06 定案）");
             }
             finally
             {
