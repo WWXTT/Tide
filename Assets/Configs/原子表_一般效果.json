@@ -73,10 +73,10 @@
   },
   {
     "ID": "43ac095e",
-    "TextHash": "a766340d",
+    "TextHash": "61e1a892",
     "Domain": "双方手牌:卡",
     "EnumName": "弃牌",
-    "DisplayName": "从手牌中弃掉{value}张手牌",
+    "DisplayName": "从手牌中弃掉{target}",
     "EffectType": "DiscardCard",
     "TargetFilter": null,
     "Polarity": -1,

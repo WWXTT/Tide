@@ -51,9 +51,13 @@ namespace CardCore.Editor.Tests
     public static class TideObservationDeckVerifier
     {
         // 2026-11-03 教学池红卡改名对齐：火灵→火灵·攻/守、火种→火种·锐/厚、火炬退役
-        private const string CardA = "火灵·攻";   // 红低费
+        // 2026-12-01 夹具再跟进（火灵 2026-11-30 回改**同名双型**：仅攻/仅守各 1/1、同效果，名字不可分）：
+        //   A 取 ByName 首型=仅攻（与旧火灵·攻逐位同属性，通用混组/垫材不受影响）；
+        //   C 改唯一名 1/1 白板「教学·灰源」（本文件对 C 只用作第三混组份/备用卡/墓地素材）；
+        //   ⑯ 攻/守对极改 ByChassis 按资格标志选型（见该方法注），RunMain 牌组一改显式构造含双型。
+        private const string CardA = "火灵";       // 红低费（同名双型，ByName 解析到首型=仅攻）
         private const string CardB = "火苗";   // 红低费（0 费，2/2；原火种·锐）
-        private const string CardC = "火灵·守";   // 红低费
+        private const string CardC = "教学·灰源"; // 1/1 白板 0 费（原火灵·守同名不可按名分辨，替以唯一名白板）
         private const string CardD = "虚空巨像"; // 绿高费（9/9，费用 7-9 档素材）
 
         private readonly struct Check
@@ -95,7 +99,10 @@ namespace CardCore.Editor.Tests
         private static void RunMain(List<CardData> catalog, StringBuilder log, List<Check> checks)
         {
             var core = GameCore.Instance;
-            var deck1Data = Mix(catalog, (CardA, 10), (CardB, 10), (CardC, 10)); // 30
+            // 2026-12-01（火灵同名双型跟进）：牌组改显式构造（RedFixtureDeck 单源）——保 ⑭ 的
+            // 同种并组与 ⑯ 的攻/守对极都有素材（ByChassis 按资格标志选型，防文件序漂移）；
+            // 内容组数/标签分布与旧 火灵·攻/守 夹具逐位一致（同属性同费用）。
+            var deck1Data = RedFixtureDeck(catalog);
             var deck2Data = Mix(catalog, (CardD, 10), (CardA, 10), (CardB, 10)); // 30（红+绿混色，标签口径覆盖）
 
             // ================= ⓪ 维度握手（v21 卡组分布与策略分界 2026-11-24：+countInZone [157]/
@@ -322,7 +329,8 @@ namespace CardCore.Editor.Tests
 
             // 第 31 张同种卡入库（衍生物入库等价路径：直接 Add）→ v21 不再截断：并组、张数合计 31、
             // g[13] 照走；新张 IndexOfCard 指向其所在组槽（v20 及以前：30 槽被物理卡占满，第 31 张 -1）
-            var spare = CardLoader.BuildDeck(new List<CardData> { ByName(catalog, CardC) }, 1)[0];
+            // 2026-12-01（火灵同名双型）：spare 用牌组里实有的火苗（CardC 灰源已不在 RunMain 牌组）
+            var spare = CardLoader.BuildDeck(new List<CardData> { ByName(catalog, CardB) }, 1)[0];
             spare.SetController(core.Player1);
             zm4.GetZoneContainer(core.Player1).Add(spare, Zone.Deck);
             var obsD = TideObservation.Build(core, core.Player1, false, null);
@@ -331,7 +339,7 @@ namespace CardCore.Editor.Tests
             int g13Raw = Mathf.RoundToInt(obsD.Globals[13] * 60f);
             // 新张应并入「与它同一种卡」的组：该组张数 = 入库前张数 + 1（按新张自己的结构哈希定位，
             // 不写死组序/张数——夹具里哪种卡并给谁由卡表决定）
-            int spareIdx = TideCardIndex.IndexOf(ByName(catalog, CardC).StructureContentHash);
+            int spareIdx = TideCardIndex.IndexOf(ByName(catalog, CardB).StructureContentHash);
             int before = full.FindIndex(g => g.structure == spareIdx);
             int after = thirtyOne.FindIndex(g => g.structure == spareIdx);
             bool spareOk = before >= 0 && after >= 0 && thirtyOne[after].count == full[before].count + 1
@@ -424,7 +432,8 @@ namespace CardCore.Editor.Tests
             // ---- ⑫ 实例态不同的同种卡不并组：满库 30 张（三种各 10）里给 1 张火灵·攻挂潜行指示物
             //     （卡特征 [13] 变 1）——合并判据=特征行全同，该张应独立成组（9 + 1），其余两种仍各 1 组；
             //     IndexOfCard：被标记张 → 1 张组槽，其余同种 → 9 张组槽 ----
-            var deck1Data = Mix(catalog, (CardA, 10), (CardB, 10), (CardC, 10));
+            // 2026-12-01（火灵同名双型）：⑫⑯ 共用此牌组——⑯ 的攻/守对极须都在库（RedFixtureDeck）
+            var deck1Data = RedFixtureDeck(catalog);
             core.InitGame(CardLoader.BuildDeck(deck1Data, 1), CardLoader.BuildDeck(deck2Data, 1),
                 rngSeed: 22, skipOpeningDraw: true, deferStart: true);
             var p1 = core.Player1;
@@ -508,24 +517,26 @@ namespace CardCore.Editor.Tests
                 chassisOk &= d.GuardAbility ? grdType == typeGuard && grdHash != 0f : grdType == 0f && grdHash == 0f;
                 chassisOk &= d.AtomContentHashes != null && d.AtomContentHashes.Length == TideObservation.AtomIdSlots;
             }
-            var dataAtk = ByName(catalog, CardA);
-            var dataGrd = ByName(catalog, CardC);
+            // 2026-12-01（火灵同名双型）：⑯ 攻/守对极按资格标志选型（名字不可分；不硬编码 ID，
+            // 防教学池内容重推漂移——与全文件「按名解析」惯例的例外在此说明）。
+            var dataAtk = ByChassis(catalog, attack: true, guard: false);
+            var dataGrd = ByChassis(catalog, attack: false, guard: true);
             bool distinctOk = dataAtk.AttackAbility && !dataAtk.GuardAbility && !dataGrd.AttackAbility && dataGrd.GuardAbility
                 && dataAtk.StructureContentHash != dataGrd.StructureContentHash;
-            var atkCard = deckCards.First(c => CardNameOf(c) == CardA);
-            var grdCard = deckCards.First(c => CardNameOf(c) == CardC);
+            var atkCard = deckCards.First(c => CardNameOf(c) == "火灵" && IsChassis(c, attack: true, guard: false));
+            var grdCard = deckCards.First(c => CardNameOf(c) == "火灵" && IsChassis(c, attack: false, guard: true));
             zm.MoveCard(atkCard, p1, Zone.Deck, Zone.Battlefield);
             zm.MoveCard(grdCard, p1, Zone.Deck, Zone.Battlefield);
             obsChassis = TideObservation.Build(core, p1, false, null);
             int sa = TideObservation.IndexOfCard(core, p1, atkCard);
             int sg = TideObservation.IndexOfCard(core, p1, grdCard);
             bool canAttackOk = sa >= 0 && sg >= 0
-                && obsChassis.Cards[sa * TideObservation.NCard + 7] == 1f // 火灵·攻：有攻资格、未横置、力量>0
-                && obsChassis.Cards[sg * TideObservation.NCard + 3] > 0f // 火灵·守力量>0 的前提下……
+                && obsChassis.Cards[sa * TideObservation.NCard + 7] == 1f // 火灵攻型：有攻资格、未横置、力量>0
+                && obsChassis.Cards[sg * TideObservation.NCard + 3] > 0f // 火灵守型力量>0 的前提下……
                 && obsChassis.Cards[sg * TideObservation.NCard + 7] == 0f; // ……[7] 仍为 0——闸确实来自攻资格
             checks.Add(new Check(chassisOk && distinctOk && canAttackOk,
                 $"战斗底盘入身份：攻/守资格应落原子槽 [{CardIdentityService.ChassisAttackSlot}]/[{CardIdentityService.ChassisGuardSlot}]（声明=Attack/Guard 类型行"
-                + $" {typeAttack}/{typeGuard}，未声明=0），火灵·攻/守结构哈希应不同，[7] 可攻击=攻 1/守 0；实际 槽位={chassisOk} 可分辨={distinctOk} 粗判={canAttackOk}"));
+                + $" {typeAttack}/{typeGuard}，未声明=0），火灵攻/守型结构哈希应不同，[7] 可攻击=攻 1/守 0；实际 槽位={chassisOk} 可分辨={distinctOk} 粗判={canAttackOk}"));
         }
 
         // ======================================== v15 场景（2026-11-18 场地特殊化·拆槽） ========================================
@@ -785,6 +796,32 @@ namespace CardCore.Editor.Tests
         private static CardData ByName(List<CardData> catalog, string name)
             => catalog.FirstOrDefault(c => c != null && c.CardName == name)
                ?? throw new InvalidOperationException($"卡池找不到「{name}」（卡名变更？验证器夹具须跟进）");
+
+        /// <summary>2026-12-01（火灵同名双型）：按攻/守资格标志从「火灵」双型里选卡数据——
+        /// 2026-11-30 卡池回改后仅攻/仅守两型同名（各 1/1、同效果），名字不可分；不硬编码 ID
+        /// （防教学池内容重推漂移，与 ByName 同款响亮失败）。⑯ 攻/守对极与 RunMain 牌组构造用。</summary>
+        private static CardData ByChassis(List<CardData> catalog, bool attack, bool guard)
+            => catalog.FirstOrDefault(c => c != null && c.CardName == "火灵"
+                    && c.AttackAbility == attack && c.GuardAbility == guard)
+               ?? throw new InvalidOperationException($"卡池找不到「火灵」{(attack ? "仅攻" : "仅守")}型（双型缺一？验证器夹具须跟进）");
+
+        /// <summary>同 ByChassis 的实例版（手牌/牌库里的 CardWrapper 按其 CardData 资格判型）。</summary>
+        private static bool IsChassis(Card c, bool attack, bool guard)
+        {
+            var d = c is CardWrapper cw ? cw.GetData() : null;
+            return d != null && d.CardName == "火灵" && d.AttackAbility == attack && d.GuardAbility == guard;
+        }
+
+        /// <summary>2026-12-01（火灵同名双型跟进）：红夹具牌组=攻型10+守型10+火苗10——
+        /// 与旧 火灵·攻/守 夹具的内容组数/张数/标签逐位一致（⑫ ⑭ ⑯ 共用；RunMain 与 V21 各建一份）。</summary>
+        private static List<CardData> RedFixtureDeck(List<CardData> catalog)
+        {
+            var list = new List<CardData>();
+            for (int i = 0; i < 10; i++) list.Add(ByChassis(catalog, attack: true, guard: false));
+            for (int i = 0; i < 10; i++) list.Add(ByChassis(catalog, attack: false, guard: true));
+            for (int i = 0; i < 10; i++) list.Add(ByName(catalog, CardB));
+            return list;
+        }
 
         /// <summary>观测某槽区的身份下标集（valid=1 槽读 [27] StructureSlot）——一槽一卡的区域用
         ///（手牌/墓地/除外）；牌库块是分组槽，改用 ReadDeckBlock（v21）。</summary>

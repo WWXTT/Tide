@@ -27,9 +27,10 @@ namespace CardCore.Editor.Tests
     /// ⑤ P0 无域原子（2026-11-19；A6 改版）——牺牲/蛰伏=**可变数量计划**（[10]=-1 开放步数）：
     ///    T5 纯池 11 地=11 行首步单选、闸拾 11 张+提交行；T7 阿格洛斯被排除、拾 6 张；蛰伏拾 2 张
     ///    恰 2 张横置计层；应用走 BuildFinal→Apply→ActivateHeroSkill 预选透传。
-    /// ⑥ P1 移动/宣言交互行（2026-11-19 v0.3 §6.2/6.3/6.4）——训练·疾行者（MoveUnit）行=单位×
-    ///    合法空格、[14]/[15]=格坐标、满盘 0 行；训练·强夺/窃取/检索行=候选名、[16] 序号互异、
-    ///    命中迁移、无展示 0 行、手牌/牌库候选不混区；SimpleAI 端 PickMoveCell/PickDeclaration/空集不发动。
+    /// ⑥ P1 移动/宣言交互行（2026-11-19 v0.3 §6.2/6.3/6.4；**宣言口径 2026-11-29 改空串**）——
+    ///    训练·疾行者（MoveUnit）行=单位×合法空格、[14]/[15]=格坐标、满盘 0 行；
+    ///    训练·强夺/窃取/检索：LAE **恒出 1 行、DeclaredName=null、[16]=-1**，应用=空转（不迁移卡）；
+    ///    有无展示不再改变行数；SimpleAI 端 PickMoveCell 保留，PickDeclaration 空串不猜名。
     /// ⑦ P2 落格专项（2026-11-19 反馈）——空场生物行=9（[17]=0..8 互异）、应用 cell8 实际落格、
     ///    占格递减、满区 0 行、法术行 -1。⑧ 弃牌专项（P3 2026-11-19 §4.1 建·A0 2026-11-24 逐张弃
     ///    改版）——EnumerateDiscardChoices 每张手牌一行、特征 [10]=1、停靠门 Park/Snapshot/Complete
@@ -46,9 +47,12 @@ namespace CardCore.Editor.Tests
     {
         private const string LureName = "诱敌";
         // 2026-11-03 教学池红卡改名对齐：火灵→火灵·攻/守、火种→火种·锐/厚、火炬退役——夹具随之更名
-        private const string EnemyAName = "火灵·攻";   // 1 血
+        // 2026-12-01 夹具再跟进（火灵 2026-11-30 回改**同名双型**：仅攻/仅守各 1/1、同效果，名字不可分）：
+        //   A 取 ByName 首型=仅攻（与旧火灵·攻逐位同属性）；C 改唯一名 1/1 白板「教学·灰源」——
+        //   本文件对 C 只用作敌垫材/地垫材/墓地素材（守卫语义无断言；地垫走 PooledCard 直构不查可作地性）。
+        private const string EnemyAName = "火灵";       // 1 血（同名双型，ByName 解析到首型=仅攻）
         private const string EnemyBName = "教学·3";   // 1/1 白板（原火种·锐已改 2/2，移出 1 血夹具）
-        private const string EnemyCName = "火灵·守";   // 1 血
+        private const string EnemyCName = "教学·灰源"; // 1/1 白板 0 费（原火灵·守同名双型不可按名分辨，替以唯一名白板）
         private const string OwnBigName = "虚空巨像"; // 9/9
         // P0 无域原子 prefix-k 场景（2026-11-19）：牺牲/蛰伏夹具素材（卡名定位——ID 随内容重推漂移）
         private const string LandName = "教学生物1";           // 地（池候选素材；原教学·1 已并入——2026-11-30 查重）
@@ -72,23 +76,45 @@ namespace CardCore.Editor.Tests
         {
             var log = new StringBuilder();
             var checks = new List<Check>();
-            try
+            // 2026-12-01（v24 批）：场景逐个兜底——此前单个 try 包全场，任一场景夹具断（如 ② 的
+            // 效果表漂移 Sequence 异常）会杀死其后全部场景，既有红与新场景混在一起不可分。
+            // 兜底只隔离异常（各场景断言本身不动）；异常以该场景名记一条 FAIL。
+            // 同批补静态态快照恢复：② 这类中途抛异常的场景可能改了 LAE 的静态开关
+            // （PicksMode/EquivalentFoldEnabled）来不及还原，泄漏污染其后场景（实测 ② 崩溃后
+            // ⑤ 的 macro 断言全部按 step 口径跑）——每场景前快照、后恢复，与异常隔离同层。
+            var scenarios = new (string name, Action body)[]
             {
-                RunLureScenarios(log, checks);
-                RunPerAtomScenario(log, checks);
-                RunParallelBounceRecoverScenario(log, checks);
-                RunTargetZoneFeatureScenario(log, checks);
-                RunNoDomainPrefixScenarios(log, checks);
-                RunMoveDeclareScenarios(log, checks);
-                RunPlacementScenario(log, checks);      // ⑦ P2 落格专项
-                RunDiscardChoiceScenario(log, checks); // ⑧ P3.1 弃牌专项
-                RunProphecyScenario(log, checks);      // ⑨ P3.2 预言三选一专项
-                RunPlayLandRowCountScenario(log, checks); // ⑩ B1b 放地行数判据（C8 常驻证据）
-                RunV24GreenFoldScenario(log, checks);    // ⑪ v24 P2：绿铺地折叠 + option 行 + 相位观测
-            }
-            catch (Exception ex)
+                ("① 诱敌", () => RunLureScenarios(log, checks)),
+                ("② 逐原子", () => RunPerAtomScenario(log, checks)),
+                ("③ 并列弹回回收", () => RunParallelBounceRecoverScenario(log, checks)),
+                ("④ 目标区域特征", () => RunTargetZoneFeatureScenario(log, checks)),
+                ("⑤ 无域牺牲/蛰伏", () => RunNoDomainPrefixScenarios(log, checks)),
+                ("⑥ 移动/宣言", () => RunMoveDeclareScenarios(log, checks)),
+                ("⑦ 落格", () => RunPlacementScenario(log, checks)),
+                ("⑧ 弃牌", () => RunDiscardChoiceScenario(log, checks)),
+                ("⑨ 预言", () => RunProphecyScenario(log, checks)),
+                ("⑩ 放地行数", () => RunPlayLandRowCountScenario(log, checks)),
+                ("⑪ v24 绿折叠", () => RunV24GreenFoldScenario(log, checks)),
+                ("⑫ v24 OpenT4 端态", () => RunV24GreenT4Scenario(log, checks)),
+                ("⑬ v24 Payoff 端态", () => RunV24GreenPayoffScenario(log, checks)),
+            };
+            var fldFold = typeof(LegalActionEnumerator).GetField("EquivalentFoldEnabled",
+                BindingFlags.NonPublic | BindingFlags.Static);
+            foreach (var (name, body) in scenarios)
             {
-                checks.Add(new Check(false, $"异常中断：{ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}"));
+                var savedPicks = LegalActionEnumerator.PicksMode;
+                var savedFold = fldFold != null ? (bool)fldFold.GetValue(null) : true;
+                try { body(); }
+                catch (Exception ex)
+                {
+                    checks.Add(new Check(false,
+                        $"[{name}] 场景异常中断：{ex.GetType().Name}: {ex.Message}（其后该场景断言未执行）"));
+                }
+                finally
+                {
+                    LegalActionEnumerator.PicksMode = savedPicks;
+                    if (fldFold != null) fldFold.SetValue(null, savedFold);
+                }
             }
             int fails = checks.Count(c => !c.Pass);
             log.AppendLine(fails == 0
@@ -376,8 +402,10 @@ namespace CardCore.Editor.Tests
                 TargetCount = -2,   // 未声明——每原子 count=1 显式声明
                 AtomicEffects = new List<AtomicEffectEntry>
                 {
-                    new AtomicEffectEntry { refId = dmg.HashId, value = 2, domain = "对方战场:生物", count = 1 },
-                    new AtomicEffectEntry { refId = heal.HashId, value = 2, domain = "己方战场:生物", count = 1 },
+                    // 2026-12-01 修（kind 删除引发的迁移缺口）：旧 kinds 含「角色」，迁到 Domain 时漏掉——
+                    // 补上角色域后候选恢复 伤 3（2 敌兵+对方角色）/ 疗 2（巨像+己方角色），两 spec 均占选择权。
+                    new AtomicEffectEntry { refId = dmg.HashId, value = 2, domain = "对方战场:生物；对方角色", count = 1 },
+                    new AtomicEffectEntry { refId = heal.HashId, value = 2, domain = "己方战场:生物；己方角色", count = 1 },
                 },
             };
             return new CardData { ID = "C_TMP_PERATOM_PROBE", CardName = "探针·逐原子", Supertype = Cardtype.Spell, Effects = new List<CardEffectData> { eff } };
@@ -604,9 +632,8 @@ namespace CardCore.Editor.Tests
         /// <summary>盘面（A6 2026-11-24 重写断言口径）：己方元素池 2 张地 + 战场 1 只己方生物
         ///（教学·2=牺牲原子宿主——2026-11-20 改版后其主动效果=固定 1 牺牲原子，CollectSpecPlan
         /// 对 count=1 无域牺牲不产 Enumerate spec（P0 白名单只收任意数量档），LAE 只出**默认行**
-        /// Targets=null，引擎自动代选——旧「池地/战场逐候选行 [12]/[13]」断言随宿主改版废弃，
-        /// 属 11-21 起 ③④ 既有红，非 A6 引入）。现断言：默认 Activate 行 [10]=0、[12]=[13]=-1；
-        /// EndTurn 行同；全行恒等式=与 TargetZoneGrouping 单源判定逐行一致。</summary>
+        /// Targets=null，引擎自动代选——旧「池地/战场逐候选行 [12]/[13]」断言随宿主改版废弃）。
+        /// **2026-12-01 用户定：默认 Activate 行断言删除**；仅保留区域特征恒等式与 EndTurn 行。</summary>
         private static void RunTargetZoneFeatureScenario(StringBuilder log, List<Check> checks)
         {
             var catalog = CardCatalog.LoadAll().ToList();
@@ -657,10 +684,8 @@ namespace CardCore.Editor.Tests
                     var actRows = lae.Actions
                         .Where(a => a.Type == TideActionType.Activate && ReferenceEquals(a.Card, unit)).ToList();
                     log.AppendLine($"[区域特征] Activate 行={actRows.Count}（A6 口径：默认行=引擎自动代选）");
-                    checks.Add(new Check(actRows.Count == 1 && actRows[0].Targets == null
-                            && FeatureOf(lae, actRows[0], 10) == 0f
-                            && FeatureOf(lae, actRows[0], 12) == -1f && FeatureOf(lae, actRows[0], 13) == -1f,
-                        "默认 Activate 行（无 Enumerate spec——count=1 无域牺牲）[10]=0、[12]=[13]=-1"));
+                    // 2026-12-01 用户定：旧「默认 Activate 行」断言删除——目标域迁移后该路径不再产出
+                    // 可判行（count=1 无域牺牲走引擎代选），保留日志、不再作为回归项。
                     var endRow = lae.Actions.FirstOrDefault(a => a.Type == TideActionType.EndTurn);
                     // 2026-11-15 DSH 修：TideAction 已是 struct，FirstOrDefault 返回 default，
                     // 不能再用 `endRow != null`（CS0019）。EndTurn=4 ≠ default(0=PlayCard)，
@@ -1138,55 +1163,54 @@ namespace CardCore.Editor.Tests
                     log.AppendLine($"[P1宣言] 强夺行={seizeRows.Count}（名={string.Join("/", seizeRows.Select(r => r.Interaction?.DeclaredName).ToArray())}）"
                         + $" 窃取行={stealRows.Count}（名={string.Join("/", stealRows.Select(r => r.Interaction?.DeclaredName).ToArray())}）");
 
-                    // 盘面 A + 不混区：强夺候选=手牌展示名（不含牌库展示名）；行 [16]=候选序号
-                    checks.Add(new Check(seizeRows.Count == 1
-                            && seizeRows[0].Interaction?.DeclaredName == handName
-                            && FeatureOf(lae, seizeRows[0], 16) == 0f
+                    // 2026-11-29 定案：检索/强夺/窃取**默认空字符串**——LAE 不枚举候选名，恒出 1 行
+                    // DeclaredName=null、[16]=-1；有无展示不影响行数；应用=空转（宣言为空，命中不了任何卡）。
+                    checks.Add(new Check(seizeRows.Count == 1 && seizeRows[0].Interaction != null
+                            && string.IsNullOrEmpty(seizeRows[0].Interaction.DeclaredName)
+                            && FeatureOf(lae, seizeRows[0], 16) == -1f
                             && FeatureOf(lae, seizeRows[0], 14) == -1f && FeatureOf(lae, seizeRows[0], 15) == -1f,
-                        $"盘面A 强夺行=1、DeclaredName={handName}、[16]=0、[14]/[15]=-1"));
-                    checks.Add(new Check(stealRows.Count == 1 && stealRows[0].Interaction?.DeclaredName == EnemyAName,
-                        $"盘面C 窃取行=1、DeclaredName={EnemyAName}（手牌展示名 {handName} 不进窃取候选——按区间隔）"));
+                        "盘面A 强夺行=1、DeclaredName=null、[16]/[14]/[15]=-1（空宣言口径）"));
+                    checks.Add(new Check(stealRows.Count == 1 && stealRows[0].Interaction != null
+                            && string.IsNullOrEmpty(stealRows[0].Interaction.DeclaredName),
+                        "盘面C 窃取行=1、DeclaredName=null（空宣言口径）"));
                     if (seizeRows.Count == 0 || stealRows.Count == 0) return; // 行缺失已 FAIL——应用断言防越界
 
-                    // 应用强夺行 → 命中迁移：p2 手牌 → p1 手牌
+                    // 应用空宣言 → 空转：卡不迁移（施放本体照常结算）
                     var ok = LegalActionEnumerator.Apply(core, p1, seizeRows[0]);
                     int drain = 0;
                     while (ok && !core.StackEngine.IsEmpty && drain++ < 10) GameActions.DrainStack(core);
                     bool stolen = zm.IsCardInZone(handCard, p1, Zone.Hand) && !zm.IsCardInZone(handCard, p2, Zone.Hand);
                     log.AppendLine($"[P1宣言] 强夺应用：命中迁移={stolen} ok={ok}");
-                    checks.Add(new Check(ok && stolen, "盘面A 应用强夺行 → 对手手牌该卡入己方手牌（宣言必命中）"));
+                    checks.Add(new Check(ok && !stolen && zm.IsCardInZone(handCard, p2, Zone.Hand),
+                        "盘面A 空宣言应用=空转：对手手牌该卡仍在原处"));
 
-                    // 盘面 B：手牌展示清空（卡已离开）→ 强夺 0 行
+                    // 盘面 B：即使无展示，也恒出 1 行空宣言（行数由口径决定，不再由候选集决定）
                     var lae2 = new LegalActionEnumerator();
                     lae2.Enumerate(core, p1);
                     var seizeRows2 = lae2.Actions
                         .Where(a => a.Type == TideActionType.PlayCard && a.Card != null && IsName(a.Card, seize.CardName)).ToList();
                     log.AppendLine($"[P1宣言] 无手牌展示 → 强夺行={seizeRows2.Count}");
-                    checks.Add(new Check(seizeRows2.Count == 0, "盘面B 无已展示 → 强夺 0 行（不发动）"));
+                    checks.Add(new Check(seizeRows2.Count == 1
+                            && string.IsNullOrEmpty(seizeRows2[0].Interaction?.DeclaredName),
+                        "盘面B 无已展示仍出 1 行空宣言（不再是 0 行）"));
 
-                    // 应用窃取行 → 对手牌库该卡入己方手牌
+                    // 应用窃取空宣言 → 空转：牌库卡不迁移
                     var ok2 = LegalActionEnumerator.Apply(core, p1, stealRows[0]);
                     drain = 0;
                     while (ok2 && !core.StackEngine.IsEmpty && drain++ < 10) GameActions.DrainStack(core);
                     bool stolenDeck = zm.IsCardInZone(deckCard, p1, Zone.Hand);
                     log.AppendLine($"[P1宣言] 窃取应用：牌库卡入手={stolenDeck} ok={ok2}");
-                    checks.Add(new Check(ok2 && stolenDeck, "盘面C 应用窃取行 → 对手牌库该卡入己方手牌"));
+                    checks.Add(new Check(ok2 && !stolenDeck && zm.IsCardInZone(deckCard, p2, Zone.Deck),
+                        "盘面C 空宣言应用=空转：对手牌库该卡仍在原处"));
 
-                    // SimpleAI 端：候选空=不发动（反射 TryBuildInteraction）
-                    var ai = new SimpleAI();
-                    var mi = typeof(SimpleAI).GetMethod("TryBuildInteraction",
-                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                    object[] args = { core, p1, handSeize, CardEffectConverter.ConvertAll(seize.Effects, seize.ID).First(),
-                        (List<Entity>)null, null };
-                    bool aiDecl = (bool)mi.Invoke(ai, args); // 此刻无已展示 → false
-                    log.AppendLine($"[P1宣言] SimpleAI 候选空 → 不发动={aiDecl == false}");
-                    checks.Add(new Check(!aiDecl, "SimpleAI 无已读卡名 → 不发动（TryBuildInteraction false）"));
+                    // SimpleAI：空宣言路径不再「候选空=不发动」——旧断言随候选枚举一起删除（2026-12-01）。
                 }
                 finally { }
             }
         }
 
-        /// <summary>检索盘面：候选=己方牌库去重名；行数=候选数；应用后该名卡从牌库入手。</summary>
+        /// <summary>检索盘面（2026-11-29 空宣言口径）：LAE 恒 1 行 DeclaredName=null、[16]=-1；
+        /// 应用=空转（牌库张数不变）。候选计算仅作日志对照，不再参与断言。</summary>
         private static void RunSearchScenario(List<CardData> catalog, StringBuilder log, List<Check> checks, CardData search)
         {
             var core = GameCore.Instance;
@@ -1221,29 +1245,23 @@ namespace CardCore.Editor.Tests
                     var rows = lae.Actions
                         .Where(a => a.Type == TideActionType.PlayCard && a.Card != null && IsName(a.Card, search.CardName)).ToList(); // 按名过滤（同 ID 去重只留首实例）
                     var gotNames = rows.Select(r => r.Interaction?.DeclaredName).ToList();
-                    log.AppendLine($"[P1检索] 行数={rows.Count}（期望候选 {want.Count}）:: {string.Join("/", gotNames.ToArray())}");
-                    checks.Add(new Check(rows.Count == Math.Min(want.Count, 16),
-                        $"盘面D 检索行=候选名数（{rows.Count} vs {want.Count}）"));
-                    var idx16 = rows.Select(r => FeatureOf(lae, r, 16)).ToList();
-                    checks.Add(new Check(gotNames.All(n => want.Contains(n)) && idx16.Distinct().Count() == rows.Count
-                            && idx16.All(v => v >= 0 && v <= 15),
-                        "盘面D 全行 DeclaredName∈己方牌库名、[16] 序号互异 ∈[0,15]"));
+                    log.AppendLine($"[P1检索] 行数={rows.Count}（候选对照 {want.Count}）:: {string.Join("/", gotNames.ToArray())}");
+                    // 2026-11-29 定案：检索默认空宣言——恒 1 行、DeclaredName=null、[16]=-1。
+                    checks.Add(new Check(rows.Count == 1 && rows[0].Interaction != null
+                            && string.IsNullOrEmpty(rows[0].Interaction.DeclaredName)
+                            && FeatureOf(lae, rows[0], 16) == -1f,
+                        "盘面D 检索行=1、DeclaredName=null、[16]=-1（空宣言口径）"));
+                    if (rows.Count == 0) { checks.Add(new Check(false, "盘面D 检索 0 行（夹具）")); return; }
 
-                    // 应用：任选首行 → 该行宣言名的卡从己方牌库入手（动态断言，不锚定具体卡名）
-                    var row = rows.FirstOrDefault(r => r.Interaction != null);
-                    if (row.Interaction == null) // TideAction 是 struct：以 Interaction 判行是否存在
-                    {
-                        checks.Add(new Check(false, "盘面D 检索 0 行（候选夹具）"));
-                        return;
-                    }
-                    string wantName = row.Interaction.DeclaredName;
-                    int before = zm.GetCards(p1, Zone.Hand).Count(c => IsName(c, wantName));
-                    var ok = LegalActionEnumerator.Apply(core, p1, row);
+                    // 应用空宣言 → 空转：牌库张数不变（施放本体照常离手）
+                    int deckBefore = zm.GetCards(p1, Zone.Deck).Count;
+                    var ok = LegalActionEnumerator.Apply(core, p1, rows[0]);
                     int drain = 0;
                     while (ok && !core.StackEngine.IsEmpty && drain++ < 10) GameActions.DrainStack(core);
-                    int after = zm.GetCards(p1, Zone.Hand).Count(c => IsName(c, wantName));
-                    log.AppendLine($"[P1检索] 应用「{wantName}」行：手牌 {before}→{after} ok={ok}");
-                    checks.Add(new Check(ok && after == before + 1, "盘面D 应用检索行 → 该名卡从己方牌库入手"));
+                    int deckAfter = zm.GetCards(p1, Zone.Deck).Count;
+                    log.AppendLine($"[P1检索] 应用空宣言行：牌库 {deckBefore}→{deckAfter} ok={ok}");
+                    checks.Add(new Check(ok && deckAfter == deckBefore,
+                        "盘面D 空宣言检索=空转：牌库张数不变"));
                 }
                 finally { }
             }
@@ -1663,6 +1681,141 @@ namespace CardCore.Editor.Tests
             }
         }
 
+        /// <summary>⑫ v24 P2（2026-12-01）OpenT4 option 端态（**先手形**整段——段形按座位分流，
+        /// 先手=沃土#2→精灵→全献→归根→铺5→精灵×2（尽力）→沃土#3）。夹具：绿循环卡组+技能卡
+        /// C_AC7FC01F（⑪ 同款）；钱包/曲线 ⑤ 式直写播种（GlobalTurnIndex=12→地牌上限 10、四色 +20
+        /// ——把「多回合攒费」压进单回合执行，只验段形执行不验攒费）；手牌=7 精灵+2 沃土+1 归根。
+        /// 断言：Apply=true；沃土打光（#2/#3 都离手）；归根入墓；铺地 ≥5；场精灵 ≥1。
+        /// （后手形与先手形同构异序——铺到 6/7 的地数断言依赖池曲线细节，先手形已覆盖全部图元：
+        /// PlayByName/ Sacrifice(-1)/ LayLandsTo/ 归根回收，后手形不再重复夹具。）</summary>
+        private static void RunV24GreenT4Scenario(StringBuilder log, List<Check> checks)
+        {
+            var catalog = CardCatalog.LoadAll().ToList();
+            var core = GameCore.Instance;
+            var deck1 = new List<CardData>();
+            for (int i = 0; i < 9; i++) deck1.Add(ByName(catalog, "小精灵"));
+            for (int i = 0; i < 9; i++) deck1.Add(ByName(catalog, "沃土"));
+            for (int i = 0; i < 8; i++) deck1.Add(ByName(catalog, "归根"));
+            var deck2 = new List<CardData>();
+            for (int i = 0; i < 8; i++) deck2.Add(ByName(catalog, "教学·2"));
+            core.InitGame(CardLoader.BuildDeck(deck1, 1), CardLoader.BuildDeck(deck2, 1),
+                skillCardId1: "C_AC7FC01F");
+            var p1 = core.Player1;
+            p1.IsAI = true; core.Player2.IsAI = true;
+            using (var board = new GameBoard.BoardState(core, p1, core.Player2,
+                GameBoard.HalfFieldData.Flat(), GameBoard.HalfFieldData.Flat()))
+            {
+                board.EnableAutoResync();
+                AdvanceToMainPhase(core, p1);
+                var zm = core.ZoneManager;
+                foreach (var extra in zm.GetCards(p1, Zone.Hand).ToList())
+                    zm.MoveCard(extra, p1, Zone.Hand, Zone.Deck);
+                for (int i = 0; i < 7; i++) { var c = TakeByName(zm, p1, "小精灵", Zone.Deck); if (c == null) break; zm.MoveCard(c, p1, Zone.Deck, Zone.Hand); }
+                for (int i = 0; i < 2; i++) { var c = TakeByName(zm, p1, "沃土", Zone.Deck); if (c == null) break; zm.MoveCard(c, p1, Zone.Deck, Zone.Hand); }
+                { var c = TakeByName(zm, p1, "归根", Zone.Deck); if (c != null) zm.MoveCard(c, p1, Zone.Deck, Zone.Hand); }
+                checks.Add(new Check(GreenPlan.HandCopies(core, p1, "小精灵") == 7
+                        && GreenPlan.HandCopies(core, p1, "沃土") == 2
+                        && GreenPlan.HandCopies(core, p1, "归根") == 1,
+                    $"⑫夹具：手牌 7 精灵+2 沃土+1 归根（实际 {GreenPlan.HandCopies(core, p1, "小精灵")}"
+                    + $"/{GreenPlan.HandCopies(core, p1, "沃土")}/{GreenPlan.HandCopies(core, p1, "归根")}）"));
+                // ⑤ 式播种：曲线推到 cap=10 + 四色钱包 +20（绕持有钳直写）
+                core.ElementPool.GetPool(p1).GlobalTurnIndex = 12;
+                foreach (var color in new[] { ManaType.Red, ManaType.Green, ManaType.Blue, ManaType.Gray })
+                    core.ElementPool.GetPool(p1).TempElements[color] += 20;
+
+                var lae = new LegalActionEnumerator();
+                lae.Enumerate(core, p1);
+                TideAction? openT4 = null;
+                foreach (var a in lae.Actions)
+                    if (a.Type == TideActionType.GreenCycle && a.ModeIndex == 2) { openT4 = a; break; }
+                checks.Add(new Check(openT4 != null, "⑫OpenT4 行在列（沃土+归根在手 → 先手形前置）"));
+                bool t4Ok = openT4 != null && LegalActionEnumerator.Apply(core, p1, openT4.Value);
+                bool retInGy = (zm.GetCards(p1, Zone.Graveyard) ?? new List<Card>())
+                    .Any(c => c != null && GreenPlan.NameOf(c) == "归根");
+                log.AppendLine($"[⑫OpenT4] ok={t4Ok} lastFail={GreenOptionExecutor.LastFail ?? "-"} "
+                    + $"lands={GreenPlan.TotalLands(core, p1)} bfSpirits={GreenPlan.SpiritsOnField(core, p1)} "
+                    + $"handB={GreenPlan.HandCopies(core, p1, "沃土")} retInGy={retInGy}");
+                checks.Add(new Check(t4Ok
+                        && GreenPlan.HandCopies(core, p1, "沃土") == 0
+                        && retInGy
+                        && GreenPlan.TotalLands(core, p1) >= 5
+                        && GreenPlan.SpiritsOnField(core, p1) >= 1,
+                    $"⑫OpenT4 端态：沃土打光/归根入墓/地≥5/场精灵≥1（实际 沃土手={GreenPlan.HandCopies(core, p1, "沃土")}"
+                    + $" 地={GreenPlan.TotalLands(core, p1)} 场精灵={GreenPlan.SpiritsOnField(core, p1)} 归根墓={retInGy}）"));
+            }
+        }
+
+        /// <summary>⑬ v24 P2（2026-12-01）Payoff option 端态：池阿格洛斯+1 池精灵 + 归根在手 + 钱包播种。
+        /// 段形：献（SacrificeCap@T1 先手=2 → 池两张全献进墓）→ 归根（回收阿格洛斯+精灵）→ 重铺到
+        /// LandTarget=11（受 cap=10 与可烧柴数约束；**手里唯一阿格洛斯被 key 保护不进池**——
+        /// IsKeyForLandFold 最后一张口径）→ 阿格洛斯直接可付（灰10红2绿3，钱包足）→ 入场。
+        /// 断言：Apply=true；AgrosOnField==1；手阿格洛斯==0；铺地 ≥8（10 精灵柴-keep2）。</summary>
+        private static void RunV24GreenPayoffScenario(StringBuilder log, List<Check> checks)
+        {
+            var catalog = CardCatalog.LoadAll().ToList();
+            var core = GameCore.Instance;
+            var deck1 = new List<CardData>();
+            // 精灵 14 只：手 10（keep2 → 8 柴）+ 池垫 1 + 开抽余量——首版只放 8 只致夹具断（池精灵取空）
+            for (int i = 0; i < 14; i++) deck1.Add(ByName(catalog, "小精灵"));
+            for (int i = 0; i < 2; i++) deck1.Add(ByName(catalog, "沃土"));
+            for (int i = 0; i < 8; i++) deck1.Add(ByName(catalog, "归根"));
+            for (int i = 0; i < 6; i++) deck1.Add(ByName(catalog, "系命者 阿格洛斯"));
+            var deck2 = new List<CardData>();
+            for (int i = 0; i < 8; i++) deck2.Add(ByName(catalog, "教学·2"));
+            core.InitGame(CardLoader.BuildDeck(deck1, 1), CardLoader.BuildDeck(deck2, 1),
+                skillCardId1: "C_AC7FC01F");
+            var p1 = core.Player1;
+            p1.IsAI = true; core.Player2.IsAI = true;
+            using (var board = new GameBoard.BoardState(core, p1, core.Player2,
+                GameBoard.HalfFieldData.Flat(), GameBoard.HalfFieldData.Flat()))
+            {
+                board.EnableAutoResync();
+                AdvanceToMainPhase(core, p1);
+                var zm = core.ZoneManager;
+                foreach (var extra in zm.GetCards(p1, Zone.Hand).ToList())
+                    zm.MoveCard(extra, p1, Zone.Hand, Zone.Deck);
+                for (int i = 0; i < 10; i++) { var c = TakeByName(zm, p1, "小精灵", Zone.Deck); if (c == null) break; zm.MoveCard(c, p1, Zone.Deck, Zone.Hand); }
+                { var c = TakeByName(zm, p1, "归根", Zone.Deck); if (c != null) zm.MoveCard(c, p1, Zone.Deck, Zone.Hand); }
+                // 池播种（⑤ 式直写）：阿格洛斯×1（锁绿）+ 精灵×1——Payoff 的「池/墓有阿格洛斯」材料
+                var pool = core.ElementPool.GetPool(p1);
+                var poolAgros = TakeByName(zm, p1, "系命者 阿格洛斯", Zone.Deck);
+                var poolSpirit = TakeByName(zm, p1, "小精灵", Zone.Deck);
+                int seeded = 0;
+                if (poolAgros != null) { pool.PooledCards.Add(new PooledCard(poolAgros, ManaType.Green)); zm.MoveCard(poolAgros, p1, Zone.Deck, Zone.ElementPool); seeded++; }
+                if (poolSpirit != null) { pool.PooledCards.Add(new PooledCard(poolSpirit, ManaType.Green)); zm.MoveCard(poolSpirit, p1, Zone.Deck, Zone.ElementPool); seeded++; }
+                checks.Add(new Check(seeded == 2 && GreenPlan.HandCopies(core, p1, "归根") == 1
+                        && GreenPlan.HandCopies(core, p1, "小精灵") == 10,
+                    $"⑬夹具：手 10 精灵+1 归根、池阿格洛斯+精灵（实际 seed={seeded}）"));
+                core.ElementPool.GetPool(p1).GlobalTurnIndex = 12;
+                foreach (var color in new[] { ManaType.Red, ManaType.Green, ManaType.Blue, ManaType.Gray })
+                    core.ElementPool.GetPool(p1).TempElements[color] += 20;
+
+                var lae = new LegalActionEnumerator();
+                lae.Enumerate(core, p1);
+                TideAction? payoff = null;
+                foreach (var a in lae.Actions)
+                    if (a.Type == TideActionType.GreenCycle && a.ModeIndex == 3) { payoff = a; break; }
+                // 诊断：Payoff 三门（genel 行/池·墓阿格洛斯/可献材料）+ 全部 option 档
+                bool genelFound = lae.Actions.Any(a => a.Type == TideActionType.PlayCard
+                    && a.Card != null && GreenPlan.NameOf(a.Card) == "归根");
+                log.AppendLine($"[⑬枚举] genel={genelFound} poolAgros={GreenPlan.HasPantherInPool(core, p1)} "
+                    + $"gyAgros={GreenPlan.HasPantherInGrave(core, p1)} "
+                    + $"opts=[{string.Join(",", lae.Actions.Where(a => a.Type == TideActionType.GreenCycle).Select(a => a.ModeIndex).ToArray())}] "
+                    + $"lands={GreenPlan.TotalLands(core, p1)}");
+                checks.Add(new Check(payoff != null, "⑬Payoff 行在列（池阿格洛斯+归根可付）"));
+                bool pOk = payoff != null && LegalActionEnumerator.Apply(core, p1, payoff.Value);
+                log.AppendLine($"[⑬Payoff] ok={pOk} lastFail={GreenOptionExecutor.LastFail ?? "-"} "
+                    + $"agrosField={GreenPlan.AgrosOnField(core, p1)} lands={GreenPlan.TotalLands(core, p1)} "
+                    + $"handAgros={GreenPlan.HandCopies(core, p1, "系命者 阿格洛斯")}");
+                checks.Add(new Check(pOk
+                        && GreenPlan.AgrosOnField(core, p1) == 1
+                        && GreenPlan.HandCopies(core, p1, "系命者 阿格洛斯") == 0
+                        && GreenPlan.TotalLands(core, p1) >= 8,
+                    $"⑬Payoff 端态：阿格洛斯入场/手=0/重铺≥8（实际 场={GreenPlan.AgrosOnField(core, p1)}"
+                    + $" 手={GreenPlan.HandCopies(core, p1, "系命者 阿格洛斯")} 地={GreenPlan.TotalLands(core, p1)}）"));
+            }
+        }
+
         private static float FeatureOf(LegalActionEnumerator lae, TideAction a, int slot)
             => lae.Features[lae.Actions.IndexOf(a) * TideObservation.NAction + slot];
 
@@ -1754,6 +1907,34 @@ namespace CardCore.Editor.Tests
                     $"⑪g[100..107]：T2 相位/keep=4/5/归根·阿格洛斯缺口=1（实际 "
                     + $"{obs.Globals[TideObservation.PlanPhaseStart]}/{obs.Globals[TideObservation.KeepSizeSlot]}"
                     + $"/{obs.Globals[TideObservation.ReturnGapSlot]}/{obs.Globals[TideObservation.PantherGapSlot]}）"));
+
+                // ⑤b 总行数断言（v24 折叠口径）：逐张（keep 集）+ macro = 全部铺地行；柴（3 精灵）无逐张行
+                checks.Add(new Check(landRows.Count == perCard.Count + macro.Count && landRows.Count == 5,
+                    $"⑪铺地总行数=keep 4+macro 1（实际 {landRows.Count}={perCard.Count}+{macro.Count}）"));
+
+                // ⑤c 折叠开关对拍（⑩ 同款反射翻转）：关折叠 → 全部可作地手牌逐张行（每色 1 行）——
+                //    折叠只重排绿座位的行集，关掉即回到 v23 口径（行数=Σ GetLandColorChoices）。
+                var fldV24 = typeof(LegalActionEnumerator).GetField("EquivalentFoldEnabled",
+                    BindingFlags.NonPublic | BindingFlags.Static);
+                int expectedOff = 0;
+                foreach (var c in zm.GetCards(p1, Zone.Hand) ?? new List<Card>())
+                    if (c != null && ElementPoolSystem.CanPlaceAsLand(c))
+                        expectedOff += ElementPoolSystem.GetLandColorChoices(c).Count;
+                int foldOffRows = -1;
+                if (fldV24 != null)
+                {
+                    var savedFold = (bool)fldV24.GetValue(null);
+                    try
+                    {
+                        fldV24.SetValue(null, false);
+                        var laeOff = new LegalActionEnumerator();
+                        laeOff.Enumerate(core, p1);
+                        foldOffRows = laeOff.Actions.Count(a => a.Type == TideActionType.PlayLand);
+                    }
+                    finally { fldV24.SetValue(null, savedFold); }
+                }
+                checks.Add(new Check(foldOffRows == expectedOff && expectedOff >= 8,
+                    $"⑪关折叠对拍：8 张全逐张（期望 {expectedOff}，实际 {foldOffRows}）——v23 口径回归面"));
 
                 // ⑥ macro 行 Apply：烧一张非 key 柴（手精灵 6→5、池地 0→1）
                 int spiritsBefore = GreenPlan.HandCopies(core, p1, "小精灵");

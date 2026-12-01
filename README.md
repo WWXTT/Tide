@@ -98,7 +98,8 @@
  StackEngine ─── 速度与优先权：条件发动直接入栈；速度发动比记速器；双方 Pass 后 LIFO 结算
         │
         ▼
- EffectExecutionEngine ── 结算 → 自发连锁（收触发 → SBA → 再收触发，跑到稳定）
+ EffectExecutor + StackEngine.FinishResolution ── 单效果结算 → 自发连锁（收触发 → SBA 入栈开窗 →
+ 到点重查 → 再收触发，跑到稳定）
         │
         ▼
  EffectHandlerRegistry ── 按 EffectType 分派原子 handler（伤害/抽牌/指示物/光环/引擎…）

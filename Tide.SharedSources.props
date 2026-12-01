@@ -1,0 +1,70 @@
+<!--
+  Tide.SharedSources.props —— TideServer / TideSim 共享源清单·单源（2026-12-01 S2 落地，
+  docs/训练重启前_缺陷修复计划_2026-12.md §S2）。
+
+  根因（D1 清单漂移）：同一份 AI/NeuralEnv 共享清单此前在 TideServer.csproj 与 TideSim.csproj
+  各写一份，新增共享 .cs 无机制提醒同步——2026-12-01 曾漏 6 件（GreenPlan/GreenOptionExecutor/
+  TargetPickGate/ScriptBcRecorder/ScriptActionProbe/CardPlayability）直接卡全链构建。
+  现收拢为本文件唯一清单，两工程各以 ..\Tide.SharedSources.props 相对 Import（服务器仓本就依赖
+  ..\Assets\...，不改变其「只能在工作区内构建」的既有事实）。
+
+  边界（勿越）：
+  · 只登记「NeuralEnv/AI 共享子集」= S1 后两端均已证可编译的 15 件（S2 明确不追求一次并完）；
+  · 各工程私有件留在各自 csproj——TideSim：AiDuelRunner / TutorialScenario / HeadlessAiShims /
+    DeckCompositionValidator / KeywordCatalog / ColorFilter；Unity 依赖件（TideHeadlessDriver 等）不进任何无头工程；
+  · CardCore 通配与 UI\Data 显式行暂留在各自 csproj，待后续批次再议；
+  · 新增共享 .cs 只改本文件，两端同生效；路径一律 $(MSBuildThisFileDirectory)（= 本文件所在外仓根）。
+-->
+<Project>
+
+  <ItemGroup>
+    <!-- 2026-10-26 deckstats：SimpleAI/AiStrategy 无 Unity 依赖（动作耗尽启发=游戏内 AI 档驱动），
+         随 BattleController shim（HeadlessAiShims.cs）一起进无头编译——三套预组批量对战统计用。 -->
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\SimpleAI.cs" Link="Shared\AI\SimpleAI.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\AiStrategy.cs" Link="Shared\AI\AiStrategy.cs" />
+    <!-- 2026-11-09 拆分：AiStrategy 三主题策略各自成文件（类型名不变），随基类一并登记。 -->
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\RedAggroStrategy.cs" Link="Shared\AI\RedAggroStrategy.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\GreenRampStrategy.cs" Link="Shared\AI\GreenRampStrategy.cs" />
+    <!-- 2026-12-02 D4 大文件拆分：GreenRampStrategy 六个 partial 件（纯结构拆分、行为零变化；
+         验收=同种子 1200 局 A/B 逐字节一致，docs/训练重启前_缺陷修复计划_2026-12.md §D4）。 -->
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\GreenRampStrategy.Judgments.cs" Link="Shared\AI\GreenRampStrategy.Judgments.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\GreenRampStrategy.FixedLines.cs" Link="Shared\AI\GreenRampStrategy.FixedLines.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\GreenRampStrategy.LandDiscard.cs" Link="Shared\AI\GreenRampStrategy.LandDiscard.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\GreenRampStrategy.TargetOrder.cs" Link="Shared\AI\GreenRampStrategy.TargetOrder.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\GreenRampStrategy.ManaPool.cs" Link="Shared\AI\GreenRampStrategy.ManaPool.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\GreenRampStrategy.ComboState.cs" Link="Shared\AI\GreenRampStrategy.ComboState.cs" />
+    <!-- 2026-12-01 绿预组规划抽取：GreenRampStrategy 引用 GreenPlan（新件漏登记曾卡 CS0103，S1 补齐） -->
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\GreenPlan.cs" Link="Shared\AI\GreenPlan.cs" />
+    <!-- P0 2026-11-19 无域原子目标：牺牲候选顺序单源（GreenRampStrategy 与 LAE 共用） -->
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\HeroSkillTargetPolicy.cs" Link="Shared\AI\HeroSkillTargetPolicy.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\BlueControlStrategy.cs" Link="Shared\AI\BlueControlStrategy.cs" />
+
+    <!-- NeuralEnv（训练侧同源编译，不复制「什么算合法动作/观测」；纯 C#，无 UnityEngine） -->
+    <!-- 2026-11-28：TargetPickPlan 已从 LAE 提取到 TargetPickGate.cs（2026-11-24 A6 重构），LAE 引用须同编 -->
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\TargetPickGate.cs" Link="Shared\AI\NeuralEnv\TargetPickGate.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\LegalActionEnumerator.cs" Link="Shared\AI\NeuralEnv\LegalActionEnumerator.cs" />
+    <!-- 2026-12-02 D4 大文件拆分：LegalActionEnumerator 七个 partial 件（纯结构拆分、行为零变化；
+         验收=同种子 1200 局 A/B 逐字节一致）。 -->
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\LegalActionEnumerator.GreenCycle.cs" Link="Shared\AI\NeuralEnv\LegalActionEnumerator.GreenCycle.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\LegalActionEnumerator.Apply.cs" Link="Shared\AI\NeuralEnv\LegalActionEnumerator.Apply.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\LegalActionEnumerator.MainRows.cs" Link="Shared\AI\NeuralEnv\LegalActionEnumerator.MainRows.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\LegalActionEnumerator.ResponseRows.cs" Link="Shared\AI\NeuralEnv\LegalActionEnumerator.ResponseRows.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\LegalActionEnumerator.TargetPlan.cs" Link="Shared\AI\NeuralEnv\LegalActionEnumerator.TargetPlan.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\LegalActionEnumerator.PickSteps.cs" Link="Shared\AI\NeuralEnv\LegalActionEnumerator.PickSteps.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\LegalActionEnumerator.Features.cs" Link="Shared\AI\NeuralEnv\LegalActionEnumerator.Features.cs" />
+    <!-- 2026-11-28：SimpleAI 的 BC 录制钩子；2026-11-29：其依赖 ScriptActionProbe 一并登记 -->
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\ScriptBcRecorder.cs" Link="Shared\AI\NeuralEnv\ScriptBcRecorder.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\ScriptActionProbe.cs" Link="Shared\AI\NeuralEnv\ScriptActionProbe.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\TideObservation.cs" Link="Shared\AI\NeuralEnv\TideObservation.cs" />
+    <!-- 2026-12-02 D4 大文件拆分：TideObservation 两个 partial 件（纯结构拆分、行为零变化；
+         验收=同种子 1200 局 A/B 逐字节一致）。 -->
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\TideObservation.Zones.cs" Link="Shared\AI\NeuralEnv\TideObservation.Zones.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\TideObservation.Globals.cs" Link="Shared\AI\NeuralEnv\TideObservation.Globals.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\FieldValueReward.cs" Link="Shared\AI\NeuralEnv\FieldValueReward.cs" />
+    <!-- 动作预测 S1（2026-11-29）：每卡可打性判定 -->
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\CardPlayability.cs" Link="Shared\AI\NeuralEnv\CardPlayability.cs" />
+    <!-- 2026-12-01 绿预组：LAE 引用 GreenOptionExecutor（绿 option 动作空间），S1 补齐 -->
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\GreenOptionExecutor.cs" Link="Shared\AI\NeuralEnv\GreenOptionExecutor.cs" />
+  </ItemGroup>
+
+</Project>
