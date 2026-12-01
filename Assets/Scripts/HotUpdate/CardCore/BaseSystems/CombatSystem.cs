@@ -407,12 +407,15 @@ namespace CardCore
 
             // 2026-11-18 用户定案：**狩猎也能打结界**——候选池收对方战场上的全部牌（生物 + 结界），
             // 择敌按「生命」比较：生物=当前生命，结界=当前耐久。
-            var pool = new List<Entity>();
+            // 2026-12-01 修正：把**防守方角色**也放进候选池（原实现只有战场卡 → 对方空场时狩猎整段空转，
+            // 与函数头「目标池=角色∪战场卡」的口径不符；阿格洛斯因此每回合白丢一次 12 伤 + 12 系命）。
+            var pool = new List<Entity> { defender };
             foreach (var c in _zoneManager.GetCards(defender, Zone.Battlefield))
                 if (c != null && c.IsAlive) pool.Add(c);
 
-            int HealthOf(Entity t) => t is Card c && c.IsLivingUnit()
-                ? c.GetLife()
+            // 角色按当前生命参与比较（旧实现里非卡一律返回 0，等于角色永远最优先、永远不打生物）
+            int HealthOf(Entity t) => t is Player p ? p.Life
+                : t is Card c && c.IsLivingUnit() ? c.GetLife()
                 : (t is Card e ? e.GetCounterCount(Attribute.CounterRules.DurabilityCounter) : 0);
 
             foreach (var hunter in _zoneManager.GetCards(turnPlayer, Zone.Battlefield).ToList())
@@ -425,11 +428,14 @@ namespace CardCore
                 var candidates = pool.Where(t => CanAttackTarget(hunter, t, turnPlayer)).ToList();
                 if (candidates.Count == 0) continue;
                 Entity target = candidates
-                    .Where(t => t is Card c && (c.IsLivingUnit() || c.GetCounterCount(Attribute.CounterRules.DurabilityCounter) > 0))
+                    .Where(t => t is Player || (t is Card c
+                                && (c.IsLivingUnit() || c.GetCounterCount(Attribute.CounterRules.DurabilityCounter) > 0)))
                     .OrderBy(HealthOf)
                     .ThenBy(DefenseLayerCount)
                     .FirstOrDefault();
                 if (target == null) continue;
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_HUNT") == "1")
+                    Console.WriteLine($"[dbg-hunt] {hunter.ID} -> {(target as Player)?.Name ?? (target as Card)?.ID} (pool={pool.Count})");
                 GameActions.Crumb($"CF-hunt atk={hunter.ID} power={GetPower(hunter)}"
                                   + $" tgt={(target as Card)?.ID ?? (target as Player)?.Name}");
                 ResolveAttackResolution(hunter, target, target, turnPlayer, payTap: false, guardBlocker: null);

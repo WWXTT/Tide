@@ -304,6 +304,15 @@ namespace CardCore
 
         // ======================================== 衍生物内容全价（2026-10-10 无底盘定案） ========================================
 
+        /// <summary>卡面「连接光环部分」的价格合计（与 Derive/ContentPrice 同一计价链）。
+        /// Φ 用（2026-12-01 Q5）：光环/连接源卡只把**光环部分**记 0，其价格改由受益卡按实际作用数承担。</summary>
+        public static float LinkAuraPriceOf(CardData card)
+        {
+            if (card == null) return 0f;
+            ComputeLinkAuraBuckets(card, null, out var total);
+            return total;
+        }
+
         /// <summary>
         /// 衍生物内容全价（总量）：S（含耐久）+ K + E 逐色口径全额，再 + 结构费全额
         /// （攻/守/槽 × ChassisItemRate，无 3 点预算抵扣）——衍生物没走「入组 1 + 抽牌 2」通道，

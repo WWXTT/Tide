@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CardCore;
 using CardCore.Attribute;
+using CardCore.AI.NeuralEnv; // 2026-12-01 解场对齐：目标序按键 = 场塑形值
 
 namespace CardCore.AI
 {
@@ -301,7 +302,8 @@ namespace CardCore.AI
             var ordered = list.OrderByDescending(e =>
             {
                 if (e is Card c && c.IsAlive && c.GetZone() == Zone.Battlefield && ReferenceEquals(c.GetController(), opp))
-                    return 1000 + (c.IsLivingUnit() ? (core?.LayerEngine?.CalculatePower(c) ?? 0) : 0);
+                    // 2026-12-01 解场对齐：按场塑形值降序（内容价含结构/K/E/状态），不再只看攻击力
+                    return 1000f + (c.IsLivingUnit() ? FieldValueReward.CardDynamicValue(core, c) : 0f);
                 if (e is Player p && ReferenceEquals(p, opp)) return 500; // 对方角色：没牌可解才打脸
                 return 0; // 己方牌/其他垫底（双方域的静默自伤陷阱，2026-11-30 实证后封）
             }).ToList();

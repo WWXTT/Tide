@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CardCore;
 using CardCore.Attribute;
+using CardCore.AI.NeuralEnv; // 2026-12-01 解场对齐：估值口 = 塑形势能（唯一权威）
 
 namespace CardCore.AI
 {
@@ -198,8 +199,9 @@ namespace CardCore.AI
             var opp = me.Opponent;
             return candidates
                 .OrderByDescending(c => c is Card cd && cd.GetController() == opp && cd.IsAlive)
+                // 2026-12-01 解场对齐：威胁键改用场塑形值（内容价含结构/K/E/状态），不再只看攻击力
                 .ThenByDescending(c => c is Card cd2 && cd2.GetController() == opp
-                    ? core.LayerEngine.CalculatePower(cd2) : int.MinValue)
+                    ? FieldValueReward.CardDynamicValue(core, cd2) : float.MinValue)
                 .ThenByDescending(c => ReferenceEquals(c, opp))
                 .ThenBy(c => c is Card cd3 && cd3.GetController() == me);
         }
@@ -256,12 +258,15 @@ namespace CardCore.AI
 
         // ======================================== 解场评估（2026-11-01 用户定案） ========================================
 
-        /// <summary>一次主动攻击的机会成本（费）：横置与节奏损失，用户定案按 1 费计。</summary>
-        protected const float AttackTempoCost = 1f;
+        /// <summary>一次主动攻击的机会成本（费）：**0.5** = 行为项净额（攻击 +0.5、横置 −1 → −0.5）。
+        /// 2026-12-01 与塑形口径对齐（旧「1 费」是独立启发式，已废）。</summary>
+        protected const float AttackTempoCost = 0.5f;
 
-        /// <summary>单位估值（费）：（攻击力 + 生命值）/ 2——9-1 值 5、2-2 值 2、1-1 值 1。</summary>
+        /// <summary>单位估值（费）：**直接取场塑形值** `FieldValueReward.CardDynamicValue`
+        /// （2026-12-01 用户定案「塑形为唯一权威」——解场收益必须与 Φ 同一函数，不再用 (攻+血)/2）。
+        /// 含内容价（攻/血 0.5/点 + 攻/守/槽 + K + E）、运行时攻血、指示物/动态效果/横置状态。</summary>
         protected static float UnitValue(GameCore core, Card unit)
-            => (core.LayerEngine.CalculatePower(unit) + unit.GetLife()) / 2f;
+            => FieldValueReward.CardDynamicValue(core, unit);
 
         /// <summary>单次攻击的收益预估（解场评估结果）。</summary>
         protected struct TradeEvaluation
@@ -272,7 +277,7 @@ namespace CardCore.AI
             public bool Kills;
             /// <summary>自己是否会在反击中阵亡。</summary>
             public bool Dies;
-            /// <summary>净收益（费）= 击杀价值 − 阵亡损失 − 1 费攻击成本。</summary>
+            /// <summary>净收益（费）= 击杀价值 − 阵亡损失 − 0.5（行为：攻击 +0.5、横置 −1）。</summary>
             public float Gain;
             /// <summary>目标威胁（实时攻击力）——同收益时的次级排序键。</summary>
             public int Threat;
@@ -280,8 +285,8 @@ namespace CardCore.AI
 
         /// <summary>
         /// 预估 unit 攻击 enemy 的收益（近似模型：只建模横置/警戒/缴械/先攻/连击/剧毒）。
-        /// 定案示例：1-1 攻 9-1 → 击杀 5 − 阵亡 1 − 1 = +3；2-2 攻 2-2（对方不反击）→ 2 − 0 − 1 = +1；
-        /// 对方反击 → 2 − 2 − 1 = −1（不赚，亏一次主动攻击）。
+        /// 2026-12-01 起价值取场塑形值（内容价），行为项净额按 −0.5（攻击 +0.5、横置 −1）——
+        /// 定案语义变为「塑形收益要盖过 0.5 才值得动」，旧 (攻+血)/2 与 1 费成本示例已废。
         /// </summary>
         protected TradeEvaluation EvaluateTrade(GameCore core, Card unit, Card enemy)
         {

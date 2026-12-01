@@ -8,13 +8,17 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// A4 塑形单价探针（2026-11-24 建；2026-11-29 v4 更新）：
-    /// 用户口径「手牌 3 / 地牌 2 / 横置净 +1；角色生命/护甲 1.2；生物属性走推导 0.5/点」——
-    /// ① 权重常量钉死（Hand=3/Land=2/Mana=1/Any=1/Life=1.2/Armor=1.2/CreatureStatUnit=0.5）；
+    /// A4 塑形单价探针（2026-11-24 建；2026-11-29 v4 更新；2026-12-01 塑形收口更新）：
+    /// 用户口径「手牌 3 / 地牌 2 / 横置净 +1；角色生命/护甲 0.6；生物属性走推导 0.5/点」——
+    /// ① 权重常量钉死（Hand=3/Land=2/Mana=1/Any=1/Life=0.6/Armor=0.6/CreatureStatUnit=0.5）；
     /// ② 手牌项：7 张（上限）时 Φ 手牌项 = 21；第 8 张仍 +3（不翻倍，与「超出部分回合末
     ///    先 +3 后 −3」自洽）；
     /// ③ 地 +1 块 = +2；④ 横置产色 = +1（地价不变 + 元素 1.0）；⑤ Any 彩 +1（不溢价）；
-    /// ⑥ 角色护甲 +1 层 = +2（v4）。
+    /// ⑥ 角色护甲 +1 层 = +0.6（v4.4）；
+    /// ⑦ 耐久体（结界）满耐久 = 内容价（指示物不另计），耐久 −2 → −1.0（0.5/点）；
+    /// ⑧ 易损 2 层 = −1.0（0.5/层，2026-12-01 起按层）；
+    /// ⑨ 衍生物：收费 = 推导+2（卡价口径），**盘面值 = 推导**（+2 只是收费，+1 记在召唤行为上）；
+    /// ⑩ 横置**不进 Φ**（横置 −1 是行为价，记在动作上；旧 ×0.8 折扣退役）。
     /// 用法：dotnet run --project TideSim -- --a4-shaping-probe
     /// </summary>
     internal static class A4ShapingProbe
@@ -46,7 +50,7 @@ namespace TideSim
             Assert(Near(FieldValueReward.LandTokenWeight) == 2f, $"LandTokenWeight = {FieldValueReward.LandTokenWeight}（期望 2）");
             Assert(Near(FieldValueReward.ManaWeight) == 1f && Near(FieldValueReward.WildManaWeight) == 1f,
                 $"ManaWeight/Any = {FieldValueReward.ManaWeight}/{FieldValueReward.WildManaWeight}（期望 1/1 不溢价）");
-            // 2026-11-29 v4.2：生命 1.2 / 护甲 1.2 / 生物属性走推导 0.5 费/点
+            // 2026-11-29 v4.4：生命 0.6 / 护甲 0.6 / 生物属性走推导 0.5 费/点
             Assert(Near(FieldValueReward.LifeWeight) == 0.6f, $"LifeWeight = {FieldValueReward.LifeWeight}（期望 0.6）");
             Assert(Near(FieldValueReward.ArmorWeight) == 0.6f, $"ArmorWeight = {FieldValueReward.ArmorWeight}（期望 0.6）");
             Assert(Near(FieldValueReward.CreatureStatUnit) == 0.5f, $"CreatureStatUnit = {FieldValueReward.CreatureStatUnit}（期望 0.5）");
@@ -107,11 +111,95 @@ namespace TideSim
             float res5 = FieldValueReward.ResourceValue(core, me, true);
             Assert(Near(res5 - res4) == 1f, $"Any 彩 +1 → Δ = {Near(res5 - res4)}（期望 +1）");
 
-            // ── ⑥ v4：角色护甲 1 层 = 2 费（与生命同价） ──
+            // ── ⑥ v4.4：角色护甲 1 层 = 0.6（与生命同价） ──
             float res6 = FieldValueReward.ResourceValue(core, me, true);
             me.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter, 1);
             float res7 = FieldValueReward.ResourceValue(core, me, true);
             Assert(Near(res7 - res6) == 0.6f, $"角色护甲 +1 层 → Δ = {Near(res7 - res6)}（期望 +0.6）");
+
+            // ── ⑥b 红预组专用生命权重（2026-12-01）：该座位 Φ 双方生命 2.0/点，全局仍 0.6 ──
+            int oppLife0 = me.Opponent.Life;
+            me.Opponent.Life = oppLife0 - 4; // 造 4 点生命差（随后还原）
+            float potDefault = FieldValueReward.ComputePotential(core, me, true);
+            float potRed = FieldValueReward.ComputePotential(core, me, true, FieldValueReward.RedAggroLifeWeight);
+            float lifeDelta = (FieldValueReward.RedAggroLifeWeight - FieldValueReward.LifeWeight)
+                              * (me.GetLife() - me.Opponent.GetLife());
+            Assert(Near(potRed - potDefault) == Near(lifeDelta) && Near(lifeDelta) == 5.6f,
+                $"红专用生命权重：ΔΦ = {Near(potRed - potDefault)}（期望 {Near(lifeDelta)} = 1.4×4）");
+            me.Opponent.Life = oppLife0;
+
+            // ── ⑦ 结界/装备（2026-12-01 用户定案）：值 = Σ自动效果值 + 当前耐久 × 0.5，
+            //      自动效果值：分支减费 → 奖励x×0.5；未减费 → 效果原费用；代价 → 效果原费用 ──
+            // 取一张「未减费」的结界（教学·52：效果原费用 2、耐久 2 → 满 3、1/2 → 2.5）
+            var enchData = catalog.First(c => c.CardName == "教学·52");
+            var ench = new CardWrapper(enchData);
+            ench.AddCounters(CardCore.Attribute.CounterRules.DurabilityCounter, enchData.Durability);
+            float enchFull = FieldValueReward.CardDynamicValue(core, ench);
+            Assert(Near(enchFull) == 3f,
+                $"结界「{enchData.CardName}」满耐久 → 值 {Near(enchFull)}（期望 3 = 效果原费用 2 + 耐久 2×0.5）");
+            int halfDur = Math.Max(1, enchData.Durability / 2);
+            CardCore.Attribute.CounterRules.LoseDurability(core, ench, enchData.Durability - halfDur, "a4-probe");
+            float enchPart = FieldValueReward.CardDynamicValue(core, ench);
+            Assert(Near(enchPart) == 2.5f,
+                $"结界 耐久 {halfDur}/{enchData.Durability} → 值 {Near(enchPart)}（期望 2.5 = 效果 2 + 耐久 1×0.5）");
+            // 衍生物结界（潮痕碑：分支奖励 x=2 → 2×0.5=1；耐久 4×0.5=2 → 满 3、2/4 → 2）
+            var tokEnchData = catalog.First(c => c.IsTokenTemplate && c.Supertype == Cardtype.Enchantment);
+            var tokEnch = new CardWrapper(tokEnchData);
+            tokEnch.AddCounters(CardCore.Attribute.CounterRules.DurabilityCounter, tokEnchData.Durability);
+            Assert(Near(FieldValueReward.CardDynamicValue(core, tokEnch)) == 3f,
+                $"衍生物结界「{tokEnchData.CardName}」满耐久 → 值 {Near(FieldValueReward.CardDynamicValue(core, tokEnch))}"
+                + "（期望 3 = 奖励 2×0.5 + 耐久 4×0.5）");
+            CardCore.Attribute.CounterRules.LoseDurability(core, tokEnch, tokEnchData.Durability / 2, "a4-probe");
+            Assert(Near(FieldValueReward.CardDynamicValue(core, tokEnch)) == 2f,
+                $"衍生物结界 耐久减半 → 值 {Near(FieldValueReward.CardDynamicValue(core, tokEnch))}"
+                + "（期望 2 = 奖励 1 + 耐久 2×0.5）");
+
+            // ── ⑧ 易损 = 0.5/层（2026-12-01 收口：此前每卡只扣一次） ──
+            var vulnData = catalog.First(c => c.CardName == "教学·7");
+            var plainUnit = new CardWrapper(vulnData);
+            var brittleUnit = new CardWrapper(vulnData);
+            brittleUnit.AddCounters(CardCore.Attribute.CounterRules.VulnerableCounter, 2);
+            float vPlain = FieldValueReward.CardDynamicValue(core, plainUnit);
+            float vBrittle = FieldValueReward.CardDynamicValue(core, brittleUnit);
+            Assert(Near(vPlain - vBrittle) == 1f,
+                $"易损 2 层 → 盘面值 −{Near(vPlain - vBrittle)}（期望 −1.0 = 0.5/层）");
+
+            // ── ⑨ 横置**不进 Φ**（2026-12-01 用户定案：横置 −1 是行为价，记在动作上；旧 ×0.8 退役） ──
+            var tapUnit = new CardWrapper(vulnData);
+            float untapped = FieldValueReward.CardDynamicValue(core, tapUnit);
+            tapUnit.Tap();
+            float tapped = FieldValueReward.CardDynamicValue(core, tapUnit);
+            Assert(Near(untapped - tapped) == 0f,
+                $"横置不进 Φ（Δ = {Near(untapped - tapped)}；−1 由 driver 行为项记）");
+            var zeroTok = new CardWrapper(catalog.First(c => c.CardName == "潮痕碑"));
+            zeroTok.AddCounters(CardCore.Attribute.CounterRules.DurabilityCounter, 4);
+            float tokUntapped = FieldValueReward.CardDynamicValue(core, zeroTok);
+            zeroTok.Tap();
+            Assert(Near(tokUntapped - FieldValueReward.CardDynamicValue(core, zeroTok)) == 0f,
+                "0 值衍生物横置不进 Φ（行为 −1 另记）");
+
+            // ── ⑩ 场上无效只有「沉睡」：整卡自动效果不再纳入塑形价 → 扣印刷效果价 E ──
+            var effUnitData = catalog.First(c => c.Supertype == Cardtype.Creature
+                                                && (CardCostService.Derive(c)?.EAnchor ?? 0) > 0
+                                                && !FieldValueReward.IsAuraSource(c));
+            var effUnit = new CardWrapper(effUnitData);
+            float eAnchor = CardCostService.Derive(effUnitData).EAnchor;
+            float beforeSleep = FieldValueReward.CardDynamicValue(core, effUnit);
+            effUnit.AddCounters(CardCore.Attribute.KeywordRules.SleepCounter, 1);
+            float afterSleep = FieldValueReward.CardDynamicValue(core, effUnit);
+            Assert(Near(beforeSleep - afterSleep) == Near(eAnchor),
+                $"沉睡 → 值 −{Near(beforeSleep - afterSleep)}（期望 = 印刷效果价 E {eAnchor}）");
+
+            // ── ⑪ 光环/连接源：自身记 0（威胁按受益卡数算，2026-12-01 用户定案） ──
+            var auraSrcData = catalog.FirstOrDefault(c => FieldValueReward.IsAuraSource(c));
+            if (auraSrcData != null)
+            {
+                var auraSrc = new CardWrapper(auraSrcData);
+                if (auraSrcData.Durability > 0)
+                    auraSrc.AddCounters(CardCore.Attribute.CounterRules.DurabilityCounter, auraSrcData.Durability);
+                Assert(Near(FieldValueReward.CardDynamicValue(core, auraSrc)) == 0f,
+                    $"光环源「{auraSrcData.CardName}」→ 值 {Near(FieldValueReward.CardDynamicValue(core, auraSrc))}（期望 0）");
+            }
 
             // v4.2 诊断：抽样 2/2 生物，打印推导档位/能力/算得价值（核对“2/2=2 + 能力”口径）
             foreach (var s in catalog.Where(c => c.Supertype == Cardtype.Creature && (c.Power ?? 0) == 2 && (c.Life ?? 0) == 2).Take(4))
@@ -141,6 +229,54 @@ namespace TideSim
             }
             Console.WriteLine("    [内容−档位分布] " + string.Join("，", diffs.OrderByDescending(kv => kv.Value)
                 .Select(kv => $"{kv.Key}:{kv.Value}张")));
+
+            // 诊断（2026-12-01）：diff≠3 的样本（供「打出来掉分/白赚」归因）
+            foreach (var s in catalog
+                         .Where(c => c.Supertype != Cardtype.Spell)
+                         .Select(c => (c, d: CardCostService.Derive(c)))
+                         .Where(t => t.d != null
+                                     && CardCostService.ContentPriceOf(t.c) - t.d.DerivedTier != 3)
+                         .OrderBy(t => CardCostService.ContentPriceOf(t.c) - t.d.DerivedTier)
+                         .Take(6)
+                         .Concat(catalog
+                             .Where(c => c.Supertype != Cardtype.Spell)
+                             .Select(c => (c, d: CardCostService.Derive(c)))
+                             .Where(t => t.d != null
+                                         && CardCostService.ContentPriceOf(t.c) - t.d.DerivedTier > 3)
+                             .OrderByDescending(t => CardCostService.ContentPriceOf(t.c) - t.d.DerivedTier)
+                             .Take(4)))
+            {
+                int content = CardCostService.ContentPriceOf(s.c);
+                Console.WriteLine($"    [diff≠3] {s.c.CardName} 内容={content} 收费={s.d.DerivedTotal} 档={s.d.DerivedTier} "
+                    + $"内容−收费={content - s.d.DerivedTotal} S={s.d.S} K={s.d.K} E={s.d.EAnchor} 守={s.c.GuardAbility}");
+            }
+
+            // v4.3 诊断（2026-12-01）：衍生物口径核对——设计=「无底盘推导费 + 2」的召唤价，
+            // Φ 记内容全价 ⇒ 召唤成功净 +1（与横置地 +1 同族）。
+            foreach (var s in catalog.Where(c => c.IsTokenTemplate))
+            {
+                var d = CardCostService.Derive(s);
+                float summon = CardCostService.SummonUnitPrice(s);
+                Assert(Near(summon - d.DerivedTotal) == 2f,
+                    $"衍生物 {s.CardName}：收费 {summon} = 推导 {d.DerivedTotal} + 2（卡价口径）");
+                // 盘面值**不分衍生物/使用卡**，按卡型走同一套：生物=内容价、结界=推导×耐久比
+                var inst = new CardWrapper(s);
+                if (s.Durability > 0)
+                    inst.AddCounters(CardCore.Attribute.CounterRules.DurabilityCounter, s.Durability);
+                float board = FieldValueReward.CardDynamicValue(core, inst);
+                float expect;
+                if (s.Supertype == Cardtype.Creature) expect = CardCostService.ContentPriceOf(s);
+                else
+                {
+                    float ev = 0f;
+                    foreach (var df in CardEffectConverter.ConvertAll(s.Effects, s.ID))
+                        if (df != null && !df.IsActivatedEffect) ev += FieldValueReward.AutomaticEffectValue(df);
+                    expect = ev + s.Durability * 0.5f;
+                }
+                Assert(Near(board) == Near(expect),
+                    $"衍生物 {s.CardName}（{s.Supertype}）：盘面值 {Near(board)} = {Near(expect)}"
+                    + "（生物=内容价 / 结界=Σ效果值+耐久×0.5，与是否衍生物无关）");
+            }
 
             Console.WriteLine(_fail == 0 ? "A4 塑形单价探针：全部通过" : $"A4 塑形单价探针：{_fail} 项失败");
             return _fail == 0 ? 0 : 1;

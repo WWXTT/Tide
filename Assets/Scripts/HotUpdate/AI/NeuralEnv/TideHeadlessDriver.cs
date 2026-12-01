@@ -158,9 +158,14 @@ namespace CardCore.AI.NeuralEnv
         private const string IdGreenAgros = "C_B0EF3C08";     // 绿「系命者 阿格洛斯」（14 费）
         private int _mSac, _mRec, _mAgros, _mAgrosTurnMin, _mChain;
         private bool _mSacSeen;
-        // 2026-11-23 战斗伤害计价：本步内「打到我 / 打到对手」的战斗伤害点数（Φ 已按生命 1.0 计过，
-        // 末尾按 −0.5 修正到用户口径的 0.5 费/点；法术/效果伤害不在此列，保持 1.0）
-        private int _combatDmgSelfStep, _combatDmgOppStep;
+        // 2026-12-01：2026-11-23 的「战斗伤害 0.5 修正」记账已随修正一起删除——Φ 侧角色生命 0.6/点、
+        // 生物属性 0.5/点已是唯一权威价，不再另设战斗伤害修正（详见 Step 奖励段与
+        // docs/计价与塑形_统一口径 §2.2）。
+        // 2026-12-01 行为项（用户定案）：**行为 +1**，与「横置地 +1」同族，和卡计价无关——
+        // ① 衍生物召唤成功 +1/只（凭空创建一张卡，计价侧只收 2：卡价=无底盘推导+2，内容价=推导+3）；
+        // ② 英雄技能成功发动 +1/次（凭空用一张法术，速度 0 而非速度 2）。
+        // 与召唤了什么/技能主动效果/横置得到的元素无关。
+        private int _bonusSkillStep;
         // 2026-11-23 考察项：模型侧攻击目标分类（safe=打已横置且无警戒的单位→不吃反击；
         // risky=未横置或有警戒→吃反击；face=打角色）
         private int _mAtkSafe, _mAtkRisky, _mAtkFace;
@@ -264,9 +269,9 @@ namespace CardCore.AI.NeuralEnv
             _loop.AfterActionApplied = TrackModelBehavior;
             // 订阅终局（全局事件总线；Dispose 反订阅，避免跨局泄漏）
             EventManager.Instance.Subscribe<GameOverEvent>(OnGameOver);
-            // 2026-11-23 战斗伤害计价（用户口径）：战斗伤害按 0.5 费/点计（法术/效果伤害仍 1.0）。
-            // 势能里生命是 1.0/点一刀切，故本步末尾对「战斗伤害」做 −0.5 修正（见 Step）。
-            EventManager.Instance.Subscribe<CombatDamageEvent>(OnCombatDamage);
+            // 2026-12-01：战斗伤害记账订阅已随「0.5 修正」删除（Φ 自身即权威价，不再另设修正）。
+            // 2026-12-01 行为项：召唤衍生物 / 英雄技能成功各 +1（用户定案「行为 +1」，非卡计价）
+            EventManager.Instance.Subscribe<HeroSkillActivatedEvent>(OnBonusHeroSkill);
             // 2026-11-23 考察项（用户口径）：与**已横置**单位战斗时不吃反击伤害
             //（规则出处 `CardPipelineVerifier.Combat.cs` 8c：「普通横置不反击」；
             //  警戒 Vigilance 例外——已横置仍反击，故仍算 risky）。
@@ -308,14 +313,12 @@ namespace CardCore.AI.NeuralEnv
             else if (e.Target is Player) _mAtkFace++;
         }
 
-        /// <summary>2026-11-23：本步战斗伤害记账（区分打到我/打到对手，用于 0.5 计价修正）。</summary>
-        private void OnCombatDamage(CombatDamageEvent e)
+        /// <summary>2026-12-01 行为项②：英雄技能**成功发动** = +1/次（凭空用一张法术，速度 0 而非速度 2；
+        /// 与技能主动效果无关）。事件只在真正发动成功时发（`HeroSkillSystem.ActivateAsync` 尾部）。</summary>
+        private void OnBonusHeroSkill(HeroSkillActivatedEvent e)
         {
-            if (e == null || e.Damage <= 0) return;
-            if (e.Defender is Player p && _modelPlayer != null && ReferenceEquals(p, _modelPlayer))
-                _combatDmgSelfStep += e.Damage;
-            else
-                _combatDmgOppStep += e.Damage;
+            if (e?.Player == null) return;
+            if (ReferenceEquals(e.Player, _loop?.Decider)) _bonusSkillStep++;
         }
 
         /// <summary>初始化一局（自对弈：双方座位都由模型驱动）。返回首个决策点观测。
@@ -551,16 +554,24 @@ namespace CardCore.AI.NeuralEnv
             var me = _loop.Decider ?? _core.TurnEngine.TurnPlayer; // 本步决策座次（Main=回合玩家 / 响应=优先权方）
             // 2026-11-23 成长指标：本步动手前的 T1/T3 地数快照（红/绿招牌操作分析用）
             SnapshotGrowth(me);
-            // 2026-11-23 战斗伤害计价：每步清零（本步内的 CombatDamageEvent 由 OnCombatDamage 记账）
-            _combatDmgSelfStep = _combatDmgOppStep = 0;
+            // 2026-12-01：战斗伤害「0.5 修正」记账整段删除——Φ 的角色生命 0.6/点、生物属性 0.5/点
+            // 就是唯一权威价（docs/计价与塑形_统一口径 §2.2；旧修正在此会二次扣减并错归因）。
+            // 2026-12-01 行为项：每步清零（本步内的召唤/技能成功由事件处理器累加）
+            _bonusSkillStep = 0;
             // 2026-11-23 用户定案（塑形口径 v2）：势能改为 **含手牌**——与定价体系对齐
             //（手牌每张固定 3 费、地牌每块 2 费、横置产元素 +1——抽牌/墓地回收各 +3/张，
             //  权重=FieldValueReward A4 2026-11-24 定案值，旧「一张卡≈2费」口径已废弃）。
             // 旧 2026-09-22「剔除手牌」是为抑制"摸牌白拿奖励"，但那条已由 λ 0.05→0.005 与
             // 「横置=产出元素」新口径取代；若再出现拖局刷塑形，回滚点=此处改回 false。
             // λ=0 基线跳过计算（非终局奖励恒 0，势能白算）
+            // 2026-12-01 红预组专用：红座位角色生命 0.6 → 2.0/点（该座位 Φ 双方生命同权），
+            // 其余座位仍 0.6——见 FieldValueReward.RedAggroLifeWeight。
+            int meSeatForLife = SeatOf(me);
+            float lifeWeight = (meSeatForLife is >= 0 and <= 1 && _seatTheme[meSeatForLife] == "red")
+                ? FieldValueReward.RedAggroLifeWeight
+                : FieldValueReward.LifeWeight;
             float before = _shapingLambda > 0f
-                ? FieldValueReward.ComputePotential(_core, me, includeHand: true)
+                ? FieldValueReward.ComputePotential(_core, me, includeHand: true, lifeWeight: lifeWeight)
                 : 0f;
             // P0（2026-11-29 恢复）：链进度势能基线——本步动手前 decider 的闩位（独立于 λ·ΔΦ）
             int chainBefore = SeatOf(me) is >= 0 and <= 1 ? _chainBits[SeatOf(me)] : 0;
@@ -604,13 +615,33 @@ namespace CardCore.AI.NeuralEnv
             }
             else
             {
-                float after = FieldValueReward.ComputePotential(_core, me, includeHand: true); // v2 同口径
-                float delta = after - before;
-                // 2026-11-23 战斗伤害 0.5 费/点（用户口径）：Φ 把生命按 1.0 计，战斗伤害要按 0.5 →
-                // 打对手 +1.0×dmg 多算了，故 −0.5×dmg；自己挨打 −1.0 要收窄成 −0.5，故 +0.5×dmg。
-                // 法术/效果伤害（DamageEvent 非战斗）不在本修正内，保持 1.0。
-                delta += 0.5f * (_combatDmgSelfStep - _combatDmgOppStep);
-                reward = _shapingLambda * delta;
+                float after = FieldValueReward.ComputePotential(_core, me, includeHand: true, lifeWeight: lifeWeight); // v2 同口径
+                // 2026-12-01（「以塑形为唯一权威」收口）：删除 2026-11-23 的「战斗伤害 0.5 修正」——
+                // Φ 已按角色生命 0.6/点、生物属性 0.5/点计价，再叠加修正会把打脸压到 0.1/点、
+                // 打对方生物压到 0/点（自对弈 _modelPlayer=null 时还会把「打到我方」错记到对手侧）。
+                // 与 docs/计价与塑形_统一口径 §2.2 一致（文档 2026-11-29 已登记删除，本次代码落地）。
+                // 行为项（2026-12-01 用户定案）：召唤衍生物 +1/只、技能成功 +1/次——与横置地 +1 同族，
+                // 同为 λ 缩放的结构性行为收益（不是势能差，登记为「有意改策略」的例外，见计价 §2.3）。
+                float behavioral = _bonusSkillStep;
+                // 行为项③④（2026-12-01 用户定案）：**攻击 / 守卫 / 成功发动 各 +0.5**；
+                // **横置 −1**（攻击、守卫、横置产费这些会横置生物的动作；地牌横置仍 +1、不吃 −1）。
+                // 于是普通攻击净 −0.5：塑形收益（伤害/换子）盖不住就不该动。
+                switch (_loop.LastAction.Type)
+                {
+                    case TideActionType.Attack:
+                    case TideActionType.Guard:
+                        behavioral += 0.5f - 1f; // +0.5 攻击/守卫，−1 横置
+                        break;
+                    case TideActionType.Activate:
+                    case TideActionType.RespondActivate:
+                    case TideActionType.VoluntaryTrigger:
+                        behavioral += 0.5f;      // 成功发动 +0.5（是否横置由效果自身决定，不在此扣）
+                        break;
+                    case TideActionType.TapCreature:
+                        behavioral -= 1f;        // 横置生物产费：只扣横置 −1（+1 元素已在 Φ）
+                        break;
+                }
+                reward = _shapingLambda * (after - before + behavioral);
             }
 
             // P0（2026-11-29 恢复 S3-3 链进度势能）：λ_chain·ΔΦ_chain，per 座次、只增不减；
@@ -810,7 +841,8 @@ namespace CardCore.AI.NeuralEnv
             ResponseWindowService.AiResponder = null;
             ResponseWindowService.AiAsyncResponder = null;
             EventManager.Instance.Unsubscribe<GameOverEvent>(OnGameOver);
-            EventManager.Instance.Unsubscribe<CombatDamageEvent>(OnCombatDamage); // 2026-11-23 战斗伤害记账
+            // 2026-12-01：CombatDamageEvent 订阅随「0.5 修正」删除（无记账口）
+            EventManager.Instance.Unsubscribe<HeroSkillActivatedEvent>(OnBonusHeroSkill); // 行为项②
             // S3-3：链进度闩位订阅随驱动器生命周期反订阅（防跨局/跨进程泄漏）
             EventManager.Instance.Unsubscribe<CardPlayEvent>(OnChainCardPlay);
             EventManager.Instance.Unsubscribe<CardPlayEvent>(OnMaskCardPlay);

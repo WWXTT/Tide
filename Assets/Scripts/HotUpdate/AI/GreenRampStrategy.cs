@@ -66,7 +66,9 @@ namespace CardCore.AI
         private bool _t6KeyOk; // T6 key 在回合开始锁存（成长打掉一张沃土后不再重查）
         private int _t6Step;   // T6 固定步：0 沃土，1 小精灵×2，2 牺牲闸，3 归根，4 阿格洛斯
         private static bool T4KeepAgros; // T4 回收后留 1 张阿格洛斯给 T5（静态，与 T7PostSacrifice 同模式）
-        private bool _returnUsedThisTurn;
+        private static bool _returnUsedThisTurn; // 静态：CostDownTargetScore（静态）要读「本回合归根已打」来切减费落点
+        private int _lastRawTurn = 1; // 上一拍看到的原始回合号：新局回退到 1 时用来重置固定步
+        private static int CoreTurn(GameCore core) => core?.TurnEngine?.TurnNumber ?? 0;
         private static int _statGameSeq;
         // 固定计划执行步（ForcePlayCard）：T1/T3/T5 按序插队，计划外交给原评分。
         private int _fixedTurn = -1;
@@ -132,7 +134,7 @@ namespace CardCore.AI
                 // 2026-12-01 用户口径（T6 固定序「沃土 → 2 小精灵 → 牺牲 → 归根 → 阿格洛斯」）：
                 // 固定段没走完前两步就不许发动技能（这是 UseHeroSkill 的 want 路径，实测正是它抢先
                 // 在第一步就把小精灵/池献掉，导致小精灵步与归根/阿格洛斯整段打不出来）。
-                if (TurnScale(core, me) == 5 && T6KeyReady(core, me) && _t6Step < 2) return false;
+                if (TurnScale(core, me) == 5 && T6KeyReady(core, me) && _t6Step < (ReferenceEquals(core.Player1, me) ? 1 : 2)) return false;
                 // 2026-11-30：不在这里置 _loopSacrificedThisTurn（避免 SkillBeforeCards 的 Force 先置位、
                 // UseHeroSkill 里的 Want/Force 再看到已置位而拒绝发动）；成功时由 OnHeroSkillActivated 置位。
                 return true;
@@ -213,7 +215,7 @@ namespace CardCore.AI
             // 2026-12-01 用户口径（T6 固定序「沃土 → 2 小精灵 → 牺牲 → 归根 → 阿格洛斯」）：
             // 固定段还没走到牺牲步（`_t6Step < 2`）之前**不许技能抢跑**——否则牺牲一上来就把池/场吃空，
             // 2 小精灵步永远打不出来（实测 T6 第一个动作就是牺牲）。
-            if (TurnScale(core, me) == 5 && T6KeyReady(core, me) && _t6Step < 2) return false;
+            if (TurnScale(core, me) == 5 && T6KeyReady(core, me) && _t6Step < (ReferenceEquals(core.Player1, me) ? 1 : 2)) return false;
             // T5 固定牺牲必须先于任何出牌（包括归根）。
             if (ForceHeroSkill(core, me)) return true;
             // 2026-11-30 用户口径：**先牺牲、后归根是固定动作对**——T5 起手里有归根 + 可献材料时，
@@ -316,6 +318,63 @@ namespace CardCore.AI
             => (core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>())
                 .Any(c => c != null && c.IsAlive && NameOf(c) == NameSpirit);
 
+        /// <summary>**保留集合 = 「能不能进地」的唯一真源**（2026-12-01 用户口径「两种标记」）。
+        /// 只覆盖脚本回合（自方第 1/2/3 次行动）；`null` = 不在脚本回合，交回旧规则。
+        /// 语义：keep 之外的牌**全部可以直接铺成绿地**（绿预组没有不能当绿地的卡）。
+        /// 各段需要几张按 `docs/绿预组策略执行.md` 的 key 阶梯：
+        /// - T2/T1：2 小精灵 + 1 沃土（+1 归根留后手）
+        /// - T4/T3：沃土 + 归根 + 2 小精灵（先手 T3 归根前只要 1 只——另一只本回合会打掉再由归根捞回）
+        /// - T6/T5：沃土 + 归根 + 2 小精灵 + 1 阿格洛斯（阿格洛斯留给「池中」那一张，多册余牌可铺）
+        /// 沃土优先保带「费用降低（绿）」指示物的那张（T1 叠出来的 −4）。</summary>
+        private static HashSet<Card> BuildKeepSet(GameCore core, Player me)
+        {
+            int t = TurnScale(core, me);
+            bool first = ReferenceEquals(core.Player1, me);
+            bool postReturn = GyCount(core, me) <= 1;
+            int needS, needB, needR, needA;
+            switch (t)
+            {
+                // T1/T2：2 精灵 + 沃土，归根留到下一段
+                case 1: needS = 2; needB = 1; needR = 1; needA = 0; break;
+                case 3:
+                    needR = 1; needA = 0;
+                    if (first)
+                    {
+                        // 先手 T3：归根前只要 1 精灵 + 1 沃土（另 1 精灵本回合打掉、由归根捞回）；
+                        // 归根后保 2 精灵 + 2 沃土（尾段用 1 沃土，另 1 张留给 T5）
+                        needS = postReturn ? 2 : 1;
+                        needB = postReturn ? 2 : 1;
+                    }
+                    else
+                    {
+                        // 后手 T4：归根前精灵**可铺**（6 地要靠它们垫），归根后再保 2 精灵 + 1 沃土
+                        needS = postReturn ? 2 : 0;
+                        needB = 1;
+                    }
+                    break;
+                case 5:
+                    // 先手 T5：小精灵**可铺**——它是 11 地的一部分，T5 的费余量为零（实测保 1 只 → T5 线 31→24）；
+                    // 后手 T6：要 2 只站场/减费，保留。阿格洛斯各留 1 张（多册余牌可铺）。
+                    needS = first ? 0 : 2;
+                    needB = 1; needR = 1; needA = 1; break;
+                default: return null;
+            }
+            var hand = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+                .Where(c => c != null).ToList();
+            var keep = new HashSet<Card>();
+            foreach (var c in hand.Where(c => NameOf(c) == NameBloom)
+                         .OrderByDescending(c => c.GetCounterCount(CounterRules.CostDownGreenCounter))
+                         .Take(needB))
+                keep.Add(c);
+            foreach (var c in hand.Where(c => NameOf(c) == NameSpirit && !keep.Contains(c)).Take(needS))
+                keep.Add(c);
+            foreach (var c in hand.Where(c => NameOf(c) == NameReturn && !keep.Contains(c)).Take(needR))
+                keep.Add(c);
+            foreach (var c in hand.Where(c => NameOf(c) == NamePanther && !keep.Contains(c)).Take(needA))
+                keep.Add(c);
+            return keep;
+        }
+
         /// <summary>2026-11-30 启动项牺牲就绪：T2 两只小精灵后献 2 小精灵（2 彩）；
         /// T4 沃土#2 生效（8 地）后献 8 地（8 彩）。按本回合手牌/池判定，不绑死牌序。</summary>
         private bool IsStartupSacrificeReady(GameCore core, Player me)
@@ -333,9 +392,16 @@ namespace CardCore.AI
                        && HandCopies(core, me, NameBloom) > 0;
             }
             if (t == 3)
+            {
+                // 先手 T3（2026-12-01 用户口径，固定序 **沃土 → 小精灵 → 牺牲 → 归根**）：
+                // 必须等小精灵步打完（`_fixedStep >= 2`）才允许牺牲，否则技能会抢在精灵前把 5 张地献光，
+                // 归根 6 费就付不出来（实测 21 局死在「沃土→牺牲→小精灵」）。后手 T4 仍要 8 地。
+                if (ReferenceEquals(core.Player1, me))
+                    return _fixedStep >= 2 && !_t4Sacrificed && HandCopies(core, me, NameReturn) > 0;
                 return _t4BloomCast && !_t4Sacrificed
                        && HandCopies(core, me, NameReturn) > 0
                        && PoolCount(core, me) >= 8;
+            }
             return false;
         }
 
@@ -345,28 +411,21 @@ namespace CardCore.AI
             => HandCopies(core, me, NameSpirit) >= 2
                && HandCopies(core, me, NameBloom) >= 1;
 
-        /// <summary>2026-12-01 用户口径（"池中阿格洛斯"）：**T6 不新增 key**——T4 已经留下 2 小精灵 + 1 沃土 + 1 归根，
-        /// T6 的成立条件就是**池中有阿格洛斯**（它在池里当土地，等归根回收）。
-        /// 旧的严 key（2 小精灵 + 2 沃土 + 2 归根 + 池中阿格洛斯）作废：T6 起手实测只有 2~4 张手牌，
-        /// 严 key 永不成立 → `_t6KeyOk` 恒 false → T6 固定段与牺牲闸全关（阿格洛斯 0 的直接原因之一）。</summary>
+        /// <summary>2026-12-01 用户口径（"池中阿格洛斯"）：**T6 不新增 key**——T2 开局 + T4 回收已经把
+        /// T6 固定线要的牌留在手里：实测（seed 20261201，后手到 T6 的 13 局里 T4 线跑完的 7 局）
+        /// **2 小精灵 7/7、归根 6/7**，剩下 1 张余牌 = 沃土 3/7、阿格洛斯 2/7、小精灵 1/7。
+        /// 所以 T6 的成立条件只剩**池中有阿格洛斯**（它在池里当土地，等归根回收）。
+        /// 旧的严 key（2 小精灵 + 2 沃土 + 2 归根 + 池中阿格洛斯）作废：T4 尾段只打 1 张沃土#3、
+        /// 1 张归根，手里不可能再有第 2 张 → 严 key 永不成立 → `_t6KeyOk` 恒 false →
+        /// T6 固定段与牺牲闸全关（阿格洛斯 0 的直接原因之一）。</summary>
         private static bool T6KeyReady(GameCore core, Player me)
-            // 先手未设计：T6 固定段只做后手（P2）。
+            // 先手 T5 / 后手 T6 共用：池中有阿格洛斯即成立。
+            // 2026-12-01 晚实测（已回退）：放宽成「手里有阿格洛斯 + 归根也算」→ 先手 T5 15→12、先手胜 28→24、
+            // 绿胜 34→29，且手里那张根本没被铺进池（转化 0 局）——只会让固定线在弱局里空转。
             => HasPantherInPool(core, me);
 
-        /// <summary>2026-11-30 启动 key 检查顺序：**先 T6、再 T4、最后 T2**，返回最高可达成段
-        /// （2=T6，1=T4，0=T2，-1=无）。目的：T2/T4 不得挪用 T6 需要的第 2 张沃土/归根。
-        /// T6 段允许「阿格洛斯在手里」（那张会作为 T2/T4 的地进入池）。</summary>
-        private static int KeyTier(GameCore core, Player me)
-        {
-            int s = HandCopies(core, me, NameSpirit);
-            int b = HandCopies(core, me, NameBloom);
-            int r = HandCopies(core, me, NameReturn);
-            if (s >= 2 && b >= 2 && r >= 2
-                && (HasPantherInPool(core, me) || HandCopies(core, me, NamePanther) > 0)) return 2;
-            if (s >= 2 && b >= 1 && r >= 1) return 1;
-            if (s >= 2 && b >= 1) return 0;
-            return -1;
-        }
+        /// <summary>2026-12-01：`KeyTier` 已删除（死代码）——它按「T6 需要 2 沃土 + 2 归根」的老严 key
+        /// 排序（2=T6/1=T4/0=T2），而 T6 现在只要求「池中阿格洛斯」，这段排序已无意义且从未被调用。</summary>
 
         /// <summary>2026-11-30 用户口径（取反）：固定步骤**需要牌集**里的牌不铺地、不献祭、不被权重出牌；
         /// 需要牌集之外的牌才是补集，自由使用。需要牌集按当前回合的固定段计算：
@@ -378,11 +437,24 @@ namespace CardCore.AI
             string name = NameOf(card);
             if (name == null) return false;
             int t = TurnScale(core, me);
+            // 2026-12-01「两种标记」单一真源：脚本回合直接查 `BuildKeepSet`（与「能不能进地」同一个集合），
+            // 不再让 need 计数和铺地规则各算一遍。
+            var keepSet = BuildKeepSet(core, me);
+            if (keepSet != null) return keepSet.Contains(card);
             int needS, needB, needR;
             switch (t)
             {
                 case 1: needS = 2; needB = 1; needR = 1; break; // T2：2 小精灵 + 1 沃土（1 归根留给 T4）
-                case 3: needS = _t4LockSprites ? 2 : 0; needB = 1; needR = 1; break; // T4：献前小精灵可铺地；献后重复段的 2 只小精灵要留给沃土#3（否则 10 地少 2 块）
+                // T4（后手）：献前小精灵可铺地；献后重复段的 2 只小精灵要留给沃土#3（否则 10 地少 2 块）
+                case 3: needS = _t4LockSprites ? 2 : 0;
+                    // 先手 T3（2026-12-01 用户口径）：**手里 ≥3 张沃土时留 2 张**——一张给本回合的沃土#3，
+                    // 一张留到 T5 当 key；归根照旧留 1 张。尾段打完手里正好剩「沃土 + 归根」给 T5。
+                    // 依据：T3 达成却 T5 失败的 50 局里 **48 局**的沃土被烧进地牌池（T5 起手 0 沃土）。
+                    // 实测（两组 seed）：T3 线 65/65、68/68 不掉；T5 线 15→**28** / 16→**32**，绿胜 34→**38** / 32→**43**。
+                    // 试过更激进的「2 精灵 + 2 沃土 + 1 归根 全保」：T3 线 65→**33**（铺不到 5 地 → 彩不够 → 归根打不出），
+                    // 已回退——精灵不能保，它们是铺地主力。
+                    needB = ReferenceEquals(core.Player1, me) && HandCopies(core, me, NameBloom) >= 3 ? 2 : 1;
+                    needR = 1; break;
                 case 5: needS = 2; needB = 1; needR = 1; break; // T6：没有新增 key，用 T4 回收留下的 2 小精灵 + 1 沃土 + 1 归根
                 default: return false;
             }
@@ -628,7 +700,7 @@ namespace CardCore.AI
                 // 固定段还没走完前两步就**不许发动技能**。SimpleAI 的 UseHeroSkill 直接问 ForceHeroSkill
                 //（不经过 SkillBeforeCards），只在那里挡是挡不住的——实测 T6 第一个动作仍然是牺牲，
                 // 牺牲把池吃空后小精灵付不出、步进卡死、归根/阿格洛斯永远打不出来。
-                if (TurnScale(core, me) == 5 && T6KeyReady(core, me) && _t6Step < 2) return false;
+                if (TurnScale(core, me) == 5 && T6KeyReady(core, me) && _t6Step < (ReferenceEquals(core.Player1, me) ? 1 : 2)) return false;
                 // 2026-12-01 用户口径：T6 key = **池中有阿格洛斯**（旧严 key「2 精灵 + 2 沃土 + 2 归根」作废：
                 // T6 起手只有 2~4 张，严 key 恒假 → 固定段与牺牲闸全关）；
                 // 池里没有 → 不走固定 T6（交权重），避免把固定线绑死在固定起手/牌序上。
@@ -649,6 +721,13 @@ namespace CardCore.AI
             int turn = ReferenceEquals(core.Player1, me)
                 ? core.TurnEngine.TurnNumber
                 : core.TurnEngine.TurnNumber - 1;
+            // 2026-12-01：模拟器在**同一个 GameCore 上原地重置**开新局，「换 core」不足以识别新局。
+            // 改用原始回合号回退判定（全局回合号只会递增，重置必回 1）；否则上一局残留的 `_fixedStep`
+            // 会让 T1 固定线整段跳过（实测 seed=20261368 零动作）。
+            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; }
+            _lastRawTurn = CoreTurn(core);
+            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                Console.WriteLine($"[dbg-ets] turn={turn} fixedTurn={_fixedTurn} fixedStep={_fixedStep} same={_fixedTurn == turn}");
             if (turn < 1 || _fixedTurn == turn) return;
             _fixedTurn = turn; _fixedStep = 0;
             _loopT5Bloom = false; _loopT5Sacrificed = false; LoopT5PostSacrifice = false;
@@ -699,6 +778,9 @@ namespace CardCore.AI
                 ? core.TurnEngine.TurnNumber
                 : core.TurnEngine.TurnNumber - 1;
             if (turn < 1) return null;
+            // 2026-12-01：新局判定见 EnsureTurnState——用原始回合号回退（重置必回 1）清固定步。
+            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; }
+            _lastRawTurn = CoreTurn(core);
             if (_fixedTurn != turn)
             {
                 _fixedTurn = turn; _fixedStep = 0;
@@ -784,8 +866,74 @@ namespace CardCore.AI
             }
             if (turn == 3)
             {
-                // 2026-12-01：先手 T3 镜像后手 T4 线（沃土#2 → 献 8 → 归根 → 沃土#3）。
-                // T4 启动：落 2 地（ShouldLand 铺）→ 沃土#2 → 全献 8 地（ForceHeroSkill）→ 归根
+                if (ReferenceEquals(core.Player1, me))
+                {
+                    // 2026-12-01 用户口径（先手 T3，全段）：**沃土#2(−4 → 2 费) → 小精灵(1 费，−2 给归根) → 牺牲(5 张 → 5 彩)
+                    // → 归根(6−2=4，剩 1 彩) → 铺满 5 地 → 小精灵×2(−4 给沃土) → 沃土#3(2 费)**。
+                    // 先手 T3 池只有 3（1 + 2 落地），后手 T4 线的「池 ≥ 6 才开沃土#2」闸在这里不适用；
+                    // 牺牲只献 5 张（沃土#2 后地牌上限 = 5，彩生成也就 5 个）。
+                    if (_fixedStep == 0)
+                    {
+                        var b0 = Find(NameBloom);
+                        if (b0 != null) { _fixedStep = 1; _t4BloomCast = true; return b0; }
+                        return null;
+                    }
+                    if (_fixedStep == 1)
+                    {
+                        var s1 = Find(NameSpirit);
+                        _fixedStep = 2;
+                        if (s1 != null) return s1;
+                    }
+                    if (_fixedStep == 2)
+                    {
+                        if (!_t4Sacrificed) return null;      // 牺牲由 ForceHeroSkill 插入
+                        _fixedStep = 3;
+                    }
+                    if (_fixedStep == 3)
+                    {
+                        var r1 = Find(NameReturn);
+                        _fixedStep = 4;
+                        if (r1 != null) { _returnUsedThisTurn = true; return r1; }
+                    }
+                    if (_fixedStep == 4)
+                    {
+                        // 只打印「归根已结算」的样本（墓地清空才算回收完成），避免拿到结算前的旧手牌。
+                        if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1"
+                            && (core.ZoneManager.GetCards(me, Zone.Graveyard)?.Count ?? 0) <= 1)
+                            Console.WriteLine("[dbg-t3rec] gy=" + (core.ZoneManager.GetCards(me, Zone.Graveyard)?.Count ?? 0)
+                                + " hand=" + (core.ZoneManager.GetCards(me, Zone.Hand)?.Count ?? 0)
+                                + " pool=" + PoolCount(core, me) + "/" + core.ElementPool.GetLandCap(me)
+                                + " L=" + TotalLands(core, me)
+                                + " | " + string.Join("|", (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>()).Where(x => x != null).Select(NameOf)));
+                        // 2026-12-01 用户口径：回收后 10 张手牌按「两种标记」筛 5 张保留、其余 5 张全铺成绿地——
+                        // 这个判定统一在 `LandsAsFodder` 的「两种标记」段（`BuildKeepSet`），PlayLands 直接照办，
+                        // 不再在这里调用引擎动作。
+                        if (TotalLands(core, me) < 5) return null;   // 回收后先把地铺满 5（沃土#2 后的上限）
+                        _fixedStep = 5;
+                    }
+                    if (_fixedStep == 5)
+                    {
+                        // 2026-12-01 实测（实验 L/M 已回退）：这 2 只精灵不是「可选的挡刀」——
+                        // 它们给的 −4 是沃土#3 在「归根吃掉全部彩」时的唯一付款来源（65 局里有 19 局属于这种）。
+                        // 打 0 只 / 1 只 → T3 线 65→46、先手胜 28→24：手牌虽涨到 4~5 张，地却只有 5。
+                        if (SpiritsOnField(core, me) >= 2) { _fixedStep = 6; }
+                        else
+                        {
+                            var s5 = Find(NameSpirit);
+                            if (s5 != null) return s5;
+                            if (HandCopies(core, me, NameSpirit) > 0) return null;
+                            _fixedStep = 6;
+                        }
+                    }
+                    if (_fixedStep == 6)
+                    {
+                        var b6 = Find(NameBloom);                    // 沃土#3：两张精灵 −4 → 2 费（+2 地 → 7 地）
+                        _fixedStep = 7;
+                        if (b6 != null) return b6;
+                    }
+                    return null;
+                }
+                // 后手 T4：落 2 地（ShouldLand 铺）→ 沃土#2 → 全献 8 地（ForceHeroSkill）→ 归根
                 if (_fixedStep == 0)
                 {
                     // 地还没铺到 6 或沃土不在手：不推进 step，下一轮再看（不要永久放弃；
@@ -831,6 +979,56 @@ namespace CardCore.AI
                 // 与「回合开始锁存」等价；已锁存则不重算（牺牲会把池里的阿格洛斯清空，重算会误关）。
                 if (!_t6KeyOk) _t6KeyOk = T6KeyReady(core, me);
                 if (!_t6KeyOk) return null;
+                if (ReferenceEquals(core.Player1, me))
+                {
+                    // 2026-12-01 用户口径（先手 T5，对应后手 T6）：**沃土 → 牺牲 → 归根 → 小精灵(−2 给阿格洛斯) → 阿格洛斯**。
+                    // 7 地 + 1 抽到地 = 8 → 沃土 +2 = 10 → 全献 → 归根 6（剩 4 彩）→ 小精灵 1 费（阿格洛斯 15→13）
+                    // → 铺回 10 地 → 阿格洛斯 13 = 10 费 + 4 彩 − 1。
+                    if (_t6Step == 0)
+                    {
+                        var b0 = Find(NameBloom);
+                        if (b0 != null) { _t6Step = 1; return b0; }
+                        _t6Step = 1;                                  // 沃土差费/不在手 → 先走牺牲拿彩（实测差费时 return null 会让整回合空转）
+                    }
+                    if (_t6Step == 1)
+                    {
+                        if (!_loopSacrificedThisTurn) return null;    // 牺牲由 ForceHeroSkill / WantHeroSkill 插入
+                        _t6Step = 2;
+                    }
+                    if (_t6Step == 2)
+                    {
+                        // 牺牲后补打沃土（彩付）——先手 T5 池只有 5~7 时沃土靠彩更容易出。
+                        var b2 = Find(NameBloom);
+                        if (b2 != null) { _t6Step = 3; return b2; }
+                        _t6Step = 3;
+                    }
+                    if (_t6Step == 3)
+                    {
+                        var r2 = Find(NameReturn);
+                        if (r2 != null) { _t6Step = 4; return r2; }
+                        if (HandCopies(core, me, NameReturn) > 0) return null;
+                        _t6Step = 4;
+                    }
+                    if (_t6Step == 4)
+                    {
+                        // 2026-12-01（先手 T5 费算术，用户「筛选 key 反而降达成率」的成因）：
+                        // T5 回收后再铺地，池上限只有 **11**、彩通常剩 **4** → 11+4 = 15，正好等于阿格洛斯全价。
+                        // 这一步先打小精灵会把 11 地打成 10 地（1 费），15 立刻变 14 → 阿格洛斯当场变成付不出。
+                        // 所以**阿格洛斯已经付得起就先出阿格洛斯**；小精灵只在它差 1~2 费时才是减费载体。
+                        var aNow = Find(NamePanther);
+                        if (aNow != null) { _t6Step = 6; return aNow; }
+                        var s3 = Find(NameSpirit);                    // 差费时的减费载体：一只就够（阿格洛斯只吃一层 −2）
+                        if (s3 != null) { _t6Step = 5; return s3; }
+                        _t6Step = 5;
+                    }
+                    if (_t6Step >= 5)
+                    {
+                        var a4 = Find(NamePanther);
+                        if (a4 != null) { _t6Step = 6; return a4; }
+                        return null;                                  // 阿格洛斯在手但差费 → 铺地/减费等权重
+                    }
+                    return null;
+                }
                 if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
                     Console.WriteLine($"[dbg-t6] step={_t6Step} spirits={SpiritsOnField(core, me)} handS={HandCopies(core, me, NameSpirit)}"
                         + $" handB={HandCopies(core, me, NameBloom)} handR={HandCopies(core, me, NameReturn)} handA={HandCopies(core, me, NamePanther)}"
@@ -1082,6 +1280,10 @@ namespace CardCore.AI
         /// 归根——墓地没有核心组件、且墓地不足 2 张时留手。</summary>
         public override bool ShouldHold(GameCore core, Player me, Card card)
         {
+            // 2026-12-01 用户口径（先手 T3 收尾态 = 7 地 / 2 手 / **场 2 小精灵**）：
+            // 场上已经站了 2 只之后，手里的小精灵不再下场（多下的那只会把收尾从 2 手压成 1 手）。
+            if (TurnScale(core, me) == 3 && ReferenceEquals(core.Player1, me)
+                && NameOf(card) == NameSpirit && SpiritsOnField(core, me) >= 2) return true;
             // 2026-11-30 取反：固定步骤需要牌集里的牌必须留到固定序，不走权重。
             if (IsKeyNeeded(core, me, card)) return true;
             // 2026-11-18 用户定案：T5 牺牲后（含 T7+）——先铺完非 key 牌再打归根（顺序：牺牲 → 铺非 key → 回收）
@@ -1158,6 +1360,18 @@ namespace CardCore.AI
         private static bool LandsAsFodder(GameCore core, Player me, Card card, string name)
         {
             if (name == null) return false;
+            // ===== 2026-12-01「两种标记」：脚本回合（自方第 1/2/3 次行动）的唯一判定源 =====
+            // keep 集之外**全部可当绿地**（绿预组没有不能当绿地的卡）。T1/T2、T3/T4、T5/T6 全部走这里；
+            // 只有 T7+（脚本线之后）才落回下面的旧规则串。
+            var keep = BuildKeepSet(core, me);
+            if (keep != null)
+            {
+                // 带「费用降低（绿）」的牌永远是 key（T1 叠出来的 −4 要留到 T3），先于一切规则保留
+                if (card != null && card.GetCounterCount(CounterRules.CostDownGreenCounter) > 0) return false;
+                if (TurnScale(core, me) == 3 && TotalLands(core, me) >= _t4LandCap) return false;
+                if (TurnScale(core, me) >= 5 && TotalLands(core, me) >= LandTarget) return false;
+                return !keep.Contains(card);
+            }
             // 2026-12-01 用户口径（T4 收尾 = 4 手 + 9 地 + 2 墓，且 T4 必须是两次沃土）：
             // 归根后先封 7 地（等沃土#3 的 +2 变成 9 地）；沃土#3 打完后封 9 地，不再多铺（多铺会顶掉第 4 张手牌）。
             if (TurnScale(core, me) == 3)
@@ -1186,8 +1400,18 @@ namespace CardCore.AI
                     return true;
                 }
             }
-            // 2026-11-30：T5 起阿格洛斯是终端，不当土地（必须先于 TotalReturnCopies 分支拦）。
-            if (TurnScale(core, me) >= 5 && name == NamePanther) return false;
+            // 2026-12-01 修正（用户口径「回收后放地要能筛选 key」）：T5 起阿格洛斯**多册可以铺地**——
+            // 只留 1 张当终端，多出来的同名册是「余牌」，可以当土地换费。
+            // 旧规则一刀切「T5 起阿格洛斯永不当土地」，实测害了三局 key 齐却做不完的局：
+            // 沃土把 3~4 张阿格洛斯拉进池、归根又原样捞回手，手里全是阿格洛斯，可铺地牌只剩 8~9 张
+            // → 到不了 11 地（11 地 + 4 彩 = 15 才够费）。改成「多册才铺」后与 T4 的 T4KeepAgros 同口径。
+            if (TurnScale(core, me) >= 5 && name == NamePanther)
+            {
+                // 多册：余牌可铺（只留 1 张当终端）。
+                // 2026-12-01 晚实测（已回退）：「单张也铺进池、等牺牲后归根捞回」这条路跑不通——
+                // PlayLands 的 unaffordable 快照根本不含它，转化 0 局；只放宽 key 闸反而让固定线在弱局空转。
+                return HandCopies(core, me, NamePanther) > 1;
+            }
             // 启动后（tScale ≥5）：手牌铺地停在 11（LandTarget）；沃土抽牌拉进池的可以继续涨到 16。
             if (TurnScale(core, me) >= 5 && TotalLands(core, me) >= LandTarget) return false;
             // 2026-11-30：T4 回收后留 1 张阿格洛斯在手里给 T5（不铺成地；铺成地会被 T5 的牺牲送墓，
@@ -1214,6 +1438,8 @@ namespace CardCore.AI
                 if (n <= 1) need = name == NameSpirit ? 2 : name == NameBloom ? 2 : name == NameReturn ? 1 : 0;
                 else if (n == 3) need = name == NameSpirit ? 1 : name == NameBloom ? 2 : name == NameReturn ? 1 : 0;
                 // T5 小精灵不是 key：优先当第二块地补到 8 费；阿格洛斯牺牲后留 1 张召唤。
+                // 2026-12-01 实测（实验 K 已回退）：先手 T5 留 1 张精灵当减费载体 → 线 13→8、胜 18→15。
+                // 原因=T5 的费账没有余量（11 地 + 4 彩 = 15），少烧 1 张 = 少 1 地 = 少 1 费，直接杀死线。
                 else if (n == 5) need = name == NameSpirit
                     ? 0
                     : name == NameBloom ? 1 : name == NameReturn ? 1
@@ -1582,11 +1808,20 @@ namespace CardCore.AI
             if (atom == AtomicEffectType.AddCostDownGreen)
             {
                 // T1/T3 两层 -2 强制都落在沃土，且优先已经带一层的那张（6→4→2）。
+                // 例外（2026-12-01 用户口径·先手 T3 固定序「沃土 → 小精灵 → 牺牲 → 归根」）：
+                // 归根还没打时，小精灵的 −2 **必须落到归根**（6→4）——否则献完 5 地只有 5 彩，归根永远放不出来。
                 if (IsLoopDeck(core, me) && (TurnScale(core, me) == 1 || TurnScale(core, me) == 3))
                 {
-                    var blooms = list.Where(e => e is Card c && NameOf(c) == NameBloom).ToList();
-                    if (blooms.Count > 0)
-                        return blooms
+                    bool preferReturn = TurnScale(core, me) == 3
+                        && ReferenceEquals(core.Player1, me)
+                        && !_returnUsedThisTurn;
+                    var want = preferReturn
+                        ? list.Where(e => e is Card cr && NameOf(cr) == NameReturn).ToList()
+                        : new List<Entity>();
+                    if (want.Count == 0)
+                        want = list.Where(e => e is Card cb && NameOf(cb) == NameBloom).ToList();
+                    if (want.Count > 0)
+                        return want
                             .OrderByDescending(e => e is Card c2 ? c2.GetCounterCount(CounterRules.CostDownGreenCounter) : 0)
                             .ThenByDescending(e => e is Card c3 ? GameActions.GetCardCost(c3, 0).Total : 0f)
                             .ToList();
@@ -1724,8 +1959,18 @@ namespace CardCore.AI
             // 小精灵在 T4 放下去后，−2 一律落到手里的归根上，不给沃土）。
             if (IsLoopDeck(core, me) && TurnScale(core, me) == 3)
             {
-                if (name == NameReturn) return 130f;
-                if (name == NameBloom) return 60f;
+                // 先手 T3 分两段：归根还没打 → −2 给归根；归根打完（回收后排段）→ −2 给沃土#3。
+                bool returnDone = _returnUsedThisTurn;
+                if (ReferenceEquals(core.Player1, me) ? !returnDone : true)
+                {
+                    if (name == NameReturn) return 130f;
+                    if (name == NameBloom) return 60f;
+                }
+                else
+                {
+                    if (name == NameBloom) return 130f;
+                    if (name == NameReturn) return 60f;
+                }
             }
             if (IsLoopDeck(core, me) && TurnScale(core, me) == 1)
             {
@@ -1734,6 +1979,12 @@ namespace CardCore.AI
             }
             if (InScriptTurn(core, me, out int scriptTurn) && scriptTurn >= 5)
             {
+                // 2026-12-01（先手 T5 费算术）：归根本回合**已经打过** → 这张 −2 必须落到阿格洛斯（15→13）。
+                // 旧口径「沃土在手→给沃土；沃土不在→给归根」在 T5 会把 −2 扔给已经被 ShouldHold 留手的归根，
+                // 折扣白烧（实测 seed 20261222：−2 落在手里的归根上，阿格洛斯仍是 15 费）。
+                // 归根已用 = 本回合不会再打第二张，此时阿格洛斯是唯一消费点。
+                if (_returnUsedThisTurn && name == NamePanther
+                    && HandCopies(core, me, NamePanther) > 0) return 140f;
                 // T5 固定序：沃土在手里 → 折扣给沃土（6→4，腾出 4 费给归根）；
                 // 沃土在墓地、要靠归根捞 → 折扣给归根（4→2，先让回收转起来）。
                 bool bloomInHand = HandCopies(core, me, NameBloom) > 0;
