@@ -103,19 +103,20 @@ namespace CardCore
     }
 
     /// <summary>
-    /// 原子档位计价（表 Category=AtomTier，2026-11-10 双轨定案；同日改版）——原子表 Tier 写法的
-    /// 价格公式：价格 = Base + Slope × d（d=档位位移）。**档位名直接用 d 值**（Dm1/D0/Dp1…），
+    /// 原子档位公式（表 Category=AtomTier，2026-11-10 双轨定案；2026-11-29 用户定案 Tier 降级为检测列）
+    /// ——价格 = Base + Slope × d（d=档位位移）。**档位名直接用 d 值**（Dm1/D0/Dp1…），
     /// 不用语义名——同一档位会被不同语义共用（伤害 1 与洗回 1 都是 P=1，一个是「数值」一个是
     /// 「循环」），语义名会误导；同档异语义不是巧合：1 伤害 = 1 费 = 洗回 1 张 都在「比基准低
-    /// 1 档」的位置上。一档一价全行共享：调一个档位 = 改 ValueSystemConfig 一行，全表跟随；
-    /// 原子表「能推的不写 ManaList」，只写 Tier（颜色走 AtomColorRules.For 单源生成）。
-    /// 关键词/光环/压制阶梯指示物等不在 d 轴的行直写 ManaList 不受影响；Tier 与 ManaList 同行 =
-    /// 双源冲突装载期 Error（AtomicEffectTable.BuildConfig 单口展开）。
+    /// 1 档」的位置上。一档一价全行共享：调一个档位 = 改 ValueSystemConfig 一行，全档跟随。
+    /// **2026-11-29 起本段不参与定价**：原子表各计价行显式写 ManaList（可读、可 diff，价与色唯一权威；
+    /// 本段公式作为**对账基准**——验证器 P9-8 反推「该行应得价 / 应得色」，与显式值比对：
+    /// 价差告警、色差 Fail。历史（2026-11-10 ~ 11-29）：曾支持「只写 Tier，解析期展开 ManaList」。
+    /// Tier 与 ManaList 同行 = 装载期 Error（互斥校验保留）。
     /// 八档代入（现表值 Base=3/Slope=2，覆盖表内现有全部价格档）：
     /// Dm1_5 −1.5→0 / Dm1_25 −1.25→0.5 / Dm1 −1→1 / Dm0_5 −0.5→2 / D0 0→3 / Dp1 1→5 /
     /// Dp1_5 1.5→6 / Dp3 3→9。
     /// 每档的同类语义清单（仅供理解，不入价格）见 ValueSystemConfig.json 的 Des 列；
-    /// 对账口=验证器 P9-8 双轨段（价差/色差零容忍）。
+    /// 对账口=验证器 P9-8 段（色差零容忍、价差告警）。
     /// </summary>
     [Serializable]
     public class AtomTierConfig

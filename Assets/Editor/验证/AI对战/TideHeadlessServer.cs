@@ -648,6 +648,8 @@ namespace CardCore.Editor.TideHeadless
                     mMaskSum = r.MaskRewardSum,
                     // K1（2026-11-29）：时限奖励累计（读数）
                     mHeroBonus = r.HeroRewardSum,
+                    // v24（2026-12-01 P2）：keep-set 标签（decider 手牌槽对齐 obs cards_；非绿=空表）
+                    keepLabels = r.KeepLabels == null ? null : new List<int>(r.KeepLabels),
                 },
             };
             return JsonUtility.ToJson(resp);
@@ -682,7 +684,10 @@ namespace CardCore.Editor.TideHeadless
             // 动作预测 S4（v23 2026-11-29 晚）：本局 mask 事件奖励累计（λ_mask=0 时恒 0；只读读数）
             public float mMaskSum;
             // K1：本局时限奖励累计（全局回合刻度 ≤5 = T5；λ_hero=0 时恒 0；只读读数）
-            public float mHeroBonus; }
+            public float mHeroBonus;
+            // v24（2026-12-01 P2）：keep-set 标签（decider 手牌槽对齐 obs cards_：1=keep/0=dump/-1=非手牌槽；
+            // decider 非绿循环卡组=null→JsonUtility 序列化为空表，Python 侧按无效位处理）
+            public List<int> keepLabels; }
         [Serializable] public class HeadlessResponse { public string op; public HeadlessObs obs; public float reward; public bool done; public HeadlessInfo info; }
     }
 }

@@ -67,8 +67,7 @@ namespace CardCore.Editor
         // ======================================== 颜色校验（2026-11-02 README《效果颜色规范（2026-11-02 定案）》落地；2026-11-10 双轨定案升 Fail） ========================================
         // 规范色单源（SpecColor 枚举 + SpecColorOf/SpecRowOverrides/SpecColorExempt 三件套）已于
         // 2026-11-10 搬迁至 CardCore.Attribute.AtomColorRules 公开——本文件只消费不再持有副本；
-        // 搬迁动力：Tier 写法（原子表双轨计价）的颜色由该单源生成（AtomicEffectTable.BuildConfig），
-        // 审计与生成必须同源。搬迁时补录三缺行：GrantRetaliate（荆棘改名漏跟）/GrantCrit/ProtectionHalve。
+        // 搬迁动力：颜色定案单源与审计必须同源（当时由 Tier 展开生成，2026-11-29 起改为对账基准）；搬迁时补录三缺行：GrantRetaliate（荆棘改名漏跟）/GrantCrit/ProtectionHalve。
 
         /// <summary>关键词 id → 规范色（印刷/引用化本体关键词的行色反查：扫 Grant 族表行经
         /// GrantKeywordHandlerFactory 建 map；惰性一份）。</summary>
@@ -93,9 +92,9 @@ namespace CardCore.Editor
         ///（2026-11-10 搬迁）——本文件经 using CardCore.Attribute 直接调用同名公开方法，不再持有副本。</summary>
 
         /// <summary>
-        /// 颜色校验收尾（2026-11-10 双轨定案升 Fail：原「只报不改」→「生成值 vs 显式值」对账，不等即 Fail）：
-        /// ① 原子级——五分表全部计价行，AtomColorRules.For 生成的应得色集（行级覆盖优先，与 Tier
-        /// 展开口同源）≠ 表行显式 ManaList 色集 → 逐条 **Error**。白名单 SpecColorPending 已随
+        /// 颜色校验收尾（2026-11-10 双轨定案升 Fail：原「只报不改」→「应得色 vs 显式值」对账，不等即 Fail）：
+        /// ① 原子级——五分表全部计价行，AtomColorRules.For 生成的应得色集（行级覆盖优先，与档位
+        /// 对账口同源）≠ 表行显式 ManaList 色集 → 逐条 **Error**。白名单 SpecColorPending 已随
         /// B/C 组色迁移收尾清零删除（2026-11-10）——零容忍，无候补口。
         /// 未收录 → Error 缺行请补（= AtomColorRules.SpecColorOf 缺行）。
         /// ② 卡级分色校验已于 2026-11-02 删除（没有「本家色」）；③ 代价色对齐（弱版）不变。

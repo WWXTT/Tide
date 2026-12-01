@@ -211,7 +211,7 @@
     "Tags": null,
     "ManaList": null,
     "GateId": "Unique",
-    "Budget": 6,
+    "Budget": 5,
     "特殊裁定": "一个卡组只能有一张卡带有一个此分支的效果。奖励无条件触发。"
   },
   {

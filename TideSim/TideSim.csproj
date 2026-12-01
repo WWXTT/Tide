@@ -33,6 +33,9 @@
     <!-- 2026-11-09 拆分：AiStrategy 三主题策略各自成文件（类型名不变）。 -->
     <Compile Include="..\Assets\Scripts\HotUpdate\AI\RedAggroStrategy.cs" Link="Shared\SynergyUI\RedAggroStrategy.cs" />
     <Compile Include="..\Assets\Scripts\HotUpdate\AI\GreenRampStrategy.cs" Link="Shared\SynergyUI\GreenRampStrategy.cs" />
+    <!-- 2026-12-01 并行会话新件登记（绿预组规划抽取）：GreenRampStrategy 引用 GreenPlan——
+         本工程显式列表须同步，否则 CS0103 卡全链构建（替并行会话补登记，只加构建行不碰其代码）。 -->
+    <Compile Include="..\Assets\Scripts\HotUpdate\AI\GreenPlan.cs" Link="Shared\SynergyUI\GreenPlan.cs" />
     <!-- P0 2026-11-19 无域原子目标：牺牲候选顺序单源（GreenRampStrategy 与 LAE 共用；不引 NeuralEnv） -->
     <Compile Include="..\Assets\Scripts\HotUpdate\AI\HeroSkillTargetPolicy.cs" Link="Shared\SynergyUI\HeroSkillTargetPolicy.cs" />
     <Compile Include="..\Assets\Scripts\HotUpdate\AI\BlueControlStrategy.cs" Link="Shared\SynergyUI\BlueControlStrategy.cs" />
@@ -65,6 +68,8 @@
     <Compile Include="..\Assets\Scripts\HotUpdate\AI\NeuralEnv\FieldValueReward.cs" Link="Shared\NeuralEnv\FieldValueReward.cs" />
     <!-- 动作预测 S1（2026-11-29）：每卡可打性判定（纯 C#，无 UnityEngine） -->
     <Compile Include="..\Assets\Scripts\HotUpdate\AI\NeuralEnv\CardPlayability.cs" Link="Shared\NeuralEnv\CardPlayability.cs" />
+    <!-- 2026-12-01 并行会话新件登记（同 GreenPlan——LAE 引用 GreenOptionExecutor，缺登记卡全链构建）。 -->
+    <Compile Include="..\Assets\Scripts\HotUpdate\AI\NeuralEnv\GreenOptionExecutor.cs" Link="Shared\NeuralEnv\GreenOptionExecutor.cs" />
   </ItemGroup>
 
 </Project>

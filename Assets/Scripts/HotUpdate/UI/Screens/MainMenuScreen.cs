@@ -15,6 +15,8 @@ namespace SynergyUI
     /// 教学接线（2026-11-11 起四课制）：btn-teaching=纯进度路由（basics→basics_plus→advanced→lunzhuan 逐课推进）。
     /// 2026-10-25 本地对战入口退役（打 AI 归木桩测试难度档承接）——IsTutorialDone 后教学按钮
     /// 隐藏，战斗入口=btn-match 联机 + btn-teststart 木桩测试。
+    /// 2026-12-01 木桩测试入门闸：教学进度 0（教学三 advanced 未完成）隐藏 btn-teststart——与
+    /// 卡组/卡面/效果合成三入口同门解封（RefreshTutorialGates 单源），防新玩家绕过教学直入战场。
     /// </summary>
     public sealed class MainMenuScreen : UIScreen
     {
@@ -30,6 +32,7 @@ namespace SynergyUI
         private TMP_Text _teachingLabel;
         private RectTransform _matchNode;
         private readonly RectTransform[] _comboNodes = new RectTransform[3]; // 卡组/卡面/效果三入口（对局记录 2026-11-10 移联机屏）
+        private RectTransform _testStartNode; // 木桩测试入口（2026-12-01 起=组合界面同门：advanced 完成才解封）
 
         // ---- 设置面板（2026-11-22 音效系统 B4·计划 §4.5）：节点全部烘焙在 MainUI.prefab，代码只按名绑定 ----
         private RectTransform _settingsPanel;             // panel-settings（默认 inactive）
@@ -76,6 +79,7 @@ namespace SynergyUI
             _comboNodes[0] = Find("btn-deck");
             _comboNodes[1] = Find("btn-card");
             _comboNodes[2] = Find("btn-effect");
+            _testStartNode = Find("btn-teststart");
 
             // 教学按钮文案节点（label 在 btn-teaching 子级；预制体不烘焙文字，运行时按进度写）
             var teachingLabel = _teachingNode != null ? FindUnder(_teachingNode, "label") : null;
@@ -188,7 +192,8 @@ namespace SynergyUI
         /// btn-teaching 在、btn-match 藏；IsTutorialDone（四课全胜）反转——教学按钮隐藏、联机入口
         /// 外露（考验三未胜不换装=依旧不给用；本地对战按钮已退役，打 AI 走木桩测试难度档）。
         /// 三个组合界面按钮（2026-10-21 提前）：教学三（advanced）完成即显示——供自组卡组备战
-        /// （教学四毕业连战的卡组来源），此前隐藏。btn-teaching 文案按进度显示：基础教学一/二/三/四
+        /// （教学四毕业连战的卡组来源），此前隐藏。btn-teststart 木桩测试同门（2026-12-01 用户定案：
+        /// 教学进度 0 不显示，与效果合成界面一起解封）。btn-teaching 文案按进度显示：基础教学一/二/三/四
         ///（2026-11-02 教学三连战改版上线——原「内容尚未完成」置灰闸退役；2026-11-11 课程重编号：
         /// basics_plus 关键词课升格教学二，原教学二/三顺延为教学三/四）。
         /// public=云存档控制器跨程序集（Tide.TapTap）重订调用。</summary>
@@ -201,6 +206,7 @@ namespace SynergyUI
             bool comboUnlocked = p.CompletedTutorials.Contains(TutorialProgressManager.AdvancedId); // 教学三（advanced）完成（四课全胜时必含 advanced，无需再兜底）
             foreach (var node in _comboNodes)
                 if (node != null) node.gameObject.SetActive(comboUnlocked);
+            if (_testStartNode != null) _testStartNode.gameObject.SetActive(comboUnlocked); // 木桩测试=组合界面同门（2026-12-01）
 
             // 文案跟随下一课进度（教学四=毕业连战：三套预组三场全胜过课）
             var next = p.NextTutorialId;

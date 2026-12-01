@@ -20,6 +20,7 @@
   <Project Path="Unity.SmoothNormalTool.Runtime.csproj" />
   <Project Path="TapSDK.CloudSave.Runtime.csproj" />
   <Project Path="TapSDK.Core.Editor.csproj" />
+  <Project Path="Tide.RenderFX.csproj" />
   <Project Path="TapSDK.Login.Mobile.Editor.csproj" />
   <Project Path="TapSDK.CloudSave.Standalone.Editor.csproj" />
   <Project Path="Unity.RenderPipeline.Universal.ShaderLibrary.csproj" />

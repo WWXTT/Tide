@@ -1603,20 +1603,20 @@ namespace CardCore.Editor
             Debug.Log(sb.ToString());
         }
 
-        // ======================================== P9-8：原子档位双轨对账（2026-11-10 定案；同日改版：d 值档名 + AtomColorRules 生成色） ========================================
+        // ======================================== P9-8：原子档位对账（2026-11-10 定案；2026-11-29 Tier 降级为检测列、计价行全显式写 ManaList） ========================================
 
-        /// <summary>P9-8 断言（2026-11-10 双轨定案·段1；同日改版）：原子表 Tier 写法（d 值档名 →
-        /// 解析期展开单色 ManaList = AtomColorRules.For 生成色 × PriceOf 档位价，ValueSystemConfig.AtomTier
-        /// 段公式 Base+Slope×d）与直写 ManaList 双轨共存的对账口：
-        /// ①互斥——Tier 与 ManaList 同行=双源冲突（读原始 JSON 复核：装载后 ManaList 已是展开值）；
+        /// <summary>P9-8 断言（2026-11-10 双轨定案·段1；2026-11-29 改口径）：档位公式（ValueSystemConfig.AtomTier
+        /// 段公式 Base+Slope×d + AtomColorRules.For 应得色）**只作对账基准**，不再参与定价——数据侧计价行
+        /// 显式写 ManaList，本段核对这些显式值与规则推导是否一致：
+        /// ①互斥——Tier 与 ManaList 同行=双源冲突（读原始 JSON 复核；现行数据 Tier 恒空）；
         /// ②档位名必须是 AtomTier 字段（d 值名 Dm1_5/Dm1_25/Dm1/Dm0_5/D0/Dp1/Dp1_5/Dp3）；
         /// ③色可生成——Tier 行经 AtomColorRules.For 须产出单色（未收录/豁免/多色=报——此类行直写 ManaList）；
-        /// ④展开正确性——装载行 ManaList 与 生成色×PriceOf 价差&gt;0.01 报出；
+        /// ④价对账——显式 ManaList 与 PriceOf(档位) 价差&gt;0.01 只告警（Tier 不参与定价，价以 ManaList 为准）；
         /// ⑤八档价快照 0/0.5/1/2/3/5/6/9（Base/Slope 有意调价时同步本断言）；
-        /// ⑥价格档读数——直写行总价 ∉ 八档价的清单（迁移期候补名单，只读数不断言）；
-        /// ⑦全表色对账——生成色 vs 显式色不等=Fail（与 RunColorAudit 同源同口径；**零容忍硬断言**：
+        /// ⑥价格档读数——直写行总价 ∉ 八档价的清单（改价候补名单，只读数不断言）；
+        /// ⑦全表色对账——规则应得色 vs 显式色不等=Fail（与 RunColorAudit 同源同口径；**零容忍硬断言**：
         /// 2026-11-10 收尾白名单 SpecColorPending 已随 B/C 组色迁移清零删除——候补必须为 0）。
-        /// A+B 组 52 行 Tier 化后：①-④ 零命中、⑦ 0 不符 / 0 候补。</summary>
+        /// 现行口径：①-④ 零命中、⑦ 0 不符 / 0 候补。</summary>
         private static void TestP9AtomTierDualTrack()
         {
             var tierCfg = CardCore.ValueSystemConfigManager.Instance.GetOrCreateConfig().AtomTierConfig;
@@ -1697,7 +1697,7 @@ namespace CardCore.Editor
             // ---- ⑥ 价格档读数（只读不断言）：直写行总价 ∉ 八档价 —— 迁移期「价差≠0」候补名单 ----
             var offTier = rawPrices.Where(p => !got.Any(g => System.Math.Abs(g - p) <= 0.01f)).OrderBy(p => p).ToList();
             Debug.Log($"[P9-8f 价格档读数] 直写 ManaList 行总价共 {rawPrices.Count} 档；不在八档价（0/0.5/1/2/3/5/6/9）"
-                      + $" 的 {offTier.Count} 档：{string.Join("/", offTier.Select(p => p.ToString("0.##")))}——迁 Tier 前先归档或扩档");
+                      + $" 的 {offTier.Count} 档：{string.Join("/", offTier.Select(p => p.ToString("0.##")))}——改价前先归档或扩档");
 
             // ---- ⑦ 全表色对账（生成值 vs 显式值，与 RunColorAudit 同源同口径；零容忍硬断言——
             //      2026-11-10 收尾：白名单 SpecColorPending 已随 B/C 组色迁移清零删除，候补必须为 0） ----

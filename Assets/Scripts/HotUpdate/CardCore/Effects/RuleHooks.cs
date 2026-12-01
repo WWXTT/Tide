@@ -221,6 +221,16 @@ namespace CardCore
         /// 调用时候选列表只含守卫项（效果项在其后追加）。</summary>
         public static Func<Player, List<ResponseOption>, List<ResponseOption>> TutorialGuardFilter;
 
+        /// <summary>教学准备阶段询问窗标签（2026-12-01 教学一「准备→主停顿解说」定案·单源）：
+        /// BattleController 延迟起跳局 standbyInquiry 压窗时写、TutorialGuide 注入器按它识别——
+        /// 标签匹配=教学询问窗，注入 TutorialContinue 候选（否则 0 候选被泵自动双 Pass 放行=停不住）。</summary>
+        public const string TutorialStandbyInquiryLabel = "教学·准备阶段";
+
+        /// <summary>教学询问窗候选注入：(holder, 当批全部候选) → 追加后的候选（null=原样）。
+        /// 收集口（CollectAvailableResponses 尾部）调用——栈顶为教学询问窗时注入「继续」项，
+        /// 保证人类响应窗弹出停住（与响应反问同款停顿逻辑）；普通局/无教学窗=不注入零变化。</summary>
+        public static Func<Player, List<ResponseOption>, List<ResponseOption>> TutorialInquiryOptions;
+
         /// <summary>攻击宣言成功探针（引导步骤完成的信号；非教学局攻击也会经过——订阅方自行过滤）。</summary>
         public static Action<Player, Entity, Entity> OnTutorialAttackDeclared;
 

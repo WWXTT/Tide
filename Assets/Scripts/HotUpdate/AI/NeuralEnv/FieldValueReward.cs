@@ -68,6 +68,14 @@ namespace CardCore.AI.NeuralEnv
         /// **只对红预组座位**把角色生命从 0.6/点提到 **2.0/点**（该座位的 Φ 双方生命同权），全局仍 0.6。
         /// 消费口：`TideHeadlessDriver.Step` 按 `_seatTheme[seat]=="red"` 传 lifeWeight。</summary>
         public static float RedAggroLifeWeight = 2.0f;
+        /// <summary>绿慢速专用地牌权重（v24 2026-12-01 P2，规划 §4「绿座位 Φ 铺地 −1→0」）：
+        /// 绿前 3 回合的主要动作就是把手牌铺成地，而全局口径「手 3 / 地 2」使铺地净 −1——梯度与绿
+        /// 赢法反向（E06）。**只对绿预组座位**把地牌从 2.0/块提到 **3.0/块**（该座位 Φ 双方地牌同权，
+        /// 与红座位生命先例同型），铺地净额=−3+3=**0**（Φ 中性）；横置产元素仍 +1、非绿座位不变。
+        /// 消费口：`TideHeadlessDriver.Step` 按 `_seatTheme[seat]=="green"` 传 landWeight。
+        /// 已知后果（规划 §6 风险）：T4 献 8 地的中途 Φ 下探加深（−16→−24），归根回收后回正；
+        /// 链奖励默认 0（E05 算账），不放大该缺口。</summary>
+        public static float GreenSeatLandWeight = 3.0f;
         /// <summary>临时法力权重（产出元素 = 1 费）</summary>
         public static float ManaWeight = 1.0f;
         /// <summary>万用元素（Any）权重（= 1 费，不溢价）</summary>
@@ -103,12 +111,14 @@ namespace CardCore.AI.NeuralEnv
         /// includeHand：驱动器塑形 2026-11-23 起传 true；TideObservation 观测口径（g[30]/g[31]）恒 true。
         /// 手牌项=每张固定 HandWeight。
         /// lifeWeight：角色生命权重覆盖（2026-12-01 红预组专用：见 <see cref="RedAggroLifeWeight"/>）；
-        /// null=用全局 <see cref="LifeWeight"/>（0.6）。</summary>
-        public static float ComputePotential(GameCore core, Player me, bool includeHand = true, float? lifeWeight = null)
+        /// null=用全局 <see cref="LifeWeight"/>（0.6）。
+        /// landWeight：地牌权重覆盖（v24 2026-12-01 绿预组专用：见 <see cref="GreenSeatLandWeight"/>）；
+        /// null=用全局 <see cref="LandTokenWeight"/>（2.0）。</summary>
+        public static float ComputePotential(GameCore core, Player me, bool includeHand = true, float? lifeWeight = null, float? landWeight = null)
         {
             if (core == null || me == null) return 0f;
-            float myTotal = TotalValue(core, me, includeHand, lifeWeight);
-            float oppTotal = TotalValue(core, me.Opponent, includeHand, lifeWeight);
+            float myTotal = TotalValue(core, me, includeHand, lifeWeight, landWeight);
+            float oppTotal = TotalValue(core, me.Opponent, includeHand, lifeWeight, landWeight);
             return myTotal - oppTotal;
         }
 
@@ -117,10 +127,10 @@ namespace CardCore.AI.NeuralEnv
             => lambda * (potentialAfter - potentialBefore);
 
         /// <summary>某玩家的全部价值（战场 + 资源），供 TideObservation 使用（includeHand 语义见 ComputePotential）。</summary>
-        public static float TotalValue(GameCore core, Player player, bool includeHand = true, float? lifeWeight = null)
+        public static float TotalValue(GameCore core, Player player, bool includeHand = true, float? lifeWeight = null, float? landWeight = null)
         {
             if (core == null || player == null) return 0f;
-            return BattlefieldValue(core, player) + ResourceValue(core, player, includeHand, lifeWeight);
+            return BattlefieldValue(core, player) + ResourceValue(core, player, includeHand, lifeWeight, landWeight);
         }
 
         // ======================================== 战场价值（动态） ========================================
@@ -384,8 +394,10 @@ namespace CardCore.AI.NeuralEnv
 
         // ======================================== 资源价值 ========================================
 
-        /// <summary>某玩家的资源价值（生命 + 护甲 + 法力 bank + 地牌 + 手牌）。</summary>
-        public static float ResourceValue(GameCore core, Player player, bool includeHand = true, float? lifeWeight = null)
+        /// <summary>某玩家的资源价值（生命 + 护甲 + 法力 bank + 地牌 + 手牌）。
+        /// landWeight：地牌权重覆盖（v24 绿座位专用 GreenSeatLandWeight=3.0——铺地 Φ 中性；
+        /// null=全局 LandTokenWeight=2.0，双方地牌同权，与红座位生命先例同型）。</summary>
+        public static float ResourceValue(GameCore core, Player player, bool includeHand = true, float? lifeWeight = null, float? landWeight = null)
         {
             if (core == null || player == null) return 0f;
 
@@ -407,14 +419,15 @@ namespace CardCore.AI.NeuralEnv
             }
 
             // 3) 地牌（横置不打折——地价恒定，横置的收益体现在「产出元素」那一项上，
-            //    于是"横置一块地"净 Φ = 0（地）+ 1.0（元素）= +1）
+            //    于是"横置一块地"净 Φ = 0（地）+ 1.0（元素）= +1。
+            //    v24：绿座位 landWeight=3.0 ⇒ "把一张手牌当地打出"净 Φ = −3（手）+3（地）= 0，Φ 中性）
             var pooledCards = core.ElementPool.GetPooledCards(player);
             if (pooledCards != null)
             {
                 foreach (var pc in pooledCards)
                 {
                     if (pc == null) continue;
-                    value += LandTokenWeight;
+                    value += landWeight ?? LandTokenWeight;
                 }
             }
 

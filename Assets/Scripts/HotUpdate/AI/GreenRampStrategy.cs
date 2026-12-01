@@ -24,22 +24,22 @@ namespace CardCore.AI
     /// </summary>
     public sealed class GreenRampStrategy : AiStrategy
     {
-        private const string NameSpirit = "小精灵";   // 2/2；1 绿；登场己方角色 +2 甲；专一（2026-11-30 改版，恒触发）→ 手牌 −2 绿
-        private const string NameSprout = "萌芽";     // 成长 1 + 首卡减费（历史卡名，现卡组无）
-        private const string NameBloom = "沃土";      // 6 绿；地牌上限 +2 + 从牌库拉 2 张带元素费用的卡入池（锁绿，无代价）
-        private const string NameReturn = "归根";     // 推导 6 绿；墓地全部回手（D1A00020；target=全域 count=0）
-        private const string NameRecycle = "回收";    // 全墓地回手（历史卡名）
-        private const string NameSeal = "封印";       // 历史卡名（现卡组无）
-        private const string NameWitheredGuard = "枯木守卫"; // 历史卡名（现卡组无）
-        private const string NameEraseLand = "枯竭";  // 历史卡名（现卡组无）
-        private const string NamePanther = "系命者 阿格洛斯"; // 12/8；推导费 15（灰10红2绿3）；系命+狩猎；无效果条目
-        // 虚化 = 2026-11-15 用户口径里替换掉旧的 4 费「减半」的 3 费保命件（无实体，钳伤害到 1）。
-        // 只能在对**对手回合**的响应窗贴自己；自己回合打 = 回合末掉层白给。全类只保留这一个名字。
-        private const string NameVeil = "虚化";
-        private const string NameBeast = "荒原猎兽";  // 5/5 攻击 系命+狩猎（灰4红3绿3 = 10 费）
-        private const string NameBattleNest = "战斗母巢";   // 召唤 5 个 1/1 攻击守卫（团结4：回合末全体攻/血+2）
-        private const string NameLifelinkNest = "系命母巢"; // 召唤 3 个 1/1 攻击守卫（团结3：回合末赋予系命）
-        private const string NameWorkerNest = "工蜂母巢";   // 召唤 2 个 3/1 攻击（卡 1 + 召唤 3 = 4 费，T3 挤费线）
+        // v24（2026-12-01 P2）：卡名常量与纯状态判据下沉到 GreenPlan 共享单源（观测 g[100..107] /
+        // LAE 铺地折叠与 option 行 / driver keepLabels 与本策略共用同一份）；此处改为引用，值不变。
+        private const string NameSpirit = GreenPlan.NameSpirit;
+        private const string NameSprout = GreenPlan.NameSprout;
+        private const string NameBloom = GreenPlan.NameBloom;
+        private const string NameReturn = GreenPlan.NameReturn;
+        private const string NameRecycle = GreenPlan.NameRecycle;
+        private const string NameSeal = GreenPlan.NameSeal;
+        private const string NameWitheredGuard = GreenPlan.NameWitheredGuard;
+        private const string NameEraseLand = GreenPlan.NameEraseLand;
+        private const string NamePanther = GreenPlan.NamePanther;
+        private const string NameVeil = GreenPlan.NameVeil;
+        private const string NameBeast = GreenPlan.NameBeast;
+        private const string NameBattleNest = GreenPlan.NameBattleNest;
+        private const string NameLifelinkNest = GreenPlan.NameLifelinkNest;
+        private const string NameWorkerNest = GreenPlan.NameWorkerNest;
 
         // 2026-11-16 固定序状态：T3 只下 1 只小精灵 + 1 张沃土；T5 只打 1 张沃土再牺牲。
         private int _loopT3Turn = -1;
@@ -74,14 +74,10 @@ namespace CardCore.AI
         private int _fixedTurn = -1;
         private int _fixedStep;
 
-        /// <summary>核心组件（全取抹除 + 虚化 + 暗影豹 + 两张母巢）——不当土地烧掉。</summary>
-        private static readonly HashSet<string> CoreNames = new HashSet<string>
-        {
-            // 荒原猎兽（2026-11-15 修 bug）：此前不在核心件里 → 会被 PlayLands 当土地铺掉，
-            // 手牌里永远留不住、T5 之后一次都打不出来。
-            NameEraseLand, NameVeil, NamePanther, NameBeast, NameBattleNest, NameLifelinkNest, NameWorkerNest,
-            NameReturn, NameRecycle, NameSeal,
-        };
+        /// <summary>核心组件（全取抹除 + 虚化 + 暗影豹 + 两张母巢）——不当土地烧掉。
+        /// v24 起真源=GreenPlan.CoreNames（2026-11-15 修 bug 史实：荒原猎兽此前不在核心件里
+        /// → 会被 PlayLands 当土地铺掉，手牌里永远留不住）。</summary>
+        private static readonly HashSet<string> CoreNames = GreenPlan.CoreNames;
 
         private static readonly HashSet<string> EraseNames = new HashSet<string> { NameEraseLand };
 
@@ -90,17 +86,17 @@ namespace CardCore.AI
 
         /// <summary>地牌门槛（门=操控地数量≥9；9 地后减费/护甲门开启，也是**虚化 9 费保命线**）。</summary>
         private const int GateLands = 9;
-        /// <summary>阿格洛斯总费 15（灰10+红2+绿3；2 小精灵减绿后 12）。</summary>
-        private const int PantherMinTotal = 15;
+        /// <summary>阿格洛斯总费 15（灰10+红2+绿3；2 小精灵减绿后 12）。v24 起真源=GreenPlan。</summary>
+        private const int PantherMinTotal = GreenPlan.PantherMinTotal;
         /// <summary>地牌目标：**11 地起步**（2026-11-30 用户口径；旧 20 作废）。之后靠沃土抽牌可继续涨，
-        /// 上限 LandMidCap=16。</summary>
-        private const int LandTarget = 11;
+        /// 上限 LandMidCap=16。v24 起真源=GreenPlan。</summary>
+        private const int LandTarget = GreenPlan.LandTarget;
         /// <summary>早期补地窗口（2026-11-14 定案）：6 费之前除了成长，也允许拿手牌补地。</summary>
         private const int EarlyLandDump = 6;
         /// <summary>手牌铺地上限（2026-11-15 用户口径「轮转」）：牺牲会腾出地牌槽，腾出后要立刻用**手牌**
         /// 补一块回来（一张地出两份费）；这套牌一路铺到 12 地才停手牌铺地，之后全靠成长。
         /// 12 之后手牌只用来打成长/回收，不再当土地烧。</summary>
-        private const int LandMidCap = 16; // 11 起步 + 沃土抽牌继续涨；上限 16
+        private const int LandMidCap = GreenPlan.LandMidCap; // 11 起步 + 沃土抽牌继续涨；上限 16（v24 真源=GreenPlan）
         /// <summary>6 地之前**每回合必须用手牌把地铺满**（2026-11-15 用户口径：这是运转的地基；
         /// 地数不够 3 块以上，沃土 6 费根本开不出来）。</summary>
         private const int EarlyFill = 6;
@@ -327,53 +323,9 @@ namespace CardCore.AI
         /// - T6/T5：沃土 + 归根 + 2 小精灵 + 1 阿格洛斯（阿格洛斯留给「池中」那一张，多册余牌可铺）
         /// 沃土优先保带「费用降低（绿）」指示物的那张（T1 叠出来的 −4）。</summary>
         private static HashSet<Card> BuildKeepSet(GameCore core, Player me)
-        {
-            int t = TurnScale(core, me);
-            bool first = ReferenceEquals(core.Player1, me);
-            bool postReturn = GyCount(core, me) <= 1;
-            int needS, needB, needR, needA;
-            switch (t)
-            {
-                // T1/T2：2 精灵 + 沃土，归根留到下一段
-                case 1: needS = 2; needB = 1; needR = 1; needA = 0; break;
-                case 3:
-                    needR = 1; needA = 0;
-                    if (first)
-                    {
-                        // 先手 T3：归根前只要 1 精灵 + 1 沃土（另 1 精灵本回合打掉、由归根捞回）；
-                        // 归根后保 2 精灵 + 2 沃土（尾段用 1 沃土，另 1 张留给 T5）
-                        needS = postReturn ? 2 : 1;
-                        needB = postReturn ? 2 : 1;
-                    }
-                    else
-                    {
-                        // 后手 T4：归根前精灵**可铺**（6 地要靠它们垫），归根后再保 2 精灵 + 1 沃土
-                        needS = postReturn ? 2 : 0;
-                        needB = 1;
-                    }
-                    break;
-                case 5:
-                    // 先手 T5：小精灵**可铺**——它是 11 地的一部分，T5 的费余量为零（实测保 1 只 → T5 线 31→24）；
-                    // 后手 T6：要 2 只站场/减费，保留。阿格洛斯各留 1 张（多册余牌可铺）。
-                    needS = first ? 0 : 2;
-                    needB = 1; needR = 1; needA = 1; break;
-                default: return null;
-            }
-            var hand = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
-                .Where(c => c != null).ToList();
-            var keep = new HashSet<Card>();
-            foreach (var c in hand.Where(c => NameOf(c) == NameBloom)
-                         .OrderByDescending(c => c.GetCounterCount(CounterRules.CostDownGreenCounter))
-                         .Take(needB))
-                keep.Add(c);
-            foreach (var c in hand.Where(c => NameOf(c) == NameSpirit && !keep.Contains(c)).Take(needS))
-                keep.Add(c);
-            foreach (var c in hand.Where(c => NameOf(c) == NameReturn && !keep.Contains(c)).Take(needR))
-                keep.Add(c);
-            foreach (var c in hand.Where(c => NameOf(c) == NamePanther && !keep.Contains(c)).Take(needA))
-                keep.Add(c);
-            return keep;
-        }
+            // v24（2026-12-01 P2）：函数体下沉 GreenPlan.BuildKeepSet（观测 g[107]/铺地折叠/keepLabels 共用单源），
+            // 此处委托——分段口径（T2/T4/T5-T6 的 needS/B/R/A 与沃土折扣层排序）见 GreenPlan 注释，值不变。
+            => GreenPlan.BuildKeepSet(core, me);
 
         /// <summary>2026-11-30 启动项牺牲就绪：T2 两只小精灵后献 2 小精灵（2 彩）；
         /// T4 沃土#2 生效（8 地）后献 8 地（8 彩）。按本回合手牌/池判定，不绑死牌序。</summary>
@@ -408,8 +360,7 @@ namespace CardCore.AI
         /// <summary>2026-11-30 T2 启动项 key：**2 小精灵 + 1 沃土**——这三张在手就启动固定 T2；
         /// 归根不要求（归根是 T4 段的 key）。按本回合手牌判定，不绑死牌序。</summary>
         private static bool StartupKeyReady(GameCore core, Player me)
-            => HandCopies(core, me, NameSpirit) >= 2
-               && HandCopies(core, me, NameBloom) >= 1;
+            => GreenPlan.StartupKeyReady(core, me); // v24：下沉 GreenPlan（OpenT2 option 前置同源）
 
         /// <summary>2026-12-01 用户口径（"池中阿格洛斯"）：**T6 不新增 key**——T2 开局 + T4 回收已经把
         /// T6 固定线要的牌留在手里：实测（seed 20261201，后手到 T6 的 13 局里 T4 线跑完的 7 局）
@@ -422,7 +373,8 @@ namespace CardCore.AI
             // 先手 T5 / 后手 T6 共用：池中有阿格洛斯即成立。
             // 2026-12-01 晚实测（已回退）：放宽成「手里有阿格洛斯 + 归根也算」→ 先手 T5 15→12、先手胜 28→24、
             // 绿胜 34→29，且手里那张根本没被铺进池（转化 0 局）——只会让固定线在弱局里空转。
-            => HasPantherInPool(core, me);
+            // v24：函数体下沉 GreenPlan.T6KeyReady（Payoff option 材料判据同源）。
+            => GreenPlan.T6KeyReady(core, me);
 
         /// <summary>2026-12-01：`KeyTier` 已删除（死代码）——它按「T6 需要 2 沃土 + 2 归根」的老严 key
         /// 排序（2=T6/1=T4/0=T2），而 T6 现在只要求「池中阿格洛斯」，这段排序已无意义且从未被调用。</summary>
@@ -472,8 +424,7 @@ namespace CardCore.AI
         }
 
         private static int AgrosOnField(GameCore core, Player me)
-            => (core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>())
-                .Count(c => c != null && c.IsAlive && NameOf(c) == NamePanther);
+            => GreenPlan.AgrosOnField(core, me); // v24：下沉 GreenPlan
 
         private static bool HasAffordableAgrosInHand(GameCore core, Player me)
             => (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
@@ -481,8 +432,7 @@ namespace CardCore.AI
 
         /// <summary>自方场上小精灵张数（T3 轮转可祭多只，按张数算可补的费）。</summary>
         private static int SpiritsOnField(GameCore core, Player me)
-            => (core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>())
-                .Count(c => c != null && c.IsAlive && NameOf(c) == NameSpirit);
+            => GreenPlan.SpiritsOnField(core, me); // v24：下沉 GreenPlan
 
         /// <summary>T3 跳费轮转闸（2026-11-15 用户口径）：沃土在手且只差 1~4 点，并且
         /// 「池里有地可祭 + 手里有地可补回」（牺牲一块地 +1 彩、腾槽后补一块地 +1 绿，净 +1 费）；
@@ -569,11 +519,7 @@ namespace CardCore.AI
 
         /// <summary>元素池里是否有豹（被当土地铺掉）。</summary>
         private static bool HasPantherInPool(GameCore core, Player me)
-        {
-            foreach (var pc in core.ElementPool.GetPooledCards(me))
-                if (pc != null && NameOf(pc.SourceCard) == NamePanther) return true;
-            return false;
-        }
+            => GreenPlan.HasPantherInPool(core, me); // v24：下沉 GreenPlan
         /// <summary>脚本内的卡片优先级（数字越大越先打）。</summary>
         private static float ScriptScore(GameCore core, Player me, int scriptTurn, string name, bool firstCard, bool spiritOnField)
         {
@@ -612,25 +558,9 @@ namespace CardCore.AI
         /// <summary>2026-11-18 用户定案：T7+ 只献到「够打 归根 + 阿格洛斯」为止，
         /// 不再把地/小精灵全烧光（否则回收时手牌超上限、核心被除外）。</summary>
         public override int HeroSkillTargetCap(GameCore core, Player me)
-        {
-            int tScale = TurnScale(core, me);
-            // 2026-11-30 启动项：T2 只献 2 小精灵（不是 4 张）；T4 全献 8 地。
-            // 2026-12-01：先手 T1 只献 1 只小精灵（池上限 1，别把唯一的地也献了）；后手 T2 献 2 只。
-            if (tScale <= 1) return ReferenceEquals(core.Player1, me) ? 1 : 2;
-            if (tScale == 3) return -1;
-            if (tScale < 7) return -1;
-            var hand = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
-            int need = 0;
-            foreach (var name in new[] { NameReturn, NamePanther })
-            {
-                var c = hand.FirstOrDefault(x => x != null && (x as IHasName)?.CardName == name);
-                if (c != null) need += (int)Math.Ceiling(GameActions.GetCardCost(c, 0).Total);
-            }
-            if (need <= 0) return 1;
-            int have = core.ElementPool.GetTotalAvailableMana(me);
-            int shortfall = Math.Max(0, need - have);
-            return Math.Max(1, shortfall);
-        }
+            // v24（2026-12-01 P2）：张数规则下沉 GreenPlan.SacrificeCap（GreenOptionExecutor 共用单源）。
+            // 2026-11-30 启动项：T2 只献 2 小精灵；T4 全献 8 地；先手 T1 只献 1 只；tScale≥7 按费用缺口算。
+            => GreenPlan.SacrificeCap(core, me);
 
         /// <summary>牺牲技能的目标（2026-11-18 定案）：**池里的卡全献（含阿格洛斯），场上的阿格洛斯不献**。
         /// 池里的阿格洛斯献进墓地后由归根回收、当回合再打出；场上的阿格洛斯是站场单位，留着。
@@ -1590,26 +1520,15 @@ namespace CardCore.AI
             return n;
         }
 
-        /// <summary>铺地优先级：先铺富余的成长件（沃土最多、其次萌芽），再铺小精灵，核心件垫底。</summary>
+        /// <summary>铺地优先级：先铺富余的成长件（沃土最多、其次萌芽），再铺小精灵，核心件垫底。
+        /// v24（2026-12-01 P2）：函数体下沉 GreenPlan.LandBurnPriority（LAE 铺地 macro 行挑牌共用单源；
+        /// 本实现本就不读 totalCost 参数）。</summary>
         public override float LandPriority(GameCore core, Player me, Card card, Func<Card, float> totalCost)
-        {
-            string name = NameOf(card);
-            if (name == null) return 0f;
-            if (CoreNames.Contains(name)) return 3000f;
-            int copies = HandCopies(core, me, name);
-            if (name == NameBloom) return 2200f + copies;    // 20 张，铺掉最不心疼（也是绿主色）
-            if (name == NameSprout) return 1800f + copies;
-            if (name == NameSpirit) return 1600f + copies;
-            return 500f + copies;
-        }
-        /// <summary>绿地起步（成长/小精灵都要绿），够 3 块后补灰。</summary>
+            => GreenPlan.LandBurnPriority(core, me, card);
+        /// <summary>绿地起步（成长/小精灵都要绿），够 3 块后补灰。
+        /// v24：函数体下沉 GreenPlan.LandColor。</summary>
         public override ManaType? LandColorChoice(GameCore core, Player me, Card card)
-        {
-            // 阿格洛斯/枯木守卫作为“未知地”时必须锁绿；否则 T5 的沃土 6 绿/后续绿费付不出。
-            if (NameOf(card) == NameWitheredGuard || NameOf(card) == NamePanther)
-                return ManaType.Green;
-            return CountLands(core, me, ManaType.Green) < 3 ? ManaType.Green : (ManaType?)null;
-        }
+            => GreenPlan.LandColor(core, me, card);
 
         // ======================================== 目标排序 ========================================
 
@@ -1888,7 +1807,7 @@ namespace CardCore.AI
 
         /// <summary>当前元素池地牌数（=可用地数上限的分子）。</summary>
         private static int PoolCount(GameCore core, Player me)
-            => core.ElementPool.GetPooledCards(me).Count();
+            => GreenPlan.PoolCount(core, me); // v24：下沉 GreenPlan
 
         /// <summary>地牌槽是否已满（满了就铺不进新地——牺牲一块即可腾位，下一步补地）。</summary>
         private static bool PoolFull(GameCore core, Player me)
@@ -2287,7 +2206,7 @@ namespace CardCore.AI
 
         /// <summary>全取循环卡组识别：牌库/手牌/墓地里的“归根”总数 ≥5。</summary>
         private static bool IsLoopDeck(GameCore core, Player me)
-            => TotalReturnCopies(core, me) >= 5;
+            => GreenPlan.IsLoopDeck(core, me); // v24：下沉 GreenPlan
 
         /// <summary>手里是否有沃土还没带满 2 层「费用降低（绿）」（2026-11-16 T5 小精灵首卡的
         /// 启用条件：7 地费线要靠新 −2 层把沃土 6→4；没有沃土在手/都带满层 → 用不上）。</summary>
@@ -2300,29 +2219,21 @@ namespace CardCore.AI
         }
 
         /// <summary>全局回合刻度（T 编号）：先手 = TurnNumber，后手 = TurnNumber-1。
-        /// T5 = 刻度 5：**先手全局第 5 回合 / 后手全局第 6 回合**（各自第 3 次行动）。</summary>
+        /// T5 = 刻度 5：**先手全局第 5 回合 / 后手全局第 6 回合**（各自第 3 次行动）。
+        /// v24：真源=GreenPlan.TurnScale。</summary>
         private static int TurnScale(GameCore core, Player me)
-            => core?.TurnEngine == null ? 0
-                : ReferenceEquals(core.Player1, me)
-                    ? core.TurnEngine.TurnNumber
-                    : core.TurnEngine.TurnNumber - 1;
+            => GreenPlan.TurnScale(core, me);
 
         /// <summary>T5 全取循环：先手 T5 / 后手 T6 且是循环卡组。</summary>
         private static bool IsLoopT5(GameCore core, Player me)
             => TurnScale(core, me) == 5 && IsLoopDeck(core, me);
 
         private static int GyCount(GameCore core, Player me)
-            => (core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>()).Count;
+            => GreenPlan.GyCount(core, me); // v24：下沉 GreenPlan
 
         /// <summary>全取循环识别：牌库/手牌/墓地里的“归根”总数 ≥5（本卡组 10 张；旧卡组 0）。</summary>
         private static int TotalReturnCopies(GameCore core, Player me)
-        {
-            int n = 0;
-            foreach (Zone z in new[] { Zone.Deck, Zone.Hand, Zone.Graveyard })
-                foreach (var c in core.ZoneManager.GetCards(me, z) ?? new List<Card>())
-                    if (c != null && NameOf(c) == NameReturn) n++;
-            return n;
-        }
+            => GreenPlan.TotalReturnCopies(core, me); // v24：下沉 GreenPlan
 
         /// <summary>墓地里是否有沃土（T5 归根必须优先把沃土捞回来）。</summary>
         private static bool GyHasBloom(GameCore core, Player me)
@@ -2356,23 +2267,19 @@ namespace CardCore.AI
 
         // ======================================== 小工具 ========================================
 
-        private static string NameOf(Card card) => (card as CardWrapper)?.GetData()?.CardName;
+        // v24（2026-12-01 P2）：以下小工具真源=GreenPlan（观测/LAE/option 执行器共用），此处委托。
+        private static string NameOf(Card card) => GreenPlan.NameOf(card);
 
-        private static bool Is(Card card, string name) => card != null && NameOf(card) == name;
+        private static bool Is(Card card, string name) => GreenPlan.Is(card, name);
 
         private static int HandCopies(GameCore core, Player me, string name)
-        {
-            int n = 0;
-            foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
-                if (Is(c, name)) n++;
-            return n;
-        }
+            => GreenPlan.HandCopies(core, me, name);
 
         private static int CountLands(GameCore core, Player me, ManaType color)
-            => core.ElementPool.GetPooledCards(me).Count(pc => pc != null && pc.LockedColor == color);
+            => GreenPlan.CountLands(core, me, color);
 
         private static int TotalLands(GameCore core, Player me)
-            => core.ElementPool.GetPooledCards(me).Count();
+            => GreenPlan.TotalLands(core, me);
 
         /// <summary>2026-11-16 仅守卫生物配对：己方最低属性守 → 对手最高属性攻，依次一一对应。
         /// 返回“这只攻击者对应的守卫”；不在配对表（对面攻击者多于守卫）返回 null。</summary>

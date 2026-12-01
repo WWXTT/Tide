@@ -549,6 +549,32 @@ namespace SynergyUI
             _tutorial?.TryResetTrial();
         }
 
+        /// <summary>教学顶栏差异化门控（2026-12-01 用户定案：教学复用战场 UI——自由操作阶段外
+        /// 对局日志隐藏、认输键改「退出教学」；阶段内恢复战场常态=日志可开、投降照旧）。判定单源=
+        /// TutorialGuide.FreeOperationPhase（步型粒度——目标选择/演出在途不改判，无帧级抖动）；
+        /// 点击行为分流在 OnConcede 教学分支。非教学局/终局零干预（终局文案「返回主菜单」归
+        /// MarkGameOverUi 管，与回放「退出复盘」互斥不叠写）。日志板若在阶段切换时滞留展开，随钮
+        /// 隐藏一并收板（BattleLogController.Close——钮已藏，面板不得独自展开）。</summary>
+        private void TickTutorialChromeButtons()
+        {
+            if (BattleEntry.Mode != BattleMode.Tutorial || _gameEnded) return;
+            bool free = TutorialGuide.FreeOperationPhase;
+            if (_btnLog != null && _btnLog.gameObject.activeSelf != free)
+            {
+                _btnLog.gameObject.SetActive(free);
+                if (!free) _log?.Close();
+            }
+            if (_btnConcede != null)
+            {
+                var lbl = _btnConcede.GetComponentInChildren<TMP_Text>(true);
+                if (lbl != null)
+                {
+                    string want = free ? "投降" : "退出教学";
+                    if (lbl.text != want) lbl.text = want;
+                }
+            }
+        }
+
         /// <summary>T 键测试跳段（2026-10-21 用户要求·临时调试口）：教学局按 T=直接跳到最终
         /// 考验段（命运一抽考验——2026-11-11 重编号后属教学三 advanced 的段 8；曾称「教学二」为旧编号）。门控=重置按钮口径（玩家主阶段+无选择在身+无介绍
         /// 卡在屏）另加栈收口+回放导演闲——防结算/回放中途强跳撕裂换场重铺；非教学局零开销直返。</summary>

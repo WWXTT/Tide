@@ -103,9 +103,11 @@ namespace CardCore.Editor.Tests
             //     v21 定稿（2026-11-24 回到一期目标 B0.3）：+手牌上限三槽 g[97..99]，globals 100；
             //     v22（2026-11-26 二期 S2a）：动作 20→26（+[20]pickMode/[21..24] 原子类型/[25] 原子数），
             //     LayoutVersion 21→22；v23（2026-11-29 动作预测 S2）：卡特征 158→160
-            //     （+[158] unmetMask/[159] fixableThisTurn），LayoutVersion 22→23——其余维度不变 =================
-            checks.Add(new Check(TideObservation.LayoutVersion == 23 && TideObservation.NCard == 160
-                && TideObservation.NGlobal == 100 && TideObservation.NAction == 26
+            //     （+[158] unmetMask/[159] fixableThisTurn），LayoutVersion 22→23；
+            //     v24（2026-12-01 P2 结构段）：globals 100→108（+8 绿计划量 g[100..107]：
+            //     相位 one-hot/地差/归根缺口/阿格洛斯缺口/keep 集大小，判据=GreenPlan 共享单源） =================
+            checks.Add(new Check(TideObservation.LayoutVersion == 24 && TideObservation.NCard == 160
+                && TideObservation.NGlobal == 108 && TideObservation.NAction == 26
                 && TideObservation.MaxCardsTotal == 191
                 && TideObservation.MaxCardsPerPlayer == 77 && TideObservation.DeckBase == 154
                 && TideObservation.DeckSlots == 30 && TideObservation.DeckTopSlot == 184
@@ -115,15 +117,20 @@ namespace CardCore.Editor.Tests
                 && TideObservation.DeckTruncatedSlot == 96
                 && TideObservation.HandLimitSelfSlot == 97 && TideObservation.HandLimitOppSlot == 98
                 && TideObservation.PendingDiscardSlot == 99
+                && TideObservation.PlanPhaseStart == 100 && TideObservation.LandGapSlot == 104
+                && TideObservation.ReturnGapSlot == 105 && TideObservation.PantherGapSlot == 106
+                && TideObservation.KeepSizeSlot == 107
                 && TideObservation.UnmetMaskSlot == 158 && TideObservation.FixableSlot == 159,
-                $"布局常量期望 v23：23/160/100/26/191/77/154/30/184/185/4/189/2/157/158/159/88/96/97/98/99，实际 "
+                $"布局常量期望 v24：24/160/108/26/191/77/154/30/184/185/4/189/2/157/158/159/88/96/97/98/99/100/104/105/106/107，实际 "
                 + $"{TideObservation.LayoutVersion}/{TideObservation.NCard}/{TideObservation.NGlobal}/{TideObservation.NAction}"
                 + $"/{TideObservation.MaxCardsTotal}/{TideObservation.MaxCardsPerPlayer}/{TideObservation.DeckBase}"
                 + $"/{TideObservation.DeckSlots}/{TideObservation.DeckTopSlot}/{TideObservation.OppDeckExposedBase}"
                 + $"/{TideObservation.OppDeckExposedSlots}/{TideObservation.FieldBase}/{TideObservation.FieldSlots}"
                 + $"/{TideObservation.CountSlot}/{TideObservation.UnmetMaskSlot}/{TideObservation.FixableSlot}"
                 + $"/{TideObservation.OwnDeckTagStart}/{TideObservation.DeckTruncatedSlot}"
-                + $"/{TideObservation.HandLimitSelfSlot}/{TideObservation.HandLimitOppSlot}/{TideObservation.PendingDiscardSlot}"));
+                + $"/{TideObservation.HandLimitSelfSlot}/{TideObservation.HandLimitOppSlot}/{TideObservation.PendingDiscardSlot}"
+                + $"/{TideObservation.PlanPhaseStart}/{TideObservation.LandGapSlot}/{TideObservation.ReturnGapSlot}"
+                + $"/{TideObservation.PantherGapSlot}/{TideObservation.KeepSizeSlot}"));
 
             // ================= ① 构成对账 + 标签静态（seed 12345·含开抽） =================
             core.InitGame(CardLoader.BuildDeck(deck1Data, 1), CardLoader.BuildDeck(deck2Data, 1), rngSeed: 12345);
@@ -153,6 +160,24 @@ namespace CardCore.Editor.Tests
             checks.Add(new Check(obsOppSeat.Globals[TideObservation.PendingDiscardSlot] == 0f
                     && obsOppSeat.Globals[TideObservation.HandLimitSelfSlot] == limitP2,
                 $"对手座次 g[99]=0（非回合方恒 0，实际 {obsOppSeat.Globals[TideObservation.PendingDiscardSlot]}）"));
+
+            // ================= ①c v24 绿计划量八槽（g[100..107]，2026-12-01 P2 结构段）：本夹具两副
+            //     随机混组牌库都无归根（<5 册）⇒ 非循环卡组 → 相位=自由段（g[103]=1、g[100..102]=0）
+            //     且四量（地差/归根缺口/阿格洛斯缺口/keep 集大小）恒 0；绿循环卡组的正向断言
+            //     （相位随 TurnScale 翻转、缺口随可付总额收紧）在 LaeMultiTargetVerifier 绿场景做。 =================
+            checks.Add(new Check(obs.Globals[TideObservation.PlanPhaseStart + 3] == 1f
+                    && obs.Globals[TideObservation.PlanPhaseStart] == 0f
+                    && obs.Globals[TideObservation.PlanPhaseStart + 1] == 0f
+                    && obs.Globals[TideObservation.PlanPhaseStart + 2] == 0f
+                    && obs.Globals[TideObservation.LandGapSlot] == 0f
+                    && obs.Globals[TideObservation.ReturnGapSlot] == 0f
+                    && obs.Globals[TideObservation.PantherGapSlot] == 0f
+                    && obs.Globals[TideObservation.KeepSizeSlot] == 0f
+                    && obsOppSeat.Globals[TideObservation.PlanPhaseStart + 3] == 1f,
+                $"非绿卡组：相位=自由段（g[103]=1，实际 "
+                + $"{obs.Globals[TideObservation.PlanPhaseStart + 3]}）且 g[104..107]=0（实际 "
+                + $"{obs.Globals[TideObservation.LandGapSlot]}/{obs.Globals[TideObservation.ReturnGapSlot]}"
+                + $"/{obs.Globals[TideObservation.PantherGapSlot]}/{obs.Globals[TideObservation.KeepSizeSlot]}）"));
 
             int deckCount1 = zm.GetCards(p1, Zone.Deck).Count;
             var deckBlock = ReadDeckBlock(obs); // v21：牌库块=唯一卡分组（身份下标, 张数）

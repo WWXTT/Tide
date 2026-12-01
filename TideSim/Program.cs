@@ -186,6 +186,12 @@ namespace TideSim
             if (args.Length > 0 && args[0] == "--tutorial-guide-audit")
                 return TutorialGuideAudit.Run();
 
+            // 教学一延迟起跳回归（2026-12-01「掷币前无回合」定案）：deferStart 契约——NotStarted
+            // 延迟期（无回合/无 GameStartEvent/发牌合法）→ 补跳回合 1/P1/Main + 配置守护
+            //（startTurn=1、firstPlayer=P1、guide 含 dealOpening）。
+            if (args.Length > 0 && args[0] == "--tutorial-deferred-start")
+                return TutorialDeferredStartCheck.Run();
+
             // 狩猎探针（2026-11-14 删未横置闸+击杀重置；2026-11-15 目标改「生物∪角色比生命」）：
             // 横置强击/角色兜底/重置幂等/最低生命择敌/耐久体排除/角色参与比大小 六场景。
             if (args.Length > 0 && args[0] == "--hunt-reset")
@@ -218,6 +224,7 @@ namespace TideSim
             Console.WriteLine("  TideSim --tutorial-scenario   教学式固定盘面回归（红快攻7场景 + 蓝充盈9场景 + 自由分支10场景）");
             Console.WriteLine("  TideSim --keyword-scenario    教学二关键词课回归（basics_plus 结构 + 11 段引擎断言）");
             Console.WriteLine("  TideSim --tutorial-guide-audit 教学表现层审计（四档 guide mask/highlight/pause 静态校验）");
+            Console.WriteLine("  TideSim --tutorial-deferred-start 教学一延迟起跳回归（掷币前无回合·deferStart 契约+配置守护）");
             Console.WriteLine("  TideSim --hunt-reset          狩猎探针（生物∪角色比生命择敌 + 横置强击 + 击杀重置 + 幂等）");
             Console.WriteLine("  TideSim --wallet-clamp-probe  临时元素持有钳探针（每类型余额≤地牌上限·超发即弃·上限成长放行）");
             Console.WriteLine("  TideSim --chain-cast          连锁直伤探针（代价失败=效果无效 / 参照发动时快照 / 两张各付一次代价）");

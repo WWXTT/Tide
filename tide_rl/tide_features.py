@@ -201,7 +201,13 @@ MAX_CARDS = 191 # v15 场地特殊化（2026-11-18）：189→191 = 尾部场地
 # AtomTypeIndex/4096（不足补 0，无效果行全 0）+[25] 原子数/16；同批 PlayLand 折叠键并来源卡身份
 #（C8：放地行此前被折成 1 行、模型不能选「烧哪张」）。globals/卡特征/卡槽不变。旧 checkpoint/
 # ONNX/fixture 全部作废（动作编码器输入 276→282）。
-LAYOUT_VERSION = 23  # v23（2026-11-29 动作预测）：卡特征 158→160，+unmetMask/fixableThisTurn
+LAYOUT_VERSION = 24  # v24（2026-12-01 P2 结构段，docs/AI训练_P2_改代码单_2026-12.md）：globals 100→108
+#（+8 绿计划量 g[100..107]：相位 one-hot×4 + 地差/归根缺口/阿格洛斯缺口/keep 集大小——判据 C# GreenPlan
+# 共享单源）；动作特征 [8] 由「恒 -1 次目标维」改义 **key 烧牌严重度**（-1=非逐张铺地行/0=烧非 key/
+# 1=烧 keep 集 key/2=烧手里最后一张归根·阿格洛斯——key mask 三段退火按此分档）；[20]pickMode 扩
+# **3=铺地 macro 行**（绿座位非 key 铺地折叠）；GreenCycle=14 扩 [4]modeIndex 0..3（0=旧两步/
+# 1=OpenT2/2=OpenT4/3=Payoff）。卡特征 160/卡槽 191/动作 26 维/14 类型不变；卡表/效果/规则零改动
+#（环境冻结 E16）。旧 checkpoint/ONNX/fixture 全部作废。
 # 动作截断上限 512（v2 起）：逐目标展开（出牌/发动 × 候选目标）+ 守卫/响应行。
 # v3 起 C# 枚举器侧带同值守卫（超限保前 511 + 恒保末位兜底行）——本侧 pad_or_truncate_actions
 # 的头截断永不会切掉 EndTurn/PassPriority（v2 理论死锁修复，契约 §6）。
@@ -265,7 +271,12 @@ N_ACTION_FEATURES = 26
 #   纳川仪典的额外上限直接可见）；+g[99] 己方超上限剩余待弃张数（弃牌进行中=HandLimitDiscardGate
 #   快照剩余；否则己方回合 max(0, 有效手牌−上限)；对手回合恒 0——对手回合超限走入手闸改投除外区）。
 #   A0 逐张弃配套：弃到几时停、要不要打牌腾手可算。
-N_GLOBAL_FEATURES = 100
+# v24（2026-12-01 P2 结构段）100→108：+g[100..103] 计划相位 one-hot（0=T2〔tScale1〕/1=T4〔tScale3〕/
+#   2=T5-T6〔tScale5〕/3=自由段——与 C# 脚本固定段 ForcePlayCard turn==1/3/5 激活刻度逐值对齐；
+#   非绿循环卡组恒自由段）、+g[104] 地差 (11−池地)/11 钳 0..1、+g[105] 归根缺口 (6−可付总额)/6、
+#   +g[106] 阿格洛斯缺口 (15−可付总额)/15、+g[107] keep 集大小/5（可付总额=GetRemainingElementTotal
+#   与 g[58..69] 同源；非绿四量恒 0）。**P0 诊断断点②「承诺相位不可见」的修复面**。
+N_GLOBAL_FEATURES = 108
 N_HISTORY_ACTIONS = 32
 H_ACTIONS_FEATS = 14
 N_RNN_CHANNELS = 512
@@ -281,13 +292,17 @@ ACTION_F_EFFECT_ID = 6
 ACTION_F_TARGET_KIND = 7
 # v8 多目标（2026-11-02）：次目标槽位 + 目标数——只有目标展开四类动作
 # （PlayCard/RespondPlay/Activate/RespondActivate）有效，其余类型恒 -1 / 按 targetKind 单目标计数
-ACTION_F_TARGET2 = 8
+# v24（2026-12-01 P2）：[8] 改义 **key 烧牌严重度**（旧 target2Index 随 A6 恒 -1 废弃）——
+# -1=非逐张铺地行（含 macro）/0=烧非 key/1=烧 keep 集 key/2=烧手里最后一张归根·阿格洛斯。
+# key mask 三段退火（train_tide_complete --key-mask-*）按本值分档禁行：0-50k 禁 ==2、
+# 50k-100k 禁 ≥1、100k-150k 线性放开；评估/探针永不 mask。
+ACTION_F_KEY_BURN = 8
 ACTION_F_TARGET3 = 9
 ACTION_F_NTARGETS = 10  # A6（2026-11-24 逐目标单选）：语义=nTargets→picksRemaining（见上方 A6 段注）；常量名保留（槽位不变）
 # v13 参照槽位（2026-11-08 目标选择重构步5）：Reference 角色选位镜像——与 C# BuildFeatures [11] 对齐
 ACTION_F_REF_INDEX = 11
 # v22（2026-11-26 二期 S2a）动作语义补盲三组：
-ACTION_F_PICK_MODE = 20        # [20] 0=普通行 / 1=选项提交行（macro） / 2=闸内选项步（诊断）
+ACTION_F_PICK_MODE = 20        # [20] 0=普通行 / 1=选项提交行（macro） / 2=闸内选项步（诊断）/ 3=铺地 macro 行（v24 绿座位折叠）
 ACTION_F_ATOM_TYPE_FIRST = 21  # [21..24] 效果前 4 个原子的 AtomTypeIndex/4096（不足补 0；无效果=0）
 ACTION_F_ATOM_COUNT = 25       # [25] 原子数/16（无效果行=0）
 
@@ -320,8 +335,9 @@ ACTION_TYPES = {
     12: "Charge",
     13: "DiscardChoice",  # P3 2026-11-19 §4.1 建·A0 2026-11-24 逐张弃：手牌上限弃牌（回合末停靠决策，
     # 每步 Targets=选中 1 张——引擎有界循环连续多步弃到上限；旧「over 张组合行」口径废弃）
-    14: "GreenCycle",     # 2026-11-29：绿「牺牲→归根」复合 option 行（枚举/执行器见 LAE.GreenCycle；
-    # 只在「手里有归根 + 有可送墓的己方单位」时出现）
+    14: "GreenCycle",     # 2026-11-29：绿「牺牲→归根」复合 option 行；v24（2026-12-01 P2）扩 [4]modeIndex
+    # 档：0=旧两步（手里有归根+可献材料时）/1=OpenT2（2 精灵+1 沃土在手）/2=OpenT4（沃土+归根+可再铺
+    # 2 地，后手形）/3=Payoff（池/墓有阿格洛斯+归根在手可付）——整段内部执行（C# GreenOptionExecutor）
 }
 # 后续版本新增类型（v2/v3 决策点 + v11 充能；验收关注：这些行的出现率/采样率）
 NEW_ACTION_TYPES = (5, 6, 7, 8, 9, 10, 11, 12, 13, 14)

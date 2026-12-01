@@ -10,8 +10,9 @@ namespace CardCore.Attribute
 
     /// <summary>
     /// 原子规范色单源（2026-11-10 双轨计价定案：自 CardPipelineVerifier.Regen 搬迁公开）——
-    /// 原为颜色审计私有字典，现升级为 Tier 写法的颜色生成器：原子表 Tier 行解析期展开
-    /// ManaList = For(effectType, enumName) 色 × PriceOf(tier) 价（AtomicEffectTable.BuildConfig 单口）。
+    /// 原为颜色审计私有字典，现为**颜色对账基准**：验证器用 For(effectType, enumName) 算出应得色，
+    /// 与表内显式 ManaList 比对（色差 Fail）。2026-11-29 用户定案：Tier 写法废止、计价行全显式写
+    /// ManaList——本表不再「生成」颜色，只负责判定「这个 EffectType 该是什么色」。
     /// 三步走轴映射（改变场面数字=红 / 资源数量=绿 / 行动许可·信息=蓝 / 规则·属性定义=灰，
     /// 先命中先定色）+ 逐原子特例（SpecColorOf）+ 行级定案覆盖（SpecRowOverrides，键=中文短名，
     /// 全表生效——光环表 EffectType 全同，行级判色唯一落点）+ 豁免（SpecColorExempt：费用增减
@@ -20,13 +21,13 @@ namespace CardCore.Attribute
     ///（含永久档、角色攻击力、攻守互换）统一灰——0.5 灰 = 1 点数值（与 StatUnit=2 /
     /// StatAnchor=0.5 / DurabilityUnitCost=0.5 / AtomTier.Dm1_25=0.5 同口径）。
     /// 改色定案流程不变：本表仍是定案记录处；表侧直写行由人按定案改（段 2/3 迁移），
-    /// RunColorAudit 对账「生成值 vs 显式值」不等即 Fail（2026-11-10 收尾起零容忍，无白名单）。
+    /// RunColorAudit 对账「应得色 vs 显式值」不等即 Fail（2026-11-10 收尾起零容忍，无白名单）。
     /// </summary>
     public static class AtomColorRules
     {
         /// <summary>EffectType → 应得色，**硬编码**（README 落地条款：不新开配置表）。
-        /// **作为 Tier 生成器**：Tier 行的色即由本表生成；多色 Flags（吸取红|绿）不可走 Tier——
-        /// Tier 展开要求单色，双色行直写 ManaList。
+        /// **作为对账基准**：验证器拿本表算应得色，与表内显式 ManaList 比对（色差 Fail）；
+        /// 多色 Flags（吸取红|绿）直接写 ManaList 双色位，不经本表生成。
         /// 系统表不计价行（引擎主干/门槛/Attack 族，ManaList null 或全零）装载后不参与比对，
         /// 下列对应条目仅为行将来计价时预留的口径。</summary>
         public static readonly Dictionary<CardCore.AtomicEffectType, SpecColor> SpecColorOf =

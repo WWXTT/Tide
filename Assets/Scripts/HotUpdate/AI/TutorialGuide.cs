@@ -213,6 +213,19 @@ namespace SynergyUI
         /// <summary>步骤是否漏做（守卫窗口错过＝Missed 完成而非按引导完成）。</summary>
         public static bool StepMissed(int index) => index >= 0 && index < _missed.Count && _missed[index];
 
+        /// <summary>自由操作步型单源（原七闸各自重复的同判定收拢）：victory/fieldclear/luckuse/
+        /// deathtoll——引导不钉具体动作、玩家自由操作的等待步；其余步型（intro/element/tap/
+        /// tapcreature/play/activate/attack/guard/end/respond）=false。</summary>
+        private static bool IsFreeStep(TutorialGuideStepSpec step)
+            => step.type == "victory" || step.type == "fieldclear"
+            || step.type == "luckuse" || step.type == "deathtoll";
+
+        /// <summary>当前是否玩家自由操作阶段（2026-12-01 教学复用战场 UI 定案）：引导未装/已全部
+        /// 完成（=自由对局；lunzhuan 真实对局课无 guide 恒真）或当前步为自由步=true。战场屏据此
+        /// 门控顶栏——非自由操作期对局日志隐藏、认输键改「退出教学」（步型粒度判定，逐帧稳态）。</summary>
+        public static bool FreeOperationPhase
+            => !Active || Current == null || IsFreeStep(Current);
+
         /// <summary>步骤推进事件（参数=新步骤序号；=Steps.Count 表示全部完成）。UI 高亮/提示后续接此事件。</summary>
         public static event Action<int> OnStepAdvanced;
 
@@ -244,6 +257,7 @@ namespace SynergyUI
             RuleHooks.TutorialAttackGate = GateAttack;
             RuleHooks.TutorialEndTurnGate = GateEndTurn;
             RuleHooks.TutorialGuardFilter = FilterGuards;
+            RuleHooks.TutorialInquiryOptions = InjectInquiryOptions;
             RuleHooks.TutorialElementGate = GateElement;
             RuleHooks.TutorialTapGate = GateTap;
             RuleHooks.TutorialTapCreatureGate = GateTapCreature;
@@ -307,6 +321,7 @@ namespace SynergyUI
             RuleHooks.TutorialAttackGate = null;
             RuleHooks.TutorialEndTurnGate = null;
             RuleHooks.TutorialGuardFilter = null;
+            RuleHooks.TutorialInquiryOptions = null;
             RuleHooks.TutorialElementGate = null;
             RuleHooks.TutorialTapGate = null;
             RuleHooks.TutorialTapCreatureGate = null;
@@ -335,7 +350,7 @@ namespace SynergyUI
             if (!Active) return null; // 步骤全部完成=自由对局
             var step = Current;
             if (step == null) return null;
-            if (step.type == "victory" || step.type == "fieldclear" || step.type == "luckuse" || step.type == "deathtoll") return null; // 自由步：攻击全放行（探针收尾）
+            if (IsFreeStep(step)) return null; // 自由步：攻击全放行（探针收尾）
             if (step.type == "intro")
                 return "引导讲解中——先读完提示（点击横幅继续）";
             if (step.type == "guard")
@@ -364,7 +379,7 @@ namespace SynergyUI
             if (step.type == "end") return null;                // end 本身即引导动作
             if (step.type == "guard") return null;              // 守卫发生在对手回合，不挡
             if (step.type == "respond") return null;            // 响应步发生在对手回合宣动后，放行（回合交接是它的前置）
-            if (step.type == "victory" || step.type == "fieldclear" || step.type == "luckuse" || step.type == "deathtoll") return null; // 自由步：回合流转放行
+            if (IsFreeStep(step)) return null; // 自由步：回合流转放行
             return $"引导未完成——{step.hint ?? Describe(step)}"; // intro/attack/element/tap/tapcreature/play：先做完引导动作
         }
 
@@ -381,12 +396,32 @@ namespace SynergyUI
             return options.Where(o => o.SourceCard != null && o.SourceCard.ID == step.guarder).ToList();
         }
 
+        /// <summary>教学询问窗候选注入（2026-12-01 教学一「准备→主停顿解说」定案）：栈顶为教学
+        /// 准备阶段询问窗（标签单源 RuleHooks.TutorialStandbyInquiryLabel——只有延迟起跳局压过）
+        /// 时给决策方追加「继续」候选——保证响应窗泵有候选可问（人类窗弹出停住=与响应反问同款
+        /// 停顿逻辑），玩家选它或让过都走 Pass→窗排干→帧泵补推进主阶段。教学局外该窗不存在=
+        /// 钩子空转零变化。</summary>
+        private static List<ResponseOption> InjectInquiryOptions(Player holder, List<ResponseOption> options)
+        {
+            if (!Active || holder == null) return options;
+            var top = GameCore.Instance?.StackEngine?.PeekStack();
+            if (top == null || !top.IsPhaseWindow
+                || top.PhaseWindowLabel != RuleHooks.TutorialStandbyInquiryLabel)
+                return options;
+            options.Add(new ResponseOption
+            {
+                Kind = ResponseOption.ResponseKind.TutorialContinue,
+                Label = "了解了，继续（进入主要阶段）",
+            });
+            return options;
+        }
+
         private static string GateElement(Player player, Card card)
         {
             if (!Active || player != GameCore.Instance?.Player1) return null;
             var step = Current;
             if (step == null) return null;
-            if (step.type == "victory" || step.type == "fieldclear" || step.type == "luckuse" || step.type == "deathtoll") return null; // 自由步：放行
+            if (IsFreeStep(step)) return null; // 自由步：放行
             if (step.type == "element")
                 return string.IsNullOrEmpty(step.card) || card?.ID == step.card
                     ? null // 宽松（card 空=任意）或精确匹配
@@ -399,7 +434,7 @@ namespace SynergyUI
             if (!Active || player != GameCore.Instance?.Player1) return null;
             var step = Current;
             if (step == null) return null;
-            if (step.type == "victory" || step.type == "fieldclear" || step.type == "luckuse" || step.type == "deathtoll") return null; // 自由步：放行
+            if (IsFreeStep(step)) return null; // 自由步：放行
             if (step.type == "tap")
             {
                 if (land?.SourceCard?.ID != step.land)
@@ -416,7 +451,7 @@ namespace SynergyUI
             if (!Active || player != GameCore.Instance?.Player1) return null;
             var step = Current;
             if (step == null) return null;
-            if (step.type == "victory" || step.type == "fieldclear" || step.type == "luckuse" || step.type == "deathtoll") return null; // 自由步：放行
+            if (IsFreeStep(step)) return null; // 自由步：放行
             if (step.type == "tapcreature")
                 return creature?.ID == step.card
                     ? null
@@ -429,7 +464,7 @@ namespace SynergyUI
             if (!Active || player != GameCore.Instance?.Player1) return null;
             var step = Current;
             if (step == null) return null;
-            if (step.type == "victory" || step.type == "fieldclear" || step.type == "luckuse" || step.type == "deathtoll") return null; // 自由步：放行
+            if (IsFreeStep(step)) return null; // 自由步：放行
             if (step.type == "play")
                 return string.IsNullOrEmpty(step.card) || card?.ID == step.card
                     ? null // 宽松（card 空=任意——引擎费用闸自然逼玩家挑付得起的）或精确匹配
@@ -444,7 +479,7 @@ namespace SynergyUI
             if (!Active || player != GameCore.Instance?.Player1) return null;
             var step = Current;
             if (step == null) return null;
-            if (step.type == "victory" || step.type == "fieldclear" || step.type == "luckuse" || step.type == "deathtoll") return null; // 自由步：放行
+            if (IsFreeStep(step)) return null; // 自由步：放行
             if (step.type == "activate")
                 return string.IsNullOrEmpty(step.card) || card?.ID == step.card
                     ? null // 宽松（card 空=任意主动效果）或精确匹配

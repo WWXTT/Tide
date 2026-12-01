@@ -479,6 +479,10 @@ namespace SynergyUI
             Debug.Log($"[BattleLog] btn-log 切换：目标高度 {_logListTarget:0}（展开={_logListTarget > 0f}）");
         }
 
+        /// <summary>外部收板口（2026-12-01 教学非自由操作期 btn-log 隐藏联动——钮已藏面板不得独自
+        /// 展开）：与 Toggle 不同，不碰连锁自动开合接管标记，纯收目标高度；已收=幂等静默。</summary>
+        public void Close() => SetLogTarget(0f);
+
         /// <summary>目标高度单源写入（2026-11-11）：开↔收起实际切换时发 PanelToggled——
         /// 手动/本地连锁/联机连锁/开局复位全路径同口，btn-abstract 摘要行随日志关闭/重开自动隐藏。</summary>
         private void SetLogTarget(float target)

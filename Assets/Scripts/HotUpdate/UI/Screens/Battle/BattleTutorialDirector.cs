@@ -33,6 +33,8 @@ namespace SynergyUI
         private readonly Action _endTurnFan;
         private readonly Func<bool> _gameEnded;
         private readonly Action<bool> _setGameEnded;
+        private readonly Action _armFanFlyIn; // 抽牌飞入武装（2026-12-01 延迟起跳局：发牌先于 GameStartEvent——
+                                              // 见 DealOpeningAsync 注释）；null=未注入（普通路径不需要）
 
         private RectTransform Root => _root();
         private GameCore Core => _core();
@@ -44,6 +46,12 @@ namespace SynergyUI
         // _phaseStarts[n]=第 n 段的引导步号（常驻重置按钮按段回退的落点）。
         private int _phaseIndex;
         private readonly List<int> _phaseStarts = new List<int> { 0 };
+
+        /// <summary>延迟起跳在途（2026-12-01 教学一掷币前无回合定案）：StartGame 挂账未消费——
+        /// 引擎停在 NotStarted（无回合/无 GameStartEvent），dealOpening 发牌演出收口后经
+        /// TryBeginDeferredStart 补跳（BattleController.BeginDeferredScenarioStart）。StartGame 开头
+        /// 复位防跨局残留；段 0 重置路径（引擎已 Running、挂账已空）二次触发=幂等空转。</summary>
+        private bool _deferredStart;
 
         /// <summary>脚本化续接（2026-10-19）：终局发生但引导链上仍有换场步（当前步起向后任一
         /// reveal=midTransition）——上段考验的预设击杀（教学二段二最后一发），由换场步异步续接
@@ -80,7 +88,7 @@ namespace SynergyUI
             Func<string, string, string, UniTask<bool?>> showTip, Action back,
             Action refreshField, Action refreshFans, Action endTurnFan,
             Func<bool> gameEnded, Action<bool> setGameEnded, Action replayOpening = null,
-            Func<bool> presentationBusy = null)
+            Func<bool> presentationBusy = null, Action armFanFlyIn = null)
         {
             _root = root;
             _core = core;
@@ -96,6 +104,7 @@ namespace SynergyUI
             _setGameEnded = setGameEnded;
             _replayOpening = replayOpening;
             _presentationBusy = presentationBusy;
+            _armFanFlyIn = armFanFlyIn;
         }
 
         /// <summary>表现在途探针（2026-10-20 运势段被截修复）：回放导演 Busy——步间停顿/
@@ -254,6 +263,11 @@ namespace SynergyUI
             // 介绍段卡片（2026-10-17 配音改版）：intro 步一律走模态卡片（带 audio 播语音，无 audio=文字卡片）；
             // 其余步骤（操作教学/引导完成）一律收卡片回落横幅。
             var step = TutorialGuide.Current;
+            // 延迟起跳兜底（2026-12-01）：非 intro 步（element/play 等操作步）到达而挂账未消费
+            //（配置漂移：dealOpening 步被删/跳过）——NotStarted 态操作步会被 GameActions 状态闸
+            // 拒绝=教学卡死，此处强制补跳。intro 步的正规触发点在 ShowIntroPanelAfterCombatAsync
+            //（dealOpening 演出收口后），midTransition 分支已提前 return 不经过此口。
+            if (step != null && step.type != "intro") TryBeginDeferredStart();
             if (step != null && step.type == "intro")
             {
                 // intro 解说卡一律等前段表现收口再弹（2026-10-20 运势段被截修复，原 aiGuard/
@@ -424,6 +438,10 @@ namespace SynergyUI
                 await DealOpeningAsync();
                 if (TutorialGuide.StepIndex != stepIndex) return; // 发牌期间步骤被推进=放弃本次弹卡
             }
+            // 延迟起跳补跳（2026-12-01 掷币前无回合定案）：发牌动画收口、解说卡弹出前——
+            // 文本时序=「对局开始：各抽7张→推进到准备阶段→又抽1张→进入主要阶段」，起跳的
+            // 阶段播报（准备→主要）恰好随解说卡演示这句；之后引擎照常回合 1 驱动操作步。
+            TryBeginDeferredStart();
             ShowIntroPanel(step);
         }
 
@@ -434,6 +452,10 @@ namespace SynergyUI
         /// 空库防线：scenario.deck 携 10 张（发 8+回合 3 抽 1+备用 1）。</summary>
         private async Cysharp.Threading.Tasks.UniTask DealOpeningAsync()
         {
+            // 抽牌飞入武装前移（2026-12-01 延迟起跳局）：正常路径 GameStartEvent（起跳时）置
+            // _fanFlyArmed=true 后抽牌才飞（BattleScreen.ArmDrawFlyInSeat 门）——延迟局发牌发生在
+            // GameStartEvent **之前**，不手动武装则 7 张飞入演出全被吞（v5 验收表现回退）。
+            _armFanFlyIn?.Invoke();
             var core = Core;
             if (core?.ZoneManager == null || core.Player1 == null || core.Player2 == null) return;
             for (int i = 0; i < 7; i++)
@@ -668,6 +690,7 @@ namespace SynergyUI
         /// AI 对手开局），教学一二均为 scenario 直入（basics 另有 skipIntro 两段式跳段）。</summary>
         public bool StartGame(BattleController ctrl)
         {
+            _deferredStart = false; // 跨局残留复位（延迟标志只在本局 StartGame 的 scenario 分支置位）
             var tutorial = TutorialLibrary.Get(BattleEntry.TutorialId);
             if (tutorial == null)
             {
@@ -705,12 +728,33 @@ namespace SynergyUI
             {
                 var playerCards = TutorialLibrary.BuildDeck(TutorialScenario.DeckIdsOf(tutorial.scenario.player));
                 var aiCards = TutorialLibrary.BuildDeck(TutorialScenario.DeckIdsOf(tutorial.scenario.ai));
+                // 延迟起跳判定（2026-12-01 掷币前无回合定案）：引导链含 dealOpening 步（coinToss/
+                // dealOpening 四档配置仅 basics 独有——教学二/三/四与 guideSkip 链天然不延迟）且
+                // 起跳回合为人类（firstPlayer=P1——NotStarted 态无 AI kickoff，P2 延迟局无人驱动会冻结；
+                // 掷币演出钉蓝=我方先手叙事，P2 配置本身自相矛盾，此口拦下并回退立即起跳）。
+                bool deferStart = HasDealOpeningStep(tutorial)
+                                  && !string.Equals(tutorial.scenario.firstPlayer, "P2", StringComparison.OrdinalIgnoreCase);
+                if (deferStart)
+                {
+                    _deferredStart = true;
+                    // 3D 阶段格占位（跨局残留防线）：延迟期无相位事件喂格——上局残留的「结束阶段」
+                    // 会在 basics_10 遮罩开窗时露馅；盖成短占位（SetPhase 拒空串，占位走播报队列，
+                    // 介绍段全藏期间播完落字，起跳时被正式播报顶替）。
+                    BattleHudRow.SetPhase("待开局", false);
+                    Debug.Log("[Tutorial] 延迟起跳局：掷币/发牌演出期间引擎 NotStarted（StartGame 挂账）");
+                }
+                else if (string.Equals(tutorial.scenario.firstPlayer, "P2", StringComparison.OrdinalIgnoreCase)
+                         && HasDealOpeningStep(tutorial))
+                {
+                    Debug.LogWarning("[Tutorial] dealOpening 局 firstPlayer=P2 与掷币钉蓝叙事矛盾——回退立即起跳（NotStarted 态无 AI kickoff）");
+                }
                 // 2026-10-20 元素充盈判据五：主线剧本 AI 同样走节奏装配（动作间等演出+玩家弹选收口
                 //——段六对手回合六连召唤依次弹选依赖此等待；其余段 AI 回合仅 end 零感知）。
                 MakePacedScriptedAi(tutorial);
                 ctrl.StartNewGame(playerCards, aiCards, _scriptedAi,
                     rngSeed: matchSeed, scenario: tutorial.scenario,
-                    secondArmorBonus: GameCore.SecondPlayerArmorBonus); // 后手护甲补偿（2026-11-23 验收修复）
+                    secondArmorBonus: GameCore.SecondPlayerArmorBonus, // 后手护甲补偿（2026-11-23 验收修复）
+                    deferScenarioStart: deferStart);
                 ctrl.EnablePassiveAiResponder();
                 // 语音联动显隐（2026-10-19 建；2026-11-21 时序修复）：guide 以 intro 开头=介绍段
                 // 模式——**先于 Begin 上闸**：Begin 内发射 OnStepAdvanced(0) 会立刻消费首步 reveal
@@ -730,6 +774,37 @@ namespace SynergyUI
             // 2026-11-02 连战改版随 boss 战退役整删（lunzhuan 在 BattleScreen.EngageLocalBattle
             // 分流，不经本口）；basics/advanced 均有 scenario 恒走上方直入分支。
             return false; // 配置无预设场面也无跳段=不可开课（回落普通局由调用方处理）
+        }
+
+        /// <summary>guide 链是否含 dealOpening 步（2026-12-01 延迟起跳判定）——四档配置中
+        /// coinToss/dealOpening 仅 basics（教学一 v5 从零教）独有；教学二/三/四起手牌由 scenario
+        /// hand 直配、无开局演出叙事，不延迟。</summary>
+        private static bool HasDealOpeningStep(TutorialConfig tutorial)
+        {
+            var guide = tutorial?.guide;
+            if (guide == null) return false;
+            foreach (var s in guide)
+                if (s != null && s.dealOpening) return true;
+            return false;
+        }
+
+        /// <summary>延迟起跳补跳（2026-12-01 掷币前无回合定案）：消费 BattleController 挂账的
+        /// StartGame 尾段（起跳回合+后手护甲+首铺 Resync）。幂等——非延迟局/已起跳=空转；
+        /// 两处触发：正规=ShowIntroPanelAfterCombatAsync（dealOpening 发牌收口后）、兜底=
+        /// OnGuideStepAdvanced 非 intro 步（配置漂移防操作步卡死在 NotStarted）。</summary>
+        private void TryBeginDeferredStart()
+        {
+            if (!_deferredStart) return;
+            _deferredStart = false;
+            var ctrl = Ctrl;
+            // standbyInquiry=true（2026-12-01 准备→主停顿解说定案）：起跳前压教学询问窗——起跳后
+            // 停在「回合 1 · 我方的准备阶段」，帧泵开响应窗泵弹人类询问（TutorialGuide 注入「继续」
+            // 候选），玩家确认/让过后窗排干、帧泵补推进主阶段。basics_11 解说卡（讲「推进到准备
+            // 阶段→又抽1张→进入主要阶段」）恰在此停顿窗口弹出——读卡时看着准备阶段、确认后亲见
+            // 推进，文案与画面同拍。
+            if (ctrl == null || !ctrl.BeginDeferredScenarioStart(standbyInquiry: true)) return;
+            _refreshFans(); // 顶栏 lbl-phase 翻新（「对局尚未开始」→「回合 1 · 我方」）
+            Debug.Log("[Tutorial] 延迟起跳完成——引擎进入回合 1（GameStartEvent 此刻发布）");
         }
 
         // 教学局 AI 响应器（2026-10-17 剧本·守卫演示）——2026-11-02 随教学三连战改版退役：

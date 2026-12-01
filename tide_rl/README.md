@@ -2,9 +2,12 @@
 
 > **⚠ 本 README 是 v0 时代旧稿，仅「容量口径」「导出 ONNX / 部署约束」两节按现行契约重写过
 > （2026-11-29），其余章节（1–7 节、文件结构总览、与 ygo-agent 差异表）仍是 2026-09 存档，
-> 勿按它改代码。** 现行权威 = [docs/AI训练说明.md](../docs/AI训练说明.md) +
-> [docs/二期训练架构_实施计划.md](../docs/二期训练架构_实施计划.md)：契约 **v22 / 卡槽 191 /
-> 卡特征 158 / global 100 / 动作 26 维 / MaxActions 512**、卡身份池 16384 / EffectType 池 4096
+> 勿按它改代码。** 现行权威 = [docs/AI训练说明.md](../docs/AI训练说明.md) §4（契约 **v24 / 卡槽 191 /
+> 卡特征 160 / global 108 / 动作 26 维 / MaxActions 512**——v24 2026-12-01 P2：globals 100→108
+>（+8 绿计划量 g[100..107]）、动作 [8] 改义 key 烧牌严重度、[20]pickMode 扩 3=铺地 macro、
+> GreenCycle 扩 modeIndex 0..3；AI训练说明 §4 的 v24 条目待 DSH 落笔，改面清单=
+> [docs/AI训练_P2_改代码单_2026-12.md](../docs/AI训练_P2_改代码单_2026-12.md)）+ §1（网络），架构来源见
+> [docs/二期训练架构_实施计划.md](../docs/二期训练架构_实施计划.md)（已收口）；卡身份池 16384 / EffectType 池 4096
 > （P-1 稳定派生下标，manifest 已退役）、TCP 桥接（`tide_env.py` 头注）、训练副本
 > `C:\UnityProject\Tide_train`（`start_training_traincopy.ps1`）、入口参数与六格评估口径。
 
@@ -404,12 +407,13 @@ cd tide_rl
 ### 部署约束（P-1 后：加载闸 = 维度 + 池尺寸自证，无 manifest 对账）
 
 - **加载闸**（`OnnxTidePolicy.ValidateModelLayout`）：
-  - 4 个输入 shape 逐值相等：`rstate` 512 / `cards` 191×158 / `global` 100 / `actions` 512×26；
+  - 4 个输入 shape 逐值相等：`rstate` 512 / `cards` 191×160 / `global` 108 / `actions` 512×26
+    （v24 2026-12-01 P2：global 100→108、cards v23 起 158→160）；
   - 图常量里必须有两张 embedding 表：卡身份 **16384** 行、EffectType **4096** 行（P-1 前的
     1024/256 池模型直接判「作废重导出」）。
   不符即抛 `InvalidOperationException`，`NeuralAiDriver` 响亮回落 SimpleAI。
-- **导出侧同代自证**（`export_onnx.py`）：ONNX metadata 写 `tide.layout_version=22` /
-  `nCard=158` / `nGlobal=100` / `nAction=26` / `maxActions=512` / `rnnChannels=512` /
+- **导出侧同代自证**（`export_onnx.py`）：ONNX metadata 写 `tide.layout_version=24` /
+  `nCard=160` / `nGlobal=108` / `nAction=26` / `maxActions=512` / `rnnChannels=512` /
   `tide.card_pool_size=16384` / `tide.type_pool_size=4096`，fixture 头同值；导出末尾用
   onnxruntime **实读图输入 shape** 与本侧常量对账（metadata 忘写也拦得住）+ JAX/ORT 数值对拍。
 - **必须重导出（通常还要重训或热启动合并）**：观测/动作维度、池尺寸、网络结构任一变化 →
@@ -419,9 +423,9 @@ cd tide_rl
   要恢复水平就续训，训完再导出新权重。
 - **自对弈权重是「当前回合玩家」视角**：部署只喂神经座自己的决策点（与逐步驱动统一口径一致，
   见 [docs/AI训练说明.md §4.7](../docs/AI训练说明.md)）。
-- **现状（2026-11-29 实测）**：`Assets/Art/AIModels/tide_policy.onnx` 是 2026-11-27 导出的
-  **v20 过渡件**（fixture 头 `layout_version 20 / nCard 157 / nGlobal 88 / nAction 20`），按 v22
-  契约必被拒载——真模型重训 + 重导出前，难度 2 的模型 AI 不可用。
+- **现状（2026-11-29 实测；v24 2026-12-01 复述）**：`Assets/Art/AIModels/tide_policy.onnx` 是
+  2026-11-27 导出的 **v20 过渡件**（fixture 头 `layout_version 20 / nCard 157 / nGlobal 88 /
+  nAction 20`），按 v24 契约必被拒载——真模型重训 + 重导出前，难度 2 的模型 AI 不可用。
 
 ---
 

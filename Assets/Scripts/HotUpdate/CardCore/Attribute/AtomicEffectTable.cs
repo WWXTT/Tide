@@ -470,11 +470,10 @@ namespace CardCore.Attribute
                                          // **不进任何卡面/效果描述**——2026-11-28 用户定案，AtomText 追加已删）
             public string 参数;          // 实例级字符串参数声明：None/CardRef/CardName/Dimension（缺省 None）
 
-            // ---- 双轨计价（2026-11-10 定案；同日改版）：Tier=档位名（AtomTierConfig 字段名，d 值名
-            // ---- Dm1/D0/Dp1…）——解析期展开成等价单色 ManaList（色=AtomColorRules.For 单源生成 ×
-            // ---- 价=PriceOf），与 ManaList 互斥（双源冲突装载期 Error，直写向量优先）。
-            // ---- 颜色不走表列（Color 列已随改版退役，JSON 残留键装载层忽略）；关键词/光环/压制阶梯
-            // ---- 指示物等不在 d 轴的行直写 ManaList 不受影响；两者都无 = 零价载体行。----
+            // ---- 档位对账（2026-11-10 双轨定案；2026-11-29 用户定案：Tier 降级为检测列）：Tier=档位名
+            // ---- （AtomTierConfig 字段名，d 值名 Dm1/D0/Dp1…）——**装载期不再展开**：数据侧计价行全显式写
+            // ---- ManaList（价与色唯一权威）；本列仅留作验证器 P9-8 对账（价差告警、色差 Fail）。
+            // ---- Tier-only 行按零价装载并告警（提示补 ManaList）；与 ManaList 同行 = Error（互斥校验保留）。----
             public string Tier;
         }
 

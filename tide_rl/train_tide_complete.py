@@ -94,6 +94,7 @@ from rollout_common import (
     rollout_single_env,
     bootstrap_next_value,
     compute_advantages_simple,
+    key_mask_schedule,  # v24 P2（2026-12-01）：key 铺地行三段退火表
 )
 from opponent_pool import (
     CheckpointPool, OpponentSampler, OpponentPoolEnv,
@@ -223,7 +224,8 @@ def make_ppo_update(args):
     也能用合成批单测这条更新链路。
 
     返回 ppo_update(ts, b_obs, b_rstates, b_actions, b_old_logprobs, b_advantages, b_returns,
-                    b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep) → (ts, loss, 诊断七元组)
+                    b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep,
+                    b_keep_target, b_keep_valid, b_key_row_ban) → (ts, loss, 诊断八元组)
       b_aux_labels (N,3) / b_aux_mask (N,)：辅助头标签与有效性（rollout_common 按局回填；
       三维=[剩余步数/512, timeout, 到达链目标态]——S3-3 2026-11-26 扩第三维，旧 2 维
       checkpoint 热启动时 aux 头经 merge_params_by_shape 落 fresh）
@@ -231,16 +233,24 @@ def make_ppo_update(args):
       「同座次下一条决策点是否可用」与有效性（rollout_common.mask_aux_labels 构造；离手/无下一步=0）
       b_id_keep (N, MAX_CARDS, N_ID_SLOTS) 或 None：该批样本采样时用的身份 dropout 乘子
       ——必须与 rollout 记录的同一个（ratio 首个 epoch 精确为 1），None = 关闭 dropout
-      诊断七元组 = (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss)
+      b_keep_target / b_keep_valid (N, MAX_CARDS)：keep-set 头标签（v24 P2 2026-12-01）——
+      info.keepLabels（C# GreenPlan.BuildKeepSet 单源，与 obs 同停靠点对齐）；缺失步全零不计
+      b_key_row_ban (N, MAX_ACTIONS) bool：key 铺地行退火禁矩阵（v24 P2）——采样时已把
+      被禁行 logits 压 -1e9，更新期 logprob 重算必须同口径（否则 ratio 有偏）；全 False=关
+      诊断八元组 = (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss, keep_loss)
     """
 
     @jax.jit
     def ppo_update(ts, b_obs, b_rstates, b_actions, b_old_logprobs, b_advantages, b_returns,
-                   b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep):
+                   b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep,
+                   b_keep_target, b_keep_valid, b_key_row_ban):
         def loss_fn(params):
-            _, logits, values, aux_pred, mask_logits = ts.apply_fn(
+            _, logits, values, aux_pred, mask_logits, keep_logits = ts.apply_fn(
                 params, b_rstates, b_obs, id_keep=b_id_keep,
                 method=TideRNNAgent.forward_with_mask)
+            # v24 P2：key 铺地行退火禁令——与采样侧同一份禁矩阵（rollout 记录入批），
+            # 压 -1e9 后再 softmax，保证 ratio 口径一致。
+            logits = jnp.where(b_key_row_ban, -1e9, logits)
             logp_all = jax.nn.log_softmax(logits)
             logp_a = logp_all[jnp.arange(b_actions.shape[0]), b_actions]
             logratio = logp_a - b_old_logprobs
@@ -261,12 +271,19 @@ def make_ppo_update(args):
             mask_bce = (jnp.maximum(mask_logits, 0.0) - mask_logits * b_mask_target
                         + jnp.log1p(jnp.exp(-jnp.abs(mask_logits))))
             mask_loss = (mask_bce * b_mask_valid).sum() / jnp.maximum(b_mask_valid.sum(), 1.0)
+            # keep-set 辅助头（v24 P2 2026-12-01）：每手牌槽「是否属 keep 集」的 masked BCE
+            #（标签源 C# GreenPlan.BuildKeepSet，经 info.keepLabels；-1=无效位）。与 mask 头
+            # 同式同护栏；只进 loss（keep_aux_coef），不进 reward、不改最优策略。
+            keep_bce = (jnp.maximum(keep_logits, 0.0) - keep_logits * b_keep_target
+                        + jnp.log1p(jnp.exp(-jnp.abs(keep_logits))))
+            keep_loss = (keep_bce * b_keep_valid).sum() / jnp.maximum(b_keep_valid.sum(), 1.0)
             loss = (pg_loss + args.vf_coef * v_loss - args.ent_coef * entropy
-                    + args.aux_coef * aux_loss + args.mask_aux_coef * mask_loss)
+                    + args.aux_coef * aux_loss + args.mask_aux_coef * mask_loss
+                    + args.keep_aux_coef * keep_loss)
             # 诊断量（不进梯度）：k3 KL 估计（恒非负）与 clip 触发率——epoch≥2 才有意义
             approx_kl = ((ratios - 1.0) - logratio).mean()
             clipfrac = (jnp.abs(ratios - 1.0) > args.clip_coef).mean()
-            return loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss)
+            return loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss, keep_loss)
 
         (loss, diag), grads = jax.value_and_grad(loss_fn, has_aux=True)(ts.params)
         ts = ts.apply_gradients(grads=grads)
@@ -316,6 +333,17 @@ class Args:
     # 每手牌「同一座次下一步是否可用」的 masked BCE，只做辅助任务（不进 reward、不改最优策略）；
     # 0 = 关闭该项（与 aux_coef 独立配置，便于单变量回滚）
     mask_aux_coef: float = 0.1
+    # keep-set 辅助头（v24 P2 2026-12-01，docs/AI训练_P2_改代码单_2026-12.md §2.4）：每手牌
+    # 「是否属当前段 keep 集」的 masked BCE——标签源 C# GreenPlan.BuildKeepSet（脚本判据单源，
+    # 经 info.keepLabels 下发，免费）；只进 loss，不进 reward、不改最优策略；0 = 关闭
+    keep_aux_coef: float = 0.1
+    # key 铺地行退火三段表（v24 P2，用户拍板 2026-12-01；rollout_common.key_mask_schedule）：
+    # step < expand（默认 50k）只禁「烧手里最后一张归根/阿格洛斯」（[8]==2）；expand..until
+    # （100k）扩到整个 keep 集（[8]≥1）；until..until+release（50k）按比例随机解禁线性放开；
+    # 之后全开（key 保护靠策略自己学）。评估/探针永不 mask。until<=0 = 整项关闭。
+    key_mask_expand: int = 50_000
+    key_mask_until: int = 100_000
+    key_mask_release: int = 50_000
     # 二期 S1-2（2026-11-26）：身份通路训练期 dropout 概率 p——逐身份槽以 p 置 0（保留者 ×1/(1-p)），
     # 逼网络依赖类型/参数通路；评估/导出恒关闭。掩码采样与更新期复用同一个，见 rollout_common
     identity_dropout: float = 0.1
@@ -960,6 +988,11 @@ def train(args: Args):
 
             for env_id, e in enumerate(envs):
                 obs, rstate, pend_ret, pend_len, pend_shaping, seat = carries[env_id]
+                # v24 P2：key 铺地行退火（三段表）——按窗口起始 global_step 算本窗口档位；
+                # 评估/探针不走这里（evaluate_greedy 直接 argmax，无 mask）
+                km_sev, km_release = key_mask_schedule(
+                    global_step, args.key_mask_expand, args.key_mask_until, args.key_mask_release)
+                cur_key_mask = None if km_sev is None else (km_sev, km_release)
                 data, obs, rstate, rng, episodes, pending = rollout_single_env(
                     jit_apply, train_state.params, e, obs, rstate,
                     args.num_steps, rng, args.rnn_type,
@@ -968,6 +1001,7 @@ def train(args: Args):
                     seat=seat,
                     prune_loop_steps=args.prune_loop_steps,
                     identity_dropout=args.identity_dropout,
+                    key_mask=cur_key_mask,
                 )
                 rollout_data.append(data)
                 carries[env_id] = [obs, rstate, pending[0], pending[1], pending[2], data["next_seat"]]
@@ -1083,12 +1117,15 @@ def train(args: Args):
                 # 学习者样本可更新，跳过本窗口 PPO（梯度无定义），其余统计照记
                 print(f"[!] update {update}: 本窗口无学习者决策步，跳过 PPO 更新", flush=True)
                 loss = float("nan")
-                pg_loss = v_loss = entropy = approx_kl = clipfrac = aux_loss = mask_loss = 0.0
+                pg_loss = v_loss = entropy = approx_kl = clipfrac = aux_loss = mask_loss = keep_loss = 0.0
                 explained_var = 0.0
                 aux_labeled_frac = 0.0
                 mask_valid_rows = 0
                 mask_pos_rate = 0.0
                 fixable_to_usable = 0.0
+                keep_valid_rows = 0
+                keep_pos_rate = 0.0
+                key_mask_banned_frac = 0.0
                 skip_update = True
             else:
                 skip_update = False
@@ -1138,6 +1175,21 @@ def train(args: Args):
                 fix_rows = float((b_mask_fixable_np * b_mask_valid_np).sum())
                 fixable_to_usable = float((b_mask_target_np * b_mask_fixable_np
                                            * b_mask_valid_np).sum() / max(fix_rows, 1e-8))
+                # keep-set 头标签（v24 P2）：与学习者批次同序同过滤；读数 keep_label_rate
+                b_keep_target_np = np.concatenate(
+                    [d["keep_target"][d["learner"]] for d in rollout_data])
+                b_keep_valid_np = np.concatenate(
+                    [d["keep_valid"][d["learner"]] for d in rollout_data])
+                b_keep_target = jnp.array(b_keep_target_np, dtype=jnp.float32)
+                b_keep_valid = jnp.array(b_keep_valid_np, dtype=jnp.float32)
+                keep_valid_rows = int(b_keep_valid_np.sum())
+                keep_pos_rate = float((b_keep_target_np * b_keep_valid_np).sum()
+                                      / max(keep_valid_rows, 1))
+                # v24 P2：key 行禁矩阵（采样与更新同口径；读数 key_mask_banned_frac）
+                b_key_row_ban_np = np.concatenate(
+                    [d["key_row_ban"][d["learner"]] for d in rollout_data])
+                b_key_row_ban = jnp.array(b_key_row_ban_np)
+                key_mask_banned_frac = float(b_key_row_ban_np.mean())
                 b_id_keep = None
                 if all(d["id_keep"] is not None for d in rollout_data):
                     b_id_keep = jnp.array(np.concatenate(
@@ -1149,10 +1201,12 @@ def train(args: Args):
             # 采样口径、clip 窗口接管——单 epoch 时代 clip 恒不触发（2026-09-29 修正）。
             if not skip_update:
                 for _ in range(args.update_epochs):
-                    train_state, loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss) = ppo_update(
+                    train_state, loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss,
+                                        mask_loss, keep_loss) = ppo_update(
                         train_state, b_obs, b_rstates, b_actions,
                         b_old_logprobs, b_advantages, b_returns,
                         b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep,
+                        b_keep_target, b_keep_valid, b_key_row_ban,
                     )
 
             update_time = time.time() - update_start
@@ -1199,6 +1253,13 @@ def train(args: Args):
                 "mask_valid_rows": mask_valid_rows,
                 "fixable_to_usable": round(fixable_to_usable, 4),
                 "mask_aux_coef": args.mask_aux_coef,
+                # keep-set 头（v24 P2 2026-12-01）：loss / 正样本率（keep 槽占比——相位分布的
+                # 只读仪表）/ 计 loss 行数；key 铺地行退火——被禁行占比（三段表档位直接可读）
+                "keep_aux_loss": float(keep_loss),
+                "keep_label_rate": round(keep_pos_rate, 4),
+                "keep_valid_rows": keep_valid_rows,
+                "keep_aux_coef": args.keep_aux_coef,
+                "key_mask_banned_frac": round(key_mask_banned_frac, 4),
                 "identity_dropout": args.identity_dropout,
                 "alpha": [round(w, 4) for w in pathway_weights(train_state.params)],
                 # 塑形配置与占比（2026-11-02 补）：λ=0 基线跑出的行 share 恒 0 可直接对账
@@ -1622,6 +1683,18 @@ if __name__ == "__main__":
                         help="动作预测 S3 辅助头权重（v23 2026-11-29，默认 0.1）：每手牌"
                              "「同座次下一步是否可用」的 masked BCE，只进 loss；0 = 关闭。"
                              "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--keep-aux-coef", type=float, default=None,
+                        help="keep-set 辅助头权重（v24 P2 2026-12-01，默认 0.1）：每手牌"
+                             "「是否属当前段 keep 集」的 masked BCE（标签源 C# GreenPlan.BuildKeepSet），"
+                             "只进 loss；0 = 关闭。优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--key-mask-expand", type=int, default=None,
+                        help="key 铺地行退火·窄禁段长（v24 P2，默认 50000）：step<该值只禁"
+                             "「烧手里最后一张归根/阿格洛斯」（动作特征 [8]==2）。0=与 until 对齐语义见 until")
+    parser.add_argument("--key-mask-until", type=int, default=None,
+                        help="key 铺地行退火·全禁终点（v24 P2，默认 100000）：expand..until 禁整个"
+                             " keep 集（[8]>=1），until..until+release 线性放开；<=0 = 整项关闭")
+    parser.add_argument("--key-mask-release", type=int, default=None,
+                        help="key 铺地行退火·放开窗长（v24 P2，默认 50000）：被禁行按比例随机解禁")
     parser.add_argument("--hero-deadline-lambda", type=float, default=None,
                         help="K1 时限奖励 λ（默认 0=关）：阿格洛斯真正落地时按全局回合刻度付款，"
                              "≤5 全款（T5：先手全局5/后手全局6）/ 6 半价 / ≥7 零（款=λ×卡价）；绿 T5 判定跑用 0.05。"
@@ -1716,6 +1789,25 @@ if __name__ == "__main__":
         args.mask_aux_coef = cli.mask_aux_coef
     if args.mask_aux_coef < 0.0:
         raise SystemExit(f"[!] mask_aux_coef 须 ≥0，得到 {args.mask_aux_coef}")
+
+    # v24 P2（2026-12-01）：keep-set 头权重 + key 铺地行退火三段表——命令行优先；
+    # expand 须 ≤ until（窄禁段不长于全禁终点）；until<=0 = 整项关闭（回滚口径）
+    if cli.keep_aux_coef is not None:
+        args.keep_aux_coef = cli.keep_aux_coef
+    if args.keep_aux_coef < 0.0:
+        raise SystemExit(f"[!] keep_aux_coef 须 ≥0，得到 {args.keep_aux_coef}")
+    if cli.key_mask_expand is not None:
+        args.key_mask_expand = cli.key_mask_expand
+    if cli.key_mask_until is not None:
+        args.key_mask_until = cli.key_mask_until
+    if cli.key_mask_release is not None:
+        args.key_mask_release = cli.key_mask_release
+    if args.key_mask_until > 0:
+        if args.key_mask_expand < 0 or args.key_mask_release < 0:
+            raise SystemExit("[!] key_mask_expand/release 须 ≥0")
+        if args.key_mask_expand > args.key_mask_until:
+            raise SystemExit(f"[!] key_mask_expand({args.key_mask_expand}) 须 ≤ "
+                             f"key_mask_until({args.key_mask_until})——窄禁段不长于全禁终点")
 
     # --mask-shaping-lambda（动作预测 S4，v23 2026-11-29）：命令行优先；须 ≥0（0 = 关闭回滚点）
     if cli.mask_shaping_lambda is not None:

@@ -1,0 +1,284 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CardCore;
+using CardCore.Attribute;
+
+namespace CardCore.AI
+{
+    /// <summary>
+    /// 绿预组计划判据共享层（v24 2026-12-01 P2 结构段，docs/AI训练_P2_改代码单_2026-12.md §1.1）。
+    ///
+    /// 从 GreenRampStrategy **原样提取**的纯状态判据单源——观测写入器（TideObservation g[100..107]）、
+    /// LAE（铺地折叠 keep 判定 / option 行前置）、TideHeadlessDriver（keepLabels）、GreenOptionExecutor
+    /// 与策略本体共用同一份，消除「脚本一套、模型一套」的口径漂移（P0 诊断断点②「承诺相位不可见」的修复面）。
+    ///
+    /// 约束：
+    /// · 全部函数**只读 GameCore**、不持有跨回合状态（策略的状态机字段 `_fixedStep`/`_t6Step` 等不搬）；
+    /// · 改这里的判定 = 同批改脚本行为 + 模型观测，交付前必须过脚本镜像 A/B 零漂移；
+    /// · 资源口径与脚本同源：可付总额走 `ElementPool.GetRemainingElementTotal`（不另写近似）。
+    /// </summary>
+    public static class GreenPlan
+    {
+        // ===== 卡名常量（与 GreenRampStrategy 同值；策略侧改为引用这里） =====
+
+        public const string NameSpirit = "小精灵";   // 2/2；1 绿；登场己方角色 +2 甲；专一（恒触发）→ 手牌 −2 绿
+        public const string NameSprout = "萌芽";     // 成长 1 + 首卡减费（历史卡名，现卡组无）
+        public const string NameBloom = "沃土";      // 6 绿；地牌上限 +2 + 从牌库拉 2 张带元素费用的卡入池（锁绿）
+        public const string NameReturn = "归根";     // 推导 6 绿；墓地全部回手（D1A00020；target=全域 count=0）
+        public const string NameRecycle = "回收";    // 全墓地回手（历史卡名）
+        public const string NameSeal = "封印";       // 历史卡名（现卡组无）
+        public const string NameWitheredGuard = "枯木守卫"; // 历史卡名（现卡组无）
+        public const string NameEraseLand = "枯竭";  // 历史卡名（现卡组无）
+        public const string NamePanther = "系命者 阿格洛斯"; // 12/8；推导费 15（灰10红2绿3）；系命+狩猎
+        public const string NameVeil = "虚化";       // 3 费保命件（钳伤害到 1，响应窗贴自己）
+        public const string NameBeast = "荒原猎兽";  // 5/5 攻击 系命+狩猎
+        public const string NameBattleNest = "战斗母巢";   // 召唤 5 个 1/1 攻击守卫（团结4）
+        public const string NameLifelinkNest = "系命母巢"; // 召唤 3 个 1/1 攻击守卫（团结3：回合末赋予系命）
+        public const string NameWorkerNest = "工蜂母巢";   // 召唤 2 个 3/1 攻击
+
+        /// <summary>核心组件（全取抹除 + 虚化 + 暗影豹 + 两张母巢）——不当土地烧掉。</summary>
+        public static readonly HashSet<string> CoreNames = new HashSet<string>
+        {
+            NameEraseLand, NameVeil, NamePanther, NameBeast, NameBattleNest, NameLifelinkNest, NameWorkerNest,
+            NameReturn, NameRecycle, NameSeal,
+        };
+
+        // ===== 数值常量（与策略同值） =====
+
+        /// <summary>地牌目标：11 地起步（之后靠沃土抽牌继续涨，上限 LandMidCap=16）。</summary>
+        public const int LandTarget = 11;
+        /// <summary>地牌上限（11 起步 + 沃土抽牌继续涨；封顶 16）。</summary>
+        public const int LandMidCap = 16;
+        /// <summary>阿格洛斯总费 15（灰10+红2+绿3；2 小精灵减绿后 13）。</summary>
+        public const int PantherMinTotal = 15;
+        /// <summary>归根推导费 6 绿（v24 观测 g[105] 归根缺口的基准）。</summary>
+        public const int ReturnBaseCost = 6;
+
+        // ===== 基础工具（原样提取自 GreenRampStrategy） =====
+
+        public static string NameOf(Card card) => (card as CardWrapper)?.GetData()?.CardName;
+
+        public static bool Is(Card card, string name) => card != null && NameOf(card) == name;
+
+        public static int HandCopies(GameCore core, Player me, string name)
+        {
+            int n = 0;
+            foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+                if (Is(c, name)) n++;
+            return n;
+        }
+
+        /// <summary>全局回合刻度（T 编号）：先手 = TurnNumber，后手 = TurnNumber-1。
+        /// T5 = 刻度 5：先手全局第 5 回合 / 后手全局第 6 回合（各自第 3 次行动）。</summary>
+        public static int TurnScale(GameCore core, Player me)
+            => core?.TurnEngine == null ? 0
+                : ReferenceEquals(core.Player1, me)
+                    ? core.TurnEngine.TurnNumber
+                    : core.TurnEngine.TurnNumber - 1;
+
+        /// <summary>全取循环卡组识别：牌库/手牌/墓地里的「归根」总数 ≥5（本卡组 11 张；旧卡组 0）。</summary>
+        public static bool IsLoopDeck(GameCore core, Player me)
+            => TotalReturnCopies(core, me) >= 5;
+
+        /// <summary>归根总册数（牌库/手牌/墓地）。</summary>
+        public static int TotalReturnCopies(GameCore core, Player me)
+        {
+            int n = 0;
+            foreach (Zone z in new[] { Zone.Deck, Zone.Hand, Zone.Graveyard })
+                foreach (var c in core.ZoneManager.GetCards(me, z) ?? new List<Card>())
+                    if (c != null && NameOf(c) == NameReturn) n++;
+            return n;
+        }
+
+        /// <summary>当前元素池地牌数（=可用地数上限的分子）。</summary>
+        public static int TotalLands(GameCore core, Player me)
+            => core.ElementPool.GetPooledCards(me).Count();
+
+        /// <summary>当前元素池地牌数（TotalLands 同义，策略侧历史名）。</summary>
+        public static int PoolCount(GameCore core, Player me)
+            => core.ElementPool.GetPooledCards(me).Count();
+
+        public static int GyCount(GameCore core, Player me)
+            => (core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>()).Count;
+
+        public static int CountLands(GameCore core, Player me, ManaType color)
+            => core.ElementPool.GetPooledCards(me).Count(pc => pc != null && pc.LockedColor == color);
+
+        /// <summary>元素池里是否有阿格洛斯（被当土地铺掉，等归根回收）。</summary>
+        public static bool HasPantherInPool(GameCore core, Player me)
+        {
+            foreach (var pc in core.ElementPool.GetPooledCards(me))
+                if (pc != null && NameOf(pc.SourceCard) == NamePanther) return true;
+            return false;
+        }
+
+        /// <summary>墓地里是否有阿格洛斯（v24 Payoff option 前置「池/墓有阿格洛斯」的墓侧）。</summary>
+        public static bool HasPantherInGrave(GameCore core, Player me)
+            => (core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>())
+                .Any(c => c != null && NameOf(c) == NamePanther);
+
+        /// <summary>自方场上小精灵张数。</summary>
+        public static int SpiritsOnField(GameCore core, Player me)
+            => (core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>())
+                .Count(c => c != null && c.IsAlive && NameOf(c) == NameSpirit);
+
+        /// <summary>自方场上阿格洛斯张数。</summary>
+        public static int AgrosOnField(GameCore core, Player me)
+            => (core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>())
+                .Count(c => c != null && c.IsAlive && NameOf(c) == NamePanther);
+
+        // ===== keep 集 / 启动判据（原样提取） =====
+
+        /// <summary>keep 集（「能不能进地」的唯一真源，原样提取自策略）：
+        /// - T2/T1：2 小精灵 + 1 沃土 + 1 归根（留给 T4）
+        /// - T4/T3：沃土 + 归根 + 2 小精灵（先手 T3 归根前只要 1 只；后手 T4 献前精灵可铺）
+        /// - T6/T5：沃土 + 归根 + 2 小精灵（先手 T5 小精灵可铺）+ 1 阿格洛斯
+        /// 其余回合（tScale ∉{1,3,5}）返回 null（无 keep 集）。
+        /// 沃土优先保带「费用降低（绿）」指示物的那张。</summary>
+        public static HashSet<Card> BuildKeepSet(GameCore core, Player me)
+        {
+            int t = TurnScale(core, me);
+            bool first = ReferenceEquals(core.Player1, me);
+            bool postReturn = GyCount(core, me) <= 1;
+            int needS, needB, needR, needA;
+            switch (t)
+            {
+                // T1/T2：2 精灵 + 沃土，归根留到下一段
+                case 1: needS = 2; needB = 1; needR = 1; needA = 0; break;
+                case 3:
+                    needR = 1; needA = 0;
+                    if (first)
+                    {
+                        // 先手 T3：归根前只要 1 精灵 + 1 沃土；归根后保 2 精灵 + 2 沃土
+                        needS = postReturn ? 2 : 1;
+                        needB = postReturn ? 2 : 1;
+                    }
+                    else
+                    {
+                        // 后手 T4：归根前精灵可铺（6 地要靠它们垫），归根后再保 2 精灵 + 1 沃土
+                        needS = postReturn ? 2 : 0;
+                        needB = 1;
+                    }
+                    break;
+                case 5:
+                    // 先手 T5：小精灵可铺（11 地的组成部分，T5 费余量为零）；后手 T6：要 2 只站场/减费。
+                    needS = first ? 0 : 2;
+                    needB = 1; needR = 1; needA = 1; break;
+                default: return null;
+            }
+            var hand = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+                .Where(c => c != null).ToList();
+            var keep = new HashSet<Card>();
+            foreach (var c in hand.Where(c => NameOf(c) == NameBloom)
+                         .OrderByDescending(c => c.GetCounterCount(CounterRules.CostDownGreenCounter))
+                         .Take(needB))
+                keep.Add(c);
+            foreach (var c in hand.Where(c => NameOf(c) == NameSpirit && !keep.Contains(c)).Take(needS))
+                keep.Add(c);
+            foreach (var c in hand.Where(c => NameOf(c) == NameReturn && !keep.Contains(c)).Take(needR))
+                keep.Add(c);
+            foreach (var c in hand.Where(c => NameOf(c) == NamePanther && !keep.Contains(c)).Take(needA))
+                keep.Add(c);
+            return keep;
+        }
+
+        /// <summary>T2 启动项 key：2 小精灵 + 1 沃土在手（OpenT2 option 前置同源）。</summary>
+        public static bool StartupKeyReady(GameCore core, Player me)
+            => HandCopies(core, me, NameSpirit) >= 2
+               && HandCopies(core, me, NameBloom) >= 1;
+
+        /// <summary>T6 key：池中有阿格洛斯（Payoff option 的池侧材料判据同源）。</summary>
+        public static bool T6KeyReady(GameCore core, Player me)
+            => HasPantherInPool(core, me);
+
+        /// <summary>牺牲技能张数上限（原样提取自策略 HeroSkillTargetCap）：
+        /// tScale≤1 先手 1/后手 2；tScale==3 或 <7 全献（-1）；tScale≥7 按「归根+阿格洛斯费用缺口」算。</summary>
+        public static int SacrificeCap(GameCore core, Player me)
+        {
+            int tScale = TurnScale(core, me);
+            if (tScale <= 1) return ReferenceEquals(core.Player1, me) ? 1 : 2;
+            if (tScale == 3) return -1;
+            if (tScale < 7) return -1;
+            var hand = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
+            int need = 0;
+            foreach (var name in new[] { NameReturn, NamePanther })
+            {
+                var c = hand.FirstOrDefault(x => x != null && (x as IHasName)?.CardName == name);
+                if (c != null) need += (int)Math.Ceiling(GameActions.GetCardCost(c, 0).Total);
+            }
+            if (need <= 0) return 1;
+            int have = core.ElementPool.GetTotalAvailableMana(me);
+            int shortfall = Math.Max(0, need - have);
+            return Math.Max(1, shortfall);
+        }
+
+        /// <summary>铺地烧牌优先级（原样提取自策略 LandPriority——数字大先烧）：
+        /// 先烧富余的成长件（沃土最多、其次萌芽），再烧小精灵；核心件按脚本口径值最高但
+        /// 从不通过 keep/折叠闸（这里只作**非 key 候选内部**的排序）。</summary>
+        public static float LandBurnPriority(GameCore core, Player me, Card card)
+        {
+            string name = NameOf(card);
+            if (name == null) return 0f;
+            if (CoreNames.Contains(name)) return 3000f;
+            int copies = HandCopies(core, me, name);
+            if (name == NameBloom) return 2200f + copies;
+            if (name == NameSprout) return 1800f + copies;
+            if (name == NameSpirit) return 1600f + copies;
+            return 500f + copies;
+        }
+
+        /// <summary>铺地锁色（原样提取自策略 LandColorChoice）：阿格洛斯/枯木守卫当「未知地」必须锁绿；
+        /// 绿地够 3 块后补灰（null=缺省主色）。</summary>
+        public static ManaType? LandColor(GameCore core, Player me, Card card)
+        {
+            if (NameOf(card) == NameWitheredGuard || NameOf(card) == NamePanther)
+                return ManaType.Green;
+            return CountLands(core, me, ManaType.Green) < 3 ? ManaType.Green : (ManaType?)null;
+        }
+
+        // ===== v24 新判据（观测 g[100..107] / 铺地折叠 / key 严重度） =====
+
+        public const int PhaseT2 = 0;      // g[100]：tScale==1（先手全局 1 / 后手全局 2）
+        public const int PhaseT4 = 1;      // g[101]：tScale==3
+        public const int PhaseT5T6 = 2;    // g[102]：tScale==5（先手 T5 / 后手 T6 兑现窗）
+        public const int PhaseFree = 3;    // g[103]：自由段
+
+        /// <summary>计划相位（v24 观测 g[100..103] one-hot）：刻度与脚本固定段激活逐值对齐
+        /// （策略 ForcePlayCard 的 turn==1/3/5 三个固定分支）；非循环卡组恒自由段。</summary>
+        public static int PlanPhase(GameCore core, Player me)
+        {
+            if (!IsLoopDeck(core, me)) return PhaseFree;
+            switch (TurnScale(core, me))
+            {
+                case 1: return PhaseT2;
+                case 3: return PhaseT4;
+                case 5: return PhaseT5T6;
+                default: return PhaseFree;
+            }
+        }
+
+        /// <summary>折叠意义下的 key（v24 铺地折叠）：当前段 keep 集内的卡，或手里**最后一张**归根/阿格洛斯——
+        /// 这些卡保留逐张铺地行（「烧不烧、烧哪一张 key」由模型决定）；macro 行挑牌永远排除它们。</summary>
+        public static bool IsKeyForLandFold(GameCore core, Player me, Card card, HashSet<Card> keep)
+        {
+            if (card == null) return false;
+            if (keep != null && keep.Contains(card)) return true;
+            string name = NameOf(card);
+            if (name != NameReturn && name != NamePanther) return false;
+            return HandCopies(core, me, name) <= 1;
+        }
+
+        /// <summary>key 烧牌严重度（动作特征 [8]，v24）：
+        /// 2 = 烧手里**最后一张**归根/阿格洛斯（P1 最小 key mask 的保护对象，退火最先解禁的对象）；
+        /// 1 = 烧当前段 keep 集内的 key；0 = 非 key；非逐张铺地行（含 macro）由 BuildFeatures 写 -1。
+        /// Python 侧三段退火按本值分档禁行（0-50k 禁 ==2；50k-100k 禁 ≥1；之后线性放开）。</summary>
+        public static int KeyBurnSeverity(GameCore core, Player me, Card card, HashSet<Card> keep)
+        {
+            if (card == null) return 0;
+            string name = NameOf(card);
+            if ((name == NameReturn || name == NamePanther) && HandCopies(core, me, name) <= 1) return 2;
+            return keep != null && keep.Contains(card) ? 1 : 0;
+        }
+    }
+}

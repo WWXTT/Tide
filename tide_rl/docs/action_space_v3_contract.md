@@ -1,13 +1,35 @@
 # Tide 动作空间 v3 契约（精确对齐期：卡区容量/位置/新决策点/动作数守卫）
 
 定案日期：2026-10-14。本文档是 C#（Unity）与 Python（训练）两侧实现的**唯一权威契约**，
-两侧任何常量/布局改动必须先改这里再改代码。版本号 `LAYOUT_VERSION = 22`。
+两侧任何常量/布局改动必须先改这里再改代码。版本号 `LAYOUT_VERSION = 24`（2026-12-01 P2 结构段）。
 前置文档：`action_space_v2_contract.md`（v2，2026-09-30，已被本版取代）；
 对账依据：仓库根 `AI训练准备_v3对账报告_2026-10-14.md`。
 
-> **2026-11-26 v22 修订（二期 S2a，docs/二期训练架构_实施计划.md §4——时域/粒度修复）**：
+> **2026-12-01 v24 修订（P2 结构段，docs/AI训练_P2_改代码单_2026-12.md）**：
+> ① **globals 100→108**：+g[100..103] 绿计划相位 one-hot（0=T2〔tScale1〕/1=T4〔tScale3〕/
+> 2=T5-T6〔tScale5〕/3=自由段——判据 `GreenPlan.PlanPhase`，与脚本固定段激活刻度对齐；非循环
+> 卡组恒自由段）+g[104] 地差 (11−池地)/11 +g[105] 归根缺口 (6−可付)/6 +g[106] 阿格洛斯缺口
+> (15−可付)/15 +g[107] keep 集大小/5（可付=`GetRemainingElementTotal`；非绿四量恒 0）。
+> ② **动作特征 [8] 改义**（旧 target2Index 随 A6 恒 -1 废止）：key 烧牌严重度——-1=非逐张铺地行
+>（含 macro）/0=烧非 key/1=烧 keep 集 key/2=烧手里**最后一张**归根·阿格洛斯；Python 侧 key mask
+> 三段退火按此分档禁行（0-50k 禁 ==2 / 50k-100k 禁 ≥1 / 100k-150k 线性放开；评估/探针永不 mask）。
+> ③ **[20]pickMode 扩 3=铺地 macro 行**：绿座位（IsLoopDeck）非 key 卡（keep 集 ∪ 最后一张
+> 归根/阿格洛斯之外）逐张铺地行折叠为**每色 ≤1 条** macro 行（Card=null、SourceIndex=-1、
+> ModeIndex=锁色；Apply 时按 `GreenPlan.LandBurnPriority` 降序挑一张非 key 卡）；key 卡保留
+> 逐张行。红蓝/随机池座位不折叠（原口径，[8]=0）。
+> ④ **GreenCycle=14 扩 [4]modeIndex 0..3**：0=旧两步（牺牲→归根，兼容原口径）；1=OpenT2
+>（前置=2 精灵+1 沃土在手）；2=OpenT4（前置=沃土+归根在手，后手形再要求可再铺 ≥2 地）；
+> 3=Payoff（前置=池/墓有阿格洛斯+归根在手可付）——1..3=整段内部执行（`GreenOptionExecutor`，
+> 移植脚本固定段；任一图元失败返回 false 由 driver 重观测，不回滚）。
+> ⑤ **info 增 `keepLabels`**（keep-set 辅助头标签：decider 手牌槽 1=keep/0=dump/-1=无效，
+> 非绿循环卡组=空表；标签源 `GreenPlan.BuildKeepSet`）。reset 字段零新增。
+> 训练侧同批：绿座位 Φ 铺地 −1→0（`FieldValueReward.GreenSeatLandWeight=3.0` 按座位传入）。
+> **旧 checkpoint/ONNX/fixture 全部作废**（globals 108 + keep 头参数 4,420,745）。
+
+> **2026-11-26 v22 修订（时域/粒度修复，见 docs/AI训练说明.md §4.3）**：
 > 动作特征 20→**26** 维：+[20]pickMode（0=普通行 / 1=选项提交行〔macro：多步拾取计划的
-> **2026-11-26 二期 S3 协议键登记（观测/动作布局零变更——仅 reset 请求与 info 新键，旧客户端零破坏）**：reset 请求新增 `chainLambda`/`chainSet`（S3-3 链进度势能系数，恒显式下发、0=关）、`handoff`/`maxOpeningTurns`（S3-1 开手交棒档位 none/t3_lands/first_sac_done/genel_ready + 兜底回合，none=关）；info 新增 `handoffState/handoffDone/handoffTurn/handoffLands/handoffGenCost/handoffGenInHand/handoffMiss`（交棒打点，stats.jsonl 消费）与 `chainBits/chainDone`（decider 座位链里程碑闩位 bit0..3 与终点位——aux 第三标签标签源）。ShardWriter 分片新增 `chosen_card_id` 列（脚本 BC 分片有值、教师/DAgger 分片空串）。详见 docs/二期训练架构_实施计划.md §5 S3 落地注。
+> **2026-11-29 v23 修订（动作预测 A，见 docs/动作预测_实施计划.md）**：卡特征 158→**160**（+[158]unmetMask/+[159]fixableThisTurn），`LAYOUT_VERSION = 23`。观测/动作布局其余不变。
+> **协议键现状**：reset 请求 `chainLambda`/`chainSet` 保留（链进度势能，0=关）；`handoff`/`maxOpeningTurns` 与 `info.handoff*` **已于 2026-11-29 删除**（E02）；info 保留 `chainBits/chainDone`（闩位与终点位，aux 第三标签源）。ShardWriter 分片 `chosen_card_id` 列保留（脚本 BC 分片有值）。
 
 > 一次性完成行，Targets=空、[10] 语义保持，选中后 `TargetPickGate.OpenAndAutoComplete` 按
 > HeroSkillTargetPolicy 共享序选满提交〕/ 2=闸内选项步〔step 路径诊断标记〕；进 LAE.Signature
@@ -162,13 +184,15 @@ TransferEquipment（装备退役）；DrainStack（driver 自动）。
 [6] effectIdentity 效果定义哈希注册下标 / 1024.0（PlayCard/PlayLand/Attack/EndTurn/PassPriority/
                   TapCreature = 0）
 [7] targetKind   0=无/区域自结算，1=卡目标，2=对方玩家，3=己方玩家
-[8] -1          A6（2026-11-24 逐目标单选）：次目标维**废止**，恒 -1（组合行退役）
-[9] -1          同上
+[8] keyBurn     v24（2026-12-01 P2）改义（旧 target2Index 随 A6 废止）：-1=非逐张铺地行
+                （含 macro）/0=烧非 key/1=烧 keep 集 key/2=烧手里最后一张归根·阿格洛斯
+                （`GreenPlan.KeyBurnSeverity`；绿座位逐张铺地行携带，退火 mask 分档依据）
+[9] -1          A6（2026-11-24 逐目标单选）：次目标维**废止**，恒 -1（组合行退役）
 [10] picksRemaining A6：剩余待选目标数（含本步）——0=无目标/提交行、1=单步行/最后一步、
                 N=纯固定计划剩余步数（≤16 钳）、-1=计划含可变数量 spec（开放步数哨兵）
 ```
 
-> [8..10] 仅目标展开类动作（PlayCard/RespondPlay/Activate/RespondActivate/HeroSkill/DiscardChoice）
+> [9..10] 仅目标展开类动作（PlayCard/RespondPlay/Activate/RespondActivate/HeroSkill/DiscardChoice）
 > 有效；其余类型按 targetKind 计单目标（Attack/Guard 恒单目标）。行内 `TideAction.Targets`
 > 完整（提交行=按计划序规范化拼接的全集，引擎结算期预选队列消费）。
 

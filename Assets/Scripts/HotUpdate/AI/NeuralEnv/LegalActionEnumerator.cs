@@ -32,12 +32,13 @@ namespace CardCore.AI.NeuralEnv
         DiscardChoice = 13,      // 手牌上限弃牌（P3 2026-11-19 §4.1 建；A0 2026-11-24 逐张弃：每步
                                  // Targets=选中 1 张；独立枚举口 EnumerateDiscardChoices，随
                                  // HandLimitDiscardGate 生命周期）
-        GreenCycle = 14,         // 绿线复合动作（2026-11-29 用户定）：牺牲→归根一次执行，把「先付代价
-                                 // 再回收」从 2 步决策压成 1 步。合法性=归根可打（PlayCard 行在列）且
-                                 // 存在可送墓的己方单位（排除兑现生物阿格洛斯）；执行=显式目标发动
-                                 // 牺牲 → DrainStack → 归根行 Apply（2026-11-29 晚重写，见
-                                 // ApplyGreenCycle 注释：macro 行 Targets 为空、技能入栈不结算会拒付）。
-                                 // 回收的牌铺地（PlayLand）与压阿格洛斯仍留给模型自己决策。
+        GreenCycle = 14,         // 绿线复合动作（2026-11-29 用户定；v24 2026-12-01 P2 扩 [4]modeIndex 档）：
+                                 // 0=牺牲→归根两步（ApplyGreenCycle：显式目标发动牺牲 → DrainStack →
+                                 // 归根行 Apply——macro 行 Targets 为空、技能入栈不结算会拒付）；
+                                 // 1=OpenT2 / 2=OpenT4 / 3=Payoff = GreenOptionExecutor 整段内部执行
+                                 //（脚本固定段移植；任一图元失败返回 false 由 driver 重观测，不回滚）。
+                                 // 合法性=各档前置（见 EnumerateGreenCycle 注释），回收后的铺地与压
+                                 // 阿格洛斯先按 option 内部执行，后续再放开给模型逐张决策。
     }
 
     /// <summary>一个可执行动作：模型输出离散下标 → 桥接按此结构调用 GameActions.*。</summary>
@@ -108,9 +109,17 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>v22（2026-11-26 二期 S2a）：拾取行模式标记，特征 [20]——0=普通行（struct 默认）、
         /// 1=选项提交行（macro：多步计划的一次性完成行，Targets=空、[10] 语义保持；选中后
         /// TargetPickGate.OpenAndAutoComplete 按共享序选满提交）、2=闸内选项步（step 路径诊断标记）。
+        /// v24（2026-12-01 P2）扩 **3=铺地 macro 行**（绿座位非 key 铺地折叠，见 EnumeratePlayLand——
+        /// Card=null、SourceIndex=-1、ModeIndex=锁色，Apply 时引擎按 GreenPlan.LandBurnPriority 挑牌）。
         /// 进 Signature（防选项行与无目标行同键被「本回合摘除无效动作」误并）；特征行含 [20]
         /// ⇒ 自然入 FoldEquivalentRows 键。</summary>
         public int PickMode;
+
+        /// <summary>v24（2026-12-01 P2）：key 烧牌严重度，特征 [8]（GreenPlan.KeyBurnSeverity 单源）——
+        /// 2=烧手里最后一张归根/阿格洛斯、1=烧当前段 keep 集 key、0=非 key（含非绿座位的全部逐张行）。
+        /// 仅 PlayLand 逐张行携带；macro/非铺地行由 BuildFeatures 写 -1。Python 侧 key mask
+        /// 三段退火按本值分档禁行（0-50k 禁 ==2；50k-100k 禁 ≥1；100k-150k 线性放开）。</summary>
+        public int KeyBurn;
 
         public override string ToString()
         {
@@ -537,8 +546,9 @@ namespace CardCore.AI.NeuralEnv
             return ordered.Count > 0 ? ordered[0] : null;
         }
 
-        /// <summary>找「牺牲」技能行（效果名以「牺牲」开头；退路=第一个 HeroSkill 行）。</summary>
-        private static TideAction? FindSacrificeRow(List<TideAction> actions)
+        /// <summary>找「牺牲」技能行（效果名以「牺牲」开头；退路=第一个 HeroSkill 行）。
+        /// v24：internal——GreenOptionExecutor 复用（option 段内的牺牲图元同源找行）。</summary>
+        internal static TideAction? FindSacrificeRow(List<TideAction> actions)
         {
             TideAction? fallback = null;
             foreach (var a in actions)
@@ -637,7 +647,18 @@ namespace CardCore.AI.NeuralEnv
                     return played;
                 }
                 case TideActionType.PlayLand:
-                    // ModeIndex 复用为锁色选择（2026-10-11：-1=缺省主色，否则=ManaType 枚举值）
+                    // ModeIndex 复用为锁色选择（2026-10-11：-1=缺省主色，否则=ManaType 枚举值）。
+                    // v24（2026-12-01 P2）macro 行（PickMode=3、Card=null）：按 GreenPlan.LandBurnPriority
+                    // 从非 key 可作地卡里挑一张（排除折叠 key 与带「费用降低（绿）」指示物的卡——与脚本
+                    // 「折扣卡永不当地」同口径），锁色=行 ModeIndex（不重算，模型选了哪色就是哪色）；
+                    /// 无可挑（keep 漂移等）返回 false 交 driver 重观测。
+                    if (a.Card == null && a.PickMode == 3)
+                    {
+                        var pick = PickLandFoldCard(core, me);
+                        if (pick == null) return false;
+                        return GameActions.AddToElementPool(core, me, pick,
+                            a.ModeIndex >= 0 ? (ManaType)a.ModeIndex : (ManaType?)null);
+                    }
                     return GameActions.AddToElementPool(core, me, a.Card,
                         a.ModeIndex >= 0 ? (ManaType)a.ModeIndex : (ManaType?)null);
                 case TideActionType.Activate:
@@ -674,7 +695,12 @@ namespace CardCore.AI.NeuralEnv
                 case TideActionType.TapCreature:
                     return GameActions.TapCreatureForElement(core, me, a.Card);
                 case TideActionType.GreenCycle:
-                    return ApplyGreenCycle(core, me);
+                    // v24（2026-12-01 P2）：[4]modeIndex 分流——0=旧两步（ApplyGreenCycle 原口径）；
+                    // 1..3=OpenT2/OpenT4/Payoff 整段（GreenOptionExecutor 内部执行，任一图元失败
+                    // 返回 false 交 driver 重观测，不回滚）。
+                    return a.ModeIndex == 0
+                        ? ApplyGreenCycle(core, me)
+                        : GreenOptionExecutor.Apply(core, me, a.ModeIndex);
                 default:
                     return false;
             }
@@ -807,6 +833,16 @@ namespace CardCore.AI.NeuralEnv
             if (!core.ElementPool.CanAddLand(me)) return;
             var hand = zm.GetCards(me, Zone.Hand);
             if (core.StackEngine != null) hand = hand.Where(c => !core.StackEngine.IsPendingCast(c)).ToList(); // S3b
+            // v24（2026-12-01 P2 铺地折叠，用户拍板**仅绿座位**生效）：非 key 卡的逐张铺地行折叠为
+            // **每种颜色至多 1 条 macro 行**（PickMode=3、ModeIndex=色、SourceIndex=-1、Card=null），
+            /// 引擎按 GreenPlan.LandBurnPriority 从非 key 卡里挑一张（Apply 分支）；key 卡（当前段 keep 集
+            /// ∪ 手里最后一张归根/阿格洛斯，GreenPlan.IsKeyForLandFold）仍保留逐张行——「烧不烧、
+            /// 烧哪一张 key」由模型决定，key 下限保护由 mask（[8] 严重度+退火）控制，不是规则。
+            /// 红蓝/随机池座位：全部逐张行（原口径不变，[8]=0 恒不被退火 mask 命中）。
+            bool greenFold = GreenPlan.IsLoopDeck(core, me);
+            HashSet<Card> keep = null;
+            if (greenFold) keep = GreenPlan.BuildKeepSet(core, me); // tScale∉{1,3,5} 时为 null（无 keep 集）
+            var macroColors = greenFold ? new SortedSet<int>() : null;
             for (int i = 0; i < hand.Count; i++)
             {
                 var c = hand[i];
@@ -814,6 +850,12 @@ namespace CardCore.AI.NeuralEnv
                 if (!ElementPoolSystem.CanPlaceAsLand(c)) continue;
                 // 锁色维度展开（2026-10-11）：每候选色一行（单色卡=1 行不变；ModeIndex=锁色枚举值）
                 var colors = ElementPoolSystem.GetLandColorChoices(c);
+                if (greenFold && !GreenPlan.IsKeyForLandFold(core, me, c, keep))
+                {
+                    // 非 key 卡：不产逐张行，只贡献 macro 行的候选色
+                    foreach (var color in colors) macroColors.Add((int)color);
+                    continue;
+                }
                 foreach (var color in colors)
                 {
                     Actions.Add(new TideAction
@@ -823,9 +865,48 @@ namespace CardCore.AI.NeuralEnv
                         SourceIndex = TideObservation.CardIndex(me, me, Zone.Hand, i),
                         TargetIndex = -1,
                         ModeIndex = (int)color,
+                        KeyBurn = greenFold ? GreenPlan.KeyBurnSeverity(core, me, c, keep) : 0,
                     });
                 }
             }
+            if (macroColors != null)
+            {
+                foreach (var color in macroColors)
+                {
+                    Actions.Add(new TideAction
+                    {
+                        Type = TideActionType.PlayLand,
+                        Card = null,            // macro 行不绑卡——Apply 时按烧牌优先级挑一张非 key 卡
+                        SourceIndex = -1,
+                        TargetIndex = -1,
+                        ModeIndex = color,
+                        PickMode = 3,           // [20]=3 铺地 macro 标记（与折叠键/Signature 天然可分）
+                    });
+                }
+            }
+        }
+
+        /// <summary>v24（2026-12-01 P2）铺地 macro 行挑牌：非 key（GreenPlan.IsKeyForLandFold）∧
+        /// CanPlaceAsLand ∧ 无「费用降低（绿）」指示物的手牌卡里，按 GreenPlan.LandBurnPriority
+        /// **降序**取第一张（与脚本 PlayLands 的 OrderByDescending 同序——先烧富余成长件、
+        /// 核心件经 key/折扣闸排除）。施放中的卡（IsPendingCast）不参与。
+        /// internal——GreenOptionExecutor 的铺地图元复用（option 内部铺地=同一挑牌序）。</summary>
+        internal static Card PickLandFoldCard(GameCore core, Player me)
+        {
+            var hand = core.ZoneManager.GetCards(me, Zone.Hand);
+            if (core.StackEngine != null) hand = hand.Where(c => !core.StackEngine.IsPendingCast(c)).ToList();
+            var keep = GreenPlan.BuildKeepSet(core, me);
+            Card best = null;
+            float bestPri = float.MinValue;
+            foreach (var c in hand ?? new List<Card>())
+            {
+                if (c == null || !ElementPoolSystem.CanPlaceAsLand(c)) continue;
+                if (c.GetCounterCount(CounterRules.CostDownGreenCounter) > 0) continue; // 折扣卡永不当地（脚本同口径）
+                if (GreenPlan.IsKeyForLandFold(core, me, c, keep)) continue;
+                float pri = GreenPlan.LandBurnPriority(core, me, c);
+                if (pri > bestPri) { bestPri = pri; best = c; }
+            }
+            return best;
         }
 
         private void EnumeratePlayCard(GameCore core, Player me, ZoneManager zm)
@@ -1149,17 +1230,20 @@ namespace CardCore.AI.NeuralEnv
             }
         }
 
-        // ===================================================== 绿线复合动作（2026-11-29） =====================================================
-        /// <summary>绿「牺牲 → 归根」复合行：把 T5/T7 的「先付代价再回收」压成一次决策。
-        /// 合法性（2026-11-29 晚修订）：**手里有归根（PlayCard 行在列）且执行器真能选到牺牲目标**
-        /// （见 PickGreenSacrifice：共享序 OrderSacrifice 首候选、优先非地特性；战场单位 + 池卡都在候选里）。费用/费用来源由引擎
-        /// 的那两行保证，本行不另做判定。不要求池地≥3（那不是限制）。
-        /// 2026-11-29 首版只检查「有没有 HeroSkill 行」——于是会出现「行在、点了必然失败」
-        /// （macro 选项行 Targets 为空 + 目标只剩阿格洛斯）；现在与执行器同源。</summary>
+        // ===================================================== 绿线复合动作（2026-11-29；v24 扩 option 档） =====================================================
+        /// <summary>绿「牺牲 → 归根」复合行（mode 0）+ v24（2026-12-01 P2）option 档 modeIndex 1..3——
+        /// <see cref="GreenOptionExecutor"/>：OpenT2/OpenT4/Payoff 整段内部执行，把 20 步承诺降到
+        /// 3–5 个入口决策（规划 §5.1；模型只学「进/不进/中途改道/放弃」）。
+        /// mode 0 合法性（2026-11-29 晚修订）：**手里有归根（PlayCard 行在列）且执行器真能选到牺牲目标**
+        /// （GreenCycleCandidates 非空）；总价（归根+牺牲）付不出不算合法。不要求池地≥3。
+        /// mode 1..3 前置（判据=GreenPlan 单源，与脚本同判据）：OpenT2=2 精灵+1 沃土在手
+        /// （StartupKeyReady）；OpenT4=沃土+归根在手 ∧ 后手再要求可再铺 ≥2 地（先手 T3 形池 3 即费基，
+        /// 不预铺地——脚本同判）；Payoff=池/墓有阿格洛斯 ∧ 归根行在列（可付）∧ 有可献材料。
+        /// 全部插最前：EnforceActionCap 截断保「前 MaxActions-1 + 末位」，option 行不能被截掉。
+        /// mode1..3 行 Card=null/SourceIndex=-1/PickMode=2（复合标记），档位在 [4]modeIndex
+        /// （Signature 含 ModeIndex，四档互不误并）。</summary>
         private void EnumerateGreenCycle(GameCore core, Player me)
         {
-            var cands = GreenCycleCandidates(core, me);
-            if (cands.Count == 0) return;
             TideAction? genel = null;
             foreach (var a in Actions)
             {
@@ -1169,6 +1253,60 @@ namespace CardCore.AI.NeuralEnv
                     break;
                 }
             }
+
+            // ===== v24 option 档（mode 1..3）：倒序插入，最终表头顺序 = [mode0, mode1, mode2, mode3] =====
+            var options = new List<TideAction>();
+            if (GreenPlan.StartupKeyReady(core, me))
+            {
+                options.Add(new TideAction
+                {
+                    Type = TideActionType.GreenCycle,
+                    Card = null, SourceIndex = -1, TargetIndex = -1,
+                    ModeIndex = GreenOptionExecutor.ModeOpenT2, PicksRemaining = 0, PickMode = 2,
+                });
+            }
+            bool first = ReferenceEquals(core.Player1, me);
+            bool t4Key = GreenPlan.HandCopies(core, me, GreenPlan.NameBloom) > 0
+                         && GreenPlan.HandCopies(core, me, GreenPlan.NameReturn) > 0;
+            if (t4Key && !first)
+            {
+                // 后手 T4 形要「落 2 地」：地牌上限余量 ≥2 且非 key 可作地卡 ≥2（挑牌同 macro 行口径）
+                int landSlack = core.ElementPool.GetLandCap(me) - GreenPlan.TotalLands(core, me);
+                if (landSlack >= 2 && CountLandFoldEligible(core, me) >= 2)
+                {
+                    options.Add(new TideAction
+                    {
+                        Type = TideActionType.GreenCycle,
+                        Card = null, SourceIndex = -1, TargetIndex = -1,
+                        ModeIndex = GreenOptionExecutor.ModeOpenT4, PicksRemaining = 0, PickMode = 2,
+                    });
+                }
+            }
+            else if (t4Key && first)
+            {
+                options.Add(new TideAction
+                {
+                    Type = TideActionType.GreenCycle,
+                    Card = null, SourceIndex = -1, TargetIndex = -1,
+                    ModeIndex = GreenOptionExecutor.ModeOpenT4, PicksRemaining = 0, PickMode = 2,
+                });
+            }
+            if (genel != null
+                && (GreenPlan.HasPantherInPool(core, me) || GreenPlan.HasPantherInGrave(core, me))
+                && HasGreenSacrificeMaterial(core, me))
+            {
+                options.Add(new TideAction
+                {
+                    Type = TideActionType.GreenCycle,
+                    Card = null, SourceIndex = -1, TargetIndex = -1,
+                    ModeIndex = GreenOptionExecutor.ModePayoff, PicksRemaining = 0, PickMode = 2,
+                });
+            }
+            for (int i = options.Count - 1; i >= 0; i--) Actions.Insert(0, options[i]);
+
+            // ===== mode 0 旧两步（原口径不动） =====
+            var cands = GreenCycleCandidates(core, me);
+            if (cands.Count == 0) return;
             if (genel == null) return;
             // 2026-11-29 追加：总价（归根 + 牺牲）付不出就不算合法——只查归根会在技能扣费后失败
             var sacRow = FindSacrificeRow(Actions);
@@ -1185,7 +1323,36 @@ namespace CardCore.AI.NeuralEnv
                 TargetIndex = -1,
                 PicksRemaining = cands.Count,
                 PickMode = 2,          // 2 = 复合动作标记（0=普通行 / 1=选项提交行）
+                ModeIndex = 0,         // v24：档位显式置 0（旧两步；struct 默认同值，显式化防歧义）
             });
+        }
+
+        /// <summary>v24（2026-12-01 P2）：铺地折叠意义下「可当土地烧」的手牌张数（macro/option 铺地
+        /// 同口径：CanPlaceAsLand ∧ 非 key ∧ 无费用降低指示物）——OpenT4 后手前置「2 地」的计数。</summary>
+        private static int CountLandFoldEligible(GameCore core, Player me)
+        {
+            var hand = core.ZoneManager.GetCards(me, Zone.Hand);
+            if (core.StackEngine != null) hand = hand.Where(c => !core.StackEngine.IsPendingCast(c)).ToList();
+            var keep = GreenPlan.BuildKeepSet(core, me);
+            int n = 0;
+            foreach (var c in hand ?? new List<Card>())
+            {
+                if (c == null || !ElementPoolSystem.CanPlaceAsLand(c)) continue;
+                if (c.GetCounterCount(CounterRules.CostDownGreenCounter) > 0) continue;
+                if (GreenPlan.IsKeyForLandFold(core, me, c, keep)) continue;
+                n++;
+            }
+            return n;
+        }
+
+        /// <summary>v24（2026-12-01 P2）：有无绿牺牲材料（Payoff 前置——镜像 GreenOptionExecutor.Sacrifice
+        /// 的候选收集：战场任意单位 / 池卡 / 元素池区卡 任一存在即可，OrderSacrifice 内部再排除归根/场上阿格洛斯）。</summary>
+        private static bool HasGreenSacrificeMaterial(GameCore core, Player me)
+        {
+            if ((core.ZoneManager.GetCards(me, Zone.Battlefield)?.Count ?? 0) > 0) return true;
+            if (core.ElementPool.GetPooledCards(me).Any(pc => pc?.SourceCard != null)) return true;
+            if ((core.ZoneManager.GetCards(me, Zone.ElementPool)?.Count ?? 0) > 0) return true;
+            return false;
         }
 
         // ===================================================== 响应窗口枚举辅助 =====================================================
@@ -2026,7 +2193,9 @@ namespace CardCore.AI.NeuralEnv
                     ? TideCardIndex.IndexOfEffectDefinition(a.Effect) / 1024f
                     : 0f;
                 Features[b + 7] = a.TargetKindCode;                          // 0 无/1 卡/2 对方玩家/3 己方玩家
-                // A6（2026-11-24 逐目标单选）：组合行退役——[8]/[9] 次目标维废止恒 -1；
+                // A6（2026-11-24 逐目标单选）：组合行退役——[9] 次目标维废止恒 -1；[8] v24（2026-12-01 P2）
+                // 改义为 key 烧牌严重度（GreenPlan.KeyBurnSeverity，枚举时缓存于 a.KeyBurn）：
+                // 2=烧手里最后一张归根/阿格洛斯 / 1=烧 keep 集 key / 0=非 key / -1=非逐张铺地行（含 macro）。
                 // [10]=PicksRemaining 剩余待选数（含本步）：0=无目标/提交行、1=单步行/最后一步、
                 // N=纯固定计划剩余步数（≤16 钳）、**-1=计划含可变数量 spec（开放步数哨兵）**。
                 bool expanded = a.Type == TideActionType.PlayCard || a.Type == TideActionType.RespondPlay
@@ -2034,7 +2203,7 @@ namespace CardCore.AI.NeuralEnv
                     || a.Type == TideActionType.HeroSkill // 2026-11-15：英雄技能也按目标集展开
                     || a.Type == TideActionType.GreenCycle // 2026-11-29：复合行 [10]=献几张（K 变体区分）
                     || a.Type == TideActionType.DiscardChoice; // P3 2026-11-19：弃牌行 [10]=1（逐张）
-                Features[b + 8] = -1;
+                Features[b + 8] = a.Type == TideActionType.PlayLand && a.PickMode != 3 ? a.KeyBurn : -1;
                 Features[b + 9] = -1;
                 Features[b + 10] = expanded
                     ? Math.Max(-1, Math.Min(a.PicksRemaining, 16)) // -1 哨兵原样；N 钳 16（防特征尖峰）

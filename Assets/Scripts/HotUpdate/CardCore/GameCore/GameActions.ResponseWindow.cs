@@ -185,6 +185,12 @@ namespace CardCore
             //  只能己方主阶段空栈首动宣入——0 速本就无法在对手回合响应窗口接链，旧速≥1 法术
             //  充能响应（2026-11-02 档）随「充能不再是卡上效果」一并退役。）
 
+            // 教学询问窗候选注入（2026-12-01 教学一「准备→主停顿解说」定案）：栈顶为教学询问窗
+            //（标签单源 RuleHooks.TutorialStandbyInquiryLabel）时由教学层注入「继续」项——否则
+            // 教学局 0 速手牌全被速度门滤成 0 候选、泵自动双 Pass 放行=停顿闪没。普通局不装钩子零变化。
+            if (RuleHooks.TutorialInquiryOptions != null)
+                options = RuleHooks.TutorialInquiryOptions(p, options) ?? options;
+
             return options;
         }
 
@@ -364,6 +370,11 @@ namespace CardCore
                         && ActivateEffectInResponse(core, p, opt.Definition, opt.SourceCard);
                 case ResponseOption.ResponseKind.VoluntaryEffect:
                     return core.StackEngine.PlayerActivateVoluntary(opt.Pending);
+                case ResponseOption.ResponseKind.TutorialContinue:
+                    // 教学询问窗「继续」（2026-12-01）：确认=不响应任何东西、走 Pass 路径——
+                    // 泵发 ChainDeclinedEvent 后 PassPriority，对手侧再 Pass 即双 Pass 触发窗结算
+                    //（阶段窗伪对象到点自动消失），帧泵见 Standby 无窗补 AdvanceFromStandby 进主阶段。
+                    return false;
                 default:
                     return false;
             }

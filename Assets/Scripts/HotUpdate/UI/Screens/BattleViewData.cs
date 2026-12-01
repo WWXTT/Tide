@@ -84,6 +84,8 @@ namespace SynergyUI
     {
         public int TurnNumber;
         public PhaseType Phase;
+        public bool NotStarted;   // 对局未开始（2026-12-01 教学一掷币前无回合：本地=TurnPlayer 空——
+                                  // 延迟起跳局的介绍/掷币/发牌演出期；网络快照恒 false——服务器起跳后才有快照）
         public bool MyTurn;       // 行动方=我（本地=P1 回合；网络=ActiveSeat==viewerSeat）
         public bool MyPriority;   // 优先权在我（网络响应窗口；本地=栈优先权持有者）
         public bool StackNotEmpty;
@@ -121,6 +123,7 @@ namespace SynergyUI
         {
             get
             {
+                if (NotStarted) return "对局尚未开始"; // 延迟起跳局演出期（2026-12-01）——无回合可显示
                 string who = MyTurn ? "我方" : "对手";
                 return $"回合 {TurnNumber} · {who}的{BattleView.PhaseZh(Phase)}阶段";
             }
@@ -237,6 +240,9 @@ namespace SynergyUI
             {
                 TurnNumber = core.TurnEngine.TurnNumber,
                 Phase = core.TurnEngine.CurrentPhase?.Phase ?? PhaseType.Standby,
+                NotStarted = core.StateManager != null
+                             && core.StateManager.CurrentState == CardCore.GameState.NotStarted, // 延迟起跳局演出期（2026-12-01；
+                             // 状态机单源——TurnPlayer 不可用：TurnEngine.Initialize 在 InitGame 即预置 P1）
                 MyTurn = core.TurnEngine.TurnPlayer == self,
                 MyPriority = core.StackEngine?.CurrentPriorityHolder == self,
                 StackNotEmpty = core.StackEngine != null && core.StackEngine.StackSize > 0,

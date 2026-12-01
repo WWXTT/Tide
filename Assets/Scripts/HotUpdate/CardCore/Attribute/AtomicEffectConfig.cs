@@ -42,11 +42,12 @@ namespace CardCore.Attribute
         /// <summary>费用合计基数（各色份额之和）——原 BaseCost 的标量消费者过渡用。</summary>
         public float TotalUnitCost => ManaList?.Total ?? 0f;
 
-        // ---- 双轨计价（2026-11-10 定案；同日改版）：Tier 写法行装载后 ManaList 已是展开值
-        //      （AtomColorRules 生成色 × 档位价），计价/支付/展示全走 ManaList 照旧；以下两字段纯溯源——
-        //      验证器对账（P9-8：价差>0.01 报出）与合成器「该行是档位写法」判别用，直写 ManaList 行为 null。----
+        // ---- 档位对账（2026-11-10 双轨定案；2026-11-29 用户定案：Tier 降级为检测列）：
+        //      数据侧计价行全显式写 ManaList——价与色的唯一权威，计价/支付/展示全走它；
+        //      以下 Tier/Color 仅溯源：验证器 P9-8 用它反推应得价（价差告警）与应得色（色差 Fail），
+        //      2026-11-29 起数据全量写 ManaList，正常为 null。----
         /// <summary>档位名（AtomTierConfig 同名字段，d 值名：Dm1_5/Dm1_25/Dm1/Dm0_5/D0/Dp1/Dp1_5/Dp3）
-        /// ——表行以 Tier 写价时非空。</summary>
+        /// ——仅当表行仍写 Tier 时非空（现行口径正常为 null，见上方注释）。</summary>
         public string Tier;
 
         /// <summary>生成色（AtomColorRules.For 产出的 ManaType 枚举名 Gray/Red/Blue/Green；

@@ -45,6 +45,7 @@ namespace SynergyUI
         private BattleLogController _log;                              // 战报控制器（2026-10-18 拆分·Battle/BattleLogController.cs；Build 惰性建存留跨局）
         private TMP_Text _lblPhase, _lblStack, _lblPriority;
         private Button _btnConcede;
+        private Button _btnLog; // 对局日志钮（btn-log——2026-12-01 教学非自由操作期隐藏的门控目标）
         private Button _replayPauseBtn; // 回放暂停/播放/重播钮（2026-11-12 阶段2·仅回放局显示）
         // 英雄区/临时元素（2026-10-16 技能格撤销定案）：技能格退役——技能发动=角色格头顶【发动】钮
         //（OnClickHeroZone 链路）、技能介绍=角色格悬停两侧同挂（2026-11-02 定案：角色描述含技能描述）、
@@ -178,7 +179,8 @@ namespace SynergyUI
                 ShowTipPromptAsync, () => Manager.Back(), RefreshField, RefreshFans, OnEndTurnFan,
                 () => _gameEnded, v => _gameEnded = v,
                 () => Manager.Replace<BattleScreen>(), // 教学三重开战场（2026-10-19）：弹栈重入=五段开场重放
-                () => _director != null && _director.Busy); // 表现在途探针（2026-10-20 运势段被截修复）：回放导演 Busy
+                () => _director != null && _director.Busy, // 表现在途探针（2026-10-20 运势段被截修复）：回放导演 Busy
+                () => _fanFlyArmed = true); // 抽牌飞入手动武装（2026-12-01 延迟起跳局：发牌先于 GameStartEvent）
             _projector = new BattleProjector(() => Core, () => _ctrl, ApplyProjection, RefreshView,
                 () => _fanFlyArmed = true,
                 e => { if (e?.Card != null) _field?.InterruptCasting(e.Card.RuntimeId); },
@@ -219,11 +221,12 @@ namespace SynergyUI
             BindLegacyPrefabNodes();
 
             // 战斗日志开关（2026-10-13 基础教学：日志改喂 log-list——btn-log 切换高度 0↔700。
-            // 2026-10-18 拆分：订阅白名单/行渲染/开关动画收进 BattleLogController，本屏只 Bind+转发）
+            // 2026-10-18 拆分：订阅白名单/行渲染/开关动画收进 BattleLogController，本屏只 Bind+转发；
+            // 2026-12-01 教学非自由操作期整钮隐藏——TickTutorialChromeButtons 逐帧门控）
             if (_log == null) _log = new BattleLogController(p => p == P1); // 跨 Mount 存留（_logArmed 跨局口径与旧字段一致）
             _log.Bind(FindScroll("log-list"), FindOptional("log-list"));
             _log.BindSeed(FindOptional("log-list")); // 种子行（lbl-seed/btn-copy-seed——2026-11-11 日志复现链）
-            BindBattleButton("btn-log", "对局日志", _log.Toggle);
+            _btnLog = BindBattleButton("btn-log", "对局日志", _log.Toggle);
 
             // 不入连锁（2026-10-15）：守卫响应窗口让过口——2026-10-17 短暂挪入 Region 后挪回根级
             //（战斗拒绝连锁：守卫窗口 Region 关也要能点——点击=让过，等价右键/ESC），平时隐藏。
@@ -250,6 +253,7 @@ namespace SynergyUI
                 UpdateReplayPauseLabel(); // 回放暂停钮文案（2026-11-12 阶段2：暂停/播放/重播——只在变化时写）
                 _netSource?.Tick(); // 联机帧生产者（二期 C：空闲期放行积压行+落地暂存快照）
                 TickTutorialResetButton(); // 常驻考验重置门控（2026-10-19）：显隐+可点性逐帧评估
+                TickTutorialChromeButtons(); // 教学顶栏差异化（2026-12-01）：非自由操作期日志隐藏+认输键改「退出教学」
                 PollTutorialJumpKey();    // T 键测试跳段（2026-10-21）：教学局直跳最终考验
                 PollFieldClearStep();     // 教学自由清场步（2026-10-19 教学二段一）：栈收口+表现播毕后空场即推进
                 BattleRevealDirector.PumpBoardReady(); // 显隐指令就绪泵（2026-11-21）：Solo 早于棋盘装配时补拍（basics_01 scene 全藏）

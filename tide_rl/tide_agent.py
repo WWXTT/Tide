@@ -24,7 +24,8 @@ Tide 简化 Actor-Critic 模型（路线 1：MLP/GRU）。
 部署面（S1-6，改本文件前必读）：ONNX 由 __call__ 导出，输出必须仍是
 rstate_next / logits / value 三个；export_onnx.py 及全部评估/探针/蒸馏调用方都按 3 元组解包
 agent.apply——所以辅助头不进 __call__ 的返回值，训练侧用 method=TideRNNAgent.forward_with_mask
-取带 aux + mask_logits 的 5 元组（forward_with_aux 保留旧 4 元组口径，内部转调前者）。
+取带 aux + mask_logits + keep_logits 的 6 元组（v24 P2 2026-12-01 加 keep-set 头；
+forward_with_aux 保留旧 4 元组口径，内部转调前者）。
 两条路径构造的参数树相同（__call__ 也构造辅助头/动作预测头，只是丢弃其输出，
 导出图里被死码消除）。
 """
@@ -304,12 +305,12 @@ class TideRNNAgent(nn.Module):
 
         Args / Returns: 见 forward_with_mask（少最后一项 mask_logits）。
         """
-        new_rstate, logits, value, aux, _ = self.forward_with_mask(rstate, x, id_keep)
+        new_rstate, logits, value, aux, _, _ = self.forward_with_mask(rstate, x, id_keep)
         return new_rstate, logits, value, aux
 
     @nn.compact
     def forward_with_mask(self, rstate, x, id_keep=None):
-        """训练用前向：带 aux + 动作预测辅助头（v23 动作预测 S3，2026-11-29）。
+        """训练用前向：带 aux + 动作预测辅助头 + keep-set 辅助头（v24 P2 2026-12-01）。
 
         Args:
             rstate: (h, c) or h — RNN 隐状态
@@ -318,13 +319,16 @@ class TideRNNAgent(nn.Module):
                      见 tide_encoder.TideCardEncoder）
 
         Returns:
-            new_rstate, logits, value, aux, mask_logits
+            new_rstate, logits, value, aux, mask_logits, keep_logits
               logits: (batch, max_actions)
               value:  (batch,)
               aux:    (batch, AUX_DIM=3) = [剩余步数/512（线性）, timeout 概率（sigmoid）,
                       到达链目标态概率（sigmoid）——S3-3 2026-11-26 扩第三维]
               mask_logits: (batch, MAX_CARDS) = 每卡槽「下一步是否可用」的 logit
                       （训练期 sigmoid+BCE；评估/导出不取用，__call__ 路径丢弃）
+              keep_logits: (batch, MAX_CARDS) = 每卡槽「是否属 keep 集」的 logit（v24 P2 §5.2：
+                      标签源=C# GreenPlan.BuildKeepSet 经 info.keepLabels 下发〔-1=无效〕；
+                      只进 loss（keep_aux_coef·BCE），不进 reward；__call__ 丢弃）
         """
         c = self.channels
 
@@ -421,7 +425,21 @@ class TideRNNAgent(nn.Module):
             kernel_init=nn.initializers.zeros, bias_init=nn.initializers.zeros,
         )(mask_hidden)[..., 0]                                     # (B, MAX_CARDS)
 
-        return new_rstate, logits, value, aux, mask_logits
+        # 8. keep-set 辅助头（v24 P2 2026-12-01，规划 §5.2 / docs/AI训练_P2_改代码单_2026-12.md §2.2）：
+        #    每卡槽一个 logit = 「该手牌槽在当前计划相位是否属 keep 集」。标签免费——C#
+        #    GreenPlan.BuildKeepSet（脚本判据单源）经 info.keepLabels 下发，-1=无效位不进 loss。
+        #    与动作预测头同构：逐卡槽共享权重（卡槽编码 + 全局上下文，共享 mask_in、独立 Dense）、
+        #    输出层零初始化（起步 logit=0，不冲击主干）；只进训练 loss（keep_aux_coef·BCE），
+        #    不进 reward、不改最优策略；__call__ 路径丢弃（与 aux/mask 同待遇）。
+        keep_hidden = nn.relu(nn.Dense(
+            max(32, c // 4), dtype=self.dtype, param_dtype=self.param_dtype,
+            kernel_init=default_fc_init)(mask_in))
+        keep_logits = nn.Dense(
+            1, dtype=self.dtype, param_dtype=self.param_dtype,
+            kernel_init=nn.initializers.zeros, bias_init=nn.initializers.zeros,
+        )(keep_hidden)[..., 0]                                     # (B, MAX_CARDS)
+
+        return new_rstate, logits, value, aux, mask_logits, keep_logits
 
 
 def create_tide_agent(

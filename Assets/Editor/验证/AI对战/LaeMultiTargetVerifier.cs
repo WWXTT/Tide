@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using CardCore;
+using CardCore.AI;          // ⑪ v24（2026-12-01 P2）：GreenPlan 共享判据（铺地折叠 keep/keep 集名）
 using CardCore.AI.NeuralEnv;
 using SynergyUI;
 using UnityEditor;
@@ -83,6 +84,7 @@ namespace CardCore.Editor.Tests
                 RunDiscardChoiceScenario(log, checks); // ⑧ P3.1 弃牌专项
                 RunProphecyScenario(log, checks);      // ⑨ P3.2 预言三选一专项
                 RunPlayLandRowCountScenario(log, checks); // ⑩ B1b 放地行数判据（C8 常驻证据）
+                RunV24GreenFoldScenario(log, checks);    // ⑪ v24 P2：绿铺地折叠 + option 行 + 相位观测
             }
             catch (Exception ex)
             {
@@ -1663,6 +1665,121 @@ namespace CardCore.Editor.Tests
 
         private static float FeatureOf(LegalActionEnumerator lae, TideAction a, int slot)
             => lae.Features[lae.Actions.IndexOf(a) * TideObservation.NAction + slot];
+
+        /// <summary>⑪ v24 P2（2026-12-01）绿座位专项：铺地折叠（非 key→每色 1 macro 行 / key 保留逐张行
+        /// 且带 [8] 严重度）+ GreenCycle option 行（mode 1/2/3 前置与出行）+ 观测 g[100..107] 相位/缺口。
+        /// 夹具：绿循环卡组（归根 8 册 ≥5）；T1 先手（tScale=1，keep 集=2 小精灵+1 沃土+1 归根），
+        /// 手牌 = 6 小精灵（2 keep + 3+ 余册当柴）+ 1 沃土 + 1 归根；无阿格洛斯、池/场空。断言：
+        /// ① 逐张铺地行只来自 keep 集（2 精灵+沃土+归根，各 1 行）；② [8]：归根=2（单册）、其余 key=1；
+        /// ③ macro 行恰 1 条（柴=小精灵，绿单色；PickMode=3、Card=null、[8]=-1）；
+        /// ④ option 行：OpenT2 在（StartupKeyReady）、OpenT4 在（先手形=沃土+归根）、Payoff 不在
+        ///   （无池/墓阿格洛斯且归根 6 费付不出）、mode0 旧两步不在（无可献候选）；
+        /// ⑤ g[100]=1（T2 相位）/g[103]=0、g[107]=4/5（keep 集 4 张）、g[105]=g[106]=1（0 可付→满缺口）；
+        /// ⑥ macro 行 Apply：烧一张非 key 柴（手精灵 6→5、池地 0→1）；
+        /// ⑦ OpenT2 Apply（先手 T1 形：精灵→献 1→精灵#2，沃土留手）：池地=1、场精灵=1、墓≥1、沃土在手。</summary>
+        private static void RunV24GreenFoldScenario(StringBuilder log, List<Check> checks)
+        {
+            var catalog = CardCatalog.LoadAll().ToList();
+            var core = GameCore.Instance;
+            var deck1 = new List<CardData>();
+            for (int i = 0; i < 9; i++) deck1.Add(ByName(catalog, "小精灵"));
+            for (int i = 0; i < 9; i++) deck1.Add(ByName(catalog, "沃土"));
+            for (int i = 0; i < 8; i++) deck1.Add(ByName(catalog, "归根"));
+            var deck2 = new List<CardData>();
+            // v24 注：敌方卡组内容与本场景断言无关，用「教学·2」自足——EnemyAName（火灵·攻）
+            // 已随 2026-11-30 红预组火苗拆型从卡池删除，整套火灵夹具断裂属既有红（另行汇报）。
+            for (int i = 0; i < 8; i++) deck2.Add(ByName(catalog, "教学·2"));
+            // 绿技能=牺牲（与 ⑤ 场景同卡 C_AC7FC01F）——不挂技能卡则无 HeroSkill 行，
+            // option 段的牺牲图元找不到行（sac:norow，首版夹具即踩此坑）。
+            core.InitGame(CardLoader.BuildDeck(deck1, 1), CardLoader.BuildDeck(deck2, 1),
+                skillCardId1: "C_AC7FC01F");
+            var p1 = core.Player1;
+            p1.IsAI = true; core.Player2.IsAI = true;
+            using (var board = new GameBoard.BoardState(core, p1, core.Player2,
+                GameBoard.HalfFieldData.Flat(), GameBoard.HalfFieldData.Flat()))
+            {
+                board.EnableAutoResync();
+                AdvanceToMainPhase(core, p1);
+                var zm = core.ZoneManager;
+                foreach (var extra in zm.GetCards(p1, Zone.Hand).ToList())
+                    zm.MoveCard(extra, p1, Zone.Hand, Zone.Deck);
+                int spirit = 0, bloom = 0, ret = 0;
+                while (spirit < 6) { if (TakeByName(zm, p1, "小精灵", Zone.Deck) is { } c) { zm.MoveCard(c, p1, Zone.Deck, Zone.Hand); spirit++; } else break; }
+                while (bloom < 1) { if (TakeByName(zm, p1, "沃土", Zone.Deck) is { } c) { zm.MoveCard(c, p1, Zone.Deck, Zone.Hand); bloom++; } else break; }
+                while (ret < 1) { if (TakeByName(zm, p1, "归根", Zone.Deck) is { } c) { zm.MoveCard(c, p1, Zone.Deck, Zone.Hand); ret++; } else break; }
+                checks.Add(new Check(spirit == 6 && bloom == 1 && ret == 1,
+                    $"⑪夹具：手牌 6 小精灵 + 1 沃土 + 1 归根（实际 {spirit}/{bloom}/{ret}）"));
+                if (spirit < 6 || bloom < 1 || ret < 1) return;
+
+                var lae = new LegalActionEnumerator();
+                lae.Enumerate(core, p1);
+                var landRows = lae.Actions.Where(a => a.Type == TideActionType.PlayLand).ToList();
+                var perCard = landRows.Where(r => r.PickMode != 3).ToList();
+                var macro = landRows.Where(r => r.PickMode == 3).ToList();
+
+                // ① 逐张行只来自 keep 集（2 精灵 + 沃土 + 归根；柴精灵无逐张行）
+                checks.Add(new Check(perCard.Count == 4
+                        && perCard.Count(r => GreenPlan.NameOf(r.Card) == "小精灵") == 2
+                        && perCard.Count(r => GreenPlan.NameOf(r.Card) == "沃土") == 1
+                        && perCard.Count(r => GreenPlan.NameOf(r.Card) == "归根") == 1,
+                    $"⑪逐张铺地行=keep 集 4 张（2 精灵+沃土+归根；实际 {perCard.Count} 行）"));
+
+                // ② [8] 严重度：归根单册=2（最小 key mask 保护对象）、其余 keep=1
+                TideAction? genRow = null;
+                foreach (var r in perCard)
+                    if (GreenPlan.NameOf(r.Card) == "归根") { genRow = r; break; }
+                checks.Add(new Check(genRow != null && FeatureOf(lae, genRow.Value, 8) == 2f
+                        && perCard.Where(r => GreenPlan.NameOf(r.Card) != "归根").All(r => FeatureOf(lae, r, 8) == 1f),
+                    "⑪[8] 严重度：归根=2（手里最后一张）、其余 keep=1"));
+
+                // ③ macro 行：柴=小精灵（绿单色）→ 恰 1 条；Card=null、[2]=-1、[8]=-1
+                checks.Add(new Check(macro.Count == 1
+                        && macro.All(r => r.Card == null && r.SourceIndex == -1 && FeatureOf(lae, r, 8) == -1f),
+                    $"⑪macro 铺地行恰 1 条（实际 {macro.Count}；Card=null/[2]=-1/[8]=-1）"));
+
+                // ④ option 行：OpenT2/OpenT4 在、Payoff/mode0 不在
+                var opts = lae.Actions.Where(a => a.Type == TideActionType.GreenCycle).ToList();
+                checks.Add(new Check(
+                    opts.Any(a => a.ModeIndex == 1) && opts.Any(a => a.ModeIndex == 2)
+                    && !opts.Any(a => a.ModeIndex == 3) && !opts.Any(a => a.ModeIndex == 0),
+                    $"⑪option 行：OpenT2 在、OpenT4 在、Payoff 不在、mode0 不在（实际档位 [{string.Join(",", opts.Select(a => a.ModeIndex).OrderBy(x => x))}]）"));
+
+                // ⑤ 观测 g[100..107]（T1=tScale1→T2 相位；keep 4 张；0 可付→满缺口）
+                var obs = TideObservation.Build(core, p1, false, board);
+                checks.Add(new Check(Mathf.Approximately(obs.Globals[TideObservation.PlanPhaseStart], 1f)
+                        && Mathf.Approximately(obs.Globals[TideObservation.PlanPhaseStart + 3], 0f)
+                        && Mathf.Approximately(obs.Globals[TideObservation.KeepSizeSlot], 4f / 5f)
+                        && Mathf.Approximately(obs.Globals[TideObservation.ReturnGapSlot], 1f)
+                        && Mathf.Approximately(obs.Globals[TideObservation.PantherGapSlot], 1f),
+                    $"⑪g[100..107]：T2 相位/keep=4/5/归根·阿格洛斯缺口=1（实际 "
+                    + $"{obs.Globals[TideObservation.PlanPhaseStart]}/{obs.Globals[TideObservation.KeepSizeSlot]}"
+                    + $"/{obs.Globals[TideObservation.ReturnGapSlot]}/{obs.Globals[TideObservation.PantherGapSlot]}）"));
+
+                // ⑥ macro 行 Apply：烧一张非 key 柴（手精灵 6→5、池地 0→1）
+                int spiritsBefore = GreenPlan.HandCopies(core, p1, "小精灵");
+                bool macroOk = macro.Count == 1 && LegalActionEnumerator.Apply(core, p1, macro[0]);
+                checks.Add(new Check(macroOk
+                        && GreenPlan.HandCopies(core, p1, "小精灵") == spiritsBefore - 1
+                        && GreenPlan.TotalLands(core, p1) == 1,
+                    $"⑪macro Apply：烧 1 张非 key 柴（精灵 {spiritsBefore}→{GreenPlan.HandCopies(core, p1, "小精灵")}、池地 {GreenPlan.TotalLands(core, p1)}）"));
+
+                // ⑦ OpenT2 Apply（先手 T1 形：精灵→献 1→精灵#2；沃土留手）
+                var lae2 = new LegalActionEnumerator();
+                lae2.Enumerate(core, p1);
+                TideAction? openT2 = null;
+                foreach (var a in lae2.Actions)
+                    if (a.Type == TideActionType.GreenCycle && a.ModeIndex == 1) { openT2 = a; break; }
+                bool t2Ok = openT2 != null && LegalActionEnumerator.Apply(core, p1, openT2.Value);
+                log.AppendLine($"[⑪OpenT2] ok={t2Ok} lastFail={GreenOptionExecutor.LastFail ?? "-"}");
+                checks.Add(new Check(t2Ok
+                        && GreenPlan.TotalLands(core, p1) == 1
+                        && GreenPlan.SpiritsOnField(core, p1) == 1
+                        && GreenPlan.GyCount(core, p1) >= 1
+                        && GreenPlan.HandCopies(core, p1, "沃土") == 1,
+                    $"⑪OpenT2 Apply：池地=1/场精灵=1/墓≥1/沃土留手（实际 {GreenPlan.TotalLands(core, p1)}"
+                    + $"/{GreenPlan.SpiritsOnField(core, p1)}/{GreenPlan.GyCount(core, p1)}/{GreenPlan.HandCopies(core, p1, "沃土")}）"));
+            }
+        }
 
         // ======================================== 夹具辅助 ========================================
 

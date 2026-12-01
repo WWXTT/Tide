@@ -158,15 +158,21 @@ namespace SynergyUI
     public static class TutorialScenarioSeeder
     {
         /// <summary>把预设场面写入核心（StartGame 前调用；board=落位钉子宿主，null 时忽略显式落位）。
-        /// 卡缺失/落位非法记 Warn 跳过，不炸局。</summary>
-        public static void Apply(GameCore core, TutorialScenario scenario, GameBoard.BoardState board = null)
+        /// 卡缺失/落位非法记 Warn 跳过，不炸局。
+        /// deferTurnLedger（2026-12-01 教学一掷币前无回合定案）：true=不预置回合台账
+        ///（GlobalTurnIndex/PersonalTurnIndex 保持 0——延迟期地牌上限=0，「投完硬币决定先后手之后
+        /// 才开始回合」），起跳时 OnTurnStart 按 TurnNumber 自然抬升、终态与预置路径一致。
+        /// 契约：defer 局场景不得预置地牌/入池元素（上限 0 会拒入池）——basics v5 从零教恒空场；
+        /// ApplyRuntime 重铺路径对齐**当前**回合（引擎已 Running），恒不 defer。</summary>
+        public static void Apply(GameCore core, TutorialScenario scenario, GameBoard.BoardState board = null,
+            bool deferTurnLedger = false)
         {
             if (core == null || scenario == null) return;
             if (scenario.startTurn < 1) scenario.startTurn = 1;
 
             UniquifyDeckCardIds(core); // 同 id 多张 → 衍生物式实例 ID（SeedSide 取卡前定稿）
-            SeedSide(core, core.Player1, scenario.player, scenario.startTurn, board);
-            SeedSide(core, core.Player2, scenario.ai, scenario.startTurn, board);
+            SeedSide(core, core.Player1, scenario.player, scenario.startTurn, board, deferTurnLedger);
+            SeedSide(core, core.Player2, scenario.ai, scenario.startTurn, board, deferTurnLedger);
 
             // 回合起跳预置在最后：StartGame→StartNewTurn 自增到 startTurn、跳准备阶段自动化落 Main
             var first = scenario.FirstIsPlayer1 ? core.Player1 : core.Player2;
@@ -193,6 +199,25 @@ namespace SynergyUI
             UniquifyDeckCardIds(core); // 同 id 多张 → 衍生物式实例 ID（SeedSide 取卡前定稿）
             SeedSide(core, core.Player1, scenario.player, core.TurnEngine.TurnNumber, board);
             SeedSide(core, core.Player2, scenario.ai, core.TurnEngine.TurnNumber, board);
+        }
+
+        /// <summary>回合台账预置（2026-12-01 自 SeedSide 抽出单源——延迟起跳局起跳点复用）：
+        /// 地牌槽曲线对齐（跳过的准备阶段本该推进 GlobalTurnIndex——预置后 AddCardToPool 的
+        /// 上限校验〔2026-10-15 全局口径 CapAt(GlobalTurnIndex)〕才能按起跳回合放行对应张数，双方同步值）
+        /// + 个人回合台账（纯观测，不参与上限）：起跳前已开始的回合数（P1 先手交替）
+        /// P1=ceil((t-1)/2)、P2=floor((t-1)/2)。写入用 max 语义（OnTurnStart 同款）——重复调用幂等。
+        /// 调用时机：立即起跳局=SeedSide 内（注入时）；延迟局=起跳点（BattleController 补跳口）。</summary>
+        public static void SeedTurnLedger(GameCore core, int startTurn)
+        {
+            if (core == null) return;
+            foreach (var owner in new[] { core.Player1, core.Player2 })
+            {
+                if (owner == null) continue;
+                var pool = core.ElementPool.GetPool(owner);
+                if (startTurn > pool.GlobalTurnIndex) pool.GlobalTurnIndex = startTurn;
+                int personal = owner == core.Player1 ? (startTurn - 1 + 1) / 2 : (startTurn - 1) / 2;
+                if (personal > pool.PersonalTurnIndex) pool.PersonalTurnIndex = personal;
+            }
         }
 
         /// <summary>同 id 多张唯一化（2026-10-17 用户定案"相同 ID 直接用衍生物 ID"，先例
@@ -284,16 +309,14 @@ namespace SynergyUI
         }
 
         private static void SeedSide(GameCore core, Player owner, TutorialSideState side,
-            int startTurn, GameBoard.BoardState board)
+            int startTurn, GameBoard.BoardState board, bool deferTurnLedger = false)
         {
-            // 地牌槽曲线对齐：跳过的准备阶段本该推进 GlobalTurnIndex——先预置，AddCardToPool 的
-            // 上限校验（2026-10-15 全局口径 CapAt(GlobalTurnIndex)）才能按起跳回合放行对应张数（双方同步值）
             var pool = core.ElementPool.GetPool(owner);
-            pool.GlobalTurnIndex = startTurn;
-            // 个人回合台账（纯观测，不参与上限）：起跳前已开始的回合数（P1 先手交替）P1=ceil((t-1)/2)、P2=floor((t-1)/2)
-            pool.PersonalTurnIndex = owner == core.Player1
-                ? (startTurn - 1 + 1) / 2
-                : (startTurn - 1) / 2;
+            if (!deferTurnLedger)
+                SeedTurnLedger(core, startTurn);
+            // deferTurnLedger=true（延迟起跳局）：两本台账保持 0——**起跳点**由调用方补调
+            // SeedTurnLedger 对齐（PrepareScenarioStart 的跳过闸把 RunStandbyAutomation 整段跳过，
+            // ElementPool.OnTurnStart 不跑——起跳不会自然推进，预置必须存在、只是时机挪到起跳）。
 
             if (side == null) return;
 

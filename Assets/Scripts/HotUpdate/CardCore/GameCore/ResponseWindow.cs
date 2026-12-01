@@ -12,7 +12,7 @@ namespace CardCore
     /// </summary>
     public class ResponseOption
     {
-        public enum ResponseKind { GuardAbility, VoluntaryEffect, HandCard, ActivatedAbility }
+        public enum ResponseKind { GuardAbility, VoluntaryEffect, HandCard, ActivatedAbility, TutorialContinue }
 
         public ResponseKind Kind;
         /// <summary>弹窗显示文本（名称+费用摘要）。</summary>

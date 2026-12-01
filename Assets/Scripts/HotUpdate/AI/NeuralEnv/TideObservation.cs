@@ -135,7 +135,15 @@ namespace CardCore.AI.NeuralEnv
         // reset 选项 picksMode=macro（默认）/step/both。卡特征 158/卡槽 191/globals 100 不变；
         // 动作编码器输入 276→282——旧 checkpoint/ONNX/fixture 全部作废（热启动走
         // merge_params_by_shape 并树，v21 动作编码器 kernel 变 reshaped）。
-        public const int LayoutVersion = 23; // v23 2026-11-29 动作预测：+2 卡特征（unmetMask[158]/fixableThisTurn[159]）
+        // v24（2026-12-01 P2 结构段，docs/AI训练_P2_改代码单_2026-12.md）：globals 100→**108**
+        //（+8 绿计划量 g[100..107]：相位 one-hot ×4 + 地差/归根缺口/阿格洛斯缺口/keep 集大小——判据
+        // 与脚本同源走 GreenPlan 共享层）；动作特征 [8] 由「恒 -1 次目标维」改义为 **key 烧牌严重度**
+        //（-1=非逐张铺地行/0=烧非 key/1=烧 keep 集 key/2=烧手里最后一张归根·阿格洛斯）；
+        // [20]pickMode 扩 **3=铺地 macro 行**（绿座位非 key 铺地折叠，每色 ≤1 条、引擎按
+        // GreenPlan.LandBurnPriority 挑牌）；GreenCycle=14 扩 [4]modeIndex 0..3（0=旧两步/1=OpenT2/
+        // 2=OpenT4/3=Payoff，整段内部执行）。卡特征 160/卡槽 191/动作 26 维/14 类型不变；
+        // 卡表/效果/规则零改动（环境冻结 E16）。旧 checkpoint/ONNX/fixture 全部作废。
+        public const int LayoutVersion = 24; // v23 2026-11-29 动作预测：+2 卡特征（unmetMask[158]/fixableThisTurn[159]）；v24 2026-12-01 P2：globals→108（+8 计划量）
         public const int MaxCardsPerPlayer = 77; // v10：43→77（墓地 4→30、除外 8 入册）
         // v9 己方牌库块（尾接全局块，不走 ZoneLayout 每玩家偏移语义——专用 DeckBase+排序名次路径）：
         // v21 起槽=**唯一卡种类**上限（每种唯一卡一槽、[157] 写张数）——超过 30 种按排序键截断
@@ -240,18 +248,35 @@ namespace CardCore.AI.NeuralEnv
         //   g[99]    己方超上限**剩余待弃张数**（弃牌进行中=HandLimitDiscardGate 快照剩余；
         //            否则己方回合 max(0, 有效手牌−上限)；对手回合恒 0——对手回合超限走
         //            ZoneContainer 入手闸改投除外区，不产生弃牌步）
-        public const int NGlobal = 100; // v19：58→70（+12 元素块）；v20：→88（+9 占用码+9 格邻接）；v21：→97（+8 己方牌库标签+1 截断标记）；v21 定稿（2026-11-24）：→100（+3 手牌上限三槽 g[97..99]）
+        public const int NGlobal = 108; // v19：58→70（+12 元素块）；v20：→88（+9 占用码+9 格邻接）；v21：→97（+8 己方牌库标签+1 截断标记）；v21 定稿（2026-11-24）：→100（+3 手牌上限三槽 g[97..99]）；v24（2026-12-01 P2）：→108（+8 绿计划量 g[100..107]）
         public const int DeckTagStart = 50; // v9 g[50..57] = DeckTagsOf（对方牌库开局标签）
         public const int OwnDeckTagStart = 88; // v21 g[88..95] = DeckTagsOf（己方牌库开局标签）
-        public const int DeckTruncatedSlot = OwnDeckTagStart + 8; // v21 g[96]：己方牌库块唯一卡超 DeckSlots 种被截断=1
+        public const int DeckTruncatedSlot = OwnDeckTagStart + 8; // v21 g[96]：己方牌库唯一卡超 DeckSlots 种被截断=1
         // v21 定稿（2026-11-24 B0.3）手牌上限三槽（A0 逐张弃配套，见上方尾加注释）
         public const int HandLimitSelfSlot = DeckTruncatedSlot + 1;  // g[97]
         public const int HandLimitOppSlot = DeckTruncatedSlot + 2;   // g[98]
         public const int PendingDiscardSlot = DeckTruncatedSlot + 3; // g[99]
+        // v24（2026-12-01 P2）绿计划量八槽——判据全部走 GreenPlan 共享单源（与脚本同判据，
+        // 不另写近似；可付总额=ElementPool.GetRemainingElementTotal）：
+        //   g[100..103] 计划相位 one-hot（GreenPlan.PlanPhase，刻度与脚本固定段 ForcePlayCard
+        //               turn==1/3/5 激活逐值对齐）：0=T2（tScale1）/1=T4（tScale3）/2=T5-T6（tScale5）/
+        //               3=自由段（其余刻度或非循环卡组——非绿恒此位）
+        //   g[104] 地差 = (LandTarget 11 − 池地数)/11，钳 0..1（非循环卡组=0）
+        //   g[105] 归根缺口 = (6 − GetRemainingElementTotal(me))/6，钳 0..1（非循环卡组=0）
+        //   g[106] 阿格洛斯缺口 = (15 − 同上)/15，钳 0..1（非循环卡组=0）
+        //   g[107] keep 集大小/5，钳 0..1（GreenPlan.BuildKeepSet；非固定段/非循环卡组=0）
+        public const int PlanPhaseStart = PendingDiscardSlot + 1;    // g[100..103]（T2/T4/T5-T6/自由段）
+        public const int LandGapSlot = PlanPhaseStart + 4;           // g[104]
+        public const int ReturnGapSlot = LandGapSlot + 1;            // g[105]
+        public const int PantherGapSlot = ReturnGapSlot + 1;         // g[106]
+        public const int KeepSizeSlot = PantherGapSlot + 1;          // g[107]
         // 动作特征槽（v8 8→11 维；v13 11→12；v14 12→14；v17 14→17=P1 v0.3 移动/宣言）：
         // [0]valid [1]type [2]sourceIndex [3]targetIndex [4]modeIndex
         // [5]actionCost [6]effectIdentity [7]targetKind + v8 多目标追加：
-        // [8]target2Index [9]target3Index（Targets[1]/[2] 槽位，-1=无/玩家目标/>3 截断不编码）[10]nTargets（0..16 钳；P0 2026-11-19 由 0..8 提升为 0..16，prefix-k 行 k=9..16 可分）
+        // [8]key 烧牌严重度（v24 2026-12-01 P2 改义；旧 target2Index 随 A6 组合行退役恒 -1）：
+        //   -1=非逐张铺地行（含 macro/非 PlayLand）/0=烧非 key/1=烧 keep 集 key/2=烧手里最后一张
+        //   归根·阿格洛斯——Python 侧 key mask 三段退火按本值分档禁行
+        //   [9]target3Index 恒 -1（次目标维废止）[10]nTargets（0..16 钳；P0 2026-11-19 由 0..8 提升为 0..16，prefix-k 行 k=9..16 可分）
         // + v13 参照追加：[11]referenceIndex（Reference 角色选位镜像槽位，-1=无/玩家参照）
         // + v14 目标区域追加：[12]targetZoneRank（-1=无目标；角色0→其他9，ZoneRankOf 单源）
         // [13]targetSideRank（-1=无目标；0=己方/1=对方，枚举者视角）——只编码首目标
@@ -909,6 +934,26 @@ namespace CardCore.AI.NeuralEnv
             int overIfOwnTurn = ReferenceEquals(me, core.TurnEngine.TurnPlayer)
                 ? Math.Max(0, (int)g[5] - (int)g[HandLimitSelfSlot]) : 0;
             g[PendingDiscardSlot] = Math.Max(pendingOver, overIfOwnTurn);
+
+            // v24（2026-12-01 P2）绿计划量八槽（g[100..107]）：判据走 GreenPlan 共享单源——与脚本
+            // 固定段同判据（相位刻度=ForcePlayCard turn==1/3/5 激活；可付总额=GetRemainingElementTotal
+            // 与 g[58..69] 元素块同源；缺口基准=GreenPlan 常量 LandTarget 11 / ReturnBaseCost 6 /
+            // PantherMinTotal 15）。非循环卡组（归根<5）：相位恒自由段（g[103]=1），四量全 0。
+            if (GreenPlan.IsLoopDeck(core, me))
+            {
+                int phase = GreenPlan.PlanPhase(core, me);
+                g[PlanPhaseStart + phase] = 1f;
+                int payable = ep.GetRemainingElementTotal(me); // 钱包 TempElements 总和 + 未横置地牌张数
+                g[LandGapSlot] = Clamp((GreenPlan.LandTarget - GreenPlan.TotalLands(core, me)) / 11f, 0f, 1f);
+                g[ReturnGapSlot] = Clamp((GreenPlan.ReturnBaseCost - payable) / 6f, 0f, 1f);
+                g[PantherGapSlot] = Clamp((GreenPlan.PantherMinTotal - payable) / 15f, 0f, 1f);
+                var keep = GreenPlan.BuildKeepSet(core, me);
+                g[KeepSizeSlot] = keep != null ? Math.Min(keep.Count, 5) / 5f : 0f;
+            }
+            else
+            {
+                g[PlanPhaseStart + GreenPlan.PhaseFree] = 1f; // 非绿：无计划相位（四量恒 0）
+            }
 
             // v19 剩余可用元素块（g[58..63]=me / g[64..69]=opp，绿套补盲）：
             // 逐色「钱包余额 + 未横置地牌张数」+ Any 单独成维 + 总量——「还差几点出大哥」

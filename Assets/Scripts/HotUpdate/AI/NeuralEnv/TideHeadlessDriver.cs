@@ -80,6 +80,11 @@ namespace CardCore.AI.NeuralEnv
         // ---- K1 时限奖励（2026-11-29）：本局命中 T5 目录的时限奖励累计（协议 info.mHeroBonus）----
         /// <summary>本局累计的时限奖励（全局回合刻度 ≤5 全款 / 6 半价；λ=0 时恒 0）。</summary>
         public float HeroRewardSum;
+        // ---- v24（2026-12-01 P2）keep-set 辅助头标签（协议 info.keepLabels；只作标签不进奖励）----
+        /// <summary>decider 手牌槽的 keep/dump 标签（与 obs cards_ 槽位对齐；GreenPlan.BuildKeepSet 单源）：
+        /// 1=keep / 0=dump / -1=非手牌槽；decider 非绿循环卡组时 null（协议序列化为空表）。
+        /// 消费方：tide_rl keep-set 辅助头 BCE（coef keep_aux_coef，只进 loss）；标签免费=脚本判据直读。</summary>
+        public int[] KeepLabels;
     }
 
     /// <summary>
@@ -566,12 +571,18 @@ namespace CardCore.AI.NeuralEnv
             // λ=0 基线跳过计算（非终局奖励恒 0，势能白算）
             // 2026-12-01 红预组专用：红座位角色生命 0.6 → 2.0/点（该座位 Φ 双方生命同权），
             // 其余座位仍 0.6——见 FieldValueReward.RedAggroLifeWeight。
+            // v24（2026-12-01 P2）绿预组专用：绿座位地牌 2.0 → 3.0/块（该座位 Φ 双方地牌同权）——
+            // 铺地净额 −3+3=0（Φ 中性，规划 §4「绿座位 Φ」）；其余座位仍 2.0。
+            // 见 FieldValueReward.GreenSeatLandWeight。
             int meSeatForLife = SeatOf(me);
             float lifeWeight = (meSeatForLife is >= 0 and <= 1 && _seatTheme[meSeatForLife] == "red")
                 ? FieldValueReward.RedAggroLifeWeight
                 : FieldValueReward.LifeWeight;
+            float landWeight = (meSeatForLife is >= 0 and <= 1 && _seatTheme[meSeatForLife] == "green")
+                ? FieldValueReward.GreenSeatLandWeight
+                : FieldValueReward.LandTokenWeight;
             float before = _shapingLambda > 0f
-                ? FieldValueReward.ComputePotential(_core, me, includeHand: true, lifeWeight: lifeWeight)
+                ? FieldValueReward.ComputePotential(_core, me, includeHand: true, lifeWeight: lifeWeight, landWeight: landWeight)
                 : 0f;
             // P0（2026-11-29 恢复）：链进度势能基线——本步动手前 decider 的闩位（独立于 λ·ΔΦ）
             int chainBefore = SeatOf(me) is >= 0 and <= 1 ? _chainBits[SeatOf(me)] : 0;
@@ -615,7 +626,7 @@ namespace CardCore.AI.NeuralEnv
             }
             else
             {
-                float after = FieldValueReward.ComputePotential(_core, me, includeHand: true, lifeWeight: lifeWeight); // v2 同口径
+                float after = FieldValueReward.ComputePotential(_core, me, includeHand: true, lifeWeight: lifeWeight, landWeight: landWeight); // v2 同口径（v24：绿座位地价 3.0 同批传入）
                 // 2026-12-01（「以塑形为唯一权威」收口）：删除 2026-11-23 的「战斗伤害 0.5 修正」——
                 // Φ 已按角色生命 0.6/点、生物属性 0.5/点计价，再叠加修正会把打脸压到 0.1/点、
                 // 打对方生物压到 0/点（自对弈 _modelPlayer=null 时还会把「打到我方」错记到对手侧）。
@@ -1076,8 +1087,30 @@ namespace CardCore.AI.NeuralEnv
                 MaskRewardSum = _maskRewardSum,
                 // K1（2026-11-29）：本局时限奖励累计（协议 info.mHeroBonus；只读读数）
                 HeroRewardSum = _heroRewardSum,
+                // v24（2026-12-01 P2）：keep-set 标签（decider 手牌槽对齐 obs cards_；非绿循环卡组=null）
+                KeepLabels = BuildKeepLabels(stop.Decider),
             };
         }
 
+        /// <summary>v24（2026-12-01 P2）：decider 手牌槽的 keep/dump 标签（keep-set 辅助头 BCE 的标签源）。
+        /// 与 obs cards_ 槽位对齐（TideObservation.CardIndex 单源）；GreenPlan.BuildKeepSet 单源——
+        /// keep=null（非固定段）时手牌全 0（dump）；decider 非绿循环卡组返回 null（协议空表）。</summary>
+        private int[] BuildKeepLabels(Player decider)
+        {
+            if (decider == null || _core == null || !GreenPlan.IsLoopDeck(_core, decider)) return null;
+            var keep = GreenPlan.BuildKeepSet(_core, decider);
+            var labels = new int[TideObservation.MaxCardsTotal];
+            for (int i = 0; i < labels.Length; i++) labels[i] = -1;
+            var hand = _core.ZoneManager.GetCards(decider, Zone.Hand) ?? new List<Card>();
+            for (int i = 0; i < hand.Count; i++)
+            {
+                var c = hand[i];
+                if (c == null) continue;
+                int slot = TideObservation.CardIndex(decider, decider, Zone.Hand, i);
+                if (slot < 0 || slot >= labels.Length) continue;
+                labels[slot] = keep != null && keep.Contains(c) ? 1 : 0;
+            }
+            return labels;
+        }
     }
 }

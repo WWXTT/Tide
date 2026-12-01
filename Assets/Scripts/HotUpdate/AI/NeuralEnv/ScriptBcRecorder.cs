@@ -272,14 +272,16 @@ namespace CardCore.AI.NeuralEnv
             Commit(p, me, TideActionType.HeroSkill, null, effectIndex, targets, null, null, false, success);
         }
 
-        /// <summary>找 PicksRemaining==n 的复合行（K 变体；-1=没有）。</summary>
+        /// <summary>找 PicksRemaining==n 的复合行（K 变体；-1=没有）。
+        /// v24（2026-12-01 P2）：钉 <see cref="TideActionType.GreenCycle"/> 的 ModeIndex==0（旧两步——
+        /// mode 1..3 的 option 行 PicksRemaining 恒 0，理论不撞号，显式钉住防未来档位扩展误并）。</summary>
         private static int FindGreenCycleRow(Pending p, int n)
         {
             if (n <= 0) return -1;
             for (int i = 0; i < p.ValidRows; i++)
             {
                 var a = p.Rows[i];
-                if (a.Type == TideActionType.GreenCycle && a.PicksRemaining == n) return i;
+                if (a.Type == TideActionType.GreenCycle && a.ModeIndex == 0 && a.PicksRemaining == n) return i;
             }
             return -1;
         }
@@ -320,6 +322,7 @@ namespace CardCore.AI.NeuralEnv
                     forcedType = (int)p.Rows[chosen].Type;
                 }
                 _forcedRow = -1;
+                int landMacro = -1; // v24：非 key 铺地的 macro 行候选（PickMode=3、Card=null、按色）
                 for (int i = 0; i < p.ValidRows && chosen < 0; i++)
                 {
                     var a = p.Rows[i];
@@ -331,6 +334,15 @@ namespace CardCore.AI.NeuralEnv
                             if (!SeqEqual(a.Targets, targets)) continue;
                             break;
                         case TideActionType.PlayLand:
+                            // v24 铺地折叠（绿座位）：脚本烧**非 key** 卡 → 该色 macro 行（脚本自己挑的卡
+                            // 与引擎挑牌序可能不同，标签按「色」对齐——模型侧该动作的入口就是 macro 行）；
+                            // 烧 **key** 卡 → 逐张行（原口径，优先级更高：两行同色时先命中逐张行）。
+                            if (a.PickMode == 3 && a.Card == null)
+                            {
+                                if ((mode >= 0 && a.ModeIndex == mode) || mode < 0)
+                                { if (landMacro < 0) landMacro = i; }
+                                continue;
+                            }
                             if (!ReferenceEquals(a.Card, card)) continue;
                             if (mode >= 0 && a.ModeIndex != mode) continue;
                             break;
@@ -356,6 +368,7 @@ namespace CardCore.AI.NeuralEnv
                     chosen = i;
                     break;
                 }
+                if (chosen < 0 && landMacro >= 0) chosen = landMacro; // v24：非 key 铺地落 macro 行标签
                 if (chosen < 0) _unmatched++;
 
                 int nf = TideObservation.NAction;

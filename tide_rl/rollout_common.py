@@ -15,7 +15,7 @@ from collections import namedtuple
 from tide_features import (init_rstate, MAX_CARDS, N_ID_SLOTS,
                            CARD_SLOT_VALID, CARD_SLOT_CONTROLLER, CARD_ID_SLOTS,
                            CARD_SLOT_ZONE_KIND, CARD_SLOT_UNMET_MASK, CARD_SLOT_FIXABLE,
-                           ZONE_KIND_HAND)
+                           ZONE_KIND_HAND, MAX_ACTIONS, ACTION_F_KEY_BURN)
 # 辅助头标签的归一化除数与模型输出共用一个常量（AUX_REMAIN_STEPS_DIV）——两侧各写一份就会漂
 from tide_agent import AUX_REMAIN_STEPS_DIV
 
@@ -63,6 +63,52 @@ def _behavior_of(info):
             # K1（2026-11-29）：本局时限奖励累计（info.mHeroBonus；λ_hero=0 时恒 0）
             "hero_rew": float(info.get("mHeroBonus", 0.0)),
             }
+
+
+def _keep_labels_of(info):
+    """v24 P2（2026-12-01）：step/reset 响应 info.keepLabels → (MAX_CARDS,) float32 或 None。
+
+    C# TideHeadlessDriver.BuildKeepLabels 按**该停靠点 decider** 的手牌槽写 1=keep/0=dump/
+    -1=非手牌槽（非绿循环卡组=空表）。对齐口径与 seats 相同：info 来自上一步响应，描述的
+    正是本步 obs 的决策方。老协议（无键/空表）→ None（该步 keep loss 不计）。"""
+    raw = (info or {}).get("keepLabels")
+    if not isinstance(raw, (list, tuple)) or len(raw) != MAX_CARDS:
+        return None
+    return np.asarray(raw, dtype=np.float32)
+
+
+def key_mask_schedule(global_step, expand, until, release):
+    """v24 P2（2026-12-01，用户拍板三段退火）：绿 key 铺地行禁令的 (sev_threshold, release_frac)。
+
+    - step < expand（默认 50k）   → (1.5, 0)   只禁「烧手里最后一张归根/阿格洛斯」（[8]==2）
+    - expand ≤ step < until（100k）→ (0.5, 0)   扩到整个 keep 集（[8]≥1）
+    - until ≤ step < until+release（50k）→ (0.5, t)  线性放开：被禁行按比例 t 随机解禁
+    - 之后 / until≤0（关）        → (None, 0)  全开，key 保护靠策略自己学
+    评估/探针/greedy 永不走本表（只在训练 rollout 采样+更新两侧同口径使用）。"""
+    if until <= 0:
+        return None, 0.0
+    if global_step < expand:
+        return 1.5, 0.0
+    if global_step < until:
+        return 0.5, 0.0
+    t = (global_step - until) / max(release, 1)
+    if t >= 1.0:
+        return None, 0.0
+    return 0.5, float(t)
+
+
+def _key_row_ban(obs, sev_threshold, release_frac, rng):
+    """v24 P2：本步 obs 的 key 铺地行禁矩阵（bool (MAX_ACTIONS,)）。
+    sev = actions_[:, ACTION_F_KEY_BURN]（-1=非逐张铺地行/0=非 key/1=keep 集/2=最后一张）；
+    ban = sev >= sev_threshold；release_frac>0 时被禁行按该概率随机解禁（线性放开的
+    随机口径——宏观解禁比例无偏；宏观行恒不 banned：macro 行 [8]=-1、EndTurn 同）。"""
+    acts = np.asarray(obs["actions_"], dtype=np.float32)
+    ban = acts[:, ACTION_F_KEY_BURN] >= sev_threshold
+    if release_frac > 0.0 and ban.any():
+        rng, rel_key = jax.random.split(rng)
+        unban = np.asarray(jax.random.bernoulli(rel_key, release_frac, shape=ban.shape))
+        ban = ban & ~unban
+    return ban, rng
 
 
 def _hand_slots(cards):
@@ -136,7 +182,7 @@ def mask_aux_labels(obs_list, seats, dones):
 
 def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rnn_type="gru",
                        pending=(0.0, 0, 0.0), log_every_steps=0, seat=None,
-                       prune_loop_steps=True, identity_dropout=0.0):
+                       prune_loop_steps=True, identity_dropout=0.0, key_mask=None):
     """从 (obs, rstate) 续跑 num_steps；episode 结束自动 reset 并重置 rstate。
 
     Args:
@@ -158,6 +204,12 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
               epoch 重算才同口径（ratio 精确为 1）。对手步的学习者链前向与价值 bootstrap
               不带 dropout（eval 口径）。=0（默认）逐字走旧调用形态
               agent_apply(params, rstate, obs_batch) 且不产 id_keep（quick_train_tcp 等旧调用方零差）。
+        key_mask: v24 P2（2026-12-01）绿 key 铺地行退火禁令 (sev_threshold, release_frac)
+              或 None=关——学习者步采样前把 actions_[:, 8] >= sev_threshold 的行 logits 压
+              -1e9（与合法性 mask 同常数），并记入 data["key_row_ban"]（更新期 logprob 重算
+              同口径传入 ppo_update——采样/更新两侧必须同一份禁矩阵，否则 ratio 有偏）。
+              由 train 侧按 global_step 经 key_mask_schedule 算好逐窗口传入；评估/greedy
+              永不传（真策略口径）。
 
     对手池快照对手（2026-11-02 C 期）：env 带 opponent_params/learner_seat 属性
     （OpponentPoolEnv，checkpoints/fsp 来源）时，非学习者座次的决策由快照参数驱动——
@@ -188,6 +240,11 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
               mask_target/mask_valid/mask_fixable (num_steps, MAX_CARDS) float32 = 动作预测 S3
               标签（v23 2026-11-29）：手牌「同座次下一条决策点是否可用」/ 该槽是否计 loss /
               该卡 t 时 fixable（只作读数）；座次缺失时全零。见 mask_aux_labels。
+              keep_target/keep_valid (num_steps, MAX_CARDS) float32 = keep-set 头标签（v24 P2
+              2026-12-01）：info.keepLabels（C# GreenPlan.BuildKeepSet，与 obs 同一停靠点
+              decider 对齐）→ target=1[keep]/valid=label>=0；缺失（老协议/局首步）全零不计。
+              key_row_ban (num_steps, MAX_ACTIONS) bool = v24 P2 key 铺地行禁矩阵
+              （key_mask=None 时全 False；对手步占位 False——本就不入学习者批次）。
         next_obs, next_rstate: 窗口末尾状态（交给下一窗口续跑）
         rng
         episodes: 本窗口内完结 episode 的 [EpisodeStats, ...]（含跨窗口累计）
@@ -204,6 +261,11 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
     seats_list = [] if seat is not None else None
     episodes = []
     ep_ret, ep_len, ep_shaping = pending
+    # v24 P2：keep 标签（与 obs 同停靠点对齐——见 _keep_labels_of）与 key 行禁矩阵
+    keep_list = []          # 每步 (MAX_CARDS,) float32 或 None（老协议/局首步）
+    cur_keep = None         # 上一步响应 info 的 keepLabels = 本步 obs 决策方的标签
+    key_ban_list = []       # 每步 (MAX_ACTIONS,) bool（学习者步=key_mask 产物，否则全 False）
+    key_mask_sev, key_mask_release = key_mask if key_mask is not None else (None, 0.0)
     # 对手链跨窗口续跑（env 是 OpponentPoolEnv 且本局有快照对手时非 None）
     rstate_opp = getattr(env, "carry_rstate_opp", None)
 
@@ -277,7 +339,17 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
             action_np = int(action)
             logprobs_list.append(0.0)   # 对手步不进 PPO 批次（占位对齐，过滤后剔除）
             learner_list.append(False)
+            key_ban_list.append(np.zeros(MAX_ACTIONS, dtype=bool))  # v24：占位（不入学习者批次）
         else:
+            # v24 P2：key 铺地行退火禁令——采样前压 -1e9（与模型内合法性 mask 同常数）；
+            # 禁矩阵入批（更新期 logprob 重算同口径，见 ppo_update 的 b_key_row_ban）。
+            row_ban = None
+            if key_mask_sev is not None:
+                row_ban, rng = _key_row_ban(obs, key_mask_sev, key_mask_release, rng)
+                if row_ban.any():
+                    # jax→numpy 是只读视图，须拷贝后再压 -1e9；下游 categorical/log_softmax 吃 numpy
+                    logits = np.array(logits, dtype=np.float32, copy=True)
+                    logits[row_ban] = -1e9
             # 采样动作（logits 已在模型内屏蔽非法动作：-1e9）
             rng, subkey = jax.random.split(rng)
             action = jax.random.categorical(subkey, logits)
@@ -285,15 +357,21 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
             logprob = jax.nn.log_softmax(logits)[action]
             logprobs_list.append(float(logprob))
             learner_list.append(True)
+            key_ban_list.append(row_ban if row_ban is not None
+                                else np.zeros(MAX_ACTIONS, dtype=bool))
 
         # 记录
         obs_list.append(obs)
         actions_list.append(action_np)
         if seats_list is not None:
             seats_list.append(seat)
+        keep_list.append(cur_keep)
 
         # 执行
         next_obs, reward, done, truncated, info = env.step(action_np)
+        # v24 P2：本响应 info.keepLabels 描述「下一停靠点 decider」的手牌 keep 标签——
+        # 与下一步的 obs 逐位对齐（seats 同机制）；done 后由 reset 响应覆写。
+        cur_keep = _keep_labels_of(info)
 
         rewards_list.append(reward)
         dones_list.append(done or truncated)
@@ -345,6 +423,7 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
             ep_win_start, ep_len_at_start = step + 1, 0
             ep_ret, ep_len, ep_shaping = 0.0, 0, 0.0
             obs, info = env.reset()
+            cur_keep = _keep_labels_of(info)  # v24 P2：新局首步的 keep 标签（reset 响应同源）
             rstate = init_rstate(rnn_type)
             # v19 绿套补盲：新局模型侧卡组主题随 reset 更新（tide_env_tcp._last_model_theme
             # = 本局实际下发的 key；"all" 口径每局随机抽一套——绿局长归属按此键统计）
@@ -399,6 +478,20 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
     # 口径见 mask_aux_labels。
     mask_target, mask_valid, mask_fixable = mask_aux_labels(obs_list, seats_list, dones_list)
 
+    # ---- keep-set 头标签（v24 P2 2026-12-01）：info.keepLabels 直读（C# GreenPlan.BuildKeepSet
+    #      单源），与 obs 同停靠点对齐；None 步（老协议/局首步）全零不计。----
+    keep_target = np.zeros((num_steps, MAX_CARDS), dtype=np.float32)
+    keep_valid = np.zeros((num_steps, MAX_CARDS), dtype=np.float32)
+    for i, kl in enumerate(keep_list):
+        if kl is None:
+            continue
+        keep_valid[i] = (kl >= 0.0).astype(np.float32)   # -1=非手牌槽/缺标签 → 不计 loss
+        keep_target[i] = np.where(kl >= 0.0, np.clip(kl, 0.0, 1.0), 0.0)
+
+    # ---- v24 P2：key 行禁矩阵整窗堆叠（对手步占位 False）----
+    key_row_ban = np.stack(key_ban_list) if key_ban_list else np.zeros(
+        (num_steps, MAX_ACTIONS), dtype=bool)
+
     data = {
         "obs": obs_list,
         "rstates": rstates_list,
@@ -419,6 +512,12 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
         "mask_target": mask_target,
         "mask_valid": mask_valid,
         "mask_fixable": mask_fixable,
+        # keep-set 头标签（v24 P2 2026-12-01）：info.keepLabels（C# BuildKeepSet）直读，
+        # 与 obs 同停靠点 decider 对齐；缺失步 valid=0 不计 loss。
+        "keep_target": keep_target,
+        "keep_valid": keep_valid,
+        # v24 P2：key 铺地行退火禁矩阵（采样时已压 -1e9；更新期同口径传入 ppo_update）
+        "key_row_ban": key_row_ban,
         # L3-A 循环治理指标（§5.4/§5.6，train 侧聚合进 stats.jsonl）：
         #   events/budget = 收口次数（loopReason 分桶）/ pruned = 被剪步数 / steps = 窗口步数
         #   max_turn_actions = 单回合步数峰值（info.turnActions 的 max，健康值 ≤60）
