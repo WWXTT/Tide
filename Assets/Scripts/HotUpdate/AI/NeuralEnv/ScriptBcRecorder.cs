@@ -60,6 +60,8 @@ namespace CardCore.AI.NeuralEnv
         private static int _steps, _unmatched, _attemptsFailed;
         private static int _p1Genel, _p2Genel;    // 双方卡组归根张数（绿侧判据，与探针同式）
         private static int? _seed;
+        // G1（2026-12-02 §5A.2）：闸位标签——绿座位每个 T1/T3/T5 回合只落一次 option 行标签
+        private static readonly int[] _gateTurn = { -1, -1 };
 
         /// <summary>驱动接线：一局开始（scriptVsScript 分支；OutputDir 未设=零操作）。</summary>
         public static void BeginGame(GameCore core, GameBoard.BoardState board, int? seed,
@@ -74,6 +76,7 @@ namespace CardCore.AI.NeuralEnv
                 _steps = _unmatched = _attemptsFailed = 0;
                 _greenCycleTested = false;   // 2026-11-29：执行器验证「每局最多一次」，须按局复位
                 _forcedRow = -1; _suppressGenelTurn = -1;
+                _gateTurn[0] = _gateTurn[1] = -1;
                 _p1Genel = deck1?.Count(cd => cd != null && cd.CardName == "归根") ?? 0;
                 _p2Genel = deck2?.Count(cd => cd != null && cd.CardName == "归根") ?? 0;
                 _bin = new BinaryWriter(new FileStream(Path.Combine(OutputDir, $"bc_{_gameId}.bin"),
@@ -286,6 +289,39 @@ namespace CardCore.AI.NeuralEnv
             return -1;
         }
 
+        /// <summary>G1 闸位标签（2026-12-02 §5A.2）：绿座位在自有回合 T1/T3/T5，若该回合的 option 行
+        /// （GreenCycle mode 1/2/3）在列，返回行下标并记账（每回合只落一次）。非绿座位/非闸位回合 →
+        /// false（调用方按原口径匹配实际动作）。option 行前置已含可完成性（v24 CanStart），
+        /// 因此「行在列」= 脚本这一回合确实可进段——标签与执行器同一判据，不另写近似。</summary>
+        private static bool TryGateLabel(Pending p, Player me, out int row, out int mode)
+        {
+            row = -1;
+            mode = 0;
+            int seat = SeatOf(me);
+            if (seat < 0 || seat > 1) return false;
+            // 绿循环卡组判据：归根≥5（与 GreenPlan.IsLoopDeck 同口径；脚本局用卡组张数即可）
+            bool green = seat == 0 ? _p1Genel >= 5 : _p2Genel >= 5;
+            if (!green) return false;
+            int own = OwnTurnOf(me, p.Turn);
+            if (own != 1 && own != 3 && own != 5) return false;
+            if (_gateTurn[seat] == own) return false; // 本回合已落过/已试过
+            int m = own == 1 ? 1 : (own == 3 ? 2 : 3);
+            for (int i = 0; i < p.ValidRows; i++)
+            {
+                var a = p.Rows[i];
+                if (a.Type == TideActionType.GreenCycle && a.ModeIndex == m)
+                {
+                    _gateTurn[seat] = own;
+                    row = i;
+                    mode = m;
+                    return true;
+                }
+            }
+            // 本回合首个动作时还没有 option 行 → 不再在本回合后段补标（防把中途动作误当入口）
+            _gateTurn[seat] = own;
+            return false;
+        }
+
         /// <summary>战场卡主动效果（ActivateBattlefieldAbilities）。</summary>
         public static void CommitActivate(Pending p, Player me, EffectDefinition def, Card source, bool success)
             => Commit(p, me, TideActionType.Activate, source, 0, null, def, null, false, success);
@@ -322,6 +358,14 @@ namespace CardCore.AI.NeuralEnv
                     forcedType = (int)p.Rows[chosen].Type;
                 }
                 _forcedRow = -1;
+                // G1（2026-12-02 §5A.2）：闸位标签——绿座位在 T1/T3/T5 本回合首个带 option 行的动作处，
+                // 落标为该 option 行（mode 1=OpenT2 / 2=OpenT4 / 3=Payoff）；不做逐行克隆，每回合只一条。
+                if (chosen < 0 && TryGateLabel(p, me, out int gateRow, out int gateMode))
+                {
+                    chosen = gateRow;
+                    forcedType = (int)TideActionType.GreenCycle;
+                    mode = gateMode; // 记录里 mode=1/2/3，Python 侧直接按 mode 过滤闸位样本
+                }
                 int landMacro = -1; // v24：非 key 铺地的 macro 行候选（PickMode=3、Card=null、按色）
                 for (int i = 0; i < p.ValidRows && chosen < 0; i++)
                 {

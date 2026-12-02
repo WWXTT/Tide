@@ -160,3 +160,36 @@ trainer 新增 `--green-prefix`（记入 config/stats）。
 2. **G2-b**：前缀打到「归根前」，模型学 归根→重铺→阿格洛斯，判据 `落地率 ≥60% ∧ M2 ≥50%`。
 3. G2-a 的 65.6% 已经证明「执行+兑现」通，G1 闸位 BC 的意义变成「让自然起局也会进段」，
    可以排在 G2-b 之后按 §5A.2 做。
+
+## 8. G1 闸位 BC：标签通路与预热工具（2026-12-02 实现，首验证通过）
+
+**标签（C# 侧）**：`ScriptBcRecorder.TryGateLabel`——绿座位（归根≥5 判据）在自有回合 T1/T3/T5，
+本回合首个带 option 行的动作处落标：`type=14`（GreenCycle）、`mode=1/2/3`、`chosen=该 option 行`；
+每回合只落一条，不做逐行克隆（E03 窄口径）。option 行前置已含 `CanStart` 可完成性，
+所以「行在列」= 该回合确实可进段，标签与执行器同一判据。
+
+**首验证（30 局脚本臂 BC 流，`g1_gate_test_run`）**：2,959 条记录里 **41 条闸位样本**
+（mode1=30、mode2=8、mode3=3，约 1.4 条/局——T3/T5 的 option 行本来就不常出现）。
+
+**预热工具**：`tide_rl/bc_gate_pretrain.py`——读 BC 流里的闸位样本，从现有 checkpoint 热启动，
+只对策略头做闸位 CE 微调（不碰逐行动作），产出 `params.msgpack` 供
+`train_tide_complete.py --init-params` 接 PPO。留出集默认 20%。
+
+**首跑（init=12.5k last，30 epochs，41 条）**：
+
+| 项 | 值 |
+|---|---|
+| 训练集 top-1 | 0.970（n=33） |
+| 留出集 top-1 | **1.000（n=8）** |
+| loss | 1.48 → 0.118 |
+
+判读：**通路成立**（标签→样本→热启动→离线 top-1），但样本量太小（41 条、留出 8 条），
+只能算「机制验证」，不能当 §5A.2 的离线门（≥90% 要在几百条上判）。
+
+**下一步**：
+1. 生成更大 BC 流（脚本臂 180 局 ≈ 250 条闸位样本），重跑预热，报留出集 top-1/召回；
+2. 预热参数接 100k PPO（`--init-params`），监控 option 选中率（跌 >30% 加 KL-to-演示）；
+3. 闭环门：M2 ≥60%、「差最后一击」态 Payoff 行 ≥70%、阿格洛斯落地 ≥1。
+
+> 读数：`C:\UnityProject\Tide_train\tide_rl\logs\g1_gate_test_run\probe_bc`（BC 流）、
+> `logs\g1_bc\meta.json`（预热结果）。
