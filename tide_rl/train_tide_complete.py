@@ -392,6 +392,10 @@ class Args:
     # 1=交棒前先跑 Payoff·Setup 的「归根前」段（沃土/精灵/献/精灵减费），模型自己打
     # 归根→重铺→阿格洛斯。仅在 green_prefix>0 时随 reset 下发（缺省 0=旧行为零差）。
     green_prefix_mode: int = 0
+    # 混合课程（2026-12-03）：前缀局占比——1.0=每局都带（旧行为）；<1 时每局 reset 掷一次，
+    # 未命中按自然起局。用途：纯前缀训练会让入口/前期行为退化（20k 实测 M2 53.9→41.2%），
+    # 用比例混入自然局把入口信号留住。
+    green_prefix_prob: float = 1.0
     # 对手位口径（A1 2026-11-24 回到一期训练目标起 CLI --opponent 显式指定、优先于 TIDE_TRAIN_OVERRIDE）：
     # selfplay = 主题自对弈（**非一期验收口径**，诊断/掺卡实验用）；simpleai = 模型 vs 脚本主题卡组
     #（座次随机=先后手各半，**一期只认这个**——preflight/certify 硬闸断言）。默认仍 selfplay 保持
@@ -787,6 +791,7 @@ def train(args: Args):
         hero_deadline_lambda=args.hero_deadline_lambda,
         green_prefix=args.green_prefix,
         green_prefix_mode=args.green_prefix_mode,
+        green_prefix_prob=args.green_prefix_prob,
         opponent_theme=args.opponent_theme,
         opponent=args.opponent,
         model_theme=args.model_theme,
@@ -1305,6 +1310,8 @@ def train(args: Args):
                 "green_prefix": args.green_prefix,
                 # G2-b（2026-12-03）：前缀交棒档（0=G2-a 整段 Payoff / 1=归根前交棒）
                 "green_prefix_mode": args.green_prefix_mode,
+                # 混合课程（2026-12-03）：前缀局占比（1.0=每局都带）
+                "green_prefix_prob": args.green_prefix_prob,
                 # GAE λ（S3-5 2026-11-26）：每行都带——默认 0.98 / 回退 0.95 口径行级留痕，
                 # 与 config.json / 启动横幅三口同值
                 "gae_lambda": args.gae_lambda,
@@ -1739,6 +1746,9 @@ if __name__ == "__main__":
                         help="G2-b 前缀交棒档（默认 0；须配合 --green-prefix>0）：0=整段 Payoff 交模型选"
                              "（G2-a 口径）；1=交棒前先跑「归根前」Setup（沃土/精灵/献/精灵减费），"
                              "模型自己打 归根→重铺→阿格洛斯。")
+    parser.add_argument("--green-prefix-prob", type=float, default=None,
+                        help="混合课程（2026-12-03，默认 1.0=每局都带前缀）：<1 时每局 reset 掷一次，"
+                             "未命中按自然起局——纯前缀训练会让入口退化（20k 实测 M2 53.9→41.2%%）。")
     parser.add_argument("--opponent-theme", default=None, choices=("red", "green", "blue"),
                         help="训练对手主题（默认随机；G2-a 判定跑钉 red）：经 reset 协议 theme 每局下发，"
                              "仅 vs 脚本口径生效。")
@@ -1879,6 +1889,13 @@ if __name__ == "__main__":
     if args.green_prefix_mode > 0 and args.green_prefix <= 0:
         raise SystemExit("[!] green_prefix_mode=1 需要 green_prefix>0（否则前缀重放根本不开）")
 
+    # --green-prefix-prob（混合课程 2026-12-03）：命令行优先；须在 (0,1]（0=永不带前缀，
+    # 等价关掉课程但留着 prefix 参数——直接失败更好，避免「以为在训练课程其实全是自然局」）
+    if cli.green_prefix_prob is not None:
+        args.green_prefix_prob = cli.green_prefix_prob
+    if not 0.0 < args.green_prefix_prob <= 1.0:
+        raise SystemExit(f"[!] green_prefix_prob 须在 (0,1]，得到 {args.green_prefix_prob}")
+
     # --opponent-theme（G2-a 判定）：命令行优先；空=随机
     if cli.opponent_theme:
         args.opponent_theme = cli.opponent_theme
@@ -1915,7 +1932,8 @@ if __name__ == "__main__":
     print(f"  Opponent: {args.opponent}")
     # G2（2026-12-02/03）：前缀重放与交棒档——config.json/stats.jsonl 同名字段三口对账
     print(f"  Green prefix: {args.green_prefix}"
-          + (f"（交棒档 {args.green_prefix_mode}：0=整段 Payoff 交模型 / 1=归根前交棒）"
+          + (f"（交棒档 {args.green_prefix_mode}：0=整段 Payoff 交模型 / 1=归根前交棒"
+             f"；前缀局占比 {args.green_prefix_prob:.2f}）"
              if args.green_prefix > 0 else "（关=自然起局）"))
     if args.opponent == "simpleai":
         print(f"  [口径] 一期验收口径（对手=脚本；preflight_phase1/certify_phase1 只认 simpleai）")

@@ -62,6 +62,7 @@ class TideEnv(TideEnvTcp):
         hero_deadline_lambda: float = 0.0,  # K1 2026-11-29：T5 时限奖励 λ（0=关）
         green_prefix: int = 0,             # G2-a 2026-12-02：绿座位脚本前缀重放上限（0=关）
         green_prefix_mode: int = 0,        # G2-b 2026-12-03：0=整段 Payoff 交模型 / 1=归根前交棒
+        green_prefix_prob: float = 1.0,    # 2026-12-03：前缀局占比（<1 = 混合自然起局，防入口退化）
         opponent_theme: str = "",          # 训练对手主题（""=随机；G2-a 判定跑钉 "red"）
         startup_timeout: float = 300.0,
         step_timeout: float = 120.0,
@@ -101,6 +102,9 @@ class TideEnv(TideEnvTcp):
             green_prefix_mode: 交棒档（G2-b 2026-12-03）：0=整段 Payoff 交模型选（G2-a）；
                         1=交棒前由执行器跑「归根前」Setup（沃土/精灵/献/精灵减费），模型自己打
                         归根→重铺→阿格洛斯。仅 green_prefix>0 时下发；0=旧行为零差。
+            green_prefix_prob: 前缀局占比（2026-12-03，默认 1.0）：<1 时每局 reset 掷一次，
+                        未命中按自然起局——混合课程，防止纯前缀训练把入口/前期行为练掉
+                        （20k 纯前缀实测 M2 53.9→41.2%）。
             opponent_theme: 训练对手主题（red/green/blue；""=三主题随机）。每局 reset 未显式
                         带 theme 时用它——G2-a 判定跑钉 "red" 用。
             startup_timeout: Unity batchmode 启动 + 建立连接的总超时
@@ -134,6 +138,7 @@ class TideEnv(TideEnvTcp):
             hero_deadline_lambda=hero_deadline_lambda,
             green_prefix=green_prefix,
             green_prefix_mode=green_prefix_mode,
+            green_prefix_prob=green_prefix_prob,
             opponent_theme=opponent_theme,
         )
 

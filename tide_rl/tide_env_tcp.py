@@ -90,6 +90,7 @@ class TideEnvTcp(gym.Env):
         hero_deadline_lambda: float = 0.0,
         green_prefix: int = 0,
         green_prefix_mode: int = 0,
+        green_prefix_prob: float = 1.0,
         opponent_theme: str = "",
     ):
         """
@@ -130,6 +131,9 @@ class TideEnvTcp(gym.Env):
                          1=交棒前先由执行器跑 Payoff·Setup 的「归根前」段（沃土/精灵/献/精灵减费），
                          模型自己打 归根→重铺→阿格洛斯。仅在 green_prefix>0 时随 reset 下发
                          greenPrefixMode；缺省 0=旧行为零差。
+            green_prefix_prob: 前缀局占比（2026-12-03，默认 1.0=每局都带前缀）：1.0 以下每局
+                         reset 前掷一次，未命中则本局按自然起局（greenPrefix 不下发）。用途=
+                         混合课程——纯前缀训练会让入口/前期行为退化（20k 实测 M2 53.9→41.2%）。
             opponent_theme: 训练对手主题（red/green/blue，""=三主题随机，旧行为）——每局 reset
                          未显式带 theme 时用它（G2-a 判定跑固定红用）。
         """
@@ -144,6 +148,7 @@ class TideEnvTcp(gym.Env):
         self.hero_deadline_lambda = hero_deadline_lambda
         self.green_prefix = int(green_prefix)
         self.green_prefix_mode = int(green_prefix_mode)
+        self.green_prefix_prob = float(green_prefix_prob)
         self.opponent_theme = opponent_theme
         self.opponent = opponent
         self.model_theme = model_theme
@@ -314,6 +319,14 @@ class TideEnvTcp(gym.Env):
         payload["heroDeadlineSet"] = 1
         # G2-a（2026-12-02 §5A.3 ①）：绿座位前缀重放——按次覆盖（options）> 构造值；0=不发（旧行为）。
         green_prefix = int((options or {}).get("greenPrefix") or self.green_prefix or 0)
+        if green_prefix > 0:
+            # 混合课程（2026-12-03）：每局掷一次——未命中按自然起局（不下发 greenPrefix），
+            # 防止纯前缀训练把入口/前期行为练掉（20k 实测 M2 53.9→41.2%）。1.0=每局都带（旧行为）。
+            prob = float((options or {}).get("greenPrefixProb") or self.green_prefix_prob or 1.0)
+            if not 0.0 < prob <= 1.0:
+                raise ValueError(f"[TideEnv] greenPrefixProb 须在 (0,1]，得到 {prob!r}")
+            if prob < 1.0 and random.random() > prob:
+                green_prefix = 0
         if green_prefix > 0:
             payload["greenPrefix"] = green_prefix
             # G2-b（2026-12-03）：交棒档 0=整段 Payoff 交模型 / 1=归根前交棒（Setup 由执行器代跑）。
