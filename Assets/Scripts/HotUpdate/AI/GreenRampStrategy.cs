@@ -77,7 +77,10 @@ namespace CardCore.AI
         // A 方案上限实验（2026-12-02）：true=脚本照常判固定段时机，闸过即整段改走
         // GreenOptionExecutor mode 1/2/3（默认 false=纯脚本，行为零变化）。
         public static bool UseOptionExecutor;
-        private bool _optionApplied; // 本回合 option 已跑（封本回合脚本固定步与牺牲插入）
+        private bool _optionApplied; // 本回合 option 已**成功**（封本回合脚本固定步与牺牲插入）
+        private bool _optionTried;   // 本回合 option 已**尝试过**（成败都不重试——防技能横置后二次进段报 norow）
+        private bool _payoffPending; // v16 两段式：Payoff Setup 已成功，兑现点（CastPayoff）逐拍重试中
+        private bool _payoffFailLogged; // 兑现点首拍失败已记日志（防逐拍刷屏）
 
         /// <summary>核心组件（全取抹除 + 虚化 + 暗影豹 + 两张母巢）——不当土地烧掉。
         /// v24 起真源=GreenPlan.CoreNames（2026-11-15 修 bug 史实：荒原猎兽此前不在核心件里
@@ -121,6 +124,12 @@ namespace CardCore.AI
             EnsureTurnState(core, me);
             // A 方案实验：option 段内牺牲已由执行器完成，本回合不再让脚本技能插队（防双牺牲）。
             if (UseOptionExecutor && _optionApplied) return false;
+            // 2026-12-02 R7：入口闸就绪时脚本技能不得先横置（交给执行器献）；_optionTried 后放行保 fallback。
+            if (UseOptionExecutor && !_optionTried)
+            {
+                int ot = ReferenceEquals(core.Player1, me) ? core.TurnEngine.TurnNumber : core.TurnEngine.TurnNumber - 1;
+                if (OptionGateReady(core, me, ot)) return false;
+            }
             if (!base.WantHeroSkill(core, me)) return false;
             // 2026-11-30 启动项：T2 两只小精灵后献 2 小精灵；T4 沃土#2（8 地）后献 8 地。
             if (IsLoopDeck(core, me) && IsStartupSacrificeReady(core, me)) return true;

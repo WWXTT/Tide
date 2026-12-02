@@ -334,6 +334,13 @@ namespace CardCore.AI
         {
             // A 方案实验：option 段内牺牲已由执行器完成，本回合不再强制插队（防双牺牲）。
             if (UseOptionExecutor && _optionApplied) return false;
+            // 2026-12-02 R7：入口闸就绪时不得先横置技能（交给执行器献）；_optionTried 后放行保 fallback。
+            if (UseOptionExecutor && !_optionTried)
+            {
+                EnsureTurnState(core, me);
+                int ot = ReferenceEquals(core.Player1, me) ? core.TurnEngine.TurnNumber : core.TurnEngine.TurnNumber - 1;
+                if (OptionGateReady(core, me, ot)) return false;
+            }
             // 2026-11-30 启动项：T2 两只小精灵后 / T4 沃土#2 后，强制发动牺牲。
             if (IsStartupSacrificeReady(core, me)) return true;
             // 2026-11-30 启动后循环（T5 及之后）：先牺牲、后归根；张数由 HeroSkillTargetCap 管。
@@ -369,13 +376,13 @@ namespace CardCore.AI
             // 2026-12-01：模拟器在**同一个 GameCore 上原地重置**开新局，「换 core」不足以识别新局。
             // 改用原始回合号回退判定（全局回合号只会递增，重置必回 1）；否则上一局残留的 `_fixedStep`
             // 会让 T1 固定线整段跳过（实测 seed=20261368 零动作）。
-            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; _optionApplied = false; }
+            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; _optionApplied = false; _optionTried = false; _payoffPending = false; _payoffFailLogged = false; }
             _lastRawTurn = CoreTurn(core);
             if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
                 Console.WriteLine($"[dbg-ets] turn={turn} fixedTurn={_fixedTurn} fixedStep={_fixedStep} same={_fixedTurn == turn}");
             if (turn < 1 || _fixedTurn == turn) return;
             _fixedTurn = turn; _fixedStep = 0;
-            _optionApplied = false;
+            _optionApplied = false; _optionTried = false; _payoffPending = false; _payoffFailLogged = false;
             _loopT5Bloom = false; _loopT5Sacrificed = false; LoopT5PostSacrifice = false;
             if (_loopSacrificeTurn != turn)
             {

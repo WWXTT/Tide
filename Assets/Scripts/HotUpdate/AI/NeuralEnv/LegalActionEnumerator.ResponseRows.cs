@@ -145,7 +145,9 @@ namespace CardCore.AI.NeuralEnv
             {
                 // 后手 T4 形要「落 2 地」：地牌上限余量 ≥2 且非 key 可作地卡 ≥2（挑牌同 macro 行口径）
                 int landSlack = core.ElementPool.GetLandCap(me) - GreenPlan.TotalLands(core, me);
-                if (landSlack >= 2 && CountLandFoldEligible(core, me) >= 2)
+                // 2026-12-02 R6：入口即可完成性（献前开销预扣 + 守恒闸）——付不出的局不出行。
+                if (landSlack >= 2 && CountLandFoldEligible(core, me) >= 2
+                    && GreenOptionExecutor.CanStart(core, me, GreenOptionExecutor.ModeOpenT4))
                 {
                     options.Add(new TideAction
                     {
@@ -155,7 +157,7 @@ namespace CardCore.AI.NeuralEnv
                     });
                 }
             }
-            else if (t4Key && first)
+            else if (t4Key && first && GreenOptionExecutor.CanStart(core, me, GreenOptionExecutor.ModeOpenT4))
             {
                 options.Add(new TideAction
                 {
@@ -174,7 +176,8 @@ namespace CardCore.AI.NeuralEnv
             if (payoffReturn != null
                 && GameActions.CanAffordCast(core, me, payoffReturn, 0)
                 && (GreenPlan.HasPantherInPool(core, me) || GreenPlan.HasPantherInGrave(core, me))
-                && HasGreenSacrificeMaterial(core, me))
+                && HasGreenSacrificeMaterial(core, me)
+                && GreenOptionExecutor.CanStart(core, me, GreenOptionExecutor.ModePayoff))
             {
                 options.Add(new TideAction
                 {

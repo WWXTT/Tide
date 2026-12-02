@@ -9,6 +9,41 @@ namespace CardCore.AI
         // D4 拆分（2026-12-02）：固定线执行 ForcePlayCard（T2/T4/T5）与出牌评分 CardPlayScore；类本体、字段与枚举入口仍在 GreenRampStrategy.cs。
     public sealed partial class GreenRampStrategy : AiStrategy
     {
+        /// <summary>A 方案入口闸（2026-12-02 单源）：脚本判固定段时机 + 执行器可完成性（CanStart）。
+        /// ForcePlayCard 进段与 Want/ForceHeroSkill「先别抢技能」共用同一判定——旧版两处各写一份，
+        /// 脚本技能在 ForcePlayCard 之前横置，执行器到牺牲图元时已无技能行（sac:norow 15/200）。</summary>
+        private bool OptionGateReady(GameCore core, Player me, int turn)
+        {
+            if (turn != 1 && turn != 3 && turn != 5) return false;
+            bool first = ReferenceEquals(core.Player1, me);
+            var hand = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
+            Card Find(string n) => hand.FirstOrDefault(c => c != null && NameOf(c) == n
+                && GameActions.CanAffordCast(core, me, c, 0));
+            if (turn == 1) return StartupKeyReady(core, me);
+            if (turn == 3)
+            {
+                // LAE mode2 前置：沃土+归根在手；后手另加可再铺 ≥2 地（地余量≥2 ∧ 非key可烧卡≥2）。
+                bool t4Key = HandCopies(core, me, NameBloom) > 0 && HandCopies(core, me, NameReturn) > 0;
+                bool slack = first || (core.ElementPool.GetLandCap(me) - TotalLands(core, me) >= 2
+                                       && CountLandFoldEligible(core, me) >= 2);
+                // 时机闸（脚本同判）：后手池≥6 且沃土可付；先手沃土可付。
+                bool timing = Find(NameBloom) != null && (first || PoolCount(core, me) >= 6);
+                return t4Key && slack && timing
+                    && NeuralEnv.GreenOptionExecutor.CanStart(core, me, NeuralEnv.GreenOptionExecutor.ModeOpenT4);
+            }
+            // turn == 5（Payoff）
+            if (!_t6KeyOk) _t6KeyOk = T6KeyReady(core, me);
+            bool hasBloom = HandCopies(core, me, NameBloom) > 0
+                            || core.ElementPool.GetLandCap(me) >= GreenPlan.LandTarget;
+            Card ret = null;
+            foreach (var c in hand) if (c != null && NameOf(c) == NameReturn) { ret = c; break; }
+            bool material = (core.ZoneManager.GetCards(me, Zone.Battlefield)?.Count ?? 0) > 0
+                || core.ElementPool.GetPooledCards(me).Any(pc => pc?.SourceCard != null)
+                || (core.ZoneManager.GetCards(me, Zone.ElementPool)?.Count ?? 0) > 0;
+            return _t6KeyOk && hasBloom && ret != null && GameActions.CanAffordCast(core, me, ret, 0) && material
+                && NeuralEnv.GreenOptionExecutor.CanStart(core, me, NeuralEnv.GreenOptionExecutor.ModePayoff);
+        }
+
         /// <summary>2026-11-16 固定计划：T1 小精灵；T3 小精灵→沃土；T5 沃土→（牺牲后）归根。
         /// 计划内的牌按顺序强制打出；计划外/盈余费回落 CardPlayScore。</summary>
         public override Card ForcePlayCard(GameCore core, Player me)
@@ -19,12 +54,12 @@ namespace CardCore.AI
                 : core.TurnEngine.TurnNumber - 1;
             if (turn < 1) return null;
             // 2026-12-01：新局判定见 EnsureTurnState——用原始回合号回退（重置必回 1）清固定步。
-            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; _optionApplied = false; }
+            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; _optionApplied = false; _optionTried = false; _payoffPending = false; _payoffFailLogged = false; }
             _lastRawTurn = CoreTurn(core);
             if (_fixedTurn != turn)
             {
                 _fixedTurn = turn; _fixedStep = 0;
-                _optionApplied = false;
+                _optionApplied = false; _optionTried = false; _payoffPending = false; _payoffFailLogged = false;
                 _loopT5Bloom = false; _loopT5Sacrificed = false; LoopT5PostSacrifice = false;
                 if (_loopSacrificeTurn != turn)
                 {
@@ -62,43 +97,84 @@ namespace CardCore.AI
             //（沿用各段入口闸：T1=StartupKeyReady、T3=先手有沃土可付 / 后手池≥6 且沃土可付、
             // T5=T6KeyReady），闸一过即整段改走 GreenOptionExecutor mode 1/2/3，
             // 本回合脚本固定步与牺牲插入全部封掉（_optionApplied）。
-            if (UseOptionExecutor && !_optionApplied && (turn == 1 || turn == 3 || turn == 5))
+
+            // v16 两段式（用户拍板「Payoff 拆两段式」）：turn==5 先走 Setup（资源转换），
+            // 成功后置 _payoffPending 交回权重重观测；兑现点（CastPayoff）每拍重试——
+            // 权重路径铺地/打精灵抬供给，直到阿格洛斯可付或回合结束。
+            if (UseOptionExecutor && turn == 5 && _payoffPending)
+            {
+                if (NeuralEnv.GreenOptionExecutor.CastPayoff(core, me))
+                {
+                    _payoffPending = false;
+                    _optionApplied = true; // 兑现完成，封本回合脚本固定段与技能
+                    Console.WriteLine($"[green-opt] game={_statGameSeq} turn=5 p{(ReferenceEquals(core.Player1, me) ? 1 : 2)} mode=3-cast ok=True");
+                    return null;
+                }
+                if (!_payoffFailLogged)
+                {
+                    _payoffFailLogged = true;
+                    Console.WriteLine($"[green-opt] game={_statGameSeq} turn=5 p{(ReferenceEquals(core.Player1, me) ? 1 : 2)} mode=3-cast pending " +
+                                      $"fail={NeuralEnv.GreenOptionExecutor.LastFail ?? "-"}（首拍不可付，等权重铺地/攒费后逐拍重试）");
+                }
+                return null; // 兑现点等待：牺牲/归根已由 Setup 完成，脚本固定段不接管
+            }
+
+            if (UseOptionExecutor && !_optionTried && (turn == 1 || turn == 3 || turn == 5))
             {
                 bool first = ReferenceEquals(core.Player1, me);
-                bool gate;
-                if (turn == 1)
-                {
-                    gate = StartupKeyReady(core, me);                    // = LAE mode1 前置
-                }
-                else if (turn == 3)
-                {
-                    // LAE mode2 前置：沃土+归根在手；后手另加可再铺 ≥2 地（地余量≥2 ∧ 非key可烧卡≥2）。
-                    bool t4Key = HandCopies(core, me, NameBloom) > 0 && HandCopies(core, me, NameReturn) > 0;
-                    bool slack = first || (core.ElementPool.GetLandCap(me) - TotalLands(core, me) >= 2
-                                           && CountLandFoldEligible(core, me) >= 2);
-                    // 时机闸（脚本同判）：后手池≥6 且沃土可付；先手沃土可付。
-                    bool timing = Find(NameBloom) != null && (first || PoolCount(core, me) >= 6);
-                    gate = t4Key && slack && timing;
-                }
-                else
-                {
-                    if (!_t6KeyOk) _t6KeyOk = T6KeyReady(core, me);
-                    // LAE mode3 前置：池/墓有阿格洛斯（=T6KeyReady）∧ 归根在手且按卡可付 ∧ 有可献材料。
-                    var ret = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
-                        .FirstOrDefault(c => c != null && NameOf(c) == NameReturn);
-                    bool material = (core.ZoneManager.GetCards(me, Zone.Battlefield)?.Count ?? 0) > 0
-                        || core.ElementPool.GetPooledCards(me).Any(pc => pc?.SourceCard != null)
-                        || (core.ZoneManager.GetCards(me, Zone.ElementPool)?.Count ?? 0) > 0;
-                    gate = _t6KeyOk && ret != null && GameActions.CanAffordCast(core, me, ret, 0) && material;
-                }
+                // 2026-12-02：入口闸单源（时机 + 执行器可完成性）——Want/ForceHeroSkill 共用同一个判定。
+                bool gate = OptionGateReady(core, me, turn);
                 if (gate)
                 {
+                    _optionTried = true;
                     int mode = turn == 1 ? 1 : turn == 3 ? 2 : 3;
-                    bool ok = NeuralEnv.GreenOptionExecutor.Apply(core, me, mode);
-                    _optionApplied = true;
+                    bool ok;
+                    if (turn == 5)
+                    {
+                        // 两段式：Setup 后**同一拍立即 Cast**（v16 教训：SimpleAI 在 ForcePlayCard
+                        // 返回 null 且无进展时直接收手，本回合不会再调进来——pending 重试永不触发）；
+                        // Cast 若不可付，置 _payoffPending 兜底（后续若还有拍则逐拍重试）
+                        ok = NeuralEnv.GreenOptionExecutor.SetupPayoff(core, me);
+                        if (ok)
+                        {
+                            if (NeuralEnv.GreenOptionExecutor.CastPayoff(core, me))
+                            {
+                                _optionApplied = true;
+                                Console.WriteLine($"[green-opt] game={_statGameSeq} turn=5 p{(first ? 1 : 2)} mode=3 ok=True（Setup+Cast 同拍完成）");
+                                return null;
+                            }
+                            _payoffPending = false;
+                            // 兑现点不可付 → **不 return**，落回脚本 T5/T6 线（此时线上牺牲/归根步
+                            // 因缺旗标自然空转）+ 权重路径接管：供给增长后按 9990 分出阿格洛斯
+                            //（v17 教训：pending 阻断脚本会让后手 -2；v15 的接管正是胜率来源）
+                            Console.WriteLine($"[green-opt] game={_statGameSeq} turn=5 p{(first ? 1 : 2)} mode=3-cast pending " +
+                                              $"fail={NeuralEnv.GreenOptionExecutor.LastFail ?? "-"}（Setup 完成，兑现交脚本/权重接管）");
+                        }
+                    }
+                    else
+                    {
+                        ok = NeuralEnv.GreenOptionExecutor.Apply(core, me, mode);
+                    }
+                    // 2026-12-02 修复（P3 失败语义）：只有**整段成功**才封本回合脚本固定步与技能插入；
+                    // 失败（无论 Aborted 献前中止 / Broken 献后损局）都不封——脚本 step 机/技能闸照常接管，
+                    // 避免实验期「全献后失败 + 脚本被封锁」的自杀局（docs/GreenOption执行器修复计划_2026-12.md §R5）。
+                    _optionApplied = ok;
+                    string dump = "";
+                    if (!ok)
+                    {
+                        var h = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+                            .Where(c => c != null).GroupBy(NameOf)
+                            .Select(g => g.Key + "×" + g.Count() + "(" + g.Sum(x => x.GetCounterCount(CardCore.Attribute.CounterRules.CostDownGreenCounter)) + "层)");
+                        dump = $" broken={NeuralEnv.GreenOptionExecutor.LastBroken}"
+                             + $" mana={core.ElementPool.GetTotalAvailableMana(me)}"
+                             + $" pay={core.ElementPool.GetRemainingElementTotal(me)}"
+                             + $" pool={PoolCount(core, me)}/{core.ElementPool.GetLandCap(me)}"
+                             + $" lay={NeuralEnv.GreenOptionExecutor.LastLayStop ?? "-"}:{NeuralEnv.GreenOptionExecutor.LastNoPickDetail ?? "-"}"
+                             + $" det={NeuralEnv.GreenOptionExecutor.LastFailDetail ?? "-"} gy={GyCount(core, me)} hand=[{string.Join(",", h)}]";
+                    }
                     Console.WriteLine($"[green-opt] game={_statGameSeq} turn={turn} p{(first ? 1 : 2)} " +
-                                      $"mode={mode} ok={ok} fail={NeuralEnv.GreenOptionExecutor.LastFail ?? "-"}");
-                    return null; // 整段已执行，余牌交权重
+                                      $"mode={mode}{(turn == 5 ? "-setup" : "")} ok={ok} fail={NeuralEnv.GreenOptionExecutor.LastFail ?? "-"}{dump}");
+                    if (ok) return null; // 整段已执行，余牌交权重；失败落回脚本原逻辑接管
                 }
                 // 闸未过 → 落回脚本原逻辑照常等待/权重（时机判断不变）
             }
