@@ -50,6 +50,9 @@ namespace CardCore.AI.NeuralEnv
         public int ModelPrefixed;
         /// <summary>G2-a 前缀读数：本局前缀跑满上限仍未到 Payoff 前置态（1=超时兜底）。</summary>
         public int ModelPrefixTimeout;
+        /// <summary>G2-b 前缀读数（2026-12-03）：prefixMode=1 时交棒前「归根前段」Setup 失败局数
+        /// （1=Setup 失败，交棒仍成立；只诊断，不改判）。模式 0 恒 0。</summary>
+        public int ModelPrefixSetupFail;
         // ---- 2026-11-23 追加：绿成长 / 红法术线（用户口径：招牌操作是否真的学到）----
         /// <summary>绿「沃土」成功打出次数（PlayCard，地落不计）——地成长指标。</summary>
         public int ModelGrow;
@@ -168,7 +171,7 @@ namespace CardCore.AI.NeuralEnv
         private const string IdGreenAgros = "C_B0EF3C08";     // 绿「系命者 阿格洛斯」（14 费）
         private int _mSac, _mRec, _mAgros, _mAgrosTurnMin, _mChain;
         // G2-a（2026-12-02）：前缀读数——payoff 前置态交棒 / 上限兜底 二选一
-        private int _mPrefixed, _mPrefixTimeout;
+        private int _mPrefixed, _mPrefixTimeout, _mPrefixSetupFail;
         private bool _mSacSeen;
         // 2026-12-01：2026-11-23 的「战斗伤害 0.5 修正」记账已随修正一起删除——Φ 侧角色生命 0.6/点、
         // 生物属性 0.5/点已是唯一权威价，不再另设战斗伤害修正（详见 Step 奖励段与
@@ -358,9 +361,11 @@ namespace CardCore.AI.NeuralEnv
         /// </summary>
         public TideStepResult Reset(List<CardData> deck1, List<CardData> deck2, bool modelIsP1,
             AiStrategy opponentStrategy = null, int? rngSeed = null,
-            string skillCardId1 = null, string skillCardId2 = null, int greenPrefix = 0)
+            string skillCardId1 = null, string skillCardId2 = null, int greenPrefix = 0,
+            int greenPrefixMode = 0)
             => ResetCore(deck1, deck2, modelIsP1, opponentStrategy, rngSeed: rngSeed,
-                skillCardId1: skillCardId1, skillCardId2: skillCardId2, greenPrefix: greenPrefix);
+                skillCardId1: skillCardId1, skillCardId2: skillCardId2,
+                greenPrefix: greenPrefix, greenPrefixMode: greenPrefixMode);
 
         /// <summary>
         /// 初始化一局全脚本对局（协议 opponent="script"，2026-11-22 「绿打红 0%」归因取证）：
@@ -384,7 +389,8 @@ namespace CardCore.AI.NeuralEnv
 
         private TideStepResult ResetCore(List<CardData> deck1, List<CardData> deck2, bool? modelIsP1,
             AiStrategy opponentStrategy = null, bool scriptVsScript = false, int? rngSeed = null,
-            string skillCardId1 = null, string skillCardId2 = null, int greenPrefix = 0)
+            string skillCardId1 = null, string skillCardId2 = null, int greenPrefix = 0,
+            int greenPrefixMode = 0)
         {
             // 变形目标形态解析器：组合根注入（镜像 AiBattleDriver / BattleController）
             CardCore.Attribute.Handlers.SummonTokenHandler.ResolveTemplate = CardCatalog.GetById;
@@ -408,12 +414,13 @@ namespace CardCore.AI.NeuralEnv
                 rngSeed: rngSeed,
                 skillCardId1: skillCardId1 ?? HeroSkillSystem.AutoPickSkillCard(deck1),
                 skillCardId2: skillCardId2 ?? HeroSkillSystem.AutoPickSkillCard(deck2));
-            // 规则对齐（2026-11-20，AI训练说明 §4.6）：后手（P2）开局 +SecondPlayerArmorBonus 护甲——
-            // 与 AiDuelRunner（TideSim/窗口批量）/联机/本地对局同口径。此前 headless 缺失，
-            // 导致训练分布 ≠ 实战，且六格 P1 虚高（脚本 P2 少甲）/P2 虚低（模型 P2 少甲）。
-            if (GameCore.SecondPlayerArmorBonus > 0)
-                _core.Player2.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter,
-                    GameCore.SecondPlayerArmorBonus, _core.Player2);
+            // 规则对齐（2026-11-20，AI训练说明 §4.6；2026-12-03 改版：护甲→临时护甲）：后手（P2）
+            // 开局 +SecondPlayerTempArmorBonus 层临时护甲（持有者回合末整清）——与 AiDuelRunner
+            // （TideSim/窗口批量）/联机/本地对局同口径。此前 headless 缺失导致训练分布 ≠ 实战，
+            // 且六格 P1 虚高（脚本 P2 少甲）/P2 虚低（模型 P2 少甲）——补偿改版后同口径续保。
+            if (GameCore.SecondPlayerTempArmorBonus > 0)
+                _core.Player2.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter,
+                    GameCore.SecondPlayerTempArmorBonus, _core.Player2);
             _core.Player1.IsAI = true; // 目标/范围选择自动应答（不弹窗，异步同步完成）
             _core.Player2.IsAI = true;
             _modelPlayer = modelIsP1.HasValue ? (modelIsP1.Value ? _core.Player1 : _core.Player2) : null;
@@ -467,7 +474,7 @@ namespace CardCore.AI.NeuralEnv
 
             // 2026-11-23 行为仪表：每局清零（B4「牺牲+回收」/ 14 费大哥落地计数）
             _mSac = _mRec = _mAgros = _mAgrosTurnMin = _mChain = 0;
-            _mPrefixed = _mPrefixTimeout = 0;
+            _mPrefixed = _mPrefixTimeout = _mPrefixSetupFail = 0;
             _mSacSeen = false;
             // 动作预测 S4：mask 事件奖励每局清零（分值/上次 mask/已付解锁/本步行动方）
             _maskScore[0] = _maskScore[1] = 0f;
@@ -513,7 +520,7 @@ namespace CardCore.AI.NeuralEnv
             if (!scriptVsScript && greenPrefix > 0 && _modelPlayer != null && simpleAI != null
                 && _seatTheme[SeatOf(_modelPlayer)] == "green"
                 && _seatTheme[1 - SeatOf(_modelPlayer)] == "red")
-                RunGreenPrefix(deck1, deck2, simpleAI, greenPrefix);
+                RunGreenPrefix(deck1, deck2, simpleAI, greenPrefix, greenPrefixMode);
 
             if (scriptVsScript)
             {
@@ -970,13 +977,17 @@ namespace CardCore.AI.NeuralEnv
             }
         }
 
-        /// <summary>G2-a 前缀重放（2026-12-02，docs/AI训练_实施规划 §5A.3 ①）：模型座=绿时，
+        /// <summary>G2 前缀重放（2026-12-02 G2-a；2026-12-03 增 G2-b 档）：模型座=绿时，
         /// 脚本先替它打到「Payoff 前可完成态」（`GreenOptionExecutor.CanStart(ModePayoff)` 与
         /// 执行器/LAE 同一前置）再交棒；maxTurns 是兜底上限（脚本没搭出前置态就不无限拖）。
+        /// prefixMode：0=交棒后模型选整段 Payoff option（G2-a：模型只做入口选择 + 收尾）；
+        /// 1=交棒前先跑 Setup 的「归根前」段（沃土/精灵/献/精灵减费），模型自己打
+        /// 归根→重铺→阿格洛斯（G2-b：把归根这一张牌交给模型，不再由 option 代打）。
         /// 前缀期两座都走 SimpleAI（同脚本局口径）：模型座临时绑定策略供响应窗用，异步停靠口断开
         /// （防模型座在脚本回合挂起）；手牌上限弃牌改自动代选。结束后恢复 vs 模式接线。
-        /// 协议：reset 新增 greenPrefix（0=关，旧行为零差）。</summary>
-        private void RunGreenPrefix(List<CardData> deck1, List<CardData> deck2, SimpleAI opponentAi, int maxTurns)
+        /// 协议：reset 新增 greenPrefix / greenPrefixMode（缺省 0 = 旧行为零差）。</summary>
+        private void RunGreenPrefix(List<CardData> deck1, List<CardData> deck2, SimpleAI opponentAi,
+            int maxTurns, int prefixMode = 0)
         {
             var modelDeck = ReferenceEquals(_modelPlayer, _core.Player1) ? deck1 : deck2;
             var modelAi = new SimpleAI(AiStrategy.AutoMatch(modelDeck));
@@ -998,6 +1009,12 @@ namespace CardCore.AI.NeuralEnv
                     // 交棒：轮到模型座且 Payoff 已可完成（=G2-a 的「差最后一击」）
                     if (mine && GreenOptionExecutor.CanStart(_core, _modelPlayer, GreenOptionExecutor.ModePayoff))
                     {
+                        // G2-b（prefixMode=1）：先把 沃土→精灵→献→精灵减费 做掉，停在归根前交棒。
+                        // 献=发动英雄技能 → 本回合 CanStart 立即为假，LAE 不再产出 Payoff/OpenT4
+                        // option 行（「段已开始，option 不再接管」），模型只能自己打 归根→重铺→阿格洛斯。
+                        // 失败只计数（局面已在段中，交棒仍按现状继续），不在这里吞成不交棒。
+                        if (prefixMode == 1 && !GreenOptionExecutor.SetupPayoffBeforeReturn(_core, _modelPlayer))
+                            _mPrefixSetupFail++;
                         handedOver = true;
                         break;
                     }
@@ -1026,7 +1043,8 @@ namespace CardCore.AI.NeuralEnv
                 ResponseWindowService.AiAsyncResponder = prevAsync;
                 HandLimitDiscardGate.Reset();
                 HandLimitDiscardGate.Bind(p => _modelPlayer == null || ReferenceEquals(p, _modelPlayer));
-                // G2-a 读数：payoff 前置态交棒 vs 上限兜底（互斥，单局只记一次）
+                // G2 读数：payoff 前置态交棒 vs 上限兜底（互斥，单局只记一次）；
+                // G2-b 另记 Setup 失败（交棒仍成立，只标「交棒前段没跑完」）
                 if (handedOver) _mPrefixed++; else _mPrefixTimeout++;
             }
         }
@@ -1150,6 +1168,8 @@ namespace CardCore.AI.NeuralEnv
                 // G2-a（2026-12-02）：前缀是否在 payoff 前置态交棒（1）或兜底超时（1）——互斥
                 ModelPrefixed = _mPrefixed,
                 ModelPrefixTimeout = _mPrefixTimeout,
+                // G2-b（2026-12-03）：交棒前 Setup（归根前段）失败局数——只诊断，不改判
+                ModelPrefixSetupFail = _mPrefixSetupFail,
                 // 2026-11-23 追加：绿成长（沃土打出 / T1·T3 地数）+ 红法术线（血偿/炸弹/同回合斩杀尝试）
                 ModelGrow = _mGrow,
                 ModelLandT1 = _mLandT1,

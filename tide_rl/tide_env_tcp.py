@@ -89,6 +89,7 @@ class TideEnvTcp(gym.Env):
         chain_reward_lambda: float = 0.0,
         hero_deadline_lambda: float = 0.0,
         green_prefix: int = 0,
+        green_prefix_mode: int = 0,
         opponent_theme: str = "",
     ):
         """
@@ -125,6 +126,10 @@ class TideEnvTcp(gym.Env):
             green_prefix: G2-a 前缀重放（2026-12-02 §5A.3 ①）：>0 时每局 reset 下发 greenPrefix，
                          Unity 侧在模型座=绿时先让脚本打到「Payoff 可完成态」再交棒模型
                          （上限=该值个模型回合）；0=关（旧行为零差）。
+            green_prefix_mode: 前缀交棒档（G2-b 2026-12-03）：0=整段 Payoff 交模型选（G2-a）；
+                         1=交棒前先由执行器跑 Payoff·Setup 的「归根前」段（沃土/精灵/献/精灵减费），
+                         模型自己打 归根→重铺→阿格洛斯。仅在 green_prefix>0 时随 reset 下发
+                         greenPrefixMode；缺省 0=旧行为零差。
             opponent_theme: 训练对手主题（red/green/blue，""=三主题随机，旧行为）——每局 reset
                          未显式带 theme 时用它（G2-a 判定跑固定红用）。
         """
@@ -138,6 +143,7 @@ class TideEnvTcp(gym.Env):
         self.chain_reward_lambda = chain_reward_lambda
         self.hero_deadline_lambda = hero_deadline_lambda
         self.green_prefix = int(green_prefix)
+        self.green_prefix_mode = int(green_prefix_mode)
         self.opponent_theme = opponent_theme
         self.opponent = opponent
         self.model_theme = model_theme
@@ -310,6 +316,13 @@ class TideEnvTcp(gym.Env):
         green_prefix = int((options or {}).get("greenPrefix") or self.green_prefix or 0)
         if green_prefix > 0:
             payload["greenPrefix"] = green_prefix
+            # G2-b（2026-12-03）：交棒档 0=整段 Payoff 交模型 / 1=归根前交棒（Setup 由执行器代跑）。
+            # 非法值在此响亮失败（打成整数后 Unity 侧只认 0/1，其它值按 0 走 = 静默换档）。
+            mode = int((options or {}).get("greenPrefixMode") or self.green_prefix_mode or 0)
+            if mode not in (0, 1):
+                raise ValueError(f"[TideEnv] greenPrefixMode 非法 {mode!r}（可选 0=G2-a / 1=G2-b）")
+            if mode > 0:
+                payload["greenPrefixMode"] = mode
         # v22 二期 S2a：目标拾取行模式（macro=默认/step=A6 现状/both=诊断）——非法值在此响亮失败
         # （打到 Unity 才回落 = 整个 run 白跑错口径）
         picks = str((options or {}).get("picksMode") or self.picks_mode or "macro")

@@ -49,6 +49,8 @@ def _behavior_of(info):
             # G2-a（2026-12-02）：本局前缀是否在 payoff 前置态交棒 / 上限兜底（互斥）
             "prefixed": int(info.get("mPrefixed", 0)),
             "prefix_timeout": int(info.get("mPrefixTimeout", 0)),
+            # G2-b（2026-12-03）：交棒前「归根前段」Setup 失败（1=失败；仅 prefixMode=1 会产生）
+            "prefix_setup_fail": int(info.get("mPrefixSetupFail", 0)),
             "grow": int(info.get("mGrow", 0)),
             "land_t1": int(info.get("mLandT1", -1)), "land_t3": int(info.get("mLandT3", -1)),
             "blood": int(info.get("mBlood", 0)), "bomb": int(info.get("mBomb", 0)),

@@ -388,6 +388,10 @@ class Args:
     # greenPrefix 下发：模型座=绿时，Unity 侧先让脚本打到「Payoff 可完成态」（CanStart 同源）
     # 再交棒模型，最多该值个模型回合；评估/探针恒不带（部署口径=自然起局）。
     green_prefix: int = 0
+    # G2-b（2026-12-03）：前缀交棒档——0=整段 Payoff 交模型选（G2-a 口径）；
+    # 1=交棒前先跑 Payoff·Setup 的「归根前」段（沃土/精灵/献/精灵减费），模型自己打
+    # 归根→重铺→阿格洛斯。仅在 green_prefix>0 时随 reset 下发（缺省 0=旧行为零差）。
+    green_prefix_mode: int = 0
     # 对手位口径（A1 2026-11-24 回到一期训练目标起 CLI --opponent 显式指定、优先于 TIDE_TRAIN_OVERRIDE）：
     # selfplay = 主题自对弈（**非一期验收口径**，诊断/掺卡实验用）；simpleai = 模型 vs 脚本主题卡组
     #（座次随机=先后手各半，**一期只认这个**——preflight/certify 硬闸断言）。默认仍 selfplay 保持
@@ -782,6 +786,7 @@ def train(args: Args):
         chain_reward_lambda=args.chain_reward_lambda,
         hero_deadline_lambda=args.hero_deadline_lambda,
         green_prefix=args.green_prefix,
+        green_prefix_mode=args.green_prefix_mode,
         opponent_theme=args.opponent_theme,
         opponent=args.opponent,
         model_theme=args.model_theme,
@@ -993,7 +998,9 @@ def train(args: Args):
                 "agros_turn_min": 0,
                 # G2-a（2026-12-02）：前缀交棒读数——payoff 前置态交棒局 / 上限兜底局 /
                 # 交棒局里阿格洛斯落地局（拆「前缀搭没搭出状态」与「模型兑现没有」两个因子）
-                "prefixed_games": 0, "prefix_timeout_games": 0, "prefixed_agros": 0}
+                "prefixed_games": 0, "prefix_timeout_games": 0, "prefixed_agros": 0,
+                # G2-b（2026-12-03）：交棒前「归根前段」Setup 失败局（诊断：段没跑完=局面偏差）
+                "prefix_setup_fail_games": 0}
 
             # ==================== Rollout ====================
             rollout_data = []
@@ -1062,6 +1069,8 @@ def train(args: Args):
                                 behav_win["prefixed_agros"] += 1
                         if int(b.get("prefix_timeout", 0)) > 0:
                             behav_win["prefix_timeout_games"] += 1
+                        if int(b.get("prefix_setup_fail", 0)) > 0:
+                            behav_win["prefix_setup_fail_games"] += 1
                         if getattr(ep, "theme", "") == "green":
                             behav_win["green_games"] += 1
                         if n_agros > 0:
@@ -1294,6 +1303,8 @@ def train(args: Args):
                 "hero_reward_share": round(hero_reward_abs / max(reward_abs_total, 1e-8), 4),
                 # G2-a（2026-12-02）：绿座位前缀重放上限（0=关；只影响 reset，不入 reward）
                 "green_prefix": args.green_prefix,
+                # G2-b（2026-12-03）：前缀交棒档（0=G2-a 整段 Payoff / 1=归根前交棒）
+                "green_prefix_mode": args.green_prefix_mode,
                 # GAE λ（S3-5 2026-11-26）：每行都带——默认 0.98 / 回退 0.95 口径行级留痕，
                 # 与 config.json / 启动横幅三口同值
                 "gae_lambda": args.gae_lambda,
@@ -1724,6 +1735,10 @@ if __name__ == "__main__":
                         help="G2-a 绿座位脚本前缀重放（默认 0=关；规划 §5A.3 ①）：>0 时模型座=绿的局，"
                              "脚本先打到「Payoff 可完成态」再交棒模型，上限=该值个模型回合；"
                              "评估/探针不带（部署口径=自然起局）。")
+    parser.add_argument("--green-prefix-mode", type=int, default=None, choices=(0, 1),
+                        help="G2-b 前缀交棒档（默认 0；须配合 --green-prefix>0）：0=整段 Payoff 交模型选"
+                             "（G2-a 口径）；1=交棒前先跑「归根前」Setup（沃土/精灵/献/精灵减费），"
+                             "模型自己打 归根→重铺→阿格洛斯。")
     parser.add_argument("--opponent-theme", default=None, choices=("red", "green", "blue"),
                         help="训练对手主题（默认随机；G2-a 判定跑钉 red）：经 reset 协议 theme 每局下发，"
                              "仅 vs 脚本口径生效。")
@@ -1855,6 +1870,15 @@ if __name__ == "__main__":
     if args.green_prefix < 0:
         raise SystemExit(f"[!] green_prefix 须 ≥0，得到 {args.green_prefix}")
 
+    # --green-prefix-mode（G2-b 2026-12-03）：命令行优先；仅 0/1（0=G2-a / 1=归根前交棒）；
+    # prefix=0 时 mode 无意义——显式给了 >0 却漏了 prefix 属口径错误，响亮失败而不是静默跑成 G2-a
+    if cli.green_prefix_mode is not None:
+        args.green_prefix_mode = cli.green_prefix_mode
+    if args.green_prefix_mode not in (0, 1):
+        raise SystemExit(f"[!] green_prefix_mode 须为 0/1，得到 {args.green_prefix_mode}")
+    if args.green_prefix_mode > 0 and args.green_prefix <= 0:
+        raise SystemExit("[!] green_prefix_mode=1 需要 green_prefix>0（否则前缀重放根本不开）")
+
     # --opponent-theme（G2-a 判定）：命令行优先；空=随机
     if cli.opponent_theme:
         args.opponent_theme = cli.opponent_theme
@@ -1889,6 +1913,10 @@ if __name__ == "__main__":
     print(f"  GAE λ: {args.gae_lambda}（信用窗口 1/(1-γ·λ)≈{1.0 / (1.0 - args.gamma * args.gae_lambda):.0f} 步；"
           f"CLI --gae-lambda 可改（0.95 回退），优先级 CLI > TIDE_TRAIN_OVERRIDE > 默认）")
     print(f"  Opponent: {args.opponent}")
+    # G2（2026-12-02/03）：前缀重放与交棒档——config.json/stats.jsonl 同名字段三口对账
+    print(f"  Green prefix: {args.green_prefix}"
+          + (f"（交棒档 {args.green_prefix_mode}：0=整段 Payoff 交模型 / 1=归根前交棒）"
+             if args.green_prefix > 0 else "（关=自然起局）"))
     if args.opponent == "simpleai":
         print(f"  [口径] 一期验收口径（对手=脚本；preflight_phase1/certify_phase1 只认 simpleai）")
     elif args.opponent == "selfplay":

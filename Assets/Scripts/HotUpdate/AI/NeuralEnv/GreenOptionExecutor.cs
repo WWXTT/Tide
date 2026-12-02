@@ -169,6 +169,17 @@ namespace CardCore.AI.NeuralEnv
             return ApplyPayoffSetup(core, me);
         }
 
+        /// <summary>Payoff·Setup 的「归根前」变体（G2-b 2026-12-03）：沃土→(后手精灵×2)→献→
+        /// 精灵减费载体，做完即返回，**不打归根**——把 归根→重铺→阿格洛斯 整段交还模型。
+        /// 前缀重放在 payoff 前置态调用本方法后交棒，模型拿到的局面就是「归根在手、彩已献出、
+        /// 差 归根+阿格洛斯 两步」；与模式 0（整段 Payoff 由执行器代打）形成 G2-a/G2-b 两档。
+        /// 失败语义同 SetupPayoff（LastFail 可读）；调用方计数并仍交棒，不在此吞掉局面差异。</summary>
+        public static bool SetupPayoffBeforeReturn(GameCore core, Player me)
+        {
+            LastFail = null; LastBroken = false; LastLayStop = null; LastNoPickDetail = null; LastFailDetail = null;
+            return ApplyPayoffSetup(core, me, stopBeforeReturn: true);
+        }
+
         /// <summary>Payoff·Cast 段（兑现点，Setup 成功后调用；每拍可重试）。</summary>
         public static bool CastPayoff(GameCore core, Player me)
         {
@@ -178,7 +189,7 @@ namespace CardCore.AI.NeuralEnv
             return ok;
         }
 
-        private static bool ApplyPayoffSetup(GameCore core, Player me)
+        private static bool ApplyPayoffSetup(GameCore core, Player me, bool stopBeforeReturn = false)
         {
             bool first = ReferenceEquals(core.Player1, me);
             if (GreenPlan.HandCopies(core, me, GreenPlan.NameBloom) > 0)
@@ -198,6 +209,7 @@ namespace CardCore.AI.NeuralEnv
             if (!Sacrifice(core, me, GreenPlan.SacrificeCap(core, me))) return Fail("Payoff:sac");
             if (GreenPlan.HandCopies(core, me, GreenPlan.NameSpirit) > 0)
                 Cast(core, me, GreenPlan.NameSpirit, GreenPlan.NameReturn, "Payoff:spirit-pre"); // 尽力：付不出不影响
+            if (stopBeforeReturn) return true; // G2-b：停在归根前，归根/重铺/阿格洛斯 归模型
             if (!Cast(core, me, GreenPlan.NameReturn, null, "Payoff:return")) return Fail("Payoff:return");
             return true;
         }

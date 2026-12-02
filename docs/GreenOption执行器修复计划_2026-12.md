@@ -158,6 +158,7 @@ trainer 新增 `--green-prefix`（记入 config/stats）。
 1. **提覆盖率**：`greenPrefix` 上限 6→8/10，或把交棒判据放宽到「归根在手 + 池/墓有阿格洛斯 + 地差 ≤2」
    （G2-a 与 G2-b 的中间档）——覆盖率不上去，G2-a 的收益只作用于 1/3 的局。
 2. **G2-b**：前缀打到「归根前」，模型学 归根→重铺→阿格洛斯，判据 `落地率 ≥60% ∧ M2 ≥50%`。
+   （2026-12-03 已落地实现，见 §9；判定跑 `g2b_20k_red` 进行中。）
 3. G2-a 的 65.6% 已经证明「执行+兑现」通，G1 闸位 BC 的意义变成「让自然起局也会进段」，
    可以排在 G2-b 之后按 §5A.2 做。
 
@@ -193,3 +194,38 @@ trainer 新增 `--green-prefix`（记入 config/stats）。
 
 > 读数：`C:\UnityProject\Tide_train\tide_rl\logs\g1_gate_test_run\probe_bc`（BC 流）、
 > `logs\g1_bc\meta.json`（预热结果）。
+
+## 9. G2-b「归根前」交棒（2026-12-03 实现，冒烟通过）
+
+**与 G2-a 的唯一差别**：G2-a 交棒时模型只选一个「Payoff 整段」option 行，归根由执行器代打；
+G2-b 在交棒前先由执行器跑完 Payoff·Setup 的**前段**（沃土 → 后手精灵×2 → 献 → 精灵减费载体），
+停在**归根之前**，把 归根 → 重铺 → 阿格洛斯 交还模型。
+
+- **实现**：`GreenOptionExecutor.SetupPayoffBeforeReturn` = `ApplyPayoffSetup(stopBeforeReturn:true)`
+  ——复用 Setup 的守恒闸与牺牲序（`AffordableAfterSacrifice`/`Sacrifice`/`Cast`），只是不 cast 归根；
+  `TideHeadlessDriver.RunGreenPrefix` 增 `prefixMode`：1 = 交棒前调用它，失败计
+  `_mPrefixSetupFail` 但仍交棒（局面已在段中，不吞成不交棒）。
+- **option 行为什么不会让模型抄近路**：献=发动英雄技能 → 技能本回合横置 → `CanStart` 的
+  「技能已横置=段已开始，option 不再接管」闸直接关掉 Payoff/OpenT4 option 行；模型这一回合
+  只能用普通行走 归根 → 铺地 → 阿格洛斯。这是模式 1 真能教「归根」这张牌的前提。
+- **协议/读数**：reset 新增 `greenPrefixMode`（缺省 0 = 旧行为零差）；CLI `--green-prefix-mode 0|1`
+  （mode=1 要求 `--green-prefix>0`，否则响亮失败）；info 新增 `mPrefixSetupFail`，
+  stats `model_behavior.prefix_setup_fail_games`。
+- **冒烟（2026-12-03 01:26，768 步，prefix=8，mode=1，随机初始权重）**：
+
+  | 读数 | 值 |
+  |---|---|
+  | 采样局 | 47 |
+  | 交棒局 | **21（44.7%）** |
+  | 兜底超时局 | 26 |
+  | Setup 失败局 | **0** |
+  | 交棒局阿格洛斯落地 | **10/21 = 47.6%**（随机策略，只证链路通，不能当门） |
+
+  交棒率 44.7% 是 prefix=8 的结果（G2-a 10k 时 prefix=6 为 33%），策略不同不可直接对比。
+
+**下一步**：20k 判定跑 `g2b_20k_red`（对红、prefix=8、mode=1、无 init，与 G2-a 10k 同协议）——
+判「交棒局落地率 ≥60%」；不足先看 `prefix_setup_fail_games` 与归根可付性失败分布，再决定
+prefix 8→10 还是降档。
+
+> 读数：`C:\UnityProject\Tide_train\tide_rl\logs\g2b_smoke__42__1796232368\stats.jsonl`（冒烟）、
+> `...\g2b_20k_red__*`（判定跑）。
