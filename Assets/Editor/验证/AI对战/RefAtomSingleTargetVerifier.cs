@@ -38,7 +38,7 @@ namespace CardCore.Editor.Tests
     /// </summary>
     public static class RefAtomSingleTargetVerifier
     {
-        private const string EnemyAName = "火灵·攻";   // 1 血（受害者位/次攻对照位）
+        private const string EnemyAName = "火灵";   // 1 血（受害者位/次攻对照位；同名双型 2026-11-30，ByName 首型=仅攻——次攻对照语义不变；2026-12-02 夹具跟进）
         private const string OwnBigName = "虚空巨像"; // 9/9（攻/血最高对照位）
         private const string OwnGuardName = "林地守卫"; // 0/7 守卫（活体护甲落点）
         private const string RealArmorName = "活体护甲"; // 教学真卡（双段·SelfUnit 已退役）

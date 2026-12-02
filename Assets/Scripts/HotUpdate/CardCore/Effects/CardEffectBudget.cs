@@ -106,33 +106,6 @@ namespace CardCore
             return true;
         }
 
-        /// <summary>退款（发动层无效）：计数回落，低于上限时移除过载（边界情况，记日志）。</summary>
-        public void Refund(Card card)
-        {
-            if (card == null) return;
-            int n = Count(card);
-            if (n <= 0) return;
-
-            n--;
-            if (n <= 0) _count.Remove(card); else _count[card] = n;
-
-            if (n < Limit && IsOverloaded(card))
-            {
-                int layers = card.GetCounterCount(CounterRules.OverloadCounter);
-                if (layers > 0) card.AddCounters(CounterRules.OverloadCounter, -layers, card);
-                _overloaded.Remove(card);
-                TideLog.Warn($"[Overload] 退款移除过载：{card.ID} count={n}（边界情况）");
-            }
-
-            EventManager.Instance.Publish(new CardEffectBudgetChangedEvent
-            {
-                Card = card,
-                Count = n,
-                Overloaded = IsOverloaded(card),
-                Kind = CardEffectCommitKind.Active,
-            });
-        }
-
         /// <summary>回合开始：移除已挂卡的过载指示物、清空本回合台账（§11.4）。</summary>
         public void OnNewTurn(int turnNumber)
         {

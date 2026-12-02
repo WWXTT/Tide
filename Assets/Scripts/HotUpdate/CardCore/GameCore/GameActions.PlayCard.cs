@@ -306,6 +306,7 @@ namespace CardCore
             //    送墓/失败事件收口到消费点（原 handler 物理送墓退役——15/16 候选同步剔除已标 cast）
             if (cast.IsActivationNegated)
             {
+                RecordNegatedCastAsEffectStart(card, player);
                 CastAbortToGraveyard(core, card, player, "发动无效");
                 return;
             }
@@ -364,6 +365,7 @@ namespace CardCore
             // 什么都不播（双重标记场景由次序兜底：ActivationNegated 先查——IsEffectNegated 永不达）。
             if (cast.IsEffectNegated)
             {
+                RecordNegatedCastAsEffectStart(card, player);
                 if (cast.Targets != null && cast.Targets.Count > 0)
                 {
                     var fizzTint = FirstAtomTint(card, cast.ModeIndex);
@@ -417,6 +419,16 @@ namespace CardCore
                 if (a != null)
                     return a.AnchorTint();
             return null;
+        }
+
+        /// <summary>2026-12-02 定案（发动已宣言）：整卡施放的发动被无效时仍算一次「效果发动」——
+        /// 正常施放由 ResolveSpellEffectsAsync 内的 ExecuteAsync 记一次（首效门/FirstEffectThisTurn 的
+        /// 数据源），早退路径在此补记，否则首效门会把它当成没发生过。
+        /// 2026-12-02 用户定案：**永久物施放同样计入**（不再只补法术）——发动已宣言即占首效门。</summary>
+        private static void RecordNegatedCastAsEffectStart(Card card, Player player)
+        {
+            if (card != null)
+                MatchStatsService.Instance?.RecordEffectStarted(player);
         }
 
         /// <summary>cast 结算中止（支付失败 / 发动无效）：**来源区**入墓（S3b 后卡在手牌/牌库顶）

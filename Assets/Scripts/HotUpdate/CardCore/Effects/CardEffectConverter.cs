@@ -600,16 +600,16 @@ namespace CardCore
             }
 
             // 目标域解析单源（2026-11-30 域解析单一化；2026-11-30 2.5c kinds 退场）：基底域选择
-            //（entry.domain→行 Domain）、FilterConflicts 拦截、极性单侧折叠（p≠0 无条件）、
-            // 全取钉域，全部收敛 EffectDomainResolver.Resolve——本口不再出现第二份收窄实现
+            //（entry.domain→行 Domain）、FilterConflicts 拦截、极性单侧折叠（p≠0 无条件），
+            // 全部收敛 EffectDomainResolver.Resolve——本口不再出现第二份收窄实现
             //（原「kinds 显式则跳过极性折叠」的双实现歧义随 kinds 退场删除；洗回 p=+1 因不变量
-            // 自然落己方，无 refId 特判）。
+            // 自然落己方，无 refId 特判）。2026-12-02 起 count=0 不再钉域——全取=全部 selector。
             // 豁免（resolver 内判）：光环行不产轴（方向由 RuleAuraScope 承载）；参照行受体域不走
             // 本口（参照轴仍由下方 RefDomain 独立产轴）；代价 payload 锁侧走 PayloadCostDomain。
             string filter = config.TargetFilter ?? "";
             // 场地光环行（2026-11-06 加 Domain 列）：本口下方 Value 矫正与参照轴守卫仍需此标记。
             bool auraRow = RuleAuraComponents.IsAuraLike(type);
-            var resolved = EffectDomainResolver.Resolve(config, entry, entry.count);
+            var resolved = EffectDomainResolver.Resolve(config, entry);
             TargetAxis axis = resolved.Axis;
 
             float polarity = Math.Clamp(config.Polarity, -1f, 1f);
@@ -643,27 +643,24 @@ namespace CardCore
                 return null;
             }
 
-            // 数量装载守卫（2026-11-07 定案；2026-11-29 全取档放宽+单域化）：
-            // ① count=0（全域）要求域含**至少一个可全取 selector**（AllowsAllTarget）——战场/手牌/
+            // 数量装载守卫（2026-11-07 定案；2026-12-02 全取=全部 Domain）：
+            // ① count=0（全域）要求域含**至少一个面积 selector**（AllowsAllTarget）——战场/手牌/
             //    墓地/除外区/元素池开放（初始可为 0、对局推进才积累，如回收墓地全部/冻结全部地牌）；
-            //    牌库/角色/场地不开放（不阻断同域其它 selector）；混合域里的角色 selector 不阻断全取
-            //    （执行期剔除角色实体，2026-11-06 定案）；无可用域 → 收 1。
+            //    角色/场地 selector 不阻断且**参与**全取（2026-12-02 改口径）；**含牌库 selector 直接
+            //    判否**（整库全取超模——含牌库的域请拆原子）；无可用域 → 收 1。
             // ② count=2/3 任意非 Self 域允许；Self 域收 1。
-            // ③ 全取单域化（2026-11-29 用户定案）：「全部生物」「全部结界」是两个域——多 selector 行
-            //    count=0 默认收窄到**原子表第一个可用面积域**（下方 FirstAllTargetDomain），不并成多域。
+            // ③ 全取不再单域化/钉域（2026-12-02 用户定案）：count=0 的轴保留全部 selector，
+            //    执行器逐 selector 全取——「全部生物、全部结界、角色」三域同时命中。
             int effectiveCount = entry.count;
             bool allowsAll = TargetAxisRules.AllowsAllTarget(axis);
             if (effectiveCount == 0 && !allowsAll)
             {
                 TideLog.Warn($"[CardEffectConverter] 原子 {type}（行 {entry.refId}）count=0（全域）但域 '"
-                             + (axis?.Zh ?? "空") + "' 无可全取区域（2026-11-29 定案：全取需战场/手牌/墓地/"
-                             + "除外区/元素池；牌库/角色/场地不开放——角色 selector 不阻断，执行期剔除角色实体）"
+                             + (axis?.Zh ?? "空") + "' 无可用全取面（2026-12-02 定案：需至少一个战场/手牌/"
+                             + "墓地/除外区/元素池 selector，且不得含牌库 selector；角色/场地参与全取）"
                              + "——已收为 1");
                 effectiveCount = 1;
             }
-            // 全取单域化（2026-11-29 用户定案）已收口 EffectDomainResolver（2026-11-30 域解析单一化
-            // M2：本口不再持有第二份 FirstAllTargetDomain 钉域实现——resolver 按 declaredCount 钉域
-            // 并记 AllTargetPinned，本口只消费钉域后的轴跑数量守卫）。
             bool singleOnly = axis == null
                               || (axis.Selectors.Count > 0
                                   && axis.Selectors.All(s => s != null

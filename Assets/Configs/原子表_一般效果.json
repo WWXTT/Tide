@@ -762,7 +762,7 @@
   {
     "ID": "2cca9b23",
     "TextHash": "03a64775",
-    "Domain": "对方战场:生物; 对方角色",
+    "Domain": "双方战场:生物;双方战场:结界; 双方角色",
     "RefDomain": "己方战场:生物",
     "RefPick": "Cast",
     "RefRequired": true,
@@ -887,5 +887,39 @@
     "MountKinds": "不可组合",
     "Tags": null,
     "ManaList": null
+  },
+  {
+    "ID": "a7f3c1d9",
+    "TextHash": "43c54fa3",
+    "EnumName": "效果的发动不会被无效",
+    "DisplayName": "与并列原子组成的效果：发动不会被无效化",
+    "EffectType": "NegateActivationImmune",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "仅并列",
+    "Tags": null,
+    "ManaList": [
+      0,
+      0,
+      1,
+      0
+    ]
+  },
+  {
+    "ID": "b2e94f60",
+    "TextHash": "12575aa4",
+    "EnumName": "效果的执行不会被无效",
+    "DisplayName": "与并列原子组成的效果：执行（结算）不会被无效化",
+    "EffectType": "NegateEffectImmune",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "仅并列",
+    "Tags": null,
+    "ManaList": [
+      0,
+      0,
+      1,
+      0
+    ]
   }
 ]

@@ -420,7 +420,7 @@ namespace CardCore.Editor
         /// <summary>
         /// 使用时点 + 响应窗口端到端（Option Y 定案；合成卡驱动，不依赖卡表）：
         /// - 打出即声明上栈（声明期不付费），对手获得优先权；
-        /// - 发动无效（2026-10-04 两层无效定案，原打落承接）：发动区卡送墓 → cast 中止：不付费（净效果=扣费返还）、无效果；
+        /// - 发动无效（2026-12-02 口径：发动已宣言，只跳过付费与结算）：cast 中止 → 不付费、无效果、卡送墓；
         /// - 效果无效（承接旧标记实现）：cast 照常付费但跳效果入墓，费用不退；
         /// - 声明超发保护：同笔 bank 已被在栈 cast 占用时拒绝新声明（防超发，不回卷）。
         /// </summary>
@@ -463,7 +463,7 @@ namespace CardCore.Editor
 
             try
             {
-                // ---- 1. 发动无效（两层无效定案：净零成本）：不付费、无效果 ----
+                // ---- 1. 发动无效（2026-12-02：发动已宣言，只跳过付费与结算）：不付费、无效果 ----
                 var fireball = InjectCard(core, p1, SpellData("VERIFY_CAST_FB", "验证火球", 0, Atom("DealDamage", 4)));
                 var knock = InjectCard(core, p2, SpellData("VERIFY_CAST_KD", "验证发动无效", 2, Atom("NegateActivation")));
 
@@ -492,7 +492,7 @@ namespace CardCore.Editor
                 Assert(core.StackEngine.IsEmpty, "栈已排干");
                 Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(fireball), "火球被送墓（发动层无效达成）");
                 Assert(p2.Life == p2Life, "被中止的 cast 不结算效果（伤害 0）");
-                Assert(pool1.TempElements[ManaType.Gray] == gray1, "被中止的 cast 不付费（净效果=扣费返还）");
+                Assert(pool1.TempElements[ManaType.Gray] == gray1, "被中止的 cast 不付费（付费步未走到）");
                 Assert(core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(knock), "发动无效牌结算后入墓");
 
                 // ---- 2. 效果无效（两层无效定案：扣费不返还）：付费但跳效果 ----

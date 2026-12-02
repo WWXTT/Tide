@@ -7,7 +7,7 @@ using CardCore.Attribute;
 namespace CardCore.AI
 {
         // D4 拆分（2026-12-02）：状态判据与英雄技能块（Tapped*/KeepSet/启动就绪/ScriptScore/HeroSkill）；类本体、字段与枚举入口仍在 GreenRampStrategy.cs。
-    public sealed partial class GreenRampStrategy : AiStrategy
+    public sealed partial class GreenRampStrategy : AiStrategy
     {
         /// <summary>元素池里**已横置**的地（按 Card 实例集合；池的横置状态记在 PooledCard 上，不在 Card 上）。</summary>
         private static HashSet<Card> TappedPoolCards(GameCore core, Player me)
@@ -332,6 +332,8 @@ namespace CardCore.AI
         /// <summary>T5 固定牺牲：沃土之后、归根之前，必须直接发动英雄技能。</summary>
         public override bool ForceHeroSkill(GameCore core, Player me)
         {
+            // A 方案实验：option 段内牺牲已由执行器完成，本回合不再强制插队（防双牺牲）。
+            if (UseOptionExecutor && _optionApplied) return false;
             // 2026-11-30 启动项：T2 两只小精灵后 / T4 沃土#2 后，强制发动牺牲。
             if (IsStartupSacrificeReady(core, me)) return true;
             // 2026-11-30 启动后循环（T5 及之后）：先牺牲、后归根；张数由 HeroSkillTargetCap 管。
@@ -367,12 +369,13 @@ namespace CardCore.AI
             // 2026-12-01：模拟器在**同一个 GameCore 上原地重置**开新局，「换 core」不足以识别新局。
             // 改用原始回合号回退判定（全局回合号只会递增，重置必回 1）；否则上一局残留的 `_fixedStep`
             // 会让 T1 固定线整段跳过（实测 seed=20261368 零动作）。
-            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; }
+            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; _optionApplied = false; }
             _lastRawTurn = CoreTurn(core);
             if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
                 Console.WriteLine($"[dbg-ets] turn={turn} fixedTurn={_fixedTurn} fixedStep={_fixedStep} same={_fixedTurn == turn}");
             if (turn < 1 || _fixedTurn == turn) return;
             _fixedTurn = turn; _fixedStep = 0;
+            _optionApplied = false;
             _loopT5Bloom = false; _loopT5Sacrificed = false; LoopT5PostSacrifice = false;
             if (_loopSacrificeTurn != turn)
             {

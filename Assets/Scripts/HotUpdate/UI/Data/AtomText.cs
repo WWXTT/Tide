@@ -170,22 +170,11 @@ namespace SynergyUI
         private static TargetAxis EffectiveAxisOf(AtomicEffectConfig cfg, AtomicEffectEntry atom)
             => EffectDomainResolver.Resolve(cfg, atom).Axis;
 
-        /// <summary>全取面积轴（全部档名词用，2026-11-30 阶段2 改口径）：resolver 按 count=0
-        /// **钉域**解析（全取档显示域==运行时钉域，不出现「全部生物、全部结界」式多域文案），
-        /// 再剔 自己/角色/场地 selector（角色默认不参与全取——与 ResolveAtomTargetsAsync 全取路径
-        /// 同口径；场地每侧至多 1 张、数量档恒 1，不进全取——场地特殊化 2026-11-18）；无面积
-        /// selector 返回 null。</summary>
-        private static TargetAxis AreaAxisOf(AtomicEffectConfig cfg, AtomicEffectEntry atom)
-        {
-            var eff = EffectDomainResolver.Resolve(cfg, atom, 0).Axis;
-            if (eff == null) return null;
-            var area = new TargetAxis { Filter = eff.Filter };
-            foreach (var s in eff.Selectors)
-                if (s != null && s.Region != TargetRegion.Self && !TargetRegionRules.IsCharacter(s.Region)
-                    && !TargetRegionRules.IsFieldRegion(s.Region))
-                    area.Selectors.Add(s);
-            return area.Selectors.Count > 0 ? area : null;
-        }
+        /// <summary>全取轴（全部档名词用，2026-12-02 改口径）：resolver 轴原样返回——全取=全部
+        /// 列出的 Domain（含角色/场地；旧「剔角色/场地」随全取单域化退役）。无轴返回 null，
+        /// 调用方回退普通名词。</summary>
+        private static TargetAxis WholeAxisOf(AtomicEffectConfig cfg, AtomicEffectEntry atom)
+            => EffectDomainResolver.Resolve(cfg, atom).Axis;
 
         /// <summary>效果级作用范围版（2026-10-04 相同目标定案）：header.TargetKinds 单值优先——
         /// 并列全体原子共享同一作用范围，{target} 按效果级域渲染（关键词/指示物行 [Self] 存储态例外同口径）；
@@ -252,10 +241,10 @@ namespace SynergyUI
             string noun;
             if (atom.count == 0)
             {
-                // 全部档=域内全取：名词=面积轴短语（角色/自己不参与全取——AreaAxisOf 同口径），
-                // 「全部」同标在类别前；无面积 selector（角色专属域）保持原名词（角色无量词）。
-                var area = AreaAxisOf(cfg, atom);
-                noun = area != null ? AxisPhraseOf(area, false, 0) : TargetNoun(cfg, atom, header);
+                // 全部档=全部 Domain 全取（2026-12-02）：名词=完整轴短语（角色/场地一并列出——
+                // 与执行层全取同口径），「全部」同标在类别前；无轴回退原名词。
+                var whole = WholeAxisOf(cfg, atom);
+                noun = whole != null ? AxisPhraseOf(whole, false, 0) : TargetNoun(cfg, atom, header);
             }
             else
             {

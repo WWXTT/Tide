@@ -158,7 +158,7 @@ namespace CardCore.Editor
                 }).GetAwaiter().GetResult();
                 Assert(b.GetLife() == ubLife0 - 1 && p2.Life == p2Life0,
                     $"强制类自动全取：对方生物受 1（{ubLife0}→{b.GetLife()}）、角色不动（{p2Life0}→{p2.Life}）"
-                    + "——不弹选全域命中；角色不参与全取（2026-11-06 定案）");
+                    + "——不弹选全域命中；域=对方战场:生物（不含角色 selector，角色自然不动）");
             }
             finally
             {

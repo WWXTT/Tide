@@ -614,26 +614,37 @@ def test_ppo_update():
     ts = TrainState.create(apply_fn=agent.apply, params=params, tx=optax.adam(args.learning_rate))
     ppo_update = ttc.make_ppo_update(args)
 
-    def run(keep, mask_target=None, mask_valid=None):
+    # v24 P2（2026-12-02）：ppo_update 追加 keep 三参（b_keep_target/b_keep_valid/b_key_row_ban，
+    # 见 train_tide_complete.make_ppo_update 注释）——run() 同步透传，默认全零/全 False（=关）。
+    def run(keep, mask_target=None, mask_valid=None, keep_target=None, keep_valid=None, key_ban=None):
         n_rows = len(data["actions"])
         mt = (jnp.zeros((n_rows, MAX_CARDS), jnp.float32) if mask_target is None
               else jnp.asarray(mask_target, jnp.float32))
         mv = (jnp.zeros((n_rows, MAX_CARDS), jnp.float32) if mask_valid is None
               else jnp.asarray(mask_valid, jnp.float32))
+        kt = (jnp.zeros((n_rows, MAX_CARDS), jnp.float32) if keep_target is None
+              else jnp.asarray(keep_target, jnp.float32))
+        kv = (jnp.zeros((n_rows, MAX_CARDS), jnp.float32) if keep_valid is None
+              else jnp.asarray(keep_valid, jnp.float32))
+        kb = (jnp.zeros((n_rows, MAX_ACTIONS), jnp.bool_) if key_ban is None
+              else jnp.asarray(key_ban, jnp.bool_))
         new_ts, loss, diag = ppo_update(
             ts, ttc.stack_obs(data["obs"]), ttc.stack_rstates(data["rstates"]),
             jnp.asarray(data["actions"]), jnp.asarray(data["logprobs"]),
             jnp.asarray(advantages), jnp.asarray(returns),
             jnp.asarray(data["aux_labels"]), jnp.asarray(data["aux_mask"]),
-            mt, mv, keep)
+            mt, mv, keep, kt, kv, kb)
         return new_ts, float(loss), [float(x) for x in diag]
 
-    ts1, loss, (pg, vf, ent, kl, clip, aux, mask_aux) = run(jnp.asarray(data["id_keep"]))
-    assert np.isfinite(loss) and all(np.isfinite(x) for x in (pg, vf, ent, kl, clip, aux, mask_aux))
+    # 诊断八元组 = (pg, vf, ent, kl, clip, aux, mask_aux, keep_aux)（v24 P2 尾追加 keep_loss）
+    ts1, loss, (pg, vf, ent, kl, clip, aux, mask_aux, keep_aux) = run(jnp.asarray(data["id_keep"]))
+    assert np.isfinite(loss) and all(np.isfinite(x) for x in (pg, vf, ent, kl, clip, aux, mask_aux, keep_aux))
     assert abs(kl) < 1e-6 and clip == 0.0, f"复用采样掩码时首个 epoch 的 ratio 应精确为 1: kl={kl} clip={clip}"
     assert aux > 0, "标签齐全时辅助头损失应为正"
     # v23 动作预测 S3：合成观测没有「己方手牌」行 → mask_valid 全 0，masked BCE 分母护栏 → 0
     assert mask_aux == 0.0, f"无有效 mask 行时 mask 辅助损失应为 0，得到 {mask_aux}"
+    # v24 P2：默认 keep 标签全零（合成批无 info.keepLabels）→ keep 头分母护栏 → 0（与 mask 同待遇）
+    assert keep_aux == 0.0, f"无有效 keep 标签时 keep 辅助损失应为 0，得到 {keep_aux}"
     g = flat(ts1.params)
     assert all(bool(jnp.isfinite(v).all()) for v in g.values()), "更新后参数出现 NaN/inf"
     # 一步更新后辅助头输出层（Dense_2）必须已动；隐层 Dense_1 这一步梯度恒 0（输出层零初始化），不动属正常
@@ -642,8 +653,8 @@ def test_ppo_update():
     assert np.array_equal(np.asarray(g["params/Dense_1/kernel"]),
                           np.asarray(flat(params)["params/Dense_1/kernel"]))
     perm = np.random.default_rng(18).permutation(len(data["actions"]))
-    _, _, (_, _, _, kl_other, _, _, _) = run(jnp.asarray(data["id_keep"])[perm])
-    _, _, (_, _, _, kl_off, _, _, _) = run(None)
+    _, _, (_, _, _, kl_other, _, _, _, _) = run(jnp.asarray(data["id_keep"])[perm])
+    _, _, (_, _, _, kl_off, _, _, _, _) = run(None)
     assert kl_other > 50 * max(kl, 1e-12) and kl_off > 50 * max(kl, 1e-12), (kl, kl_other, kl_off)
     # v23 动作预测 S3：给 5 步 × 3 槽有效标签 → mask 损失 > 0，且总损失恰多出 coef·mask_loss；
     # 输出层（Dense_4，零初始化）在首个更新步就开始动，隐层 Dense_3 本步梯度恒 0
@@ -663,9 +674,21 @@ def test_ppo_update():
     assert np.array_equal(np.asarray(gm["params/Dense_3/kernel"]),
                           np.asarray(flat(params)["params/Dense_3/kernel"])), \
         "mask 头隐层本步梯度应恒 0（输出层零初始化）"
-    print(f"[11] PPO 更新链路 OK: loss={loss:.4f} aux_loss={aux:.4f} mask_aux={mask_aux:.4f} ent={ent:.3f} | "
+    # v24 P2 keep-set 头：给 5 步 × 3 槽有效标签（前 2 槽属 keep 集）→ keep 损失 > 0 且线性计入总损失；
+    # key_row_ban 留全 False（合成批无退火禁令，ratio 口径不受影响）
+    kt = np.zeros((n_rows, MAX_CARDS), np.float32)
+    kv = np.zeros((n_rows, MAX_CARDS), np.float32)
+    kt[:5, :2] = 1.0
+    kv[:5, :3] = 1.0
+    ts_k, loss_k, diag_k = run(jnp.asarray(data["id_keep"]), keep_target=kt, keep_valid=kv)
+    keep_aux_k = diag_k[7]
+    assert keep_aux_k > 0, f"有标签时 keep 辅助损失应为正，得到 {keep_aux_k}"
+    assert abs((loss_k - loss) - args.keep_aux_coef * keep_aux_k) < 1e-4, \
+        f"keep 损失应线性计入总损失：Δloss={loss_k - loss} vs coef·keep={args.keep_aux_coef * keep_aux_k}"
+    print(f"[11] PPO 更新链路 OK: loss={loss:.4f} aux_loss={aux:.4f} mask_aux={mask_aux:.4f} keep_aux={keep_aux:.4f} ent={ent:.3f} | "
           f"复用采样掩码 KL={kl:.2e} clip=0（ratio≡1）| 对照：换成别人的掩码 KL={kl_other:.2e}、"
           f"关闭 dropout KL={kl_off:.2e} | 有效 mask 标签 loss={loss_m:.4f}（+coef·{mask_aux_m:.4f}）、"
+          f"keep 标签 loss={loss_k:.4f}（+coef·{keep_aux_k:.4f}）、"
           "mask 头输出层已动 | 更新后参数全有限")
 
 

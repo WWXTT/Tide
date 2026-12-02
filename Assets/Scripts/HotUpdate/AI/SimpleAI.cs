@@ -147,7 +147,7 @@ namespace SynergyUI
             // 妨碍/压制族
             AtomicEffectType.Tap, AtomicEffectType.Freeze, AtomicEffectType.Silence,
             AtomicEffectType.Purify, AtomicEffectType.AddNullify,
-            // 两层无效（2026-10-04 定案）：发动无效（净零成本）/效果无效（扣费照付）
+            // 两层无效（2026-10-04 定案 → 12-02 重定：发动无效=发动已宣言、只跳过付费与结算 / 效果无效=扣费照付）
             AtomicEffectType.NegateEffect, AtomicEffectType.NegateActivation,
             // 夺取控制族
             AtomicEffectType.GainControl,

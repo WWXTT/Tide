@@ -36,12 +36,16 @@ namespace CardCore.Editor.Tests
     public static class SpecMasterVerifier
     {
         // ---- 夹具卡名（与 LaeMultiTargetVerifier 同源；教学池 ID 随内容重推漂移，按卡名解析。
-        //      2026-11-03 教学池红卡改名对齐：火灵→火灵·攻/守、火种→火种·锐/厚、火炬退役）----
+        //      2026-11-03 教学池红卡改名对齐：火灵→火灵·攻/守、火种→火种·锐/厚、火炬退役。
+        //      2026-12-02 夹具再跟进（火灵 2026-11-30 回改**同名双型**：仅攻/仅守各 1/1，名字不可分——
+        //      与 TideObservationDeckVerifier/LaeMultiTargetVerifier 2026-12-01 同款跟进）：
+        //      A 取 ByName 首型=仅攻（与旧火灵·攻逐位同属性）；C 改唯一名 1/1 白板「教学·灰源」
+        //      （C 仅作填充/蓝地垫材，地垫走 PooledCard 直构不查可作地性）。）----
         private const string LureName = "诱敌";
         private const string FreezeTwoName = "预组·22"; // C_B19375C1 冻结两个对方单位（蓝3·selection=Multiple·count=2）
-        private const string EnemyAName = "火灵·攻";   // 1 血
+        private const string EnemyAName = "火灵";       // 1 血（同名双型，ByName 解析到首型=仅攻）
         private const string EnemyBName = "教学·3";   // 1/1 白板（原火种·锐已改 2/2，移出 1 血夹具）
-        private const string EnemyCName = "火灵·守";   // 1 血
+        private const string EnemyCName = "教学·灰源"; // 1/1 白板 0 费（原火灵·守同名不可按名分辨，替以唯一名白板）
 
         private static readonly List<Item> Items = new List<Item>();
 
@@ -62,30 +66,33 @@ namespace CardCore.Editor.Tests
         {
             Items.Clear();
             string a1Hash = null;
+            // 2026-12-02：段级异常条目补「[FAIL]」前缀并入打印清单（Print("A"/"C"/"D"/"E")）——
+            // 此前异常只建条目不打印，汇总计 FAIL 1 而明细为空（本日 D 段夹具旧卡名异常被吞，
+            // 靠反射直调 SectionD 才挖出根因）。
             try { a1Hash = SectionA(); }
-            catch (Exception ex) { Of("A").FailWith("A 段异常中断：" + ex.Message); }
+            catch (Exception ex) { Of("A").FailWith("[FAIL] A 段异常中断：" + ex.Message); }
             try { SectionB(); }
-            catch (Exception ex) { Of("B").FailWith("B 段异常中断：" + ex.Message); }
+            catch (Exception ex) { Of("B").FailWith("[FAIL] B 段异常中断：" + ex.Message); }
             try { SectionC(); }
-            catch (Exception ex) { Of("C").FailWith("C 段异常中断：" + ex.Message); }
+            catch (Exception ex) { Of("C").FailWith("[FAIL] C 段异常中断：" + ex.Message); }
             try { SectionD(); }
-            catch (Exception ex) { Of("D").FailWith("D 段异常中断：" + ex.Message + "\n" + ex.StackTrace); }
+            catch (Exception ex) { Of("D").FailWith("[FAIL] D 段异常中断：" + ex.Message + "\n" + ex.StackTrace); }
             try { SectionE(); }
-            catch (Exception ex) { Of("E").FailWith("E 段异常中断：" + ex.Message); }
+            catch (Exception ex) { Of("E").FailWith("[FAIL] E 段异常中断：" + ex.Message); }
             try { SectionF(); }
-            catch (Exception ex) { Of("F1").FailWith("F 段异常中断：" + ex.Message); }
+            catch (Exception ex) { Of("F1").FailWith("[FAIL] F 段异常中断：" + ex.Message); }
 
             // ---- 分区打印 + 汇总 ----
             Debug.Log("[规范总校验] ===== A. 对账三件套（并行开发防串味）=====");
-            Print("A1"); Print("A2");
+            Print("A1"); Print("A2"); Print("A");
             Debug.Log("[规范总校验] ===== B. 颜色规范（复用 RunColorAudit，只报不改）=====");
             Print("B");
             Debug.Log("[规范总校验] ===== C. 减费三选一（2026-11-02 新规）=====");
-            Print("C1"); Print("C2"); Print("C3"); Print("C4"); Print("C5");
+            Print("C1"); Print("C2"); Print("C3"); Print("C4"); Print("C5"); Print("C");
             Debug.Log("[规范总校验] ===== D. 目标口径（自动构造对局回归）=====");
-            Print("D1"); Print("D2");
+            Print("D1"); Print("D2"); Print("D");
             Debug.Log("[规范总校验] ===== E. 系统规则抽检 =====");
-            Print("E1"); Print("E2"); Print("E3"); Print("E4");
+            Print("E1"); Print("E2"); Print("E3"); Print("E4"); Print("E");
             Debug.Log("[规范总校验] ===== F. P-1 稳定下标（2026-11-19）=====");
             Print("F1");
 

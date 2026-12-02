@@ -11,7 +11,7 @@
       "cost": [
         0.0,
         0.0,
-        2.0,
+        1.0,
         0.0,
         0.0
       ],
@@ -203,7 +203,7 @@
       "cost": [
         0.0,
         0.0,
-        6.0,
+        3.0,
         0.0,
         0.0
       ],
@@ -467,7 +467,7 @@
       "cost": [
         0.0,
         0.0,
-        2.0,
+        1.0,
         0.0,
         0.0
       ],
@@ -918,6 +918,13 @@
       "hash": "1A06F706",
       "timing": 19,
       "activation": 2,
+      "cost": [
+        0.0,
+        2.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "steps": [
         {
           "kind": 0,
@@ -940,6 +947,13 @@
       "hash": "0EDB028C",
       "timing": 19,
       "activation": 2,
+      "cost": [
+        0.0,
+        0.0,
+        0.0,
+        2.0,
+        0.0
+      ],
       "steps": [
         {
           "kind": 0,
@@ -1268,7 +1282,7 @@
     {
       "id": "E25B8999",
       "name": "训练·抹消",
-      "hash": "2BF6BEEE",
+      "hash": "5BDFB812",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1466,7 +1480,7 @@
     {
       "id": "9B7308B7",
       "name": "训练·净除",
-      "hash": "BCD906CE",
+      "hash": "133D6C41",
       "timing": 19,
       "activation": 2,
       "selection": 0,
@@ -1583,7 +1597,7 @@
     {
       "id": "0110A569",
       "name": "训练·净化风暴",
-      "hash": "83B3CECE",
+      "hash": "DCED792F",
       "timing": 19,
       "activation": 2,
       "selection": 2,

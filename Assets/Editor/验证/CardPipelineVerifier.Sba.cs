@@ -803,7 +803,7 @@ namespace CardCore.Editor
         /// 三类卡型定案回归（2026-10-02，与 TideServer verify V9 段同口径）：
         /// ①法术全额计价——延迟折 f=d(Ĉ) 已随 2026-10-31 阶梯减价删除整链退役（旧「法术同折/法术豁免」
         ///   两代口径均废；S+E+K 全额，三类卡型同价式）；
-        /// ②域数据——伤害族开放无生命域 3,4（法术伤害可消耐久）；冻结域 2026-11-02 改版收紧对方 2；
+        /// ②域数据——伤害族开放无生命域 3,4（法术伤害可消耐久）；冻结域 2026-12-02 拆两行（生物/元素池）；
         /// ③结界耐久战斗侧——入场初始化耐久、受击（战斗/法术同管线）恒 -1 不落血、
         ///   归零直送墓（Smashed 直毁不经死亡决策表）、SBA 生命管线不扫无生命单位；
         /// ④攻击目标显式化——结界=合法攻击目标；非战场卡（FieldZone 英雄技能卡）不可被攻击。
@@ -851,16 +851,19 @@ namespace CardCore.Editor
                 Assert(ok, $"{what}：Domain=[{row?.Domain ?? "<null>"}] Zh=[{domAxis?.Zh ?? "?"}] ≠ 期望 [{expect}]");
             }
             AssertDomains(AtomicEffectType.DealDamage, "双方战场:生物；双方战场:结界；双方角色", "伤害族行域（未折叠表级声明）");
-            // 2026-11-16「加强绿色」裁定（8b46a8d01）：冻结可指地牌——Domain 并入 双方元素池:卡
-            //（表行「特殊裁定：可用以地牌为目标，被此效果横置的地牌不会在横置时产生元素」）。
-            // 旧「B1 定案：冻结无元素池」口径作废；契约 §6 现语义=面积域不含元素池地牌、
-            // 显式声明元素池区域 selector 才可达（本行即显式声明）。
-            AssertDomains(AtomicEffectType.Freeze, "双方战场:生物；双方元素池:卡",
-                "冻结行域（未折叠表级声明——2026-11-16 可指地牌裁定；运行时 p=-1 极性折叠为对方侧）");
+            // 2026-12-02 用户定案：冻结拆两行——生物冻结（1 蓝，Domain 双方战场:生物）与
+            // 寒冬（2 蓝，Domain 双方元素池:卡；承接 2026-11-16「可指地牌」裁定与表行特殊裁定）。
+            // GetByType(Freeze) 取表内后置的既有生物行（新行插在其前，保持旧口径末行覆盖）。
+            AssertDomains(AtomicEffectType.Freeze, "双方战场:生物",
+                "冻结行域（2026-12-02 拆行：生物冻结 1 蓝；运行时 p=-1 极性折叠为对方侧）");
             var freezeRowB1 = CardCore.Attribute.AtomicEffectTable.GetByType(AtomicEffectType.Freeze);
             Assert(CardCore.TargetAxisRules.TryParseDomain(freezeRowB1?.Domain, out var freezeAxis)
-                   && freezeAxis.Zh == "双方战场:生物；双方元素池:卡",
-                   "冻结 Domain=双方战场:生物; 双方元素池:卡（2026-11-16 裁定：地牌经元素池区域 selector 显式声明可达——表行特殊裁定注明）");
+                   && freezeAxis.Zh == "双方战场:生物",
+                   "冻结 Domain=双方战场:生物（2026-12-02 拆行：生物 1 蓝）");
+            var winterRowB1 = CardCore.Attribute.AtomicEffectTable.GetByHashId("a1528bb8");
+            Assert(CardCore.TargetAxisRules.TryParseDomain(winterRowB1?.Domain, out var winterAxis)
+                   && winterAxis.Zh == "双方元素池:卡",
+                   "寒冬 Domain=双方元素池:卡（2026-12-02 拆行：2 蓝；承接可指地牌裁定/特殊裁定）");
 
             // ---- ③④ 结界耐久全流程（自开新局，合成卡组） ----
             var filler = Enumerable.Range(0, 8).Select(i => new CardData

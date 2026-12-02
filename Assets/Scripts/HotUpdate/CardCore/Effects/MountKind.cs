@@ -32,7 +32,8 @@ namespace CardCore
         /// 黑名单走位 7（名单在表：守护/再生/绝缘体——与光环 live-query 持续语义冲突）。</summary>
         Keyword = 0,
         /// <summary>指示物行（2026-10-07 与关键词同型定案）：赋予形态落槽=行默认域按极性定侧
-        ///（2026-11-08 与关键词同口径，{1..8}「任意卡」旧存储态退役；域换选走 dd-domain 写 entry.domain）；
+        ///（2026-11-08 与关键词同口径，{1..8}「任意卡」旧存储态退役；2026-12-02 起 dd-domain 只读、
+        /// 不写 entry.domain）；
         /// 持续与计价由指示物规格（CounterSpec）承载，效果级持续档不生效。</summary>
         Counter = 1,
         /// <summary>不可随机（黑名单）：标此位的行禁数值随机；未标且描述含 {value} 的行默认可随机。</summary>
@@ -81,6 +82,10 @@ namespace CardCore
         /// 跳过回合×3；**召唤衍生物不挂本位**——作为普通无域原子可组合/可引用/可奖励，
         /// 仅因无目标参数不可作代价（2026-11-29 用户定案）。</summary>
         NoCompose = 10,
+        /// <summary>仅并列位（2026-12-02 用户定案）：免疫类声明原子（效果的发动/执行不会被无效）——
+        /// **只能作为并列槽 2**与主效果并排；合成器库只在并列形态、选中第二槽时列出；
+        /// 不入分支主干/Then 奖励/光环（CanBeRewardRow/CanMountAsAura 排除）。</summary>
+        ParallelOnly = 11,
         /// 2026-11-18 墓碑清理：NoWhole（不可全体，P2-1 2026-11-04）位退役——数量=全部档的
         /// 区分点改由**有无 Domain** 承担（无域行轴空恒收 1；有域行按域走 AllowsAllTarget），
         /// 表列与消费口（CardEffectConverter/EffectComposerScreen）已全删。
@@ -106,6 +111,7 @@ namespace CardCore
             "有限分支", // 8 SituationGate（2026-10-23 入表——门槛行身份/挂载/预算位）
             "动态费用", // 9 DynamicCost（2026-10-24——不可作 Then 奖励；2026-11-20 兼任直接引用专属·组合库隐藏）
             "不可组合", // 10 NoCompose（2026-11-29——显式禁组合；替代「无 Domain = 不可组合」懒判据）
+            "仅并列",   // 11 ParallelOnly（2026-12-02——免疫原子：只作并列槽 2）
         };
 
         /// <summary>成员中文名（越界回退枚举名）。</summary>

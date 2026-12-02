@@ -70,21 +70,19 @@ namespace CardCore
         public int GetTurnUsageOf(string effectId, Entity source)
             => string.IsNullOrEmpty(effectId) ? 0 : _usageTracker.GetTurnUsage(UsageKeyOf(effectId, source));
 
-        /// <summary>记账并播报（各 RecordActivation 调用点统一走此口——UI (x/y) 读数的事件源）。</summary>
+        /// <summary>记账并播报（各 RecordActivation 调用点统一走此口——读数事件源）。</summary>
         private void RecordUse(EffectDefinition effect, Entity source)
         {
             _usageTracker.RecordActivation(UsageKey(effect, source));
             EventManager.Instance.Publish(new EffectUsageChangedEvent { EffectId = effect?.Id, Source = source });
         }
 
-        /// <summary>退账并播报（发动层无效退回入栈记账——读数须同步回退）。
-        /// §11：每卡效果预算同步退款（发动无效不计入 30 计数）。</summary>
-        private void RefundUse(EffectDefinition effect, Entity source)
+        /// <summary>发动计数补记（2026-12-02 定案：**发动已宣言**，发动无效/效果无效都照记一次）：
+        /// 触发式在 ProcessTriggeredEffects 入栈口已记——此处只补记非触发式（主动/自动），防双记。</summary>
+        private void RecordActivationOnce(EffectDefinition effect, EffectInstance instance)
         {
-            _usageTracker.RefundActivation(UsageKey(effect, source));
-            if (source is Card budgetCard)
-                CardEffectBudget.Instance.Refund(budgetCard);
-            EventManager.Instance.Publish(new EffectUsageChangedEvent { EffectId = effect?.Id, Source = source });
+            if (instance.TriggeringEvent == null)
+                RecordUse(effect, instance.Source);
         }
 
         /// <summary>
@@ -279,14 +277,13 @@ namespace CardCore
             // 目标选取（按 N 消费预选队列）同表；幂等。
             CostDerivationService.ApplyDynamicCounts(effect, instance.DynamicCounts);
 
-            // 发动层无效（2026-10-04 两层无效定案，NegateActivation 标记）：发动本身作废——净零成本跳过：
-            // 不移除潜行（未真正发动过效果）、不扣元素费/特殊代价（主动=不扣费，横置为声明期代价不重置）、
-            // 不结算原子；触发式退还入栈时的发动次数记账（不计入发动次数）。
+            // 发动层无效（2026-12-02 定案：**发动已宣言**，只跳过付费与结算）：
+            // 不扣元素费/特殊代价、不结算原子；横置=声明期代价不退、潜行属效果侧消耗随效果跳过。
+            // 发动次数照记（首效门/OncePerTurn 读数不退还）：主动在此补记、触发式入栈口已记一次。
             if (instance.IsActivationNegated)
             {
                 instance.IsResolved = true;
-                if (instance.TriggeringEvent != null)
-                    RefundUse(effect, instance.Source);
+                RecordActivationOnce(effect, instance);
                 EventManager.Instance.Publish(new EffectResolveEvent
                 {
                     ResolvedEffect = instance.SourceEffect,
@@ -429,12 +426,12 @@ namespace CardCore
             }
 
             // 效果层无效（2026-10-04 两层无效定案，NegateEffect 标记）：发动照常——计费已付（不返还）、
-            // 潜行已移除、横置不重置（声明期代价）；效果不结算，主动发动次数照记
-            //（触发式入栈时已记、不退——计入发动次数）。强制桶同走此门（受效果无效管制）。
+            // 潜行已移除、横置不重置（声明期代价）；效果不结算，发动次数照记
+            //（触发式入栈时已记一次——此处不补，防双记）。强制桶同走此门（受效果无效管制）。
             if (instance.IsEffectNegated)
             {
                 instance.IsResolved = true;
-                RecordUse(effect, instance.Source);
+                RecordActivationOnce(effect, instance);
                 EventManager.Instance.Publish(new EffectResolveEvent
                 {
                     ResolvedEffect = instance.SourceEffect,
@@ -513,8 +510,7 @@ namespace CardCore
             // 键含来源实例（2026-10-03）——同名卡/临时复制各记各的。
             //（充能跳过段已随 2026-11-05 充能系统动作化改版删除——充能不再是卡上效果，
             // 每回合规额台账在 StackEngine 充能专账。）
-            if (instance.TriggeringEvent == null)
-                RecordUse(effect, instance.Source);
+            RecordActivationOnce(effect, instance);
 
             // 眠蚀光环主动结算点直调块已删（2026-10-31 整链退役——见 RuleAuraSystem 墓碑注）
 

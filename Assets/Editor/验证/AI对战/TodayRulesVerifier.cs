@@ -21,12 +21,11 @@ namespace CardCore.Editor.Tests
     /// B 费用增减：AddCostUpGray（p=−1）converter 后轴=对方手牌:卡、AddCostDownGray（p=+1）
     ///   轴=己方手牌:卡；count=0 与 2 均不被收 1；运行时候选只取对应侧手牌
     ///   （TargetAxisResolver 真实取件，非手牌侧零混入）。
-    /// C 数量档（converter 装载守卫）：count=0 需域含至少一个可全取 selector（2026-11-29 口径：
-    ///   战场/手牌/墓地/除外区/元素池开放；牌库/角色/场地不开放）；混合域里的角色 selector 不阻断全取
-    ///   （执行期剔角色实体）；**全取单域化**：多 selector 默认收窄到原子表第一个可用域
-    ///   （「全部生物」「全部结界」是两个域）；纯角色/场地/Self 与牌库收 1；
+    /// C 数量档（converter 装载守卫，2026-12-02 口径）：count=0 需域含至少一个面积 selector
+    ///   （战场/手牌/墓地/除外区/元素池）且**不含牌库 selector**；角色/场地 selector 不阻断且纳入全取；
+    ///   **全取=全部列出的 Domain**（不再钉第一个可用域）；纯角色/场地/Self 与牌库收 1；
     ///   count=2/3 角色收 1，元素池/牌库/墓地/除外区保留 2/3；Self 收 1。
-    /// D 光环：DomainOptionsOf 对全部 IsAuraLike 行返回空（dd-domain 隐藏，反射 internal）；
+    /// D 光环：DomainDisplayOf 对全部 IsAuraLike 行返回空（dd-domain 隐藏，反射 public static）；
     ///   AllowedScopesOfPolarity 极性门控（p=0 只双方 / +1 {己方,双方} / −1 {对方,双方}，反射）；
     ///   AuraGrantRejectReason 全 +1 效果可授予、含 0/−1 原子拒绝；
     ///   连接条目 scope=0（无箭头不生效/箭头指向生效）、场地属性降低条目 scope=3（无需箭头打对方战场）。
@@ -312,34 +311,34 @@ namespace CardCore.Editor.Tests
                 => CardEffectConverter.ConvertAtomForUI(Entry(AtomicEffectType.Purify, count: 1, domain: domain))
                    ?.Axis?.Zh ?? "（null）";
 
-            // C1 count=0（全域）开放面：战场/手牌/墓地/除外区/元素池合法；牌库/角色/场地收 1
-            //（2026-11-29 用户定案：只有牌库/角色/场地不开放全取——墓地/除外区/元素池初始可为 0、
-            //  对局推进才积累，如回收墓地全部/冻结全部地牌）
+            // C1 count=0（全域）开放面（2026-12-02 改口径：全取=全部列出的 Domain）：至少一个
+            // 面积 selector（战场/手牌/墓地/除外区/元素池）且不含牌库 selector；角色/场地参与全取、
+            // 不阻断；纯牌库/纯角色/纯场地/自己无面积目标 → 收 1。
             Check(ConvCount("双方战场:生物", 0) == 0, "C1 战场 count=0 → 保留 0（全域合法）");
             Check(ConvCount("双方手牌:卡", 0) == 0, "C1 手牌 count=0 → 保留 0（全域合法）");
             Check(ConvCount("己方墓地:卡", 0) == 0, "C1 墓地 count=0 → 保留 0（全取合法——2026-11-29）");
             Check(ConvCount("己方除外区:卡", 0) == 0, "C1 除外区 count=0 → 保留 0（全取合法——2026-11-29）");
             Check(ConvCount("己方元素池:卡", 0) == 0, "C1 元素池 count=0 → 保留 0（全取合法——冻结全部地牌）");
-            Check(ConvCount("己方牌库:卡", 0) == 1, "C1 牌库 count=0 → 收 1（牌库不开放全取）");
-            Check(ConvCount("己方角色", 0) == 1, "C1 角色 count=0 → 收 1");
-            Check(ConvCount("自己", 0) == 1, "C1 Self count=0 → 收 1");
-            Check(ConvCount("己方场地", 0) == 1, "C1 场地 count=0 → 收 1（场地每侧至多 1 张）");
-            // 2026-11-29 全取档放宽：混合域（面积 + 角色）保留 0（角色实体全取时剔除，角色仍可 1/2/3 指名）；
-            // 混合域里的元素池/墓地同样可全取（单域化后钉到第一个可用域）。
+            Check(ConvCount("己方牌库:卡", 0) == 1, "C1 牌库 count=0 → 收 1（牌库阻断全取）");
+            Check(ConvCount("己方角色", 0) == 1, "C1 纯角色 count=0 → 收 1（无面积 selector）");
+            Check(ConvCount("自己", 0) == 1, "C1 Self count=0 → 收 1（无面积 selector）");
+            Check(ConvCount("己方场地", 0) == 1, "C1 纯场地 count=0 → 收 1（无面积 selector）");
+            // 混合域（面积 + 角色/场地）：保留 0，执行期角色/场地参与全取（2026-12-02）。
             Check(ConvCount("双方战场:生物; 双方角色", 0) == 0,
-                  "C1 战场+角色混合域 count=0 → 保留 0（角色不阻断全取——2026-11-29）");
+                  "C1 战场+角色混合域 count=0 → 保留 0（角色参与全取——2026-12-02）");
             Check(ConvCount("双方战场:生物; 双方元素池:卡", 0) == 0,
                   "C1 战场+元素池混合域 count=0 → 保留 0（元素池可全取——2026-11-29）");
-            // 2026-11-29 全取单域化：「全部生物」「全部结界」是两个域——多 selector 默认取第一个可用面积域
-            if (TargetAxisRules.TryParseDomain("双方战场:生物; 双方战场:结界; 双方角色", out var multiAxis))
-            {
-                var single = TargetAxisRules.FirstAllTargetDomain(multiAxis);
-                Check(single != null && single.Zh == "双方战场:生物",
-                      $"C1 全取单域化：多域默认第一个可用域（实际 {single?.Zh ?? "null"}）");
-            }
-            if (TargetAxisRules.TryParseDomain("己方牌库:卡", out var deckAxis))
-                Check(TargetAxisRules.FirstAllTargetDomain(deckAxis) == null,
-                      "C1 全取单域化：牌库域无可全取域（null）");
+            // 牌库 selector 阻断：含牌库的混合域不可全取（整库全取超模——拆原子表达）。
+            Check(ConvCount("双方手牌:卡; 双方牌库:卡", 0) == 1,
+                  "C1 手牌+牌库混合域 count=0 → 收 1（牌库 selector 阻断全取——2026-12-02）");
+            // 全取不再钉域（2026-12-02）：多 selector 轴原样保留，执行层逐 selector 全取。
+            Check(ConvCount("双方战场:生物; 双方战场:结界; 双方角色", 0) == 0,
+                  "C1 三域混合 count=0 → 保留 0（全取=全部 Domain）");
+            string fullAxis = CardEffectConverter.ConvertAtomForUI(
+                    Entry(AtomicEffectType.SwapPowerLife, count: 0, domain: "双方战场:生物; 双方战场:结界; 双方角色"))
+                ?.Axis?.Zh ?? "（null）";
+            Check(fullAxis == "双方战场:生物；双方战场:结界；双方角色",
+                  $"C1 全取不再钉域：轴=全部 selector（p=0 不折叠；实际 {fullAxis}）");
 
             // C2 count=2/3：角色收 1；元素池/牌库/墓地/除外区保留
             Check(ConvCount("己方角色", 2) == 1 && ConvCount("己方角色", 3) == 1, "C2 角色 count=2/3 → 均 收 1");
@@ -361,11 +360,11 @@ namespace CardCore.Editor.Tests
         {
             Log.AppendLine("[Verify·D] ---- 光环（Domain 退役 / 极性门控 / 授予资格 / scope 约定）----");
 
-            // D1 DomainOptionsOf 对全部光环行返回空（反射 internal static；dd-domain 隐藏）
+            // D1 DomainDisplayOf 对全部光环行返回空（dd-domain 只读 chip 隐藏）
             var composerType = typeof(SynergyUI.EffectComposerScreen);
-            var miOptions = composerType.GetMethod("DomainOptionsOf",
+            var miOptions = composerType.GetMethod("DomainDisplayOf",
                 BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            Check(miOptions != null, "D1 反射取到 EffectComposerScreen.DomainOptionsOf（internal static）");
+            Check(miOptions != null, "D1 反射取到 EffectComposerScreen.DomainDisplayOf（public static）");
             if (miOptions != null)
             {
                 var offenders = new List<string>();
@@ -375,14 +374,14 @@ namespace CardCore.Editor.Tests
                     if (cfg == null || !Enum.TryParse<AtomicEffectType>(cfg.EnumName, out var t)) continue;
                     if (!RuleAuraComponents.IsAuraLike(t)) continue;
                     auraRows++;
-                    var opts = miOptions.Invoke(null, new object[] { cfg, false }) as List<string>;
+                    var opts = miOptions.Invoke(null, new object[] { cfg, null, false, false }) as List<string>;
                     if (opts != null && opts.Count > 0)
                         offenders.Add($"{cfg.EnumName}({cfg.HashId})→{opts.Count} 项");
                 }
-                Log.AppendLine($"[Verify·D] 光环行 {auraRows} 行扫描 DomainOptionsOf");
+                Log.AppendLine($"[Verify·D] 光环行 {auraRows} 行扫描 DomainDisplayOf");
                 Check(auraRows >= 10, $"D1 光环行数={auraRows}（期望 ≥10——枚举面未被误收缩）");
                 Check(offenders.Count == 0,
-                    $"D1 全部 IsAuraLike 行 DomainOptionsOf 为空（违规：{string.Join("；", offenders)}；期望无）");
+                    $"D1 全部 IsAuraLike 行 DomainDisplayOf 为空（违规：{string.Join("；", offenders)}；期望无）");
             }
 
             // D2 极性门控（反射 private static AllowedScopesOfPolarity；方向码 1=己方 2=双方 3=对方）

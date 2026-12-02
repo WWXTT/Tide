@@ -728,46 +728,46 @@ namespace CardCore.Editor
             Assert(slotsBefore == slotsAfter && slotsAfter == 1,
                    $"挂代价不计槽（挂前 {slotsBefore} / 挂后 {slotsAfter}——灰槽位费已删）");
 
-            // ---- ⑧ 代价门锁侧（2026-11-30 用户定案：域=受益方反面·单域锁死；牌库数量恒 1） ----
-            // DomainOptionsOf 代价语境（costGate=true）按 CostLockPolarity 取反收窄：抽牌(p=+1)
+            // ---- ⑧ 代价门锁侧（2026-11-30 用户定案：域=受益方反面；2026-12-02 改只读 chip 展示） ----
+            // DomainDisplayOf 代价语境（costGate=true）按 CostLockPolarity 取反收窄：抽牌(p=+1)
             // 代价=对方牌库（对手抽牌·资敌）、弃牌(p=−1)代价=己方手牌（自己弃牌·自伤）、弹回(p=−1)
             // 双 selector 均锁己方；效果语境（false）照旧行极性——回归零漂移。数量恒 1（牌库域）
-            // 的 tiers 归一在 BindAtomTargetRow 局部（deckCost），本节断言其判定源=锁侧选项与极性。
+            // 的 tiers 归一在 BindAtomTargetRow 局部（deckCost），本节断言其判定源=锁侧轴与极性。
             var drawCfg = Cfg(AtomicEffectType.DrawCard);
             var discardCfg = Cfg(AtomicEffectType.DiscardCard);
             Assert(SynergyUI.EffectComposerScreen.CostLockPolarity(drawCfg) == -1f
                    && SynergyUI.EffectComposerScreen.CostLockPolarity(discardCfg) == 1f,
                    "代价锁侧极性：p>0→−1（锁对方·资敌）/ p<0→+1（锁己方·自伤）——与 PayloadCostDomain wantEnemy 同口径");
-            var drawCost = SynergyUI.EffectComposerScreen.DomainOptionsOf(drawCfg, false, true);
+            var drawCost = SynergyUI.EffectComposerScreen.DomainDisplayOf(drawCfg, null, false, true);
             Assert(drawCost.Count == 1 && drawCost[0] == "对方牌库:卡",
                    $"代价=抽牌 域=对方牌库·对手抽牌（实际：{string.Join(";", drawCost)}）");
-            var drawEff = SynergyUI.EffectComposerScreen.DomainOptionsOf(drawCfg, false);
+            var drawEff = SynergyUI.EffectComposerScreen.DomainDisplayOf(drawCfg, null, false);
             Assert(drawEff.Count == 1 && drawEff[0] == "己方牌库:卡",
                    $"效果=抽牌 域=己方牌库（回归不变）（实际：{string.Join(";", drawEff)}）");
-            var discardCost = SynergyUI.EffectComposerScreen.DomainOptionsOf(discardCfg, false, true);
+            var discardCost = SynergyUI.EffectComposerScreen.DomainDisplayOf(discardCfg, null, false, true);
             Assert(discardCost.Count == 1 && discardCost[0] == "己方手牌:卡",
                    $"代价=弃牌 域=己方手牌·自己弃牌（实际：{string.Join(";", discardCost)}）");
-            var discardEff = SynergyUI.EffectComposerScreen.DomainOptionsOf(discardCfg, false);
+            var discardEff = SynergyUI.EffectComposerScreen.DomainDisplayOf(discardCfg, null, false);
             Assert(discardEff.Count == 1 && discardEff[0] == "对方手牌:卡",
                    $"效果=弃牌 域=对方手牌（回归不变）（实际：{string.Join(";", discardEff)}）");
-            var returnCost = SynergyUI.EffectComposerScreen.DomainOptionsOf(
-                Cfg(AtomicEffectType.ReturnToHand), false, true);
+            var returnCost = SynergyUI.EffectComposerScreen.DomainDisplayOf(
+                Cfg(AtomicEffectType.ReturnToHand), null, false, true);
             Assert(returnCost.Count == 2 && returnCost[0] == "己方战场:生物" && returnCost[1] == "己方战场:结界",
                    $"代价=弹回 双 selector 均锁己方侧（实际：{string.Join(";", returnCost)}）");
 
-            // ---- ⑨ 域显示单一化（2026-11-30 阶段2：des/摘要/域下拉三处与运行时同口径） ----
+            // ---- ⑨ 域显示单一化（2026-11-30 阶段2；2026-12-02 域下拉改只读 chip：des/摘要/chip 三处同口径） ----
             // des 行 AtomParamLine 为 private static——反射直调（CardComposerScreen 探针同惯例）。
             System.Reflection.MethodInfo paramLineOf = typeof(SynergyUI.EffectComposerScreen).GetMethod(
                 "AtomParamLine", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             string DesOf(CardCore.Attribute.AtomicEffectConfig c, CardCore.AtomicEffectEntry a)
-                => paramLineOf?.Invoke(null, new object[] { c, a }) as string;
+                => paramLineOf?.Invoke(null, new object[] { c, a, false }) as string;
             // ① 洗回 实例 kinds[9,10]：三处都显示「己方墓地:卡」——极性单侧不变量的显示面
             //    （实例双侧 kinds 不得恢复双方，显示/候选/摘要一个口径；载入不写回 atom.domain）。
             var xhCfg = Cfg(AtomicEffectType.ShuffleIntoDeck);
             var xhAtom = new CardCore.AtomicEffectEntry { refId = xhCfg.HashId, value = 1, domain = "双方墓地:卡" };
-            var xhDrop = SynergyUI.EffectComposerScreen.DomainOptionsOf(xhCfg, false);
+            var xhDrop = SynergyUI.EffectComposerScreen.DomainDisplayOf(xhCfg, xhAtom, false);
             Assert(xhDrop.Count == 1 && xhDrop[0] == "己方墓地:卡",
-                   $"洗回 域下拉=己方墓地:卡（p=+1 单侧；实际：{string.Join(";", xhDrop)}）");
+                   $"洗回 域展示=己方墓地:卡（p=+1 单侧；实际：{string.Join(";", xhDrop)}）");
             string xhDes = DesOf(xhCfg, xhAtom);
             Assert(xhDes != null && xhDes.Contains("作用范围：己方墓地:卡") && !xhDes.Contains("双方"),
                    $"洗回 des 作用范围=己方墓地:卡（实例 kinds[9,10] 折叠显示；实际：{xhDes}）");
@@ -776,17 +776,17 @@ namespace CardCore.Editor
                    $"洗回 摘要=「{xhRender}」——{{target}} 按 resolver 轴渲染（极性折叠显示，不再原样输出双方域）");
             // ② 占卜 p=0：域下拉含「双方牌库:卡」（中性可双方，不被误折叠——极性单侧不变量的
             //    p=0 豁免面）。
-            var scryDrop = SynergyUI.EffectComposerScreen.DomainOptionsOf(Cfg(AtomicEffectType.LookAtTopCards), false);
+            var scryDrop = SynergyUI.EffectComposerScreen.DomainDisplayOf(
+                Cfg(AtomicEffectType.LookAtTopCards), null, false);
             Assert(scryDrop.Contains("双方牌库:卡"),
-                   $"占卜 p=0 域下拉含双方牌库:卡（中性可双方；实际：{string.Join(";", scryDrop)}）");
-            // ③ 全取档（count=0）显示域==运行时钉域：伤害行 count=0 → des 作用范围=对方战场:生物
-            //    （resolver 钉域单 selector——不出现「全部生物、全部结界」式多域文案）。
+                   $"占卜 p=0 域展示含双方牌库:卡（中性可双方；实际：{string.Join(";", scryDrop)}）");
+            // ③ 全取档（count=0）不再钉域（2026-12-02）：伤害行 count=0 → des 作用范围保留全部三域
+            //    （对方战场:生物；对方战场:结界；对方角色——与执行层全取同口径）。
             var dmgCfg = Cfg(AtomicEffectType.DealDamage);
             var wholeAtom = new CardCore.AtomicEffectEntry { refId = dmgCfg.HashId, value = 1, count = 0 };
             string wholeDes = DesOf(dmgCfg, wholeAtom);
-            Assert(wholeDes != null && wholeDes.Contains("作用范围：对方战场:生物")
-                   && !wholeDes.Contains("对方战场:结界") && !wholeDes.Contains("对方角色"),
-                   $"全取档显示域=钉域（实际：{wholeDes}）——count=0 钉到第一个可全取域（resolver 单源，2026-11-29 口径）");
+            Assert(wholeDes != null && wholeDes.Contains("作用范围：对方战场:生物；对方战场:结界；对方角色"),
+                   $"全取档显示域=全部 selector（实际：{wholeDes}）——count=0 不再钉域（2026-12-02 口径）");
         }
 
         /// <summary>

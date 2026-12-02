@@ -399,7 +399,7 @@
   {
     "ID": "c770c18f",
     "TextHash": "c770c18f",
-    "Domain": "双方战场:生物,结界",
+    "Domain": "双方战场:生物",
     "EnumName": "失效",
     "DisplayName": "对{target}附加{value}层失效指示物（不可发动自动效果）",
     "EffectType": "AddNullify",
@@ -416,11 +416,11 @@
     "特殊裁定": "自动效果是指固定时机发动的效果，包含：本体和指示物赋予的关键词，不包含光环赋予的效果"
   },
   {
-    "ID": "973884b1",
-    "TextHash": "ee41fe03",
-    "Domain": "双方战场:生物; 双方元素池:卡",
-    "EnumName": "冻结",
-    "DisplayName": "冻结{target}：横置并放置{value}层冻结指示物，冻结期间无法重置，持有者回合结束时自动解除一层冻结",
+    "ID": "a1528bb8",
+    "TextHash": "a1528bb8",
+    "Domain": "双方元素池:卡",
+    "EnumName": "寒冬",
+    "DisplayName": "使{target}冻结：横置并放置{value}层冻结指示物，冻结期间无法重置，持有者回合结束时自动解除一层冻结",
     "EffectType": "Freeze",
     "TargetFilter": null,
     "Polarity": -1,
@@ -433,6 +433,24 @@
       0
     ],
     "特殊裁定": "可用以地牌为目标，被此效果横置的地牌不会在横置时产生元素"
+  },
+  {
+    "ID": "973884b1",
+    "TextHash": "ee41fe03",
+    "Domain": "双方战场:生物",
+    "EnumName": "冻结",
+    "DisplayName": "冻结{target}：横置并放置{value}层冻结指示物，冻结期间无法重置，持有者回合结束时自动解除一层冻结",
+    "EffectType": "Freeze",
+    "TargetFilter": null,
+    "Polarity": -1,
+    "MountKinds": "指示物",
+    "Tags": "衰退型",
+    "ManaList": [
+      0,
+      0,
+      1,
+      0
+    ]
   },
   {
     "ID": "d3ed120d",

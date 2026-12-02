@@ -110,6 +110,8 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.LockCard, SpecColor.Blue },                    // 锁定=无法使用（行动许可）
             { CardCore.AtomicEffectType.NegateActivation, SpecColor.Blue },            // 反制打断=节奏
             { CardCore.AtomicEffectType.NegateEffect, SpecColor.Blue },
+            { CardCore.AtomicEffectType.NegateActivationImmune, SpecColor.Blue },      // 发动无效免疫=并列免疫族（2026-12-02 用户定案蓝1，与反制打断同轴；枚举注释/缺陷自检修复_2026-12.md 同口径）
+            { CardCore.AtomicEffectType.NegateEffectImmune, SpecColor.Blue },          // 执行无效免疫=并列免疫族（2026-12-02 用户定案蓝1，同上）
             { CardCore.AtomicEffectType.TakeExtraTurn, SpecColor.Blue },               // 额外回合=节奏
             { CardCore.AtomicEffectType.SkipTurn, SpecColor.Blue },                    // 跳过阶段/回合=节奏（四相位档同）
             { CardCore.AtomicEffectType.GrantStealth, SpecColor.Blue },                // 特例：潜行=蓝

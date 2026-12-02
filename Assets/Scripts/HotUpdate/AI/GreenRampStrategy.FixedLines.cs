@@ -7,7 +7,7 @@ using CardCore.Attribute;
 namespace CardCore.AI
 {
         // D4 拆分（2026-12-02）：固定线执行 ForcePlayCard（T2/T4/T5）与出牌评分 CardPlayScore；类本体、字段与枚举入口仍在 GreenRampStrategy.cs。
-    public sealed partial class GreenRampStrategy : AiStrategy
+    public sealed partial class GreenRampStrategy : AiStrategy
     {
         /// <summary>2026-11-16 固定计划：T1 小精灵；T3 小精灵→沃土；T5 沃土→（牺牲后）归根。
         /// 计划内的牌按顺序强制打出；计划外/盈余费回落 CardPlayScore。</summary>
@@ -19,11 +19,12 @@ namespace CardCore.AI
                 : core.TurnEngine.TurnNumber - 1;
             if (turn < 1) return null;
             // 2026-12-01：新局判定见 EnsureTurnState——用原始回合号回退（重置必回 1）清固定步。
-            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; }
+            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; _optionApplied = false; }
             _lastRawTurn = CoreTurn(core);
             if (_fixedTurn != turn)
             {
                 _fixedTurn = turn; _fixedStep = 0;
+                _optionApplied = false;
                 _loopT5Bloom = false; _loopT5Sacrificed = false; LoopT5PostSacrifice = false;
                 if (_loopSacrificeTurn != turn)
                 {
@@ -56,6 +57,51 @@ namespace CardCore.AI
             var hand = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
             Card Find(string n) => hand.FirstOrDefault(c => c != null && NameOf(c) == n
                 && GameActions.CanAffordCast(core, me, c, 0));
+
+            // A 方案上限实验（2026-12-02）：UseOptionExecutor=true 时，脚本照常判固定段时机
+            //（沿用各段入口闸：T1=StartupKeyReady、T3=先手有沃土可付 / 后手池≥6 且沃土可付、
+            // T5=T6KeyReady），闸一过即整段改走 GreenOptionExecutor mode 1/2/3，
+            // 本回合脚本固定步与牺牲插入全部封掉（_optionApplied）。
+            if (UseOptionExecutor && !_optionApplied && (turn == 1 || turn == 3 || turn == 5))
+            {
+                bool first = ReferenceEquals(core.Player1, me);
+                bool gate;
+                if (turn == 1)
+                {
+                    gate = StartupKeyReady(core, me);                    // = LAE mode1 前置
+                }
+                else if (turn == 3)
+                {
+                    // LAE mode2 前置：沃土+归根在手；后手另加可再铺 ≥2 地（地余量≥2 ∧ 非key可烧卡≥2）。
+                    bool t4Key = HandCopies(core, me, NameBloom) > 0 && HandCopies(core, me, NameReturn) > 0;
+                    bool slack = first || (core.ElementPool.GetLandCap(me) - TotalLands(core, me) >= 2
+                                           && CountLandFoldEligible(core, me) >= 2);
+                    // 时机闸（脚本同判）：后手池≥6 且沃土可付；先手沃土可付。
+                    bool timing = Find(NameBloom) != null && (first || PoolCount(core, me) >= 6);
+                    gate = t4Key && slack && timing;
+                }
+                else
+                {
+                    if (!_t6KeyOk) _t6KeyOk = T6KeyReady(core, me);
+                    // LAE mode3 前置：池/墓有阿格洛斯（=T6KeyReady）∧ 归根在手且按卡可付 ∧ 有可献材料。
+                    var ret = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+                        .FirstOrDefault(c => c != null && NameOf(c) == NameReturn);
+                    bool material = (core.ZoneManager.GetCards(me, Zone.Battlefield)?.Count ?? 0) > 0
+                        || core.ElementPool.GetPooledCards(me).Any(pc => pc?.SourceCard != null)
+                        || (core.ZoneManager.GetCards(me, Zone.ElementPool)?.Count ?? 0) > 0;
+                    gate = _t6KeyOk && ret != null && GameActions.CanAffordCast(core, me, ret, 0) && material;
+                }
+                if (gate)
+                {
+                    int mode = turn == 1 ? 1 : turn == 3 ? 2 : 3;
+                    bool ok = NeuralEnv.GreenOptionExecutor.Apply(core, me, mode);
+                    _optionApplied = true;
+                    Console.WriteLine($"[green-opt] game={_statGameSeq} turn={turn} p{(first ? 1 : 2)} " +
+                                      $"mode={mode} ok={ok} fail={NeuralEnv.GreenOptionExecutor.LastFail ?? "-"}");
+                    return null; // 整段已执行，余牌交权重
+                }
+                // 闸未过 → 落回脚本原逻辑照常等待/权重（时机判断不变）
+            }
 
             if (turn == 1)
             {
@@ -386,6 +432,22 @@ namespace CardCore.AI
                 return null;
             }
             return null;
+        }
+
+        /// <summary>A 方案实验（2026-12-02）：镜像 LAE.CountLandFoldEligible（private）——非 key 可作地卡
+        /// 张数（CanPlaceAsLand ∧ 无费用降低（绿）指示物 ∧ !IsKeyForLandFold），mode2 后手前置的「≥2 地」计数。</summary>
+        private static int CountLandFoldEligible(GameCore core, Player me)
+        {
+            var keep = GreenPlan.BuildKeepSet(core, me);
+            int n = 0;
+            foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+            {
+                if (c == null || !ElementPoolSystem.CanPlaceAsLand(c)) continue;
+                if (c.GetCounterCount(CounterRules.CostDownGreenCounter) > 0) continue;
+                if (GreenPlan.IsKeyForLandFold(core, me, c, keep)) continue;
+                n++;
+            }
+            return n;
         }
 
         public override float CardPlayScore(GameCore core, Player me, Card card,

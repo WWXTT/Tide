@@ -27,9 +27,6 @@ namespace CardCore
 
         /// <summary>折叠说明（例如 "p=+1 + kinds[9,10] → 己方"）；未折叠时 null。</summary>
         public string RepairNote;
-
-        /// <summary>count=0 多 selector 已钉到第一个可全取域（全取单域化 2026-11-29 同口径）。</summary>
-        public bool AllTargetPinned;
     }
 
     /// <summary>
@@ -43,9 +40,10 @@ namespace CardCore
     ///   代价 payload 锁侧走 CostDerivationService.PayloadCostDomain（wantEnemy 口径，单侧原样）。
     /// ■ 解析顺序（唯一顺序，写死在 Resolve 内）：①基底域（entry.domain 合法则用 → row.Domain）
     ///   → ②极性折叠（p != 0 无条件 NarrowByPolarity；Self selector 不受折叠——Self 覆盖由
-    ///   domain:"自己" 承载，2026-11-30 2.5b kinds 退场）→ ④全取单域（count=0 且轴多 selector →
-    ///   FirstAllTargetDomain 钉域，仅改 Axis）→ ⑥防御断言（p != 0 且轴仍含 Both →
-    ///   TideLog.Error 并强制剔除）。
+    ///   domain:"自己" 承载，2026-11-30 2.5b kinds 退场）→ ③防御断言（p != 0 且轴仍含 Both →
+    ///   TideLog.Error 并强制剔除）。**count=0 不在此处改写轴**：全取=全部 selector（2026-12-02
+    ///   用户定案，原「多 selector 钉第一个可全取域」退役）——数量开放面由
+    ///   <see cref="TargetAxisRules.AllowsAllTarget"/> 裁定，候选由执行器逐 selector 全取。
     /// ■ 带极性判定阈值统一为 p != 0（无 ±0.5 死区——表数据恒 -1/0/1，行为不变，语义单点）。
     /// </summary>
     public static class EffectDomainResolver
@@ -53,12 +51,12 @@ namespace CardCore
         /// <summary>RepairedBoth 点名日志去重键（行 × 数量档 × 极性——装载/预览链路高频调用防刷屏）。</summary>
         private static readonly HashSet<string> RepairedBothWarned = new HashSet<string>();
 
-        /// <summary>引用型原子受体域解析（converter 单一入口）：
-        /// declaredCount=-2 时取 atom.count（-2=未声明回落效果级，不触发全取钉域）；
-        /// polarityOverride 供显示层以显式极性重解（null=行极性）。</summary>
+        /// <summary>引用型原子受体域解析（converter 单一入口）：polarityOverride 供显示层以显式极性
+        /// 重解（null=行极性；代价语境传 CostLockPolarity 显示锁定侧）。count 不影响轴
+        /// （2026-12-02 全取不再钉域）。</summary>
         public static ResolvedEffectDomain Resolve(
             AtomicEffectConfig row, AtomicEffectEntry atom,
-            int declaredCount = -2, float? polarityOverride = null)
+            float? polarityOverride = null)
         {
             var result = new ResolvedEffectDomain();
 
@@ -131,26 +129,15 @@ namespace CardCore
                 }
             }
 
-            // ④ 全取单域（2026-11-29 定案）：count=0 且轴多 selector → 钉到第一个可全取域——
-            // 全取只吃该域，不把多个 selector 并成「全部」；无可全取域不动（count 闸由调用方收 1）。
-            int effCount = declaredCount != -2 ? declaredCount : (atom?.count ?? -2);
-            if (effCount == 0 && axis != null && axis.Selectors.Count > 1)
-            {
-                var singleDomain = TargetAxisRules.FirstAllTargetDomain(axis);
-                if (singleDomain != null)
-                {
-                    axis = singleDomain;
-                    result.AllTargetPinned = true;
-                }
-            }
-
+            // 2026-12-02 用户定案：count=0 不再单域化/钉域——全取=全部列出的 Domain（含角色/场地；
+            // 牌库由 AllowsAllTarget 阻断）。轴原样返回，数量开放面留给调用方判。
             result.Axis = axis;
 
             // RepairedBoth 点名（2026-11-30 极性单侧不变量）：数据归一在执行计划阶段 3——装载暂不拦截，
             // 一次 Error 让存量违规可见（按 行×数量档×极性 去重）。
             if (result.RepairedBoth)
             {
-                var key = $"{row.HashId}|{atom?.domain ?? "null"}|{effCount}|{p}";
+                var key = $"{row.HashId}|{atom?.domain ?? "null"}|{atom?.count ?? -2}|{p}";
                 if (RepairedBothWarned.Add(key))
                     TideLog.Error($"[EffectDomainResolver] 带极性(p={Signed(p)})的原子组合出双方域，已折叠："
                                   + $"行 {row.EnumName}（{row.HashId}）域[{domainDecl}]"
@@ -160,45 +147,6 @@ namespace CardCore
             }
             return result;
         }
-
-        /// <summary>行级选项轴（组合器「作用范围」显示源，阶段 2 接线）：行域整轴按极性折叠后的单轴。
-        /// costContext=true 时按代价语境取受益方反面（p&gt;0 → 对方 / p&lt;0 → 己方，与
-        /// CostDerivationService.PayloadCostDomain wantEnemy 同口径）。光环行/非法域 → null（下拉隐藏）。</summary>
-        public static TargetAxis ResolveRowForOptions(AtomicEffectConfig row, float polarity, bool costContext = false)
-        {
-            if (row == null) return null;
-            if (Enum.TryParse<AtomicEffectType>(row.EnumName ?? "", out var auraType)
-                && RuleAuraComponents.IsAuraLike(auraType)) return null; // 光环行不产域选项（UI 定案）
-            if (!TargetAxisRules.TryParseDomain(row.Domain, out var axis)) return null;
-            // 代价语境取反（锁定受益方反面）；效果语境照旧行极性。阈值 0 与主解析同口径。
-            float p = costContext
-                ? (polarity > 0f ? -1f : polarity < 0f ? 1f : 0f)
-                : (polarity < 0f ? -1f : polarity > 0f ? 1f : 0f);
-            return p != 0f ? TargetAxisRules.NarrowByPolarity(axis, p) : axis;
-        }
-
-        /// <summary>行域逐 selector 出选项（组合器 dd-domain 专用，阶段 2 接线）：同一极性折叠逻辑，
-        /// 返回每个单 selector 的最终轴；UI 只负责格式化/去重/场地过滤，不再自己调 NarrowByPolarity。
-        /// 光环行/非法域 → 空表。</summary>
-        public static List<TargetAxis> ResolveRowOptions(AtomicEffectConfig row, float polarity)
-        {
-            var options = new List<TargetAxis>();
-            if (row == null) return options;
-            if (Enum.TryParse<AtomicEffectType>(row.EnumName ?? "", out var auraType)
-                && RuleAuraComponents.IsAuraLike(auraType)) return options; // 光环行不产域选项
-            if (!TargetAxisRules.TryParseDomain(row.Domain, out var axis)) return options;
-            float p = polarity < 0f ? -1f : polarity > 0f ? 1f : 0f;
-            foreach (var s in axis.Selectors)
-            {
-                if (s == null) continue;
-                var single = new TargetAxis();
-                single.Selectors.Add(s);
-                options.Add(p != 0f ? TargetAxisRules.NarrowByPolarity(single, p) : single);
-            }
-            return options;
-        }
-
-
 
         /// <summary>轴是否残留双侧（Both）selector——极性单侧不变量的判定原语（校验器亦用）。</summary>
         public static bool HasBothSelector(TargetAxis axis)

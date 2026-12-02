@@ -386,7 +386,8 @@ namespace CardCore.Editor.Tests
                 ("af7bd26e", null, "对方战场:生物；对方角色", ""),                                  // 吸取卡（p=-1）
                 ("a50b8c19", null, "对方战场:生物", ""),                                            // 消灭卡（p=-1）
                 ("599fcc9a", null, "己方战场:生物；己方角色", "Damaged"),                           // 回复卡（p=+1；+Damaged）
-                ("973884b1", null, "对方战场:生物；对方元素池:卡", ""),                             // 冻结（p=-1 折叠含元素池）
+                ("973884b1", null, "对方战场:生物", ""),                                            // 冻结·生物（p=-1；2026-12-02 拆行，1 蓝）
+                ("a1528bb8", null, "对方元素池:卡", ""),                                            // 寒冬·元素池（p=-1；2026-12-02 拆行，2 蓝）
                 ("9af09c90", null, "己方墓地:卡", ""),                                              // 洗回 p=+1：缺省作用侧=己方（用户定案）
                 ("9af09c90", "双方墓地:卡", "己方墓地:卡", ""),                                     // entry.domain 声明双方→实例域同口径折叠己方
                 // （"9af09c90"+"对方墓地:卡" 显式单侧反向保留样本移出本矩阵 2026-12-01：本矩阵走
@@ -494,16 +495,17 @@ namespace CardCore.Editor.Tests
             }
             else Check("6", false, "沉睡表行未找到（Sleep/沉睡）——Self 覆盖矩阵缺行");
 
-            // 全取钉域口径断言（阻断项 2 修复锚）：Axis=钉域后候选轴、AllTargetPinned 记录钉域；
-            // 2026-12-01 改 selector 形状口径——钉域后轴恒单形状（SelectorShapeCount=1）；多 selector 并集
-            // 不被钉域收窄（spec 分组键粒度）。旧 kinds「钉域前 [2,4]→计数 2」随 kinds 退场作废。
-            var pinResolved = EffectDomainResolver.Resolve(AtomicEffectTable.GetByHashId("a4b823fc"),
-                new AtomicEffectEntry { refId = "a4b823fc", value = 1 }, 0);
-            Check("6", pinResolved.AllTargetPinned && pinResolved.Axis != null && pinResolved.Axis.Zh == "对方战场:生物"
-                       && EffectDomainResolver.SelectorShapeCount(pinResolved.Axis) == 1,
-                $"全取钉域（count=0 伤害行）：Axis='{pinResolved.Axis?.Zh ?? "(无轴)"}'"
-                + $" pinned={pinResolved.AllTargetPinned} 形状数={EffectDomainResolver.SelectorShapeCount(pinResolved.Axis)}"
-                + " ≠ 对方战场:生物 + 单形状钉域（selector 口径）");
+            // 全取不再钉域（2026-12-02 用户定案：全取=全部列出的 Domain）：count=0 伤害行轴保留
+            // 三个 selector（战场生物/战场结界/角色），不再是旧「钉到第一个可全取域」的单域轴；
+            // 形状数=3（旧断言单形状随单域化退役）。
+            var wholeResolved = EffectDomainResolver.Resolve(AtomicEffectTable.GetByHashId("a4b823fc"),
+                new AtomicEffectEntry { refId = "a4b823fc", value = 1, count = 0 });
+            Check("6", wholeResolved.Axis != null
+                       && wholeResolved.Axis.Zh == "对方战场:生物；对方战场:结界；对方角色"
+                       && EffectDomainResolver.SelectorShapeCount(wholeResolved.Axis) == 3,
+                $"全取不再钉域（count=0 伤害行）：Axis='{wholeResolved.Axis?.Zh ?? "(无轴)"}'"
+                + $" 形状数={EffectDomainResolver.SelectorShapeCount(wholeResolved.Axis)}"
+                + " ≠ 对方战场:生物；对方战场:结界；对方角色（三形状全保留）");
 
             // 指名行区级视图回归锚（阻断项 1/2 连锁根因）：纯角色轴 kinds 非空——角色 selector
             // → 单位 kind 补映射（旧 KindListOf 对 Zone=None 落空漏映射，「对方角色」指名原子

@@ -173,10 +173,19 @@ namespace CardCore
         /// </summary>
         public bool IsResolved { get; set; }
 
-        /// <summary>发动层无效（2026-10-04 两层无效定案，NegateActivation 原子标记）：结算时净零成本跳过——
-        /// 主动不扣费（横置为声明期代价不重置）、触发式不计发动次数（入栈记账退还）。
+        /// <summary>发动层无效（NegateActivation 原子标记；2026-12-02 定案：**发动已宣言，只跳过付费与结算**）：
+        /// 主动不扣费（横置为声明期代价不重置）、不结算原子；潜行属效果侧消耗随效果跳过；
+        /// 发动次数照记（首效门/OncePerTurn 读数不退还——触发式入栈已记一次）。
         /// 强制桶（Mandatory）不可被标记（不受发动无效管制）。</summary>
         public bool IsActivationNegated { get; set; }
+
+        /// <summary>并列免疫（2026-12-02 用户定案）：本条目来自含「效果的发动不会被无效」原子的组合——
+        /// 「发动无效」handler 直接 no-op。入栈/实例化时从 EffectDefinition 派生（按效果，不按卡）。</summary>
+        public bool ImmuneToActivationNegate { get; set; }
+
+        /// <summary>并列免疫（2026-12-02）：本条目来自含「效果的执行不会被无效」原子的组合——
+        /// 「效果无效」handler 直接 no-op。按效果派生。</summary>
+        public bool ImmuneToEffectNegate { get; set; }
 
         /// <summary>效果层无效（NegateEffect 原子标记）：发动照常（计费/计次/潜行移除照走），效果不结算。
         /// 强制桶同样可被标记（受效果无效管制）。</summary>
@@ -351,7 +360,10 @@ namespace CardCore
                 TriggeringEvent = pending.TriggeringEvent,
                 TimestampInfo = pending.TimestampInfo,
                 CreatedAt = pending.TimestampInfo.DateTime,
-                IsResolved = false
+                IsResolved = false,
+                // 并列免疫（2026-12-02）：随效果定义派生——触发式/主动同口径
+                ImmuneToActivationNegate = pending.Effect?.ImmuneToActivationNegate == true,
+                ImmuneToEffectNegate = pending.Effect?.ImmuneToEffectNegate == true,
             };
         }
     }

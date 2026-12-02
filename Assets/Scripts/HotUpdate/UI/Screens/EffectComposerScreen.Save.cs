@@ -644,6 +644,10 @@ namespace SynergyUI
             /// 仅进第一槽（2026-10-09 互斥——分支与第二槽不可兼得）；零锚价零域，不参与主序列执行。</summary>
             public bool IsEngineTrunk => Mounts.Contains(MountKind.EngineTrunk);
 
+            /// <summary>仅并列位（2026-12-02 免疫原子，位 11）：只能作并列槽 2——库只在并列形态
+            /// 选中第二槽时列出；其它形态/第一槽一律不列（按效果组合，不是按卡）。</summary>
+            public bool IsParallelOnly => Mounts.Contains(MountKind.ParallelOnly);
+
             /// <summary>主干槽可落（2026-10-07 位 0 删除后派生，单一来源=ComposerCatalog.CanBeTrunkRow）：
             /// 非规则光环即可（守护/坚韧已先后退出可挂面——配对制/指示物化）；引擎行经位 5 走主干槽，
             /// 系统/攻守行与直接引用专属行（动态费用·模拟/变形，2026-11-20）有资格但被库过滤

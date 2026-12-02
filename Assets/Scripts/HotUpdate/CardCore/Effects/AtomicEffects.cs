@@ -148,9 +148,9 @@ namespace CardCore
         // 枚举位已随 2026-10-30 枚举收拢删除。
 
         // ============ 反制原子（使用时点/响应窗口——指向发动区；2026-10-04 两层无效定案） ============
-        /// <summary>发动无效（原打落 KnockDown 承接改名，枚举位不变）：无效化**发动**本身——净零成本。
-        /// 施放=扣费返还（发动区送墓，消费点不付费中止）；主动=不扣费+横置不重置；触发式=不计发动次数
-        /// （入栈记账退还）；强制桶不受管制（不可标记）。表行「发动无效」。</summary>
+        /// <summary>发动无效（原打落 KnockDown 承接改名，枚举位不变）：无效化**发动**——2026-12-02 定案
+        /// 「发动已宣言，只跳过付费与结算」：施放=不付费、送墓中止；主动=不扣费+横置不重置、不结算；
+        /// 触发式=不结算；发动次数照记（首效门不退还）。强制桶不受管制（不可标记）。表行「发动无效」。</summary>
         NegateActivation,
 
         // ============ 衍生物生成（原 PutToBattlefield 枚举位已收编至此） ============
@@ -581,6 +581,15 @@ namespace CardCore
         ///（荆棘段后、病原体前）。GrantKeywordHandler 通用路径（GrantKeywordHandlerFactory.Specs
         /// 登记）。</summary>
         GrantRetaliate,
+
+        // ---- 并列免疫（2026-12-02 用户定案，蓝1；**仅并列位**——与主效果并列声明，不是按卡/关键词）----
+        /// <summary>效果的发动不会被无效（2026-12-02，蓝1；仅并列槽 2）：本效果（整条组合）的**发动**
+        /// 不能被「发动无效」标记。声明式原子、无结算行为；免疫判定=栈条目旗标
+        /// EffectInstance.ImmuneToActivationNegate（PushCardCast / FromPendingEffect 从原子组合派生）。</summary>
+        NegateActivationImmune,
+        /// <summary>效果的执行不会被无效（2026-12-02，蓝1；仅并列槽 2）：本效果（整条组合）的**执行**
+        /// 不能被「效果无效」标记。声明式原子、无结算行为；判定同上。</summary>
+        NegateEffectImmune,
     }
 
     /// <summary>

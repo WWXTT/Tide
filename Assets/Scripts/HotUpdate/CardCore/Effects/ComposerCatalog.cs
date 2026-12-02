@@ -680,6 +680,7 @@ namespace CardCore
             if (row == null) return false;
             if (HasMountBit(row, MountKind.NoLinkAura)) return false;
             if (HasMountBit(row, MountKind.Counter)) return false;
+            if (HasMountBit(row, MountKind.ParallelOnly)) return false; // 2026-12-02：免疫原子不入光环
             if (HasMountBit(row, MountKind.Keyword)) return true;
             return HasMountBit(row, MountKind.LinkAura);
         }
@@ -722,6 +723,7 @@ namespace CardCore
         public static bool CanBeRewardRow(Attribute.AtomicEffectConfig row)
             => CanBeTrunkRow(row) && !HasMountBit(row, MountKind.EngineTrunk)
                && !HasMountBit(row, MountKind.DynamicCost)
+               && !HasMountBit(row, MountKind.ParallelOnly) // 2026-12-02：免疫原子只作并列槽 2，不作奖励
                && !IsRewardContextLimitedRow(row);
 
         /// <summary>直接引用专属行（2026-11-20 定案）：位 9 动态费用行=补差随局内动态情况、

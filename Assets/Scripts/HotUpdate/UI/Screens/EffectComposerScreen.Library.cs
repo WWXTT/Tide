@@ -368,7 +368,9 @@ namespace SynergyUI
                     // 2026-11-29：组合资格改由 MountKinds.NoCompose 显式位承担——不再看有无 Domain；
                     // 攻击/守卫/牺牲/蛰伏/召唤/额外回合等行标 NoCompose 后由 CanBeTrunkRow 排除，
                     // 抽牌/弃牌/移动/检索/成长/宣言等无域效果照常可组合。
-                    return lp => lp.CanBeTrunk && !lp.IsWrongSideOnly && !lp.IsEngineTrunk;
+                    // 2026-12-02：并列免疫原子（位 11）只作并列槽 2——选中第一槽时不显示。
+                    return lp => lp.CanBeTrunk && !lp.IsWrongSideOnly && !lp.IsEngineTrunk
+                                 && (!lp.IsParallelOnly || _selSlotIndex == 1);
                 }
                 case ComposeMode.FreeBranch:
                 {
@@ -427,7 +429,8 @@ namespace SynergyUI
                     }
                     contextZh = "主干（1~2 原子内联·非错边——引擎行请切自由分支）";
                     // 2026-11-29：组合资格=MountKinds.NoCompose 显式位（不再按有无 Domain 过滤）。
-                    return lp => lp.CanBeTrunk && !lp.IsWrongSideOnly && !lp.IsEngineTrunk;
+                    // 2026-12-02：并列免疫原子（位 11）不进分支主干——只作并列槽 2。
+                    return lp => lp.CanBeTrunk && !lp.IsWrongSideOnly && !lp.IsEngineTrunk && !lp.IsParallelOnly;
                 }
                 case ComposeMode.LinkAura:
                 case ComposeMode.RangeAura:
@@ -971,7 +974,7 @@ namespace SynergyUI
             if (!payload.IsKeywordAtom && !payload.IsCounterAtom) return entry;
             // 关键词/指示物（2026-11-07 关键词特判·2026-11-08 指示物对齐同口径）：entry.domain/
             // 落槽不写域——行默认域按极性定侧（关键词=己方战场:生物；指示物 p≠0 收窄单侧）；
-            // x个/全域由 atom.count 承载（0=全域）；域换选经 dd-domain 写 atom.domain。
+            // x个/全域由 atom.count 承载（0=全域）；dd-domain 为只读 chip（2026-12-02 起不写 atom.domain）。
             // 印刷通道（卡牌组合界面直加的本体关键词）不走本入口，免疫驱散。
             entry.domain = null;
             if (!payload.IsKeywordAtom) return entry; // 指示物：持续由 CounterSpec 承载，无关键词 id

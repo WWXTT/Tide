@@ -30,7 +30,7 @@ namespace CardCore.Editor.Tests
     {
         private const string OwnBigName = "虚空巨像";   // 9/9 参照位
         private const string OwnGuardName = "林地守卫"; // 0/7 次参照位
-        private const string EnemyAName = "火灵·攻";    // 1 血敌方受害者位
+        private const string EnemyAName = "火灵";    // 1 血敌方受害者位（同名双型 2026-11-30，ByName 首型=仅攻；2026-12-02 夹具跟进）
 
         private readonly struct Check
         {

@@ -818,7 +818,7 @@ namespace CardCore.Editor
         {
             var budget = CardEffectBudget.Instance;
 
-            // E1 预算单元：29 次不挂载、第 30 次挂载+事件、31 次拒绝、退款回落、回合重置清账
+            // E1 预算单元：29 次不挂载、第 30 次挂载+事件、31 次拒绝、第 30 次不可回退、回合重置清账
             ResetDamageChainField(core, p1, p2);
             var e1 = new DamageChainBoard { Core = core, P1 = p1, P2 = p2 };
             var unit = e1.Make(p1, "预靶", 2, 5);
@@ -838,10 +838,11 @@ namespace CardCore.Editor
                 Assert(budget.IsOverloaded(unit) && unit.GetCounterCount(CounterRules.OverloadCounter) == 1
                        && !commitOk && reject != null,
                        $"过载E1b：第 30 次挂载过载指示物并拒绝后续（拒绝语={reject}）——第 30 次本身照常结算（结算后计）");
-                budget.Refund(unit);
-                Assert(!budget.IsOverloaded(unit) && budget.Count(unit) == CardEffectBudget.Limit - 1
-                       && unit.GetCounterCount(CounterRules.OverloadCounter) == 0,
-                       "过载E1c：发动无效退款——计数回落并移除过载（边界情况）");
+                // E1c 2026-12-02 重定：发动无效不退款（发动已宣言、计入次数）——第 30 次不可回退；
+                // 旧 Refund 路径随 CardEffectBudget.Refund 删除，移除过载只走回合重置（E5）。
+                Assert(budget.IsOverloaded(unit) && budget.Count(unit) == CardEffectBudget.Limit
+                       && unit.GetCounterCount(CounterRules.OverloadCounter) == 1,
+                       "过载E1c：第 30 次计数不可回退（发动无效不退款——2026-12-02 口径）");
             }
             finally { EventManager.Instance.Unsubscribe<CardOverloadedEvent>(OnOverload); }
             Assert(overloadEvents >= 1, $"过载E1d：挂载发 CardOverloadedEvent（实际 {overloadEvents} 次）");

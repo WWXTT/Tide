@@ -294,6 +294,13 @@ namespace CardCore
     {
         public TargetRegion Region;
         public TargetCategory Categories = TargetCategory.Card;
+
+        /// <summary>单个 selector 的规范域串（组合器 dd-domain 逐 chip 展示与 TargetAxis.Zh 同源）：
+        /// 自己/角色/场地无类别段；卡区域带类别（如「对方战场:生物」）。</summary>
+        public string Zh => TargetRegionRules.ZhNameOf(Region)
+            + (Region == TargetRegion.Self || TargetRegionRules.IsCharacter(Region)
+               || TargetRegionRules.IsFieldRegion(Region)
+                ? "" : ":" + TargetCategoryRules.ZhOf(Categories));
     }
 
     /// <summary>目标域声明值（目标域重做 P0）：selector 列表 + 残余属性过滤。</summary>
@@ -305,11 +312,7 @@ namespace CardCore
         /// <summary>残余属性过滤（TargetFilter 中未被类别吸收的 token 原样保留——契约只留属性 token）。</summary>
         public string Filter = "";
 
-        public string Zh => string.Join("；", Selectors.Select(s =>
-            TargetRegionRules.ZhNameOf(s.Region)
-            + (TargetRegionRules.IsCharacter(s.Region) || TargetRegionRules.IsFieldRegion(s.Region)
-               || s.Region == TargetRegion.Self
-                ? "" : ":" + TargetCategoryRules.ZhOf(s.Categories))));
+        public string Zh => string.Join("；", Selectors.Select(s => s.Zh));
     }
 
     /// <summary>
@@ -463,67 +466,46 @@ namespace CardCore
             || type == AtomicEffectType.AddCostDownBlue
             || type == AtomicEffectType.AddCostDownGreen;
 
-        /// <summary>全取开放区域（2026-11-29 用户定案）：**只有牌库/角色/场地不开放全取**——
-        /// 战场/手牌/墓地/除外区/元素池都允许（这些区域初始可为 0、对局推进才慢慢积累，如绿预组
-        /// 「回收墓地全部」、蓝预组「冻结全部地牌」；牌库是完整牌库、角色/场地每侧至多 1 张，取全域超模）。
-        /// 消费方：AllowsAllTarget / FirstAllTargetDomain / 合成器全取域钉选（同一口径）。</summary>
+        /// <summary>全取开放区域（2026-11-29 用户定案）：战场/手牌/墓地/除外区/元素池——
+        /// 这些区域初始可为 0、对局推进才慢慢积累（如绿预组「回收墓地全部」、蓝预组「冻结全部地牌」）；
+        /// 牌库是完整牌库、整库全取超模（2026-12-02 起牌库 selector **阻断**全取——含牌库的域请拆原子）；
+        /// 角色/场地每侧至多 1 个，2026-12-02 起纳入全取（「全取=全部列出的 Domain」）。
+        /// 消费方：AllowsAllTarget（唯一开放面判定）。</summary>
         public static bool IsAllTargetZone(Zone zone)
             => zone == Zone.Battlefield || zone == Zone.Hand || zone == Zone.Graveyard
                || zone == Zone.Exile || zone == Zone.ElementPool;
 
-        /// <summary>可全取 selector（非 Self/角色/场地，且区域在 <see cref="IsAllTargetZone"/>）——
-        /// 合成器 UI 与装载期单域化共用。</summary>
-        public static bool IsAllTargetSelector(TargetSelector s)
-            => s != null && s.Region != TargetRegion.Self
-               && !TargetRegionRules.IsCharacter(s.Region)
-               && !TargetRegionRules.IsFieldRegion(s.Region)
-               && IsAllTargetZone(TargetRegionRules.ZoneOf(s.Region));
-
-        /// <summary>全域（count=0）合法域（2026-11-07 定案；2026-11-29 用户定案放宽）：
-        /// 域中**至少一个**可全取 selector（战场/手牌/墓地/除外区/元素池）即可开全取；
-        /// 牌库/角色/场地**不开放**（不阻断同域其它 selector——全取是单域语义，见 FirstAllTargetDomain）；
-        /// 其余未知区域保守拒绝。**角色 selector 不阻断**（全取执行时剔除角色实体，角色仍可 1/2/3 指名）；
-        /// 例：双方战场:生物 + 双方角色 → 可全取（只吃生物）；双方牌库:卡 → 不可全取；
-        /// 双方墓地:卡 / 双方元素池:卡 → 可全取（回收/冻结全类效果）。</summary>
+        /// <summary>全域（count=0）合法域（2026-12-02 用户定案：**全取=全部列出的 Domain**，
+        /// 推翻 2026-11-29「全取单域化」）：解析轴原样保留全部 selector，执行期逐 selector 全取——
+        /// 不再钉到第一个域、不再剔除角色/场地实体。
+        /// 开放面：①至少一个面积 selector（战场/手牌/墓地/除外区/元素池）——纯角色/场地/Self 无
+        /// 面积目标，仍收 1；②**不得含牌库 selector**——整库全取超模且隐藏区不可逐张指定，
+        /// 含牌库的混合域请拆原子（牌库 selector 直接判否，不再「不阻断但执行剔除」）。
+        /// 角色/场地/Self selector 不阻断且参与全取；未知区域保守拒绝。
+        /// 例：双方战场:生物 + 双方战场:结界 + 双方角色 → 可全取（三域全取，角色也命中）；
+        /// 双方牌库:卡 → 不可全取；双方墓地:卡 / 双方元素池:卡 → 可全取。</summary>
         public static bool AllowsAllTarget(TargetAxis axis)
         {
             if (axis == null || axis.Selectors.Count == 0) return false;
-            bool any = false;
+            bool anyArea = false;
             foreach (var s in axis.Selectors)
             {
                 if (s == null) return false;
-                if (s.Region == TargetRegion.Self) continue;              // 自己：单体，不参与全取
-                if (TargetRegionRules.IsCharacter(s.Region)) continue;    // 角色：单体（Player），不参与
-                if (TargetRegionRules.IsFieldRegion(s.Region)) continue;  // 场地：每侧至多 1 张，不参与
+                if (s.Region == TargetRegion.Self) continue;              // 自己：不阻断，按声明参与
+                if (TargetRegionRules.IsCharacter(s.Region)) continue;    // 角色：不阻断，纳入全取（2026-12-02）
+                if (TargetRegionRules.IsFieldRegion(s.Region)) continue;  // 场地：不阻断，纳入全取（每侧至多 1 张）
                 var zone = TargetRegionRules.ZoneOf(s.Region);
-                if (zone == Zone.Deck) continue;                          // 牌库：不开放（不阻断其它域）
-                if (IsAllTargetZone(zone)) { any = true; continue; }
-                return false; // 未知区域：保守禁全取
+                if (zone == Zone.Deck) return false;                      // 牌库：阻断全取（拆原子）
+                if (!IsAllTargetZone(zone)) return false;                 // 未知区域：保守禁全取
+                anyArea = true;
             }
-            return any;
+            return anyArea;
         }
 
-        /// <summary>全取单域化（2026-11-29 用户定案：「全部生物」「全部结界」是**两个域**）：
-        /// 全取只作用于一个可全取域——取轴上**第一个**可全取 selector（战场/手牌/墓地/除外区/元素池，
-        /// 非角色/场地/Self）单独成轴（其余 selector 不参与全取）；无可用 selector 返回 null
-        /// （调用方按原轴/收 1）。消费方：CardEffectConverter 装载（多 selector 行 count=0 默认收窄到
-        /// 第一个域）与效果组合器（首次选全取时把作用范围钉到原子表第一个可用域）。</summary>
-        public static TargetAxis FirstAllTargetDomain(TargetAxis axis)
-        {
-            if (axis == null) return null;
-            foreach (var s in axis.Selectors)
-            {
-                if (!IsAllTargetSelector(s)) continue;
-                var single = new TargetAxis { Filter = axis.Filter };
-                single.Selectors.Add(s);
-                return single;
-            }
-            return null;
-        }
-
-        /// <summary>行域收窄变体枚举（2026-11-06 dd-domain 通用域下拉选项源；2026-11-07 极性单选定案后
-        /// 合成器已改逐 selector 直接收窄，本方法**当前无调用**——保留避免动公共面，勿再用于
-        /// dd-domain 选项：它产 己方/对方/双方 三变体，正是要退役的旧口径）。</summary>
+        /// <summary>行域收窄变体枚举（2026-11-06 旧 dd-domain 选项源；2026-11-07 极性单选定案后
+        /// 合成器改逐 selector 直接收窄，2026-12-02 起 dd-domain 为只读 chip 展示，本方法
+        /// **当前无调用**——保留避免动公共面，勿再用于组合器：它产 己方/对方/双方 三变体，
+        /// 正是已退役的旧口径。</summary>
         public static List<string> SideVariantsOf(TargetAxis axis, int maxVariants = 12)
         {
             var result = new List<string>();

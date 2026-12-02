@@ -590,7 +590,7 @@
       "costList": [
         0.0,
         0.0,
-        6.0,
+        3.0,
         0.0
       ],
       "tags": [
@@ -1307,7 +1307,7 @@
       "effectIds": [
         "E25B8999"
       ],
-      "hash": "D0E46FD7"
+      "hash": "6F6115F2"
     },
     {
       "id": "C_CCC27DC1",
@@ -1484,7 +1484,7 @@
       "effectIds": [
         "9B7308B7"
       ],
-      "hash": "6FA44CCD"
+      "hash": "B87989FA"
     },
     {
       "id": "C_0CE6D3E4",
@@ -1585,7 +1585,7 @@
       "effectIds": [
         "0110A569"
       ],
-      "hash": "FBB9492C"
+      "hash": "335C393E"
     },
     {
       "id": "C_808BDF6A",

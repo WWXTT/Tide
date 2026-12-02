@@ -236,15 +236,10 @@ namespace CardCore.Attribute
                 && def.Effects.Any(a => a != null && TargetResolver.IsEdict(a.Type));
 
             // 全取（Whole/WholeUnion）：候选全取——潜行照常命中（范围波及），不受帷幕收窄。
-            // 2026-11-29（全取档放宽配套）：角色实体不参与全取——与逐原子口径同源（2026-11-06 定案；
-            // 混合域现在也能开全取，共享域同样只吃战场/手牌面积目标）。候选恰全为角色时保留，防角色
-            // 专属域原子全取空转。
+            // 2026-12-02 用户定案：全取=全部列出的 Domain——角色/场地实体一并命中（旧 2026-11-06
+            // 「角色实体不参与全取」退役；不希望命中的旧卡由数据拆分原子修正）。
             if (SelectionModeRules.IsTakeAll(def.SelectionMode))
-            {
-                var nonRole = new List<Entity>();
-                foreach (var c in candidates) if (!(c is Player)) nonRole.Add(c);
-                return nonRole.Count > 0 || candidates.Count == 0 ? nonRole : candidates;
-            }
+                return candidates;
 
             // 目标随机（RandomTarget 正交标志，2026-09-16 自 SelectionMode 移出）：不弹窗，随机种子自动抽取；
             // 从完整候选域抽（对方侧潜行可被随机命中——绕过选择），
@@ -546,15 +541,11 @@ namespace CardCore.Attribute
             bool edictExempt = TargetResolver.IsEdict(atom.Type);
             bool noneAsSingle = def.SelectionMode == SelectionMode.None; // 未声明模式=按选一（与组合层同口径）
 
-            // 全取：候选全取——潜行照常命中，不受帷幕收窄；强制类无窗口同走全取（构筑期目标明确）
-            // 角色默认不参与全取（2026-11-06 用户定案：角色只有一个——全部档全取只吃面积域目标
-            //（战场生物/结界等）；候选恰全为角色时保留，防角色专属域原子全取空转）。
+            // 全取：候选全取——潜行照常命中，不受帷幕收窄；强制类无窗口同走全取（构筑期目标明确）。
+            // 2026-12-02 用户定案：全取=全部列出的 Domain——角色/场地实体一并命中（旧 2026-11-06
+            // 「角色不参与全取」退役；不希望命中的旧卡由数据拆分原子修正）。
             if (SelectionModeRules.IsTakeAll(def.SelectionMode) || effCount == 0 || noWindow)
-            {
-                var nonRole = new List<Entity>();
-                foreach (var c in candidates) if (!(c is Player)) nonRole.Add(c);
-                return nonRole.Count > 0 || candidates.Count == 0 ? nonRole : candidates;
-            }
+                return candidates;
 
             // 目标随机：不弹窗，帷幕收窄后的完整候选域按种子抽取
             //（2026-11-02 多目标定案：每原子数量档 effCount>0 优先——带 value 的原子设 N 个随机目标即抽 N）

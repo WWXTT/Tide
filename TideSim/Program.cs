@@ -31,6 +31,8 @@ namespace TideSim
                 else if (a == "--quiet") o.Quiet = true;
                 else if (a == "--match-log") o.MatchLog = true;
                 else if (a == "--lock-order") o.LockDeckOrder = true;
+                // A 方案上限实验（2026-12-02）：固定段起点整段改走 GreenOptionExecutor
+                else if (a == "--green-opt") CardCore.AI.GreenRampStrategy.UseOptionExecutor = true;
             }
             return o;
         }

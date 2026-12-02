@@ -770,9 +770,11 @@ namespace SynergyUI
 
         // ---- 落槽资格与写入（点击替换选中槽） ----
 
-        // 并列主干槽可落：主动位原子∪引擎主干行，且非错边（内容契约：效果区禁错边——错边只能进代价槽）
+        // 并列主干槽可落：主动位原子∪引擎主干行，且非错边（内容契约：效果区禁错边——错边只能进代价槽）；
+        // 2026-12-02：并列免疫原子（位 11）只作并列槽 2——第一槽拒落。
         private bool ParallelCanDrop(object payload)
-            => payload is LibPayload lp && lp.CanBeTrunk && !lp.IsWrongSideOnly;
+            => payload is LibPayload lp && lp.CanBeTrunk && !lp.IsWrongSideOnly
+               && (!lp.IsParallelOnly || _selSlotIndex == 1);
 
         // 槽内 Then 奖励可落：开放奖励挂载位+非错边+可实现费用上限内（两槽定案；2026-10-09 上限口径
         // ——产出条件=条件预算，自由分支=引擎预算·无上限封顶 5）；
