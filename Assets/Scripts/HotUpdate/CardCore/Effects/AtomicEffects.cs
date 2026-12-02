@@ -126,6 +126,11 @@ namespace CardCore
         GrantIndestructible,
         GrantLifelink,
         AddArmor,
+        /// <summary>临时护甲（2026-12-03 新增，绿0.25/层）：为目标添加 {value} 层临时护甲指示物
+        ///（KeywordRules.TempArmorCounter）——与护甲同吸收口径（逐点吸收、每层 1 点、先于永久护甲），
+        /// 但持有者回合结束全部移除（CounterRules.OnTurnEnd ②b 整清）。Entity 级（角色可持有）。
+        /// 后手开局补偿（10 层）即本原子投放的指示物。</summary>
+        AddTempArmor,
         AddToxin,
         RushSickness,
         AddVulnerable,

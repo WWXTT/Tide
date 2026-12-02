@@ -8,7 +8,7 @@ using GameBoard;
 namespace CardCore.AI.NeuralEnv
 {
         // D4 拆分（2026-12-02）：全局块写入（WriteGlobals/剩余元素/英雄技能块/计数）；类本体、字段与枚举入口仍在 TideObservation.cs。
-    public sealed partial class TideObservation
+    public sealed partial class TideObservation
     {
         private void WriteGlobals(GameCore core, Player me, Player opp, bool responseContext,
             BoardState board = null)
@@ -40,7 +40,7 @@ namespace CardCore.AI.NeuralEnv
             g[16] = zm.GetCards(opp, Zone.Exile).Count;
             // g[17..28] 临时钱包（现取现用：效果授予元素，回合末清空）——原六色块（维度 v3 冻结）：
             // 2026-10-28 P2 席位收缩删白/黑后实际四色（Gray/Red/Blue/Green=枚举 0..3），
-            // g[21][22]/g[27][28] 死位恒 0（同 g[34..37] 口径）；
+            // g[21][22]/g[27][28] 死位恒 0（四色残留位——g[36]/g[37] 已于 2026-12-03 复活载临时护甲）；
             // Any 彩元素（2026-10-23 起）**已进观测**：v19 剩余可用元素块 g[62]/g[68] 单独成维
             //（牺牲/蛰伏入账的临时彩——旧口径「不进观测」2026-11-20 作废，绿套补盲定案）
             for (int i = 0; i <= (int)ManaType.Green; i++) g[17 + i] = ep.GetPool(me).TempElements[(ManaType)i];
@@ -51,13 +51,16 @@ namespace CardCore.AI.NeuralEnv
             // 地牌上限（2026-10-15：自然封顶 10+成长无上限——归一化基准 14 保持 v3 训练分布不变，超出饱和到 1）
             g[32] = Math.Min(ep.GetLandCap(me) / 14f, 1f);
             g[33] = Math.Min(ep.GetLandCap(opp) / 14f, 1f);
-            // g[34]/g[35]（2026-11-20，AI训练说明 §4.6）：角色护甲层数 /5——后手开局 +5 甲必须可见，
+            // g[34]/g[35]（2026-11-20，AI训练说明 §4.6）：角色护甲层数 /5——后手开局补偿必须可见，
             // 否则模型只能从「莫名少掉的血」反推。视角与 g[0]/g[1] 生命一致（me/opp）。
-            // g[36]/g[37] 仍为死位（原黑白台账，2026-10-28 四色重构后恒 0）——维度不变，旧权重可载。
+            // g[36]/g[37]（2026-12-03 复活原黑白死位）：角色**临时护甲**层数 /5——后手开局补偿
+            // 改版（10 层临时护甲，P2 首个回合末整清）后，P1 先手期 P2 的 10 层临时防御必须可见，
+            // 否则模型把斩杀线算早 10 点。旧「死位恒 0」口径随改版作废（v3 冻结维度序不变，旧权重
+            // 仍可载——原值恒 0 不参与训练分布）。
             g[34] = me != null ? me.GetCounterCount(Attribute.KeywordRules.ArmorCounter) / 5f : 0f;
             g[35] = opp != null ? opp.GetCounterCount(Attribute.KeywordRules.ArmorCounter) / 5f : 0f;
-            g[36] = 0f;
-            g[37] = 0f;
+            g[36] = me != null ? me.GetCounterCount(Attribute.KeywordRules.TempArmorCounter) / 5f : 0f;
+            g[37] = opp != null ? opp.GetCounterCount(Attribute.KeywordRules.TempArmorCounter) / 5f : 0f;
 
             // 英雄技能块（绝对座次序：P1=38 / P2=42）
             WriteHeroSkillBlock(core, core.Player1, 38);

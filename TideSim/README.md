@@ -12,7 +12,7 @@ Unity 窗口 `Tools/AI 自动对战（选卡组）` 的**单局与批量**、以
 它统一负责：
 
 - `InitGame`：卡组顺序、`skillCardId`、`tokenBindings`、**seed**
-- 双方 `IsAI=true`、P2 后手护甲
+- 双方 `IsAI=true`、P2 后手临时护甲（回合末整清）
 - `AiStrategyRegistry.Bind` + `ResponseWindowService.AiResponder`（响应窗策略）
 - `SimpleAI` 回合循环 + `TurnEngine.CheckPhaseTransition()`（End→Standby 补泵）
 - 收尾：解绑策略、清响应窗、清 `TargetSelectionService.AiOrder`、清召唤模板、拆棋盘

@@ -41,6 +41,42 @@ namespace CardCore.Attribute.Handlers
     }
 
     /// <summary>
+    /// 临时护甲原子（2026-12-03 新增，表行 c17568a9——绿 0.25/层）：为目标添加 {value} 层临时护甲指示物
+    ///（KeywordRules.TempArmorCounter，Entity 级——角色可持有）。伤害结算时先于永久护甲逐点吸收
+    ///（每层 1 点，吸收即消耗——KeywordRules.ApplyPreventionLayers 第 2 层），且**持有者回合结束全部移除**
+    ///（自然衰退整清——CounterRules.OnTurnEnd ②b，TickPolicy=TurnEndRemove）。Exception 生效自减档
+    ///（换区不清）、净化/解减益可清。与 AddArmor 的差异只在「回合末整清」一条——计价 0.25=护甲 0.5 的
+    /// 半价（易逝资源）。后手开局补偿（SecondPlayerTempArmorBonus=10 层）即本指示物。
+    /// </summary>
+    public class AddTempArmorHandler : AtomicEffectHandlerBase
+    {
+        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.AddTempArmor;
+
+        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
+        {
+            // 2026-10-31 晚定案同款：一次发动按 value 给层（≤0/未填=1；CounterRules.ResolveLayers）
+            int amount = CounterRules.ResolveLayers(KeywordRules.TempArmorCounter, context.GetValueAfterModifiers(effect.Value));
+
+            foreach (var target in context.Targets)
+            {
+                if (target == null || !target.IsAlive) continue;
+                int actualDelta = target.AddCounters(KeywordRules.TempArmorCounter, amount, context.Source);
+                PublishEvent(new CounterChangedEvent
+                {
+                    Target = target,
+                    CounterType = KeywordRules.TempArmorCounter,
+                    Amount = actualDelta,
+                    Source = context.Source,
+                    EffectTint = effect.AnchorTint(), // 赋予粒子（2026-11-01）：与护甲同口径（绿·正面爆发）
+                });
+            }
+        }
+
+        protected override string DescribeTemplate(AtomicEffectInstance effect)
+            => "添加一层临时护甲指示物（先于护甲吸收，回合结束时全部移除）";
+    }
+
+    /// <summary>
     /// 坚韧原子（2026-10-08 指示物化定案，表行 a8f7f476——原子类型 GrantToughness，原 GrantArmor 同日更名；
     /// refId 迁移 05485f65→a312b8b0→758a74e0（同日哈希对齐）→2b1e3700（2026-10-09 生效自减改版随文案换号）
     /// →a8f7f476（现行号，2026-10-13 复核））：

@@ -113,7 +113,7 @@ namespace CardCore.Editor.Tests
         /// null=无技能；此前工具恒不传，双方无技能卡，红快攻 40:0 横扫蓝控制，与木桩
         /// 结果完全相反）；tokenBindings1/2 = 卡组期衍生物槽绑定（P9b——不传则带槽卡
         /// 效果只能回落原子 str 固定绑定）。补齐后与木桩的残余差异只剩开场演出/掷币/
-        /// 节奏（本工具 P1 恒先手、P2 恒后手护甲）。
+        /// 节奏（本工具 P1 恒先手、P2 恒后手临时护甲——2026-12-03 改版口径）。
         /// </summary>
         public BattleRunResult RunFullGame(List<CardData> deck1, List<CardData> deck2, int maxTurns,
             AiBrain brain1, AiBrain brain2, CardCore.AI.NeuralEnv.IBattlePolicy policy,
@@ -175,11 +175,12 @@ namespace CardCore.Editor.Tests
                     skillCardId1: skillCardId1, skillCardId2: skillCardId2,
                     tokenBindings1: tokenBindings1, tokenBindings2: tokenBindings2,
                     ai1: true, ai2: true);
-                // 后手护甲（2026-11-01 补齐：工具此前直接 InitGame，绕过了 BattleController/NetRoom 的
-                // 后手补偿注入——战报里 P2 无护甲、被直接扣血）。P1 恒先手，P2 后手。
-                if (GameCore.SecondPlayerArmorBonus > 0)
-                    core.Player2.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter,
-                        GameCore.SecondPlayerArmorBonus, core.Player2);
+                // 后手临时护甲（2026-11-01 补齐：工具此前直接 InitGame，绕过了 BattleController/NetRoom 的
+                // 后手补偿注入——战报里 P2 无护甲、被直接扣血；2026-12-03 改版：5 永久护甲→10 临时护甲，
+                // P2 回合结束自动整清）。P1 恒先手，P2 后手。
+                if (GameCore.SecondPlayerTempArmorBonus > 0)
+                    core.Player2.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter,
+                        GameCore.SecondPlayerTempArmorBonus, core.Player2);
                 core.Player1.IsAI = true; // 选择全自动
                 core.Player2.IsAI = true;
 

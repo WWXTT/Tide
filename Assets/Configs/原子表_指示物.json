@@ -342,6 +342,24 @@
     ]
   },
   {
+    "ID": "c17568a9",
+    "TextHash": "c17568a9",
+    "Domain": "双方战场:生物; 双方角色",
+    "EnumName": "临时护甲",
+    "DisplayName": "为{target}添加{value}层临时护甲指示物，受到伤害时每层吸收1点伤害，回合结束时全部移除",
+    "EffectType": "AddTempArmor",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "指示物",
+    "Tags": "生效自减型",
+    "ManaList": [
+      0,
+      0,
+      0,
+      0.25
+    ]
+  },
+  {
     "ID": "3d68a8bf",
     "TextHash": "3d68a8bf",
     "Domain": "双方战场:生物; 双方角色",

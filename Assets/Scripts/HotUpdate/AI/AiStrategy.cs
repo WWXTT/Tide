@@ -293,9 +293,11 @@ namespace CardCore.AI
             int myPower = core.LayerEngine.CalculatePower(unit);
             // 防护（护甲）算进有效生命（2026-11-15 用户口径）：解场估值此前只看 GetLife，
             // 把「带满护甲、根本打不死」的生物当成能击杀 → AI 会去撞一个伤害全被吃掉的靶子。
-            int myLife = unit.GetLife() + unit.GetEffectiveCounterCount(KeywordRules.ArmorCounter);
+            int myLife = unit.GetLife() + unit.GetEffectiveCounterCount(KeywordRules.ArmorCounter)
+                         + unit.GetEffectiveCounterCount(KeywordRules.TempArmorCounter); // 2026-12-03：临时护甲同吸收，一并计入
             int enemyPower = core.LayerEngine.CalculatePower(enemy);
-            int enemyLife = enemy.GetLife() + enemy.GetEffectiveCounterCount(KeywordRules.ArmorCounter);
+            int enemyLife = enemy.GetLife() + enemy.GetEffectiveCounterCount(KeywordRules.ArmorCounter)
+                            + enemy.GetEffectiveCounterCount(KeywordRules.TempArmorCounter);
 
             // 反击资格（镜像 CombatSystem.ResolvePair）：横置者只能挨打，警戒例外；缴械压制目标反击。
             bool canCounter = (!enemy.IsTapped() || enemy.HasKeyword(KeywordRules.Vigilance))

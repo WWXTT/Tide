@@ -122,8 +122,8 @@ namespace CardCore.AI
                     ai1: true, ai2: true);
                 core.Player1.IsAI = true;
                 core.Player2.IsAI = true;
-                if (cfg.ApplySecondPlayerArmor && GameCore.SecondPlayerArmorBonus > 0)
-                    core.Player2.AddCounters(KeywordRules.ArmorCounter, GameCore.SecondPlayerArmorBonus, core.Player2);
+                if (cfg.ApplySecondPlayerArmor && GameCore.SecondPlayerTempArmorBonus > 0)
+                    core.Player2.AddCounters(KeywordRules.TempArmorCounter, GameCore.SecondPlayerTempArmorBonus, core.Player2); // 2026-12-03 改版：后手补偿=临时护甲（回合末整清）
                 var ctrl = controller ?? new BattleController();
                 AttachBoard(core, ctrl);
 

@@ -319,11 +319,12 @@ namespace CardCore
         public static int OpeningHandSize
             => (int)ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.OpeningHandSize;
 
-        /// <summary>后手开局护甲补偿层数（2026-10-30 迁表：ValueSystemConfig GameRules.SecondPlayerArmorBonus；
-        /// 后手角色开局 +N 层护甲指示物。注入点=开局流程层（BattleController/NetRoom——InitGame 内含
-        /// Reset 清角色指示物，注入必须在 StartGame 之后），引擎本体不自动给）。</summary>
-        public static int SecondPlayerArmorBonus
-            => (int)ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.SecondPlayerArmorBonus;
+        /// <summary>后手开局临时护甲补偿层数（2026-12-03 改版：原 SecondPlayerArmorBonus=5 永久护甲退役——
+        /// ValueSystemConfig GameRules.SecondPlayerTempArmorBonus，改挂临时护甲指示物 TempArmorCounter，先于护甲
+        /// 吸收、持有者（后手）回合结束自动整清。注入点=开局流程层（BattleController/NetRoom/TideHeadlessDriver
+        /// ——InitGame 内含 Reset 清角色指示物，注入必须在 StartGame 之后），引擎本体不自动给）。</summary>
+        public static int SecondPlayerTempArmorBonus
+            => (int)ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.SecondPlayerTempArmorBonus;
 
         /// <summary>装备入场接线委托（2026-09-24：Reset 重订阅用缓存实例——lambda 无法退订，
         /// 每局 new 会随 SubscribeCore 累积，装备入场效果同进程多局重复触发）。</summary>

@@ -236,7 +236,7 @@ namespace TideSim
             Console.WriteLine("口径：");
             Console.WriteLine("  · 策略显式绑定：红·快攻→RedAggro / 绿·慢速→GreenRamp / 蓝·控制→BlueControl");
             Console.WriteLine("  · 技能/衍生物：从预组 JSON 的 skillCardId/tokenBindings 传入 InitGame");
-            Console.WriteLine("  · 每局独立 seed；换边轮替先手；P2 后手护甲=GameCore.SecondPlayerArmorBonus");
+            Console.WriteLine("  · 每局独立 seed；换边轮替先手；P2 后手临时护甲=GameCore.SecondPlayerTempArmorBonus");
             Console.WriteLine("  · --detail 打印每回合手牌/出牌/技能/生命，用于和设计逐手对账");
             Console.WriteLine();
             Console.WriteLine("示例（先跑一局 dry-run）：");

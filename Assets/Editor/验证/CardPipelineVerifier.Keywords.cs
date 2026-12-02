@@ -15,7 +15,7 @@ namespace CardCore.Editor
 
         /// <summary>
         /// 关键词行为验证（合成随从，不依赖卡表）：横置可用性/冲锋/突袭/嘲讽/潜行/警戒/
-        /// 先攻/连击/碾压/吸血/系命/圣盾/坚韧/护甲/不灭/复生/再生/辟邪/法术护盾。
+        /// 先攻/连击/碾压/吸血/系命/圣盾/坚韧/护甲/临时护甲（2026-12-03 新增·回合末整清）/不灭/复生/再生/辟邪/法术护盾。
         /// 守卫/风怒已删除（2026-09-03 原子表整体修正）；成长已删除（2026-10-08 机制移除）；
         /// 毒刺/冰晶改写族已删（2026-10-15 整体退役——改写链仅余舍身（2026-10-30 改版战斗法师），毒素例程随退）；
         /// 穿透伤害/沉默/净化/换区清除（属性指示物反向回写）同段验证。
@@ -543,6 +543,45 @@ namespace CardCore.Editor
             CardCore.Attribute.KeywordRules.ApplyDamage(p1, plated, 2, false);
             Assert(plated.GetLife() == 5 && plated.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 1,
                    "护甲指示物：吸收 2 点后剩余 1（生命未动）");
+
+            // ---- 14c. 临时护甲（2026-12-03 新增，表行 c17568a9——绿 0.25/层）：
+            //      与护甲同吸收口径、先于永久护甲；持有者回合结束全部移除（CounterRules.OnTurnEnd ②b）----
+            var tempRow = CardCore.Attribute.AtomicEffectTable.GetByEnumName("AddTempArmor");
+            Assert(tempRow != null && !string.IsNullOrEmpty(tempRow.HashId)
+                   && tempRow.ManaList != null
+                   && System.Math.Abs(tempRow.ManaList[ManaType.Green] - 0.25f) < 1e-4f,
+                   $"临时护甲行入表且有 refId（当前 {tempRow?.HashId}），绿单价 0.25");
+            var shieldTemp = Make(p2, 1, 5);
+            shieldTemp.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter, 3);
+            CardCore.Attribute.KeywordRules.ApplyDamage(p1, shieldTemp, 2, false);
+            Assert(shieldTemp.GetLife() == 5 && shieldTemp.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter) == 1,
+                   "临时护甲：逐点吸收 2 点后剩余 1 层（生命未动，口径同护甲）");
+
+            // 吸收优先级：先花临时护甲（回合末即逝），再动永久护甲
+            var dual = Make(p2, 1, 5);
+            dual.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter, 2);
+            dual.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter, 2);
+            CardCore.Attribute.KeywordRules.ApplyDamage(p1, dual, 3, false);
+            Assert(dual.GetLife() == 5
+                   && dual.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter) == 0
+                   && dual.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 1,
+                   "双甲并存：先耗尽 2 层临时护甲，再消耗 1 层永久护甲（生命未动）");
+
+            // 后手补偿口径 + 回合末整清（2026-12-03 用户断言）：后手玩家回合结束时自动移除临时护甲
+            p2.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter,
+                GameCore.SecondPlayerTempArmorBonus, p2); // 后手补偿注入镜像（BattleController/NetRoom 同口）
+            Assert(p2.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter)
+                   == GameCore.SecondPlayerTempArmorBonus,
+                   $"后手临时护甲注入（P2 +{GameCore.SecondPlayerTempArmorBonus} 层）");
+            CardCore.Attribute.CounterRules.OnTurnEnd(p2, core.ZoneManager); // P2（后手）回合结束
+            Assert(p2.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter) == 0,
+                   "后手玩家回合结束：临时护甲自动移除（全部归零——自然衰退整清）");
+            // 整清只动临时护甲：P2 的永久护甲与 P1 侧（对手回合末不结算）都不受影响
+            Assert(dual.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 1
+                   && dual.GetLife() == 5,
+                   "对照：P2 回合末整清只清临时护甲（永久护甲/生命不动）");
+            Assert(p1.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter) == 0,
+                   "对照：无临时护甲的 P1 不受 P2 回合末例程影响");
 
             // ---- 15. 不灭 / 复生（毁灭原子已删除——用吞噬路径验证不灭拦截） ----
             ResetField(); // 段界清场

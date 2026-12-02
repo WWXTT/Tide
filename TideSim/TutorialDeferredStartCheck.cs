@@ -135,14 +135,15 @@ namespace TideSim
                 var pool2 = core.ElementPool.GetPool(core.Player2);
                 Assert(pool2.GlobalTurnIndex == 1, "P2 地牌上限曲线=1（双方同步对齐，AI 首回合开始时抬到 2）");
 
-                // 后手护甲（FinishScenarioStart 同序：StartGame 后注入）——读口=EnumerateCounters（滤 0）
-                core.Player2.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter,
-                    GameCore.SecondPlayerArmorBonus, core.Player2);
-                int p2Armor = core.Player2.EnumerateCounters()
-                    .Where(k => k.Key == CardCore.Attribute.KeywordRules.ArmorCounter)
+                // 后手临时护甲（FinishScenarioStart 同序：StartGame 后注入）——读口=EnumerateCounters（滤 0）
+                // 2026-12-03 改版：5 永久护甲→10 临时护甲（TempArmorCounter，持有者回合末整清）
+                core.Player2.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter,
+                    GameCore.SecondPlayerTempArmorBonus, core.Player2);
+                int p2TempArmor = core.Player2.EnumerateCounters()
+                    .Where(k => k.Key == CardCore.Attribute.KeywordRules.TempArmorCounter)
                     .Select(k => k.Value).FirstOrDefault();
-                Assert(p2Armor == GameCore.SecondPlayerArmorBonus,
-                    $"后手护甲注入（P2 +{GameCore.SecondPlayerArmorBonus}）");
+                Assert(p2TempArmor == GameCore.SecondPlayerTempArmorBonus,
+                    $"后手临时护甲注入（P2 +{GameCore.SecondPlayerTempArmorBonus}）");
 
                 Console.WriteLine("—— D. 守卫（二次起跳拒）");
                 core.StartGame(); // 状态机非 NotStarted → GameStateManager.StartGame 拒（挂账空转的引擎面）

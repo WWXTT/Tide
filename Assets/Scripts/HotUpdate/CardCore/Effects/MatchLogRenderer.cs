@@ -47,6 +47,7 @@ namespace CardCore
             "拼抢", // 2026-11-18：拼抢引擎结果（弃牌比费明细）进战报——旧 G10 例外收口
             CounterRules.DurabilityCounter,
             KeywordRules.ArmorCounter,
+            KeywordRules.TempArmorCounter, // 2026-12-03 随临时护甲新增（吸收 Detail 与护甲同款式）
             CounterRules.DivineShieldCounter,
             CounterRules.ToughnessCounter,
             CounterRules.VulnerableCounter,
@@ -71,6 +72,7 @@ namespace CardCore
         {
             CounterRules.DurabilityCounter,
             KeywordRules.ArmorCounter,
+            KeywordRules.TempArmorCounter, // 2026-12-03 随临时护甲新增（「临时护甲指示物吸收 X 点」式无主语）
             CounterRules.DivineShieldCounter,
             CounterRules.ToughnessCounter,
             CounterRules.VulnerableCounter,

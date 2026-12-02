@@ -40,7 +40,7 @@ namespace TideSim
 
     /// <summary>
     /// 三套预组无头对战（2026-11-04 新建）。规则=当前 CardCore；策略按预组名显式绑定；
-    /// 技能/衍生物从预组 JSON 传入；每局独立 seed；换边轮替先手；P2 后手护甲同游戏规则。
+    /// 技能/衍生物从预组 JSON 传入；每局独立 seed；换边轮替先手；P2 后手临时护甲同游戏规则（2026-12-03 改版）。
     /// </summary>
     internal static class DeckSim
     {
@@ -51,7 +51,7 @@ namespace TideSim
         public static int Run(SimOptions o)
         {
             var all = CardCatalog.LoadAll();
-            Console.WriteLine($"[decksim] 卡表={all?.Count ?? 0} 张；规则=当前 CardCore；后手护甲={GameCore.SecondPlayerArmorBonus}");
+            Console.WriteLine($"[decksim] 卡表={all?.Count ?? 0} 张；规则=当前 CardCore；后手临时护甲={GameCore.SecondPlayerTempArmorBonus}");
 
             var decks = new List<DeckSpec>();
             foreach (var name in CardDataPaths.PresetDeckNames)
@@ -349,7 +349,7 @@ namespace TideSim
             md.AppendLine();
             md.AppendLine($"口径：规则=当前 CardCore；策略显式绑定（红→RedAggro/绿→GreenRamp/蓝→BlueControl）；" +
                           $"技能/衍生物随预组 JSON 传入；每局独立 seed（基数 {o.Seed}）；换边轮替先手；" +
-                          $"后手护甲 {GameCore.SecondPlayerArmorBonus}；每方单回合上限 {o.MaxTurns}；" +
+                          $"后手临时护甲 {GameCore.SecondPlayerTempArmorBonus}；每方单回合上限 {o.MaxTurns}；" +
                           $"响应窗策略已接（AiResponder）。");
             md.AppendLine();
             md.AppendLine("## 预检");

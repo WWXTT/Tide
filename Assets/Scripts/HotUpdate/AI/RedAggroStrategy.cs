@@ -158,7 +158,8 @@ namespace CardCore.AI
             var opp = me?.Opponent;
             if (opp == null) return false;
 
-            int effLife = opp.Life + opp.GetEffectiveCounterCount(KeywordRules.ArmorCounter);
+            int effLife = opp.Life + opp.GetEffectiveCounterCount(KeywordRules.ArmorCounter)
+                          + opp.GetEffectiveCounterCount(KeywordRules.TempArmorCounter); // 2026-12-03：临时护甲同吸收，计入有效生命（后手补偿 10 层期会抬高斩杀线）
             if (effLife <= 0 || effLife > 5) return false;          // 5 点收尾（≤5=正好斩杀）
             if (OwnLivingUnits(core, me).Count == 0) return false;  // 血偿代价=消灭一个己方生物
 

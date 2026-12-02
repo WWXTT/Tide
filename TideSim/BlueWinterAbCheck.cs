@@ -50,7 +50,7 @@ namespace TideSim
             Console.WriteLine($"[blue-winter-ab] 新旧蓝策略 A/B：{perSeat} 个 seed × 2 局 = {perSeat * 2} 局；" +
                               $"seed 基数 {seed}；回合上限 {maxTurns}");
             var all = CardCatalog.LoadAll();
-            Console.WriteLine($"[blue-winter-ab] 卡表={all?.Count ?? 0} 张；后手护甲={GameCore.SecondPlayerArmorBonus}");
+            Console.WriteLine($"[blue-winter-ab] 卡表={all?.Count ?? 0} 张；后手临时护甲={GameCore.SecondPlayerTempArmorBonus}");
 
             var newDeck = DeckSim.LoadDeck("蓝·控制");
             var oldDeck = DeckSim.LoadDeck("蓝·控制");
@@ -286,7 +286,7 @@ namespace TideSim
             md.AppendLine($"口径：同一套「蓝·控制」（潮起×12/深潭碑×8/潮落×6/寒冬×4，卡数据不改）；" +
                           $"新=BlueControl（2026-11-30 v4：5 地线+寒冬 5 费硬门槛+纯充盈评分+新蛰伏条件），" +
                           $"旧=BlueControlLegacyStrategy（A/B 冻结副本=4 地+控制骨架版）；每 seed 两局（新先手/新后手），" +
-                          $"seed 基数 {seed}，共 {rows.Count} 局；回合上限同 --max-turns；后手护甲 {GameCore.SecondPlayerArmorBonus}。" +
+                          $"seed 基数 {seed}，共 {rows.Count} 局；回合上限同 --max-turns；后手临时护甲 {GameCore.SecondPlayerTempArmorBonus}。" +
                           $"单边 100 局 CI 约 ±10pp——只报观测值。");
             md.AppendLine();
             md.AppendLine("## 总表");

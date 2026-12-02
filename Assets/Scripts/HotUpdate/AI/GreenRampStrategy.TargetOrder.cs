@@ -7,7 +7,7 @@ using CardCore.Attribute;
 namespace CardCore.AI
 {
         // D4 拆分（2026-12-02）：目标候选排序（OrderTargetCandidates）；类本体、字段与枚举入口仍在 GreenRampStrategy.cs。
-    public sealed partial class GreenRampStrategy : AiStrategy
+    public sealed partial class GreenRampStrategy : AiStrategy
     {
         // ======================================== 目标排序 ========================================
 
@@ -161,10 +161,10 @@ namespace CardCore.AI
                         : 0f)
                     .ToList();
 
-            // 护甲：己方加成（小精灵登场）→ 角色优先（角色死了就输）；
+            // 护甲/临时护甲：己方加成（小精灵登场）→ 角色优先（角色死了就输）；
             // **代价侧**（沃土「敌方 +6 甲」）反过来——别贴敌方角色（角色甲吃的是我们的斩杀线），
-            // 优先贴最弱的敌方单位（小精灵这类杂兵）。
-            if (atom == AtomicEffectType.AddArmor)
+            // 优先贴最弱的敌方单位（小精灵这类杂兵）。临时护甲（2026-12-03）同口径同排序。
+            if (atom == AtomicEffectType.AddArmor || atom == AtomicEffectType.AddTempArmor)
             {
                 if (req.IsCostTarget)
                     return list.OrderBy(e => e is Card c ? core.LayerEngine.CalculatePower(c) : 100000f).ToList();

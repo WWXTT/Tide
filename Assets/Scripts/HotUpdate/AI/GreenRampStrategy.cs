@@ -165,7 +165,8 @@ namespace CardCore.AI
             if (unit.HasKeyword(KeywordRules.Lifelink))
             {
                 int power = core.LayerEngine.CalculatePower(unit);
-                int oppArmor = opp.GetEffectiveCounterCount(KeywordRules.ArmorCounter);
+                int oppArmor = opp.GetEffectiveCounterCount(KeywordRules.ArmorCounter)
+                               + opp.GetEffectiveCounterCount(KeywordRules.TempArmorCounter); // 2026-12-03：临时护甲同吸收，一并计入
                 if (oppArmor < power && combat.CanAttackTarget(unit, opp, me)) return opp;
                 Entity best = null;
                 int bestHeal = 0;
@@ -173,7 +174,8 @@ namespace CardCore.AI
                 {
                     if (c == null || !c.IsAlive || !c.IsLivingUnit()) continue;
                     if (!combat.CanAttackTarget(unit, c, me)) continue;
-                    int armor = c.GetEffectiveCounterCount(KeywordRules.ArmorCounter);
+                    int armor = c.GetEffectiveCounterCount(KeywordRules.ArmorCounter)
+                                + c.GetEffectiveCounterCount(KeywordRules.TempArmorCounter); // 2026-12-03：同上
                     int heal = Math.Max(0, power - armor);
                     if (heal > bestHeal) { bestHeal = heal; best = c; }
                 }

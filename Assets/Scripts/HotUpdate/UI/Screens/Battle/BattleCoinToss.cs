@@ -94,7 +94,7 @@ namespace SynergyUI
                 textHolder.transform.SetParent(coin.transform.parent, false);
                 textHolder.transform.position = rest;
                 BattleFieldView.ShowFloatText(textHolder.transform, 1.1f,
-                    playerFirst ? "我方先手！" : "对方先手·我方 +5 护甲",
+                    playerFirst ? "我方先手！" : "对方先手·我方 +10 临时护甲",
                     playerFirst ? SelfFaceColor : OppFaceColor);
                 Object.Destroy(textHolder, 1.2f); // 浮字 0.9s 寿终后收 holder（holder 不随币体销毁）
                 Debug.Log($"[BattleCoinToss] 掷币落定：playerFirst={playerFirst}（蓝面我方/红面对方·v3 对调）");

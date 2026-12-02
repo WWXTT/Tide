@@ -20,6 +20,7 @@ namespace CardCore.Effects
         private static readonly Dictionary<string, string> Labels = new Dictionary<string, string>
         {
             { KeywordRules.ArmorCounter, "护甲" },
+            { KeywordRules.TempArmorCounter, "临时护甲" }, // 2026-12-03 随临时护甲新增
             { CounterRules.DivineShieldCounter, "圣盾" },
             { CounterRules.ToughnessCounter, "坚韧" },
             { CounterRules.ToxinCounter, "毒素" },

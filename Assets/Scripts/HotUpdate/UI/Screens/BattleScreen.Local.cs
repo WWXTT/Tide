@@ -114,7 +114,8 @@ namespace SynergyUI
 
         /// <summary>staged 局段五交班（BattleOpeningDirector 回调）：掷币/选卡组结果直喂
         /// EngageLocalBattle；开场导演先退役（指针闸让位）+首刷门随段五起（Core 就位即刷）。
-        /// forceMatch=true=对局分支强制（null 卡组随机兜底+硬币先后手+后手 5 护甲；旧对局准备流程
+        /// forceMatch=true=对局分支强制（null 卡组随机兜底+硬币先后手+后手 10 临时护甲〔2026-12-03 改版，
+        /// 后手回合结束整清〕；旧对局准备流程
         /// 全随机选择回落无头兜底分支丢硬币结果的潜在洞顺带堵上——兜底分支保留给测试路径）。
         /// myTokenBindings/aiTokenBindings（P9b）：所选卡组的衍生物槽绑定。</summary>
         private void EngageStagedBattle(List<CardData> myDeck, string mySkill, List<CardData> aiDeck,
@@ -220,7 +221,7 @@ namespace SynergyUI
                 _ctrl.StartNewGame(matchDeck, aiDeck,
                     MakePacedAi(aiDeck != null ? AiStrategy.AutoMatch(aiDeck) : null),
                     mySkillCardId: matchSkill, aiSkillCardId: aiSkill,
-                    playerFirst: playerFirst, secondArmorBonus: GameCore.SecondPlayerArmorBonus,
+                    playerFirst: playerFirst, secondTempArmorBonus: GameCore.SecondPlayerTempArmorBonus,
                     myTokenBindings: myTokenBindings, aiTokenBindings: aiTokenBindings);
             }
             else if (BattleEntry.Mode == BattleMode.Tutorial)
@@ -237,7 +238,7 @@ namespace SynergyUI
                     _ctrl.StartNewGame(matchDeck, aiDeck,
                         MakePacedAi(aiDeck != null ? AiStrategy.AutoMatch(aiDeck) : null),
                         mySkillCardId: matchSkill, aiSkillCardId: aiSkill,
-                        playerFirst: playerFirst, secondArmorBonus: GameCore.SecondPlayerArmorBonus,
+                        playerFirst: playerFirst, secondTempArmorBonus: GameCore.SecondPlayerTempArmorBonus,
                         myTokenBindings: myTokenBindings, aiTokenBindings: aiTokenBindings);
                 }
             }
@@ -249,9 +250,10 @@ namespace SynergyUI
                 // 蓝控制、绿·慢速→绿慢速，预组卡全带各自 Theme 标签精确命中；0 档旧「全让过木桩」
                 // 退役）；洗牌关=锁牌库序（可复现）；
                 // 元素池充满=按所选卡组组「地牌充满」预设（素材缺失回落常规开局）。
-                // 后手护甲补偿（2026-10-30 修正）：本入口 2026-10-25 起承载正式本地对战（打AI 归
-                // 木桩难度档），旧「纯测试床与正式局差异从简」口径作废——掷币/固定先后手的后手
-                // 角色 +5 护甲（GameRules.SecondPlayerArmorBonus 迁表单源），与联机/教学同规则。
+                // 后手临时护甲补偿（2026-10-30 修正；2026-12-03 改版：5 永久护甲→10 临时护甲）：
+                // 本入口 2026-10-25 起承载正式本地对战（打AI 归木桩难度档），旧「纯测试床与正式局
+                // 差异从简」口径作废——掷币/固定先后手的后手角色 +10 层临时护甲
+                //（GameRules.SecondPlayerTempArmorBonus 迁表单源，后手回合结束自动整清），与联机/教学同规则。
                 // 例外：地牌充满预设走 scenario 分支（起跳场面自钉），维持测试预设从简不注入。
             {
                 // 随机兜底=三套预组随机其一（2026-10-22；玩家池已空）——技能随预组回传
@@ -281,18 +283,19 @@ namespace SynergyUI
                         rngSeed: dummyRngSeed,
                         lockDeckOrder: !BattleEntry.DummyShuffle,
                         mySkillCardId: myDummySkill, aiSkillCardId: aiDummySkill, playerFirst: playerFirst,
-                        secondArmorBonus: GameCore.SecondPlayerArmorBonus,
+                        secondTempArmorBonus: GameCore.SecondPlayerTempArmorBonus,
                         myTokenBindings: myTokenBindings, aiTokenBindings: aiTokenBindings);
             }
             else if (matchDeck != null || forceMatch)
                 // 对局准备流程（2026-10-19 挪战场五段式开局：掷币+选卡组结果段五注入，旧
                 // PreMatchScreen 当日整删）：AI 策略按其卡组自适配（卡组缺=缺省策略）；硬币后手
-                // 角色 +5 护甲（StartNewGame 内注入）。forceMatch=staged 局恒走本分支（null 卡组
-                // 随机兜底——掷币结果不因全随机选择漏进无头兜底分支）
+                // 角色临时护甲。forceMatch=staged 局恒走本分支（null 卡组
+                // 随机兜底——掷币结果不因全随机选择漏进无头兜底分支）；
+                // 后手补偿（2026-12-03 改版）：+10 层临时护甲（StartNewGame 内注入，后手回合结束整清）
                 _ctrl.StartNewGame(matchDeck, aiDeck,
                     MakePacedAi(aiDeck != null ? AiStrategy.AutoMatch(aiDeck) : null),
                     mySkillCardId: matchSkill, aiSkillCardId: aiSkill,
-                    playerFirst: playerFirst, secondArmorBonus: GameCore.SecondPlayerArmorBonus,
+                    playerFirst: playerFirst, secondTempArmorBonus: GameCore.SecondPlayerTempArmorBonus,
                     myTokenBindings: myTokenBindings, aiTokenBindings: aiTokenBindings);
             else if (mirrorDeck != null)
                 // 测试镜像局（TestStartFlow btn-teststart 专用载体，2026-10-19 结业镜像局退役后唯一

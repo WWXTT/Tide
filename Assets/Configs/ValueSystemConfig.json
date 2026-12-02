@@ -136,9 +136,9 @@
 
     "LandCurveCap": 10.0,
 
-    // 后手开局护甲补偿（2026-10-30 迁表：后手角色 +N 层护甲指示物 ArmorCounter——本地木桩局/联机 NetRoom/教学固定先后手开局注入共用 GameCore.SecondPlayerArmorBonus 单口；改表即改数值）
+    // 后手开局临时护甲补偿（2026-12-03 改版：原 SecondPlayerArmorBonus=5.0 永久护甲退役——改挂临时护甲指示物 TempArmorCounter，先于护甲吸收、持有者（后手）回合结束自动整清；本地木桩局/联机 NetRoom/教学固定先后手/headless 开局注入共用 GameCore.SecondPlayerTempArmorBonus 单口；改表即改数值）
 
-    "SecondPlayerArmorBonus": 5.0,
+    "SecondPlayerTempArmorBonus": 10.0,
 
     // 自馈闸门（2026-10-30 定案）：同一来源实例+效果Id每回合最多触发次数——常规触发远低于30，只截断自循环；引擎载荷/结界耐久不叠闸
 

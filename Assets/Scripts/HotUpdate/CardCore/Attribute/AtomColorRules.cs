@@ -85,6 +85,7 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.RemoveDebuffs, SpecColor.Green },              // 净化=解除负面（2026-10-28 P2a 先例）
             { CardCore.AtomicEffectType.AddLifeUp, SpecColor.Green },                  // 2026-11-30 指示物行回彩色：生命值增加=绿（0.5 绿/层；回复 Heal 仍绿；2026-11-14 归灰口径该行作废）
             { CardCore.AtomicEffectType.AddArmor, SpecColor.Green },                   // 护甲=绿（生存轴，非基础属性）
+            { CardCore.AtomicEffectType.AddTempArmor, SpecColor.Green },               // 临时护甲=绿（生存轴；回合末整清故表价 0.25/层=护甲半价）
             { CardCore.AtomicEffectType.GrantToughness, SpecColor.Green },             // 坚韧=减伤=生存（减半同口径）
             { CardCore.AtomicEffectType.ProtectionHalve, SpecColor.Green },            // 减半指示物=生存减伤（2026-11-15 用户定案绿，与坚韧同轴；11-05 灰口径作废）
             { CardCore.AtomicEffectType.GrantProtection, SpecColor.Green },            // 特例：减半=生存减伤（2026-11-15 随 ProtectionHalve 同批归绿；11-05 灰/更早绿蓝反复作废）

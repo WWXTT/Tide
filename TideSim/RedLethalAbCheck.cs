@@ -45,7 +45,7 @@ namespace TideSim
             Console.WriteLine($"[red-lethal-ab] 新旧红策略 A/B：{perSeat} 个 seed × 2 局 = {perSeat * 2} 局；" +
                               $"seed 基数 {seed}；回合上限 {maxTurns}");
             var all = CardCatalog.LoadAll();
-            Console.WriteLine($"[red-lethal-ab] 卡表={all?.Count ?? 0} 张；后手护甲={GameCore.SecondPlayerArmorBonus}");
+            Console.WriteLine($"[red-lethal-ab] 卡表={all?.Count ?? 0} 张；后手临时护甲={GameCore.SecondPlayerTempArmorBonus}");
 
             var newDeck = DeckSim.LoadDeck("红·快攻");
             var oldDeck = DeckSim.LoadDeck("红·快攻");
@@ -239,7 +239,7 @@ namespace TideSim
             md.AppendLine();
             md.AppendLine($"口径：同一套「红·快攻」（炸弹已出组）；新=RedAggro（战后血偿 5 点收尾），" +
                           $"旧=RedAggroLegacyStrategy（A/B 冻结副本，炸弹分支为死代码）；每 seed 两局（新先手/新后手），" +
-                          $"seed 基数 {seed}，共 {rows.Count} 局；回合上限同 --max-turns；后手护甲 {GameCore.SecondPlayerArmorBonus}。" +
+                          $"seed 基数 {seed}，共 {rows.Count} 局；回合上限同 --max-turns；后手临时护甲 {GameCore.SecondPlayerTempArmorBonus}。" +
                           $"单边 100 局 CI 约 ±10pp——只报观测值。");
             md.AppendLine();
             md.AppendLine("## 总表");

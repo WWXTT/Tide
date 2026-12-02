@@ -373,7 +373,7 @@ namespace CardCore.AI.NeuralEnv
         /// 返回恒为终态（done=true；reward=0 占位，胜负由 Python 按 info.winner×info.modelSeat 判，
         /// 不发 step）。modelSideIsP1 只决定 info.modelSeat 回显（modelTheme 卡组侧座次——胜率统计
         /// 口径同 vs 模式，可与 0/96 模型矩阵同表对比）。
-        /// 环境语义与 vs 模式逐项对齐（归因实验的立身之本）：卡组装载/InitGame/后手护甲/棋盘接线
+        /// 环境语义与 vs 模式逐项对齐（归因实验的立身之本）：卡组装载/InitGame/后手临时护甲/棋盘接线
         /// 同 ResetCore；手牌上限弃牌双座自动代选（无模型座停靠）。
         /// **阶段 D 修复（2026-11-22）后与 vs 模式的语义差异**：D2c 起 vs 模式脚本座同样经
         /// AiStrategyRegistry+AiResponder 走策略响应（同一装配，见 ResetCore vs 分支）——脚本局与

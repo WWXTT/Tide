@@ -11,7 +11,8 @@ namespace CardCore.Damage
     // 层序（§2.1，规则契约而非实现细节）：
     //   100 Target（ITargetValidator，非注册 Stage）→ 200 Replace（替代引擎）→
     //   300 Redirect（守护改写，单跳）→ 400 Amplify（无实体钳/暴击，防护层之前）→
-    //   500 Prevent（免疫/减半/圣盾/护甲/坚韧）→ 600 FinalModify（易损，防护层之后、
+    //   500 Prevent（免疫/减半/圣盾/临时护甲/护甲/坚韧——2026-12-03 起临时护甲先于护甲）→
+    //   600 FinalModify（易损，防护层之后、
     //   全挡跳过）→ 700 Apply（落血/耐久/生命锁/致死锁存）。
     //
     // 与 Legacy（KeywordRules.ApplyDamageLegacy）的两处已裁决差异（§2.4/§7.4，记录在案）：
@@ -532,6 +533,38 @@ namespace CardCore.Damage
         }
     }
 
+    /// <summary>临时护甲指示物（2026-12-03 随临时护甲新增）：逐点吸收、先于护甲层（Priority 39&lt;40）
+    /// ——易逝资源先花，与 Legacy KeywordRules.ApplyPreventionLayers 第 2 层同口径镜像。</summary>
+    public sealed class TempArmorLayer : IPreventionLayer
+    {
+        public int Priority => 39; // 先于 ArmorLayer(40)：临时护甲先吸收，同 Legacy 层序
+
+        public int Prevent(DamageContext ctx, int amount)
+        {
+            int tempArmor = ctx.Target.GetEffectiveCounterCount(KeywordRules.TempArmorCounter);
+            if (tempArmor <= 0) return amount;
+
+            int absorbed = Math.Min(tempArmor, amount);
+            int used = ctx.Target.AddCounters(KeywordRules.TempArmorCounter, -absorbed);
+            if (used != 0)
+                EventManager.Instance.Publish(new CounterChangedEvent
+                {
+                    Target = ctx.Target,
+                    CounterType = KeywordRules.TempArmorCounter,
+                    Amount = used,
+                    AfterNote = $"吸收 {absorbed} 点；余 {tempArmor - absorbed} 层",
+                });
+            EventManager.Instance.Publish(new KeywordAppliedEvent
+            {
+                Target = ctx.Target,
+                Keyword = KeywordRules.TempArmorCounter,
+                Detail = $"临时护甲指示物吸收 {absorbed} 点",
+                Source = ctx.Source,
+            });
+            return amount - absorbed;
+        }
+    }
+
     /// <summary>坚韧指示物：每层 −1、实际拦到即生效——生效后层数减半（Legacy 第 3 层平移）。</summary>
     public sealed class ToughnessLayer : IPreventionLayer
     {
@@ -689,7 +722,8 @@ namespace CardCore.Damage
             pipeline.Register(new AmplifyStage(new IDamageModifier[] { new SpellbanClampModifier(), new CritModifier() }));
             pipeline.Register(new PreventStage(new IPreventionLayer[]
             {
-                new NullShieldLayer(), new HalveShieldLayer(), new DivineShieldLayer(), new ArmorLayer(), new ToughnessLayer(),
+                new NullShieldLayer(), new HalveShieldLayer(), new DivineShieldLayer(),
+                new TempArmorLayer(), new ArmorLayer(), new ToughnessLayer(), // 2026-12-03：临时护甲层先于护甲
             }));
             pipeline.Register(new FinalModifyStage(new IDamageModifier[] { new VulnerableModifier() }));
             pipeline.Register(new ApplyStage(new DefaultDamageApplier()));
