@@ -45,6 +45,11 @@ namespace CardCore.AI.NeuralEnv
         public int ModelAgros;
         /// <summary>首次落地时的全局回合号（0=从未落地）。绿：先手 T5 / 后手 T6。</summary>
         public int ModelAgrosTurnMin;
+        /// <summary>G2-a 前缀读数（2026-12-02）：本局前缀在「Payoff 可完成态」交棒（1）或
+        /// 未搭出前置态、按上限兜底交棒（0）。与 ModelPrefixTimeout 互斥。</summary>
+        public int ModelPrefixed;
+        /// <summary>G2-a 前缀读数：本局前缀跑满上限仍未到 Payoff 前置态（1=超时兜底）。</summary>
+        public int ModelPrefixTimeout;
         // ---- 2026-11-23 追加：绿成长 / 红法术线（用户口径：招牌操作是否真的学到）----
         /// <summary>绿「沃土」成功打出次数（PlayCard，地落不计）——地成长指标。</summary>
         public int ModelGrow;
@@ -162,6 +167,8 @@ namespace CardCore.AI.NeuralEnv
         private const string IdGreenRecall = "C_D1A00009";    // 绿「归根」（牌库 11 张，8 费）
         private const string IdGreenAgros = "C_B0EF3C08";     // 绿「系命者 阿格洛斯」（14 费）
         private int _mSac, _mRec, _mAgros, _mAgrosTurnMin, _mChain;
+        // G2-a（2026-12-02）：前缀读数——payoff 前置态交棒 / 上限兜底 二选一
+        private int _mPrefixed, _mPrefixTimeout;
         private bool _mSacSeen;
         // 2026-12-01：2026-11-23 的「战斗伤害 0.5 修正」记账已随修正一起删除——Φ 侧角色生命 0.6/点、
         // 生物属性 0.5/点已是唯一权威价，不再另设战斗伤害修正（详见 Step 奖励段与
@@ -460,6 +467,7 @@ namespace CardCore.AI.NeuralEnv
 
             // 2026-11-23 行为仪表：每局清零（B4「牺牲+回收」/ 14 费大哥落地计数）
             _mSac = _mRec = _mAgros = _mAgrosTurnMin = _mChain = 0;
+            _mPrefixed = _mPrefixTimeout = 0;
             _mSacSeen = false;
             // 动作预测 S4：mask 事件奖励每局清零（分值/上次 mask/已付解锁/本步行动方）
             _maskScore[0] = _maskScore[1] = 0f;
@@ -978,6 +986,7 @@ namespace CardCore.AI.NeuralEnv
             HandLimitDiscardGate.Reset();
             HandLimitDiscardGate.Bind(p => false);          // 前缀期弃牌自动代选
             int played = 0;
+            bool handedOver = false;
             var wall = System.Diagnostics.Stopwatch.StartNew();
             try
             {
@@ -988,7 +997,10 @@ namespace CardCore.AI.NeuralEnv
                     bool mine = ReferenceEquals(p, _modelPlayer);
                     // 交棒：轮到模型座且 Payoff 已可完成（=G2-a 的「差最后一击」）
                     if (mine && GreenOptionExecutor.CanStart(_core, _modelPlayer, GreenOptionExecutor.ModePayoff))
+                    {
+                        handedOver = true;
                         break;
+                    }
                     var ai = mine ? modelAi : opponentAi;
                     ai.TakeTurn(_aiCtrl);
                     if (!_loop.IsGameOver) _core.TurnEngine.CheckPhaseTransition();
@@ -1014,6 +1026,8 @@ namespace CardCore.AI.NeuralEnv
                 ResponseWindowService.AiAsyncResponder = prevAsync;
                 HandLimitDiscardGate.Reset();
                 HandLimitDiscardGate.Bind(p => _modelPlayer == null || ReferenceEquals(p, _modelPlayer));
+                // G2-a 读数：payoff 前置态交棒 vs 上限兜底（互斥，单局只记一次）
+                if (handedOver) _mPrefixed++; else _mPrefixTimeout++;
             }
         }
 
@@ -1133,6 +1147,9 @@ namespace CardCore.AI.NeuralEnv
                 ModelChain = _mChain,
                 ModelAgros = _mAgros,
                 ModelAgrosTurnMin = _mAgrosTurnMin,
+                // G2-a（2026-12-02）：前缀是否在 payoff 前置态交棒（1）或兜底超时（1）——互斥
+                ModelPrefixed = _mPrefixed,
+                ModelPrefixTimeout = _mPrefixTimeout,
                 // 2026-11-23 追加：绿成长（沃土打出 / T1·T3 地数）+ 红法术线（血偿/炸弹/同回合斩杀尝试）
                 ModelGrow = _mGrow,
                 ModelLandT1 = _mLandT1,

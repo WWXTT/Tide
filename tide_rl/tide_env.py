@@ -61,6 +61,7 @@ class TideEnv(TideEnvTcp):
         chain_reward_lambda: float = 0.0,  # P0 2026-11-29：链进度势能 λ（0=关；绿 T5 判定跑 0.1）
         hero_deadline_lambda: float = 0.0,  # K1 2026-11-29：T5 时限奖励 λ（0=关）
         green_prefix: int = 0,             # G2-a 2026-12-02：绿座位脚本前缀重放上限（0=关）
+        opponent_theme: str = "",          # 训练对手主题（""=随机；G2-a 判定跑钉 "red"）
         startup_timeout: float = 300.0,
         step_timeout: float = 120.0,
         connect_retry_interval: float = 2.0,
@@ -96,6 +97,8 @@ class TideEnv(TideEnvTcp):
             green_prefix: G2-a 前缀重放（2026-12-02，规划 §5A.3 ①）：>0 时每局 reset 下发
                         greenPrefix，Unity 侧模型座=绿时先让脚本打到「Payoff 可完成态」再交棒
                         （上限=该值个模型回合）；0=关（旧行为零差）。
+            opponent_theme: 训练对手主题（red/green/blue；""=三主题随机）。每局 reset 未显式
+                        带 theme 时用它——G2-a 判定跑钉 "red" 用。
             startup_timeout: Unity batchmode 启动 + 建立连接的总超时
             step_timeout: 单步 socket 读超时
         """
@@ -126,6 +129,7 @@ class TideEnv(TideEnvTcp):
             chain_reward_lambda=chain_reward_lambda,
             hero_deadline_lambda=hero_deadline_lambda,
             green_prefix=green_prefix,
+            opponent_theme=opponent_theme,
         )
 
     # ===================================================== Unity 发现 =====================================================

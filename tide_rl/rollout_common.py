@@ -46,6 +46,9 @@ def _behavior_of(info):
     return {"sac": int(info.get("mSac", 0)), "rec": int(info.get("mRec", 0)),
             "chain": int(info.get("mChain", 0)), "agros": int(info.get("mAgros", 0)),
             "agros_turn": int(info.get("mAgrosTurn", 0)),
+            # G2-a（2026-12-02）：本局前缀是否在 payoff 前置态交棒 / 上限兜底（互斥）
+            "prefixed": int(info.get("mPrefixed", 0)),
+            "prefix_timeout": int(info.get("mPrefixTimeout", 0)),
             "grow": int(info.get("mGrow", 0)),
             "land_t1": int(info.get("mLandT1", -1)), "land_t3": int(info.get("mLandT3", -1)),
             "blood": int(info.get("mBlood", 0)), "bomb": int(info.get("mBomb", 0)),

@@ -393,6 +393,9 @@ class Args:
     #（座次随机=先后手各半，**一期只认这个**——preflight/certify 硬闸断言）。默认仍 selfplay 保持
     # 旧行为不变，但启动横幅会点名警示；run 名/config 判据块随口径落盘（漂移第一眼可见）。
     opponent: str = "selfplay"
+    # 训练对手主题（2026-12-02 G2-a 判定）：""=三主题随机（旧行为）；red/green/blue=每局钉死
+    # 该主题（经 reset 协议 theme 下发，仅 vs 脚本口径生效）——绿×红课程跑用 "red"。
+    opponent_theme: str = ""
     # 模型侧卡组主题（2026-10-30 起红·快攻镜像训练口径；2026-11-17 一期课程扩为三套）：
     # vs 脚本口径下模型侧固定该主题整组（red/green/blue）；**"all"=每局从三预组随机抽一套**
     # （一期目标：AI 执三套都比脚本强）；空 = Cards 随机 30（旧行为）。
@@ -779,6 +782,7 @@ def train(args: Args):
         chain_reward_lambda=args.chain_reward_lambda,
         hero_deadline_lambda=args.hero_deadline_lambda,
         green_prefix=args.green_prefix,
+        opponent_theme=args.opponent_theme,
         opponent=args.opponent,
         model_theme=args.model_theme,
         model_doped=args.model_doped,
@@ -986,7 +990,10 @@ def train(args: Args):
             # Apply 成功才计）——与 action_usage_stats 的「选中了哪行」口径互补。
             behav_win = {"games": 0, "green_games": 0, "sac": 0, "rec": 0, "chain_games": 0,
                          "agros": 0, "agros_games": 0, "agros_t5_games": 0,
-                "agros_turn_min": 0}
+                "agros_turn_min": 0,
+                # G2-a（2026-12-02）：前缀交棒读数——payoff 前置态交棒局 / 上限兜底局 /
+                # 交棒局里阿格洛斯落地局（拆「前缀搭没搭出状态」与「模型兑现没有」两个因子）
+                "prefixed_games": 0, "prefix_timeout_games": 0, "prefixed_agros": 0}
 
             # ==================== Rollout ====================
             rollout_data = []
@@ -1048,6 +1055,13 @@ def train(args: Args):
                             behav_win["chain_games"] += 1
                         n_agros = int(b.get("agros", 0))
                         t_agros = int(b.get("agros_turn", 0))
+                        # G2-a：前缀交棒局 / 兜底局 / 交棒局里的落地局（两因子拆分）
+                        if int(b.get("prefixed", 0)) > 0:
+                            behav_win["prefixed_games"] += 1
+                            if n_agros > 0:
+                                behav_win["prefixed_agros"] += 1
+                        if int(b.get("prefix_timeout", 0)) > 0:
+                            behav_win["prefix_timeout_games"] += 1
                         if getattr(ep, "theme", "") == "green":
                             behav_win["green_games"] += 1
                         if n_agros > 0:
@@ -1710,6 +1724,9 @@ if __name__ == "__main__":
                         help="G2-a 绿座位脚本前缀重放（默认 0=关；规划 §5A.3 ①）：>0 时模型座=绿的局，"
                              "脚本先打到「Payoff 可完成态」再交棒模型，上限=该值个模型回合；"
                              "评估/探针不带（部署口径=自然起局）。")
+    parser.add_argument("--opponent-theme", default=None, choices=("red", "green", "blue"),
+                        help="训练对手主题（默认随机；G2-a 判定跑钉 red）：经 reset 协议 theme 每局下发，"
+                             "仅 vs 脚本口径生效。")
     parser.add_argument("--chain-reward-lambda", type=float, default=None,
                         help="链进度势能 λ（P0 2026-11-29 恢复 S3-3，默认 0=关）：绿 T5 判定跑用 0.1；"
                              "r += λ·Δ(里程碑闩位加权)，per 座次只增不减。"
@@ -1837,6 +1854,10 @@ if __name__ == "__main__":
         args.green_prefix = cli.green_prefix
     if args.green_prefix < 0:
         raise SystemExit(f"[!] green_prefix 须 ≥0，得到 {args.green_prefix}")
+
+    # --opponent-theme（G2-a 判定）：命令行优先；空=随机
+    if cli.opponent_theme:
+        args.opponent_theme = cli.opponent_theme
 
     # --chain-reward-lambda（P0）：命令行优先；须 ≥0
     if cli.chain_reward_lambda is not None:

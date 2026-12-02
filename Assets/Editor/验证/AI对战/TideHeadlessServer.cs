@@ -628,6 +628,9 @@ namespace CardCore.Editor.TideHeadless
                     mChain = r.ModelChain,
                     mAgros = r.ModelAgros,
                     mAgrosTurn = r.ModelAgrosTurnMin,
+                    // G2-a（2026-12-02）：前缀读数——payoff 前置态交棒 / 上限兜底（互斥）
+                    mPrefixed = r.ModelPrefixed,
+                    mPrefixTimeout = r.ModelPrefixTimeout,
                     // 2026-11-23 追加：红/绿招牌操作（成长 / 法术斩杀线）
                     mGrow = r.ModelGrow,
                     mLandT1 = r.ModelLandT1,
@@ -677,7 +680,7 @@ namespace CardCore.Editor.TideHeadless
             // S3-3 遗留：链进度闩位（只读仪表；2026-11-28 链奖励已删）
             public int chainBits; public bool chainDone;
             // 2026-11-23 行为仪表（B4 用户口径）：模型侧「牺牲 + 回收」链与 14 费大哥落地（每局累计）
-            public int mSac; public int mRec; public int mChain; public int mAgros; public int mAgrosTurn;
+            public int mSac; public int mRec; public int mChain; public int mAgros; public int mAgrosTurn; public int mPrefixed; public int mPrefixTimeout;
             // 2026-11-23 追加：绿成长（沃土打出 / T1·T3 地数）+ 红法术线（血偿/炸弹/同回合斩杀尝试）
             public int mGrow; public int mLandT1; public int mLandT3; public int mBlood; public int mBomb; public int mCombo;
             // 2026-11-23 考察项：攻击目标分类——safe=打已横置且无警戒（不吃反击）/ risky=未横置或有警戒 / face=打角色

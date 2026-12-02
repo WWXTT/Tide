@@ -89,6 +89,7 @@ class TideEnvTcp(gym.Env):
         chain_reward_lambda: float = 0.0,
         hero_deadline_lambda: float = 0.0,
         green_prefix: int = 0,
+        opponent_theme: str = "",
     ):
         """
         Args:
@@ -124,6 +125,8 @@ class TideEnvTcp(gym.Env):
             green_prefix: G2-a 前缀重放（2026-12-02 §5A.3 ①）：>0 时每局 reset 下发 greenPrefix，
                          Unity 侧在模型座=绿时先让脚本打到「Payoff 可完成态」再交棒模型
                          （上限=该值个模型回合）；0=关（旧行为零差）。
+            opponent_theme: 训练对手主题（red/green/blue，""=三主题随机，旧行为）——每局 reset
+                         未显式带 theme 时用它（G2-a 判定跑固定红用）。
         """
         super().__init__()
 
@@ -135,6 +138,7 @@ class TideEnvTcp(gym.Env):
         self.chain_reward_lambda = chain_reward_lambda
         self.hero_deadline_lambda = hero_deadline_lambda
         self.green_prefix = int(green_prefix)
+        self.opponent_theme = opponent_theme
         self.opponent = opponent
         self.model_theme = model_theme
         self.model_doped = model_doped
@@ -268,7 +272,7 @@ class TideEnvTcp(gym.Env):
         # theme 钉死对手主题；modelTheme 钉死模型侧卡组主题——红镜像等固定口径训练）
         opponent = (options or {}).get("opponent") or self.opponent
         payload = {"op": "reset", "opponent": opponent}
-        theme = (options or {}).get("theme")
+        theme = (options or {}).get("theme") or self.opponent_theme
         if theme:
             payload["theme"] = theme
         model_theme = (options or {}).get("modelTheme") or self.model_theme
