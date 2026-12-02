@@ -238,11 +238,12 @@ prefix 8→10 还是降档。
 
 | run | 口径 | 与对照的差 |
 |---|---|---|
-| `g2b_dropout050` | 同 G2-b（prefix=8/mode=1/绿对红/seed 42） | `--identity-dropout 0.5`（默认 0.1） |
-| `g2b_doped_green` | 同上 | `--model-doped green`（整组每种 −1 + 训练池随机补足） |
+| `g2b_dropout050` | 同 G2-b（prefix=8/mode=1/绿对红/seed 42） | `--identity-dropout 0.5`（默认 0.1），10k |
+| `g2b_doped_green` | 同上 | `--model-doped green`（整组每种 −1 + 训练池随机补足），**5k**（用户 2026-12-03 砍半——该支自带 AutoPick 技能混杂，证据价值最低） |
 
 **对照口径**：`g2b_20k_red` 的 10k 切片（同 prefix/mode/seed/对手），比
 `prefixed` 交棒率与交棒局落地率、M2、agros、胜率；单支 10k 只作观测点，不当门。
+20k 收尾后先跑 204 局探针（`probe_green.py`，自然起局）拿 M2——训练 stats 里没有 M2 字段。
 
 **已知混杂（必须写清）**：掺卡口径现行为 `modelSkill = null` → AutoPick（卡组内最低锚价法术）；
 绿套的 牺牲 若是该口径下的最低价，这支仍走牺牲线，否则这支同时换了技能——届时只能读作
