@@ -60,6 +60,7 @@ class TideEnv(TideEnvTcp):
         mask_shaping_lambda: float = 0.0,  # 动作预测 S4（v23 晚）：mask 事件奖励 λ；0=关
         chain_reward_lambda: float = 0.0,  # P0 2026-11-29：链进度势能 λ（0=关；绿 T5 判定跑 0.1）
         hero_deadline_lambda: float = 0.0,  # K1 2026-11-29：T5 时限奖励 λ（0=关）
+        green_prefix: int = 0,             # G2-a 2026-12-02：绿座位脚本前缀重放上限（0=关）
         startup_timeout: float = 300.0,
         step_timeout: float = 120.0,
         connect_retry_interval: float = 2.0,
@@ -92,6 +93,9 @@ class TideEnv(TideEnvTcp):
             hero_deadline_lambda: 时限奖励系数（K1 2026-11-29）：阿格洛斯真正落地时按
                         全局回合刻度付款：≤5 全款（T5 = 先手全局 5 / 后手全局 6）/ 6 半价 / ≥7 零
                         （款=λ×卡价）；0=关。
+            green_prefix: G2-a 前缀重放（2026-12-02，规划 §5A.3 ①）：>0 时每局 reset 下发
+                        greenPrefix，Unity 侧模型座=绿时先让脚本打到「Payoff 可完成态」再交棒
+                        （上限=该值个模型回合）；0=关（旧行为零差）。
             startup_timeout: Unity batchmode 启动 + 建立连接的总超时
             step_timeout: 单步 socket 读超时
         """
@@ -121,6 +125,7 @@ class TideEnv(TideEnvTcp):
             mask_shaping_lambda=mask_shaping_lambda,
             chain_reward_lambda=chain_reward_lambda,
             hero_deadline_lambda=hero_deadline_lambda,
+            green_prefix=green_prefix,
         )
 
     # ===================================================== Unity 发现 =====================================================

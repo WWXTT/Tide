@@ -384,6 +384,10 @@ class Args:
     #（款=λ×卡价）。默认 0=关；绿 T5 判定跑用 0.05（≈0.5~0.7 回报，量级 ≲ 终局 ±1）。
     # 经 reset 协议 heroDeadlineLambda 下发。
     hero_deadline_lambda: float = 0.0
+    # G2-a（2026-12-02 §5A.3 ①）：绿座位脚本前缀重放上限（0=关）。>0 时经 reset 协议
+    # greenPrefix 下发：模型座=绿时，Unity 侧先让脚本打到「Payoff 可完成态」（CanStart 同源）
+    # 再交棒模型，最多该值个模型回合；评估/探针恒不带（部署口径=自然起局）。
+    green_prefix: int = 0
     # 对手位口径（A1 2026-11-24 回到一期训练目标起 CLI --opponent 显式指定、优先于 TIDE_TRAIN_OVERRIDE）：
     # selfplay = 主题自对弈（**非一期验收口径**，诊断/掺卡实验用）；simpleai = 模型 vs 脚本主题卡组
     #（座次随机=先后手各半，**一期只认这个**——preflight/certify 硬闸断言）。默认仍 selfplay 保持
@@ -774,6 +778,7 @@ def train(args: Args):
         mask_shaping_lambda=args.mask_shaping_lambda,
         chain_reward_lambda=args.chain_reward_lambda,
         hero_deadline_lambda=args.hero_deadline_lambda,
+        green_prefix=args.green_prefix,
         opponent=args.opponent,
         model_theme=args.model_theme,
         model_doped=args.model_doped,
@@ -1273,6 +1278,8 @@ def train(args: Args):
                 "hero_deadline_lambda": args.hero_deadline_lambda,
                 "hero_reward_sum": round(hero_reward_sum, 6),
                 "hero_reward_share": round(hero_reward_abs / max(reward_abs_total, 1e-8), 4),
+                # G2-a（2026-12-02）：绿座位前缀重放上限（0=关；只影响 reset，不入 reward）
+                "green_prefix": args.green_prefix,
                 # GAE λ（S3-5 2026-11-26）：每行都带——默认 0.98 / 回退 0.95 口径行级留痕，
                 # 与 config.json / 启动横幅三口同值
                 "gae_lambda": args.gae_lambda,
@@ -1699,6 +1706,10 @@ if __name__ == "__main__":
                         help="K1 时限奖励 λ（默认 0=关）：阿格洛斯真正落地时按全局回合刻度付款，"
                              "≤5 全款（T5：先手全局5/后手全局6）/ 6 半价 / ≥7 零（款=λ×卡价）；绿 T5 判定跑用 0.05。"
                              "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--green-prefix", type=int, default=None,
+                        help="G2-a 绿座位脚本前缀重放（默认 0=关；规划 §5A.3 ①）：>0 时模型座=绿的局，"
+                             "脚本先打到「Payoff 可完成态」再交棒模型，上限=该值个模型回合；"
+                             "评估/探针不带（部署口径=自然起局）。")
     parser.add_argument("--chain-reward-lambda", type=float, default=None,
                         help="链进度势能 λ（P0 2026-11-29 恢复 S3-3，默认 0=关）：绿 T5 判定跑用 0.1；"
                              "r += λ·Δ(里程碑闩位加权)，per 座次只增不减。"
@@ -1820,6 +1831,12 @@ if __name__ == "__main__":
         args.hero_deadline_lambda = cli.hero_deadline_lambda
     if args.hero_deadline_lambda < 0.0:
         raise SystemExit(f"[!] hero_deadline_lambda 须 ≥0，得到 {args.hero_deadline_lambda}")
+
+    # --green-prefix（G2-a）：命令行优先；须 ≥0
+    if cli.green_prefix is not None:
+        args.green_prefix = cli.green_prefix
+    if args.green_prefix < 0:
+        raise SystemExit(f"[!] green_prefix 须 ≥0，得到 {args.green_prefix}")
 
     # --chain-reward-lambda（P0）：命令行优先；须 ≥0
     if cli.chain_reward_lambda is not None:

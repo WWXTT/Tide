@@ -210,7 +210,8 @@ namespace CardCore.Editor.TideHeadless
                                       chainLambda: req.chainLambda,
                                       chainExplicit: req.chainSet != 0,
                                       heroDeadlineLambda: req.heroDeadlineLambda,
-                                      heroDeadlineExplicit: req.heroDeadlineSet != 0)
+                                      heroDeadlineExplicit: req.heroDeadlineSet != 0,
+                                      greenPrefix: req.greenPrefix)
                         : HandleStep(driver, req.action);
 
                     string resp = Serialize(req.op, result);
@@ -331,7 +332,7 @@ namespace CardCore.Editor.TideHeadless
             int seed = 0, string picksModeKey = null,
             float maskShapingLambda = 0f, bool maskShapingExplicit = false,
             float chainLambda = 0f, bool chainExplicit = false,
-            float heroDeadlineLambda = 0f, bool heroDeadlineExplicit = false)
+            float heroDeadlineLambda = 0f, bool heroDeadlineExplicit = false, int greenPrefix = 0)
         {
             // v22 S2a（2026-11-26 二期）：拾取行模式——macro（默认）=多步计划只产选项提交行
             //（OpenAndAutoComplete 按共享序一次选满提交，时域/粒度修复）；step=A6 逐步行；
@@ -497,8 +498,8 @@ namespace CardCore.Editor.TideHeadless
                     }
                     var strategy = AiStrategy.AutoMatch(theme.deck);
                     return modelIsP1
-                        ? driver.Reset(modelDeck, theme.deck, true, strategy, rngSeed, modelSkill, theme.skillCardId)
-                        : driver.Reset(theme.deck, modelDeck, false, strategy, rngSeed, theme.skillCardId, modelSkill);
+                        ? driver.Reset(modelDeck, theme.deck, true, strategy, rngSeed, modelSkill, theme.skillCardId, greenPrefix)
+                        : driver.Reset(theme.deck, modelDeck, false, strategy, rngSeed, theme.skillCardId, modelSkill, greenPrefix);
                 }
 
                 // 自对弈：主题整组 vs Cards 随机 30，主题侧随机先后手。
@@ -667,7 +668,7 @@ namespace CardCore.Editor.TideHeadless
         // modelSeat 用字符串（2026-11-22 评估协议 v2）：JsonUtility 缺省 int=0，若用 int 型
         // 老客户端不发该键会被误钉 P1；字符串缺省 null=掷币。"0"=P1/"1"=P2。
         // seed int，0=不钉（缺省兼容），>0=钉对局种子。
-        [Serializable] public class HeadlessRequest { public string op; public int action; public string opponent; public float shapingLambda; public int shapingSet; public float maskShapingLambda; public int maskShapingSet; public float chainLambda; public int chainSet; public float heroDeadlineLambda; public int heroDeadlineSet; public string theme; public string modelTheme; public string modelDoped; public string modelSeat; public int seed; public string picksMode; }
+        [Serializable] public class HeadlessRequest { public string op; public int action; public string opponent; public float shapingLambda; public int shapingSet; public float maskShapingLambda; public int maskShapingSet; public float chainLambda; public int chainSet; public float heroDeadlineLambda; public int heroDeadlineSet; public string theme; public string modelTheme; public string modelDoped; public string modelSeat; public int seed; public string picksMode; public int greenPrefix; }
         [Serializable] public class HeadlessObs { public List<float> cards; public List<float> globals; public List<float> actions; public int nActions; }
         // v2 布局握手字段（2026-09-30 契约第 5 节）：layoutVersion / dims / decisionSeat；
         // P-1（2026-11-19）dims 增 cardPoolSize/typePoolSize（稳定下标池尺寸两侧对账）

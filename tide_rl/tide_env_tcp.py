@@ -88,6 +88,7 @@ class TideEnvTcp(gym.Env):
         mask_shaping_lambda: float = 0.0,
         chain_reward_lambda: float = 0.0,
         hero_deadline_lambda: float = 0.0,
+        green_prefix: int = 0,
     ):
         """
         Args:
@@ -120,6 +121,9 @@ class TideEnvTcp(gym.Env):
             hero_deadline_lambda: 时限奖励系数（K1 2026-11-29；默认 0=关）——阿格洛斯真正落地
                          按全局回合刻度付款：≤5 全款（T5 = 先手全局 5 / 后手全局 6）/ 6 半价 /
                          ≥7 零，款=λ×卡价。>0 时随 reset 下发 heroDeadlineLambda + heroDeadlineSet=1。
+            green_prefix: G2-a 前缀重放（2026-12-02 §5A.3 ①）：>0 时每局 reset 下发 greenPrefix，
+                         Unity 侧在模型座=绿时先让脚本打到「Payoff 可完成态」再交棒模型
+                         （上限=该值个模型回合）；0=关（旧行为零差）。
         """
         super().__init__()
 
@@ -130,6 +134,7 @@ class TideEnvTcp(gym.Env):
         self.mask_shaping_lambda = mask_shaping_lambda
         self.chain_reward_lambda = chain_reward_lambda
         self.hero_deadline_lambda = hero_deadline_lambda
+        self.green_prefix = int(green_prefix)
         self.opponent = opponent
         self.model_theme = model_theme
         self.model_doped = model_doped
@@ -297,6 +302,10 @@ class TideEnvTcp(gym.Env):
         # K1（2026-11-29）：时限奖励系数——恒发 heroDeadlineSet=1（含 0=关）。
         payload["heroDeadlineLambda"] = float(self.hero_deadline_lambda)
         payload["heroDeadlineSet"] = 1
+        # G2-a（2026-12-02 §5A.3 ①）：绿座位前缀重放——按次覆盖（options）> 构造值；0=不发（旧行为）。
+        green_prefix = int((options or {}).get("greenPrefix") or self.green_prefix or 0)
+        if green_prefix > 0:
+            payload["greenPrefix"] = green_prefix
         # v22 二期 S2a：目标拾取行模式（macro=默认/step=A6 现状/both=诊断）——非法值在此响亮失败
         # （打到 Unity 才回落 = 整个 run 白跑错口径）
         picks = str((options or {}).get("picksMode") or self.picks_mode or "macro")

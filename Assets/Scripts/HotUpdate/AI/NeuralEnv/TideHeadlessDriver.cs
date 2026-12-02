@@ -351,9 +351,9 @@ namespace CardCore.AI.NeuralEnv
         /// </summary>
         public TideStepResult Reset(List<CardData> deck1, List<CardData> deck2, bool modelIsP1,
             AiStrategy opponentStrategy = null, int? rngSeed = null,
-            string skillCardId1 = null, string skillCardId2 = null)
+            string skillCardId1 = null, string skillCardId2 = null, int greenPrefix = 0)
             => ResetCore(deck1, deck2, modelIsP1, opponentStrategy, rngSeed: rngSeed,
-                skillCardId1: skillCardId1, skillCardId2: skillCardId2);
+                skillCardId1: skillCardId1, skillCardId2: skillCardId2, greenPrefix: greenPrefix);
 
         /// <summary>
         /// 初始化一局全脚本对局（协议 opponent="script"，2026-11-22 「绿打红 0%」归因取证）：
@@ -377,7 +377,7 @@ namespace CardCore.AI.NeuralEnv
 
         private TideStepResult ResetCore(List<CardData> deck1, List<CardData> deck2, bool? modelIsP1,
             AiStrategy opponentStrategy = null, bool scriptVsScript = false, int? rngSeed = null,
-            string skillCardId1 = null, string skillCardId2 = null)
+            string skillCardId1 = null, string skillCardId2 = null, int greenPrefix = 0)
         {
             // 变形目标形态解析器：组合根注入（镜像 AiBattleDriver / BattleController）
             CardCore.Attribute.Handlers.SummonTokenHandler.ResolveTemplate = CardCatalog.GetById;
@@ -497,6 +497,15 @@ namespace CardCore.AI.NeuralEnv
             //（原 ResetCore 内联的终局/停靠/摘除/L1-L2 状态复位全部在 loop.BeginGame——
             // 须在任何 Advance/Apply/BuildStop 之前；scriptVsScript 的终态与枚举同样依赖 loop）。
             _loop.BeginGame(_core, _board, _modelPlayer, _aiCtrl, simpleAI);
+
+            // G2-a（2026-12-02，docs/AI训练_实施规划 §5A.3 ①）：绿座位前缀重放——脚本替模型
+            // 打到「Payoff 可完成态」（CanStart 与执行器/LAE 同一前置）再交棒；prefix=0=旧行为。
+            // 用「状态条件」而非固定 k 回合：脚本 T4 gating 67%，固定回合会把段切一半。
+            // 只开绿×红（规划 §5A.3 风险条：其他格照常自然起局，不做全局切档）。
+            if (!scriptVsScript && greenPrefix > 0 && _modelPlayer != null && simpleAI != null
+                && _seatTheme[SeatOf(_modelPlayer)] == "green"
+                && _seatTheme[1 - SeatOf(_modelPlayer)] == "red")
+                RunGreenPrefix(deck1, deck2, simpleAI, greenPrefix);
 
             if (scriptVsScript)
             {
@@ -950,6 +959,61 @@ namespace CardCore.AI.NeuralEnv
                 if (id == IdRedBlood) { _mBlood++; _mBloodThisTurn = true; }
                 else { _mBomb++; _mBombThisTurn = true; }
                 if (_mBloodThisTurn && _mBombThisTurn) _mCombo = 1; // 同回合两法术 = 斩杀尝试
+            }
+        }
+
+        /// <summary>G2-a 前缀重放（2026-12-02，docs/AI训练_实施规划 §5A.3 ①）：模型座=绿时，
+        /// 脚本先替它打到「Payoff 前可完成态」（`GreenOptionExecutor.CanStart(ModePayoff)` 与
+        /// 执行器/LAE 同一前置）再交棒；maxTurns 是兜底上限（脚本没搭出前置态就不无限拖）。
+        /// 前缀期两座都走 SimpleAI（同脚本局口径）：模型座临时绑定策略供响应窗用，异步停靠口断开
+        /// （防模型座在脚本回合挂起）；手牌上限弃牌改自动代选。结束后恢复 vs 模式接线。
+        /// 协议：reset 新增 greenPrefix（0=关，旧行为零差）。</summary>
+        private void RunGreenPrefix(List<CardData> deck1, List<CardData> deck2, SimpleAI opponentAi, int maxTurns)
+        {
+            var modelDeck = ReferenceEquals(_modelPlayer, _core.Player1) ? deck1 : deck2;
+            var modelAi = new SimpleAI(AiStrategy.AutoMatch(modelDeck));
+            AiStrategyRegistry.Bind(_modelPlayer, modelAi.Strategy);
+            var prevAsync = ResponseWindowService.AiAsyncResponder;
+            ResponseWindowService.AiAsyncResponder = null; // 前缀期不让模型座停靠
+            HandLimitDiscardGate.Reset();
+            HandLimitDiscardGate.Bind(p => false);          // 前缀期弃牌自动代选
+            int played = 0;
+            var wall = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                while (!_loop.IsGameOver && played < Math.Max(1, maxTurns)
+                       && wall.Elapsed.TotalSeconds < ScriptGameTimeoutSec)
+                {
+                    var p = _core.TurnEngine.TurnPlayer;
+                    bool mine = ReferenceEquals(p, _modelPlayer);
+                    // 交棒：轮到模型座且 Payoff 已可完成（=G2-a 的「差最后一击」）
+                    if (mine && GreenOptionExecutor.CanStart(_core, _modelPlayer, GreenOptionExecutor.ModePayoff))
+                        break;
+                    var ai = mine ? modelAi : opponentAi;
+                    ai.TakeTurn(_aiCtrl);
+                    if (!_loop.IsGameOver) _core.TurnEngine.CheckPhaseTransition();
+                    if (mine) played++;
+                    // 残留栈/待发效果排干（同脚本局防御）
+                    for (int i = 0; i < BattleDecisionLoop.ResponseWindowGuard && !_loop.IsGameOver; i++)
+                    {
+                        var engine = _core.StackEngine;
+                        if (engine.IsEmpty && !engine.HasPendingEffects) break;
+                        if (engine.IsEmpty) { engine.ProcessPendingEffects(); continue; }
+                        var holder = engine.CurrentPriorityHolder;
+                        if (holder == null || !GameActions.PassPriority(_core, holder)) break;
+                    }
+                }
+            }
+            finally
+            {
+                // 恢复 vs 模式：模型座解除绑定（PickFor 返回 null → 默认守卫），对手重新绑定
+                AiStrategyRegistry.Clear();
+                AiStrategyRegistry.Bind(
+                    ReferenceEquals(_modelPlayer, _core.Player1) ? _core.Player2 : _core.Player1,
+                    opponentAi.Strategy);
+                ResponseWindowService.AiAsyncResponder = prevAsync;
+                HandLimitDiscardGate.Reset();
+                HandLimitDiscardGate.Bind(p => _modelPlayer == null || ReferenceEquals(p, _modelPlayer));
             }
         }
 
