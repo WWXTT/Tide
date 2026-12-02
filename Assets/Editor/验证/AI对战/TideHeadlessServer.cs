@@ -459,14 +459,16 @@ namespace CardCore.Editor.TideHeadless
                     // 阶段二掺卡口径（2026-11-17，AI训练说明 §0.1）：modelDoped 命中 → 模型侧改
                     // 掺卡卡组（主题整组每种 −1 + 训练池随机补足），优先级高于 modelTheme 整组；
                     // 未传/未命中 = 旧行为零差，info.modelDoped 回显实际命中 key。
-                    //（掺卡卡组无正牌技能配置 → modelSkill 置 null 走 AutoPick）
+                    // 2026-12-03 修复：优先保留正牌技能（1-of 技能卡会被「每种 −1」整张删掉，
+                    // 绿套 5k 冒烟 4,146 局 0 胜、Setup 失败 147 = 牺牲 没了整线塌）。
                     if (!string.IsNullOrEmpty(modelDopedKey))
                     {
                         var dopedTheme = themes.FirstOrDefault(t => t.key == modelDopedKey);
                         if (dopedTheme.deck != null && dopedTheme.deck.Count > 0)
                         {
-                            modelDeck = BattleDeckSources.BuildDopedDeck(dopedTheme.deck, pool, DeckRng);
-                            modelSkill = null;
+                            modelDeck = BattleDeckSources.BuildDopedDeck(dopedTheme.deck, pool, DeckRng,
+                                dopedTheme.skillCardId);
+                            modelSkill = dopedTheme.skillCardId;
                             _modelTheme = "";
                             _modelDoped = dopedTheme.key;
                         }
@@ -516,15 +518,17 @@ namespace CardCore.Editor.TideHeadless
                     if (dopedTheme.deck != null && dopedTheme.deck.Count > 0)
                     {
                         _modelDoped = dopedTheme.key;
-                        var dopedDeck = BattleDeckSources.BuildDopedDeck(dopedTheme.deck, pool, DeckRng);
+                        // 2026-12-03 修复：掺卡侧保留正牌技能（同 vs 脚本分支，1-of 技能不被删）
+                        var dopedDeck = BattleDeckSources.BuildDopedDeck(dopedTheme.deck, pool, DeckRng,
+                            dopedTheme.skillCardId);
                         bool oppIsTheme = DeckRng.Next(2) == 0;
                         var oppDeck = oppIsTheme
                             ? theme.deck
                             : BattleDeckSources.SampleRandomDeck(pool, RandomDeckSize, DeckRng);
                         var oppSkill = oppIsTheme ? theme.skillCardId : null;
                         return DeckRng.Next(2) == 0
-                            ? driver.Reset(dopedDeck, oppDeck, rngSeed, null, oppSkill)
-                            : driver.Reset(oppDeck, dopedDeck, rngSeed, oppSkill, null);
+                            ? driver.Reset(dopedDeck, oppDeck, rngSeed, dopedTheme.skillCardId, oppSkill)
+                            : driver.Reset(oppDeck, dopedDeck, rngSeed, oppSkill, dopedTheme.skillCardId);
                     }
                     UnityEngine.Debug.LogWarning(
                         $"[TideHeadless] modelDoped '{modelDopedKey}' 未命中主题卡组，自对弈保持旧口径");

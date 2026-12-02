@@ -109,12 +109,21 @@ namespace CardCore.Editor.Tests
 
         /// <summary>掺卡卡组（2026-11-17 阶段二口径，AI训练说明 §0.1）：主题整组按卡 Id 去重
         /// 每种 −1 张（红·快攻 30 → 25），缺额从训练池随机补足回原张数（+5 随机）。
-        /// 保套路骨架、制造牌面差异；补卡与 SampleRandomDeck 同口径（池内各 id 至多 1 张）。</summary>
-        public static List<CardData> BuildDopedDeck(List<CardData> themeDeck, List<CardData> pool, System.Random rng)
+        /// 保套路骨架、制造牌面差异；补卡与 SampleRandomDeck 同口径（池内各 id 至多 1 张）。
+        /// keepId（2026-12-03 修复）：保护正牌技能卡不被「每种 −1」删掉——绿套技能「牺牲」是
+        /// 1-of，去掉后整条 牺牲→归根 线塌掉（5k 冒烟 4,146 局 0 胜、Setup 失败 147 的根因）。
+        /// 传 null = 旧行为（红/蓝等技能卡不是 1-of 的卡组零差）。</summary>
+        public static List<CardData> BuildDopedDeck(List<CardData> themeDeck, List<CardData> pool, System.Random rng,
+            string keepId = null)
         {
             var kept = new List<CardData>();
             foreach (var group in themeDeck.GroupBy(c => c.ID))
             {
+                if (!string.IsNullOrEmpty(keepId) && group.Key == keepId)
+                {
+                    kept.AddRange(group); // 技能卡整组保留（通常是 1 张）
+                    continue;
+                }
                 var skip = true; // 每组第一张不保留 = 每种 −1
                 foreach (var card in group)
                 {
