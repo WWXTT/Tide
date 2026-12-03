@@ -277,8 +277,6 @@ namespace CardCore.Editor
                 TestP9AtomTierDualTrack(); // P9-8 双轨计价对账（2026-11-10 定案）：Tier/ManaList 互斥+档位/颜色合法+展开正确+八档价快照
             Crumb("→TestSleep");
             TestSleep(core, p1, p2);
-            Crumb("→TestP8FieldCards");
-            TestP8FieldCards(core, p1, p2);
                 Crumb("→TestBoard");
                 TestBoard(core, p1, p2, cardsData);
                 Crumb("→TestLinkAura");
@@ -991,7 +989,7 @@ namespace CardCore.Editor
             CardCore.TargetAxisRules.TryParseDomain(tauntCfg?.Domain, out var tauntAxis);
             Assert(!CardCore.EffectDomainResolver.IsEmpty(tauntAxis)
                    && CardCore.EffectDomainResolver.ContainsZone(tauntAxis, CardCore.Zone.Battlefield, CardCore.RegionSide.Own),
-                   "关键词（嘲讽）表域 = 己方战场:生物（2026-11-07 特判：效果层关键词=赋予己方战场生物）");
+                   "关键词（嘲讽）表域 = 己方战场:生物（卡面本体/光环条目沿用；效果层已禁挂 2026-12-03）");
 
             // h) 多关键词印制计价（原「黑白关键词」块，2026-10-28 P2 白/黑席位删除后改口径）：
             //    关键词照旧印制（不转主动）——原「黑白份额进费用」断言已随枚举退役删除，

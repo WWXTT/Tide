@@ -155,7 +155,7 @@ namespace SynergyUI
         private static readonly Dictionary<Cardtype, string> SupertypeNames = new Dictionary<Cardtype, string>
         {
             { Cardtype.Creature, "生物" }, { Cardtype.Spell, "法术" }, { Cardtype.Enchantment, "结界" },
-            { Cardtype.Artifact, "装备" }, { Cardtype.Land, "地" }, { Cardtype.Field, "场地" },
+            { Cardtype.Artifact, "装备" }, { Cardtype.Land, "地" },
         };
 
         public static string SupertypeZh(Cardtype t) => SupertypeNames.TryGetValue(t, out var s) ? s : t.ToString();
@@ -609,18 +609,7 @@ namespace SynergyUI
             for (int i = 0; i < units.Length; i++)
             {
                 var view = FromRuntime(units[i], null, ownerIsOpponent);
-                // 场地卡（2026-10-29 P8）：落位恒为己方场地格（确定性映射，无需钉格——
-                // 与服务器 BoardState.AssignCells 的 FieldCell 分支同构；不占单位区格位）
-                var fdata = CardCatalog.GetByInstanceId(units[i].ID);
-                if (fdata != null && fdata.IsField)
-                {
-                    var fc = BoardLayout.FieldCell(ownerIsOpponent ? 1 : 0);
-                    view.X = fc.x;
-                    view.Z = fc.z;
-                    FillAbilityFlagsNet(view, units[i], seat, snap); // AC/DC 近似（见方法注）
-                    list.Add(view);
-                    continue;
-                }
+                // 2026-12-03 场地概念移除：所有战场卡走单位区钉格/first-free，不再有场地卡固定落位。
                 if (!ownerIsOpponent && NetCellPins.TryGet(units[i].RuntimeId, out var pinned)
                     && cells.Any(c => c.x == pinned.x && c.z == pinned.z))
                 {

@@ -70,10 +70,12 @@ namespace CardCore
                 }
             }
 
-            // 同名仪典唯一闸（2026-10-07 定案：异名共存、同名禁止——同名规则光环在场（不分敌我、
-            // 不同范围也算同名）时不可再打出；直投/直调路径由 RuleAuraSystem.Activate 拒绝兜底）
+            // 同名光环对局闸（2026-10-07 定案；2026-12-03 用户定案双方统一）：异名共存、同名禁打——
+            // 同名光环在场（不分敌我、不同范围也算同名；载体可为生物/结界）时，双方都不能再使用
+            // 带同 ID 光环的卡；卡组构筑可带多张（仅警告），本闸只在对局生效。
+            // 直投/直调路径由 RuleAuraSystem.Activate 拒绝兜底。
             if (RuleAuraSystem.BlocksDuplicatePlay(card))
-            { rejectReason = "场上已存在同名场地光环（同名仪典不可重复——载体离场前不能再打出）"; return false; }
+            { rejectReason = RuleAuraSystem.DuplicatePlayMessage; return false; }
 
             // 检查卡牌在来源区
             var sourceZone = core.ZoneManager.GetCards(player, fromZone);
@@ -103,12 +105,11 @@ namespace CardCore
             }
 
             bool isSpell = card.IsSpellCard();
-            bool isField = card.IsFieldCard();
 
             // 永久物：战场容量预检（满场不允许发动，SimpleAI 依赖 false 跳过；
             // 「结算时入场满则失败入墓」由 TryMoveToBattlefield 承担）。
-            // 场地卡（2026-10-29 P8）不占单位容量——落己方场地格恒可入（旧场地在位=顶替入墓）
-            if (!isSpell && !isField && !core.ZoneManager.HasBattlefieldSpace(player))
+            // 2026-12-03 场地概念移除：不再有场地卡容量豁免。
+            if (!isSpell && !core.ZoneManager.HasBattlefieldSpace(player))
             { rejectReason = "战场已满（永久物无处入场）"; return false; }
 
             // 费用预检（不支付——扣费在响应窗口之后的 cast 结算；抉择卡按所选模式取费——先选择再定费用）。
@@ -205,17 +206,17 @@ namespace CardCore
             if (!RuleHooks.CanPlay(core, player, card, Zone.Hand))
             { rejectReason = "出牌受限（规则锁定）"; return false; }
 
-            // 同名仪典唯一闸（同 PlayCard——响应出牌同门，2026-10-07 唯一性定案）
+            // 同名光环对局闸（同 PlayCard——响应出牌同门，2026-10-07 唯一性定案；2026-12-03 双方统一）
             if (RuleAuraSystem.BlocksDuplicatePlay(card))
-            { rejectReason = "场上已存在同名场地光环（同名仪典不可重复——载体离场前不能再打出）"; return false; }
+            { rejectReason = RuleAuraSystem.DuplicatePlayMessage; return false; }
 
             // 出牌两阶段（2026-10-04 定案）：有代价先算代价——响应出牌同门（代价无目标→拒发）
             if (!TryPrepareCardCostTargets(core, player, card, modeIndex, out var costGateReject))
             { rejectReason = costGateReject; return false; }
 
             bool isSpell = card.IsSpellCard();
-            // 场地卡（2026-10-29 P8）：不占单位容量——落己方场地格恒可入（同 PlayCard 门禁口径）
-            if (!isSpell && !card.IsFieldCard() && !core.ZoneManager.HasBattlefieldSpace(player))
+            // 2026-12-03 场地概念移除：不再有场地卡容量豁免（同 PlayCard 门禁口径）。
+            if (!isSpell && !core.ZoneManager.HasBattlefieldSpace(player))
             { rejectReason = "战场已满（永久物无处入场）"; return false; }
 
             // 费用预检（含本玩家已声明的施放承诺；不支付——cast 结算时才扣；抉择按所选模式；
@@ -544,12 +545,14 @@ namespace CardCore
             if (cardDataEffects != null)
                 cardEffects.AddRange(cardDataEffects);
 
-            var keywordEffects = KeywordEffectMapper.CreateAllTriggeredEffects(card);
-            if (keywordEffects != null)
-                cardEffects.AddRange(keywordEffects);
-
             foreach (var effect in cardEffects)
                 core.TriggerEngine.RegisterEffect(effect, card, player);
+
+            // 关键词触发式单独注册（FromKeyword=true）：2026-12-03 起关键词触发不横置、横置也能发动。
+            var keywordEffects = KeywordEffectMapper.CreateAllTriggeredEffects(card);
+            if (keywordEffects != null)
+                foreach (var effect in keywordEffects)
+                    core.TriggerEngine.RegisterEffect(effect, card, player, fromKeyword: true);
         }
 
         /// <summary>

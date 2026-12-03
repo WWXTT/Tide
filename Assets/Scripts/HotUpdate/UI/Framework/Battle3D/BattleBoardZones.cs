@@ -46,11 +46,7 @@ namespace SynergyUI
         public const byte P1Extra = 23;
         public const byte P2Extra = 24;
 
-        // 2026-10-29 P11 追加（分区号只增不改）：25/26=场地格（CellRole.Field 空角色位
-        // ——规则归 P8）。材质资产已生成（黑色地块·2026-10-29 用户定案：
-        // BattleTile_Zone25/26_*.mat，首建初值黑色，落盘后归 Inspector 管）。
-        public const byte P1Field = 25;
-        public const byte P2Field = 26;
+        // 25/26 场地格已随 2026-12-03 场地概念移除：编号留空不回收（材质资产 Zone25/26 留盘）。
 
         private static readonly string[] Labels =
         {
@@ -60,7 +56,6 @@ namespace SynergyUI
             "己方临时元素", "对方临时元素",
             "己方技能格", "对方技能格", "中线行", "己方地牌上限", "对方地牌上限",
             "己方万能格", "对方万能格",
-            "己方场地格", "对方场地格",
         };
 
         private static readonly string[] FileLabels =
@@ -71,7 +66,6 @@ namespace SynergyUI
             "P1Temp", "P2Temp",
             "P1Skill", "P2Skill", "Middle", "P1LandCap", "P2LandCap",
             "P1Extra", "P2Extra",
-            "P1Field", "P2Field",
         };
 
         // 生成器默认色板（材质资产落盘后由用户在 Inspector 调色，此处仅首建初值）
@@ -94,7 +88,6 @@ namespace SynergyUI
             new Color(0.19f, 0.31f, 0.13f),
             new Color(0.20f, 0.24f, 0.14f), new Color(0.26f, 0.20f, 0.10f),
             new Color(0.05f, 0.27f, 0.30f), new Color(0.31f, 0.10f, 0.27f),
-            new Color(0.05f, 0.05f, 0.055f), new Color(0.05f, 0.05f, 0.055f),
         };
 
         /// <summary>分区 id → 中文名（日志/自检用）。</summary>
@@ -114,13 +107,12 @@ namespace SynergyUI
         /// Activation 分支同口径退役（2026-10-15 发动格拆除，角色成墓碑永不命中）；
         /// Skill 分支同口径退役（2026-10-16 技能格撤销，角色成墓碑永不命中）；
         /// Extra 分支已随 CellRole.Extra 整删（2026-10-29 P11）——23/24 改挂万能展示格（Any）；
-        /// Field 分支（P11）：25/26 新增，材质资产未生成回落预制体自带材质。</summary>
+        /// 场地格（Field）已随 2026-12-03 场地概念移除，不再映射。</summary>
         public static byte ZoneOf(CellRole role, int owner)
         {
             if (role == CellRole.Edge) return EdgeRing;
             if (role == CellRole.Middle) return MiddleRow;
             if (role == CellRole.Any) return owner == 0 ? P1Extra : P2Extra; // 万能格（沿用 23/24 材质资产）
-            if (role == CellRole.Field) return owner == 0 ? P1Field : P2Field;
             int slot;
             switch (role)
             {

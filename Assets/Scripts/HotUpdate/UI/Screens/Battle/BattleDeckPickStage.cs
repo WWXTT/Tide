@@ -66,7 +66,7 @@ namespace SynergyUI
             _root = new GameObject("deckpick-root").transform;
             if (BattleStageDirector.MapRoot != null) _root.SetParent(BattleStageDirector.MapRoot, true);
 
-            // 摆堆格集=BoardLayout 单源（P11 后近中线行缩 4 格 x1..x4——场地/除外格让位，不再写死列带）
+            // 摆堆格集=BoardLayout 单源（P11 后近中线行缩 4 格 x1..x4——除外格让位，不再写死列带）
             var rowCells = BoardLayout.UnitCells(0).Where(c => c.z == RowZ).ToList();
             int count = Mathf.Min(_entries.Count, rowCells.Count);
             for (int i = 0; i < count; i++)

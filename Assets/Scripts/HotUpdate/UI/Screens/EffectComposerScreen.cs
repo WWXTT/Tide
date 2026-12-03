@@ -63,14 +63,14 @@ namespace SynergyUI
         private enum RightMode { Atoms, Effects }
 
         /// <summary>由数据推断组合形态（2026-10-23 五分类，先光环后分支）：
-        /// ①箭头/增益·关键词条目→连接光环；②仪典步或属性降低条目（2026-10-30 入场地光环）→场地光环；
+        /// ①箭头/增益·关键词条目→连接光环；②仪典步或属性降低条目（2026-10-30 入范围光环）→范围光环；
         /// ③首原子引擎主干行→自由分支（模拟/变形 2026-11-08 退役出组合——挂「系统」位整库隐藏，
         /// 引用卡绑定走卡牌组合界面）；
         /// ④首原子 Gate/历史 Outcome 载荷→有限分支（产出条件不再新建，载入只读保留）；
         /// ⑤非引擎行挂引擎载荷→并列单行只读（2026-10-26 定案：五分类前旧形状——现值=关键词获得
         /// 「自由分支·拼抢→奖励」三条；自由分支主干已收窄为引擎行，此形状入自由分支必报
         /// 「主干必须是引擎行」——改按并列单行展示不报错，载荷不拆（摘要照显奖励段，保存原样往返））；
-        /// ⑥其余→并列。条目归属（2026-10-30）：负属性条目=场地光环数据、其余=连接光环——
+        /// ⑥其余→并列。条目归属（2026-10-30）：负属性条目=范围光环数据、其余=连接光环——
         /// 单槽整组替换制下新数据不混合；混合旧档以连接内容优先。</summary>
         public static ComposeMode InferMode(EffectGraphData g)
         {
@@ -108,7 +108,7 @@ namespace SynergyUI
                 case ComposeMode.FreeBranch: return "自由分支";
                 case ComposeMode.LimitedBranch: return "有限分支";
                 case ComposeMode.LinkAura: return "连接光环";
-                case ComposeMode.RangeAura: return "场地光环";
+                case ComposeMode.RangeAura: return "范围光环";
                 default: return "并列";
             }
         }
@@ -204,7 +204,7 @@ namespace SynergyUI
             return mode == ComposeMode.Parallel && TrunkAtomCount(fx) >= 2;
         }
 
-        /// <summary>效果是否光环类（结界的场地光环/仪典行——连接/规则双形态）。</summary>
+        /// <summary>效果是否光环类（生物/结界载体的范围光环·仪典行——连接/范围双形态）。</summary>
         public static bool IsAuraEffectData(CardEffectData fx)
         {
             if (fx == null) return false;
@@ -281,7 +281,7 @@ namespace SynergyUI
             if (IsBranchEffect(fx))
                 return $"{who}：已挂代价，不能再选分支——同一效果只能三选一（有限分支/自由分支/代价）";
             if (IsAuraEffectData(fx))
-                return $"{who}：光环类（结界的场地光环/仪典行）不允许挂代价";
+                return $"{who}：光环类（生物/结界载体的范围光环/连接光环/仪典行）不允许挂代价";
             return null;
         }
 
@@ -369,7 +369,7 @@ namespace SynergyUI
             { "延迟死亡", RuleAuraComponents.DelayedDeathAura },       // 单位死亡→下个回合结束时死亡（DeathRules 改写）
             { "牌库顶当手牌", RuleAuraComponents.TopDeckAsHandAura },  // 牌库顶当手牌使用（TopDeckPlaySource 授权）
             { "铭刻", RuleAuraComponents.InscriptionAura },            // 单位被添加指示物时层数+1（AddCounters 咽喉）
-            { "破败仪典", RuleAuraComponents.ArmorDecay },             // 护甲转易损（AddCounters 一口；易损生效全移 2026-11-09 随改版转全局默认，ApplyDamage 覆盖口退役）
+            { "破败仪典", RuleAuraComponents.ArmorDecay },             // 战斗伤害转易损（2026-12-03 改版：ApplyDamageLegacy 无实体口后全转换提前出管线；原护甲转易损 AddCounters 一口退役）
         };
 
         /// <summary>保护行 EnumName → 档位 str（2026-10-30 指示物化定案：目标=己方单位含角色
@@ -529,6 +529,11 @@ namespace SynergyUI
             (HexDirection.LowerLeft, "L"), (HexDirection.UpperLeft, "L-T"),
         };
 
+        // 连接箭头上限（2026-12-03 用户定案）：一个单位相邻生物最多 4 个——第 5 支自动顶掉最早选的一支。
+        // _arrowSelectionOrder 记点击顺序（FIFO）；≤4 支，重建时按按钮表序恢复。
+        private const int MaxLinkArrows = 4;
+        private readonly List<HexDirection> _arrowSelectionOrder = new List<HexDirection>();
+
         // ---- UI 引用 ----
         private UiKit.Scroll _slotArea, _libraryList, _effectsList;
 
@@ -628,20 +633,20 @@ namespace SynergyUI
             TriggerTiming.OnExile => "被除外时：这张卡被除外。",
             TriggerTiming.OnReturnFromGraveyard => "从墓地回到战场时（复活）。",
             TriggerTiming.OnLeaveBattlefield => "离场时：从战场去任何其他区域。",
-            TriggerTiming.OnDraw => $"抽牌时：你抽到牌的那一刻（一回合多次——只能挂结界，每次触发扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）。",
+            TriggerTiming.OnDraw => $"抽牌时：你抽到牌的那一刻（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），结界每次扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）。",
             TriggerTiming.OnStandbyPhase => "准备阶段：回合开始系统处理（自动抽牌/倒计时等）之后的第一个阶段——一回合一次，系数 1。",
-            TriggerTiming.OnDealDamage => $"造成伤害时：这张卡每次造成伤害（一回合多次——只能挂结界，每次触发扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）。",
-            TriggerTiming.OnTakeDamage => $"受到伤害时：这张卡每次受到伤害（一回合多次——只能挂结界，每次触发扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）。",
+            TriggerTiming.OnDealDamage => $"造成伤害时：这张卡每次造成伤害（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），结界每次扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）。",
+            TriggerTiming.OnTakeDamage => $"受到伤害时：这张卡每次受到伤害（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），结界每次扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）。",
             TriggerTiming.OnTurnStart => "回合开始时：每回合的起点（早于准备阶段登记）——一回合一次，系数 1；与「准备阶段」同一回合窗口，先后不同。",
             TriggerTiming.OnTurnEnd => "回合结束时：每个回合结束的时点（一回合一次，系数 1）。",
             TriggerTiming.OnAttack => "攻击宣言时：这张卡宣言攻击（生物专属，一回合一次，系数 1）。",
             TriggerTiming.OnAttacked => "被攻击时：这张卡被指定为攻击目标（生物/结界双宿主，一回合一次，系数 1）。",
             TriggerTiming.OnBlockDeclare => "阻拦宣言时：阻拦被宣言（生物专属，一回合一次，系数 1）。",
-            TriggerTiming.OnCardPlayed => "使用卡牌时：使用宣言的时点（付费前，含法术；一回合多次——只能挂结界）。",
-            TriggerTiming.OnSpellCast => "施放法术时：有法术被使用（一回合多次——只能挂结界）。",
+            TriggerTiming.OnCardPlayed => "使用卡牌时：使用宣言的时点（付费前，含法术；一回合多次——生物同批触发先入栈、批末横置（重置可再触发），结界扣耐久）。",
+            TriggerTiming.OnSpellCast => "施放法术时：有法术被使用（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），结界扣耐久）。",
             TriggerTiming.OnTap => "横置时：这张卡被横置（生物专属，一回合一次，系数 1）。",
             TriggerTiming.OnUntap => "重置时：这张卡被重置（生物专属，一回合一次，系数 1）。",
-            TriggerTiming.OnTargeted => "被指定为目标时：有效果以这张卡为目标（一回合多次——只能挂结界）。",
+            TriggerTiming.OnTargeted => "被指定为目标时：有效果以这张卡为目标（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），结界扣耐久）。",
             TriggerTiming.OnOtherCreatureEnter => "其他生物进场时（这张卡自己进场不算）。",
             TriggerTiming.OnScry => "占卜时：任一玩家结算占卜（查看并排列牌库顶）的那一刻——双方占卜都触发。",
             TriggerTiming.OnCardCastSettled => "效果结算后：任一方施放的卡成功结算、且整条连锁结算完成的那一刻（双方施放都触发；被无效的施放不算）。",
@@ -673,6 +678,9 @@ namespace SynergyUI
         /// + 位 4 系统内部行（2026-10-04：修改攻击力/生命值/费用等——留给系统，不暴露给玩家组合）
         /// + 直接引用专属行（2026-11-20：动态费用位——模拟/变形自系统位摘除后由本口隐藏，卡直接引用照旧）
         /// + 位 10 不可组合行（2026-11-29：牺牲/蛰伏/额外回合/跳过回合/召唤衍生物等——显式禁组合）。
+        /// 关键词行**不在此处统一隐藏**（2026-12-03）：效果槽资格由 `CanBeTrunkRow` 排除，
+        /// 连接光环面的关键词条目走 `ComposerCatalog.AuraKeywordChoices()` 独立数据源——
+        /// 保证「效果槽不列关键词、光环槽照常显示关键词」两条路径互不牵连。
         /// 引擎主干行（位 5，2026-10-05 回表）**不在锁定期**——玩家直接在原子库选，填槽即自由分支。</summary>
         private static bool IsLockedKeywordRow(AtomicEffectConfig r)
             => r != null && (IsFixedBattleAtom(r.EnumName)

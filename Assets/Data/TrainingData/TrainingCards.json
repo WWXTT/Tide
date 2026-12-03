@@ -220,14 +220,14 @@
         3.0,
         0.0,
         0.0,
-        7.0
+        8.0
       ],
       "tags": [
         "训练池"
       ],
-      "hash": "0F3ECA21",
+      "hash": "933347A6",
       "effectIds": [
-        "02AA8CE2"
+        "6c38edaa"
       ]
     },
     {
@@ -1035,31 +1035,11 @@
       "effectIds": [
         "8367F795"
       ],
-      "isField": true,
-      "hash": "84D035FE"
+      "hash": "5423DBDB"
     },
     {
       "id": "C_D0117E45",
       "cardName": "训练·归土祭坛",
-      "supertype": "Enchantment",
-      "costList": [
-        9.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "训练池"
-      ],
-      "effectIds": [
-        "062DE283"
-      ],
-      "isField": true,
-      "hash": "D0117E45"
-    },
-    {
-      "id": "C_6BD22752",
-      "cardName": "训练·铭刻石阵",
       "supertype": "Enchantment",
       "costList": [
         6.0,
@@ -1071,10 +1051,27 @@
         "训练池"
       ],
       "effectIds": [
+        "062DE283"
+      ],
+      "hash": "8263F38A"
+    },
+    {
+      "id": "C_6BD22752",
+      "cardName": "训练·铭刻石阵",
+      "supertype": "Enchantment",
+      "costList": [
+        3.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "训练池"
+      ],
+      "effectIds": [
         "D0741313"
       ],
-      "isField": true,
-      "hash": "6BD22752"
+      "hash": "0B1C0143"
     },
     {
       "id": "C_E9220F23",
@@ -1100,7 +1097,7 @@
       "cardName": "训练·灵视灯塔",
       "supertype": "Enchantment",
       "costList": [
-        6.0,
+        5.0,
         0.0,
         0.0,
         0.0
@@ -1248,9 +1245,9 @@
         "训练池"
       ],
       "effectIds": [
-        "6EFC3642"
+        "ea1df378"
       ],
-      "hash": "9D4CBB07"
+      "hash": "AE694D08"
     },
     {
       "id": "C_5D8F1B70",

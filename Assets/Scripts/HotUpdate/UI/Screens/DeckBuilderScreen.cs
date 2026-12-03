@@ -23,9 +23,11 @@ namespace SynergyUI
     /// 代码不再现搭视觉节点。色 chips 预制体烘焙（带色），卡型 chips 由 tpl-chip 克隆进 facet-kind
     /// 一次、刷新只切选中态（Outline 烘焙 disabled，只切 enabled）。
     ///
-        /// 构筑规则（2026-10-11 定案）：① 必须标记英雄技能（资格=HeroSkillSystem.CanBeSkillCard
-        /// ——法术且恰好 1 个主动效果；2026-11-29 起技能不能抉择），技能栏空=构成约束不过、不可保存；② 唯一效果（唯一门/同名
-        /// 仪典）每卡组限 1 张——添加口+保存口双拦；③ 卡组 30-60 张、卡可重复任意张。
+        /// 构筑规则（2026-10-11 定案；2026-12-03 光环改警告）：① 必须标记英雄技能
+        /// （资格=HeroSkillSystem.CanBeSkillCard——法术且恰好 1 个主动效果；2026-11-29 起技能不能抉择），
+        /// 技能栏空=构成约束不过、不可保存；② 唯一门仍每卡组限 1 张（添加/保存双拦）；
+        /// **同名范围光环改为警告制**——允许添加，弹窗提示「场上光环生效时，带同ID光环的卡无法使用」，
+        /// 保存/联机提交不再按每卡组 1 张拦；③ 卡组 30-60 张、卡可重复任意张。
         /// 黑白代价覆盖（2026-10-26 定案）：需黑/白元素的卡须至少带 1 张对应补偿色的代价卡
         /// （数量不限）——构成约束不过、不可保存。
         /// 主题双色约束已删（2026-10-26 用户定案）：预组构建期的临时检查，不面向玩家。
@@ -491,18 +493,26 @@ namespace SynergyUI
                 ShowToast($"卡组已达上限 {MaxDeckCards} 张");
                 return;
             }
-            // 构筑规则②：限量槽（唯一门/同名仪典=每卡组 1 张；2026-11-29「唯一」改版——容量门已退役）
+            // 构筑规则②（2026-12-03 改版）：唯一门仍硬限每卡组 1 张；同名范围光环改为**警告制**——
+            // 允许添加，弹窗提示「场上光环生效时，带同ID光环的卡无法使用」，对局中再由同名闸封锁。
             var card = CardCatalog.GetById(id);
             if (card != null)
             {
+                string auraWarning = null;
                 foreach (var slot in ComposerCatalog.DeckUniqueSlots(card))
                 {
                     var cap = ComposerCatalog.SlotCapacity(slot.Key, DeckBuildCount + 1);
-                    if (DeckCardKeyCount(slot.Key) + 1 > cap)
+                    if (DeckCardKeyCount(slot.Key) + 1 <= cap) continue;
+                    if (ComposerCatalog.IsAuraSlot(slot.Key))
                     {
-                        ShowToast($"「{slot.Display}」每卡组限 1 张——已有 {NameOf(DeckCardHoldingKey(slot.Key))}");
-                        return;
+                        // 同 ID 光环重复：不拦截，聚合一条警告（多次命中只弹一次）
+                        auraWarning ??= $"「{slot.Display}」与卡组内已有的同 ID 光环重复。\n"
+                                        + "场上光环生效时，带同ID光环的卡无法使用。\n"
+                                        + "（已允许继续添加——同名限制只在对局中生效）";
+                        continue;
                     }
+                    ShowToast($"「{slot.Display}」每卡组限 1 张——已有 {NameOf(DeckCardHoldingKey(slot.Key))}");
+                    return;
                 }
 
                 // 专一纯度（2026-11-30 定案，添加口预检——保存口/联机提交同源）：当前卡组 + 本卡模拟
@@ -525,12 +535,17 @@ namespace SynergyUI
                         return;
                     }
                 }
+
+                // 同名光环=警告而非禁止（2026-12-03 用户定案）：卡照常进卡组，弹窗说明对局限制。
+                if (auraWarning != null)
+                    Tips.ShowAsync(auraWarning, "知道了").Forget();
             }
             _deckCardIds.Add(id);
             RefreshAll();
         }
 
-        /// <summary>卡组内已持有指定构筑限量键的卡（无=null）——唯一门提示文案用。</summary>
+        /// <summary>卡组内已持有指定构筑限量键的卡（无=null）——唯一门硬拦提示文案用
+        /// （同名光环走警告弹窗，不需要此反查）。</summary>
         private CardData DeckCardHoldingKey(string key)
         {
             foreach (var id in _deckCardIds)
@@ -542,7 +557,7 @@ namespace SynergyUI
             return null;
         }
 
-        /// <summary>卡组内持有指定构筑限量键的卡数——唯一门添加拦截用（恒 1 张上限）。</summary>
+        /// <summary>卡组内持有指定构筑限量键的卡数——唯一门/范围光环添加拦截用（恒 1 张上限）。</summary>
         private int DeckCardKeyCount(string key)
         {
             int n = 0;
@@ -1717,8 +1732,8 @@ namespace SynergyUI
                 return;
             }
 
-            // 构筑规则②：限量槽超额（唯一门/仪典=每卡组 1 张；2026-11-29「唯一」改版，容量门已退役）
-            // ——添加口已拦，此处兜底旧档载入/卡数据热改
+            // 构筑规则②（2026-12-03 改版）：唯一门仍硬限每卡组 1 张；同名范围光环改为警告制，
+            // 保存口放行（添加口已弹窗提示，对局同名闸负责实际封锁）。此处兜底旧档载入/卡数据热改。
             var slotFirst = new Dictionary<string, ComposerCatalog.DeckUniqueSlot>();
             var slotCounts = new Dictionary<string, int>();
             foreach (var id in _deckCardIds)
@@ -1735,6 +1750,7 @@ namespace SynergyUI
             {
                 var cap = ComposerCatalog.SlotCapacity(kv.Key, DeckBuildCount);
                 if (kv.Value <= cap) continue;
+                if (ComposerCatalog.IsAuraSlot(kv.Key)) continue; // 同名光环：警告制，不拦保存
                 var slot = slotFirst[kv.Key];
                 ShowToast(cap == 1
                     ? $"「{slot.Display}」每卡组限 1 张——请先移除多余的一张"

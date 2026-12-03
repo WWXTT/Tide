@@ -7,7 +7,7 @@ using CardCore.Attribute;
 namespace CardCore.AI.NeuralEnv
 {
         // D4 拆分（2026-12-02）：主阶段行枚举：铺地/出牌/发动/攻击；类本体、字段与枚举入口仍在 LegalActionEnumerator.cs。
-    public sealed partial class LegalActionEnumerator
+    public sealed partial class LegalActionEnumerator
     {
         private void EnumeratePlayLand(GameCore core, Player me, ZoneManager zm)
         {
@@ -107,7 +107,7 @@ namespace CardCore.AI.NeuralEnv
                 var castDefs = GameActions.GetCastableEffectDefinitions(c); // 模式序=Effects 声明序（modeIndex 同源）
                 for (int m = 0; m < modes; m++)
                 {
-                    if (!IsSpell(c) && !c.IsFieldCard() && !zm.HasBattlefieldSpace(me)) continue; // 场地卡落场地格不计容量（P8）
+                    if (!IsSpell(c) && !zm.HasBattlefieldSpace(me)) continue; // 2026-12-03 场地概念移除：永久物统一占容量
                     if (!TargetDomainService.HasPlayableTargets(core, me, c, m)) continue; // 域空不可出（镜像 PlayCard 预检）
                     // 2026-11-15 审计 §1：所选模式含 AI 无法执行的原子（选格/无预置卡名）→ 不枚举
                     if (m < castDefs.Count && UnsupportedForAi(castDefs[m])) continue;
@@ -139,7 +139,7 @@ namespace CardCore.AI.NeuralEnv
             var topDefs = GameActions.GetCastableEffectDefinitions(top);
             for (int m = 0; m < topModes; m++)
             {
-                if (!IsSpell(top) && !top.IsFieldCard() && !zm.HasBattlefieldSpace(me)) continue;
+                if (!IsSpell(top) && !zm.HasBattlefieldSpace(me)) continue;
                 if (!TargetDomainService.HasPlayableTargets(core, me, top, m)) continue;
                 if (!GameActions.CanAffordCast(core, me, top, m)) continue;
                 if (m < topDefs.Count && UnsupportedForAi(topDefs[m])) continue; // 2026-11-15 审计 §1 同手牌口径
@@ -157,11 +157,11 @@ namespace CardCore.AI.NeuralEnv
             var phase = core.TurnEngine.CurrentPhase.Phase;
             int turn = core.TurnEngine.TurnNumber;
 
-            var bf = BattlefieldUnits(zm, me); // v15 拆场地：i 与观测战场单位槽序对齐（场地不占单位槽）
+            var bf = BattlefieldUnits(zm, me); // i 与观测战场单位槽序对齐
             for (int i = 0; i < bf.Count; i++)
             {
                 var src = bf[i];
-                // 结界禁主动效果（2026-10-15 改版）——镜像引擎 ActivateEffect 来源闸，直接跳过
+                // 结界禁主动（2026-12-03 用户确认）：镜像引擎 ActivateEffect 来源闸，直接跳过。
                 if (Attribute.CounterRules.UsesDurabilityEconomy(src)) continue;
                 // §11 预检：过载卡主动效果失效——不入动作空间（不记账；运行时闸在 GameActions）
                 if (Attribute.SuppressRules.IsOverloaded(src)) continue;
@@ -214,11 +214,9 @@ namespace CardCore.AI.NeuralEnv
         {
             // 2026-09-16 战斗接入栈机器：攻击=速度0栈对象逐攻击开窗——动作语义不变
             //（Apply→GameActions.DeclareAttack 上栈，随后响应窗口/DrainStack 结算）。
-            // v15 拆场地：攻方/对方单位列表剔场地（i/j 与观测战场单位槽序对齐）；
-            // 场地可被攻击（2026-11-18 场地特殊化拍板）——目标槽=场地专用槽 [189]/[190]。
+            // 2026-12-03 场地概念移除：攻方/对方单位列表不再剔场地，也没有场地专用攻击行。
             var bf = BattlefieldUnits(zm, me);
             var oppBf = BattlefieldUnits(zm, opp);
-            var oppField = FieldCardOf(zm, opp);
             for (int i = 0; i < bf.Count; i++)
             {
                 var atk = bf[i];
@@ -236,21 +234,6 @@ namespace CardCore.AI.NeuralEnv
                         Target = t,
                         SourceIndex = TideObservation.CardIndex(me, me, Zone.Battlefield, i),
                         TargetIndex = TideObservation.CardIndex(me, opp, Zone.Battlefield, j),
-                        TargetKindCode = 1,
-                    });
-                }
-
-                // 攻击对方场地（每次结算固定 −1 耐久——引擎侧 FieldRules 口径）：
-                // TargetIndex=场地专用槽（FieldSlotOf），TargetKindCode=1（卡目标——角色攻击行同）。
-                if (oppField != null && core.CombatSystem.CanAttackTarget(atk, oppField, me))
-                {
-                    Actions.Add(new TideAction
-                    {
-                        Type = TideActionType.Attack,
-                        Card = atk,
-                        Target = oppField,
-                        SourceIndex = TideObservation.CardIndex(me, me, Zone.Battlefield, i),
-                        TargetIndex = TideObservation.FieldSlotOf(me, opp),
                         TargetKindCode = 1,
                     });
                 }
@@ -303,20 +286,6 @@ namespace CardCore.AI.NeuralEnv
                     });
                 }
 
-                // 角色攻击对方场地（v15：目标=场地专用槽，与单位攻击行同口径）
-                if (oppField != null && core.CombatSystem.CanAttackTarget(me, oppField, me))
-                {
-                    Actions.Add(new TideAction
-                    {
-                        Type = TideActionType.Attack,
-                        Card = null,
-                        HeroAttacker = true,
-                        Target = oppField,
-                        SourceIndex = -1,
-                        TargetIndex = TideObservation.FieldSlotOf(me, opp),
-                        TargetKindCode = 1,
-                    });
-                }
             }
         }
     }

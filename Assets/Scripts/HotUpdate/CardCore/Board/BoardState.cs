@@ -119,33 +119,7 @@ namespace GameBoard
             var cards = SafeGetCards(player, zone);
             if (cards == null) return;
 
-            // 场地卡（2026-10-29 P8）：战场批先摘出——固定落己方场地格（BoardLayout.FieldCell 单源），
-            // 不进单位区分配（钉子/粘滞/first-free 全不适用）。正常流每方至多一张（顶替先旧后新，
-            // Zones 入场口）；异常多张（效果直加等）=首张占格、其余容量外告警不落格。
-            if (zone == Zone.Battlefield)
-            {
-                bool anyField = false;
-                foreach (var c in cards)
-                    if (c != null && c.IsFieldCard()) { anyField = true; break; }
-                if (anyField)
-                {
-                    Card firstField = null;
-                    var nonField = new List<Card>();
-                    foreach (var c in cards)
-                    {
-                        if (c == null || !c.IsFieldCard()) { nonField.Add(c); continue; }
-                        if (firstField == null) firstField = c;
-                        else TideLog.Warn($"[BoardState] 场地卡 {c.ID} 容量外未落格（每方一格，已有 {firstField.ID} 在格）");
-                    }
-                    var fc = BoardLayout.FieldCell(PlayerIndex(player));
-                    int fIdx = BoardMath.Index(fc.x, fc.z);
-                    _occupant[fIdx] = firstField;
-                    _cellOf[firstField] = fIdx;
-                    cards = nonField;
-                    if (cards.Count == 0) return; // 本批全是场地卡：单位区分配无事可做
-                }
-            }
-
+            // 2026-12-03 场地概念移除：战场卡全部走单位区分配（不再有场地卡摘出/固定落格）。
             // 落位钉子优先：本批带合法钉的卡占住钉格；其余卡先回自己上轮的格（位置粘滞，
             // 2026-10-16 死亡不挪位：同批死亡/离场只让出自己的格，其余单位不再顺移补空），
             // 回不上（新入场/格被钉占/换半场）才按列表序填剩余空格。
@@ -255,22 +229,7 @@ namespace GameBoard
             return cell.x < 0 ? null : ((int x, int z)?)cell;
         }
 
-        // ---- 场地格查询（2026-10-29 P8：每方一格·自顶替）----
-        // 直读战场区列表（Resync 前亦可用）：该玩家战场区中的场地卡即格上卡——
-        // 落位权威=AssignCells 的 FieldCell 分支，两处同源恒一致。
-
-        /// <summary>玩家的场地卡（己方场地格上的占用者；无场地=null）。异常多张取首张。</summary>
-        public Card FieldCardOf(Player player)
-        {
-            var cards = SafeGetCards(player, Zone.Battlefield);
-            if (cards == null) return null;
-            foreach (var c in cards)
-                if (c != null && c.IsFieldCard()) return c;
-            return null;
-        }
-
-        /// <summary>己方场地格是否已有场地卡（P8：每方一张——新场地打出=顶替）。</summary>
-        public bool FieldOccupied(Player player) => FieldCardOf(player) != null;
+        // 场地格查询 FieldCardOf/FieldOccupied 已删（2026-12-03 场地概念移除）。
 
         /// <summary>教学落位钉子（2026-10-06 教学直入）：钉住一张卡的 Resync 落位格——
         /// 该卡之后每次重建优先回到钉格（须属其所在区格集，否则按无钉顺延）；卡离场钉子

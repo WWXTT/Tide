@@ -72,7 +72,7 @@
 > ②**战场槽 [0..8] 只编码单位**（剔场地，槽序=单位序与 `CardIndex(zoneIndex)` 对齐）；
 > g[7]/g[8] 战场计数只数单位（场地存在性由专用槽 valid+zoneKind=10 表达）。
 > ③**LAE 追加「攻击对方场地」行**（单位攻击与角色攻击各一组：TargetIndex=场地专用槽
-> `[190]`、TargetKindCode=1——场地可被攻击、每次受伤固定 −1 耐久）；效果目标经
+> `[190]`、TargetKindCode=1——场地可被攻击；受伤按伤害全额扣耐久——2026-12-03 起场地固定 −1 特判已随巨构关键词化删除）；效果目标经
 > IndexOfCard 自动路由场地槽（`双方场地/己方场地/对方场地` 区域词元）。
 > ④zoneKind 扩 10=场地卡（战场槽 0 仍只含单位）。
 > **旧 checkpoint/ONNX/fixture 全部作废**（MAX_CARDS/LAYOUT_VERSION 同步升 15；

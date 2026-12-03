@@ -48,7 +48,8 @@ namespace CardCore
         /// 注册效果（时点接线定案：统一出口在 TryMoveToBattlefield/TryAddToBattlefield，
         /// 经 GameActions.RegisterCardTriggeredEffects 调入；幂等去重防回手重打/二次复活重复注册）
         /// </summary>
-        public void RegisterEffect(EffectDefinition effect, Entity source, Player controller)
+        public void RegisterEffect(EffectDefinition effect, Entity source, Player controller,
+            bool fromKeyword = false)
         {
             if (!effect.IsTriggeredEffect)
                 return;
@@ -74,7 +75,8 @@ namespace CardCore
             {
                 Effect = effect,
                 Source = source,
-                Controller = controller
+                Controller = controller,
+                FromKeyword = fromKeyword
             });
         }
 
@@ -113,6 +115,8 @@ namespace CardCore
                     _stackEngine.CurrentPhase,
                     triggeringEvent: gameEvent
                 );
+                pending.FromKeyword = match.FromKeyword;
+                pending.FromAuraGrant = match.FromAuraGrant;
 
                 _stackEngine.AddPendingEffect(pending);
             }
@@ -324,5 +328,8 @@ namespace CardCore
         /// true=受益者带失效/沉睡仍照发（拍板：光环域退出压制，仅绝缘体特判——绝缘体受益者
         /// 已在授予枚举处剔除，见 LinkAuraSystem.GetGrantedEffectAuras）。</summary>
         public bool FromAuraGrant;
+
+        /// <summary>来源=关键词触发生成（KW_*，2026-12-03）：不参与「自动效果触发横置」。</summary>
+        public bool FromKeyword;
     }
 }

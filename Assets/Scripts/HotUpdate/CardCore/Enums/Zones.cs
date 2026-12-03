@@ -398,11 +398,11 @@ namespace CardCore
         }
 
         /// <summary>战场是否还有空位（手动出牌预检与结算时入场的容量闸门）。
-        /// 场地卡（2026-10-29 P8）不计单位容量：落己方场地格（每方一格），容量口径=非场地卡数。</summary>
+        /// 2026-12-03 场地概念移除后，战场卡全部占单位容量（不再有场地卡豁免）。</summary>
         public bool HasBattlefieldSpace(Player player)
         {
             return playerZones.TryGetValue(player, out var container)
-                   && container.NonFieldBattlefieldCount() < BattlefieldCapacityPerPlayer;
+                   && container.GetCount(Zone.Battlefield) < BattlefieldCapacityPerPlayer;
         }
 
         /// <summary>
@@ -707,16 +707,6 @@ namespace CardCore
             return zones[zone].Count;
         }
 
-        /// <summary>战场非场地卡数（2026-10-29 P8）：场地卡落场地格（每方一格）不计单位区容量 9
-        ///——HasBattlefieldSpace 容量口径单源。</summary>
-        public int NonFieldBattlefieldCount()
-        {
-            int n = 0;
-            foreach (var card in zones[Zone.Battlefield])
-                if (card == null || !card.IsFieldCard()) n++;
-            return n;
-        }
-
         /// <summary>
         /// 清空指定区域
         /// </summary>
@@ -1003,12 +993,8 @@ namespace CardCore
             var container = zm.GetZoneContainer(controller);
             if (container == null) return false;
 
-            // 场地卡（2026-10-29 P8）：不占单位容量——落己方场地格恒可入；先送旧场地入墓再落新卡
-            //（只能被自己顶替：只查己方战场区，对手场地不受影响）。
-            bool isField = card.IsFieldCard();
-            if (isField) ReplaceExistingField(zm, controller, card);
-
-            if (!isField && !zm.HasBattlefieldSpace(controller))
+            // 2026-12-03 场地概念移除：所有战场卡统一占单位容量，不再有场地卡豁免/顶替。
+            if (!zm.HasBattlefieldSpace(controller))
             {
                 if (fromZone != Zone.Graveyard)
                     container.Move(card, fromZone, Zone.Graveyard);
@@ -1065,24 +1051,6 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 场地顶替（2026-10-29 P8 定案）：己方战场区已有场地卡 → 旧场地**入墓**（不是回手），
-        /// 新卡就位。只查己方战场区=「只能被自己顶替」的结构保证（对手的场地卡不在此列）。
-        /// 顶替≠摧毁：不发 CardDestroyEvent（死亡触发不因顶替发动），换区事件照常
-        ///（OnCardMoved 顺带清已建额——P7b 已建额随实例，顶替即作废）。
-        /// </summary>
-        private static void ReplaceExistingField(ZoneManager zm, Player controller, Card entering)
-        {
-            Card old = null;
-            var cards = zm.GetCards(controller, Zone.Battlefield);
-            foreach (var c in cards)
-                if (c != null && c != entering && c.IsFieldCard()) { old = c; break; }
-            if (old == null) return;
-            zm.MoveCard(old, controller, Zone.Battlefield, Zone.Graveyard);
-            TideLog.Info($"[P8] 场地顶替：{(old as IHasName)?.CardName ?? old.ID} 入墓，"
-                + $"{(entering as IHasName)?.CardName ?? entering.ID} 就位");
-        }
-
-        /// <summary>
         /// 尝试把新建卡牌（衍生物/副本——尚未在任何区域）加入战场：
         /// 满则进墓地并发失败事件（保持与在场卡同一"满则入墓"规则）。
         /// 成功路径发布 CardPutToBattlefieldEvent（时点接线定案：token 进场同样触发
@@ -1094,11 +1062,8 @@ namespace CardCore
             var container = zm.GetZoneContainer(controller);
             if (container == null) return false;
 
-            // 场地卡（2026-10-29 P8）：同 TryMoveToBattlefield——不占单位容量、入场先顶替旧场地
-            bool isField = card.IsFieldCard();
-            if (isField) ReplaceExistingField(zm, controller, card);
-
-            if (!isField && !zm.HasBattlefieldSpace(controller))
+            // 2026-12-03 场地概念移除：所有战场卡统一占单位容量。
+            if (!zm.HasBattlefieldSpace(controller))
             {
                 container.Add(card, Zone.Graveyard);
                 PublishEntryEvent(new CardActivationFailedEvent

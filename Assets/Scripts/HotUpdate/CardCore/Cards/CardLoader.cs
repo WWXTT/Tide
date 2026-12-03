@@ -83,9 +83,7 @@ namespace CardCore
         // 结界耐久（2026-09-24 定案：结界=耐久体，被攻击每次仅损失 1 点，归零销毁；0=无）——生物不使用
         public int durability;
 
-        // 场地标记（2026-10-29 P8 定案）：场地=结界+场地标记——打出固定落己方场地格（每方一张、
-        // 只能被自己顶替）。仅结界可标；装载端非结界 Error+降级（CardLoader.CreateCardData）。
-        public bool isField;
+        //（场地标记 isField 已随 2026-12-03 场地概念移除：旧 JSON 残留键由 JsonUtility 忽略）
 
         //（卡级代价列 payload/payloads/costRows 已随 2026-11-08 代价效果级化整删——
         //  代价唯一形态=效果级 Costs（随效果列装载还原）；卡表不再落代价列，
@@ -124,10 +122,12 @@ namespace CardCore
         private static Dictionary<string, KeywordDefinition> _keywordCache;
 
         /// <summary>
-        /// 加载关键词定义 —— 关键词本身即原子效果（GrantXxx，效果层默认赋予己方战场生物），不单独开表：
+        /// 加载关键词定义 —— 关键词本身即原子效果（GrantXxx），不单独开表：
         /// 直接从原子效果表（AtomicEffectTable ← 原子表五分文件）的 Grant* 条目合成。
         /// 中文名/描述/颜色取自表内字段；id 取 GrantKeywordHandlerFactory 登记的运行时关键词 id
         /// （与写入 IHasKeywords 的字符串同源，如 GrantReborn → Reborn）。
+        /// 2026-12-03 起关键词只由**卡面本体**（effectIds 直引 Grant 原子）与**连接光环 keyword 条目**
+        /// 提供——效果层赋予通道已删；Grant 行仍留表作目录/计价/卡面直引。
         /// 未登记 Specs 的 Grant 行**跳过**（2026-10-08 坚韧指示物化：GrantToughness 行已非关键词——
         /// 防止退化拼出幽灵目录条目）；旧「去 Grant 前缀」兜底随之退役。
         /// 触发式关键词（triggerTiming）表内暂无来源，统一按被动处理。
@@ -216,6 +216,7 @@ namespace CardCore
             ValidateEnchantShape(result);
             ValidateCreatureShape(result);
             ValidateAtomParams(result);
+            ValidateKeywordGrants(result);
             var g4Broken = ValidateCompositeAtoms(result); // G4 展开后校验：违规整卡剔除（不静默降级）
             g4Broken.UnionWith(ValidateValueBounds(result)); // §4.3 上界拒绝=整卡剔除（与 G4 同权·一次 RemoveAll）
             if (g4Broken.Count > 0) result.RemoveAll(c => g4Broken.Contains(c.ID));
@@ -254,11 +255,11 @@ namespace CardCore
             }
         }
 
-        /// <summary>结界形态校验（2026-10-15 深夜三类卡改版；2026-11-05 充能系统动作化修订；
-        /// **2026-11-14 档位制**）：只挂自动/光环，主动全拒；攻/守/横置/重置（4 值——生物动作族，
-        /// 被攻击 OnAttacked 属双宿主不在此列）为生物专属 → Error 点名；一回合一次/稀有/一回合多次
-        /// 三档全开（一回合多次=耐久即次数池，每次触发扣固定表值，默认 1）。OnTurnStart 自 2026-11-14 起属一回合一次档，
-        /// 随本批开放，不再 Error。耐久语义保留（受击按伤害 1:1/被动触发扣表值）。</summary>
+        /// <summary>结界形态校验（2026-10-15 深夜三类卡改版；2026-11-14 档位制；**2026-12-03 大改**）：
+        /// 可挂自动/范围光环/连接光环；**主动效果全拒**（用户 2026-12-03 确认「结界仍禁主动」）。
+        /// 攻/守/横置/重置（4 值——生物动作族，被攻击 OnAttacked 属双宿主不在此列）为生物专属
+        /// → Error 点名；一回合一次/稀有/一回合多次三档全开（多次=耐久即次数池）。
+        /// 可见不炸——坏卡点名。</summary>
         private static void ValidateEnchantShape(List<CardData> cards)
         {
             foreach (var card in cards)
@@ -271,8 +272,8 @@ namespace CardCore
                     if (t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
                         || t == (int)TriggerTiming.Activate_Response)
                     {
-                        TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：结界效果 {e.Id} 为主动" +
-                                      "（结界只挂自动/光环，主动效果已退役）——构筑期拦截");
+                        TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：结界效果 {e.Id} 为主动"
+                                      + "（结界只挂自动/光环，主动效果已退役）——构筑期拦截");
                         continue;
                     }
                     if (EffectEligibility.IsTapAnchoredTiming((TriggerTiming)t))
@@ -283,13 +284,9 @@ namespace CardCore
             }
         }
 
-        /// <summary>生物形态校验（**2026-11-14 档位制**）：生物（及非结界宿主）效果时机按
-        /// <see cref="EffectEligibility.CreatureCanTakeTiming"/> 单源判（与 RejectReason/HostCanTakeTiming
-        /// 三处同口径）——一回合一次（PerTurn）与稀有（Rare）两档放行；一回合多次（Multi——结界专属，
-        /// 耐久即次数池）→ Error 点名卡/效果/时机（防直改 JSON 或旧档绕过合成器）。
-        /// 引擎载荷（settle=Engine）只有结界可挂（2026-11-13 收口——引擎无触发上限、生物没有耐久对价）
-        /// → 玩家池 Error 点名；教学/训练池（tags 教学/训练池）的引擎载体夹具为收口遗留债，
-        /// 2026-11-14 起只告警（内容重做后移除）。可见不炸——坏卡点名。</summary>
+        /// <summary>生物形态校验（**2026-12-03 大改**）：生物可挂全部触发时机（一回合多次也行——
+        /// 每次自动触发横置，横置即限频）；主动效果仅允许速度 0（速度&gt;0 为法术专属）。
+        /// 连接光环仍由卡面 LinkAuras 闸拦；本闸不拦范围光环原子。可见不炸——坏卡点名。</summary>
         private static void ValidateCreatureShape(List<CardData> cards)
         {
             foreach (var card in cards)
@@ -301,43 +298,53 @@ namespace CardCore
                     int t = e.TriggerTiming;
                     if (t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
                         || t == (int)TriggerTiming.Activate_Response)
-                        continue; // 主动档无时机（现付）
-                    // 2026-11-13 收口：引擎载荷只有结界可挂；2026-11-18 与 P9-7 档位制对齐——
-                    // 生物的「一回合一次/稀有」档引擎宿主合法（频率由时机档限制），仅 Multi 仍拦。
-                    if (HasEngineEntry(e))
                     {
-                        if (EffectEligibility.CreatureCanTakeTiming((TriggerTiming)t)) continue;
-                        // 教学/训练池的旧引擎夹具只告警；玩家池/新卡仍 Error 拦截。
-                        bool fixture = card.Tags != null
-                                       && (card.Tags.Contains("教学") || card.Tags.Contains("训练池"));
-                        string msg = $"[CardLoader] 卡 {card.ID}({card.CardName})：效果 {e.Id} 携带引擎载荷"
-                                     + "——一回合多次时机下引擎无触发上限，只有结界能用耐久买次数（2026-11-13 收口）";
-                        if (fixture) TideLog.Warn(msg + "（教学/训练夹具遗留，只告警；内容重做后移除）");
-                        else TideLog.Error(msg + "——装载期报错（不拦截）");
-                        continue;
+                        if (e.BaseSpeed > 0)
+                            TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：效果 {e.Id} 为速度"
+                                          + $"{e.BaseSpeed} 主动——速度大于 0 的主动效果为法术专属（生物只能速度 0）");
+                        continue; // 主动档无时机（现付）
                     }
-                    if (EffectEligibility.CreatureCanTakeTiming((TriggerTiming)t)) continue;
-                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：效果 {e.Id} 时机"
-                                  + $"「{(TriggerTiming)t}」一回合内会多次触发"
-                                  + "——一回合多次时机为结界专属（耐久即次数池，每次触发扣固定表值，默认 1），"
-                                  + "生物只能挂一回合一次（攻击/守卫/回合开始/回合结束/登场等）"
-                                  + "或稀有（被破坏/被除外/死亡等）时机——装载期报错（不拦截）");
+                    // 触发式全部合法（含 Multi/引擎载荷：每次触发横置限频）。
                 }
             }
         }
 
-        /// <summary>效果条目是否携带引擎载荷（settle=Engine——Steps/扁平双扫，与
-        /// CostDerivationService.HasEnginePayload 同口径；本口工作在 CardEffectData 原始层）。</summary>
-        private static bool HasEngineEntry(CardEffectData e)
+        // 效果层关键词赋予通道删除（2026-12-03 定案）：扫描卡内效果（Steps/AtomicEffects/
+        // 槽级 Branch.Then）与代价 payloads——命中关键词 Grant 行即 Error 点名。
+        // 关键词唯一合法口=卡面本体（effectIds 直引 Grant，走 CreateCardData 的 Keywords 装载）
+        // 与连接光环 keyword 条目；运行时转换器仍会剔除，本闸用于把直改 JSON/旧档问题暴露在装载期。
+        private static void ValidateKeywordGrants(List<CardData> cards)
         {
-            bool Of(BranchEntryData b) => b != null && b.settle == (int)BranchSettleKind.Engine;
-            if (e.Steps != null)
-                foreach (var s in e.Steps)
-                    if (Of(s?.atomic?.branch)) return true;
-            if (e.AtomicEffects != null)
-                foreach (var a in e.AtomicEffects)
-                    if (Of(a?.branch)) return true;
-            return false;
+            foreach (var card in cards)
+            {
+                if (card?.Effects == null) continue;
+                foreach (var eff in card.Effects)
+                {
+                    if (eff == null) continue;
+                    foreach (var entry in EnumerateAtomEntries(eff))
+                        WarnKeywordGrantEntry(card, eff, entry);
+                    if (eff.Costs == null) continue;
+                    foreach (var cost in eff.Costs)
+                    {
+                        if (cost == null) continue;
+                        WarnKeywordGrantEntry(card, eff, cost.payload);
+                        if (cost.payloads == null) continue;
+                        foreach (var entry in cost.payloads)
+                            WarnKeywordGrantEntry(card, eff, entry);
+                    }
+                }
+            }
+        }
+
+        private static void WarnKeywordGrantEntry(CardData card, CardEffectData eff, AtomicEffectEntry entry)
+        {
+            if (entry == null || string.IsNullOrEmpty(entry.refId)) return;
+            var row = Attribute.AtomicEffectTable.GetByHashId(entry.refId);
+            if (row == null || string.IsNullOrEmpty(row.EnumName)) return;
+            if (!Enum.TryParse<AtomicEffectType>(row.EnumName, out var type)) return;
+            if (!Attribute.Handlers.GrantKeywordHandlerFactory.TryGetKeywordId(type, out var keywordId)) return;
+            TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName}) 效果 {eff.Id}：效果层含关键词赋予原子 " +
+                          $"{row.EnumName}（{keywordId}）——2026-12-03 定案只允许卡面本体/连接光环；转换期将剔除");
         }
 
         //（引擎时机归一 NormalizeEngineTiming 已随 2026-11-10 R4「自动三外层时机一致性」硬错删除退役——
@@ -437,7 +444,7 @@ namespace CardCore
                                                       + $"奖励原子 {branch.then[0]?.refId} 不在原子表——装载期报错（不拦截）");
                                     else if (!ComposerCatalog.CanBeRewardRow(rewardRow))
                                         TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName}) 效果 {eff.Id}：{engZh}分支"
-                                                      + $"奖励原子 {rewardRow.DisplayName} 无奖励资格（引擎行/场地光环/动态费用）——装载期报错（不拦截）");
+                                                      + $"奖励原子 {rewardRow.DisplayName} 无奖励资格（引擎行/范围光环/动态费用）——装载期报错（不拦截）");
                                     else
                                     {
                                         // 2026-11-10：引擎门槛 x 还要过引擎自身的机制上限（充盈差值/死亡计数
@@ -851,12 +858,9 @@ namespace CardCore
                                 var template = resolver?.Invoke(atom.str);
                                 // 2026-09-13 修复：resolver 返回裸 CardData（不实现 IHasSupertype），
                                 // is 判定恒 false 会把正常模板误报为非生物——改属性直判（同 SummonTokenHandler）。
-                                // 2026-11-18 用户定案：召唤模板放宽到生物/非场地结界（原先仅生物）。
+                                // 2026-11-18 用户定案：召唤模板放宽到生物/结界（2026-12-03 场地概念移除后不再有场地卡）。
                                 var tplSuper = template is IHasSupertype ht ? ht.Supertype : template?.Supertype;
-                                if (template != null && template.IsField)
-                                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})："
-                                                 + $"引用卡 {atom.str} 是场地结界——场地卡不能作召唤模板");
-                                else if (template != null && tplSuper != Cardtype.Creature
+                                if (template != null && tplSuper != Cardtype.Creature
                                          && tplSuper != Cardtype.Enchantment)
                                     TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})："
                                                  + $"引用卡 {atom.str} 不是生物/结界卡——构筑期拦截");
@@ -866,19 +870,30 @@ namespace CardCore
                 }
                 // 自带关键词回响（printed）：2026-09-13 生物和法术通用——不再限制宿主类型
 
-                // 生物禁挂连接光环（2026-10-15 深夜三类卡改版：生物只留主动/自动/规则光环/本体关键词
-                // ——连接光环专属结界；装载侧聚合后单点拦截=卡面直书+效果携带全覆盖）
+                // 生物禁挂**连接光环**（2026-10-15 深夜三类卡改版；2026-12-03 范围光环开放生物载体）：
+                // 连接光环=箭头档/scope=0 条目（专属结界）；范围光环条目（scope>0，仪典/属性降低）
+                // 可挂生物——装载侧聚合后单点拦截=卡面直书+效果携带全覆盖。
                 if (card.Supertype == Cardtype.Creature
-                    && card.LinkAuras != null && card.LinkAuras.Count > 0)
-                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：生物不得挂连接光环" +
-                                  "（2026-10-15 改版——连接光环专属结界）——构筑期拦截");
+                    && (card.ArrowDirections != HexDirection.None
+                        || (card.LinkAuras != null
+                            && card.LinkAuras.Any(a => a != null && a.scope <= 0))))
+                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：生物不得挂连接光环"
+                                  + "（2026-10-15 改版——箭头档/scope=0 条目专属结界）——构筑期拦截"
+                                  + "（范围光环条目 scope>0 可挂生物）");
+                // 法术不驻场：连接光环/范围光环都不允许（2026-12-03：法术的唯一特殊=速度>0 主动）。
+                if (card.Supertype == Cardtype.Spell
+                    && (card.ArrowDirections != HexDirection.None
+                        || (card.LinkAuras != null && card.LinkAuras.Count > 0)))
+                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：法术不得挂光环"
+                                  + "（连接/范围光环专属生物/结界）——构筑期拦截");
 
-                // 连接光环须有箭头（2026-09-13 坚韧光环定案：结界搭载光环必须声明箭头——
-                // 无箭头光环永远无受益者，属数据错误；箭头数=光环受益面与计价乘数）
-                if (card.Supertype != Cardtype.Creature // 生物光环已在上方整体拉黑
-                    && card.LinkAuras != null && card.LinkAuras.Count > 0
+                // 连接光环须有箭头（2026-09-13 坚韧光环定案：结界搭载连接光环必须声明箭头——
+                // 无箭头光环永远无受益者，属数据错误；箭头数=光环受益面与计价乘数）。
+                // 生物已在上方拦连接光环；范围光环条目（scope>0）不需要箭头。
+                if (card.Supertype == Cardtype.Enchantment
+                    && card.LinkAuras != null && card.LinkAuras.Any(a => a != null && a.scope <= 0)
                     && card.ArrowDirections == HexDirection.None)
-                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：声明了连接光环但未配箭头（arrows 为空）——构筑期拦截（生物/结界同规）");
+                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：声明了连接光环但未配箭头（arrows 为空）——构筑期拦截（结界同规）");
 
                 // 光环关键词条目须可挂（2026-10-07 晚终版：关键词默认可−位 7 黑名单拉黑）：
                 // 名单在表（现值：守护/再生/绝缘体）——与光环 live-query 持续语义冲突
@@ -1028,21 +1043,7 @@ namespace CardCore
                         TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName}) 效果 {def.Id}：重复效果 "
                                        + $"[{string.Join(",", dupRefIds)}]——引擎主干/仪典：一个组合效果中同一效果只能出现一次（并列与奖励均计入）");
 
-                    // 场地特殊化（2026-11-18 装载告警）：指示物/关键词原子行 Domain 含场地区域词元
-                    // → 对场地恒空转（AddCounters/AddKeyword 咽喉闸）——可见不炸，合成器侧已拦下拉。
-                    foreach (var a in EnumerateAtomEntries(eff))
-                    {
-                        if (string.IsNullOrEmpty(a?.refId)) continue;
-                        var rowCfg = AtomicEffectTable.GetByHashId(a.refId);
-                        if (rowCfg == null || string.IsNullOrEmpty(rowCfg.Domain)) continue;
-                        var mounts = MountKindExtensions.ParseCsv(rowCfg.MountKinds);
-                        if (!mounts.Contains(MountKind.Keyword) && !mounts.Contains(MountKind.Counter)) continue;
-                        if (!TargetAxisRules.TryParseDomain(rowCfg.Domain, out var grantAxis)) continue;
-                        if (!grantAxis.Selectors.Any(s => s != null && TargetRegionRules.IsFieldRegion(s.Region))) continue;
-                        TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName}) 效果 {def.Id}：原子行 "
-                                       + $"{rowCfg.EnumName}（{a.refId}）MountKinds 含指示物/关键词且 Domain='"
-                                       + rowCfg.Domain + "' 含场地词元——指示物/关键词不可赋予场地（该行对场地空转）");
-                    }
+                    // 场地区域装载告警已随 2026-12-03 场地概念移除（不再有场地词元）。
 
                     // 组合上限（2026-10-05 两槽定案）：主序列（Steps 优先，扁平兜底）主干原子计数 ≤ 2——
                     // 并列缩为两槽（Then 奖励/光环条目不计入），超限=构筑期拦截
@@ -1113,7 +1114,6 @@ namespace CardCore
                                 var zn = TargetRegionRules.ZoneOf(sel.Region).ToString();
                                 var sd = TargetRegionRules.SideOf(sel.Region).ToString();
                                 if (TargetRegionRules.IsCharacter(sel.Region)) { unionShapes.Add("role-" + sd); continue; }
-                                if (TargetRegionRules.IsFieldRegion(sel.Region)) { unionShapes.Add("field-" + sd); continue; }
                                 unionShapes.Add(zn + "-" + sd + "-bio");
                                 if ((sel.Categories & TargetCategory.Enchantment) != 0)
                                     unionShapes.Add(zn + "-" + sd + "-ench");
@@ -1194,7 +1194,7 @@ namespace CardCore
                                 var row = Attribute.AtomicEffectTable.GetByHashId(r.refId);
                                 if (!ComposerCatalog.CanBeRewardRow(row))
                                     TideLog.Warn($"[CardLoader] 卡 {card.ID}({card.CardName}) 效果 {eff.Id} 原子 {atom.refId}({where})："
-                                                   + $"Then 奖励原子 {r.refId} 无派生奖励资格（不可组合/场地光环/引擎行不可作奖励）");
+                                                   + $"Then 奖励原子 {r.refId} 无派生奖励资格（不可组合/范围光环/引擎行不可作奖励）");
                                 // 奖励位召唤（2026-11-20 定案，与卡合成保存闸 RewardSummonCapMessage 同口径）：
                                 // ①数量恒 1——Max(1,·) 容忍旧档 value=0/1（运行时 SummonTokenHandler 同钳 1），
                                 //   >1 仅 Warn（按 1 结算——直改数据兜底，作者侧已被 UI 禁存）；
@@ -1239,30 +1239,8 @@ namespace CardCore
                     // 属性价梯（2026-09-13 定案；2026-09-14 收缩：DurationValue/ForTurns 效果级退役——
                     // 固定回合只有 UntilEndOfTurn/UntilNextTurn 两档专档，无越界可查，此校验随之删除）
 
-                    // 关键词赋予权限三分（2026-09-14 用户定案；2026-10-05 两槽化后脱离引擎通道恒查）：
-                    // 目标=自己（域={Self} 的 Grant）走 Setting 文本轨——声明任意持续按声明计价（Permanent=永久的诚实档）；
-                    // **可指向他人的 Grant**（域含单位 1-4）由生物来源赋予 → 运行时覆写为 Temp 1 回合
-                    //（回合末到期）——声明非 UET/Once 时计价按声明收（构筑侧提示）。
-                    bool GrantsOthers(AtomicEffectEntry a)
-                    {
-                        if (a == null || string.IsNullOrEmpty(a.refId)) return false;
-                        var row = Attribute.AtomicEffectTable.GetByHashId(a.refId);
-                        if (row?.EnumName?.StartsWith("Grant") != true) return false;
-                        // 2.5a：可指向单位（kinds 1-4 等价）=行轴含战场/角色/场地 selector 任一
-                        return TargetAxisRules.TryParseDomain(row.Domain, out var gAxis)
-                            && gAxis.Selectors.Any(s => s != null
-                                && (TargetRegionRules.ZoneOf(s.Region) == Zone.Battlefield
-                                    || (s.Region != TargetRegion.Self
-                                        && (TargetRegionRules.IsCharacter(s.Region)
-                                            || TargetRegionRules.IsFieldRegion(s.Region)))));
-                    }
-                    bool grantsOthers = (eff.AtomicEffects ?? new List<AtomicEffectEntry>()).Any(GrantsOthers)
-                        || (eff.Steps ?? new List<EffectStepData>()).Any(s => s != null && GrantsOthers(s.atomic));
-                    if (card.Supertype == Cardtype.Creature
-                        && eff.Duration != (int)DurationType.UntilEndOfTurn && eff.Duration != (int)DurationType.Once
-                        && grantsOthers)
-                        TideLog.Warn($"[CardLoader] 卡 {card.ID}({card.CardName}) 效果 {eff.Id}："
-                                       + "生物赋予**他人**的关键词固定 1 回合（声明持续被覆写为 Temp/UET——自身/魔法/光环走文本轨照旧）");
+                    // 关键词赋予权限（2026-09-14 定案；2026-12-03 通道删除）：效果层不再承载关键词
+                    // 授予——关键词只走卡面本体/连接光环，原「三分/持续档覆盖」校验整段退役。
 
                     void CheckAmplitude(AtomicEffectEntry atom, string where)
                     {
@@ -1318,6 +1296,7 @@ namespace CardCore
             ValidateEnchantShape(result);
             ValidateCreatureShape(result);
             ValidateAtomParams(result);
+            ValidateKeywordGrants(result);
             var g4Broken = ValidateCompositeAtoms(result); // G4 展开后校验：违规整卡剔除（不静默降级）
             g4Broken.UnionWith(ValidateValueBounds(result)); // §4.3 上界拒绝=整卡剔除（与 G4 同权·一次 RemoveAll）
             if (g4Broken.Count > 0) result.RemoveAll(c => g4Broken.Contains(c.ID));
@@ -1510,7 +1489,7 @@ namespace CardCore
             cardData.AggregateEffectAuras(false);
 
             // 系统动作资格位（2026-11-06 opt-in 改版）：攻/守默认不带，正向列声明才有。
-            // 攻/守仅生物有意义——非生物带列记 Error 并降级（isField 先例：可见不炸，坏卡点名）。
+            // 攻/守仅生物有意义——非生物带列记 Error 并降级（可见不炸，坏卡点名）。
             cardData.AttackAbility = entry.attackAbility;
             cardData.GuardAbility = entry.guardAbility;
             if (cardData.Supertype != Cardtype.Creature && (cardData.AttackAbility || cardData.GuardAbility))
@@ -1524,12 +1503,7 @@ namespace CardCore
             // 结界耐久（2026-09-24 定案）：战斗侧已实装（CounterRules.LoseDurability + 零坚韧 SBA，TideServer V9.c 全流程回归）——本行只做数据采集
             cardData.Durability = entry.durability;
 
-            // 场地标记（2026-10-29 P8）：仅结界可标——脏数据（非结界带 isField）记 Error 并降级为普通结界
-            if (entry.isField)
-            {
-                if (cardData.Supertype == Cardtype.Enchantment) cardData.IsField = true;
-                else TideLog.Error($"[CardLoader] {entry.id}：isField 只属结界（当前 {cardData.Supertype}）——已降级为普通卡");
-            }
+            // 场地标记 isField 已随 2026-12-03 场地概念移除：旧数据该列忽略，卡按普通卡型装载。
 
             //（卡级代价装载（payloads/payload/costRows 列）已随 2026-11-08 代价效果级化整删——
             //  代价唯一形态=效果级 Costs，随效果列装载还原；卡级存量 0 条无迁移，

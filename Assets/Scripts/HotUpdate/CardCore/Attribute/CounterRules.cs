@@ -321,14 +321,11 @@ namespace CardCore.Attribute
         public const string HalveShieldCounter = "HalveShield"; // 减半：持有期间受到的伤害减半（向上取整 3→2）
         public const string NullShieldCounter = "NullShield";   // 全免：持有期间受到的伤害变为 0
         public const string LifeFloorCounter = "LifeFloor";     // 生命锁：持有期间生命值不会低于 1
-        /// <summary>
-        /// 无实体（2026-11-02 指示物化，表行 fb88c3f4→6c38edaa 随文案重推；前身=禁魔石→2026-10-31 关键词化）：
-        /// 持有期间每次受到的伤害固定变为 1（战斗+非战斗同口，amount&gt;1 才触发——0/1 点不触发）。
-        /// 衰退类：层=持续回合，持有者回合结束 −1、归零消失，换区清、净化可清；不按次消耗（同减半护盾档）。
-        /// 钳口=KeywordRules.ApplyDamage 守护改写之后、延时保护/易损/防护层之前（守护者承受原额）；
-        /// 读数走效果口径 GetEffectiveCounterCount（绝缘体单位=0，账面层保留）。施加口=GrantSpellbanHandler。
-        /// </summary>
-        public const string SpellbanCounter = "Spellban";
+        // 无实体指示物 SpellbanCounter 已删（2026-12-03 关键词化回归·「巨构/无实体改关键词」定案）：
+        // 原语义（持有期间每次受到的伤害固定变为 1，衰退层=持续回合）整体迁 KeywordRules.Spellban
+        // 关键词（巨构，GrantKeywordHandlerFactory.Specs 目录映射；2026-12-03 起效果层通道已删，
+        // 只剩卡面本体/光环条目，全轨取代不叠加——不再有层/回合倒数）；
+        // 钳口位置不变（KeywordRules.ApplyDamage 守护改写之后）。墓碑保留防旧档引用复活。
         /// <summary>
         /// 反疗（2026-10-09，黑2，表行 6b9c4b90/GrantDepravity；原名堕落·仅角色，同日用户改名放开）：
         /// 任意有生命单位（生物+角色，双方）可持——该目标下一次受到的治疗改写为等量伤害并消耗 1 层
@@ -475,9 +472,7 @@ namespace CardCore.Attribute
             Register(new CounterSpec { Id = HalveShieldCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Decay, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.TurnEndTickDown, DisplayName = "减半护盾" });
             Register(new CounterSpec { Id = NullShieldCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Decay, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.TurnEndTickDown, DisplayName = "全免护盾" });
             Register(new CounterSpec { Id = LifeFloorCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Decay, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.TurnEndTickDown, DisplayName = "生命锁" });
-            // 无实体（2026-11-02 指示物化）：持有期间每次受到的伤害变为 1——钳口=ApplyDamage
-            //（守护改写之后）；衰退类同减半护盾档（层=持续回合，不按次消耗），换区清、净化可清
-            Register(new CounterSpec { Id = SpellbanCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Decay, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.TurnEndTickDown, DisplayName = "无实体" });
+            //（无实体 SpellbanCounter 注册已删——2026-12-03 关键词化回归巨构，见常量区墓碑注释）
 
             // ---- 系统（System：引擎主干投放/消耗，不给玩家用；换区清——引擎重挂/重计兜底）----
             Register(new CounterSpec { Id = CountdownCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.System, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.External, DisplayName = "倒计时" });
@@ -578,7 +573,9 @@ namespace CardCore.Attribute
         /// （表值 ValueSystemConfig GameRules.AutoEffectDurabilityCost，默认 1——时机系数 f 只保留在
         /// **生物挂载价**（原价×f）与展示侧，不进耐久）。
         /// 覆盖普通被动触发（StackEngine 入栈口）与引擎奖励直发（BranchEngines.FireRewards）。
-        /// 一回合多次（Multi）档只有结界能挂，耐久即该档的次数池：D 点耐久 = 再触发 ⌊D/成本⌋ 次。
+        /// 一回合多次（Multi）档：结界用耐久买次数（D 点耐久 = 再触发 ⌊D/成本⌋ 次）；
+        /// 生物宿主 2026-12-03 起也可挂该档，但自动效果触发批末横置——横置期间不再触发
+        ///（重置后可续发，不是每回合 1 次）。
         /// 生物宿主不扣（频率已在挂载价 ×f 里付），受伤扣耐久 1:1 不经本口。
         /// 旧「每 3 次触发扣整份入场耐久 D」「每次 −f 浮点累计」「固定每次 −1」三版均已退役
         /// （−1 自 2026-11-20 起改为表值，默认 1）。
@@ -597,6 +594,26 @@ namespace CardCore.Attribute
         /// 消费方含 UI 文案（合成器时机说明）——改表即同步显示。</summary>
         public static int AutoEffectDurabilityCost
             => Math.Max(1, ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.AutoEffectDurabilityCost);
+
+        /// <summary>主动效果发动代价预检（2026-12-03 用户确认「结界仍禁主动」）：
+        /// 结界=拒发；生物/技能区法术=未横置。返回 false 时 reason 为可读原因。</summary>
+        public static bool CanPayActivationCost(Card source, out string reason)
+        {
+            reason = null;
+            if (source == null) { reason = "内部错误：无发动源"; return false; }
+            if (UsesDurabilityEconomy(source))
+            { reason = "结界不能主动发动效果（只挂自动/光环）"; return false; }
+            if (source.IsTapped()) { reason = "该卡已横置（本回合已发动过）"; return false; }
+            return true;
+        }
+
+        /// <summary>支付主动效果发动代价（2026-12-03）：生物/技能区法术横置；结界已在预检拒绝。</summary>
+        public static void PayActivationCost(CardCore.GameCore core, Card source)
+        {
+            if (source == null) return;
+            if (UsesDurabilityEconomy(source)) return; // 防御：结界禁主动，不应到达
+            if (KeywordRules.ShouldTap(source)) source.Tap();
+        }
 
         /// <summary>加层口统一层数解析（2026-10-31 晚定案）：系统指示物（Class=System，
         /// 引擎主干内部驱动，如倒计时）恒 1 层不叠加；其余指示物一次发动按 value 给层

@@ -90,16 +90,26 @@ namespace CardCore.Editor
             RetireCards(core, p2, armoredTgt);
             RetireCards(core, p1, stingSrc);
 
-            // 无实体（2026-11-02 指示物化，表行 6c38edaa 挪指示物表）：持有期间每次受到的伤害固定
-            // 变为 1——战斗+非战斗同口；衰退型不按次消耗（层=持续回合）
+            // 巨构（原无实体；2026-12-03 更名+关键词化回归，表行 6c38edaa ID 冻结随迁关键词表）：
+            // 持有期间每次受到的伤害固定变为 1——战斗+非战斗同口；关键词全轨取代不叠加
             var wardUnit = SpawnTier(core, p1, 2, 5);
-            wardUnit.AddCounters(CardCore.Attribute.CounterRules.SpellbanCounter, 1, wardUnit);
+            wardUnit.AddKeyword(CardCore.Attribute.KeywordRules.Spellban, CardCore.KeywordLane.Temp, wardUnit);
             int wardLife = wardUnit.GetLife();
             CardCore.Attribute.KeywordRules.ApplyDamage(p2, wardUnit, 3, false);
-            Assert(wardUnit.GetLife() == wardLife - 1, "无实体：非战斗伤害变为 1");
+            Assert(wardUnit.GetLife() == wardLife - 1, "巨构：非战斗伤害变为 1");
             CardCore.Attribute.KeywordRules.ApplyDamage(p2, wardUnit, 3, true);
-            Assert(wardUnit.GetLife() == wardLife - 2, "无实体：战斗伤害同为 1（累计 -2）");
+            Assert(wardUnit.GetLife() == wardLife - 2, "巨构：战斗伤害同为 1（累计 -2）");
             RetireCards(core, p1, wardUnit);
+
+            // 无实体（2026-12-03 新关键词，绿8 表行 78d75f5e）：受到的**战斗伤害**为 0（效果伤害照常）
+            var incorUnit = SpawnTier(core, p1, 2, 5);
+            incorUnit.AddKeyword(CardCore.Attribute.KeywordRules.Incorporeal, CardCore.KeywordLane.Temp, incorUnit);
+            int incorLife = incorUnit.GetLife();
+            CardCore.Attribute.KeywordRules.ApplyDamage(p2, incorUnit, 3, true);
+            Assert(incorUnit.GetLife() == incorLife, "无实体：战斗伤害清零");
+            CardCore.Attribute.KeywordRules.ApplyDamage(p2, incorUnit, 3, false);
+            Assert(incorUnit.GetLife() == incorLife - 3, "无实体：效果伤害照常全额（累计 -3）");
+            RetireCards(core, p1, incorUnit);
 
             // 绝缘体（2026-11-09 用户口径：**全部指示物不拦添加**——层照常落账，效果走效果口径
             // 读数压制；失效/沉睡两个压制源=死层：层照常落账并正常倒数，但不横置、不拦重置、
@@ -246,8 +256,9 @@ namespace CardCore.Editor
                 AtomicEffects = new List<AtomicEffectEntry>
                 {
                     // 干干须为**表行原子**（ModifyPower 系运行时原子无表行——refId 解析失败会被
-                    // 转换器整颗剔除、载荷陪葬）；GrantTaunt 无牌库/生命可观察副作用
-                    EngineAtom(CardCore.AtomicEffectType.GrantTaunt, 1, CardCore.BranchEngineKind.LuckRoll, 1,
+                    // 转换器整颗剔除、载荷陪葬）；Heal 0 无牌库/生命可观察副作用。
+                    //（2026-12-03：Grant 关键词原子已禁入效果层，原 GrantTaunt 夹具改 Heal 0。）
+                    EngineAtom(CardCore.AtomicEffectType.Heal, 0, CardCore.BranchEngineKind.LuckRoll, 1,
                         AtomRefs.New(CardCore.AtomicEffectType.DrawCard, value: 1)),
                 },
             });
@@ -509,13 +520,17 @@ namespace CardCore.Editor
             //      连锁结算完成（NoteCastSettled 记账 → StackEngine.FinishResolution 稳定点
             //      FlushCardCastSettled）对「施放者本人 ∧ 施放物是**法术**」评估其场上引擎：
             //      双方剩余元素总量（GetRemainingElementTotal=未横置地牌+钱包，支付先扣后算）
-            //      之差（封顶 6）**≥** 门槛（Then 锚价推导）即触发；无每回合上限、同差可重复。
+            //      之差（封顶 6）**≥** 门槛（Then 锚价推导）即触发；无每回合次数闸——结界宿主每次
+            //      触发扣 1 耐久（耐久买次数），同差可重复；生物宿主 2026-12-03 起触发批末横置，
+            //      同回合第二次施放时已横置→不再评估（本段要跑多次阶梯，故宿主统一用结界）。
             //      对手施放/结界生物施放/非施放支付均不评估（第三版断链面）。
             //      历史：2026-11-06「双方施放·双方评估」→ 2026-11-14 ≥x → 2026-11-18 第三版定稿。----
-            // 引擎宿主用真实生物：0/0 结界会在出牌结算后的 SBA 泵里被"防御归零"送墓（首跑实证），引擎只活半次
+            // 引擎宿主用**耐久结界**（2026-12-03 宿主矩阵：结界承载引擎载荷=每次奖励扣 1 耐久，
+            // 可同回合多次；生物宿主首次奖励后横置，下一次施放不再触发）。SBA 零防御只对活体生物生效——
+            // 结界（无生命单位）不会因攻/防为 0 被收尸，故耐久宿主可长期驻场（旧“0/0 结界收尸”注记已作废）。
             var surgeData = new CardData
             {
-                ID = "VERIFY_ENGINE_SURGE", CardName = "验证元素充盈", Supertype = Cardtype.Creature, Power = 3, Life = 3,
+                ID = "VERIFY_ENGINE_SURGE", CardName = "验证元素充盈", Supertype = Cardtype.Enchantment, Durability = 40,
             };
             surgeData.Effects.Add(new CardEffectData
             {
@@ -533,7 +548,7 @@ namespace CardCore.Editor
             // 门槛 6 宿主（Then=3×DrawCard1 锚价 6）提前入场——阶梯从差 6 起步，全程参与评估
             var surgeData2 = new CardData
             {
-                ID = "VERIFY_ENGINE_SURGE2", CardName = "验证充盈封顶", Supertype = Cardtype.Creature, Power = 3, Life = 3,
+                ID = "VERIFY_ENGINE_SURGE2", CardName = "验证充盈封顶", Supertype = Cardtype.Enchantment, Durability = 40,
             };
             surgeData2.Effects.Add(new CardEffectData
             {
@@ -553,7 +568,7 @@ namespace CardCore.Editor
             // 第二门槛2宿主（TriggerLimitPerTurn=1 历史列留档——2026-11-13 起无运行时消费，同差重复证据）
             var cappedData = new CardData
             {
-                ID = "VERIFY_ENGINE_SURGE_CAP", CardName = "验证充盈·限一", Supertype = Cardtype.Creature, Power = 3, Life = 3,
+                ID = "VERIFY_ENGINE_SURGE_CAP", CardName = "验证充盈·限一", Supertype = Cardtype.Enchantment, Durability = 40,
             };
             cappedData.Effects.Add(new CardEffectData
             {
@@ -574,7 +589,7 @@ namespace CardCore.Editor
             // 它与门槛 6 宿主的区分度正是「封顶存在」的证明（死档判定顺带各评估发一条引擎 Warn 属预期）。
             var surge7Data = new CardData
             {
-                ID = "VERIFY_ENGINE_SURGE7", CardName = "验证充盈死档", Supertype = Cardtype.Creature, Power = 3, Life = 3,
+                ID = "VERIFY_ENGINE_SURGE7", CardName = "验证充盈死档", Supertype = Cardtype.Enchantment, Durability = 40,
             };
             surge7Data.Effects.Add(new CardEffectData
             {
@@ -592,6 +607,14 @@ namespace CardCore.Editor
             var surgeCard7 = new CardWrapper(surge7Data);
             surgeCard7.SetController(p1);
             Assert(core.ZoneManager.TryAddToBattlefield(surgeCard7, p1), "元素充盈：门槛7死档宿主入场");
+            // 载体法术（AddPowerUp）需要合法生物目标：结界宿主不可被加攻，补一个白板生物当靶。
+            // 它不挂引擎，不参与充盈评估，只为让「付 1 红」的载体能正常打出（无合法目标=出牌被拒）。
+            var surgeDummy = new CardWrapper(new CardData
+            {
+                ID = "VERIFY_SURGE_TARGET", CardName = "充盈靶", Supertype = Cardtype.Creature, Power = 0, Life = 3,
+            });
+            surgeDummy.SetController(p1);
+            Assert(core.ZoneManager.TryAddToBattlefield(surgeDummy, p1), "元素充盈：载体法术合法目标入场");
             PadDeck(core, p1, 40, "VERIFY_SURGE_DECK_");  // 阶梯 18 + 同差重复 2 + 回合翻转抽牌余量
             PadDeck(core, p2, 12, "VERIFY_SURGE_DECK2_");  // 对手负证段施放 1 张 + 回合翻转抽牌——垫牌防疲劳干扰
 
@@ -697,7 +720,7 @@ namespace CardCore.Editor
             Crumb("surge repeat: " + surgeState());
             surgeCum += 2;
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == surgeDeck - surgeCum,
-                   $"元素充盈：同差重复评估——两门槛2宿主再次各发 1（无每回合上限；累计 −{surgeCum}，实际 −{surgeDeck - core.ZoneManager.GetCards(p1, Zone.Deck).Count}）");
+                   $"元素充盈：同差重复评估——两门槛2宿主再次各发 1（无每回合次数闸；结界每次触发扣 1 耐久；累计 −{surgeCum}，实际 −{surgeDeck - core.ZoneManager.GetCards(p1, Zone.Deck).Count}）");
             // 封顶 6 独立证据（点名）：门槛 7 死档宿主全程零抽——阶梯/同差两段的精确合计（18+2）已隐含
             // 其零贡献；若无 SurplusCap=6，首步未钳差 7 ≥ 7 它即发抽 3、合计立刻破。此处复述合计为
             // 命名锚，防后人只看断言名不知封顶由谁证明。
@@ -714,6 +737,7 @@ namespace CardCore.Editor
             core.ZoneManager.MoveCard(surgeCard2, p1, Zone.Battlefield, Zone.Graveyard);
             core.ZoneManager.MoveCard(cappedCard, p1, Zone.Battlefield, Zone.Graveyard);
             core.ZoneManager.MoveCard(surgeCard7, p1, Zone.Battlefield, Zone.Graveyard);
+            core.ZoneManager.MoveCard(surgeDummy, p1, Zone.Battlefield, Zone.Graveyard); // 载体靶退场
             SurgeWallets(0, 0); // 段界卫生：钱包/地牌不留段
             surgePool.PooledCards.Clear();
             surgePool2.PooledCards.Clear();
@@ -1005,8 +1029,8 @@ namespace CardCore.Editor
         /// <summary>
         /// ①冻结（2026-12-02 拆行：生物 973884b1=1 蓝 / 元素池寒冬 a1528bb8=2 蓝）：横置+挂冻结指示物——
         /// 层=持续回合，持有期间无法重置，持有者回合末 −1 归零解除；
-        /// ②效果层赋予关键词=Temp 轨换区清除（2026-11-09 定案，取代 2026-09-13「固定 Temp 1 回合
-        /// 回合末清」——授予跨回合保留，离场换区才清；魔法 Setting/光环照旧）；
+        /// ②关键词赋予通道（2026-11-09 换区清除定案）**已于 2026-12-03 整删**：效果层 Grant 原子
+        /// 由转换器剔除；关键词只保留卡面本体（Printed）与连接光环两条路径（本段改测剔除/印刷正例）；
         /// ③计价梯三族（2026-10-09 清理：Duration 档计价随三轨统一退役，断言已删——价梯以 CounterSpec 为准）。
         /// </summary>
         private static void TestTierConsolidation(GameCore core, Player p1, Player p2)
@@ -1038,41 +1062,31 @@ namespace CardCore.Editor
                    "冻结解除：层归零（下回合可重置）");
             RetireCards(core, p1, frozenUnit);
 
-            // ---- 2. 关键词赋予通道（2026-11-09 换区清除定案，取代 2026-09-13「固定 Temp 1 回合」）：
-            //      他人/自己=Temp 轨——跨回合保留，换区时经 KeywordRules.ClearZoneKeywords 清除；
-            //      Printed（卡牌组合界面直加的本体关键词）才是永久/免疫，Setting 文本轨不再由效果层写入 ----
-            var granter = SpawnTier(core, p1, 2, 2);
-            var receiver = SpawnTier(core, p1, 2, 2);
-            var grantCtx = new EffectExecutionContext
+            // ---- 2. 关键词赋予通道（2026-12-03 定案：效果层整删——只允许卡面本体/连接光环）：
+            //      Grant 原子出现在效果里一律被转换器剔除；印刷关键词仍由 CardWrapper 直接持有 ----
+            var grantFx = new CardEffectData
             {
-                Source = granter, Controller = p1, ZoneManager = core.ZoneManager, ElementPool = core.ElementPool,
-                Targets = new List<Entity> { receiver },
-                Duration = DurationType.Permanent, // 故意声明永久——效果层赋予应被覆写为 Temp
+                Id = "VERIFY_KW_GRANT_CHANNEL",
+                TriggerTiming = (int)CardCore.TriggerTiming.OnPlay,
+                AtomicEffects = new List<AtomicEffectEntry>
+                {
+                    AtomRefs.New(AtomicEffectType.GrantTaunt),
+                    AtomRefs.New(AtomicEffectType.GrantVigilance),
+                },
             };
-            var grantAtom = new CardCore.AtomicEffectInstance { Type = AtomicEffectType.GrantTaunt, Value = 1 };
-            CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(grantAtom, grantCtx);
-            // 同一来源自赋予（目标=自己）——同样走赋予通道，换区清
-            var selfGrantCtx = new EffectExecutionContext
+            var grantDef = CardEffectConverter.ConvertOne(grantFx, "VERIFY_KW_SRC");
+            Assert(!grantDef.Effects.Any(a => a.Type == AtomicEffectType.GrantTaunt
+                                              || a.Type == AtomicEffectType.GrantVigilance),
+                   "效果层关键词赋予：Grant 原子被转换器整颗剔除（2026-12-03 通道删除）");
+            var printedKw = new CardWrapper(new CardData
             {
-                Source = granter, Controller = p1, ZoneManager = core.ZoneManager, ElementPool = core.ElementPool,
-                Targets = new List<Entity> { granter },
-                Duration = DurationType.Permanent,
-            };
-            CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(
-                new CardCore.AtomicEffectInstance { Type = AtomicEffectType.GrantVigilance, Value = 1 }, selfGrantCtx);
-            Assert(receiver.HasKeyword(CardCore.Attribute.KeywordRules.Taunt), "生物赋予：关键词生效");
-            Assert(granter.HasKeyword(CardCore.Attribute.KeywordRules.Vigilance), "自赋予：关键词生效");
-            EventManager.Instance.Publish(new TurnEndEvent { TurnPlayer = p1, TurnNumber = 700 });
-            Assert(receiver.HasKeyword(CardCore.Attribute.KeywordRules.Taunt)
-                   && granter.HasKeyword(CardCore.Attribute.KeywordRules.Vigilance),
-                   "赋予跨回合保留：回合末不清（2026-11-09 换区清除定案——声明永久被覆写为 Temp）");
-            core.ZoneManager.MoveCard(receiver, p1, Zone.Battlefield, Zone.Graveyard);
-            Assert(!receiver.HasKeyword(CardCore.Attribute.KeywordRules.Taunt),
-                   "赋予他人（Temp 轨）：换区清除——离场即清，非回合末到期");
-            core.ZoneManager.MoveCard(granter, p1, Zone.Battlefield, Zone.Graveyard);
-            Assert(!granter.HasKeyword(CardCore.Attribute.KeywordRules.Vigilance),
-                   "自赋予也走赋予通道（Temp 轨）：同样换区清除（印刷关键词才永久）");
-            RetireCards(core, p1, granter, receiver);
+                ID = "VERIFY_KW_PRINTED", CardName = "印刷关键词验证", Supertype = Cardtype.Creature,
+                Power = 2, Life = 2, Keywords = new List<string> { CardCore.Attribute.KeywordRules.Taunt },
+            });
+            Assert(printedKw.HasKeyword(CardCore.Attribute.KeywordRules.Taunt),
+                   "卡面本体关键词照旧生效（Printed 轨=直装通道）");
+            Assert(!ComposerCatalog.CanBeTrunkRow(CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantTaunt")),
+                   "关键词行效果主干资格=false（合成器库不列；光环 keyword 条目走独立通道）");
 
             // 2026-10-09 清理：计价梯三族（控制权 1.2/1.6/3.0、Grant 四档、费用修改两档）断言删除——
             // Duration 档计价已随 2026-10-05 三轨统一 + 2026-10-08 指示物化退役（价梯以 CounterSpec 为准）

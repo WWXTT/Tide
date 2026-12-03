@@ -248,8 +248,12 @@ namespace SynergyUI
             else
             {
                 _pendingPins.Remove(card.RuntimeId); // 声明失败：选格单作废
-                // 精确拒因直读（同网络 Error 帧口径——通用文案无法区分 费用/目标/代价，2026-09-26）
-                _toast.Show($"无法打出（{reject ?? "费用/条件不满足"}）");
+                // 同名光环=提示类弹窗（2026-12-03 用户定案）：说明「场上光环生效时，带同ID光环的卡无法使用」，
+                // 不再用通用 toast 一笔带过；其余精确拒因仍走 toast（费用/目标/代价，2026-09-26 口径）。
+                if (reject == RuleAuraSystem.DuplicatePlayMessage)
+                    ShowTipPromptAsync(reject, "知道了", null).Forget();
+                else
+                    _toast.Show($"无法打出（{reject ?? "费用/条件不满足"}）");
             }
             RefreshLocal();
             return ok;
@@ -461,7 +465,7 @@ namespace SynergyUI
         }
 
         /// <summary>卡当前可发动（无主阶段闸——闸由调用方外置）；法术=可付即可，永久物另需空格。
-        /// 场地卡（2026-10-29 P8）不占单位容量：落己方场地格恒可入（旧场地在位=顶替），免空格判定。</summary>
+        /// 2026-12-03 场地概念移除：永久物全部占单位区容量，不再有场地卡豁免。</summary>
         private bool CardCastableNow(Card card)
         {
             if (card == null || Core == null || P1 == null) return false;
@@ -473,13 +477,7 @@ namespace SynergyUI
                 ok = GameActions.CanAffordCast(Core, P1, card, i);
             if (!ok) return false;
             if (data.Supertype != Cardtype.Spell)
-            {
-                if (data.IsField) return true; // 场地卡：场地格每方一张恒可落
-                int n = 0;
-                foreach (var c in Core.ZoneManager.GetCards(P1, Zone.Battlefield))
-                    if (c == null || !c.IsFieldCard()) n++;
-                return n < BoardLayout.UnitCells(0).Count;
-            }
+                return Core.ZoneManager.GetCards(P1, Zone.Battlefield).Count < BoardLayout.UnitCells(0).Count;
             return true;
         }
 
@@ -765,20 +763,7 @@ namespace SynergyUI
             var board = _ctrl?.Board;
             if (board == null) return;
 
-            // 场地卡（2026-10-29 P8）：目标格恒为己方场地格 (0,2)——不弹选格；格上有旧场地=顶替入墓
-            var playData = (card as CardWrapper)?.GetData();
-            if (playData != null && playData.IsField)
-            {
-                var fc = BoardLayout.FieldCell(0);
-                _choreo?.CancelTargeting();
-                _pendingPins[card.RuntimeId] = fc;
-                bool replacing = board.FieldOccupied(P1);
-                Debug.Log($"[HandPlay] 场地卡直接落位：{view.Name} → ({fc.x},{fc.z}){(replacing ? "（顶替旧场地入墓）" : "")}");
-                _toast.Show(replacing ? "场地就位——将顶替己方现有场地（旧场地入墓）" : "场地就位（己方场地格）");
-                PlayCardFinal(view, null, modeIndex);
-                return;
-            }
-
+            // 2026-12-03 场地概念移除：不再有场地卡直落场地格分支；所有永久物都走单位区选格。
             var options = new List<BattleCellPicker.CellOption>();
             foreach (var cell in BoardLayout.UnitCells(0))
                 if (board.CardAt(cell.x, cell.z) == null)
@@ -1021,7 +1006,7 @@ namespace SynergyUI
 
         /// <summary>卡当前可发动（拖拽起手闸用；比 FanCanUse 多查出牌限制/代价门槛/目标域）：
         /// 任一模式同时满足 RuleHooks.CanPlay / GetPayloadGateReject=null / HasPlayableTargets /
-        /// CanAffordCast；永久物另需单位区空格（场地卡不占容量）。</summary>
+        /// CanAffordCast；永久物另需单位区空格。</summary>
         private bool CardUsableNow(Card card)
         {
             if (Core == null || P1 == null || card == null) return false;
@@ -1036,12 +1021,10 @@ namespace SynergyUI
                     { hasCastingCell = true; break; }
                 if (!hasCastingCell) return false; // 法术也要有发动占位格（BeginSpellCastAutoPlace 同口径）
             }
-            else if (!data.IsField)
+            else
             {
-                int n = 0;
-                foreach (var c in Core.ZoneManager.GetCards(P1, Zone.Battlefield))
-                    if (c == null || !c.IsFieldCard()) n++;
-                if (n >= BoardLayout.UnitCells(0).Count) return false;
+                // 2026-12-03 场地概念移除：永久物全部占单位区容量。
+                if (Core.ZoneManager.GetCards(P1, Zone.Battlefield).Count >= BoardLayout.UnitCells(0).Count) return false;
             }
             int modes = Math.Max(1, CostDerivationService.GetModeCount(data));
             for (int i = 0; i < modes; i++)
@@ -1113,17 +1096,10 @@ namespace SynergyUI
                 }
             if (canUse)
             {
-                if (data != null && data.IsField)
-                {
-                    var fc = BoardLayout.FieldCell(0);
-                    MarkDragCandidateWave(fc.x, fc.z, null);
-                }
-                else
-                {
-                    foreach (var u in BoardLayout.UnitCells(0))
-                        if (_ctrl?.Board != null && _ctrl.Board.CardAt(u.x, u.z) == null)
-                            MarkDragCandidateWave(u.x, u.z, null);
-                }
+                // 2026-12-03 场地概念移除：所有永久物都亮单位区空格。
+                foreach (var u in BoardLayout.UnitCells(0))
+                    if (_ctrl?.Board != null && _ctrl.Board.CardAt(u.x, u.z) == null)
+                        MarkDragCandidateWave(u.x, u.z, null);
             }
 
             bool valid = false;
@@ -1131,8 +1107,8 @@ namespace SynergyUI
                 valid = canLand && landChoices.Contains(landColor);
             else if (kind == DragDropKind.Field)
             {
-                if (data != null && (data.Supertype == Cardtype.Spell || data.IsField))
-                    valid = canUse; // 法术自动落位/场地卡固定场地格：指针在战场即合法
+                if (data != null && data.Supertype == Cardtype.Spell)
+                    valid = canUse; // 法术自动落位：指针在战场即合法
                 else if (canUse && cx >= 0 && _ctrl?.Board != null)
                 {
                     foreach (var u in BoardLayout.UnitCells(0))
@@ -1156,7 +1132,7 @@ namespace SynergyUI
             ClearDragCandidateWaves();
         }
 
-        /// <summary>点亮一个可用候选格：地牌格=元素色波；单位空格/场地格=蓝波。</summary>
+        /// <summary>点亮一个可用候选格：地牌格=元素色波；单位空格=蓝波。</summary>
         private void MarkDragCandidateWave(int x, int z, Color? color)
         {
             if (x < 0 || z < 0) return;
@@ -1339,7 +1315,7 @@ namespace SynergyUI
         }
 
         /// <summary>拖拽召唤（生物/结界）：必须命中**空单位格**才落位（用户 2026-11-15：未选中正确位置=取消，
-        /// 不再自动 first-free）；场地卡恒落场地格（顶替旧场地）；费用/满区拒绝=toast+回手。</summary>
+        /// 不再自动 first-free）；费用/满区拒绝=toast+回手。</summary>
         private void DragSummonFlow(HandFanCard fan, BattleCardView view, Card card, int modeIndex, (int x, int z)? hitCell)
         {
             if (Core == null || !GameActions.CanAffordCast(Core, P1, card, modeIndex))
@@ -1350,18 +1326,7 @@ namespace SynergyUI
             }
             var board = _ctrl?.Board;
             if (board == null) { _selfFan.RestoreDragCard(fan, false); return; }
-            var data = (card as CardWrapper)?.GetData();
-            if (data != null && data.IsField)
-            {
-                var fc = BoardLayout.FieldCell(0);
-                _choreo?.CancelTargeting();
-                _pendingPins[card.RuntimeId] = fc;
-                bool replacing = board.FieldOccupied(P1);
-                _toast.Show(replacing ? "场地就位——将顶替己方现有场地（旧场地入墓）" : "场地就位（己方场地格）");
-                _selfFan.RestoreDragCard(fan, false);
-                PlayCardFinal(view, null, modeIndex);
-                return;
-            }
+            // 2026-12-03 场地概念移除：拖拽召唤统一要求空单位格。
             (int x, int z) cell = (-1, -1);
             if (hitCell.HasValue)
             {

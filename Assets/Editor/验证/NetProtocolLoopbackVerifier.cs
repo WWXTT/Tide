@@ -758,7 +758,8 @@ namespace CardCore.Editor
             // ---- 5c. 正例：同名卡重复合法（2026-10-11 构筑规则③；旧「每张卡唯一」铁律废止）----
             // 2026-10-26 修复回归：预组副本类卡组（同名多册、构筑界全绿）此前在此被拒——
             // 联机与构筑口径断裂。现重复卡提交须通过；唯一键超额拦截见 ValidateDeckSubmit
-            //（ComposerCatalog.DeckUniqueSlots，唯一门/同名仪典每卡组限 1 张）。
+            //（ComposerCatalog.DeckUniqueSlots，唯一门每卡组限 1 张；同名范围光环 2026-12-03 起
+            //  改为警告制，服务器不再硬拦）。
             // 重复样本取首张无唯一键卡（带唯一键卡重复属 5c 反向语义，池序不稳）。
             string dupSample = null;
             foreach (var id in deckIds)

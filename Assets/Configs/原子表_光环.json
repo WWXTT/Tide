@@ -7,7 +7,7 @@
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": 0,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       9,
@@ -24,7 +24,7 @@
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": 0,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       6,
@@ -41,7 +41,7 @@
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": 0,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       2,
@@ -58,7 +58,7 @@
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": 0,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       6,
@@ -75,10 +75,10 @@
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": 0,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
-      9,
+      6,
       0,
       0,
       0
@@ -92,7 +92,7 @@
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": 0,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       2,
@@ -109,7 +109,7 @@
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       6,
@@ -121,15 +121,15 @@
   {
     "ID": "107256b7",
     "TextHash": "107256b7",
-    "EnumName": "禁攻令",
+    "EnumName": "禁攻光环",
     "DisplayName": "受光环影响的单位与角色不能宣言攻击",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
-      6,
+      3,
       0,
       0,
       0
@@ -138,15 +138,15 @@
   {
     "ID": "b07c1ee5",
     "TextHash": "b07c1ee5",
-    "EnumName": "禁守令",
+    "EnumName": "禁守光环",
     "DisplayName": "受光环影响的单位与角色不能进行守卫拦截",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
-      6,
+      3,
       0,
       0,
       0
@@ -155,12 +155,12 @@
   {
     "ID": "684b9b0e",
     "TextHash": "1ad2e959",
-    "EnumName": "禁自动令",
+    "EnumName": "禁自动光环",
     "DisplayName": "受光环影响的单位与角色不能发动自动效果",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       6,
@@ -172,12 +172,12 @@
   {
     "ID": "eb99b6c3",
     "TextHash": "eb99b6c3",
-    "EnumName": "禁地令",
+    "EnumName": "禁地光环",
     "DisplayName": "受光环影响的一方不能将手牌作为地牌放置",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       6,
@@ -188,13 +188,13 @@
   },
   {
     "ID": "c7b29f6c",
-    "TextHash": "85e33d6b",
-    "EnumName": "禁疗令",
-    "DisplayName": "受光环影响一方的角色与单位不能回复生命、不能添加护甲",
+    "TextHash": "c364ba1c",
+    "EnumName": "禁疗光环",
+    "DisplayName": "受光环影响一方的角色与单位不能回复生命、不能添加护甲与临时护甲",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       6,
@@ -206,12 +206,12 @@
   {
     "ID": "1c82a7e8",
     "TextHash": "1c82a7e8",
-    "EnumName": "禁魔令",
+    "EnumName": "禁魔光环",
     "DisplayName": "受光环影响一方不能施放法术牌",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       6,
@@ -223,12 +223,12 @@
   {
     "ID": "bc397c9e",
     "TextHash": "bb2b6203",
-    "EnumName": "禁召令",
+    "EnumName": "禁召光环",
     "DisplayName": "受光环影响一方不能施放攻击大于其红色地牌数量，或生命大于其绿色地牌数量的生物",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       6,
@@ -241,12 +241,12 @@
   {
     "ID": "37de45b9",
     "TextHash": "37de45b9",
-    "EnumName": "禁抽令",
+    "EnumName": "禁抽光环",
     "DisplayName": "受光环影响一方每回合至多抽1张牌",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       6,
@@ -258,12 +258,12 @@
   {
     "ID": "a123a922",
     "TextHash": "a123a922",
-    "EnumName": "禁低费令",
+    "EnumName": "禁低费光环",
     "DisplayName": "受光环影响一方不能施放费用不超过3的卡",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       6,
@@ -275,15 +275,15 @@
   {
     "ID": "c8f63d17",
     "TextHash": "ce4fe325",
-    "EnumName": "禁高费令",
+    "EnumName": "禁高费光环",
     "DisplayName": "受光环影响一方不能施放原始费用（未被代价，费用减免指示物抵消费用前的费用）超过对手地牌数（不包含临时元素）的卡",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
-      6,
+      3,
       0,
       0,
       0
@@ -292,12 +292,12 @@
   {
     "ID": "5d1a7907",
     "TextHash": "5d1a7907",
-    "EnumName": "牌库顶当手牌",
+    "EnumName": "支取光环",
     "DisplayName": "受光环影响的一方可以将牌库顶的卡当作手牌使用",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": 1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
       6,
@@ -309,15 +309,15 @@
   {
     "ID": "a4f67cf5",
     "TextHash": "a4f67cf5",
-    "EnumName": "铭刻",
+    "EnumName": "铭刻光环",
     "DisplayName": "受光环影响一方的场上单位被添加指示物时，该指示物的层数+1",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": 0,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
-      6,
+      3,
       0,
       0,
       0
@@ -327,15 +327,15 @@
   {
     "ID": "e9394839",
     "TextHash": "e9394839",
-    "EnumName": "灵视",
+    "EnumName": "灵视仪典",
     "DisplayName": "对手使用已展示的手牌时，其角色受到2点伤害且你的角色回复2点生命",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "场地光环",
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
-      4,
+      3,
       0,
       0,
       0
@@ -343,20 +343,20 @@
   },
   {
     "ID": "91f35ec1",
-    "TextHash": "f8d9d708",
+    "TextHash": "fe872784",
     "EnumName": "破败仪典",
-    "DisplayName": "受光环影响一方的单位与角色获得的护甲转换为等量易损",
+    "DisplayName": "受光环影响一方的单位与角色受到的战斗伤害转换为等量易损",
     "EffectType": "ModifyGameRule",
     "TargetFilter": null,
-    "Polarity": -1,
-    "MountKinds": "场地光环",
+    "Polarity": 0,
+    "MountKinds": "范围光环",
     "Tags": null,
     "ManaList": [
-      6,
+      3,
       0,
       0,
       0
     ],
-    "特殊裁定": "护甲负量移除照常不转换；禁疗令同侧并存时拦下优先；护甲原子/活体护甲正量投放同收"
+    "特殊裁定": "战斗伤害全转换不落血（2026-12-03 改版：护甲/圣盾/坚韧不消耗、易损层不放大不消耗，击杀/吸血/系命/报复/剧毒全链不触发；效果伤害照常（照吃易损放大并全移）；无实体先清零=0 不转换；守护转嫁后按承受者侧判定；禁疗令口径不变"
   }
 ]

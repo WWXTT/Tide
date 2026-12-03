@@ -194,8 +194,8 @@ namespace SynergyUI
         /// 教学专用卡与衍生物模板卡不进普通随机局/联机测试局（CardCatalog.IsTeachingCard/IsTokenCard
         /// 统一口径，2026-10-06 隔离；2026-10-14 补token过滤——IsTokenCard 文档口径本就含随机组卡，
         /// 此前漏滤致 4 张衍生物模板混入随机卡组）——教学局按 id 组卡（TutorialLibrary.BuildDeck），不经本过滤。
-        /// 构筑限量键（唯一门/仪典=每卡组 1 张，2026-11-29「唯一」改版；容量门已退役）
-        /// ——随机组卡同口径（DeckUniqueSlots/SlotCapacity 单源）。
+        /// 构筑限量键（唯一门仍每卡组 1 张；同名光环 2026-12-03 起改为警告制，随机组卡仍按
+        /// SlotCapacity=1 避重——不是玩家侧硬禁忌）——随机组卡同口径（DeckUniqueSlots/SlotCapacity 单源）。
         /// 专一门卡**整族排除**（2026-11-30 用户定案）：专一=围绕构筑的纯度机制（含专一卡即禁其他
         /// 一切分支效果、多专一奖励须逐字节一致），随机单遍填充保纯逻辑绕且收益低——留给玩家自组。</summary>
         public static List<CardData> RandomDeckFrom(List<CardData> catalog)

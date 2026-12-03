@@ -146,8 +146,9 @@ namespace CardCore.Attribute
         public string Keyword { get; set; }
         public bool IsAdd { get; set; }
         public Entity Source { get; set; }
-        /// <summary>效果基础色（2026-11-01 赋予粒子定案）：发布方 GrantKeywordHandler 填原子行
-        /// 费用基准主色（effect.AnchorTint()）；null=无基准（表现层回落来源卡费用主色）。</summary>
+        /// <summary>效果基础色（2026-11-01 赋予粒子定案）：旧发布方 GrantKeywordHandler 填原子行
+        /// 费用基准主色（effect.AnchorTint()）；2026-12-03 效果层关键词通道删除后**无发布点**——
+        /// 事件类型保留给旧档/未来表现，卡面本体/光环不发射此事件。</summary>
         public ManaType? EffectTint { get; set; }
         /// <summary>落点为减益（2026-11-01 赋予粒子极性）：GrantKeywordHandlerFactory.IsDebuffKeyword
         /// 单源（当前仅缴械；与指示物 CounterPolarity 的「对落点增益/减益」同视角，非表级 Polarity

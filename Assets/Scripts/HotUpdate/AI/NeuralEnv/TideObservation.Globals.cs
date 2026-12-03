@@ -181,14 +181,14 @@ namespace CardCore.AI.NeuralEnv
         private static float Clamp(float v, float min, float max)
             => v < min ? min : (v > max ? max : v);
 
-        /// <summary>战场单位数（v15：剔场地——与战场槽 [0..8] 编码口径一致）。</summary>
+        /// <summary>战场单位数（2026-12-03 场地概念移除后=战场区卡数，与战场槽 [0..8] 编码口径一致）。</summary>
         private static int BattlefieldUnitCount(ZoneManager zm, Player p)
         {
             int n = 0;
             var cards = zm.GetCards(p, Zone.Battlefield);
             if (cards == null) return 0;
             foreach (var c in cards)
-                if (c != null && !c.IsFieldCard()) n++;
+                if (c != null) n++;
             return n;
         }
     }

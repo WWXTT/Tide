@@ -461,7 +461,7 @@ namespace SynergyUI
                 parts.Add($"生命{d.Life ?? 0}");
             }
             else if (d.Supertype == Cardtype.Enchantment)
-                parts.Add((d.IsField ? "场地·" : "") + $"耐久{CardCompositionCost.TotalDurabilityOf(d)}"); // P4 §1.5：场地结界加「场地·」前缀（与合成器卡面摘要同措辞）
+                parts.Add($"耐久{CardCompositionCost.TotalDurabilityOf(d)}"); // 2026-12-03 场地概念移除：不再加「场地·」前缀
             return parts.Count == 0 ? "" : string.Join(" ", parts);
         }
 

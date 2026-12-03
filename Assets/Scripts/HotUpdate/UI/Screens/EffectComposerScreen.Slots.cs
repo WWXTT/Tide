@@ -214,10 +214,9 @@ namespace SynergyUI
             return false;
         }
 
-        /// <summary>宿主时机档位闸（2026-11-14 档位制）：档位单源=TimingWeights.TierOf（表 Bucket）——
-        /// 生物=一回合一次+稀有两档（CreatureCanTakeTiming 单源）；结界=非生物动作族（一回合多次全开）；
-        /// 法术=仅登场（一次性形态）。违规=保存禁用。效果库模式无宿主不查。
-        /// 引擎载荷只有结界可挂（引擎无上限触发，生物没有耐久对价——2026-11-13 收口）。</summary>
+        /// <summary>宿主时机档位闸（2026-12-03 大改 + 用户确认「结界仍禁主动」）：生物/结界都可挂
+        /// 全部自动时机（含一回合多次，生物触发横置/结界扣耐久）；结界禁主动与生物动作族；
+        /// 法术仅登场（一次性形态）。违规=保存禁用。效果库模式无宿主不查。</summary>
         private string HostTimingTierError()
         {
             if (_editingCard == null) return null;
@@ -226,7 +225,12 @@ namespace SynergyUI
             var t = (TriggerTiming)h.TriggerTiming;
             if (t == TriggerTiming.Activate_Active || t == TriggerTiming.Activate_Instant
                 || t == TriggerTiming.Activate_Response)
+            {
+                if (_editingCard.Supertype == Cardtype.Enchantment)
+                    return $"本卡宿主（{_editingCard.CardName}）禁主动效果——结界只挂自动/光环；"
+                           + "请改为生物/法术宿主，或把效果改为自动/光环";
                 return null; // 主动档无时机（现付）
+            }
             string zh = TimingZh.TryGetValue(t, out var name) ? name : t.ToString();
             if (_editingCard.Supertype == Cardtype.Enchantment && EffectEligibility.IsTapAnchoredTiming(t))
                 return $"本卡宿主（{_editingCard.CardName}）挂不住生物动作时机「{zh}」——攻/守/横置/重置只有生物会做"
@@ -234,14 +238,19 @@ namespace SynergyUI
             if (_editingCard.Supertype == Cardtype.Spell && t != TriggerTiming.OnPlay)
                 return $"本卡宿主（{_editingCard.CardName}）是一次性法术，只能挂「登场」时机；"
                        + "请改登场，或改为生物/结界宿主";
-            if (_editingCard.Supertype == Cardtype.Creature && GraphHasEnginePayload(_graph))
-                return "引擎载荷只能挂结界（引擎无触发上限，结界用耐久买次数）——生物没有耐久对价；"
-                       + "请把引擎效果移到结界卡，或改为普通自动效果";
-            if (_editingCard.Supertype == Cardtype.Creature && TimingWeights.TierOf(t) == TimingTier.Multi)
-                return $"本卡宿主（{_editingCard.CardName}）挂不住一回合多次时机「{zh}」"
-                       + $"（每回合期望 {CardCore.TimingWeights.ExpectedOf(t):0.##} 次）——结界专属（耐久即次数池，每次触发扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）；"
-                       + "请改一回合一次时机（攻击/守卫/回合开始/回合结束/登场等）或稀有（被破坏/被除外/死亡等），"
-                       + "或把卡改为结界配耐久";
+            return null;
+        }
+
+        /// <summary>宿主×光环形态闸（2026-12-03）：法术禁一切光环；
+        /// 生物只禁连接光环（LinkAura）——范围光环（RangeAura，仪典/属性降低）可挂。
+        /// 库入口另有 HostBlocksAura 拦截；本闸兜住「载入旧数据/直改宿主」路径，违规=保存禁用。</summary>
+        private string HostAuraShapeError()
+        {
+            if (_editingCard == null || !IsAuraMode(_mode)) return null;
+            if (_editingCard.Supertype == Cardtype.Spell)
+                return "法术不能挂光环（只挂主动效果）——切回主动形态或改为生物/结界宿主";
+            if (_editingCard.Supertype == Cardtype.Creature && _mode == ComposeMode.LinkAura)
+                return "生物只能挂范围光环，不能挂连接光环（2026-12-03）——切「范围光环」形态后再选";
             return null;
         }
 
@@ -602,7 +611,7 @@ namespace SynergyUI
                 return;
             }
 
-            // ---- 场地光环原子（位 6 RuleAura）：Value=作用范围（RuleAuraScope）非数值——数值/随机不显示；
+            // ---- 范围光环原子（位 6 RuleAura）：Value=作用范围（RuleAuraScope）非数值——数值/随机不显示；
             // 作用面随极性钉死（2026-10-30：±1 行单侧唯一——+1 仅己方/−1 仅对方，单侧计价 ×1.5）----
             if (mounts.Contains(MountKind.RuleAura))
             {
@@ -683,7 +692,7 @@ namespace SynergyUI
             // 模拟/变形动态主干提示（2026-10-30 挪入自由分支·均仅主动）：引用卡在卡牌合成界面选
             //（选中后显示卡牌列表，不带衍生物的卡均可选）、模拟目标数量恒 1
             if (type == AtomicEffectType.Morph)
-                MakeHint(inject, "模拟（仅主动）：变成场上目标单位（跳过其场地光环）——目标数量恒 1；"
+                MakeHint(inject, "模拟（仅主动）：变成场上目标单位（跳过其范围光环）——目标数量恒 1；"
                     + "发动主动效果按变形前后费差以彩元素补差");
             else if (type == AtomicEffectType.GrantMorph)
                 MakeHint(inject, "变形（仅主动）：引用卡不在此填——在卡牌合成界面选择（选中后显示卡牌列表，"

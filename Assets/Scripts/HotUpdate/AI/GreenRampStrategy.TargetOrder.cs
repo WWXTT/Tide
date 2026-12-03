@@ -171,7 +171,7 @@ namespace CardCore.AI
                 return list.OrderByDescending(e => e is Player).ToList();
             }
 
-            // 无实体 / 虚化：保命配件——**只能贴自己**（角色优先，其次己方单位）。
+            // 巨构（原无实体 2026-12-03 更名）/ 虚化：保命配件——**只能贴自己**（角色优先，其次己方单位）。
             // 注意原子域写的是「己方战场:生物; 双方角色」，候选里会带对手角色，必须先筛己方，
             // 否则 AI 会把虚化贴到对手脸上（2026-11-15 用户战报抓到的错误目标）。
             if (atom == AtomicEffectType.GrantSpellban || atom == AtomicEffectType.ProtectionHalve)

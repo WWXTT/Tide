@@ -29,7 +29,6 @@ namespace SynergyUI
             _card.Power = src.Power;
             _card.Life = src.Life;
             _card.Durability = src.Durability;
-            _card.IsField = src.IsField && src.Supertype == Cardtype.Enchantment; // 场地标记（P8）：非结界脏数据不带入
             _card.Keywords = src.Keywords != null ? new List<string>(src.Keywords) : new List<string>();
             _card.Tags = src.Tags != null ? new List<string>(src.Tags) : new List<string>();
             _card.Effects = src.Effects != null ? new List<CardEffectData>(src.Effects) : new List<CardEffectData>();
@@ -75,7 +74,6 @@ namespace SynergyUI
             _card.Power = 0;
             _card.Life = 0;
             _card.Durability = 0;
-            _card.IsField = false; // 场地标记复位（P8）
             _card.Keywords = new List<string>();
             _card.Tags = new List<string>();
             _card.Effects = new List<CardEffectData>();
@@ -190,7 +188,6 @@ namespace SynergyUI
                 case CardKind.Creature:
                     _card.Supertype = Cardtype.Creature;
                     _card.Durability = 0; // 耐久是结界专属
-                    _card.IsField = false; // 场地标记是结界专属（P8）
                     _card.SpeedBonus = 0; // 字段已退役（2026-10-15 改版：速度动态算不落字段）
                     if (_card.Illustration == "Title") _card.Illustration = null; // Title=法术/结界默认图，生物清回占位
                     // 生物禁挂连接光环（2026-10-15 改版）：切类型即清光环与箭头（防旧数据残留）
@@ -202,7 +199,6 @@ namespace SynergyUI
                     _card.Power = null;
                     _card.Life = null;
                     _card.Durability = 0;
-                    _card.IsField = false; // 场地标记是结界专属（P8）
                     _card.AttackAbility = _card.GuardAbility = false; // 攻/守=生物专属（2026-11-06 opt-in，切型即清）
                     _card.SpeedBonus = 0;
                     _card.Illustration = "Title"; // 2026-11-06 默认图定案：法术自动选 Title（占位项可清空）

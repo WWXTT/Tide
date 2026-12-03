@@ -1153,28 +1153,6 @@
       "hash": "EF27AA0B"
     },
     {
-      "id": "C_8A60A92A",
-      "cardName": "虚空巨像",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "costList": [
-        8.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "ThemeGreenCountdown",
-        "教学"
-      ],
-      "effectIds": [
-        "099F66FB"
-      ],
-      "power": 9,
-      "life": 9,
-      "hash": "2E869902"
-    },
-    {
       "id": "C_704F7F1C",
       "cardName": "爆裂兽",
       "supertype": "Creature",
@@ -1195,25 +1173,6 @@
       "power": 5,
       "life": 5,
       "hash": "C07ADE9A"
-    },
-    {
-      "id": "C_6673D86B",
-      "cardName": "菌丝",
-      "supertype": "Spell",
-      "costList": [
-        0.0,
-        0.0,
-        0.0,
-        2.0
-      ],
-      "tags": [
-        "ThemeGreenCountdown",
-        "教学"
-      ],
-      "effectIds": [
-        "2F27F745"
-      ],
-      "hash": "6DAA96DC"
     },
     {
       "id": "C_97E1A674",
@@ -1322,28 +1281,6 @@
       "hash": "C4A9FF45"
     },
     {
-      "id": "C_F49188CC",
-      "cardName": "雾障",
-      "supertype": "Creature",
-      "guardAbility": true,
-      "power": 1,
-      "life": 5,
-      "tags": [
-        "ThemeGreenCountdown",
-        "教学"
-      ],
-      "effectIds": [
-        "099F66FB"
-      ],
-      "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "hash": "516FE3D7"
-    },
-    {
       "id": "C_BFE245C2",
       "cardName": "爆荚",
       "supertype": "Creature",
@@ -1364,50 +1301,6 @@
         0.0
       ],
       "hash": "AA68BFD3"
-    },
-    {
-      "id": "C_17CED892",
-      "cardName": "噬血藤",
-      "supertype": "Creature",
-      "guardAbility": true,
-      "power": 0,
-      "life": 6,
-      "tags": [
-        "ThemeGreenCountdown",
-        "教学"
-      ],
-      "effectIds": [
-        "9170B00B"
-      ],
-      "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "hash": "54B543F3"
-    },
-    {
-      "id": "C_0D72F2B6",
-      "cardName": "獠牙",
-      "supertype": "Creature",
-      "guardAbility": true,
-      "power": 1,
-      "life": 5,
-      "tags": [
-        "ThemeGreenCountdown",
-        "教学"
-      ],
-      "effectIds": [
-        "B4AA343A"
-      ],
-      "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "hash": "A03D814A"
     },
     {
       "id": "C_0C3A881F",
@@ -1788,25 +1681,6 @@
       "hash": "ECDE5208"
     },
     {
-      "id": "C_3F2E69F0",
-      "cardName": "幻壁",
-      "supertype": "Spell",
-      "costList": [
-        0.0,
-        0.0,
-        0.0,
-        8.0
-      ],
-      "tags": [
-        "ThemeBlueSurplus",
-        "教学"
-      ],
-      "effectIds": [
-        "1976F557"
-      ],
-      "hash": "DCD89B0F"
-    },
-    {
       "id": "C_F604F751",
       "cardName": "潮落",
       "supertype": "Spell",
@@ -2008,25 +1882,6 @@
         "FC0E95E4"
       ],
       "hash": "116DC049"
-    },
-    {
-      "id": "C_7118DF4D",
-      "cardName": "追击",
-      "supertype": "Spell",
-      "costList": [
-        0.0,
-        3.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "ThemeRedClash",
-        "教学"
-      ],
-      "effectIds": [
-        "8200C531"
-      ],
-      "hash": "A1FDA919"
     },
     {
       "id": "C_77A047CD",
@@ -2630,7 +2485,7 @@
         }
       ],
       "costList": [
-        9.0,
+        11.0,
         0.0,
         0.0,
         0.0
@@ -2672,24 +2527,6 @@
         0.0
       ],
       "hash": "A5CDAB98"
-    },
-    {
-      "id": "C_01835F2B",
-      "cardName": "教学·绝缘赋予",
-      "supertype": "Spell",
-      "tags": [
-        "教学"
-      ],
-      "effectIds": [
-        "AC81853B"
-      ],
-      "costList": [
-        6.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "hash": "37BDD2AD"
     },
     {
       "id": "C_483E94BC",
@@ -2842,25 +2679,6 @@
       "hash": "F9B6456C"
     },
     {
-      "id": "C_76B63B4D",
-      "cardName": "虚化",
-      "supertype": "Spell",
-      "tags": [
-        "ThemeGreenCountdown",
-        "教学"
-      ],
-      "effectIds": [
-        "FXGREEN07"
-      ],
-      "costList": [
-        0.0,
-        0.0,
-        0.0,
-        5.0
-      ],
-      "hash": "E10C356D"
-    },
-    {
       "id": "C_33367D9D",
       "cardName": "减半",
       "supertype": "Spell",
@@ -2970,29 +2788,6 @@
       "hash": "DE828078"
     },
     {
-      "id": "C_046A30F8",
-      "cardName": "荒原猎兽",
-      "supertype": "Creature",
-      "power": 7,
-      "life": 1,
-      "attackAbility": true,
-      "guardAbility": true,
-      "tags": [
-        "ThemeGreenCountdown",
-        "教学"
-      ],
-      "effectIds": [
-        "FXGREEN11"
-      ],
-      "costList": [
-        4.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "hash": "AEFE2FD5"
-    },
-    {
       "id": "C_D1A00001",
       "cardName": "战斗母巢",
       "supertype": "Creature",
@@ -3074,7 +2869,7 @@
         0.0,
         0.0,
         0.0,
-        0.0
+        3.0
       ],
       "tags": [
         "ThemeGreenCountdown",
@@ -3082,9 +2877,9 @@
         "衍生物"
       ],
       "effectIds": [
-        "AB57E454"
+        "1e60cb92"
       ],
-      "hash": "1F82D399"
+      "hash": "CCC9F21E"
     },
     {
       "id": "C_D1A00005",

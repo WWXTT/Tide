@@ -717,11 +717,12 @@ namespace SynergyUI
         /// 近似搜索按显示名过滤。</summary>
         private void RefreshAuraLibrary()
         {
-            // 宿主光环闸（2026-10-15 改版）：光环=结界专属——生物（禁挂改版）/法术（只挂主动）不出库
+            // 宿主光环闸（2026-10-15 改版；2026-12-03 生物开放范围光环）：法术禁一切光环；
+            // 生物只禁连接光环——切「范围光环」形态后出库。
             if (HostBlocksAura)
             {
                 AddTableHint(_atomItems, _libraryList, _editingCard.Supertype == Cardtype.Creature
-                    ? "生物不可挂光环（2026-10-15 改版——光环专属结界）"
+                    ? "生物不可挂连接光环（连接光环专属结界）——切「范围光环」形态后再选（2026-12-03 范围光环可挂生物）"
                     : "法术只挂主动效果（施放时抉择其一），不可挂光环");
                 return;
             }
@@ -742,7 +743,7 @@ namespace SynergyUI
             void AddAura(LinkAuraData entry)
             {
                 // 2026-10-09 单槽定案：条目整组替换（规则原子随选清空——库点击即替代上一个选中）；
-                // 场地光环面（2026-10-30 属性降低入场地光环）：条目恒 scope=对方、无箭头
+                // 范围光环面（2026-10-30 属性降低入范围光环）：条目恒 scope=对方、无箭头
                 _graph.steps?.Clear();
                 _graph.header.LinkAuras = new List<LinkAuraData> { entry };
                 if (_mode == ComposeMode.RangeAura) _graph.header.ArrowDirections = 0;
@@ -771,7 +772,7 @@ namespace SynergyUI
                 RefreshSlots();
             }
 
-            // ---- 场地光环面（2026-10-30 自规则光环改名）：仪典行（位 6）+ 属性降低条目（自连接光环挪入） ----
+            // ---- 范围光环面（2026-10-30 自规则光环改名）：仪典行（位 6）+ 属性降低条目（自连接光环挪入） ----
             if (_mode == ComposeMode.RangeAura)
             {
                 AddTableHint(_atomItems, _libraryList, "当前：仪典/属性降低——点击选择（新选即替换；极性 0 仪典恒对双方，±1 仪典卡面可选单侧（计价 ×1.5），属性降低仅对对方生物生效）");
@@ -779,12 +780,14 @@ namespace SynergyUI
                 {
                     var rule = r;
                     if (!IsRuleAuraRow(rule)) continue;
-                    AddRow($"场地光环·{rule.DisplayName}",
-                        $"{rule.Description}——{RuleAuraScopeOf(rule)}，同名在场时不可再打出（异名可共存），载体离场/被无效即失效",
+                    AddRow($"范围光环·{rule.DisplayName}",
+                        $"{rule.Description}——{RuleAuraScopeOf(rule)}，卡组可带多张同名（添加仅警告）；"
+                        + "场上同名光环生效时双方都无法使用带该光环的卡（异名可共存），"
+                        + "载体离场/被无效即失效（载体可为生物/结界）",
                         ColorFilter.OfTagsCsv(rule.Tags),
                         () => AddRuleAura(rule));
                 }
-                // 属性降低（2026-10-30 挪入场地光环；2026-11-02 属性±行删除——源行改攻/血单轴两档）：
+                // 属性降低（2026-10-30 挪入范围光环；2026-11-02 属性±行删除——源行改攻/血单轴两档）：
                 // 源行=攻击力减少/生命值减少（AddPowerDown/AddLifeDown）行光环化；
                 // 条目恒仅对方、双方各一份可叠加（不入仪典唯一性——LinkAura 多源累加）
                 foreach (var mst in new[] { AtomicEffectType.AddPowerDown, AtomicEffectType.AddLifeDown })
@@ -803,11 +806,11 @@ namespace SynergyUI
                 return;
             }
 
-            // ---- 连接光环面（2026-10-30 只留增益）：属性 + 关键词条目（仪典/属性降低不入——切「场地光环」配） ----
+            // ---- 连接光环面（2026-10-30 只留增益）：属性 + 关键词条目（仪典/属性降低不入——切「范围光环」配） ----
             AddTableHint(_atomItems, _libraryList, "当前：增益条目——点击换选（新选即替换上一个；只作用于连接箭头指向的单位，箭头在光环槽底部必选）");
 
             // 属性光环（2026-10-07 深夜改源；2026-10-08 库行细分定案；2026-10-30 只留 +1——
-            // 属性减少挪场地光环；2026-11-02 属性±行删除——增益面=攻/血单轴增行各一条，不再拆三档）：
+            // 属性减少挪范围光环；2026-11-02 属性±行删除——增益面=攻/血单轴增行各一条，不再拆三档）：
             // 攻击力增加/生命值增加（原子表位 3 行）的光环化；计价取源行走通用光环化公式。
             foreach (var r in AllTableRows())
             {
@@ -820,7 +823,7 @@ namespace SynergyUI
                     // 色取表行派生单源（2026-10-29 P4 色序清尾：白/黑 UIColor 成员已删，±1 行表色=灰）
                     case AtomicEffectType.AddPowerUp: statZh = "攻击力"; statId = "Power"; color = ColorFilter.OfAtomic(st); break;
                     case AtomicEffectType.AddLifeUp: statZh = "生命值"; statId = "Life"; color = ColorFilter.OfAtomic(st); break;
-                    default: continue; // 位 3 非增益属性行不进光环面；属性减少档在「场地光环」面配
+                    default: continue; // 位 3 非增益属性行不进光环面；属性减少档在「范围光环」面配
                 }
                 const int sign = 1;
                 AddRow($"属性光环·{statZh}+{sign}",
@@ -838,7 +841,7 @@ namespace SynergyUI
 
             // ---- 效果光环（2026-11-05）：引用效果库组合效果——授予资格单源
             // EffectEligibility.AuraGrantRejectReason（非主动∧生物可挂的一回合一次/稀有档∧非可选∧
-            // 无代价∧非引擎主干；一回合多次=结界专属故不可授予）；箭头指向的单位在覆盖期间视为持有
+            // 无代价∧非引擎主干；一回合多次不可授予——受益者不横置，次数无法限流）；箭头指向的单位在覆盖期间视为持有
             // 该触发效果（live-query：断链/载体离场即失效；受益者失效/沉睡照发、仅绝缘体不收；
             // 元素费不逐次收——锚价随载体卡价）。
             // 2026-11-06 三修：①库源=主∪教学（此前只读主表=空壳恒「暂无」；训练表不入——不随包
@@ -857,7 +860,7 @@ namespace SynergyUI
             grantableFx.RemoveAll(g => usedEffectRefs.Contains(g.id));       // 已挂效果不显示
             if (grantableFx.Count == 0)
                 AddTableHint(_atomItems, _libraryList,
-                    "效果光环：效果库暂无可授予效果（要求生物可挂的自动效果·非主动·非可选·无代价——一回合多次=结界专属，先在效果表组合）");
+                    "效果光环：效果库暂无可授予效果（要求生物可挂的自动效果·非主动·非可选·无代价——一回合多次不可授予〔受益者不横置，次数无法限流〕，先在效果表组合）");
             foreach (var g in grantableFx)
             {
                 var captured = g;
@@ -893,7 +896,7 @@ namespace SynergyUI
             switch (_mode)
             {
                 case ComposeMode.Parallel:
-                    if (!ParallelCanDrop(payload)) { ShowToast("该原子不可作并列主干（引擎行请切自由分支/场地光环不入效果栏）"); break; }
+                    if (!ParallelCanDrop(payload)) { ShowToast("该原子不可作并列主干（引擎行请切自由分支/范围光环不入效果栏）"); break; }
                     if (payload.IsKeywordAtom) ApplyKeywordHeader();
                         ReplaceParallel(InferredTrunkEntry(payload));
                         RefreshLibrary(keepScroll: true); // 全局唯一（隐藏口径）：落位原子从库中隐藏——库随落位刷新（保位）
@@ -941,7 +944,7 @@ namespace SynergyUI
                     else
                     {
                         if (payload.IsEngineTrunk) { ShowToast("引擎行是自由分支主干——请切「自由分支」形态"); break; }
-                        if (!ParallelCanDrop(payload)) { ShowToast("该原子不可作主干（场地光环/门槛行不入效果栏）"); break; }
+                        if (!ParallelCanDrop(payload)) { ShowToast("该原子不可作主干（范围光环/门槛行不入效果栏）"); break; }
                         if (payload.IsKeywordAtom) ApplyKeywordHeader();
                         // 2026-11-10：第一槽 1~2 原子；按当前选中槽落子（0/1），门/奖励迁到最后原子
                         ReplaceLimitedTrunk(EntryForEffectSlot(payload), _selSlotIndex, keepBranch: true);
@@ -951,9 +954,8 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>库行 → 效果槽条目：关键词/指示物类统一为赋予形态
-        ///（kinds/domain 均不写=行默认域按极性定侧；关键词另带 str=运行时关键词 id），
-        /// 其余原样；跳过三阶段行（2026-10-29 阶段3a）
+        /// <summary>库行 → 效果槽条目：指示物类为赋予形态；关键词类自 2026-12-03 起不再入效果槽
+        ///（库行隐藏，本分支仅旧档兼容），其余原样；跳过三阶段行（2026-10-29 阶段3a）
         /// 按 EnumName 查 SkipTurnIds 写相位档 str。</summary>
         private static AtomicEffectEntry EntryForEffectSlot(LibPayload payload)
         {
@@ -1036,7 +1038,8 @@ namespace SynergyUI
             RefreshSlots();
         }
 
-        /// <summary>关键词授予惯例（2026-11-07 特判：赋予己方战场生物·Temp 1 回合）：仅保留持续时间/非随机；数量由逐原子 dd-num 承载（x个/全域）。</summary>
+        /// <summary>关键词授予惯例（2026-11-07 特判）——2026-12-03 起效果层关键词通道已删，
+        /// 本口仅旧档兼容；新数据不会再有关键词行落槽。</summary>
         private void ApplyKeywordHeader()
         {
             _graph.header.SelectionMode = (int)CardCore.SelectionMode.Single;

@@ -304,7 +304,8 @@ namespace CardCore
 
         // ======================================== 衍生物内容全价（2026-10-10 无底盘定案） ========================================
 
-        /// <summary>卡面「连接光环部分」的价格合计（与 Derive/ContentPrice 同一计价链）。
+        /// <summary>卡面「光环条目部分」的价格合计（与 Derive/ContentPrice 同一计价链；2026-12-03 起
+        /// 也含生物宿主的 scope>0 范围光环条目前）。
         /// Φ 用（2026-12-01 Q5）：光环/连接源卡只把**光环部分**记 0，其价格改由受益卡按实际作用数承担。</summary>
         public static float LinkAuraPriceOf(CardData card)
         {
@@ -1137,13 +1138,21 @@ namespace CardCore
             return n;
         }
 
+        /// <summary>箭头计价数（2026-12-03 用户定案）：**1..4 支**——一个单位相邻生物最多 4 个，
+        /// 第 5 支在合成器里自动顶掉最早选的一支；0 支=无效光环，按 1 支兜底防误乘「全部」档。</summary>
+        private static int ArrowPriceCount(HexDirection arrows)
+            => System.Math.Max(1, System.Math.Min(4, CountArrowBits(arrows)));
+
         /// <summary>
-        /// 连接光环费 A（三轨制定案 2026-09-09）：卡面 linkAuras 声明按**恒持续**计价——
+        /// 光环条目费 A（三轨制定案 2026-09-09）：卡面 linkAuras 声明按**恒持续**计价——
         /// 2026-10-12 定案：光环默认存在就是持续，不在这里收持续费（单回合折算 ×0.6 退役）。
+        /// 2026-12-03：范围光环开放生物载体——生物的 scope>0 条目（属性降低）照常计价；
+        /// scope<=0 的箭头档连接条目仍只属于结界（生物跳过）。
         /// stat 条目按 stat 走专用行（攻击力增/减＝红1、生命值增/减＝绿1，Both＝属性增/减 白2/黑2）
         /// ×max(1,|value|)；keyword 行经关键词目录反查 Grant 原子固定费。
-        /// 箭头费（条目级作用面）累乘在条目（明细显示为 目标系数【×N】）：选择己方/对方＝按箭头×4、
-        /// 全体＝箭头×2、关键词条目恒含角色＝箭头×5；箭头档＝卡面箭头位数（×1.2^(n−1) 累乘）。
+        /// 箭头费（条目级作用面）累乘在条目（明细显示为 目标系数【×N】）：选择己方/对方=4 目标档（×3）、
+        /// 全体=2 目标档（×1.5）、关键词条目恒含角色=5 目标档（×3）；箭头档=卡面箭头位数
+        /// （1/1.5/2/3 数量档，上限 4 支）。
         /// 返回桶并入关键词桶（Derive 2b / DeriveModeCosts），参与组合层取整。
         /// </summary>
         private static Dictionary<ManaType, float> ComputeLinkAuraBuckets(CardData card,
@@ -1151,15 +1160,18 @@ namespace CardCore
         {
             auraTotal = 0f;
             var buckets = new Dictionary<ManaType, float>();
-            // 生物禁挂连接光环（2026-10-15 改版：装载口已拦，此处防御性跳过——手构/运行时改写兜底）
-            if (card?.Supertype == Cardtype.Creature) return buckets;
             if (card?.LinkAuras == null || card.LinkAuras.Count == 0) return buckets;
+
+            // 生物禁挂连接光环（2026-10-15 改版：装载口已拦）；但 2026-12-03 范围光环开放生物载体——
+            // scope>0 的范围光环条目（仪典/属性降低）照常计价，只跳过 scope<=0 的箭头档连接条目。
+            bool creature = card.Supertype == Cardtype.Creature;
 
             CardLoader.LoadKeywords(); // 惰性建目录（keyword 行反查 Grant 原子）
 
             foreach (var aura in card.LinkAuras)
             {
                 if (aura == null) continue;
+                if (creature && aura.scope <= 0) continue;
 
                 AtomicEffectType rep;
                 int magnitude = 1;
@@ -1200,7 +1212,7 @@ namespace CardCore
                 {
                     // 效果光环条目（2026-11-05 定案）：费用=引用效果锚价（钉死行直读 cost 列、
                     // 其余实时推导——与效果库存库 DeriveAnchorCost 同口径）×作用面系数
-                    //（箭头档=位数 ×1.2^(n−1)、作用面档同含角色 5 档口径）；次数乘数恒 1
+                    //（箭头档=位数、作用面档=目标数量档 1/1.5/2/3，上限 4 支）；次数乘数恒 1
                     //（拍板：平衡杠杆=载体可被拆除，触发不另收元素费）。悬空/推导失败计 0 价注明
                     //（资格与悬空的拦截在装载闸与编辑器校验口，此处不重复）。
                     var dto = EffectsLibrary.Get(aura.effectRef);
@@ -1226,8 +1238,8 @@ namespace CardCore
                     {
                         anchor = new ElementCost(); // 推导失败不阻断计价（费用预览显示 0——同库存库容错）
                     }
-                    int fxLadder = aura.scope > 0 ? 5 : CountArrowBits(card.ArrowDirections);
-                    float fxSurface = fxLadder > 1 ? (float)Math.Pow(1.2f, fxLadder - 1) : 1f;
+                    int fxLadder = aura.scope > 0 ? 5 : ArrowPriceCount(card.ArrowDirections);
+                    float fxSurface = CostDerivationService.TargetQuantityFactor(fxLadder);
                     float fxFirst = 0f, fxFirstRaw = 0f;
                     ManaType fxFirstColor = ManaType.Gray;
                     foreach (var color in anchor.NonzeroColors())
@@ -1256,15 +1268,15 @@ namespace CardCore
                 // 无限次数档乘数 countFactor 已删（2026-10-08 坚韧指示物化）：唯一适用对象是坚韧光环，
                 // 坚韧退出关键词/光环族后无值语义条目——光环关键词恒按单次档（一回合一次）计（守护已先行退出光环族）。
                 const float countFactor = 1f;
-                // 条目级箭头费（2026-10-08 actuating-range 定案，取代旧卡级箭头块；2026-10-12 裁定
-                // 改按箭头数表述）：选择己方/对方＝按箭头×4 计费、全体（双方）＝箭头×2；关键词条目恒
-                // 含角色（2026-10-09 裁定：不可作光环的行已拉黑、通道无条件开放）＝箭头×5；箭头档
-                //（scope=0）＝卡面箭头位数（效果层预览卡携带预选箭头——箭头在预览同样计费）。
+                // 条目级箭头费（2026-10-08 actuating-range 定案，取代旧卡级箭头块；2026-12-03 改
+                // 目标数量档）：选择己方/对方=4 目标档（×3）、全体（双方）=2 目标档（×1.5）；关键词条目
+                // 恒含角色（2026-10-09 裁定：不可作光环的行已拉黑、通道无条件开放）=5 目标档（×3）；
+                // 箭头档（scope=0）=卡面箭头位数（1/1.5/2/3、上限 4 支；预览卡预选箭头同样计费）。
                 bool roleUnits = string.IsNullOrEmpty(aura.stat);
                 int ladder = aura.scope > 0
                     ? (roleUnits ? 5 : (aura.scope == 2 ? 2 : 4))
-                    : CountArrowBits(card.ArrowDirections);
-                float surface = ladder > 1 ? (float)Math.Pow(1.2f, ladder - 1) : 1f;
+                    : ArrowPriceCount(card.ArrowDirections);
+                float surface = CostDerivationService.TargetQuantityFactor(ladder);
                 // ManaList 分色（2026-09-14；2026-10-04 位置数组化）：光环费逐色入桶（首色承担明细则行）
                 float firstAmount = 0f;
                 float firstRaw = 0f; // 首色行锚原价（费用基准【x】用——不含箭头累乘）
@@ -1304,7 +1316,7 @@ namespace CardCore
                 }
                 // 明细句式（2026-10-12）：「条目 费用基准【锚价×量级】目标系数【×N】」——
                 // 不再冠「连接光环」前缀、不列持续档（光环恒持续）；箭头/作用面累乘只报系数值
-                //（用途=随目标数放大——箭头档=箭头位数、己/对方=4、全体=2、含角色=5 档 ×1.2 累乘），
+                //（用途=随目标数放大——箭头档=箭头位数（1/1.5/2/3，上限 4）、己/对方=4、全体=2、含角色=5 均按数量档 1/1.5/2/3），
                 // 系数=1 不列（同 AtomCostFormula 口径）
                 string baseZh = $"{firstRaw:0.##}{ColorZh(firstColor)}";
                 if (mult > 1f) baseZh += $"×{mult:0.##}";

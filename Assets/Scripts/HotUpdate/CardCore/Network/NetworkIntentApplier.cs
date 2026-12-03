@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cysharp.Threading.Tasks;
@@ -204,6 +204,10 @@ namespace CardCore.Network
             if (targets == null || targets.Count == 0)
                 return GameActions.ActivateEffect(core, player, effect, source, paidBoost, out reason);
 
+            // 2026-12-03：预选目标路径同样预检发动代价（结界耐久/生物横置）。
+            if (effect.IsActivatedEffect && !Attribute.CounterRules.CanPayActivationCost(source, out reason))
+                return false;
+
             // 有预选目标：走 PendingEffect 路径（与 RL 侧 Apply 的带目标激活口径一致）
             var pending = PendingEffect.Create(
                 effect, source, player,
@@ -213,8 +217,8 @@ namespace CardCore.Network
             pending.SelectedTargets = targets;
             var activated = core.StackEngine.PlayerActivateVoluntary(pending);
             if (!activated) reason = "发动入栈被拒（速度门/栈结算中）";
-            if (activated && effect.IsActivatedEffect && source != null && Attribute.KeywordRules.ShouldTap(source))
-                source.Tap();
+            if (activated && effect.IsActivatedEffect && source != null)
+                Attribute.CounterRules.PayActivationCost(core, source);
             return activated;
         }
 
@@ -333,7 +337,7 @@ namespace CardCore.Network
 
             // v19 落格校验（声明期、出牌口之前——失败零副作用）：CellX/CellZ 为**绝对坐标**，
             // 须为请求者己方单位格且当前空格（占用真值=AutoResync 后的盘面）。
-            // -1=未指定（AI/法术/场地卡），服务端按 first-free 落位（兼容路径）。
+            // -1=未指定（AI/法术），服务端按 first-free 落位（兼容路径）。
             if (board != null && intent.CellX >= 0
                 && !TryValidatePickCell(board, seat, intent.CellX, intent.CellZ, out error))
                 return false;
@@ -358,10 +362,9 @@ namespace CardCore.Network
 
             // v19 声明成功即钉（本地局 PlayCardFinal 同款时点）：永久物钉玩家所选格——
             // S3b 后声明期卡留手牌，钉子活到 cast 结算入场（BoardState.Resync 钉优先）。
-            // 法术不落格、场地卡由 BoardState 固定落 FieldCell（客户端不送格）；响应出牌
-            // 通常为法术（CellX=-1 不进此口），但永久物响应路径同样收口，不依赖该假设。
-            if (ok && board != null && intent.CellX >= 0
-                && !card.IsSpellCard() && !card.IsFieldCard())
+            // 法术不落格；2026-12-03 场地概念移除后永久物全部由客户端送格/钉格。
+            // 响应出牌通常为法术（CellX=-1 不进此口），但永久物响应路径同样收口，不依赖该假设。
+            if (ok && board != null && intent.CellX >= 0 && !card.IsSpellCard())
             {
                 board.PinCard(card, intent.CellX, intent.CellZ);
             }

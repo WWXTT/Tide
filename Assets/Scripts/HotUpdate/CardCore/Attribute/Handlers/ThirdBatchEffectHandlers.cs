@@ -574,11 +574,12 @@ namespace CardCore.Attribute.Handlers
     }
 
     /// <summary>
-    /// 护盾猛击（2026-11-02 参照族；2026-11-03 单目标改版，红3 表行 247c2ae1）：移除**己方角色**
-    ///（硬编码=效果控制者）全部护甲（ArmorCounter 账面层数；负量移除不受绝缘体拦截——
-    /// 2026-10-31 特殊裁定口径），对弹选的{target}（表域=对方单位，含对方角色）造成等同移除
-    /// 层数的**效果伤害**（非战斗伤害——TakeDamage 关键词管线照常：护甲/坚韧/圣盾吸收）。
-    /// 角色无护甲或目标无效=空转（不移除不出伤）。
+    /// 护盾猛击（2026-11-02 参照族；2026-11-03 单目标改版，红3 表行 247c2ae1；2026-12-03 临时护甲
+    /// 并入）：移除**参照**（context.Refs["ref"]，行 RefFilter=Armored 含临时护甲——TargetFilterSystem
+    /// ArmoredFilter）全部护甲**与临时护甲**（Armor/TempArmor 账面层数；负量移除不受绝缘体拦截——
+    /// 2026-10-31 特殊裁定口径），对弹选的{target}（表域=对方单位，含对方角色）造成**移除总层数**
+    /// 等量的效果伤害（非战斗伤害——TakeDamage 关键词管线照常：护甲/坚韧/圣盾吸收）。
+    /// 参照亡/双甲皆无/目标无效=空转（不移除不出伤）。
     /// 伤害产出族：LastOutcome.RecordDamage 记账——「消灭目标时」产出条件可挂。
     /// </summary>
     public class ShieldSlamHandler : AtomicEffectHandlerBase
@@ -596,29 +597,53 @@ namespace CardCore.Attribute.Handlers
             return UniTask.CompletedTask;
         }
 
-        /// <summary>落账（2026-11-08 参照化）：参照=context.Refs["ref"]（行 RefDomain=己方单位+RefFilter
-        /// Armored=具有护甲——引擎 spec 计划解析，旧直调路径回落 Targets 首位）；移除参照全部护甲
-        ///（CounterChangedEvent 出账），对受害者（Targets 首位=行 Domain 受体）造成**移除护甲值等量**
-        /// 效果伤害。参照亡/无甲/受害者无效=空转（RefRequired 同口径）。</summary>
+        /// <summary>落账（2026-11-08 参照化；2026-12-03 临时护甲并入）：参照=context.Refs["ref"]
+        ///（行 RefDomain=己方单位+RefFilter Armored=具有护甲（含临时）——引擎 spec 计划解析，旧直调
+        /// 路径回落 Targets 首位）；移除参照全部护甲与临时护甲（各自出 CounterChangedEvent 账），
+        /// 对受害者（Targets 首位=行 Domain 受体）造成**移除总层数等量**效果伤害。
+        /// 参照亡/双甲皆无/受害者无效=空转（RefRequired 同口径）。</summary>
         private void Resolve(AtomicEffectInstance effect, EffectExecutionContext context, Entity victim)
         {
             var reference = context.Ref ?? context.PrimaryTarget;
             if (reference == null || !reference.IsAlive || victim == null || !victim.IsAlive) return;
 
+            // 2026-12-03 临时护甲并入：双甲各自移除、合计出伤（移除先后无语义——总量守恒）
             int armor = reference.GetCounterCount(KeywordRules.ArmorCounter);
-            if (armor <= 0) return; // 无护甲=空转（不出伤）
+            int tempArmor = reference.GetCounterCount(KeywordRules.TempArmorCounter);
+            if (armor <= 0 && tempArmor <= 0) return; // 双甲皆无=空转（不出伤）
 
-            int removed = reference.AddCounters(KeywordRules.ArmorCounter, -armor, context.Source);
-            if (removed != 0)
-                PublishEvent(new CounterChangedEvent
+            int dmg = 0;
+            if (armor > 0)
+            {
+                int removed = reference.AddCounters(KeywordRules.ArmorCounter, -armor, context.Source);
+                if (removed != 0)
                 {
-                    Target = reference,
-                    CounterType = KeywordRules.ArmorCounter,
-                    Amount = removed,
-                    Source = context.Source, // EffectTint 恒 null：移除非赋予（粒子判据=赋予原子才填）
-                });
+                    dmg += Math.Max(0, -removed);
+                    PublishEvent(new CounterChangedEvent
+                    {
+                        Target = reference,
+                        CounterType = KeywordRules.ArmorCounter,
+                        Amount = removed,
+                        Source = context.Source, // EffectTint 恒 null：移除非赋予（粒子判据=赋予原子才填）
+                    });
+                }
+            }
+            if (tempArmor > 0)
+            {
+                int removedTemp = reference.AddCounters(KeywordRules.TempArmorCounter, -tempArmor, context.Source);
+                if (removedTemp != 0)
+                {
+                    dmg += Math.Max(0, -removedTemp);
+                    PublishEvent(new CounterChangedEvent
+                    {
+                        Target = reference,
+                        CounterType = KeywordRules.TempArmorCounter,
+                        Amount = removedTemp,
+                        Source = context.Source,
+                    });
+                }
+            }
 
-            int dmg = Math.Max(0, -removed);
             if (dmg <= 0) return;
             int lifeBefore = victim.GetLife();
             victim.TakeDamage(dmg, context.Source);
@@ -635,7 +660,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect) =>
-            "移除{reference}全部护甲，对{target}造成移除护甲值等量的伤害";
+            "移除{reference}全部护甲与临时护甲，对{target}造成移除总层数等量的伤害";
     }
 
     /// <summary>

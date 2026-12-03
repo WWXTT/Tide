@@ -193,12 +193,7 @@ namespace SynergyUI
                     AddCell(BoardLayout.AnyElementCell(0)); // 行首彩元素格（2026-11-09）：随元素池亮
                     ApplyKeep();
                     return;
-                case "zone:p1-field":
-                    HideSelfHero = true;
-                    _keep.Clear();
-                    AddCell(BoardLayout.FieldCell(0)); // 仅己方场地格（2026-11-09 basics_07）
-                    ApplyKeep();
-                    return;
+                // zone:p1-field 已随 2026-12-03 场地概念移除（旧教程指令不再识别）。
                 default:
                     Debug.Log($"[BattleRevealDirector] 未认识的演出指令：{token}（跳过）");
                     return;

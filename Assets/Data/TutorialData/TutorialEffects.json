@@ -669,13 +669,6 @@
       "hash": "80DCABEF",
       "timing": 19,
       "activation": 2,
-      "cost": [
-        0.0,
-        3.0,
-        0.0,
-        0.0,
-        0.0
-      ],
       "steps": [
         {
           "kind": 0,
@@ -698,13 +691,6 @@
       "hash": "3E7640C3",
       "timing": 19,
       "activation": 2,
-      "cost": [
-        0.0,
-        0.0,
-        0.0,
-        3.0,
-        0.0
-      ],
       "steps": [
         {
           "kind": 0,
@@ -780,13 +766,6 @@
       "hash": "53F4B61C",
       "timing": 19,
       "activation": 2,
-      "cost": [
-        0.0,
-        3.0,
-        0.0,
-        0.0,
-        0.0
-      ],
       "steps": [
         {
           "kind": 0,
@@ -810,13 +789,6 @@
       "hash": "6B854B3D",
       "timing": 19,
       "activation": 2,
-      "cost": [
-        0.0,
-        0.0,
-        0.0,
-        3.0,
-        0.0
-      ],
       "steps": [
         {
           "kind": 0,
@@ -1186,66 +1158,6 @@
       ]
     },
     {
-      "id": "099F66FB",
-      "name": "倒计时3：归零时获得帷幕（重挂）",
-      "hash": "071795D0",
-      "timing": 33,
-      "activation": 1,
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "fdf529cb",
-            "branch": {
-              "settle": 3,
-              "engine": 1,
-              "engineParam": 3,
-              "then": [
-                {
-                  "refId": "407eb771",
-                  "value": 0
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "2F27F745",
-      "name": "赋予一个己方单位再生；代价：一个敌方单位获得6层护甲",
-      "hash": "D50408CB",
-      "timing": 19,
-      "activation": 2,
-      "cost": [
-        0.0,
-        0.0,
-        0.0,
-        5.0,
-        0.0
-      ],
-      "costs": [
-        {
-          "type": 1,
-          "value": 0,
-          "manaType": 0,
-          "turns": 0,
-          "payload": {
-            "refId": "9ff1954d",
-            "value": 6
-          }
-        }
-      ],
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "ea1df378"
-          }
-        }
-      ]
-    },
-    {
       "id": "AF36EA72",
       "name": "倒计时2：归零时抽1张卡（重挂）",
       "hash": "F54B8100",
@@ -1334,58 +1246,6 @@
           "atom": {
             "refId": "1936751b",
             "valueExpr": "ref.life"
-          }
-        }
-      ]
-    },
-    {
-      "id": "9170B00B",
-      "name": "倒计时3：归零时获得警戒（重挂）",
-      "hash": "47864665",
-      "timing": 33,
-      "activation": 1,
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "fdf529cb",
-            "branch": {
-              "settle": 3,
-              "engine": 1,
-              "engineParam": 3,
-              "then": [
-                {
-                  "refId": "4cf22304",
-                  "value": 0
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "B4AA343A",
-      "name": "倒计时3：归零时获得狩猎（重挂）",
-      "hash": "4036E846",
-      "timing": 33,
-      "activation": 1,
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "fdf529cb",
-            "branch": {
-              "settle": 3,
-              "engine": 1,
-              "engineParam": 3,
-              "then": [
-                {
-                  "refId": "a81e2068",
-                  "value": 0
-                }
-              ]
-            }
           }
         }
       ]
@@ -1866,40 +1726,6 @@
       ]
     },
     {
-      "id": "1976F557",
-      "name": "对一个己方单位附加1层无实体；若己方角色生命≤7，为己方单位添加4层护甲",
-      "hash": "4F8CD93A",
-      "timing": 20,
-      "activation": 2,
-      "selection": 0,
-      "count": 1,
-      "cost": [
-        0.0,
-        0.0,
-        0.0,
-        8.0,
-        0.0
-      ],
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "6c38edaa"
-          }
-        },
-        {
-          "kind": 1,
-          "gid": "LifeLe7",
-          "then": [
-            {
-              "refId": "9ff1954d",
-              "value": 4
-            }
-          ]
-        }
-      ]
-    },
-    {
       "id": "48EA9774",
       "name": "对一个对方单位附加3层紊乱",
       "hash": "98D17696",
@@ -2244,41 +2070,6 @@
             "refId": "a4b823fc",
             "value": 5,
             "count": 1
-          }
-        }
-      ]
-    },
-    {
-      "id": "8200C531",
-      "name": "一个己方单位获得连击",
-      "hash": "12CD5273",
-      "timing": 19,
-      "activation": 2,
-      "selection": 0,
-      "count": 1,
-      "cost": [
-        0.0,
-        6.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "costs": [
-        {
-          "type": 1,
-          "value": 0,
-          "manaType": 0,
-          "turns": 0,
-          "payload": {
-            "refId": "70150d27"
-          }
-        }
-      ],
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "8c988c18"
           }
         }
       ]
@@ -3094,29 +2885,6 @@
       ]
     },
     {
-      "id": "FBE8AC66",
-      "name": "引擎奖励·倒计时·帷幕×0",
-      "hash": "454A8221",
-      "timing": 19,
-      "activation": 2,
-      "cost": [
-        0.0,
-        0.0,
-        3.0,
-        0.0,
-        0.0
-      ],
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "407eb771",
-            "value": 0
-          }
-        }
-      ]
-    },
-    {
       "id": "EE60165C",
       "name": "引擎奖励·倒计时·抽卡",
       "hash": "EE60165C",
@@ -3134,52 +2902,6 @@
           "kind": 0,
           "atom": {
             "refId": "03c85bc4"
-          }
-        }
-      ]
-    },
-    {
-      "id": "7C65BC0E",
-      "name": "引擎奖励·倒计时·警戒×0",
-      "hash": "553A1DBF",
-      "timing": 19,
-      "activation": 2,
-      "cost": [
-        0.0,
-        0.0,
-        3.0,
-        0.0,
-        0.0
-      ],
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "4cf22304",
-            "value": 0
-          }
-        }
-      ]
-    },
-    {
-      "id": "1BBBAB5B",
-      "name": "引擎奖励·倒计时·狩猎×0",
-      "hash": "06A1581A",
-      "timing": 19,
-      "activation": 2,
-      "cost": [
-        0.0,
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "a81e2068",
-            "value": 0
           }
         }
       ]
@@ -3359,30 +3081,6 @@
           "kind": 0,
           "atom": {
             "refId": "c770c18f"
-          }
-        }
-      ]
-    },
-    {
-      "id": "AC81853B",
-      "name": "赋予一个己方单位绝缘体",
-      "hash": "8A3EE7D7",
-      "timing": 19,
-      "activation": 2,
-      "selection": 0,
-      "count": 1,
-      "cost": [
-        6.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "764236ed"
           }
         }
       ]
@@ -3631,42 +3329,6 @@
       ]
     },
     {
-      "id": "FXGREEN07",
-      "name": "对一个己方生物或角色附加1层无实体；代价：一个敌方单位获得6层护甲",
-      "hash": "2980A047",
-      "timing": 19,
-      "activation": 2,
-      "selection": 0,
-      "count": 1,
-      "cost": [
-        0.0,
-        0.0,
-        0.0,
-        8.0,
-        0.0
-      ],
-      "costs": [
-        {
-          "type": 1,
-          "value": 0,
-          "manaType": 0,
-          "turns": 0,
-          "payload": {
-            "refId": "9ff1954d",
-            "value": 6
-          }
-        }
-      ],
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "6c38edaa"
-          }
-        }
-      ]
-    },
-    {
       "id": "FXGREEN08",
       "name": "自行选择一个己方战场单位或己方地牌送墓，获得1点临时彩元素",
       "hash": "D600A89E",
@@ -3708,104 +3370,6 @@
                 {
                   "refId": "48083c16",
                   "value": 2
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "FXGREEN11",
-      "name": "登场时，赋予一个己方单位狩猎；代价：对己方单位造成2点伤害",
-      "hash": "2BDF56E7",
-      "selection": 0,
-      "count": 1,
-      "cost": [
-        0.0,
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "costs": [
-        {
-          "type": 1,
-          "value": 0,
-          "manaType": 0,
-          "turns": 0,
-          "payload": {
-            "refId": "a4b823fc",
-            "value": 2,
-            "domain": "己方角色"
-          }
-        }
-      ],
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "a81e2068"
-          }
-        }
-      ]
-    },
-    {
-      "id": "FXGREEN12",
-      "name": "赋予一个己方单位狩猎；代价：对我方角色造成3点伤害",
-      "hash": "A32D0E94",
-      "timing": 19,
-      "activation": 2,
-      "selection": 0,
-      "count": 1,
-      "cost": [
-        0.0,
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "costs": [
-        {
-          "type": 1,
-          "value": 0,
-          "manaType": 0,
-          "turns": 0,
-          "payload": {
-            "refId": "a4b823fc",
-            "value": 3,
-            "domain": "己方角色"
-          }
-        }
-      ],
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "a81e2068"
-          }
-        }
-      ]
-    },
-    {
-      "id": "AB57E454",
-      "name": "团结3，赋予一个友方生物系命",
-      "hash": "DE07E1A1",
-      "timing": 6,
-      "activation": 1,
-      "limit": 1,
-      "steps": [
-        {
-          "kind": 0,
-          "atom": {
-            "refId": "83c150f2",
-            "branch": {
-              "settle": 3,
-              "engine": 8,
-              "engineParam": 3,
-              "then": [
-                {
-                  "refId": "1e60cb92"
                 }
               ]
             }
@@ -3950,10 +3514,10 @@
       "timing": 19,
       "activation": 2,
       "cost": [
-        6.0,
+        7.5,
         0.0,
         0.0,
-        0.0,
+        7.5,
         0.0
       ],
       "steps": [

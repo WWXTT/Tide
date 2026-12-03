@@ -12,9 +12,12 @@ namespace CardCore
     ///   更难触发，**沿用之前按概率得到的系数**（表 Factor，如 被破坏 0.55、被除外 0.12）；
     ///   登场（OnPlay）/进场（OnSummon）2026-11-16 归档本档：一生一次<一回合一次，Factor 0.9；
     /// · <see cref="Multi"/> 一回合多次：抽牌/伤害/使用卡牌/结算观察/原子三阶段/阶段起止/其他生物
-    ///   进出场/施放法术——**只能挂结界**，每次触发扣固定耐久（表值
-    ///   GameRules.AutoEffectDurabilityCost，默认 1；耐久即次数池），系数 1；
+    ///   进出场/施放法术——**生物/结界都可挂**（2026-12-03）：生物同一批触发先全部入栈、批末横置
+    ///   （重置后可再触发），结界每次触发扣固定耐久（表值 GameRules.AutoEffectDurabilityCost，
+    ///   默认 1；耐久即次数池），系数 1；
     /// · <see cref="Active"/> 主动：Activate_* 三值，现付不进时序，恒 1。
+    /// **Factor 恒 ≤1**（2026-12-03 收尾）：时机系数只表达「比一回合一次更稀有」的折扣，不表达
+    /// 「更频繁」的溢价——频率已由横置/耐久在运行时支付，>1 即双计。
     /// </summary>
     public enum TimingTier
     {
@@ -37,7 +40,7 @@ namespace CardCore
         public string Bucket;   // TimingTier 名：PerTurn / Rare / Multi / Active
         public float Lambda;    // λ：每回合该时点事件数（留档/验证读数，不参与计算）
         public float Expected;  // 每回合期望触发次数（PerTurn=1；Rare=p；Multi=λ）——留档/展示
-        public float Factor;    // 时机系数 f：PerTurn/Multi/Active 恒 1；Rare=触发概率 p（计价唯一读数）
+        public float Factor;    // 时机系数 f：PerTurn/Multi/Active 恒 1；Rare=触发概率 p（计价唯一读数；恒 ≤1）
         public string Note;
     }
 
@@ -56,10 +59,10 @@ namespace CardCore
     /// Assets/Configs/TimingWeights.json，刻意独立于 ValueSystemConfig.json 的字段级灌入——
     /// 35 行 × 6 列数据表不适合每列一个 C# 字段，见规格 §8）。
     ///
-    /// 消费方：<see cref="TierOf"/>（宿主资格：生物只能挂 PerTurn/Rare，Multi=结界专属；
+    /// 消费方：<see cref="TierOf"/>（宿主资格：生物全触发时机；结界禁生物动作族；
     /// 合成器下拉/装载校验/验证器共用）、CostDerivationService.TimingCostFactorOf /
-    /// HostMountFactor（生物挂载价 ×f，结界 ×1）与 CounterRules.ConsumeTriggerDurability
-    /// （结界每次触发扣固定耐久——表值 GameRules.AutoEffectDurabilityCost，默认 1，不读 f）。缺行/表不可读回落内置档位镜像（安全侧兜底）。
+    /// HostMountFactor（生物挂载价 ×f，结界 ×1）与 CounterRules（生物批末横置/结界每次触发扣耐久
+    /// ——表值 GameRules.AutoEffectDurabilityCost，默认 1，不读 f）。缺行/表不可读回落内置档位镜像（安全侧兜底）。
     /// 文件缺失/解析失败：告警一次并回落；Invalidate 后重读。
     /// </summary>
     public static class TimingWeights

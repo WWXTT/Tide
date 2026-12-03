@@ -423,6 +423,18 @@ namespace CardCore.Editor.Tests
                     log.AppendLine($"[护盾猛击] 引擎② 空转 对方角色Δ={p2.Life - foeLife}");
                     checks.Add(new Check(ok2 && p2.Life == foeLife,
                         $"引擎② 期望 无甲空转（对方角色 Δ=0），实际 Δ={p2.Life - foeLife}"));
+
+                    // 引擎③（2026-12-03 临时护甲并入）：角色仅 3 层临时护甲 → 拆临甲出 3 伤
+                    foeLife = p2.Life;
+                    EntityEffectExtensions.AddCounters(p1, Attribute.KeywordRules.TempArmorCounter, 3, null);
+                    var t3 = FindAndMoveByName(zm, p1, tmp.CardName, Zone.Hand);
+                    var ok3 = t3 != null && GameActions.PlayCard(core, p1, t3, new List<Entity> { p2 }, Zone.Hand, 0);
+                    drain = 0;
+                    while (ok3 && !core.StackEngine.IsEmpty && drain++ < 10) GameActions.DrainStack(core);
+                    int heroTempArmor = EntityEffectExtensions.GetCounterCount(p1, Attribute.KeywordRules.TempArmorCounter);
+                    log.AppendLine($"[护盾猛击] 引擎③ 角色临甲={heroTempArmor} 对方角色Δ={p2.Life - foeLife}");
+                    checks.Add(new Check(ok3 && heroTempArmor == 0 && p2.Life - foeLife == -3,
+                        $"引擎③ 期望 仅临时护甲 3 层也被拆除并出 3 伤（对方角色 Δ=-3、临甲清零），实际 临甲={heroTempArmor} Δ={p2.Life - foeLife}"));
                 }
                 finally
                 {

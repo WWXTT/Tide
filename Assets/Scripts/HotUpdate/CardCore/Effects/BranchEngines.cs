@@ -37,7 +37,8 @@ namespace CardCore
     ///     不再在本卡结算中段直调；横置触发口 2026-11-04 引入、随判据七退役）：
     ///     比较**双方剩余元素总量**（GetRemainingElementTotal=未横置地牌+钱包，
     ///     与支付同资源口径）——**己方剩余与对手的差**（封顶 6）**达到或超过**门槛（Then 锚价推导）
-    ///     即执行奖励（≥x：每次施放每卡至多结算一次）；**每次达标都触发（2026-11-13 起无每回合上限，频率由耐久/挂载价付费）**
+    ///     即执行奖励（≥x：每次施放每卡至多结算一次）；**每次达标都触发（2026-11-13 起无每回合计数上限；
+    ///     2026-12-03 起频率由结界耐久/生物触发横置/挂载价付费）**
     ///     （2026-10-22 全局规则，引擎侧不看效果行 limit）；奖励恒直发（LaunchReward 直发例外），
     ///     目标由控制者结算期弹选。判据四「地牌上限差/≥x」、判据五/六均退役。
         /// - **团结**（2026-10-20 效果序位换轴·第6种改空间轴；2026-11-16 用户口径）：
@@ -740,7 +741,8 @@ namespace CardCore
         /// 由 <see cref="FlushCardCastSettled"/> 在连锁终点对「施放者本人 + 施放物是法术」调用一次——
         /// 引擎主=owner，差=双方剩余元素总量（GetRemainingElementTotal=未横置地牌+钱包，与支付同资源口径）
         /// 之差（己−对，封顶 <see cref="SurplusCap"/>）**≥ x**（Then 锚价推导）即执行奖励；
-        /// 无每回合次数上限（2026-11-14：结界宿主每次触发扣表值耐久（默认 1）、生物宿主在挂载价 ×f 付费）；
+        /// 无每回合次数闸（2026-11-14：结界宿主每次触发扣表值耐久（默认 1）；生物宿主 2026-12-03 起
+        /// 自动效果触发批末横置、横置期间不再发——频率同样有刹车）；
         /// 同卡单载荷单次。历史：2026-11-06 起「双方施放·双方评估」→ 2026-11-18 定稿「己方施放法术」，
         /// 同时解决深潭碑回响自繁殖与蓝套自触发节奏。</summary>
         private static void EvaluateManaSurplusEngines(Player owner, GameCore core)
@@ -780,7 +782,7 @@ namespace CardCore
                         Detail = $"效果结算后剩余元素差 {diff}（己 {mine}−对 {theirs}，封顶 {SurplusCap}）≥ {x}：执行奖励（双方施放·连锁终点·自动）",
                     });
                     LaunchReward(payload, def, card, owner, core);
-                    //（2026-11-13：无每回合上限——单次施放每卡只结算首个达标载荷，耐久/挂载价即刹车）
+                    //（2026-11-13：无每回合计数上限——单次施放每卡只结算首个达标载荷；结界耐久/生物横置即刹车）
                     break;
                 }
             }
@@ -978,12 +980,27 @@ namespace CardCore
             bool payDurability = false)
         {
             if (BranchPayloadEmpty(payload)) return;
+            // 2026-12-03 生物自动效果横置：引擎奖励视同自动效果——来源生物已横置则不发射，
+            // 发射后横置。关键词/光环授予不经此口（引擎奖励是来源卡自己的效果）。
+            bool tapsCreature = source != null && source.IsLivingUnit()
+                                && source.GetZone() == Zone.Battlefield;
+            if (tapsCreature && source.IsTapped()) return;
             // 结界宿主：每次触发扣表值耐久（2026-11-14 档位制；2026-11-20 简化——默认 1）。
-            // 生物宿主在挂载价 ×f 已付、法术无耐久（payDurability=false）。
             if (payDurability && source != null)
             {
                 int durCost = Attribute.CounterRules.AutoEffectDurabilityCost;
                 Attribute.CounterRules.ConsumeTriggerDurability(core, source, $"引擎奖励发动（耐久−{durCost}/次）");
+            }
+            if (tapsCreature && !source.IsTapped())
+            {
+                source.Tap();
+                EventManager.Instance.Publish(new KeywordAppliedEvent
+                {
+                    Target = source,
+                    Keyword = "横置",
+                    Detail = "引擎奖励发动——生物进入横置（横置期间其自动效果不再触发）",
+                    Source = source,
+                });
             }
             var ctx = new EffectExecutionContext
             {

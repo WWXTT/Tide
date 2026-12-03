@@ -483,7 +483,7 @@ namespace CardCore
         /// 玩家会把「元素池里的地牌被毁」读成「场上同名生物被打死」）：
         /// ① 元素池地牌 →「地牌「X」被摧毁（送入墓地）」——地牌可为任意卡面的卡（生物/法术/结界都能放地），
         ///   名字与场上生物同名是常态，必须标出「地牌」；
-        /// ② 战场无生命单位 →「结界/场地「X」被摧毁（送入墓地）」；
+        /// ② 战场无生命单位 →「结界「X」被摧毁（送入墓地）」；
         /// ③ 有生命单位 →「X 死亡（原因）」。
         /// 另：代价（CostType.Payload）触发的销毁标「作为代价」——费用与效果同一执行口，
         /// 不标则玩家分不清是自己付的代价还是对手的效果。
@@ -510,8 +510,8 @@ namespace CardCore
 
             if (nonLiving)
             {
-                string kind = card.IsFieldCard() ? "场地" : "结界";
-                return new Line($"{whose}{kind}「{name}」{asCost}被摧毁（送入墓地）", "log-line--card");
+                // 2026-12-03 场地概念移除：无生命单位只有结界（不再有场地卡分支）。
+                return new Line($"{whose}结界「{name}」{asCost}被摧毁（送入墓地）", "log-line--card");
             }
 
             if (k.Reason == DestroyReason.Annihilated)

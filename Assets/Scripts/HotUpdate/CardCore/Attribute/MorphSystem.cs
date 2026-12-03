@@ -142,7 +142,7 @@ namespace CardCore.Attribute
                 if (self.GetCounterCount(CounterRules.DurabilityCounter) <= 0)
                     self.AddCounters(CounterRules.DurabilityCounter,
                         CardCompositionCost.TotalDurabilityOf(clone),
-                        kind: Attribute.CounterGrantKind.Init); // 场地特殊化：初始化档——不过场地指示物闸
+                        kind: Attribute.CounterGrantKind.Init); // 初始化档——不过带自动效果结界的指示物闸
             }
 
             // 变形指示物（中性 Resident，层恒 1）：解除口=换区/净化清（ClearCounters 钩子）
@@ -158,7 +158,7 @@ namespace CardCore.Attribute
             {
                 Target = self,
                 Keyword = "模拟",
-                Detail = $"模拟为 {clone.CardName}（跳过其场地光环；发动主动效果按变形前后费差以彩元素补差 {surcharge}）",
+                Detail = $"模拟为 {clone.CardName}（跳过其范围光环；发动主动效果按变形前后费差以彩元素补差 {surcharge}）",
                 Source = source,
             });
 

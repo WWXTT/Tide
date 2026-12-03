@@ -344,5 +344,43 @@
       0,
       0
     ]
+  },
+  {
+    "ID": "6c38edaa",
+    "TextHash": "cd3be212",
+    "EnumName": "巨构",
+    "DisplayName": "赋予{target}巨构：每次受到的伤害固定变为1",
+    "EffectType": "GrantSpellban",
+    "Domain": "己方战场:生物; 双方角色",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "关键词",
+    "Tags": null,
+    "ManaList": [
+      0,
+      0,
+      0,
+      8
+    ],
+    "特殊裁定": "伤害钳为 1 后仍可被易损放大；0 点伤害不触发；战斗+非战斗同口"
+  },
+  {
+    "ID": "78d75f5e",
+    "TextHash": "78d75f5e",
+    "EnumName": "无实体",
+    "DisplayName": "赋予{target}无实体：受到的战斗伤害为0",
+    "EffectType": "GrantIncorporeal",
+    "Domain": "己方战场:生物; 双方角色",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "关键词",
+    "Tags": null,
+    "ManaList": [
+      0,
+      0,
+      0,
+      8
+    ],
+    "特殊裁定": "只免战斗伤害（效果伤害照常结算）；全免提前出管线——击杀/吸血/系命/报复/剧毒全链不触发"
   }
 ]

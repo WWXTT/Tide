@@ -77,7 +77,7 @@ namespace CardCore
             if (c.guardAbility) o["guardAbility"] = true;
             if (c.speedBonus != 0) o["speedBonus"] = c.speedBonus;
             if (c.durability != 0) o["durability"] = c.durability;
-            if (c.isField) o["isField"] = true; // 场地标记（2026-10-29 P8）：false 省略——读侧缺字段回落默认
+            //（场地标记 isField 已随 2026-12-03 场地概念移除：不再发射/读取）
             //（卡级代价列 payloads/payload 发射已随 2026-11-08 代价效果级化整删——
             //  代价唯一形态=效果级 Costs，随 effectIds→Effects.json 通道走）
             return o;

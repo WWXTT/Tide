@@ -317,7 +317,7 @@ namespace CardCore
                 var defs = CardEffectConverter.ConvertAll(cardData.Effects, cardData.ID);
                 // 卡型速度加成（2026-10-15 深夜改版：KindSpeedBonusOf 单源）：
                 // 法术 = 3−槽数（2026-10-31 P12 回归：1槽=速2/2槽=速1/3槽=速0，动态不落字段）；
-                // 结界/生物/地牌 = 0（结界禁主动后速度通道退役）。
+                // 结界/生物/地牌 = 0（结界禁主动，速度通道不适用）。
                 int kindSpeed = CardCompositionCost.KindSpeedBonusOf(cardData);
                 if (kindSpeed != 0)
                     foreach (var def in defs)

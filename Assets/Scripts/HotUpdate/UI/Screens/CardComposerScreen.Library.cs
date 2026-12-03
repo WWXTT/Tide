@@ -224,6 +224,18 @@ namespace SynergyUI
             }
             else
             {
+                // 生物（2026-12-03 开放范围光环）：范围光环 0~1 + 自动 0~1。连接光环由
+                // HostRejectReason 挡进隐藏段（生物只挂范围光环）。
+                if (_kind == CardKind.Creature)
+                {
+                    var auras = graphs.Where(Aura).ToList();
+                    PartitionByHost(auras, host, out var aurasOk);
+                    LibHeader($"范围光环（{aurasOk.Count}）——可挂 0~1（载体离场/被无效即失效）");
+                    if (aurasOk.Count == 0) LibHint("库中没有范围光环形态的效果——「新建效果」在效果合成器里做范围光环");
+                    foreach (var g in aurasOk) LibEffect(g);
+                    LibHiddenSection();
+                    AppendPresetEffects(Aura, "预设·范围光环", partitionByHost: true);
+                }
                 var autos = graphs.Where(g => !Aura(g) && !IsActiveGraph(g)).ToList();
                 PartitionByHost(autos, host, out var autosOk);
                 LibHeader($"自动效果（{autosOk.Count}）——点击=填入自动槽（生物×1）");
@@ -562,21 +574,22 @@ namespace SynergyUI
         }
 
         /// <summary>右栏效果列表点选 → 填入对应槽（2026-10-16 二次改版：按选中槽类型路由）：
-        /// 选中已填效果槽=整实例替换；选中空槽/未选=追加。形状闸（2026-10-15 深夜改版）：
-        /// 生物/法术禁挂连接光环；法术只收主动、结界禁主动。</summary>
+        /// 选中已填效果槽=整实例替换；选中空槽/未选=追加。形状闸（2026-12-03 用户确认）：
+        /// 生物/法术禁挂连接光环；法术只收主动；结界禁主动（只收自动/光环）。</summary>
         private void FillSelectedSlot(EffectGraphData graph)
         {
-            // 光环形态闸：连接光环=结界专属（生物禁挂改版；法术只挂主动效果）
-            if ((_kind == CardKind.Creature || _kind == CardKind.Spell)
-                && EffectComposerScreen.IsAuraMode(EffectComposerScreen.InferMode(graph)))
+            // 光环形态闸（2026-10-15 改版；2026-12-03 生物开放范围光环）：法术禁一切光环；
+            // 生物只禁连接光环——判定单源 HostRejectReason（EffectEligibility.RejectReason + auraShape）。
+            if (EffectComposerScreen.IsAuraMode(EffectComposerScreen.InferMode(graph)))
             {
-                ShowToast(_kind == CardKind.Creature
-                    ? "生物不可挂连接光环（2026-10-15 改版——光环专属结界）"
-                    : "法术只挂主动效果（施放时择一发动），不可挂光环");
-                return;
+                var auraReject = HostRejectReason(HostOf(_kind), graph);
+                if (auraReject != null)
+                {
+                    ShowToast(auraReject);
+                    return;
+                }
             }
-            // 时机形态闸：法术只收主动（Active/Instant）；结界禁主动
-            //（P12「结界主动只收充能」已随 2026-11-05 充能系统动作化改版收回——充能不再是卡上效果。）
+            // 时机形态闸：法术只收主动（Active/Instant）；结界禁主动（2026-12-03 用户确认）。
             int t = graph?.header?.TriggerTiming ?? -1;
             bool activated = t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
                              || t == (int)TriggerTiming.Activate_Response;

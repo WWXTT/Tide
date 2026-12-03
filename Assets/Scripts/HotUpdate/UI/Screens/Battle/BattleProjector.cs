@@ -175,8 +175,8 @@ namespace SynergyUI
                 }
                 QueueFans(); QueueField();
             });
-            On<KeywordEvent>(e => // 赋予关键词爆发粒子（2026-11-01）：IsAdd 全仓唯一发布点=GrantKeywordHandler
-            {                            //——印刷关键词入轨走 AddKeyword 纯状态口不发事件，钩子天然只捕「赋予落地」
+            On<KeywordEvent>(e => // 赋予关键词爆发粒子（2026-11-01）：2026-12-03 起效果层通道删除，
+            {                            // 本事件已无发布点（卡面本体/光环不发）——监听保留给旧档/未来。
                 if (e != null && e.IsAdd)
                     _film?.Present(new BattleFxOp
                     {

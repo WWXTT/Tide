@@ -102,9 +102,9 @@ namespace CardCore
                 // 法术护盾（2026-10-09 指示物化收官）：同上——执行改挂 SpellShieldCounter 层，
                 // ConsumeSpellShields 效果执行前置过滤逐层消耗
                 new GrantSpellShieldHandler(),
-                // 无实体（2026-11-02 指示物化）：同上——执行改挂 SpellbanCounter 衰退层（表行 6c38edaa），
-                // 钳口=ApplyDamage 守护改写之后
-                new GrantSpellbanHandler(),
+                //（巨构（原无实体）2026-12-03 关键词化回归：GrantSpellbanHandler 已删——
+                //  GrantSpellban 重回 GrantKeywordHandlerFactory.Specs（关键词表行 6c38edaa ID 冻结沿用），
+                //  本区不再注册指示物 handler）
 
                 // 状态原子（虚弱/鼓舞——施加 ±1/+1 属性指示物）
                 new WeakenHandler(),
@@ -185,7 +185,7 @@ namespace CardCore
                 //（ProtectionHalve/Null/LifeFloor——2026-10-31 阶段D；改写口=KeywordRules.ApplyDamage 与角色落血三路）
                 new GrantProtectionHandler(),
 
-                // 规则轴（2026-10-03 定案，路线 B 转正）：场地光环投放——规则 id 从行类型派生
+                // 规则轴（2026-10-03 定案，路线 B 转正）：范围光环投放——规则 id 从行类型派生
                 //（AuraTriPhase..AuraInscription 静态映射——2026-10-31 阶段D；载体入场激活 RuleAuraSystem）
                 new ModifyGameRuleHandler(),
             };
@@ -202,9 +202,9 @@ namespace CardCore
             foreach (var t in RuleAuraComponents.AuraTypes)
                 EffectHandlerRegistry.Register(new ModifyGameRuleHandler { OverrideEffectType = t });
 
-            // 注册所有关键词授予处理器
-            foreach (var handler in GrantKeywordHandlerFactory.CreateAll())
-                EffectHandlerRegistry.Register(handler);
+            // 关键词授予处理器不再注册（2026-12-03 定案）：关键词只能由卡面本体（effectIds 直引
+            // Grant 原子，CardLoader 写 Printed 轨）或连接光环 keyword 条目提供；效果层赋予通道
+            // 已在 CardEffectConverter/CardLoader/EffectEligibility 三处封死，运行时无 Grant 入口。
 
             // 注册第二批规则原语处理器（状态/控制/净化/战斗/特殊）
             foreach (var handler in SecondBatchHandlerFactory.CreateAll())

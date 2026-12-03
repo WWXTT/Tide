@@ -129,7 +129,8 @@ namespace CardCore
         /// <summary>临时护甲（2026-12-03 新增，绿0.25/层）：为目标添加 {value} 层临时护甲指示物
         ///（KeywordRules.TempArmorCounter）——与护甲同吸收口径（逐点吸收、每层 1 点、先于永久护甲），
         /// 但持有者回合结束全部移除（CounterRules.OnTurnEnd ②b 整清）。Entity 级（角色可持有）。
-        /// 后手开局补偿（10 层）即本原子投放的指示物。</summary>
+        /// 后手开局补偿（10 层）即本原子投放的指示物。禁疗令同收（2026-12-03：AddCounters 咽喉
+        /// 与护甲同拦正量投放——受影响方加不上）。AddArmor 原子注释同口径。</summary>
         AddTempArmor,
         AddToxin,
         RushSickness,
@@ -212,10 +213,17 @@ namespace CardCore
         // 全域语义由组合期 TargetKinds+全取档表达（2026-09-21 退役定案，此番连墓碑一并清除）。
         // 摒弃（Abandon）2026-10-09 并入牺牲退役；冰晶（GrantIceCrystal）/梦魇（GrantNightmare）
         // 分别 2026-10-15/13 印刷关键词路径退役——三者枚举位已随 2026-10-30 枚举收拢删除。
-        /// <summary>无实体（原禁魔石；2026-10-31 关键词化→2026-11-02 指示物化，表行 6c38edaa）：
-        /// 为目标附加 SpellbanCounter 衰退层——持有期间每次受到的伤害固定变为 1（战斗+非战斗同口；
-        /// 钳口=KeywordRules.ApplyDamage 守护改写之后、延时保护/易损/防护层之前）。执行=GrantSpellbanHandler。</summary>
+        /// <summary>巨构（原无实体；沿革：禁魔石→2026-10-31 关键词化→2026-11-02 指示物化→
+        /// 2026-12-03 回归关键词，表行 6c38edaa ID 冻结随迁关键词表、运行时 id 仍 Spellban）：
+        /// 为目标赋予巨构关键词（关键词目录 GrantSpellban；2026-12-03 起效果层通道已删，
+        /// 仅卡面本体/光环条目）——持有期间每次受到的伤害
+        /// 固定变为 1（战斗+非战斗同口；钳口=KeywordRules.ApplyDamage 守护改写之后、
+        /// 延时保护/易损/防护层之前）。</summary>
         GrantSpellban,
+        /// <summary>无实体（2026-12-03 新增，绿8 关键词表行 78d75f5e）：为目标赋予无实体关键词
+        ///（关键词目录 GrantIncorporeal；2026-12-03 起仅卡面本体/光环条目）——持有者受到的**战斗伤害**为 0（效果伤害照常；
+        /// 改写口=ApplyDamage 守护改写之后、巨构钳 1 之前；全免提前出管线）。</summary>
+        GrantIncorporeal,
 
         // 自由分支主干原子（BranchEngine*，7 枚举）已随 2026-10-05 两槽定案实删——
         // 引擎条件不再是原子（槽级 BranchPayload.EngineKind 载荷声明），表内 6 行主干行同步删除。
@@ -339,7 +347,8 @@ namespace CardCore
         /// 合成器输入框；数量恒 1）。复制面与临摹一致：连身份一起复制（卡名/ID/类别/攻血费/
         /// 印刷关键词）+ 以其文本效果取代自身（跳过其规则光环步），附加 1 层变形指示物
         ///（MorphStateCounter，中性 Resident）——换区/净化解除即纯回滚原形态；
-        /// 变为结界形态自动非横置+初始化耐久；发动主动效果按变形前后费差以彩元素补差（并入灰档——六色支付链皆可垫付）。
+        /// 变为结界形态自动非横置+初始化耐久；变为生物形态发动主动效果时按变形前后费差以彩元素补差
+        ///（结界形态禁主动，2026-12-03 用户确认；并入灰档——六色支付链皆可垫付）。
         /// 消费口=GrantMorphHandler（MorphSystem.ApplyForm）。</summary>
         GrantMorph,
 
@@ -425,7 +434,7 @@ namespace CardCore
         /// 两个压制源=死层（层照常落账并正常倒数，但不横置、不拦重置、不压自动/主动——判定在
         /// SuppressRules.IsAutoSuppressed，见 InsulatorRules）；StatKind 属性类（回写式）仍在
         /// AddCounters 咽喉清零；负量（移除）不拦；系统指示物（CounterClass.System——引擎主干
-        /// 内部驱动，如耐久）豁免。表行 MountKinds=关键词,不可作为连接光环（免疫洞防线，同无实体/守护）。</summary>
+        /// 内部驱动，如耐久）豁免。表行 MountKinds=关键词,不可作为连接光环（免疫洞防线，同巨构/守护）。</summary>
         GrantInsulator,
 
         /// ============ 四色费用指示物（2026-10-31：通用费用增加/减少拆四色，增减各 4 行共 8 行表行） ============
@@ -479,7 +488,7 @@ namespace CardCore
         GateHandEmpty,         // 手牌数量为0（HandEmpty）
         GateLifeAtMost7,       // 生命值≤7（LifeLe7）
 
-        /// ============ 场地光环行（原 ModifyGameRule 29 行共享——类型→规则 id 静态映射
+        /// ============ 范围光环行（原 ModifyGameRule 29 行共享——类型→规则 id 静态映射
         /// 见 RuleAuraComponents；禁指示物令（NoCounterAura）2026-10-31 用户定案整链删除，
         /// 不设型。枚举名与规则短名/中文行名对应见映射处注释） ============
         AuraTriPhase,          // 三相仪典（ElementConversion）
@@ -516,7 +525,8 @@ namespace CardCore
         /// 1 层毒素指示物（ToxinCounter：来源回合末受到=层数的伤害、随后减半）。
         /// 触发口=KeywordRules.ApplyDamage 管线尾段（报复后、剧毒前）。旧病原体
         /// （2026-10-08 退役·战斗伤害改写挂剧毒指示物）为不同语义，运行时 id 复用 Pathogen。
-        /// GrantKeywordHandler 通用路径（GrantKeywordHandlerFactory.Specs 登记）。</summary>
+        /// 关键词目录映射（GrantKeywordHandlerFactory.Specs）——效果层通道已删（2026-12-03），
+        /// 仅卡面本体/光环条目使用。</summary>
         GrantPathogen,
 
         /// <summary>狩猎（2026-11-01 新增，绿3 表行「狩猎」6eaa0d3f·关键词表；2026-11-14 重做；
@@ -528,15 +538,16 @@ namespace CardCore
         /// 与普通攻击同口径（潜行消耗/ResolvePair 关键词管线/AttackResolvedEvent 照常）；
         /// 回合末同步结算、无守卫响应窗口。
         /// 触发口=CombatSystem.ResolveHuntAttacks（GameCore.OnTurnEnded 系统区首位显式调）。
-        /// GrantKeywordHandler 通用路径（GrantKeywordHandlerFactory.Specs 登记）。</summary>
+        /// 关键词目录映射（GrantKeywordHandlerFactory.Specs）——效果层通道已删（2026-12-03），
+        /// 仅卡面本体/光环条目使用。</summary>
         GrantHunt,
 
-        /// <summary>护盾猛击（2026-11-02 新增；2026-11-03 单目标改版，红3 表行 247c2ae1·参照族）：
-        /// 移除**己方角色**（硬编码=效果控制者）全部护甲（ArmorCounter 账面层数——负量
-        /// 移除不受绝缘体拦截，2026-10-31 特殊裁定口径），对弹选的{target}（表域=对方单位，
-        /// 含对方角色）造成等同移除层数的效果伤害（非战斗伤害——TakeDamage 关键词管线照常，
-        /// 护甲/坚韧/圣盾照常吸收）。角色无护甲或目标无效=空转（不移除不出伤）。
-        /// LastOutcome.RecordDamage 记账——可挂「消灭目标时」产出条件。</summary>
+        /// <summary>护盾猛击（2026-11-02 新增；2026-11-03 单目标改版，红3 表行 247c2ae1·参照族；
+        /// 2026-12-03 临时护甲并入）：移除参照（RefFilter=Armored，含临时护甲）全部护甲**与临时护甲**
+        ///（Armor/TempArmor 账面层数——负量移除不受绝缘体拦截，2026-10-31 特殊裁定口径），对弹选的
+        /// {target}（表域=对方单位，含对方角色）造成**移除总层数**等量的效果伤害（非战斗伤害——
+        /// TakeDamage 关键词管线照常，护甲/坚韧/圣盾照常吸收）。参照双甲皆无或目标无效=空转
+        ///（不移除不出伤）。LastOutcome.RecordDamage 记账——可挂「消灭目标时」产出条件。</summary>
         ShieldSlam,
 
         /// <summary>耐久增加（2026-11-03 新增，灰0.5/层 表行「耐久增加」·指示物表；2026-11-14 归灰）：对无生命单位
@@ -565,17 +576,20 @@ namespace CardCore
         /// 消费口=SwapPowerLifeHandler。</summary>
         SwapPowerLife,
 
-        /// <summary>破败仪典（2026-11-09 新增，场地光环族——RuleAuraComponents.ArmorDecay）：
-        /// 受光环影响一方的单位与角色获得的护甲转换为等量易损指示物（AddCounters 咽喉改写）。
-        /// 同日易损改版生效后全部移除转全局默认，光环原「生效全移」覆盖口退役（只剩护甲转易损一半）。
+        /// <summary>破败仪典（2026-11-09 新增；2026-12-03 改版，范围光环族——RuleAuraComponents.ArmorDecay）：
+        /// 受光环影响一方的单位与角色**受到的战斗伤害**全转换为等量易损指示物（不落生命损失）。
+        /// 改写口=KeywordRules.ApplyDamageLegacy 无实体口之后、巨构钳 1 之前（原护甲转易损口=
+        /// AddCounters 咽喉，随本改版退役——护甲投放恢复照常落账）。全转换提前出管线：防护层
+        /// 不消耗、击杀/吸血/系命/报复/剧毒全链不触发；效果伤害照常（照吃易损放大+生效后全移）。
         /// 表行 EffectType 仍=ModifyGameRule（未翻新过渡态），str=规则短名兜底投放。</summary>
         AuraArmorDecay,
 
         /// <summary>暴击（2026-11-09 新增，红5 表行「暴击」879fe2c2·关键词表）：授予「暴击」
         /// 关键词——持有者造成的**战斗伤害**翻倍。改写口=KeywordRules.ApplyDamage 延时保护之后、
         /// 防护层之前（圣盾/护甲/坚韧吸收的是翻倍后的量；效果伤害不吃暴击；反击/碾压溅射同为
-        /// 战斗伤害，各发独立翻倍；无实体钳 1 在前——钳后余量照翻，易损放大在其后）。
-        /// GrantKeywordHandler 通用路径（GrantKeywordHandlerFactory.Specs 登记）。</summary>
+        /// 战斗伤害，各发独立翻倍；巨构钳 1 在前——钳后余量照翻，易损放大在其后）。
+        /// 关键词目录映射（GrantKeywordHandlerFactory.Specs）——效果层通道已删（2026-12-03），
+        /// 仅卡面本体/光环条目使用。</summary>
         GrantCrit,
 
         /// <summary>报复（2026-11-09 新增，红5 表行「报复」·关键词表）：授予「报复」关键词——

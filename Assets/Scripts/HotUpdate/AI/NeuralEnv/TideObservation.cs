@@ -72,9 +72,8 @@ namespace CardCore.AI.NeuralEnv
         //（首目标区域序，TargetZoneGrouping.ZoneRankOf 单源）/ [13]targetSideRank（归属，枚举者视角）；
         // 训练未开始、无兼容负担；旧 ONNX/fixture 作废（python LAYOUT_VERSION/N_ACTION_FEATURES 同步升 14）。
         // v15（2026-11-18 场地特殊化 §P7）：场地卡拆出战场单位槽——卡槽 189→191（尾部专用块
-        // [189]=己方场地卡/[190]=对方场地卡，zoneKind=10）；战场槽 [0..8] 只编码单位（剔场地，
-        // 槽序=单位序）；g[7]/g[8] 只数单位。旧 checkpoint/ONNX/fixture 全部作废（python
-        // MAX_CARDS/LAYOUT_VERSION 同步升 15）。
+        // [189]=己方场地卡/[190]=对方场地卡，zoneKind=10）；**2026-12-03 场地概念移除后
+        // [189]/[190] 保留为恒空槽（布局 191 兼容，动作行/编码已删）**。
         // v16（2026-11-19 P-1 稳定 ID 派生下标 C 方案）：身份下标语义换血——卡身份池
         // 1024→16384（TideCardIndex 稳定派生）、EffectType 池 256→4096（CardIdentityService
         // 稳定派生）、「未登记=0」语义废弃（0 只表示 hash=0）。观测/动作特征**维度不变**
@@ -153,10 +152,11 @@ namespace CardCore.AI.NeuralEnv
         public const int DeckTopSlot = DeckBase + DeckSlots;                  // v10 [184]：牌库顶虚拟手牌（光环命中才编码）
         public const int OppDeckExposedSlots = 4;                             // v10：对方牌库被展示卡截断护栏
         public const int OppDeckExposedBase = DeckTopSlot + 1;                // v10 [185..188]
-        // v15 场地专用块（尾部追加）：每方 1 槽——[189]=枚举者视角己方场地卡 / [190]=对方场地卡。
-        public const int FieldBase = OppDeckExposedBase + OppDeckExposedSlots; // v15 [189]
-        public const int FieldSlots = 2;                                       // 己方/对方各 1（无场地=空槽恒 0）
-        public const int MaxCardsTotal = FieldBase + FieldSlots;               // v15：189→191
+        // v15 场地专用块（尾部追加）已随 2026-12-03 场地概念移除：两个槽保留为**恒空保留槽**
+        //（AI 布局 191 不变，避免旧 checkpoint 维度不匹配；场地动作行/编码已删）。
+        public const int ReservedBase = OppDeckExposedBase + OppDeckExposedSlots; // [189] 原场地块起址
+        public const int ReservedSlots = 2;                                       // [189]/[190] 恒空
+        public const int MaxCardsTotal = ReservedBase + ReservedSlots;            // 191（布局兼容）
         // 卡特征布局（内容身份三通路，[15..] 由 CardIdentityService 推导；槽位下标全部由
         // AtomIdSlots 派生——扩容只改 AtomIdSlots 一处，python N_CARD_FEATURES 同步）：
         //   [0..13]  状态特征（valid/controller/超类/力量/生命/费用/横置/关键词/指示物…实时值）
@@ -188,7 +188,7 @@ namespace CardCore.AI.NeuralEnv
         public const int PosZSlot = PosXSlot + 1;                              // [114]
         // v9 区域种类 [151]：显式映射（不依 Zone 枚举序，防重排）——0=战场 1=元素池 2=手牌 3=墓地
         // 4=发动区 5=场地区 6=己方牌库块；v10 扩 7=牌库顶虚拟手牌 8=对方牌库被展示 9=除外区；
-        // v15 扩 10=场地卡（场地专用槽 WriteFieldCard 直写；战场槽仍 0=只含单位）。
+        // v15 的 10=场地卡已随 2026-12-03 场地概念移除（值保留不复用；[189]/[190] 恒空）。
         // 对方隐藏手牌=2（WriteConcealedCard；被展示卡豁免为全特征，仍写 2=手牌）。
         // v19：[115]→[151]（参数块 6→9 维整体后移；语义不变）。
         public const int ZoneKindSlot = PosZSlot + 1;                          // [151]
@@ -329,16 +329,10 @@ namespace CardCore.AI.NeuralEnv
             obs.WriteOwnDeck(core, seat);        // v9：己方牌库块（仅决策座次方）
             obs.WriteDeckTop(core, seat);        // v10：牌库顶虚拟手牌槽（光环命中才编码——防泄露下一抽）
             obs.WriteOppDeckExposed(core, opp);  // v10：对方牌库被展示卡尾块（RevealRules 信息轴）
-            obs.WriteFieldCard(core, seat, FieldBase);      // v15：场地专用槽 [189]=己方（无场地=空槽）
-            obs.WriteFieldCard(core, opp, FieldBase + 1);   // v15：[190]=对方
+            // 2026-12-03 场地概念移除：[189]/[190] 保留槽恒空，不再写场地卡。
             obs.WriteGlobals(core, seat, opp, responseContext, board); // v20：格邻接块带板
             return obs;
         }
-
-        /// <summary>场地卡专用槽下标（v15 拆场地）：controller 相对 me——己方 [189] / 对方 [190]。
-        /// LAE 攻击场地行/IndexOfCard 反查共用本口。</summary>
-        public static int FieldSlotOf(Player me, Player controller)
-            => controller != null && !ReferenceEquals(controller, me) ? FieldBase + 1 : FieldBase;
 
         /// <summary>某卡在 cards_ 中的槽位下标（controller 相对 me；未编码区/超出区域容量返回 -1）。</summary>
         public static int CardIndex(Player me, Player controller, Zone zone, int indexInZone)
@@ -350,14 +344,11 @@ namespace CardCore.AI.NeuralEnv
 
         /// <summary>卡实例 → cards_ 槽位下标：动作行目标/栈顶来源的反查——扫描双方全部已编码区
         ///（v9 起含己方牌库块、v10 起含除外区；未编码区如对方牌库/衍生物临时区返回 -1）。
-        /// v15 拆场地：战场场地卡先路由到场地专用槽（先于区扫描）；战场单位序=剔场地后名次。
         /// v21：牌库块=唯一卡分组槽——同组（特征行全同）任一张都映射到该组槽位（见 TryDeckSlot）。
         /// 仅枚举/观测辅助用，非热路径权威。</summary>
         public static int IndexOfCard(GameCore core, Player me, Card c)
         {
             if (core?.ZoneManager == null || me == null || c == null) return -1;
-            if (c.IsFieldCard() && c.GetZone() == Zone.Battlefield)
-                return FieldSlotOf(me, c.GetController()); // v15：场地专用槽（不占战场单位槽）
             int slot = TryZoneSlot(core.ZoneManager, me, c, 0);
             if (slot >= 0) return slot;
             slot = TryDeckSlot(core, me, c); // v9：己方牌库块（v21：组序对齐编码序）
@@ -394,13 +385,13 @@ namespace CardCore.AI.NeuralEnv
                 int idx;
                 if (zone == Zone.Battlefield)
                 {
-                    // v15 拆场地：战场槽=单位序（剔场地——与 WriteZone 编码序对齐；IndexOf 会算进场地）
+                    // 2026-12-03 场地概念移除：战场槽序=区列表序（不再剔场地）。
                     idx = -1;
                     int unitIdx = 0;
                     foreach (var card in cards)
                     {
                         if (ReferenceEquals(card, c)) { idx = unitIdx; break; }
-                        if (card != null && !card.IsFieldCard()) unitIdx++;
+                        if (card != null) unitIdx++;
                     }
                 }
                 else idx = cards.IndexOf(c);

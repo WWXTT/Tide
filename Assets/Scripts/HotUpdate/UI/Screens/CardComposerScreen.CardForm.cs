@@ -63,16 +63,7 @@ namespace SynergyUI
             _durabilityInput = BindIntInput(_attributeZone, "durability",
                 v => { _card.Durability = v; Recalculate(); }, "结界耐久——免费点全投耐久，装/卸效果时即时重算");
 
-            // 场地开关（2026-10-29 P8 定案）：结界专属 isField 标记——钮建在耐久行壳内
-            //（行壳显隐=开关显隐，SetAttrActive 同拍）；运行时建件（UiKit 工厂），prefab 零改。
-            var durRow = _durabilityInput != null ? _durabilityInput.transform.parent as RectTransform : null;
-            if (durRow != null)
-            {
-                _fieldToggle = UiKit.MiniButton("field-toggle", durRow, "场地:关", OnFieldToggleClicked, null, null, 88f);
-                _fieldToggleLabel = _fieldToggle != null ? _fieldToggle.GetComponentInChildren<TMP_Text>() : null;
-                Describe(_fieldToggle, "场地卡（P8）：结界专属标记——打出后固定落在己方场地格（每方一张），"
-                    + "再打场地=顶替（旧场地入墓）。改标记=换卡 ID（内容哈希）");
-            }
+            // 场地开关已随 2026-12-03 场地概念移除（不再有 isField 标记/场地卡）。
 
             // v2 只读预览层（name-view/kind-view/face-note）已随 ACardView 实时渲染退役（prefab 节点同批删除）
 
@@ -135,7 +126,7 @@ namespace SynergyUI
                 OpenDerivePicker(target);
             });
             Describe(btn, (target.IsMorph ? "变形" : "召唤衍生物") + "槽：点按从卡表选模板卡——候选须"
-                    + "生物/非场地结界·不带代价、自身不含衍生物/变形（不可嵌套）；选中即写进效果引用"
+                    + "生物/结界·不带代价、自身不含衍生物/变形（不可嵌套）；选中即写进效果引用"
                     + (target.IsReward && !target.IsMorph
                         ? "。本槽在奖励位（2026-11-20 定案）：数量恒 1，模板单只计价=推导费+2"
                           + (target.RewardCap >= 0 ? $" 须 ≤ 分支上限 {target.RewardCap}" : "（本分支无费用上限）")
@@ -156,7 +147,7 @@ namespace SynergyUI
             string capZh = rewardCap >= 0 ? $"·推导费+2 ≤ {rewardCap}" : "";
             var kindZh = slot.IsMorph ? "变形" : "召唤衍生物";
             var modal = UiKit.ModalBox(Root,
-                $"选择模板卡——{kindZh}（生物/非场地结界·无代价·不可嵌套{capZh}）",
+                $"选择模板卡——{kindZh}（生物/结界·无代价·不可嵌套{capZh}）",
                 width: 660f, height: 600f);
             _deriveModal = modal;
 
@@ -207,10 +198,10 @@ namespace SynergyUI
                 UiKit.Label("count", scroll.Content,
                     candidates.Count == 0
                         ? rewardCap >= 2
-                            ? $"（无匹配卡——候选须为生物/非场地结界、无代价、不含衍生物/变形，且推导费+2 ≤ {rewardCap}）"
+                            ? $"（无匹配卡——候选须为生物/结界、无代价、不含衍生物/变形，且推导费+2 ≤ {rewardCap}）"
                             : rewardCap >= 0
                                 ? $"（预算 {rewardCap} 放不下召唤——单只最低 2 费（0 费模板+2），请换更高预算的分支或放并列位）"
-                                : "（无匹配卡——候选须为生物/非场地结界、无代价、不含衍生物/变形）"
+                                : "（无匹配卡——候选须为生物/结界、无代价、不含衍生物/变形）"
                         : shown < candidates.Count ? $"共 {candidates.Count} 张，仅列前 150 张——用搜索缩小范围"
                         : $"共 {candidates.Count} 张", 12, UiStyle.TextHint);
             }
@@ -232,7 +223,7 @@ namespace SynergyUI
         {
             // addcost 已随 2026-11-06 代价挪构筑期退役（prefab 同批删除；既有代价行编辑口=效果合成器）
             BindAddSlot(ZoneId.Effect, "addeffect", "添加主动效果",
-                "新建空主动槽（生物×1 / 法术×1~3·施放时择一发动；结界禁主动）");
+                "新建空主动槽（生物×1·横置 / 法术×1~3·施放时择一发动；结界禁主动）");
             BindAddSlot(ZoneId.Passives, "addpassives", "添加自动效果",
                 "新建空自动槽（生物=自动×1；结界=光环恰好 1〔必填〕+自动×2；法术无）");
             BindAddSlot(ZoneId.Keys, "addkeys", "添加关键词",
@@ -373,7 +364,6 @@ namespace SynergyUI
             if (_lifeInput != null)
                 _lifeInput.SetTextWithoutNotify(
                     _kind == CardKind.Creature && _card.Life.HasValue ? _card.Life.Value.ToString() : "");
-            SyncFieldToggle(); // 场地开关文案回显（P8）：切型/载入/新建同拍
         }
 
         // ======================================== 槽位选中制（2026-10-16 二次改版） ========================================
@@ -388,14 +378,15 @@ namespace SynergyUI
         };
 
         /// <summary>槽容量按型（单源：add 四钮/填入闸/保存闸共用同一口径）。
-        /// 结界 passives=光环1+自动2 合一（光环恰好 1 由保存闸拦截——填入时不强分）。
+        /// 结界 passives=范围光环1+自动2 合一（光环恰好 1 由保存闸拦截——填入时不强分）；
+        /// 生物 passives=范围光环0~1+自动1 合一（2026-12-03 生物开放范围光环；连接光环另拦）。
         /// 代价槽已随 2026-11-08 代价效果级化整退役（容量 0=全区隐藏）——代价编辑口=
         /// 效果合成器有限分支「支付代价」门（代价行挂 CardEffectData.Costs）。</summary>
         private int SlotCapacity(ZoneId id) => id switch
         {
             ZoneId.Cost => 0, // 代价槽退役（2026-11-08 效果级化）——编辑走效果合成器
             ZoneId.Effect => ActiveSlotCapacity,
-            ZoneId.Passives => _kind == CardKind.Enchantment ? AuraSlotCapacity + AutoSlotCapacity : AutoSlotCapacity,
+            ZoneId.Passives => _kind == CardKind.Spell ? 0 : AuraSlotCapacity + AutoSlotCapacity,
             _ => KeywordCapacity,
         };
 
@@ -528,24 +519,6 @@ namespace SynergyUI
             }
         }
 
-        // ---- 场地开关（2026-10-29 P8）：结界专属 isField 标记 ----
-
-        private void OnFieldToggleClicked()
-        {
-            _card.IsField = !_card.IsField;
-            SyncFieldToggle();
-            ShowToast(_card.IsField
-                ? "已标记场地卡——场地卡只能放在场地格，每方一张"
-                : "已取消场地标记（回到普通结界）");
-        }
-
-        /// <summary>钮文案回显（场地:开/关）。空转安全——钮只在结界面板的耐久行壳内存在。</summary>
-        private void SyncFieldToggle()
-        {
-            if (_fieldToggleLabel != null)
-                _fieldToggleLabel.text = _card.IsField ? "场地:开" : "场地:关";
-        }
-
         // ---- 容量与效果分型（单源：保存闸/槽行/右栏过滤共用） ----
 
         //（P12「结界主动槽 1（只收充能）/法术主动槽 4（含充能位）」已随 2026-11-05 充能系统动作化
@@ -553,7 +526,9 @@ namespace SynergyUI
         //  同口径），结界禁主动（容量 0），生物照旧 ×1。）
         private int ActiveSlotCapacity => _kind == CardKind.Spell ? 3 : (_kind == CardKind.Creature ? 1 : 0);
         private int AutoSlotCapacity => _kind == CardKind.Enchantment ? 2 : (_kind == CardKind.Creature ? 1 : 0);
-        private int AuraSlotCapacity => _kind == CardKind.Enchantment ? 1 : 0;
+        /// <summary>光环槽容量（2026-12-03：生物/结界开放放置**范围光环**，仍恒 1；连接光环由
+        /// FillSelectedSlot/HostRejectReason 单独拦，不占本容量口径）。法术 0。</summary>
+        private int AuraSlotCapacity => _kind == CardKind.Spell ? 0 : 1;
 
         /// <summary>关键词上限（生物专属，2026-11-06 opt-in 口径）：3 + 攻/守资格缺位各 +1（最高 5；
         /// 充能资格不占底盘——不影响关键词槽）。</summary>
@@ -587,11 +562,15 @@ namespace SynergyUI
         };
 
         /// <summary>宿主×图 适用判定的**唯一分区谓词**（效果库槽视图过滤与「隐藏计数行」共用；
-        /// 验证器按此断言「反复触发图不在生物候选里出现」）。null=可挂；非空=拒绝原因。</summary>
+        /// 验证器按此断言「反复触发图不在生物候选里出现」）。null=可挂；非空=拒绝原因。
+        /// 2026-12-03：光环形态细分——RangeAura（范围光环）生物可挂；
+        /// LinkAura（连接光环）仍为结界专属。</summary>
         public static string HostRejectReason(Cardtype host, EffectGraphData g)
         {
-            bool auraShape = EffectComposerScreen.IsAuraMode(EffectComposerScreen.InferMode(g));
-            return EffectEligibility.RejectReason(host, EligibilityProbeDef(g), auraShape);
+            var mode = EffectComposerScreen.InferMode(g);
+            bool auraShape = EffectComposerScreen.IsAuraMode(mode);
+            bool rangeAuraShape = mode == EffectComposerScreen.ComposeMode.RangeAura;
+            return EffectEligibility.RejectReason(host, EligibilityProbeDef(g), auraShape, rangeAuraShape);
         }
 
         /// <summary>图 → 适用判定探针 def（只装激活方式/时机/原子类型——不跑完整装载转换，

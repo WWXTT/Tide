@@ -7,7 +7,7 @@ using CardCore.Attribute;
 namespace CardCore.AI
 {
         // D4 拆分（2026-12-02）：留牌/弃牌/铺地判定（ShouldHold/ShouldLand/燃料地）；类本体、字段与枚举入口仍在 GreenRampStrategy.cs。
-    public sealed partial class GreenRampStrategy : AiStrategy
+    public sealed partial class GreenRampStrategy : AiStrategy
     {
         /// <summary>攒牌闸（用户口径「关键牌抽到留一张在手里」）：
         /// 枯竭——对手元素池没有地时留手（全取不需要挑类型，有地就打）；
@@ -270,7 +270,7 @@ namespace CardCore.AI
                     return HandCopies(core, me, NameSpirit) >= 2;
                 }
                 // 虚化：**永远留一张在手里**给对手回合的响应窗（T3 也不能铺掉最后一张——
-                // 旧口径 T3 允许当补地材料，实测把唯一的虚化铺进池后 T4 就贴不出无实体了）；多册才铺。
+                // 旧口径 T3 允许当补地材料，实测把唯一的虚化铺进池后 T4 就贴不出巨构了）；多册才铺。
                 if (name == NameVeil) return HandCopies(core, me, NameVeil) >= 2;
             }
             // 2026-11-15 晚（豹减速线配套）：**豹不再当土地铺**——T3 旧口径允许拿豹凑 3 地，

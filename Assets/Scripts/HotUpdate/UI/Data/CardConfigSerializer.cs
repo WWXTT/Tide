@@ -212,7 +212,7 @@ namespace SynergyUI
                     ? new List<LinkAuraData>(card.LinkAuras)
                     : null, // 空表不写列（向后兼容旧 JSON）
                 durability = card.Durability,
-                isField = card.IsField, // 场地标记（2026-10-29 P8）：结界专属——发射端只写偏离默认（true 才落列）
+                // 场地标记 isField 已随 2026-12-03 场地概念移除：不再发射/读取
                 speedBonus = card.SpeedBonus, // 卡型速度：法术提速份额（2026-10-15 缺省 2=剩余全投提速；结界/生物恒 0）
                 // 系统动作资格位（2026-11-06 opt-in 改版）：攻/守正向拷贝——漏拷则 Save 后
                 // 永远 false，资格/计价全错。

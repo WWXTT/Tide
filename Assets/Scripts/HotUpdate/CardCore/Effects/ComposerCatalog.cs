@@ -383,14 +383,23 @@ namespace CardCore
         public static string UniqueGateDisplayName(string gateId)
             => SituationGates.FirstOrDefault(g => g.Id == gateId)?.DisplayName ?? gateId;
 
-        /// <summary>构筑槽容量（四执行口同源：构筑添加/保存、联机提交、随机组卡）：
-        /// 唯一门/仪典恒 **1**。
+        /// <summary>构筑槽容量（唯一门仍硬限）：唯一门恒 **1**；范围光环键也返回 1，但仅作
+        /// 随机组卡/旧调用方的避重读数——构筑添加/保存、联机提交已改**警告制**，不再用本容量硬拦
+        /// 同名光环（2026-12-03 用户定案：卡组可带多张同 ID 光环，对局中场上光环生效时带同 ID
+        /// 光环的卡无法使用）。调用方须先用 <see cref="IsAuraSlot"/> 分流。
         /// **容量门已退役**（2026-11-02 由命运一抽引入、2026-11-29「唯一」改版删除——原「每 10 张
         /// 牌库卡 1 张」规则不再存在）；deckCardCount 仅为签名兼容保留。</summary>
         public static int SlotCapacity(string slotKey, int deckCardCount) => 1;
 
-        /// <summary>构筑限量槽（2026-10-11 构筑规则②；2026-11-29 起恒「每卡组 1 张」——
-        /// 容量门整族退役）：卡的构筑限量身份（容量=SlotCapacity，恒 1）。</summary>
+        /// <summary>构筑限量键是否属于范围光环（「aura:规则id」）——2026-12-03 起同名光环
+        /// 不再是硬性每卡组 1 张：构筑添加弹窗警告、保存/联机提交放行；对局同名闸仍由
+        /// RuleAuraSystem.BlocksDuplicatePlay 执行。</summary>
+        public static bool IsAuraSlot(string slotKey)
+            => !string.IsNullOrEmpty(slotKey) && slotKey.StartsWith("aura:", StringComparison.Ordinal);
+
+        /// <summary>构筑限量槽（2026-10-11 构筑规则②；2026-11-29 起唯一门恒「每卡组 1 张」——
+        /// 容量门整族退役；2026-12-03 范围光环改警告制）：卡的构筑限量身份
+        ///（容量=SlotCapacity；范围光环读 1 仅作避重，不再是硬限）。</summary>
         public sealed class DeckUniqueSlot
         {
             /// <summary>身份键（族前缀+id：「gate:{局面门 id}」/「aura:{仪典短名}」）——同键不同卡互斥。</summary>
@@ -403,8 +412,12 @@ namespace CardCore
         /// NetMatchHandshake 联机提交、BattleController.RandomDeckFrom 随机组卡过滤）。三族：
         /// ① 唯一门——槽级 branch 载荷（settle=Gate）gateId 命中 IsUniqueGate（每卡组 1 张；含 2026-11-29
         ///   「唯一」的结构化判定）；
-        /// ② 规则光环仪典——ModifyGameRule 原子步（表行 MountKinds 含 RuleAura 位）str=规则短名，
-        /// 同名仪典每卡组限 1 张（镜像运行时「异名共存、同名禁止」，不同仪典可共存）。
+        /// ② 范围光环（仪典类）——RuleAura 原子步（表行 MountKinds 含 RuleAura 位；规则 id 由行类型
+        ///   派生），键=「aura:规则id」（**与唯一门同一检测法**；载体可为生物或结界——2026-12-03
+        ///   开放生物载体，检测口不变）。**同名光环不再是每卡组 1 张硬限**（2026-12-03 用户定案）：
+        ///   构筑添加时用本键判重并弹窗警告，保存/联机提交放行；对局中场上光环生效时带同 ID 光环的卡
+        ///   无法使用（RuleAuraSystem 同名闸），异名可共存。
+        ///   属性降低条目（LinkAuras.scope>0）是可叠加条目，不在此键——与运行时口径一致。
         /// （原 ② 容量门「每 10 张牌库卡 1 张」已随 2026-11-29「唯一」改版整族删除。）
         /// 扫描全部效果步骤（含抉择嵌套与旧版 then/else 扁平列）与扁平 AtomicEffects。</summary>
         public static List<DeckUniqueSlot> DeckUniqueSlots(CardData card)
@@ -687,7 +700,9 @@ namespace CardCore
 
         /// <summary>主干槽可落资格（2026-10-07 位 0「入效果栏」删除后派生，合成器 LibPayload 与装载校验共用）：
         /// 非规则光环即可（原位 7「仅可」已删）。引擎行经 EngineTrunk
-        /// 位进主干槽（填槽即自由分支）；关键词/指示物行以授予形态落槽。
+        /// 位进主干槽（填槽即自由分支）；指示物行以授予形态落槽。
+        /// **关键词行不进效果主干（2026-12-03 定案）**：关键词只能由卡面本体（effectIds 直引 Grant）
+        /// 或连接光环 keyword 条目提供——效果层（主动/自动/倒计时/奖励/代价）一律不得赋予。
         /// 2026-10-23 有限分支入表：门槛行（位 8）不得作主干——表行只承载门槛身份/挂载/预算，
         /// 防门槛行漏进原子库与卡组合。
         /// **2026-11-29 不可组合位（NoCompose）：显式禁组合**——攻击/守卫/设置攻血费/宣判/展示/
@@ -696,7 +711,8 @@ namespace CardCore
         public static bool CanBeTrunkRow(Attribute.AtomicEffectConfig row)
             => row != null && !HasMountBit(row, MountKind.RuleAura)
                && !HasMountBit(row, MountKind.SituationGate)
-               && !HasMountBit(row, MountKind.NoCompose);
+               && !HasMountBit(row, MountKind.NoCompose)
+               && !HasMountBit(row, MountKind.Keyword);
 
         /// <summary>奖励上下文受限行（2026-11-29）：奖励解析没有响应栈/目标域上下文——
         /// 发动无效/效果无效（需 context.RespondedEntry）与无域「筛选展示」（须有指向手牌的
@@ -738,29 +754,26 @@ namespace CardCore
         // IsChargeAtom/IsChargeRow/IsChargeEffect/HasChargeEffect 整族随 2026-11-05 改版删除；
         // 2026-11-15 充能整链删除——充能不再是卡上原子效果，也不再是系统动作。
 
-        /// <summary>关键词型 Grant 判定（2026-10-02 定案；2026-11-07 关键词特判后恒 false）：
-        /// Grant 行且**该行**目标域恰为 {Self}（纯自指）才算关键词型。
-        /// 2026-11-07 起全部关键词行域=己方战场:生物（效果层=赋予通道、可作主动效果）——
-        /// 本判定对现行关键词恒 false，仅保留给未来「自指行」/旧档兼容；装载校验不再剔除关键词原子。
-        /// 消费方：装载校验（CardEffectConverter）与效果合成器 UI——同源防两套口径。</summary>
-        public static bool IsKeywordStyleGrant(AtomicEffectType t)
-            => IsKeywordStyleGrantRow(Attribute.AtomicEffectTable.GetByEnumName(t.ToString()));
+        /// <summary>关键词 Grant 判定（2026-12-03 定案，取代 2026-10-02 的「自指关键词型」判据）：
+        /// GrantKeywordHandlerFactory.Specs 登记的 Grant 行 = 关键词原子。
+        /// 效果层一律禁挂（主动/自动/倒计时/奖励/代价）；唯一合法口=卡面本体 effectIds 直引
+        /// 与连接光环 keyword 条目。消费方：装载校验（CardEffectConverter / CardLoader）与
+        /// EffectEligibility——同源防两套口径。</summary>
+        public static bool IsKeywordGrant(AtomicEffectType t)
+            => Attribute.Handlers.GrantKeywordHandlerFactory.TryGetKeywordId(t, out _);
 
-        /// <summary>按**实际表行**判关键词型 Grant：EffectType 以 Grant 开头且该行目标域恰为 {Self}。
-        /// 2026-11-07 关键词特判：现行 Grant 行域=己方战场:生物 → 恒 false（赋予通道）。</summary>
-        public static bool IsKeywordStyleGrantRow(Attribute.AtomicEffectConfig row)
+        /// <summary>按表行判关键词 Grant（工厂映射；未登记/缺行=false）。</summary>
+        public static bool IsKeywordGrantRow(Attribute.AtomicEffectConfig row)
         {
             if (row == null || string.IsNullOrEmpty(row.EnumName)) return false;
-            if (!row.EnumName.StartsWith("Grant")) return false;
-            // 2.5a：{Self} 行域判定=轴纯自己（行级 kinds 视图退役）
-            return TargetAxisRules.TryParseDomain(row.Domain, out var gAxis)
-                && EffectDomainResolver.IsSelfOnly(gAxis);
+            return Enum.TryParse<AtomicEffectType>(row.EnumName, out var type) && IsKeywordGrant(type);
         }
 
         /// <summary>关键词 id 是否可作连接光环条目（2026-09-23 定案·数据驱动；2026-10-07 晚默认翻转）：
         /// 经关键词定义 → Grant 原子表行 → CanMountAsAura——关键词**默认可**，
         /// 黑名单表标位 7（现值：守护/再生/绝缘体——与光环 live-query 持续语义冲突）——名单在表不在代码。
-        /// 指示物化关键词（圣盾/潜行/复生 2026-10-08、法术护盾 10-09、无实体 11-02）已退出关键词目录，恒 false。</summary>
+        /// 指示物化关键词（圣盾/潜行/复生 2026-10-08、法术护盾 10-09）已退出关键词目录，恒 false；
+        /// 无实体（11-02）2026-12-03 更名巨构+新无实体双双关键词化回关键词目录（可挂性随表行 MountKinds）。</summary>
         public static bool IsAuraMountableKeyword(string keywordId)
         {
             if (string.IsNullOrEmpty(keywordId)) return false;

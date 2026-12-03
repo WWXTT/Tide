@@ -10,7 +10,7 @@ namespace CardCore.Damage
     //
     // 层序（§2.1，规则契约而非实现细节）：
     //   100 Target（ITargetValidator，非注册 Stage）→ 200 Replace（替代引擎）→
-    //   300 Redirect（守护改写，单跳）→ 400 Amplify（无实体钳/暴击，防护层之前）→
+    //   300 Redirect（守护改写，单跳）→ 400 Amplify（无实体清零/巨构钳/暴击，防护层之前）→
     //   500 Prevent（免疫/减半/圣盾/临时护甲/护甲/坚韧——2026-12-03 起临时护甲先于护甲）→
     //   600 FinalModify（易损，防护层之后、
     //   全挡跳过）→ 700 Apply（落血/耐久/生命锁/致死锁存）。
@@ -343,14 +343,42 @@ namespace CardCore.Damage
         }
     }
 
-    /// <summary>无实体（Spellban 指示物）：受到的伤害固定为 1（防护层之前的数值改写，Legacy 段序平移）。</summary>
+    /// <summary>无实体（Incorporeal 关键词，2026-12-03 新增·绿8 表行 78d75f5e）：受到的战斗伤害为 0
+    ///（效果伤害照常）；巨构钳 1 之前（战斗路径先清零）；清零后下游 Prevent/FinalModify/Apply 全跳
+    ///（dealt=0——击杀/吸血/系命/报复/剧毒全链不触发，Legacy 段序平移）。</summary>
+    public sealed class IncorporealZeroModifier : IDamageModifier
+    {
+        public int Stage => DamageStageOrder.Amplify;
+        public int Priority => 5;
+
+        public bool Applies(DamageContext ctx)
+            => ctx.Amount > 0
+               && ctx.Request != null
+               && ctx.Request.Kind == DamageKind.Combat
+               && ctx.Target.HasKeyword(KeywordRules.Incorporeal);
+
+        public void Apply(DamageContext ctx)
+        {
+            ctx.Amount = 0;
+            EventManager.Instance.Publish(new KeywordAppliedEvent
+            {
+                Target = ctx.Target,
+                Keyword = KeywordRules.Incorporeal,
+                Detail = "无实体：受到的战斗伤害为 0",
+                Source = ctx.Source,
+            });
+        }
+    }
+
+    /// <summary>巨构（原无实体；Spellban 关键词，2026-12-03 更名+关键词化回归）：受到的伤害固定为 1
+    ///（防护层之前的数值改写，Legacy 段序平移）。</summary>
     public sealed class SpellbanClampModifier : IDamageModifier
     {
         public int Stage => DamageStageOrder.Amplify;
         public int Priority => 10;
 
         public bool Applies(DamageContext ctx)
-            => ctx.Amount > 1 && ctx.Target.GetEffectiveCounterCount(CounterRules.SpellbanCounter) > 0;
+            => ctx.Amount > 1 && ctx.Target.HasKeyword(KeywordRules.Spellban);
 
         public void Apply(DamageContext ctx)
         {
@@ -358,8 +386,8 @@ namespace CardCore.Damage
             EventManager.Instance.Publish(new KeywordAppliedEvent
             {
                 Target = ctx.Target,
-                Keyword = CounterRules.SpellbanCounter,
-                Detail = "无实体：受到的伤害固定为 1",
+                Keyword = KeywordRules.Spellban,
+                Detail = "巨构：受到的伤害固定为 1",
                 Source = ctx.Source,
             });
         }
@@ -651,10 +679,9 @@ namespace CardCore.Damage
                 if (card.IsNonLivingUnit())
                 {
                     int durBefore = card.GetCounterCount(CounterRules.DurabilityCounter);
-                    // 场地特殊化（2026-11-18）：场地每次受伤固定 1 耐久（Chain 路径同 Legacy 口径；
-                    // 默认不启用 Chain，双改防未来 opt-in 漂移）。
-                    CounterRules.LoseDurability(GameCore.Instance, card,
-                        FieldRules.DurabilityDamage(card, ctx.Amount),
+                    //（场地受伤固定 1 耐久特判已删——2026-12-03「场地不再单独特殊加巨构效果」定案：
+                    //  场地与普通无生命单位同口径全额扣耐久；Chain/Legacy 同口。）
+                    CounterRules.LoseDurability(GameCore.Instance, card, ctx.Amount,
                         isCombat ? "战斗伤害" : "效果伤害");
                     dealt = Math.Max(0, durBefore - card.GetCounterCount(CounterRules.DurabilityCounter));
                 }
@@ -719,7 +746,7 @@ namespace CardCore.Damage
             var pipeline = new DamagePipeline(new DefaultTargetValidator());
             pipeline.Register(new ReplaceStage(new IDamageReplacement[] { new ReplacementEngineAdapter() }));
             pipeline.Register(new RedirectStage(new IDamageRedirect[] { new GuardianRedirect() }, new RedirectPolicy()));
-            pipeline.Register(new AmplifyStage(new IDamageModifier[] { new SpellbanClampModifier(), new CritModifier() }));
+            pipeline.Register(new AmplifyStage(new IDamageModifier[] { new IncorporealZeroModifier(), new SpellbanClampModifier(), new CritModifier() }));
             pipeline.Register(new PreventStage(new IPreventionLayer[]
             {
                 new NullShieldLayer(), new HalveShieldLayer(), new DivineShieldLayer(),

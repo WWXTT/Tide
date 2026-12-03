@@ -7,7 +7,7 @@ using CardCore.Attribute;
 namespace CardCore.AI.NeuralEnv
 {
         // D4 拆分（2026-12-02）：弃牌选择/拾取步/交互变体/召唤交互行；类本体、字段与枚举入口仍在 LegalActionEnumerator.cs。
-    public sealed partial class LegalActionEnumerator
+    public sealed partial class LegalActionEnumerator
     {
         /// <summary>P3（2026-11-19 §4.1 建）手牌上限弃牌行——**独立枚举口**（非主动作流）：
         /// 驱动（TideHeadlessDriver）在 HandLimitDiscardGate 挂起时停靠调用。A0（2026-11-24
@@ -245,13 +245,13 @@ namespace CardCore.AI.NeuralEnv
         }
 
         /// <summary>（P2 2026-11-19 §3.1）永久物落格候选：BoardLayout.UnitCells(己方) 中**空格**的
-        /// 格下标（0..8，≤MaxPlaceRows）。仅生物/结界（法术/场地不占单位区格）。
+        /// 格下标（0..8，≤MaxPlaceRows）。仅生物/结界（法术不占单位区格）。
         /// 棋盘未装配（无头/服务器）=几何全格（占用不可知——声明侧不裁，引擎首格兜底；
-        /// Apply 侧无棋盘自然不 Pin）。返回 null=非落格行（法术/场地，单行直发）。
+        /// Apply 侧无棋盘自然不 Pin）。返回 null=非落格行（法术，单行直发）。
         /// v20：空格判定改走单源 SummonPlacementRules.FreeCells（与召唤落位计划共用口径）。</summary>
         private static List<int> PlacementCellChoices(GameCore core, Player me, Card card)
         {
-            if (card == null || card.IsSpellCard() || card.IsFieldCard()) return null;
+            if (card == null || card.IsSpellCard()) return null;
             var board = GameBoard.MoveUnitRules.Current;
             if (board == null)
             {
@@ -298,7 +298,7 @@ namespace CardCore.AI.NeuralEnv
             // 召唤为不可组合原子（NoCompose，2026-11-29）——新组合器不与其它原子同槽，恒无宣言/移动变体）。
             // 永久物出牌仍走 P2 落格行（下方）。
             bool permanentPlay = (type == TideActionType.PlayCard || type == TideActionType.RespondPlay)
-                                 && card != null && !card.IsSpellCard() && !card.IsFieldCard();
+                                 && card != null && !card.IsSpellCard();
             if (HasMainSummon(def) && !permanentPlay)
             {
                 EmitSummonPlanRows(core, me, def, type, card, modeIndex, sourceSlot, targets,

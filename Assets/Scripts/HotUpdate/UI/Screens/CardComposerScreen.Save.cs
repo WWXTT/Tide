@@ -248,7 +248,8 @@ namespace SynergyUI
 
             // 减费三选一保存闸（2026-11-02 定案·单源=EffectComposerScreen.DiscountConflictOf）：
             // ① 同一效果只能三选一（有限分支/自由分支/代价）；② 并列两效果禁代价；
-            // ③ 光环类（结界的场地光环/仪典行）禁代价；④ 代价行全价 ≤3（2026-11-03 收回——当日放宽 4 作废）。
+            // ③ 光环类（生物/结界载体的范围光环/连接光环/仪典行）禁代价；④ 代价行全价 ≤3
+            //（2026-11-03 收回——当日放宽 4 作废）。
             string discountConflict = EffectComposerScreen.DiscountConflictOf(_card);
             if (discountConflict != null)
             {
@@ -310,27 +311,36 @@ namespace SynergyUI
                     if (t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
                         || t == (int)TriggerTiming.Activate_Response)
                     {
-                        ShowToast($"结界效果「{e.DisplayName ?? e.Id}」为主动效果——结界只挂自动/光环");
+                        ShowToast($"结界效果「{e.DisplayName ?? e.Id}」为主动效果——结界只挂自动/光环（2026-12-03 用户确认）");
                         return;
                     }
                 }
             }
 
-            // 连接光环归属闸（2026-10-15 改版）：聚合后卡面光环只准结界携带
-            if (_kind != CardKind.Enchantment && _card.LinkAuras != null && _card.LinkAuras.Count > 0)
+            // 连接光环归属闸（2026-10-15 改版；2026-12-03 范围光环开放生物载体）：聚合后卡面
+            // 连接光环（箭头档/scope=0 条目）只准结界携带；生物可保留 scope>0 的范围光环条目。
+            bool hasConnectionAura = _card.ArrowDirections != HexDirection.None
+                || (_card.LinkAuras != null && _card.LinkAuras.Any(a => a != null && a.scope <= 0));
+            if (_kind != CardKind.Enchantment && hasConnectionAura)
             {
                 ShowToast(_kind == CardKind.Creature
-                    ? "生物不可挂连接光环（2026-10-15 改版）——移除光环后保存"
+                    ? "生物不可挂连接光环（箭头档/scope=0 条目，2026-10-15 改版）——范围光环条目可保留"
                     : "法术只挂主动效果——移除光环后保存");
                 return;
             }
 
-            // 槽位容量闸（2026-10-16 槽位化定案：生物 主动1/自动1/关键词3+攻守开关；结界 光环恰好1/自动2）
+            // 槽位容量闸（2026-10-16 槽位化定案：生物 主动1/范围光环0~1/自动1/关键词3+攻守开关；
+            // 结界 光环恰好1/自动2——2026-12-03 生物开放范围光环）
             if (_kind == CardKind.Creature)
             {
                 if (ActiveEffectCount > 1)
                 {
                     ShowToast($"生物主动槽 0~1（现 {ActiveEffectCount} 个）——删除多余主动效果后保存");
+                    return;
+                }
+                if (AuraEffectCount > 1)
+                {
+                    ShowToast($"生物光环槽 0~1（现 {AuraEffectCount} 个）——删除多余光环效果后保存");
                     return;
                 }
                 if (AutoEffectCount > 1)
@@ -366,6 +376,11 @@ namespace SynergyUI
                 if (AutoEffectCount > 2)
                 {
                     ShowToast($"结界自动槽 0~2（现 {AutoEffectCount} 个）——删除多余自动效果后保存");
+                    return;
+                }
+                if (ActiveEffectCount > 0)
+                {
+                    ShowToast($"结界禁主动（现 {ActiveEffectCount} 个主动效果）——删除后保存");
                     return;
                 }
             }

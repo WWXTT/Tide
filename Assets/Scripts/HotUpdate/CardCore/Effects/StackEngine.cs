@@ -161,17 +161,47 @@ namespace CardCore
         private static bool IsEntranceTiming(TriggerTiming t)
             => t == TriggerTiming.OnPlay || t == TriggerTiming.OnSummon || t == TriggerTiming.OnReturnFromGraveyard;
 
+        /// <summary>2026-12-03 生物自动效果横置判定（单源）：
+        /// 卡面挂的触发式（非关键词 KW_*、非连接光环授予）且来源是战场上的活体生物 → 触发批末横置；
+        /// 已横置则不再触发。**不是「每回合 1 次」硬闸**——横置只挡后续事件，激励/重置后可继续触发
+        ///（用户定案）。关键词触发不横置、横置也能发动。</summary>
+        private static bool ShouldTapForAutoTrigger(PendingEffect next, out Card source)
+        {
+            source = null;
+            if (next?.Effect == null || next.FromKeyword || next.FromAuraGrant) return false;
+            if (next.Source is not Card card) return false;
+            if (!card.IsLivingUnit() || card.GetZone() != Zone.Battlefield) return false;
+            // 攻/守宣言：动作本身在结算期横置，不再额外横置（否则结算重检会把刚触发的攻击/拦截判掉）；
+            // OnTap：横置事件本身就是触发条件，不重复横置也不做「已横置」闸（否则该时机永远不可达）。
+            var timing = next.Effect.TriggerTiming;
+            if (timing == TriggerTiming.OnAttack || timing == TriggerTiming.OnBlockDeclare
+                || timing == TriggerTiming.OnTap)
+                return false;
+            source = card;
+            return true;
+        }
+
         /// <summary>
         /// 处理条件发动效果（强制/自动，不走速度，自动入栈）
         /// 每轮轮询前调用；2026-09-13 定案：条件发动不参与速度比较、不抬升记速器
         /// </summary>
         public void ProcessTriggeredEffects()
         {
+            // 2026-12-03 生物自动效果横置：同一批触发先全部入栈、**批末**统一横置——
+            // 不是「每回合 1 次」硬闸：横置只挡后续事件，被激励/重置后可继续触发；
+            // 先入栈后横置保证同一事件派生的多条触发（同卡多效果/多事件）都吃得到。
+            var autoTapBatch = new List<Card>();
             while (true)
             {
                 var next = _pendingQueue.GetNextEffect();
                 if (next == null) break;
                 if (next.Effect == null) continue; // 无定义条目丢弃（防记账空引用；旧闸门同口径兜底）
+
+                // 已横置的来源不再触发（来源=生物自己卡面挂的触发式，非关键词、非光环授予）。
+                // 这是「横置即限频」：重置后本闸重新放行，不是按回合计数。
+                bool autoTapsCreature = ShouldTapForAutoTrigger(next, out var autoTapSource);
+                if (autoTapsCreature && autoTapSource.IsTapped())
+                    continue;
 
                 // 自馈闸门（2026-10-30）：同一效果每回合超 30 次视为自循环，静默丢弃。
                 // 不是「一回合一次」限制——常规触发远低于上限；引擎/耐久另有天然上限。
@@ -193,10 +223,14 @@ namespace CardCore
                 }
 
                 // 触发式无每回合生效次数上限（2026-10-30 定案）：满足时点的每次触发都入栈。
-                // 自由分支引擎奖励 2026-11-13 起无每回合上限（频率由耐久/挂载价付费），不在此闸。
+                // 自由分支引擎奖励 2026-11-13 起无每回合上限（频率由结界耐久/生物横置/挂载价付费），不在此闸。
                 var instance = EffectInstance.FromPendingEffect(next);
                 PushWithResponse(instance);
                 next.IsOnStack = true;
+
+                // 2026-12-03：记入批末横置集（同一来源一批只横置一次；先入栈后横置，见方法头注）。
+                if (autoTapsCreature && !autoTapBatch.Contains(autoTapSource))
+                    autoTapBatch.Add(autoTapSource);
 
                 // §11.3：触发式在入栈口计数（本次结算不受自己刚挂的过载影响——第 30 次照常结算）
                 if (next.Source is Card committedSrc)
@@ -209,7 +243,7 @@ namespace CardCore
                 // 结界被动触发消耗（2026-11-14 档位制「结界用耐久买次数」；2026-11-20 简化为表值固定整数）：
                 // **每次触发扣 AutoEffectDurabilityCost 点耐久**（ValueSystemConfig
                 // GameRules.AutoEffectDurabilityCost，默认 1；时机系数 f 只用于生物挂载价，不进耐久）——
-                // 一回合多次档只有结界能挂，耐久即该档的次数池（D 点耐久 = 再触发 ⌊D/成本⌋ 次）。
+                // 结界耐久即该档的次数池；生物改由「批末横置」限频（见 ShouldTapForAutoTrigger）。
                 // 豁免：登场族（OnPlay/OnSummon/OnReturnFromGraveyard——入场结算属出牌/入场流程，
                 // 仪典载体不受影响）；光环条目=存在经济常驻，不经触发路径；离场族触发时源卡已离场
                 //（下方战场判定不过）→ 自然不消耗，兼防"耗尽→销毁→亡语→再耗"递归。
@@ -228,6 +262,21 @@ namespace CardCore
                 {
                     AddedObject = instance,
                     AddingPlayer = next.Controller
+                });
+            }
+
+            // 2026-12-03：批末统一横置（同一来源本批只横置一次）。不是「每回合 1 次」——
+            // 横置只挡后续事件；激励/重置解横置后，新事件可继续触发（用户定案）。
+            foreach (var tapped in autoTapBatch)
+            {
+                if (tapped.IsTapped()) continue;
+                tapped.Tap();
+                EventManager.Instance.Publish(new KeywordAppliedEvent
+                {
+                    Target = tapped,
+                    Keyword = "横置",
+                    Detail = "自动效果发动——生物进入横置（横置期间其自动效果不再触发；重置后可继续触发）",
+                    Source = tapped,
                 });
             }
         }

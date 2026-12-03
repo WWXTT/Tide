@@ -306,6 +306,8 @@ namespace CardCore.Editor
                 Assert(Hand() == h0 - 1, "OnOtherCreatureEnter 自己入场不触发（净 -1=打出无抽）");
 
                 // D：同卡挂 OnPlay + OnSummon 双效果——打出两触发（+2），观察者 +1
+                //（2026-12-03 横置规则：同一批触发先全部入栈、批末才横置，故双时点不会被横置闸截断；
+                //  横置只挡「后续事件」——复活段观察者需复位横置，见下）
                 var d = InjectCard(core, p1, TrigData("VERIFY_TPF_BOTH", TriggerTiming.OnPlay, TriggerTiming.OnSummon));
                 // 牌库保底：净抽 3（双时点+观察者），抽干则断言测的是牌库见底而非触发（根因 D 修复）
                 PadDeck(core, p1, 3, "VERIFY_TPF_BOTHPAD");
@@ -328,6 +330,9 @@ namespace CardCore.Editor
                     deckFiller.SetController(p1);
                     core.ZoneManager.GetZoneContainer(p1).Add(deckFiller, Zone.Deck);
                 }
+                // 2026-12-03 横置规则：观察者 F 是生物，打出 D 时首次观察已横置——本段只验
+                // 「复活事件的 payload 过滤」，先复位横置做隔离（横置闸本身由 P9 内容审计/自馈段覆盖）。
+                f.Untap();
                 core.ZoneManager.MoveCard(d, p1, Zone.Battlefield, Zone.Graveyard);
                 int h2 = Hand();
                 Assert(core.ZoneManager.TryMoveToBattlefield(d, p1, Zone.Graveyard), "复活双时点卡");
@@ -339,7 +344,8 @@ namespace CardCore.Editor
                 var g = InjectCard(core, p1, TrigData("VERIFY_TPF_DECL", TriggerTiming.OnCardPlayed));
                 Assert(GameActions.PlayCard(core, p1, g), "宣言观察者打出声明");
                 GameActions.DrainStack(core);
-                // G 入场：G 自身无 OnPlay/OnSummon、观察者 F 对 G 入场 +1；打出的宣言触发 G 自己的 OnCardPlayed +1
+                // G 入场：G 自身无 OnPlay/OnSummon；观察者 F 此时已横置（2026-12-03 自动效果批末横置），
+                // 不再对 G 入场发牌——本段断言只测 G 自己的 OnCardPlayed（净 0）。
                 // 牌库保底：套件运行至此 p1 牌库可能已抽干（前面的抽牌观察者累计消耗），
                 // 抽不到 = 触发结算了但净 0 —— 补注入填充卡保证断言测的是触发而非牌库见底
                 while (core.ZoneManager.GetCards(p1, Zone.Deck).Count < 4)
@@ -969,9 +975,9 @@ namespace CardCore.Editor
             Assert(CardCore.CostDerivationService.CountEffectSlots(mixCard) == 2,
                    "主动效果：主动照常计效果槽（占用维持定案——AI 每卡原子数上限的可见性锚）");
 
-            Assert(!ComposerCatalog.IsKeywordStyleGrant(AtomicEffectType.GrantLifesteal)
-                   && !ComposerCatalog.IsKeywordStyleGrant(AtomicEffectType.GrantDepravity),
-                   "主动效果：关键词行已改赋予己方战场生物——不再判「自指关键词型」（2026-11-07 特判）");
+            Assert(ComposerCatalog.IsKeywordGrant(AtomicEffectType.GrantLifesteal)
+                   && !ComposerCatalog.IsKeywordGrant(AtomicEffectType.GrantDepravity),
+                   "关键词判据：GrantLifesteal=关键词（效果层禁用）；GrantDepravity=赋予指示物（非关键词，效果层照旧）");
             var kwAct = new CardEffectData
             {
                 Id = "TT_kw_act",
@@ -983,9 +989,9 @@ namespace CardCore.Editor
                 },
             };
             var kwDef = CardEffectConverter.ConvertOne(kwAct, "TT_src");
-            Assert(kwDef.Effects.Any(a => a.Type == AtomicEffectType.GrantLifesteal)
+            Assert(!kwDef.Effects.Any(a => a.Type == AtomicEffectType.GrantLifesteal)
                    && kwDef.Effects.Any(a => a.Type == AtomicEffectType.DealDamage),
-                   "主动效果：关键词赋予原子保留（赋予通道可作主动；旧「自指关键词型剔除」随特判退役）");
+                   "效果层关键词赋予：GrantLifesteal 被剔除，同效果其它原子保留（2026-12-03 定案）");
             var grantDef = CardEffectConverter.ConvertOne(new CardEffectData
             {
                 Id = "TT_grant_act",
@@ -993,7 +999,7 @@ namespace CardCore.Editor
                 AtomicEffects = new List<AtomicEffectEntry> { AtomRefs.New(AtomicEffectType.GrantDepravity, value: 1) },
             }, "TT_src");
             Assert(grantDef.Effects.Any(a => a.Type == AtomicEffectType.GrantDepravity),
-                   "主动效果：赋予型 Grant 做主动放行（赋予指示物可以；正例=反疗，微缩/放大已删 2026-10-10）");
+                   "赋予型 Grant 做主动放行（赋予指示物可以；正例=反疗，微缩/放大已删 2026-10-10）");
 
             // ---- ⑥ 发动方式钉死（2026-10-02 定案，与 TideServer V9.e 同口径） ----
             var volBad = CardEffectConverter.ConvertOne(new CardEffectData

@@ -137,7 +137,8 @@ namespace CardCore.Attribute
             // ---- 规则/工具（灰）：规则改写·属性定义·纯工具 ----
             { CardCore.AtomicEffectType.ModifyGameRule, SpecColor.Gray },              // 特例：各仪典/各禁令=灰（行级细化见 SpecRowOverrides）
             { CardCore.AtomicEffectType.Erase, SpecColor.Gray },                       // 特例：通用抹除=灰
-            { CardCore.AtomicEffectType.GrantSpellban, SpecColor.Green },              // 特例：无实体=生存减伤（2026-11-15 用户定案绿，与坚韧/减半同轴；11-05 灰、11-03 蓝5 口径作废）
+            { CardCore.AtomicEffectType.GrantSpellban, SpecColor.Green },              // 特例：巨构（原无实体）=生存减伤（2026-11-15 用户定案绿，与坚韧/减半同轴；11-05 灰、11-03 蓝5 口径作废；2026-12-03 更名巨构+关键词化，色不变）
+            { CardCore.AtomicEffectType.GrantIncorporeal, SpecColor.Green },          // 特例：无实体（2026-12-03 新增）=生存减伤（战斗伤害清零，与巨构同轴——用户定案绿8）
             { CardCore.AtomicEffectType.GrantInsulator, SpecColor.Gray },              // 绝缘体=拦获得（规则改写，无实体同口径）
             { CardCore.AtomicEffectType.SummonToken, SpecColor.Gray },                 // 第三步：衍生物=纯工具
             { CardCore.AtomicEffectType.EchoCopy, SpecColor.Blue },                   // 回响=复制重演=节奏（2026-11-05 定案蓝；旧灰「纯工具」作废）

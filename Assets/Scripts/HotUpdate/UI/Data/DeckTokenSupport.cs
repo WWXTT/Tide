@@ -207,10 +207,10 @@ namespace SynergyUI
 
         // ======================================== 卡组校验（P9b §4 硬约束） ========================================
 
-        /// <summary>衍生物模板硬限制（2026-11-18 用户定案）：不带代价，且不能是场地结界
-        ///（场地卡有独立场地格/每侧一张，不能当普通衍生物模板）。费用不再要求 ≥1。</summary>
+        /// <summary>衍生物模板硬限制（2026-11-18 用户定案；2026-12-03 场地概念移除）：不带代价。
+        /// 费用不再要求 ≥1。</summary>
         public static bool TemplateRestrictionsOk(CardData tpl)
-            => tpl != null && !tpl.IsField && !CardCostService.HasPayloadCost(tpl);
+            => tpl != null && !CardCostService.HasPayloadCost(tpl);
 
         /// <summary>合成期衍生物模板候选过滤（2026-11-18 放宽后；2026-11-20 加奖励位 cap）：
         /// ①不带代价（TemplateRestrictionsOk 同源）；②不嵌套——候选自身不得再含引用卡槽原子
@@ -230,8 +230,8 @@ namespace SynergyUI
         /// <summary>整套卡组衍生物区/绑定校验（2026-11-13 自动引用改版）：返回人读错误串（空=通过）。
         /// · 区（=自动引用派生）无重复、每项可解析——类型/无代价改到引用粒度报（能点名引用卡）；
         /// · 模板限制（2026-11-18）：不携带代价——绑定目标与固定 str 引用同口径；
-        /// · str 空槽（仅旧档）须有兜底绑定、绑定值 ∈ 衍生物区、类型合规（召唤/变形均为生物或非场地结界）；
-        /// · 固定 str 引用补类型检查（召唤/变形均为生物或非场地结界）。</summary>
+        /// · str 空槽（仅旧档）须有兜底绑定、绑定值 ∈ 衍生物区、类型合规（召唤/变形均为生物或结界）；
+        /// · 固定 str 引用补类型检查（召唤/变形均为生物或结界）。</summary>
         public static List<string> ValidateDeck(List<string> cardIds, List<string> tokenCardIds,
             List<DeckTokenBinding> tokenBindings)
         {
@@ -285,11 +285,11 @@ namespace SynergyUI
                     }
                     var tpl = CardCatalog.GetById(templateId);
                     var super = tpl == null ? (Cardtype?)null : SupertypeOf(tpl);
-                    bool typeOk = tpl != null && !tpl.IsField
+                    bool typeOk = tpl != null
                                   && (super == Cardtype.Creature || super == Cardtype.Enchantment);
                     if (!typeOk)
                         errors.Add($"「{slot.CardName}」效果{slot.EffectIndex + 1} 绑定的 {NameOf(templateId)}"
-                                   + " 类型不符（模板须为生物/非场地结界）");
+                                   + " 类型不符（模板须为生物/结界）");
                     else if (CardCostService.HasPayloadCost(tpl))
                         errors.Add($"「{slot.CardName}」效果{slot.EffectIndex + 1} 绑定的 {NameOf(templateId)}"
                                    + " 携带代价——模板不能携带代价（请改卡移除代价栏）");
@@ -302,11 +302,10 @@ namespace SynergyUI
                     var fixedTpl = CardCatalog.GetById(slot.FixedTemplateId);
                     if (fixedTpl == null) continue;
                     var super = SupertypeOf(fixedTpl);
-                    bool typeOk = !fixedTpl.IsField
-                                  && (super == Cardtype.Creature || super == Cardtype.Enchantment);
+                    bool typeOk = super == Cardtype.Creature || super == Cardtype.Enchantment;
                     if (!typeOk)
                         errors.Add($"「{slot.CardName}」效果{slot.EffectIndex + 1} 引用的 {NameOf(slot.FixedTemplateId)}"
-                                   + " 类型不符（模板须为生物/非场地结界）");
+                                   + " 类型不符（模板须为生物/结界）");
                     else if (CardCostService.HasPayloadCost(fixedTpl))
                         errors.Add($"「{slot.CardName}」效果{slot.EffectIndex + 1} 引用的 {NameOf(slot.FixedTemplateId)}"
                                    + " 携带代价——模板不能携带代价");

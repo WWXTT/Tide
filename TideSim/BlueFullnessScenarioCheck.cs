@@ -117,7 +117,7 @@ namespace TideSim
 
             Console.WriteLine("【教学场景回归】蓝·元素充盈：潮痕碑/深潭碑 触发·高差仍触发·同回合多次触发（固定盘面，注入走 TutorialScenarioSeeder）");
             Console.WriteLine("红池推导费探针（GetRuntimeCost——出牌是否横置地牌的依据）：");
-            foreach (var id in new[] { "C_138CE290", "C_E105FABA", "C_03E4B181", "C_57BA44EC", "C_7118DF4D" })
+            foreach (var id in new[] { "C_138CE290", "C_E105FABA", "C_03E4B181", "C_57BA44EC" })
             {
                 var d = CardCatalog.GetById(id);
                 Console.WriteLine($"  {d?.CardName}（{id}）← {CardCostService.GetRuntimeCost(d)}");

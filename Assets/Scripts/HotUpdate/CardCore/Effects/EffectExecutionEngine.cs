@@ -130,20 +130,16 @@ namespace CardCore
                 }
             }
 
-            // 0. 发动代价预检（仅主动）：按宿主分货币（2026-10-15 深夜三类卡改版）——
-            //    结界（战场/技能栏）= **拒绝**——结界禁主动效果，只挂自动/光环（运行时临摹/变形
-            //    塞进来的主动行也在此拦）；其余（生物/技能区法术=英雄技能载体）= 未横置
-            //    （横置为固定代价，发动成功经 KeywordRules.ShouldTap 支付——恒横置，警戒不抵扣）。
+            // 0. 发动代价预检（仅主动，2026-12-03 用户确认）：结界=拒发（禁主动）；
+            //    生物/技能区法术=未横置（发动成功横置，警戒不抵扣）。
             //    触发式发动不消耗横置也不受此闸（触发消耗在入栈口，见 ProcessTriggeredEffects）。
             if (effect.IsActivatedEffect
                 && source is Card activateCard
                 && (_zoneManager.IsCardInZone(activateCard, activateCard.GetController(), Zone.Battlefield)
                     || _zoneManager.IsCardInZone(activateCard, activateCard.GetController(), Zone.FieldZone)))
             {
-                if (Attribute.CounterRules.UsesDurabilityEconomy(activateCard))
-                { reason = "结界不能主动发动效果"; return false; } // 结界禁主动效果（2026-10-15 深夜改版）
-                if (activateCard.IsTapped())
-                { reason = "该卡已横置（本回合已发动过）"; return false; }
+                // 2026-12-03 用户确认：结界=拒发；生物/技能区法术=未横置。
+                if (!Attribute.CounterRules.CanPayActivationCost(activateCard, out reason)) return false;
             }
 
             // 0.5 沉默指示物（定案）：持有者不可发动主动效果（主动能力路径；

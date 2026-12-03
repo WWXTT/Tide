@@ -35,7 +35,7 @@ namespace CardCore
     ///   最终 Axis 不得残留任何 Both selector（2026-11-30 2.5c kinds 退场——原「显式 kinds 收窄/
     ///   双侧集 [9,10]」机制已删，单侧不变量只由极性折叠承担）；Polarity == 0 允许双方（占卜/展示）。
     ///   （洗回缺省作用侧=己方即由 p=+1 自然落得，禁止任何 refId/枚举特判。）
-    /// ■ 豁免（不纳入不变量）：场地光环/连接光环行不产目标轴（方向由 RuleAuraScope 承载）；
+    /// ■ 豁免（不纳入不变量）：范围光环/连接光环行不产目标轴（方向由 RuleAuraScope 承载）；
     ///   RefDomain 参照轴独立（参照行 receptor 轴按行 Domain 产轴，极性折叠照常——entry.kinds 已退场）；
     ///   代价 payload 锁侧走 CostDerivationService.PayloadCostDomain（wantEnemy 口径，单侧原样）。
     /// ■ 解析顺序（唯一顺序，写死在 Resolve 内）：①基底域（entry.domain 合法则用 → row.Domain）
@@ -60,7 +60,7 @@ namespace CardCore
         {
             var result = new ResolvedEffectDomain();
 
-            // 豁免①：场地光环/连接光环行不产目标轴（2026-11-06 定案——行 Domain 仅声明/展示，
+            // 豁免①：范围光环/连接光环行不产目标轴（2026-11-06 定案——行 Domain 仅声明/展示，
             // 方向由 RuleAuraScope 承载；kinds 恒空保持「空 Domain=无目标」运行时行为）
             bool auraRow = row != null && Enum.TryParse<AtomicEffectType>(row.EnumName ?? "", out var auraType)
                                         && RuleAuraComponents.IsAuraLike(auraType);
@@ -229,7 +229,6 @@ namespace CardCore
                 var side = TargetRegionRules.SideOf(s2.Region);
                 var zone = TargetRegionRules.ZoneOf(s2.Region);
                 if (TargetRegionRules.IsCharacter(s2.Region)) { shapes.Add("role-" + side); continue; }
-                if (TargetRegionRules.IsFieldRegion(s2.Region)) { shapes.Add("field-" + side); continue; }
                 shapes.Add(zone + "-" + side + "-bio");
                 if ((s2.Categories & TargetCategory.Enchantment) != 0) shapes.Add(zone + "-" + side + "-ench");
             }

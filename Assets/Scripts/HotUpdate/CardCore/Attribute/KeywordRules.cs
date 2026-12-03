@@ -45,7 +45,8 @@ namespace CardCore.Attribute
 
         /// <summary>临时护甲指示物名（AddTempArmor 原子写入，2026-12-03 新增）：与护甲同吸收口径
         ///（逐点吸收、每层 1 点、吸收即消耗），但在**持有者回合结束全部移除**（自然衰退整清——
-        /// CounterRules.OnTurnEnd ②b 块）；Exception 生效自减档（换区不清）。防护层序=先临时后永久。</summary>
+        /// CounterRules.OnTurnEnd ②b 块）；Exception 生效自减档（换区不清）。防护层序=先临时后永久。
+        /// 禁疗令同拦（2026-12-03）：受影响方正量投放与护甲同收（EntityEffectExtensions.AddCounters 咽喉）。</summary>
         public const string TempArmorCounter = "TempArmor";
 
         /// <summary>
@@ -76,8 +77,19 @@ namespace CardCore.Attribute
         ///（战斗伤害照常结算，实际落定 &gt;0 且目标为生物 → DeathRules.TryKill 消灭口径，不灭可拦；
         /// 对角色照常落血）。表行 20c06d52（原 Poison 原子行）改挂 GrantVenom。</summary>
         public const string Venom = "Venom";
-        // 无实体关键词 id "Spellban" 已删（2026-11-02 指示物化）：改走 CounterRules.SpellbanCounter
-        //（GrantSpellbanHandler 挂层；衰退型层=持续回合，钳口=ApplyDamage 守护改写之后——见下文）
+        /// <summary>巨构（原无实体，2026-12-03 更名+关键词化回归；沿革：禁魔石→2026-10-31 关键词化
+        /// →2026-11-02 指示物化→本日回归关键词。运行时 id 仍 Spellban、原子表行 6c38edaa ID 冻结沿用
+        /// 随迁关键词表——同帷幕先例，更名只改中文文案）：持有者每次受到的伤害固定变为 1
+        ///（战斗+非战斗同口；amount&gt;1 才触发；钳口=ApplyDamage 守护改写之后、延时保护/易损/
+        /// 防护层之前）。关键词目录=GrantSpellban（GrantKeywordHandlerFactory.Specs）；2026-12-03
+        /// 起效果层赋予通道已删（只走卡面本体/光环条目）。指示物
+        /// SpellbanCounter 已同日退役（见 CounterRules 墓碑注释）。</summary>
+        public const string Spellban = "Spellban";
+        /// <summary>无实体（2026-12-03 新增，绿8 关键词表行 78d75f5e·GrantIncorporeal）：
+        /// 持有者受到的**战斗伤害**为 0（效果伤害照常结算）。改写口=ApplyDamage 守护改写之后
+        ///（先于巨构钳 1——战斗路径先清零，双持有按 0 收口）、延时保护/防护层之前；全免提前
+        /// 出管线（击杀/吸血/系命/报复/剧毒全链不触发）。授予口=GrantIncorporeal（Specs）。</summary>
+        public const string Incorporeal = "Incorporeal";
         /// <summary>绝缘体（2026-10-31，绿3 表行 764236ed）：持有单位不受指示物的效果影响——
         /// 2026-11-09 用户定案全量口径「能加，但效果无效」：①层照常落账（毒素/冻结/沉默/护甲/
         /// 圣盾/保护/失效/沉睡… UI 可见、铭刻同沾、事件报真实增量），效果判定走效果口径读数
@@ -371,17 +383,62 @@ namespace CardCore.Attribute
                 }
             }
 
-            // 无实体（原禁魔石，2026-10-31 关键词化；2026-11-02 指示物化，表行 6c38edaa（原 fb88c3f4 随文案重推））：
+            // 无实体（2026-12-03 新增关键词，绿8 表行 78d75f5e）：受到的**战斗伤害**固定为 0
+            //（效果伤害照常）。位于巨构钳 1 之前（战斗路径先清零，双持有按 0 收口）、守护改写
+            // 之后（守护者承受的原额不经本口——落到守护者头上时按守护者自己的关键词判定）。
+            // 全免提前出管线：击杀/吸血/系命/报复/剧毒全链不触发（同全免护盾口径）。
+            if (isCombat && amount > 0 && target.HasKeyword(Incorporeal))
+            {
+                EventManager.Instance.Publish(new KeywordAppliedEvent
+                { Target = target, Keyword = Incorporeal, Detail = "无实体：受到的战斗伤害为 0", Source = source });
+                return 0;
+            }
+
+            // 破败仪典（2026-11-09 新增；2026-12-03 改版：护甲转易损退役，改为战斗伤害转易损）：
+            // 受光环影响一方的单位与角色**受到的战斗伤害**全转换为等量易损指示物（不落生命损失）。
+            // 位置=无实体之后（无实体先清零→已为 0 不转换）、巨构钳 1 之前（转换提前出管线，钳 1
+            // 不再沾战斗路径）；守护改写之后——守护者承受的原额按守护者自己侧的光环判定（同无实体口径）。
+            // 全转换提前出管线：护甲/圣盾/坚韧不消耗、易损层不放大不消耗，击杀/吸血/系命/报复/剧毒
+            // 全链不触发（同无实体/全免口径）；效果伤害照常结算（照吃易损放大+生效后全移）。
+            // 转换投放走 AddCounters 递归咽喉（铭刻 +1 照沾；绝缘体不拦易损层；带自动效果结界闸照拦）。
+            if (isCombat && amount > 0)
+            {
+                var decaySide = target is Player decayPlayer ? decayPlayer
+                    : (target as Card)?.GetController() ?? (target as Card)?.GetOwner();
+                if (decaySide != null && RuleAuraSystem.ScopeHits(RuleAuraComponents.ArmorDecay, decaySide))
+                {
+                    int decayConverted = target.AddCounters(CounterRules.VulnerableCounter, amount, source);
+                    if (decayConverted > 0)
+                        EventManager.Instance.Publish(new CounterChangedEvent
+                        {
+                            Target = target,
+                            CounterType = CounterRules.VulnerableCounter,
+                            Amount = decayConverted,
+                            Source = source,
+                        });
+                    EventManager.Instance.Publish(new KeywordAppliedEvent
+                    {
+                        Target = target,
+                        Keyword = RuleAuraComponents.ArmorDecay,
+                        Detail = $"破败光环：{EffectText.Name(target)} 受到的战斗伤害 {amount} 点全转换为等量易损（不落生命损失）",
+                        Source = RuleAuraSystem.CarrierOf(RuleAuraComponents.ArmorDecay),
+                    });
+                    return 0;
+                }
+            }
+
+            // 巨构（原无实体，2026-12-03 更名+关键词化回归；沿革：禁魔石→2026-10-31 关键词化→
+            // 2026-11-02 指示物化→本日回归关键词，表行 6c38edaa ID 冻结随迁关键词表）：
             // 持有期间每次受到的伤害固定变为 1——战斗+非战斗同口。守护改写**之后**生效：伤害真正落到
             // 持有者头上才钳 1（守护者承受的仍是原额，不沾持有者减免）；替代引擎之后（伤害封顶类替代件
-            // 先算，本口后钳）。衰退型（层=持续回合）不按次消耗；读数走效果口径（绝缘体单位=0）。
+            // 先算，本口后钳）。关键词全轨取代不叠加；沉睡/失效期间 HasKeyword 读假=不生效。
             // 钳后照走延时保护/暴击翻倍/防护层/易损放大/落血（易损在防护层后放大剩余量，可把 1 抬回——
             // 层效果照计；护甲/圣盾照常吸收钳后余量。改写类与旧禁魔石归零同口径，非防护层）。
-            if (amount > 1 && target.GetEffectiveCounterCount(CounterRules.SpellbanCounter) > 0)
+            if (amount > 1 && target.HasKeyword(Spellban))
             {
                 amount = 1;
                 EventManager.Instance.Publish(new KeywordAppliedEvent
-                { Target = target, Keyword = CounterRules.SpellbanCounter, Detail = "无实体：受到的伤害固定为 1", Source = source });
+                { Target = target, Keyword = Spellban, Detail = "巨构：受到的伤害固定为 1", Source = source });
             }
 
             // 延时保护（2026-10-30 指示物化，GrantProtection 原子族——读护盾指示物层改写）：
@@ -415,7 +472,8 @@ namespace CardCore.Attribute
             //     ②移防护层**之后**——完全挡住（圣盾/护甲/坚韧/免疫盾全免）不放大、不消耗层；
             //    部分吸收 → 剩余量 +层数放大（圣盾/护甲吸收的是放大**前**的量——护甲先吸再放大，
             //    与移位前终值相等；全挡是唯一行为差异点）。
-            //    破败仪典的「生效后全移」覆盖口随全移改版退役（已是全局默认，光环只剩护甲转易损）。
+            //    破败仪典的「生效后全移」覆盖口随全移改版退役；2026-12-03 光环改版为战斗伤害转易损
+            //    （转换在管线头部提前出，不进本易损放大步——只有效果伤害与未受光环方的战斗伤害会吃到放大）。
             int vulnerable = target.GetEffectiveCounterCount(CounterRules.VulnerableCounter);
             if (vulnerable > 0)
             {
@@ -501,10 +559,10 @@ namespace CardCore.Attribute
                 if (card.IsNonLivingUnit())
                 {
                     int durBefore = card.GetCounterCount(CounterRules.DurabilityCounter);
-                    // 场地特殊化（2026-11-18）：场地每次受伤固定 1 耐久（战斗/效果同口径，
-                    // 与伤害量无关；防护层/易损/无实体已在上方照常结算——只在此「落耐久」一口钳 1）。
-                    CounterRules.LoseDurability(CardCore.GameCore.Instance, card,
-                        CardCore.FieldRules.DurabilityDamage(card, amount),
+                    //（场地受伤固定 1 耐久特判已删——2026-12-03「场地不再单独特殊加巨构效果」定案：
+                    //  场地与普通无生命单位同口径**全额**扣耐久；要减伤走卡面印刷巨构/无实体关键词
+                    //（印刷轨 Printed 不经场地关键词闸，场地特殊化闸只拦 Temp/Setting/光环投递）。）
+                    CounterRules.LoseDurability(CardCore.GameCore.Instance, card, amount,
                         isCombat ? "战斗伤害" : "效果伤害");
                     dealt = Math.Max(0, durBefore - card.GetCounterCount(CounterRules.DurabilityCounter));
                 }

@@ -172,18 +172,7 @@ namespace CardCore.AI.NeuralEnv
             float value;
             if (data != null)
             {
-                if (FieldRules.IsField(card))
-                {
-                    // 场地（2026-12-01 用户定案）：**1 点耐久 = 1 费**；方向决定效果价——
-                    // 作用于双方的（AuraScope=2）双方抵消 → 效果价记 0（只剩耐久）；
-                    // 单侧的按效果价计入（持有时为己方收益）。
-                    float fEff = 0f;
-                    foreach (var def in CardEffectConverter.ConvertAll(data.Effects, data.ID))
-                        if (def != null && !def.IsActivatedEffect) fEff += AutomaticEffectValue(def);
-                    int fDur = card.GetCounterCount(CounterRules.DurabilityCounter);
-                    value = fDur * 1f + (data.AuraScope == 2 ? 0f : fEff);
-                }
-                else if (isCreature && pw + lf > 0)
+                if (isCreature && pw + lf > 0)
                 {
                     value = CardCostService.ContentPriceOf(data);
                     int printed = (data.Power ?? 0) + (data.Life ?? 0);

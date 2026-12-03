@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CardCore.Attribute; // 破败仪典（2026-11-09）：AddCounters 内发布 CounterChangedEvent 需此引用
+using CardCore.Attribute; // 事件类（CounterChangedEvent 等）与本文件签名所用 Attribute 类型引用
+                       //（破败仪典护甲转易损口 2026-12-03 退役——改版后口径见 KeywordRules.ApplyDamageLegacy 破败段）
 
 namespace CardCore
 {
@@ -321,11 +322,10 @@ namespace CardCore
         /// <summary>参数化添加关键词（2026-10-07 值化 + 2026-10-08 不叠加 + 2026-10-09 全轨取代）：
         /// 实例值与生效次数入台账（Value≤0 兜底 1；Limit 1/2/3，-1=无限）；
         /// 同关键词**无论轨别**新实例取代旧实例（旧条目移除、新条目入账，不叠加）。
-        /// 场地特殊化（2026-11-18）：效果授予（非 Printed 轨）对场地空转——咽喉兜底，不写层不发事件。</summary>
+        /// 2026-12-03 场地概念移除：关键词授予不再有场地闸（印刷轨/效果轨同口径）。</summary>
         public static void AddKeyword(this Entity entity, string keyword, KeywordLane lane, Entity source, int value, int limit)
         {
             if (entity == null) return;
-            if (CardCore.FieldRules.BlocksKeywordGrant(entity, lane)) return; // 场地：关键词效果无效（印刷轨不拦）
             if (!entity._keywords.Contains(keyword))
                 entity._keywords.Add(keyword);
             for (int i = entity._keywordGrants.Count - 1; i >= 0; i--)
@@ -440,47 +440,21 @@ namespace CardCore
                 var side = entity is Player p ? p : (entity as Card)?.GetController() ?? (entity as Card)?.GetOwner();
                 var spec = Attribute.CounterRules.Find(counterType);
 
-                // 场地特殊化（2026-11-18 最前闸）：指示物效果对场地无效——效果类正量一律 0 落账
-                //（护甲/圣盾/耐久增加等同收）；引擎初始化（Init：入场耐久）与负量（移除/扣耐久）不拦。
-                // 必须排在禁疗令/破败/绝缘体/铭刻之前（否则铭刻 +1 先落账）。
-                if (kind == Attribute.CounterGrantKind.Effect && CardCore.FieldRules.BlocksCounterGrant(entity))
+                // 带自动效果的结界（2026-11-29 定案；2026-12-03 场地概念移除后只保留这一条）：
+                // 效果类正量指示物一律 0 落账（护甲/圣盾/耐久增加等同收）；引擎初始化（Init：入场耐久）
+                // 与负量（移除/扣耐久）不拦。必须排在禁疗令/绝缘体/铭刻之前（否则铭刻 +1 先落账）。
+                if (kind == Attribute.CounterGrantKind.Effect && CardCore.EnchantmentRules.BlocksCounterGrant(entity))
                     return 0;
 
-                // 禁疗令扩版（2026-11-06）：受光环影响一方的角色与单位不能添加护甲——与「不能回复生命」
-                //（Heal 咽喉）同光环同侧收口；护甲正量投放全经此咽喉（护甲原子/活体护甲同收），
-                // 负量移除不拦（伤害吸收照常）；被拦投放不进铭刻 +1。
-                if (counterType == Attribute.KeywordRules.ArmorCounter
+                // 禁疗令扩版（2026-11-06；2026-12-03 再扩：临时护甲同收）：受光环影响一方的角色与
+                // 单位不能添加护甲（含临时护甲）——与「不能回复生命」（Heal 咽喉）同光环同侧收口；
+                // 护甲/临时护甲正量投放全经此咽喉（护甲原子/临时护甲原子/活体护甲同收），负量移除
+                // 不拦（伤害吸收照常）；被拦投放不进铭刻 +1。
+                if ((counterType == Attribute.KeywordRules.ArmorCounter
+                     || counterType == Attribute.KeywordRules.TempArmorCounter)
                     && side != null
                     && RuleAuraSystem.ScopeHits(RuleAuraComponents.NoHealAura, side))
                     return 0;
-
-                // 破败仪典（2026-11-09）：受光环影响一方的单位与角色获得的护甲转换为等量易损——
-                // 排在禁疗令之后（同侧并存时拦下优先：护甲不加无从转换）、铭刻/绝缘体闸之前
-                //（转换后的易损投放走递归咽喉，铭刻 +1 照沾；绝缘体不拦易损——层照落、效果走读数）。
-                // 转换返回 0（护甲零落账，调用方 CounterChangedEvent 按实际增量发零）；易损侧补发
-                // CounterChangedEvent 驱动浮字/粒子，战报经 KeywordAppliedEvent 单条播报。
-                if (counterType == Attribute.KeywordRules.ArmorCounter
-                    && side != null
-                    && RuleAuraSystem.ScopeHits(RuleAuraComponents.ArmorDecay, side))
-                {
-                    int converted = entity.AddCounters(Attribute.CounterRules.VulnerableCounter, amount, source, kind);
-                    if (converted > 0)
-                        EventManager.Instance.Publish(new CounterChangedEvent
-                        {
-                            Target = entity,
-                            CounterType = Attribute.CounterRules.VulnerableCounter,
-                            Amount = converted,
-                            Source = source,
-                        });
-                    EventManager.Instance.Publish(new KeywordAppliedEvent
-                    {
-                        Target = entity,
-                        Keyword = RuleAuraComponents.ArmorDecay,
-                        Detail = $"破败光环：{EffectText.Name(entity)} 获得的护甲 {amount} 层转换为等量易损（护甲不落账）",
-                        Source = RuleAuraSystem.CarrierOf(RuleAuraComponents.ArmorDecay),
-                    });
-                    return 0;
-                }
 
                 // 绝缘体压制闸（2026-11-09 用户定案：失效/沉睡同样「能加，但效果无效」）：
                 // 加时清零面只剩 StatKind 属性类（属性层是加时回写式，层只是账目——清零=
@@ -784,8 +758,9 @@ namespace CardCore.Attribute
     {
         /// <summary>常规投放（默认档）：过全部获得闸</summary>
         Effect,
-        /// <summary>引擎初始化（场地特殊化 2026-11-18）：入场耐久等引擎主干驱动——不属「赋予」，
-        /// 不过场地/禁疗令等效果闸（EquipRules.OnEnterBattlefield / MorphSystem 初始化走此档）。</summary>
+        /// <summary>引擎初始化（2026-12-03 场地概念移除后只保留「带自动效果结界」闸）：入场耐久等
+        /// 引擎主干驱动——不属「赋予」，不过结界效果闸/禁疗令等（EquipRules.OnEnterBattlefield /
+        /// MorphSystem 初始化走此档）。</summary>
         Init,
     }
 

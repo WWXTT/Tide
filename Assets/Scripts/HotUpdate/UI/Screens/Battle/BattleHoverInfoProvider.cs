@@ -183,9 +183,7 @@ namespace SynergyUI
             bool activeSuppressed = !insulatorActive && SuppressRules.IsActiveSuppressed(sup.silence, sup.sleep);
             bool autoSuppressed = !insulatorActive && SuppressRules.IsAutoSuppressed(sup.nullify, sup.sleep);
 
-            // 场地段（2026-10-29 P8）：场地卡（结界+场地标记）专属——落位固定+顶替语义提示
-            if (data != null && data.IsField)
-                sections.Add("【场地】\n场地·每方一张——落位固定己方场地格；再打场地=顶替（旧场地入墓）");
+            // 场地段已随 2026-12-03 场地概念移除（不再有场地卡专属提示）。
 
             List<string> actives = null, autos = null;
             var effectRows = new List<(string label, string line)>(); // 主动行数据（2026-11-09 预制体行）
@@ -516,21 +514,7 @@ namespace SynergyUI
                     int landCap = pv != null ? pv.LandCap : 0;
                     return $"{who}格 · 彩元素 · 钱包余额 {anyN}/{landCap}（持有不可超过地牌上限；可代替任何元素支付，回合结束消失；不由地牌产出）";
                 }
-                case CellRole.Field:
-                {
-                    // 场地格（2026-10-29 P8 规则接入）：有场地卡=卡名+耐久+顶替引导；空=占位说明。
-                    // 落位权威=BoardState.AssignCells（FieldCell 单源），此处按格反查视图卡。
-                    var fcell = BoardLayout.FieldCell(ownerIdx);
-                    var unit = UnitAt(fcell.x, fcell.z);
-                    var fdata = unit != null ? _dataOf(unit) : null;
-                    if (unit != null && fdata != null && fdata.IsField)
-                    {
-                        int dur = unit.Runtime?.Counters?
-                            .FirstOrDefault(c => c.Key == CardCore.Attribute.CounterRules.DurabilityCounter)?.Value ?? 0;
-                        return $"{who}场地：{unit.Name} · 耐久 {dur}\n场地·每方一张（再打场地=顶替，旧场地入墓）";
-                    }
-                    return $"{who}场地格 · 空\n场地卡打出即落此格——每方一张，只能被自己顶替";
-                }
+                // CellRole.Field 已随 2026-12-03 场地概念移除（格子降为缺口，无悬停）。
                 case CellRole.Middle:
                     return null; // 中线格全数认领为功能格（2026-10-16 产量双格补 lx2/lx4 后无空格）——已改名 hud-tile-*，走各自悬停分支
                 default:

@@ -15,7 +15,7 @@ namespace TideSim
         private static readonly string[] DefaultIds =
         {
             "C_F245F2F9", "C_C3B25F32", "C_A92F5E99", "C_60D27A90", "C_21E4EAC1",
-            "C_EEF587D5", "C_91CE77A8", "C_76B63B4D", "C_D1D6C529", "C_B0EF3C08", "C_AC7FC01F",
+            "C_EEF587D5", "C_91CE77A8", "C_D1D6C529", "C_B0EF3C08", "C_AC7FC01F",
         };
 
         public static int Run(string[] ids)

@@ -70,7 +70,7 @@ namespace SynergyUI
         ///
         /// 2026-11-06 二次四改：
         /// · 卡池行缩略写法统一到 CardRowText（2026-11-13 定案「费用｜名称｜类别｜基础属性参数」：
-        ///   费用=消耗+代价；生物 属性x/x、结界/场地 耐久x、法术 速度x——与卡组构筑界面同源）；
+        ///   费用=消耗+代价；生物 属性x/x、结界 耐久x、法术 速度x——与卡组构筑界面同源）；
         /// · 中栏卡面单击=全屏放大（DeckBuilder OpenZoom 同款：运行时遮罩+360×648 槽×5/3 缩放，
         ///   点遮罩还原；CardUI.prefab 无烘焙节点——遮罩运行时建）；
         /// · 图库占位项退役（画廊只列真实可选图；未选立绘=无高亮格，卡面回落烘焙占位图）；
@@ -145,9 +145,6 @@ namespace SynergyUI
         private RectTransform _attributeZone, _effectZone, _passivesZone, _keysZone;
         private TMP_Text _typeCostText;   // fields/cost-row "CostSquares " 文本节点：卡费文字公式（名带尾空格）
         private UInputField _nameInput, _attackInput, _lifeInput, _durabilityInput;
-        // 场地开关（2026-10-29 P8）：结界专属标记——运行时建钮挂耐久行壳（prefab 零改、不新增美术）
-        private UnityEngine.UI.Button _fieldToggle;
-        private TMP_Text _fieldToggleLabel;
         private readonly Dictionary<CardKind, UnityEngine.UI.Button> _kindButtons = new Dictionary<CardKind, UnityEngine.UI.Button>();
         private readonly Dictionary<CardKind, Color> _kindBtnBase = new Dictionary<CardKind, Color>(); // v2：chip 原底色（选中换 ChipActiveBg/还原）
 

@@ -191,13 +191,28 @@ namespace CardCore.Editor
                    && grantRows.Where(r => CardCore.ComposerCatalog.HasMountBit(r, CardCore.MountKind.NoLinkAura))
                                .All(r => !CardCore.ComposerCatalog.CanMountAsAura(r)),
                    "默认翻转：关键词行（未拉黑）全部可作光环；拉黑行全部不可（CanMountAsAura 统一判定）");
-            var convertedAuraExits = new[] { "GrantStealth", "GrantDivineShield", "GrantReborn", "GrantSpellShield", "GrantSpellban" }
+            // 2026-12-03：效果槽禁关键词不牵连光环面——光环关键词下拉独立走 AuraKeywordChoices，
+            // 这里正向锚住「光环面仍有词条」，防未来把 CanBeTrunkRow 的排除误用到光环库。
+            var auraKeywordChoices = CardCore.ComposerCatalog.AuraKeywordChoices();
+            Assert(auraKeywordChoices.Count > 0 && auraKeywordChoices.Any(c => c.id == "Lifesteal"),
+                   "连接光环关键词库仍开放：AuraKeywordChoices 非空且含吸血（效果槽隐藏不牵连光环面）");
+            var convertedAuraExits = new[] { "GrantStealth", "GrantDivineShield", "GrantReborn", "GrantSpellShield" }
                 .Select(n => CardCore.Attribute.AtomicEffectTable.GetByEnumName(n)).ToList();
             Assert(convertedAuraExits.All(r => r != null)
                    && convertedAuraExits.All(r => !CardCore.ComposerCatalog.HasMountBit(r, CardCore.MountKind.NoLinkAura))
                    && convertedAuraExits.All(r => !CardCore.ComposerCatalog.HasMountBit(r, CardCore.MountKind.Keyword))
                    && convertedAuraExits.All(r => CardCore.ComposerCatalog.HasMountBit(r, CardCore.MountKind.Counter)),
-                   "圣盾/复生/潜行（2026-10-08）/法术护盾（2026-10-09）/无实体（2026-11-02）指示物化：五行退出关键词族（无位 0/位 7）改位 1 指示物——光环挂载由指示物位硬拒");
+                   "圣盾/复生/潜行（2026-10-08）/法术护盾（2026-10-09）指示物化：四行退出关键词族（无位 0/位 7）改位 1 指示物——光环挂载由指示物位硬拒");
+            // 巨构（原无实体，2026-12-03 更名+关键词化回归）：表行 6c38edaa ID 冻结随迁关键词表
+            //（GrantSpellban·EnumName 巨构）+ 新无实体行 78d75f5e（GrantIncorporeal）——双双回关键词族
+            var spellbanRow = CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantSpellban");
+            var incorpRow = CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantIncorporeal");
+            Assert(spellbanRow != null && incorpRow != null
+                   && CardCore.ComposerCatalog.HasMountBit(spellbanRow, CardCore.MountKind.Keyword)
+                   && CardCore.ComposerCatalog.HasMountBit(incorpRow, CardCore.MountKind.Keyword)
+                   && !CardCore.ComposerCatalog.HasMountBit(spellbanRow, CardCore.MountKind.Counter)
+                   && !CardCore.ComposerCatalog.HasMountBit(incorpRow, CardCore.MountKind.Counter),
+                   "巨构（原无实体 2026-12-03 关键词化回归）+ 新无实体（78d75f5e）：两行都在关键词表（位 0 关键词、非指示物）");
             // 守护「位 0 + 位 7 拉黑」断言已删（2026-11-05 位 7 黑名单退役定案——见 1b 注）
             // 2026-10-09 清理：位 3 光环化源断言删除——AddPlusOne/MinusOne 行已随 2026-10-08 永久属性档
             // 退役改名（AddPermanentPlusOne/MinusOne），断言钉旧行名与 10-07 位分类，随表五类重排过时
@@ -216,15 +231,15 @@ namespace CardCore.Editor
             var guardianRow = CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantGuardian");
             Assert(guardianRow != null
                    && CardCore.ComposerCatalog.HasMountBit(guardianRow, CardCore.MountKind.Keyword)
-                   && CardCore.ComposerCatalog.CanBeTrunkRow(guardianRow)
+                   && !CardCore.ComposerCatalog.CanBeTrunkRow(guardianRow)
                    && !CardCore.ComposerCatalog.IsCreatureGrantRow(guardianRow),
-                   "守护关键词化：位 0 + 派生主干资格（可授予），TargetFilter 无 NoRole（结界可宿主）");
+                   "守护关键词化：位 0 + 效果主干资格=false（2026-12-03 关键词只作卡面本体/光环），TargetFilter 无 NoRole（结界可宿主）");
             var tauntRow = CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantTaunt");
             Assert(tauntRow != null
                    && (tauntRow.TargetFilter ?? "") == ""
                    && CardCore.TargetAxisRules.TryParseDomain(tauntRow.Domain, out var tauntAxis)
                    && tauntAxis.Zh == "己方战场:生物",
-                   "效果层关键词可赋予：Grant 行 Domain=己方战场:生物（2026-11-07 特判；自授予 Domain=自己 退役）");
+                   "关键词行域=己方战场:生物（卡面本体/光环条目沿用；效果层已禁挂 2026-12-03）");
             // 光环黑名单断言已删（2026-11-05 用户定案：位 7 黑名单整链退役；2026-10-09 角色通道
             // 裁定随「关键词=生物专属」修订一并作废——角色光环读数已下线）。
             // 回响行（2026-10-07 关键词→普通效果改版）：EchoCopy 普通行——退出 Grant 族（关键词目录不再合成）、
@@ -599,7 +614,7 @@ namespace CardCore.Editor
 
         /// <summary>
         /// 减费三选一（2026-11-02 定案）：① 同一效果只能三选一（有限分支/自由分支/代价）；
-        /// ② 并列添加两个效果禁挂代价；③ 光环类（结界的场地光环/仪典行）禁挂代价；
+        /// ② 并列添加两个效果禁挂代价；③ 光环类（生物/结界载体的范围光环/仪典行）禁挂代价；
         /// ④ 代价行全价 ≤4（2026-11-03 自 3 放宽回 4）；⑤ 分支减费=Then 奖励费值——有限分支 0~3、自由分支 0~6（原 1-5 同批放宽）。
         /// 判定单源=SynergyUI.EffectComposerScreen（DiscountConflictOf / BranchRewardCapViolationOf——
         /// 卡组合保存闸 / addcost 闸 / 效果合成器形态闸与本段共用）。夹具全内存合成，不动卡表。

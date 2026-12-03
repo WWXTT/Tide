@@ -91,8 +91,7 @@ namespace SynergyUI
             sb.Append("P:").Append(card.Power ?? 0).Append('|');
             sb.Append("L:").Append(card.Life ?? 0).Append('|');
             sb.Append("AR:").Append((int)card.ArrowDirections).Append('|');
-            // 场地标记（2026-10-29 P8）：卡面定义参与身份——改标记=换卡 ID；false 不写段（存量卡 id 零漂移）
-            if (card.IsField) sb.Append("FLD:1|");
+            // 场地标记 FLD 段已随 2026-12-03 场地概念移除（旧卡 ID 冻结，不重算存量）。
 
             sb.Append("KW:");
             foreach (var kw in (card.Keywords ?? new List<string>()).OrderBy(k => k))

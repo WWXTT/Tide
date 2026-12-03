@@ -233,7 +233,7 @@ namespace CardCore
         }
 
         /// <summary>域内是否含对方侧卡区（送牌族判定输入；2026-11-30 2.5a：kinds 读取改轴——
-        /// 卡区=Hand/Deck/Graveyard/Exile/ElementPool 五功能区，战场/角色/场地/Self 不在内）。</summary>
+        /// 卡区=Hand/Deck/Graveyard/Exile/ElementPool 五功能区，战场/角色/Self 不在内）。</summary>
         private static bool HasEnemyCardZone(AtomicEffectInstance atom)
             => atom?.Axis != null && atom.Axis.Selectors.Any(s => s != null
                && TargetRegionRules.SideOf(s.Region) == RegionSide.Opposing
@@ -270,13 +270,12 @@ namespace CardCore
         // 可付性=能指定一个目标即可（无数值门槛；1/1 指定扣成 -1/-1 亦成立，死亡照常）——
         // 代价量级限制归数据侧，不在引擎闸。
 
-        /// <summary>单位域代价原子（旧判据=kinds 含战场单位种类 1-4——轴等价=战场/角色/场地
-        /// selector 任一在场；场地派生 kinds 3/4 同属单位位，2026-11-30 2.5a 改轴判定）。</summary>
+        /// <summary>单位域代价原子（旧判据=kinds 含战场单位种类 1-4——轴等价=战场/角色
+        /// selector 任一在场；2026-11-30 2.5a 改轴判定）。</summary>
         public static bool IsUnitDomainCost(AtomicEffectInstance atom)
             => atom != null && atom.Axis != null && atom.Axis.Selectors.Any(s => s != null
                && (TargetRegionRules.ZoneOf(s.Region) == Zone.Battlefield
-                   || (s.Region != TargetRegion.Self
-                       && (TargetRegionRules.IsCharacter(s.Region) || TargetRegionRules.IsFieldRegion(s.Region)))));
+                   || (s.Region != TargetRegion.Self && TargetRegionRules.IsCharacter(s.Region))));
 
         private static bool HasDomain(AtomicEffectInstance atom)
             => !EffectDomainResolver.IsEmpty(atom?.Axis);

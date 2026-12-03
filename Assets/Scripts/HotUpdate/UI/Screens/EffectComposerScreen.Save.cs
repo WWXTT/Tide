@@ -103,11 +103,16 @@ namespace SynergyUI
 
             //（充能形态校验已随 2026-11-05 充能系统动作化改版删除——充能不再是卡上效果。）
 
-            // 宿主时机档位闸（2026-11-14 档位制）：生物=一回合一次+稀有、结界=非生物动作族、
-            // 法术=仅登场；一回合多次=结界专属——违规=保存禁用
-            //（卡编辑模式兜载入旧数据/直改 JSON；效果库模式无宿主不查）
+            // 宿主时机档位闸（2026-12-03）：生物=全部触发时机（触发横置）、结界=非生物动作族、
+            // 法术=仅登场；一回合多次=生物横置/结界耐久——违规=保存禁用
+            //（卡编辑模式兜载入旧数据/直改 JSON；效果库模式无宿主不查）。
+            // 2026-12-03 追加宿主×光环形态闸：生物只能挂范围光环、法术禁一切光环。
             string timingTierErr = HostTimingTierError();
             if (timingTierErr != null) errs.Add(timingTierErr);
+
+            // 宿主×光环形态闸（2026-12-03）：生物只能挂范围光环、法术禁一切光环——载入旧数据/切宿主兜底
+            string hostAuraErr = HostAuraShapeError();
+            if (hostAuraErr != null) errs.Add(hostAuraErr);
 
             // 高亮框：违规→临时挂到首个违规区下拉伸填充；全合规→回 EffectUI 根下隐藏
             if (focus != null) FocusGuideFrame(focus);
@@ -632,8 +637,8 @@ namespace SynergyUI
 
             private HashSet<MountKind> Mounts => MountKindExtensions.ParseCsv(Cfg?.MountKinds ?? "");
 
-            /// <summary>关键词类原子（位 0 Keyword）——库行点击同关键词面板：恒为他人赋予形态
-            ///（kinds/domain 不写=行默认域 + str=关键词 id）。</summary>
+            /// <summary>关键词类原子（位 0 Keyword）——2026-12-03 起效果层禁挂（库行隐藏、
+            /// CanBeTrunkRow=false）；保留识别供旧档读回与光环库复用，不再有「赋予形态落槽」。</summary>
             public bool IsKeywordAtom => Cfg != null && Mounts.Contains(MountKind.Keyword);
 
             /// <summary>指示物类原子（位 1 Counter，2026-10-07 与关键词同型）：落槽=赋予形态

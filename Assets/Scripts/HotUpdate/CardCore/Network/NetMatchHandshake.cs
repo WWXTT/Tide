@@ -196,10 +196,10 @@ namespace CardCore.Network
 
         // ======================================== 服务器侧 ========================================
 
-        /// <summary>校验客户端卡组提交：卡表全命中 + 唯一键卡每卡组限 1 张（同名卡可重复——
-        /// 2026-10-11 构筑规则③）+ 效果/原子引用闭环 +
-        /// 提交方摘要与服务器按同一卡组计算的摘要一致。失败返回 false，reason 为拒绝文案
-        /// （Error 帧载荷）；成功 reason=null。</summary>
+        /// <summary>校验客户端卡组提交：卡表全命中 + **唯一门**每卡组限 1 张（同名卡可重复——
+        /// 2026-10-11 构筑规则③；同名范围光环 2026-12-03 起改警告制，不在服务器硬拦）+
+        /// 效果/原子引用闭环 + 提交方摘要与服务器按同一卡组计算的摘要一致。失败返回 false，
+        /// reason 为拒绝文案（Error 帧载荷）；成功 reason=null。</summary>
         public static bool ValidateDeckSubmit(MsgDeckSubmit submit, out string reason)
         {
             if (submit == null || submit.CardIds == null || submit.CardIds.Length == 0)
@@ -210,9 +210,10 @@ namespace CardCore.Network
 
             var problems = new List<string>();
 
-            // 构筑限量键（规则②，2026-10-11；2026-11-29「唯一」改版）：唯一门/仪典**每卡组 1 张**
-            // ——与 DeckBuilderScreen 添加口/保存口同口径（ComposerCatalog.DeckUniqueSlots/SlotCapacity
-            // 单源）。容量门（命运一抽「每 10 张 1 张」）已于 2026-11-29 整族退役。
+            // 构筑限量键（规则②，2026-10-11；2026-11-29「唯一」改版；2026-12-03 光环改警告）：
+            // **唯一门**仍每卡组 1 张；同名范围光环不再硬拦——服务器跳过 aura: 键，放行重复卡组
+            //（添加口已弹窗警告；对局中由 RuleAuraSystem 同名闸封锁）。容量门（命运一抽「每 10 张
+            // 1 张」）已于 2026-11-29 整族退役。
             // 旧「卡组不重复」铁律已随 2026-10-11 构筑规则③（30-60 张、同名可重复）废止——
             // 2026-10-26 修复：预组副本类卡组（同名多册合法、构筑界全绿可保存）曾在此被拒，
             // 表现为「保存通过但联机提交不可用」的口径断裂。
@@ -224,6 +225,7 @@ namespace CardCore.Network
                 if (card == null) continue; // 缺卡另报
                 foreach (var slot in ComposerCatalog.DeckUniqueSlots(card))
                 {
+                    if (ComposerCatalog.IsAuraSlot(slot.Key)) continue; // 同名光环=警告制，服务器放行
                     slotTotals[slot.Key] = slotTotals.TryGetValue(slot.Key, out var n) ? n + 1 : 1;
                     slotCounts[slot.Key] = slot.Display;
                 }
@@ -236,7 +238,7 @@ namespace CardCore.Network
                     slotExamples.Add(slotCounts[kv.Key]);
             }
             if (slotExamples.Count > 0)
-                problems.Add($"卡组含超额限量卡 ×{slotExamples.Count}（如 {slotExamples[0]}——唯一门/仪典每卡组限 1 张）");
+                problems.Add($"卡组含超额限量卡 ×{slotExamples.Count}（如 {slotExamples[0]}——唯一门每卡组限 1 张）");
 
             // 专一纯度（2026-11-30 定案）：含专一卡时——卡组只能由一种卡携带专一（不同卡即使
             // 奖励内容相同也不得同带），且任何卡不得携带其他有限分支/自由分支效果。与
@@ -387,10 +389,9 @@ namespace CardCore.Network
                 return;
             }
             var super = referenced is IHasSupertype ht ? ht.Supertype : referenced.Supertype;
-            bool typeOk = !referenced.IsField
-                          && (super == Cardtype.Creature || super == Cardtype.Enchantment);
+            bool typeOk = super == Cardtype.Creature || super == Cardtype.Enchantment;
             if (!typeOk)
-                missing.Add($"引用卡 {atom.str} 类型不符（须{(referenced.IsField ? "非场地" : "")}生物/结界"
+                missing.Add($"引用卡 {atom.str} 类型不符（须生物/结界"
                             + $"{(isMorphRef ? "（变形赋予）" : "")}）");
         }
 

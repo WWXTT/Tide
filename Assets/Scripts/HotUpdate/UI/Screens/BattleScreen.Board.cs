@@ -538,7 +538,7 @@ namespace SynergyUI
         private static List<EffectDefinition> UnitActivatedEffects(BattleCardView card)
         {
             if (card?.CoreCard == null) return new List<EffectDefinition>();
-            // 结界禁主动（2026-10-15 改版）：来源闸镜像——防御旧数据/运行时改写，不亮死按钮
+            // 结界禁主动（2026-12-03 用户确认）：来源闸镜像——防御旧数据/运行时改写，不亮死按钮。
             if (CardCore.Attribute.CounterRules.UsesDurabilityEconomy(card.CoreCard))
                 return new List<EffectDefinition>();
             return GameActions.GetCardEffectDefinitions(card.CoreCard)

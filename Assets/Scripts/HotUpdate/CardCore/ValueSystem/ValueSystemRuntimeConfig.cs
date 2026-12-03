@@ -88,7 +88,7 @@ namespace CardCore
     /// 发动时机系数桶（表 Category=TimingFactor）——**2026-11-14 档位制后只作兜底**：
     /// 计价读 TimingWeights.json 的 Bucket（TimingTier）+ Factor；本段仅在权重表不可读/缺行时
     /// 给**稀有档**回落 Once（一回合一次/一回合多次/主动三档恒 1，不经本段）。
-    /// 档位语义：PerTurn 一回合一次=1；Rare 稀有=触发概率；Multi 一回合多次=1（结界专属，耐久每次 −1）；
+    /// 档位语义：PerTurn 一回合一次=1；Rare 稀有=触发概率；Multi 一回合多次=1（生物触发横置/结界耐久每次 −1）；
     /// Active 主动=1（现付不进时序）。
     /// 历史：2026-11-05 收敛单次/多次两档 ×1；2026-11-09 拆生物专属档 ×1.5；2026-11-10 由
     /// TimingWeights.json 逐时机表接管；2026-11-14 改档位制（一回合一次/稀有/一回合多次）。
@@ -99,7 +99,7 @@ namespace CardCore
     {
         public float Once = 1f;           // 兜底·稀有档缺行时用（其余档恒 1，不经本口）
         public float Repeat = 1f;         // 留档（档位制后无消费方）
-        public float CreatureOnly = 1.5f; // 留档（档位制后无消费方——生物动作族已归 PerTurn 恒 1）
+        public float CreatureOnly = 1f;   // 留档（档位制后无消费方——生物动作族已归 PerTurn 恒 1；2026-12-03 收尾 1.5→1.0，f 恒 ≤1）
     }
 
     /// <summary>
@@ -161,7 +161,7 @@ namespace CardCore
     // TimingFactorConfig 缩为 Once/Repeat 两字段，31 行逐时机表整删。
     // 2026-11-09 修订：攻/守/横置族为生物专属状态（结界不横置、法术不驻场），从多次档拆出
     // 2026-11-14 修订：改档位制（一回合一次/稀有/一回合多次），本段只留稀有档兜底
-    // CreatureOnly=1.5 单列计价，只有生物可挂；Repeat 回归周期/观察族结界专属口径。
+    // CreatureOnly（历史 1.5→1.0，2026-12-03 收尾；留档无消费方）；Repeat 回归周期/观察族结界专属口径。
 
     /// <summary>
     /// 开局/全局规则数值（表 Category=GameRules，2026-10-13 迁表定案：逻辑不动、数值出代码——
@@ -256,7 +256,7 @@ namespace CardCore
         /// <summary>耐久单价：0.5 灰/点（2026-11-14 基础属性归灰定案，落桶见 CardCostService.StatBucketsOf；
         /// 2026-11-03 耐久改蓝口径作废）。</summary>
         public float DurabilityUnitCost = 0.5f;
-        /// <summary>场地光环（原规则光环）单侧溢价系数（2026-10-30 定案）：极性 ±1 仪典作用面收窄单侧
+        /// <summary>范围光环（原规则光环）单侧溢价系数（2026-10-30 定案）：极性 ±1 仪典作用面收窄单侧
         ///（+1 仅己方 / −1 仅对方）后，表价（按对称双方校准）× 本系数；双方档仍 ×1。具体值用户可调。</summary>
         public float RuleAuraSingleSideFactor = 1.5f;
     }

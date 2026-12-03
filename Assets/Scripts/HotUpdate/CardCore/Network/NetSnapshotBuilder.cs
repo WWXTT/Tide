@@ -188,7 +188,7 @@ namespace CardCore.Network
                 : core.ZoneManager.GetCards(player, zone) ?? new System.Collections.Generic.List<Card>();
             var states = cards.Select(ToSortedCardState).ToArray();
 
-            // v19 盘面区带绝对坐标：Battlefield（单位+场地卡——场地卡在 FieldCell 格）与
+            // v19 盘面区带绝对坐标：Battlefield（单位（场地卡已随 2026-12-03 移除））与
             // ElementPool（地牌色格）按 BoardState 真值覆盖；TryGetCell 未命中保持 -1
             //（未落格/容量外），客户端走 fallback。手牌/墓地/除外等非盘面区天然不命中。
             if (board != null && (zone == Zone.Battlefield || zone == Zone.ElementPool))

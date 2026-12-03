@@ -70,7 +70,7 @@ namespace CardCore
             //    战场+技能栏卡的 IsActivatedEffect 定义（含 Activate_Response 响应档——构筑
             //    体系注释本就写明「归响应窗口」，本次接上）。逐效果：PendingEffect.Create
             //    单源算速（BaseSpeed）→ 速度门 →
-            //    executor.CanActivate 可发动性全检（结界禁主动/横置/沉默/沉睡/条件/费用/目标域
+            //    executor.CanActivate 可发动性全检（耐久/横置/沉默/沉睡/条件/费用/目标域
             //    ——这些是「可发动性」过滤，不是连锁条件）。阶段走 TurnEngine 真值
             //    （StackEngine.CurrentPhase 是死字段勿读）。
             var executor = engine.GetExecutor();
@@ -135,7 +135,7 @@ namespace CardCore
             //    代价（定案接受）：自己每次出牌/宣攻后，手里有**严格更快**且可付的卡就会
             //    弹「连锁吗」——让过=点「不连锁」（自己的 0 速/同速手牌不再进弹窗，含
             //    登场效果锚点场景——10-17 归属台账盲区由全严格大于口径根除）。
-            //    其余过滤是「可发动性」而非连锁条件，全保留：CanPlay 钩子、同名仪典闸、
+            //    其余过滤是「可发动性」而非连锁条件，全保留：CanPlay 钩子、同名范围光环闸、
             //    代价门槛、永久物战场容量、任一模式可付+目标域有候选（付不起/指不了的不进弹窗，
             //    同"候选=0 跳过弹窗"口径）。目标不在此预选：cast 结算期经 TargetSelectionService
             //    反问（本地=Region 面板）。

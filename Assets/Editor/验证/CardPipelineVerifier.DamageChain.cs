@@ -292,13 +292,23 @@ namespace CardCore.Editor
                 },
                 b => new Entity[] { b.Made[0], b.Made[1] });
 
-            // G9 无实体钳 1
-            DamageChainGolden(core, p1, p2, "无实体钳1", false, 5,
+            // G9 巨构钳 1（原无实体；2026-12-03 更名+关键词化，表行 6c38edaa ID 冻结沿用）
+            DamageChainGolden(core, p1, p2, "巨构钳1", false, 5,
                 b =>
                 {
                     b.Make(p1, "钳攻", 3, 5);
                     var t = b.Make(p2, "钳靶", 2, 5);
-                    t.AddCounters(CounterRules.SpellbanCounter, 1);
+                    t.AddKeyword(KeywordRules.Spellban, CardCore.KeywordLane.Status);
+                },
+                b => new Entity[] { b.Made[0], b.Made[1] });
+
+            // G9b 无实体清零（2026-12-03 新关键词，绿8 表行 78d75f5e）：战斗伤害 0（效果伤害照常）
+            DamageChainGolden(core, p1, p2, "无实体清零", true, 3,
+                b =>
+                {
+                    b.Make(p1, "虚攻", 3, 5);
+                    var t = b.Make(p2, "虚靶", 2, 5);
+                    t.AddKeyword(KeywordRules.Incorporeal, CardCore.KeywordLane.Status);
                 },
                 b => new Entity[] { b.Made[0], b.Made[1] });
 

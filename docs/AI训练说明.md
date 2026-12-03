@@ -327,10 +327,10 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 
 ## 4. 动作空间与冻结面（单一来源）
 
-> **当前契约（2026-11-29 起 v23，不回退）**：
-> `LayoutVersion=23` / 动作 **26 维** / 卡特征 **160** / 卡槽 **191** / globals **100** /
+> **当前契约（2026-12-01 起 v24，不回退）**：
+> `LayoutVersion=24` / 动作 **26 维** / 卡特征 **160** / 卡槽 **191** / globals **108** /
 > 14 个动作类型（含 `DiscardChoice=13`；`Charge=12` 墓碑）。
-> v23 增量 = 每卡 `[158]unmetMask` + `[159]fixableThisTurn`（动作预测 A，见[动作预测_实施计划](动作预测_实施计划.md)）。
+> v24 增量 = globals +8 绿计划量 `g[100..107]`（v23 的 `[158]unmetMask` + `[159]fixableThisTurn` 保留；见 [AI训练_P2_改代码单](AI训练_P2_改代码单_2026-12.md)）。
 > 覆盖范围：P-1 + P0 + P1 + P2 + P3.1 手牌上限弃牌 + P3.2 预言三选一 + P4-5.3 训练池（87 张 = TrainingCards 84 + 教学双标签 3）。
 > **不在本轮**：P3.3 handler 反问（Redirect/Discover 无卡；DiscardCard 有域走既有 spec）、
 > B-5 响应主动信号、C-1 占卜排列、C-2 虚拟手牌（模型已有行、SimpleAI 无）。
@@ -347,7 +347,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 ### 4.1 玩家动作 → 模型动作行（2026-11-19 全量对账）
 
 > 判定：✅=有对应动作行且能选到该决策；⚠️=有行但目标/参数不全或样本未出现；❌=无行/整卡被闸；—=无 UI 入口或已退役。
-> 现行 `TideObservation.NAction=26`、`LayoutVersion=23`（2026-11-29 动作预测 S2 升版）。
+> 现行 `TideObservation.NAction=26`、`LayoutVersion=24`（2026-12-01 P2 绿计划量升版）。
 > 顶层动作类型 **14 个**（含 `Charge` 墓碑、`DiscardChoice=13`；活 13 个）；人类另有“参数型”动作（移动格/落格）与结算期选择。
 
 **主阶段（自己回合 Main）**
@@ -356,8 +356,8 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 |---|---|---|---|---|
 | 1 | 出牌（含抉择模式/目标/动态数量/参照/牌库顶） | 手牌拖拽 → `PlayCardFinal` | `PlayCard`（每模式×目标集一行） | ✅ |
 | 2 | 放地（锁色） | 手牌拖到元素池 | `PlayLand`（ModeIndex=色） | ✅ |
-| 3 | 发动主动效果 | 战场/场地区卡按钮 | `Activate`（目标集展开） | ✅ |
-| 4 | 攻击（单位/角色→单位/角色/场地） | 攻击宣言 | `Attack`（含 HeroAttacker/场地） | ✅ |
+| 3 | 发动主动效果 | 战场卡/技能卡按钮 | `Activate`（目标集展开） | ✅ |
+| 4 | 攻击（单位/角色→单位/角色） | 攻击宣言 | `Attack`（含 HeroAttacker） | ✅ |
 | 5 | 英雄技能（多效果择一） | 技能按钮 | `HeroSkill`（ModeIndex=效果） | ✅ 多效果 + P0 无域目标（prefix-k） |
 | 6 | 横置带 `LandTrait` 生物产色 | 生物按钮 | `TapCreature` | ⚠️ 行有；随机池当前 0 出现（自动横置支付后退役） |
 | 7 | 移动单位（选格） | `CellSelectionService` | `[14]moveCellX/[15]moveCellZ` | ✅ P1（v17） |
@@ -425,7 +425,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 
 ### 4.3 动作特征 / 布局版本 / 冻结面
 
-- 现行：**v23（2026-11-29）/ 卡特征 160 / 卡槽 191 / globals 100 / 动作 26 维（512×26）/ 14 动作类型**。
+- 现行：**v24（2026-12-01）/ 卡特征 160 / 卡槽 191 / globals 108 / 动作 26 维（512×26）/ 14 动作类型**。
   v23 增量：每卡 `+[158]unmetMask`（1 费用不足 / 2 缺色 / 4 目标不合法 / 8 代价未满足 / 16 其他，0=可用）、
   `+[159]fixableThisTurn`（只对费用不足/缺色给 1）——见[动作预测_实施计划](动作预测_实施计划.md) §1。
   旧 checkpoint/ONNX/fixture 按 dims 拒载；热启动走 `merge_params_by_shape`。
@@ -505,7 +505,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
   行全部退役——`MaxTargetCombos=24`/`MaxSubsetRows=64`/`MaxPrefixRows=24`/`MaxExpansionRows=128` 删除，
   行数=当前 spec 候选数+可变档提交行 1 条；根因=4 目标行只编码前 3 导致 `FoldEquivalentRows` 误并，18→9）。
   移动行上限 `MaxMoveRows=18`，宣言行 **2026-11-29 起=空宣言单行**（`MaxDeclareRows=16` 已删，不再枚举候选），落格行 `MaxPlaceRows=9`（以上不变），弃牌组合 `MaxDiscardRows` 截断+默认组（**已废弃 2026-11-24 A0 逐张弃**：改每张手牌一行、无截断，24 转用为引擎逐张轮次硬上限）。
-- **P2 落格**：永久物（生物/结界）PlayCard/RespondPlay 行×空格逐格展开；`[17]=0..8`，法术/场地恒 -1；
+- **P2 落格**：永久物（生物/结界）PlayCard/RespondPlay 行×空格逐格展开；`[17]=0..8`，法术恒 -1（场地卡已随 2026-12-03 移除）；
   Apply 声明成功即 PinCard（`MoveUnitRules.Current` 单源，无棋盘跳过）。旧 checkpoint/ONNX/fixture 全部作废
   （A2 对账 v18/18、export 冒烟 512x18、SpecMaster 16/0）。
 - **P3.1 弃牌**：`DiscardChoice=13` 独立枚举口（`HandLimitDiscardGate` 停靠模型座；非模型座旧行为），
@@ -652,7 +652,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 ## 6. 训练前自检清单（分钟级，先跑这个再开训）
 
 1. **契约对账**：`Tools/规范总校验（2026-11-02 定案）` → 卡表 hash / 布局版本 / ONNX stamp 三项
-   - **训练副本**：`C:\UnityProject\Tide_train` 必须与 main 同版本（`LayoutVersion=23` / `NAction=26` /
+   - **训练副本**：`C:\UnityProject\Tide_train` 必须与 main 同版本（`LayoutVersion=24` / `NAction=26` /
      `LAYOUT_VERSION=23` / `N_ACTION_FEATURES=26` / `N_CARD_FEATURES=160`；TrainingCards 84 tag + 教学双标签 3 = 池 87）。
      旧副本会训练错环境；开训前 `make_train_copy.ps1 -Refresh` 并复跑规范总校验。
 2. **动作空间审计**：`python tide_rl/audit_action_space.py --episodes 100` → 死动作比例。
@@ -705,7 +705,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
   `OnnxTidePolicy.ValidateModelLayout`（dims + 池尺寸硬校验）取代），
   `NeuralAiDriver` 响亮回落 SimpleAI（`Assets/Scripts/HotUpdate/AI/NeuralAI/NeuralAiDriver.cs:91`）。
   **（2026-11-29 更新：`Assets/Art/AIModels` 现放 2026-11-27 导出的 v20 过渡件〔fixture 头
-  `layout_version 20 / nCard 157 / nGlobal 88 / nAction 20`〕；当前契约 v23〔160/100/26/池
+  `layout_version 20 / nCard 157 / nGlobal 88 / nAction 20`〕；当前契约 v24〔160/108/26/池
   16384·4096；2026-11-29 晚动作预测 S2 由 v22/158 升版，见 docs/动作预测_实施计划.md〕会直接拒载——
   重训 + 重导出前难度 2 的模型 AI 不可用。）**
   **入口已接、缺的是"训练完 → 重导出 → 换模型"这一步**：木桩测试难度 2 = `NeuralAiDriver`（模型）；

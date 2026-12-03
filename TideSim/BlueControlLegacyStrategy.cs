@@ -649,7 +649,7 @@ namespace CardCore.AI
             // 手牌 instant 候选分类（每张连同其模式原子与施放费）
             ResponseOption cheapest = null; int cheapestCost = int.MaxValue;
             ResponseOption bounce = null, freeze = null, disrupt = null, directDamage = null;
-            ResponseOption spellban = null; // 组3 无实体候选（宣攻专道专用）
+            ResponseOption spellban = null; // 组3 巨构候选（原无实体，2026-12-03 更名；宣攻专道专用）
             int directDamageValue = 0;
             bool oppHasCreature = false;
             foreach (var e2 in core.ZoneManager.GetCards(opp, Zone.Battlefield) ?? new List<Card>())
@@ -659,8 +659,8 @@ namespace CardCore.AI
             foreach (var o in options)
             {
                 if (o == null || o.Kind != ResponseOption.ResponseKind.HandCard || o.SourceCard == null) continue;
-                // 组3 无实体卡（幻壁·GrantSpellban，2026-11-02 蓝套v3 用户口径）：剥离通用候选池，
-                // 只走下方宣攻专道——不在自家/非宣攻窗口被「低费换高费」当燃料烧掉。
+                // 组3 巨构卡（幻壁·GrantSpellban，2026-11-02 蓝套v3 用户口径；原「无实体」2026-12-03 更名巨构）：
+                // 剥离通用候选池，只走下方宣攻专道——不在自家/非宣攻窗口被「低费换高费」当燃料烧掉。
                 bool isSpellban = false;
                 foreach (var atom in ModeAtoms(o.SourceCard, o.ModeIndex))
                     if (atom != null && atom.Type == AtomicEffectType.GrantSpellban) { isSpellban = true; break; }
@@ -687,7 +687,7 @@ namespace CardCore.AI
             if (disrupt != null && EnemyTotalPower(core, opp) >= 4) return disrupt;
             if (freeze != null && HasEnemyPoolLand(core, opp)) return freeze; // 冻结：只冻对方地牌
 
-            // 组3 无实体卡专道：只在对手回合、栈顶为对手**攻击宣言**时出手（对手回合+对手发起已由前置保证）。
+            // 组3 巨构卡专道（原无实体）：只在对手回合、栈顶为对手**攻击宣言**时出手（对手回合+对手发起已由前置保证）。
             // 优先级（用户定案）：① 己方角色生命 ≤7（快死）→ 必用；② 对手战场总攻击力 ≥5 → 用；
             // ③ 总攻 <5 → 放弃（本窗不作主，也不回流通用链）。
             if (spellban != null && top.IsAttackDeclaration)

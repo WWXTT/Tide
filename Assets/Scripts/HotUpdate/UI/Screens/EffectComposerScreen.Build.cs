@@ -241,14 +241,14 @@ namespace SynergyUI
             // ——OnAtomicEffect* 三段 / OnSummon 召唤进场 / OnPhase* 阶段起止 / OnGameStart 游戏开始 /
             // OnOtherCreatureDeath / OnRoleDeath，2026-10-09 定案）。
             //
-            // **2026-11-14 档位制**：自动效果按一回合内触发次数分三档，档位单源=TimingWeights.TierOf
+            // **2026-12-03 大改**：自动效果按一回合内触发次数分三档，档位单源=TimingWeights.TierOf
             //（表 Bucket）：
             // · 一回合一次（PerTurn）：攻击/守卫/回合开始/准备阶段/回合结束/登场/进场/游戏开始/被攻击/
             //   横置/重置——默认每回合至多触发一次，时机系数恒 1；生物/结界可挂（攻/守/横置/重置=生物专属）。
             // · 稀有（Rare）：被破坏/被除外/死亡/离场/墓地回场/角色死亡/占卜——比一回合一次更难触发，
             //   按概率给系数（表 Factor）；生物/结界可挂。
             // · 一回合多次（Multi）：抽牌/伤害/使用卡牌/结算观察/阶段起止/其他生物进出场/施法——
-            //   只能挂结界，每次触发扣表值耐久（GameRules.AutoEffectDurabilityCost，默认 1）；生物/法术拒。
+            //   生物/结界都可挂：生物每次触发横置（横置即限频），结界每次触发扣耐久（默认 1）；法术拒。
             // 宿主过滤=EffectEligibility.HostCanTakeTiming 单源；效果库模式无宿主全开。
             bool hostFilters = _editingCard != null;
             _timings = TimingZh.Keys
@@ -274,19 +274,20 @@ namespace SynergyUI
                 + "（攻/守/横置/重置只有生物能挂）；"
                 + "稀有=被破坏/被除外/死亡/离场/墓地回场/角色死亡/占卜——更难以触发，沿用按概率得到的系数"
                 + "（如 被破坏 0.55、被除外 0.12）；"
-                + "一回合多次=抽牌/伤害/使用卡牌/结算观察/阶段起止/其他生物进出场等——只能挂在结界上，"
-                + $"每次触发扣 {CounterRules.AutoEffectDurabilityCost} 点耐久，耐久归零销毁。"
+                + "一回合多次=抽牌/伤害/使用卡牌/结算观察/阶段起止/其他生物进出场等——生物/结界都能挂："
+                + "生物同一批触发先入栈、批末横置（重置后可再触发），"
+                + $"结界每次触发扣 {CounterRules.AutoEffectDurabilityCost} 点耐久（耐久归零销毁）。"
                 + "系数单源=Configs/TimingWeights.json（Bucket 档位 + Factor 系数），改表即同步这里与计价。"
                 + "其余效果无次数限制，仅同一效果每回合超过 30 次按自循环截断。点选项看各时机说明。",
                 idx => idx >= 0 && idx < _timings.Count ? TimingDescZh(_timings[idx]) : null);
         }
 
-        /// <summary>时机档位标签（2026-11-14 档位制）：一回合一次（生物动作族/双宿主分别标注）/
-        /// 稀有 / 一回合多次（结界专属）。</summary>
+        /// <summary>时机档位标签（2026-12-03）：一回合一次（生物动作族/双宿主分别标注）/
+        /// 稀有 / 一回合多次（生物横置/结界耐久）。</summary>
         private static string TimingTierZh(TriggerTiming t)
         {
             var tier = TimingWeights.TierOf(t);
-            if (tier == TimingTier.Multi) return "一回合多次·结界专属";
+            if (tier == TimingTier.Multi) return "一回合多次";
             if (tier == TimingTier.Rare) return "稀有";
             if (tier == TimingTier.Active) return "主动";
             if (EffectEligibility.IsTapAnchoredTiming(t)) return "一回合一次·生物专属";
@@ -331,8 +332,8 @@ namespace SynergyUI
                         }
                         if (HostForbidsVoluntary && pick.value == (int)EffectActivationType.Voluntary)
                         {
-                            ShowToast("结界只挂自动/光环——主动效果已随 2026-10-15 改版退役");
-                            SyncActivationVisibility(); // 弹回当前合法值
+                            ShowToast("结界只挂自动/光环——主动效果已退役（2026-12-03 用户确认）");
+                            SyncActivationVisibility();
                             return;
                         }
                         if (HostRequiresVoluntary && pick.value != (int)EffectActivationType.Voluntary)
@@ -370,7 +371,7 @@ namespace SynergyUI
                 ShowToast($"动态数量仅主动效果可用——已把 {cleared} 个原子收为 1 个目标");
         }
 
-        /// <summary>宿主形状谓词（2026-10-15 深夜三类卡改版）：结界禁主动（只挂自动/光环）、
+        /// <summary>宿主形状谓词（2026-12-03 用户确认）：结界仍禁主动（只挂自动/光环）；
         /// 法术只挂主动（1~3 个，施放时弹窗抉择其一）。效果库模式（无宿主）两态全开。</summary>
         private bool HostForbidsVoluntary
             => _editingCard != null && _editingCard.Supertype == Cardtype.Enchantment;
@@ -378,9 +379,13 @@ namespace SynergyUI
         private bool HostRequiresVoluntary
             => _editingCard != null && _editingCard.Supertype == Cardtype.Spell;
 
-        /// <summary>宿主禁挂连接光环（改版配套）：生物（连接光环专属结界）与法术（只挂主动效果）。</summary>
+        /// <summary>宿主禁挂**当前光环形态**（2026-10-15 改版；2026-12-03 生物开放范围光环）：
+        /// 法术禁一切光环（只挂主动效果）；生物只禁连接光环——范围光环形态可挂。
+        /// 连接光环仍为结界专属（载体需箭头/条目，生物无连接位）。</summary>
         private bool HostBlocksAura
-            => _editingCard != null && _editingCard.Supertype != Cardtype.Enchantment;
+            => _editingCard != null
+               && (_editingCard.Supertype == Cardtype.Spell
+                   || (_editingCard.Supertype == Cardtype.Creature && _mode != ComposeMode.RangeAura));
 
         /// <summary>发动方式/时机的可见性与档位锁定（2026-10-05 两槽定案）：
         /// 并列=主动/自动两态全开（主动档时机钉 Activate_*、离开回落 OnPlay——2026-10-02 定案不变；
@@ -392,7 +397,7 @@ namespace SynergyUI
             bool aura = IsAuraMode(_mode);
             var h = _graph.header;
 
-            // 宿主形状归一（2026-10-15 深夜改版——载入旧数据/切换宿主时兜底）：
+            // 宿主形状归一（2026-12-03 用户确认——载入旧数据/切换宿主时兜底）：
             // 结界禁主动（钉回自动）；法术只挂主动（钉 Voluntary+Activate_*）。
             if (!aura)
             {

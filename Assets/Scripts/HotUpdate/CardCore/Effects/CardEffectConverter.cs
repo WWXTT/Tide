@@ -107,17 +107,14 @@ namespace CardCore
                 def.AnchorCostPin = data.AnchorCost != null ? data.AnchorCost.Clone() : new ElementCost();
             }
 
-            // 关键词型原子不得作主动（2026-10-02 定案；2026-11-07 关键词特判后对现行关键词恒不触发）：
-            // 旧自指 Grant 原子（=给自己加关键词——横置换静态身份无意义）仍告警剔除；现行关键词行
-            // 域=己方战场:生物（赋予通道）不命中——本闸保留给旧档自指行/未来例外。
-            // 判定委托 ComposerCatalog.IsKeywordStyleGrant（与合成器 UI 同源）。
-            if (isActivated)
-            {
-                int removed = RemoveKeywordStyleGrants(data);
-                if (removed > 0)
-                    TideLog.Warn($"[CardEffectConverter] 卡 {sourceCardId} 效果 {data.Id} 为主动：" +
-                                 $"已剔除 {removed} 个关键词型 Grant 原子（关键词不得作为主动效果；赋予型不受限）");
-            }
+            // 效果层关键词赋予通道删除（2026-12-03 定案）：不论主动/自动/倒计时，一律剔除
+            // Grant 关键词原子（含槽级 Branch.Then 奖励与代价 payload）。关键词唯一合法口=
+            // 卡面本体 effectIds 直引（CardLoader 装载为 Printed）与连接光环 keyword 条目。
+            int removedKeywordGrants = RemoveKeywordGrants(data);
+            if (removedKeywordGrants > 0)
+                TideLog.Warn($"[CardEffectConverter] 卡 {sourceCardId} 效果 {data.Id}：" +
+                             $"已剔除 {removedKeywordGrants} 个效果层关键词赋予原子" +
+                             "（2026-12-03 定案——关键词只能由卡面本体/连接光环提供）");
 
             // 主序列通道裁决（2026-10-05 双通道翻倍修复）：Steps 非空=节点化主序列为唯一来源——
             // AtomicEffects 只是它的扁平投影（合成器 BuildCardEffect 同源双写），两通道并载时
@@ -467,47 +464,68 @@ namespace CardCore
         //  声明值（玩家在合成器选引擎评估窗口），不再随奖励效果时机反钉——主动效果作奖励时
         //  引用时机反钉会令事件类型永不匹配（Activate_* 无事件锚=引擎永不评估）。）
 
-        // ======================================== 关键词型原子主动校验（2026-10-02 定案） ========================================
+        // ======================================== 效果层关键词赋予剔除（2026-12-03 定案） ========================================
 
-        /// <summary>剔除主动效果内的关键词型 Grant 条目：AtomicEffects（含引擎奖励落点）+ Steps 全树
-        ///（原子步骤整步移除、then/else 列表移除、抉择分支递归）。返回剔除数。</summary>
-        private static int RemoveKeywordStyleGrants(CardEffectData data)
+        /// <summary>剔除效果内的关键词 Grant 条目：AtomicEffects（含槽级 Branch.Then 递归）+
+        /// Steps 全树（原子步骤整步移除、then/else 列表移除、抉择分支递归）+ 代价 payloads。
+        /// 返回剔除数。关键词唯一合法口=卡面本体/连接光环——效果层不再有赋予通道。</summary>
+        private static int RemoveKeywordGrants(CardEffectData data)
         {
             if (data == null) return 0;
-            int removed = data.AtomicEffects?.RemoveAll(IsKeywordStyleEntry) ?? 0;
-            removed += RemoveKeywordStyleGrantsFromSteps(data.Steps);
-            return removed;
-        }
-
-        private static int RemoveKeywordStyleGrantsFromSteps(List<EffectStepData> steps)
-        {
-            if (steps == null) return 0;
-            int removed = steps.RemoveAll(s => s != null && s.kind == 0 && IsKeywordStyleEntry(s.atomic));
-            foreach (var step in steps)
+            int removed = 0;
+            if (data.AtomicEffects != null)
             {
-                if (step == null) continue;
-                removed += step.thenSteps?.RemoveAll(IsKeywordStyleEntry) ?? 0;
-                removed += step.elseSteps?.RemoveAll(IsKeywordStyleEntry) ?? 0;
-                if (step.choices == null) continue;
-                foreach (var choice in step.choices)
-                    removed += RemoveKeywordStyleGrantsFromSteps(choice?.steps);
+                removed += data.AtomicEffects.RemoveAll(IsKeywordGrantEntry);
+                foreach (var entry in data.AtomicEffects)
+                    removed += RemoveKeywordGrantsFromBranch(entry?.branch);
+            }
+            removed += RemoveKeywordGrantsFromSteps(data.Steps);
+            if (data.Costs != null)
+            {
+                foreach (var cost in data.Costs)
+                {
+                    if (cost == null) continue;
+                    if (cost.payload != null && IsKeywordGrantEntry(cost.payload))
+                    {
+                        cost.payload = null;
+                        removed++;
+                    }
+                    if (cost.payloads != null)
+                        removed += cost.payloads.RemoveAll(IsKeywordGrantEntry);
+                }
             }
             return removed;
         }
 
-        /// <summary>条目是否关键词型 Grant（2026-11-07 关键词特判后按**表行域**判）：Grant 族原子，
-        /// 且该表行目标域恰为 {Self}。2026-11-07 起关键词行改「己方战场:生物」（效果层=赋予通道），
-        /// 不再有自指行——本判定对现行关键词恒 false，旧自指行（若有）仍按关键词型处理。
-        ///（kinds 已 2026-11-30 退场——NarrowByKinds 随删，{Self} 判定=轴纯自己，按行域走）。</summary>
-        private static bool IsKeywordStyleEntry(AtomicEffectEntry entry)
+        private static int RemoveKeywordGrantsFromSteps(List<EffectStepData> steps)
+        {
+            if (steps == null) return 0;
+            int removed = steps.RemoveAll(s => s != null && s.kind == 0 && IsKeywordGrantEntry(s.atomic));
+            foreach (var step in steps)
+            {
+                if (step == null) continue;
+                removed += step.thenSteps?.RemoveAll(IsKeywordGrantEntry) ?? 0;
+                removed += step.elseSteps?.RemoveAll(IsKeywordGrantEntry) ?? 0;
+                removed += RemoveKeywordGrantsFromBranch(step.atomic?.branch);
+                if (step.choices == null) continue;
+                foreach (var choice in step.choices)
+                    removed += RemoveKeywordGrantsFromSteps(choice?.steps);
+            }
+            return removed;
+        }
+
+        private static int RemoveKeywordGrantsFromBranch(BranchEntryData branch)
+            => branch?.then?.RemoveAll(IsKeywordGrantEntry) ?? 0;
+
+        /// <summary>条目是否关键词 Grant（唯一判定=GrantKeywordHandlerFactory 登记映射；
+        /// 不再按行域 {Self} 判——2026-12-03 起所有关键词行不论域都在效果层禁用）。</summary>
+        private static bool IsKeywordGrantEntry(AtomicEffectEntry entry)
         {
             if (entry == null || string.IsNullOrEmpty(entry.refId)) return false;
             var row = Attribute.AtomicEffectTable.GetByHashId(entry.refId);
             if (row == null || string.IsNullOrEmpty(row.EnumName)) return false;
-            if (!row.EnumName.StartsWith("Grant")) return false;
-            // 2.5a：{Self} 行域判定=轴纯自己（行级 kinds 视图退役）
-            return TargetAxisRules.TryParseDomain(row.Domain, out var kAxis)
-                && EffectDomainResolver.IsSelfOnly(kAxis);
+            return Enum.TryParse<AtomicEffectType>(row.EnumName, out var type)
+                   && Attribute.Handlers.GrantKeywordHandlerFactory.TryGetKeywordId(type, out _);
         }
 
         /// <summary>UI 编辑出口（2026-09-14 合成器重做）：原子条目 → 运行时实例（内容契约照常生效——
@@ -599,6 +617,17 @@ namespace CardCore
                 return null;
             }
 
+            // 关键词赋予通道删除（2026-12-03 定案，取代 2026-11-07「效果层=赋予通道」）：
+            // 关键词只能由卡面本体（effectIds 直引 Grant）或连接光环 keyword 条目提供——
+            // 效果层任何位置（主序列/Steps/奖励/代价）出现 Grant 关键词一律剔除。
+            // 这是最后一道防御：上方 RemoveKeywordGrants 已按结构剔除，此处兜住未来新增路径。
+            if (Attribute.Handlers.GrantKeywordHandlerFactory.TryGetKeywordId(type, out var keywordId))
+            {
+                TideLog.Warn($"[CardEffectConverter] 原子 {type}（关键词 {keywordId}）：效果层不得赋予关键词" +
+                             "（2026-12-03 定案——只允许卡面本体/连接光环），已剔除");
+                return null;
+            }
+
             // 目标域解析单源（2026-11-30 域解析单一化；2026-11-30 2.5c kinds 退场）：基底域选择
             //（entry.domain→行 Domain）、FilterConflicts 拦截、极性单侧折叠（p≠0 无条件），
             // 全部收敛 EffectDomainResolver.Resolve——本口不再出现第二份收窄实现
@@ -607,7 +636,7 @@ namespace CardCore
             // 豁免（resolver 内判）：光环行不产轴（方向由 RuleAuraScope 承载）；参照行受体域不走
             // 本口（参照轴仍由下方 RefDomain 独立产轴）；代价 payload 锁侧走 PayloadCostDomain。
             string filter = config.TargetFilter ?? "";
-            // 场地光环行（2026-11-06 加 Domain 列）：本口下方 Value 矫正与参照轴守卫仍需此标记。
+            // 范围光环行（2026-11-06 加 Domain 列）：本口下方 Value 矫正与参照轴守卫仍需此标记。
             bool auraRow = RuleAuraComponents.IsAuraLike(type);
             var resolved = EffectDomainResolver.Resolve(config, entry);
             TargetAxis axis = resolved.Axis;
@@ -665,11 +694,10 @@ namespace CardCore
                               || (axis.Selectors.Count > 0
                                   && axis.Selectors.All(s => s != null
                                       && (s.Region == TargetRegion.Self
-                                          || TargetRegionRules.IsCharacter(s.Region)
-                                          || TargetRegionRules.IsFieldRegion(s.Region)))); // 场地特殊化：场地域数量档恒 1（每侧至多 1 张）
+                                          || TargetRegionRules.IsCharacter(s.Region))));
             if ((effectiveCount == 2 || effectiveCount == 3) && singleOnly)
             {
-                TideLog.Warn($"[CardEffectConverter] 原子 {type}（行 {entry.refId}）域仅角色/场地/Self"
+                TideLog.Warn($"[CardEffectConverter] 原子 {type}（行 {entry.refId}）域仅角色/Self"
                              + "——目标数量已收为 1");
                 effectiveCount = 1;
             }

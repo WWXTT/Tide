@@ -238,7 +238,7 @@ namespace CardCore.Damage
                 CounterRules.DivineShieldCounter,
                 KeywordRules.ArmorCounter,
                 CounterRules.ToxinCounter,
-                CounterRules.SpellbanCounter,
+                //（SpellbanCounter 已删——2026-12-03 巨构关键词化，计数不入循环指示物清单）
                 CounterRules.HalveShieldCounter,
                 CounterRules.NullShieldCounter,
                 CounterRules.LifeFloorCounter,

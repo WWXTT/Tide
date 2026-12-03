@@ -14,9 +14,9 @@ namespace CardCore.Editor.Tests
     /// 一个基础 1 攻的生物，吃：
     ///   ① 两层「攻击力减少」指示物（每层 −1，写 _power 基值）；
     ///   ② 一个「攻击力增加 2」的连接光环（箭头指向该生物，LinkAuraSystem live-query +2）；
-    ///   ③ 一个「全场生物攻击力 −1」的场地光环（对方场地光环，条目 scope=3 对方生物，−1）。
+    ///   ③ 一个「全场生物攻击力 −1」的范围光环（对方范围光环，条目 scope=3 对方生物，−1）。
     /// 期望结算：1 − 2 + 2 − 1 = **0**（攻击力 0，不能宣言攻击）。
-    /// 读数链：EntityEffectExtensions.GetPower（= _power + 连接/场地光环加成）与
+    /// 读数链：EntityEffectExtensions.GetPower（= _power + 连接/范围光环加成）与
     /// LayerEngine.CalculatePower（战斗/SBA 同源）都为 0——两处同源，避免只测 UI 读数。
     /// 入口：菜单 验证/指示物×光环叠算（E2E）；Run() 返回报告文本。
     /// </summary>
@@ -24,7 +24,7 @@ namespace CardCore.Editor.Tests
     {
         private const string CreatureName = "探针·1攻生物";
         private const string LinkerName = "探针·攻击力增加2光环源";
-        private const string FieldName = "探针·全场攻击力-1场地光环";
+        private const string FieldName = "探针·全场攻击力-1范围光环";
 
         [MenuItem("Tools/验证/指示物×光环叠算（E2E）")]
         public static void RunFromMenu() => Debug.Log(Run());
@@ -87,7 +87,7 @@ namespace CardCore.Editor.Tests
                 var field = PlaceFromDeck(zm, p2, FieldName);
                 board.Resync();
                 Check(creature != null && linker != null && field != null,
-                    "夹具：1攻生物/光环源（己方战场）+ 场地光环（对方战场）三卡就位");
+                    "夹具：1攻生物/光环源（己方战场）+ 范围光环（对方战场）三卡就位");
                 if (creature == null || linker == null || field == null) return Finish(log, checks);
 
                 // —— 基线：1 攻（此时无任何光环/指示物） ——
@@ -116,7 +116,7 @@ namespace CardCore.Editor.Tests
                 Check(afterLink == 1,
                     $"连接光环结算：−1 + 2 = 1，实际 {afterLink}");
 
-                // ---- ③ 场地光环 −1（对方场地光环 scope=3，全场对方生物；1 − 1 = 0） ----
+                // ---- ③ 范围光环 −1（对方范围光环 scope=3，全场对方生物；1 − 1 = 0） ----
                 var fieldCard = DataOf(field);
                 fieldCard.LinkAuras.Add(new LinkAuraData { stat = "Power", value = -1, scope = 3 });
                 GameBoard.LinkAuraSystem.InvalidateCache();
@@ -132,7 +132,7 @@ namespace CardCore.Editor.Tests
                     $"连接光环单向：光环源自身不吃自己的 +2（期望 1），实际 {linker.GetPower()}");
 
                 log.AppendLine($"[叠算] 基线 1；指示物 2 层 → {afterCounters}；连接光环 +2 → {afterLink}；"
-                              + $"场地光环 −1 → {finalPower}（战斗读数 {battlePower}）");
+                              + $"范围光环 −1 → {finalPower}（战斗读数 {battlePower}）");
             }
             catch (Exception ex)
             {

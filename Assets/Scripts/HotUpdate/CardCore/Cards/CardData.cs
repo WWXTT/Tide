@@ -267,20 +267,15 @@ namespace CardCore
         /// <summary>初始耐久（0=无耐久档——持续型装备）；归零=销毁入墓。</summary>
         public int Durability { get => _durability; set => _durability = value; }
 
-        // 场地卡标记（2026-10-29 P8 定案）：场地 = 结界 + 场地标记，不新开 Cardtype——复用耐久全套
-        // 管线（计价/受伤/摧毁/建造）。落位恒为己方场地格（每方一格，BoardLayout.FieldCell），
-        // 只能被自己顶替（新场地入场=旧场地入墓）。属于卡面定义**进内容哈希**（改标记=换卡 ID，
-        // ContentHasher.HashCard FLD 段）；仅结界可标（装载校验非结界 Error+降级）。
-        [TideSerialized]
-        private bool _isField;
-        /// <summary>场地卡标记（P8）：结界专属——打出固定落己方场地格，每方一张，自顶替。</summary>
-        public bool IsField { get => _isField; set => _isField = value; }
+        // 场地卡标记已移除（2026-12-03「不再需要场地这一概念」）：旧 isField 字段/落位/顶替/
+        // 场地格/场地区域/AI 场地专用槽整链退役。范围光环改由生物/结界卡直接承载，不再需要
+        // 「场地」这层卡型包装。
 
         /// <summary>法术发动速度加成（2026-10-15 卡型默认分配定案）：免费额度剩余全投提速——
         /// 缺省 2（OnNewCard/ApplyKindToCard/CardLoader 存量迁移三处落），玩家可下调换抵价；
         /// 有效值钳制到剩余（KindSpeedBonusOf 单源），运行时与全部效果 BaseSpeed **加和**
         ///（GameActions.GetCardEffectDefinitions）并计入整卡施放速度门（SpeedCalculator.GetCardCastSpeed）。
-        /// 结界速度不落本字段（装主动效果 +1 由 EnchantSpeedBonusOf 动态算）；生物/地牌恒 0。</summary>
+        /// 结界速度不落本字段（结界禁主动，2026-12-03 用户确认）；生物/地牌恒 0。</summary>
         [TideSerialized]
         private int _speedBonus;
         public int SpeedBonus { get => _speedBonus; set => _speedBonus = value; }
@@ -633,7 +628,7 @@ namespace CardCore
         public string keyword;
         /// <summary>效果库引用（2026-11-05 效果光环定案）：引用效果库组合效果 id——覆盖期间受益者
         /// 视为持有该触发效果（触发引擎实时枚举合成条目，Source=受益者）；与 stat/keyword 三选一。
-        /// 资格过滤（非主动∧生物臂可挂（一回合一次/稀有——一回合多次=结界专属）∧非Voluntary∧
+        /// 资格过滤（非主动∧生物臂可挂（一回合一次/稀有；一回合多次不可授予）∧非Voluntary∧
         /// 无代价∧非引擎主干）见装载校验与组合器单源。</summary>
         public string effectRef;
         /// <summary>条目级作用范围（2026-10-08 actuating-range 定案）：0=连接方向（随卡面箭头几何）；
@@ -672,7 +667,8 @@ namespace CardCore
         // 效果级作用范围（2026-10-04 相同目标定案）：并列原子作用域交集内的统一选择——效果内
         // 全部原子共享同一份选中目标；null=未声明→回落原子域交集推导（存量兼容）。
         // 历史字段·无运行时/计价消费方（2026-10-30 定案：效果不再有每回合生效次数上限）。
-        // 保留只为存档/内容哈希稳定；2026-11-13 起引擎奖励也无每回合次数上限（频率由耐久/挂载价付费）。
+        // 保留只为存档/内容哈希稳定；2026-11-13 起引擎奖励也无每回合次数上限（频率由结界耐久/
+        // 生物触发横置/挂载价付费）。
         public int TriggerLimitPerTurn;
         // 动态分支引擎头字段（EngineKind/EngineParam）已随 2026-10-05 两槽定案载荷化退役——
         // 引擎条件挂槽级原子 branch 载荷（BranchEntryData.engine/engineParam）。

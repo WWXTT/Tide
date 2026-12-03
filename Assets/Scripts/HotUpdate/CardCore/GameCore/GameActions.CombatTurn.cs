@@ -170,10 +170,9 @@ namespace CardCore
         /// 主动能力的发动代价（2026-09-08 定案；2026-10-15 深夜三类卡改版）：只有主动（Activate_*）=
         /// 发动代价 + 现付元素锚价 + 选定目标（元素费经 ElementCostPrepaid=false 由执行器结算路径扣除；
         /// CanActivate 预检可付性）；只能在自己的主要阶段以速度1使用（记速器须低于1，即栈空）。
-        /// 触发式效果不走本入口的代价与付费。发动代价按宿主分域（2026-10-15 深夜改版）：
-        /// 结界（战场/技能栏）= **拒绝**——结界禁主动效果，只挂自动/光环（运行时临摹/变形把主动行
-        /// 塞给结界也在此拦）；生物 = 横置（恒横置，警戒不抵扣）；技能区法术（英雄技能载体）= 横置
-        ///（每回合一次闸门——回合开始 Untap 重置，接替旧耐久池）。
+        /// 触发式效果不走本入口的代价与付费。发动代价按宿主分域（2026-12-03 用户确认）：
+        /// 结界（战场/技能栏）= **拒发**（禁主动，只挂自动/光环）；生物 = 横置
+        ///（恒横置，警戒不抵扣）；技能区法术（英雄技能载体）= 横置（每回合一次闸门）。
         /// </summary>
         public static bool ActivateEffect(GameCore core, Player player, EffectDefinition effect, Card source, int paidBoost = 0)
             => ActivateEffect(core, player, effect, source, paidBoost, out _);
@@ -250,21 +249,14 @@ namespace CardCore
             }
 
             // 发动代价预检（仅主动；战场/技能栏源卡，手牌/墓地施放不适用）：
-            // 结界=拒发动（禁主动定案）；其余（生物/技能区法术）=未横置（横置=一回合一次闸门）。
+            // 2026-12-03 用户确认：结界=拒发；生物/技能区法术=未横置。
             if (effect.IsActivatedEffect && source != null
                 && (core.ZoneManager.IsCardInZone(source, source.GetController(), Zone.Battlefield)
                     || core.ZoneManager.IsCardInZone(source, source.GetController(), Zone.FieldZone)))
             {
-                if (Attribute.CounterRules.UsesDurabilityEconomy(source))
+                if (!Attribute.CounterRules.CanPayActivationCost(source, out reason))
                 {
-                    reason = "结界不能主动发动效果";
-                    Crumb($"CF-activate-reject def={effect.Id} reason=结界禁主动 src={source.ID}");
-                    return false; // 结界禁主动效果（2026-10-15 深夜改版）——耐久−1 通道整体退役
-                }
-                if (source.IsTapped())
-                {
-                    reason = "该卡已横置（本回合已发动过）";
-                    Crumb($"CF-activate-reject def={effect.Id} reason=源已横置 src={source.ID}");
+                    Crumb($"CF-activate-reject def={effect.Id} reason={reason} src={source.ID}");
                     return false;
                 }
             }
@@ -303,13 +295,10 @@ namespace CardCore
                 CardEffectBudget.Instance.Commit(source,
                     effect.IsActivatedEffect ? CardEffectCommitKind.Active : CardEffectCommitKind.Triggered, out _);
 
-            // 发动成功 → 消耗发动代价（仅主动；固定代价，不发不扣）：横置（恒横置，警戒不抵扣）
-            //——生物每回合一次；技能区法术=英雄技能每回合一次（回合开始 Untap 重置）。
+            // 发动成功 → 消耗发动代价（仅主动；固定代价，不发不扣）：生物/技能区法术=横置；
+            // 结界已在预检拒发（禁主动），不会到达支付。
             if (activated && effect.IsActivatedEffect && source != null)
-            {
-                if (Attribute.KeywordRules.ShouldTap(source))
-                    source.Tap();
-            }
+                Attribute.CounterRules.PayActivationCost(core, source);
 
             if (activated)
                 RuleHooks.OnTutorialEffectActivated?.Invoke(player, source); // 教学探针（2026-10-23 activate 步完成信号）
@@ -323,7 +312,7 @@ namespace CardCore
         /// 速度 &gt; 记速器在攻宣窗口连锁 2 速主动效果正是本口要放行的场景），改设栈上下文守卫
         /// （有对象可响应且不在结算中——泵上下文天然满足，防御性保留）。
         /// 速度门权威仍在 StackEngine.TryActivateEffect（回合方 ≥ / 非回合方严格大于）。
-        /// 发动代价同口径：结界禁主动；源横置=每回合一次闸；发动成功横置（ShouldTap）。
+        /// 发动代价同口径：结界拒发（禁主动）；生物/技能区法术=源横置；发动成功支付。
         /// </summary>
         public static bool ActivateEffectInResponse(GameCore core, Player player, EffectDefinition effect, Card source)
             => ActivateEffectInResponse(core, player, effect, source, out _);
@@ -356,16 +345,9 @@ namespace CardCore
 
             if (effect.IsActivatedEffect)
             {
-                if (Attribute.CounterRules.UsesDurabilityEconomy(source))
+                if (!Attribute.CounterRules.CanPayActivationCost(source, out reason))
                 {
-                    reason = "结界不能主动发动效果";
-                    Crumb($"CF-activate-reject def={effect.Id} reason=结界禁主动 src={source.ID}");
-                    return false;
-                }
-                if (source.IsTapped())
-                {
-                    reason = "该卡已横置（本回合已发动过）";
-                    Crumb($"CF-activate-reject def={effect.Id} reason=源已横置 src={source.ID}");
+                    Crumb($"CF-activate-reject def={effect.Id} reason={reason} src={source.ID}");
                     return false;
                 }
             }
@@ -398,9 +380,9 @@ namespace CardCore
             CardEffectBudget.Instance.Commit(source,
                 effect.IsActivatedEffect ? CardEffectCommitKind.Active : CardEffectCommitKind.Triggered, out _);
 
-            // 发动成功 → 消耗发动代价（与 ActivateEffect 同口径：横置=每回合一次闸）
-            if (effect.IsActivatedEffect && Attribute.KeywordRules.ShouldTap(source))
-                source.Tap();
+            // 发动成功 → 消耗发动代价（与 ActivateEffect 同口径：生物横置 / 结界扣耐久）
+            if (effect.IsActivatedEffect)
+                Attribute.CounterRules.PayActivationCost(core, source);
 
             return true;
         }

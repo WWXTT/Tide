@@ -7,26 +7,17 @@ using CardCore.Attribute;
 namespace CardCore.AI.NeuralEnv
 {
         // D4 拆分（2026-12-02）：响应窗与技能行枚举：英雄技能/自愿桶/横置产素/绿环/守卫/响应出牌；类本体、字段与枚举入口仍在 LegalActionEnumerator.cs。
-    public sealed partial class LegalActionEnumerator
+    public sealed partial class LegalActionEnumerator
     {
-        /// <summary>战场单位列表（v15 拆场地）：剔场地卡按原序——枚举器循环下标与观测
-        /// 战场槽 [0..8] 的单位序编码对齐（CardIndex(zoneIndex)=单位序号）。</summary>
+        /// <summary>战场单位列表：2026-12-03 场地概念移除后不再剔场地——按原序，
+        /// 枚举器循环下标与观测战场槽 [0..8] 的单位序编码对齐（CardIndex(zoneIndex)=单位序号）。</summary>
         private static List<Card> BattlefieldUnits(ZoneManager zm, Player p)
         {
             var cards = zm.GetCards(p, Zone.Battlefield);
             var units = new List<Card>(cards.Count);
             foreach (var c in cards)
-                if (c != null && !c.IsFieldCard()) units.Add(c);
+                if (c != null) units.Add(c);
             return units;
-        }
-
-        /// <summary>该侧场地卡（v15：与 BoardState.FieldCardOf 同口径——异常多张取首张）。</summary>
-        private static Card FieldCardOf(ZoneManager zm, Player p)
-        {
-            var cards = zm.GetCards(p, Zone.Battlefield);
-            foreach (var c in cards)
-                if (c != null && c.IsFieldCard()) return c;
-            return null;
         }
 
         /// <summary>英雄技能行（2026-10-15 改版：技能=技能区法术、每回合一次=横置闸）：技能卡在场/
@@ -292,7 +283,7 @@ namespace CardCore.AI.NeuralEnv
                 if (GameActions.GetPayloadGateReject(core, me, c) != null) continue; // 代价门槛镜像（①可支付②无目标③按色地牌——2026-10-31 代价地牌统一定案）
                 int castSpeed = SpeedCalculator.GetCardCastSpeed(c);
                 if (castSpeed < 1 || castSpeed < engine.SpeedCounter.CurrentSpeed) continue; // 同速可接（镜像 PushCardCast/CollectAvailableResponses）
-                if (!IsSpell(c) && !c.IsFieldCard() && !core.ZoneManager.HasBattlefieldSpace(me)) continue; // 场地卡落场地格不计容量（P8）
+                if (!IsSpell(c) && !core.ZoneManager.HasBattlefieldSpace(me)) continue; // 2026-12-03 场地概念移除：永久物统一占容量
 
                 int modes = ModeCount(c);
                 var castDefs = GameActions.GetCastableEffectDefinitions(c);

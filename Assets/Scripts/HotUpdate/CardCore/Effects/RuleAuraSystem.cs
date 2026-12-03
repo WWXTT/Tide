@@ -5,15 +5,19 @@ using CardCore.Attribute;
 namespace CardCore
 {
     /// <summary>
-    /// 规则光环系统（规则轴路线 B，2026-10-03 用户定案）：
-    /// ModifyGameRule 原子（str=规则短名）挂在结界卡的登场效果上——载体入场结算时 Activate，
-    /// 此后该规则**对双方同时生效**（规则修改是非对称优势的对称面——CR 613.10 口径）。
+    /// 范围光环系统（规则轴路线 B，2026-10-03 用户定案；2026-10-30 改名「范围光环」）：
+    /// ModifyGameRule 原子（str=规则短名）挂在**生物/结界卡**的登场效果上（2026-12-03 开放生物载体）
+    /// ——载体入场结算时 Activate，此后该规则按 scope 生效（规则修改是非对称优势的对称面——
+    /// CR 613.10 口径）。
     ///
-    /// - 全局唯一槽：任一新规则光环激活时，旧光环的载体直送墓地（新的登场把旧的送墓——用户定案）。
+    /// - 同名对局闸（2026-12-03 用户定案，双方统一）：同 ruleId 光环已活跃时，**双方**都不能再打出
+    ///   带该光环的卡（GameActions 同名闸）；直投路径由本类 Activate 拒绝兜底。不顶替、不送墓旧载体；
+    ///   异名可共存。旧「新光环激活→旧载体送墓」口径已废弃（2026-12-03）。
+    ///   注意：卡组构筑**不再**硬限同名光环——允许带多张，只在添加时弹窗警告；本闸只在对局生效。
     /// - 持续永久 + 载体可被摧毁/无效：活性=实时查询（载体在战场且存活）——载体送墓/被摧毁
-    ///   （结界耐久归零 Smashed，V9.c 管线）/被效果无效（不入场）即失效，无需注销逻辑
+    ///   （结界耐久归零 Smashed，V9.c 管线；生物死亡）/被效果无效（不入场）即失效，无需注销逻辑
     ///   （RuleHooks「状态无关件实时查询」惯例，同旧 RitualAuras 设计）。
-    /// - 无方向箭头：不是 LinkAura（连接光环），规则光环不占连接位、不写 arrows。
+    /// - 无方向箭头：不是 LinkAura（连接光环），范围光环不占连接位、不写 arrows。
     /// - 局重置回收（GameCore.Reset 组合根：槽位/各规则状态清空 + 替代件重挂——
     ///   ReplacementEngine.ClearAll 之后）。
     /// </summary>
@@ -31,6 +35,10 @@ namespace CardCore
 
     public static class RuleAuraSystem
     {
+        /// <summary>同名光环对局闸的统一拒绝文案（GameActions 返回 / BattleScreen 弹窗共用）。
+        /// 2026-12-03 用户定案：卡组可带多张同 ID 光环；场上有一个生效时，带同 ID 光环的卡无法使用。</summary>
+        public const string DuplicatePlayMessage = "场上光环生效时，带同ID光环的卡无法使用";
+
         /// <summary>当前激活的规则光环（查询口：UI/战报展示；null=无）。</summary>
         public sealed class ActiveRuleAura
         {
@@ -90,10 +98,12 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 激活规则光环（ModifyGameRuleHandler 调；2026-10-07 唯一性改版：**同名禁止、异名共存**——
-        /// 同 ruleId 光环已活跃（载体在场）→ 拒绝激活（告警空转，不送墓任何旧光环）；
-        /// 异名 → 各自独立槽登记。scope=RuleAuraScope 序（缺省双方）。
-        /// 打出侧拦截见 GameActions 同名仪典闸；直投路径（教学 Seeder）由本拒绝兜底。
+        /// 激活范围光环（ModifyGameRuleHandler 调；2026-10-07 唯一性改版：**同名禁止、异名共存**——
+        /// 2026-12-03 双方统一：同 ruleId 光环已活跃（载体在场）→ 拒绝激活（告警空转，不送墓任何旧光环，
+        /// 无论活跃载体属于哪一方）；异名 → 各自独立槽登记。载体可为生物/结界。
+        /// 卡组面不硬限同名（构筑仅警告）——本口只兜对局中绕过同名闸的直投路径。
+        /// scope=RuleAuraScope 序（缺省双方）。打出侧拦截见 GameActions 同名范围光环闸；
+        /// 直投路径（教学 Seeder）由本拒绝兜底。
         /// </summary>
         public static void Activate(string ruleId, Card carrier, Player controller,
             int scope = (int)RuleAuraScope.Both)
@@ -119,14 +129,16 @@ namespace CardCore
             EventManager.Instance.Publish(new KeywordAppliedEvent
             {
                 Target = carrier,
-                Keyword = "场地光环",
-                Detail = $"场地光环激活：{ruleId}（{RuleAuraScopeZh(scope)}；同名在场时不可再打出，载体离场即失效）",
+                Keyword = "范围光环",
+                Detail = $"范围光环激活：{ruleId}（{RuleAuraScopeZh(scope)}；同名在场时不可再打出，载体离场即失效）",
                 Source = controller,
             });
         }
 
-        /// <summary>同名仪典打出闸（GameActions.PlayCard/PlayCardInResponse 消费，2026-10-07 唯一性定案）：
-        /// 卡的任一光环投放原子步指向当前活跃规则光环（同名在场）→ true=禁止打出；异名不受限。
+        /// <summary>同名范围光环打出闸（GameActions.PlayCard/PlayCardInResponse 消费，2026-10-07 唯一性定案；
+        /// 2026-12-03 双方统一）：卡的任一光环投放原子步指向当前活跃范围光环（同名在场）→ true=禁止打出
+        /// （不分敌我——己方/对手的活跃载体都拦）；异名不受限。载体为生物/结界均同。
+        /// 卡组构筑可带多张同 ID 光环（仅添加弹窗警告），本闸只在对局生效。
         /// 2026-10-31 阶段D：规则 id 改从行类型派生（RuleIdOfAtom）；表 EffectType 列未翻新
         /// 期间回落 str=规则短名（空 str 守卫保留——非规则原子不进 SlotOccupied 字典键）。</summary>
         public static bool BlocksDuplicatePlay(Card card)
@@ -256,7 +268,7 @@ namespace CardCore
         public const string NoActivateAura = "NoActivateAura"; // 禁自动令（2026-11-06 改版，原禁发令：
         // 拦自动效果——触发式全拦（FindMatchingEffects 光环闸），主动发动放开；短名沿用不换身份）
         public const string NoLandAura = "NoLandAura";         // 禁地令
-        public const string NoHealAura = "NoHealAura";           // 禁疗令
+        public const string NoHealAura = "NoHealAura";           // 禁疗令（2026-11-06 扩版拦护甲；2026-12-03 临时护甲同收）
         public const string NoSpellAura = "NoSpellAura";         // 禁魔令
         public const string NoCreatureAura = "NoCreatureAura";   // 禁召令（2026-11-07 改版：攻击>己方红地牌数或生命>己方绿地牌数的生物禁放）
         public const string NoDrawAura = "NoDrawAura";           // 禁抽令
@@ -295,13 +307,14 @@ namespace CardCore
         // 倒计时/死亡计数等引擎主干层不沾）。极性 0=恒双方（2026-11-06 定案，无单侧档）。----
         public const string InscriptionAura = "InscriptionAura";       // 铭刻（单位加层+1）
 
-        // ---- 破败仪典（2026-11-09 新增，改写族）：受光环影响一方的单位与角色**获得的护甲**
-        // 转换为等量易损指示物（改写口=EntityEffectExtensions.AddCounters 咽喉——护甲原子/
-        // 活体护甲全收；负量移除照常不拦）。原「易损生效后全移」覆盖口（KeywordRules.ApplyDamage
-        // 易损步）同日随易损改版退役——全移已是全局默认。禁疗令同侧并存时拦下优先（护甲根本不加，无从转换）。----
-        public const string ArmorDecay = "ArmorDecay";               // 破败仪典（护甲转易损）
+        // ---- 破败仪典（2026-11-09 新增；2026-12-03 改版，改写族）：受光环影响一方的单位与角色
+        // **受到的战斗伤害**全转换为等量易损指示物（不落生命损失）——改写口=KeywordRules.
+        // ApplyDamageLegacy 无实体口之后、巨构钳 1 之前（原护甲转易损口=AddCounters 咽喉，随本改版
+        // 退役——护甲投放恢复照常落账，禁疗令拦截口径不变）。原「易损生效后全移」覆盖口
+        // （KeywordRules.ApplyDamage 易损步）2026-11-09 已随易损改版退役——全移已是全局默认。----
+        public const string ArmorDecay = "ArmorDecay";               // 破败仪典（战斗伤害转易损）
 
-        // ---- 阶段D·EffectType 唯一化（2026-10-31）：场地光环行类型 → 规则短名静态映射 ----
+        // ---- 阶段D·EffectType 唯一化（2026-10-31）：范围光环行类型 → 规则短名静态映射 ----
         // 源=上方常量，与原子表光环族行对应（枚举名↔短名↔中文行名见各常量行注；
         // 窥渊/毒蚀/霜蚀 2026-11-02 整链删除，不在映射内）；
         // ModifyGameRuleHandler 投放、CostDerivation 计价、MorphSystem/合成器行识别、
@@ -336,7 +349,7 @@ namespace CardCore
             { AtomicEffectType.AuraArmorDecay, ArmorDecay },
         };
 
-        /// <summary>是否场地光环行类型（阶段D 新型——投放/识别口用）。</summary>
+        /// <summary>是否范围光环行类型（阶段D 新型——投放/识别口用）。</summary>
         public static bool IsAuraType(AtomicEffectType type)
             => _typeRuleIds.ContainsKey(type);
 
@@ -344,7 +357,7 @@ namespace CardCore
         public static string RuleIdOfType(AtomicEffectType type)
             => _typeRuleIds.TryGetValue(type, out var rid) ? rid : null;
 
-        /// <summary>是否按场地光环口径计价/识别（新型 ∪ 旧共享型 ModifyGameRule——
+        /// <summary>是否按范围光环口径计价/识别（新型 ∪ 旧共享型 ModifyGameRule——
         /// 表 EffectType 列未翻新期间的过渡合集；翻表后可收缩为 IsAuraType）。</summary>
         public static bool IsAuraLike(AtomicEffectType type)
             => type == AtomicEffectType.ModifyGameRule || _typeRuleIds.ContainsKey(type);

@@ -28,7 +28,8 @@ namespace SynergyUI
         {
             public string DeckName;
             public List<string> MissingIds = new List<string>();
-            /// <summary>类型×形状违规（2026-10-15 深夜改版：生物禁连接光环/结界禁主动/法术形状）。</summary>
+            /// <summary>类型×形状违规（2026-10-15 深夜改版：生物禁连接光环/结界禁主动/法术形状；
+        /// 2026-12-03 范围光环条目 scope>0 不属连接光环，生物可挂）。</summary>
             public List<string> ShapeErrors = new List<string>();
             /// <summary>衍生物区/槽绑定违规（P9b 2026-10-29：空槽未绑定/绑定不在区/类型不符/区超容
             /// 或重复——不过不可保存）。仅 Check(DeckData) 口径（绑定数据随 DeckData 携带）。</summary>
@@ -128,8 +129,8 @@ namespace SynergyUI
 
         /// <summary>类型×形状校验（2026-10-15 深夜三类卡改版，与 CardLoader.ValidateSpellShape/
         /// ValidateEnchantShape/ValidateMountHosts 同口径——装载侧已拦，此处为卡组面兜底）：
-        /// · 生物禁挂连接光环（光环专属结界）；
-        /// · 结界禁一切主动（只挂自动/光环）；
+        /// · 生物禁挂连接光环（箭头档/scope=0 条目专属结界；范围光环条目 scope>0 可挂——2026-12-03）；
+        /// · 结界禁主动（2026-12-03 用户确认，只挂自动/光环）；
         /// · 法术=1~3 个效果且全部为主动（Active/Instant）、禁内嵌抉择分支。
         /// 返回人读错误串（空=合规）。</summary>
         public static List<string> CheckShape(CardData card)
@@ -138,9 +139,13 @@ namespace SynergyUI
             if (card == null) return errors;
             string name = string.IsNullOrEmpty(card.CardName) ? card.ID : card.CardName;
 
+            // 生物禁**连接光环**（箭头档/scope=0 条目，2026-10-15 改版）；2026-12-03 范围光环开放
+            // 生物载体——scope>0 的范围光环条目（仪典/属性降低）不在此列。
             if (card.Supertype == Cardtype.Creature
-                && card.LinkAuras != null && card.LinkAuras.Count > 0)
-                errors.Add($"{name}：生物不可挂连接光环（2026-10-15 改版——光环专属结界）");
+                && (card.ArrowDirections != HexDirection.None
+                    || (card.LinkAuras != null && card.LinkAuras.Any(a => a != null && a.scope <= 0))))
+                errors.Add($"{name}：生物不可挂连接光环（2026-10-15 改版——箭头档/scope=0 条目专属结界；"
+                           + "范围光环条目可挂生物）");
 
             if (card.Supertype == Cardtype.Enchantment && card.Effects != null)
             {

@@ -616,24 +616,5 @@
       0,
       4
     ]
-  },
-  {
-    "ID": "6c38edaa",
-    "TextHash": "6c38edaa",
-    "Domain": "己方战场:生物; 双方角色",
-    "EnumName": "无实体",
-    "DisplayName": "对{target}附加{value}层无实体指示物：每次受到的伤害变为1",
-    "EffectType": "GrantSpellban",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "指示物",
-    "Tags": "衰退型",
-    "ManaList": [
-      0,
-      0,
-      0,
-      8
-    ],
-    "特殊裁定": "伤害钳为 1 后仍可被易损放大；0 点伤害不触发"
   }
 ]

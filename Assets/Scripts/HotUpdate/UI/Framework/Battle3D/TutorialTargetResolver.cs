@@ -186,8 +186,7 @@ namespace SynergyUI
                     var list = new List<(int, int)>(BoardLayout.LandCells(0)) { BoardLayout.AnyElementCell(0) };
                     return list;
                 }
-                case "zone:p1-field":
-                    return new List<(int, int)> { BoardLayout.FieldCell(0) };
+                // zone:p1-field 已随 2026-12-03 场地概念移除（旧教程指令不再识别）。
             }
             if (token != null && token.StartsWith("cell:"))
             {

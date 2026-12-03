@@ -318,6 +318,11 @@ namespace CardCore
             return Tiers.TargetCountFactor(atom != null ? atom.EffectiveTargetCount(def) : def.TargetCount);
         }
 
+        /// <summary>目标数量档系数（1/1.5/2/3）public 单口——连接箭头/作用面计价复用原子数量档
+        ///（2026-12-03 用户定案：连接箭头 ×1.2^(n−1) 退役，改取 {target} 的 1/1.5/2/3 档；
+        /// 箭头数上限 4，4 支及以上按「全部」档 ×3）。</summary>
+        public static float TargetQuantityFactor(int count) => Tiers.TargetCountFactor(count);
+
         /// <summary>属性锚（2026-09-13 定案；2026-10-05 迁表 CardCost.StatAnchor）：+1 攻/+1 生命 = 0.5（攻血同锚）。</summary>
         public static float StatAnchor => ValueSystemConfigManager.Instance.GetOrCreateConfig().CardCostConfig.StatAnchor;
 
@@ -522,7 +527,7 @@ namespace CardCore
         /// <summary>效果是否携带引擎载荷（settle=Engine——扁平 Effects 与节点化 Steps 双扫）。
         /// 引擎效果头被 EngineHeaderPresetOf 归一为无限档（-1），但主干原子部署单发、奖励由引擎
         /// 自平衡付费——不适用触发限流（2026-10-09 修复；2026-10-30 起仅供时机系数豁免——
-        /// 奖励发射 2026-11-13 起无每回合上限（结界宿主耐久付费）。</summary>
+        /// 奖励发射 2026-11-13 起无每回合计数上限（结界宿主耐久付费；生物宿主触发横置限频）。</summary>
         internal static bool HasEnginePayload(EffectDefinition def)
         {
             bool Of(AtomicEffectInstance a) => a?.Branch != null && a.Branch.Settle == BranchSettleKind.Engine
@@ -557,8 +562,8 @@ namespace CardCore
         /// <summary>宿主挂载系数（2026-11-13 定案：「法术买速度 / 结界买次数」）：自动效果的时机系数 f
         /// 只对**生物宿主**计费——生物用元素买频率（卡层价=原价×f，无发动上限）；结界宿主价=原价，
         /// 频率改由耐久支付（每次触发扣表值固定耐久，默认 1，见 <see cref="Attribute.CounterRules.AutoEffectDurabilityCost"/>）。
-        /// 生物的合法时机只有一回合一次（f=1）与稀有（f=概率）两档（一回合多次=结界专属，装载期拦截）——
-        /// 因此生物挂载价只对**稀有档**打折，一回合一次按原价（2026-11-14 档位制）。
+        /// 生物可挂全部触发时机；自动触发批末横置（横置即限频），因此 Multi 不再额外乘 f。
+        /// 生物挂载价只对**稀有档**打折，一回合一次/一回合多次按原价（2026-12-03 大改）。
         /// 主动/非触发效果恒 1（现付不进时序；法术速度是类特性不入价）。</summary>
         public static float HostMountFactor(EffectDefinition def, Cardtype hostType)
         {
@@ -570,25 +575,28 @@ namespace CardCore
         /// <summary>时机系数单口（计价 TimingCostFactor 与时机下拉档位展示同源）：
         /// **2026-11-14 档位制**——PerTurn/Multi/Active 恒 1；Rare 读权重表行 <c>Factor</c>
         ///（=触发概率，沿续 2026-11-10 之前的概率口径；缺行/表不可读回落 TimingFactor 桶默认）。
-        /// 2026-11-10 的 f=1.2^(E[N]−1) 指数曲线随本批退役——「一回合一次的期望」不再随 E[N] 加价，
-        /// 稀有档直接按概率折算。改表 Factor 即同步改计价与展示（注：仅 Rare 档行 Factor 进计价——PerTurn/Multi 恒 1，改非 Rare 行 Factor 不生效）。</summary>
+        /// **2026-12-03 收尾：f 恒 ≤1**——次数已由横置（生物）/耐久（结界）在运行时支付，
+        /// >1 溢价是双计；旧 f=1.2^(E[N]−1) 指数曲线、CreatureOnly=1.5 兜底均已删。
+        /// Rare 直接按概率折算，改表 Factor 即同步改计价与展示（仅 Rare 档行 Factor 进计价——
+        /// PerTurn/Multi 恒 1，改非 Rare 行 Factor 不生效）。</summary>
         public static float TimingCostFactorOf(TriggerTiming timing)
         {
             var tier = TimingWeights.TierOf(timing);
             if (tier == TimingTier.Active || tier == TimingTier.PerTurn || tier == TimingTier.Multi)
                 return 1f;
-            // Rare：系数=该时机的触发概率（表 Factor 列——「延续之前按概率得到的时机系数」）
+            // Rare：系数=该时机的触发概率（表 Factor 列——「延续之前按概率得到的时机系数」）；
+            // Math.Min 兜底：数据误填 >1 时也不得溢价（2026-12-03 收尾）。
             if (TimingWeights.TryGet(timing, out var row))
-                return row.Factor > 0f ? row.Factor : 1f;
+                return Math.Min(1f, row.Factor > 0f ? row.Factor : 1f);
             var f = ValueSystemConfigManager.Instance.GetOrCreateConfig().TimingFactorConfig;
-            return f.Once;
+            return Math.Min(1f, f.Once);
         }
 
-        /// <summary>一回合多次档判定（2026-11-14 档位制；合成器宿主过滤/装载校验/验证器共用）：
+        /// <summary>一回合多次档判定（2026-12-03：生物/结界都可挂；合成器宿主过滤/装载校验/验证器共用）：
         /// <see cref="TimingWeights.TierOf"/>==Multi——抽牌/伤害/使用卡牌/结算观察/原子三阶段/
-        /// 阶段起止/其他生物进出场/施放法术。该档**只能挂结界**（耐久即次数池，每次触发扣固定表值
-        /// ——<see cref="Attribute.CounterRules.AutoEffectDurabilityCost"/>，默认 1），
-        /// 生物/法术拒。一回合一次（PerTurn）与稀有（Rare）两档见 <see cref="TimingWeights.IsPerTurnTiming"/>/
+        /// 阶段起止/其他生物进出场/施放法术。生物每次触发横置，结界每次触发扣固定表值耐久
+        /// （<see cref="Attribute.CounterRules.AutoEffectDurabilityCost"/>，默认 1）；法术拒。
+        /// 一回合一次（PerTurn）与稀有（Rare）两档见 <see cref="TimingWeights.IsPerTurnTiming"/>/
         /// <see cref="TimingWeights.IsRareTiming"/>。</summary>
         public static bool IsMultiPerTurnTiming(TriggerTiming t)
             => TimingWeights.TierOf(t) == TimingTier.Multi;
@@ -1168,7 +1176,7 @@ namespace CardCore
             { AtomicEffectType.DiscardCard, a => EffectDomainResolver.ContainsZone(a, Zone.Hand, RegionSide.Own) },                     // 弃牌@己方手牌
             { AtomicEffectType.DealDamage, a => EffectDomainResolver.HasSelf(a) || ContainsOwnUnit(a) },                                 // 自伤（角色=Self/己方生物）
             { AtomicEffectType.Devour, ContainsOwnUnit },                                                                                // 消灭己方生物
-            { AtomicEffectType.Smash, a => ContainsOwnEnchant(a) || HasOwnField(a) },                                                    // 摧毁己方地/结界
+            { AtomicEffectType.Smash, ContainsOwnEnchant },                                                                              // 摧毁己方结界
             { AtomicEffectType.MillCard, a => EffectDomainResolver.ContainsZone(a, Zone.Deck, RegionSide.Own) },                         // 磨己方牌库
             { AtomicEffectType.LifeLoss, a => EffectDomainResolver.HasSelf(a) || ContainsOwnUnit(a) },                                   // 己方生命流失
             { AtomicEffectType.AddPermanentPowerDown, ContainsOwnUnit },                                                                 // 永久攻减@己方
@@ -1208,13 +1216,6 @@ namespace CardCore
                && (TargetRegionRules.SideOf(s.Region) == RegionSide.Own
                    || TargetRegionRules.SideOf(s.Region) == RegionSide.Both)
                && (s.Categories & TargetCategory.Enchantment) != 0);
-
-        /// <summary>己方场地形状。</summary>
-        private static bool HasOwnField(TargetAxis axis)
-            => axis != null && axis.Selectors.Any(s => s != null
-               && TargetRegionRules.IsFieldRegion(s.Region)
-               && (TargetRegionRules.SideOf(s.Region) == RegionSide.Own
-                   || TargetRegionRules.SideOf(s.Region) == RegionSide.Both));
 
         /// <summary>极性校验（2026-11-02）：扫整卡全部计费原子，报出「代价型原子指向自己」组合——
         /// 每条含效果名 + 原子行 + 指向 + 表锚价（未按极性裁定时的全价口径，供人工核对意图）。

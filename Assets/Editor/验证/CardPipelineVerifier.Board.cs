@@ -304,7 +304,7 @@ namespace CardCore.Editor
                        "效果光环资格谓词：一回合一次（OnTurnEnd）可授予（2026-11-14 档位制——生物可挂一回合一次档）");
                 Assert(EffectEligibility.AuraGrantRejectReason(EffectSlim.ToCardEffect(
                            GrantDto("VERIFY_AU_PERIOD", (int)TriggerTiming.OnDraw, 1))) != null,
-                       "效果光环资格谓词：一回合多次（OnDraw）拒——受益者=生物，一回合多次=结界专属");
+                       "效果光环资格谓词：一回合多次（OnDraw）拒——受益者不因光环授予横置，次数无法限流");
                 Assert(EffectEligibility.AuraGrantRejectReason(EffectSlim.ToCardEffect(
                            GrantDto("VERIFY_AU_ACT", (int)TriggerTiming.Activate_Active, 2))) != null,
                        "效果光环资格谓词：主动效果拒");
@@ -450,19 +450,20 @@ namespace CardCore.Editor
                         default: special++; break;
                     }
                 }
-            Assert(edge == 6 && unit == 18 && land == 8 && special == 17,
-                   $"布局计数 49 = 边缘{edge}（x0 列四格 z0/z2/z4/z6 + 中线两端 (0,3)/(6,3)） + 单位{unit}（每方 4+5） + 地牌{land}（四色带×2） + 特殊{special}（含中线行5、角色/场地/墓地/除外/卡组/万能格各×2；2026-10-29 P11 盘面重塑 6765676→当晚对座镜像修订）");
+            Assert(edge == 8 && unit == 18 && land == 8 && special == 15,
+                   $"布局计数 49 = 边缘{edge}（x0 列四格 + 中线两端 + 原场地格 (1,2)/(6,4) 缺口） + 单位{unit}（每方 4+5） + 地牌{land}（四色带×2） + 特殊{special}（含中线行5、角色/墓地/除外/卡组/万能格各×2；2026-12-03 场地概念移除）");
 
-            // 特殊格（2026-10-29 对座镜像：六格行同列带 x1..x6——左列 x0 只剩角色/墓地两格，
-            // 行尾 x6=场地斜上邻/除外/卡组收边；P2 = MirrorSeat 逐一对应；万能格=Any、场地格=Field）
+            // 特殊格（2026-12-03 场地概念移除：原场地格变缺口；P2 = MirrorSeat 逐一对应）
             Assert(BoardLayout.RoleOf(0, 1) == CellRole.Character && BoardLayout.OwnerOf(0, 1) == 0, "P1 角色格 = (0,1)");
-            Assert(BoardLayout.RoleOf(1, 2) == CellRole.Field && BoardLayout.OwnerOf(1, 2) == 0, "P1 场地格 = (1,2)（第三行首格·角色斜上邻·规则归 P8）");
+            Assert(BoardLayout.RoleOf(1, 2) == CellRole.Edge && BoardLayout.NoTileAt(1, 2),
+                   "P1 原场地格 (1,2) 已降为无规则缺口（Role=Edge + NoTileAt）");
             Assert(BoardLayout.RoleOf(6, 2) == CellRole.Exile && BoardLayout.OwnerOf(6, 2) == 0, "P1 除外格 = (6,2)（墓地正上邻）");
             Assert(BoardLayout.RoleOf(6, 1) == CellRole.Graveyard && BoardLayout.OwnerOf(6, 1) == 0, "P1 墓地格 = (6,1)");
             Assert(BoardLayout.RoleOf(6, 0) == CellRole.Deck && BoardLayout.OwnerOf(6, 0) == 0, "P1 卡组格 = (6,0)");
             Assert(BoardLayout.RoleOf(1, 0) == CellRole.Any && BoardLayout.OwnerOf(1, 0) == 0, "P1 万能展示格 = (1,0)（Any·只做展示）");
             Assert(BoardLayout.RoleOf(6, 5) == CellRole.Character && BoardLayout.OwnerOf(6, 5) == 1, "P2 角色格 = (6,5)");
-            Assert(BoardLayout.RoleOf(6, 4) == CellRole.Field && BoardLayout.OwnerOf(6, 4) == 1, "P2 场地格 = (6,4)");
+            Assert(BoardLayout.RoleOf(6, 4) == CellRole.Edge && BoardLayout.NoTileAt(6, 4),
+                   "P2 原场地格 (6,4) 已降为无规则缺口（Role=Edge + NoTileAt）");
             Assert(BoardLayout.RoleOf(1, 4) == CellRole.Exile && BoardLayout.OwnerOf(1, 4) == 1, "P2 除外格 = (1,4)");
             Assert(BoardLayout.RoleOf(0, 5) == CellRole.Graveyard && BoardLayout.OwnerOf(0, 5) == 1, "P2 墓地格 = (0,5)");
             Assert(BoardLayout.RoleOf(1, 6) == CellRole.Deck && BoardLayout.OwnerOf(1, 6) == 1, "P2 卡组格 = (1,6)");
@@ -485,9 +486,12 @@ namespace CardCore.Editor
                 for (int x = 0; x < BoardMath.Width && symmetric; x++)
                 {
                     if (z == BoardLayout.MiddleZ) continue; // 中线状态行=刻意豁免（表现层，玩法归属恒 -1）
-                    // 缺口格（x0 列/中线两端）不在六格行带 x1..x6 内——MirrorSeat 的 x→7−x 只对
-                    // 带内有定义（x0 会映到 7 越界）；缺口的对座像=同列 z 翻转（x0 列缺口两侧自对称）
-                    var (rx, rz) = BoardLayout.NoTileAt(x, z) ? (x, BoardMath.Height - 1 - z) : BoardLayout.MirrorSeat(x, z);
+                    // 缺口格的镜像像：x0 列四格（z0/z2/z4/z6 六格行行首）镜像会落在 x7 越界，
+                    // 其对座像=同列 z 翻转（x0 列缺口两侧自对称）；原场地格缺口 (1,2)/(6,4) 则是
+                    // MirrorSeat 的一对（1,2↔6,4），必须走正常镜像——否则会被误判为不对称。
+                    var (rx, rz) = BoardLayout.NoTileAt(x, z) && x == 0 && z != BoardLayout.MiddleZ
+                        ? (x, BoardMath.Height - 1 - z)
+                        : BoardLayout.MirrorSeat(x, z);
                     if (BoardLayout.RoleOf(rx, rz) != BoardLayout.RoleOf(x, z)) symmetric = false;
                     int o = BoardLayout.OwnerOf(x, z);
                     if (o != -1 && BoardLayout.OwnerOf(rx, rz) != 1 - o) symmetric = false;

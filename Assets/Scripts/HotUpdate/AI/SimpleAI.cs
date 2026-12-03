@@ -701,12 +701,12 @@ namespace SynergyUI
 
         // 墓地出牌（TryGraveyardPlayAsync）已随 2026-10-30 归土改版整删——归土=回合末自动复活，无出牌动作位。
 
-        /// <summary>AI 落格（阶段5 2026-11-15 审计 §2.1）：只对永久物（生物/结界——法术/场地卡不占
+        /// <summary>AI 落格（阶段5 2026-11-15 审计 §2.1）：只对永久物（生物/结界——法术不占
         /// 单位区格）；声明成功后即 PinCard（与人类 PlayCardFinal 的钉格同时点，入场 Resync 钉优先
         /// 生效）。无棋盘/无空格跳过；策略默认取首空格=与引擎 first-free 同序（默认行为不变）。</summary>
         private void TryPinPlacement(GameCore core, Player me, Card card)
         {
-            if (_board == null || card == null || card.IsSpellCard() || card.IsFieldCard()) return;
+            if (_board == null || card == null || card.IsSpellCard()) return;
             int ownerIdx = ReferenceEquals(me, core.Player1) ? 0 : 1;
             var cells = new List<(int x, int z)>();
             foreach (var c in GameBoard.BoardLayout.UnitCells(ownerIdx))

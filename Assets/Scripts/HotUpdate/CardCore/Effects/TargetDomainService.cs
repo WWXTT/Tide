@@ -151,7 +151,7 @@ namespace CardCore
         private static bool ProspectiveCoversUnitKind(TargetAxis axis, Card prospective)
         {
             // 2026-11-30 2.5a 改轴判定（旧 kinds Contains 1/3 等价）：生物=己侧战场/角色 selector
-            // 任一在场（派生 1）；结界=己侧战场 selector 含结界类别或己侧场地 selector（派生 3）。
+            // 任一在场（派生 1）；结界=己侧战场 selector 含结界类别（派生 3）。
             if (prospective == null || EffectDomainResolver.IsEmpty(axis)) return false;
             var supertype = (prospective as CardWrapper)?.GetData()?.Supertype;
             bool enchant = supertype == Cardtype.Enchantment;
@@ -161,8 +161,6 @@ namespace CardCore
                 var side = TargetRegionRules.SideOf(s.Region);
                 bool own = s.Region == TargetRegion.Self || side == RegionSide.Own || side == RegionSide.Both;
                 if (!own) continue;
-                if (TargetRegionRules.IsFieldRegion(s.Region))
-                { if (enchant) return true; continue; } // 场地派生 3（己方无生命单位）
                 if (TargetRegionRules.IsCharacter(s.Region))
                 { if (!enchant) return true; continue; } // 角色派生 1（己方有生命单位）
                 if (TargetRegionRules.ZoneOf(s.Region) == Zone.Battlefield)

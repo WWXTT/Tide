@@ -459,10 +459,7 @@ namespace SynergyUI
                 ok = NetCanAfford(data, i);
             if (!ok) return false;
             if (data.Supertype != Cardtype.Spell)
-            {
-                if (data.IsField) return true; // 场地卡（P8）：场地格每方一张恒可落，不占单位区空格
-                return NetEmptyUnitCells().Count > 0; // 永久物=单位区空格（法术恒自动落位）
-            }
+                return NetEmptyUnitCells().Count > 0; // 永久物=单位区空格（法术恒自动落位；2026-12-03 无场地豁免）
             return true;
         }
 
@@ -563,19 +560,12 @@ namespace SynergyUI
                 }
             }
 
-            // 场地卡（2026-10-29 P8）：落位恒为己方场地格——视图确定性映射（FillUnitsNet），
-            // 无需选格/钉；旧场地在位=顶替入墓（服务器 ReplaceExistingField 终局裁决）
-            if (data.Supertype != Cardtype.Spell && data.IsField)
-            {
-                bool replacing = (_view?.SelfUnits ?? new List<BattleCardView>())
-                    .Any(u => u != null && DataOf(u)?.IsField == true);
-                _toast.Show(replacing ? "场地就位——将顶替己方现有场地（旧场地入墓）" : "场地就位（己方场地格）");
-            }
+            // 2026-12-03 场地概念移除：所有永久物（生物/结界）都走单位区选格，不再有场地卡固定落位。
             // 永久物（2026-10-28 用户反馈：结界/生物不再 first-free 自动落位）——棋盘选格后发
-            else if (data.Supertype != Cardtype.Spell && !await NetPickUnitCellAsync(card)) return;
+            if (data.Supertype != Cardtype.Spell && !await NetPickUnitCellAsync(card)) return;
 
             // v19 落格上行：选格结果（观察者坐标）→ 绝对坐标（ViewerSeat==1 镜像换算）随 intent 携带；
-            // 服务端校验（己方单位格+空格）后 PinCard 权威钉格、快照回传实际格。法术/场地卡恒 -1。
+            // 服务端校验（己方单位格+空格）后 PinCard 权威钉格、快照回传实际格。法术恒 -1。
             int cellX = -1, cellZ = -1;
             if (_netPickX >= 0)
             {
@@ -1030,6 +1020,13 @@ namespace SynergyUI
             if (e.Context == "TurnTimeout")
             {
                 _toast.Show(e.Reason ?? "回合超时——服务器已代为处理");
+                return;
+            }
+            // 同名光环（2026-12-03 用户定案）：服务器拒绝原因=对局同名闸统一文案——弹窗说明，
+            // 与本地 PlayCardFinal 同口径；其余非法 intent 仍走 toast。
+            if (!string.IsNullOrEmpty(e.Reason) && e.Reason.Contains(RuleAuraSystem.DuplicatePlayMessage))
+            {
+                ShowTipPromptAsync(RuleAuraSystem.DuplicatePlayMessage, "知道了", null).Forget();
                 return;
             }
             _toast.Show($"被拒（{e.Context}）：{e.Reason}");

@@ -7,7 +7,7 @@ using CardCore.Attribute;
 namespace CardCore.AI.NeuralEnv
 {
         // D4 拆分（2026-12-02）：动作到引擎调用桥：Apply/ActivateWithTargets/兜底/Pin；类本体、字段与枚举入口仍在 LegalActionEnumerator.cs。
-    public sealed partial class LegalActionEnumerator
+    public sealed partial class LegalActionEnumerator
     {
         /// <summary>把动作映射回引擎调用。返回 false 表示引擎拒绝（枚举口径漂移时的保守兜底，driver 据此重观测）。</summary>
         public static bool Apply(GameCore core, Player me, TideAction a)
@@ -106,7 +106,7 @@ namespace CardCore.AI.NeuralEnv
                 if (GameActions.GetPayloadGateReject(core, p, c) != null) continue; // 代价门槛镜像（2026-10-04：全价过地牌上限/代价无目标）
                 if (!engine.SpeedCounter.CanActivate(
                         SpeedCalculator.GetCardCastSpeed(c), EffectActivationType.Voluntary, engine.IsEmpty)) continue;
-                if (!IsSpell(c) && !c.IsFieldCard() && !zm.HasBattlefieldSpace(p)) continue; // 场地卡落场地格不计容量（P8）
+                if (!IsSpell(c) && !zm.HasBattlefieldSpace(p)) continue; // 2026-12-03 场地概念移除：永久物统一占容量
                 int modes = ModeCount(c);
                 for (int m = 0; m < modes; m++)
                     if (GameActions.CanAffordCast(core, p, c, m)) return true;
@@ -163,7 +163,7 @@ namespace CardCore.AI.NeuralEnv
         /// 引擎 first-free 兜底——SimpleAI 行为不变（其自带 TryPinPlacement 不经此口）。</summary>
         private static void TryPinPlacementCell(GameCore core, Player me, TideAction a)
         {
-            if (a.PlacementCell < 0 || a.Card == null || a.Card.IsSpellCard() || a.Card.IsFieldCard()) return;
+            if (a.PlacementCell < 0 || a.Card == null || a.Card.IsSpellCard()) return;
             var board = GameBoard.MoveUnitRules.Current;
             if (board == null) return;
             var cells = GameBoard.BoardLayout.UnitCells(board.PlayerIndex(me));
@@ -191,6 +191,10 @@ namespace CardCore.AI.NeuralEnv
                 return GameActions.ActivateEffect(core, player, effect, source, null, null, 0, interaction, out _);
             }
 
+            // 2026-12-03：预选目标路径同源预检/支付发动代价（结界耐久/生物横置）。
+            if (effect.IsActivatedEffect && !Attribute.CounterRules.CanPayActivationCost(source, out _))
+                return false;
+
             var pending = PendingEffect.Create(
                 effect, source, player,
                 core.TurnEngine.TurnPlayer,
@@ -198,8 +202,8 @@ namespace CardCore.AI.NeuralEnv
             pending.SelectedTargets = targets;
             if (interaction != null) pending.Interaction = interaction; // P1 v0.3：交互参数随待发入栈
             var activated = core.StackEngine.PlayerActivateVoluntary(pending);
-            if (activated && effect.IsActivatedEffect && source != null && Attribute.KeywordRules.ShouldTap(source))
-                source.Tap();
+            if (activated && effect.IsActivatedEffect && source != null)
+                Attribute.CounterRules.PayActivationCost(core, source);
             return activated;
         }
 

@@ -583,6 +583,48 @@ namespace CardCore.Editor
             Assert(p1.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter) == 0,
                    "对照：无临时护甲的 P1 不受 P2 回合末例程影响");
 
+            // 禁疗令同收（2026-12-03）：受影响一方护甲/临时护甲正量投放同拦（AddCounters 咽喉）、
+            // 负量移除照常；控制者侧照常落账。仅对方档（scope=Opponent）单侧命中。
+            ResetField(); // 段界清场（P11 容量 9）
+            var noHealVictim = Make(p2, 1, 5);
+            var noHealOwnUnit = Make(p1, 1, 5);
+            noHealVictim.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter, 2); // 光环激活前存量
+            var noHealCarrier = new CardWrapper(new CardData
+            {
+                ID = "VERIFY_NOHEAL_CARRIER", CardName = "禁疗验证载体", Supertype = Cardtype.Enchantment, Durability = 9,
+            });
+            noHealCarrier.SetController(p1);
+            Assert(core.ZoneManager.TryAddToBattlefield(noHealCarrier, p1), "禁疗令段：载体入场成功");
+            var noHealSaveId = CardCore.RuleAuraSystem.IsActive(CardCore.RuleAuraComponents.NoHealAura)
+                ? CardCore.RuleAuraComponents.NoHealAura : null;
+            var noHealSaveCarrier = CardCore.RuleAuraSystem.CarrierOf(CardCore.RuleAuraComponents.NoHealAura);
+            var noHealSaveCtrl = CardCore.RuleAuraSystem.ControllerOf(CardCore.RuleAuraComponents.NoHealAura);
+            CardCore.RuleAuraSystem.Activate(CardCore.RuleAuraComponents.NoHealAura, noHealCarrier, p1,
+                (int)CardCore.RuleAuraScope.Opponent);
+            try
+            {
+                int tempBlocked = noHealVictim.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter, 3);
+                int armorBlocked = noHealVictim.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter, 2);
+                Assert(tempBlocked == 0 && armorBlocked == 0
+                       && noHealVictim.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter) == 2
+                       && noHealVictim.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 0,
+                       "禁疗令：受影响单位护甲/临时护甲正量投放同拦（返回 0、层不涨；存量不动）");
+                int tempRemoved = noHealVictim.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter, -1);
+                Assert(tempRemoved == -1
+                       && noHealVictim.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter) == 1,
+                       "禁疗令：临时护甲负量移除照常（伤害吸收/整清路径不拦）");
+                int ownDelta = noHealOwnUnit.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter, 2);
+                Assert(ownDelta == 2
+                       && noHealOwnUnit.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter) == 2,
+                       "禁疗令（仅对方档）：控制者侧临时护甲照常落账（ScopeHits 单侧命中）");
+            }
+            finally
+            {
+                CardCore.RuleAuraSystem.Reset(); // 还原（同破败段惯例：整槽清空+按存档回挂）
+                if (noHealSaveId != null) CardCore.RuleAuraSystem.Activate(noHealSaveId, noHealSaveCarrier, noHealSaveCtrl);
+                core.ZoneManager.MoveCard(noHealCarrier, p1, Zone.Battlefield, Zone.Graveyard);
+            }
+
             // ---- 15. 不灭 / 复生（毁灭原子已删除——用吞噬路径验证不灭拦截） ----
             ResetField(); // 段界清场
             var eternal = Make(p1, 2, 5, "Indestructible");
@@ -809,13 +851,14 @@ namespace CardCore.Editor
                    && shieldedBrittle.GetCounterCount(CardCore.Attribute.CounterRules.VulnerableCounter) == 0,
                    "易损移位：后续无盾 3 伤 + 2 层 = 5 伤，生效后全部移除");
 
-            // ---- 18d-2. 破败仪典（2026-11-09 新增，改写族·表行 91f35ec1）：受光环影响一方获得的护甲
-            //      转换为等量易损（易损生效全移已是全局默认——18d 口径，光环只剩转换一半）。仅对方档
-            //      （scope=Opponent）验证单侧命中——控制者侧护甲照常落账。----
+            // ---- 18d-2. 破败仪典（2026-11-09 新增；2026-12-03 改版，改写族·表行 91f35ec1）：受光环
+            //      影响一方受到的**战斗伤害**全转换为等量易损（不落生命损失——防护层不消耗、
+            //      击杀/吸血/系命/报复/剧毒全链不触发）；效果伤害照常（照吃易损放大+生效后全移）；
+            //      原护甲转易损口退役（护甲投放恢复照常落账）。仅对方档（scope=Opponent）验证
+            //      单侧命中——控制者侧战斗伤害照常落血。----
             ResetField(); // 段界清场（P11 容量 9）
             var decayVictim = Make(p2, 2, 15);
             var decayOwnUnit = Make(p1, 2, 15);
-            decayVictim.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter, 2); // 光环激活前的存量护甲
             var decayCarrier = new CardWrapper(new CardData
             {
                 ID = "VERIFY_DECAY_CARRIER", CardName = "破败验证载体", Supertype = Cardtype.Enchantment, Durability = 9,
@@ -830,25 +873,33 @@ namespace CardCore.Editor
                 (int)CardCore.RuleAuraScope.Opponent); // 仅对方档：p2 命中、p1 不命中
             try
             {
-                int decayRemoved = decayVictim.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter, -1);
-                Assert(decayRemoved == -1
-                       && decayVictim.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 1,
-                       "破败仪典：存量护甲负量移除照常（返回 -1、不拦不转换）");
                 int decayDelta = decayVictim.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter, 3);
-                Assert(decayDelta == 0
-                       && decayVictim.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 1
-                       && decayVictim.GetCounterCount(CardCore.Attribute.CounterRules.VulnerableCounter) == 3,
-                       "破败仪典：受影响单位获得护甲 3 层 → 转换等量易损（返回 0、护甲不涨）");
-                decayOwnUnit.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter, 2);
-                Assert(decayOwnUnit.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 2
-                       && decayOwnUnit.GetCounterCount(CardCore.Attribute.CounterRules.VulnerableCounter) == 0,
-                       "破败仪典（仅对方档）：控制者侧护甲照常落账（ScopeHits 单侧命中）");
-                // 易损放大在防护层后（2026-11-09 移位）：3 → 存量护甲 1 吸 1 → 剩 2 + 易损 3 = 5 → 落 5 血（15→10）；易损全部移除（非减半）
-                Attribute.KeywordRules.ApplyDamage(p1, decayVictim, 3, false);
-                Assert(decayVictim.GetLife() == 10
+                Assert(decayDelta == 3
+                       && decayVictim.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 3
+                       && decayVictim.GetCounterCount(CardCore.Attribute.CounterRules.VulnerableCounter) == 0,
+                       "破败仪典改版：获得护甲 3 层照常落账（原护甲转易损口 2026-12-03 退役）");
+                int decayDealt = Attribute.KeywordRules.ApplyDamage(p1, decayVictim, 4, true);
+                Assert(decayDealt == 0
+                       && decayVictim.GetLife() == 15
+                       && decayVictim.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 3
+                       && decayVictim.GetCounterCount(CardCore.Attribute.CounterRules.VulnerableCounter) == 4,
+                       "破败仪典改版：战斗伤害 4 点全转换为等量易损（返回 0、不落血、护甲不消耗）");
+                int decayDealt2 = Attribute.KeywordRules.ApplyDamage(p1, decayVictim, 2, true);
+                Assert(decayDealt2 == 0
+                       && decayVictim.GetLife() == 15
+                       && decayVictim.GetCounterCount(CardCore.Attribute.CounterRules.VulnerableCounter) == 6,
+                       "破败仪典改版：连续战斗伤害继续累积易损（不放大不消耗既有层）");
+                // 效果伤害照常（防护层先吸、易损放大剩余量后全移——2026-11-09 移位口径）：
+                // 7 → 护甲 3 吸 3 → 剩 4 + 易损 6 = 10 → 落 10 血（15→5）；易损全部移除
+                Attribute.KeywordRules.ApplyDamage(p1, decayVictim, 7, false);
+                Assert(decayVictim.GetLife() == 5
                        && decayVictim.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 0
                        && decayVictim.GetCounterCount(CardCore.Attribute.CounterRules.VulnerableCounter) == 0,
-                       "破败仪典：护甲先吸 1 → 易损放大剩余 2+3=5 → 落 5 血，生效后全部移除（防护层后口径）");
+                       "破败仪典改版：效果伤害照常——护甲先吸 3 → 剩 4 + 易损 6 = 10 落血（15→5），生效后全部移除");
+                Attribute.KeywordRules.ApplyDamage(p2, decayOwnUnit, 3, true);
+                Assert(decayOwnUnit.GetLife() == 12
+                       && decayOwnUnit.GetCounterCount(CardCore.Attribute.CounterRules.VulnerableCounter) == 0,
+                       "破败仪典改版（仅对方档）：控制者侧战斗伤害照常落血（ScopeHits 单侧命中）");
             }
             finally
             {
@@ -978,8 +1029,8 @@ namespace CardCore.Editor
                    "直写单落点：跨区保留（弹回手不清——永久直改视同本体）");
 
             // ---- 19. 净化（2026-09-09 语义重定义：变回生物原有状态）----
-            // 关键词轨矩阵：Printed（卡面本体）保留 / Setting（魔法卡赋予视同本体）保留 /
-            // Temp（临时）清；指示物全清（含生效自减层）。
+            // 关键词轨矩阵：Printed（卡面本体）保留 / Setting（旧魔法卡赋予轨——2026-12-03 无效果层
+            // 写入者，仅旧档兼容）保留 / Temp（临时）清；指示物全清（含生效自减层）。
             var cursed = Make(p2, 3, 6, "Taunt"); // Taunt=Printed（CardWrapper 构造注入）
             cursed.AddCounters(CardCore.Attribute.CounterRules.StealthCounter, 1);       // 潜行指示物（2026-10-08 指示物化）
             cursed.AddKeyword("Indestructible", CardCore.KeywordLane.Temp);             // 临时轨（净化清）

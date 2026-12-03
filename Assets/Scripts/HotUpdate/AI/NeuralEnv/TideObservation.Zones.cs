@@ -7,8 +7,9 @@ using GameBoard;
 
 namespace CardCore.AI.NeuralEnv
 {
-        // D4 拆分（2026-12-02）：区域编码写入（WriteZone/牌库分组/牌库顶/被展示/场地卡/逐卡行）；类本体、字段与枚举入口仍在 TideObservation.cs。
-    public sealed partial class TideObservation
+        // D4 拆分（2026-12-02）：区域编码写入（WriteZone/牌库分组/牌库顶/被展示/逐卡行）；类本体、字段与枚举入口仍在 TideObservation.cs。
+        // 2026-12-03 场地概念移除：场地卡专用槽写入已删，[189]/[190] 恒空。
+    public sealed partial class TideObservation
     {
         private void WriteZone(GameCore core, Player p, int baseSlot, Zone zone, int cap,
             bool conceal, BoardState board, int playerIdx)
@@ -18,16 +19,7 @@ namespace CardCore.AI.NeuralEnv
             var cards = zm.GetCards(p, zone);
             if (cards == null) return;
 
-            // v15 拆场地：战场槽只编码单位（剔场地后按原序——槽序=单位序，槽数恒 9）；
-            // 场地卡走 WriteFieldCard 专用槽（zoneKind=10）。
-            if (zone == Zone.Battlefield)
-            {
-                var units = new List<Card>(cards.Count);
-                foreach (var c in cards)
-                    if (c != null && !c.IsFieldCard()) units.Add(c);
-                cards = units;
-            }
-
+            // 2026-12-03 场地概念移除：战场槽直接按区列表序编码（不再剔场地）。
             // 元素池地牌：横置态与锁色在 PooledCard 包装上（Card.IsTapped 恒 0——v2 失效维，v3 从包装读）
             Dictionary<Card, PooledCard> pooledOf = null;
             if (zone == Zone.ElementPool)
@@ -182,23 +174,6 @@ namespace CardCore.AI.NeuralEnv
             int n = Math.Min(OppDeckExposedSlots, exposed.Count);
             for (int i = 0; i < n; i++)
                 WriteCard(core.LayerEngine, exposed[i], OppDeckExposedBase + i, false, -1f, -1f, 8);
-        }
-
-        /// <summary>场地卡专用槽（v15 拆场地·每方 1 槽）：该侧战场区场地卡（与 BoardState.FieldCardOf
-        /// 同口径——异常多张取首张）全特征编码（zoneKind=10，posX/posZ=己方场地格坐标）。
-        /// 无场地=空槽恒 0（valid=0 即「该侧无场地」信号）；场地不占战场单位槽（WriteZone 已滤）。</summary>
-        private void WriteFieldCard(GameCore core, Player p, int slot)
-        {
-            Card field = null;
-            var cards = core.ZoneManager.GetCards(p, Zone.Battlefield);
-            if (cards != null)
-                foreach (var c in cards)
-                    if (c != null && c.IsFieldCard()) { field = c; break; }
-            if (field == null) return;
-            int playerIdx = ReferenceEquals(p, core.Player1) ? 0 : 1;
-            var (fx, fz) = BoardLayout.FieldCell(playerIdx);
-            WriteCard(core.LayerEngine, field, slot, false,
-                (float)fx / BoardLayout.Width, (float)fz / BoardLayout.Height, 10);
         }
 
         /// <summary>牌库编码序（单源）：StructureContentHash → CompositionContentHash → RuntimeId。
@@ -384,7 +359,7 @@ namespace CardCore.AI.NeuralEnv
 
         /// <summary>v23 动作预测回填：legal 枚举完成后写每张已登记卡的 [158] unmetMask / [159] fixable。
         /// **写入范围（契约 §1）＝己方手牌（zoneKind=2）+ 己方战场（zoneKind=0）**；其余区
-        ///（牌库块 6/墓地 3/除外 9/元素池 1/场地卡 10/牌库顶虚拟手牌 7）与对方卡一律写 0——
+        ///（牌库块 6/墓地 3/除外 9/元素池 1/已废弃场地卡槽 10/牌库顶虚拟手牌 7）与对方卡一律写 0——
         /// 这些区没有「能不能打出」的语义，写 1/4 会污染 B/C 的标签与 Φ。
         /// 动作行归属用 legal.Actions 里出现的卡（目标合法性单源）。
         /// 必须在 BattleDecisionLoop.BuildStop 的 legal 枚举之后调用（obs 先建、legal 后枚举）。</summary>

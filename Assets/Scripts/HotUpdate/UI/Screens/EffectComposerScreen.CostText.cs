@@ -42,9 +42,9 @@ namespace SynergyUI
                     if (IsRuleAuraRow(rc))
                     {
                         var desc = rc.Description ?? "";
-                        const string Prefix = "场地光环：";
+                        const string Prefix = "范围光环：";
                         if (desc.StartsWith(Prefix)) desc = desc.Substring(Prefix.Length);
-                        ruleParts.Add($"场地光环：【{scopeZh}】{desc}");
+                        ruleParts.Add($"范围光环：【{scopeZh}】{desc}");
                     }
                     else ruleParts.Add($"【{scopeZh}】{rc.Description}");
                 }
@@ -736,7 +736,9 @@ namespace SynergyUI
             MakeModeChip(ComposeMode.LinkAura,
                 "连接光环：只放增益条目（属性/关键词），效果挂在连接箭头指向的单位上——箭头必选（至少一支），在光环槽底部选");
             MakeModeChip(ComposeMode.RangeAura,
-                "场地光环：挂一条仪典或属性降低条目持续生效——仪典同名全局唯一；作用面随极性钉死（增益仅己方、减益仅对方），属性降低双方可叠加");
+                "范围光环：挂一条仪典或属性降低条目持续生效——卡组可带多张同名（添加仅弹窗警告），"
+                + "场上同名光环生效时双方都无法使用带该光环的卡；"
+                + "载体可为生物/结界（2026-12-03）；作用面随极性钉死（增益仅己方、减益仅对方），属性降低双方可叠加");
 
             // 卡编辑模式提示（常驻节点按名绑定——非编辑时隐藏；新建才定宽，烘焙宽以节点为准）
             bool tagExisted = _modeBar.Find("editing-tag") != null;
@@ -862,8 +864,8 @@ namespace SynergyUI
                 }
                 case ComposeMode.LinkAura:
                 {
-                    // 连接光环（效果层定案）＝箭头+增益条目随效果合成；仪典步不入（切场地光环再配）；
-                    // 属性降低条目属场地光环（2026-10-30 挪入）——切入即清，只留增益/关键词条目
+                    // 连接光环（效果层定案）＝箭头+增益条目随效果合成；仪典步不入（切范围光环再配）；
+                    // 属性降低条目属范围光环（2026-10-30 挪入）——切入即清，只留增益/关键词条目
                     h.AtomicEffects = null;
                     h.ArrowDirections = 0; // 切入箭头恒 0——连接方向的光环在光环槽底部选箭头
                     _graph.steps.Clear();
@@ -875,8 +877,8 @@ namespace SynergyUI
                 }
                 case ComposeMode.RangeAura:
                 {
-                    // 场地光环＝仪典步/属性降低条目专用面：箭头清空、增益·关键词条目清空（属连接光环），
-                    // 仪典步与负属性条目保留（2026-10-30 属性降低入场地光环）
+                    // 范围光环＝仪典步/属性降低条目专用面：箭头清空、增益·关键词条目清空（属连接光环），
+                    // 仪典步与负属性条目保留（2026-10-30 属性降低入范围光环）
                     h.AtomicEffects = null;
                     h.ArrowDirections = 0;
                     if (h.LinkAuras != null)
@@ -884,7 +886,7 @@ namespace SynergyUI
                             && !string.IsNullOrEmpty(a.stat) && a.value < 0).ToList();
                     _graph.steps.RemoveAll(s => s == null || s.kind != 0 || s.atomic == null
                         || !IsRuleAuraRow(AtomicEffectTable.GetByHashId(s.atomic.refId)));
-                    ShowToast("场地光环：右侧仪典库/属性降低条目点击选择（新选即替换；属性降低双方可叠加）");
+                    ShowToast("范围光环：右侧仪典库/属性降低条目点击选择（新选即替换；属性降低双方可叠加）");
                     break;
                 }
             }

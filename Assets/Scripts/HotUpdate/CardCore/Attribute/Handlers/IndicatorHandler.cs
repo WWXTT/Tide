@@ -47,6 +47,7 @@ namespace CardCore.Attribute.Handlers
     ///（自然衰退整清——CounterRules.OnTurnEnd ②b，TickPolicy=TurnEndRemove）。Exception 生效自减档
     ///（换区不清）、净化/解减益可清。与 AddArmor 的差异只在「回合末整清」一条——计价 0.25=护甲 0.5 的
     /// 半价（易逝资源）。后手开局补偿（SecondPlayerTempArmorBonus=10 层）即本指示物。
+    /// 禁疗令同收（2026-12-03）：受影响方正量投放与护甲同拦（AddCounters 咽喉，actualDelta=0）。
     /// </summary>
     public class AddTempArmorHandler : AtomicEffectHandlerBase
     {
@@ -879,36 +880,7 @@ namespace CardCore.Attribute.Handlers
             => "赋予一层沉睡（横置无法重置，自动效果无效）";
     }
 
-    /// <summary>
-    /// 无实体原子（2026-11-02 指示物化，表行 6c38edaa·EffectType 不变）：为目标附加
-    /// {value} 层无实体指示物（CounterRules.SpellbanCounter，衰退类）——持有期间每次受到的伤害
-    /// 固定变为 1（钳口=KeywordRules.ApplyDamage 守护改写之后）；层=持续回合（持有者回合末 −1），
-    /// 不按次消耗。效果/指示物分离原则：本原子只负责赋予，持续规则由指示物自身承载。
-    /// </summary>
-    public class GrantSpellbanHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.GrantSpellban;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            // 一次发动按 value 给层（≤0/未填=1；层=持续回合，衰退类）
-            int layers = CounterRules.ResolveLayers(CounterRules.SpellbanCounter, context.GetValueAfterModifiers(effect.Value));
-            foreach (var target in context.Targets)
-            {
-                if (target == null || !target.IsAlive) continue;
-                int actualDelta = target.AddCounters(CounterRules.SpellbanCounter, layers, context.Source);
-                PublishEvent(new CounterChangedEvent
-                {
-                    Target = target,
-                    CounterType = CounterRules.SpellbanCounter,
-                    Amount = actualDelta,
-                    Source = context.Source,
-                    EffectTint = effect.AnchorTint() // 赋予粒子（2026-11-01）：表现层以非 null 识别「赋予」并按极性×颜色播爆发
-                });
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "附加一层无实体指示物（持有期间每次受到的伤害变为1）";
-    }
+    //（无实体 GrantSpellbanHandler 已删——2026-12-03 关键词化回归：表行 6c38edaa ID 冻结随迁
+    //  关键词表改名巨构，授予改走 GrantKeywordHandlerFactory.Specs（GrantKeywordHandler·Temp 轨，
+    //  全轨取代不叠加）；本文件只留指示物原子 handler。）
 }

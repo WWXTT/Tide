@@ -15,9 +15,8 @@ namespace CardCore.Editor.Tests
     /// 2026-11-07 规则大调整·阶段 2/2 端到端验证（规范=.ztmp/2026-11-07_规则变更.md）。
     /// 本文件只写测试：不改数据、不改核心实现、不动既有验证器断言；失败只报告。
     ///
-    /// A 关键词：GrantTaunt 表行域=己方战场:生物/kinds=[1]；count=1/0 经 converter 后
-    ///   TargetCount 与轴正确；真实 PlayCard 一次让我方战场生物获得 Temp 帷幕；
-    ///   PurifyKeywords 后消失；CardData.Keywords 印刷轨不被驱散。
+    /// A 关键词：GrantTaunt 表行域=己方战场:生物；效果层关键词 Grant 原子一律剔除/全宿主拒绝
+    ///   （2026-12-03 定案——只允许卡面本体/连接光环）；CardData.Keywords 印刷轨照旧生效。
     /// B 费用增减：AddCostUpGray（p=−1）converter 后轴=对方手牌:卡、AddCostDownGray（p=+1）
     ///   轴=己方手牌:卡；count=0 与 2 均不被收 1；运行时候选只取对应侧手牌
     ///   （TargetAxisResolver 真实取件，非手牌侧零混入）。
@@ -105,114 +104,53 @@ namespace CardCore.Editor.Tests
 
         private static void RunKeywordChecks()
         {
-            Log.AppendLine("[Verify·A] ---- 关键词（效果层赋予 vs 印刷）----");
+            Log.AppendLine("[Verify·A] ---- 关键词（效果层禁令 vs 卡面本体）----");
             var taunt = Row(AtomicEffectType.GrantTaunt);
             Check(taunt != null, "A0 前置：原子表能取到 GrantTaunt 行");
             if (taunt == null) return;
 
-            // A1 表行：域=己方战场:生物（2.5c kinds 退场——派生 kinds 断言随枚举删除退役）
+            // A1 表行：域=己方战场:生物（卡面本体/光环条目沿用；效果层已禁挂 2026-12-03）
             Check(taunt.Domain == "己方战场:生物",
                 $"A1 GrantTaunt 行 Domain='{taunt.Domain}'（期望 己方战场:生物）");
 
-            // A2 converter：count=1 / count=0（战场可全域）与轴
+            // A2 converter：效果层关键词 Grant 原子一律剔除（2026-12-03 定案——只允许卡面本体/连接光环）
             var one = CardEffectConverter.ConvertAtomForUI(Entry(AtomicEffectType.GrantTaunt, count: 1));
-            Check(one != null && one.TargetCount == 1 && one.Axis != null && one.Axis.Zh == "己方战场:生物",
-                $"A2 count=1 → TargetCount={one?.TargetCount} 轴={one?.Axis?.Zh}（期望 1 / 己方战场:生物）");
+            Check(one == null, $"A2 效果层 GrantTaunt 转换=null（实际 {(one == null ? "null" : "非 null")}）");
             var all = CardEffectConverter.ConvertAtomForUI(Entry(AtomicEffectType.GrantTaunt, count: 0));
-            Check(all != null && all.TargetCount == 0 && all.Axis != null && all.Axis.Zh == "己方战场:生物",
-                $"A2 count=0 → TargetCount={all?.TargetCount} 轴={all?.Axis?.Zh}（期望 0 不被收 / 己方战场:生物）");
-            // 旧自指存储（kinds:[0]）不再压回自己——NarrowByKinds 对纯 Self kinds 不收窄，按行域走
+            Check(all == null, $"A2 效果层 GrantTaunt（count=0）转换=null（实际 {(all == null ? "null" : "非 null")}）");
             var legacy = CardEffectConverter.ConvertAtomForUI(Entry(AtomicEffectType.GrantTaunt, count: 1, domain: "自己"));
-            Check(legacy != null && legacy.Axis != null && legacy.Axis.Zh == "己方战场:生物",
-                $"A2 旧档 kinds=[0] → 轴={legacy?.Axis?.Zh}（期望仍按行域 己方战场:生物——旧自指存储不夺域）");
+            Check(legacy == null, $"A2 旧自指存储（domain=自己）同样剔除（实际 {(legacy == null ? "null" : "非 null")}）");
 
-            // A3 真实执行：最小 GameCore 夹具（参考 AuraCounterStackVerifier / LaeMultiTargetVerifier）
-            var core = GameCore.Instance;
-            if (core == null) { Check(false, "A3 前置：GameCore.Instance 为空"); return; }
-
+            // A3 资格闸：效果含关键词原子 → 全宿主拒绝；卡面本体仍生效
             var grantEff = new CardEffectData
             {
                 Id = "EFF_TODAY_GRANT_TAUNT",
                 DisplayName = "赋予帷幕（探针）",
                 TriggerTiming = (int)TriggerTiming.Activate_Active,
                 ActivationType = 2, // Voluntary（法术施放档）
-                SelectionMode = -1, // None：逐原子目标制
+                SelectionMode = -1,
                 TargetCount = -2,
                 AtomicEffects = new List<AtomicEffectEntry> { Entry(AtomicEffectType.GrantTaunt) },
             };
-            var grantCard = new CardData
+            var grantDef = CardEffectConverter.ConvertOne(grantEff, "EFF_TODAY_GRANT_TAUNT");
+            Check(grantDef != null && !grantDef.Effects.Any(a => a.Type == AtomicEffectType.GrantTaunt),
+                "A3 转换器剔除效果层 GrantTaunt（效果体不含关键词原子）");
+            var probeDef = new EffectDefinition
             {
-                ID = "C_TODAY_GRANT_TAUNT", CardName = GrantSpellName, Supertype = Cardtype.Spell,
-                Effects = new List<CardEffectData> { grantEff },
+                Id = "EFF_TODAY_KW_GATE",
+                Effects = new List<AtomicEffectInstance> { new AtomicEffectInstance { Type = AtomicEffectType.GrantTaunt } },
             };
-            var plain = new CardData
-            {
-                ID = "C_TODAY_PLAIN", CardName = PlainCreatureName, Supertype = Cardtype.Creature, Power = 2, Life = 10,
-            };
-            var printed = new CardData
+            Check(EffectEligibility.RejectReason(Cardtype.Creature, probeDef)?.Contains("关键词") == true
+                  && EffectEligibility.RejectReason(Cardtype.Spell, probeDef) != null
+                  && EffectEligibility.RejectReason(Cardtype.Enchantment, probeDef) != null,
+                "A3 效果层关键词赋予：生物/法术/结界全宿主拒绝（2026-12-03 定案）");
+            var printed = new CardWrapper(new CardData
             {
                 ID = "C_TODAY_PRINTED_TAUNT", CardName = PrintedCreatureName, Supertype = Cardtype.Creature,
                 Power = 2, Life = 10, Keywords = new List<string> { KeywordRules.Taunt },
-            };
-
-            var deck1 = new List<CardData>();
-            var deck2 = new List<CardData>();
-            for (int i = 0; i < 6; i++) { deck1.Add(grantCard); deck1.Add(plain); deck1.Add(printed); }
-            for (int i = 0; i < 6; i++) { deck2.Add(plain); deck2.Add(printed); }
-            core.InitGame(CardLoader.BuildDeck(deck1, 1), CardLoader.BuildDeck(deck2, 1));
-            var p1 = core.Player1;
-            var p2 = core.Player2;
-            p1.IsAI = false;
-            p2.IsAI = false;
-
-            using (var board = new GameBoard.BoardState(core, p1, p2,
-                GameBoard.HalfFieldData.Flat(), GameBoard.HalfFieldData.Flat()))
-            {
-                board.EnableAutoResync();
-                CombatSystem.AdjacentResolver = board.FlankNeighbors;
-                GameBoard.LinkAuraSystem.Attach(board);
-                try
-                {
-                    AdvanceToMainPhase(core, p1);
-                    var zm = core.ZoneManager;
-                    var target = FindAndMoveByName(zm, p1, PlainCreatureName, Zone.Battlefield);
-                    var printedUnit = FindAndMoveByName(zm, p1, PrintedCreatureName, Zone.Battlefield);
-                    var spell = FindAndMoveByName(zm, p1, GrantSpellName, Zone.Hand);
-                    Check(target != null && printedUnit != null && spell != null,
-                        $"A3 夹具就位：目标生物/印刷生物/赋帷幕法术（{target != null}/{printedUnit != null}/{spell != null}）");
-                    if (target == null || printedUnit == null || spell == null) return;
-
-                    // 夹具播种直写（2026-11-21 持有钳：AddMana 官方口余额封顶地牌上限——播种绕钳）
-                    foreach (var color in new[] { ManaType.Gray, ManaType.Red, ManaType.Green, ManaType.Blue })
-                        core.ElementPool.GetPool(p1).TempElements[color] += 10;
-
-                    // 印刷轨：进场统一出口补 Printed 份（CardData.Keywords → 不经 Grant handler）
-                    Check(printedUnit.HasKeyword(KeywordRules.Taunt),
-                        "A3 印刷关键词：CardData.Keywords=[Taunt] 入场后 HasKeyword=true（Printed 轨）");
-                    Check(!target.HasKeyword(KeywordRules.Taunt),
-                        "A3 基线：白板生物无帷幕");
-
-                    // 真实执行一次：PlayCard → GrantKeywordHandler → KeywordLane.Temp
-                    var ok = GameActions.PlayCard(core, p1, spell, new List<Entity> { target }, Zone.Hand, 0);
-                    int drain = 0;
-                    while (ok && !core.StackEngine.IsEmpty && drain++ < 10) GameActions.DrainStack(core);
-                    Check(ok, "A3 PlayCard（赋帷幕法术 count=1 指己方生物）被引擎接受");
-                    Check(target.HasKeyword(KeywordRules.Taunt),
-                        $"A3 效果层授予：结算后目标生物 HasKeyword(Taunt)={target.HasKeyword(KeywordRules.Taunt)}（期望 true=Temp 轨）");
-
-                    // 驱散：Temp 清、Printed 留
-                    KeywordRules.PurifyKeywords(target);
-                    Check(!target.HasKeyword(KeywordRules.Taunt),
-                        "A3 PurifyKeywords 后效果层授予消失（Temp 轨被清）");
-                    KeywordRules.PurifyKeywords(printedUnit);
-                    Check(printedUnit.HasKeyword(KeywordRules.Taunt),
-                        "A3 PurifyKeywords 后印刷关键词保留（CardData.Keywords 免疫驱散）");
-                }
-                finally
-                {
-                    GameBoard.LinkAuraSystem.Detach();
-                }
-            }
+            });
+            Check(printed.HasKeyword(KeywordRules.Taunt),
+                "A3 卡面本体关键词：Printed 轨照旧生效（直装通道）");
         }
 
         // ======================================== B 费用增减指示物 ========================================
@@ -405,7 +343,7 @@ namespace CardCore.Editor.Tests
                 Id = "EFF_TODAY_AURA_PROBE",
                 DisplayName = "光环资格探针",
                 // OnAttack=生物动作族（2026-11-14 档位制归「一回合一次」档）：生物臂放行，
-                // 光环可授予；一回合多次（结界专属）不命中
+                // 光环可授予；一回合多次不命中（受益者不横置，次数无法限流）
                 TriggerTiming = (int)TriggerTiming.OnAttack,
                 ActivationType = 1, // Automatic（非主动、非可选触发）
                 SelectionMode = -1,
@@ -413,12 +351,12 @@ namespace CardCore.Editor.Tests
                 AtomicEffects = atoms.ToList(),
             };
             var heal = Entry(AtomicEffectType.Heal, value: 2);
-            var regen = Entry(AtomicEffectType.GrantRegeneration);
+            var regen = Entry(AtomicEffectType.AddPowerUp, value: 1);
             var damage = Entry(AtomicEffectType.DealDamage, value: 2);
             var purify = Entry(AtomicEffectType.Purify);
 
             var okReason = EffectEligibility.AuraGrantRejectReason(Fx(heal, regen));
-            Check(okReason == null, $"D3 全 +1（回复+赋予再生）可授予（实际拒绝原因：{okReason ?? "无"}）");
+            Check(okReason == null, $"D3 全 +1（回复+攻击力增加）可授予（实际拒绝原因：{okReason ?? "无"}）");
 
             var negReason = EffectEligibility.AuraGrantRejectReason(Fx(heal, damage));
             Check(negReason != null && negReason.Contains("极性"),

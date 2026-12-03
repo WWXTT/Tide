@@ -100,16 +100,18 @@ namespace CardCore
 
     /// <summary>
     /// 关键词轨别（三轨制定案 2026-09-09）：同文本赋予按来源分轨后的清除口径。
+    /// 2026-12-03 效果层赋予通道删除后：运行时只写 Printed（卡面本体）与光环 live-query；
+    /// Setting/Temp 无新写入者，保留枚举供旧档/清除逻辑兼容。
     /// </summary>
     public enum KeywordLane
     {
         /// <summary>卡面本体（装载期注入；净化/换区都不清）</summary>
         Printed,
-        /// <summary>设置类（魔法卡赋予，视同本体；净化/换区都不清）</summary>
+        /// <summary>设置类（旧魔法卡赋予；2026-12-03 起无效果层写入者，净化/换区都不清——兼容保留）</summary>
         Setting,
         // GrantedPermanent（生物赋的永久关键词）车道已删（2026-10-08 死车道清理：
         // GrantKeywordHandler 判轨只有 Setting/Temp，运行时无任何写入者——轨制收敛）。
-        /// <summary>临时关键词（换区清、净化清）</summary>
+        /// <summary>临时关键词（旧效果层赋予；2026-12-03 起无新写入者，换区清、净化清——兼容保留）</summary>
         Temp,
         /// <summary>可移除状态（净化清）</summary>
         Status,

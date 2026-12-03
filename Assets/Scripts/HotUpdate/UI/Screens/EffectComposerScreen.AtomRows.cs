@@ -53,7 +53,7 @@ namespace SynergyUI
         ///（保留小数锚）；空项显「无」。costGate=true 显示代价锁侧（与旧 dd-domain 下拉显示值一致）。</summary>
         private static string AtomParamLine(AtomicEffectConfig cfg, AtomicEffectEntry atom = null, bool costGate = false)
         {
-            // 场地光环行（2026-11-07 定案）：**不读 Domain**——作用方向由仪典步 value（RuleAuraScope）
+            // 范围光环行（2026-11-07 定案）：**不读 Domain**——作用方向由仪典步 value（RuleAuraScope）
             // 承载（己方/对方/双方），这里直接显示所选范围（resolver 对光环行不产轴，豁免一致）。
             bool auraRow = Enum.TryParse<AtomicEffectType>(cfg?.EnumName ?? "", out var auraType)
                 && RuleAuraComponents.IsAuraLike(auraType);
@@ -113,7 +113,6 @@ namespace SynergyUI
             foreach (var s in axis.Selectors)
             {
                 if (s == null) continue;
-                if (grantRow && TargetRegionRules.IsFieldRegion(s.Region)) continue;
                 var zh = s.Zh;
                 if (!list.Contains(zh)) list.Add(zh);
             }
@@ -217,7 +216,7 @@ namespace SynergyUI
 
             // 「全部」档开放面（2026-12-02 用户定案：全取=全部列出的 Domain）：域含至少一个面积
             // selector（战场/手牌/墓地/除外区/元素池）且**不含牌库 selector** 即允许 1/2/3/全部；
-            // 角色/场地 selector 不阻断且纳入全取（旧「执行期剔角色实体」退役——不希望命中的旧卡
+            // 角色 selector 不阻断且纳入全取（旧「执行期剔角色实体」退役——不希望命中的旧卡
             // 由数据拆原子修正）；牌库 selector 直接阻断（整库全取超模，拆原子表达）。
             // 见 TargetAxisRules.AllowsAllTarget。指示物/关键词/一般效果同口径。
             var mounts = MountKindExtensions.ParseCsv(cfg.MountKinds);
@@ -248,8 +247,7 @@ namespace SynergyUI
                 bool allowsAll = TargetAxisRules.AllowsAllTarget(countAxis);
                 bool allowsMulti = countAxis != null && countAxis.Selectors.Any(s =>
                     s != null && s.Region != TargetRegion.Self
-                    && !TargetRegionRules.IsCharacter(s.Region)
-                    && !TargetRegionRules.IsFieldRegion(s.Region)); // 角色域只 1（2026-11-07 定案）；场地同口径只 1（2026-11-18 场地特殊化）
+                    && !TargetRegionRules.IsCharacter(s.Region)); // 角色域只 1（2026-11-07 定案）
                 if (!allowsAll && atom.count == 0)
                 {
                     Debug.LogWarning($"[EffectComposer] 原子 {cfg.EnumName}（{atom.refId}）不可开「全部」档"
@@ -315,7 +313,7 @@ namespace SynergyUI
                                 && _graph.header.ActivationType != (int)EffectActivationType.Voluntary)
                             {
                                 var actPin = EngineActivationPin(); // 引擎主干钉档：自动钉死的行不可切主动
-                                if (HostForbidsVoluntary || IsAuraMode(_mode)
+                                if (IsAuraMode(_mode)
                                     || (actPin != null && actPin.Value != EffectActivationType.Voluntary))
                                 {
                                     ShowToast("该效果不能改为主动（宿主/引擎/光环形态）——动态数量不可用（已保持 1 个目标）");
@@ -351,7 +349,7 @@ namespace SynergyUI
                     {
                         AtomicEffectInstance.DynamicTargetCount =>
                             "动态数量：发动时弹窗自由选 1~候选数个目标，选几个就收几份基础费（1:1，不享数量档减免）；仅主动效果（法术/主动技能）可用。",
-                        0 => "域内全取：不弹窗，取全部列出的 Domain（面积域+角色/场地；牌库域不可全取；费用 3 倍）。",
+                        0 => "域内全取：不弹窗，取全部列出的 Domain（面积域+角色；牌库域不可全取；费用 3 倍）。",
                         1 => "发动时弹窗由你选 1 个目标（基础价）。",
                         2 => "弹窗由你选 2 个目标（费用 1.5 倍）。",
                         _ => "弹窗由你选 3 个目标（费用 2 倍）。",
@@ -581,7 +579,7 @@ namespace SynergyUI
             BindInputFieldTap(idField, () => OpenCardRefPicker(atom, creatureOnly,
                 () => RefreshCardRefField(idField, atom.str, creatureOnly)));
             UiKit.Described(idField, creatureOnly
-                ? "选择卡牌（召唤衍生物）：指向一张真实生物/非场地结界卡——实例=该卡全参数复制、恒落战场。"
+                ? "选择卡牌（召唤衍生物）：指向一张真实生物/结界卡——实例=该卡全参数复制、恒落战场。"
                   + "未选则保存被拦（与装载期校验同口径）。"
                 : "选择卡牌（变形/模拟/诅咒/祝福载荷）：指向一张真实生物或结界卡——选中写卡 ID 进原子。"
                   + "未选则保存被拦（与装载期校验同口径）。");
@@ -596,7 +594,7 @@ namespace SynergyUI
                 : "");
             if (field.placeholder is TMP_Text ph)
                 ph.text = string.IsNullOrEmpty(str)
-                    ? (creatureOnly ? "（未选——点此选择生物/非场地结界卡）" : "（未选——点此选择生物/非场地结界卡）")
+                    ? (creatureOnly ? "（未选——点此选择生物/结界卡）" : "（未选——点此选择生物/结界卡）")
                     : (picked == null ? $"[断链] {str}" : $"（点此重选·现 {str}）");
         }
 
@@ -610,7 +608,7 @@ namespace SynergyUI
             if (_cardRefModal != null) { _cardRefModal.Close(); _cardRefModal = null; } // 重复点开=换卡窗
             bool tokenSlotAtom = IsSummonTokenEntry(atom) || IsGrantMorphEntry(atom);
             var rowName = AtomicEffectTable.GetByHashId(atom?.refId)?.DisplayName ?? "引用卡";
-            var modal = UiKit.ModalBox(Root, $"选择卡牌——{rowName}（{(tokenSlotAtom ? "生物/非场地结界" : (creatureOnly ? "仅生物" : "生物/结界"))}）",
+            var modal = UiKit.ModalBox(Root, $"选择卡牌——{rowName}（{(tokenSlotAtom ? "生物/结界" : (creatureOnly ? "仅生物" : "生物/结界"))}）",
                 width: 660f, height: 600f);
             _cardRefModal = modal;
 
@@ -993,7 +991,7 @@ namespace SynergyUI
         /// <summary>仪典作用方向可选集（方向码：1=己方/2=双方/3=对方；2026-11-06 定案翻转）：
         /// 极性 0 行只能双方（表价即实价，无单侧档）；±1 行=极性单侧+双方两档
         ///（缺省双方=表价档，单侧计价 ×RuleAuraSingleSideFactor）。仅仪典卡作用面下拉消费
-        ///（连接光环条目作用范围已删、场地属性降低条目恒对方）。</summary>
+        ///（连接光环条目作用范围已删、范围光环属性降低条目恒对方）。</summary>
         private static List<int> AllowedScopesOfPolarity(float p)
             => p >= 0.5f ? new List<int> { 1, 2 } : p <= -0.5f ? new List<int> { 3, 2 } : new List<int> { 2 };
 

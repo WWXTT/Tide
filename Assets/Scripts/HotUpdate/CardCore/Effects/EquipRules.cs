@@ -33,7 +33,7 @@ namespace CardCore
 
         /// <summary>入场初始化耐久（由 CardPutToBattlefieldEvent 驱动）。
         /// 2026-10-02 结界实装：一切无生命单位（战场非生物卡——装备与结界）同走此初始化，一套耐久语义。
-        /// 2026-10-15 深夜改版：结界禁主动效果。
+        /// 2026-12-03 用户确认：结界仍禁主动（只挂自动/光环）。
         /// 2026-10-17 用户定案：结界一律走耐久经济（归零送墓）——不以印刷 Durability&gt;0 为闸。
         /// 2026-11-04 碑族0费改版：免费点折免费耐久底抵卡价（FreeDurabilityBaseOf），
         /// 入场耐久=印刷值（TotalDurabilityOf 单源，下限 1；旧「印刷+免费点堆叠」退役）；
@@ -47,7 +47,7 @@ namespace CardCore
             if ((enchant || data.Durability > 0) && card.GetCounterCount(CounterRules.DurabilityCounter) <= 0)
                 card.AddCounters(CounterRules.DurabilityCounter,
                     CardCompositionCost.TotalDurabilityOf(data),
-                    kind: Attribute.CounterGrantKind.Init); // 场地特殊化：引擎初始化档——不过场地指示物闸
+                    kind: Attribute.CounterGrantKind.Init); // 引擎初始化档——不过带自动效果结界的指示物闸
         }
     }
 }

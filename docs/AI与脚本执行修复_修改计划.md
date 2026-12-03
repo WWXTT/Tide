@@ -374,7 +374,7 @@ public virtual (int x, int z) PickPlaceCell(GameCore core, Player me, Card card,
    ```
 3. 新增：
    ```csharp
-   /// <summary>AI 落格（2026-11-15）：只对永久物（生物/结界；不含法术/场地卡）——
+   /// <summary>AI 落格（2026-11-15）：只对永久物（生物/结界；不含法术；场地卡已随 2026-12-03 移除）——
    /// 声明成功后钉格，与人类 PlayCardFinal 的 PinCard 同时点；无棋盘/无空格跳过。</summary>
    private void TryPinPlacement(GameCore core, Player me, Card card)
    {

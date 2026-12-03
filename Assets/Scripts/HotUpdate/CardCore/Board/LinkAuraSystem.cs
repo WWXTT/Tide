@@ -130,11 +130,9 @@ namespace GameBoard
         /// <summary>光环关键词（Boolean 语义：光环期间视为持有，不参与 GetKeywordCount 重复叠加计数）。
         /// Entity 签名（2026-10-07）：角色经箭头指向角色格的关键词光环同样命中——
         /// **2026-11-05 角色通道下线：Player 入参恒 false**（BonusOf Player 分支已注释）。
-        /// 场地特殊化（2026-11-18）：场地恒 false——箭头光环投递的关键词对场地读取为假
-        ///（AddKeyword 咽喉同拦，本口是 live-query 读数侧）。</summary>
+        /// 2026-12-03 场地概念移除：不再有场地卡短路（关键词投递按普通生物/结界口径）。</summary>
         public static bool HasAuraKeyword(Entity entity, string keyword)
         {
-            if (CardCore.FieldRules.IsField(entity as Card)) return false;
             var bonus = BonusOf(entity);
             return bonus != null && bonus.Keywords.Contains(keyword);
         }
@@ -369,8 +367,8 @@ namespace GameBoard
             {
                 if (player == null) continue;
 
-                // 场地光环源（2026-10-30 属性降低入场地光环）：FieldZone 的场地卡只投放
-                // 条目级作用面（scope>0）条目——场地卡无格无箭头，箭头档不适用；
+                // 范围光环源（2026-10-30 属性降低入范围光环）：FieldZone 的技能卡只投放
+                // 条目级作用面（scope>0）条目——技能卡无格无箭头，箭头档不适用；
                 // 双方各一份互不排斥、与战场光环源同链累加（双方可叠加）
                 var fieldZone = zoneManager.GetCards(player, Zone.FieldZone);
                 for (int i = 0; i < fieldZone.Count; i++)

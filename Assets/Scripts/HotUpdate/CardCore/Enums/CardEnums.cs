@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace CardCore
@@ -56,8 +56,7 @@ namespace CardCore
         Location = 7,
         /// <summary>陷阱 (YGO)</summary>
         Trap = 8,
-        /// <summary>场地魔法 / 领域</summary>
-        Field = 9,
+        // 场地魔法/领域（Field=9）已随 2026-12-03「不再需要场地这一概念」移除。
     }
 
     /// <summary>

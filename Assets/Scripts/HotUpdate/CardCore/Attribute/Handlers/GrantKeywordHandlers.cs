@@ -1,77 +1,18 @@
-using System.Collections.Generic;
 using CardCore.Attribute;
 
 namespace CardCore.Attribute.Handlers
 {
-    /// <summary>
-    /// 通用授予关键词处理器
-    /// 处理所有 GrantXxx 类型效果，将关键词字符串写入目标的 _keywords
-    /// </summary>
-    public class GrantKeywordHandler : AtomicEffectHandlerBase
-    {
-        private readonly AtomicEffectType _effectType;
-        private readonly string _keywordId;
-        private readonly string _description;
-
-        public GrantKeywordHandler(AtomicEffectType effectType, string keywordId, string description)
-        {
-            _effectType = effectType;
-            _keywordId = keywordId;
-            _description = description;
-            OverrideEffectType = effectType;
-        }
-
-        protected override AtomicEffectType DefaultEffectType => _effectType;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            foreach (var target in context.Targets)
-            {
-                // 场地特殊化（2026-11-18）：关键词效果对场地无效——不写层、不发 KeywordEvent（空转跳过；
-                // 咽喉兜底在 EntityEffectExtensions.AddKeyword，本口先跳省事件）。
-                if (CardCore.FieldRules.BlocksKeywordGrant(target, KeywordLane.Temp)) continue;
-
-                // 关键词三轨（2026-11-07 系统特判）：**效果层关键词=赋予通道（Temp：驱散清/换区清）**——
-                // 不论目标是来源自己还是他人、来源是生物还是角色；卡牌组合界面直加的本体关键词走
-                // CardData.Keywords→Printed（装载期，免疫驱散），不经本 handler。
-                var lane = KeywordLane.Temp;
-
-                // 参数化（2026-10-07 值化定案；2026-10-08 不叠加；2026-10-09 全轨取代修订）：
-                // 实例值=原子 value、生效次数=承载效果次数档（0→1；-1=无限）随授予入台账——
-                // 重复授予=全轨取代（值/次数刷新不叠加；顶掉文本份/附加份均算取代）。
-                // 运行时消费者已清零：坚韧 2026-10-08 指示物化（ToughnessCounter）、
-                // 守护配对制无限次改写——台账 Value/Limit 现仅作不叠加账目，无行为读数。
-                target.AddKeyword(_keywordId, lane, context.Source,
-                    effect.GetRolledValue(), context.TriggerLimitPerTurn == 0 ? 1 : context.TriggerLimitPerTurn);
-                // 守护无授予即选（2026-11-05 简化定案）：固定保护己方角色——关键词在场即生效，
-                // 无弹选/配对表（GuardianRules 实时查询），授予与印刷同口径无双选。
-                // 战斗法师（原舍身；2026-11-01 整链退役注释——见 Specs 战斗法师条）：无状态关键词——无授予即选/无入场钩子
-                //（散射在 KeywordRules.ApplyDamage 咽喉内联，MartyrdomRules 配对表整套退役）。
-                // EffectTint/IsDebuff（2026-11-01 赋予粒子定案）：原子行基准主色+落点极性——
-                // 表现层据此在目标锚点播「极性×颜色」8 种赋予爆发粒子（Heal/Hit 两族）。
-                PublishEvent(new KeywordEvent
-                {
-                    Target = target,
-                    Keyword = _keywordId,
-                    IsAdd = true,
-                    Source = context.Source,
-                    EffectTint = effect.AnchorTint(),
-                    IsDebuff = GrantKeywordHandlerFactory.IsDebuffKeyword(_keywordId)
-                });
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect)
-        {
-            return _description;
-        }
-    }
+    // GrantKeywordHandler（效果执行器）已删（2026-12-03 定案）：关键词只能由卡面本体
+    // （CardData.Keywords/effectIds 直引 Grant 原子，Printed 轨）或连接光环 keyword 条目提供；
+    // 效果层赋予通道整链移除（CardEffectConverter 剔除、CardLoader 点名、EffectEligibility 拒绝、
+    // BuiltinHandlerBootstrap 不再注册）。本文件只保留**关键词目录映射**（Specs/TryGetKeywordId/
+    // TryGetAtomRefId/IsDebuffKeyword）——卡面本体与光环条目仍按此映射取运行时 id。
 
     /// <summary>
-    /// Grant 关键词处理器工厂
+    /// Grant 关键词目录工厂（2026-12-03 起不再产出执行器）
     /// Specs 是 Grant 原子 → 运行时关键词 id / 中文描述的唯一真相源：
-    /// 处理器注册（EffectExecutionEngine）与关键词目录（CardLoader.LoadKeywords）都从这里取值，
-    /// 保证目录 id 与写入 IHasKeywords 的字符串一致。
+    /// 关键词目录（CardLoader.LoadKeywords）、卡面本体直引反查（TryGetAtomRefId）、
+    /// 光环条目校验都从这里取值，保证目录 id 与写入 IHasKeywords 的字符串一致。
     /// </summary>
     public static class GrantKeywordHandlerFactory
     {
@@ -136,9 +77,14 @@ namespace CardCore.Attribute.Handlers
             // 剧毒（2026-10-08 指示物转关键词·落定追加式）：受到其战斗伤害的生物被消灭；
             // 表行 20c06d52（原 Poison 原子）改挂 GrantVenom——病原体（改写挂剧毒指示物）随之退役
             (AtomicEffectType.GrantVenom, "Venom", "赋予剧毒（受到其战斗伤害的生物被消灭）"),
-            // 无实体已移出关键词族（2026-11-02 指示物化）：GrantSpellban 原子改由 GrantSpellbanHandler
-            // 执行（挂 SpellbanCounter 衰退层，EffectExecutionEngine 指示物原子区注册）——表行 fb88c3f4
-            // →6c38edaa 随文案重推，训练卡 C_933347A6 引用同步迁移
+            // 巨构（原无实体；沿革 2026-10-31 关键词化→2026-11-02 指示物化→2026-12-03 回归关键词，
+            // 表行 6c38edaa ID 冻结随迁关键词表、运行时 id 仍 Spellban——同帷幕更名先例）：
+            // 每次受到的伤害固定变为 1（战斗+非战斗同口；钳口=KeywordRules.ApplyDamage
+            // 守护改写之后、延时保护/易损/防护层之前）
+            (AtomicEffectType.GrantSpellban, "Spellban", "赋予巨构（每次受到的伤害固定变为1）"),
+            // 无实体（2026-12-03 新增，绿8 表行 78d75f5e）：受到的战斗伤害为 0（效果伤害照常；
+            // 全免提前出管线——击杀/吸血/系命/报复/剧毒全链不触发）
+            (AtomicEffectType.GrantIncorporeal, "Incorporeal", "赋予无实体（受到的战斗伤害为0）"),
             // 绝缘体（2026-10-31，绿3）：持有单位不受指示物的效果影响——特殊裁定改版
             //（同日「不拦指示物添加」）：层照常落账+效果走 GetEffectiveCounterCount 读数压制；
             // 沉睡/缄默（压制型）与 StatKind 属性类（回写式）在 AddCounters 咽喉清零
@@ -165,17 +111,6 @@ namespace CardCore.Attribute.Handlers
         /// 授予敌方单位的削弱类关键词入表；表现层据此分流 Heal/Hit 两族赋予粒子。</summary>
         internal static bool IsDebuffKeyword(string keywordId)
             => keywordId == "Disarm";
-
-        /// <summary>
-        /// 创建所有关键词授予处理器
-        /// </summary>
-        public static IAtomicEffectHandler[] CreateAll()
-        {
-            var handlers = new IAtomicEffectHandler[Specs.Length];
-            for (int i = 0; i < Specs.Length; i++)
-                handlers[i] = new GrantKeywordHandler(Specs[i].type, Specs[i].keywordId, Specs[i].description);
-            return handlers;
-        }
 
         /// <summary>Grant 原子 → 运行时关键词 id（写入 IHasKeywords 的字符串）。未登记返回 false。</summary>
         public static bool TryGetKeywordId(AtomicEffectType type, out string keywordId)

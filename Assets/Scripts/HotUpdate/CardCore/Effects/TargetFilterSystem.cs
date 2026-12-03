@@ -209,6 +209,19 @@ namespace CardCore
         }
     }
 
+    /// <summary>具甲筛选器（2026-12-03 随临时护甲并入 Armored token）：护甲**或**临时护甲指示物 ≥1
+    /// ——「具有护甲的」取件口（RefFilter/受体侧通用；原 CounterFilter(Armor) 单读护甲口径退役）。</summary>
+    public class ArmoredFilter : ITargetFilter
+    {
+        public string DisplayName => "具有护甲";
+
+        public List<Entity> Filter(List<Entity> candidates, EffectExecutionContext context)
+        {
+            return candidates.Where(e => e.GetCounterCount(Attribute.KeywordRules.ArmorCounter) > 0
+                                      || e.GetCounterCount(Attribute.KeywordRules.TempArmorCounter) > 0).ToList();
+        }
+    }
+
     // ================================================================
     // 组合筛选器
     // ================================================================
@@ -500,10 +513,10 @@ namespace CardCore
                         // 「被展示的卡送入墓地/本回合不可使用/换费用减免」类设计的取件口）
                         filters.Add(new CounterFilter(Attribute.CounterRules.ExposedCounter));
                         break;
-                    case "Armored": // 具有护甲（2026-11-08 护盾猛击参照化）：护甲指示物 ≥1——
-                        // 参照侧属性条件（RefFilter 专用：RefDomain 域文法只表结构不表状态，
-                        // 「具有护甲的」取件口挂滤器；受体侧同样可用）
-                        filters.Add(new CounterFilter(Attribute.KeywordRules.ArmorCounter));
+                    case "Armored": // 具有护甲（2026-11-08 护盾猛击参照化；2026-12-03 临时护甲同计）：
+                        // 护甲**或**临时护甲指示物 ≥1——参照侧属性条件（RefFilter 专用：RefDomain 域文法
+                        // 只表结构不表状态，「具有护甲的」取件口挂滤器；受体侧同样可用）
+                        filters.Add(new ArmoredFilter());
                         break;
                     case "Friendly":
                         filters.Add(new FriendlyFilter());

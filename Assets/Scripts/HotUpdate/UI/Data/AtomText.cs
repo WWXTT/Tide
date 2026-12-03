@@ -141,9 +141,8 @@ namespace SynergyUI
             foreach (var s in axis.Selectors)
             {
                 var region = TargetRegionRules.ZhNameOf(s.Region);
-                if (s.Region == TargetRegion.Self || TargetRegionRules.IsCharacter(s.Region)
-                    || TargetRegionRules.IsFieldRegion(s.Region))
-                { parts.Add(region); continue; }             // 自己 / X方角色 / X方场地（无类别段·无量词——场地特殊化 2026-11-18）
+                if (s.Region == TargetRegion.Self || TargetRegionRules.IsCharacter(s.Region))
+                { parts.Add(region); continue; }             // 自己 / X方角色（无类别段·无量词）
                 var zone = TargetRegionRules.ZoneOf(s.Region);
                 if (zone == Zone.Hand || zone == Zone.Deck)
                 { parts.Add(region); continue; }             // 手牌/牌库：纯区域词（量词与「的卡」由模板语境承载）
@@ -171,7 +170,7 @@ namespace SynergyUI
             => EffectDomainResolver.Resolve(cfg, atom).Axis;
 
         /// <summary>全取轴（全部档名词用，2026-12-02 改口径）：resolver 轴原样返回——全取=全部
-        /// 列出的 Domain（含角色/场地；旧「剔角色/场地」随全取单域化退役）。无轴返回 null，
+        /// 列出的 Domain（含角色；旧「剔角色」随全取单域化退役）。无轴返回 null，
         /// 调用方回退普通名词。</summary>
         private static TargetAxis WholeAxisOf(AtomicEffectConfig cfg, AtomicEffectEntry atom)
             => EffectDomainResolver.Resolve(cfg, atom).Axis;
@@ -241,7 +240,7 @@ namespace SynergyUI
             string noun;
             if (atom.count == 0)
             {
-                // 全部档=全部 Domain 全取（2026-12-02）：名词=完整轴短语（角色/场地一并列出——
+                // 全部档=全部 Domain 全取（2026-12-02）：名词=完整轴短语（角色一并列出——
                 // 与执行层全取同口径），「全部」同标在类别前；无轴回退原名词。
                 var whole = WholeAxisOf(cfg, atom);
                 noun = whole != null ? AxisPhraseOf(whole, false, 0) : TargetNoun(cfg, atom, header);

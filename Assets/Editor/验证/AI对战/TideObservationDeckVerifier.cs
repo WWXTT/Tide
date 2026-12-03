@@ -44,7 +44,7 @@ namespace CardCore.Editor.Tests
     /// 出牌行+Apply 离库，**未命中/载体离场恒空槽（反泄露硬断言）**。
     /// v15（2026-11-18 场地特殊化·拆槽）：⑩ 战场槽 [0..8] 无场地 + 场地专用槽 [189]/[190]
     ///（zoneKind=10、身份对拍、座次镜像）+ g[7]/g[8] 只数单位 + LAE 攻击场地行
-    ///（TargetIndex=场地槽）；维度握手 v21 见 ⓪（FieldBase=189/FieldSlots=2 不变）。
+    ///（TargetIndex=场地槽）；维度握手 v21 见 ⓪（ReservedBase=189/ReservedSlots=2 不变）。
     /// 夹具按卡名解析（教学池 ID 随内容重推漂移，硬编码 ID 会假阴——LAE 验证器同款口径）。
     /// 入口：菜单 验证/观测v9牌库双通道；Run() 返回报告文本（全过=PASS 结尾）。
     /// </summary>
@@ -119,7 +119,7 @@ namespace CardCore.Editor.Tests
                 && TideObservation.MaxCardsPerPlayer == 77 && TideObservation.DeckBase == 154
                 && TideObservation.DeckSlots == 30 && TideObservation.DeckTopSlot == 184
                 && TideObservation.OppDeckExposedBase == 185 && TideObservation.OppDeckExposedSlots == 4
-                && TideObservation.FieldBase == 189 && TideObservation.FieldSlots == 2
+                && TideObservation.ReservedBase == 189 && TideObservation.ReservedSlots == 2
                 && TideObservation.CountSlot == 157 && TideObservation.OwnDeckTagStart == 88
                 && TideObservation.DeckTruncatedSlot == 96
                 && TideObservation.HandLimitSelfSlot == 97 && TideObservation.HandLimitOppSlot == 98
@@ -132,7 +132,7 @@ namespace CardCore.Editor.Tests
                 + $"{TideObservation.LayoutVersion}/{TideObservation.NCard}/{TideObservation.NGlobal}/{TideObservation.NAction}"
                 + $"/{TideObservation.MaxCardsTotal}/{TideObservation.MaxCardsPerPlayer}/{TideObservation.DeckBase}"
                 + $"/{TideObservation.DeckSlots}/{TideObservation.DeckTopSlot}/{TideObservation.OppDeckExposedBase}"
-                + $"/{TideObservation.OppDeckExposedSlots}/{TideObservation.FieldBase}/{TideObservation.FieldSlots}"
+                + $"/{TideObservation.OppDeckExposedSlots}/{TideObservation.ReservedBase}/{TideObservation.ReservedSlots}"
                 + $"/{TideObservation.CountSlot}/{TideObservation.UnmetMaskSlot}/{TideObservation.FixableSlot}"
                 + $"/{TideObservation.OwnDeckTagStart}/{TideObservation.DeckTruncatedSlot}"
                 + $"/{TideObservation.HandLimitSelfSlot}/{TideObservation.HandLimitOppSlot}/{TideObservation.PendingDiscardSlot}"
@@ -539,7 +539,7 @@ namespace CardCore.Editor.Tests
                 + $" {typeAttack}/{typeGuard}，未声明=0），火灵攻/守型结构哈希应不同，[7] 可攻击=攻 1/守 0；实际 槽位={chassisOk} 可分辨={distinctOk} 粗判={canAttackOk}"));
         }
 
-        // ======================================== v15 场景（2026-11-18 场地特殊化·拆槽） ========================================
+        // ======================================== v15 场景（2026-12-03 场地概念移除后：保留槽恒空） ========================================
 
         private static void RunV15Scenarios(List<CardData> catalog, StringBuilder log, List<Check> checks)
         {
@@ -551,71 +551,37 @@ namespace CardCore.Editor.Tests
             var p2 = core.Player2;
             var zm = core.ZoneManager;
 
-            // 双方各上 1 张场地（结界克隆+IsField）+ p1 上 1 只攻击者（LAE 攻击行前提）
-            var fieldTpl = catalog.FirstOrDefault(c => c.Supertype == Cardtype.Enchantment);
-            Card MakeField(Player owner)
-            {
-                var data = TideJson.FromJson<CardData>(TideJson.ToJson(fieldTpl));
-                data.IsField = true;
-                var card = new CardWrapper(data);
-                card.SetController(owner);
-                zm.TryAddToBattlefield(card, owner);
-                return card;
-            }
-            var f1 = MakeField(p1);
-            var f2 = MakeField(p2);
             var atk = TakeFromDeckOrHand(zm, p1);
             zm.MoveCard(atk, p1, zm.IsCardInZone(atk, p1, Zone.Hand) ? Zone.Hand : Zone.Deck, Zone.Battlefield);
-
             var obs = TideObservation.Build(core, p1, false, null);
 
-            // 战场槽 [0..8] 不含场地（zoneKind=10 不出现在单位槽）
-            bool bfClean = true;
-            for (int i = 0; i < 9; i++)
-            {
-                int b = i * TideObservation.NCard;
-                if (obs.Cards[b] == 1f && obs.Cards[b + TideObservation.ZoneKindSlot] == 10f) bfClean = false;
-            }
-            checks.Add(new Check(bfClean, "v15 拆场地：战场槽 [0..8] 不含场地（单位槽无 zoneKind=10）"));
+            // 原场地专用槽 [189]/[190] 保留恒空（AI 布局 191 兼容；2026-12-03 场地概念移除）。
+            int bOwn = TideObservation.ReservedBase * TideObservation.NCard;
+            int bOpp = (TideObservation.ReservedBase + 1) * TideObservation.NCard;
+            bool reservedEmpty = obs.Cards[bOwn] == 0f && obs.Cards[bOpp] == 0f
+                && TideObservation.ReservedBase == 189 && TideObservation.ReservedSlots == 2
+                && TideObservation.MaxCardsTotal == 191;
+            checks.Add(new Check(reservedEmpty,
+                $"v15 保留槽 [189]/[190] 恒空（实际 valid={obs.Cards[bOwn]:0}/{obs.Cards[bOpp]:0}）"));
 
-            // 场地专用槽：[189]=己方 / [190]=对方（各 1 张、zoneKind=10、身份对拍）
-            int bOwn = TideObservation.FieldBase * TideObservation.NCard;
-            int bOpp = (TideObservation.FieldBase + 1) * TideObservation.NCard;
-            bool fieldOk = obs.Cards[bOwn] == 1f && obs.Cards[bOwn + TideObservation.ZoneKindSlot] == 10f
-                && obs.Cards[bOwn + TideObservation.StructureSlot] == TideCardIndex.IndexOf(StructureHashOf(f1))
-                && obs.Cards[bOpp] == 1f && obs.Cards[bOpp + TideObservation.ZoneKindSlot] == 10f
-                && obs.Cards[bOpp + TideObservation.StructureSlot] == TideCardIndex.IndexOf(StructureHashOf(f2));
-            checks.Add(new Check(fieldOk, "v15 场地专用槽：[189]=己方场地 / [190]=对方场地（zoneKind=10、身份对拍）"));
-
-            // IndexOfCard 反查：场地卡→专用槽；单位→战场槽
+            // 战场槽 [0..8] 编码单位（不再有 zoneKind=10 的场地卡）。
             int ua = TideObservation.IndexOfCard(core, p1, atk);
-            bool idxOk = TideObservation.IndexOfCard(core, p1, f1) == TideObservation.FieldBase
-                && TideObservation.IndexOfCard(core, p1, f2) == TideObservation.FieldBase + 1
-                && ua >= 0 && ua < 9;
-            checks.Add(new Check(idxOk,
-                $"v15 IndexOfCard：场地卡→[189]/[190]，单位→战场槽（攻击者槽={ua}）"));
+            checks.Add(new Check(ua >= 0 && ua < 9,
+                $"v15 战场槽序：单位→[0..8]（攻击者槽={ua}）"));
 
-            // g[7]/g[8] 只数单位（p1=1 攻击者、p2=0；场地不计）
+            // g[7]/g[8] 数战场卡（p1=1 攻击者、p2=0）。
             checks.Add(new Check(Mathf.RoundToInt(obs.Globals[7]) == 1 && Mathf.RoundToInt(obs.Globals[8]) == 0,
-                $"v15 g[7]/g[8] 只数单位（期望 1/0，实际 {obs.Globals[7]:0}/{obs.Globals[8]:0}）"));
+                $"v15 g[7]/g[8] 数战场单位（期望 1/0，实际 {obs.Globals[7]:0}/{obs.Globals[8]:0}）"));
 
-            // LAE：攻击对方场地行（TargetIndex=场地专用槽、TargetKindCode=1、源=攻击者）
+            // LAE 不再产出「攻击场地」专用行（场地卡概念已删除）。
             AdvanceToMainPhase(core, p1);
             var lae = new LegalActionEnumerator();
             lae.Enumerate(core, p1);
             var fieldAtkRows = lae.Actions.Where(a => a.Type == TideActionType.Attack
-                && ReferenceEquals(a.Target, f2)).ToList();
-            bool laeOk = fieldAtkRows.Count > 0 && fieldAtkRows.All(r => r.TargetIndex == TideObservation.FieldBase + 1
-                && r.TargetKindCode == 1);
-            log.AppendLine($"[v15场地] LAE 攻击场地行={fieldAtkRows.Count}");
-            checks.Add(new Check(laeOk,
-                $"v15 LAE 攻击场地行：应≥1 行且 TargetIndex={TideObservation.FieldBase + 1}/KindCode=1，实际 {fieldAtkRows.Count} 行"));
-
-            // 座次镜像：Build(p2) 时 [189]=p2 场地 / [190]=p1 场地
-            var obs2 = TideObservation.Build(core, p2, false, null);
-            bool mirrorOk = obs2.Cards[bOwn + TideObservation.StructureSlot] == TideCardIndex.IndexOf(StructureHashOf(f2))
-                && obs2.Cards[bOpp + TideObservation.StructureSlot] == TideCardIndex.IndexOf(StructureHashOf(f1));
-            checks.Add(new Check(mirrorOk, "v15 座次镜像：Build(p2) 时 [189]=p2 场地 / [190]=p1 场地"));
+                && a.TargetIndex >= TideObservation.ReservedBase).ToList();
+            log.AppendLine($"[v15场地] LAE 留空槽攻击行={fieldAtkRows.Count}");
+            checks.Add(new Check(fieldAtkRows.Count == 0,
+                $"v15 LAE 不应再有场地专用攻击行（实际 {fieldAtkRows.Count} 行）"));
         }
 
         // ======================================== v10 场景（2026-11-02 观测欠账四件套） ========================================
