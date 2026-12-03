@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 221701eac70ab8042a5dc6ce4e482d7f, type: 3}
   m_Name: TutorialOutlineFeature
   m_EditorClassIdentifier: Tide.RenderFX::Tide.RenderFX.TutorialOutlineFeature
-  m_Active: 1
+  m_Active: 0
   m_MaskShader: {fileID: 4800000, guid: 1f0820ecc16af244abd339f38fe549a8, type: 3}
   m_EdgeShader: {fileID: 4800000, guid: d7ad25bb208eb3b4db2960376eace110, type: 3}

@@ -31,8 +31,8 @@ namespace CardCore.AI.NeuralEnv
     ///     · 卡上状态按极性并入本卡价值：护甲 +1/层；毒素 −0.3/层；易损 **−0.5/层**（2026-12-01 修正：
     ///       此前每卡只扣一次、无视层数）；沉默 −30%（折扣「内容价 + 指示物/护甲项」，关键词折扣后另加）；
     ///       其余非属性指示物（圣盾/复生/潜行/坚韧/荆棘…及光环附加指示物）正面 +1/层、负面 −1/层；
-    ///       冻结 ×0.7（与召唤失调同为状态折扣）；**横置不做状态折扣**（旧 ×0.8 退役：
-    ///       「横置本身 −1」是**行为价**，记在动作上，不在 Φ 里）；
+    ///       冻结 ×0.7（与召唤失调同为状态折扣）；**横置 −0.5**（2026-12-03 用户定案：状态价进 Φ，
+    ///       回合开始重置自动回 +0.5；旧 ×0.8 与行为项 −1 均退役）；
     ///     · 关键词：印刷词已含在推导档位 K 项；只补**运行时授予**的未印刷词（Grant 固定费计价，
     ///       缴械为负、其余为正）。
     ///   V_resources：
@@ -56,6 +56,8 @@ namespace CardCore.AI.NeuralEnv
     ///    ① driver 侧 2026-11-23 的「战斗伤害 0.5 修正」删除（文档 §2.2 早登记为已删，代码此前未落地；
     ///       残留时打脸被压到 0.1/点、打对方生物 0/点，自对弈还归因错边）；
     ///    ② 易损改按层（原每卡只扣一次）；③ 耐久不再「内容价 0.5/点 + 指示物 1/层」双计，统一 0.5/点。
+    ///  - 2026-12-03（B 口径）：横置从行为项 −1 改为 **Φ 状态价 −0.5**（重置自动回 +0.5；
+    ///    0 值 token 可到 −0.5）；攻击/守卫 +0.5 行为奖励同批删除，普通攻击净额仍 −0.5。
     /// </summary>
     public static class FieldValueReward
     {
@@ -97,6 +99,7 @@ namespace CardCore.AI.NeuralEnv
         public static float DurabilityUnitCost = 0.5f;
         // 2026-12-01 退役：CardArmorWeight/ToxinWeight/VulnerableWeight/SilenceDiscount/TappedDiscount
         // 全部删除——指示物统一走「极性 × 单层费用（原子表）× 层数」，横置不再折价。
+        // 2026-12-03：横置改 Φ 状态价 −0.5（见 CardDynamicValue 末尾；TappedDiscount 仍不复活）。
         /// <summary>召唤失调折扣</summary>
         public static float RushSicknessDiscount = 0.7f;
         /// <summary>冻结折扣（2026-11-29：无法重置＝损失一回合行动，按状态折扣计）</summary>
@@ -269,9 +272,11 @@ namespace CardCore.AI.NeuralEnv
             if (KeywordRules.HasRushSickness(card)) stateDiscount *= RushSicknessDiscount;
             if (card.GetCounterCount(KeywordRules.FreezeCounter) > 0) stateDiscount *= FreezeDiscount;
 
-            float finalValue = Math.Max(0f, value * stateDiscount); // 保底 0（负面极端情况不拖累总势能）
-            // 注：**横置不做任何状态折扣**（旧 `TappedDiscount=0.8` 已退役）——「横置本身 −1」
-            // 是**行为价**，记在动作上（TideHeadlessDriver 行为项：攻击/守卫/横置产费），不进 Φ。
+            float finalValue = Math.Max(0f, value * stateDiscount); // 内容项保底 0（负面极端情况不拖累总势能）
+            // 2026-12-03 用户定案（B 口径）：**横置计入 Φ 状态价 −0.5**——攻击/守卫/产费/自动触发
+            // 一视同仁；回合开始重置自动回 +0.5。减在保底之后，0 值 token 横置可为 −0.5
+            //（旧文档「横置另扣 1，可为 −1」的 0.5 版）。行为项里不再有「横置 −1」。
+            if (card.IsTapped()) finalValue -= 0.5f;
             return finalValue;
         }
 

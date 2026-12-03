@@ -18,7 +18,7 @@ namespace TideSim
     /// ⑦ 耐久体（结界）满耐久 = 内容价（指示物不另计），耐久 −2 → −1.0（0.5/点）；
     /// ⑧ 易损 2 层 = −1.0（0.5/层，2026-12-01 起按层）；
     /// ⑨ 衍生物：收费 = 推导+2（卡价口径），**盘面值 = 推导**（+2 只是收费，+1 记在召唤行为上）；
-    /// ⑩ 横置**不进 Φ**（横置 −1 是行为价，记在动作上；旧 ×0.8 折扣退役）。
+    /// ⑩ 横置进 Φ **−0.5**（2026-12-03 B 口径：状态价，重置自动回 +0.5；行为项 −1 已删）。
     /// 用法：dotnet run --project TideSim -- --a4-shaping-probe
     /// </summary>
     internal static class A4ShapingProbe
@@ -35,7 +35,7 @@ namespace TideSim
 
         public static int Run()
         {
-            Console.WriteLine("【A4 塑形单价探针：手牌 3 / 地牌 2 / 横置净 +1】");
+            Console.WriteLine("【A4 塑形单价探针：手牌 3 / 地牌 2 / 地横置净 +1 / 生物横置 −0.5】");
             var catalog = CardCatalog.LoadAll().ToList();
             var unit = catalog.First(c => c.CardName == "教学·2");
             var core = GameCore.Instance;
@@ -164,19 +164,19 @@ namespace TideSim
             Assert(Near(vPlain - vBrittle) == 1f,
                 $"易损 2 层 → 盘面值 −{Near(vPlain - vBrittle)}（期望 −1.0 = 0.5/层）");
 
-            // ── ⑨ 横置**不进 Φ**（2026-12-01 用户定案：横置 −1 是行为价，记在动作上；旧 ×0.8 退役） ──
+            // ── ⑨ 横置进 Φ **−0.5**（2026-12-03 B 口径：状态价，重置自动回；行为项 −1 已删） ──
             var tapUnit = new CardWrapper(vulnData);
             float untapped = FieldValueReward.CardDynamicValue(core, tapUnit);
             tapUnit.Tap();
             float tapped = FieldValueReward.CardDynamicValue(core, tapUnit);
-            Assert(Near(untapped - tapped) == 0f,
-                $"横置不进 Φ（Δ = {Near(untapped - tapped)}；−1 由 driver 行为项记）");
+            Assert(Near(tapped - untapped) == -0.5f,
+                $"横置 → 盘面值 {Near(tapped - untapped)}（期望 −0.5 = Φ 状态价；重置自动回 +0.5）");
             var zeroTok = new CardWrapper(catalog.First(c => c.CardName == "潮痕碑"));
             zeroTok.AddCounters(CardCore.Attribute.CounterRules.DurabilityCounter, 4);
             float tokUntapped = FieldValueReward.CardDynamicValue(core, zeroTok);
             zeroTok.Tap();
-            Assert(Near(tokUntapped - FieldValueReward.CardDynamicValue(core, zeroTok)) == 0f,
-                "0 值衍生物横置不进 Φ（行为 −1 另记）");
+            Assert(Near(FieldValueReward.CardDynamicValue(core, zeroTok) - tokUntapped) == -0.5f,
+                "0 值衍生物横置同样 −0.5（减在 Math.Max 之后，可为负）");
 
             // ── ⑩ 场上无效只有「沉睡」：整卡自动效果不再纳入塑形价 → 扣印刷效果价 E ──
             var effUnitData = catalog.First(c => c.Supertype == Cardtype.Creature

@@ -44,7 +44,8 @@ MonoBehaviour:
   - {fileID: -8701176900195841369}
   - {fileID: 11400000, guid: 0a2838c589b7b854aa2cc8a554327199, type: 2}
   - {fileID: 11400000, guid: 60c259e1b8e400845b2ee75813e43a2a, type: 2}
-  m_RendererFeatureMap: a70afec7b5353f8740f3ad000000000040f3ad0000000000
+  - {fileID: 1703523142089212146}
+  m_RendererFeatureMap: a70afec7b5353f8740f3ad000000000040f3ad0000000000f280e2a64521a417
   m_UseNativeRenderPass: 0
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
@@ -70,3 +71,19 @@ MonoBehaviour:
   m_DepthTextureFormat: 0
   m_AccurateGbufferNormals: 1
   m_IntermediateTextureMode: 1
+--- !u!114 &1703523142089212146
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3927fd6f4d7d83045b64b4cc46dcc3d7, type: 3}
+  m_Name: CubismRenderPassFeature
+  m_EditorClassIdentifier: Live2D.Cubism::Live2D.Cubism.Rendering.URP.CubismRenderPassFeature
+  m_Active: 1
+  EnableBatching: 1
+  EnableDirectRendering: 0
+  EnableOffscreenPreClear: 0

@@ -658,22 +658,17 @@ namespace CardCore.AI.NeuralEnv
                 // 行为项（2026-12-01 用户定案）：召唤衍生物 +1/只、技能成功 +1/次——与横置地 +1 同族，
                 // 同为 λ 缩放的结构性行为收益（不是势能差，登记为「有意改策略」的例外，见计价 §2.3）。
                 float behavioral = _bonusSkillStep;
-                // 行为项③④（2026-12-01 用户定案）：**攻击 / 守卫 / 成功发动 各 +0.5**；
-                // **横置 −1**（攻击、守卫、横置产费这些会横置生物的动作；地牌横置仍 +1、不吃 −1）。
-                // 于是普通攻击净 −0.5：塑形收益（伤害/换子）盖不住就不该动。
+                // 行为项（2026-12-03 B 口径）：**攻击/守卫/横置产费的 −1 行为价已删**——横置改由
+                // Φ 状态价 −0.5 承担（FieldValueReward.CardDynamicValue）；攻击/守卫的 +0.5 行为奖励
+                // 同批删除，于是普通攻击净 −0.5 仍由「横置 −0.5」给出（12-01 的底价保留）。
+                // 只保留「成功发动 +0.5」：主动效果发动成功的行为奖励（是否横置由效果自身决定，
+                // 若发动横置则 Φ 再 −0.5，净 0）。
                 switch (_loop.LastAction.Type)
                 {
-                    case TideActionType.Attack:
-                    case TideActionType.Guard:
-                        behavioral += 0.5f - 1f; // +0.5 攻击/守卫，−1 横置
-                        break;
                     case TideActionType.Activate:
                     case TideActionType.RespondActivate:
                     case TideActionType.VoluntaryTrigger:
-                        behavioral += 0.5f;      // 成功发动 +0.5（是否横置由效果自身决定，不在此扣）
-                        break;
-                    case TideActionType.TapCreature:
-                        behavioral -= 1f;        // 横置生物产费：只扣横置 −1（+1 元素已在 Φ）
+                        behavioral += 0.5f;
                         break;
                 }
                 reward = _shapingLambda * (after - before + behavioral);

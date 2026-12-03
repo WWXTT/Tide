@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f401bb1c5c52514eba33c0c2ffdc8ff, type: 3}
+  m_Name: "\u732B\u5A18.expressionList"
+  m_EditorClassIdentifier: Live2D.Cubism::Live2D.Cubism.Framework.Expression.CubismExpressionList
+  CubismExpressionObjects:
+  - {fileID: 11400000, guid: 41c856bf189a8fa45bd623860eead09f, type: 2}
+  - {fileID: 11400000, guid: 536390ffd8e638740b66e6f0479f5226, type: 2}
+  - {fileID: 11400000, guid: 969273823907afe44927eeecfb7a725c, type: 2}
+  - {fileID: 11400000, guid: 31e4f15df4284b24b94e756591dbc39e, type: 2}
+  - {fileID: 11400000, guid: 3aabf13ac32c8514cbc5539329d3e0ff, type: 2}
+  - {fileID: 11400000, guid: d48b0fe79ffa3cd4991d0bf187b22b86, type: 2}
+  - {fileID: 11400000, guid: 318b2861f988a484db2420bd738f81bd, type: 2}
+  - {fileID: 11400000, guid: 0028825c784f4764d814e95c4841b704, type: 2}
+  - {fileID: 11400000, guid: 99d1c16d9b7a3284c9d932512b36947c, type: 2}
+  - {fileID: 11400000, guid: 3e09a40355ad2aa4c96893fd7426d5b8, type: 2}
+  - {fileID: 11400000, guid: a869fcfc03ac0e648be8a731e4e79dcd, type: 2}
+  - {fileID: 11400000, guid: 3ca7c3e5d168b34428ccb2e8b6f6025d, type: 2}
+  - {fileID: 11400000, guid: 60dc2b0c46d2c7d4ab10753178aaeafd, type: 2}
+  - {fileID: 11400000, guid: 3ca2dc705239f2b478a3984d290e13ca, type: 2}
+  - {fileID: 11400000, guid: e4babb5053141ff4e8fca0270055d33a, type: 2}
+  - {fileID: 11400000, guid: 408ac608ac3c2d043b31c1fc24202c1b, type: 2}
+  - {fileID: 11400000, guid: f7796c4d3ca991a4ab5b8fee2dd9c7a6, type: 2}
+  - {fileID: 11400000, guid: 2b7b2cbd90402114291d2538b3483e40, type: 2}
+  - {fileID: 11400000, guid: d6186c91fe5db064db2024c95ab536bf, type: 2}

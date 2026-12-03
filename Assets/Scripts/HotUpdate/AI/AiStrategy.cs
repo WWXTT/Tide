@@ -258,7 +258,8 @@ namespace CardCore.AI
 
         // ======================================== 解场评估（2026-11-01 用户定案） ========================================
 
-        /// <summary>一次主动攻击的机会成本（费）：**0.5** = 行为项净额（攻击 +0.5、横置 −1 → −0.5）。
+        /// <summary>一次主动攻击的机会成本（费）：**0.5** = Φ 横置状态价 −0.5
+        ///（2026-12-03 B 口径：攻击/守卫 +0.5 行为奖励与横置 −1 行为价已删，横置统一走 Φ）。
         /// 2026-12-01 与塑形口径对齐（旧「1 费」是独立启发式，已废）。</summary>
         protected const float AttackTempoCost = 0.5f;
 
@@ -277,7 +278,7 @@ namespace CardCore.AI
             public bool Kills;
             /// <summary>自己是否会在反击中阵亡。</summary>
             public bool Dies;
-            /// <summary>净收益（费）= 击杀价值 − 阵亡损失 − 0.5（行为：攻击 +0.5、横置 −1）。</summary>
+            /// <summary>净收益（费）= 击杀价值 − 阵亡损失 − 0.5（存活时付 Φ 横置；阵亡不付）。</summary>
             public float Gain;
             /// <summary>目标威胁（实时攻击力）——同收益时的次级排序键。</summary>
             public int Threat;
@@ -285,8 +286,9 @@ namespace CardCore.AI
 
         /// <summary>
         /// 预估 unit 攻击 enemy 的收益（近似模型：只建模横置/警戒/缴械/先攻/连击/剧毒）。
-        /// 2026-12-01 起价值取场塑形值（内容价），行为项净额按 −0.5（攻击 +0.5、横置 −1）——
-        /// 定案语义变为「塑形收益要盖过 0.5 才值得动」，旧 (攻+血)/2 与 1 费成本示例已废。
+        /// 2026-12-01 起价值取场塑形值（内容价）；2026-12-03 B 口径：横置 −0.5 进 Φ、
+        /// 攻击/守卫 +0.5 行为奖励删除——净机会成本仍是 0.5（「塑形收益要盖过 0.5 才值得动」），
+        /// 旧 (攻+血)/2 与 1 费成本示例已废。
         /// </summary>
         protected TradeEvaluation EvaluateTrade(GameCore core, Card unit, Card enemy)
         {
@@ -319,7 +321,7 @@ namespace CardCore.AI
 
             float gain = (kills ? UnitValue(core, enemy) : 0f)
                          - (dies ? UnitValue(core, unit) : 0f)
-                         - AttackTempoCost;
+                         - (dies ? 0f : AttackTempoCost); // 阵亡不付横置（Φ 里卡已移除；2026-12-03 B 口径）
             return new TradeEvaluation
             {
                 Target = enemy, Kills = kills, Dies = dies, Gain = gain, Threat = enemyPower
