@@ -129,8 +129,9 @@ class TideEnvTcp(gym.Env):
                          （上限=该值个模型回合）；0=关（旧行为零差）。
             green_prefix_mode: 前缀交棒档（G2-b 2026-12-03）：0=整段 Payoff 交模型选（G2-a）；
                          1=交棒前先由执行器跑 Payoff·Setup 的「归根前」段（沃土/精灵/献/精灵减费），
-                         模型自己打 归根→重铺→阿格洛斯。仅在 green_prefix>0 时随 reset 下发
-                         greenPrefixMode；缺省 0=旧行为零差。
+                         模型自己打 归根→重铺→阿格洛斯；2=T4 相位起手交棒（G2-c：脚本打完 T1–T3，
+                         模型学 T4→兑现）。仅在 green_prefix>0 时随 reset 下发 greenPrefixMode；
+                         缺省 0=旧行为零差。
             green_prefix_prob: 前缀局占比（2026-12-03，默认 1.0=每局都带前缀）：1.0 以下每局
                          reset 前掷一次，未命中则本局按自然起局（greenPrefix 不下发）。用途=
                          混合课程——纯前缀训练会让入口/前期行为退化（20k 实测 M2 53.9→41.2%）。
@@ -332,8 +333,8 @@ class TideEnvTcp(gym.Env):
             # G2-b（2026-12-03）：交棒档 0=整段 Payoff 交模型 / 1=归根前交棒（Setup 由执行器代跑）。
             # 非法值在此响亮失败（打成整数后 Unity 侧只认 0/1，其它值按 0 走 = 静默换档）。
             mode = int((options or {}).get("greenPrefixMode") or self.green_prefix_mode or 0)
-            if mode not in (0, 1):
-                raise ValueError(f"[TideEnv] greenPrefixMode 非法 {mode!r}（可选 0=G2-a / 1=G2-b）")
+            if mode not in (0, 1, 2):
+                raise ValueError(f"[TideEnv] greenPrefixMode 非法 {mode!r}（0=G2-a / 1=G2-b / 2=G2-c）")
             if mode > 0:
                 payload["greenPrefixMode"] = mode
         # v22 二期 S2a：目标拾取行模式（macro=默认/step=A6 现状/both=诊断）——非法值在此响亮失败

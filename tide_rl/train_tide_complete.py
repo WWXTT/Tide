@@ -1742,10 +1742,10 @@ if __name__ == "__main__":
                         help="G2-a 绿座位脚本前缀重放（默认 0=关；规划 §5A.3 ①）：>0 时模型座=绿的局，"
                              "脚本先打到「Payoff 可完成态」再交棒模型，上限=该值个模型回合；"
                              "评估/探针不带（部署口径=自然起局）。")
-    parser.add_argument("--green-prefix-mode", type=int, default=None, choices=(0, 1),
-                        help="G2-b 前缀交棒档（默认 0；须配合 --green-prefix>0）：0=整段 Payoff 交模型选"
+    parser.add_argument("--green-prefix-mode", type=int, default=None, choices=(0, 1, 2),
+                        help="G2 前缀交棒档（默认 0；须配合 --green-prefix>0）：0=整段 Payoff 交模型选"
                              "（G2-a 口径）；1=交棒前先跑「归根前」Setup（沃土/精灵/献/精灵减费），"
-                             "模型自己打 归根→重铺→阿格洛斯。")
+                             "模型自己打 归根→重铺→阿格洛斯（G2-b）；2=T4 相位起手交棒（G2-c）。")
     parser.add_argument("--green-prefix-prob", type=float, default=None,
                         help="混合课程（2026-12-03，默认 1.0=每局都带前缀）：<1 时每局 reset 掷一次，"
                              "未命中按自然起局——纯前缀训练会让入口退化（20k 实测 M2 53.9→41.2%%）。")
@@ -1884,10 +1884,10 @@ if __name__ == "__main__":
     # prefix=0 时 mode 无意义——显式给了 >0 却漏了 prefix 属口径错误，响亮失败而不是静默跑成 G2-a
     if cli.green_prefix_mode is not None:
         args.green_prefix_mode = cli.green_prefix_mode
-    if args.green_prefix_mode not in (0, 1):
-        raise SystemExit(f"[!] green_prefix_mode 须为 0/1，得到 {args.green_prefix_mode}")
+    if args.green_prefix_mode not in (0, 1, 2):
+        raise SystemExit(f"[!] green_prefix_mode 须为 0/1/2，得到 {args.green_prefix_mode}")
     if args.green_prefix_mode > 0 and args.green_prefix <= 0:
-        raise SystemExit("[!] green_prefix_mode=1 需要 green_prefix>0（否则前缀重放根本不开）")
+        raise SystemExit("[!] green_prefix_mode>0 需要 green_prefix>0（否则前缀重放根本不开）")
 
     # --green-prefix-prob（混合课程 2026-12-03）：命令行优先；须在 (0,1]（0=永不带前缀，
     # 等价关掉课程但留着 prefix 参数——直接失败更好，避免「以为在训练课程其实全是自然局」）
@@ -1932,7 +1932,7 @@ if __name__ == "__main__":
     print(f"  Opponent: {args.opponent}")
     # G2（2026-12-02/03）：前缀重放与交棒档——config.json/stats.jsonl 同名字段三口对账
     print(f"  Green prefix: {args.green_prefix}"
-          + (f"（交棒档 {args.green_prefix_mode}：0=整段 Payoff 交模型 / 1=归根前交棒"
+          + (f"（交棒档 {args.green_prefix_mode}：0=整段 Payoff / 1=归根前 / 2=T4 起手"
              f"；前缀局占比 {args.green_prefix_prob:.2f}）"
              if args.green_prefix > 0 else "（关=自然起局）"))
     if args.opponent == "simpleai":

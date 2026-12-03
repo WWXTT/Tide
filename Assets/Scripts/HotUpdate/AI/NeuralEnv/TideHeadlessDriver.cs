@@ -982,7 +982,8 @@ namespace CardCore.AI.NeuralEnv
         /// 执行器/LAE 同一前置）再交棒；maxTurns 是兜底上限（脚本没搭出前置态就不无限拖）。
         /// prefixMode：0=交棒后模型选整段 Payoff option（G2-a：模型只做入口选择 + 收尾）；
         /// 1=交棒前先跑 Setup 的「归根前」段（沃土/精灵/献/精灵减费），模型自己打
-        /// 归根→重铺→阿格洛斯（G2-b：把归根这一张牌交给模型，不再由 option 代打）。
+        /// 归根→重铺→阿格洛斯（G2-b：把归根这一张牌交给模型，不再由 option 代打）；
+        /// 2=T4 相位起手交棒（G2-c：脚本打完 T1–T3，模型学 T4→兑现，补早盘决策样本）。
         /// 前缀期两座都走 SimpleAI（同脚本局口径）：模型座临时绑定策略供响应窗用，异步停靠口断开
         /// （防模型座在脚本回合挂起）；手牌上限弃牌改自动代选。结束后恢复 vs 模式接线。
         /// 协议：reset 新增 greenPrefix / greenPrefixMode（缺省 0 = 旧行为零差）。</summary>
@@ -1006,14 +1007,19 @@ namespace CardCore.AI.NeuralEnv
                 {
                     var p = _core.TurnEngine.TurnPlayer;
                     bool mine = ReferenceEquals(p, _modelPlayer);
-                    // 交棒：轮到模型座且 Payoff 已可完成（=G2-a 的「差最后一击」）
-                    if (mine && GreenOptionExecutor.CanStart(_core, _modelPlayer, GreenOptionExecutor.ModePayoff))
+                    // 交棒：轮到模型座且 ①Payoff 已可完成（G2-a 的「差最后一击」）
+                    // 或 ②prefixMode=2 且已进入 T4 相位（G2-c：脚本打完 T1–T3，模型学 T4→兑现）
+                    bool payoffReady = GreenOptionExecutor.CanStart(_core, _modelPlayer, GreenOptionExecutor.ModePayoff);
+                    bool t4Ready = prefixMode == 2
+                        && GreenPlan.PlanPhase(_core, _modelPlayer) == GreenPlan.PhaseT4;
+                    if (mine && (payoffReady || t4Ready))
                     {
                         // G2-b（prefixMode=1）：先把 沃土→精灵→献→精灵减费 做掉，停在归根前交棒。
                         // 献=发动英雄技能 → 本回合 CanStart 立即为假，LAE 不再产出 Payoff/OpenT4
                         // option 行（「段已开始，option 不再接管」），模型只能自己打 归根→重铺→阿格洛斯。
                         // 失败只计数（局面已在段中，交棒仍按现状继续），不在这里吞成不交棒。
-                        if (prefixMode == 1 && !GreenOptionExecutor.SetupPayoffBeforeReturn(_core, _modelPlayer))
+                        if (payoffReady && prefixMode == 1
+                            && !GreenOptionExecutor.SetupPayoffBeforeReturn(_core, _modelPlayer))
                             _mPrefixSetupFail++;
                         handedOver = true;
                         break;
