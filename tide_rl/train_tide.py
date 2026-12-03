@@ -1,9 +1,12 @@
 """
-Tide 最小 PPO 训练脚本（仿 cleanba.py 精简版）。
+Tide 最小 PPO 训练脚本（仿 cleanba.py 精简版）——**已退役（2026-12-04）**。
+
+历史：早期从 ygo-agent 取 `compute_gae` / `ppo_loss`；这版 ygo-agent 已没有这两个导出，
+`ygo-agent-main` 也已按用户决定删除。当前训练入口 = `train_tide_complete.py`
+（PPO 损失本地化在 `ppo_losses.py`，不再依赖外部仓库）。本文件只留作历史参考。
 
 简化：
 - 单机单进程，少量串行 env（不用 envpool/多机）
-- 复用 ygo-agent 的 PPO 损失 / GAE / 训练循环
 - 只训练打赢 SimpleAI，不做分布式
 """
 
@@ -21,21 +24,13 @@ import flax
 import optax
 from flax.training.train_state import TrainState
 
-# 复用 ygo-agent PPO 损失（需要 ygo-agent 在 Python path）
-import sys
-ygo_agent_path = Path(__file__).parent.parent / "ygo-agent-main"
-if ygo_agent_path.exists():
-    sys.path.insert(0, str(ygo_agent_path))
+# 2026-12-04：ygo-agent-main 已删除；旧导入路径不再存在。保留同名占位符，调用即报清楚错误。
+def compute_gae(*args, **kwargs):
+    raise NotImplementedError("train_tide.py 已退役：当前训练入口 = train_tide_complete.py")
 
-try:
-    from ygoai.rl.jax import compute_gae, ppo_loss
-except ImportError:
-    print("Warning: ygo-agent not found, using placeholder PPO loss")
-    # 占位符（实际需要 ygo-agent）
-    def compute_gae(*args, **kwargs):
-        raise NotImplementedError("Install ygo-agent first")
-    def ppo_loss(*args, **kwargs):
-        raise NotImplementedError("Install ygo-agent first")
+
+def ppo_loss(*args, **kwargs):
+    raise NotImplementedError("train_tide.py 已退役：当前训练入口 = train_tide_complete.py")
 
 from tide_env import make_tide_env
 from tide_agent import create_tide_agent

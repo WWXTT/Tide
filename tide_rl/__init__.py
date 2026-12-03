@@ -1,7 +1,7 @@
 """
 Tide RL — 路线 1：简单 MLP/GRU Actor-Critic
 
-复用 ygo-agent 的 PPO/GAE 损失，只换编码器。
+PPO 损失已本地化到 `ppo_losses.py`（源自 ygo-agent，MIT），只换编码器。
 不做 YGO 式的 embedding lookup，直接 Dense 投影扁平特征。
 """
 

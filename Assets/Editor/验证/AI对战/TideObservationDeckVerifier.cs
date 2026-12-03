@@ -28,12 +28,12 @@ namespace CardCore.Editor.Tests
     /// → v23（2026-11-29 动作预测 S2，docs/动作预测_实施计划.md §1：卡特征 158→160 = +[158] unmetMask /
     ///   [159] fixableThisTurn；布局常量 23/160，其余维度不变；写入范围由 TideObservation.FillPlayability
     ///   限定为己方手牌+战场）：
-    /// ⓪ 维度握手 **23/160/100/26/191**（UnmetMaskSlot=158/FixableSlot=159/CountSlot=157/OwnDeckTagStart=88/
-    /// DeckTruncatedSlot=96/HandLimitSelfSlot=97/HandLimitOppSlot=98/PendingDiscardSlot=99）；① 尾接手牌上限三槽断言（起手 8 张>7 → g[99]=1、对手座次=0）、
-    /// ⑪ 三套预组 g[97]/g[98]==7（回到一期训练目标 B0.3）；
+    /// ⓪ 维度握手 **25/160/110/26/193**（UnmetMaskSlot=158/FixableSlot=159/CountSlot=157/OwnDeckTagStart=90/
+    /// DeckTruncatedSlot=98/HandLimitSelfSlot=99/HandLimitOppSlot=100/PendingDiscardSlot=101）；① 尾接手牌上限三槽断言（起手 8 张>7 → g[101]=1、对手座次=0）、
+    /// ⑪ 三套预组 g[99]/g[100]==7（回到一期训练目标 B0.3）；
     /// ⑪ 三套预组实测：绿 60 张=**4 组 19/19/11/11**（v21 前 30 槽按物理卡截断只见 2 种）、红 30=5 组、
-    ///   蓝 30=4 组；⑫ 己方标签 g[88..95] == 手工口径且抽牌后恒定（对方块回归不变）；⑬ 实例态不同
-    ///   的同种卡**不并组**（合并判据=特征行全同）；⑭ 唯一卡 &gt;30 种 → 截断到 30 组 + g[96]=1 +
+    ///   蓝 30=4 组；⑫ 己方标签 g[90..97] == 手工口径且抽牌后恒定（对方块回归不变）；⑬ 实例态不同
+    ///   的同种卡**不并组**（合并判据=特征行全同）；⑭ 唯一卡 &gt;30 种 → 截断到 30 组 + g[98]=1 +
     ///   溢出组卡 IndexOfCard=-1；⑮ countInZone 不变量（valid=1 ⇔ ≥1、牌库块外恒 1、空槽 0）；
     /// ⑯ 战斗底盘·攻/守资格入身份（用户定案：攻/守=带发动条件的主动效果）——火灵·攻/守仅攻守
     ///   资格不同，补盲前观测逐位相同（红·快攻只见 4 种）：原子槽 [10]/[11]=Attack/Guard、结构哈希
@@ -44,7 +44,7 @@ namespace CardCore.Editor.Tests
     /// 出牌行+Apply 离库，**未命中/载体离场恒空槽（反泄露硬断言）**。
     /// v15（2026-11-18 场地特殊化·拆槽）：⑩ 战场槽 [0..8] 无场地 + 场地专用槽 [189]/[190]
     ///（zoneKind=10、身份对拍、座次镜像）+ g[7]/g[8] 只数单位 + LAE 攻击场地行
-    ///（TargetIndex=场地槽）；维度握手 v21 见 ⓪（ReservedBase=189/ReservedSlots=2 不变）。
+    ///（TargetIndex=场地槽）；维度握手 v21 见 ⓪（ReservedBase v25 起址 191/ReservedSlots=2 不变）。
     /// 夹具按卡名解析（教学池 ID 随内容重推漂移，硬编码 ID 会假阴——LAE 验证器同款口径）。
     /// 入口：菜单 验证/观测v9牌库双通道；Run() 返回报告文本（全过=PASS 结尾）。
     /// </summary>
@@ -106,29 +106,32 @@ namespace CardCore.Editor.Tests
             var deck2Data = Mix(catalog, (CardD, 10), (CardA, 10), (CardB, 10)); // 30（红+绿混色，标签口径覆盖）
 
             // ================= ⓪ 维度握手（v21 卡组分布与策略分界 2026-11-24：+countInZone [157]/
-            //     己方牌库标签 g[88..95]/牌库截断标记 g[96]；场地块 [189]/[190] 自 v15 不变；
+            //     己方牌库标签 g[88..95]/牌库截断标记 g[96]（v25 起迁 g[90..97]/g[98]）；场地块 [191]/[192] 自 v15 不变；
             //     v21 定稿（2026-11-24 回到一期目标 B0.3）：+手牌上限三槽 g[97..99]，globals 100；
             //     v22（2026-11-26 二期 S2a）：动作 20→26（+[20]pickMode/[21..24] 原子类型/[25] 原子数），
             //     LayoutVersion 21→22；v23（2026-11-29 动作预测 S2）：卡特征 158→160
             //     （+[158] unmetMask/[159] fixableThisTurn），LayoutVersion 22→23；
             //     v24（2026-12-01 P2 结构段）：globals 100→108（+8 绿计划量 g[100..107]：
-            //     相位 one-hot/地差/归根缺口/阿格洛斯缺口/keep 集大小，判据=GreenPlan 共享单源） =================
-            checks.Add(new Check(TideObservation.LayoutVersion == 24 && TideObservation.NCard == 160
-                && TideObservation.NGlobal == 108 && TideObservation.NAction == 26
-                && TideObservation.MaxCardsTotal == 191
-                && TideObservation.MaxCardsPerPlayer == 77 && TideObservation.DeckBase == 154
-                && TideObservation.DeckSlots == 30 && TideObservation.DeckTopSlot == 184
-                && TideObservation.OppDeckExposedBase == 185 && TideObservation.OppDeckExposedSlots == 4
-                && TideObservation.ReservedBase == 189 && TideObservation.ReservedSlots == 2
-                && TideObservation.CountSlot == 157 && TideObservation.OwnDeckTagStart == 88
-                && TideObservation.DeckTruncatedSlot == 96
-                && TideObservation.HandLimitSelfSlot == 97 && TideObservation.HandLimitOppSlot == 98
-                && TideObservation.PendingDiscardSlot == 99
-                && TideObservation.PlanPhaseStart == 100 && TideObservation.LandGapSlot == 104
-                && TideObservation.ReturnGapSlot == 105 && TideObservation.PantherGapSlot == 106
-                && TideObservation.KeepSizeSlot == 107
+            //     相位 one-hot/地差/归根缺口/阿格洛斯缺口/keep 集大小，判据=GreenPlan 共享单源）；
+            //     v25（2026-12-04 战场 9→10·原场地格复用）：卡槽每玩家 77→78/总 191→193/DeckBase 156/
+            //     后续槽位整体 +1；g 己方格块 9→10 格（globals 108→110，g[70..79]+g[80..89]），
+            //     g[88..] 及之后各块整体 +2 =================
+            checks.Add(new Check(TideObservation.LayoutVersion == 25 && TideObservation.NCard == 160
+                && TideObservation.NGlobal == 110 && TideObservation.NAction == 26
+                && TideObservation.MaxCardsTotal == 193
+                && TideObservation.MaxCardsPerPlayer == 78 && TideObservation.DeckBase == 156
+                && TideObservation.DeckSlots == 30 && TideObservation.DeckTopSlot == 186
+                && TideObservation.OppDeckExposedBase == 187 && TideObservation.OppDeckExposedSlots == 4
+                && TideObservation.ReservedBase == 191 && TideObservation.ReservedSlots == 2
+                && TideObservation.CountSlot == 157 && TideObservation.OwnDeckTagStart == 90
+                && TideObservation.DeckTruncatedSlot == 98
+                && TideObservation.HandLimitSelfSlot == 99 && TideObservation.HandLimitOppSlot == 100
+                && TideObservation.PendingDiscardSlot == 101
+                && TideObservation.PlanPhaseStart == 102 && TideObservation.LandGapSlot == 106
+                && TideObservation.ReturnGapSlot == 107 && TideObservation.PantherGapSlot == 108
+                && TideObservation.KeepSizeSlot == 109
                 && TideObservation.UnmetMaskSlot == 158 && TideObservation.FixableSlot == 159,
-                $"布局常量期望 v24：24/160/108/26/191/77/154/30/184/185/4/189/2/157/158/159/88/96/97/98/99/100/104/105/106/107，实际 "
+                $"布局常量期望 v25：25/160/110/26/193/78/156/30/186/187/4/191/2/157/158/159/90/98/99/100/101/102/106/107/108/109，实际 "
                 + $"{TideObservation.LayoutVersion}/{TideObservation.NCard}/{TideObservation.NGlobal}/{TideObservation.NAction}"
                 + $"/{TideObservation.MaxCardsTotal}/{TideObservation.MaxCardsPerPlayer}/{TideObservation.DeckBase}"
                 + $"/{TideObservation.DeckSlots}/{TideObservation.DeckTopSlot}/{TideObservation.OppDeckExposedBase}"
@@ -151,8 +154,8 @@ namespace CardCore.Editor.Tests
                 + $" globals={obs.Globals.Length}（期望 {TideObservation.NGlobal}）"));
 
             // ================= ①b 手牌上限三槽（v21 定稿 2026-11-24 回到一期目标 B0.3）：
-            //     g[97]/g[98]=双方上限（RuleHooks 单源线性计数，三套预组基值 7）；起手 8 张>7 且
-            //     己方回合 → g[99]=1；对手座次（非回合方）g[99]=0（对手回合超限走入手闸改投除外区） =================
+            //     g[99]/g[100]=双方上限（RuleHooks 单源线性计数，三套预组基值 7）；起手 8 张>7 且
+            //     己方回合 → g[101]=1；对手座次（非回合方）g[101]=0（对手回合超限走入手闸改投除外区） =================
             int limitP1 = RuleHooks.GetHandLimit(p1);
             int limitP2 = RuleHooks.GetHandLimit(p2);
             int expectedOver = ReferenceEquals(core.TurnEngine.TurnPlayer, p1)
@@ -162,14 +165,14 @@ namespace CardCore.Editor.Tests
                     && obs.Globals[TideObservation.HandLimitOppSlot] == limitP2
                     && obs.Globals[TideObservation.PendingDiscardSlot] == expectedOver
                     && limitP1 == 7 && limitP2 == 7,
-                $"g[97]/g[98] 双方上限=7（实际 {obs.Globals[TideObservation.HandLimitSelfSlot]}/{obs.Globals[TideObservation.HandLimitOppSlot]}）"
-                + $"；起手 {obs.Globals[5]} 张（己方回合）→ g[99]={obs.Globals[TideObservation.PendingDiscardSlot]}（期望 {expectedOver}）"));
+                $"g[99]/g[100] 双方上限=7（实际 {obs.Globals[TideObservation.HandLimitSelfSlot]}/{obs.Globals[TideObservation.HandLimitOppSlot]}）"
+                + $"；起手 {obs.Globals[5]} 张（己方回合）→ g[101]={obs.Globals[TideObservation.PendingDiscardSlot]}（期望 {expectedOver}）"));
             checks.Add(new Check(obsOppSeat.Globals[TideObservation.PendingDiscardSlot] == 0f
                     && obsOppSeat.Globals[TideObservation.HandLimitSelfSlot] == limitP2,
-                $"对手座次 g[99]=0（非回合方恒 0，实际 {obsOppSeat.Globals[TideObservation.PendingDiscardSlot]}）"));
+                $"对手座次 g[101]=0（非回合方恒 0，实际 {obsOppSeat.Globals[TideObservation.PendingDiscardSlot]}）"));
 
-            // ================= ①c v24 绿计划量八槽（g[100..107]，2026-12-01 P2 结构段）：本夹具两副
-            //     随机混组牌库都无归根（<5 册）⇒ 非循环卡组 → 相位=自由段（g[103]=1、g[100..102]=0）
+            // ================= ①c v24 绿计划量八槽（v25 起 g[102..109]，2026-12-01 P2 结构段）：本夹具两副
+            //     随机混组牌库都无归根（<5 册）⇒ 非循环卡组 → 相位=自由段（g[105]=1、g[102..104]=0）
             //     且四量（地差/归根缺口/阿格洛斯缺口/keep 集大小）恒 0；绿循环卡组的正向断言
             //     （相位随 TurnScale 翻转、缺口随可付总额收紧）在 LaeMultiTargetVerifier 绿场景做。 =================
             checks.Add(new Check(obs.Globals[TideObservation.PlanPhaseStart + 3] == 1f
@@ -181,27 +184,27 @@ namespace CardCore.Editor.Tests
                     && obs.Globals[TideObservation.PantherGapSlot] == 0f
                     && obs.Globals[TideObservation.KeepSizeSlot] == 0f
                     && obsOppSeat.Globals[TideObservation.PlanPhaseStart + 3] == 1f,
-                $"非绿卡组：相位=自由段（g[103]=1，实际 "
-                + $"{obs.Globals[TideObservation.PlanPhaseStart + 3]}）且 g[104..107]=0（实际 "
+                $"非绿卡组：相位=自由段（g[105]=1，实际 "
+                + $"{obs.Globals[TideObservation.PlanPhaseStart + 3]}）且 g[106..109]=0（实际 "
                 + $"{obs.Globals[TideObservation.LandGapSlot]}/{obs.Globals[TideObservation.ReturnGapSlot]}"
                 + $"/{obs.Globals[TideObservation.PantherGapSlot]}/{obs.Globals[TideObservation.KeepSizeSlot]}）"));
 
             int deckCount1 = zm.GetCards(p1, Zone.Deck).Count;
             var deckBlock = ReadDeckBlock(obs); // v21：牌库块=唯一卡分组（身份下标, 张数）
-            var handRegion = RegionStructureIndices(obs, 23, 12); // 手牌区 [23..34]
+            var handRegion = RegionStructureIndices(obs, 24, 12); // 手牌区 [24..35]（v25：23→24）
             var expected1 = SortedIndices(core.OriginalDeckOf(p1));
             checks.Add(new Check(DeckBlockMatches(deckBlock, zm.GetCards(p1, Zone.Deck)),
                 $"牌库块=唯一卡分组：组数/槽序/各组张数应等于当前牌库按内容哈希分组（{deckCount1} 张），实际 {Describe(deckBlock)}"));
             var actual1 = ExpandDeckBlock(deckBlock).Concat(handRegion).OrderBy(x => x).ToList();
             checks.Add(new Check(actual1.SequenceEqual(expected1) && obs.Globals[TideObservation.DeckTruncatedSlot] == 0f,
-                $"构成对账：牌库块（按张数展开）∪手牌区（{actual1.Count} 张）应等于 OriginalDeckOf（{expected1.Count} 张）身份多重集，且未截断 g[96]=0"));
+                $"构成对账：牌库块（按张数展开）∪手牌区（{actual1.Count} 张）应等于 OriginalDeckOf（{expected1.Count} 张）身份多重集，且未截断 g[98]=0"));
 
             // 对方隐藏手牌：zoneKind=2 且身份槽全 0
             var oppHand = zm.GetCards(p2, Zone.Hand);
             bool concealedOk = oppHand.Count > 0;
             for (int i = 0; i < 12 && concealedOk; i++)
             {
-                int b = (TideObservation.MaxCardsPerPlayer + 23 + i) * TideObservation.NCard; // 对方手牌区（v10 基址 77）
+                int b = (TideObservation.MaxCardsPerPlayer + 24 + i) * TideObservation.NCard; // 对方手牌区（v25：基址 78、手牌偏移 24）
                 bool present = i < oppHand.Count;
                 concealedOk &= obs.Cards[b] == (present ? 1f : 0f)                    // valid
                             && obs.Cards[b + TideObservation.ZoneKindSlot] == (present ? 2f : 0f) // zoneKind=手牌
@@ -218,7 +221,7 @@ namespace CardCore.Editor.Tests
                 + $"实际 [{string.Join(",", tagsActual.Select(t => t.ToString("0")))}]（对方={OriginalSummary(core.OriginalDeckOf(p2))}）");
             checks.Add(new Check(tagsOk, "g[50..57] 应等于手工口径（四色逐色多计+三档 RoundToInt+总数）"));
 
-            // v21 己方牌库开局标签 g[88..95]：手工口径对拍 + 与对方块确实不同（p1 三种低费卡 vs p2
+            // v21 己方牌库开局标签 g[90..97]：手工口径对拍 + 与对方块确实不同（p1 三种低费卡 vs p2
             // 含 10 张高费卡——费档向量不同；防「己方块抄了对方值」的同源假阳）
             var ownExpected = ManualTags(core.OriginalDeckOf(p1));
             var ownActual = new float[8];
@@ -227,7 +230,7 @@ namespace CardCore.Editor.Tests
                          && !ownExpected.SequenceEqual(tagsExpected);
             log.AppendLine($"[己方标签] 期望 [{string.Join(",", ownExpected.Select(t => t.ToString("0")))}] "
                 + $"实际 [{string.Join(",", ownActual.Select(t => t.ToString("0")))}]（己方={OriginalSummary(core.OriginalDeckOf(p1))}）");
-            checks.Add(new Check(ownOk, "g[88..95] 应等于手工口径（己方 OriginalDeckOf），且与对方块 g[50..57] 不同"));
+            checks.Add(new Check(ownOk, "g[90..97] 应等于手工口径（己方 OriginalDeckOf），且与对方块 g[50..57] 不同"));
 
             // 抽牌后标签不变（随卡组创建保留，非剩余重算）；牌库块随抽牌收缩且构成仍对账。
             // 抽牌数适配手牌区容量 12：起手张数是规则表值（2026-11-24 实测 8；旧夹具按 7 写死抽 5，
@@ -242,7 +245,7 @@ namespace CardCore.Editor.Tests
             var deckBlock2 = ReadDeckBlock(obs2);
             var deckNow = zm.GetCards(p1, Zone.Deck);
             var actual1b = ExpandDeckBlock(deckBlock2)
-                .Concat(RegionStructureIndices(obs2, 23, 12)).OrderBy(x => x).ToList();
+                .Concat(RegionStructureIndices(obs2, 24, 12)).OrderBy(x => x).ToList();
             checks.Add(new Check(tagsStatic && DeckBlockMatches(deckBlock2, deckNow) && actual1b.SequenceEqual(expected1),
                 $"抽 {draws} 张后：双方标签应恒定、牌库块收缩到 {deckNow.Count} 张（{deckBlock2.Count} 组）且展开=当前牌库"
                 + $"，牌库块∪手牌区仍等于 OriginalDeckOf（实际 {Describe(deckBlock2)}）"));
@@ -346,13 +349,13 @@ namespace CardCore.Editor.Tests
                 && TideObservation.IndexOfCard(core, core.Player1, spare) == TideObservation.DeckBase + after;
             checks.Add(new Check(countNow == 31 && thirtyOne.Count == 3 && thirtyOne.Sum(g => g.count) == 31 && g13Raw == 31
                 && obsD.Globals[TideObservation.DeckTruncatedSlot] == 0f && spareOk,
-                $"同种超量：31 张时应 3 组、张数合计 31、g[13]=31、未截断 g[96]=0、新张并入同种组（该组 +1），实际 {Describe(thirtyOne)} g13={g13Raw} 新张入组={spareOk}"));
-            // v21 countInZone 不变量（全 191 槽扫描）：valid=1 ⇔ ≥1、牌库块以外恒 1、空槽 0——
+                $"同种超量：31 张时应 3 组、张数合计 31、g[13]=31、未截断 g[98]=0、新张并入同种组（该组 +1），实际 {Describe(thirtyOne)} g13={g13Raw} 新张入组={spareOk}"));
+            // v21 countInZone 不变量（全 193 槽扫描）：valid=1 ⇔ ≥1、牌库块以外恒 1、空槽 0——
             // 上面各观测（开抽/抽牌/重洗/满库/超量）逐个过
             bool invariantOk = CountInvariantOk(obs) && CountInvariantOk(obs2) && CountInvariantOk(obsB)
                 && CountInvariantOk(obsC) && CountInvariantOk(obsD);
             checks.Add(new Check(invariantOk,
-                "countInZone 不变量：valid=1 ⇔ ≥1、牌库块 [154..183] 以外恒 1、空槽 0（各观测全槽扫描）"));
+                "countInZone 不变量：valid=1 ⇔ ≥1、牌库块 [156..185] 以外恒 1、空槽 0（各观测全槽扫描）"));
 
             // 座次切换：Build(p2)——牌库块换 p2 分组，对方标签换 OriginalDeckOf(p1)、己方标签=OriginalDeckOf(p2)
             var obsE = TideObservation.Build(core, core.Player2, false, null);
@@ -365,7 +368,7 @@ namespace CardCore.Editor.Tests
             for (int i = 0; i < 8 && seatOk; i++)
                 seatOk &= Mathf.Abs(obsE.Globals[TideObservation.DeckTagStart + i] - tagsP1[i]) < 1e-4f
                        && Mathf.Abs(obsE.Globals[TideObservation.OwnDeckTagStart + i] - tagsP2[i]) < 1e-4f;
-            checks.Add(new Check(seatOk, "座次切换 Build(p2)：牌库块=p2 分组、g[50..57]=OriginalDeckOf(p1) 标签、g[88..95]=OriginalDeckOf(p2) 标签"));
+            checks.Add(new Check(seatOk, "座次切换 Build(p2)：牌库块=p2 分组、g[50..57]=OriginalDeckOf(p1) 标签、g[90..97]=OriginalDeckOf(p2) 标签"));
 
             // ================= ⑥⑦⑧⑨ v10 四件套：墓地扩槽/除外/被展示/牌库顶 =================
             RunV10Scenarios(catalog, log, checks);
@@ -416,7 +419,7 @@ namespace CardCore.Editor.Tests
                 var (groups, total) = pinned.TryGetValue(key, out var pin) ? pin : (-1, -1);
                 bool ok = block.Count == groups && block.Sum(g => g.count) == total && live.Count == total
                     && DeckBlockMatches(block, live) && obs.Globals[TideObservation.DeckTruncatedSlot] == 0f && tagsOk
-                    // v21 定稿（2026-11-24 B0.3）：三套预组手牌上限基值 7（满库双闸=手牌 0，g[99] 恒 0）
+                    // v21 定稿（2026-11-24 B0.3；v25 槽位 +2）：三套预组手牌上限基值 7（满库双闸=手牌 0，g[101] 恒 0）
                     && obs.Globals[TideObservation.HandLimitSelfSlot] == 7f
                     && obs.Globals[TideObservation.HandLimitOppSlot] == 7f
                     && obs.Globals[TideObservation.PendingDiscardSlot] == 0f;
@@ -424,9 +427,9 @@ namespace CardCore.Editor.Tests
                     ok &= block.Select(g => g.count).OrderBy(x => x).SequenceEqual(new[] { 11, 11, 19, 19 });
                 log.AppendLine($"[预组 {key}] {deck.GroupBy(d => d.ID).Count()} 个卡 ID → 牌库块 {block.Count} 组 {Describe(block)}；己方标签 "
                     + $"[{string.Join(",", tags.Select(t => t.ToString("0")))}]；手牌上限槽 "
-                    + $"{obs.Globals[TideObservation.HandLimitSelfSlot]}/{obs.Globals[TideObservation.HandLimitOppSlot]} g99={obs.Globals[TideObservation.PendingDiscardSlot]}");
+                    + $"{obs.Globals[TideObservation.HandLimitSelfSlot]}/{obs.Globals[TideObservation.HandLimitOppSlot]} g101={obs.Globals[TideObservation.PendingDiscardSlot]}");
                 checks.Add(new Check(ok,
-                    $"预组 {key}：牌库块应 {groups} 组/张数合计 {total}、展开=卡表与当前牌库、g[96]=0、g[88..95]=手工口径、g[97]/g[98]=7/g[99]=0，实际 {Describe(block)}"));
+                    $"预组 {key}：牌库块应 {groups} 组/张数合计 {total}、展开=卡表与当前牌库、g[98]=0、g[90..97]=手工口径、g[99]/g[100]=7/g[101]=0，实际 {Describe(block)}"));
             }
 
             // ---- ⑫ 实例态不同的同种卡不并组：满库 30 张（三种各 10）里给 1 张火灵·攻挂潜行指示物
@@ -457,7 +460,7 @@ namespace CardCore.Editor.Tests
             checks.Add(new Check(splitOk,
                 $"实例态不同的同种卡不并组：应 4 组（10/10/9/1），被标记张独立成组并映射到 1 张组槽，实际 {Describe(blockM)}"));
 
-            // ---- ⑬ 唯一卡 >30 种：按排序键截断到 30 组 + g[96]=1 + 溢出组卡 IndexOfCard=-1（不静默） ----
+            // ---- ⑬ 唯一卡 >30 种：按排序键截断到 30 组 + g[98]=1 + 溢出组卡 IndexOfCard=-1（不静默） ----
             var kinds = DistinctKinds(BattleDeckSources.TrainingPool(), 35);
             if (kinds.Count < 35) kinds = DistinctKinds(catalog, 35);
             if (kinds.Count < 35)
@@ -486,8 +489,8 @@ namespace CardCore.Editor.Tests
                     && overflow == live.Count - TideObservation.DeckSlots && encoded.Count == TideObservation.DeckSlots
                     && Mathf.RoundToInt(obs.Globals[13] * 60f) == live.Count;
                 checks.Add(new Check(truncOk,
-                    $"{kinds.Count} 种牌库超种截断：应只编码排序前 30 组、g[96]=1、溢出 {kinds.Count - 30} 张 IndexOfCard=-1、g[13]={kinds.Count}，"
-                    + $"实际 组数={block.Count} g96={obs.Globals[TideObservation.DeckTruncatedSlot]} 溢出={overflow} 库存={live.Count}"));
+                    $"{kinds.Count} 种牌库超种截断：应只编码排序前 30 组、g[98]=1、溢出 {kinds.Count - 30} 张 IndexOfCard=-1、g[13]={kinds.Count}，"
+                    + $"实际 组数={block.Count} g98={obs.Globals[TideObservation.DeckTruncatedSlot]} 溢出={overflow} 库存={live.Count}"));
             }
 
             // ---- ⑯ 战斗底盘·攻/守资格入身份（2026-11-24 用户定案：攻/守=带发动条件的主动效果）：
@@ -555,19 +558,19 @@ namespace CardCore.Editor.Tests
             zm.MoveCard(atk, p1, zm.IsCardInZone(atk, p1, Zone.Hand) ? Zone.Hand : Zone.Deck, Zone.Battlefield);
             var obs = TideObservation.Build(core, p1, false, null);
 
-            // 原场地专用槽 [189]/[190] 保留恒空（AI 布局 191 兼容；2026-12-03 场地概念移除）。
+            // 原场地专用槽 [191]/[192] 保留恒空（AI 布局 193；2026-12-03 场地概念移除、v25 起址前移）。
             int bOwn = TideObservation.ReservedBase * TideObservation.NCard;
             int bOpp = (TideObservation.ReservedBase + 1) * TideObservation.NCard;
             bool reservedEmpty = obs.Cards[bOwn] == 0f && obs.Cards[bOpp] == 0f
-                && TideObservation.ReservedBase == 189 && TideObservation.ReservedSlots == 2
-                && TideObservation.MaxCardsTotal == 191;
+                && TideObservation.ReservedBase == 191 && TideObservation.ReservedSlots == 2
+                && TideObservation.MaxCardsTotal == 193;
             checks.Add(new Check(reservedEmpty,
-                $"v15 保留槽 [189]/[190] 恒空（实际 valid={obs.Cards[bOwn]:0}/{obs.Cards[bOpp]:0}）"));
+                $"v15 保留槽 [191]/[192] 恒空（实际 valid={obs.Cards[bOwn]:0}/{obs.Cards[bOpp]:0}）"));
 
-            // 战场槽 [0..8] 编码单位（不再有 zoneKind=10 的场地卡）。
+            // 战场槽 [0..9] 编码单位（v25 战场 10 槽；不再有 zoneKind=10 的场地卡）。
             int ua = TideObservation.IndexOfCard(core, p1, atk);
-            checks.Add(new Check(ua >= 0 && ua < 9,
-                $"v15 战场槽序：单位→[0..8]（攻击者槽={ua}）"));
+            checks.Add(new Check(ua >= 0 && ua < 10,
+                $"v15 战场槽序：单位→[0..9]（攻击者槽={ua}）"));
 
             // g[7]/g[8] 数战场卡（p1=1 攻击者、p2=0）。
             checks.Add(new Check(Mathf.RoundToInt(obs.Globals[7]) == 1 && Mathf.RoundToInt(obs.Globals[8]) == 0,
@@ -592,7 +595,7 @@ namespace CardCore.Editor.Tests
             var deck1Data = Mix(catalog, (CardA, 10), (CardB, 10), (CardC, 10));
             var deck2Data = Mix(catalog, (CardD, 10), (CardA, 10), (CardB, 10));
 
-            // ---- ⑥ 墓地扩槽 30：12 张入墓全编码·槽35=最新入墓；31 张截断护栏 ----
+            // ---- ⑥ 墓地扩槽 30：12 张入墓全编码·槽36=最新入墓（v25：35→36）；31 张截断护栏 ----
             core.InitGame(CardLoader.BuildDeck(deck1Data, 1), CardLoader.BuildDeck(deck2Data, 1), rngSeed: 42);
             var p1 = core.Player1;
             var p2 = core.Player2;
@@ -604,16 +607,16 @@ namespace CardCore.Editor.Tests
             }
             int graveCount = zm.GetCards(p1, Zone.Graveyard).Count;
             var obs = TideObservation.Build(core, p1, false, null);
-            var graveRegion = RegionStructureIndices(obs, 35, 30);
+            var graveRegion = RegionStructureIndices(obs, 36, 30);
             var graveNewest = zm.GetCards(p1, Zone.Graveyard).Last();
-            int b35 = 35 * TideObservation.NCard;
+            int b35 = 36 * TideObservation.NCard;
             bool graveOk = graveRegion.Count == graveCount
                 && obs.Cards[b35] == 1f
                 && obs.Cards[b35 + TideObservation.StructureSlot] == TideCardIndex.IndexOf(StructureHashOf(graveNewest))
-                && zm.GetCards(p1, Zone.Graveyard).All(c => TideObservation.IndexOfCard(core, p1, c) is int s && s >= 35 && s < 65)
+                && zm.GetCards(p1, Zone.Graveyard).All(c => TideObservation.IndexOfCard(core, p1, c) is int s && s >= 36 && s < 66)
                 && zm.GetCards(p1, Zone.Graveyard).All(c => CountOf(core, p1, obs, c) == 1f); // v21：墓地区一槽一卡
             checks.Add(new Check(graveOk,
-                $"墓地扩槽：{graveCount} 张应全编码（cap30·新死优先槽35=最新入墓·IndexOfCard 全解析·countInZone 恒 1），实际 valid={graveRegion.Count}"));
+                $"墓地扩槽：{graveCount} 张应全编码（cap30·新死优先槽36=最新入墓·IndexOfCard 全解析·countInZone 恒 1），实际 valid={graveRegion.Count}"));
             // 截断：把 p1 剩余牌库+手牌全部入墓（30 张），再直塞第 31 张（开抽后总量恰 30，须补一张）
             while (zm.GetCards(p1, Zone.Deck).Count > 0 || zm.GetCards(p1, Zone.Hand).Count > 0)
             {
@@ -640,10 +643,10 @@ namespace CardCore.Editor.Tests
                 exiled.Add(c);
             }
             obs = TideObservation.Build(core, p1, false, null);
-            var exileRegion = RegionStructureIndices(obs, 69, 8);
+            var exileRegion = RegionStructureIndices(obs, 70, 8); // v25：除外区 [70..77]
             bool exileOk = exileRegion.Count == 8 && Mathf.RoundToInt(obs.Globals[15]) == 9
                 && exiled.Take(8).All(c => ZoneKindOfCard(core, p1, obs, c) == 9)
-                && exiled.Take(8).All(c => TideObservation.IndexOfCard(core, p1, c) >= 69 && TideObservation.IndexOfCard(core, p1, c) < 77)
+                && exiled.Take(8).All(c => TideObservation.IndexOfCard(core, p1, c) >= 70 && TideObservation.IndexOfCard(core, p1, c) < 78)
                 && exiled.Take(8).All(c => CountOf(core, p1, obs, c) == 1f); // v21：除外区一槽一卡
             checks.Add(new Check(exileOk,
                 $"除外入册：9 张放逐应 8 编码+g[15]=9+zoneKind=9+IndexOfCard 解析，实际 槽={exileRegion.Count} g15={Mathf.RoundToInt(obs.Globals[15])}"));
@@ -856,7 +859,7 @@ namespace CardCore.Editor.Tests
             => pool.Where(c => c != null && !c.IsTokenTemplate)
                 .GroupBy(c => c.StructureContentHash).Select(g => g.First()).Take(n).ToList();
 
-        /// <summary>v21 countInZone 不变量（全 191 槽）：valid=0 ⇒ 0；valid=1 ⇒ ≥1；牌库块以外恒 1。</summary>
+        /// <summary>v21 countInZone 不变量（全 193 槽〔v25〕）：valid=0 ⇒ 0；valid=1 ⇒ ≥1；牌库块以外恒 1。</summary>
         private static bool CountInvariantOk(TideObservation obs)
         {
             for (int s = 0; s < TideObservation.MaxCardsTotal; s++)

@@ -421,6 +421,9 @@ dotnet build TideServer/TideServer.csproj -c Release
 
 ### 4.2 预言类别宣言（3 选 1）
 
+> **2026-12-04 二次定案（已覆盖本节）**：预言类别改 **C# `ProphecyTypeMemory`**（对手展示/打出类别
+> 取最高），LAE **只产 1 行** `Type:*`、`[16]=0`；不再展开三行让模型挑。本节保留为 P3.2 历史实现记录。
+
 - 复用 P1 的 `Interaction.DeclaredName`：LAE 对含 `ProphecyNextCard` 的 `PlayCard` 行展开 3 行，
   `DeclaredName = "Type:Creature" / "Type:Spell" / "Type:Enchantment"`，特征 `[16]=0/1/2`；
 - `ProphecyHandlerUtil.AskDimensionAsync`（[ProphecyHandlers.cs:383-390](../Assets/Scripts/HotUpdate/CardCore/Attribute/Handlers/ProphecyHandlers.cs#L383-L390)）

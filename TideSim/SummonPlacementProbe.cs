@@ -17,7 +17,7 @@ namespace TideSim
     ///   折叠后签名互异（FoldEquivalentRows 在 Enumerate 内已跑）。
     /// B Apply 锚点计划：锚点 8 计划 Apply → 逐只按序落位（TokenCreated 序=计划序）。
     /// C 默认计划（无 SummonCells）：与 SummonPlacementRules.DefaultCell 逐格一致（旧行为 A/B）。
-    /// D 观测 v20：NCard=157/NGlobal=88/NAction=20/LayoutVersion=20；g[70..78] 占用码、
+    /// D 观测 v25：NCard=160/NGlobal=110/NAction=26/LayoutVersion=25；g[70..79] 占用码、
     ///   g[79..87] 生物口径邻接、[153] 邻接维、EngineRewardOf 摘要（深潭碑 then 召唤）。
     /// 用法：dotnet run --project TideSim -- --summon-placement-probe
     /// 未覆盖（需编辑器/Play）：§7 第 3/4 项人类取消 0 事件、事件先于 TokenCreatedEvent。
@@ -48,7 +48,7 @@ namespace TideSim
             CardCore.Attribute.Handlers.SummonTokenHandler.ResolveTemplate = CardCatalog.GetById;
             Console.WriteLine("【召唤落位专项探针】LAE 计划行 / Apply 逐只落位 / 默认计划 A/B / 观测 v20（计划 §7-5/6/8）");
 
-            Console.WriteLine("—— A1 LAE 召唤计划行（空盘 9 格：默认 1 + 锚点 9 = 10 行）");
+            Console.WriteLine("—— A1 LAE 召唤计划行（容量 10，母巢占 1 → 9 空格：默认 1 + 锚点 9 = 10 行）");
             var core = Build(fillerUnits: 0);
             var me = core.Player1;
             var en = new LegalActionEnumerator();
@@ -70,7 +70,7 @@ namespace TideSim
             // 特征断言（折叠后按签名找回行——Features 与 Actions 同序重排，改按「重枚举后特征扫描」）
             Assert(FeatureCheck(en, summonRows), "特征 [17]/[18]/[19] 语义（召唤行互异；默认行 [19]=-1；非召唤行恒 -1）");
 
-            Console.WriteLine("—— A2 拥挤盘面（7 只占位 → 2 空格 = 3 行）");
+            Console.WriteLine("—— A2 拥挤盘面（母巢+7 占位 → 2 空格 = 3 行）");
             core = Build(fillerUnits: 7);
             en = new LegalActionEnumerator();
             en.Enumerate(core, core.Player1);
@@ -89,7 +89,7 @@ namespace TideSim
             {
                 var a = en.Actions[i];
                 if (a.Effect != null && GameActions.MainSummonCount(a.Effect) > 0
-                    && a.SummonPlan >= 1 && a.PlacementCell == 8) { anchorIdx = i; break; } // 末格锚点
+                    && a.SummonPlan >= 1 && a.PlacementCell == 9) { anchorIdx = i; break; } // 末格锚点（v25：10 格 index 9）
             }
             Assert(anchorIdx >= 0, "找到末格锚点计划行");
             if (anchorIdx >= 0)
@@ -152,11 +152,11 @@ namespace TideSim
                 Assert(tokenCells.Distinct().Count() == tokenCells.Count, "每格一卡（Resync 钉格唯一性）");
             }
 
-            Console.WriteLine("—— D 观测（v23 当前布局：160/100/26 + v20 占用码/邻接/奖励摘要语义不变）");
-            // v23（2026-11-29 动作预测 S2）复核：v20 加的 g[70..87] 语义未变，只是常量随版本前移；
+            Console.WriteLine("—— D 观测（v25 当前布局：160/110/26 + v20 占用码/邻接/奖励摘要语义不变）");
+            // v25（2026-12-04）复核：v20 加的 g 己方格块语义未变（9→10 格），常量随版本前移；
             // 旧值 157/88/20/v20 在此断言会恒红（v21→22→23 一路加维），故改按当前契约断言。
-            Assert(TideObservation.NCard == 160 && TideObservation.NGlobal == 100
-                   && TideObservation.NAction == 26 && TideObservation.LayoutVersion == 23,
+            Assert(TideObservation.NCard == 160 && TideObservation.NGlobal == 110
+                   && TideObservation.NAction == 26 && TideObservation.LayoutVersion == 25,
                 $"常量 NCard={TideObservation.NCard} NGlobal={TideObservation.NGlobal} "
                 + $"NAction={TideObservation.NAction} Layout={TideObservation.LayoutVersion}");
             var obs = TideObservation.Build(core, core.Player1, false, _board);
@@ -170,10 +170,10 @@ namespace TideSim
                 float expect = (occ == null ? 0f : 1f) / 2f; // 己方视角占用码
                 if (Math.Abs(g[70 + i] - expect) > 1e-4f) { occOk = false; break; }
             }
-            Assert(occOk, "g[70..78] 占用码与盘面一致（空=0 / 己方=0.5）");
+            Assert(occOk, "g[70..79] 占用码与盘面一致（空=0 / 己方=0.5）");
             int idx0Adj = GameBoard.SummonPlacementRules.AdjacentOwnCreatures(_board, cells[idx8].x, cells[idx8].z, core.Player1);
-            Assert(Math.Abs(g[79 + idx8] - idx0Adj / 6f) < 1e-4f,
-                $"g[79+8] 邻接=单源复算 {idx0Adj}/6（生物口径）");
+            Assert(Math.Abs(g[80 + idx8] - idx0Adj / 6f) < 1e-4f,
+                $"g[80+8] 邻接=单源复算 {idx0Adj}/6（生物口径）");
             CardIdentityService.EngineRewardOf(CardCatalog.GetById(SteleId),
                 out int rwCount, out int rwType0, out float rwValue0);
             Assert(rwCount == 1 && rwType0 == CardIdentityService.AtomTypeIndex(nameof(AtomicEffectType.SummonToken))
@@ -184,7 +184,7 @@ namespace TideSim
             return _fail == 0 ? 0 : 1;
         }
 
-        /// <summary>特征语义断言：召唤行 [17] 互异、[18] 互异（默认 0 + 锚点 1..9）、[19] 默认 -1/锚点 ≥0；
+        /// <summary>特征语义断言：召唤行 [17] 互异、[18] 互异（默认 0 + 锚点 1..10）、[19] 默认 -1/锚点 ≥0；
         /// 非召唤行 [18]/[19] 恒 -1（污染回归）。Features 与 Actions 同序（BuildFeatures 逐行写）。</summary>
         private static bool FeatureCheck(LegalActionEnumerator en, List<TideAction> summonRows)
         {
@@ -227,7 +227,8 @@ namespace TideSim
                 })
                 .ToList();
 
-        // —— 装配（镜像 EndgameSolver.Build：InitGame + 场景注入 + StartGame + 棋盘接线） ——
+        // —— 装配（InitGame + 场景注入 + StartGame + 棋盘接线；原注释引用的 EndgameSolver.Build
+        //    已于 2026-12-04 随残局求解器整删，见 docs/AI训练_错误方向与证据.md E18） ——
 
         private static GameCore Build(int fillerUnits)
         {

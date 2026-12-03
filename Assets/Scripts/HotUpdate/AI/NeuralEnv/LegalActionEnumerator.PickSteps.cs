@@ -120,20 +120,26 @@ namespace CardCore.AI.NeuralEnv
             row.Pending = proto.Pending;
             row.AttackInstance = proto.AttackInstance;
             row.Guarder = proto.Guarder;
+            // 信念批次（2026-12-04）：预言行分组/类别随原型拷贝（闸内拾取步行仍可被信念改选）
+            row.ProphecyType = proto.ProphecyType;
+            row.ProphecyGroup = proto.ProphecyGroup;
         }
 
         // ===================================================== P1（2026-11-19 v0.3）移动/宣言交互行 =====================================================
 
-        /// <summary>含移动/宣言原子的效果的交互参数展开（v0.3 §3.1/§4.2）：
-        /// 返回 null=效果无这两类原子（行原样单行）；空表=不可用（无空格/多目标移动——
+        /// <summary>含移动/宣言/预言原子的效果的交互参数展开（v0.3 §3.1/§4.2；信念批次 2026-12-04）：
+        /// 返回 null=效果无这三类原子（行原样单行）；空表=不可用（无空格/多目标移动——
         /// 该效果不产生行，AI 不发动，不白付）；非空=逐参数一行。
         /// 移动=单目标 v1（targets 中恰 1 个己方战场单位；多目标/无目标不枚举，v0.3 §8），
         /// 行=目标×合法空格（MoveUnitRules 单源，≤MaxMoveRows）；
-        /// 宣言=**2026-11-29 起默认空字符串**（不再枚举候选名——空宣言=空转、相当于无奖励卡；
-        /// 仅产出一行 InteractionParams），训练侧按空宣言样本降采样/降权。
-        /// 两类并存取笛卡尔。declaredNames 仅供预言类别（特征 [16]）。</summary>
+        /// 宣言（2026-12-04 用户定案）=**每候选一行**（检索=己方牌库去重名、多行；强夺/窃取=
+        /// RevealedNameMemory 见过的对手该区名字中分数最高的一名、至多 1 行；[16]=候选序号 0..15）；
+        /// 候选空仍产一行空宣言（可打牌、空转）。
+        /// 预言类别=2026-12-04 二次定案：`ProphecyTypeMemory` 取对手展示/打出类别最高，
+        /// **只产一行** Type:*（[16]=0）；行带 ProphecyType/Group 仅走协议/诊断。
+        /// 移动/宣言并存时仍只展开移动格（现表无并存卡，防御路径）；预言与二者并存取笛卡尔。</summary>
         private static List<InteractionParams> InteractionVariants(GameCore core, Player me, Card card,
-            EffectDefinition def, List<Entity> targets, out List<string> declaredNames)
+            EffectDefinition def, List<Entity> targets, out List<string> declaredNames, int prophecyGroup = 0)
         {
             declaredNames = null;
             AtomicEffectInstance moveAtom = null, declareAtom = null, prophecyAtom = null;
@@ -146,22 +152,36 @@ namespace CardCore.AI.NeuralEnv
                          || a.Type == AtomicEffectType.DeclareHand
                          || a.Type == AtomicEffectType.DeclareDeck)
                         && string.IsNullOrWhiteSpace(a.StringValue) && declareAtom == null) declareAtom = a;
-                    // P3（2026-11-19 §4.2）预言类别：封闭三选一（Type:Creature/Spell/Enchantment——
-                    // ProphecyHandlerUtil.TypeOptions 同款编码），消费口 AskDimensionAsync 读 DeclaredName
+                    // 预言类别（2026-12-04 二次定案）：ProphecyTypeMemory 选一行，编码仍用
+                    // ProphecyHandlerUtil.TypeOptions 的 Type:* 三值；消费口 AskDimensionAsync 读 DeclaredName
                     if (a.Type == AtomicEffectType.ProphecyNextCard && prophecyAtom == null) prophecyAtom = a;
                 }
             if (moveAtom == null && declareAtom == null && prophecyAtom == null) return null;
 
-            // P3-4.2：预言类别三选一行（Type:Creature/Spell/Enchantment——
-            // ProphecyHandlerUtil.TypeOptions 同款编码；消费口 AskDimensionAsync 读 DeclaredName，
-            /// 特征 [16]=0/1/2）。与移动/宣言并存时在文末统一取笛卡尔（现表无并存卡，防御路径）。
+            // 2026-12-04 用户定案：预言类别改 C# 规则（ProphecyTypeMemory 取对手展示/打出类别最高分），
+            // **只产一行** Type:*（不再三选一让模型挑）；[16]=0，ProphecyType/Group 仅走协议。
+            // 与移动/宣言并存时在文末统一取笛卡尔（现表无并存卡，防御路径）。
             List<InteractionParams> prophecyVariants = null;
             List<string> prophecyNames = null;
             if (prophecyAtom != null)
             {
-                prophecyNames = new List<string> { "Type:Creature", "Type:Spell", "Type:Enchantment" };
-                prophecyVariants = new List<InteractionParams>();
-                foreach (var n in prophecyNames) prophecyVariants.Add(new InteractionParams { DeclaredName = n });
+                int type = ProphecyTypeMemory.Predict(me.Opponent);
+                string name = type switch
+                {
+                    1 => "Type:Spell",
+                    2 => "Type:Enchantment",
+                    _ => "Type:Creature",
+                };
+                prophecyNames = new List<string> { name };
+                prophecyVariants = new List<InteractionParams>
+                {
+                    new InteractionParams
+                    {
+                        DeclaredName = name,
+                        ProphecyType = type + 1,
+                        ProphecyGroup = prophecyGroup,
+                    },
+                };
                 if (moveAtom == null && declareAtom == null)
                 {
                     declaredNames = prophecyNames;
@@ -216,15 +236,32 @@ namespace CardCore.AI.NeuralEnv
                 }
             }
 
-            // 2026-11-29 用户定案：检索/强夺/窃取的宣言默认空字符串——不枚举候选名、不猜名；
-            // 空宣言=效果空转（相当于无奖励的卡），训练侧按空宣言样本降采样/降权。
-            // 仍产出一行（DeclaredName=null），让策略可打这张牌并从奖励里学到它没有收益。
+            // 2026-12-04 用户定案：宣言每候选一行——检索=己方牌库去重名（多行让模型选）；
+            // 强夺/窃取=RevealedNameMemory 见过的对手该区名字中分数最高的一名（至多 1 行）。
+            // [16]=候选序号（沿用既有 declaredNameIndex，不新增特征维）；候选空保留单行空宣言。
+            var declareNames = declareAtom != null ? DeclarationCandidates.For(core, me, declareAtom) : null;
+            if (declareNames != null && declareNames.Count > DeclarationCandidates.MaxCandidates)
+                declareNames.RemoveRange(DeclarationCandidates.MaxCandidates,
+                    declareNames.Count - DeclarationCandidates.MaxCandidates);
+
             var variants = new List<InteractionParams>();
             if (cells != null)
                 foreach (var cell in cells)
                     variants.Add(new InteractionParams { MoveX = cell.x, MoveZ = cell.z });
-            if (declareAtom != null && variants.Count == 0)
-                variants.Add(new InteractionParams());
+            if (declareAtom != null && cells == null)
+            {
+                if (declareNames != null && declareNames.Count > 0)
+                {
+                    for (int i = 0; i < declareNames.Count; i++)
+                        variants.Add(new InteractionParams { DeclaredName = declareNames[i], DeclaredIndex = i });
+                    declaredNames = declareNames;
+                }
+                else
+                {
+                    // 候选空：保留「可打这张牌、空宣言=空转」旧口径（2026-11-29）。
+                    variants.Add(new InteractionParams());
+                }
+            }
 
             // P3-4.2：预言类别与移动/宣言并存（现表无，防御）——笛卡尔（宣言名位给类别档）
             if (prophecyVariants != null)
@@ -237,6 +274,8 @@ namespace CardCore.AI.NeuralEnv
                         {
                             DeclaredName = pv.DeclaredName,
                             MoveX = v.MoveX, MoveZ = v.MoveZ,
+                            ProphecyType = pv.ProphecyType,
+                            ProphecyGroup = pv.ProphecyGroup,
                         });
                 declaredNames = prophecyNames;
                 return mixed;
@@ -245,7 +284,7 @@ namespace CardCore.AI.NeuralEnv
         }
 
         /// <summary>（P2 2026-11-19 §3.1）永久物落格候选：BoardLayout.UnitCells(己方) 中**空格**的
-        /// 格下标（0..8，≤MaxPlaceRows）。仅生物/结界（法术不占单位区格）。
+        /// 格下标（0..9，≤MaxPlaceRows）。仅生物/结界（法术不占单位区格）。
         /// 棋盘未装配（无头/服务器）=几何全格（占用不可知——声明侧不裁，引擎首格兜底；
         /// Apply 侧无棋盘自然不 Pin）。返回 null=非落格行（法术，单行直发）。
         /// v20：空格判定改走单源 SummonPlacementRules.FreeCells（与召唤落位计划共用口径）。</summary>
@@ -291,7 +330,8 @@ namespace CardCore.AI.NeuralEnv
             bool response = false, Entity reference = null, EffectDefinition effect = null,
             TargetPickPlan pickPlan = null, bool pickMacro = false)
         {
-            var variants = InteractionVariants(core, me, card, def, targets, out var declaredNames);
+            var variants = InteractionVariants(core, me, card, def, targets, out var declaredNames,
+                ++_prophecyGroupSeq);
             if (variants != null && variants.Count == 0) return; // 交互不可用（空格/候选空/多目标移动）
 
             // v20 召唤计划行：独立分流（不入 InteractionVariants——不污染宣言/移动/预言路径；
@@ -320,6 +360,11 @@ namespace CardCore.AI.NeuralEnv
                     var row0 = BuildTargetedRow(type, card, modeIndex, sourceSlot, targets, response, effect,
                         reference);
                     row0.Interaction = inter;
+                    if (inter != null)
+                    {
+                        row0.ProphecyType = inter.ProphecyType;
+                        row0.ProphecyGroup = inter.ProphecyGroup;
+                    }
                     if (inter != null && declaredNames != null)
                         inter.DeclaredIndex = Math.Min(declaredNames.IndexOf(inter.DeclaredName), 15);
                     AttachPickPlan(ref row0, pickPlan); // A6：多步计划随行（struct 须 ref——按值改副本会被丢）
@@ -332,9 +377,14 @@ namespace CardCore.AI.NeuralEnv
                     var row = BuildTargetedRow(type, card, modeIndex, sourceSlot, targets, response, effect,
                         reference);
                     row.Interaction = inter;
+                    if (inter != null)
+                    {
+                        row.ProphecyType = inter.ProphecyType;
+                        row.ProphecyGroup = inter.ProphecyGroup;
+                    }
                     if (inter != null && declaredNames != null)
                         inter.DeclaredIndex = Math.Min(declaredNames.IndexOf(inter.DeclaredName), 15);
-                    row.PlacementCell = ci; // P2：格下标 0..8（特征 [17]）
+                    row.PlacementCell = ci; // P2：格下标 0..9（特征 [17]；v25 战场 10 格）
                     AttachPickPlan(ref row, pickPlan); // A6：多步计划随行（含落格变体各自行）
                     if (pickMacro) row.PickMode = 1;   // v22 S2a：选项提交行（各落格变体各自一条）
                     Actions.Add(row);

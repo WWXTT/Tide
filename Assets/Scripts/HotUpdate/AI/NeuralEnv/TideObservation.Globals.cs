@@ -79,15 +79,15 @@ namespace CardCore.AI.NeuralEnv
             var deckTags = DeckTagsOf(core.OriginalDeckOf(opp));
             for (int i = 0; i < deckTags.Length; i++)
                 g[DeckTagStart + i] = deckTags[i];
-            // v21 己方牌库开局标签（g[88..95]，卡组分布与策略分界）：与对方块同函数同口径
+            // v21 己方牌库开局标签（v25 起 g[90..97]，卡组分布与策略分界）：与对方块同函数同口径
             //（DeckTagsOf 单源、入局快照、整局恒定）——「我是哪套」显式可见（此前只有对方有，
-            // 己方只能从牌库块反推）。g[96] deckTruncated 由 WriteOwnDeck 写（牌库块截断标记）。
+            // 己方只能从牌库块反推）。g[98] deckTruncated 由 WriteOwnDeck 写（牌库块截断标记）。
             var ownDeckTags = DeckTagsOf(core.OriginalDeckOf(me));
             for (int i = 0; i < ownDeckTags.Length; i++)
                 g[OwnDeckTagStart + i] = ownDeckTags[i];
 
             // v21 定稿（2026-11-24 回到一期目标 B0.3）手牌上限三槽：上限走 RuleHooks.GetHandLimit
-            // 单源（线性计数，与 g[5]/g[6] 手牌计数同族）；g[99]=己方超上限剩余待弃——弃牌进行中
+            // 单源（线性计数，与 g[5]/g[6] 手牌计数同族）；g[101]=己方超上限剩余待弃——弃牌进行中
             //（停靠步：回合可能已切换到对方，以门快照归属为准）取 HandLimitDiscardGate 剩余；
             // 否则己方回合按 g[5] 同口径有效手牌（已剔施放中）算差；对手回合恒 0（超限走除外区闸）。
             g[HandLimitSelfSlot] = RuleHooks.GetHandLimit(me);
@@ -98,10 +98,10 @@ namespace CardCore.AI.NeuralEnv
                 ? Math.Max(0, (int)g[5] - (int)g[HandLimitSelfSlot]) : 0;
             g[PendingDiscardSlot] = Math.Max(pendingOver, overIfOwnTurn);
 
-            // v24（2026-12-01 P2）绿计划量八槽（g[100..107]）：判据走 GreenPlan 共享单源——与脚本
+            // v24（2026-12-01 P2）绿计划量八槽（v25 起 g[102..109]）：判据走 GreenPlan 共享单源——与脚本
             // 固定段同判据（相位刻度=ForcePlayCard turn==1/3/5 激活；可付总额=GetRemainingElementTotal
             // 与 g[58..69] 元素块同源；缺口基准=GreenPlan 常量 LandTarget 11 / ReturnBaseCost 6 /
-            // PantherMinTotal 15）。非循环卡组（归根<5）：相位恒自由段（g[103]=1），四量全 0。
+            // PantherMinTotal 15）。非循环卡组（归根<5）：相位恒自由段（g[105]=1），四量全 0。
             if (GreenPlan.IsLoopDeck(core, me))
             {
                 int phase = GreenPlan.PlanPhase(core, me);
@@ -124,19 +124,20 @@ namespace CardCore.AI.NeuralEnv
             WriteRemainingElements(ep, me, 58);
             WriteRemainingElements(ep, opp, 64);
 
-            // v20 己方格块（g[70..87]，计划 §3.4 召唤落位/团结观测）：UnitCells 下标序 9 格——
-            // [70..78] 占用码（0=空/1=己方/2=敌方，/2）；[79..87] 各格 6 邻己方**生物**数/6
-            //（团结口径单源 SummonPlacementRules.AdjacentOwnCreatures；空格邻接不可从卡特征导出，
-            // 落格/召唤计划行的价值直读输入）。无棋盘（无头降级/服务器）=全 0 不炸。
+            // v20 己方格块（g[70..89]，计划 §3.4 召唤落位/团结观测；v25 战场 9→10 格）：
+            // UnitCells 下标序 10 格——[70..79] 占用码（0=空/1=己方/2=敌方，/2）；[80..89] 各格
+            // 6 邻己方**生物**数/6（团结口径单源 SummonPlacementRules.AdjacentOwnCreatures；
+            // 空格邻接不可从卡特征导出，落格/召唤计划行的价值直读输入）。
+            // 无棋盘（无头降级/服务器）=全 0 不炸。
             if (board != null && me != null)
             {
                 var cells = BoardLayout.UnitCells(board.PlayerIndex(me));
-                for (int i = 0; i < cells.Count && i < 9; i++)
+                for (int i = 0; i < cells.Count && i < 10; i++)
                 {
                     var occupant = board.CardAt(cells[i].x, cells[i].z);
                     g[70 + i] = (occupant == null ? 0f
                         : ReferenceEquals(occupant.GetController(), me) ? 1f : 2f) / 2f;
-                    g[79 + i] = SummonPlacementRules.AdjacentOwnCreatures(board, cells[i].x, cells[i].z, me) / 6f;
+                    g[80 + i] = SummonPlacementRules.AdjacentOwnCreatures(board, cells[i].x, cells[i].z, me) / 6f;
                 }
             }
         }
@@ -181,7 +182,7 @@ namespace CardCore.AI.NeuralEnv
         private static float Clamp(float v, float min, float max)
             => v < min ? min : (v > max ? max : v);
 
-        /// <summary>战场单位数（2026-12-03 场地概念移除后=战场区卡数，与战场槽 [0..8] 编码口径一致）。</summary>
+        /// <summary>战场单位数（2026-12-03 场地概念移除后=战场区卡数，与战场槽 [0..9]〔v25 10 槽〕编码口径一致）。</summary>
         private static int BattlefieldUnitCount(ZoneManager zm, Player p)
         {
             int n = 0;

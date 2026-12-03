@@ -1,10 +1,9 @@
 """二期 S1 表示层自测（形状 / 掩码 / 有限性 / 梯度 / batch 独立性 / 标签回填 / 权重合并）。
 
 对应 docs/二期训练架构_实施计划.md §3 验收表 A1（2026-11-26）：
-  前向形状 (B,191,128)、mask 生效、输出有限、jax.grad 非 NaN。
-不依赖 Unity；主段也不依赖 ygo-agent——直接 `python tide_rl/test_encoder_shapes.py` 即可。
-仅 §11（PPO 更新链路）要 import train_tide_complete → ygoai，缺依赖时打印 SKIPPED 而非失败；
-启用方式：PYTHONPATH 追加 <训练副本根>/ygo-agent-main（主仓根没有该目录）。
+  前向形状 (B,193,128)、mask 生效、输出有限、jax.grad 非 NaN。
+不依赖 Unity；PPO 损失已本地化到 `ppo_losses.py`（2026-12-04，源自 ygo-agent/MIT），
+直接 `python tide_rl/test_encoder_shapes.py` 即可，不需要 `PYTHONPATH=<训练副本>/ygo-agent-main`。
 
 分段：
   [1]  布局常量自洽
@@ -37,6 +36,7 @@ from tide_features import (
     MAX_CARDS, MAX_ACTIONS, N_CARD_FEATURES, N_GLOBAL_FEATURES, N_ACTION_FEATURES,
     CARD_ID_START, N_ID_SLOTS, TYPE_ID_START, N_TYPE_SLOTS, ATOM_PARAM_START, ATOM_PARAM_DIM,
     N_CARD_POOL, N_EFFECT_TYPES, ACTION_TYPES, sample_input, init_rstate, LAYOUT_VERSION,
+    N_NAME_POOL,
 )
 from tide_encoder import (
     TideCardEncoder, TideEncoder, AtomSetEncoder, pathway_weights,
@@ -54,8 +54,10 @@ CARD_F_ZONE, CARD_F_POS_X = 151, 149     # v21 卡特征尾部下标（zoneKind 
 CARD_F_COUNT = N_CARD_FEATURES - 1       # [157] countInZone（同区张数；己方牌库块=该唯一卡的张数）
 # 二期 S1 + S1b + S2a 参数量（一期 4,188,545：−Embed_3 1,536 + S1 148,997 + S1b 66,048
 # + S2a 768 = 动作编码器输入 20→26 维（276→282）的 kernel 增量）
-N_TOTAL_PARAMS = 4_420_745  # v23（+mask 头）4,411,464；v24 P2（2026-12-01）：+keep-set 辅助头
-                           # （与 mask 头同构的逐槽打分 Dense 2 层，共享 mask_in、独立参数）
+N_TOTAL_PARAMS = 4_702_092  # 信念批次（2026-12-04）：信念三头（type 3 + hand/deck 各 1024 桶，
+                            # 共享隐层）→ +281,091 参数；v25 为 4,421,001（globals 108→110）
+                           # +2×128=+256（4,420,745→4,421,001）；v23 +mask 头 4,411,464；
+                           # v24 P2（2026-12-01）：+keep-set 辅助头（与 mask 头同构，共享 mask_in）
 
 # 二期 S1 / S1b 新增模块（--init-params 形状匹配合并时应全部落在 fresh）
 NEW_MODULES = {
@@ -187,10 +189,10 @@ def _entropy(logits, n_legal):
 # ---------------------------------------------------------------- 各段
 
 def test_layout():
-    assert N_CARD_FEATURES == 160 and MAX_CARDS == 191 and N_ACTION_FEATURES == 26
-    # v24（2026-12-01 P2）：globals 100→108（+8 绿计划量 g[100..107]，见 tide_features 注释）
-    assert N_GLOBAL_FEATURES == 108 and N_ID_SLOTS == 14 and N_TYPE_SLOTS == 12 and ATOM_PARAM_DIM == 9
-    assert LAYOUT_VERSION == 24
+    assert N_CARD_FEATURES == 160 and MAX_CARDS == 193 and N_ACTION_FEATURES == 26
+    # v25（2026-12-04）：卡槽 191→193、globals 108→110（战场 9→10 槽位 +1/+2，见 tide_features 注释）
+    assert N_GLOBAL_FEATURES == 110 and N_ID_SLOTS == 14 and N_TYPE_SLOTS == 12 and ATOM_PARAM_DIM == 9
+    assert LAYOUT_VERSION == 25
     assert CARD_ID_START + N_ID_SLOTS == TYPE_ID_START
     assert TYPE_ID_START + N_TYPE_SLOTS == ATOM_PARAM_START
     assert TAIL_START == 149
@@ -242,16 +244,21 @@ def test_shapes():
     assert len(full) == 4 and full[3].shape == (1, AUX_DIM)
     assert all(max_abs(a, b) == 0.0 for a, b in zip((rstate, logits, value), full))
     assert bool((full[3][:, 1] > 0).all() and (full[3][:, 1] < 1).all()), "aux[1] 应为 sigmoid 概率"
-    # v23 动作预测 S3：forward_with_mask 多出每卡槽 logit（191 维），aux 前四项逐位不变
-    # v24 P2（2026-12-01）：再 +keep-set 头（每卡槽 1 logit，同 191 维），前五项逐位不变
-    full5 = agent.apply(params, init_rstate(), batch, method=TideRNNAgent.forward_with_mask)
-    assert len(full5) == 6 and full5[4].shape == (1, MAX_CARDS) and full5[5].shape == (1, MAX_CARDS)
-    assert all(max_abs(a, b) == 0.0 for a, b in zip(full, full5[:4]))
-    assert np.allclose(np.asarray(full5[4]), 0.0), "mask 头输出层零初始化 → 起步 logit 恒 0"
-    assert np.allclose(np.asarray(full5[5]), 0.0), "keep 头输出层零初始化 → 起步 logit 恒 0"
+    # v23 动作预测 S3：forward_with_mask 多出每卡槽 logit（193 维〔v25〕），aux 前四项逐位不变
+    # v24 P2（2026-12-01）：再 +keep-set 头（每卡槽 1 logit，同卡槽维），前五项逐位不变
+    # 信念批次（2026-12-04）：再 +信念三头（type 3 / hand 1024 / deck 1024），前六项逐位不变
+    full9 = agent.apply(params, init_rstate(), batch, method=TideRNNAgent.forward_with_mask)
+    assert len(full9) == 9 and full9[4].shape == (1, MAX_CARDS) and full9[5].shape == (1, MAX_CARDS)
+    assert full9[6].shape == (1, 3) and full9[7].shape == (1, N_NAME_POOL) and full9[8].shape == (1, N_NAME_POOL)
+    assert all(max_abs(a, b) == 0.0 for a, b in zip(full, full9[:4]))
+    assert np.allclose(np.asarray(full9[4]), 0.0), "mask 头输出层零初始化 → 起步 logit 恒 0"
+    assert np.allclose(np.asarray(full9[5]), 0.0), "keep 头输出层零初始化 → 起步 logit 恒 0"
+    assert np.allclose(np.asarray(full9[6]), 0.0), "belief type 头输出层零初始化 → 起步 logit 恒 0"
+    assert np.allclose(np.asarray(full9[7]), 0.0), "belief hand 头输出层零初始化 → 起步 logit 恒 0"
+    assert np.allclose(np.asarray(full9[8]), 0.0), "belief deck 头输出层零初始化 → 起步 logit 恒 0"
     print(f"[2] Agent 前向 OK: __call__ → rstate {rstate.shape} logits {logits.shape} value {value.shape}；"
-          f"forward_with_aux → +aux {full[3].shape}；forward_with_mask → +mask {full5[4].shape} "
-          f"+keep {full5[5].shape}（双头零初始化）| "
+          f"forward_with_aux → +aux {full[3].shape}；forward_with_mask → +mask {full9[4].shape} "
+          f"+keep {full9[5].shape}；+belief {full9[6].shape}/{full9[7].shape}/{full9[8].shape}（零初始化）| "
           f"参数量 {n_params:,}（{len(flat(params))} 叶子）")
 
 
@@ -395,8 +402,8 @@ def test_finite():
     o = run(empty)
     assert all(np.isfinite(x).all() for x in o), "全空输入出现 NaN/inf"
     assert bool((o[1] == -1e9).all()), "全非法动作 logits 应全 -1e9"
-    # 满槽 191 + 512 合法 + 参数块 1e4 + global 50
-    extreme = synth_obs(rng, n_valid=191, n_legal=512)
+    # 满槽 193 + 512 合法 + 参数块 1e4 + global 50
+    extreme = synth_obs(rng, n_valid=193, n_legal=512)
     extreme["cards_"][:, ATOM_PARAM_START:TAIL_START] = 1e4
     extreme["global_"][:] = 50.0
     o2 = run(extreme)
@@ -405,7 +412,7 @@ def test_finite():
     o3 = run(extreme, np.zeros((1, MAX_CARDS, N_ID_SLOTS), np.float32))
     o4 = run(extreme, np.full((1, MAX_CARDS, N_ID_SLOTS), 3.0, np.float32))
     assert all(np.isfinite(x).all() for x in o3 + o4), "身份乘子路径出现 NaN/inf"
-    print(f"[6] 输出有限 OK: 全空卡槽+全非法动作（logits 全 -1e9）/ 满槽 191 + 512 合法 + 参数 1e4 + "
+    print(f"[6] 输出有限 OK: 全空卡槽+全非法动作（logits 全 -1e9）/ 满槽 193 + 512 合法 + 参数 1e4 + "
           f"global 50 / 身份乘子 0 与 3.0 | max|rstate|={np.abs(o2[0]).max():.2f} "
           f"max|logit|={np.abs(o2[1]).max():.2f} max|value|={np.abs(o2[2]).max():.2f}")
 
@@ -593,14 +600,14 @@ def test_ppo_update():
     try:
         import train_tide_complete as ttc
     except ModuleNotFoundError as exc:
-        print(f"[11] PPO 更新链路 SKIPPED：缺依赖（{exc}）。"
-              "设 PYTHONPATH=<训练副本根>/ygo-agent-main 后重跑启用")
+        print(f"[11] PPO 更新链路 SKIPPED：缺依赖（{exc}）——本机应只缺 jax/flax 等训练依赖")
         return
     import optax
     from flax.training.train_state import TrainState
 
     args = ttc.Args()
-    assert args.aux_coef == 0.1 and args.identity_dropout == 0.1
+    # v25 2026-12-04：身份 dropout 默认 0.1→0.5（去背卡）；aux 仍 0.1
+    assert args.aux_coef == 0.1 and args.identity_dropout == 0.5
     agent = create_tide_agent()
     params = agent.init(jax.random.PRNGKey(0), init_rstate(), to_batch(synth_obs(np.random.default_rng(15))))
     jit_apply = jax.jit(agent.apply)
@@ -628,17 +635,24 @@ def test_ppo_update():
               else jnp.asarray(keep_valid, jnp.float32))
         kb = (jnp.zeros((n_rows, MAX_ACTIONS), jnp.bool_) if key_ban is None
               else jnp.asarray(key_ban, jnp.bool_))
+        # 信念批次（2026-12-04）：信念头五参（type target/valid + hand/deck target + name valid）；
+        # 合成 batch 默认全零/全无效 → belief loss 分母护栏 0，不影响其它断言。
+        bt = jnp.zeros((n_rows,), jnp.int32)
+        bv = jnp.zeros((n_rows,), jnp.float32)
+        bh = jnp.zeros((n_rows, N_NAME_POOL), jnp.float32)
+        bd = jnp.zeros((n_rows, N_NAME_POOL), jnp.float32)
+        bn = jnp.zeros((n_rows,), jnp.float32)
         new_ts, loss, diag = ppo_update(
             ts, ttc.stack_obs(data["obs"]), ttc.stack_rstates(data["rstates"]),
             jnp.asarray(data["actions"]), jnp.asarray(data["logprobs"]),
             jnp.asarray(advantages), jnp.asarray(returns),
             jnp.asarray(data["aux_labels"]), jnp.asarray(data["aux_mask"]),
-            mt, mv, keep, kt, kv, kb)
+            mt, mv, keep, kt, kv, kb, bt, bv, bh, bd, bn)
         return new_ts, float(loss), [float(x) for x in diag]
 
-    # 诊断八元组 = (pg, vf, ent, kl, clip, aux, mask_aux, keep_aux)（v24 P2 尾追加 keep_loss）
-    ts1, loss, (pg, vf, ent, kl, clip, aux, mask_aux, keep_aux) = run(jnp.asarray(data["id_keep"]))
-    assert np.isfinite(loss) and all(np.isfinite(x) for x in (pg, vf, ent, kl, clip, aux, mask_aux, keep_aux))
+    # 诊断十元组 = (pg, vf, ent, kl, clip, aux, mask_aux, keep_aux, belief, belief_type_acc)
+    ts1, loss, (pg, vf, ent, kl, clip, aux, mask_aux, keep_aux, belief, belief_acc) = run(jnp.asarray(data["id_keep"]))
+    assert np.isfinite(loss) and all(np.isfinite(x) for x in (pg, vf, ent, kl, clip, aux, mask_aux, keep_aux, belief, belief_acc))
     assert abs(kl) < 1e-6 and clip == 0.0, f"复用采样掩码时首个 epoch 的 ratio 应精确为 1: kl={kl} clip={clip}"
     assert aux > 0, "标签齐全时辅助头损失应为正"
     # v23 动作预测 S3：合成观测没有「己方手牌」行 → mask_valid 全 0，masked BCE 分母护栏 → 0
@@ -653,8 +667,8 @@ def test_ppo_update():
     assert np.array_equal(np.asarray(g["params/Dense_1/kernel"]),
                           np.asarray(flat(params)["params/Dense_1/kernel"]))
     perm = np.random.default_rng(18).permutation(len(data["actions"]))
-    _, _, (_, _, _, kl_other, _, _, _, _) = run(jnp.asarray(data["id_keep"])[perm])
-    _, _, (_, _, _, kl_off, _, _, _, _) = run(None)
+    _, _, (_, _, _, kl_other, _, _, _, _, _, _) = run(jnp.asarray(data["id_keep"])[perm])
+    _, _, (_, _, _, kl_off, _, _, _, _, _, _) = run(None)
     assert kl_other > 50 * max(kl, 1e-12) and kl_off > 50 * max(kl, 1e-12), (kl, kl_other, kl_off)
     # v23 动作预测 S3：给 5 步 × 3 槽有效标签 → mask 损失 > 0，且总损失恰多出 coef·mask_loss；
     # 输出层（Dense_4，零初始化）在首个更新步就开始动，隐层 Dense_3 本步梯度恒 0
@@ -753,7 +767,7 @@ def test_entropy():
         # v22 注（2026-11-26）：动作编码器输入 20→26 后初始化分布略移——3 种子取 min 是掷硬币口径
         # （S1 时 20 种子实测左尾 min 1.31/一期 1.79），改 5 种子「均值>0.8·ln10 且 min>0.7·ln10」：
         # 守卫本意（不 argmax 塌缩起步）不变，去掉阈值擦线抖动
-        # v24 注（2026-12-01 P2）：globals 100→108 再掷一次初始化抽签（编码器 global Dense 变宽，
+        # v25 注（2026-12-04）：globals 108→110 再掷一次初始化抽签（编码器 global Dense 变宽，
         # 后续全部参数重抽）——5 种子 min 1.555 擦线（次小 1.776/均值 1.977 健康，非塌缩）。同 v22
         # 手法放宽：10 种子 + 剪尾判据（丢最差单点后 min>0.7·ln10）——守卫本意不变，min 本身是
         # 高方差抽奖统计量，剪尾把它去彩票化。
@@ -773,7 +787,7 @@ def test_deck_set():
     """二期 S1b：牌库块 [154..183] 单独读成 deck_vec → 零初始化 Dense 并入 Actor/Critic 的 context。"""
     # (a) 布局对账：牌库块下标与 C# TideObservation 派生式同构（DeckBase = 77×2，其后牌库顶 1 +
     #     对方被展示 4 + 场地 2 正好到 MAX_CARDS——导入期断言兜底，这里再显式核一遍数值）
-    assert DECK_SLOTS == 30 and DECK_BASE == 2 * 77 == 154 and DECK_END == 184
+    assert DECK_SLOTS == 30 and DECK_BASE == 2 * 78 == 156 and DECK_END == 186
     assert MAX_CARDS - DECK_END == 1 + 4 + 2
 
     rng = np.random.default_rng(21)

@@ -9977,7 +9977,7 @@ PrefabInstance:
         type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 880b65d8e4cf6cb43b90d1b3ef29a438, type: 2}
+      objectReference: {fileID: 2100000, guid: 310dc2aeab18f2b47a465dda6e1a2e00, type: 2}
     - target: {fileID: 6591872047104777059, guid: 87e56d0588979f44abbf0838eca83ddc,
         type: 3}
       propertyPath: m_LocalScale.x
@@ -11462,7 +11462,7 @@ PrefabInstance:
         type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: ecbccff3e97764948907c972e0102130, type: 2}
+      objectReference: {fileID: 2100000, guid: 0b9ba35afadd4c84ebbd7bb081b48a33, type: 2}
     - target: {fileID: 6591872047104777059, guid: 87e56d0588979f44abbf0838eca83ddc,
         type: 3}
       propertyPath: m_LocalScale.x

@@ -1,12 +1,15 @@
 # AI 训练说明（tide_rl）
 
 > 目的：把「为什么这么设、改什么要重训、怎么判断改得好不好」写死，避免下次再问「当初为什么这样」。
-> 最后更新：2026-12-01（重写 §0/§2.1/§2.2/§9；历史沿革迁出）
+> 最后更新：2026-12-04（§4.0 第 3 项信念头/预言/宣言卡名落地；历史沿革迁出）
 >
 > **2026-11-29 用户定案**：**窥探=RevealByDimension**（训练·侦察 C_EC887E12 / 训练·侦测 0064968F）已删除
 > 原子行与悬空引用；训练·抉择·干扰（C_829190D8，effectIds 含 0064968F）一并删除；训练·远窥/训练·窥探保留。
-> 检索/强夺/窃取的宣言**默认空字符串**——AI/训练不再猜名、不枚举候选（空宣言=空转，相当于无奖励卡），
-> 使用权重由空转训练结果自然形成，**不另加代码惩罚**；LAE 只产一行 `DeclaredName=null`（特征 [16] 恒 -1）。
+> **2026-12-04 更新（信念批次 + 宣言口径二次定案）**：
+> 检索宣言仍按己方牌库去重名**每候选一行**；强夺/窃取改为**只看本局在对应区域见过的对手卡名**
+> （`RevealedNameMemory`：展示事件 + 从该区打出的出牌事件），按「实例是否仍在该区」打分，
+> **只取分数最高的一名**（`[16]` 恒 0；无见过名=单行空宣言）。不再使用预组常见名/公开区名。
+> 信念头只进 loss；预言/宣言均改 C# 规则，见 §4.0 第 3 项与 [实施规划 §5C](AI训练_实施规划_2026-12.md)。
 
 ## 0. 当前状态与计划（2026-12-01）
 
@@ -19,7 +22,7 @@
   - 红套：火苗拆两型（1/3、3/1）、血偿 6 张、角色生命塑形 2.0。
   - 塑形收口（2026-12-01）：战斗 0.5 修正删除、易损按层、结界/装备按「效果值 + 耐久×0.5」、行为项落地——见[计价与塑形_统一口径](计价与塑形_统一口径.md) §1/§2/§3。
 - **环境冻结（2026-12-01 起）**：训练开始后**不改卡 / 效果 / 规则**（包括"为了让模型好学"的简化）。现有环境是三套预组反复推敲后定稿的；要动环境 = 中止本轮、重开一个新环境，不属于本计划。模型适配环境，不反向。
-  观测/动作空间**不属规则**，允许改，但必须在 P2 开工前**一次定稿 v24**，升版后同样冻结；训练中不再改布局（新需求进 v25 backlog）。
+  观测/动作空间**不属规则**，允许改，但每次改动须**一次定稿并升 `LAYOUT_VERSION`**，升版后冻结，训练中途不得再改布局。**2026-12-04 v25 已放行**（战场 9→10；范围与随后放行的三项模型训练改动见 §4.0，最初来源「拓展方向」memo 已删除）。
 - **现行计划**：P0 诊断 → P2 计划显式化 → P3 课程（**P1 已跳过 2026-12-01**，能力并入 P2；P4 改卡已否决 E16）；一段一验收。
 - **验收口径**：先操作性（绿 M1–M4 漏斗、蓝充盈触发率、红 Δ），再胜率（18 格 + 池化三态）。**「6 格 24 局单次 pass」不再作结论**（E08）。
 
@@ -86,11 +89,12 @@ dotnet run --project TideSim -c Release -- --games 200 --matchup all --seed 2026
 | 总步数 | 2,000,000 | 同上 L320 |
 | 网络 | 内容身份 Embedding + **原子集合编码**（S1，2026-11-26：原子 token + 1 层 set-attention，替换三路 masked-sum）128 通道 + GRU 512；Actor/Critic 卡槽 **query-attention 池化**（key 零初始化 ⇒ 起步等价均值池化）+ **牌库集合读出**（S1b：各自对己方牌库块做 query=global 的 attention → Dense 并入 context，零初始化注入）；**辅助头** [剩余步数/512, timeout 概率, 目标态]（只进 loss，不进 reward、不改最优策略） | `tide_encoder.py` / `tide_agent.py` |
 | 辅助头损失系数 | 0.1（S1-4；`aux_coef`，`TIDE_TRAIN_OVERRIDE` 可改，0 = 关） | `train_tide_complete.py` Args |
-| 动作预测辅助头（S3，v23 2026-11-29） | 每卡槽 `mask_logits`（191）预测「该手牌在同座次下一条决策点是否可用」；损失 = `mask_aux_coef × masked BCE`（默认 0.1，`--mask-aux-coef`/`TIDE_TRAIN_OVERRIDE` 可改，0 = 关）；标签由 `rollout_common.mask_aux_labels` 按身份列 [15..29) 对齐、离手/无下一步置无效；只进 loss，不进 reward、不改最优策略；读数 `mask_aux_loss / mask_pos_rate / mask_valid_rows / fixable_to_usable` 落 stats.jsonl | `tide_agent.py` / `rollout_common.py` / `train_tide_complete.py`；[动作预测_实施计划](动作预测_实施计划.md) §3.1 |
+| 动作预测辅助头（S3，v23 2026-11-29） | 每卡槽 `mask_logits`（193〔v25〕）预测「该手牌在同座次下一条决策点是否可用」；损失 = `mask_aux_coef × masked BCE`（默认 0.1，`--mask-aux-coef`/`TIDE_TRAIN_OVERRIDE` 可改，0 = 关）；标签由 `rollout_common.mask_aux_labels` 按身份列 [15..29) 对齐、离手/无下一步置无效；只进 loss，不进 reward、不改最优策略；读数 `mask_aux_loss / mask_pos_rate / mask_valid_rows / fixable_to_usable` 落 stats.jsonl | `tide_agent.py` / `rollout_common.py` / `train_tide_complete.py`；[动作预测_实施计划](动作预测_实施计划.md) §3.1 |
 | 链进度奖励 | 见 §2.1（默认关；开不开由 P2 判据决定） | `TideHeadlessDriver.cs` / `train_tide_complete.py` |
 | 时限奖励（K1，2026-11-29） | 阿格洛斯**真正入场**时按**全局回合刻度**付款：≤5 全款（T5 = 先手全局第 5 回合 / 后手全局第 6 回合）/ 6 半价 / ≥7 零；款 = `λ_hero × 卡价 × 折扣`，只记本步行动方、只增不减（把「T5」直接写进奖励）。λ_hero 默认 **0**（`--hero-deadline-lambda`；绿 T5 判定跑建议 **0.05** ≈ 0.5~0.7 回报）；经 reset 协议 `heroDeadlineLambda` 下发，Unity 侧默认 0 = 旧行为零差；读数 `hero_reward_sum / hero_reward_share` 落 stats.jsonl | `TideHeadlessDriver.cs` / `TideHeadlessServer.cs` / `tide_env*.py` / `train_tide_complete.py` |
 | mask 事件奖励（S4-C，v23 2026-11-29 晚用户口径） | 两类只增不减的事件各按卡内容全价加 `λ_mask·w`：①手牌卡本局首次「不可用→可用」（每卡一次）；②从手牌打出/施放（含响应施放，每次各计；放地不算，PlayLand 不发 CardPlayEvent）；「一直留着」不加不减。**不是势能，有意改策略（压囤牌、推 tempo）**；λ_mask 默认 **0.002**（`--mask-shaping-lambda`，0 = 关/回滚）；经 reset 协议 `maskShapingLambda` 下发，Unity 侧默认 0 = 旧行为零差；读数 `mask_reward_sum / mask_reward_share` 落 stats.jsonl | `TideHeadlessDriver.cs` / `TideHeadlessServer.cs` / `tide_env*.py` / `train_tide_complete.py`；[动作预测_实施计划](动作预测_实施计划.md) §4 |
-| 身份通路 dropout | p = 0.1（S1-2；`--identity-dropout`，0 = 关）——掩码在 rollout 抽取并随样本记录，更新期复用**同一份**（首个 epoch ratio 精确为 1） | `rollout_common.py` / `tide_encoder.py` |
+| 身份通路 dropout | p = **0.5**（v25 2026-12-04 去背卡：0.1→0.5；S1-2 机制；`--identity-dropout`，0 = 关）——掩码在 rollout 抽取并随样本记录，更新期复用**同一份**（首个 epoch ratio 精确为 1）；评估/导出恒关 | `rollout_common.py` / `tide_encoder.py` |
+| 训练分布·模型卡组池（v25 2026-12-04，**延后未启用**） | `--model-pool {theme,random,mixed}` 代码已备、默认 `theme`（旧行为）；random=每局训练池随机 30；mixed=每局 25% 纯随机 30 + 75% 掺卡（红/绿/蓝各 25%，掺卡=主题每种 −1 + 训练池随机补足，正牌技能保留）。**启用前置：三预组达到 §1.2（红/蓝 ≥ 脚本+15pp、绿 parity）/ G4；未达线不要开**——否则预组没学会就换牌，读数不可归因。与 `--model-theme`/`--model-doped`/`--green-prefix` 互斥、只对 `--opponent simpleai`；评估仍用三预组（`--eval-model-theme all`）。启用后读 `config.model_pool` / `stats.modelPool`（sources 来源计数 + win 分源战绩） | `model_pool.py` / `tide_env_tcp.py` / `train_tide_complete.py`；[实施规划 §5B](AI训练_实施规划_2026-12.md) |
 | 单局步数上限 | 2000（超时判负） | 同上 L333 |
 
 ## 2. 奖励
@@ -327,15 +331,15 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 
 ## 4. 动作空间与冻结面（单一来源）
 
-> **当前契约（2026-12-01 起 v24，不回退）**：
-> `LayoutVersion=24` / 动作 **26 维** / 卡特征 **160** / 卡槽 **191** / globals **108** /
+> **当前契约（2026-12-04 起 v25，不回退）**：
+> `LayoutVersion=25` / 动作 **26 维** / 卡特征 **160** / 卡槽 **193** / globals **110** /
 > 14 个动作类型（含 `DiscardChoice=13`；`Charge=12` 墓碑）。
-> v24 增量 = globals +8 绿计划量 `g[100..107]`（v23 的 `[158]unmetMask` + `[159]fixableThisTurn` 保留；见 [AI训练_P2_改代码单](AI训练_P2_改代码单_2026-12.md)）。
-> 覆盖范围：P-1 + P0 + P1 + P2 + P3.1 手牌上限弃牌 + P3.2 预言三选一 + P4-5.3 训练池（87 张 = TrainingCards 84 + 教学双标签 3）。
+> v25 增量（2026-12-04 战场 9→10）：卡槽每玩家 77→78 / 总 **191→193**（战场槽 [0..9]、其余区 +1）、globals **108→110**（`g[70..79]` 占用 + `g[80..89]` 邻接，其后各块 +2：标签 `[90..97]`/截断 `g[98]`/手牌上限 `[99..101]`/绿计划量 `[102..109]`）、`[17]placementCell` 0..9、`MaxPlaceRows=10`、`MaxMoveRows=20`、召唤锚点 1..10。v24 的 `[158]unmetMask`/`[159]fixableThisTurn` 与绿计划量保留（见 [AI训练_P2_改代码单](AI训练_P2_改代码单_2026-12.md)）。
+> 覆盖范围：P-1 + P0 + P1 + P2 + P3.1 手牌上限弃牌 + P3.2 预言（2026-12-04 改 C# 单行）+ P4-5.3 训练池（87 张 = TrainingCards 84 + 教学双标签 3）。
 > **不在本轮**：P3.3 handler 反问（Redirect/Discover 无卡；DiscardCard 有域走既有 spec）、
 > B-5 响应主动信号、C-1 占卜排列、C-2 虚拟手牌（模型已有行、SimpleAI 无）。
 > 任何文档改动必须按 `AGENTS.md`「文档变更通知」先通知用户；改契约先改本节与 §4.5。
-> 规划中的 v24（计划相位 5 维 + 非 key 铺地折叠）见[实施规划](AI训练_实施规划_2026-12.md) P2。
+> v24 已实施（计划相位 + 绿计划量）；v25 放行范围与三项已登记训练改动见 §4.0。
 
 > 2026-11-19 归并：动作空间内容此前散落在 §0（step 2 状态）、§4（布局）、§5（重训）、§6（审计）、
 > §9（沿革）以及三份规格/计划里。本节起为**当前口径的唯一汇总**，其他节只引用、不再重复。
@@ -344,10 +348,47 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 > [AI与脚本执行修复_修改计划](AI与脚本执行修复_修改计划.md)、[目标域契约](目标域契约.md)。
 > 缺口修复计划：[AI动作空间补全_修改计划](AI动作空间补全_修改计划.md)（2026-11-19 新建）。
 
+### 4.0 v25 放行范围与已登记的三项训练改动（2026-12-04）
+
+> **v25 已放行**：战场单位区 9→10（原场地格 (1,2)/(6,4) 复用为单位格），`LayoutVersion 24→25`：
+> 卡槽每玩家 77→78 / 总 **191→193**（战场槽 [0..9]、元素池 [10..23]、手牌 [24..35]、墓地 [36..65]、
+> 发动区 [66..68]、场地区 [69]、除外 [70..77]；DeckBase 156 / 牌库顶 186 / 保留块 [191]/[192]）、
+> globals **108→110**（`g[70..79]` 占用 + `g[80..89]` 邻接，其后各块 +2：己方标签 `[90..97]`、
+> 截断 `g[98]`、手牌上限 `[99..101]`、绿计划量 `[102..109]`）、`[17]placementCell` 0..9、
+> `MaxPlaceRows=10`、`MaxMoveRows=20`、召唤锚点 1..10。
+> **旧 checkpoint / ONNX / fixture 全部作废**；fixture 与训练副本须按 v25 重导/重刷（§6 第 1/6 项口径已改）。
+
+> **因锁版本搁置、随 v25 放行登记的三项模型训练改动**（最初来源「拓展方向」memo，已删除；
+> 状态=**第 1 项的 dropout 部分 + 第 3 项已实施（2026-12-04）；第 2 项已否决（同日用户定案，不做）；第 1 项的预组外卡池延后**）：
+> 1. **身份通路去背卡（泛化）——dropout 已实施；预组外卡池延后（2026-12-04 口径修正）**：
+>    ① **现在做**：身份 dropout 0.1→**0.5**（`--identity-dropout`，0=关；掩码 rollout 采样、更新期复用同一份）。
+>    ② **延后**：训练分布 `--model-pool {theme,random,mixed}` 代码已备、默认 `theme`；前置=三预组达到
+>    §1.2（红/蓝 ≥ 脚本+15pp、绿 parity）/ §5A.5 G4。三预组没合格之前不开混池——否则预组没学会就换牌，
+>    读数不可归因。**不动布局**（纯训练侧 + 超参）。
+>    "策略头只读原子"未采用（共享编码器 + ONNX/评估侧 identity gate 成本高，超出纯训练侧），
+>    留作 0.5 不足时的备选。实现细节/代价/验证见 [实施规划 §5B](AI训练_实施规划_2026-12.md)。
+> 2. **引擎前瞻——已否决（2026-12-04 用户定案，不做）**：原拟「每个合法动作先在 `GameCore` 副本里真执行、
+>    再用价值网络给结果局面打分」，硬前置=`GameCore` 深拷贝/快照（区域/指示物/连锁栈/RNG）+ 隐藏信息
+>    确定化采样 + 并行环境；工作量估算 32–46 人日。否决理由与证据见
+>    [错误方向与证据 E17](AI训练_错误方向与证据.md)。本条**从未实施**，对 v25 布局 / checkpoint /
+>    训练副本零影响。
+> 3. **隐藏信息闭环（信念头 / 预言 / 宣言卡名）——已实施（2026-12-04，待验收）**：
+>    ① 辅助三头 `belief_type`（对手下一张手牌出牌类别 3 类）+ `belief_hand`/`belief_deck`
+>    （对手隐藏手牌/牌库卡名稳定桶 1024 multi-label），标签由 C# `info.belief` 免费下发
+>    （只进损失不进观测/奖励；与 mask_logits/keep_logits 同模式）；
+>    ② 预言类别改 **C# `ProphecyTypeMemory`**：统计对手展示/从手牌打出过的类别，按「次数 + 最近见到」
+>    取最高；LAE **只产一行** `Type:*`（无观测默认 Creature），模型不再挑类别；
+>    ③ 强夺/窃取**只看本局在对应区域见过的对手卡名**（`RevealedNameMemory`：展示事件 + 从该区
+>    打出的出牌事件），按「实例是否仍在该区」打分并**只取最高一名**（`[16]`=0；无见过名=单行
+>    空宣言）；检索仍按己方牌库去重名每候选一行。**不再用预组常见名/公开区名，也不让模型猜名**。
+>    ①②③ **不动布局**；②③ 是 LAE 行语义扩展，未撞上新的布局批次，随本批定稿。
+>    实现细节/代价/验证见 [实施规划 §5C](AI训练_实施规划_2026-12.md)；ONNX 仍三输出，
+>    预言/宣言都不依赖模型输出。
+
 ### 4.1 玩家动作 → 模型动作行（2026-11-19 全量对账）
 
 > 判定：✅=有对应动作行且能选到该决策；⚠️=有行但目标/参数不全或样本未出现；❌=无行/整卡被闸；—=无 UI 入口或已退役。
-> 现行 `TideObservation.NAction=26`、`LayoutVersion=24`（2026-12-01 P2 绿计划量升版）。
+> 现行 `TideObservation.NAction=26`、`LayoutVersion=25`（2026-12-04 战场 9→10 升版）。
 > 顶层动作类型 **14 个**（含 `Charge` 墓碑、`DiscardChoice=13`；活 13 个）；人类另有“参数型”动作（移动格/落格）与结算期选择。
 
 **主阶段（自己回合 Main）**
@@ -361,7 +402,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 | 5 | 英雄技能（多效果择一） | 技能按钮 | `HeroSkill`（ModeIndex=效果） | ✅ 多效果 + P0 无域目标（prefix-k） |
 | 6 | 横置带 `LandTrait` 生物产色 | 生物按钮 | `TapCreature` | ⚠️ 行有；随机池当前 0 出现（自动横置支付后退役） |
 | 7 | 移动单位（选格） | `CellSelectionService` | `[14]moveCellX/[15]moveCellZ` | ✅ P1（v17） |
-| 8 | 永久物/召唤落格 | 选格单/`PinCard` | `[17]placementCell`（0..8） | ✅ P2（v18） |
+| 8 | 永久物/召唤落格 | 选格单/`PinCard` | `[17]placementCell`（0..9，v25） | ✅ P2（v18） |
 | 9 | 结束回合 | 按钮 | `EndTurn` | ✅ |
 
 **响应窗口（栈非空）**
@@ -408,14 +449,14 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
    已展示卡名，候选空=不发动）；`UnsupportedForAi` 四原子裁剪删除；SimpleAI 接 `PickMoveCell`/`PickDeclaration`。
    验收：LaeMultiTargetVerifier ⑥ 场景全过（行数/坐标/序号/命中迁移/不混区/满盘与空集 0 行）。
 3. ~~**永久物落格**~~ **（2026-11-19 晚 P2 已落地，v18）**：`TideAction.PlacementCell`（UnitCells(己方)
-   下标 0..8，-1=无）；LAE 永久物（生物/结界）PlayCard/RespondPlay 行×空格逐格展开（MaxPlaceRows=9）；
+   下标 0..9〔v25〕，-1=无）；LAE 永久物（生物/结界）PlayCard/RespondPlay 行×空格逐格展开（MaxPlaceRows=10）；
    特征 `[17]`；Apply 声明成功即 PinCard（取 `MoveUnitRules.Current`，无棋盘自然跳过，竞态占格走引擎
    first-free 兜底）；SimpleAI 行为不变。
 4. ~~**结算期选择**~~ **（2026-11-19 晚 P3 部分落地；2026-11-24 A0 弃牌改逐张）**：
    **手牌上限弃牌**=DiscardChoice=13 动作行（HandLimitDiscardGate 停靠决策，模型座专用；
    非模型座旧行为；**A0 逐张弃**：每步一行一卡、引擎有界循环弃完重算直到不超上限——
-   9 张/上限 7 恰 2 个连续弃牌步）+ **预言类别**=三选一行
-   （Type:Creature/Spell/Enchantment，特征 [16]=0/1/2）；占卜排列（C-1）不做；检索/发现选牌见第 5 条。
+   9 张/上限 7 恰 2 个连续弃牌步）+ **预言类别**=C# 规则单行
+   （`ProphecyTypeMemory` 取对手展示/打出类别最高，`Type:Creature/Spell/Enchantment`，特征 `[16]`=0）；占卜排列（C-1）不做；检索/发现选牌见第 5 条。
 5. **handler 内反问**（2026-11-19 晚核查）：Sacrifice→第 1 条（P0）；MoveUnit→P1；DiscardCard
    原子行**有域**（双方手牌:卡）主序列已由既有 spec 机制覆盖（代价栏弃牌属代价目标轴，维持 AI 代选）；
    RedirectTarget/DiscoverCard **表内无行无卡**——有卡时单独评估。
@@ -425,7 +466,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 
 ### 4.3 动作特征 / 布局版本 / 冻结面
 
-- 现行：**v24（2026-12-01）/ 卡特征 160 / 卡槽 191 / globals 108 / 动作 26 维（512×26）/ 14 动作类型**。
+- 现行：**v25（2026-12-04）/ 卡特征 160 / 卡槽 193 / globals 110 / 动作 26 维（512×26）/ 14 动作类型**。
   v23 增量：每卡 `+[158]unmetMask`（1 费用不足 / 2 缺色 / 4 目标不合法 / 8 代价未满足 / 16 其他，0=可用）、
   `+[159]fixableThisTurn`（只对费用不足/缺色给 1）——见[动作预测_实施计划](动作预测_实施计划.md) §1。
   旧 checkpoint/ONNX/fixture 按 dims 拒载；热启动走 `merge_params_by_shape`。
@@ -464,7 +505,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 - **v20（2026-11-20 已实施 · 召唤落位 + 团结观测，见 [AI召唤落位与团结观测_修改计划](AI召唤落位与团结观测_修改计划.md)）**：
   动作 18→**20** 维——`[17]placementCell` 扩义兼召唤计划行首格、`+[18]summonPlan`、`+[19]summonUnityHits`；
   卡特征 153→**157**（`+[153]` 邻接己方生物数/6、`+[154..156]` 引擎奖励摘要）；globals 70→**88**
-  （`+g[70..78]` 己方 9 单位格占用码、`+g[79..87]` 各格 6 邻己方生物数/6）。v19 权重全废。
+  （`+g[70..78]` 己方 9 单位格占用码、`+g[79..87]` 各格 6 邻己方生物数/6；**v25 起为 g[70..79]/g[80..89] 共 10 格，其后各块 +2**）。v19 权重全废。
 - **v21（2026-11-24 已实施 · 待验收 · 卡组分布与策略分界）**：原《观测_卡组分布与策略分界_实施方案》已按用户决定删除（2026-11-24，改动面小、不单开文档），落点见本节 v21 条目。
   ① 己方牌库块 [154..183] 由「每张物理卡一槽」改「**每种唯一卡一槽 + 张数**」：合并判据=内容键相同且
   **编码特征行逐位相等**（实例态不同的同种卡不并），组内张数写卡特征 `+[157] countInZone`（其余区恒 1）
@@ -493,8 +534,8 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
   [6]effectIdentity [7]targetKind [8]/[9]恒 -1（A6 起次目标维废止） [10]picksRemaining [11]referenceIndex
   [12]targetZoneRank [13]targetSideRank`（v13 加 `[11]`，v14 加 `[12]/[13]`）；
   `[14]moveCellX [15]moveCellZ [16]declaredNameIndex [17]placementCell`（v17 加 `[14..16]`，v18 加 `[17]`）；
-  `[18]summonPlan（0=默认/1..9=锚点/-1=非召唤）[19]summonUnityHits（0..6/-1）`（v20 加）。
-  `[14]/[15]` 仅移动行有值（其余 -1）；`[16]` 0..15 为宣言/预言候选序号（其余 -1）；`[17]` 0..8 为落格格下标（其余 -1）。
+  `[18]summonPlan（0=默认/1..10=锚点〔v25〕/-1=非召唤）[19]summonUnityHits（0..6/-1）`（v20 加）。
+  `[14]/[15]` 仅移动行有值（其余 -1）；`[16]` 0..15 为宣言/预言候选序号（其余 -1）；`[17]` 0..9 为落格格下标（其余 -1，v25）。
 - **`[10]` 语义（2026-11-24 A6 已落地·方案 A）**：`[10]=picksRemaining` 剩余待选数（含本步）——
   0=非目标选择行/提交行、1=单步行或最后一步、N=纯固定计划剩余步数（如 4 目标步依次 4/3/2/1，≤16 钳）、
   **-1=计划含可变数量 spec（牺牲/蛰伏等开放步数，拾取至提交行收口）**；`[8]/[9]` 恒 -1。
@@ -504,15 +545,15 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 - ~~**只编码前 3 个目标 + 目标数**（组合行截断）~~（**已废弃 2026-11-24 A6 逐目标单选**：组合/子集/prefix-k
   行全部退役——`MaxTargetCombos=24`/`MaxSubsetRows=64`/`MaxPrefixRows=24`/`MaxExpansionRows=128` 删除，
   行数=当前 spec 候选数+可变档提交行 1 条；根因=4 目标行只编码前 3 导致 `FoldEquivalentRows` 误并，18→9）。
-  移动行上限 `MaxMoveRows=18`，宣言行 **2026-11-29 起=空宣言单行**（`MaxDeclareRows=16` 已删，不再枚举候选），落格行 `MaxPlaceRows=9`（以上不变），弃牌组合 `MaxDiscardRows` 截断+默认组（**已废弃 2026-11-24 A0 逐张弃**：改每张手牌一行、无截断，24 转用为引擎逐张轮次硬上限）。
-- **P2 落格**：永久物（生物/结界）PlayCard/RespondPlay 行×空格逐格展开；`[17]=0..8`，法术恒 -1（场地卡已随 2026-12-03 移除）；
+  移动行上限 `MaxMoveRows=20`（v25 战场 10 格 ×2），宣言行 **2026-12-04 定案**：检索=己方牌库去重名每候选一行（`[16]` 0..15，上限 `MaxCandidates=16`）；强夺/窃取=本局该区见过的对手名中分数最高一名（`RevealedNameMemory`，`[16]`=0；无见过名=单行空宣言）——不再用预组常见名/公开区名，2026-11-29~12-03 的「空宣言单行」口径已废。落格行 `MaxPlaceRows=10`（v25），弃牌组合 `MaxDiscardRows` 截断+默认组（**已废弃 2026-11-24 A0 逐张弃**：改每张手牌一行、无截断，24 转用为引擎逐张轮次硬上限）。
+- **P2 落格**：永久物（生物/结界）PlayCard/RespondPlay 行×空格逐格展开；`[17]=0..9`（v25），法术恒 -1（场地卡已随 2026-12-03 移除）；
   Apply 声明成功即 PinCard（`MoveUnitRules.Current` 单源，无棋盘跳过）。旧 checkpoint/ONNX/fixture 全部作废
   （A2 对账 v18/18、export 冒烟 512x18、SpecMaster 16/0）。
 - **P3.1 弃牌**：`DiscardChoice=13` 独立枚举口（`HandLimitDiscardGate` 停靠模型座；非模型座旧行为），
   `Targets=选中张`、`[10]=张数`、`[3]=首卡槽`、`[14..17]=-1`；`over=2/≥3` 组合截断+默认组
   （**已废弃 2026-11-24 A0 逐张弃**：现行=每张手牌一行、`[10]=1`、`Targets=单卡`；
   引擎 `EnforceHandLimitAsync` 模型座有界循环逐张推进，`over` 退役为「剩余张数」引擎侧元数据）。
-- **P3.2 预言**：`Interaction.DeclaredName=Type:Creature/Spell/Enchantment`，`[16]=0/1/2`。
+- **P3.2 预言**：C# `ProphecyTypeMemory` 取对手展示/打出类别最高 → 单行 `Interaction.DeclaredName=Type:*`，`[16]`=0（2026-12-04 二次定案；旧三选一 `[16]=0/1/2` 已废）。
 - 冻结面（四项）：卡表+原子表（ID 变=训练数据作废） / 布局版本（C# `LayoutVersion` 与 Python
   `LAYOUT_VERSION` 必须一致） / AI 决策代码（`AiStrategy`/`SimpleAI`/`LegalActionEnumerator`） /
   规则与费用推导（影响回报分布=换环境）。P-1 后身份下标派生式（SplitMix64/FNV 常数）同属冻结面——
@@ -529,7 +570,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 | 宣言卡名 | [v0.3 §4](AI动作空间_移动与宣言_规格_v0.3.md) | **2026-11-19 已执行**（P1：DeclaredName + DeclarationCandidates 只读已读到的 + PickDeclaration） |
 | 永久物落格 | [AI动作空间补全_修改计划 §3](AI动作空间补全_修改计划.md) | **已实现 + 专项通过**（P2：`[17]placementCell` + v18；LaeMultiTargetVerifier ⑩ 行数/`[17]`/Apply/满区全过） |
 | 手牌上限弃牌 | [AI动作空间补全_修改计划 §4.1](AI动作空间补全_修改计划.md) | **已实现 + 专项通过**（P3.1：`DiscardChoice=13`；over=2/3、Complete 入墓/释放全过；100 局 audit 3,005 行；**2026-11-24 A0 改逐张弃**——⑧ 断言重写 + 脚本局对拍，见 v21 版本链 §4.3） |
-| 预言类别 | [AI动作空间补全_修改计划 §4.2](AI动作空间补全_修改计划.md) | **已实现 + 专项通过**（P3.2：`Type:*` 三选一行/`[16]=0..2`/Apply 全过） |
+| 预言类别 | [AI动作空间补全_修改计划 §4.2](AI动作空间补全_修改计划.md) | **已实现 + 专项通过**（P3.2 原三选一行；**2026-12-04 二次定案改 C# `ProphecyTypeMemory` 单行/`[16]=0`**，⑨ 断言同步） |
 | 响应主动 B-5 | [AI与脚本执行修复_修改计划 §0.3/§8](AI与脚本执行修复_修改计划.md) | **不在本轮**（LAE 有行，样本 0，无信号） |
 | 占卜 C-1 / 虚拟手牌 C-2 | [同上 §8](AI与脚本执行修复_修改计划.md) | **不在本轮**（C-2 模型有行、SimpleAI 无） |
 | 弃牌/重定向/牺牲/发现（handler 反问） | [目标域契约 §5](目标域契约.md) | **部分**：Sacrifice=P0、MoveUnit=P1、DiscardCard 有域走 spec；Redirect/Discover 表内无卡，不在本轮 |
@@ -647,13 +688,14 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 | **原子表内容**：改一行原子的参数/数值/目标域、改卡的原子组合、新增原子行（维度与池都不动） | ⚠️ **不必从头**：旧 checkpoint/ONNX 仍能加载（不拒载）；但该原子实例的精确身份行是新**冷行**，等于新卡 → 续训 / 热启动恢复 | ✅ 影响面 = 引用它的卡（先例 2026-11-18 费用重推导：4 张卡需重学、其余不受影响） |
 | 费用公式 / Tier 档位（→ 参数块 [8] `costTotal` 变，不新增身份行） | ⚠️ 旧权重可加载，属观测数值漂移 → 续训 + 重评 | ✅ `Tools/规范总校验` 对账 |
 | 超参（lr/熵/clip） | ❌ 不用重训，重跑即可 | ❌ 只能看曲线 |
+| 身份 dropout 0.5（现在）/ 训练分布 `--model-pool`（**延后未启用**，前置=三预组达到 §1.2/G4） | ❌ 不用从头重训（参数形状不变，旧 checkpoint 可加载）；dropout/分布变了，读数不可与旧 run 直接比 → 重跑/续训 | ✅ `identity_dropout` / `config.model_pool` / `stats.model_pool` 对账 |
 | 表现层 | ❌ | — |
 
 ## 6. 训练前自检清单（分钟级，先跑这个再开训）
 
 1. **契约对账**：`Tools/规范总校验（2026-11-02 定案）` → 卡表 hash / 布局版本 / ONNX stamp 三项
-   - **训练副本**：`C:\UnityProject\Tide_train` 必须与 main 同版本（`LayoutVersion=24` / `NAction=26` /
-     `LAYOUT_VERSION=23` / `N_ACTION_FEATURES=26` / `N_CARD_FEATURES=160`；TrainingCards 84 tag + 教学双标签 3 = 池 87）。
+   - **训练副本**：`C:\UnityProject\Tide_train` 必须与 main 同版本（`LayoutVersion=25` / `NAction=26` /
+     `LAYOUT_VERSION=25` / `N_ACTION_FEATURES=26` / `N_CARD_FEATURES=160`；TrainingCards 84 tag + 教学双标签 3 = 池 87）。
      旧副本会训练错环境；开训前 `make_train_copy.ps1 -Refresh` 并复跑规范总校验。
 2. **动作空间审计**：`python tide_rl/audit_action_space.py --episodes 100` → 死动作比例。
    **2026-11-17 副本 TCP 实测（f07f96821）**：100 局/14,033 决策步，截断事件 **0**、响应窗步占比 **24.6%**、
@@ -667,9 +709,9 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
    TideSim 表已随卡表/策略多轮变更作废，不再引用；跨执行器数字不可比（E13）。
 4. **取样池口径**：reset 日志「训练池 **87 张**（TrainingCards 84 + 教学双标签 3）」（2026-11-19 P4-5.3；P2-1..3 已入池，P2-4 无卡）；随机 30 张 0 纯教学卡（[`训练池覆盖矩阵.md`](训练池覆盖矩阵.md) §0 P0-C）。
 5. **关键词完整性**：15 印刷 + 1 登场授予（无实体登场自获 / 再生登场获得）；`CardLoader` 0 悬空（矩阵 §2）。
-6. **Python 编码器同步**：`LAYOUT_VERSION=23` / `N_ACTION_FEATURES=26` / `N_CARD_FEATURES=160` / `MAX_CARDS=191`（v23 口径），与 C# 握手通过（v23 A2 已证）。
+6. **Python 编码器同步**：`LAYOUT_VERSION=25` / `N_ACTION_FEATURES=26` / `N_CARD_FEATURES=160` / `MAX_CARDS=193`（v25 口径），与 C# 握手通过（v25 探针已证）。
 7. **规则一致性**：headless 训练/评估必须与对局同规则。后手 +5 护甲已于 2026-11-20 落地（`SecondPlayerArmorBonus`，见 §4.6）；开训前用 1 局对拍确认双方后手护甲与 TideSim 一致。
-8. **编码器 / 网络自测（S1/S1b）**：`python tide_rl/test_encoder_shapes.py`——形状 / 掩码 / batch 独立 / 梯度 / 辅助头标签回填 / 权重合并 / 初始熵 / 牌库集合共 14 段，不依赖 Unity；其中「PPO 更新链路」一段要 import `train_tide_complete` → `PYTHONPATH` 须带 `<训练副本根>\ygo-agent-main`（主仓根没有该目录），缺依赖时该段打印 SKIPPED、其余照跑。回归：`test_identity_encoder.py` / `test_actor_entropy.py`。
+8. **编码器 / 网络自测（S1/S1b）**：`python tide_rl/test_encoder_shapes.py`——形状 / 掩码 / batch 独立 / 梯度 / 辅助头标签回填 / 权重合并 / 初始熵 / 牌库集合共 14 段，不依赖 Unity；其中「PPO 更新链路」一段直接 import `train_tide_complete`（PPO 损失已本地化在 `ppo_losses.py`，2026-12-04 起不再需要 `PYTHONPATH=<训练副本根>\ygo-agent-main`），缺 jax/flax 等依赖时该段打印 SKIPPED、其余照跑。回归：`test_identity_encoder.py` / `test_actor_entropy.py`；v25 预组外卡池（延后项，默认关闭）的 `test_model_pool.py` / `test_model_pool_env.py`（纯标准库 + 假 socket，不连 Unity）仍保留，启用前也可先跑。
 
 ## 7. 训练中怎么判断「有没有在学」
 

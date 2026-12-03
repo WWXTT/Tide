@@ -25,8 +25,10 @@ FSP（fictitious self-play，--fsp 开关）：对手=历史策略池的平均�
 import numpy as np
 import flax.serialization
 
-# themes 来源轮换的预组 key（与 TideHeadlessServer 侧主题卡组 key 一致）
-THEME_KEYS = ("red", "green", "blue")
+# themes 来源轮换的预组 key（与 TideHeadlessServer 侧主题卡组 key 一致）。
+# 2026-12-04 v25：单一来源移到 model_pool.THEME_KEYS（模型侧卡组池也用它），
+# 这里保持模块级名字再导出——既有 `from opponent_pool import THEME_KEYS` 调用方不变。
+from model_pool import THEME_KEYS
 
 POOL_MODES = ("current", "themes", "checkpoints", "mixed")
 

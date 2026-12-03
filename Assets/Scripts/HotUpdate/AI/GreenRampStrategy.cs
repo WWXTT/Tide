@@ -24,7 +24,7 @@ namespace CardCore.AI
     /// </summary>
     public sealed partial class GreenRampStrategy : AiStrategy
     {
-        // v24（2026-12-01 P2）：卡名常量与纯状态判据下沉到 GreenPlan 共享单源（观测 g[100..107] /
+        // v24（2026-12-01 P2）：卡名常量与纯状态判据下沉到 GreenPlan 共享单源（观测 g[100..107]、v25 起 g[102..109] /
         // LAE 铺地折叠与 option 行 / driver keepLabels 与本策略共用同一份）；此处改为引用，值不变。
         private const string NameSpirit = GreenPlan.NameSpirit;
         private const string NameSprout = GreenPlan.NameSprout;
@@ -188,8 +188,8 @@ namespace CardCore.AI
         /// 其它回合一律拦下——启发式会一次烧 3 张（小精灵×2 + 归根），把循环材料全烧光。</summary>
         public override bool AllowVoluntaryActivation(GameCore core, Player me, Card source, string effectName)
         {
-            // 2026-11-16：母巢主动召唤——有剩余费就出母巢，但**召唤数量会把己方生物挤过 9 格时不发动**
-            //（母巢本体已占场；溢出判定=当前己方生物数 + 召唤数 > 9）。
+            // 2026-11-16：母巢主动召唤——有剩余费就出母巢，但**召唤数量会把己方生物挤满单位区时不发动**
+            //（母巢本体已占场；溢出判定=当前己方生物数 + 召唤数 > 单位区格数〔v25 起 10〕）。
             string nestName = source != null ? NameOf(source) : null;
             if (nestName == NameBattleNest) return HasSummonRoom(core, me, 5);
             if (nestName == NameLifelinkNest) return HasSummonRoom(core, me, 3);

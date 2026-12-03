@@ -8,7 +8,7 @@ namespace GameBoard
         /// <summary>边缘环（无玩法意义，视觉边框）</summary>
         Edge,
 
-        /// <summary>单位区（随从/衍生物/结界共用，每方近中线行 4 + 近己方行 5 = 9；与核心战场容量 9 对应）</summary>
+        /// <summary>单位区（随从/衍生物/结界共用，每方近中线行 5 + 近己方行 5 = 10；与核心战场容量 10 对应，2026-12-04 原场地格并入）</summary>
         Unit,
 
         /// <summary>地牌行（每方 1×4；灰红蓝绿四色一元素一格，万能展示格见 AnyElementCell）。</summary>
@@ -26,7 +26,8 @@ namespace GameBoard
         /// <summary>角色格（玩家生命在棋盘上的可交互位置；指向玩家 = 指向此格）</summary>
         Character,
 
-        // 场地格（Field）已随 2026-12-03「不再需要场地这一概念」移除：(1,2)/(6,4) 变为无规则缺口。
+        // 场地格（Field）角色已删（2026-12-03 场地概念移除）；2026-12-04 复用：原场地格坐标
+        // (1,2)/(6,4) 重新入册为**单位格**（CellRole.Unit）——单位区 9→10 的增量格。
 
         // 发动格（Activation·2026-10-15 拆除）/技能格（Skill·2026-10-16 撤销）/地牌上限格
         //（LandCap·2026-10-14 晚退役）三角色位退役——不再有任何格持有；枚举位已随
@@ -49,11 +50,11 @@ namespace GameBoard
     /// → 2026-10-28 元素缩编 7876787 → 2026-10-29 P11 盘面重塑 6-7-6 → 当晚对座镜像修订：
     /// 双方六格行同列带（x1..x6），P2 由 180° 旋转像改上下镜像像 MirrorSeat）。
     ///
-    /// 41 = 中线 5 + 单位区 18（每方 5+4=9）+ 地牌 8（每方 4）+ 特殊格 6（每方 3：
+    /// 43 = 中线 5 + 单位区 20（每方 5+5=10）+ 地牌 8（每方 4）+ 特殊格 6（每方 3：
     /// 角色 (0,1)/(6,5)、除外 (6,2)/(1,4)、墓地 (6,1)/(0,5)、卡组 (6,0)/(1,6)）+
     /// 万能展示格 2（(1,0)/(6,6)）；
-    /// 缺口 8（7×7=49 格位数 − 41 实格）：x0 列四格（z0/z2/z4/z6 六格行行首）
-    /// + 中线两端 (0,3)/(6,3) + 原场地格 (1,2)/(6,4)（2026-12-03 场地概念移除）；
+    /// 缺口 6（7×7=49 格位数 − 43 实格）：x0 列四格（z0/z2/z4/z6 六格行行首）
+    /// + 中线两端 (0,3)/(6,3)；（原场地格 (1,2)/(6,4) 2026-12-04 复用为第 10 个单位格）；
     /// 对称=对座镜像（MirrorSeat：z→6−z；六格行 x→7−x、七格行/中线 x→6−x）——
     /// 双方半场画面上同形同列带对齐（旧 180° 旋转在 odd-r 奇行 +0.5 偏移下会使
     /// 两半场六格行错开一列，2026-10-29 用户定案废弃），中线 5 格自对称
@@ -65,7 +66,7 @@ namespace GameBoard
     /// 玩家自身视角半场（行格数 6/7/6，六格行自第二列 x1 起）：
     /// <code>
     ///        x0        x1        x2 …… x5      x6
-    ///  z2   （缺口）  （缺口）  单位 单位 单位 除外(6,2)
+    ///  z2   （缺口）  单位(1,2)  单位 单位 单位 除外(6,2)
     ///  z1   角色(0,1)  单位 单位 单位 单位 单位  墓地(6,1)
     ///  z0   （缺口）   万能(1,0)  灰(2,0)…绿(5,0) 卡组(6,0)
     /// </code>
@@ -80,7 +81,7 @@ namespace GameBoard
         public const int Height = BoardMath.Height;  // 7
 
         // ---- P1 半场行（下半场=z0..z2 贴玩家；P2 = 对座镜像=上半场）----
-        public const int P1UnitFarZ = 2;   // P1 单位区·近中线行（4 格 x2..x5——x1=缺口（原场地格）、x6=除外格）
+        public const int P1UnitFarZ = 2;   // P1 单位区·近中线行（5 格 x1..x5——x1=原场地格复用、x6=除外格）
         public const int P1UnitNearZ = 1;  // P1 单位区·近己方行（5 格 x1..x5——x0=角色格、x6=墓地格）
         public const int P1LandZ = 0;      // P1 地牌行（贴己方边缘；6 格 x1..x6——x1=万能、x2..x5=四色、x6=卡组、x0=缺口）
         public const int P2UnitFarZ = 4;   // P2 单位区·近中线行（P1 视角下；镜像像 4 格 x2..x5）
@@ -90,28 +91,27 @@ namespace GameBoard
         public const int MiddleStartX = 1;     // 中线行首格（x1；5 格 x1..x5 居中——镜像自对称）
         public const int MiddleCellCount = 5;  // 中线行格数（x0/x6 槽=缺口）
 
-        /// <summary>无实体格缺口：x0 列四格（z0/z2/z4/z6 六格行行首）+ 中线两端 (0,3)/(6,3)
-        /// + 原场地格 (1,2)/(6,4)（2026-12-03 场地概念移除）：BattleHexBoard 不拼 tile、
-        /// BattlePathfinder 视作占用（演出不可借道驻留）。</summary>
+        /// <summary>无实体格缺口（2026-10-29 对座镜像盘形）：x0 列四格（z0/z2/z4/z6 六格行行首）
+        /// + 中线两端 (0,3)/(6,3)：BattleHexBoard 不拼 tile、BattlePathfinder 视作占用
+        ///（演出不可借道驻留）。原场地格 (1,2)/(6,4) 已于 2026-12-04 复用为单位格（不再缺口）。</summary>
         public static bool NoTileAt(int x, int z)
             => (z == MiddleZ && (x < MiddleStartX || x >= MiddleStartX + MiddleCellCount))
-            || (x == 0 && (z == P1LandZ || z == P1UnitFarZ || z == P2LandZ || z == P2UnitFarZ))
-            // 2026-12-03 场地概念移除：原场地格 (1,2)/(6,4) 变为缺口（无规则/无 tile）。
-            || (x == 1 && z == 2) || (x == 6 && z == 4);
+            || (x == 0 && (z == P1LandZ || z == P1UnitFarZ || z == P2LandZ || z == P2UnitFarZ));
 
         // ---- P1 特殊格（P2 = MirrorSeat 后逐一对应。
         // 地牌上限格 2026-10-14 晚退役；发动格 2026-10-15 拆除；技能格 2026-10-16 撤销；
         // 额外区格 2026-10-29 P11 整删（Zone.Extra 保留、无盘面入口），
-        // 万能展示格改独立 Any 角色只做展示；场地格 Field 空角色位（规则归 P8） ----
+        // 万能展示格改独立 Any 角色只做展示 ----
         public const int P1CharX = 0,   P1CharZ = 1;  // 角色格：左列中间（七格行独占 x0——六格行 x0 皆缺口）
-        // P1FieldX/Z 已删（2026-12-03 场地概念移除）：原场地格 (1,2) 变无规则缺口。
+        // P1FieldX/Z 已删（2026-12-03 场地概念移除）：原 (1,2)/(6,4) 2026-12-04 复用为单位格（见 UnitFarXStart=1）。
         public const int P1ExileX = 6,  P1ExileZ = 2; // 除外格：六格行尾（近中线行 x6——墓地 (6,1) 正上邻）
         public const int P1GraveX = 6,  P1GraveZ = 1; // 墓地格：七格行尾（近己方行 x6）
         public const int P1DeckX = 6,   P1DeckZ = 0;  // 卡组格：地盘行尾（x6）
         public const int P1AnyX = 1,    P1AnyZ = 0;   // 万能元素展示格：地盘行首格（Any 角色·只做展示，
                                                       // 余额图标/数字/描边环，BattleFieldView.ReconcileLands）
-        // 角色格邻接（2026-10-29 对座镜像重推导）：奇行 (0,1) 六邻圈内带 tile 的邻格=单位 (1,1) +
-        // 场地 (1,2)/万能 (1,0)（(0,0)/(0,2) 已收边缺口）——「至少一个邻接单位格」约束成立（一格），
+        // 角色格邻接（2026-10-29 对座镜像重推导；2026-12-04 原场地格归位后口径）：奇行 (0,1)
+        // 六邻圈内带 tile 的邻格=单位 (1,1) + 单位 (1,2)（原场地格复用）+ 万能 (1,0)
+        //（(0,0)/(0,2) 已收边缺口）——「至少一个邻接单位格」约束成立（两格），
         // 几何扫描锚随本表。
 
         // 容量单源（2026-10-13）：单位格数直接引用 ZoneManager 的表驱动容量，消灭手工双写
@@ -149,7 +149,7 @@ namespace GameBoard
         public static (int x, int z) AnyElementCell(int player)
             => player == 0 ? (P1AnyX, P1AnyZ) : MirrorSeat(P1AnyX, P1AnyZ);
 
-        // 场地格 FieldCell 已删（2026-12-03 场地概念移除）。
+        // 场地格 FieldCell 已删（2026-12-03 场地概念移除）；原 (1,2)/(6,4) 2026-12-04 复用为单位格。
 
         // ---- 表（静态构造一次）----
         private static readonly CellRole[] _roles = new CellRole[Width * Height];
@@ -165,7 +165,7 @@ namespace GameBoard
 
             // P1 半场（归属 0），P2 半场由对座镜像生成（归属 1）——同列带对齐由构造保证
             SetSpecial(CellRole.Character, P1CharX, P1CharZ);
-            // 原场地格 (1,2) 不再 SetSpecial——留作缺口（NoTileAt 为真）。
+            // 原场地格 (1,2)/(6,4) 不设特殊角色——由 UnitFar 行循环（x1..x5）覆盖为单位格。
             SetSpecial(CellRole.Exile, P1ExileX, P1ExileZ);
             SetSpecial(CellRole.Graveyard, P1GraveX, P1GraveZ);
             SetSpecial(CellRole.Deck, P1DeckX, P1DeckZ);
@@ -240,9 +240,9 @@ namespace GameBoard
         private static readonly (int x, int z)[] _landCells0 = BuildLandCells();
         private static readonly (int x, int z)[] _landCells1 = MirrorRow(_landCells0);
 
-        // P1 单位区行内列带（2026-10-29 对座镜像）：近中线行 4 格（x1=缺口（原场地格）、x6=除外格让位两端），
-        // 近己方行 5 格（x0=角色格、x6=墓地格让位两端）——两行列带不同宽，不再有统一可用列带
-        private const int UnitFarXStart = 2, UnitFarXEnd = 5;   // z2：4 格
+        // P1 单位区行内列带（2026-10-29 对座镜像；2026-12-04 单位区 9→10）：近中线行 5 格
+        //（x1=原场地格复用、x6=除外格让位两端），近己方行 5 格（x0=角色格、x6=墓地格让位两端）
+        private const int UnitFarXStart = 1, UnitFarXEnd = 5;   // z2：5 格
         private const int UnitNearXStart = 1, UnitNearXEnd = 5; // z1：5 格
 
         private static (int x, int z)[] BuildUnitCells(int farZ, int nearZ)
@@ -251,7 +251,7 @@ namespace GameBoard
             int geometryCells = (UnitFarXEnd - UnitFarXStart + 1) + (UnitNearXEnd - UnitNearXStart + 1);
             if (UnitCellsPerPlayer != geometryCells)
                 throw new System.InvalidOperationException(
-                    $"战场容量配置 {UnitCellsPerPlayer} 与单位区几何 {geometryCells}（4+5 两行）不一致——" +
+                    $"战场容量配置 {UnitCellsPerPlayer} 与单位区几何 {geometryCells}（5+5 两行）不一致——" +
                     "须同步改 ValueSystemConfig.GameRules.BattlefieldCapacityPerPlayer");
             var cells = new (int x, int z)[UnitCellsPerPlayer];
             int i = 0;

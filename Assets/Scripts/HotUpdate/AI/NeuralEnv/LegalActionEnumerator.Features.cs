@@ -9,7 +9,7 @@ namespace CardCore.AI.NeuralEnv
         // D4 拆分（2026-12-02）：召唤计划行 + BuildFeatures 动作特征 + 费用/模式辅助；类本体、字段与枚举入口仍在 LegalActionEnumerator.cs。
     public sealed partial class LegalActionEnumerator
     {
-        /// <summary>召唤计划行总数上限（计划 §3.3：默认 1 + 锚点 ≤9 + 去重余量）。</summary>
+        /// <summary>召唤计划行总数上限（计划 §3.3：默认 1 + 锚点 ≤10（v25 战场 10 格）+ 去重余量）。</summary>
         private const int MaxSummonRows = 12;
 
         /// <summary>召唤计划行展开（v20 计划 §3.3）：默认计划 1 行（SummonCells=null=结算期
@@ -49,7 +49,7 @@ namespace CardCore.AI.NeuralEnv
                     row.Interaction = new InteractionParams { SummonCells = new List<int>(cells) };
                     row.PlacementCell = cells[0];
                 }
-                row.SummonPlan = planId; // 0=默认 / 1..9=锚点（锚点 UnitCells 下标+1）
+                row.SummonPlan = planId; // 0=默认 / 1..10=锚点（锚点 UnitCells 下标+1；v25 战场 10 格）
                 // 默认行 [19]=-1（未估——2026-11-20 验收定案）：默认计划=结算期引擎自适应
                 //（母巢 2×3 块/贪心逐格现算），声明期格序未定、预测必低估（只算现有团结卡不含
                 // 新衍生物）——置 -1 不造假信号；锚点行才给真实预测（站位选择的学习信号）。
@@ -64,7 +64,7 @@ namespace CardCore.AI.NeuralEnv
             var emitted = new HashSet<string> { "-" }; // 序列去重（默认行哨兵）
             foreach (var anchor in free)
             {
-                if (emittedRows >= MaxSummonRows) break; // 上限兜底（默认 1 + 锚点 ≤9 + 余量）
+                if (emittedRows >= MaxSummonRows) break; // 上限兜底（默认 1 + 锚点 ≤10 + 余量）
                 var plan = GameBoard.SummonPlacementRules.BuildAnchorPlan(board, me, anchor, count);
                 if (plan == null || plan.Count == 0) continue;
                 string key = string.Join(".", plan);
@@ -138,15 +138,15 @@ namespace CardCore.AI.NeuralEnv
                 Features[b + 15] = expanded && a.Interaction != null ? a.Interaction.MoveZ : -1;
                 Features[b + 16] = expanded && a.Interaction != null ? a.Interaction.DeclaredIndex : -1;
                 // P2（2026-11-19 §3.1）落格维：永久物 PlayCard/RespondPlay 行=UnitCells(己方) 格下标
-                ///（0..8；-1=非落格行）。声明成功即 Pin（TryPinPlacementCell），入场 Resync 钉优先生效。
+                ///（v25 起 0..9；-1=非落格行）。声明成功即 Pin（TryPinPlacementCell），入场 Resync 钉优先生效。
                 // v20（计划 §3.3）闸修复+扩义：召唤计划行（含 Activate/RespondActivate——战斗母巢
-                /// 主动召唤）也写「计划首格」——此前类型闸漏 Activate 致 9 个锚点行 [17] 恒 -1，
+                /// 主动召唤）也写「计划首格」——此前类型闸漏 Activate 致锚点行 [17] 恒 -1，
                 /// 被 FoldEquivalentRows 误并成 1 行（AI 看不到站位选择）。
                 Features[b + 17] = (a.Type == TideActionType.PlayCard || a.Type == TideActionType.RespondPlay
                                     || a.Type == TideActionType.Activate || a.Type == TideActionType.RespondActivate)
                     ? a.PlacementCell
                     : -1;
-                // v20 召唤计划维（计划 §5，NAction 18→20）：[18]=计划 id（0=默认/1..9=锚点/-1=非召唤）；
+                // v20 召唤计划维（计划 §5，NAction 18→20）：[18]=计划 id（0=默认/1..10=锚点〔v25〕/-1=非召唤）；
                 // [19]=该计划落位后团结达标数（0..6/-1=默认行未估/非召唤）——站位计划与团结收益
                 // 直接关联（拍板保留）。**类型闸必加**（2026-11-20 验收修复）：Attack/Guard/PlayLand/
                 // TapCreature/EndTurn/DiscardChoice 等构造点不走 BuildTargetedRow，struct 默认 0

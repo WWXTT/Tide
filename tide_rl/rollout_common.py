@@ -15,7 +15,7 @@ from collections import namedtuple
 from tide_features import (init_rstate, MAX_CARDS, N_ID_SLOTS,
                            CARD_SLOT_VALID, CARD_SLOT_CONTROLLER, CARD_ID_SLOTS,
                            CARD_SLOT_ZONE_KIND, CARD_SLOT_UNMET_MASK, CARD_SLOT_FIXABLE,
-                           ZONE_KIND_HAND, MAX_ACTIONS, ACTION_F_KEY_BURN)
+                           ZONE_KIND_HAND, MAX_ACTIONS, ACTION_F_KEY_BURN, N_NAME_POOL)
 # 辅助头标签的归一化除数与模型输出共用一个常量（AUX_REMAIN_STEPS_DIV）——两侧各写一份就会漂
 from tide_agent import AUX_REMAIN_STEPS_DIV
 
@@ -30,7 +30,9 @@ from tide_agent import AUX_REMAIN_STEPS_DIV
 #   theme       本局模型侧卡组主题 key（red/green/blue；v19 2026-11-20 绿套补盲：
 #               绿专项统计「绿局平均局长」的归属键；取自 env.carry_ep_theme——
 #               reset 响应 info.modelTheme / tide_env_tcp._last_model_theme 同源）
-EpisodeStats = namedtuple("EpisodeStats", "ret len timeout shaping_ret winner model_seat theme behavior")
+#   pool        v25 2026-12-04：本局模型卡组来源（theme/random30/doped:red/…）——训练分布
+#               （--model-pool）的分源胜率读数；取自 env.carry_ep_pool / _last_model_pool
+EpisodeStats = namedtuple("EpisodeStats", "ret len timeout shaping_ret winner model_seat theme behavior pool")
 # behavior（2026-11-23 B4 用户口径）：本局模型侧行为计数，取自终局 info：
 #   {"sac": 牺牲次数, "rec": 归根次数, "chain": 是否走通「先牺牲→后归根」, "agros": 14 费大哥落地次数,
 #    "agros_turn": 首次落地全局回合号(0=从未)}。老协议无这些字段时为空 dict（下游按 0 处理）。
@@ -80,6 +82,81 @@ def _keep_labels_of(info):
     if not isinstance(raw, (list, tuple)) or len(raw) != MAX_CARDS:
         return None
     return np.asarray(raw, dtype=np.float32)
+
+
+# ============================== 信念批次（2026-12-04）信念头标签 / 预言 argmax ==============================
+
+def _belief_of(info):
+    """step/reset 响应 info.belief → dict 或 None（老协议无键 → None，该步信念 loss 不计）。
+
+    字段：oppHand/oppDeck=对手隐藏手牌/牌库卡名桶列表；playSeat/playType=本步最后一张手牌
+    出牌的座次/类别（-1=无）；prophecyType/prophecyGroup=当前动作表逐行预言行元数据。"""
+    raw = (info or {}).get("belief")
+    if not isinstance(raw, dict):
+        return None
+    return raw
+
+
+def _belief_name_row(indices):
+    """桶下标列表 → (N_NAME_POOL,) float32 multi-label 目标；None/越界忽略。"""
+    row = np.zeros((N_NAME_POOL,), dtype=np.float32)
+    if isinstance(indices, (list, tuple)):
+        for idx in indices:
+            try:
+                i = int(idx)
+            except (TypeError, ValueError):
+                continue
+            if 0 <= i < N_NAME_POOL:
+                row[i] = 1.0
+    return row
+
+
+def belief_labels(per_step_belief, per_step_play, seats, dones):
+    """信念批次 信念头标签构造（只进 loss）。
+
+    Args:
+        per_step_belief: 每步决策时的 info.belief（dict/None）——对手当前隐藏手牌/牌库（名字 multi-label）
+        per_step_play: 每步**动作执行后**的 (playSeat, playType)（来自该步响应 info.belief；
+                       -1=该步无手牌出牌）
+        seats: 每步行动方座次（info.toPlay）或 None
+        dones: 每步是否 episode 结束
+
+    Returns:
+        hand_target/deck_target (T, N_NAME_POOL) float32；name_valid (T,) float32；
+        type_target (T,) int32；type_valid (T,) float32。
+        - hand/deck：决策时隐藏内容直接作 multi-label（标签只在训练期可见，不进观测）。
+        - type：对每一步 i，向前找**同局内第一条对手手牌出牌**的类别（1..3 → 0..2）；
+          找不到（窗口内未发生/已终局）→ valid=0。
+    """
+    T = len(per_step_belief)
+    hand_target = np.zeros((T, N_NAME_POOL), dtype=np.float32)
+    deck_target = np.zeros((T, N_NAME_POOL), dtype=np.float32)
+    name_valid = np.zeros((T,), dtype=np.float32)
+    type_target = np.zeros((T,), dtype=np.int32)
+    type_valid = np.zeros((T,), dtype=np.float32)
+    for i, b in enumerate(per_step_belief):
+        if not isinstance(b, dict):
+            continue
+        name_valid[i] = 1.0
+        hand_target[i] = _belief_name_row(b.get("oppHand"))
+        deck_target[i] = _belief_name_row(b.get("oppDeck"))
+
+    if seats is None or T == 0 or any(s is None for s in seats):
+        return hand_target, deck_target, name_valid, type_target, type_valid
+    seats = np.asarray(seats)
+    dones = np.asarray(dones, dtype=bool)
+    play_seat = np.array([p[0] if p else -1 for p in per_step_play], dtype=np.int32)
+    play_type = np.array([p[1] if p else -1 for p in per_step_play], dtype=np.int32)
+    for i in range(T):
+        opp = 1 - int(seats[i])
+        for k in range(i, T):
+            if k > i and dones[k - 1]:
+                break  # 本局已终局/换局——不拿下一局的首张出牌当标签
+            if play_seat[k] == opp and play_type[k] in (1, 2, 3):
+                type_target[i] = play_type[k] - 1
+                type_valid[i] = 1.0
+                break
+    return hand_target, deck_target, name_valid, type_target, type_valid
 
 
 def key_mask_schedule(global_step, expand, until, release):
@@ -187,7 +264,8 @@ def mask_aux_labels(obs_list, seats, dones):
 
 def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rnn_type="gru",
                        pending=(0.0, 0, 0.0), log_every_steps=0, seat=None,
-                       prune_loop_steps=True, identity_dropout=0.0, key_mask=None):
+                       prune_loop_steps=True, identity_dropout=0.0, key_mask=None,
+                       cur_info=None):
     """从 (obs, rstate) 续跑 num_steps；episode 结束自动 reset 并重置 rstate。
 
     Args:
@@ -215,6 +293,8 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
               同口径传入 ppo_update——采样/更新两侧必须同一份禁矩阵，否则 ratio 有偏）。
               由 train 侧按 global_step 经 key_mask_schedule 算好逐窗口传入；评估/greedy
               永不传（真策略口径）。
+        cur_info: 上一步/reset 响应的 info（描述本窗口首个 obs）；用于取首步 keep/信念标签与
+              预言行元数据。None = 空表（首步信念标签不计）
 
     对手池快照对手（2026-11-02 C 期）：env 带 opponent_params/learner_seat 属性
     （OpponentPoolEnv，checkpoints/fsp 来源）时，非学习者座次的决策由快照参数驱动——
@@ -250,6 +330,11 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
               decider 对齐）→ target=1[keep]/valid=label>=0；缺失（老协议/局首步）全零不计。
               key_row_ban (num_steps, MAX_ACTIONS) bool = v24 P2 key 铺地行禁矩阵
               （key_mask=None 时全 False；对手步占位 False——本就不入学习者批次）。
+              belief_hand_target/belief_deck_target (num_steps, N_NAME_POOL) float32、
+              belief_name_valid (num_steps,) float32、belief_type_target (num_steps,) int32、
+              belief_type_valid (num_steps,) float32 = 信念批次（2026-12-04）信念头标签；
+              老协议无 info.belief 时 valid 全 0（loss=0）。
+              next_info: 窗口末 info（描述携带 obs 的决策点；下窗口的 cur_info）
         next_obs, next_rstate: 窗口末尾状态（交给下一窗口续跑）
         rng
         episodes: 本窗口内完结 episode 的 [EpisodeStats, ...]（含跨窗口累计）
@@ -271,6 +356,13 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
     cur_keep = None         # 上一步响应 info 的 keepLabels = 本步 obs 决策方的标签
     key_ban_list = []       # 每步 (MAX_ACTIONS,) bool（学习者步=key_mask 产物，否则全 False）
     key_mask_sev, key_mask_release = key_mask if key_mask is not None else (None, 0.0)
+    # 信念批次（2026-12-04）：信念头标签——cur_belief=本步决策时 info.belief（对手隐藏手牌/牌库），
+    # per_step_play=本步响应 info.belief 的 (playSeat, playType)（Python 前向扫描出「下一张
+    # 对手出牌」类别）。cur_info 由调用方跨窗口携带（reset 响应），缺省空表。
+    belief_rows = []
+    play_rows = []
+    cur_belief = _belief_of(cur_info)
+    cur_info = cur_info or {}
     # 对手链跨窗口续跑（env 是 OpponentPoolEnv 且本局有快照对手时非 None）
     rstate_opp = getattr(env, "carry_rstate_opp", None)
 
@@ -359,7 +451,9 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
             rng, subkey = jax.random.split(rng)
             action = jax.random.categorical(subkey, logits)
             action_np = int(action)
-            logprob = jax.nn.log_softmax(logits)[action]
+            # 预言类别已由 C# ProphecyTypeMemory 在 LAE 侧定稿（2026-12-04 二次定案）——
+            # 这里不再按 belief_type 改选，采样到哪行就执行哪行。
+            logprob = jax.nn.log_softmax(logits)[action_np]
             logprobs_list.append(float(logprob))
             learner_list.append(True)
             key_ban_list.append(row_ban if row_ban is not None
@@ -371,9 +465,18 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
         if seats_list is not None:
             seats_list.append(seat)
         keep_list.append(cur_keep)
+        # 信念批次：本步决策时的信念标签（对手隐藏手牌/牌库）+ 本步响应的出牌事件
+        belief_rows.append(cur_belief)
 
         # 执行
         next_obs, reward, done, truncated, info = env.step(action_np)
+        # 信念批次：本步动作执行后的最后一张手牌出牌（belief_type 标签前向扫描用）；info.belief
+        # 同时描述下一停靠点的隐藏手牌/牌库（与 next_obs 对齐，故下一步的 cur_belief 取它）。
+        b_after = _belief_of(info)
+        play_rows.append((int(b_after.get("playSeat", -1)), int(b_after.get("playType", -1)))
+                         if b_after else (-1, -1))
+        cur_belief = b_after
+        cur_info = info or {}
         # v24 P2：本响应 info.keepLabels 描述「下一停靠点 decider」的手牌 keep 标签——
         # 与下一步的 obs 逐位对齐（seats 同机制）；done 后由 reset 响应覆写。
         cur_keep = _keep_labels_of(info)
@@ -415,7 +518,8 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
             episodes.append(EpisodeStats(
                 ep_ret, ep_len, ep_timeout,
                 ep_shaping, str(info.get("winner", "") or ""), int(info.get("modelSeat", -1)),
-                getattr(env, "carry_ep_theme", ""), _behavior_of(info)))
+                getattr(env, "carry_ep_theme", ""), _behavior_of(info),
+                getattr(env, "carry_ep_pool", "")))
             # ---- 辅助头标签回填（二期 S1-4）：该局在本窗口内的步 [ep_win_start, step] ----
             # 局内第 i 步（0 基）的剩余步数（含本步）= 该局总步数 ep_len − i；timeout 标签整局同值。
             # ep_len 此刻已含本步；跨窗口前段局的局内序号从 ep_len_at_start 起算。
@@ -429,11 +533,15 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
             ep_ret, ep_len, ep_shaping = 0.0, 0, 0.0
             obs, info = env.reset()
             cur_keep = _keep_labels_of(info)  # v24 P2：新局首步的 keep 标签（reset 响应同源）
+            cur_belief = _belief_of(info)     # 信念批次：新局首步的隐藏手牌/牌库标签
+            cur_info = info or {}
             rstate = init_rstate(rnn_type)
             # v19 绿套补盲：新局模型侧卡组主题随 reset 更新（tide_env_tcp._last_model_theme
             # = 本局实际下发的 key；"all" 口径每局随机抽一套——绿局长归属按此键统计）
+            # v25 2026-12-04：同批登记模型卡组来源（theme/random30/doped:*）——分源胜率读数
             try:
                 env.carry_ep_theme = str(getattr(env, "_last_model_theme", "") or "")
+                env.carry_ep_pool = str(getattr(env, "_last_model_pool", "") or "")
             except AttributeError:
                 pass  # 非 setattr 宿主（理论不可达，防御）
             # 新局对手来源已由壳采样（opponent_params 刷新）：有快照对手才重开对手链
@@ -493,6 +601,10 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
         keep_valid[i] = (kl >= 0.0).astype(np.float32)   # -1=非手牌槽/缺标签 → 不计 loss
         keep_target[i] = np.where(kl >= 0.0, np.clip(kl, 0.0, 1.0), 0.0)
 
+    # ---- 信念批次 信念头标签（2026-12-04）：手牌/牌库卡名 multi-label + 下一张对手出牌类别 ----
+    belief_hand_target, belief_deck_target, belief_name_valid, belief_type_target, belief_type_valid = \
+        belief_labels(belief_rows, play_rows, seats_list, dones_list)
+
     # ---- v24 P2：key 行禁矩阵整窗堆叠（对手步占位 False）----
     key_row_ban = np.stack(key_ban_list) if key_ban_list else np.zeros(
         (num_steps, MAX_ACTIONS), dtype=bool)
@@ -521,8 +633,16 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
         # 与 obs 同停靠点 decider 对齐；缺失步 valid=0 不计 loss。
         "keep_target": keep_target,
         "keep_valid": keep_valid,
+        # 信念批次（2026-12-04）信念头标签（只进 loss）：手牌/牌库卡名多标签 + 下一张对手出牌类别
+        "belief_hand_target": belief_hand_target,
+        "belief_deck_target": belief_deck_target,
+        "belief_name_valid": belief_name_valid,
+        "belief_type_target": belief_type_target,
+        "belief_type_valid": belief_type_valid,
         # v24 P2：key 铺地行退火禁矩阵（采样时已压 -1e9；更新期同口径传入 ppo_update）
         "key_row_ban": key_row_ban,
+        # 信念批次：窗口末的 info（描述携带 obs 的决策点；下窗口 rollout 用它取 keep/信念首步标签）
+        "next_info": cur_info,
         # L3-A 循环治理指标（§5.4/§5.6，train 侧聚合进 stats.jsonl）：
         #   events/budget = 收口次数（loopReason 分桶）/ pruned = 被剪步数 / steps = 窗口步数
         #   max_turn_actions = 单回合步数峰值（info.turnActions 的 max，健康值 ≤60）

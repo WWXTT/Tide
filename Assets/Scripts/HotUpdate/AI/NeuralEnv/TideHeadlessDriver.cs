@@ -93,6 +93,24 @@ namespace CardCore.AI.NeuralEnv
         /// 1=keep / 0=dump / -1=非手牌槽；decider 非绿循环卡组时 null（协议序列化为空表）。
         /// 消费方：tide_rl keep-set 辅助头 BCE（coef keep_aux_coef，只进 loss）；标签免费=脚本判据直读。</summary>
         public int[] KeepLabels;
+
+        // ---- 信念批次（2026-12-04 隐藏信息闭环）信念头标签（只作标签，不进观测/奖励）----
+        /// <summary>对手当前手牌卡名稳定桶（TideNameIndex 0..1023，去重升序）。信念头
+        /// belief_hand 的 multi-label 目标；只经 info.belief 回传 Python，不进 obs。</summary>
+        public int[] OppHandNameIdx;
+        /// <summary>对手当前牌库卡名稳定桶（同上去重升序）——belief_deck 目标。</summary>
+        public int[] OppDeckNameIdx;
+        /// <summary>本步内最后一张从手牌打出的卡由哪座打出（0=P1/1=P2/-1=本步无出牌）——
+        /// 与 LastPlayType 一起回传，Python 前向扫描得到「对手下一张打出的类别」标签。</summary>
+        public int LastPlaySeat;
+        /// <summary>本步最后一张从手牌打出的卡类别（0=非三类/1=Creature/2=Spell/3=Enchantment/
+        /// -1=本步无出牌）——信念头 belief_type 的标签源（Python 侧取「下一条对手出牌」）。</summary>
+        public int LastPlayType;
+        /// <summary>当前动作表逐行预言类别（0=非预言/1=Creature/2=Spell/3=Enchantment；长度=合法动作数）。
+        /// 只走协议（info.belief.prophecyType），不是动作特征维；供训练/评估侧「预言取信念 argmax」改选。</summary>
+        public int[] ProphecyType;
+        /// <summary>当前动作表逐行预言行分组（0=非预言；同一次展开的 3 行同组）。</summary>
+        public int[] ProphecyGroup;
     }
 
     /// <summary>
@@ -186,6 +204,11 @@ namespace CardCore.AI.NeuralEnv
         private int _mAtkSafe, _mAtkRisky, _mAtkFace;
         /// <summary>攻击宣言事件全量计数（排查用：0=事件没发/没订阅上；&gt;0 但另三项=0 → 归属判定问题）。</summary>
         private int _mAtkAny;
+
+        // ---- 信念批次（2026-12-04 隐藏信息闭环）：本步最后一张手牌出牌的座次/类别 ----
+        // Step 开头复位；CardPlayEvent（OnChainCardPlay）首段写入。BuildResult 组 info.belief 回传。
+        private int _lastPlaySeat = -1;
+        private int _lastPlayType = -1;
 
         // ---- 2026-11-23 追加（用户口径：红/绿的「招牌操作」是否真的学到）----
         // 绿：成长 = 沃土打出（PlayCard，不是地落）+ 全局 T1/T3 的地数快照；
@@ -494,6 +517,8 @@ namespace CardCore.AI.NeuralEnv
             _mBloodThisTurn = _mBombThisTurn = false;
             // 2026-11-23 考察项：攻击目标分类（safe/risky/face）每局清零
             _mAtkSafe = _mAtkRisky = _mAtkFace = _mAtkAny = 0;
+            // 信念批次：信念头「本步出牌」标签每局清零（BuildResult 回传）
+            _lastPlaySeat = _lastPlayType = -1;
             // S3-3（2026-11-26 二期）：链进度闩位/主题每局清零重识别（deck1=P1 / deck2=P2）
             _chainBits[0] = _chainBits[1] = 0;
             _seatTheme[0] = DetectTheme(deck1);
@@ -587,6 +612,8 @@ namespace CardCore.AI.NeuralEnv
             // 就是唯一权威价（docs/计价与塑形_统一口径 §2.2；旧修正在此会二次扣减并错归因）。
             // 2026-12-01 行为项：每步清零（本步内的召唤/技能成功由事件处理器累加）
             _bonusSkillStep = 0;
+            // 信念批次：本步出牌信念标签清零（OnChainCardPlay 在本步内写入最后一张）
+            _lastPlaySeat = _lastPlayType = -1;
             // 2026-11-23 用户定案（塑形口径 v2）：势能改为 **含手牌**——与定价体系对齐
             //（手牌每张固定 3 费、地牌每块 2 费、横置产元素 +1——抽牌/墓地回收各 +3/张，
             //  权重=FieldValueReward A4 2026-11-24 定案值，旧「一张卡≈2费」口径已废弃）。
@@ -758,6 +785,20 @@ namespace CardCore.AI.NeuralEnv
         private static bool NameHas(Card c, string frag)
             => c != null && (ScriptActionProbe.CardNameOf(c) ?? "").Contains(frag);
 
+        /// <summary>信念批次：卡 → 类别码（0=非三类/1=Creature/2=Spell/3=Enchantment）。
+        /// 与 ProphecyTypeMemory/Type:* 的三类编码对齐（只作标签/统计，不进动作特征）。</summary>
+        private static int CardTypeCode(Card c)
+        {
+            if (c is not IHasSupertype t) return 0;
+            return t.Supertype switch
+            {
+                Cardtype.Creature => 1,
+                Cardtype.Spell => 2,
+                Cardtype.Enchantment => 3,
+                _ => 0,
+            };
+        }
+
         /// <summary>S3-3 里程碑①：池地闩位（绿/红=3 地、蓝=2 地——蓝套 T2 起放 2 地的曲线口径，
         /// BlueControlStrategy 头注）。</summary>
         private void OnChainPoolAdd(ElementPoolAddEvent e)
@@ -776,6 +817,13 @@ namespace CardCore.AI.NeuralEnv
         private void OnChainCardPlay(CardPlayEvent e)
         {
             if (_writerProbeNoop()) return;
+            // 信念批次（2026-12-04）：信念头 belief_type 标签——记录本步最后一张**从手牌打出**的卡
+            // 及其类别（非手牌来源如复制/衍生物不计；土地走 PlayLand、不发本事件）。
+            if (e?.PlayedCard != null && e.FromZone == Zone.Hand)
+            {
+                _lastPlaySeat = SeatOf(e.Player);
+                _lastPlayType = CardTypeCode(e.PlayedCard);
+            }
             int seat = SeatOf(e?.Player);
             string theme = seat is < 0 or > 1 ? "" : _seatTheme[seat];
             if (string.IsNullOrEmpty(theme)) return;
@@ -1191,7 +1239,40 @@ namespace CardCore.AI.NeuralEnv
                 HeroRewardSum = _heroRewardSum,
                 // v24（2026-12-01 P2）：keep-set 标签（decider 手牌槽对齐 obs cards_；非绿循环卡组=null）
                 KeepLabels = BuildKeepLabels(stop.Decider),
+                // 信念批次（2026-12-04 隐藏信息闭环）：信念头标签——decider 对手的隐藏手牌/牌库卡名桶，
+                // 本步出牌座次/类别，以及当前动作表逐行预言类别/分组。只进 info（不进入 obs/奖励）。
+                OppHandNameIdx = BuildOppNameIndices(stop.Decider, Zone.Hand),
+                OppDeckNameIdx = BuildOppNameIndices(stop.Decider, Zone.Deck),
+                LastPlaySeat = _lastPlaySeat,
+                LastPlayType = _lastPlayType,
+                ProphecyType = BuildRowInts(stop.Legal, a => a.ProphecyType),
+                ProphecyGroup = BuildRowInts(stop.Legal, a => a.ProphecyGroup),
             };
+        }
+
+        /// <summary>信念批次：decider 的对手在指定区的卡名稳定桶（去重升序）；无 decider/区=空表。</summary>
+        private int[] BuildOppNameIndices(Player decider, Zone zone)
+        {
+            if (decider == null || _core?.ZoneManager == null) return Array.Empty<int>();
+            var opp = decider.Opponent;
+            var cards = opp == null ? null : _core.ZoneManager.GetCards(opp, zone);
+            if (cards == null) return Array.Empty<int>();
+            var set = new SortedSet<int>();
+            foreach (var c in cards)
+            {
+                var name = (c as IHasName)?.CardName;
+                if (!string.IsNullOrEmpty(name)) set.Add(TideNameIndex.Of(name));
+            }
+            return set.ToArray();
+        }
+
+        /// <summary>信念批次：动作表逐行整数（长度=合法动作数；无动作=空表）。</summary>
+        private static int[] BuildRowInts(LegalActionEnumerator legal, Func<TideAction, int> pick)
+        {
+            if (legal?.Actions == null) return Array.Empty<int>();
+            var arr = new int[legal.Actions.Count];
+            for (int i = 0; i < arr.Length; i++) arr[i] = pick(legal.Actions[i]);
+            return arr;
         }
 
         /// <summary>v24（2026-12-01 P2）：decider 手牌槽的 keep/dump 标签（keep-set 辅助头 BCE 的标签源）。

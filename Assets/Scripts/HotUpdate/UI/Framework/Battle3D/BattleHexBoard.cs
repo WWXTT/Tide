@@ -20,7 +20,8 @@ namespace SynergyUI
     /// 缺口 6=x0 列四格（z0/z2/z4/z6 行首）+ 中线两端 (0,3)/(6,3)）——双方可用带 + 中线行 +
     /// 两侧特殊格（角色/墓地/除外/卡组/万能）全部入盘拼装，角色柱不再悬空。
     /// BoardLayout 常量重映射后拼装自动跟随（遍历全盘常量而非硬编码坐标）。
-    /// 2026-10-29 BattleStage.prefab 已重烘焙对齐（43 格·对座镜像盘形，场地格 Zone25/26 黑色）；
+    /// 2026-12-04（单位区 9→10）：原场地格 (1,2)/(6,4) 复用为单位格，BattleStage.prefab 的
+    /// tile-1-2/tile-6-4 保留，材质已换成单位区配色（Zone02/Zone09）；
     /// 再改盘形须同步重烘焙（编辑器侧反射 BoardLayout 单源拼装，勿手摆格子）。
     ///
     /// 通路：BattleStageDirector 装台③ → Build() → BattleBoardGrid.Mount；
@@ -64,19 +65,11 @@ namespace SynergyUI
                 //（组件走运行时挂载：prefab 保持零脚本引用，热更程序集无序列化耦合）
                 stage.AddComponent<BattleEnvWind>();
                 var board = stage.transform.Find("Board");
-                // 2026-12-03 场地概念移除：BattleStage.prefab 里的原场地格 (1,2)/(6,4) 已无规则，
-                // 装台时移除同名 tile（美术侧重烘焙前也能保证盘面一致）。
-                if (board != null)
-                {
-                    foreach (var cell in new[] { (1, 2), (6, 4) })
-                    {
-                        var t = board.Find($"tile-{cell.Item1}-{cell.Item2}");
-                        if (t != null) Object.Destroy(t.gameObject);
-                    }
-                }
+                // 2026-12-04：原场地格 (1,2)/(6,4) 已复用为单位格（单位区 9→10）——prefab 里的
+                // tile-1-2/tile-6-4 保留并已由生成器/手工改为单位区材质，装台不再删除。
                 Debug.Log($"[BattleHexBoard] 战场预制体装台：{StagePrefabPath}" +
                           $"（Board格={board?.childCount ?? 0} + Env/Stairs 预烘焙 + BattleEnvWind；" +
-                          "2026-12-03 场地概念移除：原场地格 tile-1-2/tile-6-4 已移除）");
+                          "2026-12-04 原场地格 tile-1-2/tile-6-4 复用为单位格）");
                 return stage;
             }
             Debug.LogWarning("[BattleHexBoard] BattleStage.prefab 缺失——回落运行时拼装（生成菜单 Tools/战场/生成战场预制体；P3 打包前须生成）");

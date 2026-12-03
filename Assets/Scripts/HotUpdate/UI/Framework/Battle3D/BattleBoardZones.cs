@@ -47,6 +47,8 @@ namespace SynergyUI
         public const byte P2Extra = 24;
 
         // 25/26 场地格已随 2026-12-03 场地概念移除：编号留空不回收（材质资产 Zone25/26 留盘）。
+        // 2026-12-04：原场地格 (1,2)/(6,4) 复用为单位格——走 CellRole.Unit 的 Zone02/Zone09 配色，
+        // 25/26 不再被任何格子消费。
 
         private static readonly string[] Labels =
         {
@@ -73,6 +75,7 @@ namespace SynergyUI
         // 换草绿系；双方单位/地牌等功能区保留敌我辨识色不动语义。
         // 2026-10-29 P11 追加：25/26 场地格首建初值=黑色地块（用户定案——区别于四色地牌行与
         // 草绿底盘；近乎纯黑留一丝蓝防暗场读成空洞，落盘后归 Inspector 调色）。
+        // 2026-12-04：原场地格复用为单位格，25/26 材质资产不再被消费（留盘）。
         private static readonly Color[] DefaultColors =
         {
             new Color(0.045f, 0.085f, 0.045f), new Color(0.13f, 0.24f, 0.10f),
@@ -107,7 +110,8 @@ namespace SynergyUI
         /// Activation 分支同口径退役（2026-10-15 发动格拆除，角色成墓碑永不命中）；
         /// Skill 分支同口径退役（2026-10-16 技能格撤销，角色成墓碑永不命中）；
         /// Extra 分支已随 CellRole.Extra 整删（2026-10-29 P11）——23/24 改挂万能展示格（Any）；
-        /// 场地格（Field）已随 2026-12-03 场地概念移除，不再映射。</summary>
+        /// 场地格（Field）角色已随 2026-12-03 场地概念移除；2026-12-04 原 (1,2)/(6,4) 复用为单位格，
+        /// 走 CellRole.Unit → Zone02/Zone09 映射（25/26 编号留空不回收）。</summary>
         public static byte ZoneOf(CellRole role, int owner)
         {
             if (role == CellRole.Edge) return EdgeRing;

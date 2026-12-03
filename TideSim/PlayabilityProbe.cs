@@ -24,15 +24,15 @@ namespace TideSim
 
         public static int Run()
         {
-            Console.WriteLine("【动作预测 S1/S2：CardPlayability mask/fixable + 观测布局 v23】");
+            Console.WriteLine("【动作预测 S1/S2：CardPlayability mask/fixable + 观测布局 v25】");
             var catalog = CardCatalog.LoadAll().ToList();
 
-            // ── S2 布局常量（v23 2026-11-29：卡特征 158→160、+[158] unmetMask +[159] fixable）──
-            Assert(TideObservation.LayoutVersion == 23 && TideObservation.NCard == 160
+            // ── S2 布局常量（v25 2026-12-04：卡特征 160、卡槽 193、globals 110；[158] unmetMask/[159] fixable 自 v23）──
+            Assert(TideObservation.LayoutVersion == 25 && TideObservation.NCard == 160
                 && TideObservation.UnmetMaskSlot == 158 && TideObservation.FixableSlot == 159
-                && TideObservation.NGlobal == 100 && TideObservation.NAction == 26
-                && TideObservation.MaxCardsTotal == 191,
-                $"[S2-0] 布局 v23 常量：layout={TideObservation.LayoutVersion} NCard={TideObservation.NCard}"
+                && TideObservation.NGlobal == 110 && TideObservation.NAction == 26
+                && TideObservation.MaxCardsTotal == 193,
+                $"[S2-0] 布局 v25 常量：layout={TideObservation.LayoutVersion} NCard={TideObservation.NCard}"
                 + $" 槽=[{TideObservation.UnmetMaskSlot}]/[{TideObservation.FixableSlot}]"
                 + $" NGlobal={TideObservation.NGlobal} NAction={TideObservation.NAction}"
                 + $" MaxCardsTotal={TideObservation.MaxCardsTotal}");

@@ -319,7 +319,7 @@ namespace CardCore.AI
             return shortBy > 0 && shortBy <= TappedLands(core, me);
         }
 
-        /// <summary>母巢已在场时，还能不能容下 need 个衍生物（单位区 9 格；母巢本体已在当前生物数里）。</summary>
+        /// <summary>母巢已在场时，还能不能容下 need 个衍生物（单位区 10 格〔v25〕；母巢本体已在当前生物数里）。</summary>
         private static bool HasSummonRoom(GameCore core, Player me, int need)
         {
             int idx = ReferenceEquals(me, core?.Player1) ? 0 : 1;

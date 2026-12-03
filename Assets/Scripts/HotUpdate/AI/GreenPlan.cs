@@ -237,14 +237,14 @@ namespace CardCore.AI
             return CountLands(core, me, ManaType.Green) < 3 ? ManaType.Green : (ManaType?)null;
         }
 
-        // ===== v24 新判据（观测 g[100..107] / 铺地折叠 / key 严重度） =====
+        // ===== v24 新判据（观测 g[100..107]、v25 起 g[102..109] / 铺地折叠 / key 严重度） =====
 
-        public const int PhaseT2 = 0;      // g[100]：tScale==1（先手全局 1 / 后手全局 2）
-        public const int PhaseT4 = 1;      // g[101]：tScale==3
-        public const int PhaseT5T6 = 2;    // g[102]：tScale==5（先手 T5 / 后手 T6 兑现窗）
-        public const int PhaseFree = 3;    // g[103]：自由段
+        public const int PhaseT2 = 0;      // g[100]（v25：g[102]）：tScale==1（先手全局 1 / 后手全局 2）
+        public const int PhaseT4 = 1;      // g[101]（v25：g[103]）：tScale==3
+        public const int PhaseT5T6 = 2;    // g[102]（v25：g[104]）：tScale==5（先手 T5 / 后手 T6 兑现窗）
+        public const int PhaseFree = 3;    // g[103]（v25：g[105]）：自由段
 
-        /// <summary>计划相位（v24 观测 g[100..103] one-hot）：刻度与脚本固定段激活逐值对齐
+        /// <summary>计划相位（v24 观测 g[100..103] one-hot，v25 起 g[102..105]）：刻度与脚本固定段激活逐值对齐
         /// （策略 ForcePlayCard 的 turn==1/3/5 三个固定分支）；非循环卡组恒自由段。</summary>
         public static int PlanPhase(GameCore core, Player me)
         {

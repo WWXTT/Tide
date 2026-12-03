@@ -1,10 +1,22 @@
 # Tide 动作空间 v3 契约（精确对齐期：卡区容量/位置/新决策点/动作数守卫）
 
 定案日期：2026-10-14。本文档是 C#（Unity）与 Python（训练）两侧实现的**唯一权威契约**，
-两侧任何常量/布局改动必须先改这里再改代码。版本号 `LAYOUT_VERSION = 24`（2026-12-01 P2 结构段）。
+两侧任何常量/布局改动必须先改这里再改代码。版本号 `LAYOUT_VERSION = 25`（2026-12-04 战场 9→10·原场地格复用）。
 前置文档：`action_space_v2_contract.md`（v2，2026-09-30，已被本版取代）；
 对账依据：仓库根 `AI训练准备_v3对账报告_2026-10-14.md`。
 
+> **2026-12-04 v25 修订（战场 9→10·原场地格复用；LAYOUT_VERSION = 25）**：
+> ① **卡槽布局每玩家 77→78、总 191→193**：战场 9→**10** 槽（[0..9]，原场地格 (1,2)/(6,4)
+> 由 `BoardLayout.UnitCells` 恢复为单位格）；后续区域整体 +1：元素池 [10..23]、手牌 [24..35]、
+> 墓地 [36..65]、发动区 [66..68]、场地区 [69]、除外 [70..77]；DeckBase 154→**156**、
+> 牌库顶 184→**186**、对方被展示 [187..190]、保留块（原场地专用块）[189]/[190]→**[191]/[192]**。
+> ② **globals 108→110**：g 己方格块 9→10 格（g[70..79] 占用码 + g[80..89] 邻接）——其后各块
+> 整体 +2：己方牌库标签 g[88..95]→**[90..97]**、截断标记 g[96]→**g[98]**、手牌上限三槽
+> g[97..99]→**[99..101]**、绿计划量八槽 g[100..107]→**[102..109]**。
+> ③ **落格动作维扩域**：`MaxPlaceRows` 9→**10**、`[17]placementCell` 0..8→**0..9**、
+> 召唤计划锚点 `[18]` 1..9→**1..10**、移动行上限 `MaxMoveRows` 18→**20**（10 格×2 目标）。
+> ④ 动作特征维数 26 不变；卡特征 160 不变。
+> **旧 checkpoint/ONNX/fixture 全部作废**；`tide_features` MAX_CARDS=193 / N_GLOBAL_FEATURES=110。
 > **2026-12-01 v24 修订（P2 结构段，docs/AI训练_P2_改代码单_2026-12.md）**：
 > ① **globals 100→108**：+g[100..103] 绿计划相位 one-hot（0=T2〔tScale1〕/1=T4〔tScale3〕/
 > 2=T5-T6〔tScale5〕/3=自由段——判据 `GreenPlan.PlanPhase`，与脚本固定段激活刻度对齐；非循环
@@ -69,7 +81,7 @@
 > ①**尾部场地专用块 2 槽**：[189]=枚举者视角己方场地卡 / [190]=对方场地卡
 >（`TideObservation.FieldBase/FieldSlots`，每方 1 槽；无场地=空槽恒 0；zoneKind=**10**；
 > posX/posZ=己方场地格坐标）；MaxCardsTotal 189→**191**（FieldBase=189/FieldSlots=2）。
-> ②**战场槽 [0..8] 只编码单位**（剔场地，槽序=单位序与 `CardIndex(zoneIndex)` 对齐）；
+> ②**战场槽 [0..9] 只编码单位**（v25 10 槽；原「剔场地」口径随 2026-12-03 场地概念移除作废，槽序=单位序与 `CardIndex(zoneIndex)` 对齐）；
 > g[7]/g[8] 战场计数只数单位（场地存在性由专用槽 valid+zoneKind=10 表达）。
 > ③**LAE 追加「攻击对方场地」行**（单位攻击与角色攻击各一组：TargetIndex=场地专用槽
 > `[190]`、TargetKindCode=1——场地可被攻击；受伤按伤害全额扣耐久——2026-12-03 起场地固定 −1 特判已随巨构关键词化删除）；效果目标经
@@ -212,32 +224,31 @@ TransferEquipment（装备退役）；DrainStack（driver 自动）。
 > 卡在 Zone.Deck → fromZone=Deck（TopDeckPlaySource 授权口在 GameActions.PlayCard 内校验）。
 > SimpleAI（脚本对手）不消费该行。
 
-## 3. 卡槽布局（v15：每人 77 槽（墓地 30+除外 8 扩容），总 154 + 尾块 37 = 191）
+## 3. 卡槽布局（v25：每人 78 槽（战场 10 + 墓地 30 + 除外 8 扩容），总 156 + 尾块 37 = 193）
 
 ```
-[0..8]   Battlefield   9  = BattlefieldCapacityPerPlayer（v6 P11 盘面重塑：单位区 4+5）
-                             v15 拆场地：只编码**单位**（剔场地，槽序=单位序）；场地走尾部专用块
-[9..22]  ElementPool   14  = 地牌槽编码容量护栏（2026-10-15 起规则硬顶退役：自然封顶 10 + 成长无上限，
-                             超过 14 张仅槽位不可编码，规则照常——容量 14 本身不变、契约不破；按色叠格，黑白永不入池）
-[23..34] Hand          12  = 回合中溢出护栏（回合末上限 7 由 g 表达；第 13+ 张不可编码，动作仍可执行）
-[35..64] Graveyard     30  = 新死优先（slot35=最新入墓；v10 4→30 全量——墓地可堆到整卡组规模+衍生物,
-                             超出 30 截断护栏，计数 g[11]/g[12] 照走）
-[65..67] Activation    3   = 发动区（公开、反制指向点）；第 4+ 张不可编码（计数不入 g，极端情形罕见）
-[68]     FieldZone     1   = 英雄技能卡（结界卡）；空=无技能
-[69..76] Exile         8   = 除外区（v10 新增逐卡；区内时序 index0=最先放逐=UI Region 面板同序；
-                             超出 8 截断护栏，计数 g[15]/g[16] 照走）
-—— 以上每玩家 77 槽 × 2 = 154（对座布局：座次方 [0..76]，对方 [77..153]）——
-[154..183] OwnDeck     30  = 己方牌库（v9；**仅决策座次方**，对方牌库走 g[50..57] 标签通道）。
+[0..9]   Battlefield  10  = BattlefieldCapacityPerPlayer（v25：单位区 5+5，原场地格复用）
+                             槽序=单位序（v15「剔场地」口径已随 2026-12-03 场地概念移除作废）
+[10..23] ElementPool   14  = 地牌槽编码容量护栏（2026-10-15 起规则硬顶退役：自然封顶 10 + 成长无上限，
+                              超过 14 张仅槽位不可编码，规则照常——容量 14 本身不变、契约不破；按色叠格，黑白永不入池）
+[24..35] Hand          12  = 回合中溢出护栏（回合末上限 7 由 g 表达；第 13+ 张不可编码，动作仍可执行）
+[36..65] Graveyard     30  = 新死优先（slot36=最新入墓；v10 4→30 全量——墓地可堆到整卡组规模+衍生物,
+                              超出 30 截断护栏，计数 g[11]/g[12] 照走）
+[66..68] Activation    3   = 发动区（公开、反制指向点）；第 4+ 张不可编码（计数不入 g，极端情形罕见）
+[69]     FieldZone     1   = 英雄技能卡（结界卡）；空=无技能
+[70..77] Exile         8   = 除外区（v10 新增逐卡；区内时序 index0=最先放逐=UI Region 面板同序；
+                              超出 8 截断护栏，计数 g[15]/g[16] 照走）
+—— 以上每玩家 78 槽 × 2 = 156（对座布局：座次方 [0..77]，对方 [78..155]）——
+[156..185] OwnDeck     30  = 己方牌库（v9；**仅决策座次方**，对方牌库走 g[50..57] 标签通道）。
                              无序集合：按 (StructureContentHash → CompositionContentHash →
                              RuntimeId) 排序写入前 30 张，排序键位置无关——**不泄露洗牌顺序**。
                              cap=30 截断护栏（剩余计数 g[13] 照走）。
-[184]     DeckTop      1   = 牌库顶虚拟手牌（v10）：TopDeckAsHandAura 光环命中座次方且牌库非空时
+[186]     DeckTop      1   = 牌库顶虚拟手牌（v10）：TopDeckAsHandAura 光环命中座次方且牌库非空时
                              编码 deck[0] 全特征（zoneKind=7）；**未命中恒空槽（防泄露下一抽）**。
-[185..188] OppDeckExposed 4 = 对方牌库被展示卡（v10；RevealRules.GetExposedCards 区内序=玩家点卡组
+[187..190] OppDeckExposed 4 = 对方牌库被展示卡（v10；RevealRules.GetExposedCards 区内序=玩家点卡组
                              面板所见；己方牌库被展示卡不另设——身份已在 OwnDeck 块内）。cap=4 截断。
-[189]     Field(own)    1   = 场地专用槽·己方（v15 拆场地）：该侧战场区场地卡全特征（zoneKind=10，
-                             posX/posZ=场地格坐标）；无场地=空槽恒 0（valid=0 即无场地信号）。
-[190]     Field(opp)    1   = 场地专用槽·对方（同上；座次镜像——Build(seat) 时 [189]=seat 方场地）。
+[191]     Reserved(own) 1   = 原场地专用槽·己方（v15 起址；2026-12-03 场地概念移除后恒空 0，编号保留不复用）。
+[192]     Reserved(opp) 1   = 原场地专用槽·对方（同上恒空；编号保留不复用）。
 ```
 
 （v3 起 ZoneLayout(zone) 返回 (offset, cap) 单源供 CardIndex/TryZoneSlot 复用；WriteZone 的
@@ -359,22 +370,22 @@ Python reset 逐值断言；C# `TideObservation.LayoutVersion=10` 常量回显�
 
 | 项 | C# | Python | 期望值 |
 |---|---|---|---|
-| 布局版本 | TideHeadlessServer 回显 | `LAYOUT_VERSION` | 22 |
-| 卡特征维 | `TideObservation.NCard` | `N_CARD_FEATURES` | 158 |
-| 卡槽总数 | `TideObservation.MaxCardsTotal` | `MAX_CARDS` | 191 |
-| 全局维 | `TideObservation.NGlobal` | `N_GLOBAL_FEATURES` | 97 |
-| 动作特征维 | `TideObservation.NAction` | `N_ACTION_FEATURES` | 20 |
+| 布局版本 | TideHeadlessServer 回显 | `LAYOUT_VERSION` | 25 |
+| 卡特征维 | `TideObservation.NCard` | `N_CARD_FEATURES` | 160 |
+| 卡槽总数 | `TideObservation.MaxCardsTotal` | `MAX_CARDS` | 193 |
+| 全局维 | `TideObservation.NGlobal` | `N_GLOBAL_FEATURES` | 110 |
+| 动作特征维 | `TideObservation.NAction` | `N_ACTION_FEATURES` | 26 |
 | 动作上限 | `OnnxTidePolicy.MaxActions` / 枚举器守卫 | `MAX_ACTIONS` | 512 |
 | 每回合动作上限 | `TideHeadlessDriver.MaxActionsPerTurn` | — | 256 |
 | 动作类型值域 | `TideActionType` | 审计脚本对照表 | 0..13 见 §1 |
 | 位置分母 | BoardLayout.Width/Height | 常量 7/7 | 一致（v6 起 8→7） |
-| 己方牌库块 | `TideObservation.DeckBase=154 / DeckSlots=30` | §3 布局 | [154..183] **唯一卡分组**（v21） |
+| 己方牌库块 | `TideObservation.DeckBase=156 / DeckSlots=30` | §3 布局 | [156..185] **唯一卡分组**（v21） |
 | 牌库块张数 | `TideObservation.CountSlot=157` | `N_CARD_FEATURES` 派生 | 组内张数（其余区恒 1） |
-| 牌库顶槽 | `TideObservation.DeckTopSlot=184` | §3 布局 | 光环命中才编码（反泄露硬断言） |
-| 对方牌库展示块 | `TideObservation.OppDeckExposedBase=185` | §3 布局 | cap=4 区内序 |
+| 牌库顶槽 | `TideObservation.DeckTopSlot=186` | §3 布局 | 光环命中才编码（反泄露硬断言） |
+| 对方牌库展示块 | `TideObservation.OppDeckExposedBase=187` | §3 布局 | cap=4 区内序 |
 | 对方标签快照 | `GameCore.OriginalDeckOf` → g[50..57] | §5 布局 | 8 维静态 |
-| 己方标签快照（v21） | `GameCore.OriginalDeckOf` → g[88..95] | §5 布局 | 8 维静态（同函数同口径） |
-| 牌库截断标记（v21） | `TideObservation.DeckTruncatedSlot=96` | §5 布局 | 唯一卡 >30 种=1 |
+| 己方标签快照（v21；v25 迁 g[90..97]） | `GameCore.OriginalDeckOf` → g[90..97] | §5 布局 | 8 维静态（同函数同口径） |
+| 牌库截断标记（v21；v25 g[98]） | `TideObservation.DeckTruncatedSlot=98` | §5 布局 | 唯一卡 >30 种=1 |
 | 剩余可用元素块（v19） | `WriteRemainingElements` → g[58..69] | §5 布局 | 12 维（双方四色/Any/总量） |
 | 原子参数块（v19） | `CardIdentityService.AtomParamDim=9` → [41..148] | `ATOM_PARAM_DIM=9` | 12 槽 × 9 维 |
 | 战斗底盘槽（v21） | `CardIdentityService.ChassisAttackSlot=10 / ChassisGuardSlot=11` | `N_TYPE_SLOTS=12` 派生 | [10]=攻击/[11]=守卫（未声明=0） |

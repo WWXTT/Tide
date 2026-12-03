@@ -76,6 +76,8 @@ namespace CardCore.Editor.TideHeadless
         ///   缺省/未命中/自对弈空串）——Python 镜像口径断言用。
         ///   info.seed：本局实际种子（评估协议 v2，2026-11-22；0 = 未钉沿用环境流）——Python
         ///   reset 断言与请求一致，防老 Unity 静默忽略新字段。
+        ///   info.belief（信念批次 2026-12-04）：{oppHand,oppDeck,playSeat,playType,prophecyType,
+        ///   prophecyGroup}——信念头训练标签 + 预言行元数据；只走 info，不进 obs/奖励。
     ///
         /// 卡组口径（2026-09-21 主题卡组迁移，BattleDeckSources 统一取数；2026-10-30 modelTheme 扩展）：
         ///   自对弈 = 主题整组（三套随机其一）vs Cards.json 随机 30 张，随机换座；
@@ -662,6 +664,17 @@ namespace CardCore.Editor.TideHeadless
                     mHeroBonus = r.HeroRewardSum,
                     // v24（2026-12-01 P2）：keep-set 标签（decider 手牌槽对齐 obs cards_；非绿=空表）
                     keepLabels = r.KeepLabels == null ? null : new List<int>(r.KeepLabels),
+                    // 信念批次（2026-12-04 隐藏信息闭环）：信念头标签 + 逐行预言行元数据（只走 info，
+                    // 不进 obs/奖励；Python rollout 据此构造 belief_* 损失标签与预言 argmax 改选）
+                    belief = new HeadlessBelief
+                    {
+                        oppHand = r.OppHandNameIdx == null ? new List<int>() : new List<int>(r.OppHandNameIdx),
+                        oppDeck = r.OppDeckNameIdx == null ? new List<int>() : new List<int>(r.OppDeckNameIdx),
+                        playSeat = r.LastPlaySeat,
+                        playType = r.LastPlayType,
+                        prophecyType = r.ProphecyType == null ? new List<int>() : new List<int>(r.ProphecyType),
+                        prophecyGroup = r.ProphecyGroup == null ? new List<int>() : new List<int>(r.ProphecyGroup),
+                    },
                 },
             };
             return JsonUtility.ToJson(resp);
@@ -699,7 +712,21 @@ namespace CardCore.Editor.TideHeadless
             public float mHeroBonus;
             // v24（2026-12-01 P2）：keep-set 标签（decider 手牌槽对齐 obs cards_：1=keep/0=dump/-1=非手牌槽；
             // decider 非绿循环卡组=null→JsonUtility 序列化为空表，Python 侧按无效位处理）
-            public List<int> keepLabels; }
+            public List<int> keepLabels;
+            // 信念批次（2026-12-04 隐藏信息闭环）：信念头标签（只走 info，不进 obs/奖励）。
+            // oppHand/oppDeck=对手隐藏手牌/牌库的卡名稳定桶（TideNameIndex 0..1023）；
+            // playSeat/playType=本步最后一张手牌出牌（-1=无）；prophecyType/Group=逐行预言行元数据
+            // （长度=合法动作数；0=非预言行；改选只在同 Group 内进行）。
+            public HeadlessBelief belief; }
+        [Serializable] public class HeadlessBelief
+        {
+            public List<int> oppHand;
+            public List<int> oppDeck;
+            public int playSeat;
+            public int playType;
+            public List<int> prophecyType;
+            public List<int> prophecyGroup;
+        }
         [Serializable] public class HeadlessResponse { public string op; public HeadlessObs obs; public float reward; public bool done; public HeadlessInfo info; }
     }
 }

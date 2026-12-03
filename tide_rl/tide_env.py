@@ -55,6 +55,7 @@ class TideEnv(TideEnvTcp):
         opponent: str = "selfplay",   # 对手位：selfplay 自对弈 / simpleai 模型 vs SimpleAI
         model_theme: str = "",        # vs 脚本口径模型侧卡组主题（""=Cards 随机 30；红镜像传 "red"）
         model_doped: str = "",        # 掺卡口径主题（""=旧行为；阶段二传 "red"=整组每种−1+池随机补足）
+        model_pool: str = "theme",    # v25 2026-12-04：模型侧卡组池 theme/random/mixed（训练分布去背卡）
         picks_mode: str = "macro",    # v22 二期 S2a：目标拾取行模式 macro/step/both（默认 macro）
         chain_dims: int = 0,          # 2026-11-28：Python 侧派生链进度维数（0=旧 100 维口径）
         mask_shaping_lambda: float = 0.0,  # 动作预测 S4（v23 晚）：mask 事件奖励 λ；0=关
@@ -82,6 +83,12 @@ class TideEnv(TideEnvTcp):
             model_doped: 掺卡口径（2026-11-17 阶段二，AI训练说明 §0.1）：命中主题一侧卡组 =
                         整组每种 −1 张 + 训练池随机补足（红 30→25+5）；优先级高于 model_theme；
                         空=旧行为零差；info.modelDoped 回显实际命中 key
+            model_pool: 训练分布（v25 2026-12-04；**延后项，默认关闭**）：theme=旧行为（由
+                        model_theme/model_doped 决定）；random=每局训练池随机 30；mixed=每局在
+                        {随机 30, 掺卡红, 掺卡绿, 掺卡蓝} 四源均匀抽一。只改 reset 下发的模型
+                        卡组，不动观测/动作布局；评估显式带 modelTheme 时不生效。
+                        与 model_theme/model_doped 互斥（train_tide_complete 启动校验）。
+                        **启用前置=三预组达到 §1.2（红/蓝 ≥ 脚本+15pp、绿 parity）/ G4**。
             picks_mode: 目标拾取行模式（v22 二期 S2a）：macro=选项提交行（默认）/ step=A6
                         逐步行 / both=并存（诊断）。经 reset 协议 picksMode 下发、
                         info.picksMode 回显断言
@@ -131,6 +138,7 @@ class TideEnv(TideEnvTcp):
             opponent=opponent,
             model_theme=model_theme,
             model_doped=model_doped,
+            model_pool=model_pool,
             picks_mode=picks_mode,
             chain_dims=chain_dims,
             mask_shaping_lambda=mask_shaping_lambda,

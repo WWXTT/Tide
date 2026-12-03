@@ -36,7 +36,7 @@ namespace CardCore.AI
         /// - T6/T5：沃土 + 归根 + 2 小精灵 + 1 阿格洛斯（阿格洛斯留给「池中」那一张，多册余牌可铺）
         /// 沃土优先保带「费用降低（绿）」指示物的那张（T1 叠出来的 −4）。</summary>
         private static HashSet<Card> BuildKeepSet(GameCore core, Player me)
-            // v24（2026-12-01 P2）：函数体下沉 GreenPlan.BuildKeepSet（观测 g[107]/铺地折叠/keepLabels 共用单源），
+            // v24（2026-12-01 P2）：函数体下沉 GreenPlan.BuildKeepSet（观测 g[107]、v25 起 g[109]/铺地折叠/keepLabels 共用单源），
             // 此处委托——分段口径（T2/T4/T5-T6 的 needS/B/R/A 与沃土折扣层排序）见 GreenPlan 注释，值不变。
             => GreenPlan.BuildKeepSet(core, me);
 

@@ -8,7 +8,7 @@ using GameBoard;
 namespace CardCore.AI.NeuralEnv
 {
         // D4 拆分（2026-12-02）：区域编码写入（WriteZone/牌库分组/牌库顶/被展示/逐卡行）；类本体、字段与枚举入口仍在 TideObservation.cs。
-        // 2026-12-03 场地概念移除：场地卡专用槽写入已删，[189]/[190] 恒空。
+        // 2026-12-03 场地概念移除：场地卡专用槽写入已删，[191]/[192] 恒空（v25 起址前移）。
     public sealed partial class TideObservation
     {
         private void WriteZone(GameCore core, Player p, int baseSlot, Zone zone, int cap,
@@ -73,9 +73,9 @@ namespace CardCore.AI.NeuralEnv
         /// 代表卡全特征（身份/类型/参数三通路全吃；posX/posZ=-1、zoneKind=6），组内张数写
         /// 卡特征 [157] countInZone。30 槽=唯一卡**种类**上限——总张数不再影响可见性（绿 60 张
         /// 4 种=4 槽完整表达；v20 及以前每张物理卡一槽，30 槽截断后只剩 2 种）；剩余总张数照走 g[13]。
-        /// 唯一卡 &gt;30 种：按排序键截断（只编码前 30 组），g[96] deckTruncated=1 标记不静默。
+        /// 唯一卡 &gt;30 种：按排序键截断（只编码前 30 组），g[98] deckTruncated=1 标记不静默（v25 槽位 +2）。
         /// 对方牌库不进 cards_——走 g[50..57] 开局标签通道（真实玩家口径=开局展示的卡组标签）；
-        /// 己方开局标签 v21 起在 g[88..95]（WriteGlobals）。</summary>
+        /// 己方开局标签 v21 起在 g[88..95]、v25 起迁 g[90..97]（WriteGlobals）。</summary>
         private void WriteOwnDeck(GameCore core, Player seat)
         {
             var cards = core.ZoneManager.GetCards(seat, Zone.Deck);
@@ -219,7 +219,7 @@ namespace CardCore.AI.NeuralEnv
             }
         }
 
-        /// <summary>牌库开局标签 8 维（v9 牌库双通道·对侧 g[50..57]；v21 起己方 g[88..95] 同函数同口径）：
+        /// <summary>牌库开局标签 8 维（v9 牌库双通道·对侧 g[50..57]；v21 起己方 g[88..95]、v25 起 g[90..97] 同函数同口径）：
         /// [0..3] 四色张数（灰/红/蓝/绿=ManaType 0..3 序；逐色多计 Cost[色]&gt;0——与
         /// CardSorter.HasCostColor 同口径，多色卡在构成色各计一次）、[4..6] 费用三档张数
         ///（档值=Clamp(Round(TotalCost),1,9)：0 费并入 1 档、&gt;9 并入 9+——与 DeckBuilder

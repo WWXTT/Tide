@@ -10,7 +10,7 @@ namespace CardCore.AI.NeuralEnv
     public sealed partial class LegalActionEnumerator
     {
         /// <summary>战场单位列表：2026-12-03 场地概念移除后不再剔场地——按原序，
-        /// 枚举器循环下标与观测战场槽 [0..8] 的单位序编码对齐（CardIndex(zoneIndex)=单位序号）。</summary>
+        /// 枚举器循环下标与观测战场槽 [0..9]（v25 战场 10 槽）的单位序编码对齐（CardIndex(zoneIndex)=单位序号）。</summary>
         private static List<Card> BattlefieldUnits(ZoneManager zm, Player p)
         {
             var cards = zm.GetCards(p, Zone.Battlefield);

@@ -93,7 +93,7 @@ namespace GameBoard
 
         // ======================================== 空格 / 锚点计划 ========================================
 
-        /// <summary>己方单位区空格下标（UnitCells 序 0..8；无棋盘=空表——候选为空=不发动/默认计划）。</summary>
+        /// <summary>己方单位区空格下标（UnitCells 序 0..9〔v25 战场 10 格〕；无棋盘=空表——候选为空=不发动/默认计划）。</summary>
         public static List<int> FreeCells(BoardState board, Player controller)
         {
             var free = new List<int>();

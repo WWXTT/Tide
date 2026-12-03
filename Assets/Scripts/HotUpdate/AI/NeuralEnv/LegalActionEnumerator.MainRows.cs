@@ -128,7 +128,7 @@ namespace CardCore.AI.NeuralEnv
             // 与手牌出牌同构枚举（镜像引擎 PlayCard fromZone=Deck 路径；授权口=TopDeckPlaySource，
             // 引擎侧终审）。不放地/不充能（虚拟手牌规则：不计手牌上限/不可弃/放地）；响应窗口不枚举
             //（RespondPlay 恒手牌源，与引擎 PlayCardInResponse 口径一致）。
-            // sourceIndex=观测牌库顶槽 [184]（zoneKind=7 同卡同槽，模型可分）。
+            // sourceIndex=观测牌库顶槽 [186]（v25）（zoneKind=7 同卡同槽，模型可分）。
             if (!RuleAuraSystem.ScopeHits(RuleAuraComponents.TopDeckAsHandAura, me)) return;
             var deck = zm.GetCards(me, Zone.Deck);
             if (deck == null || deck.Count == 0) return;

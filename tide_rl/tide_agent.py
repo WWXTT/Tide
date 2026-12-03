@@ -11,9 +11,13 @@ Tide 简化 Actor-Critic 模型（路线 1：MLP/GRU）。
 - logits 增加一项 **动作行 attend 卡槽**（动作行对全部卡槽的一次 attention 读出，不再只靠
   gather 源/目标两张卡）；
 - 辅助头 aux = [剩余步数/512, timeout 概率, 到达链目标态]（训练期 MSE，不进 reward、不改最优策略；第三维=S3-3 2026-11-26）。
-- 动作预测辅助头（v23 动作预测 S3，2026-11-29）：mask_logits (batch, 191) = 每卡槽「下一步是否可用」
+- 动作预测辅助头（v23 动作预测 S3，2026-11-29）：mask_logits (batch, MAX_CARDS) = 每卡槽「下一步是否可用」
   （训练期 BCE，`mask_aux_coef`；标签由 rollout_common 按「同座次下一条决策点 + 身份列对齐」构造，
   不进 reward、不改最优策略；见 docs/动作预测_实施计划.md §3.1）。
+- 信念头（信念批次 2026-12-04 隐藏信息闭环；docs/AI训练_实施规划 §5C）：belief_type (B,3) +
+  belief_hand/belief_deck (B,N_NAME_POOL) —— 预测对手下一张类别与对手隐藏手牌/牌库卡名桶。
+  标签由 C# info.belief 下发（只进 loss，不进 reward/观测）；② 预言类别已改 C# 规则
+  （ProphecyTypeMemory，LAE 只产一行 Type:*），本头不再驱动决策，保留作离线探针/辅助损失。
 
 二期 S1b（2026-11-26，同计划 §3 S1-3b）牌库集合编码：v21 的己方牌库块（cards[154..183]，每种唯一卡
 一槽 + [157] 张数）一直在观测里，但被上面的卡槽池化和其他 160 多个槽混在一起读。现在 Actor / Critic
@@ -24,9 +28,9 @@ Tide 简化 Actor-Critic 模型（路线 1：MLP/GRU）。
 部署面（S1-6，改本文件前必读）：ONNX 由 __call__ 导出，输出必须仍是
 rstate_next / logits / value 三个；export_onnx.py 及全部评估/探针/蒸馏调用方都按 3 元组解包
 agent.apply——所以辅助头不进 __call__ 的返回值，训练侧用 method=TideRNNAgent.forward_with_mask
-取带 aux + mask_logits + keep_logits 的 6 元组（v24 P2 2026-12-01 加 keep-set 头；
+取带 aux + mask_logits + keep_logits + 信念三头的 9 元组（信念批次 2026-12-04 加信念头；
 forward_with_aux 保留旧 4 元组口径，内部转调前者）。
-两条路径构造的参数树相同（__call__ 也构造辅助头/动作预测头，只是丢弃其输出，
+两条路径构造的参数树相同（__call__ 也构造辅助头/动作预测头/信念头，只是丢弃其输出，
 导出图里被死码消除）。
 """
 
@@ -39,13 +43,22 @@ import flax
 import flax.linen as nn
 
 from tide_encoder import TideEncoder, DECK_BASE, DECK_END
-from tide_features import MAX_CARDS
+from tide_features import MAX_CARDS, N_NAME_POOL
 
 
 default_fc_init = nn.initializers.orthogonal(scale=jnp.sqrt(2))
 
 # attention 屏蔽用大负数（同 tide_encoder._NEG_INF：不用 finfo.min，全屏蔽行 softmax 仍有限）
 _MASK = -1e9
+
+# 信念头（信念批次 2026-12-04 隐藏信息闭环）：
+#   belief_type (B,3)        = 对手下一张打出的类别（Creature/Spell/Enchantment）logits；
+#   belief_hand (B,N_NAME)   = 对手当前手牌卡名桶（multi-label sigmoid）；
+#   belief_deck (B,N_NAME)   = 对手当前牌库卡名桶（multi-label sigmoid）。
+# 标签免费（C# info.belief；只进 loss，不进 reward/观测）；输出层零初始化，起步 logit=0，
+# 不冲击主干。ONNX 导出仍只取 __call__ 三输出（信念头训练期专用；② 预言 argmax 在
+# 训练/评估 rollout 侧生效，部署图不扩——见 docs/AI训练_实施规划 §5C.4）。
+BELIEF_TYPE_DIM = 3
 
 # 辅助头（S1-4；S3-3 2026-11-26 扩第三维）：aux = [剩余步数 / AUX_REMAIN_STEPS_DIV,
 # timeout 概率, 到达链目标态概率]。除数 512 为计划 §3 S1-4 定值；标签侧
@@ -303,14 +316,14 @@ class TideRNNAgent(nn.Module):
     def forward_with_aux(self, rstate, x, id_keep=None):
         """训练用前向：带辅助头输出（旧 4 元组口径，保留给既有单测/调用方）。
 
-        Args / Returns: 见 forward_with_mask（少最后一项 mask_logits）。
+        Args / Returns: 见 forward_with_mask（少最后五项 mask/keep/信念三头）。
         """
-        new_rstate, logits, value, aux, _, _ = self.forward_with_mask(rstate, x, id_keep)
-        return new_rstate, logits, value, aux
+        out = self.forward_with_mask(rstate, x, id_keep)
+        return out[0], out[1], out[2], out[3]
 
     @nn.compact
     def forward_with_mask(self, rstate, x, id_keep=None):
-        """训练用前向：带 aux + 动作预测辅助头 + keep-set 辅助头（v24 P2 2026-12-01）。
+        """训练用前向：aux + 动作预测 + keep-set + 信念三头（信念批次 2026-12-04）。
 
         Args:
             rstate: (h, c) or h — RNN 隐状态
@@ -319,16 +332,18 @@ class TideRNNAgent(nn.Module):
                      见 tide_encoder.TideCardEncoder）
 
         Returns:
-            new_rstate, logits, value, aux, mask_logits, keep_logits
+            new_rstate, logits, value, aux, mask_logits, keep_logits,
+            belief_type_logits, belief_hand_logits, belief_deck_logits
               logits: (batch, max_actions)
               value:  (batch,)
               aux:    (batch, AUX_DIM=3) = [剩余步数/512（线性）, timeout 概率（sigmoid）,
                       到达链目标态概率（sigmoid）——S3-3 2026-11-26 扩第三维]
               mask_logits: (batch, MAX_CARDS) = 每卡槽「下一步是否可用」的 logit
-                      （训练期 sigmoid+BCE；评估/导出不取用，__call__ 路径丢弃）
-              keep_logits: (batch, MAX_CARDS) = 每卡槽「是否属 keep 集」的 logit（v24 P2 §5.2：
-                      标签源=C# GreenPlan.BuildKeepSet 经 info.keepLabels 下发〔-1=无效〕；
-                      只进 loss（keep_aux_coef·BCE），不进 reward；__call__ 丢弃）
+              keep_logits: (batch, MAX_CARDS) = 每卡槽「是否属 keep 集」的 logit
+              belief_type_logits: (batch, 3) = 对手下一张打出类别 logits（0=Creature/1=Spell/
+                      2=Enchantment）；训练期 CE，② 预言取 argmax（rollout/eval 侧）
+              belief_hand_logits: (batch, N_NAME_POOL) = 对手手牌卡名桶 multi-label logits
+              belief_deck_logits: (batch, N_NAME_POOL) = 对手牌库卡名桶 multi-label logits
         """
         c = self.channels
 
@@ -439,7 +454,30 @@ class TideRNNAgent(nn.Module):
             kernel_init=nn.initializers.zeros, bias_init=nn.initializers.zeros,
         )(keep_hidden)[..., 0]                                     # (B, MAX_CARDS)
 
-        return new_rstate, logits, value, aux, mask_logits, keep_logits
+        # 9. 信念头（信念批次 2026-12-04 隐藏信息闭环）：
+        #    读同一份 enhanced_global（与 aux/mask/keep 同源），一个共享隐层 + 三个零初始化输出。
+        #    - belief_type: 3 类 CE（对手下一张打出的类别；标签由 Python 前向扫描 info.belief 得到）
+        #    - belief_hand/deck: N_NAME_POOL 桶 multi-label BCE（对手当前隐藏手牌/牌库卡名）
+        #    只进训练 loss（belief_aux_coef），不进 reward、不改最优策略；__call__ 丢弃。
+        #    输出层零初始化：起步 logit=0（type 均匀、名字 p=0.5），不冲击主干。
+        belief_hidden = nn.relu(nn.Dense(
+            c, dtype=self.dtype, param_dtype=self.param_dtype,
+            kernel_init=default_fc_init)(enhanced_global))
+        belief_type_logits = nn.Dense(
+            BELIEF_TYPE_DIM, dtype=self.dtype, param_dtype=self.param_dtype,
+            kernel_init=nn.initializers.zeros, bias_init=nn.initializers.zeros,
+        )(belief_hidden)                                           # (B, 3)
+        belief_hand_logits = nn.Dense(
+            N_NAME_POOL, dtype=self.dtype, param_dtype=self.param_dtype,
+            kernel_init=nn.initializers.zeros, bias_init=nn.initializers.zeros,
+        )(belief_hidden)                                           # (B, N_NAME_POOL)
+        belief_deck_logits = nn.Dense(
+            N_NAME_POOL, dtype=self.dtype, param_dtype=self.param_dtype,
+            kernel_init=nn.initializers.zeros, bias_init=nn.initializers.zeros,
+        )(belief_hidden)                                           # (B, N_NAME_POOL)
+
+        return (new_rstate, logits, value, aux, mask_logits, keep_logits,
+                belief_type_logits, belief_hand_logits, belief_deck_logits)
 
 
 def create_tide_agent(

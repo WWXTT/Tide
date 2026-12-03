@@ -28,7 +28,7 @@ opponent=simpleai+theme，Unity 零改）；checkpoints=历史快照池当对手
 "all"=三预组都要评一遍 → 6 格标尺全填，绿 bootcamp 这类单主题训练也出 6 格；这类 run 的
 红/蓝格 = 未训练 floor，只作参照、不作验收）。
 策略：
-1. 使用 ygo-agent 的 PPO 损失（jit + 整批前向，rollout 记录 rstate 保证更新期口径一致）
+1. 使用本地 `ppo_losses`（源自 ygo-agent，MIT）的 PPO 损失（jit + 整批前向，rollout 记录 rstate 保证更新期口径一致）
 2. 对局跨更新窗口延续（rollout_common），episode 统计真实完结
 3. 训练统计每个 update 落盘 stats.jsonl（loss/ep_ret/ep_len/sps，可 tail 实时跟踪）
 4. YOLO 风格模型保存：best/（评估刷新纪录时覆盖）+ last/（周期覆盖，退出时也存）
@@ -40,6 +40,10 @@ LAYOUT_VERSION 保持 21）在本脚本里的三处接线：
 - 动作预测辅助头（S3，v23 2026-11-29）：loss += mask_aux_coef·masked BCE(mask_logits, 手牌下一步是否可用)，
   标签由 rollout_common.mask_aux_labels 按「同座次下一条决策点 + 身份列对齐」构造；不进 reward、
   不改最优策略。stats.jsonl 增 mask_aux_loss / mask_pos_rate / mask_valid_rows / fixable_to_usable。
+- 信念头（信念批次 2026-12-04，docs/AI训练_实施规划 §5C）：loss += belief_aux_coef·
+  [3 类 CE(下一张对手出牌类别) + 手牌/牌库卡名桶 multi-label BCE]；标签由 C# info.belief
+  免费下发（只进 loss，不进 reward/观测）；② 预言取 belief_type argmax（rollout/eval 侧）。
+  stats.jsonl 增 belief_aux_loss / belief_type_acc / belief_type_rows / belief_name_rows。
 - 身份通路 dropout（S1-2）：rollout 逐步抽掩码并记录，更新期用**同一个**掩码重算
   （ratio 首个 epoch 精确为 1）；--identity-dropout 0 可关（TIDE_TRAIN_OVERRIDE 同样可改）。
 - --init-params（S1-5）：由严格结构匹配改为形状匹配合并，启动时打印 loaded/fresh 清单。
@@ -73,13 +77,8 @@ import flax
 import optax
 from flax.training.train_state import TrainState
 
-# 复用 ygo-agent PPO 损失
-import sys
-ygo_agent_path = Path(__file__).parent.parent / "ygo-agent-main"
-if ygo_agent_path.exists():
-    sys.path.insert(0, str(ygo_agent_path))
-
-from ygoai.rl.jax import clipped_surrogate_pg_loss, mse_loss, entropy_loss
+# PPO 损失（2026-12-04 本地化：源自 ygo-agent，MIT；训练不再依赖 ygo-agent-main）
+from ppo_losses import clipped_surrogate_pg_loss, mse_loss, entropy_loss
 
 from tide_env import TideEnv
 from tide_agent import create_tide_agent, TideRNNAgent, merge_params_by_shape
@@ -88,7 +87,7 @@ from tide_features import (
     init_rstate, sample_input,
     ACTION_F_TYPE, ACTION_F_TARGET_KIND, ACTION_TYPES, NEW_ACTION_TYPES,
     ACTION_F_NTARGETS, ACTION_F_COST,
-    GLOBAL_F_DECISION_CONTEXT, LAYOUT_VERSION,
+    GLOBAL_F_DECISION_CONTEXT, LAYOUT_VERSION, N_NAME_POOL,
 )
 from rollout_common import (
     rollout_single_env,
@@ -100,6 +99,7 @@ from opponent_pool import (
     CheckpointPool, OpponentSampler, OpponentPoolEnv,
     POOL_MODES, DEFAULT_MIXED_WEIGHTS, THEME_KEYS,
 )
+from model_pool import MODEL_POOL_MODES
 
 # ---- 判据单源（A2 2026-11-24 回到一期训练目标）：基线表/纪元/判定/选点全部迁至
 # phase1_criterion.py（纯标准库，训练/评估/认证三方共用）；本文件 import 转发旧名，
@@ -225,7 +225,10 @@ def make_ppo_update(args):
 
     返回 ppo_update(ts, b_obs, b_rstates, b_actions, b_old_logprobs, b_advantages, b_returns,
                     b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep,
-                    b_keep_target, b_keep_valid, b_key_row_ban) → (ts, loss, 诊断八元组)
+                    b_keep_target, b_keep_valid, b_key_row_ban,
+                    b_belief_type_target, b_belief_type_valid,
+                    b_belief_hand_target, b_belief_deck_target, b_belief_name_valid)
+                   → (ts, loss, 诊断十元组)
       b_aux_labels (N,3) / b_aux_mask (N,)：辅助头标签与有效性（rollout_common 按局回填；
       三维=[剩余步数/512, timeout, 到达链目标态]——S3-3 2026-11-26 扩第三维，旧 2 维
       checkpoint 热启动时 aux 头经 merge_params_by_shape 落 fresh）
@@ -237,15 +240,22 @@ def make_ppo_update(args):
       info.keepLabels（C# GreenPlan.BuildKeepSet 单源，与 obs 同停靠点对齐）；缺失步全零不计
       b_key_row_ban (N, MAX_ACTIONS) bool：key 铺地行退火禁矩阵（v24 P2）——采样时已把
       被禁行 logits 压 -1e9，更新期 logprob 重算必须同口径（否则 ratio 有偏）；全 False=关
-      诊断八元组 = (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss, keep_loss)
+      b_belief_type_target/valid (N,)：对手下一张出牌类别（0..2）与有效性（信念批次 2026-12-04）
+      b_belief_hand_target/b_belief_deck_target (N, N_NAME_POOL)：对手隐藏手牌/牌库卡名桶 multi-label
+      b_belief_name_valid (N,)：名字标签有效性（老协议/窗口末=0，不计 loss）
+      诊断十元组 = (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss,
+                   keep_loss, belief_loss, belief_type_acc)
     """
 
     @jax.jit
     def ppo_update(ts, b_obs, b_rstates, b_actions, b_old_logprobs, b_advantages, b_returns,
                    b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep,
-                   b_keep_target, b_keep_valid, b_key_row_ban):
+                   b_keep_target, b_keep_valid, b_key_row_ban,
+                   b_belief_type_target, b_belief_type_valid,
+                   b_belief_hand_target, b_belief_deck_target, b_belief_name_valid):
         def loss_fn(params):
-            _, logits, values, aux_pred, mask_logits, keep_logits = ts.apply_fn(
+            (_, logits, values, aux_pred, mask_logits, keep_logits,
+             belief_type_logits, belief_hand_logits, belief_deck_logits) = ts.apply_fn(
                 params, b_rstates, b_obs, id_keep=b_id_keep,
                 method=TideRNNAgent.forward_with_mask)
             # v24 P2：key 铺地行退火禁令——与采样侧同一份禁矩阵（rollout 记录入批），
@@ -277,13 +287,37 @@ def make_ppo_update(args):
             keep_bce = (jnp.maximum(keep_logits, 0.0) - keep_logits * b_keep_target
                         + jnp.log1p(jnp.exp(-jnp.abs(keep_logits))))
             keep_loss = (keep_bce * b_keep_valid).sum() / jnp.maximum(b_keep_valid.sum(), 1.0)
+            # 信念头（信念批次 2026-12-04 隐藏信息闭环）：只进 loss，不进 reward/观测。
+            # type=3 类 CE（对手下一张打出的类别）；hand/deck=卡名桶 multi-label BCE。
+            # 各按有效样本归一；全无效（老协议/窗口）→ 0、梯度 0。
+            type_logp = jax.nn.log_softmax(belief_type_logits)
+            type_ce = -jnp.take_along_axis(
+                type_logp, b_belief_type_target[:, None], axis=1)[:, 0]
+            type_loss = ((type_ce * b_belief_type_valid).sum()
+                         / jnp.maximum(b_belief_type_valid.sum(), 1.0))
+            hand_bce = (jnp.maximum(belief_hand_logits, 0.0)
+                        - belief_hand_logits * b_belief_hand_target
+                        + jnp.log1p(jnp.exp(-jnp.abs(belief_hand_logits))))
+            deck_bce = (jnp.maximum(belief_deck_logits, 0.0)
+                        - belief_deck_logits * b_belief_deck_target
+                        + jnp.log1p(jnp.exp(-jnp.abs(belief_deck_logits))))
+            name_bce = (hand_bce + deck_bce) / (2.0 * jnp.asarray(b_belief_hand_target.shape[1], jnp.float32))
+            name_loss = ((name_bce.sum(axis=-1) * b_belief_name_valid).sum()
+                         / jnp.maximum(b_belief_name_valid.sum(), 1.0))
+            belief_loss = type_loss + name_loss
+            belief_type_acc = (((jnp.argmax(belief_type_logits, axis=-1)
+                                == b_belief_type_target).astype(jnp.float32)
+                               * b_belief_type_valid).sum()
+                              / jnp.maximum(b_belief_type_valid.sum(), 1.0))
             loss = (pg_loss + args.vf_coef * v_loss - args.ent_coef * entropy
                     + args.aux_coef * aux_loss + args.mask_aux_coef * mask_loss
-                    + args.keep_aux_coef * keep_loss)
+                    + args.keep_aux_coef * keep_loss
+                    + args.belief_aux_coef * belief_loss)
             # 诊断量（不进梯度）：k3 KL 估计（恒非负）与 clip 触发率——epoch≥2 才有意义
             approx_kl = ((ratios - 1.0) - logratio).mean()
             clipfrac = (jnp.abs(ratios - 1.0) > args.clip_coef).mean()
-            return loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss, keep_loss)
+            return loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss,
+                          keep_loss, belief_loss, belief_type_acc)
 
         (loss, diag), grads = jax.value_and_grad(loss_fn, has_aux=True)(ts.params)
         ts = ts.apply_gradients(grads=grads)
@@ -337,6 +371,9 @@ class Args:
     # 「是否属当前段 keep 集」的 masked BCE——标签源 C# GreenPlan.BuildKeepSet（脚本判据单源，
     # 经 info.keepLabels 下发，免费）；只进 loss，不进 reward、不改最优策略；0 = 关闭
     keep_aux_coef: float = 0.1
+    # 信念头（信念批次 2026-12-04 隐藏信息闭环，docs/AI训练_实施规划 §5C）：aux=对手下一张类别 CE +
+    # 对手手牌/牌库卡名 multi-label BCE，只做辅助任务（不进 reward、不改最优策略）；0 = 关闭
+    belief_aux_coef: float = 0.1
     # key 铺地行退火三段表（v24 P2，用户拍板 2026-12-01；rollout_common.key_mask_schedule）：
     # step < expand（默认 50k）只禁「烧手里最后一张归根/阿格洛斯」（[8]==2）；expand..until
     # （100k）扩到整个 keep 集（[8]≥1）；until..until+release（50k）按比例随机解禁线性放开；
@@ -345,8 +382,12 @@ class Args:
     key_mask_until: int = 100_000
     key_mask_release: int = 50_000
     # 二期 S1-2（2026-11-26）：身份通路训练期 dropout 概率 p——逐身份槽以 p 置 0（保留者 ×1/(1-p)），
-    # 逼网络依赖类型/参数通路；评估/导出恒关闭。掩码采样与更新期复用同一个，见 rollout_common
-    identity_dropout: float = 0.1
+    # 逼网络依赖类型/参数通路；评估/导出恒关闭。掩码采样与更新期复用同一个，见 rollout_common。
+    # v25（2026-12-04「身份通路去背卡」）：默认 0.1 → 0.5——0.1 时九成身份槽可见，精确内容哈希
+    # 基本完整，"背下这张牌"比"理解原子组合"省力；0.5 时整行哈希多数步不完整，模型只能更多
+    # 依赖类型/参数/原子集合通路，逼泛化。代价=三预组极限强度略降、需要更多局数
+    # （用户 2026-12-04 定案，可最先做）。
+    identity_dropout: float = 0.5
     # 二期 S2a（2026-11-26，v22）：目标拾取行模式——macro=多步计划只产选项提交行（默认；
     # 选中后 OpenAndAutoComplete 按共享序一次选满提交）/ step=A6 逐步行（现状口径）/
     # both=并存（仅诊断，摊薄 logits 不进训练）。经 reset 协议 picksMode 下发、回显断言
@@ -413,6 +454,13 @@ class Args:
     # 训练池随机补足（红 30→25+5）；vs 脚本=模型侧、自对弈=一侧（另一侧主题整组/随机 30 各半）；
     # 优先级高于 model_theme；空 = 旧行为零差。CLI --model-doped，info.modelDoped 回显断言。
     model_doped: str = ""
+    # 训练分布·模型侧卡组池（v25 2026-12-04；**延后项，默认关闭**）：theme=旧行为（由 model_theme/
+    # model_doped 决定）/ random=每局训练池随机 30 / mixed=每局在 {随机30, 掺卡红, 掺卡绿,
+    # 掺卡蓝} 四源均匀抽一。只改 reset 下发的模型卡组，不动观测/动作布局与卡表；评估每次显式
+    # 下发 modelTheme（三预组），不受本项影响。与 model_theme/model_doped 互斥（启动校验）。
+    # **启用前置=三预组达到 §1.2（红/蓝 ≥ 脚本+15pp、绿 parity）/ G4；未达线不要开**——
+    # 预组没学会就换牌，读数不可归因。CLI --model-pool。
+    model_pool: str = "theme"
     # 评估基准主题（2026-11-02 C 期起三主题口径）：空串 = red/green/blue 三主题各跑
     # eval_episodes 局、输出分主题胜率（早停/best 仍按总胜率）；"red" 单主题；
     # "red,green" 逗号列表。CLI --eval-theme。旧默认 "red"（2026-09-22 临时只评红，
@@ -546,6 +594,8 @@ def evaluate_greedy(agent_apply, params, env, args, num_episodes=20, opponent=No
             rstate, logits, _ = agent_apply(params, rstate, obs_batch)
             # P1（2026-11-25）：采样主口径（argmax 旧口径废弃——到达率读数系统性偏高，
             # 见 e2_sample_vs_greedy.json）；logits 已屏蔽非法动作，categorical 直接用。
+            # 预言类别已由 C# ProphecyTypeMemory 在 LAE 侧定稿（2026-12-04 二次定案），
+            # 这里不再按 belief_type 改选。
             rng, sub = jax.random.split(rng)
             action = int(jax.random.categorical(sub, logits[0]))
             obs, reward, done, truncated, info = env.step(action)
@@ -796,6 +846,7 @@ def train(args: Args):
         opponent=args.opponent,
         model_theme=args.model_theme,
         model_doped=args.model_doped,
+        model_pool=args.model_pool,
         picks_mode=args.picks_mode,
         startup_timeout=args.startup_timeout,
         step_timeout=args.step_timeout,
@@ -952,6 +1003,10 @@ def train(args: Args):
     # 近 100 局均值——λ·ΔΦ 分量逼近/超过终局 ±1 时该值 → 0.5+，是「塑形淹没终局」
     # 的直接监控量（2026-09-11 事故局 λ=0.02 时 ep_ret 冲到 +161 即此症）
     episode_shaping_shares = deque(maxlen=100)
+    # v25 2026-12-04（--model-pool）：模型卡组来源 -> [wins, decisive_games] 累计。
+    # 与 episode_returns 同生命周期（整个 run），stats.jsonl 每行给快照——分源读数
+    # 不替代 6 格评估，只回答"训练分布有没有按预期进来、随机池是不是明显更弱"。
+    model_pool_wins = {}
 
     # best 选点初值：**必须比任何合法选择值都小**。选择值在 6 格口径下 = min(格胜率 − 门槛)，
     # 只要有任一格没过门槛就是负数（2026-11-20 实测 −0.28 ~ −0.59）；初值写 0.0 会让
@@ -975,11 +1030,13 @@ def train(args: Args):
         for e in envs:
             obs, info = e.reset()
             # v19 绿套补盲：首局主题登记（rollout 内 reset 后由 rollout_single_env 维护）
+            # v25 2026-12-04：同批登记模型卡组来源（--model-pool 分源胜率读数）
             try:
                 e.carry_ep_theme = str(getattr(e, "_last_model_theme", "") or "")
+                e.carry_ep_pool = str(getattr(e, "_last_model_pool", "") or "")
             except AttributeError:
                 pass
-            carries.append([obs, init_rstate(args.rnn_type), 0.0, 0, 0.0, _seat_of(info)])
+            carries.append([obs, init_rstate(args.rnn_type), 0.0, 0, 0.0, _seat_of(info), info])
 
         for update in range(1, num_updates + 1):
             update_start = time.time()
@@ -1011,7 +1068,7 @@ def train(args: Args):
             rollout_data = []
 
             for env_id, e in enumerate(envs):
-                obs, rstate, pend_ret, pend_len, pend_shaping, seat = carries[env_id]
+                obs, rstate, pend_ret, pend_len, pend_shaping, seat, carry_info = carries[env_id]
                 # v24 P2：key 铺地行退火（三段表）——按窗口起始 global_step 算本窗口档位；
                 # 评估/探针不走这里（evaluate_greedy 直接 argmax，无 mask）
                 km_sev, km_release = key_mask_schedule(
@@ -1026,9 +1083,11 @@ def train(args: Args):
                     prune_loop_steps=args.prune_loop_steps,
                     identity_dropout=args.identity_dropout,
                     key_mask=cur_key_mask,
+                    cur_info=carry_info,
                 )
                 rollout_data.append(data)
-                carries[env_id] = [obs, rstate, pending[0], pending[1], pending[2], data["next_seat"]]
+                carries[env_id] = [obs, rstate, pending[0], pending[1], pending[2],
+                                   data["next_seat"], data.get("next_info")]
 
                 for ep in episodes:
                     episode_returns.append(ep.ret)
@@ -1043,6 +1102,13 @@ def train(args: Args):
                                      if ep.model_seat in (0, 1) else ep.winner == "0")
                         win_window += 1 if model_won else 0
                         loss_window += 0 if model_won else 1
+                        # v25 2026-12-04：模型卡组池分源战绩（只计分出胜负的局）——
+                        # random30/doped:* 与 theme 分列，验证训练分布确实按预期采样，
+                        # 以及"三预组极限强度只是略降"（theme 分源胜率不塌）
+                        _pool_tag = getattr(ep, "pool", "") or "theme"
+                        _prec = model_pool_wins.setdefault(_pool_tag, [0, 0])
+                        _prec[1] += 1
+                        _prec[0] += 1 if model_won else 0
                     # 塑形占比分量拆分：终局步奖励 = ret − shaping_ret（±1 / 超时 -1 / 平 0）
                     shaping_abs = abs(ep.shaping_ret)
                     terminal_abs = abs(ep.ret - ep.shaping_ret)
@@ -1223,6 +1289,24 @@ def train(args: Args):
                     [d["key_row_ban"][d["learner"]] for d in rollout_data])
                 b_key_row_ban = jnp.array(b_key_row_ban_np)
                 key_mask_banned_frac = float(b_key_row_ban_np.mean())
+                # 信念批次（2026-12-04）信念头标签：与学习者批次同序同过滤（只进 loss）
+                b_belief_type_target_np = np.concatenate(
+                    [d["belief_type_target"][d["learner"]] for d in rollout_data])
+                b_belief_type_valid_np = np.concatenate(
+                    [d["belief_type_valid"][d["learner"]] for d in rollout_data])
+                b_belief_hand_target_np = np.concatenate(
+                    [d["belief_hand_target"][d["learner"]] for d in rollout_data])
+                b_belief_deck_target_np = np.concatenate(
+                    [d["belief_deck_target"][d["learner"]] for d in rollout_data])
+                b_belief_name_valid_np = np.concatenate(
+                    [d["belief_name_valid"][d["learner"]] for d in rollout_data])
+                b_belief_type_target = jnp.array(b_belief_type_target_np, dtype=jnp.int32)
+                b_belief_type_valid = jnp.array(b_belief_type_valid_np, dtype=jnp.float32)
+                b_belief_hand_target = jnp.array(b_belief_hand_target_np, dtype=jnp.float32)
+                b_belief_deck_target = jnp.array(b_belief_deck_target_np, dtype=jnp.float32)
+                b_belief_name_valid = jnp.array(b_belief_name_valid_np, dtype=jnp.float32)
+                belief_type_valid_rows = int(b_belief_type_valid_np.sum())
+                belief_name_valid_rows = int(b_belief_name_valid_np.sum())
                 b_id_keep = None
                 if all(d["id_keep"] is not None for d in rollout_data):
                     b_id_keep = jnp.array(np.concatenate(
@@ -1235,11 +1319,14 @@ def train(args: Args):
             if not skip_update:
                 for _ in range(args.update_epochs):
                     train_state, loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss,
-                                        mask_loss, keep_loss) = ppo_update(
+                                        mask_loss, keep_loss, belief_loss,
+                                        belief_type_acc) = ppo_update(
                         train_state, b_obs, b_rstates, b_actions,
                         b_old_logprobs, b_advantages, b_returns,
                         b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep,
                         b_keep_target, b_keep_valid, b_key_row_ban,
+                        b_belief_type_target, b_belief_type_valid,
+                        b_belief_hand_target, b_belief_deck_target, b_belief_name_valid,
                     )
 
             update_time = time.time() - update_start
@@ -1292,6 +1379,13 @@ def train(args: Args):
                 "keep_label_rate": round(keep_pos_rate, 4),
                 "keep_valid_rows": keep_valid_rows,
                 "keep_aux_coef": args.keep_aux_coef,
+                # 信念批次（2026-12-04）信念头：loss / 类别准确率 / 有效标签行数 / 系数
+                # （type 类别准确率=离线命中率的在线近似；卡名 top-k 命中率离线验收另行统计）
+                "belief_aux_loss": float(belief_loss),
+                "belief_type_acc": round(float(belief_type_acc), 4),
+                "belief_type_rows": belief_type_valid_rows,
+                "belief_name_rows": belief_name_valid_rows,
+                "belief_aux_coef": args.belief_aux_coef,
                 "key_mask_banned_frac": round(key_mask_banned_frac, 4),
                 "identity_dropout": args.identity_dropout,
                 "alpha": [round(w, 4) for w in pathway_weights(train_state.params)],
@@ -1338,6 +1432,14 @@ def train(args: Args):
                 # 快照 label），与 info.opponentSource 同口径——日志/stats 双通道可对账
                 "oppPool": dict(pool_env.source_counts),
                 "fsp": bool(args.fsp),
+                # v25 2026-12-04（--model-pool）：训练分布模式 + 模型卡组来源累计 reset 次数 +
+                # 分源战绩（source -> [wins, decisive_games]）。评估显式下发 modelTheme 的局
+                # 不进 env.model_pool_counts，避免每次 6 格评估污染训练分布读数。
+                "model_pool": args.model_pool,
+                "modelPool": {
+                    "sources": dict(getattr(env, "model_pool_counts", {}) or {}),
+                    "win": {k: list(v) for k, v in model_pool_wins.items()},
+                },
                 # L3-A 循环治理（2026-11-18 方案 §5.6）：L1/L2 收口次数 + 剪枝占比 +
                 # 回合步数峰值——全 0/低位=环境健康；loop_events 突然飙高=新卡引入新循环，
                 # 停训检查（方案 §9.2）
@@ -1392,6 +1494,12 @@ def train(args: Args):
                     dist = " ".join(f"{k}×{v}" for k, v in sorted(pool_env.source_counts.items()))
                     print(f"  [对手池] opponentSource 累计: {dist}"
                           + (" | fsp=true" if args.fsp else ""), flush=True)
+                # v25 2026-12-04（--model-pool）：训练分布来源累计 + 分源战绩，和控制台同屏可读；
+                # 与 stats.jsonl 的 modelPool 字段同源（random30/doped:* 不复用 6 格评估读数）
+                if args.model_pool != "theme":
+                    dist = " ".join(f"{k}×{v}" for k, v in sorted(env.model_pool_counts.items()))
+                    rec = " ".join(f"{k} {w}/{g}" for k, (w, g) in sorted(model_pool_wins.items()))
+                    print(f"  [模型卡组池] 来源累计: {dist} | 分源胜/局: {rec}", flush=True)
 
             # ==================== 评估（复用训练 env；进行中的对局被打断） ====================
             if update % eval_every_updates == 0:
@@ -1404,7 +1512,7 @@ def train(args: Args):
                     sp_win_rate, sp_wins, sp_losses, sp_draws, sp_avg_len, _, _ = evaluate_greedy(
                         jit_apply, train_state.params, env, args,
                         args.eval_episodes, opponent="selfplay",
-                    )
+                        )
                     write_eval_row("selfplay_first_seat", "", sp_win_rate, sp_wins, sp_losses,
                                    sp_draws, sp_avg_len, args.eval_episodes, update)
                 # 口径 2（自对弈训练时）/ 唯一口径（simpleai 训练时）：vs 脚本主题卡组模型胜率
@@ -1421,7 +1529,7 @@ def train(args: Args):
                         jit_apply, train_state.params, env, args, args.eval_episodes,
                         opponent=eval_opponent, theme=eval_themes[0],
                         model_theme=model_themes[0],
-                    )
+                        )
                     # 单对分支：手工构造与 multi 同构的矩阵（键=唯一 (模型卡组, 对手主题) 对；
                     # 末位 len_sum 与 multi 同构，B2 矩阵行 avg_len 用）
                     _n = wins + losses_ + draws
@@ -1434,7 +1542,7 @@ def train(args: Args):
                     win_rate, wins, losses_, draws, avg_length, theme_stats, cell_stats, matrix_stats = evaluate_greedy_multi(
                         jit_apply, train_state.params, env, args, args.eval_episodes,
                         opponent=eval_opponent, themes=eval_themes, model_themes=model_themes,
-                    )
+                        )
                 for theme_key, t in sorted(theme_stats.items()):
                     if t[3] > 0:
                         write_eval_row("vs_script", theme_key, t[0] / t[3], t[0], t[1], t[2],
@@ -1677,6 +1785,12 @@ if __name__ == "__main__":
     parser.add_argument("--model-doped", default="",
                         help="掺卡口径（2026-11-17 阶段二）：命中主题一侧 = 整组每种 −1 + 训练池随机补足"
                              "（红 30→25+5）；优先级高于 --model-theme；空=旧行为")
+    parser.add_argument("--model-pool", default=None, choices=MODEL_POOL_MODES,
+                        help="训练分布·模型侧卡组池（v25 2026-12-04，**延后项**；默认 theme=旧行为）："
+                             "random=每局训练池随机 30；mixed=每局 25%% 纯随机 30 + 75%% 掺卡"
+                             "（红/绿/蓝各 25%%）。**启用前置=三预组达到 §1.2（红/蓝 ≥ 脚本+15pp、"
+                             "绿 parity）/ G4；未达线不要开**。与 --model-theme/--model-doped/--green-prefix "
+                             "互斥；只对 --opponent simpleai；评估仍用三预组（--eval-model-theme all）")
     parser.add_argument("--shaping-lambda", type=float, default=None,
                         help="塑形 λ 显式覆盖（默认不变）：0 = 关闭塑形——非终局奖励恒 0，"
                              "只留终局 ±1（λ=0 基线消融。旧口径 λ=0 发不下去、Unity 缺省回落 "
@@ -1712,8 +1826,9 @@ if __name__ == "__main__":
                              "二期 S1-5（2026-11-26）起为形状匹配合并：同名同形状的叶子继承旧权重、"
                              "其余保留本次初始化，启动时打印 loaded/fresh 清单")
     parser.add_argument("--identity-dropout", type=float, default=None,
-                        help="身份通路训练期 dropout 概率 p（二期 S1-2，默认 0.1）；0 = 关闭"
-                             "（身份 Embed 恒等进入，消融用）。优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+                        help="身份通路训练期 dropout 概率 p（二期 S1-2；v25 2026-12-04 去背卡默认 "
+                             "0.5，旧默认 0.1）；0 = 关闭（身份 Embed 恒等进入，消融用）。"
+                             "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
     parser.add_argument("--picks-mode", default=None, choices=("macro", "step", "both"),
                         help="目标拾取行模式（二期 S2a v22，默认 macro）：macro=多步计划只产选项"
                              "提交行（一次完成）；step=A6 逐步行（现状）；both=并存（仅诊断）。"
@@ -1726,6 +1841,10 @@ if __name__ == "__main__":
                         help="keep-set 辅助头权重（v24 P2 2026-12-01，默认 0.1）：每手牌"
                              "「是否属当前段 keep 集」的 masked BCE（标签源 C# GreenPlan.BuildKeepSet），"
                              "只进 loss；0 = 关闭。优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--belief-aux-coef", type=float, default=None,
+                        help="信念头权重（信念批次 2026-12-04，默认 0.1）：对手下一张类别 CE + 对手"
+                             "隐藏手牌/牌库卡名 multi-label BCE，只进 loss、不进 reward/观测；"
+                             "0 = 关闭。优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
     parser.add_argument("--key-mask-expand", type=int, default=None,
                         help="key 铺地行退火·窄禁段长（v24 P2，默认 50000）：step<该值只禁"
                              "「烧手里最后一张归根/阿格洛斯」（动作特征 [8]==2）。0=与 until 对齐语义见 until")
@@ -1768,6 +1887,8 @@ if __name__ == "__main__":
     cli = parser.parse_args()
     args.model_theme = cli.model_theme
     args.model_doped = cli.model_doped
+    if cli.model_pool is not None:
+        args.model_pool = cli.model_pool
     if cli.init_params:
         args.init_params = cli.init_params
     if cli.no_prune:
@@ -1849,6 +1970,11 @@ if __name__ == "__main__":
         args.keep_aux_coef = cli.keep_aux_coef
     if args.keep_aux_coef < 0.0:
         raise SystemExit(f"[!] keep_aux_coef 须 ≥0，得到 {args.keep_aux_coef}")
+    # --belief-aux-coef（信念批次 2026-12-04）：命令行优先；须 ≥0（0 = 关闭信念头）
+    if cli.belief_aux_coef is not None:
+        args.belief_aux_coef = cli.belief_aux_coef
+    if args.belief_aux_coef < 0.0:
+        raise SystemExit(f"[!] belief_aux_coef 须 ≥0，得到 {args.belief_aux_coef}")
     if cli.key_mask_expand is not None:
         args.key_mask_expand = cli.key_mask_expand
     if cli.key_mask_until is not None:
@@ -1915,6 +2041,31 @@ if __name__ == "__main__":
         else:
             args.opponent = cli.opponent
 
+    # --model-pool（v25 2026-12-04「身份通路去背卡」）：口径不是超参——只接受 simpleai
+    # （selfplay 没有"模型侧卡组"归属，分源统计无从谈起），且与固定预组/掺卡/绿前缀互斥；
+    # 评估必须能显式钉三预组，否则 evaluate_greedy 不传 modelTheme 会回落训练池，
+    # 把"三预组极限强度"量成"随机池强度"。
+    if args.model_pool not in MODEL_POOL_MODES:
+        raise SystemExit(f"[!] 未知 model_pool: {args.model_pool}（可选 {MODEL_POOL_MODES}）")
+    if args.model_pool != "theme":
+        if args.model_theme or args.model_doped:
+            raise SystemExit(
+                f"[!] --model-pool {args.model_pool} 与 --model-theme/--model-doped 互斥："
+                f"卡组池本身就是模型侧卡组的分布，不能再钉单套（得到 model_theme="
+                f"{args.model_theme!r}, model_doped={args.model_doped!r}）")
+        if args.opponent != "simpleai":
+            raise SystemExit(
+                f"[!] --model-pool {args.model_pool} 只对 --opponent simpleai 有效"
+                f"（selfplay 没有模型侧卡组归属；得到 opponent={args.opponent!r}）")
+        if args.eval_model_theme.strip() == "":
+            raise SystemExit(
+                "[!] --model-pool 下 --eval-model-theme 不能为空串（空串=回落训练卡组，"
+                "评估会量成随机池而不是三预组极限强度）；保持默认 all 或显式 red/green/blue")
+        if args.green_prefix > 0:
+            raise SystemExit(
+                "[!] --model-pool 与 --green-prefix 互斥：绿座位前缀重放只在模型座=绿预组"
+                "（theme 口径）触发，随机/掺卡局没有绿主题，前缀会静默不生效")
+
     # 默认 run 名带口径（A1）：未被 TIDE_TRAIN_OVERRIDE 覆盖时由写死的 tide_ppo_selfplay_v2c
     # 改为 tide_ppo_<opponent>——run 名即口径，自对弈/vs脚本 一眼可分。
     if args.exp_name == "tide_ppo_selfplay_v2c":
@@ -1947,7 +2098,20 @@ if __name__ == "__main__":
         print(f"  FSP: true（对手=快照池均匀随机旧策略，排除最新；info.fsp 标注）")
     print(f"  Model theme: {args.model_theme or 'Cards 随机 30（不固定）'}"
           + ("（all=每局三预组随机，一期课程）" if args.model_theme == "all"
-             else "（模型侧=该主题整组）" if args.model_theme else ""))
+             else "（模型侧=该主题整组）" if args.model_theme else "")
+          + ("；训练时被 --model-pool 覆盖" if args.model_pool != "theme" else ""))
+    # v25 2026-12-04（--model-pool）：训练分布/身份 dropout 从启动横幅第一眼可见，
+    # config.json / stats.jsonl 同名字段对账；评估口径不受影响（仍三预组）。
+    print(f"  Model pool: {args.model_pool}"
+          + ("（旧行为：由 --model-theme/--model-doped 决定）" if args.model_pool == "theme"
+             else "（random=每局随机 30；mixed=随机30/掺卡红/掺卡绿/掺卡蓝 四源均匀；"
+                  "评估仍用三预组）"))
+    if args.model_pool != "theme":
+        print(f"  [!] --model-pool 是预组外泛化项，前置=三预组达到 §1.2（红/蓝 ≥ 脚本+15pp、"
+              f"绿 parity）/ G4；未达线不要开——当前应先训三预组，再换牌。")
+    print(f"  Identity dropout: {args.identity_dropout}"
+          + ("（v25 去背卡默认 0.5；0 = 关，评估/导出恒关）" if args.identity_dropout > 0
+             else "（关）"))
     print(f"  Eval themes: {', '.join(parse_eval_themes(args.eval_theme))}"
           f"（每主题 {args.eval_episodes} 局；6 格=模型执三套 × 先/后手；早停/best 选择口径"
           f"= 17 格矩阵 Δ 中位数〔P1 2026-11-25〕，矩阵无数据回落 6 格 margin）")

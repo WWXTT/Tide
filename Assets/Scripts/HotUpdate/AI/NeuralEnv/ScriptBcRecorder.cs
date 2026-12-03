@@ -25,9 +25,9 @@ namespace CardCore.AI.NeuralEnv
     ///
     /// 输出（每局一段）：`bc_<gameId>.bin`（记录流）+ `bc_<gameId>.meta.json`（局元数据）。
     /// 记录（小端）：int32 chosen(-1=未匹配) / int32 nActions / int32 turn / int32 ot / int32 seat /
-    /// int32 type / int32 mode / 16B cardId(ASCII 补零) / float32 cards(191×158) /
+    /// int32 type / int32 mode / 16B cardId(ASCII 补零) / float32 cards(193×160〔v25〕) /
     /// float32 globals(100) / float32 行特征(nActions×26)。维度由 Python 侧
-    /// tide_features 常量对账（MAX_CARDS=191/N_CARD_FEATURES=158/N_GLOBAL=100/N_ACTION=26）。
+    /// tide_features 常量对账（MAX_CARDS=193/N_CARD_FEATURES=160/N_GLOBAL=110/N_ACTION=26，v25）。
     /// 覆盖说明（v1 限制）：只录 Main 相 SimpleAI 调用点；响应窗动作走 AiResponder/
     /// TryApplyAiResponse（D2c 链）不在拦截面——meta.responseSkipped 不计、绿套无响应卡，
     /// 记录于此供后续扩展判读。
@@ -43,7 +43,7 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>一次拦截的上下文（Begin→Commit 生命周期；SimpleAI 调用点持有透传）。</summary>
         public sealed class Pending
         {
-            internal float[] ObsCards;      // 决策点前置观测 cards_（191×158 展开）
+            internal float[] ObsCards;      // 决策点前置观测 cards_（193×160 展开，v25）
             internal float[] ObsGlobals;    // 决策点前置观测 global_
             internal float[] RowFeatures;   // LAE 全表特征（512×26 展开——写出按合法前缀截）
             internal List<TideAction> Rows; // 动作行引用（匹配用）

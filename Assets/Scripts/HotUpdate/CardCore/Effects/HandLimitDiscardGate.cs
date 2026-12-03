@@ -39,7 +39,7 @@ namespace CardCore
 
         /// <summary>尝试挂起：模型座 → 挂起并返回 true（调用方改 await WaitChosenAsync）；
         /// 非模型座/未绑定 → false（回落 RequestAsync 自动代选）。A0（2026-11-24 逐张弃）后
-        /// over 仅作「剩余待弃张数」元数据（快照/日志/观测 g[99]）——单步选择恒 1 张，
+        /// over 仅作「剩余待弃张数」元数据（快照/日志/观测 g[101]〔v25 槽位 +2〕）——单步选择恒 1 张，
         /// 由 EnforceHandLimitAsync 有界循环逐张推进。</summary>
         public static bool TryPark(Player player, List<Card> hand, int over)
         {

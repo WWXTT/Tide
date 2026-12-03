@@ -26,12 +26,11 @@ import flax
 import optax
 from flax.training.train_state import TrainState
 
-# Setup paths
+# Setup paths（2026-12-04：PPO 损失已本地化到 ppo_losses，不再需要 ygo-agent-main）
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
-sys.path.insert(0, str(project_root / "ygo-agent-main"))
 
-from ygoai.rl.jax import clipped_surrogate_pg_loss, mse_loss, entropy_loss
+from ppo_losses import clipped_surrogate_pg_loss, mse_loss, entropy_loss
 
 from tide_env_tcp import TideEnvTcp
 from tide_agent import create_tide_agent

@@ -8,10 +8,9 @@ from pathlib import Path
 
 import numpy as np
 
-# Setup paths
+# Setup paths（2026-12-04：ygo-agent-main 已删除；本测试只用 Tide 自身模块）
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
-sys.path.insert(0, str(project_root / "ygo-agent-main"))
 
 from tide_env import make_tide_env
 from tide_features import action_valid_mask

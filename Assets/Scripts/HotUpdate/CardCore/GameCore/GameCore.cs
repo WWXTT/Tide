@@ -900,6 +900,8 @@ namespace CardCore
             CopyEffectsEngine.ClearAll();
             DurationTracker.ClearAll();
             ProphecySystem.Reset(); // 待验证预言跨局不残留
+            RevealedNameMemory.Reset(); // 宣言卡名「见过」记忆跨局不残留（2026-12-04）
+            ProphecyTypeMemory.Reset(); // 预言类别「见过/出过」记忆跨局不残留（2026-12-04）
 
             // 回合开始重置拦截（2026-09-13 定案：冻结/沉睡无法重置）——组合根登记（幂等）
             RuleHooks.RegisterUntapBlockRule(SleepFreezeUntapBlockRule.Instance);

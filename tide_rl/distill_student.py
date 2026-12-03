@@ -60,16 +60,7 @@ from tide_features import (
 )
 from tide_env import TideEnv
 from phase1_criterion import BASELINE_ERA
-try:
-    from train_tide_complete import Args
-except ModuleNotFoundError as _e:
-    # 环境事实（2026-11-20）：主仓根没有 ygo-agent-main，ygoai 只在训练副本里；训练脚本
-    # 自己只在 <工程>/ygo-agent-main 存在时插 sys.path。这里给可操作的提示，不抛裸 traceback。
-    if _e.name == "ygoai":
-        raise SystemExit(
-            "[!] 缺 ygoai：主仓根没有 ygo-agent-main（训练副本才有）。\n"
-            "    设 PYTHONPATH=<训练副本>\\ygo-agent-main 后重跑，或用 tide_rl\\run_distill.cmd。")
-    raise
+from train_tide_complete import Args
 from eval_checkpoint import args_from_run
 from eval_matrix import pair_seed_offset
 from behavior_probe import behavior_of
@@ -85,7 +76,7 @@ STEPS_PER_SHARD = 2000
 #   4) 主仓 logs/tide_ppo_simpleai__42__*/last/params.msgpack；
 #   5) 训练副本（C:\UnityProject\Tide_train*，make_train_copy.ps1 的 Dest 口径）
 #      */tide_rl/logs/tide_ppo_simpleai__42__*/last/params.msgpack
-#      （环境事实：主仓根没有 ygo-agent-main，共享基线 run 也只在副本里有）。
+#      （环境事实：共享基线 run 只在训练副本里有）。
 # 共享 last 是一期/旧代权重：动作维与当前树不同，必须经 merge_params_by_shape 并树（严格 from_bytes 会拒载）。
 STUDENT_RUN_GLOB = "tide_ppo_simpleai_student__42__*"
 SHARED_RUN_GLOB = "tide_ppo_simpleai__42__*"

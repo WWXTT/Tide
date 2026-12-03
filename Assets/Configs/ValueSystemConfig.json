@@ -128,9 +128,9 @@
 
     "DefaultHandLimit": 7.0,
 
-    // 每玩家战场单位容量（=单位区 4+5，2026-10-29 P11 盘面重塑 6-7-6；计数语义与棋盘格无关；BoardLayout.UnitCellsPerPlayer 单源引用本值；控制权变更不受此闸）
+    // 每玩家战场单位容量（=单位区 5+5，2026-12-04 原场地格 (1,2)/(6,4) 复用为第 10 个单位格；计数语义与棋盘格无关；BoardLayout.UnitCellsPerPlayer 单源引用本值；控制权变更不受此闸）
 
-    "BattlefieldCapacityPerPlayer": 9.0,
+    "BattlefieldCapacityPerPlayer": 10.0,
 
     // 标准地牌槽曲线自然封顶 [1..10]（2026-10-15：7→10，每次回合开始双方同步 +1——先后手无差；成长等效果增加在此之外无限制；=曲线末端=ElementPool 池钳 MAX_POOL_SIZE 同源）
 

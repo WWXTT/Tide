@@ -375,7 +375,7 @@ namespace CardCore
     public class ZoneManager
     {
         /// <summary>
-        /// 每玩家战场容量上限（= 单位区 4+5=9；2026-10-29 P11 盘面重塑 6-7-6）。
+        /// 每玩家战场容量上限（= 单位区 5+5=10；2026-12-04 原场地格 (1,2)/(6,4) 复用为第 10 个单位格）。
         /// 计数语义，与棋盘格子无关——棋盘只是核心状态的派生表现层
         ///（BoardLayout.UnitCellsPerPlayer 已改单源引用本值，2026-10-13；
         /// 数值迁表：ValueSystemConfig GameRules.BattlefieldCapacityPerPlayer）。

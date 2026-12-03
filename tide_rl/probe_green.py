@@ -534,7 +534,7 @@ def main():
         b_out = probe_b(jit_apply, params, args.rnn_type, chain, bc_games, ident)
         b_out["elapsed_s"] = round(time.time() - t0, 1)
         b_out["caliber"] = ("rstate 全零独立口径（distill 同式）；bc global=N_GLOBAL_FEATURES"
-                            "（v24=108；v23 前旧流 100 维不兼容，须 v24 后重采），chain 维补零；"
+                            "（v25=110；v24=108、v23 前旧流 100 维不兼容，须 v25 后重采），chain 维补零；"
                             "ot=本方行动刻度（先手=全局回合/后手=全局-1）")
         result["probe_b"] = b_out
         print(f"[B] {b_out['n_records']} 条绿方记录 · core(ot3-5)="

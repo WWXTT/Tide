@@ -12,9 +12,8 @@
 # 设计要点：
 #   - 排除 .git/Library/Temp/Logs/obj/.vs/.zcode/.codegraph/UserSettings——
 #     Library 不复制：首次 batchmode 启动会重新导入（一次性，几分钟）；
-#   - **ygo-agent-main 例外（2026-11-20）**：训练脚本把 `<工程>\ygo-agent-main` 塞进 sys.path
-#     供 `import ygoai`——主工程没有此目录、只在副本里有。不排除的话 /MIR 会把它当 EXTRA 删掉，
-#     训练首个 import 就崩。源侧路径不存在，故排除表同时列 Src 与 Dest 两个绝对路径（Dest 侧才生效）。
+#   - 2026-12-04：PPO 损失已本地化到 tide_rl/ppo_losses.py；ygo-agent-main 不再需要，
+#     不再做例外保留（主工程没有该目录，/MIR 会把它从副本清掉）。
 #   - 训练产物（tide_rl\logs、exports）是临时工程自有状态：/MIR 刷新时排除项不动，跨刷新保留；
 #     card_identity_manifest.json 同在排除表——P-1（2026-11-19）稳定下标后已退役（文件仅存档，
 #     不参与训练/导出），排除项保留只为不误删存档；
@@ -34,15 +33,13 @@ $ErrorActionPreference = "Stop"
 $excludeDirs = @(
     "$Src\.git", "$Src\Library", "$Src\Temp", "$Src\Logs", "$Src\obj", "$Src\.vs",
     "$Src\.zcode", "$Src\.codegraph", "$Src\UserSettings",
-    "$Src\tide_rl\logs", "$Src\tide_rl\exports", "$Src\tide_rl\.venv-export",
-    # ygo-agent-main（2026-11-20）：训练侧 ygoai 依赖，只在副本存在——Src/Dest 双写确保 /MIR 不删
-    "$Src\ygo-agent-main", "$Dest\ygo-agent-main"
+    "$Src\tide_rl\logs", "$Src\tide_rl\exports", "$Src\tide_rl\.venv-export"
 )
 $excludeFiles = @(
     "$Src\tide_rl\card_identity_manifest.json",
     "$Src\tide_rl\card_identity_manifest.json.tmp",
     # relaunch_training.cmd（2026-11-20）：副本根专属启动器（主工程无此文件），/MIR 会当 EXTRA 删——
-    # Dest 侧排除保住它（此前每次刷新后须手工重建，2026-11-20 v19 bootcamp 起随 ygo-agent-main 同款修复）
+    # Dest 侧排除保住它
     "$Dest\relaunch_training.cmd"
 )
 

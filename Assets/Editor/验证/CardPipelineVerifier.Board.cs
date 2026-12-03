@@ -450,20 +450,20 @@ namespace CardCore.Editor
                         default: special++; break;
                     }
                 }
-            Assert(edge == 8 && unit == 18 && land == 8 && special == 15,
-                   $"布局计数 49 = 边缘{edge}（x0 列四格 + 中线两端 + 原场地格 (1,2)/(6,4) 缺口） + 单位{unit}（每方 4+5） + 地牌{land}（四色带×2） + 特殊{special}（含中线行5、角色/墓地/除外/卡组/万能格各×2；2026-12-03 场地概念移除）");
+            Assert(edge == 6 && unit == 20 && land == 8 && special == 15,
+                   $"布局计数 49 = 边缘{edge}（x0 列四格 + 中线两端） + 单位{unit}（每方 5+5） + 地牌{land}（四色带×2） + 特殊{special}（含中线行5、角色/墓地/除外/卡组/万能格各×2；2026-12-04 原场地格 (1,2)/(6,4) 复用为单位格）");
 
-            // 特殊格（2026-12-03 场地概念移除：原场地格变缺口；P2 = MirrorSeat 逐一对应）
+            // 特殊格（2026-12-04 原场地格 (1,2)/(6,4) 复用为单位格；P2 = MirrorSeat 逐一对应）
             Assert(BoardLayout.RoleOf(0, 1) == CellRole.Character && BoardLayout.OwnerOf(0, 1) == 0, "P1 角色格 = (0,1)");
-            Assert(BoardLayout.RoleOf(1, 2) == CellRole.Edge && BoardLayout.NoTileAt(1, 2),
-                   "P1 原场地格 (1,2) 已降为无规则缺口（Role=Edge + NoTileAt）");
+            Assert(BoardLayout.RoleOf(1, 2) == CellRole.Unit && BoardLayout.OwnerOf(1, 2) == 0 && !BoardLayout.NoTileAt(1, 2),
+                   "P1 原场地格 (1,2) 已复用为第 10 个单位格（Role=Unit + tile）");
             Assert(BoardLayout.RoleOf(6, 2) == CellRole.Exile && BoardLayout.OwnerOf(6, 2) == 0, "P1 除外格 = (6,2)（墓地正上邻）");
             Assert(BoardLayout.RoleOf(6, 1) == CellRole.Graveyard && BoardLayout.OwnerOf(6, 1) == 0, "P1 墓地格 = (6,1)");
             Assert(BoardLayout.RoleOf(6, 0) == CellRole.Deck && BoardLayout.OwnerOf(6, 0) == 0, "P1 卡组格 = (6,0)");
             Assert(BoardLayout.RoleOf(1, 0) == CellRole.Any && BoardLayout.OwnerOf(1, 0) == 0, "P1 万能展示格 = (1,0)（Any·只做展示）");
             Assert(BoardLayout.RoleOf(6, 5) == CellRole.Character && BoardLayout.OwnerOf(6, 5) == 1, "P2 角色格 = (6,5)");
-            Assert(BoardLayout.RoleOf(6, 4) == CellRole.Edge && BoardLayout.NoTileAt(6, 4),
-                   "P2 原场地格 (6,4) 已降为无规则缺口（Role=Edge + NoTileAt）");
+            Assert(BoardLayout.RoleOf(6, 4) == CellRole.Unit && BoardLayout.OwnerOf(6, 4) == 1 && !BoardLayout.NoTileAt(6, 4),
+                   "P2 原场地格 (6,4) 已复用为第 10 个单位格（Role=Unit + tile）");
             Assert(BoardLayout.RoleOf(1, 4) == CellRole.Exile && BoardLayout.OwnerOf(1, 4) == 1, "P2 除外格 = (1,4)");
             Assert(BoardLayout.RoleOf(0, 5) == CellRole.Graveyard && BoardLayout.OwnerOf(0, 5) == 1, "P2 墓地格 = (0,5)");
             Assert(BoardLayout.RoleOf(1, 6) == CellRole.Deck && BoardLayout.OwnerOf(1, 6) == 1, "P2 卡组格 = (1,6)");
@@ -487,8 +487,8 @@ namespace CardCore.Editor
                 {
                     if (z == BoardLayout.MiddleZ) continue; // 中线状态行=刻意豁免（表现层，玩法归属恒 -1）
                     // 缺口格的镜像像：x0 列四格（z0/z2/z4/z6 六格行行首）镜像会落在 x7 越界，
-                    // 其对座像=同列 z 翻转（x0 列缺口两侧自对称）；原场地格缺口 (1,2)/(6,4) 则是
-                    // MirrorSeat 的一对（1,2↔6,4），必须走正常镜像——否则会被误判为不对称。
+                    // 其对座像=同列 z 翻转（x0 列缺口两侧自对称）；其余格（含原场地格 (1,2)/(6,4)，
+                    // 2026-12-04 复用为单位格）一律走正常 MirrorSeat。
                     var (rx, rz) = BoardLayout.NoTileAt(x, z) && x == 0 && z != BoardLayout.MiddleZ
                         ? (x, BoardMath.Height - 1 - z)
                         : BoardLayout.MirrorSeat(x, z);
@@ -498,15 +498,15 @@ namespace CardCore.Editor
                 }
             Assert(symmetric, "全盘对座镜像对称（MirrorSeat：中线行豁免；角色一致、归属互补——2026-10-29 晚定案取代 180° 旋转）");
             Assert(BoardLayout.UnitCellsPerPlayer == ZoneManager.BattlefieldCapacityPerPlayer,
-                   "单位格数 9 = 核心战场容量 9（计数与格子天然一致）");
+                   "单位格数 10 = 核心战场容量 10（计数与格子天然一致；v25）");
             var unitCells0 = BoardLayout.UnitCells(0);
-            Assert(unitCells0.Count == 9
-                   && unitCells0[0] == (2, 2) && unitCells0[3] == (5, 2)
-                   && unitCells0[4] == (1, 1) && unitCells0[8] == (5, 1)
+            Assert(unitCells0.Count == 10
+                   && unitCells0[0] == (1, 2) && unitCells0[4] == (5, 2)
+                   && unitCells0[5] == (1, 1) && unitCells0[9] == (5, 1)
                    && BoardLayout.LandCellsPerPlayer == 4
                    && BoardLayout.LandCells(0)[0].Item1 == BoardLayout.LandBandStartX
                    && BoardLayout.LandCells(0)[3].Item1 == BoardLayout.LandBandStartX + 3,
-                   "容量与几何一致（单位两行 z2 x2..x5 + z1 x1..x5=9；地牌四色带 x2..x5——2026-10-29 对座镜像，配置漂移即红）");
+                   "容量与几何一致（单位两行 z2 x1..x5 + z1 x1..x5=10；地牌四色带 x2..x5——2026-10-29 对座镜像，配置漂移即红）");
 
             // ---- 2. 六边形数学（手算向量表，odd-r 奇偶约定） ----
             Assert(BoardMath.Neighbor(2, 4, BoardDirection.NE) == (2, 5), "偶行 NE 邻居 = (x, z+1)");
@@ -621,7 +621,7 @@ namespace CardCore.Editor
                 container1.Add(filler, Zone.Battlefield);
                 fillers.Add(filler);
             }
-            Assert(!core.ZoneManager.HasBattlefieldSpace(p1), "战场填满 9 后无空位（P11 容量）");
+            Assert(!core.ZoneManager.HasBattlefieldSpace(p1), "战场填满 10 后无空位（v25 容量）");
 
             if (creatureData != null)
             {

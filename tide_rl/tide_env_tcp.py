@@ -31,6 +31,7 @@ from tide_features import (
     N_EFFECT_TYPES,
     pad_or_truncate_actions,
 )
+from model_pool import MODEL_POOL_MODES, sample_model_pool
 
 # v3 布局握手期望值（契约 docs/action_space_v3_contract.md 第 7 节）：
 # Unity reset 回显 layoutVersion/dims，与此处逐值断言——布局漂移在这里响亮失败，
@@ -83,6 +84,7 @@ class TideEnvTcp(gym.Env):
         opponent: str = "selfplay",
         model_theme: str = "",
         model_doped: str = "",
+        model_pool: str = "theme",
         picks_mode: str = "macro",
         chain_dims: int = 0,
         mask_shaping_lambda: float = 0.0,
@@ -108,6 +110,12 @@ class TideEnvTcp(gym.Env):
             model_doped: 掺卡口径（2026-11-17 阶段二，AI训练说明 §0.1）：命中主题的模型侧/
                          指定侧卡组 = 整组每种 −1 张 + 训练池随机补足（红 30→25+5）；优先级高于
                          model_theme；空 = 旧行为零差。info.modelDoped 回显实际命中 key 供断言
+            model_pool: 训练分布（v25 2026-12-04；**延后项，默认关闭**）：theme=旧行为（由
+                         model_theme/model_doped 决定）；random=每局训练池随机 30；mixed=每局在
+                         {随机 30, 掺卡红, 掺卡绿, 掺卡蓝} 四源均匀抽一。只改 reset 下发的卡组
+                         口径，不动观测/动作布局；评估显式带 modelTheme 时本项不生效（仍用
+                         三预组量极限强度）。与 model_theme/model_doped 互斥，训练脚本启动校验。
+                         **启用前置=三预组达到 §1.2（红/蓝 ≥ 脚本+15pp、绿 parity）/ G4**
             picks_mode: 目标拾取行模式（v22 二期 S2a，reset 可按 "picksMode" 覆盖）：
                          "macro"=多步计划只产选项提交行（默认；[20]=1，选中后 OpenAndAutoComplete
                          按共享序一次选满提交）/ "step"=A6 逐步行（首步行+闸内拾取，现状口径）/
@@ -152,16 +160,25 @@ class TideEnvTcp(gym.Env):
         self.green_prefix_prob = float(green_prefix_prob)
         self.opponent_theme = opponent_theme
         self.opponent = opponent
+        # 连接句柄先置空：构造中途抛错（如非法 model_pool）时 __del__/close 仍可安全执行
+        self.sock = None
+        self.reader = None
+        self.writer = None
         self.model_theme = model_theme
         self.model_doped = model_doped
+        if model_pool not in MODEL_POOL_MODES:
+            raise ValueError(f"[TideEnv] model_pool 非法 {model_pool!r}（可选 {MODEL_POOL_MODES}）")
+        self.model_pool = model_pool
+        # 训练分布累计（label -> reset 次数）——train_tide_complete 落 stats.modelPool；
+        # 评估显式卡组（modelTheme/modelDoped 直发）不计入，避免评估污染训练分布读数
+        self.model_pool_counts = {}
         self.picks_mode = picks_mode  # v22 二期 S2a：macro/step/both（reset 可按次覆盖）
         # 派生链进度维数（0=旧口径；>0 时 obs["global_"] 在解析后追加同样维数）
         self.chain_dims = int(chain_dims)
         self._last_model_theme = ""  # 最近一局实际下发的模型卡组主题（"all" 随机后的具体 key）
+        self._last_model_doped = ""  # 最近一局实际下发的掺卡主题（v25；random30 为空）
+        self._last_model_pool = ""   # 最近一局模型卡组来源标签（theme/random30/doped:*）
 
-        self.sock = None
-        self.reader = None
-        self.writer = None
         self.step_count = 0
         # 最近一次 obs 的原始合法动作数（服务端上报、未截断）——audit_action_space 检测
         # MAX_ACTIONS 截断事件用；>MAX_ACTIONS 即发生截断（模型看不到尾部动作行）
@@ -287,17 +304,33 @@ class TideEnvTcp(gym.Env):
         theme = (options or {}).get("theme") or self.opponent_theme
         if theme:
             payload["theme"] = theme
-        model_theme = (options or {}).get("modelTheme") or self.model_theme
+        opts = options or {}
+        # v25（2026-12-04「身份通路去背卡」）：模型侧卡组来源。
+        # 评估显式下发 modelTheme/modelDoped（evaluate_greedy 每次钉三预组）→ 直通，不走卡组池；
+        # 训练自动 reset（无显式键）按 --model-pool 采样——theme=旧行为 / random=随机 30 /
+        # mixed={随机 30, 掺卡红, 掺卡绿, 掺卡蓝} 均匀抽一。model_pool 只改"这局拿什么牌"，
+        # 不动观测/动作布局与卡表。
+        explicit_model_deck = ("modelTheme" in opts) or ("modelDoped" in opts)
+        model_theme = opts.get("modelTheme") or self.model_theme
         # "all"（2026-11-17 一期课程·三套预组都要学）：每局从三预组随机抽一套作模型卡组，
         # 显式下发具体 key（不把 "all" 发到 Unity —— 那边只认 red/green/blue，未知 key 回落随机 30）。
         if model_theme == "all":
             model_theme = random.choice(("red", "green", "blue"))
+        model_doped = opts.get("modelDoped") or self.model_doped
+        if not explicit_model_deck and self.model_pool != "theme":
+            pool_payload, pool_source = sample_model_pool(self.model_pool)
+            model_theme = pool_payload.get("modelTheme", "")
+            model_doped = pool_payload.get("modelDoped", "")
+            self.model_pool_counts[pool_source] = self.model_pool_counts.get(pool_source, 0) + 1
+        else:
+            pool_source = "explicit" if explicit_model_deck else "theme"
         if model_theme:
             payload["modelTheme"] = model_theme
-        self._last_model_theme = model_theme or ""
-        model_doped = (options or {}).get("modelDoped") or self.model_doped
         if model_doped:
             payload["modelDoped"] = model_doped
+        self._last_model_theme = model_theme or ""
+        self._last_model_doped = model_doped or ""
+        self._last_model_pool = pool_source
         # 评估协议 v2（2026-11-22）：modelSeat 钉座次（字符串下发——服务端 JsonUtility 缺省
         # int=0 会把老客户端误钉 P1，字符串缺省 null=掷币）；seed 钉对局种子（>0）
         seat_req = (options or {}).get("modelSeat")
@@ -374,6 +407,21 @@ class TideEnvTcp(gym.Env):
             raise RuntimeError(
                 f"[TideEnv] picksMode={picks!r} 未生效（info.picksMode={info.get('picksMode')!r}）——"
                 f"Unity 侧还是 v21（不认该字段），先同步 C# 再跑 v22 口径")
+        # v25（2026-12-04）：模型卡组口径回显断言——请求了 modelTheme/modelDoped 却没生效
+        # （老 Unity 不认该字段 / 主题缺失回落随机 30）会让训练分布静默跑成别的口径，读数全错，
+        # 故与 modelSeat/seed 同待遇：响亮失败而不是继续跑。边界：
+        #   ① 自对弈不吃 modelTheme（C# 自对弈=主题整组 vs 随机 30，只有 modelDoped 生效），
+        #      训练 --model-theme all + 自对弈是合法旧口径——不能因回显空串误判；
+        #   ② modelTheme 与 modelDoped 同发时掺卡优先（C# 清空 _modelTheme），只断言实际生效的那个。
+        if (opponent != "selfplay" and "modelTheme" in payload and "modelDoped" not in payload
+                and str(info.get("modelTheme", "") or "") != payload["modelTheme"]):
+            raise RuntimeError(
+                f"[TideEnv] modelTheme={payload['modelTheme']!r} 未生效（info.modelTheme="
+                f"{info.get('modelTheme')!r}）——Unity 侧 BuildModelDeck 回落/过旧，先同步 C# 与主题卡组")
+        if "modelDoped" in payload and str(info.get("modelDoped", "") or "") != payload["modelDoped"]:
+            raise RuntimeError(
+                f"[TideEnv] modelDoped={payload['modelDoped']!r} 未生效（info.modelDoped="
+                f"{info.get('modelDoped')!r}）——Unity 侧 BuildDopedDeck 回落/过旧，先同步 C#")
 
         # 重置状态
         self.step_count = 0

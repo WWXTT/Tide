@@ -2,8 +2,8 @@
 
 > **⚠ 本 README 是 v0 时代旧稿，仅「容量口径」「导出 ONNX / 部署约束」两节按现行契约重写过
 > （2026-11-29），其余章节（1–7 节、文件结构总览、与 ygo-agent 差异表）仍是 2026-09 存档，
-> 勿按它改代码。** 现行权威 = [docs/AI训练说明.md](../docs/AI训练说明.md) §4（契约 **v24 / 卡槽 191 /
-> 卡特征 160 / global 108 / 动作 26 维 / MaxActions 512**——v24 2026-12-01 P2：globals 100→108
+> 勿按它改代码。** 现行权威 = [docs/AI训练说明.md](../docs/AI训练说明.md) §4（契约 **v25 / 卡槽 193 /
+> 卡特征 160 / global 110 / 动作 26 维 / MaxActions 512**——v25 2026-12-04：卡槽 191→193、globals 108→110（战场 9→10）
 >（+8 绿计划量 g[100..107]）、动作 [8] 改义 key 烧牌严重度、[20]pickMode 扩 3=铺地 macro、
 > GreenCycle 扩 modeIndex 0..3；AI训练说明 §4 的 v24 条目待 DSH 落笔，改面清单=
 > [docs/AI训练_P2_改代码单_2026-12.md](../docs/AI训练_P2_改代码单_2026-12.md)）+ §1（网络），架构来源见
@@ -220,16 +220,16 @@ for update in 1..num_updates:
     # 4. 日志 / 评估 / 保存
 ```
 
-### 依赖 ygo-agent PPO 损失
+### PPO 损失（本地）
+
+2026-12-04 起 PPO 损失已本地化，训练不再依赖 `ygo-agent-main`：
 
 ```python
-from ygoai.rl.jax import compute_gae, ppo_loss
+from ppo_losses import clipped_surrogate_pg_loss, mse_loss, entropy_loss
 ```
 
-需要把 `ygo-agent-main` 加入 Python path：
-```python
-sys.path.insert(0, "E:/UnityProject/Tide/ygo-agent-main")
-```
+`ppo_losses.py` 的三个函数源自 ygo-agent（MIT，Copyright (c) 2024 Hastur），
+逐式一致；ygo-agent 只保留谱系/署名，不再是运行时依赖。
 
 ---
 
@@ -239,14 +239,12 @@ sys.path.insert(0, "E:/UnityProject/Tide/ygo-agent-main")
 
 ```powershell
 $env:UNITY_PATH = "C:\Program Files\Unity\Hub\Editor\2022.3.44f1c1\Editor\Unity.exe"
-$env:PYTHONPATH = "E:\UnityProject\Tide\ygo-agent-main;$env:PYTHONPATH"
 ```
 
 ### Linux / Mac (Bash)
 
 ```bash
 export UNITY_PATH="/path/to/Unity"
-export PYTHONPATH="/path/to/ygo-agent-main:$PYTHONPATH"
 ```
 
 ---
@@ -370,7 +368,7 @@ cd tide_rl
 产出（`--no-unity-copy` 关闭时自动复制到 `Assets/Art/AIModels/`——Sentis 运行时无 ONNX 文件
 解析器，编辑器 ScriptedImporter 把 .onnx 转 ModelAsset，随 YooAsset 热更包下发；旧
 `Assets/Resources/` 位置只是三级回落的末位兜底）：
-- `tide_policy.onnx` —— 推理图（batch 已脱皮：rstate 512 / cards 191×158 / global 100 /
+- `tide_policy.onnx` —— 推理图（batch 已脱皮：rstate 512 / cards 193×160 / global 110 /
   actions 512×26 → rstate_next / logits(非法已掩 -1e9) / value），布局与池尺寸写进 model
   metadata（`tide.layout_version=22` 等，**P-1 后无 manifest 指纹**）；opset 23，全标准算子；
   单文件自包含 ~17MB（2026-11-29 实测 16.8MB；导出脚本会把权重嵌回并自动清理 jax2onnx
@@ -407,13 +405,13 @@ cd tide_rl
 ### 部署约束（P-1 后：加载闸 = 维度 + 池尺寸自证，无 manifest 对账）
 
 - **加载闸**（`OnnxTidePolicy.ValidateModelLayout`）：
-  - 4 个输入 shape 逐值相等：`rstate` 512 / `cards` 191×160 / `global` 108 / `actions` 512×26
-    （v24 2026-12-01 P2：global 100→108、cards v23 起 158→160）；
+  - 4 个输入 shape 逐值相等：`rstate` 512 / `cards` 193×160 / `global` 110 / `actions` 512×26
+    （v25 2026-12-04：cards 191→193、global 108→110）；
   - 图常量里必须有两张 embedding 表：卡身份 **16384** 行、EffectType **4096** 行（P-1 前的
     1024/256 池模型直接判「作废重导出」）。
   不符即抛 `InvalidOperationException`，`NeuralAiDriver` 响亮回落 SimpleAI。
 - **导出侧同代自证**（`export_onnx.py`）：ONNX metadata 写 `tide.layout_version=24` /
-  `nCard=160` / `nGlobal=108` / `nAction=26` / `maxActions=512` / `rnnChannels=512` /
+  `nCard=160` / `nGlobal=110` / `nAction=26` / `maxActions=512` / `rnnChannels=512` /
   `tide.card_pool_size=16384` / `tide.type_pool_size=4096`，fixture 头同值；导出末尾用
   onnxruntime **实读图输入 shape** 与本侧常量对账（metadata 忘写也拦得住）+ JAX/ORT 数值对拍。
 - **必须重导出（通常还要重训或热启动合并）**：观测/动作维度、池尺寸、网络结构任一变化 →
@@ -429,51 +427,10 @@ cd tide_rl
 
 ---
 
-## 已知 TODO（train_tide.py 占位符）
+## 历史：train_tide.py 已退役
 
-当前 `train_tide.py` 是**骨架**，以下部分是占位符（需完整实现）：
-
-1. **Rollout 合并 → Batch**
-   - 当前是逐 env 串行收集，需合并成 batch
-
-2. **GAE 计算**
-   - 调用 `ygoai.rl.jax.compute_gae`
-
-3. **PPO Loss + Update**
-   - 调用 `ygoai.rl.jax.ppo_loss`
-   - 计算梯度并更新参数
-
-4. **评估 vs SimpleAI**
-   - 定期跑 N 局 vs SimpleAI，统计胜率
-
-5. **模型保存/加载**
-   - 保存 params 到 checkpoint
-
-**推荐优先级**：先完成 1-3（训练循环闭环），再做 4-5（评估/保存）。
-
----
-
-## Phase 3 下一步
-
-### ✅ 已完成
-- 维度常量与辅助函数 ✅
-- 三个简单 Dense 编码器 ✅
-- Gymnasium 环境（stdio 桥接）✅
-- 简化 RNN Actor-Critic ✅
-- 训练脚本骨架 ✅
-
-### 🔧 待完成（补全训练循环）
-1. 实现完整 rollout → batch 合并
-2. 调用 ygo-agent 的 `compute_gae`
-3. 调用 ygo-agent 的 `ppo_loss` + 梯度更新
-4. 评估 vs SimpleAI（胜率统计）
-5. 模型保存/加载
-
-### 🎯 验证目标
-- Loss 下降（PPO loss, value loss, entropy）
-- vs SimpleAI 胜率 >50%
-- 对局长度稳定（不过早投降、不无限循环）
-- 不出现囤积资源不用的行为
+`train_tide.py` 是早期骨架，2026-12-04 起已退役；当前训练入口 = `train_tide_complete.py`
+（PPO 损失在 `ppo_losses.py`，不再依赖 ygo-agent-main）。下面的旧 TODO 不再排期。
 
 ---
 
@@ -485,7 +442,7 @@ cd tide_rl
 | **编码器** | YGO 专属（code_id embedding, attribute/race 分桶） | 简单 Dense 投影（不做 embedding lookup） |
 | **模型骨干** | Transformer + RNN + FiLM | GRU + MLP（简化） |
 | **规则引擎** | C++ (ygopro-core) + pybind11 | Unity C# + batchmode stdio |
-| **PPO 损失** | 复用 ygoai.rl.jax | 复用 ygoai.rl.jax |
+| **PPO 损失** | ygoai.rl.jax | 本地 `ppo_losses.py`（源自 ygoai，MIT） |
 | **训练规模** | 多机 + envpool（并行） | 单机 + 串行 env（简化） |
 
 ---
@@ -505,8 +462,9 @@ E:\UnityProject\Tide\
 │   ├── tide_encoder.py              # ✅ Phase 3（简单编码器）
 │   ├── tide_env.py                  # ✅ Phase 3（Gymnasium 环境）
 │   ├── tide_agent.py                # ✅ Phase 3（RNN Actor-Critic）
-│   ├── train_tide.py                # 🔧 Phase 3（训练脚本骨架）
+│   ├── ppo_losses.py                # ✅ PPO 损失（本地化，源自 ygo-agent/MIT）
+│   ├── train_tide_complete.py       # ✅ 当前训练入口
+│   ├── train_tide.py                # 历史（已退役）
 │   └── __init__.py
-├── ygo-agent-main/                  # 复用 PPO 损失
 └── FIELD_VALUE_REWARD_V2.md         # 文档
 ```

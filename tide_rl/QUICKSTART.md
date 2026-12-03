@@ -84,15 +84,13 @@ powershell -ExecutionPolicy Bypass -File start_training_traincopy.ps1   # 无临
 - [x] **Python 3.8+** 已安装
 - [x] **Unity 2022.3.44f1c1** 已安装
 - [x] **JAX, Flax, Optax, Gymnasium** Python 包
-- [x] **ygo-agent-main** 在项目根目录
 
 ### 2. 文件检查
 
 ```
 E:\UnityProject\Tide\
 ├── Assets/Scripts/AI/NeuralEnv/   ✅ C# 桥接（Phase 1-2）
-├── tide_rl/                        ✅ Python 训练（Phase 3）
-├── ygo-agent-main/                 ✅ 复用 PPO 损失
+├── tide_rl/                        ✅ Python 训练（Phase 3；PPO 损失本地化在 ppo_losses.py）
 └── logs/                           （自动创建）
 ```
 
@@ -101,13 +99,11 @@ E:\UnityProject\Tide\
 **Windows PowerShell**:
 ```powershell
 $env:UNITY_PATH = "C:\Program Files\Unity\Hub\Editor\2022.3.44f1c1\Editor\Unity.exe"
-$env:PYTHONPATH = "E:\UnityProject\Tide\ygo-agent-main;$env:PYTHONPATH"
 ```
 
 **Linux/Mac Bash**:
 ```bash
 export UNITY_PATH="/path/to/Unity"
-export PYTHONPATH="/path/to/ygo-agent-main:$PYTHONPATH"
 ```
 
 ---
@@ -333,17 +329,9 @@ taskkill /IM Unity.exe /F
 
 **现象**：`ModuleNotFoundError: No module named 'ygoai'`
 
-**解决**：
-```bash
-# 检查 PYTHONPATH
-echo $env:PYTHONPATH
-
-# 手动设置
-$env:PYTHONPATH = "E:\UnityProject\Tide\ygo-agent-main;$env:PYTHONPATH"
-
-# 测试导入
-python -c "from ygoai.rl.jax import truncated_gae; print('OK')"
-```
+**解决**：2026-12-04 起 PPO 损失已本地化（`tide_rl/ppo_losses.py`），正常训练不应再出现。
+若仍出现，说明跑的是旧副本/旧脚本——先 `make_train_copy.ps1 -Refresh`，并确认
+`tide_rl/ppo_losses.py` 存在、`train_tide_complete.py` 从它 import。
 
 ### 3. 训练不收敛
 

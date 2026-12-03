@@ -445,8 +445,9 @@ namespace CardCore.AI
             => cells != null && cells.Count > 0 ? cells[0] : (-1, -1);
 
         /// <summary>宣言卡名（2026-11-19 P1 v0.3；**2026-11-29 起 SimpleAI 不再调用**——检索/强夺/窃取
-        /// 默认空宣言、空转降权，本钩子保留给未来人工辅助/脚本）：candidates=已读到的卡名
-        ///（DeclarationCandidates 单源——检索=己方牌库去重名、强夺/窃取=对手手牌/牌库已展示卡名）。
+        /// 默认空宣言、空转降权；2026-12-04 用户定案改为 LAE 自动取「见过的对手名字最高分一名」，
+        /// 不再让模型猜名，本钩子仍保留给人工辅助/脚本）：candidates=检索=己方牌库去重名；
+        /// 强夺/窃取=RevealedNameMemory 见过的对手该区名字中分数最高的一名（至多 1 个）。
         /// 默认取首；null/空串=放弃。</summary>
         public virtual string PickDeclaration(GameCore core, Player me, Card source, string atomType,
             IReadOnlyList<string> candidates)

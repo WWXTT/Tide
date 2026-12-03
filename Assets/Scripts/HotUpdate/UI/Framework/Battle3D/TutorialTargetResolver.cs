@@ -14,7 +14,7 @@ namespace SynergyUI
     /// · hero / oppHero——角色柱（模型+读数 TMP 都在 bounds 内）；
     /// · unit:{卡id或实例id}——场上生物（wrapper 下全部 renderer 包围盒；模板 id 命中多实例=多张联包）；
     /// · tmp:{宿主}——宿主身上的 3D TMP 文字（unit 三槽读数 / 角色柱读数）；找不到时回落宿主包围盒；
-    /// · cell:{x}:{z} / zone:role|activation|right|mid|p1-land|p1-field / board / units——
+    /// · cell:{x}:{z} / zone:role|activation|right|mid|p1-land / board / units——（p1-field 已随 2026-12-03 场地概念移除）
     ///   格群（tile mesh bounds；zone 词沿用 BattleRevealDirector.Solo 的分区口径）。
     /// ui:*/card:*/hand 不支持（UI 不参与遮罩高亮——审计在 TideSim --tutorial-guide-audit 拦）。
     /// 解析失败（卡不在场/格无 tile/无视图在役）：verbose=true 记警告，返回 false 由调用方跳过本目标。
@@ -143,7 +143,7 @@ namespace SynergyUI
 
         /// <summary>zone/cell/board/units 词 → 格集合（分区口径沿用 BattleRevealDirector.Solo：
         /// zone:role=己方角色格；zone:activation=己方单位区；zone:right=己方卡组/墓/除外；
-        /// zone:mid=中线行；zone:p1-land=己方地牌行含万能格；zone:p1-field=己方场地格；
+        /// zone:mid=中线行；zone:p1-land=己方地牌行含万能格（zone:p1-field 已随 2026-12-03 场地概念移除，不再识别）；
         /// board=全盘；units=双方单位区）。**非格群词（hero/unit:/tmp: 等）返回 null**（调用方分流）。</summary>
         public static List<(int x, int z)> CellsOf(string token)
         {

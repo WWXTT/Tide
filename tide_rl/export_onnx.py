@@ -6,8 +6,8 @@ batch 已脱皮，Unity 侧无需再压 batch 维）：
 
   输入（float32）
     rstate  (512,)   GRU 隐状态（局内逐步传递；新对局置零）
-    cards   (191,152) TideObservation.Cards（v19 绿套补盲：参数块 6→9 维 116→152、
-                      卡槽 v15 起 191；v15 多色可产掩码已随回退拍板作废）
+    cards   (193,160) TideObservation.Cards（v19 绿套补盲：参数块 6→9 维 116→152、
+                      卡槽 v15 起 191、v25 起 193；v15 多色可产掩码已随回退拍板作废）
     global  (70,)    TideObservation.Globals（v19：+12 剩余可用元素块 g[58..69]）
     actions (512,N_ACTION_FEATURES)  LegalActionEnumerator.Features 补零到 512（valid=0 → 图内掩 -1e9）
   输出（float32）
@@ -236,7 +236,7 @@ def build_case(seed: int, mask_from: int | None) -> dict:
     actions[:, 14] = rng.integers(-1, 7, MAX_ACTIONS)
     actions[:, 15] = rng.integers(-1, 7, MAX_ACTIONS)
     actions[:, 16] = rng.integers(-1, 16, MAX_ACTIONS)
-    actions[:, 17] = rng.integers(-1, 9, MAX_ACTIONS)  # P2：落格格下标 -1..8
+    actions[:, 17] = rng.integers(-1, 10, MAX_ACTIONS)  # P2：落格格下标 -1..9（v25 战场 10 格）
     # v22（2026-11-26 二期 S2a）：pickMode/原子摘要列值域采样（合成分布只求形状对拍；
     # [20]=0/1/2、[21..24]=AtomTypeIndex/4096 值域 0..1、[25]=原子数/16 值域 0..1——语义见
     # tide_features.N_ACTION_FEATURES v22 段注）

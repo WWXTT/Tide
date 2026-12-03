@@ -1,14 +1,21 @@
 # AI 动作空间·移动与宣言 规格 v0.3（2026-11-15）
 
-> **2026-11-29 用户定案（覆盖下文宣言口径）**：检索/强夺/窃取的**宣言默认空字符串**——AI/训练不再猜名、
-> 不再枚举候选名；空宣言=效果空转（相当于无奖励卡），使用权重由空转训练结果自然形成，不另加代码惩罚；
-> LAE 只产一行 `InteractionParams`（DeclaredName=null），动作特征 [16] declaredNameIndex 对这类行恒 −1。
+> **2026-12-04 更新（信念批次 + 用户二次定案，覆盖 2026-11-29 空宣言口径）**：
+> 检索宣言仍按己方牌库去重名**每候选一行**（`[16]`=序号 0..15，上限 16）。
+> 强夺/窃取改为**只在本局对应区域见过的对手卡名中取分数最高的一名**——`RevealedNameMemory`
+> 记录展示事件 + 从该区打出的出牌事件；实例仍在该区=最高分，已离开=最近见过的时序兜底；
+> 无见过名=单行 `DeclaredName=null`（空转）。`[16]`=0（至多一行），**不再用预组常见名/
+> 公开区名/模型猜名**。不新增特征维、不升布局。实现与验收见
+> [AI训练说明 §4.0](AI训练说明.md) 第 3 项 / [实施规划 §5C](AI训练_实施规划_2026-12.md)。
+>
+> **2026-11-29 用户定案（已被 2026-12-04 覆盖，留档）**：检索/强夺/窃取的**宣言默认空字符串**——
+> AI/训练不猜名、不枚举候选；空宣言=效果空转。该段现在只适用于「候选空」的兜底行。
 > **窥探=RevealByDimension**（训练·侦察 / 训练·侦测）已删除原子行与悬空引用；训练·抉择·干扰
 >（effectIds 含 0064968F）一并删除；训练·远窥/训练·窥探保留。
 >
 > **2026-11-19 晚状态：本规格已实施（P1，[AI动作空间补全_修改计划](AI动作空间补全_修改计划.md) §2）**：
 > `InteractionParams` 透传链落地（声明入栈→结算 handler 消费）、LAE 移动行=目标×合法空格（MaxMoveRows=18）
-> /宣言行=候选名（MaxDeclareRows=16）、`UnsupportedForAi` 对 MoveUnit/SearchDeck/DeclareHand/DeclareDeck
+> /宣言行=候选名（`MaxCandidates=16`；2026-11-19 原文为 MaxDeclareRows=16）、`UnsupportedForAi` 对 MoveUnit/SearchDeck/DeclareHand/DeclareDeck
 > 的裁剪删除、SimpleAI 接 `PickMoveCell`/`PickDeclaration`、动作 **14→17 维**（`[14]moveCellX/[15]moveCellZ/
 > [16]declaredNameIndex`）。**布局号 v17**（v16 已被 P-1 稳定下标占用——本文「用 v16」审计注作废）。
 > 验收：LaeMultiTargetVerifier ⑥ 场景（§6.2/6.3/6.4）全过；§6.5 回归+SpecMaster+audit 100 局全绿。
@@ -143,7 +150,7 @@ TideAction.Interaction（LAE）/ SimpleAI 构造
     - 取该原子解析出的目标（通常 1 个单位）；
     - `var cells = GameBoard.MoveUnitRules.LegalDestinations(unit)`；
     - 每个 `(target, cell)` 一行（单目标 v1；多目标移动 → 该效果仍按旧口径**不枚举**，见 §8）。
-  - 行数上限：每效果 `MaxMoveRows = 18`（9 格 × 2 目标以内），超出截断。
+  - 行数上限：每效果 `MaxMoveRows = 20`（v25 战场 10 格 × 2 目标以内），超出截断。
 - `Apply`：`a.Interaction` 随 `PlayCard/ActivateEffect/...` 传入。
 
 ### 3.2 SimpleAI
@@ -170,22 +177,26 @@ TideAction.Interaction（LAE）/ SimpleAI 构造
 ```csharp
 public static class DeclarationCandidates
 {
-    /// <summary>AI/训练可用的宣言候选（2026-11-15 用户口径：只使用已读到的）：
-    /// SearchDeck→己方牌库去重名；DeclareHand/DeclareDeck→对手手牌/牌库中已展示卡的去重名。
+    /// <summary>2026-12-04 用户二次定案：
+    /// SearchDeck→己方牌库去重名（多候选）；
+    /// DeclareHand/DeclareDeck→RevealedNameMemory 中该区见过的对手名字，按分数取最高一名；
     /// 其他原子/无候选=空表。</summary>
     public static List<string> For(GameCore core, Player me, AtomicEffectInstance atom);
 }
 ```
 
-- 实现：`me` / `me.Opponent` + `ZoneManager` + `RevealRules.GetExposedCards`；`distinct`（保序）。
-- 去重键=`CardName`（空名跳过）。
+- 实现：`SearchDeck` 用 `ZoneManager` 己方牌库；`DeclareHand/DeclareDeck` 用
+  `RevealedNameMemory`（展示事件 + 从该区打出的出牌事件），**不读对手未公开的手牌/牌库**。
+- 去重键=`CardName`（空名跳过）；强夺/窃取同名不同效果不区分（现有宣言匹配只比较卡名）。
+- 分数：实例仍在该区=1.0（多张存活略加分）；全部离开=极小时序兜底分（最近见到的优先）。
 - 结果缓存不必要（每决策算一次）。
 
 ### 4.2 LAE 行
 
 - `UnsupportedForAi` 删掉 `SearchDeck/DeclareHand/DeclareDeck` 的静态裁剪；改为按原子展开：
-  - 每个候选名一行，`Interaction.DeclaredName = name`；上限 `MaxDeclareRows = 16`（超出按候选序截断）。
-  - 候选为空 → 该效果**不产生行**（=AI 不发动）。
+  - 检索：每个候选名一行，`Interaction.DeclaredName = name`；上限 `MaxCandidates = 16`。
+  - 强夺/窃取：只取分数最高的一名，至多 1 行（`[16]`=0）。
+  - 候选为空 → **保留一行空宣言**（2026-11-29 起的兜底口径；本规格原文「不产生行」已被该兜底覆盖）。
 - 特征：见 §5（`DeclaredNameIndex` 用候选表序号 0..15）。
 
 ### 4.3 SimpleAI

@@ -30,7 +30,7 @@ tide_rl/docs/action_space_v3_contract.md）：
   [0,1)（-1=无 → 0）；归一化必须在模型内做，保证导出的 ONNX 与 C# 部署侧喂原始特征逐值一致
   （部署奇偶性铁律：特征变换只准在图内或 C# 侧）。
 - 状态特征（力量/费用/横置…）仍是扁平浮点 Dense 投影。
-复用 ygo-agent 的 PPO/GAE 损失与 obs-dict 契约。
+PPO 损失已本地化到 `ppo_losses.py`（源自 ygo-agent，MIT）；obs-dict 契约沿用。
 """
 
 from typing import Optional
@@ -63,15 +63,15 @@ assert N_TYPE_SLOTS <= N_ID_SLOTS, "token 槽数不得超过身份槽（结构/�
 
 # ---- 牌库块（二期 S1b，2026-11-26）----
 # v21 起己方牌库以「每种唯一卡一槽 + [157] 张数」尾接在卡槽数组里（C# TideObservation：
-# MaxCardsPerPlayer=77、DeckSlots=30、DeckBase = MaxCardsPerPlayer*2 = 154——全局块，不走
+# MaxCardsPerPlayer=78（v25 战场 10 槽）、DeckSlots=30、DeckBase = MaxCardsPerPlayer*2 = 156——全局块，不走
 # ZoneLayout 的每玩家偏移，恒为决策座次视角的己方；牌库卡 zoneKind=6）。这些槽位本来就在
 # cards_ 里并照常过 TideCardEncoder；S1b 只是让 Actor/Critic 把它当一个集合单独读
 # （tide_agent._deck_read）。下标按 C# 派生式同构写出，不另立魔数；尾块算术在导入期断言——
 # 牌库块之后依次是 牌库顶 1 + 对方被展示 4 + 场地 2，加起来必须正好到 MAX_CARDS。
-CARDS_PER_PLAYER = 77
+CARDS_PER_PLAYER = 78
 DECK_SLOTS = 30
-DECK_BASE = CARDS_PER_PLAYER * 2       # [154]
-DECK_END = DECK_BASE + DECK_SLOTS      # 184（不含）
+DECK_BASE = CARDS_PER_PLAYER * 2       # [156]（v25）
+DECK_END = DECK_BASE + DECK_SLOTS      # 186（不含，v25）
 _DECK_TOP_SLOTS, _OPP_DECK_EXPOSED_SLOTS, _FIELD_SLOTS = 1, 4, 2
 assert DECK_END + _DECK_TOP_SLOTS + _OPP_DECK_EXPOSED_SLOTS + _FIELD_SLOTS == MAX_CARDS, (
     "牌库块下标与 MAX_CARDS 尾块算术不一致（C# TideObservation 的 DeckBase/DeckSlots/尾块变了？）")
@@ -177,7 +177,7 @@ class TideCardEncoder(nn.Module):
     def __call__(self, x, mask=None, id_keep=None):
         """
         Args:
-            x: (batch, MAX_CARDS, N_CARD_FEATURES) 卡牌特征（v21：191×158；[15..28] 精确身份
+            x: (batch, MAX_CARDS, N_CARD_FEATURES) 卡牌特征（v25：193×160；[15..28] 精确身份
                14 槽、[29..40] 类型 12 槽、[41..148] 参数块、[149..] 尾部状态维）。
                x[:, :, 0] 是 valid 标记（1=有效，0=空槽）
             mask: 兼容旧签名的占位参数，未使用——有效位一律取 x[:, :, 0]

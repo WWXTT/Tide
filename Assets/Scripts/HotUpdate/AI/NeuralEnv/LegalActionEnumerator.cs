@@ -56,13 +56,13 @@ namespace CardCore.AI.NeuralEnv
         /// 行逐参数展开（null=普通行）。Apply 原样交给引擎（随 cast/发动入栈，结算期 handler 消费）；
         /// 宣言候选序号在 Interaction.DeclaredIndex（特征 [16]）。</summary>
         public InteractionParams Interaction;
-        /// <summary>永久物落格（P2 2026-11-19：BoardLayout.UnitCells(己方) 的格下标 0..8，-1=无/非落格行）。
+        /// <summary>永久物落格（P2 2026-11-19：BoardLayout.UnitCells(己方) 的格下标，v25 起 0..9，-1=无/非落格行）。
         /// 构造点（BuildTargetedRow）显式置 -1（struct 默认 0 会误读为格 0）；特征 [17]。
         /// Apply：声明成功后 PinCard（镜像 SimpleAI.TryPinPlacement 时点——入场 Resync 钉优先生效）。
         /// v20 扩义（计划 §3.3）：召唤计划行复用承载「计划首格」（含 Activate/RespondActivate 行）。</summary>
         public int PlacementCell;
         /// <summary>召唤落位计划（v20 2026-11-20 计划 §3.3，仅特征/签名用——Apply 不读，
-        /// 落位实际走 Interaction.SummonCells）：0=默认计划 / 1..9=锚点计划（首格 UnitCells 下标+1）/
+        /// 落位实际走 Interaction.SummonCells）：0=默认计划 / 1..10=锚点计划（首格 UnitCells 下标+1；v25 战场 10 格）/
         /// -1=非召唤行。构造点显式置 -1。特征 [18]。</summary>
         public int SummonPlan;
         /// <summary>该计划落位后己方团结达标数 0..6（SummonPlacementRules.PredictUnityHits 单源；
@@ -120,6 +120,14 @@ namespace CardCore.AI.NeuralEnv
         /// 仅 PlayLand 逐张行携带；macro/非铺地行由 BuildFeatures 写 -1。Python 侧 key mask
         /// 三段退火按本值分档禁行（0-50k 禁 ==2；50k-100k 禁 ≥1；100k-150k 线性放开）。</summary>
         public int KeyBurn;
+
+        /// <summary>预言类别（信念批次 2026-12-04 隐藏信息闭环；**不是动作特征维**）：0=非预言行 /
+        /// 1=Creature / 2=Spell / 3=Enchantment。随协议 info.belief.prophecyType 回传 Python，
+        /// 供信念头 argmax 在训练/评估侧改选同组兄弟行（[16] 仍是类别档 0/1/2）。</summary>
+        public int ProphecyType;
+
+        /// <summary>预言行分组（同一次展开的 3 行同组；0=非预言行）——改选只在同组内进行。</summary>
+        public int ProphecyGroup;
 
         public override string ToString()
         {
@@ -193,14 +201,15 @@ namespace CardCore.AI.NeuralEnv
         // MaxExpansionRows=128 四常量随组合/子集/前缀行退役删除——动作表不再按目标组合爆炸，
         // 多步行数=当前 spec 候选数（+可变档提交行 1 条）；多步累积见 TargetPickGate。
 
-        /// <summary>移动行上限（P1 2026-11-19 v0.3 §3.1）：每效果 目标×合法空格 ≤18（9 格×2 目标内）。</summary>
-        private const int MaxMoveRows = 18;
+        /// <summary>移动行上限（P1 2026-11-19 v0.3 §3.1）：每效果 目标×合法空格 ≤20（v25 战场 10 格×2 目标内）。</summary>
+        private const int MaxMoveRows = 20;
 
-        // 宣言行上限 MaxDeclareRows 已删（2026-11-29：宣言默认空字符串，不再枚举候选名）。
+        // 宣言行上限：2026-12-04 信念批次恢复候选枚举，上限见 DeclarationCandidates.MaxCandidates=16
+        //（[16] 0..15）；2026-11-29~12-03 的「空宣言单行」口径已废。
 
-        /// <summary>落格行上限（P2 2026-11-19 §3.1）：每卡×模式×目标集×交互变体的落格维 ≤9
+        /// <summary>落格行上限（P2 2026-11-19 §3.1；v25 战场 10 格）：每卡×模式×目标集×交互变体的落格维 ≤10
         ///（= 单位区格数；总行数继续走 MaxActions 硬上限）。</summary>
-        private const int MaxPlaceRows = 9;
+        private const int MaxPlaceRows = 10;
 
         /// <summary>动作表硬上限（v3 契约 §6：与 Python MAX_ACTIONS / OnnxTidePolicy.MaxActions 三处同步）。
         /// 超限时保留前 MaxActions-1 行 + 恒保末位兜底行（Main=EndTurn / 响应=PassPriority）——
@@ -227,6 +236,9 @@ namespace CardCore.AI.NeuralEnv
         // 枚举上下文缓存（BuildFeatures 的槽位反查 / RemoveAll 后重建特征用）
         private GameCore _core;
         private Player _me;
+        /// <summary>信念批次（2026-12-04）：预言行分组序号——每次 InteractionVariants 展开取一个，
+        /// 3 行同组（0=非预言行）。仅协议回传，供 Python 信念 argmax 在同组内改选。</summary>
+        private int _prophecyGroupSeq;
 
         /// <summary>枚举当前回合玩家的全部合法动作（Main 阶段；含 EndTurn 兜底）。</summary>
         public void Enumerate(GameCore core, Player me)
