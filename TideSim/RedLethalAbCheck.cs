@@ -10,10 +10,12 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// 新旧红策略 A/B（2026-11-30 红预组改版验收）：同一套「红·快攻」（火灵攻/守×5+火苗×10+血偿×10，
-    /// 炸弹已出组），新版=RedAggro（战后血偿 5 点收尾），旧版=RedAggroLegacyStrategy（A/B 冻结副本，
+    /// 新旧红策略 A/B（2026-11-30 红预组改版验收；2026-12-04 起新版含先手 T1 不进攻）：同一套
+    /// 「红·快攻」（火灵攻/守×5+火苗×10+血偿×10，炸弹已出组），新版=RedAggro（战后血偿 5 点收尾
+    /// + 先手 T1 只铺场不进攻），旧版=RedAggroLegacyStrategy（A/B 冻结副本，无 T1 闸，
     /// 见 TideSim/RedAggroLegacyStrategy.cs）。**每个 seed 两局**：新先手 vs 旧后手 + 旧先手 vs 新后手
-    /// ——同 seed 牌序同源；--games 200 = 每边各 100 局。
+    /// ——同 seed 牌序同源；--games 200 = 每边各 100 局。注意：新版差异自 2026-12-04 起不止收尾一项，
+    /// 红镜读数会被 T1 闸主导（红镜 P1 24.5%→69.0%，见 docs/预组改造方案.md §2）。
     /// 事件计数：血偿打出 / 同回合双血偿 / 第 4、5 块地入池 / 攻击后血偿（按座位+回合）。
     /// 报告落盘 Logs/TideSim_RedLethalAB_&lt;stamp&gt;.md / .csv；退出码：有 error → 1。
     /// 统计口径：单边 100 局 CI 约 ±10pp——只报观测值，不做显著性结论。
@@ -237,10 +239,10 @@ namespace TideSim
             var md = new StringBuilder();
             md.AppendLine($"# 新旧红策略 A/B（TideSim --red-lethal-ab，{DateTime.Now:yyyy-MM-dd HH:mm}）");
             md.AppendLine();
-            md.AppendLine($"口径：同一套「红·快攻」（炸弹已出组）；新=RedAggro（战后血偿 5 点收尾），" +
-                          $"旧=RedAggroLegacyStrategy（A/B 冻结副本，炸弹分支为死代码）；每 seed 两局（新先手/新后手），" +
+            md.AppendLine($"口径：同一套「红·快攻」（炸弹已出组）；新=RedAggro（战后血偿 5 点收尾 + 先手 T1 不进攻），" +
+                          $"旧=RedAggroLegacyStrategy（A/B 冻结副本，无 T1 闸、炸弹分支为死代码）；每 seed 两局（新先手/新后手），" +
                           $"seed 基数 {seed}，共 {rows.Count} 局；回合上限同 --max-turns；后手临时护甲 {GameCore.SecondPlayerTempArmorBonus}。" +
-                          $"单边 100 局 CI 约 ±10pp——只报观测值。");
+                          $"单边 100 局 CI 约 ±10pp——只报观测值；红镜差异自 2026-12-04 起主要由 T1 闸贡献。");
             md.AppendLine();
             md.AppendLine("## 总表");
             md.AppendLine("| 策略 | 局数 | 胜 | 负 | 平 | 未完 | 错误 | 总胜率 | 已决胜率 |");

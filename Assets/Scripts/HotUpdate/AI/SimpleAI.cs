@@ -1046,6 +1046,9 @@ namespace SynergyUI
         {
             var opp = me.Opponent;
             if (opp == null) return;
+            // 本回合整段跳过战斗（2026-12-04 红先手 T1：先铺场、不进攻）——策略闸，默认 true 零变化。
+            // 三条调用路径（先手一波 / 主战斗 / 战后技能二波）都经本口，故只在这一处收口。
+            if (!_strategy.WantCombat(core, me)) return;
             var battlefield = new List<Card>(core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>());
             // 攻击顺序（2026-11-01 解场定案）：按单位价值「(攻+血)/2」升序——便宜单位先动，
             // 正收益换子优先由它吃下（少亏身材），贵单位留给打脸/斩杀；小单位先撞守卫也能让

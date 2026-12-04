@@ -182,7 +182,13 @@ namespace CardCore.AI
         /// </summary>
         public virtual bool WantEarlyCombat(GameCore core, Player me) => false;
 
-        public virtual bool WantCombat(GameCore core, Player me) => true; // TEMP-A/B stub
+        /// <summary>
+        /// 本回合是否进入战斗（2026-12-04 红先手 T1 定案）：false=整段跳过 DoCombatAsync——
+        /// 单位攻击、角色攻击、攻击前一拍都不发生（出牌/铺地/技能照常）。默认 true=既有行为零变化。
+        /// 只影响「是否宣言攻击」，不改任何规则校验；攻击资格仍由引擎权威判定。
+        /// 红套用法：先手首回合不进攻（10 层后手临时护甲在我方回合末即整清，见 RedAggroStrategy）。
+        /// </summary>
+        public virtual bool WantCombat(GameCore core, Player me) => true;
 
         /// <summary>
         /// 有益类原子的目标排序（选一/选多档择优）。默认=己方单位 &gt; 己方玩家（原 ChooseTargets）。
