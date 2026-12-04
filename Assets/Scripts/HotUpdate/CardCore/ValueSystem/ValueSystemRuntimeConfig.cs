@@ -179,7 +179,7 @@ namespace CardCore
         public float DefaultHandLimit = 7f;             // 手牌上限基值（2026-11-18 定案：7 + 纳川仪典额外；自己回合中无上限，自己回合末超 7 弃墓、对手回合中超 7 入除外区）
         public float BattlefieldCapacityPerPlayer = 10f;  // 每玩家战场单位容量（=单位区 5+5；2026-12-04 原场地格 (1,2)/(6,4) 复用为第 10 格；BoardLayout.UnitCellsPerPlayer 单源引用）
         public float LandCurveCap = 10f;                 // 标准地牌槽曲线自然封顶 [1..cap]（2026-10-15：7→10，每次回合开始双方同步 +1；成长等效果增加在此之外无限制）
-        public float SecondPlayerTempArmorBonus = 10f;   // 后手开局临时护甲补偿（2026-12-03 改版：原 SecondPlayerArmorBonus=5 永久护甲退役——改挂 TempArmorCounter 10 层，持有者（后手）回合结束自动整清；本地木桩/联机/教学/headless 开局注入共用 GameCore.SecondPlayerTempArmorBonus 单口）
+        public float SecondPlayerTempArmorBonus = 10f;   // 后手开局临时护甲补偿（2026-12-03 改版：原 SecondPlayerArmorBonus=5 永久护甲退役——改挂 TempArmorCounter 10 层；**2026-12-04 改版：生效消耗 + 对手回合结束整清**，不再持有者自己回合末；本地木桩/联机/教学/headless 开局注入共用 GameCore.SecondPlayerTempArmorBonus 单口）
         /// <summary>自馈闸门（2026-10-30 用户定案）：同一来源实例+效果 Id 每回合最多触发次数——
         /// 效果已无「一回合一次」限制，本值只用于截断自循环（抽牌时抽牌/受伤时造成伤害等）。
         /// 常规触发远低于 30；引擎载荷与结界耐久经济不叠闸（各自天然上限）。</summary>

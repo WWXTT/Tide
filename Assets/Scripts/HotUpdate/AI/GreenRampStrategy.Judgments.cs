@@ -78,7 +78,8 @@ namespace CardCore.AI
         /// <summary>2026-12-01 用户口径（"池中阿格洛斯"）：**T6 不新增 key**——T2 开局 + T4 回收已经把
         /// T6 固定线要的牌留在手里：实测（seed 20261201，后手到 T6 的 13 局里 T4 线跑完的 7 局）
         /// **2 小精灵 7/7、归根 6/7**，剩下 1 张余牌 = 沃土 3/7、阿格洛斯 2/7、小精灵 1/7。
-        /// 所以 T6 的成立条件只剩**池中有阿格洛斯**（它在池里当土地，等归根回收）。
+        /// 所以 T6 的成立条件只剩**池中有阿格洛斯**（它在池里当土地，等归根回收；2026-12-04 起
+        /// 有归根在手时墓里的同名册同样算，见下方）。
         /// 旧的严 key（2 小精灵 + 2 沃土 + 2 归根 + 池中阿格洛斯）作废：T4 尾段只打 1 张沃土#3、
         /// 1 张归根，手里不可能再有第 2 张 → 严 key 永不成立 → `_t6KeyOk` 恒 false →
         /// T6 固定段与牺牲闸全关（阿格洛斯 0 的直接原因之一）。</summary>
@@ -86,7 +87,8 @@ namespace CardCore.AI
             // 先手 T5 / 后手 T6 共用：池中有阿格洛斯即成立。
             // 2026-12-01 晚实测（已回退）：放宽成「手里有阿格洛斯 + 归根也算」→ 先手 T5 15→12、先手胜 28→24、
             // 绿胜 34→29，且手里那张根本没被铺进池（转化 0 局）——只会让固定线在弱局里空转。
-            // v24：函数体下沉 GreenPlan.T6KeyReady（Payoff option 材料判据同源）。
+            // 2026-12-04 用户口径：**有归根在手时墓里的阿格洛斯也算存在**（牺牲把池送墓、归根把墓回手），
+            // 口径落在 GreenPlan.T6KeyReady（池 ∪ 墓），手牌仍不算。
             => GreenPlan.T6KeyReady(core, me);
 
         /// <summary>2026-12-01：`KeyTier` 已删除（死代码）——它按「T6 需要 2 沃土 + 2 归根」的老严 key
@@ -389,7 +391,7 @@ namespace CardCore.AI
                 _loopSacrificedThisTurn = false; _t7RefreshAgros = false; T7PostSacrifice = false;
             }
             _returnUsedThisTurn = false;
-            _t2SpiritsCast = false; _t2Sacrificed = false; _t4BloomCast = false; _t4Sacrificed = false; _t4LockSprites = false; _t4LandCap = 7; T4KeepAgros = false; _t6KeyOk = false;
+            _t2SpiritsCast = false; _t2Sacrificed = false; _t4BloomCast = false; _t4Sacrificed = false; _t4LockSprites = false; _t4LandCap = 8; T4KeepAgros = false; _t6KeyOk = false;
             if (turn == 1)
             {
                 _statGameSeq++;

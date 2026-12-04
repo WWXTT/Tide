@@ -62,7 +62,8 @@ namespace CardCore.AI
         private bool _t4BloomCast;
         private bool _t4Sacrificed;
         private static bool _t4LockSprites; // T4 献完 8 地后：2 小精灵锁在手牌，不铺地/不被权重打出
-        private static int _t4LandCap = 7;  // T4 地数封顶：归根后 7（等沃土#3 的 +2 凑到 9），沃土#3 结算后 9
+        private static int _t4LandCap = 8;  // T4 地数封顶：归根后 8（等沃土#3 的 +2 凑到 10），沃土#3 结算后 10
+                                            // 2026-12-04 试：7→8（后手 T6 要 11 池才够 15 费，9 地收尾时 T6 只有 10 池）
         private bool _t6KeyOk; // T6 key 在回合开始锁存（成长打掉一张沃土后不再重查）
         private int _t6Step;   // T6 固定步：0 沃土，1 小精灵×2，2 牺牲闸，3 归根，4 阿格洛斯
         private static bool T4KeepAgros; // T4 回收后留 1 张阿格洛斯给 T5（静态，与 T7PostSacrifice 同模式）

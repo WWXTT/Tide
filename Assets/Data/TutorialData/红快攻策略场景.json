@@ -1,5 +1,5 @@
-﻿{
-    "_说明": "红快攻 AI 策略教学式固定盘面（2026-11-04 建，2026-11-13 削弱版改版，2026-11-30 活体炸弹出组改版：炸弹场景①删除，斩杀线场景改「战后血偿 5 点收尾」；卡组数量 2026-12-01 调整为五卡各 6（火灵攻/守、火苗 1/3、火苗 3/1、血偿各 6，30 张不变；2026-11-30 曾为火灵攻/守各5+火苗10〔深夜拆两型：1/3×5 + 3/1×5，同名同图〕+血偿10；旧2/2行 C_138CE290 保留供本场景夹具）。验证血偿准入、拆波与战后收尾（攻击后资源反问 0–2 块产红新地补最后 5 点）。scenario 块与 Assets/Configs/TutorialConfig2.json 的 TutorialScenario 逐字段同构，经 TutorialScenarioSeeder 静默注入（教学直入口径）。断言在 TideSim/TutorialScenarioCheck.cs（dotnet run --project TideSim -- --tutorial-scenario）；两张法术的连锁/代价口径另由 TideSim/ChainCastCheck.cs 引擎级取证（--chain-cast）。",
+{
+    "_说明": "红快攻 AI 策略教学式固定盘面（2026-11-04 建，2026-11-13 削弱版改版，2026-11-30 活体炸弹出组改版：炸弹场景①删除，斩杀线场景改「战后血偿 5 点收尾」；2026-12-01 卡组数量调整为五卡各 6；2026-12-04 新增场景⑧ 先手 T1 不进攻。卡组：火灵攻/守、火苗 1/3、火苗 3/1、血偿各 6，30 张；旧2/2行 C_138CE290 保留供本场景夹具）。验证先手 T1 战斗闸、血偿准入、拆波与战后收尾（攻击后资源反问 0–2 块产红新地补最后 5 点）。scenario 块与 Assets/Configs/TutorialConfig2.json 的 TutorialScenario 逐字段同构，经 TutorialScenarioSeeder 静默注入（教学直入口径）。断言在 TideSim/TutorialScenarioCheck.cs（dotnet run --project TideSim -- --tutorial-scenario）；两张法术的连锁/代价口径另由 TideSim/ChainCastCheck.cs 引擎级取证（--chain-cast）。",
     "_卡表": {
         "C_E105FABA": "血偿（法术：对一敌方单位 5 伤；净红 2 + 代价=消灭一个己方生物）",
         "C_138CE290": "火苗 2/2（0 费，可攻击）",
@@ -491,6 +491,70 @@
                 },
                 "ai": {
                     "life": 4,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [],
+                    "units": [],
+                    "hand": [],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                }
+            }
+        },
+        {
+            "id": "opening-turn-no-attack",
+            "name": "⑧ 先手 T1：铺场后跳过战斗（对手 10 层临时护甲）",
+            "note": "P1 先手首回合（startTurn=1）地1红 场[火苗2/2×2] 手[火苗2/2, 火灵·攻]；P2 空场，C# 侧注入后手 10 层临时护甲（与 BattleController/AiDuelRunner 同口）。2026-12-04 先手 T1 策略：红 T1 可用伤害（≤9）打不穿 10 层，且护甲在**我方回合末**整清（CounterTickPolicy.OpponentTurnEndRemove）——T1 的伤害全部落在即将消失的护甲上，只铺场不进攻。断言：整回合零攻击宣言、两只火苗未横置、火灵·攻登场、出牌照常。",
+            "scenario": {
+                "startTurn": 1,
+                "firstPlayer": "P1",
+                "player": {
+                    "life": 30,
+                    "fatigue": 0,
+                    "bank": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "lands": [
+                        {
+                            "card": "C_11B82155",
+                            "tokenType": "Red"
+                        }
+                    ],
+                    "units": [
+                        {
+                            "card": "C_138CE290"
+                        },
+                        {
+                            "card": "C_138CE290"
+                        }
+                    ],
+                    "hand": [
+                        "C_138CE290",
+                        "C_57BA44EC"
+                    ],
+                    "deck": [
+                        "C_DA499FAE",
+                        "C_DA499FAE"
+                    ],
+                    "grave": []
+                },
+                "ai": {
+                    "life": 30,
                     "fatigue": 0,
                     "bank": [
                         0,

@@ -8,8 +8,9 @@ import statistics
 import sys
 
 from phase1_criterion import (
-    SCRIPT_MATRIX_BASELINES, SATURATED_CELLS, judge, select_value, candidate_gate,
-    training_gate, cell_threshold, delta_ci, wilson_lower,
+    SCRIPT_MATRIX_BASELINES, SATURATED_CELLS, PRESET_SEAT_BASELINES,
+    judge, select_value, candidate_gate,
+    training_gate, cell_threshold, delta_ci, wilson_lower, MARGIN_TARGET, is_saturated,
 )
 
 FAIL = 0
@@ -60,14 +61,18 @@ def run():
     verdict = next(c["verdict"] for c in r["per_cell"] if c["key"] == key)
     check(verdict == "fail", f"明显未达：verdict={verdict}（区间不跨 0 → fail）")
 
-    # ---- ④ 饱和格（绿镜先手 base=0.900，2026-11-29 重测表值 90/100）：不退步 ≥ 基线−5pp ----
-    sat = SATURATED_CELLS[0]
-    r = judge(cells_with(sat_delta=-0.02))
-    v_ok = next(c["verdict"] for c in r["per_cell"] if c["key"] == sat)
-    r = judge(cells_with(sat_delta=-0.08))
-    v_bad = next(c["verdict"] for c in r["per_cell"] if c["key"] == sat)
-    check(v_ok == "saturated_pass" and v_bad == "saturated_fail",
-          f"饱和格：−2pp={v_ok}、−8pp={v_bad}（界=基线−5pp）")
+    # ---- ④ 饱和格（2026-12-04b 表：无格满足 base+5pp≥95% → SATURATED_CELLS 为空；
+    #      判定函数用合成基线单测，judge 分支在有饱和格时自动生效）----
+    check(is_saturated(0.90) and not is_saturated(0.85),
+          f"饱和判定：0.90→{is_saturated(0.90)}、0.85→{is_saturated(0.85)}（锁 95%）")
+    if SATURATED_CELLS:
+        sat = SATURATED_CELLS[0]
+        r = judge(cells_with(sat_delta=-0.02))
+        v_ok = next(c["verdict"] for c in r["per_cell"] if c["key"] == sat)
+        r = judge(cells_with(sat_delta=-0.08))
+        v_bad = next(c["verdict"] for c in r["per_cell"] if c["key"] == sat)
+        check(v_ok == "saturated_pass" and v_bad == "saturated_fail",
+              f"饱和格：−2pp={v_ok}、−8pp={v_bad}（界=基线−5pp）")
 
     # ---- ⑤ best 选点（P1 2026-11-25 改版）= 17 常规格 Δ 中位数；结构性零格不拖动 ----
     c = cells_with(default_delta=0.10)
@@ -97,9 +102,12 @@ def run():
     check(key in cand["below"] and cand["worst"][0] == key,
           f"候选门：Δ=−8pp 计入 below（{len(cand['below'])} 格）")
 
-    # ---- ⑦ 6 格门槛同步：= 基线（Δ≥0），不再是基线+15pp；基线值随 2026-11-29 重测更新 ----
-    check(abs(cell_threshold("red", 0) - 0.607) < 1e-9,
-          f"6 格门槛=基线（实际 {cell_threshold('red', 0)}，11-29 重测前为 0.602/更早 0.745=基线+15pp）")
+    # ---- ⑦ 6 格门槛同步：= 基线（Δ≥0），不再是基线+15pp；且 6 格 = 18 格等权平均 ----
+    red0 = PRESET_SEAT_BASELINES[("red", 0)]
+    avg_red0 = sum(SCRIPT_MATRIX_BASELINES[("red", o, 0)] for o in ("red", "green", "blue")) / 3
+    check(abs(cell_threshold("red", 0) - red0) < 1e-9
+          and abs(red0 - avg_red0) < 1e-3,
+          f"6 格门槛=基线（red/P1 {red0:.3f}，= 18 格三对均值 {avg_red0:.3f}）")
 
     # ---- ⑧ 统计原语 sanity（基线侧按 BASE_N=100 合成方差，2026-11-29 起） ----
     d, lo, hi = delta_ci(110, 200, 0.5)
@@ -132,14 +140,14 @@ def run():
                 all_ok = False
         if all_ok:
             hit_all += 1
-            if statistics.median(deltas) >= 0.15:
+            if statistics.median(deltas) >= MARGIN_TARGET:
                 hit_joint += 1
-    check(0.60 <= hit_all / trials <= 0.78,
+    check(0.75 <= hit_all / trials <= 0.88,
           f"通过率合成验证①：真实 Δ=+10pp → 17 格全过 {hit_all / trials:.1%}"
-          f"（带 60–78%：均匀 σ_Δ≈5pp 近似给 Φ(2)^17≈67%；**异方差精确期望 ≈75.5%**——低基线格"
-          f"σ_Δ 更小单格更稳，2026-11-24 标定；再偏离=实现与口径不一致）")
-    print(f"    · 存证②：联合（全过 ∧ 中位数≥+15pp）通过率 = {hit_joint / trials:.2%}"
-          f"（真实 +10pp 下数学期望 ≈0%——中位数项要求真实 ≈+16pp，见上方待拍板注）")
+          f"（带 75–88%：2026-12-04 重测表标定——解析期望 80.1%、MC 5000 局 82.4%；"
+          f"旧表（11-29）为 75.5%，绿镜 0.900→0.850 后该格方差变大、红|绿 0.900 转饱和出中位数）")
+    print(f"    · 存证②：联合（全过 ∧ 中位数≥+5pp）通过率 = {hit_joint / trials:.2%}"
+          f"（真实 +10pp 下中位数线易过；+15pp 旧口径时 ≈0%）")
 
     print("【phase1_criterion 单测】" + ("全部通过" if FAIL == 0 else f"{FAIL} 项失败"))
     return 0 if FAIL == 0 else 1

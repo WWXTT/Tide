@@ -53,6 +53,15 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>G2-b 前缀读数（2026-12-03）：prefixMode=1 时交棒前「归根前段」Setup 失败局数
         /// （1=Setup 失败，交棒仍成立；只诊断，不改判）。模式 0 恒 0。</summary>
         public int ModelPrefixSetupFail;
+        /// <summary>G2-T5 前缀读数（2026-12-04）：prefixMode=3 交棒时的绿 key 位掩码
+        /// （1=归根在手 / 2=阿格洛斯在手 / 4=阿格洛斯在池或墓 / 8=小精灵在手 / 16=沃土在手）；
+        /// 0=非 mode 3 或未交棒。Python 侧据此「手牌不对换种子」。</summary>
+        public int ModelGreenKeys;
+        /// <summary>G2-T5：交棒时的全局回合号（0=未交棒）。</summary>
+        public int ModelPrefixTurn;
+        /// <summary>G2-T5 探针（2026-12-04）：T5 时点 payoff 是否已可完成（1=是；mode 3 交棒/
+        /// 全脚本局 T5 快照两处写）。用来区分「模型要补最后一步」还是「要从头搭整条链」。</summary>
+        public int ModelGreenPayoff;
         // ---- 2026-11-23 追加：绿成长 / 红法术线（用户口径：招牌操作是否真的学到）----
         /// <summary>绿「沃土」成功打出次数（PlayCard，地落不计）——地成长指标。</summary>
         public int ModelGrow;
@@ -190,6 +199,9 @@ namespace CardCore.AI.NeuralEnv
         private int _mSac, _mRec, _mAgros, _mAgrosTurnMin, _mChain;
         // G2-a（2026-12-02）：前缀读数——payoff 前置态交棒 / 上限兜底 二选一
         private int _mPrefixed, _mPrefixTimeout, _mPrefixSetupFail;
+        private int _mGreenKeys, _mPrefixTurn;   // G2-T5（2026-12-04）：mode 3 交棒 key 掩码 / 回合
+        private int _mGreenPayoff;              // G2-T5 探针：T5 时点 payoff 是否已可完成（1=是）
+        private bool _mGreenT5Captured;         // 全脚本局：T5 快照是否已采
         private bool _mSacSeen;
         // 2026-12-01：2026-11-23 的「战斗伤害 0.5 修正」记账已随修正一起删除——Φ 侧角色生命 0.6/点、
         // 生物属性 0.5/点已是唯一权威价，不再另设战斗伤害修正（详见 Step 奖励段与
@@ -437,9 +449,9 @@ namespace CardCore.AI.NeuralEnv
                 rngSeed: rngSeed,
                 skillCardId1: skillCardId1 ?? HeroSkillSystem.AutoPickSkillCard(deck1),
                 skillCardId2: skillCardId2 ?? HeroSkillSystem.AutoPickSkillCard(deck2));
-            // 规则对齐（2026-11-20，AI训练说明 §4.6；2026-12-03 改版：护甲→临时护甲）：后手（P2）
-            // 开局 +SecondPlayerTempArmorBonus 层临时护甲（持有者回合末整清）——与 AiDuelRunner
-            // （TideSim/窗口批量）/联机/本地对局同口径。此前 headless 缺失导致训练分布 ≠ 实战，
+            // 规则对齐（2026-11-20，AI训练说明 §4.6；2026-12-03 改版：护甲→临时护甲；2026-12-04：
+            // 移除时机改「生效消耗 + 对手回合末整清」）：后手（P2）开局 +SecondPlayerTempArmorBonus 层
+            // 临时护甲——与 AiDuelRunner（TideSim/窗口批量）/联机/本地对局同口径。此前 headless 缺失导致训练分布 ≠ 实战，
             // 且六格 P1 虚高（脚本 P2 少甲）/P2 虚低（模型 P2 少甲）——补偿改版后同口径续保。
             if (GameCore.SecondPlayerTempArmorBonus > 0)
                 _core.Player2.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter,
@@ -498,6 +510,8 @@ namespace CardCore.AI.NeuralEnv
             // 2026-11-23 行为仪表：每局清零（B4「牺牲+回收」/ 14 费大哥落地计数）
             _mSac = _mRec = _mAgros = _mAgrosTurnMin = _mChain = 0;
             _mPrefixed = _mPrefixTimeout = _mPrefixSetupFail = 0;
+            _mGreenKeys = _mPrefixTurn = 0;
+            _mGreenPayoff = 0; _mGreenT5Captured = false;
             _mSacSeen = false;
             // 动作预测 S4：mask 事件奖励每局清零（分值/上次 mask/已付解锁/本步行动方）
             _maskScore[0] = _maskScore[1] = 0f;
@@ -1030,6 +1044,29 @@ namespace CardCore.AI.NeuralEnv
         /// 前缀期两座都走 SimpleAI（同脚本局口径）：模型座临时绑定策略供响应窗用，异步停靠口断开
         /// （防模型座在脚本回合挂起）；手牌上限弃牌改自动代选。结束后恢复 vs 模式接线。
         /// 协议：reset 新增 greenPrefix / greenPrefixMode（缺省 0 = 旧行为零差）。</summary>
+        /// <summary>G2-T5（2026-12-04）：绿 key 位掩码——1=归根在手 / 2=阿格洛斯在手 /
+        /// 4=阿格洛斯在元素池或墓地 / 8=小精灵在手 / 16=沃土在手。只回传诊断，不参与判输赢；
+        /// Python 侧按掩码决定该种子是否可用（手牌不对 → 换种子重开）。</summary>
+        private static int GreenKeyMask(GameCore core, Player me)
+        {
+            bool InZone(Zone z, string name)
+            {
+                var cards = core.ZoneManager.GetCards(me, z);
+                if (cards == null) return false;
+                foreach (var c in cards)
+                    if (GreenPlan.Is(c, name)) return true;
+                return false;
+            }
+            int m = 0;
+            if (InZone(Zone.Hand, GreenPlan.NameReturn)) m |= 1;
+            if (InZone(Zone.Hand, GreenPlan.NamePanther)) m |= 2;
+            if (InZone(Zone.ElementPool, GreenPlan.NamePanther)
+                || InZone(Zone.Graveyard, GreenPlan.NamePanther)) m |= 4;
+            if (InZone(Zone.Hand, GreenPlan.NameSpirit)) m |= 8;
+            if (InZone(Zone.Hand, GreenPlan.NameBloom)) m |= 16;
+            return m;
+        }
+
         private void RunGreenPrefix(List<CardData> deck1, List<CardData> deck2, SimpleAI opponentAi,
             int maxTurns, int prefixMode = 0)
         {
@@ -1055,7 +1092,14 @@ namespace CardCore.AI.NeuralEnv
                     bool payoffReady = GreenOptionExecutor.CanStart(_core, _modelPlayer, GreenOptionExecutor.ModePayoff);
                     bool t4Ready = prefixMode == 2
                         && GreenPlan.PlanPhase(_core, _modelPlayer) == GreenPlan.PhaseT4;
-                    if (mine && (payoffReady || t4Ready))
+                    // G2-T5（2026-12-04 用户口径）：mode 3 = 定点交棒到绿的第 5 刻度回合
+                    // （先手全局 T5 / 后手 T6，GreenPlan.PhaseT5T6）；不再提前吃 payoff 条件
+                    // （mode 0 才吃）。交棒时 key 是否齐走 info.greenKeys 回传，Python 侧
+                    // 「手牌不对就直接换种子」重采样——C# 不在此处判输赢。
+                    bool t5Ready = prefixMode == 3
+                        && GreenPlan.PlanPhase(_core, _modelPlayer) == GreenPlan.PhaseT5T6;
+                    bool ready = prefixMode == 3 ? t5Ready : (payoffReady || t4Ready);
+                    if (mine && ready)
                     {
                         // G2-b（prefixMode=1）：先把 沃土→精灵→献→精灵减费 做掉，停在归根前交棒。
                         // 献=发动英雄技能 → 本回合 CanStart 立即为假，LAE 不再产出 Payoff/OpenT4
@@ -1064,6 +1108,12 @@ namespace CardCore.AI.NeuralEnv
                         if (payoffReady && prefixMode == 1
                             && !GreenOptionExecutor.SetupPayoffBeforeReturn(_core, _modelPlayer))
                             _mPrefixSetupFail++;
+                        if (prefixMode == 3)
+                        {
+                            _mGreenKeys = GreenKeyMask(_core, _modelPlayer);
+                            _mPrefixTurn = _core.TurnEngine.TurnNumber;
+                            _mGreenPayoff = payoffReady ? 1 : 0;
+                        }
                         handedOver = true;
                         break;
                     }
@@ -1119,6 +1169,19 @@ namespace CardCore.AI.NeuralEnv
                     return;
                 }
                 var p = _core.TurnEngine.TurnPlayer;
+                // G2-T5 探针（2026-12-04 用户口径）：全脚本局在绿方 T5 出手前采一次快照——
+                // key 掩码 + payoff 是否已可完成；用于回答「固定 key 起手下脚本胜率」与模型瓶颈。
+                if (!_mGreenT5Captured)
+                {
+                    var greenP = _seatTheme[0] == "green" ? _core.Player1
+                        : (_seatTheme[1] == "green" ? _core.Player2 : null);
+                    if (greenP != null && GreenPlan.TurnScale(_core, greenP) == 5)
+                    {
+                        _mGreenKeys = GreenKeyMask(_core, greenP);
+                        _mGreenPayoff = GreenOptionExecutor.CanStart(_core, greenP, GreenOptionExecutor.ModePayoff) ? 1 : 0;
+                        _mGreenT5Captured = true;
+                    }
+                }
                 var ai = ReferenceEquals(p, _core.Player1) ? _scriptAi1 : _scriptAi2;
                 try
                 {
@@ -1219,6 +1282,10 @@ namespace CardCore.AI.NeuralEnv
                 ModelPrefixTimeout = _mPrefixTimeout,
                 // G2-b（2026-12-03）：交棒前 Setup（归根前段）失败局数——只诊断，不改判
                 ModelPrefixSetupFail = _mPrefixSetupFail,
+                // G2-T5（2026-12-04）：mode 3 交棒 key 掩码 / 交棒回合（0=未交棒）
+                ModelGreenKeys = _mGreenKeys,
+                ModelPrefixTurn = _mPrefixTurn,
+                ModelGreenPayoff = _mGreenPayoff,
                 // 2026-11-23 追加：绿成长（沃土打出 / T1·T3 地数）+ 红法术线（血偿/炸弹/同回合斩杀尝试）
                 ModelGrow = _mGrow,
                 ModelLandT1 = _mLandT1,

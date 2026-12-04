@@ -321,8 +321,9 @@ namespace CardCore
 
         /// <summary>后手开局临时护甲补偿层数（2026-12-03 改版：原 SecondPlayerArmorBonus=5 永久护甲退役——
         /// ValueSystemConfig GameRules.SecondPlayerTempArmorBonus，改挂临时护甲指示物 TempArmorCounter，先于护甲
-        /// 吸收、持有者（后手）回合结束自动整清。注入点=开局流程层（BattleController/NetRoom/TideHeadlessDriver
-        /// ——InitGame 内含 Reset 清角色指示物，注入必须在 StartGame 之后），引擎本体不自动给）。</summary>
+        /// 吸收；**2026-12-04 改版：生效消耗 + 对手回合结束整清**，不再持有者自己回合末）。注入点=开局流程层
+        /// （BattleController/NetRoom/TideHeadlessDriver——InitGame 内含 Reset 清角色指示物，注入必须在
+        /// StartGame 之后），引擎本体不自动给。</summary>
         public static int SecondPlayerTempArmorBonus
             => (int)ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.SecondPlayerTempArmorBonus;
 
@@ -998,7 +999,8 @@ namespace CardCore
             // 置于 TriggerEngine 之后——OnTurnEnd 触发式的压制读数（沉睡/失效）按倒数前层数评估，
             // 层覆盖整个回合末；倒数本身在评估后收尾，回合末外的读取时点不受影响。
             if (e is TurnEndEvent tee)
-                Attribute.CounterRules.OnTurnEnd(tee.TurnPlayer, ZoneManager);
+                Attribute.CounterRules.OnTurnEnd(tee.TurnPlayer, ZoneManager,
+                    ReferenceEquals(tee.TurnPlayer, Player1) ? Player2 : Player1);
             LayerEngine?.OnEvent(e);
         }
 

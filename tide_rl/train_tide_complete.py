@@ -437,6 +437,9 @@ class Args:
     # 未命中按自然起局。用途：纯前缀训练会让入口/前期行为退化（20k 实测 M2 53.9→41.2%），
     # 用比例混入自然局把入口信号留住。
     green_prefix_prob: float = 1.0
+    # G2-T5（2026-12-04）：key 掩码过滤（0=不过滤）——训练循环 reset 后检查 info.greenKeys，
+    # 不满足掩码就换种子重开（配合 green_prefix_mode=3：1=归根在手 / 4=阿格洛斯在池或墓）。
+    green_require_keys: int = 0
     # 对手位口径（A1 2026-11-24 回到一期训练目标起 CLI --opponent 显式指定、优先于 TIDE_TRAIN_OVERRIDE）：
     # selfplay = 主题自对弈（**非一期验收口径**，诊断/掺卡实验用）；simpleai = 模型 vs 脚本主题卡组
     #（座次随机=先后手各半，**一期只认这个**——preflight/certify 硬闸断言）。默认仍 selfplay 保持
@@ -851,6 +854,9 @@ def train(args: Args):
         startup_timeout=args.startup_timeout,
         step_timeout=args.step_timeout,
     )
+    # G2-T5（2026-12-04）：key 过滤开关（0=不过滤；非 0 时 rollout_common 在 reset 后按
+    # info.greenKeys 换种子重开——配 green_prefix_mode=3 的 T5 定点交棒）
+    env.green_require_keys = int(getattr(args, "green_require_keys", 0) or 0)
     # 对手池壳（2026-11-02 C 期）：reset 无 options 时由池采样对手来源并标注
     # info.opponentSource；评估等显式 options 直通不受影响。current 模式零行为差。
     ckpt_pool = CheckpointPool(max_size=args.checkpoint_pool_size)
@@ -1861,13 +1867,19 @@ if __name__ == "__main__":
                         help="G2-a 绿座位脚本前缀重放（默认 0=关；规划 §5A.3 ①）：>0 时模型座=绿的局，"
                              "脚本先打到「Payoff 可完成态」再交棒模型，上限=该值个模型回合；"
                              "评估/探针不带（部署口径=自然起局）。")
-    parser.add_argument("--green-prefix-mode", type=int, default=None, choices=(0, 1, 2),
+    parser.add_argument("--green-prefix-mode", type=int, default=None, choices=(0, 1, 2, 3),
                         help="G2 前缀交棒档（默认 0；须配合 --green-prefix>0）：0=整段 Payoff 交模型选"
                              "（G2-a 口径）；1=交棒前先跑「归根前」Setup（沃土/精灵/献/精灵减费），"
-                             "模型自己打 归根→重铺→阿格洛斯（G2-b）；2=T4 相位起手交棒（G2-c）。")
+                             "模型自己打 归根→重铺→阿格洛斯（G2-b）；2=T4 相位起手交棒（G2-c）；"
+                             "3=T5 定点交棒（先手全局 T5 / 后手 T6，key 掩码走 info.mGreenKeys，"
+                             "Python 侧按掩码换种子重采——2026-12-04 绿×红倒序课程第一档）。")
     parser.add_argument("--green-prefix-prob", type=float, default=None,
                         help="混合课程（2026-12-03，默认 1.0=每局都带前缀）：<1 时每局 reset 掷一次，"
                              "未命中按自然起局——纯前缀训练会让入口退化（20k 实测 M2 53.9→41.2%%）。")
+    parser.add_argument("--green-require-keys", type=int, default=None,
+                        help="G2-T5 key 掩码过滤（2026-12-04，默认 0=不过滤）：配 --green-prefix-mode 3，"
+                             "交棒时 info.greenKeys 不满足掩码就换种子重开。位：1=归根在手 / 2=阿格洛斯在手 / "
+                             "4=阿格洛斯在池或墓 / 8=小精灵在手 / 16=沃土在手。")
     parser.add_argument("--opponent-theme", default=None, choices=("red", "green", "blue"),
                         help="训练对手主题（默认随机；G2-a 判定跑钉 red）：经 reset 协议 theme 每局下发，"
                              "仅 vs 脚本口径生效。")
@@ -2006,12 +2018,18 @@ if __name__ == "__main__":
     if args.green_prefix < 0:
         raise SystemExit(f"[!] green_prefix 须 ≥0，得到 {args.green_prefix}")
 
-    # --green-prefix-mode（G2-b 2026-12-03）：命令行优先；仅 0/1（0=G2-a / 1=归根前交棒）；
+    # --green-prefix-mode（G2-b 2026-12-03）：命令行优先；0/1/2/3
+    # （0=G2-a / 1=归根前交棒 / 2=T4 起手 / 3=T5 定点交棒）；
     # prefix=0 时 mode 无意义——显式给了 >0 却漏了 prefix 属口径错误，响亮失败而不是静默跑成 G2-a
     if cli.green_prefix_mode is not None:
         args.green_prefix_mode = cli.green_prefix_mode
-    if args.green_prefix_mode not in (0, 1, 2):
-        raise SystemExit(f"[!] green_prefix_mode 须为 0/1/2，得到 {args.green_prefix_mode}")
+    if args.green_prefix_mode not in (0, 1, 2, 3):
+        raise SystemExit(f"[!] green_prefix_mode 须为 0/1/2/3，得到 {args.green_prefix_mode}")
+    # --green-require-keys（G2-T5 2026-12-04）：key 掩码过滤，0=不过滤
+    if getattr(cli, "green_require_keys", None) is not None:
+        args.green_require_keys = cli.green_require_keys
+    if not 0 <= int(args.green_require_keys) <= 31:
+        raise SystemExit(f"[!] green_require_keys 须 0..31，得到 {args.green_require_keys}")
     if args.green_prefix_mode > 0 and args.green_prefix <= 0:
         raise SystemExit("[!] green_prefix_mode>0 需要 green_prefix>0（否则前缀重放根本不开）")
 

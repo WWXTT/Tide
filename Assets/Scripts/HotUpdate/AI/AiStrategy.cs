@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using CardCore;
@@ -181,6 +181,8 @@ namespace CardCore.AI
         /// 只影响动作顺序，不改任何规则校验；攻击资格仍由引擎权威判定。
         /// </summary>
         public virtual bool WantEarlyCombat(GameCore core, Player me) => false;
+
+        public virtual bool WantCombat(GameCore core, Player me) => true; // TEMP-A/B stub
 
         /// <summary>
         /// 有益类原子的目标排序（选一/选多档择优）。默认=己方单位 &gt; 己方玩家（原 ChooseTargets）。

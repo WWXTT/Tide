@@ -118,6 +118,35 @@ namespace CardCore.AI
             => (core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>())
                 .Any(c => c != null && NameOf(c) == NamePanther);
 
+        /// <summary>元素池里同名卡张数（2026-12-04「池/墓也算存在」判据的池侧）。</summary>
+        public static int PoolCopies(GameCore core, Player me, string name)
+        {
+            int n = 0;
+            foreach (var pc in core.ElementPool.GetPooledCards(me))
+                if (pc != null && NameOf(pc.SourceCard) == name) n++;
+            return n;
+        }
+
+        /// <summary>墓地里同名卡张数（同上，墓侧）。</summary>
+        public static int GraveCopies(GameCore core, Player me, string name)
+            => (core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>())
+                .Count(c => c != null && NameOf(c) == name);
+
+        /// <summary>回收在手：己方手牌里有归根（本组唯一的「墓→手」入口）。</summary>
+        public static bool ReturnInHand(GameCore core, Player me)
+            => HandCopies(core, me, NameReturn) > 0;
+
+        /// <summary>key 牌的「手外可用张数」（2026-12-04 用户口径）：**有回收在手时，元素池/墓地里的
+        /// 同名 key 记作仍存在**——牺牲把元素池送墓、归根把墓地整批回手，池里那份只是绕了一圈，不算丢。
+        /// 本条只对**终端**阿格洛斯生效：沃土/小精灵/归根必须从手牌打出，池里那份在本回合的固定序里
+        /// 捞不回来（归根排在它们之后），仍按手牌计数。</summary>
+        public static int KeyCopiesOutsideHand(GameCore core, Player me, string name)
+        {
+            if (name != NamePanther) return 0;
+            if (!ReturnInHand(core, me)) return 0;
+            return PoolCopies(core, me, name) + GraveCopies(core, me, name);
+        }
+
         /// <summary>自方场上小精灵张数。</summary>
         public static int SpiritsOnField(GameCore core, Player me)
             => (core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>())
@@ -135,7 +164,9 @@ namespace CardCore.AI
         /// - T4/T3：沃土 + 归根 + 2 小精灵（先手 T3 归根前只要 1 只；后手 T4 献前精灵可铺）
         /// - T6/T5：沃土 + 归根 + 2 小精灵（先手 T5 小精灵可铺）+ 1 阿格洛斯
         /// 其余回合（tScale ∉{1,3,5}）返回 null（无 keep 集）。
-        /// 沃土优先保带「费用降低（绿）」指示物的那张。</summary>
+        /// 沃土优先保带「费用降低（绿）」指示物的那张。
+        /// 2026-12-04：阿格洛斯那一档改为 `needA − KeyCopiesOutsideHand`——有归根在手时池/墓里的阿格洛斯
+        /// 也算存在，手里的册子可以铺地（先手 T5 第 8 块地）。</summary>
         public static HashSet<Card> BuildKeepSet(GameCore core, Player me)
         {
             int t = TurnScale(core, me);
@@ -170,6 +201,10 @@ namespace CardCore.AI
             var hand = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
                 .Where(c => c != null).ToList();
             var keep = new HashSet<Card>();
+            // 2026-12-04 用户口径：**有归根在手时，池/墓里的阿格洛斯记作仍存在**（KeyCopiesOutsideHand 单源），
+            // 手里的同名册因此不必再留——放它去铺地（先手 T5 的第 8 块地就是靠这张铺出来的；
+            // 池里那份被「牺牲 → 归根」捞回，费账不变）。needA 只减阿格洛斯，沃土/小精灵/归根仍按手牌计。
+            int handNeedA = Math.Max(0, needA - KeyCopiesOutsideHand(core, me, NamePanther));
             foreach (var c in hand.Where(c => NameOf(c) == NameBloom)
                          .OrderByDescending(c => c.GetCounterCount(CounterRules.CostDownGreenCounter))
                          .Take(needB))
@@ -178,7 +213,7 @@ namespace CardCore.AI
                 keep.Add(c);
             foreach (var c in hand.Where(c => NameOf(c) == NameReturn && !keep.Contains(c)).Take(needR))
                 keep.Add(c);
-            foreach (var c in hand.Where(c => NameOf(c) == NamePanther && !keep.Contains(c)).Take(needA))
+            foreach (var c in hand.Where(c => NameOf(c) == NamePanther && !keep.Contains(c)).Take(handNeedA))
                 keep.Add(c);
             return keep;
         }
@@ -188,9 +223,12 @@ namespace CardCore.AI
             => HandCopies(core, me, NameSpirit) >= 2
                && HandCopies(core, me, NameBloom) >= 1;
 
-        /// <summary>T6 key：池中有阿格洛斯（Payoff option 的池侧材料判据同源）。</summary>
+        /// <summary>T6 key：阿格洛斯在元素池里（Payoff option 的池侧材料判据同源）。
+        /// 2026-12-04 用户口径：**有归根在手时，墓里的阿格洛斯也算存在**（归根把墓地整批回手）；
+        /// 手牌那份仍不算——2026-12-01 实测「手里有阿格洛斯 + 归根」放宽会让固定线在弱局里空转，已回退。</summary>
         public static bool T6KeyReady(GameCore core, Player me)
-            => HasPantherInPool(core, me);
+            => HasPantherInPool(core, me)
+               || (ReturnInHand(core, me) && HasPantherInGrave(core, me));
 
         /// <summary>牺牲技能张数上限（原样提取自策略 HeroSkillTargetCap）：
         /// tScale≤1 先手 1/后手 2；tScale==3 或 <7 全献（-1）；tScale≥7 按「归根+阿格洛斯费用缺口」算。</summary>

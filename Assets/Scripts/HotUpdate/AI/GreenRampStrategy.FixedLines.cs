@@ -66,7 +66,7 @@ namespace CardCore.AI
                     _loopSacrificedThisTurn = false; _t7RefreshAgros = false; T7PostSacrifice = false;
                 }
                 _returnUsedThisTurn = false;
-                _t2SpiritsCast = false; _t2Sacrificed = false; _t4BloomCast = false; _t4Sacrificed = false; _t4LockSprites = false; _t4LandCap = 7; T4KeepAgros = false; _t6KeyOk = false; _t6Step = 0;
+                _t2SpiritsCast = false; _t2Sacrificed = false; _t4BloomCast = false; _t4Sacrificed = false; _t4LockSprites = false; _t4LandCap = 8; T4KeepAgros = false; _t6KeyOk = false; _t6Step = 0;
                 if (turn >= 7)
                     Console.WriteLine(KeyStateDump(core, me, _statGameSeq, turn));
                 if (turn == 1)
@@ -320,13 +320,14 @@ namespace CardCore.AI
                 // 即交接计划 §1 的 T4 收尾 15 = 4 手 + 9 地 + 2 墓（墓 = 归根 + 沃土#3，或 归根 + 沃土#2）。
                 if (_fixedStep == 2)
                 {
-                    // 用户口径（2026-12-01）：T4 必须有**两次沃土**——沃土#2（→8 地、献 8）与沃土#3（→9 地）。
-                    // 所以归根后先只铺 7 地（LandsAsFodder 那边封 7），这里一到 7 就打沃土#3；7 + 2 = 9 地、手 4。
-                    if (TotalLands(core, me) < 7) return null;
+                    // 用户口径（2026-12-01）：T4 必须有**两次沃土**——沃土#2（→8 地、献 8）与沃土#3（→10 地）。
+                    // 所以归根后先只铺 8 地（LandsAsFodder 那边封 8），这里一到 8 就打沃土#3；8 + 2 = 10 地。
+                    // 2026-12-04 试：7/9 → 8/10（后手 T6 的费账 = 2L−6，要 15 需 L=11；9 地收尾时 T6 只有 10 池）。
+                    if (TotalLands(core, me) < 8) return null;
                     var b = Find(NameBloom);
                     // 用户口径（2026-12-01）：回收上来的小精灵**允许在 T4 放下去**（减费目标固定给归根），
-                    // 所以不再「沃土#3 后收手」；只封地数（_t4LandCap = 9），地不再多铺。
-                    _fixedStep = 4; _t4LandCap = 9;
+                    // 所以不再「沃土#3 后收手」；只封地数（_t4LandCap = 10），地不再多铺。
+                    _fixedStep = 4; _t4LandCap = 10;
                     if (b != null) return b;
                 }
                 return null;

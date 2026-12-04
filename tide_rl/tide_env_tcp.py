@@ -158,6 +158,10 @@ class TideEnvTcp(gym.Env):
         self.green_prefix = int(green_prefix)
         self.green_prefix_mode = int(green_prefix_mode)
         self.green_prefix_prob = float(green_prefix_prob)
+        # G2-T5（2026-12-04）：key 掩码过滤——>0 时训练循环在 reset 后检查 info.greenKeys，
+        # 不满足 (mask & keys)==mask 就重开一局（换种子）；0=不过滤（旧行为）。
+        # 掩码：1=归根在手 / 2=阿格洛斯在手 / 4=阿格洛斯在池或墓 / 8=小精灵在手 / 16=沃土在手
+        self.green_require_keys = 0
         self.opponent_theme = opponent_theme
         self.opponent = opponent
         # 连接句柄先置空：构造中途抛错（如非法 model_pool）时 __del__/close 仍可安全执行
@@ -277,6 +281,25 @@ class TideEnvTcp(gym.Env):
         }
 
     def reset(self, seed=None, options=None):
+        """G2-T5（2026-12-04）：green_require_keys>0 时在 reset 内部换种子重试，直到
+        info.greenKeys 满足掩码（最多 8 次，兜底返回最后一次）——对训练循环透明，
+        不会产生零长度 episode（旧实现放在 rollout 层会污染 episode 统计与 rollout）。"""
+        req = int(getattr(self, "green_require_keys", 0) or 0)
+        if req <= 0:
+            return self._reset_once(seed=seed, options=options)
+        opts = dict(options or {})
+        base = opts.get("seed")
+        obs = info = None
+        for k in range(8):
+            o = dict(opts)
+            if base is not None:
+                o["seed"] = int(base) + k
+            obs, info = self._reset_once(seed=seed, options=o)
+            if (int((info or {}).get("greenKeys") or 0) & req) == req:
+                break
+        return obs, info
+
+    def _reset_once(self, seed=None, options=None):
         """重置环境（开新局）。options={"opponent": ...} 可按次覆盖对手位
         （自对弈训练中途切 vs SimpleAI 评估用），缺省用 self.opponent；
         options={"theme": "red"} 指定 vs 脚本口径的对手主题（2026-09-22 临时：
@@ -366,8 +389,8 @@ class TideEnvTcp(gym.Env):
             # G2-b（2026-12-03）：交棒档 0=整段 Payoff 交模型 / 1=归根前交棒（Setup 由执行器代跑）。
             # 非法值在此响亮失败（打成整数后 Unity 侧只认 0/1，其它值按 0 走 = 静默换档）。
             mode = int((options or {}).get("greenPrefixMode") or self.green_prefix_mode or 0)
-            if mode not in (0, 1, 2):
-                raise ValueError(f"[TideEnv] greenPrefixMode 非法 {mode!r}（0=G2-a / 1=G2-b / 2=G2-c）")
+            if mode not in (0, 1, 2, 3):
+                raise ValueError(f"[TideEnv] greenPrefixMode 非法 {mode!r}（0=G2-a / 1=G2-b / 2=G2-c / 3=T5 定点）")
             if mode > 0:
                 payload["greenPrefixMode"] = mode
         # v22 二期 S2a：目标拾取行模式（macro=默认/step=A6 现状/both=诊断）——非法值在此响亮失败

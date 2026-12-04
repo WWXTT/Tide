@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,8 +11,10 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// 教学式固定盘面场景回归（2026-11-04 建，2026-11-13 削弱版改版；2026-11-30 炸弹出组改版）——
-    /// 红快攻策略的**行为级**验证（场景 7 个）：
+    /// 教学式固定盘面场景回归（2026-11-04 建，2026-11-13 削弱版改版；2026-11-30 炸弹出组改版；
+    /// 2026-12-04 先手 T1 不进攻）——红快攻策略的**行为级**验证（场景 8 个）：
+    /// · 先手 T1 不进攻（2026-12-04）：startTurn=1 的局注入后手 10 层临时护甲 → T1 零攻击宣言、
+    ///   火苗不横置、铺场照常（WantCombat=false 的行为级证据）。
     /// · 血偿：只打生命 &gt;4 的敌方单位；没有就留手（手里没别的牌可出才考虑打脸）。
     /// · 拆波：对手有未横置守卫或留费 ≥4，且我方 ≥2 只同攻（≥2）可攻击单位 →
     ///   出牌循环前先打一轮（先攻后铺）；混编（4攻+2攻）不拆。
@@ -37,6 +39,7 @@ namespace TideSim
 
         private static int _fail;
         private static bool _earlyCombatProbe; // 回合开始时的 WantEarlyCombat 读数（TakeTurn 步骤 1.5 同款盘面）
+        private static bool _wantCombatProbe;  // 回合开始时的 WantCombat 读数（2026-12-04 先手 T1 战斗闸）
         private static readonly List<TraceLine> _trace = new List<TraceLine>();
         private static int _seq;
         private static GameBoard.BoardState _board;
@@ -94,8 +97,8 @@ namespace TideSim
                 return 1;
             }
 
-            Console.WriteLine("【教学场景回归】红快攻（2026-11-30 炸弹出组改版）：血偿准入 + 拆波 + 战后血偿收尾"
-                              + "（固定盘面，注入走 TutorialScenarioSeeder）");
+            Console.WriteLine("【教学场景回归】红快攻（2026-11-30 炸弹出组改版 + 2026-12-04 先手 T1 不进攻）：" +
+                              "先手 T1 战斗闸 + 血偿准入 + 拆波 + 战后血偿收尾（固定盘面，注入走 TutorialScenarioSeeder）");
             foreach (var entry in file.scenarios)
                 RunScenario(entry);
 
@@ -164,7 +167,13 @@ namespace TideSim
                     var pooled = core.ElementPool.GetPool(p1).PooledCards;
                     for (int i = 0; i < pooled.Count && i < 2; i++) pooled[i].IsTapped = true;
                 }
+                // 先手 T1 战斗闸（2026-12-04）：真实开局口径注入后手 10 层临时护甲
+                //（BattleController/AiDuelRunner 同口；startTurn=1 的局才需要——起跳 ≥2 不触发本闸）
+                if (entry.id == "opening-turn-no-attack")
+                    core.Player2.AddCounters(KeywordRules.TempArmorCounter,
+                        GameCore.SecondPlayerTempArmorBonus, core.Player2);
                 _earlyCombatProbe = AiStrategy.RedAggro.WantEarlyCombat(core, p1);
+                _wantCombatProbe = AiStrategy.RedAggro.WantCombat(core, p1);
                 new SimpleAI(AiStrategy.RedAggro).TakeTurn(new BattleController()); // P1 走一个完整回合
 
                 switch (entry.id)
@@ -227,6 +236,23 @@ namespace TideSim
                         Assert(_earlyCombatProbe, "⑤ 策略闸（守卫臂）：对手未横置守卫 → WantEarlyCombat=true");
                         Assert(FirstSeq("attack") > 0 && FirstSeq("play") > 0, "⑤ 本回合攻击与出牌都发生过");
                         Assert(FirstSeq("attack") < FirstSeq("play"), "⑤ 拆波序：首个攻击宣言早于首次出牌（先攻后铺）");
+                        break;
+
+                    case "opening-turn-no-attack":
+                        // 2026-12-04 先手 T1 不进攻：只认行为证据（攻击事件/横置/铺场），不读内部状态结论
+                        Assert(!_wantCombatProbe, "⑧ 策略闸：先手首回合 → WantCombat=false（整段跳过战斗）");
+                        Assert(FirstSeq("attack") == 0, "⑧ 整回合零攻击宣言（单位/角色/攻击前一拍都不发生）");
+                        {
+                            var seeds = (core.ZoneManager.GetCards(p1, Zone.Battlefield) ?? new List<Card>())
+                                .Where(c => c is IHasName n && n.CardName == "火苗").ToList();
+                            Assert(seeds.Count == 3 && seeds.All(c => !c.IsTapped()),
+                                $"⑧ 场上 3 只火苗（预置 2 + T1 召唤 1）且全部未横置（没宣言过攻击；" +
+                                $"实际 {seeds.Count} 只，横置 {seeds.Count(c => c.IsTapped())} 只）");
+                        }
+                        Assert(_trace.Any(t => t.Kind == "play" && t.Detail == "火苗"), "⑧ 铺场照常：0 费火苗已登场");
+                        Assert((core.ZoneManager.GetCards(p1, Zone.Battlefield) ?? new List<Card>())
+                                .Any(c => c?.ID != null && (c.ID == "C_57BA44EC" || c.ID.StartsWith("C_57BA44EC#"))),
+                            "⑧ 铺场照常：1 费火灵（C_57BA44EC）已登场");
                         break;
 
                     default:
