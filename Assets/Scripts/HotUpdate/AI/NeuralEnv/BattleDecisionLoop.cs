@@ -1024,7 +1024,13 @@ namespace CardCore.AI.NeuralEnv
                 if (_parkTcs != null) _legal.EnumerateParkedResponses(_core, _decider, _parkOptions);
                 else _legal.EnumerateResponses(_core, _decider);
             }
-            else _legal.Enumerate(_core, _decider);
+            else
+            {
+                _legal.Enumerate(_core, _decider);
+                // P0 引导（2026-12-04 §16）：T5 窗口第一动作把「沃土」摆出来（GuideMode=0 时空转）。
+                // 只在**模型主表**这一路生效——弃牌/拾取/响应/执行器内部枚举都不走本行。
+                LegalActionEnumerator.ApplyGreenBloomGuide(_core, _decider, _legal);
+            }
             if (!_discardStop && !TargetPickGate.HasPending)
             {
                 _legal.RemoveAll(_bannedThisTurn); // 本回合已判无效的动作不再出现在选项表

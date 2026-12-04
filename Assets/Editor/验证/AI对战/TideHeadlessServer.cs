@@ -214,7 +214,8 @@ namespace CardCore.Editor.TideHeadless
                                       heroDeadlineLambda: req.heroDeadlineLambda,
                                       heroDeadlineExplicit: req.heroDeadlineSet != 0,
                                       greenPrefix: req.greenPrefix,
-                                      greenPrefixMode: req.greenPrefixMode)
+                                      greenPrefixMode: req.greenPrefixMode,
+                                      greenGuide: req.greenGuide)
                         : HandleStep(driver, req.action);
 
                     string resp = Serialize(req.op, result);
@@ -336,7 +337,7 @@ namespace CardCore.Editor.TideHeadless
             float maskShapingLambda = 0f, bool maskShapingExplicit = false,
             float chainLambda = 0f, bool chainExplicit = false,
             float heroDeadlineLambda = 0f, bool heroDeadlineExplicit = false, int greenPrefix = 0,
-            int greenPrefixMode = 0)
+            int greenPrefixMode = 0, int greenGuide = 0)
         {
             // v22 S2a（2026-11-26 二期）：拾取行模式——macro（默认）=多步计划只产选项提交行
             //（OpenAndAutoComplete 按共享序一次选满提交，时域/粒度修复）；step=A6 逐步行；
@@ -371,6 +372,10 @@ namespace CardCore.Editor.TideHeadless
             // 不带该组键的老客户端不调用，驱动默认 0（零行为差）。
             if (heroDeadlineExplicit)
                 driver.SetHeroDeadlineLambda(heroDeadlineLambda);
+
+            // P0 引导（2026-12-04 §16）：greenGuide=1 = T5 窗口只露「沃土」行（训练早期课程，按步退火）。
+            // 每局都设（含 0）——老客户端不带该键时 JsonUtility 缺省 0 = 关，零行为差。
+            driver.SetGreenGuideMode(greenGuide);
 
             // 评估协议 v2（2026-11-22 配对终版）——座次与种子解析：
             //   modelSeatKey："0"=钉 P1 / "1"=钉 P2 / 空·未带·非法=掷币（非法 LogWarning 不静默）；
@@ -645,6 +650,10 @@ namespace CardCore.Editor.TideHeadless
                     mGreenKeys = r.ModelGreenKeys,
                     mPrefixTurn = r.ModelPrefixTurn,
                     mGreenPayoff = r.ModelGreenPayoff,
+                    phiBefore = r.ModelPhiBefore,
+                    phiAfter = r.ModelPhiAfter,
+                    beh = r.ModelBehavior,
+                    act = r.ModelActionType,
                     // 2026-11-23 追加：红/绿招牌操作（成长 / 法术斩杀线）
                     mGrow = r.ModelGrow,
                     mLandT1 = r.ModelLandT1,
@@ -696,7 +705,7 @@ namespace CardCore.Editor.TideHeadless
         // modelSeat 用字符串（2026-11-22 评估协议 v2）：JsonUtility 缺省 int=0，若用 int 型
         // 老客户端不发该键会被误钉 P1；字符串缺省 null=掷币。"0"=P1/"1"=P2。
         // seed int，0=不钉（缺省兼容），>0=钉对局种子。
-        [Serializable] public class HeadlessRequest { public string op; public int action; public string opponent; public float shapingLambda; public int shapingSet; public float maskShapingLambda; public int maskShapingSet; public float chainLambda; public int chainSet; public float heroDeadlineLambda; public int heroDeadlineSet; public string theme; public string modelTheme; public string modelDoped; public string modelSeat; public int seed; public string picksMode; public int greenPrefix; public int greenPrefixMode; }
+        [Serializable] public class HeadlessRequest { public string op; public int action; public string opponent; public float shapingLambda; public int shapingSet; public float maskShapingLambda; public int maskShapingSet; public float chainLambda; public int chainSet; public float heroDeadlineLambda; public int heroDeadlineSet; public string theme; public string modelTheme; public string modelDoped; public string modelSeat; public int seed; public string picksMode; public int greenPrefix; public int greenPrefixMode; public int greenGuide; }
         [Serializable] public class HeadlessObs { public List<float> cards; public List<float> globals; public List<float> actions; public int nActions; }
         // v2 布局握手字段（2026-09-30 契约第 5 节）：layoutVersion / dims / decisionSeat；
         // P-1（2026-11-19）dims 增 cardPoolSize/typePoolSize（稳定下标池尺寸两侧对账）
@@ -705,7 +714,7 @@ namespace CardCore.Editor.TideHeadless
             // S3-3 遗留：链进度闩位（只读仪表；2026-11-28 链奖励已删）
             public int chainBits; public bool chainDone;
             // 2026-11-23 行为仪表（B4 用户口径）：模型侧「牺牲 + 回收」链与 14 费大哥落地（每局累计）
-            public int mSac; public int mRec; public int mChain; public int mAgros; public int mAgrosTurn; public int mPrefixed; public int mPrefixTimeout; public int mPrefixSetupFail; public int mGreenKeys; public int mPrefixTurn; public int mGreenPayoff;
+            public int mSac; public int mRec; public int mChain; public int mAgros; public int mAgrosTurn; public int mPrefixed; public int mPrefixTimeout; public int mPrefixSetupFail; public int mGreenKeys; public int mPrefixTurn; public int mGreenPayoff; public float phiBefore; public float phiAfter; public float beh; public string act;
             // 2026-11-23 追加：绿成长（沃土打出 / T1·T3 地数）+ 红法术线（血偿/炸弹/同回合斩杀尝试）
             public int mGrow; public int mLandT1; public int mLandT3; public int mBlood; public int mBomb; public int mCombo;
             // 2026-11-23 考察项：攻击目标分类——safe=打已横置且无警戒（不吃反击）/ risky=未横置或有警戒 / face=打角色

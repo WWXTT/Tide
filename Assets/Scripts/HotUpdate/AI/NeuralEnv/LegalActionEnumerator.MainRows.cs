@@ -40,6 +40,14 @@ namespace CardCore.AI.NeuralEnv
                     foreach (var color in colors) macroColors.Add((int)color);
                     continue;
                 }
+                // 2026-12-04 B 阶段（用户口径）：T5 起 keep 集里的**沃土**不能当土地烧——
+                // 它是地牌上限 +2 的唯一来源；烧掉后尾段只能铺 10 地（10 地 + 4 彩 = 14 < 15），
+                // 实测尾段 option 132/139 失败在 Payoff:panther:notfound。只保护 keep 集那一张，
+                // 多册沃土（非 key）仍可烧；T1~T4 启动项不受影响（沃土是启动目标）。
+                if (greenFold && GreenPlan.TurnScale(core, me) >= 5
+                    && GreenPlan.NameOf(c) == GreenPlan.NameBloom
+                    && keep != null && keep.Contains(c))
+                    continue;
                 foreach (var color in colors)
                 {
                     Actions.Add(new TideAction

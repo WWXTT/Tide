@@ -378,7 +378,7 @@ namespace CardCore.AI
             // 2026-12-01：模拟器在**同一个 GameCore 上原地重置**开新局，「换 core」不足以识别新局。
             // 改用原始回合号回退判定（全局回合号只会递增，重置必回 1）；否则上一局残留的 `_fixedStep`
             // 会让 T1 固定线整段跳过（实测 seed=20261368 零动作）。
-            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; _optionApplied = false; _optionTried = false; _payoffPending = false; _payoffFailLogged = false; }
+            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; _optionApplied = false; _optionTried = false; _payoffPending = false; _payoffFailLogged = false; _segT1Done = _segT2Done = _segT3Done = _segT4Done = false; }
             _lastRawTurn = CoreTurn(core);
             if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
                 Console.WriteLine($"[dbg-ets] turn={turn} fixedTurn={_fixedTurn} fixedStep={_fixedStep} same={_fixedTurn == turn}");

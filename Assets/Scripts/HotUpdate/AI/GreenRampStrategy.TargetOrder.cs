@@ -225,13 +225,22 @@ namespace CardCore.AI
                             .ToList();
                 }
                 bool both = CanCastReturnAndBloom(core, me);
-                return list
+                // 2026-12-05 用户口径：小精灵的减费不给小精灵——有非精灵候选就先把精灵排除；
+                // 手里只剩精灵（极端）才回退到原列表，避免专一原子无目标空转。
+                var nonSpirit = list.Where(e => e is Card cc && NameOf(cc) != NameSpirit).ToList();
+                if (nonSpirit.Count > 0) list = nonSpirit;
+                var ordered = list
                     .OrderByDescending(e => e is Card c2 ? CostDownTargetScore(NameOf(c2), core, me, both) : 0f)
                     // 用户推导（2026-11-15 T3）：**两层 −2 要落在同一张沃土上**（6→2）——
                     // 所以同名候选里优先挑「已经带了一层折扣」的那张。
                     .ThenByDescending(e => e is Card c3 ? c3.GetCounterCount(CounterRules.CostDownGreenCounter) : 0)
                     .ThenByDescending(e => e is Card c4 ? GameActions.GetCardCost(c4, 0).Total : 0f)
                     .ToList();
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                    Console.WriteLine($"[dbg-disc] turn={TurnScale(core, me)} p{(ReferenceEquals(core.Player1, me) ? 1 : 2)}"
+                        + $" pick={NameOf(ordered.FirstOrDefault() as Card)}"
+                        + $" order={string.Join(",", ordered.OfType<Card>().Select(NameOf))}");
+                return ordered;
             }
 
             // 默认：对方威胁优先

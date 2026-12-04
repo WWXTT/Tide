@@ -197,6 +197,11 @@ namespace CardCore.AI.NeuralEnv
     /// </summary>
     public sealed partial class LegalActionEnumerator
     {
+        /// <summary>2026-12-04 B 阶段：绿「沃土先于牺牲」顺序闸只作用于**模型主表**；
+        /// 执行器（GreenOptionExecutor）内部临时 new 后置 false——它要用 HeroSkill 行做 Setup，
+        /// 否则模式 3/1/2 会因行被闸掉而 sac:norow（实测 8 次/3 update）。</summary>
+        public bool SuppressGreenSacrificeBeforeBloom = true;
+
         // A6（2026-11-24 逐目标单选）：MaxTargetCombos=24 / MaxSubsetRows=64 / MaxPrefixRows=24 /
         // MaxExpansionRows=128 四常量随组合/子集/前缀行退役删除——动作表不再按目标组合爆炸，
         // 多步行数=当前 spec 候选数（+可变档提交行 1 条）；多步累积见 TargetPickGate。
@@ -226,6 +231,10 @@ namespace CardCore.AI.NeuralEnv
         public float[] Features = Array.Empty<float>();
 
         public int Count => Actions.Count;
+
+        /// <summary>行集被外部改写后重建特征张量（2026-12-04 P0 引导：主表过滤成「沃土 + EndTurn」）。
+        /// 与 BuildFeatures 同源（_core/_me 已在 Enumerate 时缓存），保证行-特征逐行对齐。</summary>
+        public void RebuildFeatures() => BuildFeatures();
 
         /// <summary>D2d 停靠窗口行→候选映射（2026-11-22 对手回合响应停靠）：与 Actions 同长——
         /// EnumerateParkedResponses 专填；第 i 行对应的 _parkOptions 下标（PassPriority 兜底行=-1）。

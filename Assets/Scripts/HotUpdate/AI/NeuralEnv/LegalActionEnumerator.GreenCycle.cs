@@ -7,8 +7,90 @@ using CardCore.Attribute;
 namespace CardCore.AI.NeuralEnv
 {
         // D4 拆分（2026-12-02）：绿线复合动作辅助：牺牲候选/可付性/ApplyGreenCycle；类本体、字段与枚举入口仍在 LegalActionEnumerator.cs。
-    public sealed partial class LegalActionEnumerator
+    public sealed partial class LegalActionEnumerator
     {
+        /// <summary>P0 引导（2026-12-04 §16，**早期课程、可退火**）：T5 窗口把「沃土 → 铺到 11」摆到模型面前。
+        /// 背景：随机初策略在「不打沃土不许献」+「T5 沃土不当土地烧」双闸下只能空过（20k 实测 1/36 胜）；
+        /// 沃土本身是「手牌 −3 / 费 −6 / 地 +4」的净负动作，靠稀疏的 T5 兑现回报很难被探索到。
+        /// 判据全在 GreenPlan.BloomGuideWanted / BloomLayGuideWanted（单源：刻度 5 ∧ 池 &lt; 11）。
+        /// 沃土行不存在（付不出/被弃）→ 不引导，原表交回（绝不造空表）。
+        /// **不留 EndTurn**（2026-12-04 晚修）：引导期表里只剩「沃土/铺地 + EndTurn」时，随机初策略
+        /// 会有一半概率直接结束 T5 回合（upd2 实测 100 局 sac=0、94 负、均 2.6 步/局）。引导段的行恒可执行
+        /// （付不出沃土 / 无可铺地牌时该段整体不生效 → 回全表），故不留兜底安全。
+        /// 训练侧按 global_step 退火到 0（--green-guide-steps）。</summary>
+        public static void ApplyGreenBloomGuide(GameCore core, Player me, LegalActionEnumerator legal)
+        {
+            if (legal == null) return;
+            // 第二段（GuideMode≥2）：沃土已打、池 < 11、cap 有余量 → 只露铺地行（垫到 11）。
+            if (GreenPlan.BloomLayGuideWanted(core, me))
+            {
+                var lands = new List<TideAction>();
+                foreach (var a in legal.Actions)
+                    if (a.Type == TideActionType.PlayLand) lands.Add(a);
+                if (lands.Count > 0)
+                {
+                    legal.Actions.Clear();
+                    legal.Actions.AddRange(lands);
+                    legal.RebuildFeatures();
+                    if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                        Console.WriteLine($"[green-guide-lay] t={GreenPlan.TurnScale(core, me)}"
+                            + $" pool={GreenPlan.TotalLands(core, me)} cap={core.ElementPool.GetLandCap(me)}"
+                            + $" rows={legal.Actions.Count}");
+                }
+                return;
+            }
+            if (!GreenPlan.BloomGuideWanted(core, me)) return;
+            var bloom = new List<TideAction>();
+            foreach (var a in legal.Actions)
+                if (a.Type == TideActionType.PlayCard && GreenPlan.Is(a.Card, GreenPlan.NameBloom)) bloom.Add(a);
+            if (bloom.Count == 0)
+            {
+                // 2026-12-04 诊断：沃土在手但**没有可付的 PlayCard 行**（付不出/域空/被闸）——
+                // 这是「引导没生效」的另一条路径，必须留痕（否则看起来像引导从未触发）。
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                {
+                    var hand = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
+                    var names = string.Join(",", hand.Where(c => c != null).Select(GreenPlan.NameOf));
+                    var types = string.Join(",", legal.Actions.Take(8).Select(a => a.Type.ToString()));
+                    Console.WriteLine($"[green-guide-norow] t={GreenPlan.TurnScale(core, me)}"
+                        + $" pool={GreenPlan.TotalLands(core, me)} hand=[{names}] rows={legal.Actions.Count}"
+                        + $" first=[{types}]");
+                }
+                return; // 没有可付的沃土行：不引导
+            }
+            legal.Actions.Clear();
+            legal.Actions.AddRange(bloom);
+            legal.RebuildFeatures(); // 行集变了，特征张量必须同批重建（错位=直接毁训练）
+            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                Console.WriteLine($"[green-guide] t={GreenPlan.TurnScale(core, me)} pool={GreenPlan.TotalLands(core, me)}"
+                    + $" rows={legal.Actions.Count} bloom={bloom.Count}");
+        }
+
+        /// <summary>P7（2026-12-04 §16）：手牌上限弃牌的 keep 过滤（只在**模型弃牌停靠**生效）。
+        /// 手牌超上限时，非保留牌够张数就只露非保留行（保留 = keep 集 ∪ 任意沃土 ∪ 最后一张归根/阿格洛斯）；
+        /// 不够（要弃到保留牌）时保留行排在末尾兜底——绝不让表变空（引擎弃牌闸不许空表）。</summary>
+        public static void ApplyGreenDiscardKeep(List<TideAction> rows, GameCore core, Player me,
+            IReadOnlyList<Card> hand)
+        {
+            if (rows == null || rows.Count <= 1 || core == null || me == null) return;
+            if (!GreenPlan.IsLoopDeck(core, me)) return;
+            int over = Math.Max(0, (hand?.Count ?? 0) - RuleHooks.GetHandLimit(me));
+            var keep = GreenPlan.BuildKeepSet(core, me);
+            var dump = new List<TideAction>(rows.Count);
+            var hold = new List<TideAction>(rows.Count);
+            foreach (var a in rows)
+            {
+                var c = a.Targets != null && a.Targets.Count == 1 ? a.Targets[0] as Card : null;
+                if (GreenPlan.IsHandKeepForDiscard(core, me, c, keep)) hold.Add(a); else dump.Add(a);
+            }
+            if (dump.Count == 0 || hold.Count == 0) return; // 全保留/全可弃：原样（不造空表）
+            if (dump.Count < over) dump.AddRange(hold); // 非保留不够 → 保留行垫后兜底
+            rows.Clear();
+            rows.AddRange(dump);
+            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                Console.WriteLine($"[green-discard] over={over} dump={dump.Count} hold={hold.Count}");
+        }
+
         /// <summary>绿「归根」卡 ID（与 TideHeadlessDriver.IdGreenRecall / ScriptActionProbe.GenelCardId 同源）。</summary>
         public const string GreenReturnCardId = "C_D1A00009";
 

@@ -20,6 +20,24 @@ namespace CardCore.AI
     /// </summary>
     public static class GreenPlan
     {
+        /// <summary>B 阶段尾段判据（2026-12-04）：**该玩家**归根从手牌打出后置位（Setup 完成），新局清零。
+        /// 尾段 option 用它代替「墓地里有归根」——后者会被牺牲送进墓地的池内归根副本误命中，
+        /// 把尾段提前到 pre-return 状态（pool 7/hand 3）导致重铺无牌、必失败。
+        /// 存 Player 引用而不是 bool：绿镜像里对手的归根不能点亮模型侧的尾段。</summary>
+        public static Player ReturnCastPlayer;
+
+        /// <summary>P0 引导（2026-12-04）：绿 T5 窗口「先打沃土」的引导档（0=关 / 1=沃土首步）。
+        /// reset 协议 greenGuide 下发，训练侧按 global_step 退火（train 的 --green-guide-steps）：
+        /// 早期强制把「沃土」摆到模型面前（随机初策略在「不打沃土不许献 + 沃土不可当土地烧」
+        /// 双闸下只能空过，20k 实测 1/36 胜），退火后回全表由策略自己决定。
+        /// 只作用于 LegalActionEnumerator.Enumerate 的模型主表；脚本/评估不下发=0（零行为差）。</summary>
+        public static int GuideMode;
+
+        /// <summary>P0 引导判据用：本局**该玩家**从手牌打出沃土的回合号（0=未打）。
+        /// 只判「本回合是否已打」——同回合第二张沃土不该再被强制（6 费要留给归根）。</summary>
+        public static Player BloomCastPlayer;
+        public static int BloomCastTurn;
+
         // ===== 卡名常量（与 GreenRampStrategy 同值；策略侧改为引用这里） =====
 
         public const string NameSpirit = "小精灵";   // 2/2；1 绿；登场己方角色 +2 甲；专一（恒触发）→ 手牌 −2 绿
@@ -317,6 +335,70 @@ namespace CardCore.AI
             string name = NameOf(card);
             if ((name == NameReturn || name == NamePanther) && HandCopies(core, me, name) <= 1) return 2;
             return keep != null && keep.Contains(card) ? 1 : 0;
+        }
+
+        // ===== P0 引导 / P7 弃牌保留（2026-12-04 晚，§16 问题清单） =====
+
+        /// <summary>P0 引导判据（2026-12-04）：绿 T5 窗口是否该把「沃土」摆到模型面前。
+        /// 只在**刻度 5 的第一动作**生效（先手全局 T5 / 后手全局 T6），且同时满足：
+        /// 循环卡组、地 &lt; 11、手里有沃土、本回合还没打过沃土（同回合第二张不强制——6 费要留给归根）。
+        /// 附：本判据只决定「引导期把沃土首步露出来」，退火（GuideMode=0）后回到全表。</summary>
+        public static bool BloomGuideWanted(GameCore core, Player me)
+        {
+            if (GuideMode <= 0) return false;
+            if (core?.TurnEngine == null || me == null) return false;
+            if (!IsLoopDeck(core, me)) return false;
+            if (TurnScale(core, me) != 5) return false;
+            bool dbg = Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1";
+            if (TotalLands(core, me) >= LandTarget)
+            {
+                if (dbg) Console.WriteLine($"[green-guide-skip] lands={TotalLands(core, me)}>=11");
+                return false;
+            }
+            int bloom = HandCopies(core, me, NameBloom);
+            if (bloom <= 0)
+            {
+                if (dbg)
+                {
+                    var hand = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
+                    var names = string.Join(",", hand.Where(c => c != null).Select(NameOf));
+                    Console.WriteLine($"[green-guide-skip] no-bloom t={TurnScale(core, me)} hand=[{names}]");
+                }
+                return false;
+            }
+            if (ReferenceEquals(BloomCastPlayer, me) && BloomCastTurn == core.TurnEngine.TurnNumber)
+            {
+                if (dbg) Console.WriteLine($"[green-guide-skip] bloom-cast-this-turn bloom={bloom}");
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>P0 引导·第二段（2026-12-04 晚，GuideMode≥2）：沃土已打、池地 &lt; 11、cap 还有余量
+        /// → 这一段只该**铺地**（把池从 9 垫到 11；10 池先献 = 2L−6 = 14 &lt; 15）。
+        /// 只在刻度 5 生效；与 BloomGuideWanted 互斥（后者要求「本回合还没打沃土」）。</summary>
+        public static bool BloomLayGuideWanted(GameCore core, Player me)
+        {
+            if (GuideMode < 2) return false;
+            if (core?.TurnEngine == null || me == null) return false;
+            if (!IsLoopDeck(core, me)) return false;
+            if (TurnScale(core, me) != 5) return false;
+            if (TotalLands(core, me) >= LandTarget) return false;
+            if (!(ReferenceEquals(BloomCastPlayer, me) && BloomCastTurn == core.TurnEngine.TurnNumber)) return false;
+            return core.ElementPool.GetLandCap(me) > TotalLands(core, me);
+        }
+
+        /// <summary>P7（2026-12-04）：手牌上限弃牌的「保留」判据（与 keep 集单源）。
+        /// 手牌超上限时优先弃非保留牌；保留 = 当前段 keep 集 ∪ 任意沃土（地牌上限 +2 的唯一来源）
+        /// ∪ 手里最后一张归根/阿格洛斯。非「永不可弃」——非保留牌不够张数时仍会露出保留行兜底。</summary>
+        public static bool IsHandKeepForDiscard(GameCore core, Player me, Card card, HashSet<Card> keep)
+        {
+            if (card == null) return false;
+            if (keep != null && keep.Contains(card)) return true;
+            string name = NameOf(card);
+            if (name == NameBloom) return true;
+            if (name == NameReturn || name == NamePanther) return HandCopies(core, me, name) <= 1;
+            return false;
         }
     }
 }

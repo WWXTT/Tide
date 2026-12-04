@@ -54,7 +54,7 @@ namespace CardCore.AI
                 : core.TurnEngine.TurnNumber - 1;
             if (turn < 1) return null;
             // 2026-12-01：新局判定见 EnsureTurnState——用原始回合号回退（重置必回 1）清固定步。
-            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; _optionApplied = false; _optionTried = false; _payoffPending = false; _payoffFailLogged = false; }
+            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; _optionApplied = false; _optionTried = false; _payoffPending = false; _payoffFailLogged = false; _segT1Done = _segT2Done = _segT3Done = _segT4Done = false; }
             _lastRawTurn = CoreTurn(core);
             if (_fixedTurn != turn)
             {
@@ -192,7 +192,7 @@ namespace CardCore.AI
                     if (_fixedStep == 0)
                     {
                         var s0 = Find(NameSpirit);
-                        if (s0 != null) { _fixedStep = 1; return s0; }
+                        if (s0 != null) { _fixedStep = 1; _t1SpiritCast = true; return s0; }
                         return null;
                     }
                     if (_fixedStep == 1)
@@ -204,7 +204,7 @@ namespace CardCore.AI
                     {
                         var s1 = Find(NameSpirit);
                         _fixedStep = 3;
-                        if (s1 != null) return s1;
+                        if (s1 != null) { _segT1Done = true; return s1; }   // T1 线完成：2 精灵 + 牺牲
                     }
                     return null;
                 }
@@ -222,7 +222,7 @@ namespace CardCore.AI
                 if (_fixedStep >= 2 && _t2Sacrificed)
                 {
                     var b = Find(NameBloom);
-                    if (b != null) { _fixedStep = 3; return b; }
+                    if (b != null) { _fixedStep = 3; _segT2Done = true; return b; }   // T2 线完成：4 地
                 }
                 return null;
             }
@@ -230,21 +230,22 @@ namespace CardCore.AI
             {
                 if (ReferenceEquals(core.Player1, me))
                 {
-                    // 2026-12-01 用户口径（先手 T3，全段）：**沃土#2(−4 → 2 费) → 小精灵(1 费，−2 给归根) → 牺牲(5 张 → 5 彩)
-                    // → 归根(6−2=4，剩 1 彩) → 铺满 5 地 → 小精灵×2(−4 给沃土) → 沃土#3(2 费)**。
-                    // 先手 T3 池只有 3（1 + 2 落地），后手 T4 线的「池 ≥ 6 才开沃土#2」闸在这里不适用；
-                    // 牺牲只献 5 张（沃土#2 后地牌上限 = 5，彩生成也就 5 个）。
+                    // 2026-12-01 用户口径（先手 T3，全段）；2026-12-04 晚改尾段（不打精灵）：
+                    // **沃土#2(−4 → 2 费) → 小精灵(1 费，−2 给归根) → 牺牲(5 池地 + 这只精灵 → 彩钳 5)
+                    // → 归根(6−2=4，剩 1 彩) → 回铺 5 地 → 沃土#3(全价 6 = 5 地 + 1 彩)**。
+                    // 无第 3 只精灵的局：归根全价 6 吃光 5 彩 → 2 只回收精灵 −4 → 沃土#3 2 费（回退分支）。
+                    // 先手 T3 池只有 3（1 + 2 落地），后手 T4 线的「池 ≥ 6 才开沃土#2」闸在这里不适用。
                     if (_fixedStep == 0)
                     {
                         var b0 = Find(NameBloom);
-                        if (b0 != null) { _fixedStep = 1; _t4BloomCast = true; return b0; }
+                        if (b0 != null) { _fixedStep = 1; _t4BloomCast = true; _t3BloomCast = true; return b0; }
                         return null;
                     }
                     if (_fixedStep == 1)
                     {
                         var s1 = Find(NameSpirit);
                         _fixedStep = 2;
-                        if (s1 != null) return s1;
+                        if (s1 != null) { _t3SpiritCast = true; return s1; }
                     }
                     if (_fixedStep == 2)
                     {
@@ -275,10 +276,15 @@ namespace CardCore.AI
                     }
                     if (_fixedStep == 5)
                     {
-                        // 2026-12-01 实测（实验 L/M 已回退）：这 2 只精灵不是「可选的挡刀」——
-                        // 它们给的 −4 是沃土#3 在「归根吃掉全部彩」时的唯一付款来源（65 局里有 19 局属于这种）。
-                        // 打 0 只 / 1 只 → T3 线 65→46、先手胜 28→24：手牌虽涨到 4~5 张，地却只有 5。
-                        if (SpiritsOnField(core, me) >= 2) { _fixedStep = 6; }
+                        // 2026-12-04 晚（用户口径，覆盖 2026-12-01 的「必打 2 精灵」）：
+                        // **沃土#3 全价付得出时就不打精灵**——回铺 5 地后可用 = 5 地 + 1 彩 = 6，
+                        // 刚好等于沃土#3 的 6 费（这在 T3 小精灵已给归根 −2、归根 4 费剩 1 彩时成立）。
+                        // 精灵留手 = T5 的 −2 载体/余牌，手牌从 2 张变 4 张；代价是 T3 收尾场上 0 单位。
+                        // 只有归根吃光全部彩（手里没有 T3 精灵的局：归根 6 费、彩 0）时，才靠这 2 只精灵的
+                        // −4 把沃土#3 压到 2 费——旧口径（65 局里 19 局属于这种）作为**回退分支**保留。
+                        var b5 = Find(NameBloom);   // Find 自带 CanAffordCast（全价）
+                        if (b5 != null) { _fixedStep = 6; }
+                        else if (SpiritsOnField(core, me) >= 2) { _fixedStep = 6; }
                         else
                         {
                             var s5 = Find(NameSpirit);
@@ -289,9 +295,9 @@ namespace CardCore.AI
                     }
                     if (_fixedStep == 6)
                     {
-                        var b6 = Find(NameBloom);                    // 沃土#3：两张精灵 −4 → 2 费（+2 地 → 7 地）
+                        var b6 = Find(NameBloom);                    // 沃土#3：全价 6（5 地 + 1 彩）或精灵 −4 后 2 费（回退分支）；+2 地 → 7 地
                         _fixedStep = 7;
-                        if (b6 != null) return b6;
+                        if (b6 != null) { _segT3Done = true; return b6; }   // T3 线完成：7 地（5 回铺 + 沃土#3 的 2）
                     }
                     return null;
                 }
@@ -328,7 +334,7 @@ namespace CardCore.AI
                     // 用户口径（2026-12-01）：回收上来的小精灵**允许在 T4 放下去**（减费目标固定给归根），
                     // 所以不再「沃土#3 后收手」；只封地数（_t4LandCap = 10），地不再多铺。
                     _fixedStep = 4; _t4LandCap = 10;
-                    if (b != null) return b;
+                    if (b != null) { _segT4Done = true; return b; }   // T4 线完成：10 地（8 回铺 + 沃土#3 的 2）
                 }
                 return null;
             }

@@ -82,7 +82,7 @@ namespace CardCore.AI.NeuralEnv
         /// 消费口：`TideHeadlessDriver.Step` 按 `_seatTheme[seat]=="green"` 传 landWeight。
         /// 已知后果（规划 §6 风险）：T4 献 8 地的中途 Φ 下探加深（−16→−24），归根回收后回正；
         /// 链奖励默认 0（E05 算账），不放大该缺口。</summary>
-        public static float GreenSeatLandWeight = 3.0f;
+        public static float GreenSeatLandWeight = 2.0f;   // 2026-12-04 用户定案：绿座位不再特殊——手牌 3、地 2（与其它卡组一致），落下即 −1，横置产费 +1 才补回
         /// <summary>临时法力权重（产出元素 = 1 费）</summary>
         public static float ManaWeight = 1.0f;
         /// <summary>万用元素（Any）权重（= 1 费，不溢价）</summary>
@@ -423,7 +423,8 @@ namespace CardCore.AI.NeuralEnv
 
             // 3) 地牌（横置不打折——地价恒定，横置的收益体现在「产出元素」那一项上，
             //    于是"横置一块地"净 Φ = 0（地）+ 1.0（元素）= +1。
-            //    v24：绿座位 landWeight=3.0 ⇒ "把一张手牌当地打出"净 Φ = −3（手）+3（地）= 0，Φ 中性）
+            //    2026-12-04 用户定案：地价全卡组统一 2.0（绿座位 3.0 退役）——
+            //    "把一张手牌当地打出"净 Φ = −3（手）+2（地）= −1；横置产费 +1 才回到 0）
             var pooledCards = core.ElementPool.GetPooledCards(player);
             if (pooledCards != null)
             {

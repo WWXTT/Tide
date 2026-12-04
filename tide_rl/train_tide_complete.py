@@ -353,6 +353,9 @@ class Args:
     # 历史对照，不再跑 A/B。λ 只延长信用窗口、不改变「归根是否还在手里」（C11）——漏斗不动不得
     # 据此判 λ 无效。优先级 CLI > TIDE_TRAIN_OVERRIDE > 默认；须 0<λ<1；config/stats/横幅三口同值。
     gae_lambda: float = 0.98
+    # PPO 截断系数 ε（ratio ∈ [1−ε, 1+ε]）。2026-12-04 晚验证期可选 0.4（默认为 0.2）：
+    # 放宽后「被截掉的样本」重新有梯度 → 单次 update 的有效步长变大；代价是步长方差↑。
+    # 判据：approx_kl 稳在 0.01~0.03（>0.05 视为过大）/ clipfrac 下降但 entropy 不塌。
     clip_coef: float = 0.2
     dual_clip_coef: float = 3.0  # JueWu dual-clip（负优势下 ratio 下限）——ygo 默认开
     vloss_clip: float = 1.0      # 价值损失单样本封顶 min(0.5·SE, clip)——ygo 口径，防离群回报拉飞 critic
@@ -437,9 +440,17 @@ class Args:
     # 未命中按自然起局。用途：纯前缀训练会让入口/前期行为退化（20k 实测 M2 53.9→41.2%），
     # 用比例混入自然局把入口信号留住。
     green_prefix_prob: float = 1.0
-    # G2-T5（2026-12-04）：key 掩码过滤（0=不过滤）——训练循环 reset 后检查 info.greenKeys，
+    # G2-T5（2026-12-04）：key 掩码过滤（0=不过滤）——训练循环 reset 后检查 info.mGreenKeys，
     # 不满足掩码就换种子重开（配合 green_prefix_mode=3：1=归根在手 / 4=阿格洛斯在池或墓）。
     green_require_keys: int = 0
+    # 2026-12-04 深夜（用户口径：先后手是两套操作）：后手（P2）单独一套前置条件位掩码，
+    # 0 = 后手不设闸。位定义在 --green-require-keys 的帮助里（含 128/256 先手线、
+    # 512/1024 后手线），先手读 green_require_keys、后手读本项。
+    green_require_keys_p2: int = 0
+    # P0 引导（2026-12-04 §16）：前 N 步训练里 T5 窗口第一动作只露「沃土」行（早期课程）。
+    # 0=关（旧行为零差）；到 N 步自动退火回全表。档位 1=沃土首步（唯一档）。
+    green_guide_steps: int = 0
+    green_guide_mode: int = 1
     # 对手位口径（A1 2026-11-24 回到一期训练目标起 CLI --opponent 显式指定、优先于 TIDE_TRAIN_OVERRIDE）：
     # selfplay = 主题自对弈（**非一期验收口径**，诊断/掺卡实验用）；simpleai = 模型 vs 脚本主题卡组
     #（座次随机=先后手各半，**一期只认这个**——preflight/certify 硬闸断言）。默认仍 selfplay 保持
@@ -553,6 +564,17 @@ def evaluate_greedy(agent_apply, params, env, args, num_episodes=20, opponent=No
     print(f"{'='*60}")
 
     wins = losses = draws = 0
+    # 2026-12-04 晚：评估不套训练课程闸——green_require_keys 是**训练采样**用的交棒局面质量闸，
+    # 评估按配对种子 pin 局（seed_base+ep），若也走过滤会把种子换掉、破坏配对重播且偏向
+    # 「好局面」。评估期临时置 0，函数尾恢复（训练 rollout 不受影响）。
+    _saved_require_keys = int(getattr(env, "green_require_keys", 0) or 0)
+    _saved_require_keys_p2 = int(getattr(env, "green_require_keys_p2", 0) or 0)
+    if _saved_require_keys or _saved_require_keys_p2:
+        try:
+            env.green_require_keys = 0
+            env.green_require_keys_p2 = 0
+        except AttributeError:
+            pass
     episode_lengths = []
     theme_stats = {}  # theme key -> [wins, losses, draws, games, len_sum]（vs 脚本口径）
     cell_stats = {}   # (theme key, model_seat) -> [wins, games, len_sum]（6 格口径，vs 脚本）
@@ -685,6 +707,13 @@ def evaluate_greedy(agent_apply, params, env, args, num_episodes=20, opponent=No
         print(f"  Per-cell(6格): {per_cell}")
     print(f"  Avg Episode Length: {avg_length:.1f}")
     print(f"{'='*60}\n")
+
+    if _saved_require_keys or _saved_require_keys_p2:   # 评估结束恢复训练课程闸（见函数头注释）
+        try:
+            env.green_require_keys = _saved_require_keys
+            env.green_require_keys_p2 = _saved_require_keys_p2
+        except AttributeError:
+            pass
 
     return win_rate, wins, losses, draws, avg_length, theme_stats, cell_stats
 
@@ -855,8 +884,10 @@ def train(args: Args):
         step_timeout=args.step_timeout,
     )
     # G2-T5（2026-12-04）：key 过滤开关（0=不过滤；非 0 时 rollout_common 在 reset 后按
-    # info.greenKeys 换种子重开——配 green_prefix_mode=3 的 T5 定点交棒）
+    # info.mGreenKeys 换种子重开——配 green_prefix_mode=3 的 T5 定点交棒）
     env.green_require_keys = int(getattr(args, "green_require_keys", 0) or 0)
+    # 2026-12-04 深夜：后手单独一套闸（0=后手不设闸）——先手/后手是两套操作
+    env.green_require_keys_p2 = int(getattr(args, "green_require_keys_p2", 0) or 0)
     # 对手池壳（2026-11-02 C 期）：reset 无 options 时由池采样对手来源并标注
     # info.opponentSource；评估等显式 options 直通不受影响。current 模式零行为差。
     ckpt_pool = CheckpointPool(max_size=args.checkpoint_pool_size)
@@ -1080,6 +1111,15 @@ def train(args: Args):
                 km_sev, km_release = key_mask_schedule(
                     global_step, args.key_mask_expand, args.key_mask_until, args.key_mask_release)
                 cur_key_mask = None if km_sev is None else (km_sev, km_release)
+                # P0 引导（2026-12-04 §16）：早期课程——前 green_guide_steps 步内，T5 窗口
+                # 第一动作只露「沃土」行（随机初策略在双闸下只能空过，20k 实测 1/36 胜）。
+                # 到步数自动退火到 0（回全表，由策略自己决定）；0=关（旧行为零差）。
+                # 注意：envs 里是 OpponentPoolEnv 壳（__getattr__ 只读转发、写入落壳上）——
+                # 必须写到内层 env，否则 _reset_once 读到的还是 0（2026-12-04 踩过）。
+                getattr(e, "env", e).green_guide = (
+                    args.green_guide_mode
+                    if (args.green_guide_steps > 0 and global_step < args.green_guide_steps)
+                    else 0)
                 data, obs, rstate, rng, episodes, pending = rollout_single_env(
                     jit_apply, train_state.params, e, obs, rstate,
                     args.num_steps, rng, args.rnn_type,
@@ -1412,9 +1452,20 @@ def train(args: Args):
                 "green_prefix_mode": args.green_prefix_mode,
                 # 混合课程（2026-12-03）：前缀局占比（1.0=每局都带）
                 "green_prefix_prob": args.green_prefix_prob,
+                # P0 引导（2026-12-04 §16）：本窗口实际下发的引导档（0=已退火/未启用；
+                # 1=前 green_guide_steps 步内 T5 窗口只露沃土首步）——按窗口起始 global_step 判定
+                "green_guide": int(args.green_guide_mode
+                                   if (args.green_guide_steps > 0 and global_step < args.green_guide_steps)
+                                   else 0),
+                "green_guide_steps": args.green_guide_steps,
+                "green_require_keys": int(getattr(args, "green_require_keys", 0) or 0),
+                "green_require_keys_p2": int(getattr(args, "green_require_keys_p2", 0) or 0),
                 # GAE λ（S3-5 2026-11-26）：每行都带——默认 0.98 / 回退 0.95 口径行级留痕，
                 # 与 config.json / 启动横幅三口同值
                 "gae_lambda": args.gae_lambda,
+                # PPO 截断系数（2026-12-04 晚验证期对照：0.2 基线 vs 0.4）——config/横幅同值
+                "clip_coef": args.clip_coef,
+                "dual_clip_coef": args.dual_clip_coef,
                 "shaping_share": round(float(np.mean(episode_shaping_shares)), 4)
                                  if episode_shaping_shares else 0.0,
                 "ep_ret": mean_return,
@@ -1805,6 +1856,10 @@ if __name__ == "__main__":
                         help="GAE λ 显式覆盖（S3-5 2026-11-26：默认已改 0.98，"
                              "不再跑 0.95/0.98 两臂——本旗标仅作回退/历史对照手段，如 0.95）。"
                              "0.98=信用窗口 1/(1-γλ)≈50 步 > 折叠后跨度 22；优先于 TIDE_TRAIN_OVERRIDE 的同名字段；须 0<λ<1")
+    parser.add_argument("--clip-coef", type=float, default=None,
+                        help="PPO 截断系数 ε（2026-12-04 晚验证期：默认 0.2，可试 0.4——"
+                             "放宽后 ratio∈[1−ε,1+ε] 被截掉的样本重新有梯度，单次 update 有效步长变大；"
+                             "代价是方差↑。看 approx_kl（>0.05 视为过大）与 entropy 是否塌）。须 0<ε<1")
     parser.add_argument("--opponent-pool", default=None, choices=POOL_MODES,
                         help="对手池（2026-11-02 C 期，只改「和谁打」不动 obs/奖励/网络/卡表）："
                              "current=旧行为同策略自对弈（默认）；themes=三预组整组轮换"
@@ -1876,10 +1931,27 @@ if __name__ == "__main__":
     parser.add_argument("--green-prefix-prob", type=float, default=None,
                         help="混合课程（2026-12-03，默认 1.0=每局都带前缀）：<1 时每局 reset 掷一次，"
                              "未命中按自然起局——纯前缀训练会让入口退化（20k 实测 M2 53.9→41.2%%）。")
+    parser.add_argument("--green-guide-steps", type=int, default=None,
+                        help="P0 引导（2026-12-04 §16，默认 0=关）：前 N 步训练里，绿 T5 窗口第一动作"
+                             "只露「沃土」行（+EndTurn）——随机初策略在「不打沃土不许献 + 沃土不可当土地烧」"
+                             "双闸下只能空过（20k 实测 1/36 胜）。到 N 步自动退火回全表（回滚=0 或不传）。")
+    parser.add_argument("--green-guide-mode", type=int, default=None, choices=(0, 1, 2),
+                        help="P0 引导档（默认 1，仅 --green-guide-steps>0 时生效）："
+                             "1=T5 沃土首步 / 2=沃土 + 铺到 11（第二段；沃土打完池还 <11 时只露铺地行） / 0=关。")
+    parser.add_argument("--lr", type=float, default=None,
+                        help="学习率显式覆盖（默认 2.5e-4；P8 2026-12-04：热启动续训用 5e-5 防策略被冲掉）。"
+                             "优先于 TIDE_TRAIN_OVERRIDE 的同名字段；须 >0")
+    parser.add_argument("--no-anneal-lr", action="store_true",
+                        help="关闭学习率线性衰减（P8 2026-12-04：热启动续训用——fresh Adam + 衰减表会让"
+                             "中后段学习率趋 0，续训 20k 时策略几乎不动）")
     parser.add_argument("--green-require-keys", type=int, default=None,
                         help="G2-T5 key 掩码过滤（2026-12-04，默认 0=不过滤）：配 --green-prefix-mode 3，"
-                             "交棒时 info.greenKeys 不满足掩码就换种子重开。位：1=归根在手 / 2=阿格洛斯在手 / "
-                             "4=阿格洛斯在池或墓 / 8=小精灵在手 / 16=沃土在手。")
+                             "交棒时 info.mGreenKeys 不满足掩码就换种子重开。位：1=归根在手 / 2=阿格洛斯在手 / "
+                             "4=阿格洛斯在池或墓 / 8=小精灵在手 / 16=沃土在手 / 32=池地 ≥6 / 64=大哥在手/池/墓任一（交棒局面质量闸，"
+                             "2026-12-04 晚加——池 3~5 的局沃土付不出，引导无从谈起）/ "
+                             "128=先手 T1 线完成 / 256=先手 T3 线完成（地 ≥7） / 512=后手 T2 线完成 / 1024=后手 T4 线完成（地 ≥10）。"
+                             "2026-12-05 起 128/256/512/1024 是**持久段完成位**（跨回合保留；旧实现读的标志从未赋值且每回合被清 → 四位恒 0）。"
+                             "推荐：先手 449（1+64+128+256）、后手 1601（1+64+512+1024），后者用 --green-require-keys-p2。")
     parser.add_argument("--opponent-theme", default=None, choices=("red", "green", "blue"),
                         help="训练对手主题（默认随机；G2-a 判定跑钉 red）：经 reset 协议 theme 每局下发，"
                              "仅 vs 脚本口径生效。")
@@ -1927,6 +1999,8 @@ if __name__ == "__main__":
         args.fsp = True
     if args.opponent_pool not in POOL_MODES:
         raise SystemExit(f"[!] 未知 opponent-pool: {args.opponent_pool}（可选 {POOL_MODES}）")
+    parser.add_argument("--green-require-keys-p2", type=int, default=None,
+                        help="后手（P2）专用的 key 掩码（2026-12-04 深夜，用户口径：先后手两套操作）；0=后手不设闸。位同上，另有 128=先手 T1 线完成 / 256=先手 T3 线完成 / 512=后手 T2 线完成 / 1024=后手 T4 线完成（前缀脚本自报）。")
     w = tuple(args.pool_weights)
     if len(w) != 3 or abs(sum(w) - 1.0) > 1e-6 or min(w) < 0:
         raise SystemExit(f"[!] pool_weights 须为三项非负且和为 1（current,themes,checkpoints），得到 {w}")
@@ -1955,6 +2029,13 @@ if __name__ == "__main__":
         args.gae_lambda = cli.gae_lambda
     if not 0.0 < args.gae_lambda < 1.0:
         raise SystemExit(f"[!] gae_lambda 须在 (0, 1) 内，得到 {args.gae_lambda}")
+
+    # --clip-coef（2026-12-04 晚验证期）：命令行优先；须 0<ε<1（ε≥1 等于不截断，
+    # 4 epoch 复用同批样本时会退化成大步长 SGD）
+    if getattr(cli, "clip_coef", None) is not None:
+        args.clip_coef = cli.clip_coef
+    if not 0.0 < args.clip_coef < 1.0:
+        raise SystemExit(f"[!] clip_coef 须在 (0, 1) 内，得到 {args.clip_coef}")
 
     # --identity-dropout 同理（二期 S1-2）：命令行显式指定优先于 TIDE_TRAIN_OVERRIDE；
     # p 须在 [0, 1)——p=1 会让乘子的 1/(1-p) 除零，p<0 无意义，统一在这里响亮失败
@@ -2028,10 +2109,35 @@ if __name__ == "__main__":
     # --green-require-keys（G2-T5 2026-12-04）：key 掩码过滤，0=不过滤
     if getattr(cli, "green_require_keys", None) is not None:
         args.green_require_keys = cli.green_require_keys
-    if not 0 <= int(args.green_require_keys) <= 31:
-        raise SystemExit(f"[!] green_require_keys 须 0..31，得到 {args.green_require_keys}")
+    if getattr(cli, "green_require_keys_p2", None) is not None:
+        args.green_require_keys_p2 = cli.green_require_keys_p2
+    if not 0 <= int(args.green_require_keys_p2) <= 2047:
+        raise SystemExit(f"[!] green_require_keys_p2 须 0..2047，得到 {args.green_require_keys_p2}")
+    if not 0 <= int(args.green_require_keys) <= 2047:
+        raise SystemExit(f"[!] green_require_keys 须 0..2047，得到 {args.green_require_keys}")
     if args.green_prefix_mode > 0 and args.green_prefix <= 0:
         raise SystemExit("[!] green_prefix_mode>0 需要 green_prefix>0（否则前缀重放根本不开）")
+
+    # --green-guide-steps / --green-guide-mode（P0 引导 2026-12-04 §16）：命令行优先；
+    # steps 须 ≥0（0=关）；mode ∈ {0,1}；steps>0 且 mode=0 等于关（允许，作回退对照）
+    if getattr(cli, "green_guide_steps", None) is not None:
+        args.green_guide_steps = cli.green_guide_steps
+    if getattr(cli, "green_guide_mode", None) is not None:
+        args.green_guide_mode = cli.green_guide_mode
+    if args.green_guide_steps < 0:
+        raise SystemExit(f"[!] green_guide_steps 须 ≥0，得到 {args.green_guide_steps}")
+    if args.green_guide_mode not in (0, 1, 2):
+        raise SystemExit(f"[!] green_guide_mode 须为 0/1/2，得到 {args.green_guide_mode}")
+
+    # --lr / --no-anneal-lr（P8 热启动稳定，2026-12-04 §16）：命令行优先于 TIDE_TRAIN_OVERRIDE；
+    # 热启动 = 已收敛策略 + fresh Adam，2.5e-4 + 线性衰减会大步更新把策略冲掉
+    # （实测 KL 0.025~0.033 / clip 0.19~0.33、胜率 43%→11%），续训用 5e-5 且不 anneal。
+    if getattr(cli, "lr", None) is not None:
+        args.learning_rate = cli.lr
+    if getattr(cli, "no_anneal_lr", False):
+        args.anneal_lr = False
+    if args.learning_rate <= 0.0:
+        raise SystemExit(f"[!] lr 须 >0，得到 {args.learning_rate}")
 
     # --green-prefix-prob（混合课程 2026-12-03）：命令行优先；须在 (0,1]（0=永不带前缀，
     # 等价关掉课程但留着 prefix 参数——直接失败更好，避免「以为在训练课程其实全是自然局」）
@@ -2098,12 +2204,20 @@ if __name__ == "__main__":
     # 与 config.json / stats.jsonl 的 gae_lambda 字段三口对账
     print(f"  GAE λ: {args.gae_lambda}（信用窗口 1/(1-γ·λ)≈{1.0 / (1.0 - args.gamma * args.gae_lambda):.0f} 步；"
           f"CLI --gae-lambda 可改（0.95 回退），优先级 CLI > TIDE_TRAIN_OVERRIDE > 默认）")
+    # 2026-12-04 晚验证期：PPO 截断系数——0.2 基线 / 0.4（放宽）对照，config.json 与 stats 同名字段对账
+    print(f"  PPO clip: {args.clip_coef}（dual {args.dual_clip_coef}；ratio∈[{1-args.clip_coef:.2f},"
+          f"{1+args.clip_coef:.2f}] 外截断——0.4 = 放宽版，看 approx_kl 是否 >0.05）")
     print(f"  Opponent: {args.opponent}")
     # G2（2026-12-02/03）：前缀重放与交棒档——config.json/stats.jsonl 同名字段三口对账
     print(f"  Green prefix: {args.green_prefix}"
           + (f"（交棒档 {args.green_prefix_mode}：0=整段 Payoff / 1=归根前 / 2=T4 起手"
              f"；前缀局占比 {args.green_prefix_prob:.2f}）"
              if args.green_prefix > 0 else "（关=自然起局）"))
+    # P0 引导 / P8 学习率（2026-12-04 §16）：启动横幅与 config.json / stats.jsonl 同名字段对账
+    print(f"  Green guide: {args.green_guide_mode if args.green_guide_steps > 0 else 0}"
+          + (f"（前 {args.green_guide_steps} 步 T5 窗口只露沃土首步，之后自动退火）"
+             if args.green_guide_steps > 0 else "（关）"))
+    print(f"  LR: {args.learning_rate:g}（{'线性衰减' if args.anneal_lr else '不衰减（热启动口径）'}）")
     if args.opponent == "simpleai":
         print(f"  [口径] 一期验收口径（对手=脚本；preflight_phase1/certify_phase1 只认 simpleai）")
     elif args.opponent == "selfplay":

@@ -7,7 +7,7 @@ using CardCore.Attribute;
 namespace CardCore.AI
 {
         // D4 拆分（2026-12-02）：牺牲/回收/降费/法力可付性评分；类本体、字段与枚举入口仍在 GreenRampStrategy.cs。
-    public sealed partial class GreenRampStrategy : AiStrategy
+    public sealed partial class GreenRampStrategy : AiStrategy
     {
         /// <summary>牺牲落点估值（2026-11-15 轮转口径）：
         /// 池中核心/**虚化** 3000（救人：虚化被成长拉进池 → 祭掉进墓地，再由归根捞回手）＞
@@ -117,6 +117,10 @@ namespace CardCore.AI
         private static float CostDownTargetScore(string name, GameCore core, Player me, bool bothCastable)
         {
             if (name == null) return 0f;
+            // 2026-12-05 用户口径（使用限制）：**小精灵的减费不给小精灵**——同类白烧（1 费卡吃 −2 溢出），
+            // 且 T4 回收后按权重打出的精灵把 −2 落到归根上，T6 的 10 地局才能「全献 → 归根 4 → 放 10 地 = 16 ≥ 15」。
+            // 降到最低分而非直接排除：手里只剩精灵时仍能选，避免专一原子空转。
+            if (name == NameSpirit) return -1f;
             // 脚本回合（2026-11-15 T5 循环）：折扣要落在「本回合真要打的那张」——
             // T3 给沃土（成长引擎），T5/T7 给归根（回收 4→2 是循环的启动费）。
             // 旧口径在 T5 会把折扣给沃土（6→4），归根仍是 4 费，回收永远差费打不出来。

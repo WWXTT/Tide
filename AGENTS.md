@@ -1,5 +1,12 @@
 # Tide 项目约定
 
+## 训练进程必须脱离 DSH 会话（2026-12-04 用户定案）
+
+- 模型训练/长跑批处理**不得挂 DSH 会话进程**（不用 DSH background job）：会话结束、重启、断线都不得影响训练。
+- 启动方式：写成 `.ztmp\*.cmd` 启动器，用 WMI 拉起独立进程——`Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='cmd.exe /c "<launcher>"'}`（或 `schtasks`）；进程、日志、退出码都在项目内（`.ztmp`）。
+- DSH 只做监控：读 `stats.jsonl`/日志/进程状态；要停训练时显式 `taskkill /F /T` 对应进程树，不靠杀 job。
+- 模板：`.ztmp\run_g2_sac_stage1b.cmd`（含 `TIDE_TRAIN_OVERRIDE`、日志、`.exit` 退出码）。
+
 ## 临时文件目录（2026-11-09 定案）
 - 会话临时文件（探针/审计脚本、dump、中转输出、批量操作工作文件等）一律创建到 `C:\Users\Administrator\Desktop\UnityProject\Tide\.ztmp`（已进 .gitignore）。
 

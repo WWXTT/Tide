@@ -41,6 +41,10 @@ namespace CardCore.AI.NeuralEnv
                     PicksRemaining = 1, // A6：每步弃 1 张（构造点不走 BuildTargetedRow，显式哨兵）
                 });
             }
+            // P7（2026-12-04 §16）：绿循环卡组的手牌上限弃牌加 keep 判据——非保留牌够张数时
+            // 只露非保留行（沃土/最后一张归根·阿格洛斯/当前段 keep 集不会被随机弃掉）。
+            // 必须在 BuildFeatures 之前（行序确定后一次性建特征，避免重建错位）。
+            ApplyGreenDiscardKeep(lae.Actions, core, me, cards);
             lae.BuildFeatures();
             return lae;
         }

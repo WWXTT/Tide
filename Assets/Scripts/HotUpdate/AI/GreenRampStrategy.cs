@@ -56,6 +56,10 @@ namespace CardCore.AI
         private bool _t1SpiritCast;
         private bool _t3SpiritCast;
         private bool _t3BloomCast;
+        // 2026-12-05：**持久段完成位**（跨回合保留，只在开新局清）——交棒掩码 128/256/512/1024 读它。
+        // 旧实现读 `_t1SpiritCast/_t3SpiritCast/_t3BloomCast`：前两个从未赋值、且 `_t2SpiritsCast/_t4BloomCast`
+        // 每回合开始时被重置 → 128/256/512/1024 四个位在交棒时恒 0，key 过滤名存实亡。
+        private bool _segT1Done, _segT2Done, _segT3Done, _segT4Done;
         // 2026-11-30 启动项状态：T2 两只小精灵 / T4 沃土#2 / T4 8 地已献
         private bool _t2SpiritsCast;
         private bool _t2Sacrificed;
@@ -71,6 +75,18 @@ namespace CardCore.AI
         private int _lastRawTurn = 1; // 上一拍看到的原始回合号：新局回退到 1 时用来重置固定步
         private static int CoreTurn(GameCore core) => core?.TurnEngine?.TurnNumber ?? 0;
         private static int _statGameSeq;
+
+        // ===== 2026-12-04 晚：交棒前置条件（用户口径「T1/T3 已正常完成」）的只读出口 =====
+        // 前缀脚本的固定段是否真的走完——掩码不能只看「T5 手里有 key」，还要看前两段是否按线完成。
+        /// <summary>先手 T1 线（落 1 地 → 小精灵×2 → 牺牲 1 只）已完成：两只精灵都打出（持久位）。</summary>
+        public bool SegT1Done => _segT1Done;
+        /// <summary>先手 T3 线（沃土#2 → 精灵 → 献 → 归根 → 铺 5 地 → 沃土#3）已完成：沃土#3 打出（持久位）。
+        /// 2026-12-04 晚起尾段不打精灵（沃土#3 全价 6 = 5 地 + 1 彩）；无第 3 只精灵时才用 2 精灵 −4 回退。</summary>
+        public bool SegT3Done => _segT3Done;
+        /// <summary>后手 T2 线（落 2 地 → 精灵×2 → 献 2 只 → 沃土）已完成：沃土打出（持久位）。</summary>
+        public bool SegT2Done => _segT2Done;
+        /// <summary>后手 T4 线（沃土#2 → 献 8 地 → 归根 → 重铺 8 → 沃土#3）已完成：沃土#3 打出（持久位）。</summary>
+        public bool SegT4Done => _segT4Done;
         // 固定计划执行步（ForcePlayCard）：T1/T3/T5 按序插队，计划外交给原评分。
         private int _fixedTurn = -1;
         private int _fixedStep;

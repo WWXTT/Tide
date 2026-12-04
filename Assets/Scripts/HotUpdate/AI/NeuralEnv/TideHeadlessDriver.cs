@@ -62,6 +62,12 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>G2-T5 探针（2026-12-04）：T5 时点 payoff 是否已可完成（1=是；mode 3 交棒/
         /// 全脚本局 T5 快照两处写）。用来区分「模型要补最后一步」还是「要从头搭整条链」。</summary>
         public int ModelGreenPayoff;
+        /// <summary>塑形诊断（2026-12-04）：本步出手前/后 Φ、行为项（λ 缩放前）；非塑形步为 0。</summary>
+        public float ModelPhiBefore;
+        public float ModelPhiAfter;
+        public float ModelBehavior;
+        /// <summary>塑形诊断：本步动作类型名（TideActionType.ToString()）。</summary>
+        public string ModelActionType;
         // ---- 2026-11-23 追加：绿成长 / 红法术线（用户口径：招牌操作是否真的学到）----
         /// <summary>绿「沃土」成功打出次数（PlayCard，地落不计）——地成长指标。</summary>
         public int ModelGrow;
@@ -201,6 +207,7 @@ namespace CardCore.AI.NeuralEnv
         private int _mPrefixed, _mPrefixTimeout, _mPrefixSetupFail;
         private int _mGreenKeys, _mPrefixTurn;   // G2-T5（2026-12-04）：mode 3 交棒 key 掩码 / 回合
         private int _mGreenPayoff;              // G2-T5 探针：T5 时点 payoff 是否已可完成（1=是）
+        private float _mPhiBefore, _mPhiAfter, _mBehavior; // 塑形诊断（最近一步）
         private bool _mGreenT5Captured;         // 全脚本局：T5 快照是否已采
         private bool _mSacSeen;
         // 2026-12-01：2026-11-23 的「战斗伤害 0.5 修正」记账已随修正一起删除——Φ 侧角色生命 0.6/点、
@@ -296,6 +303,16 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>K1 时限奖励系数：阿格洛斯真正落地按全局回合刻度付款——
         /// ≤5 全款（T5：先手全局5/后手全局6）、6 半价、≥7 零；款=λ×w(卡)×折扣。0=关（默认）；不调用保持 0。</summary>
         public void SetHeroDeadlineLambda(float lambda) => _heroDeadlineLambda = lambda;
+
+        /// <summary>P0 引导档（2026-12-04 §16）：0=关 / 1=T5 窗口沃土首步。
+        /// reset 协议 greenGuide 下发（每局都发，含 0）；训练侧按 global_step 退火，评估/脚本局恒 0。
+        /// 只影响主表露出的行集（LegalActionEnumerator.ApplyGreenBloomGuide），不改判据/不改脚本。</summary>
+        public void SetGreenGuideMode(int mode)
+        {
+            GreenPlan.GuideMode = Math.Max(0, mode);
+            if (mode != 0 && Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                Console.WriteLine($"[green-guide-set] mode={mode}");
+        }
 
         /// <summary>动作预测 S4（v23 2026-11-29 晚用户口径）：按局覆盖 mask 事件奖励系数 λ。
         /// 0 = 关闭（默认）；不调用保持 0（旧客户端/旧脚本零行为差）。</summary>
@@ -512,6 +529,10 @@ namespace CardCore.AI.NeuralEnv
             _mPrefixed = _mPrefixTimeout = _mPrefixSetupFail = 0;
             _mGreenKeys = _mPrefixTurn = 0;
             _mGreenPayoff = 0; _mGreenT5Captured = false;
+            GreenPlan.ReturnCastPlayer = null; // B 阶段尾段判据：新局清零（防上一局残留）
+            GreenPlan.BloomCastPlayer = null;  // P0 引导判据（本回合是否已打沃土）：新局清零
+            GreenPlan.BloomCastTurn = 0;
+            _mPhiBefore = _mPhiAfter = _mBehavior = 0f;
             _mSacSeen = false;
             // 动作预测 S4：mask 事件奖励每局清零（分值/上次 mask/已付解锁/本步行动方）
             _maskScore[0] = _maskScore[1] = 0f;
@@ -665,6 +686,20 @@ namespace CardCore.AI.NeuralEnv
             // 推进前即时计——与原 Step 内联位逐位一致，回合号口径不变）
             var outcome = _loop.Apply(actionIndex);
 
+            // 2026-12-04 P0 诊断：绿 T5 窗口逐步动作留痕（动作类型/卡名 + 池/cap/手）——
+            // 用来回答「引导铺到 10 之后模型到底选了啥、为什么没在 T5 献+归根」。
+            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1"
+                && _core?.TurnEngine != null && _loop.Decider != null
+                && SeatOf(_loop.Decider) is >= 0 and <= 1 && _seatTheme[SeatOf(_loop.Decider)] == "green"
+                && GreenPlan.TurnScale(_core, _loop.Decider) == 5)
+            {
+                var la = _loop.LastAction;
+                Console.WriteLine($"[green-act] t=5 pool={GreenPlan.TotalLands(_core, _loop.Decider)}"
+                    + $" cap={_core.ElementPool.GetLandCap(_loop.Decider)}"
+                    + $" hand={(_core.ZoneManager.GetCards(_loop.Decider, Zone.Hand)?.Count ?? 0)}"
+                    + $" act={la.Type}:{GreenPlan.NameOf(la.Card) ?? "-"} -> {outcome.Status}");
+            }
+
             // 奖励：终局 ±1 主导（不再叠加塑形，避免 Φ 在终局无界）；λ=0 基线非终局恒 0
             //（纯终局口径——塑形与无进展扣分全部关闭）；否则势能塑形 λ·ΔΦ
             float reward;
@@ -711,8 +746,26 @@ namespace CardCore.AI.NeuralEnv
                     case TideActionType.VoluntaryTrigger:
                         behavioral += 0.5f;
                         break;
+                    // 2026-12-04 用户定案（取代同日 0.1×卡价方案）：**法术使用奖励按可选效果数分档**——
+                    // 法术底盘奖励含「发动速度」（对手回合也能发动），对人类强、对模型无意义；
+                    // 计算手牌消耗（3/张）时给法术单独补，减轻「手牌 −3 + 费用」的净惩罚。
+                    // 分档（用户口径）：无抉择 +2；2 个可选效果 +1；3 个及以上 +0
+                    //（模型能从多效果里挑当前最优，收益已自补，不再额外给）。
+                    // 注：旧 `kind==2` 抉择字段 2026-10-31 P12 起废弃，现「多效果法术」= 卡上多条 effect。
+                    case TideActionType.PlayCard:
+                    case TideActionType.RespondPlay:
+                        if (_loop.LastAction.Card is CardWrapper cw
+                            && cw.GetData() != null && cw.GetData().Supertype == Cardtype.Spell)
+                        {
+                            int modes = cw.GetData().Effects?.Count ?? 0;
+                            behavioral += modes <= 1 ? 2f : (modes == 2 ? 1f : 0f);
+                        }
+                        break;
                 }
                 reward = _shapingLambda * (after - before + behavioral);
+                _mPhiBefore = before; _mPhiAfter = after; _mBehavior = behavioral;
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_PHI") == "1")
+                    UnityEngine.Debug.Log($"[phi] seat={SeatOf(me)} act={_loop.LastAction.Type} before={before:F2} after={after:F2} d={after - before:F2} beh={behavioral:F3} reward={reward:F4}");
             }
 
             // P0（2026-11-29 恢复 S3-3 链进度势能）：λ_chain·ΔΦ_chain，per 座次、只增不减；
@@ -846,7 +899,19 @@ namespace CardCore.AI.NeuralEnv
             {
                 // 2026-11-29 用户定案：链④「阿格洛斯落地」只认**真正入场**（OnChainZoneChange 的
                 // Battlefield 跃迁）——宣言不算：被反制/未结算/当土地打出都不该算链通。
-                if (NameHas(card, "归根")) LatchChain(seat, 1);
+                if (NameHas(card, "归根"))
+                {
+                    LatchChain(seat, 1);
+                    // 2026-12-04 B 阶段：归根从手牌打出 = Setup 完成 → 尾段 option（重铺+大哥）可出。
+                    // 不用「墓地有归根」判——牺牲把池里的归根副本送墓也会命中，尾段会提前到 pre-return 状态。
+                    if (e.FromZone == Zone.Hand) GreenPlan.ReturnCastPlayer = e.Player;
+                }
+                // P0 引导（2026-12-04 §16）：记录本回合是否已打沃土——同回合第二张不再被强制（费要留给归根）。
+                else if (NameHas(card, "沃土") && e.FromZone == Zone.Hand)
+                {
+                    GreenPlan.BloomCastPlayer = e.Player;
+                    GreenPlan.BloomCastTurn = _core.TurnEngine.TurnNumber;
+                }
             }
             else if (theme == "red")
             {
@@ -1045,8 +1110,10 @@ namespace CardCore.AI.NeuralEnv
         /// （防模型座在脚本回合挂起）；手牌上限弃牌改自动代选。结束后恢复 vs 模式接线。
         /// 协议：reset 新增 greenPrefix / greenPrefixMode（缺省 0 = 旧行为零差）。</summary>
         /// <summary>G2-T5（2026-12-04）：绿 key 位掩码——1=归根在手 / 2=阿格洛斯在手 /
-        /// 4=阿格洛斯在元素池或墓地 / 8=小精灵在手 / 16=沃土在手。只回传诊断，不参与判输赢；
-        /// Python 侧按掩码决定该种子是否可用（手牌不对 → 换种子重开）。</summary>
+        /// 4=阿格洛斯在元素池或墓地 / 8=小精灵在手 / 16=沃土在手 / 32=池地 ≥6（交棒局面质量闸）。
+        /// 只回传诊断，不参与判输赢；Python 侧按掩码决定该种子是否可用（手牌/局面不对 → 换种子重开）。
+        /// 32（2026-12-04 晚加）：T5 交棒必须带得动「沃土 6 费」——池 3~5 的局沃土根本付不出，
+        /// 引导/顺序闸都无从谈起（实测 `[green-guide-norow] pool=3 hand=[沃土×2,…]`）。</summary>
         private static int GreenKeyMask(GameCore core, Player me)
         {
             bool InZone(Zone z, string name)
@@ -1064,6 +1131,18 @@ namespace CardCore.AI.NeuralEnv
                 || InZone(Zone.Graveyard, GreenPlan.NamePanther)) m |= 4;
             if (InZone(Zone.Hand, GreenPlan.NameSpirit)) m |= 8;
             if (InZone(Zone.Hand, GreenPlan.NameBloom)) m |= 16;
+            // 32（2026-12-04 晚）：交棒局面质量闸——阈值 **池地 ≥6**（= 沃土 6 费付得出）。
+            // 首版写 ≥8，实测 447 次交棒只有 27% 命中 → 113 组合仅 8%，reset 过滤靠 12 次重试+兜底，
+            // 采样里大半是死局。≥6 才是「这场能开链」的准确条件（池 7 + 沃土 2 = 9，铺到 11 可行）。
+            if (GreenPlan.TotalLands(core, me) >= 6) m |= 32;
+            // 64（2026-12-04 晚）：阿格洛斯「在手/池/墓任一」——尾段要能摸到它；
+            // 2/4 两个旧位分辨不了「在手 vs 在池」，课程过滤用本合并位。
+            if (InZone(Zone.Hand, GreenPlan.NamePanther)
+                || InZone(Zone.ElementPool, GreenPlan.NamePanther)
+                || InZone(Zone.Graveyard, GreenPlan.NamePanther)) m |= 64;
+            // 2026-12-04 深夜：cap≥11 的「线完成」位（2048）已撤——脚本实测（seed 20261205 固定 key）
+            // 证明先手正常交棒态就是 cap 9（两张沃土），且脚本从该状态能走通 T5（沃土→献10→归根→大哥）。
+            // 「前两段完成」不能从 cap 判，改为看 T5 手牌/池（掩码 1/16/32/64 已是其可观测结果）。
             return m;
         }
 
@@ -1073,6 +1152,8 @@ namespace CardCore.AI.NeuralEnv
             var modelDeck = ReferenceEquals(_modelPlayer, _core.Player1) ? deck1 : deck2;
             var modelAi = new SimpleAI(AiStrategy.AutoMatch(modelDeck));
             AiStrategyRegistry.Bind(_modelPlayer, modelAi.Strategy);
+            // 2026-12-04 晚：交棒前置条件（T1/T3 或 T2/T4 是否按线完成）的读取口——前缀脚本实例。
+            var modelStrat = modelAi.Strategy as GreenRampStrategy;
             var prevAsync = ResponseWindowService.AiAsyncResponder;
             ResponseWindowService.AiAsyncResponder = null; // 前缀期不让模型座停靠
             HandLimitDiscardGate.Reset();
@@ -1111,8 +1192,40 @@ namespace CardCore.AI.NeuralEnv
                         if (prefixMode == 3)
                         {
                             _mGreenKeys = GreenKeyMask(_core, _modelPlayer);
+                            // 2026-12-04 晚（用户口径）：掩码必须包含「前两段已按线完成」——
+                            // 128=先手 T1 / 256=先手 T3 / 512=后手 T2 / 1024=后手 T4。
+                            // 只看 T5 手牌会放进「T3 没打完（只有 2 张沃土、cap 9）」的局，
+                            // 这种局结构上到不了 11（实测通过局 payoff-ready 仅 3/22）。
+                            if (modelStrat != null)
+                            {
+                                // 2026-12-05：段完成位改**持久位**（旧读法：_t1SpiritCast/_t3SpiritCast/_t3BloomCast
+                                // 从未赋值，_t2SpiritsCast/_t4BloomCast 每回合被清 → 128/256/512/1024 恒 0，
+                                // key 过滤名存实亡）。同时按**脚本收尾态**校验地数：
+                                // 先手 T3 完成 ⇒ 地 ≥7（回铺 5 + 沃土#3 的 2）；后手 T4 完成 ⇒ 地 ≥10（回铺 8 + 2）。
+                                int lands = GreenPlan.TotalLands(_core, _modelPlayer);
+                                if (modelStrat.SegT1Done) _mGreenKeys |= 128;
+                                if (modelStrat.SegT3Done && lands >= 7) _mGreenKeys |= 256;
+                                if (modelStrat.SegT2Done) _mGreenKeys |= 512;
+                                if (modelStrat.SegT4Done && lands >= 10) _mGreenKeys |= 1024;
+                            }
                             _mPrefixTurn = _core.TurnEngine.TurnNumber;
                             _mGreenPayoff = payoffReady ? 1 : 0;
+                            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                            {
+                                // 2026-12-04 前置条件核对（用户要求实跑）：把交棒局面的原始事实打全——
+                                // 手牌卡名 / 池地 / cap / 可用费 / 刻度 / 座位 / payoff 可完成。
+                                // 用来验证 mask 留下的局是否真的满足「能开链」，而不只是位掩码自证。
+                                var hand = _core.ZoneManager.GetCards(_modelPlayer, Zone.Hand) ?? new List<Card>();
+                                var names = string.Join(",", hand.Where(c => c != null).Select(GreenPlan.NameOf));
+                                Console.WriteLine($"[green-mask] m={_mGreenKeys}"
+                                    + $" pool={GreenPlan.TotalLands(_core, _modelPlayer)}"
+                                    + $" cap={_core.ElementPool.GetLandCap(_modelPlayer)}"
+                                    + $" mana={_core.ElementPool.GetTotalAvailableMana(_modelPlayer)}"
+                                    + $" turn={_core.TurnEngine.TurnNumber}"
+                                    + $" seat={(ReferenceEquals(_core.Player1, _modelPlayer) ? 0 : 1)}"
+                                    + $" payoff={(_mGreenPayoff == 1 ? 1 : 0)}"
+                                    + $" hand=[{names}]");
+                            }
                         }
                         handedOver = true;
                         break;
@@ -1286,6 +1399,10 @@ namespace CardCore.AI.NeuralEnv
                 ModelGreenKeys = _mGreenKeys,
                 ModelPrefixTurn = _mPrefixTurn,
                 ModelGreenPayoff = _mGreenPayoff,
+                ModelPhiBefore = _mPhiBefore,
+                ModelPhiAfter = _mPhiAfter,
+                ModelBehavior = _mBehavior,
+                ModelActionType = _loop.LastAction.Type.ToString(),
                 // 2026-11-23 追加：绿成长（沃土打出 / T1·T3 地数）+ 红法术线（血偿/炸弹/同回合斩杀尝试）
                 ModelGrow = _mGrow,
                 ModelLandT1 = _mLandT1,

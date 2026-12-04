@@ -93,6 +93,7 @@ class TideEnvTcp(gym.Env):
         green_prefix: int = 0,
         green_prefix_mode: int = 0,
         green_prefix_prob: float = 1.0,
+        green_guide: int = 0,
         opponent_theme: str = "",
     ):
         """
@@ -143,6 +144,10 @@ class TideEnvTcp(gym.Env):
             green_prefix_prob: 前缀局占比（2026-12-03，默认 1.0=每局都带前缀）：1.0 以下每局
                          reset 前掷一次，未命中则本局按自然起局（greenPrefix 不下发）。用途=
                          混合课程——纯前缀训练会让入口/前期行为退化（20k 实测 M2 53.9→41.2%）。
+            green_guide: P0 引导档（2026-12-04 §16；默认 0=关）：1=T5 窗口第一动作只露「沃土」行
+                         （早期课程——随机初策略在「不打沃土不许献 + 沃土不可当土地烧」下只能空过）。
+                         每局 reset 恒发 greenGuide；训练侧按 global_step 退火（train 的
+                         --green-guide-steps），评估/脚本局不下发 = 0。
             opponent_theme: 训练对手主题（red/green/blue，""=三主题随机，旧行为）——每局 reset
                          未显式带 theme 时用它（G2-a 判定跑固定红用）。
         """
@@ -158,10 +163,17 @@ class TideEnvTcp(gym.Env):
         self.green_prefix = int(green_prefix)
         self.green_prefix_mode = int(green_prefix_mode)
         self.green_prefix_prob = float(green_prefix_prob)
-        # G2-T5（2026-12-04）：key 掩码过滤——>0 时训练循环在 reset 后检查 info.greenKeys，
+        # G2-T5（2026-12-04）：key 掩码过滤——>0 时训练循环在 reset 后检查 info.mGreenKeys，
         # 不满足 (mask & keys)==mask 就重开一局（换种子）；0=不过滤（旧行为）。
         # 掩码：1=归根在手 / 2=阿格洛斯在手 / 4=阿格洛斯在池或墓 / 8=小精灵在手 / 16=沃土在手
+        #      / 32=池地 ≥6（2026-12-04 晚：交棒局面质量闸——沃土 6 费付不出的局不进训练）
         self.green_require_keys = 0
+        # 2026-12-04 晚（用户口径「先后手是两套操作」）：后手（P2）单独一套前置条件。
+        # 0 = 后手不设闸；与 green_require_keys（先手）按本局 info.modelSeat 二选一。
+        self.green_require_keys_p2 = 0
+        # P0 引导（2026-12-04 §16）：0=关 / 1=T5 窗口只露「沃土」首步（早期课程，训练侧按步退火）。
+        # 每局 reset 恒发 greenGuide（含 0）——旧 Unity 忽略未知键 = 零行为差。
+        self.green_guide = int(green_guide)
         self.opponent_theme = opponent_theme
         self.opponent = opponent
         # 连接句柄先置空：构造中途抛错（如非法 model_pool）时 __del__/close 仍可安全执行
@@ -282,22 +294,40 @@ class TideEnvTcp(gym.Env):
 
     def reset(self, seed=None, options=None):
         """G2-T5（2026-12-04）：green_require_keys>0 时在 reset 内部换种子重试，直到
-        info.greenKeys 满足掩码（最多 8 次，兜底返回最后一次）——对训练循环透明，
-        不会产生零长度 episode（旧实现放在 rollout 层会污染 episode 统计与 rollout）。"""
-        req = int(getattr(self, "green_require_keys", 0) or 0)
-        if req <= 0:
+        info.mGreenKeys 满足掩码（最多 12 次，兜底返回「命中比例最高」的那次）——对训练循环透明，
+        不会产生零长度 episode（旧实现放在 rollout 层会污染 episode 统计与 rollout）。
+        2026-12-04 修复：C# 协议字段是 mGreenKeys，旧代码读 greenKeys 恒 0 → 过滤空转。
+        2026-12-04 晚：重试 8→12——加 32（池地 ≥8）后组合更严，8 次常凑不出 T5 局面。
+        2026-12-04 深夜（用户口径：先后手是两套操作）：按本局 info.modelSeat 选**两套独立的闸**——
+        先手读 green_require_keys、后手读 green_require_keys_p2（0 = 该座位不设闸，本局直接可用）。"""
+        req0 = int(getattr(self, "green_require_keys", 0) or 0)
+        req1 = int(getattr(self, "green_require_keys_p2", 0) or 0)
+        if req0 <= 0 and req1 <= 0:
             return self._reset_once(seed=seed, options=options)
         opts = dict(options or {})
         base = opts.get("seed")
         obs = info = None
-        for k in range(8):
+        best = None
+        best_hit = -1.0
+        for k in range(12):
             o = dict(opts)
             if base is not None:
                 o["seed"] = int(base) + k
             obs, info = self._reset_once(seed=seed, options=o)
-            if (int((info or {}).get("greenKeys") or 0) & req) == req:
+            seat = int((info or {}).get("modelSeat", -1))
+            req = req1 if seat == 1 else req0
+            if req <= 0:
+                best, best_hit = (obs, info), 1.0
+                break  # 该座位不设闸：本局直接可用
+            keys = int((info or {}).get("mGreenKeys") or 0)
+            hit = bin(keys & req).count("1") / max(bin(req).count("1"), 1)
+            if hit > best_hit:  # 兜底取「命中比例最高」的一局，而不是最后一次
+                best, best_hit = (obs, info), hit
+            if (keys & req) == req:
                 break
-        return obs, info
+        if best_hit < 1.0:
+            self.key_filter_fallbacks = int(getattr(self, "key_filter_fallbacks", 0)) + 1
+        return best
 
     def _reset_once(self, seed=None, options=None):
         """重置环境（开新局）。options={"opponent": ...} 可按次覆盖对手位
@@ -374,6 +404,8 @@ class TideEnvTcp(gym.Env):
         # K1（2026-11-29）：时限奖励系数——恒发 heroDeadlineSet=1（含 0=关）。
         payload["heroDeadlineLambda"] = float(self.hero_deadline_lambda)
         payload["heroDeadlineSet"] = 1
+        # P0 引导（2026-12-04 §16）：0=关 / 1=T5 窗口「沃土」首步。恒发（含 0）——旧 Unity 忽略该键。
+        payload["greenGuide"] = int(self.green_guide)
         # G2-a（2026-12-02 §5A.3 ①）：绿座位前缀重放——按次覆盖（options）> 构造值；0=不发（旧行为）。
         green_prefix = int((options or {}).get("greenPrefix") or self.green_prefix or 0)
         if green_prefix > 0:

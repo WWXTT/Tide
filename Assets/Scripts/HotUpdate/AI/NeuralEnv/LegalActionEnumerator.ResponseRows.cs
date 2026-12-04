@@ -48,14 +48,69 @@ namespace CardCore.AI.NeuralEnv
                 var effect = effects[e];
                 if (UnsupportedForAi(effect)) continue; // 2026-11-15 审计 §1：技能效果含不支持原子 → 该效果行不枚举
                 if (!executor.CanActivate(effect, skillCard, me, me, phase, turn)) continue;
+                // 2026-12-04 用户口径（顺序）：沃土必须在牺牲之前——+2 地牌上限 = +2 可献张数；
+                // T5 起手里有沃土且池地 < 11 时不出牺牲行（先打沃土，池到 11~12 再发动）。
+                // 只对绿循环卡组生效；蓝蛰伏/其它技能不受影响。
+                if (SuppressGreenSacrificeBeforeBloom && HasPrefixAtom(effect)
+                    && IsGreenSacrificeOrderBlocked(core, me)) continue;
                 var slots = new List<TargetSet>();
                 ExpandDefinitionTargets(core, me, skillCard, effect, 0, slots, sourceOverride: skillCard);
                 if (slots.Count == 0) slots.Add(default);
+                // 2026-12-04 修复（sac 0 块）：牺牲/蛰伏无候选（或全部不可付）时，ExpandDefinitionTargets
+                // 会兜底一条 Targets=null/Plan=null 的 default 行 → 引擎按「献 0 张」结算，
+                // 送墓 0 张、行为项仍 +1、归根捞不到（§13 的「献祭偶发目标空表」）。
+                // 无域可变数量原子没有合法完成组合时**不出行**，而不是空放。
+                if (HasPrefixAtom(effect) && slots.Count == 1
+                    && slots[0].Targets == null && slots[0].Plan == null)
+                    continue;
                 int slot = TideObservation.IndexOfCard(core, me, skillCard); // 场地区槽（v3 已编码）
                 foreach (var set in slots)
                     AddRowsWithInteraction(core, me, effect, TideActionType.HeroSkill, skillCard, e, slot,
                         set.Targets, effect: effect, pickPlan: set.Plan, pickMacro: set.Macro); // P1 v0.3 展开 + A6 计划随行；v22 S2a macro 选项行
             }
+        }
+
+        /// <summary>无域可变数量原子（牺牲/蛰伏，DeclaredTargetCount=-1）——2026-12-04 空放闸/顺序闸共用。</summary>
+        private static bool HasPrefixAtom(EffectDefinition def)
+        {
+            if (def?.Effects != null)
+                foreach (var a in def.Effects)
+                    if (NoDomainTargetScopes.IsPrefixAtom(a, def)) return true;
+            if (def?.Steps != null)
+                foreach (var s in def.Steps)
+                    if (NoDomainTargetScopes.IsPrefixAtom(s?.Atomic, def)) return true;
+            return false;
+        }
+
+        /// <summary>绿循环卡组「沃土先于牺牲」顺序闸：T5 起，池地不够时先打沃土/铺地，别先献。
+        /// **2026-12-04 深夜修正（脚本实测，seed 20261205 固定 key）**：脚本自己的 T5 线是
+        /// 「沃土 → 牺牲 10 → 归根 → 铺回 11 → 大哥」——**献发生在池 10**，不是 11：
+        /// 献 10 → 10 彩 → 归根 6 → 4 彩；回手 10 地 + 手里 1 张 → 铺回 11（cap 11）→ 11+4 = 15 刚好。
+        /// 所以闸的阈值是 **10**（`T5SacrificePool`），旧版写 11 会把脚本能走通的路线也拦掉。
+        /// 条件：池 &lt; 10 且「能打的沃土 或（cap 有余量 ∧ 有可铺地牌）」→ 拦；cap 满/无牌可铺 → 放行。
+        /// 非绿循环卡组（无此线）/ T1~T4 启动项不拦截。</summary>
+        private static bool IsGreenSacrificeOrderBlocked(GameCore core, Player me)
+        {
+            if (!GreenPlan.IsLoopDeck(core, me)) return false;
+            if (GreenPlan.TurnScale(core, me) < 5) return false;
+            if (GreenPlan.TotalLands(core, me) >= T5SacrificePool) return false; // 池够 10：放行（脚本同点）
+            if (AnyBloomCastable(core, me)) return true;                              // 先打沃土（+2 cap、拉 2 张）
+            if (core.ElementPool.GetLandCap(me) <= GreenPlan.TotalLands(core, me)) return false; // cap 满：铺不动
+            return CountLandFoldEligible(core, me) > 0;                               // 还有地可铺：先铺到 10
+        }
+
+        /// <summary>T5 窗口的献祭起飞池数（脚本 T5 线的实测值：沃土后池 10 → 献 10 → 归根 → 铺 11）。
+        /// 与 LandTarget=11（尾段铺地目标）区分：献可以在 10，铺地要到 11。</summary>
+        private const int T5SacrificePool = 10;
+
+        /// <summary>手里有没有**付得出**的沃土（顺序闸用：付不出的沃土不该把整回合卡死）。</summary>
+        private static bool AnyBloomCastable(GameCore core, Player me)
+        {
+            foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+                if (c != null && GreenPlan.NameOf(c) == GreenPlan.NameBloom
+                    && GameActions.CanAffordCast(core, me, c, 0))
+                    return true;
+            return false;
         }
 
         /// <summary>自愿桶待发效果行（v2）：栈机器待发队列中可发动的自愿效果（触发式可选项——
@@ -164,7 +219,11 @@ namespace CardCore.AI.NeuralEnv
             Card payoffReturn = null;
             foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
                 if (c != null && GreenPlan.NameOf(c) == GreenPlan.NameReturn) { payoffReturn = c; break; }
-            if (payoffReturn != null
+            // 2026-12-04 B 阶段诊断开关：TIDE_GREEN_NO_FULLPAYOFF=1 时不出整段 Payoff（mode3）——
+            // 迫使模型自己做 Setup（沃土/献/归根），只保留 mode0 合并行 + mode4 尾段。
+            // 用途：验证「模型自己开链 + 尾段执行器」的 B 形态；默认关（不设变量=旧行为）。
+            bool allowFullPayoff = Environment.GetEnvironmentVariable("TIDE_GREEN_NO_FULLPAYOFF") != "1";
+            if (allowFullPayoff && payoffReturn != null
                 && GameActions.CanAffordCast(core, me, payoffReturn, 0)
                 && (GreenPlan.HasPantherInPool(core, me) || GreenPlan.HasPantherInGrave(core, me))
                 && HasGreenSacrificeMaterial(core, me)
@@ -177,9 +236,29 @@ namespace CardCore.AI.NeuralEnv
                     ModeIndex = GreenOptionExecutor.ModePayoff, PicksRemaining = 0, PickMode = 2,
                 });
             }
+            // B 阶段尾段（2026-12-04 用户目标）：Setup（沃土/献/归根）已由模型完成 → 只出
+            // 「重铺 11 + 大哥」一条 option，把 T5 起手到大哥的 15 个手工动作压成 3 个决策
+            // （沃土 + 献&归根 + 尾段），同时保留"模型自己开链"。与 mode 3 互斥：
+            // 归根已打掉（不在手）+ 大哥回手 + 池已清空（CanStart 同判）。
+            if (GreenOptionExecutor.CanStart(core, me, GreenOptionExecutor.ModePayoffCast))
+            {
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_OPT") == "1")
+                    Console.WriteLine($"[opt-row] mode4 t={GreenPlan.TurnScale(core, me)}"
+                        + $" pool={GreenPlan.TotalLands(core, me)} cap={core.ElementPool.GetLandCap(me)}"
+                        + $" hand={(core.ZoneManager.GetCards(me, Zone.Hand)?.Count ?? 0)}");
+                options.Add(new TideAction
+                {
+                    Type = TideActionType.GreenCycle,
+                    Card = null, SourceIndex = -1, TargetIndex = -1,
+                    ModeIndex = GreenOptionExecutor.ModePayoffCast, PicksRemaining = 0, PickMode = 2,
+                });
+            }
             for (int i = options.Count - 1; i >= 0; i--) Actions.Insert(0, options[i]);
 
-            // ===== mode 0 旧两步（原口径不动） =====
+            // ===== mode 0 两步合并（2026-12-04：沃土先行闸） =====
+            // 用户口径：沃土必须在牺牲之前（+2 地牌上限 = +2 可献张数）。T5 起手里有沃土且池地 < 11 时
+            // 不出合并行——先打沃土，池到 11~12 再发动；否则就是「10 池先献 → 4 彩 + 10 地 = 14 < 15」。
+            if (IsGreenSacrificeOrderBlocked(core, me)) return;
             var cands = GreenCycleCandidates(core, me);
             if (cands.Count == 0) return;
             if (genel == null) return;

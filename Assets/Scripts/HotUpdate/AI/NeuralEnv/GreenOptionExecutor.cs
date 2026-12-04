@@ -38,6 +38,10 @@ namespace CardCore.AI.NeuralEnv
         public const int ModeOpenT2 = 1;     // 落地 → 2 精灵 → 献 → 沃土
         public const int ModeOpenT4 = 2;     // 落地 → 沃土#2 → 全献 → 归根 → 重铺 → 沃土#3
         public const int ModePayoff = 3;     // 沃土 → （后手 2 精灵）→ 献 → 归根 → 重铺 → 阿格洛斯
+        /// <summary>B 阶段尾段 option（2026-12-04 用户目标）：Setup（沃土/献/归根）由模型自己做，
+        /// 本档只做 CastPayoff = 重铺到 11 → 阿格洛斯（差费时补沃土/精灵）。用于把 T5 起手到大哥的
+        /// 15 个手工动作压成「沃土 + 献&归根 + 尾段」3 个决策，同时保留"模型自己开链"。</summary>
+        public const int ModePayoffCast = 4;
 
         /// <summary>最近一次失败图元（诊断只读：段名:图元:原因；成功后为 null）。</summary>
         public static string LastFail;
@@ -56,9 +60,13 @@ namespace CardCore.AI.NeuralEnv
                 case ModeOpenT2: ok = ApplyOpenT2(core, me); break;
                 case ModeOpenT4: ok = ApplyOpenT4(core, me); break;
                 case ModePayoff: ok = ApplyPayoff(core, me); break;
+                case ModePayoffCast: ok = CastPayoff(core, me); break; // B 阶段：只做尾段
                 default: return false; // mode 0 不走这里（LAE.Apply 分发前置分流）
             }
             if (ok) VerifyEndState(core, me, modeIndex); // G0 门③：返回成功但端态不符 = 0
+            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_OPT") == "1")
+                Console.WriteLine($"[opt] mode={modeIndex} ok={ok} fail={LastFail ?? "-"} lay={LastLayStop ?? "-"}"
+                    + $" detail={LastFailDetail ?? "-"}");
             return ok;
         }
 
@@ -70,7 +78,7 @@ namespace CardCore.AI.NeuralEnv
             bool bad = false;
             if (modeIndex == ModeOpenT4)
                 bad = !HasInZone(core, me, Zone.Graveyard, GreenPlan.NameReturn);   // 归根必须已结算
-            else if (modeIndex == ModePayoff)
+            else if (modeIndex == ModePayoff || modeIndex == ModePayoffCast)
                 bad = !HasInZone(core, me, Zone.Battlefield, GreenPlan.NamePanther); // 阿格洛斯必须已入场
             if (bad)
             {
@@ -367,6 +375,35 @@ namespace CardCore.AI.NeuralEnv
         /// 旧版入口只查 key/时机，付不出的局照进，献前一刻才 abort（200 局 24 次空进）。</summary>
         public static bool CanStart(GameCore core, Player me, int modeIndex)
         {
+            // B 阶段尾段（2026-12-04）：Setup 已由模型完成 → 技能横置是**预期**，不能按 Setup 档的
+            // 「技能已用=不接管」拒掉。判据=归根已打掉（不在手、在墓）+ 大哥已回手。
+            // 不能用「池地 ≤2」判——模型习惯先手铺几块地再想起来，池一涨尾段行就消失了；
+            // ApplyPayoffCast 自己会把地补齐到 11（LayLandsTo），不依赖当前池数。
+            if (modeIndex == ModePayoffCast)
+            {
+                // Setup 完成的**精确**判据：归根从手牌打出过（GreenPlan.ReturnCastPlayer，驱动在
+                // CardPlayEvent 置位/新局清零）。不能用「墓地有归根」——牺牲把池内副本送墓也会命中；
+                // 也不能用池数/手牌数——模型习惯先铺几块地，池一涨就漏掉尾段。
+                if (!ReferenceEquals(GreenPlan.ReturnCastPlayer, me)) return false;
+                if (GreenPlan.HandCopies(core, me, GreenPlan.NamePanther) <= 0) return false; // 大哥在手
+                if (HasInZone(core, me, Zone.Battlefield, GreenPlan.NamePanther)) return false; // 已落地
+                // 2026-12-04 晚修（尾段空转）：ReturnCastPlayer 是**本局**标志（跨回合补铺），模型若
+                // 在早期空放了一张归根，尾段行会在之后每个回合挂出来、每次 lay=no-pick 白丢一步
+                // （实测 25/25 失败、`wallet[] lands[]` 全空）。要求「当前池 + 可铺地」够得到 11 才出行。
+                int pool = GreenPlan.TotalLands(core, me);
+                if (pool >= GreenPlan.LandTarget) return true;
+                int cap = core.ElementPool.GetLandCap(me);
+                int placeable = 0;
+                foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+                {
+                    if (c == null || !ElementPoolSystem.CanPlaceAsLand(c)) continue;
+                    if (core.StackEngine != null && core.StackEngine.IsPendingCast(c)) continue;
+                    if (GreenPlan.NameOf(c) == GreenPlan.NamePanther
+                        && GreenPlan.HandCopies(core, me, GreenPlan.NamePanther) <= 1) continue; // 留终端的最后一张
+                    placeable++;
+                }
+                return pool + Math.Min(placeable, Math.Max(0, cap - pool)) >= GreenPlan.LandTarget;
+            }
             // 2026-12-02 R7：技能已被本回合用掉（脚本抢先献过）= 段已开始，option 不再接管——
             // 否则执行器的沃土#2/精灵会把脚本献出的彩吃掉，归根当场付不出（49/200 的 return:notfound 成因）。
             var skill = HeroSkillSystem.ResolveSkillCard(core, me);
@@ -427,6 +464,7 @@ namespace CardCore.AI.NeuralEnv
             if (cap >= 0 && list.Count > cap) list = list.Take(cap).ToList();
             if (list.Count == 0) return Fail("sac:empty");
             var en = new LegalActionEnumerator();
+            en.SuppressGreenSacrificeBeforeBloom = false; // 顺序闸只拦模型主表；执行器要 HeroSkill 行做 Setup
             en.Enumerate(core, me);
             var sacRow = LegalActionEnumerator.FindSacrificeRow(en.Actions);
             if (sacRow == null)
