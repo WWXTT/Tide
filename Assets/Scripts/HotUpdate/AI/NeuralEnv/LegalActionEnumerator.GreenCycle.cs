@@ -21,12 +21,110 @@ namespace CardCore.AI.NeuralEnv
         public static void ApplyGreenBloomGuide(GameCore core, Player me, LegalActionEnumerator legal)
         {
             if (legal == null) return;
+            // M1 段（2026-12-05）：刻度 1 把 OpenT2 宏摆到模型面前——只留 option + EndTurn。
+            // 先手 T1（1 地→精灵→献 1→精灵#2）与后手 T2（2 地→精灵×2→献 2→沃土）共用该 option。
+            if (GreenPlan.M1GuideWanted(core, me))
+            {
+                var m1 = new List<TideAction>();
+                bool hasM1 = false;
+                foreach (var a in legal.Actions)
+                {
+                    if (a.Type == TideActionType.GreenCycle
+                        && a.ModeIndex == GreenOptionExecutor.ModeOpenT2)
+                    {
+                        m1.Add(a);
+                        hasM1 = true;
+                    }
+                    else if (a.Type == TideActionType.EndTurn)
+                    {
+                        m1.Add(a);
+                    }
+                }
+                if (hasM1)
+                {
+                    legal.Actions.Clear();
+                    legal.Actions.AddRange(m1);
+                    legal.RebuildFeatures();
+                    if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                        Console.WriteLine($"[green-guide-opent2] t={GreenPlan.TurnScale(core, me)}"
+                            + $" pool={GreenPlan.TotalLands(core, me)} cap={core.ElementPool.GetLandCap(me)}"
+                            + $" rows={legal.Actions.Count}");
+                    return;
+                }
+            }
+            // M2 段（2026-12-05）：刻度 3 把 OpenT4 宏摆到模型面前——只留 option + EndTurn，
+            // 模型学「点 option」而不是逐张走 T3/T4；option 内部整段执行（铺地/沃土/精灵/献/归根/沃土#3）。
+            if (GreenPlan.OpenT4GuideWanted(core, me))
+            {
+                var opt = new List<TideAction>();
+                bool hasOption = false;
+                foreach (var a in legal.Actions)
+                {
+                    if (a.Type == TideActionType.GreenCycle
+                        && a.ModeIndex == GreenOptionExecutor.ModeOpenT4)
+                    {
+                        opt.Add(a);
+                        hasOption = true;
+                    }
+                    else if (a.Type == TideActionType.EndTurn)
+                    {
+                        opt.Add(a);
+                    }
+                }
+                if (hasOption)
+                {
+                    legal.Actions.Clear();
+                    legal.Actions.AddRange(opt);
+                    legal.RebuildFeatures();
+                    if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                        Console.WriteLine($"[green-guide-opent4] t={GreenPlan.TurnScale(core, me)}"
+                            + $" pool={GreenPlan.TotalLands(core, me)} cap={core.ElementPool.GetLandCap(me)}"
+                            + $" rows={legal.Actions.Count}");
+                    return;
+                }
+            }
+            // 第三段（2026-12-05）：池够献、归根在手 → 只露裸牺牲行（不露合并行——
+            // 合并行在池 10 被引擎 Rejected：献了但归根不在一次 Apply 内结算）。
+            if (GreenPlan.SacrificeGuideWanted(core, me))
+            {
+                var sacs = new List<TideAction>();
+                foreach (var a in legal.Actions)
+                    if (a.Type == TideActionType.HeroSkill) sacs.Add(a);
+                if (sacs.Count > 0)
+                {
+                    legal.Actions.Clear();
+                    legal.Actions.AddRange(sacs);
+                    legal.RebuildFeatures();
+                    if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                        Console.WriteLine($"[green-guide-sac] t={GreenPlan.TurnScale(core, me)}"
+                            + $" pool={GreenPlan.TotalLands(core, me)} cap={core.ElementPool.GetLandCap(me)}"
+                            + $" rows={legal.Actions.Count}");
+                    return;
+                }
+            }
+            // 第四段（2026-12-05）：裸牺牲后池已清空、本回合还没归根 → 只露归根行（动作对的第二半）。
+            // 主表与**响应停靠**共用（响应窗里行类型是 RespondPlay）；见 ApplyGreenReturnGuide。
+            if (ApplyGreenReturnGuide(core, me, legal)) return;
             // 第二段（GuideMode≥2）：沃土已打、池 < 11、cap 有余量 → 只露铺地行（垫到 11）。
             if (GreenPlan.BloomLayGuideWanted(core, me))
             {
+                // 2026-12-05 修：铺地段只用**非最后一张 key** 的铺地行。原先把所有 PlayLand 行都露出来，
+                // 手里只剩 key 时（T5 实测 pool=10 hand=[归根]）会把唯一一张归根/阿格洛斯当土地铺掉，
+                // 献掉的池牌再也回不来 → T5 必空。这里用 IsKeyForLandFold(keep=null) 的「最后一张」口径：
+                // 当前段完整 keep 集是给模型自己决策用的，铺地引导若照它保沃土/2 精灵，后手回收后会剩不下
+                // 足够的地（P2 需要铺 10 张），反而走不到 11。最后一张归根/阿格洛斯仍受保护。
+                // 2026-12-05（P2 T6）：后手还要保**最后一只小精灵**——T6 的 10 地 + 4 彩 = 14 < 15，
+                // 全靠精灵 −2 落到阿格洛斯/归根；铺地段把它铺掉就直接断掉这一档。
+                bool first = ReferenceEquals(core.Player1, me);
                 var lands = new List<TideAction>();
                 foreach (var a in legal.Actions)
-                    if (a.Type == TideActionType.PlayLand) lands.Add(a);
+                {
+                    bool key = a.Card != null && GreenPlan.IsKeyForLandFold(core, me, a.Card, null);
+                    bool lastSpirit = !first && a.Card != null
+                        && GreenPlan.NameOf(a.Card) == GreenPlan.NameSpirit
+                        && GreenPlan.HandCopies(core, me, GreenPlan.NameSpirit) <= 1;
+                    if (a.Type == TideActionType.PlayLand && !key && !lastSpirit) lands.Add(a);
+                }
                 if (lands.Count > 0)
                 {
                     legal.Actions.Clear();
@@ -64,6 +162,31 @@ namespace CardCore.AI.NeuralEnv
             if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
                 Console.WriteLine($"[green-guide] t={GreenPlan.TurnScale(core, me)} pool={GreenPlan.TotalLands(core, me)}"
                     + $" rows={legal.Actions.Count} bloom={bloom.Count}");
+        }
+
+        /// <summary>P0 引导·第四段（2026-12-05）：裸牺牲后（池 0、本回合还没归根）只露归根行。
+        /// 主表（PlayCard）与**响应停靠**（RespondPlay）共用——2026-12-05 实测部分局裸牺牲后
+        /// 先进 response 停靠，模型会 RespondPlay 沃土把归根跳掉；响应窗也必须收成归根。
+        /// 返回是否替换了行集；false=没生效/没有归根行，保持原表。</summary>
+        public static bool ApplyGreenReturnGuide(GameCore core, Player me, LegalActionEnumerator legal,
+            bool responseStop = false)
+        {
+            if (legal == null) return false;
+            if (!GreenPlan.ReturnGuideWanted(core, me)) return false;
+            var rets = new List<TideAction>();
+            foreach (var a in legal.Actions)
+                if ((a.Type == TideActionType.PlayCard || a.Type == TideActionType.RespondPlay)
+                    && a.Card != null && GreenPlan.Is(a.Card, GreenPlan.NameReturn))
+                    rets.Add(a);
+            if (rets.Count == 0) return false;
+            legal.Actions.Clear();
+            legal.Actions.AddRange(rets);
+            legal.RebuildFeatures();
+            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                Console.WriteLine($"[green-guide-return] t={GreenPlan.TurnScale(core, me)}"
+                    + $" pool={GreenPlan.TotalLands(core, me)} cap={core.ElementPool.GetLandCap(me)}"
+                    + $" resp={(responseStop ? 1 : 0)} rows={legal.Actions.Count}");
+            return true;
         }
 
         /// <summary>P7（2026-12-04 §16）：手牌上限弃牌的 keep 过滤（只在**模型弃牌停靠**生效）。
@@ -169,22 +292,25 @@ namespace CardCore.AI.NeuralEnv
         /// 2) **两步之间必须 DrainStack**：技能发动入栈后栈非空，主阶段直接再出牌会被引擎拒，
         ///    首版在这里会呈现「牺牲成功、归根失败」。
         ///
-        /// 牺牲已执行而归根失败时返回 false（driver 重观测；牺牲不回滚——引擎语义如此）。
+        /// 牺牲已执行而归根失败时返回 **true**（2026-12-05 改）：牺牲已经生效、状态已变，
+        /// 不该让 driver 把整行当 Rejected 摘除；下一次决策会重建表，归根行仍在，模型可补。
+        /// 返回 false 只用于「牺牲之前」的失败（无可献材料/找不到行/付不起）。
         /// 回收的牌铺地（PlayLand）不在此执行，仍由模型逐张决定。</summary>
         private static bool ApplyGreenCycle(GameCore core, Player me)
         {
+            bool dbg = Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1";
             // 2026-11-29 04:3x：集合已收紧为「资源」（池卡 + 场上小精灵），一次全献；
             // 不再有 K 档位（用户口径：献几张不是模型要学的）。
             var cands = GreenCycleCandidates(core, me);
-            if (cands.Count == 0) return false;
+            if (cands.Count == 0) { if (dbg) Console.WriteLine("[green-cycle] fail=no-cands"); return false; }
             var sacTargets = new List<Entity>(cands.Count);
             foreach (var c in cands) sacTargets.Add(c);
-            if (sacTargets.Count == 0) return false;
+            if (sacTargets.Count == 0) { if (dbg) Console.WriteLine("[green-cycle] fail=no-targets"); return false; }
 
             var en = new LegalActionEnumerator();
             en.Enumerate(core, me);
             var sacRow = FindSacrificeRow(en.Actions);
-            if (sacRow == null) return false;
+            if (sacRow == null) { if (dbg) Console.WriteLine("[green-cycle] fail=no-sacrow"); return false; }
             TideAction? genelRow = null;
             foreach (var a in en.Actions)
             {
@@ -194,14 +320,25 @@ namespace CardCore.AI.NeuralEnv
                     break;
                 }
             }
-            if (genelRow == null) return false;
+            if (genelRow == null) { if (dbg) Console.WriteLine("[green-cycle] fail=no-returnrow"); return false; }
             // 付不起「归根 + 牺牲」就别动——牺牲不可回滚（2026-11-29 实测 2/5 局在这里翻车）
-            if (!GreenCycleAffordable(core, me, genelRow.Value, sacRow.Value)) return false;
+            if (!GreenCycleAffordable(core, me, genelRow.Value, sacRow.Value))
+            {
+                if (dbg) Console.WriteLine("[green-cycle] fail=unaffordable");
+                return false;
+            }
 
             if (!GameActions.ActivateHeroSkill(core, me, sacRow.Value.ModeIndex,
                     sacTargets, null, null, out _))
+            {
+                if (dbg) Console.WriteLine("[green-cycle] fail=sac-apply");
                 return false;
+            }
             if (!core.StackEngine.IsEmpty) GameActions.DrainStack(core, 32); // 技能在栈上→先结算再出归根
+            if (dbg)
+                Console.WriteLine($"[green-cycle] sac-ok pool={GreenPlan.TotalLands(core, me)}"
+                    + $" stack={(core.StackEngine.IsEmpty ? 0 : 1)}"
+                    + $" phase={core.TurnEngine.CurrentPhase?.Phase}");
 
             var en2 = new LegalActionEnumerator();
             en2.Enumerate(core, me);
@@ -210,9 +347,11 @@ namespace CardCore.AI.NeuralEnv
                 if (a.Type != TideActionType.PlayCard || a.Card == null || a.Card.ID != GreenReturnCardId) continue;
                 bool ok = Apply(core, me, a);
                 if (ok && !core.StackEngine.IsEmpty) GameActions.DrainStack(core, 32); // 归根也在栈上
-                return ok;
+                if (dbg) Console.WriteLine($"[green-cycle] return-in-same-apply={ok}");
+                return true; // 牺牲已生效：归根成/不成都由下一次决策接（见方法头注释）
             }
-            return false;
+            if (dbg) Console.WriteLine("[green-cycle] return-row-missing-after-sac");
+            return true; // 牺牲已生效；下次决策补归根
         }
     }
 }

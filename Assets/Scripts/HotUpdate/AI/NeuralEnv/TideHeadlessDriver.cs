@@ -530,6 +530,8 @@ namespace CardCore.AI.NeuralEnv
             _mGreenKeys = _mPrefixTurn = 0;
             _mGreenPayoff = 0; _mGreenT5Captured = false;
             GreenPlan.ReturnCastPlayer = null; // B 阶段尾段判据：新局清零（防上一局残留）
+            GreenPlan.ReturnCastTurn = 0;      // 2026-12-05：引导第二段「本回合是否已归根」同批清零
+            GreenPlan.SacrificeCastTurn = 0;   // 2026-12-05：引导「献完再铺」判据同批清零
             GreenPlan.BloomCastPlayer = null;  // P0 引导判据（本回合是否已打沃土）：新局清零
             GreenPlan.BloomCastTurn = 0;
             _mPhiBefore = _mPhiAfter = _mBehavior = 0f;
@@ -904,7 +906,12 @@ namespace CardCore.AI.NeuralEnv
                     LatchChain(seat, 1);
                     // 2026-12-04 B 阶段：归根从手牌打出 = Setup 完成 → 尾段 option（重铺+大哥）可出。
                     // 不用「墓地有归根」判——牺牲把池里的归根副本送墓也会命中，尾段会提前到 pre-return 状态。
-                    if (e.FromZone == Zone.Hand) GreenPlan.ReturnCastPlayer = e.Player;
+                    // 2026-12-05：同批记回合号——引导第二段要判「本回合是否已归根」（Player 是本局标志）。
+                    if (e.FromZone == Zone.Hand)
+                    {
+                        GreenPlan.ReturnCastPlayer = e.Player;
+                        GreenPlan.ReturnCastTurn = _core.TurnEngine.TurnNumber;
+                    }
                 }
                 // P0 引导（2026-12-04 §16）：记录本回合是否已打沃土——同回合第二张不再被强制（费要留给归根）。
                 else if (NameHas(card, "沃土") && e.FromZone == Zone.Hand)
@@ -1070,6 +1077,9 @@ namespace CardCore.AI.NeuralEnv
             {
                 _mSac++;
                 _mSacSeen = true;
+                // 2026-12-05：引导用——记录本回合已献过（献完归根后的铺地段才允许继续铺；
+                // 也防止同回合铺回后再次被牺牲引导拉去献第二遍）。
+                GreenPlan.SacrificeCastTurn = _core.TurnEngine.TurnNumber;
             }
             else if (id == IdGreenRecall)
             {
@@ -1140,6 +1150,10 @@ namespace CardCore.AI.NeuralEnv
             if (InZone(Zone.Hand, GreenPlan.NamePanther)
                 || InZone(Zone.ElementPool, GreenPlan.NamePanther)
                 || InZone(Zone.Graveyard, GreenPlan.NamePanther)) m |= 64;
+            // 4096（2026-12-05）：M2 交接质量闸——OpenT4 宏可启动（沃土 + 归根在手、献后付得起、
+            // 本回合沃土未打）。M2（mode 2，先手 T3 / 后手 T4）交棒时用它筛掉「宏第一步就 notfound」
+            // 的局；M3（mode 3）的 465/1601 不含本意。
+            if (GreenOptionExecutor.CanStart(core, me, GreenOptionExecutor.ModeOpenT4)) m |= 4096;
             // 2026-12-04 深夜：cap≥11 的「线完成」位（2048）已撤——脚本实测（seed 20261205 固定 key）
             // 证明先手正常交棒态就是 cap 9（两张沃土），且脚本从该状态能走通 T5（沃土→献10→归根→大哥）。
             // 「前两段完成」不能从 cap 判，改为看 T5 手牌/池（掩码 1/16/32/64 已是其可观测结果）。
@@ -1189,43 +1203,44 @@ namespace CardCore.AI.NeuralEnv
                         if (payoffReady && prefixMode == 1
                             && !GreenOptionExecutor.SetupPayoffBeforeReturn(_core, _modelPlayer))
                             _mPrefixSetupFail++;
-                        if (prefixMode == 3)
+                        // 2026-12-05：掩码/交棒回合/ payoff 对**所有 prefixMode** 计算。
+                        // 旧实现只在 mode 3 里算 → M2（mode 2）交棒时 mGreenKeys 恒 0，
+                        // Python 侧 128/512/4096 的 M2 闸永远不命中，reset 只能走 12 次兜底。
+                        _mGreenKeys = GreenKeyMask(_core, _modelPlayer);
+                        // 2026-12-04 晚（用户口径）：掩码必须包含「前两段已按线完成」——
+                        // 128=先手 T1 / 256=先手 T3 / 512=后手 T2 / 1024=后手 T4。
+                        // 只看 T5 手牌会放进「T3 没打完（只有 2 张沃土、cap 9）」的局，
+                        // 这种局结构上到不了 11（实测通过局 payoff-ready 仅 3/22）。
+                        if (modelStrat != null)
                         {
-                            _mGreenKeys = GreenKeyMask(_core, _modelPlayer);
-                            // 2026-12-04 晚（用户口径）：掩码必须包含「前两段已按线完成」——
-                            // 128=先手 T1 / 256=先手 T3 / 512=后手 T2 / 1024=后手 T4。
-                            // 只看 T5 手牌会放进「T3 没打完（只有 2 张沃土、cap 9）」的局，
-                            // 这种局结构上到不了 11（实测通过局 payoff-ready 仅 3/22）。
-                            if (modelStrat != null)
-                            {
-                                // 2026-12-05：段完成位改**持久位**（旧读法：_t1SpiritCast/_t3SpiritCast/_t3BloomCast
-                                // 从未赋值，_t2SpiritsCast/_t4BloomCast 每回合被清 → 128/256/512/1024 恒 0，
-                                // key 过滤名存实亡）。同时按**脚本收尾态**校验地数：
-                                // 先手 T3 完成 ⇒ 地 ≥7（回铺 5 + 沃土#3 的 2）；后手 T4 完成 ⇒ 地 ≥10（回铺 8 + 2）。
-                                int lands = GreenPlan.TotalLands(_core, _modelPlayer);
-                                if (modelStrat.SegT1Done) _mGreenKeys |= 128;
-                                if (modelStrat.SegT3Done && lands >= 7) _mGreenKeys |= 256;
-                                if (modelStrat.SegT2Done) _mGreenKeys |= 512;
-                                if (modelStrat.SegT4Done && lands >= 10) _mGreenKeys |= 1024;
-                            }
-                            _mPrefixTurn = _core.TurnEngine.TurnNumber;
-                            _mGreenPayoff = payoffReady ? 1 : 0;
-                            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
-                            {
-                                // 2026-12-04 前置条件核对（用户要求实跑）：把交棒局面的原始事实打全——
-                                // 手牌卡名 / 池地 / cap / 可用费 / 刻度 / 座位 / payoff 可完成。
-                                // 用来验证 mask 留下的局是否真的满足「能开链」，而不只是位掩码自证。
-                                var hand = _core.ZoneManager.GetCards(_modelPlayer, Zone.Hand) ?? new List<Card>();
-                                var names = string.Join(",", hand.Where(c => c != null).Select(GreenPlan.NameOf));
-                                Console.WriteLine($"[green-mask] m={_mGreenKeys}"
-                                    + $" pool={GreenPlan.TotalLands(_core, _modelPlayer)}"
-                                    + $" cap={_core.ElementPool.GetLandCap(_modelPlayer)}"
-                                    + $" mana={_core.ElementPool.GetTotalAvailableMana(_modelPlayer)}"
-                                    + $" turn={_core.TurnEngine.TurnNumber}"
-                                    + $" seat={(ReferenceEquals(_core.Player1, _modelPlayer) ? 0 : 1)}"
-                                    + $" payoff={(_mGreenPayoff == 1 ? 1 : 0)}"
-                                    + $" hand=[{names}]");
-                            }
+                            // 2026-12-05：段完成位改**持久位**（旧读法：_t1SpiritCast/_t3SpiritCast/_t3BloomCast
+                            // 从未赋值，_t2SpiritsCast/_t4BloomCast 每回合被清 → 128/256/512/1024 恒 0，
+                            // key 过滤名存实亡）。同时按**脚本收尾态**校验地数：
+                            // 先手 T3 完成 ⇒ 地 ≥7（回铺 5 + 沃土#3 的 2）；后手 T4 完成 ⇒ 地 ≥10（回铺 8 + 2）。
+                            int lands = GreenPlan.TotalLands(_core, _modelPlayer);
+                            if (modelStrat.SegT1Done) _mGreenKeys |= 128;
+                            if (modelStrat.SegT3Done && lands >= 7) _mGreenKeys |= 256;
+                            if (modelStrat.SegT2Done) _mGreenKeys |= 512;
+                            if (modelStrat.SegT4Done && lands >= 10) _mGreenKeys |= 1024;
+                        }
+                        _mPrefixTurn = _core.TurnEngine.TurnNumber;
+                        _mGreenPayoff = payoffReady ? 1 : 0;
+                        if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                        {
+                            // 2026-12-04 前置条件核对（用户要求实跑）：把交棒局面的原始事实打全——
+                            // 手牌卡名 / 池地 / cap / 可用费 / 刻度 / 座位 / payoff 可完成。
+                            // 用来验证 mask 留下的局是否真的满足「能开链」，而不只是位掩码自证。
+                            var hand = _core.ZoneManager.GetCards(_modelPlayer, Zone.Hand) ?? new List<Card>();
+                            var names = string.Join(",", hand.Where(c => c != null).Select(GreenPlan.NameOf));
+                            Console.WriteLine($"[green-mask] m={_mGreenKeys}"
+                                + $" pool={GreenPlan.TotalLands(_core, _modelPlayer)}"
+                                + $" cap={_core.ElementPool.GetLandCap(_modelPlayer)}"
+                                + $" mana={_core.ElementPool.GetTotalAvailableMana(_modelPlayer)}"
+                                + $" turn={_core.TurnEngine.TurnNumber}"
+                                + $" seat={(ReferenceEquals(_core.Player1, _modelPlayer) ? 0 : 1)}"
+                                + $" payoff={(_mGreenPayoff == 1 ? 1 : 0)}"
+                                + $" mode={prefixMode}"
+                                + $" hand=[{names}]");
                         }
                         handedOver = true;
                         break;

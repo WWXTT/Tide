@@ -26,6 +26,16 @@ namespace CardCore.AI
         /// 存 Player 引用而不是 bool：绿镜像里对手的归根不能点亮模型侧的尾段。</summary>
         public static Player ReturnCastPlayer;
 
+        /// <summary>该玩家从手牌打出归根的回合号（0=本局未打；2026-12-05 加）。
+        /// ReturnCastPlayer 是**本局**标志（跨回合补铺要用），无法区分「本回合已归根」和
+        /// 「上一回合的归根」；P0 引导第二段要判后者，故单独记回合号（新局清零）。</summary>
+        public static int ReturnCastTurn;
+
+        /// <summary>该玩家本回合发动过牺牲的回合号（0=本局未发动；2026-12-05 加）。
+        /// 引导用：区分「献完归根后的铺地」与「没献就先归根（pre-return）」——后者不强制铺地。
+        /// 只在模型侧动作应用成功后写（TrackModelBehavior）；新局清零。</summary>
+        public static int SacrificeCastTurn;
+
         /// <summary>P0 引导（2026-12-04）：绿 T5 窗口「先打沃土」的引导档（0=关 / 1=沃土首步）。
         /// reset 协议 greenGuide 下发，训练侧按 global_step 退火（train 的 --green-guide-steps）：
         /// 早期强制把「沃土」摆到模型面前（随机初策略在「不打沃土不许献 + 沃土不可当土地烧」
@@ -376,7 +386,11 @@ namespace CardCore.AI
 
         /// <summary>P0 引导·第二段（2026-12-04 晚，GuideMode≥2）：沃土已打、池地 &lt; 11、cap 还有余量
         /// → 这一段只该**铺地**（把池从 9 垫到 11；10 池先献 = 2L−6 = 14 &lt; 15）。
-        /// 只在刻度 5 生效；与 BloomGuideWanted 互斥（后者要求「本回合还没打沃土」）。</summary>
+        /// 只在刻度 5 生效；与 BloomGuideWanted 互斥（后者要求「本回合还没打沃土」）。
+        /// 2026-12-05：覆盖「合并行（牺牲+归根）已打」的回收后铺地段——P2 T6 没有沃土，
+        /// 只靠 bloomCast 判会让后手回收后完全没人引导铺地。
+        /// 另修两处：裸牺牲后池 0 且没归根时不许强制铺地（否则把最后一张归根铺成地）；
+        /// 先归根没献（池 &gt; 0）也不强制铺地（P6 已知形态，交给塑形，不在这里放大）。</summary>
         public static bool BloomLayGuideWanted(GameCore core, Player me)
         {
             if (GuideMode < 2) return false;
@@ -384,8 +398,94 @@ namespace CardCore.AI
             if (!IsLoopDeck(core, me)) return false;
             if (TurnScale(core, me) != 5) return false;
             if (TotalLands(core, me) >= LandTarget) return false;
-            if (!(ReferenceEquals(BloomCastPlayer, me) && BloomCastTurn == core.TurnEngine.TurnNumber)) return false;
+            int turn = core.TurnEngine.TurnNumber;
+            bool bloomCast = ReferenceEquals(BloomCastPlayer, me) && BloomCastTurn == turn;
+            bool returnCast = ReferenceEquals(ReturnCastPlayer, me) && ReturnCastTurn == turn;
+            bool sacCast = SacrificeCastTurn == turn;
+            if (!bloomCast && !returnCast) return false;              // 还没开链：不引导
+            if (returnCast && !sacCast) return false;                 // pre-return：不强制铺地
+            // 2026-12-05 修（T5 裸牺牲后把归根当土地铺掉）：池已清空且本回合还没归根时，
+            // 这一段的「只露铺地行」会把手里唯一一张归根铺进地牌池（实测 24/44 次裸牺牲后照铺归根，
+            // 献掉的 11 张再也回不来，T5 必空）→ 先回全表，让「牺牲 → 归根」这对动作能成立。
+            if (TotalLands(core, me) == 0 && !returnCast) return false;
             return core.ElementPool.GetLandCap(me) > TotalLands(core, me);
+        }
+
+        /// <summary>P0 引导·第三段（2026-12-05）：T5 窗口先强制「牺牲」这一动作。
+        /// 理由：牺牲（HeroSkill）与合并行同时可出时，策略会把动作对拆开——先献后铺地/先归根后献都必空
+        /// （§16 P6；旧日志 24/44 裸牺牲后把归根铺成地）。**不露合并行**——合并行在池 10 被引擎
+        /// Rejected（§19.2 断点②：献了但归根没在一次 Apply 内结算），裸牺牲 + 下一次决策的归根行才可靠。
+        /// 判据：刻度 5 ∧ 归根在手 ∧ 本回合还没归根 ∧ 池地够献（先手 11 / 后手 10）。
+        /// 本段只在牺牲行存在时生效；不在表里（无材料/被闸）→ 回全表。</summary>
+        public static bool SacrificeGuideWanted(GameCore core, Player me)
+        {
+            if (GuideMode < 2) return false;
+            if (core?.TurnEngine == null || me == null) return false;
+            if (!IsLoopDeck(core, me)) return false;
+            if (TurnScale(core, me) != 5) return false;
+            if (!ReturnInHand(core, me)) return false;
+            if (ReferenceEquals(ReturnCastPlayer, me)
+                && ReturnCastTurn == core.TurnEngine.TurnNumber) return false;
+            if (SacrificeCastTurn == core.TurnEngine.TurnNumber) return false; // 本回合已献过：不再引导第二次
+            int need = ReferenceEquals(core.Player1, me) ? 11 : 10;
+            return TotalLands(core, me) >= need;
+        }
+
+        /// <summary>P0 引导·M1 段（2026-12-05）：刻度 1（先手 T1 / 后手 T2）把 OpenT2 宏摆到模型面前。
+        /// M1 的固定线（先手：1 地→精灵→献 1→精灵#2；后手：2 地→精灵×2→献 2→沃土）由
+        /// `GreenOptionExecutor.ModeOpenT2` 整段执行；模型只决定「点不点」。
+        /// 判据：刻度 1 ∧ 自己回合 ∧ 起手 key 齐（2 精灵 + 沃土）∧ 本回合未打沃土/未献。</summary>
+        public static bool M1GuideWanted(GameCore core, Player me)
+        {
+            if (GuideMode < 2) return false;
+            if (core?.TurnEngine == null || me == null) return false;
+            if (!IsLoopDeck(core, me)) return false;
+            if (TurnScale(core, me) != 1) return false;
+            if (!ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
+            if (!StartupKeyReady(core, me)) return false;
+            if (ReferenceEquals(BloomCastPlayer, me)
+                && BloomCastTurn == core.TurnEngine.TurnNumber) return false;
+            if (SacrificeCastTurn == core.TurnEngine.TurnNumber) return false;
+            return true;
+        }
+
+        /// <summary>P0 引导·M2 段（2026-12-05）：刻度 3（先手 T3 / 后手 T4）把 OpenT4 宏摆到模型面前。
+        /// M3 段靠四段引导把操作压到 5~6 步；M2 段同理——T3/T4 的整段（铺到 3/6 → 沃土#2 → 精灵 →
+        /// 献 → 归根 → 回铺 → 沃土#3）由 OpenT4 一个 option 代跑，模型只决定「点不点」。
+        /// 判据：刻度 3 ∧ 自己回合 ∧ 本回合未打沃土/未献（宏的第一步/献都还没发生）。
+        /// 只负责判「该不该收表」；option 行是否存在由 LegalActionEnumerator 查（CanStart 同源）。</summary>
+        public static bool OpenT4GuideWanted(GameCore core, Player me)
+        {
+            if (GuideMode < 2) return false;
+            if (core?.TurnEngine == null || me == null) return false;
+            if (!IsLoopDeck(core, me)) return false;
+            if (TurnScale(core, me) != 3) return false;
+            if (!ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
+            if (ReferenceEquals(BloomCastPlayer, me)
+                && BloomCastTurn == core.TurnEngine.TurnNumber) return false;
+            if (SacrificeCastTurn == core.TurnEngine.TurnNumber) return false;
+            return true;
+        }
+
+        /// <summary>P0 引导·第四段（2026-12-05）：裸牺牲后（池已清空）、本回合还没归根 → 只露归根行。
+        /// 这是「牺牲 + 归根」动作对的第二半；池 0 时没有别的正收益动作，强制归根把献掉的池牌整批捞回。
+        /// 归根已打 / 付不出 → 本段不生效、回全表。</summary>
+        public static bool ReturnGuideWanted(GameCore core, Player me)
+        {
+            if (GuideMode < 2) return false;
+            if (core?.TurnEngine == null || me == null) return false;
+            if (!IsLoopDeck(core, me)) return false;
+            // 2026-12-05：刻度 3 也要（M2 的 OpenT4 在段中献完但归根失败时，靠这段把归根补上）；
+            // 刻度 5 是原 M3 的四段之一。
+            int ts = TurnScale(core, me);
+            if (ts != 3 && ts != 5) return false;
+            // 2026-12-05：只在**自己回合**引导——响应窗可能在对手回合停下（池 0/归根在手），
+            // 那时强制打归根是错的动作（不是「牺牲后回收」的语义）。
+            if (!ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
+            if (TotalLands(core, me) != 0) return false;
+            if (!ReturnInHand(core, me)) return false;
+            return !(ReferenceEquals(ReturnCastPlayer, me)
+                     && ReturnCastTurn == core.TurnEngine.TurnNumber);
         }
 
         /// <summary>P7（2026-12-04）：手牌上限弃牌的「保留」判据（与 keep 集单源）。

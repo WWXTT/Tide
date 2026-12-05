@@ -94,6 +94,7 @@ class TideEnvTcp(gym.Env):
         green_prefix_mode: int = 0,
         green_prefix_prob: float = 1.0,
         green_guide: int = 0,
+        green_guide_prob: float = 1.0,
         opponent_theme: str = "",
     ):
         """
@@ -148,6 +149,10 @@ class TideEnvTcp(gym.Env):
                          （早期课程——随机初策略在「不打沃土不许献 + 沃土不可当土地烧」下只能空过）。
                          每局 reset 恒发 greenGuide；训练侧按 global_step 退火（train 的
                          --green-guide-steps），评估/脚本局不下发 = 0。
+            green_guide_prob: 引导局占比（2026-12-05，默认 1.0=每局都引导）：<1 时每局 reset 前掷一次，
+                         未命中本局 greenGuide=0（同 green_prefix_prob 的混合课程）。用途=解决
+                         「单行引导 logprob≈0、被引导步没有策略梯度」——让一部分局在无引导下探索，
+                         策略才能真正学会沃土/牺牲/归根，而不是只会被引导架着走。
             opponent_theme: 训练对手主题（red/green/blue，""=三主题随机，旧行为）——每局 reset
                          未显式带 theme 时用它（G2-a 判定跑固定红用）。
         """
@@ -174,6 +179,7 @@ class TideEnvTcp(gym.Env):
         # P0 引导（2026-12-04 §16）：0=关 / 1=T5 窗口只露「沃土」首步（早期课程，训练侧按步退火）。
         # 每局 reset 恒发 greenGuide（含 0）——旧 Unity 忽略未知键 = 零行为差。
         self.green_guide = int(green_guide)
+        self.green_guide_prob = float(green_guide_prob)
         self.opponent_theme = opponent_theme
         self.opponent = opponent
         # 连接句柄先置空：构造中途抛错（如非法 model_pool）时 __del__/close 仍可安全执行
@@ -405,7 +411,14 @@ class TideEnvTcp(gym.Env):
         payload["heroDeadlineLambda"] = float(self.hero_deadline_lambda)
         payload["heroDeadlineSet"] = 1
         # P0 引导（2026-12-04 §16）：0=关 / 1=T5 窗口「沃土」首步。恒发（含 0）——旧 Unity 忽略该键。
-        payload["greenGuide"] = int(self.green_guide)
+        # 2026-12-05：green_guide_prob<1 时每局掷一次——未命中本局按无引导（混合课程，给策略梯度）。
+        guide = int(self.green_guide)
+        gprob = float((options or {}).get("greenGuideProb") or self.green_guide_prob or 1.0)
+        if not 0.0 < gprob <= 1.0:
+            raise ValueError(f"[TideEnv] greenGuideProb 须在 (0,1]，得到 {gprob!r}")
+        if guide > 0 and gprob < 1.0 and random.random() > gprob:
+            guide = 0
+        payload["greenGuide"] = guide
         # G2-a（2026-12-02 §5A.3 ①）：绿座位前缀重放——按次覆盖（options）> 构造值；0=不发（旧行为）。
         green_prefix = int((options or {}).get("greenPrefix") or self.green_prefix or 0)
         if green_prefix > 0:

@@ -1022,7 +1022,13 @@ namespace CardCore.AI.NeuralEnv
                 // D2d：脚本回合停靠步——行集来自泵给定候选（1:1 映射，Apply 据此完成 TCS）；
                 // 自对弈/D2c 模型回合停靠照旧重收集
                 if (_parkTcs != null) _legal.EnumerateParkedResponses(_core, _decider, _parkOptions);
-                else _legal.EnumerateResponses(_core, _decider);
+                else
+                {
+                    _legal.EnumerateResponses(_core, _decider);
+                    // 2026-12-05：模型响应窗也收「裸牺牲后打归根」引导——部分局裸牺牲后先进
+                    // response 停靠，模型会 RespondPlay 沃土把归根跳掉。脚本停靠（_parkTcs!=null）不动。
+                    LegalActionEnumerator.ApplyGreenReturnGuide(_core, _decider, _legal, responseStop: true);
+                }
             }
             else
             {
