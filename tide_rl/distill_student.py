@@ -475,6 +475,11 @@ def cmd_collect(cli):
                     game_idx = len(games_meta)
                     n_unmatched = 0
                     for rec in parse_bc_bin(bc_raw / (gid + ".bin")):
+                        # 2026-12-06：**只收模型座（脚本示范座）的动作**。script-vs-script 会把
+                        # 对手座的 script 动作也录进来；绿专精蒸馏必须过滤，否则红/蓝对手的
+                        # 动作会混进标签（学生是单策略、按座位相对观测，跨色动作会污染）。
+                        if int(rec.get("seat", -1)) != seat:
+                            continue
                         if rec["chosen"] < 0:
                             n_unmatched += 1
                         writer.add_script_bc(rec, game_idx)

@@ -62,6 +62,16 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>G2-T5 探针（2026-12-04）：T5 时点 payoff 是否已可完成（1=是；mode 3 交棒/
         /// 全脚本局 T5 快照两处写）。用来区分「模型要补最后一步」还是「要从头搭整条链」。</summary>
         public int ModelGreenPayoff;
+        /// <summary>分步编码 M1（2026-12-05）：本局模型「点中 M1 option 且引擎接受」的次数（0/1）。
+        /// 口径=Apply 成功（不是「选中了行」）——训练 stats 的 M1 识别率分子。</summary>
+        public int ModelM1Picks;
+        /// <summary>分步编码 M1：本局 M1 完美执行成功次数（0/1；ExecuteM1Perfect 端态校验通过）。
+        /// 训练 stats 的 M1 达成率同源（m1_done / green_games）。</summary>
+        public int ModelM1Done;
+        /// <summary>分步编码 M1：本局**无引导局**（greenGuide=0）里模型点中 M1 option / 端态成功次数（各 0/1）。
+        /// 用来把「引导架着走」与「模型自己识别」分开——验收口径看无导那一列。</summary>
+        public int ModelM1UnguidedPicks;
+        public int ModelM1UnguidedDone;
         /// <summary>塑形诊断（2026-12-04）：本步出手前/后 Φ、行为项（λ 缩放前）；非塑形步为 0。</summary>
         public float ModelPhiBefore;
         public float ModelPhiAfter;
@@ -207,6 +217,26 @@ namespace CardCore.AI.NeuralEnv
         private int _mPrefixed, _mPrefixTimeout, _mPrefixSetupFail;
         private int _mGreenKeys, _mPrefixTurn;   // G2-T5（2026-12-04）：mode 3 交棒 key 掩码 / 回合
         private int _mGreenPayoff;              // G2-T5 探针：T5 时点 payoff 是否已可完成（1=是）
+        // 分步编码 M1（2026-12-05）：本局模型点中 M1 option / M1 端态成功的次数（各 0/1）。
+        // 每局清零；BuildResult 回传 info.m1Pick / info.m1Done（训练 stats 的 M1 识别/达成率）。
+        // 另记**无引导局**（greenGuide=0）同口径计数——验收看「模型自己识别」而不只是被引导架着走。
+        private int _m1Picks, _m1Done, _m1UnguidedPicks, _m1UnguidedDone;
+        /// <summary>M1 中间奖励（2026-12-05，docs/绿预组_分步编码实施计划.md）：识别正确 +1.0 /
+        /// 释放成功 +2.0。只加在模型真正选中 M1 option 的那一步（脚本前缀/执行器代跑不给模型记分）。
+        /// 量级说明：λ 塑形步奖励约 0.05 量级，M1 一次 3.0 是刻意的「决策点显著化」；若训练出现
+        /// 价值头被 M1 尖峰带崩（VF 爆炸/EpRet 长期偏离终局 ±1），先降这两个常数，不要改执行器。</summary>
+        private const float M1IdentifyReward = 1.0f;
+        private const float M1ReleaseReward = 2.0f;
+        /// <summary>M1 奖励缩放（2026-12-06）：`TIDE_M1_REWARD_SCALE` 环境变量（默认 1）。
+        /// 热启动已学会 M1 后设 0——50k 实测 M1 率涨到 70.5%/无导 62.9%，但绿格胜率没动，
+        /// +3 的里程碑奖励把优化目标带偏；关掉后让终局 ±1 重新主导。计数照常记（m1Pick/m1Done）。</summary>
+        private static readonly float M1RewardScale = ReadFloatEnv("TIDE_M1_REWARD_SCALE", 1f);
+        private static float ReadFloatEnv(string name, float dflt)
+        {
+            var raw = Environment.GetEnvironmentVariable(name);
+            return float.TryParse(raw, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : dflt;
+        }
         private float _mPhiBefore, _mPhiAfter, _mBehavior; // 塑形诊断（最近一步）
         private bool _mGreenT5Captured;         // 全脚本局：T5 快照是否已采
         private bool _mSacSeen;
@@ -526,6 +556,7 @@ namespace CardCore.AI.NeuralEnv
 
             // 2026-11-23 行为仪表：每局清零（B4「牺牲+回收」/ 14 费大哥落地计数）
             _mSac = _mRec = _mAgros = _mAgrosTurnMin = _mChain = 0;
+            _m1Picks = _m1Done = _m1UnguidedPicks = _m1UnguidedDone = 0;   // 分步编码 M1：本局模型侧 M1 识别/释放计数
             _mPrefixed = _mPrefixTimeout = _mPrefixSetupFail = 0;
             _mGreenKeys = _mPrefixTurn = 0;
             _mGreenPayoff = 0; _mGreenT5Captured = false;
@@ -669,8 +700,13 @@ namespace CardCore.AI.NeuralEnv
             float landWeight = (meSeatForLife is >= 0 and <= 1 && _seatTheme[meSeatForLife] == "green")
                 ? FieldValueReward.GreenSeatLandWeight
                 : FieldValueReward.LandTokenWeight;
+            // 2026-12-06（用户口径：早盘杠杆加给沃土）：绿座位把「地牌上限」计入 Φ——
+            // 上限只由沃土 +2/张抬，等价于给沃土一个状态型奖励（非固定奖金）。其它座位 0=旧行为零差。
+            float landCapWeight = (meSeatForLife is >= 0 and <= 1 && _seatTheme[meSeatForLife] == "green")
+                ? FieldValueReward.GreenSeatLandCapWeight
+                : 0f;
             float before = _shapingLambda > 0f
-                ? FieldValueReward.ComputePotential(_core, me, includeHand: true, lifeWeight: lifeWeight, landWeight: landWeight)
+                ? FieldValueReward.ComputePotential(_core, me, includeHand: true, lifeWeight: lifeWeight, landWeight: landWeight, landCapWeight: landCapWeight)
                 : 0f;
             // P0（2026-11-29 恢复）：链进度势能基线——本步动手前 decider 的闩位（独立于 λ·ΔΦ）
             int chainBefore = SeatOf(me) is >= 0 and <= 1 ? _chainBits[SeatOf(me)] : 0;
@@ -683,6 +719,9 @@ namespace CardCore.AI.NeuralEnv
             _maskActorSeat = maskActorSeat is 0 or 1 ? maskActorSeat : -1;
             _maskScoreAtStepStart = _maskActorSeat >= 0 ? _maskScore[_maskActorSeat] : 0f;
             _heroBonusAtStepStart = _maskActorSeat >= 0 ? _heroBonus[_maskActorSeat] : 0f;
+            // 分步编码 M1（2026-12-05）：执行器在这步内若跑通 M1，M1SuccessSeq 会自增——
+            // 记下基线，本步末用差值判「释放成功」。
+            int m1SeqBefore = GreenOptionExecutor.M1SuccessSeq;
 
             // 决策循环单源：应用→推进→L1 指纹（loop 内；B4 仪表经 AfterActionApplied 钩子在
             // 推进前即时计——与原 Step 内联位逐位一致，回合号口径不变）
@@ -728,7 +767,7 @@ namespace CardCore.AI.NeuralEnv
             }
             else
             {
-                float after = FieldValueReward.ComputePotential(_core, me, includeHand: true, lifeWeight: lifeWeight, landWeight: landWeight); // v2 同口径（v24：绿座位地价 3.0 同批传入）
+                float after = FieldValueReward.ComputePotential(_core, me, includeHand: true, lifeWeight: lifeWeight, landWeight: landWeight, landCapWeight: landCapWeight); // v2 同口径（v24：绿座位地价 3.0 同批传入；2026-12-06 加绿座位上限项）
                 // 2026-12-01（「以塑形为唯一权威」收口）：删除 2026-11-23 的「战斗伤害 0.5 修正」——
                 // Φ 已按角色生命 0.6/点、生物属性 0.5/点计价，再叠加修正会把打脸压到 0.1/点、
                 // 打对方生物压到 0/点（自对弈 _modelPlayer=null 时还会把「打到我方」错记到对手侧）。
@@ -768,6 +807,33 @@ namespace CardCore.AI.NeuralEnv
                 _mPhiBefore = before; _mPhiAfter = after; _mBehavior = behavioral;
                 if (Environment.GetEnvironmentVariable("TIDE_DEBUG_PHI") == "1")
                     UnityEngine.Debug.Log($"[phi] seat={SeatOf(me)} act={_loop.LastAction.Type} before={before:F2} after={after:F2} d={after - before:F2} beh={behavioral:F3} reward={reward:F4}");
+            }
+
+            // 分步编码 M1（2026-12-05）：模型选中 M1 option 且引擎接受 → 识别正确 +1.0；
+            // 同一步内 ExecuteM1Perfect 端态校验通过（M1SuccessSeq 增量）→ 释放成功 +2.0。
+            // 识别口径用「Advanced」（引擎接受）；失败（Rejected）不加分也不扣分——
+            // 行存在即必可执行（CanStart 同源），Rejected 只会来自口径漂移，已在拒绝分支记过。
+            var m1Action = _loop.LastAction;
+            bool m1Picked = outcome.Status == LoopStepStatus.Advanced
+                && m1Action.Type == TideActionType.GreenCycle
+                && m1Action.ModeIndex == GreenOptionExecutor.ModeOpenT2;
+            if (m1Picked)
+            {
+                reward += M1IdentifyReward * M1RewardScale;
+                _m1Picks++;
+                // 无引导局（greenGuide=0）单独计数：验收口径看这一列（引导局只证明会点，不证明会认）
+                bool m1Unguided = GreenPlan.GuideMode == 0;
+                if (m1Unguided) _m1UnguidedPicks++;
+                int m1Delta = GreenOptionExecutor.M1SuccessSeq - m1SeqBefore;
+                if (m1Delta > 0)
+                {
+                    reward += M1ReleaseReward * m1Delta * M1RewardScale; // 单步最多 1 次（M1 一局只有一个窗口）
+                    _m1Done += m1Delta;
+                    if (m1Unguided) _m1UnguidedDone += m1Delta;
+                }
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                    Console.WriteLine($"[m1-reward] turn={_core.TurnEngine.TurnNumber}"
+                        + $" seat={SeatOf(me)} guide={GreenPlan.GuideMode} picked=1 done={m1Delta} total={reward:F2}");
             }
 
             // P0（2026-11-29 恢复 S3-3 链进度势能）：λ_chain·ΔΦ_chain，per 座次、只增不减；
@@ -1414,6 +1480,11 @@ namespace CardCore.AI.NeuralEnv
                 ModelGreenKeys = _mGreenKeys,
                 ModelPrefixTurn = _mPrefixTurn,
                 ModelGreenPayoff = _mGreenPayoff,
+                // 分步编码 M1（2026-12-05）：本局模型侧 M1 识别 / 释放成功计数（各 0/1）
+                ModelM1Picks = _m1Picks,
+                ModelM1Done = _m1Done,
+                ModelM1UnguidedPicks = _m1UnguidedPicks,
+                ModelM1UnguidedDone = _m1UnguidedDone,
                 ModelPhiBefore = _mPhiBefore,
                 ModelPhiAfter = _mPhiAfter,
                 ModelBehavior = _mBehavior,

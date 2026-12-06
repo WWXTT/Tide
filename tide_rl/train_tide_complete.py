@@ -452,6 +452,10 @@ class Args:
     green_guide_steps: int = 0
     green_guide_mode: int = 1
     green_guide_prob: float = 1.0
+    # 2026-12-06：引导局占比**线性退火**终点（-1=不退化，保持 green_guide_prob）。
+    # 动机：固定 0.7 被引导架着（无导 0/96）、固定 0.3 又学不会（M2b）；退火 = 早期正样本 +
+    # 后期无导压力。按 global_step / green_guide_steps 线性插值，逐 rollout 写到内层 env。
+    green_guide_prob_end: float = -1.0
     # 对手位口径（A1 2026-11-24 回到一期训练目标起 CLI --opponent 显式指定、优先于 TIDE_TRAIN_OVERRIDE）：
     # selfplay = 主题自对弈（**非一期验收口径**，诊断/掺卡实验用）；simpleai = 模型 vs 脚本主题卡组
     #（座次随机=先后手各半，**一期只认这个**——preflight/certify 硬闸断言）。默认仍 selfplay 保持
@@ -1102,7 +1106,13 @@ def train(args: Args):
                 # 交棒局里阿格洛斯落地局（拆「前缀搭没搭出状态」与「模型兑现没有」两个因子）
                 "prefixed_games": 0, "prefix_timeout_games": 0, "prefixed_agros": 0,
                 # G2-b（2026-12-03）：交棒前「归根前段」Setup 失败局（诊断：段没跑完=局面偏差）
-                "prefix_setup_fail_games": 0}
+                "prefix_setup_fail_games": 0,
+                # 分步编码 M1（2026-12-05）：M1 识别局（点中 option 且执行成功）/
+                # M1 达成局（ExecuteM1Perfect 端态校验通过）——分母=green_games。
+                # 无导列（greenGuide=0）单独统计：验收看「模型自己识别」，不被引导架着走。
+                "m1_pick_games": 0, "m1_done_games": 0,
+                "m1_unguided_games": 0, "m1_unguided_pick_games": 0,
+                "m1_unguided_done_games": 0}
 
             # ==================== Rollout ====================
             rollout_data = []
@@ -1123,6 +1133,16 @@ def train(args: Args):
                     args.green_guide_mode
                     if (args.green_guide_steps > 0 and global_step < args.green_guide_steps)
                     else 0)
+                # 2026-12-06：引导局占比线性退火（start=green_guide_prob → end=green_guide_prob_end，
+                # 按 global_step/green_guide_steps）。-1=不退化（旧行为零差）。
+                # 写到内层 env（OpponentPoolEnv 壳写入会丢，同 green_guide 的坑）。
+                _p0 = float(args.green_guide_prob)
+                _p1 = float(getattr(args, "green_guide_prob_end", -1.0) or -1.0)
+                if _p1 < 0.0:
+                    _p1 = _p0
+                _frac = (min(1.0, global_step / float(args.green_guide_steps))
+                         if args.green_guide_steps > 0 else 0.0)
+                getattr(e, "env", e).green_guide_prob = _p0 + (_p1 - _p0) * _frac
                 data, obs, rstate, rng, episodes, pending = rollout_single_env(
                     jit_apply, train_state.params, e, obs, rstate,
                     args.num_steps, rng, args.rnn_type,
@@ -1191,6 +1211,18 @@ def train(args: Args):
                             behav_win["prefix_timeout_games"] += 1
                         if int(b.get("prefix_setup_fail", 0)) > 0:
                             behav_win["prefix_setup_fail_games"] += 1
+                        # 分步编码 M1（2026-12-05）：识别局 / 达成局（每局 0/1）
+                        if int(b.get("m1_pick", 0)) > 0:
+                            behav_win["m1_pick_games"] += 1
+                        if int(b.get("m1_done", 0)) > 0:
+                            behav_win["m1_done_games"] += 1
+                        # 无导局（greenGuide=0）分列：分母=该局 m1Guide==0 的绿色局
+                        if getattr(ep, "theme", "") == "green" and int(b.get("m1_guide", 0)) == 0:
+                            behav_win["m1_unguided_games"] += 1
+                            if int(b.get("m1_un_pick", 0)) > 0:
+                                behav_win["m1_unguided_pick_games"] += 1
+                            if int(b.get("m1_un_done", 0)) > 0:
+                                behav_win["m1_unguided_done_games"] += 1
                         if getattr(ep, "theme", "") == "green":
                             behav_win["green_games"] += 1
                         if n_agros > 0:
@@ -1463,6 +1495,8 @@ def train(args: Args):
                 "green_guide_steps": args.green_guide_steps,
                 # 2026-12-05：引导局占比（1.0=每局都引导；<1 混合课程，给策略梯度）
                 "green_guide_prob": args.green_guide_prob,
+                # 2026-12-06：引导局占比退火终点（-1=不退化）
+                "green_guide_prob_end": args.green_guide_prob_end,
                 "green_require_keys": int(getattr(args, "green_require_keys", 0) or 0),
                 "green_require_keys_p2": int(getattr(args, "green_require_keys_p2", 0) or 0),
                 # GAE λ（S3-5 2026-11-26）：每行都带——默认 0.98 / 回退 0.95 口径行级留痕，
@@ -1541,6 +1575,8 @@ def train(args: Args):
                       f"新类型 {new_type_frac:.0%} 带目标 {targeted_frac:.0%} 响应步 {resp_step_frac:.0%} | "
                       f"绿[牺牲 {green_stats['sacrifice_frac']:.1%}·Any {green_stats['any_gain']}·"
                       f"大哥 {green_stats['big_play_frac']:.1%}] | "
+                      f"M1 {behav_win['m1_done_games']}/{behav_win['green_games']}"
+                      f"（无导 {behav_win['m1_unguided_done_games']}/{behav_win['m1_unguided_games']}） | "
                       f"循环 L1 {loop_events} L2 {loop_budget} 剪 {pruned_frac:.1%} 峰值 {max_turn_actions}", flush=True)
                 # 二期 S1 行：辅助头损失 + 三路权重 α（3·softmax，[身份/类型/参数]，和为 3）
                 _a = pathway_weights(train_state.params)
@@ -1943,13 +1979,18 @@ if __name__ == "__main__":
                         help="P0 引导（2026-12-04 §16，默认 0=关）：前 N 步训练里，绿 T5 窗口第一动作"
                              "只露「沃土」行（+EndTurn）——随机初策略在「不打沃土不许献 + 沃土不可当土地烧」"
                              "双闸下只能空过（20k 实测 1/36 胜）。到 N 步自动退火回全表（回滚=0 或不传）。")
-    parser.add_argument("--green-guide-mode", type=int, default=None, choices=(0, 1, 2),
+    parser.add_argument("--green-guide-mode", type=int, default=None, choices=(0, 1, 2, 3),
                         help="P0 引导档（默认 1，仅 --green-guide-steps>0 时生效）："
-                             "1=T5 沃土首步 / 2=沃土 + 铺到 11（第二段；沃土打完池还 <11 时只露铺地行） / 0=关。")
+                             "1=T5 沃土首步 / 2=沃土 + 铺到 11（第二段；沃土打完池还 <11 时只露铺地行） / "
+                             "3=只教 M1/M2（T5 的献/归根/铺地/沃土不引导，M3 交模型自己学；"
+                             "刻度 3 的补归根保留） / 0=关。")
     parser.add_argument("--green-guide-prob", type=float, default=None,
                         help="引导局占比（2026-12-05，默认 1.0=每局都引导）：<1 时每局 reset 掷一次，"
                              "未命中本局 greenGuide=0（混合课程）。单行引导下被引导步 logprob≈0、没有策略梯度，"
                              "纯引导会把 Setup 学会；<1 让一部分局无引导探索，策略才学得会沃土/牺牲/归根。须在 (0,1]。")
+    parser.add_argument("--green-guide-prob-end", type=float, default=None,
+                        help="引导局占比退火终点（2026-12-06，默认 None=不退化）：按 global_step/"
+                             "--green-guide-steps 把 --green-guide-prob 线性降到该值；须在 (0,1]。")
     parser.add_argument("--lr", type=float, default=None,
                         help="学习率显式覆盖（默认 2.5e-4；P8 2026-12-04：热启动续训用 5e-5 防策略被冲掉）。"
                              "优先于 TIDE_TRAIN_OVERRIDE 的同名字段；须 >0")
@@ -2144,12 +2185,18 @@ if __name__ == "__main__":
         args.green_guide_mode = cli.green_guide_mode
     if getattr(cli, "green_guide_prob", None) is not None:
         args.green_guide_prob = cli.green_guide_prob
+    if getattr(cli, "green_guide_prob_end", None) is not None:
+        args.green_guide_prob_end = cli.green_guide_prob_end
+    if args.green_guide_prob_end is None:
+        args.green_guide_prob_end = -1.0
     if args.green_guide_steps < 0:
         raise SystemExit(f"[!] green_guide_steps 须 ≥0，得到 {args.green_guide_steps}")
-    if args.green_guide_mode not in (0, 1, 2):
-        raise SystemExit(f"[!] green_guide_mode 须为 0/1/2，得到 {args.green_guide_mode}")
+    if args.green_guide_mode not in (0, 1, 2, 3):
+        raise SystemExit(f"[!] green_guide_mode 须为 0/1/2/3，得到 {args.green_guide_mode}")
     if not 0.0 < float(args.green_guide_prob) <= 1.0:
         raise SystemExit(f"[!] green_guide_prob 须在 (0,1]，得到 {args.green_guide_prob}")
+    if float(args.green_guide_prob_end) >= 0.0 and not 0.0 < float(args.green_guide_prob_end) <= 1.0:
+        raise SystemExit(f"[!] green_guide_prob_end 须在 (0,1] 或留空，得到 {args.green_guide_prob_end}")
 
     # --lr / --no-anneal-lr（P8 热启动稳定，2026-12-04 §16）：命令行优先于 TIDE_TRAIN_OVERRIDE；
     # 热启动 = 已收敛策略 + fresh Adam，2.5e-4 + 线性衰减会大步更新把策略冲掉
@@ -2236,9 +2283,13 @@ if __name__ == "__main__":
              f"；前缀局占比 {args.green_prefix_prob:.2f}）"
              if args.green_prefix > 0 else "（关=自然起局）"))
     # P0 引导 / P8 学习率（2026-12-04 §16）：启动横幅与 config.json / stats.jsonl 同名字段对账
+    _guide_desc = {1: "T5 窗口只露沃土首步", 2: "T5 沃土 + 铺到 11",
+                   3: "只教 M1/M2（T5/M3 不引导）"}.get(args.green_guide_mode, "")
     print(f"  Green guide: {args.green_guide_mode if args.green_guide_steps > 0 else 0}"
-          + (f"（前 {args.green_guide_steps} 步 T5 窗口只露沃土首步，之后自动退火"
-             f"；引导局占比 {args.green_guide_prob:.2f}）"
+          + (f"（前 {args.green_guide_steps} 步 {_guide_desc}，之后自动退火"
+             f"；引导局占比 {args.green_guide_prob:.2f}"
+             + (f"→{args.green_guide_prob_end:.2f}（线性退火）" if args.green_guide_prob_end >= 0 else "")
+             + "）"
              if args.green_guide_steps > 0 else "（关）"))
     print(f"  LR: {args.learning_rate:g}（{'线性衰减' if args.anneal_lr else '不衰减（热启动口径）'}）")
     if args.opponent == "simpleai":

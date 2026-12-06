@@ -53,6 +53,14 @@ def _behavior_of(info):
             "prefix_timeout": int(info.get("mPrefixTimeout", 0)),
             # G2-b（2026-12-03）：交棒前「归根前段」Setup 失败（1=失败；仅 prefixMode=1 会产生）
             "prefix_setup_fail": int(info.get("mPrefixSetupFail", 0)),
+            # 分步编码 M1（2026-12-05）：本局模型点中 M1 option 且执行成功（0/1）/ M1 端态成功（0/1）。
+            # 训练 stats 的 M1 识别率/达成率数据源（分母=green_games）；m1_un_* = 无引导局口径，
+            # m1_guide = 本步所在局引导档（0=无引导，用来分无导局分母）。
+            "m1_pick": int(info.get("m1Pick", 0)),
+            "m1_done": int(info.get("m1Done", 0)),
+            "m1_un_pick": int(info.get("m1UnPick", 0)),
+            "m1_un_done": int(info.get("m1UnDone", 0)),
+            "m1_guide": int(info.get("m1Guide", 0)),
             "grow": int(info.get("mGrow", 0)),
             "land_t1": int(info.get("mLandT1", -1)), "land_t3": int(info.get("mLandT3", -1)),
             "blood": int(info.get("mBlood", 0)), "bomb": int(info.get("mBomb", 0)),

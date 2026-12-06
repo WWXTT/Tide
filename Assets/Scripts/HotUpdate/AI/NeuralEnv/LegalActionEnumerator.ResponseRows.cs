@@ -155,9 +155,10 @@ namespace CardCore.AI.NeuralEnv
         /// 3–5 个入口决策（规划 §5.1；模型只学「进/不进/中途改道/放弃」）。
         /// mode 0 合法性（2026-11-29 晚修订）：**手里有归根（PlayCard 行在列）且执行器真能选到牺牲目标**
         /// （GreenCycleCandidates 非空）；总价（归根+牺牲）付不出不算合法。不要求池地≥3。
-        /// mode 1..3 前置（判据=GreenPlan 单源，与脚本同判据）：OpenT2=2 精灵+1 沃土在手
-        /// （StartupKeyReady）；OpenT4=沃土+归根在手 ∧ 后手再要求可再铺 ≥2 地（先手 T3 形池 3 即费基，
-        /// 不预铺地——脚本同判）；Payoff=池/墓有阿格洛斯 ∧ 归根行在列（可付）∧ 有可献材料。
+        /// mode 1..3 前置（判据=GreenPlan 单源，与脚本同判据）：M1/OpenT2=`GreenPlan.M1ShouldStart`
+        /// （刻度 1 + 自己回合 + 2 精灵 + 1 沃土在手 + 本回合未打沃土/未献）；OpenT4=沃土+归根在手
+        /// ∧ 后手再要求可再铺 ≥2 地（先手 T3 形池 3 即费基，不预铺地——脚本同判）；Payoff=池/墓有阿格洛斯
+        /// ∧ 归根行在列（可付）∧ 有可献材料。
         /// 全部插最前：EnforceActionCap 截断保「前 MaxActions-1 + 末位」，option 行不能被截掉。
         /// mode1..3 行 Card=null/SourceIndex=-1/PickMode=2（复合标记），档位在 [4]modeIndex
         /// （Signature 含 ModeIndex，四档互不误并）。</summary>
@@ -175,7 +176,11 @@ namespace CardCore.AI.NeuralEnv
 
             // ===== v24 option 档（mode 1..3）：倒序插入，最终表头顺序 = [mode0, mode1, mode2, mode3] =====
             var options = new List<TideAction>();
-            if (GreenPlan.StartupKeyReady(core, me))
+            // 分步编码 M1（2026-12-05）：OpenT2 只在「T1/T2 自己的回合 + key 齐」出——这就是模型要学的
+            // 二元决策（点 option = 现在开，EndTurn/别的行 = 先不开）。旧条件只查 StartupKeyReady，
+            // T3+ 手里凑巧 2 精灵 + 沃土也会挂出该行，模型点进去必然献错资源（E20 缺陷 1 的行侧根因）。
+            // 行在 ⇒ ExecuteM1Perfect 必可执行（CanStart 同源），不会出现献到一半失败。
+            if (GreenPlan.M1ShouldStart(core, me))
             {
                 options.Add(new TideAction
                 {

@@ -50,7 +50,7 @@ namespace CardCore.AI
 
         // ===== 卡名常量（与 GreenRampStrategy 同值；策略侧改为引用这里） =====
 
-        public const string NameSpirit = "小精灵";   // 2/2；1 绿；登场己方角色 +2 甲；专一（恒触发）→ 手牌 −2 绿
+        public const string NameSpirit = "小精灵";   // 2/2；1 绿；登场己方角色 +4 临时护甲（FXGREEN09 value=4）；专一（恒触发）→ 手牌 −2 绿
         public const string NameSprout = "萌芽";     // 成长 1 + 首卡减费（历史卡名，现卡组无）
         public const string NameBloom = "沃土";      // 6 绿；地牌上限 +2 + 从牌库拉 2 张带元素费用的卡入池（锁绿）
         public const string NameReturn = "归根";     // 推导 6 绿；墓地全部回手（D1A00020；target=全域 count=0）
@@ -251,6 +251,32 @@ namespace CardCore.AI
             => HandCopies(core, me, NameSpirit) >= 2
                && HandCopies(core, me, NameBloom) >= 1;
 
+        /// <summary>分步编码 M1 决策节点（2026-12-05）：模型学"识别启动时刻"，不涉及执行细节。
+        /// 返回 true = 现在由脚本 `GreenOptionExecutor.ExecuteM1Perfect` 完美执行 T1/T2 启动段
+        /// （先手：落 1 地→精灵→献 1→精灵#2；后手：落 2 地→精灵×2→献 2→沃土）。
+        ///
+        /// 判据=「M1 option 行的出现条件」，不是导引专用（评估/无引导局同样要能选到 M1）：
+        /// 刻度 1（先手全局 T1 / 后手全局 T2）∧ 自己回合 ∧ 起手 key 齐（2 精灵 + 沃土在手）
+        /// ∧ **本回合还没铺过地**（池必须为空）∧ 本回合还没打沃土、还没发动牺牲。
+        ///
+        /// 「池必须为空」是执行段的结构前提（2026-12-05 晚补）：脚本启动线先由执行器铺
+        /// 1~2 张**绿**地（LandColor 前 3 块锁绿）再下精灵；模型若先手铺过一张非绿地，
+        /// 地牌槽（T1 cap 1 / T2 cap 2）被占掉，脚本再铺也凑不出 2 块绿 → 第二只精灵付不出。
+        /// 行在 = 选了一定可执行（CanStart 同源），所以这条必须进行条件。</summary>
+        public static bool M1ShouldStart(GameCore core, Player me)
+        {
+            if (core?.TurnEngine == null || me == null) return false;
+            if (!IsLoopDeck(core, me)) return false;
+            if (TurnScale(core, me) != 1) return false;
+            if (!ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
+            if (TotalLands(core, me) != 0) return false;
+            if (!StartupKeyReady(core, me)) return false;
+            if (ReferenceEquals(BloomCastPlayer, me)
+                && BloomCastTurn == core.TurnEngine.TurnNumber) return false;
+            if (SacrificeCastTurn == core.TurnEngine.TurnNumber) return false;
+            return true;
+        }
+
         /// <summary>T6 key：阿格洛斯在元素池里（Payoff option 的池侧材料判据同源）。
         /// 2026-12-04 用户口径：**有归根在手时，墓里的阿格洛斯也算存在**（归根把墓地整批回手）；
         /// 手牌那份仍不算——2026-12-01 实测「手里有阿格洛斯 + 归根」放宽会让固定线在弱局里空转，已回退。</summary>
@@ -352,10 +378,11 @@ namespace CardCore.AI
         /// <summary>P0 引导判据（2026-12-04）：绿 T5 窗口是否该把「沃土」摆到模型面前。
         /// 只在**刻度 5 的第一动作**生效（先手全局 T5 / 后手全局 T6），且同时满足：
         /// 循环卡组、地 &lt; 11、手里有沃土、本回合还没打过沃土（同回合第二张不强制——6 费要留给归根）。
-        /// 附：本判据只决定「引导期把沃土首步露出来」，退火（GuideMode=0）后回到全表。</summary>
+        /// 附：本判据只决定「引导期把沃土首步露出来」，退火（GuideMode=0）后回到全表。
+        /// 2026-12-06：GuideMode=3（只教 M1/M2）时**不**做 T5 引导——M3 交给模型自己学。</summary>
         public static bool BloomGuideWanted(GameCore core, Player me)
         {
-            if (GuideMode <= 0) return false;
+            if (GuideMode != 1 && GuideMode != 2) return false;
             if (core?.TurnEngine == null || me == null) return false;
             if (!IsLoopDeck(core, me)) return false;
             if (TurnScale(core, me) != 5) return false;
@@ -393,7 +420,8 @@ namespace CardCore.AI
         /// 先归根没献（池 &gt; 0）也不强制铺地（P6 已知形态，交给塑形，不在这里放大）。</summary>
         public static bool BloomLayGuideWanted(GameCore core, Player me)
         {
-            if (GuideMode < 2) return false;
+            // 2026-12-06：只在 GuideMode=2（全程引导）生效；GuideMode=3 = 只教 M1/M2，T5 不引导。
+            if (GuideMode != 2) return false;
             if (core?.TurnEngine == null || me == null) return false;
             if (!IsLoopDeck(core, me)) return false;
             if (TurnScale(core, me) != 5) return false;
@@ -419,7 +447,8 @@ namespace CardCore.AI
         /// 本段只在牺牲行存在时生效；不在表里（无材料/被闸）→ 回全表。</summary>
         public static bool SacrificeGuideWanted(GameCore core, Player me)
         {
-            if (GuideMode < 2) return false;
+            // 2026-12-06：只在 GuideMode=2 生效；GuideMode=3（只教 M1/M2）时 T5 献祭不引导。
+            if (GuideMode != 2) return false;
             if (core?.TurnEngine == null || me == null) return false;
             if (!IsLoopDeck(core, me)) return false;
             if (TurnScale(core, me) != 5) return false;
@@ -431,22 +460,14 @@ namespace CardCore.AI
             return TotalLands(core, me) >= need;
         }
 
-        /// <summary>P0 引导·M1 段（2026-12-05）：刻度 1（先手 T1 / 后手 T2）把 OpenT2 宏摆到模型面前。
+        /// <summary>P0 引导·M1 段（2026-12-05）：刻度 1（先手 T1 / 后手 T2）把 M1 option 摆到模型面前。
         /// M1 的固定线（先手：1 地→精灵→献 1→精灵#2；后手：2 地→精灵×2→献 2→沃土）由
-        /// `GreenOptionExecutor.ModeOpenT2` 整段执行；模型只决定「点不点」。
-        /// 判据：刻度 1 ∧ 自己回合 ∧ 起手 key 齐（2 精灵 + 沃土）∧ 本回合未打沃土/未献。</summary>
+        /// `GreenOptionExecutor.ExecuteM1Perfect` 整段执行；模型只决定「点不点」。
+        /// 判据与 M1 option 行同源（`M1ShouldStart`）——引导期只收表，不改行是否存在。</summary>
         public static bool M1GuideWanted(GameCore core, Player me)
         {
             if (GuideMode < 2) return false;
-            if (core?.TurnEngine == null || me == null) return false;
-            if (!IsLoopDeck(core, me)) return false;
-            if (TurnScale(core, me) != 1) return false;
-            if (!ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
-            if (!StartupKeyReady(core, me)) return false;
-            if (ReferenceEquals(BloomCastPlayer, me)
-                && BloomCastTurn == core.TurnEngine.TurnNumber) return false;
-            if (SacrificeCastTurn == core.TurnEngine.TurnNumber) return false;
-            return true;
+            return M1ShouldStart(core, me);
         }
 
         /// <summary>P0 引导·M2 段（2026-12-05）：刻度 3（先手 T3 / 后手 T4）把 OpenT4 宏摆到模型面前。
@@ -472,7 +493,11 @@ namespace CardCore.AI
         /// 归根已打 / 付不出 → 本段不生效、回全表。</summary>
         public static bool ReturnGuideWanted(GameCore core, Player me)
         {
-            if (GuideMode < 2) return false;
+            // 2026-12-06：GuideMode=2 全段引导；GuideMode=3（只教 M1/M2）只保留**刻度 3 的补归根**
+            // （M2 的 OpenT4 段中献完但归根失败时的兜底），T5 的归根不引导（M3 交模型）。
+            if (GuideMode != 2
+                && !(GuideMode == 3 && core?.TurnEngine != null && TurnScale(core, me) == 3))
+                return false;
             if (core?.TurnEngine == null || me == null) return false;
             if (!IsLoopDeck(core, me)) return false;
             // 2026-12-05：刻度 3 也要（M2 的 OpenT4 在段中献完但归根失败时，靠这段把归根补上）；

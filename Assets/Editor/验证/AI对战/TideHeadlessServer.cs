@@ -650,6 +650,15 @@ namespace CardCore.Editor.TideHeadless
                     mGreenKeys = r.ModelGreenKeys,
                     mPrefixTurn = r.ModelPrefixTurn,
                     mGreenPayoff = r.ModelGreenPayoff,
+                    // 分步编码 M1（2026-12-05）：本局模型侧「点中 M1 且执行成功」/「M1 端态成功」（各 0/1）。
+                    // 训练 stats 的 M1 识别率/达成率数据源（rollout_common._behavior_of → model_behavior）。
+                    m1Pick = r.ModelM1Picks,
+                    m1Done = r.ModelM1Done,
+                    // 无引导局（greenGuide=0）同口径计数：验收看「模型自己识别」那列
+                    m1UnPick = r.ModelM1UnguidedPicks,
+                    m1UnDone = r.ModelM1UnguidedDone,
+                    // 本步所在局的引导档（0=无引导）；stats 用它把绿色局分成有导/无导两个分母
+                    m1Guide = GreenPlan.GuideMode > 0 ? 1 : 0,
                     phiBefore = r.ModelPhiBefore,
                     phiAfter = r.ModelPhiAfter,
                     beh = r.ModelBehavior,
@@ -715,6 +724,9 @@ namespace CardCore.Editor.TideHeadless
             public int chainBits; public bool chainDone;
             // 2026-11-23 行为仪表（B4 用户口径）：模型侧「牺牲 + 回收」链与 14 费大哥落地（每局累计）
             public int mSac; public int mRec; public int mChain; public int mAgros; public int mAgrosTurn; public int mPrefixed; public int mPrefixTimeout; public int mPrefixSetupFail; public int mGreenKeys; public int mPrefixTurn; public int mGreenPayoff; public float phiBefore; public float phiAfter; public float beh; public string act;
+            // 分步编码 M1（2026-12-05）：本局模型侧 M1 识别（选中且引擎接受）/ M1 完美释放（端态校验通过）计数；
+            // m1Un* = 无引导局同口径；m1Guide = 本步所在局引导档（0=无引导）
+            public int m1Pick; public int m1Done; public int m1UnPick; public int m1UnDone; public int m1Guide;
             // 2026-11-23 追加：绿成长（沃土打出 / T1·T3 地数）+ 红法术线（血偿/炸弹/同回合斩杀尝试）
             public int mGrow; public int mLandT1; public int mLandT3; public int mBlood; public int mBomb; public int mCombo;
             // 2026-11-23 考察项：攻击目标分类——safe=打已横置且无警戒（不吃反击）/ risky=未横置或有警戒 / face=打角色
