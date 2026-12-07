@@ -110,7 +110,23 @@ dotnet run --project TideSim -c Release -- --games 200 --matchup green-green --s
 
 > 抽样噪声：单格 n=100 约 ±10pp、n=200 约 ±7pp（95% 置信）；红 58.8% vs 蓝 44.0%、绿 47.2% 不是噪声级差距。
 
-### 0.2 开训前置
+### 0.2 回合计数口径（2026-12-07 统一）
+
+**本文全文统一**：
+- **Tx（Turn x）**：全局第 x 个回合（T1 = 先手第 1 个回合、T2 = 后手第 1 个回合）
+- **Mx（My turn x）**：自己的第 x 个回合（M1 = 自己第 1 个回合，无论先后手）
+- **决策步（step / avg_len）**：`env.step` 计数，两方交替行动，**决策步 ≈ 2 × 全局回合数**
+- **换算**：
+  - 决策步 → 全局回合：`全局回合 ≈ 决策步 / 2`
+  - 全局回合 → 自己回合：先手 `Mx ≈ Tx`，后手 `Mx ≈ Tx - 1`
+  - 例：19.5 决策步 ≈ 9.8 全局回合 ≈ T10 结束时（先手 M5 完成、后手 M5 进行中）
+
+**历史数据换算**：
+- M2 50k：avg_len 19.5 决策步 ≈ **9.8 全局回合（T10 附近）**
+- M2b 50k：avg_len 25.9 决策步 ≈ **13.0 全局回合（T13 附近）**
+- M2d 50k：avg_len 21.7 决策步 ≈ **10.9 全局回合（T11 附近）**
+
+### 0.3 开训前置
 
 见 §6。2026-11-15 ~ 11-17 的历史阻断项已清零，不再列在这里；新增项随 P2/P3 分批登记。
 
@@ -132,10 +148,10 @@ dotnet run --project TideSim -c Release -- --games 200 --matchup green-green --s
 | 总步数 | 2,000,000 | 同上 L320 |
 | 网络 | 内容身份 Embedding + **原子集合编码**（S1，2026-11-26：原子 token + 1 层 set-attention，替换三路 masked-sum）128 通道 + GRU 512；Actor/Critic 卡槽 **query-attention 池化**（key 零初始化 ⇒ 起步等价均值池化）+ **牌库集合读出**（S1b：各自对己方牌库块做 query=global 的 attention → Dense 并入 context，零初始化注入）；**辅助头** [剩余步数/512, timeout 概率, 目标态]（只进 loss，不进 reward、不改最优策略） | `tide_encoder.py` / `tide_agent.py` |
 | 辅助头损失系数 | 0.1（S1-4；`aux_coef`，`TIDE_TRAIN_OVERRIDE` 可改，0 = 关） | `train_tide_complete.py` Args |
-| 动作预测辅助头（S3，v23 2026-11-29） | 每卡槽 `mask_logits`（193〔v25〕）预测「该手牌在同座次下一条决策点是否可用」；损失 = `mask_aux_coef × masked BCE`（默认 0.1，`--mask-aux-coef`/`TIDE_TRAIN_OVERRIDE` 可改，0 = 关）；标签由 `rollout_common.mask_aux_labels` 按身份列 [15..29) 对齐、离手/无下一步置无效；只进 loss，不进 reward、不改最优策略；读数 `mask_aux_loss / mask_pos_rate / mask_valid_rows / fixable_to_usable` 落 stats.jsonl | `tide_agent.py` / `rollout_common.py` / `train_tide_complete.py`；[动作预测_实施计划](动作预测_实施计划.md) §3.1 |
+| 动作预测辅助头（S3，v23 2026-11-29） | 每卡槽 `mask_logits`（193〔v25〕）预测「该手牌在同座次下一条决策点是否可用」；损失 = `mask_aux_coef × masked BCE`（默认 0.1，`--mask-aux-coef`/`TIDE_TRAIN_OVERRIDE` 可改，0 = 关）；标签由 `rollout_common.mask_aux_labels` 按身份列 [15..29) 对齐、离手/无下一步置无效；只进 loss，不进 reward、不改最优策略；读数 `mask_aux_loss / mask_pos_rate / mask_valid_rows / fixable_to_usable` 落 stats.jsonl | `tide_agent.py` / `rollout_common.py` / `train_tide_complete.py`；动作预测_实施计划（已删 2026-12-07） §3.1 |
 | 链进度奖励 | 见 §2.1（默认关；开不开由 P2 判据决定） | `TideHeadlessDriver.cs` / `train_tide_complete.py` |
 | 时限奖励（K1，2026-11-29） | 阿格洛斯**真正入场**时按**全局回合刻度**付款：≤5 全款（T5 = 先手全局第 5 回合 / 后手全局第 6 回合）/ 6 半价 / ≥7 零；款 = `λ_hero × 卡价 × 折扣`，只记本步行动方、只增不减（把「T5」直接写进奖励）。λ_hero 默认 **0**（`--hero-deadline-lambda`；绿 T5 判定跑建议 **0.05** ≈ 0.5~0.7 回报）；经 reset 协议 `heroDeadlineLambda` 下发，Unity 侧默认 0 = 旧行为零差；读数 `hero_reward_sum / hero_reward_share` 落 stats.jsonl | `TideHeadlessDriver.cs` / `TideHeadlessServer.cs` / `tide_env*.py` / `train_tide_complete.py` |
-| mask 事件奖励（S4-C，v23 2026-11-29 晚用户口径） | 两类只增不减的事件各按卡内容全价加 `λ_mask·w`：①手牌卡本局首次「不可用→可用」（每卡一次）；②从手牌打出/施放（含响应施放，每次各计；放地不算，PlayLand 不发 CardPlayEvent）；「一直留着」不加不减。**不是势能，有意改策略（压囤牌、推 tempo）**；λ_mask 默认 **0.002**（`--mask-shaping-lambda`，0 = 关/回滚）；经 reset 协议 `maskShapingLambda` 下发，Unity 侧默认 0 = 旧行为零差；读数 `mask_reward_sum / mask_reward_share` 落 stats.jsonl | `TideHeadlessDriver.cs` / `TideHeadlessServer.cs` / `tide_env*.py` / `train_tide_complete.py`；[动作预测_实施计划](动作预测_实施计划.md) §4 |
+| mask 事件奖励（S4-C，v23 2026-11-29 晚用户口径） | 两类只增不减的事件各按卡内容全价加 `λ_mask·w`：①手牌卡本局首次「不可用→可用」（每卡一次）；②从手牌打出/施放（含响应施放，每次各计；放地不算，PlayLand 不发 CardPlayEvent）；「一直留着」不加不减。**不是势能，有意改策略（压囤牌、推 tempo）**；λ_mask 默认 **0.002**（`--mask-shaping-lambda`，0 = 关/回滚）；经 reset 协议 `maskShapingLambda` 下发，Unity 侧默认 0 = 旧行为零差；读数 `mask_reward_sum / mask_reward_share` 落 stats.jsonl | `TideHeadlessDriver.cs` / `TideHeadlessServer.cs` / `tide_env*.py` / `train_tide_complete.py`；动作预测_实施计划（已删 2026-12-07） §4 |
 | 身份通路 dropout | p = **0.5**（v25 2026-12-04 去背卡：0.1→0.5；S1-2 机制；`--identity-dropout`，0 = 关）——掩码在 rollout 抽取并随样本记录，更新期复用**同一份**（首个 epoch ratio 精确为 1）；评估/导出恒关 | `rollout_common.py` / `tide_encoder.py` |
 | 训练分布·模型卡组池（v25 2026-12-04，**延后未启用**） | `--model-pool {theme,random,mixed}` 代码已备、默认 `theme`（旧行为）；random=每局训练池随机 30；mixed=每局 25% 纯随机 30 + 75% 掺卡（红/绿/蓝各 25%，掺卡=主题每种 −1 + 训练池随机补足，正牌技能保留）。**启用前置：三预组达到 §1.2（红/蓝 ≥ 脚本+15pp、绿 parity）/ G4；未达线不要开**——否则预组没学会就换牌，读数不可归因。与 `--model-theme`/`--model-doped`/`--green-prefix` 互斥、只对 `--opponent simpleai`；评估仍用三预组（`--eval-model-theme all`）。启用后读 `config.model_pool` / `stats.modelPool`（sources 来源计数 + win 分源战绩） | `model_pool.py` / `tide_env_tcp.py` / `train_tide_complete.py`；[实施规划 §5B](AI训练_实施规划_2026-12.md) |
 | 单局步数上限 | 2000（超时判负） | 同上 L333 |
@@ -379,7 +395,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 > **当前契约（2026-12-04 起 v25，不回退）**：
 > `LayoutVersion=25` / 动作 **26 维** / 卡特征 **160** / 卡槽 **193** / globals **110** /
 > 14 个动作类型（含 `DiscardChoice=13`；`Charge=12` 墓碑）。
-> v25 增量（2026-12-04 战场 9→10）：卡槽每玩家 77→78 / 总 **191→193**（战场槽 [0..9]、其余区 +1）、globals **108→110**（`g[70..79]` 占用 + `g[80..89]` 邻接，其后各块 +2：标签 `[90..97]`/截断 `g[98]`/手牌上限 `[99..101]`/绿计划量 `[102..109]`）、`[17]placementCell` 0..9、`MaxPlaceRows=10`、`MaxMoveRows=20`、召唤锚点 1..10。v24 的 `[158]unmetMask`/`[159]fixableThisTurn` 与绿计划量保留（见 [AI训练_P2_改代码单](AI训练_P2_改代码单_2026-12.md)）。
+> v25 增量（2026-12-04 战场 9→10）：卡槽每玩家 77→78 / 总 **191→193**（战场槽 [0..9]、其余区 +1）、globals **108→110**（`g[70..79]` 占用 + `g[80..89]` 邻接，其后各块 +2：标签 `[90..97]`/截断 `g[98]`/手牌上限 `[99..101]`/绿计划量 `[102..109]`）、`[17]placementCell` 0..9、`MaxPlaceRows=10`、`MaxMoveRows=20`、召唤锚点 1..10。v24 的 `[158]unmetMask`/`[159]fixableThisTurn` 与绿计划量保留（见 AI训练_P2_改代码单（已删 2026-12-07））。
 > 覆盖范围：P-1 + P0 + P1 + P2 + P3.1 手牌上限弃牌 + P3.2 预言（2026-12-04 改 C# 单行）+ P4-5.3 训练池（87 张 = TrainingCards 84 + 教学双标签 3）。
 > **不在本轮**：P3.3 handler 反问（Redirect/Discover 无卡；DiscardCard 有域走既有 spec）、
 > B-5 响应主动信号、C-1 占卜排列、C-2 虚拟手牌（模型已有行、SimpleAI 无）。
@@ -390,7 +406,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 > §9（沿革）以及三份规格/计划里。本节起为**当前口径的唯一汇总**，其他节只引用、不再重复。
 > 规格/计划原文仍保留：[目标候选区域信息_共享规格_v0.2](目标候选区域信息_共享规格_v0.2.md)、
 > [AI动作空间_移动与宣言_规格_v0.3](AI动作空间_移动与宣言_规格_v0.3.md)、
-> [AI与脚本执行修复_修改计划](AI与脚本执行修复_修改计划.md)、[目标域契约](目标域契约.md)。
+> AI与脚本执行修复_修改计划（已删 2026-12-07）、[目标域契约](目标域契约.md)。
 > 缺口修复计划：[AI动作空间补全_修改计划](AI动作空间补全_修改计划.md)（2026-11-19 新建）。
 
 ### 4.0 v25 放行范围与已登记的三项训练改动（2026-12-04）
@@ -513,7 +529,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 
 - 现行：**v25（2026-12-04）/ 卡特征 160 / 卡槽 193 / globals 110 / 动作 26 维（512×26）/ 14 动作类型**。
   v23 增量：每卡 `+[158]unmetMask`（1 费用不足 / 2 缺色 / 4 目标不合法 / 8 代价未满足 / 16 其他，0=可用）、
-  `+[159]fixableThisTurn`（只对费用不足/缺色给 1）——见[动作预测_实施计划](动作预测_实施计划.md) §1。
+  `+[159]fixableThisTurn`（只对费用不足/缺色给 1）——见动作预测_实施计划（已删 2026-12-07） §1。
   旧 checkpoint/ONNX/fixture 按 dims 拒载；热启动走 `merge_params_by_shape`。
   v22（2026-11-26）增量：+[20]pickMode（0=普通行/
   1=选项提交行〔macro，`TargetPickGate.OpenAndAutoComplete` 按共享序一次选满提交〕/ 2=闸内选项步〔诊断〕）、
@@ -613,8 +629,8 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
 | 永久物落格 | [AI动作空间补全_修改计划 §3](AI动作空间补全_修改计划.md) | **已实现 + 专项通过**（P2：`[17]placementCell` + v18；LaeMultiTargetVerifier ⑩ 行数/`[17]`/Apply/满区全过） |
 | 手牌上限弃牌 | [AI动作空间补全_修改计划 §4.1](AI动作空间补全_修改计划.md) | **已实现 + 专项通过**（P3.1：`DiscardChoice=13`；over=2/3、Complete 入墓/释放全过；100 局 audit 3,005 行；**2026-11-24 A0 改逐张弃**——⑧ 断言重写 + 脚本局对拍，见 v21 版本链 §4.3） |
 | 预言类别 | [AI动作空间补全_修改计划 §4.2](AI动作空间补全_修改计划.md) | **已实现 + 专项通过**（P3.2 原三选一行；**2026-12-04 二次定案改 C# `ProphecyTypeMemory` 单行/`[16]=0`**，⑨ 断言同步） |
-| 响应主动 B-5 | [AI与脚本执行修复_修改计划 §0.3/§8](AI与脚本执行修复_修改计划.md) | **不在本轮**（LAE 有行，样本 0，无信号） |
-| 占卜 C-1 / 虚拟手牌 C-2 | [同上 §8](AI与脚本执行修复_修改计划.md) | **不在本轮**（C-2 模型有行、SimpleAI 无） |
+| 响应主动 B-5 | AI与脚本执行修复_修改计划（已删 2026-12-07）§0.3/§8 | **不在本轮**（LAE 有行，样本 0，无信号） |
+| 占卜 C-1 / 虚拟手牌 C-2 | 同上（已删 2026-12-07）§8 | **不在本轮**（C-2 模型有行、SimpleAI 无） |
 | 弃牌/重定向/牺牲/发现（handler 反问） | [目标域契约 §5](目标域契约.md) | **部分**：Sacrifice=P0、MoveUnit=P1、DiscardCard 有域走 spec；Redirect/Discover 表内无卡，不在本轮 |
 | 无域技能目标（绿牺牲） | [AI动作空间补全_修改计划 §1](AI动作空间补全_修改计划.md)（P0） | **2026-11-19 已执行**（prefix-k + HeroSkillTargetPolicy；LaeMultiTargetVerifier P0 场景直验绿技能 HeroSkill 行） |
 | 训练池 P2 卡 | [训练池覆盖矩阵 §P2](训练池覆盖矩阵.md) | **2026-11-19 已入池**（P4-5.3：P2-1..3 加 `训练池` tag；当前池 **87 张**（TrainingCards 84 + 教学双标签 3）） |
@@ -788,7 +804,7 @@ FSP 口径；开启后日志/config 标注 `fsp=true`，`info.fsp=True`。
   `NeuralAiDriver` 响亮回落 SimpleAI（`Assets/Scripts/HotUpdate/AI/NeuralAI/NeuralAiDriver.cs:91`）。
   **（2026-11-29 更新：`Assets/Art/AIModels` 现放 2026-11-27 导出的 v20 过渡件〔fixture 头
   `layout_version 20 / nCard 157 / nGlobal 88 / nAction 20`〕；当前契约 v24〔160/108/26/池
-  16384·4096；2026-11-29 晚动作预测 S2 由 v22/158 升版，见 docs/动作预测_实施计划.md〕会直接拒载——
+  16384·4096；2026-11-29 晚动作预测 S2 由 v22/158 升版，见 docs/动作预测_实施计划.md（已删 2026-12-07）〕会直接拒载——
   重训 + 重导出前难度 2 的模型 AI 不可用。）**
   **入口已接、缺的是"训练完 → 重导出 → 换模型"这一步**：木桩测试难度 2 = `NeuralAiDriver`（模型）；
   联机空椅 `btn-add-ai` = `NetAiFiller` 回环客户端（决策层 `NetClientBrain` 启发式，是否接模型见

@@ -128,7 +128,7 @@ namespace CardCore.AI.NeuralEnv
         // 语义变更**——[8]/[9] 次目标维废止恒 -1（组合行退役）；[10] 由 nTargets 改 **PicksRemaining
         // 剩余待选数**（0=无目标/提交行、1=单步行/最后一步、N=纯固定计划剩余步数、-1=计划含可变
         // 数量 spec）。多目标效果改「每步选 1 个目标」（TargetPickGate 累积，提交按计划序拼全集）。
-        // v22（2026-11-26 二期 S2a，docs/二期训练架构_实施计划.md §4——时域/粒度修复）：动作特征
+        // v22（2026-11-26 二期 S2a，docs/二期训练架构_实施计划.md（已删 2026-12-07） §4——时域/粒度修复）：动作特征
         // 20→**26**——+[20]pickMode（0=普通行/1=选项提交行〔macro：多步拾取计划的一次性完成行，
         // Targets=空、[10] 语义保持，TargetPickGate.OpenAndAutoComplete 按共享序选满提交〕/
         // 2=闸内选项步〔step 路径诊断〕；进 LAE.Signature 防误摘）+[21..24] 效果前 4 个原子的
@@ -136,7 +136,7 @@ namespace CardCore.AI.NeuralEnv
         // reset 选项 picksMode=macro（默认）/step/both。卡特征 158/卡槽 191/globals 100 不变；
         // 动作编码器输入 276→282——旧 checkpoint/ONNX/fixture 全部作废（热启动走
         // merge_params_by_shape 并树，v21 动作编码器 kernel 变 reshaped）。
-        // v24（2026-12-01 P2 结构段，docs/AI训练_P2_改代码单_2026-12.md）：globals 100→**108**
+        // v24（2026-12-01 P2 结构段，docs/AI训练_P2_改代码单_2026-12.md（已删 2026-12-07））：globals 100→**108**
         //（+8 绿计划量 g[100..107]：相位 one-hot ×4 + 地差/归根缺口/阿格洛斯缺口/keep 集大小——判据
         // 与脚本同源走 GreenPlan 共享层）；动作特征 [8] 由「恒 -1 次目标维」改义为 **key 烧牌严重度**
         //（-1=非逐张铺地行/0=烧非 key/1=烧 keep 集 key/2=烧手里最后一张归根·阿格洛斯）；

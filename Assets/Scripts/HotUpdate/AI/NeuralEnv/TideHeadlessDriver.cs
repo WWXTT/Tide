@@ -605,6 +605,7 @@ namespace CardCore.AI.NeuralEnv
             //（原 ResetCore 内联的终局/停靠/摘除/L1-L2 状态复位全部在 loop.BeginGame——
             // 须在任何 Advance/Apply/BuildStop 之前；scriptVsScript 的终态与枚举同样依赖 loop）。
             _loop.BeginGame(_core, _board, _modelPlayer, _aiCtrl, simpleAI);
+            TraceBegin(modelIsP1, scriptVsScript); // 2026-12-07 P1 探针：局边界（默认关）
 
             // G2-a（2026-12-02，docs/AI训练_实施规划 §5A.3 ①）：绿座位前缀重放——脚本替模型
             // 打到「Payoff 可完成态」（CanStart 与执行器/LAE 同一前置）再交棒；prefix=0=旧行为。
@@ -656,6 +657,7 @@ namespace CardCore.AI.NeuralEnv
                     ScriptActionProbe.EndGame(_loop.Winner, _loop.Reason); // S3-0a：流收尾（未启用=零操作）
                     ScriptBcRecorder.EndGame(_loop.Winner, _loop.Reason,
                         _core?.TurnEngine?.TurnNumber ?? 0);      // S3-2：BC 流收尾（未启用=零操作）
+                    TraceEnd();                                   // 2026-12-07 P1 探针：脚本局终态行（默认关）
                 }
                 return BuildResult(0f);
             }
@@ -676,6 +678,7 @@ namespace CardCore.AI.NeuralEnv
             var me = _loop.Decider ?? _core.TurnEngine.TurnPlayer; // 本步决策座次（Main=回合玩家 / 响应=优先权方）
             // 2026-11-23 成长指标：本步动手前的 T1/T3 地数快照（红/绿招牌操作分析用）
             SnapshotGrowth(me);
+            TraceTurn(); // 2026-12-07 P1 探针：模型方回合边界轨迹（默认关）
             // 2026-12-01：战斗伤害「0.5 修正」记账整段删除——Φ 的角色生命 0.6/点、生物属性 0.5/点
             // 就是唯一权威价（docs/计价与塑形_统一口径 §2.2；旧修正在此会二次扣减并错归因）。
             // 2026-12-01 行为项：每步清零（本步内的召唤/技能成功由事件处理器累加）
@@ -726,6 +729,7 @@ namespace CardCore.AI.NeuralEnv
             // 决策循环单源：应用→推进→L1 指纹（loop 内；B4 仪表经 AfterActionApplied 钩子在
             // 推进前即时计——与原 Step 内联位逐位一致，回合号口径不变）
             var outcome = _loop.Apply(actionIndex);
+            if (_loop.IsGameOver) TraceEnd(); // 2026-12-07 P1 探针：终局行（默认关）
 
             // 2026-12-04 P0 诊断：绿 T5 窗口逐步动作留痕（动作类型/卡名 + 池/cap/手）——
             // 用来回答「引导铺到 10 之后模型到底选了啥、为什么没在 T5 献+归根」。
@@ -1119,6 +1123,80 @@ namespace CardCore.AI.NeuralEnv
             if (_mLandT1 < 0) _mLandT1 = LandCountOf(me);
             if (t >= 3 && _mLandT3 < 0) _mLandT3 = LandCountOf(me);
         }
+
+        // ===================== 2026-12-07 P1 早盘生存探针（TIDE_TRACE_EVAL=1） =====================
+        /// <summary>早盘生存诊断探针（docs/绿预组_执行器缺陷清单_20261207.md §3.1 证据要求）：
+        /// 环境变量 TIDE_TRACE_EVAL=1 时，每个**模型方回合边界**打一行机器可读轨迹
+        /// （双方生命/池地/场上生物/手牌/墓地），终局再打一行 [trace-end]（胜负/局长/终态）。
+        /// 用途：200 局 green|red 评估直接用轨迹回答
+        /// 假设 A（防守不足：T3 场上生物数、死亡时生命）与
+        /// 假设 B（节奏太慢：T3 池地数、前 3 回合铺地数）。
+        /// 默认关（不设变量 = 零输出、零行为改动）；行序按局边界 begin/t…/end 可切分。</summary>
+        private static bool TraceOn =>
+            Environment.GetEnvironmentVariable("TIDE_TRACE_EVAL") == "1";
+
+        private int _traceTurn = -1;
+        private bool _traceEnded;
+
+        private void TraceBegin(bool? modelIsP1, bool scriptVsScript)
+        {
+            _traceTurn = -1;
+            _traceEnded = false;
+            if (!TraceOn) return;
+            Console.WriteLine($"[trace-begin] modelSeat={(modelIsP1.HasValue ? (modelIsP1.Value ? 0 : 1) : -1)}"
+                + $" script={scriptVsScript} theme={_seatTheme[0]}|{_seatTheme[1]}");
+        }
+
+        /// <summary>模型方回合边界调用（Step 入口）：回合号变化才打，避免响应窗重复行。</summary>
+        private void TraceTurn()
+        {
+            if (!TraceOn || _modelPlayer == null || _core?.TurnEngine == null) return;
+            int t = _core.TurnEngine.TurnNumber;
+            if (t == _traceTurn) return;
+            _traceTurn = t;
+            TraceState("t");
+        }
+
+        private void TraceState(string tag)
+        {
+            var p = _modelPlayer;
+            var o = p?.Opponent;
+            if (p == null || o == null) return;
+            Console.WriteLine($"[trace-{tag}] t={_core.TurnEngine.TurnNumber} seat={SeatOf(p)}"
+                + $" myLife={p.GetLife()} oppLife={o.GetLife()}"
+                + $" myLand={GreenPlan.TotalLands(_core, p)} oppLand={GreenPlan.TotalLands(_core, o)}"
+                + $" myCre={CountCreatures(p)} oppCre={CountCreatures(o)}"
+                + $" myHand={HandCountOf(p)} oppHand={HandCountOf(o)}"
+                + $" myGy={GreenPlan.GyCount(_core, p)} oppGy={GreenPlan.GyCount(_core, o)}");
+        }
+
+        /// <summary>终局行（每局一次）：胜负按 Winner 座次（-1=平/未定）、局长=全局回合号。</summary>
+        private void TraceEnd()
+        {
+            if (!TraceOn || _traceEnded || _core?.TurnEngine == null) return;
+            _traceEnded = true;
+            var p = _modelPlayer;
+            if (p == null) return;
+            var o = p.Opponent;
+            int winnerSeat = _loop.Winner == null ? -1 : SeatOf(_loop.Winner);
+            Console.WriteLine($"[trace-end] winner={winnerSeat} turns={_core.TurnEngine.TurnNumber}"
+                + $" seat={SeatOf(p)} myLife={p.GetLife()} oppLife={o.GetLife()}"
+                + $" myLand={GreenPlan.TotalLands(_core, p)} oppLand={GreenPlan.TotalLands(_core, o)}"
+                + $" myCre={CountCreatures(p)} oppCre={CountCreatures(o)}"
+                + $" myGy={GreenPlan.GyCount(_core, p)} oppGy={GreenPlan.GyCount(_core, o)}");
+        }
+
+        /// <summary>场上生物数（探针口径）：战场区攻+血 &gt; 0 的卡（结界/装备不计）。</summary>
+        private int CountCreatures(Player p)
+        {
+            int n = 0;
+            foreach (var c in _core.ZoneManager.GetCards(p, Zone.Battlefield) ?? new List<Card>())
+                if (c != null && c.GetPower() + c.GetLife() > 0) n++;
+            return n;
+        }
+
+        private int HandCountOf(Player p)
+            => _core.ZoneManager.GetCards(p, Zone.Hand)?.Count ?? 0;
 
         // 调试开关（TIDE_DEBUG_B4=1）：逐条打印被仪表看到的动作（校验卡 ID/回合/座次口径）
         private static readonly bool _debugB4 =

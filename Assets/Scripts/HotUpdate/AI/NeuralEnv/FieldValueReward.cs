@@ -85,8 +85,18 @@ namespace CardCore.AI.NeuralEnv
         public static float GreenSeatLandWeight = 2.0f;   // 2026-12-04 用户定案：绿座位不再特殊——手牌 3、地 2（与其它卡组一致），落下即 −1，横置产费 +1 才补回
         /// <summary>绿座位「地牌上限」势能权重（2026-12-06 用户口径：早盘杠杆加给沃土）。
         /// 上限只由沃土 +2/张抬 → 每张沃土 = +2×该权重 的 Φ；状态项，不是固定奖金。
-        /// 只在绿座位生效（driver 按 `_seatTheme=="green"` 传入；其它座位 0 = 旧行为零差）。</summary>
-        public static float GreenSeatLandCapWeight = 0.5f;
+        /// 只在绿座位生效（driver 按 `_seatTheme=="green"` 传入；其它座位 0 = 旧行为零差）。
+        /// 2026-12-07：加环境变量口 `TIDE_LAND_CAP_WEIGHT`（默认 0.5 = 旧行为零差），
+        /// 供「上限权重是否改变早盘行为」的对照 run 用（M2f 诊断 §四）。静态初始化只在进程启动读一次。</summary>
+        public static float GreenSeatLandCapWeight = ReadFloatEnv("TIDE_LAND_CAP_WEIGHT", 0.5f);
+
+        /// <summary>浮点环境变量读取（缺省/非法 → fallback）；供 Φ 权重做对照实验用。</summary>
+        private static float ReadFloatEnv(string name, float fallback)
+        {
+            var s = Environment.GetEnvironmentVariable(name);
+            return float.TryParse(s, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : fallback;
+        }
         /// <summary>临时法力权重（产出元素 = 1 费）</summary>
         public static float ManaWeight = 1.0f;
         /// <summary>万用元素（Any）权重（= 1 费，不溢价）</summary>

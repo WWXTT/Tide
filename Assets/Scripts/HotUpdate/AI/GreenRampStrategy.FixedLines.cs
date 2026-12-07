@@ -157,7 +157,7 @@ namespace CardCore.AI
                     }
                     // 2026-12-02 修复（P3 失败语义）：只有**整段成功**才封本回合脚本固定步与技能插入；
                     // 失败（无论 Aborted 献前中止 / Broken 献后损局）都不封——脚本 step 机/技能闸照常接管，
-                    // 避免实验期「全献后失败 + 脚本被封锁」的自杀局（docs/GreenOption执行器修复计划_2026-12.md §R5）。
+                    // 避免实验期「全献后失败 + 脚本被封锁」的自杀局（docs/GreenOption执行器修复计划_2026-12.md（已删 2026-12-07） §R5）。
                     _optionApplied = ok;
                     string dump = "";
                     if (!ok)

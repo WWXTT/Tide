@@ -7,7 +7,7 @@ using CardCore.Attribute;
 namespace CardCore.AI
 {
     /// <summary>
-    /// 绿预组计划判据共享层（v24 2026-12-01 P2 结构段，docs/AI训练_P2_改代码单_2026-12.md §1.1）。
+    /// 绿预组计划判据共享层（v24 2026-12-01 P2 结构段，docs/AI训练_P2_改代码单_2026-12.md（已删 2026-12-07） §1.1）。
     ///
     /// 从 GreenRampStrategy **原样提取**的纯状态判据单源——观测写入器（TideObservation g[100..107]）、
     /// LAE（铺地折叠 keep 判定 / option 行前置）、TideHeadlessDriver（keepLabels）、GreenOptionExecutor

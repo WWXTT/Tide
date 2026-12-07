@@ -285,7 +285,7 @@ namespace CardCore.AI.NeuralEnv
             foreach (var s in plan.Specs) empty.Add(new List<Entity>());
             if (!TargetPickGate.CompletionExists(core, me, plan, empty, first, 1))
                 return; // 全不可付 → 默认行（引擎自动）
-            // v22 S2a（时域/粒度修复，docs/二期训练架构_实施计划.md §4）：多步计划按 PicksMode 出行——
+            // v22 S2a（时域/粒度修复，docs/二期训练架构_实施计划.md（已删 2026-12-07） §4）：多步计划按 PicksMode 出行——
             //   macro（默认）：只产 **1 条选项提交行**（Targets=null、[10] 语义保持、[20]=1；选中后
             //     OpenAndAutoComplete 按共享序一次选满提交——「祭 11 张」12 个决策步折叠为 1 步；
             //     链折叠后跨度 35→22、每局步数 40.4→28.4）；
