@@ -61,6 +61,31 @@ def _behavior_of(info):
             "m1_un_pick": int(info.get("m1UnPick", 0)),
             "m1_un_done": int(info.get("m1UnDone", 0)),
             "m1_guide": int(info.get("m1Guide", 0)),
+            # 分步编码 M1 奖惩（2026-12-07）：pick/done 只记「点了且成功」；miss=窗口开着却没点
+            # （本局放弃 M1），abort=点了但执行器中止（Rejected）。各 0/1；m1_un_* = 无导局口径。
+            # 训练 stats 的 m1_miss_games / m1_abort_games 数据源（分母=green_games）。
+            "m1_miss": int(info.get("m1Miss", 0)),
+            "m1_abort": int(info.get("m1Abort", 0)),
+            "m1_un_miss": int(info.get("m1UnMiss", 0)),
+            "m1_un_abort": int(info.get("m1UnAbort", 0)),
+            # M1 判别闸（2026-12-07）：本局答开/答不开/问时 key 齐否（各 0/1）。
+            # 训练 stats 由这三列组合出判别混淆矩阵：key 齐答不开 / key 不齐答开 = 误判。
+            "m1_judge_yes": int(info.get("m1JudgeYes", 0)),
+            "m1_judge_no": int(info.get("m1JudgeNo", 0)),
+            "m1_key_ready": int(info.get("m1KeyReady", 0)),
+            # M2 判别闸（2026-12-07）：答开/答不开/label（CanStart(ModeOpenT4)）各 0/1
+            "m2_judge_yes": int(info.get("m2JudgeYes", 0)),
+            "m2_judge_no": int(info.get("m2JudgeNo", 0)),
+            "m2_key_ready": int(info.get("m2KeyReady", 0)),
+            # P1 路线宏教师（2026-12-07）：route_active=路线 key 一次判（1=RouteActive）；
+            # route_m1/route_m2=本局 M1/M2 宏执行成功（各 0/1）。分母=route_active_games（P1 验收口径）。
+            "route_active": int(info.get("routeActive", 0)),
+            "route_m1": int(info.get("routeM1", 0)),
+            "route_m2": int(info.get("routeM2", 0)),
+            # P2 单步教师（2026-12-07）：本局路线内模型决策步数/教师行命中数（终局 info 的
+            # 每局累计计数器；命中率=teacher_rows 命中/teacher_rows，P2 冒烟验收口径）。
+            "teacher_rows": int(info.get("teacherSteps", 0)),
+            "teacher_hits": int(info.get("teacherHits", 0)),
             "grow": int(info.get("mGrow", 0)),
             "land_t1": int(info.get("mLandT1", -1)), "land_t3": int(info.get("mLandT3", -1)),
             "blood": int(info.get("mBlood", 0)), "bomb": int(info.get("mBomb", 0)),
@@ -90,6 +115,19 @@ def _keep_labels_of(info):
     if not isinstance(raw, (list, tuple)) or len(raw) != MAX_CARDS:
         return None
     return np.asarray(raw, dtype=np.float32)
+
+
+def _teacher_row_of(info):
+    """P2 单步教师（2026-12-07）：step/reset 响应 info.teacherRow → int（-1=无教师）。
+
+    C# TideHeadlessDriver.BuildResult 经 GreenStepTeacher.TryNextRow 给「路线下一步」的
+    动作表行下标（与 keepLabels 同口径：info 描述**下一个** obs 的决策点；reset 响应带
+    第一个 obs 的标签）。老协议无键 → -1（该步 CE 不计）。"""
+    raw = (info or {}).get("teacherRow", -1)
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return -1
 
 
 # ============================== 信念批次（2026-12-04）信念头标签 / 预言 argmax ==============================
@@ -364,12 +402,17 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
     cur_keep = None         # 上一步响应 info 的 keepLabels = 本步 obs 决策方的标签
     key_ban_list = []       # 每步 (MAX_ACTIONS,) bool（学习者步=key_mask 产物，否则全 False）
     key_mask_sev, key_mask_release = key_mask if key_mask is not None else (None, 0.0)
+    # P2 单步教师（2026-12-07）：每步的 CE 标签 = 上一步/reset 响应 info.teacherRow（-1=无）；
+    # 与 cur_keep 同机制（cur_info 由调用方跨窗口携带）。
+    teacher_list = []       # 每步 int（-1=该步无教师行，CE 不计）
     # 信念批次（2026-12-04）：信念头标签——cur_belief=本步决策时 info.belief（对手隐藏手牌/牌库），
     # per_step_play=本步响应 info.belief 的 (playSeat, playType)（Python 前向扫描出「下一张
     # 对手出牌」类别）。cur_info 由调用方跨窗口携带（reset 响应），缺省空表。
     belief_rows = []
     play_rows = []
     cur_belief = _belief_of(cur_info)
+    # P2 单步教师：本步 obs 的教师行标签（cur_info 的 teacherRow；首步=reset 响应携带）
+    cur_teacher = _teacher_row_of(cur_info)
     cur_info = cur_info or {}
     # 对手链跨窗口续跑（env 是 OpponentPoolEnv 且本局有快照对手时非 None）
     rstate_opp = getattr(env, "carry_rstate_opp", None)
@@ -380,6 +423,11 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
     # ≠3 维，经 merge_params_by_shape 热启动时该头自动落 fresh 初始化）
     aux_labels = np.zeros((num_steps, 3), dtype=np.float32)
     aux_mask = np.zeros((num_steps,), dtype=np.float32)
+    # 2026-12-07 判别闸辅助 BCE 标签（备用；train 侧 gate_aux_coef=0 时不计）：
+    # 两列=[M1 可开, M2 可开]；只在「闸被问」的那一步有效（gate_mask=1）。
+    # 标签取该步动作后 info 的 m1KeyReady / m2KeyReady（描述的是动作**前**的决策态，与 obs[step] 对齐）。
+    gate_label = np.zeros((num_steps, 2), dtype=np.float32)
+    gate_mask = np.zeros((num_steps, 2), dtype=np.float32)
     id_keep_list = []
     ep_win_start = 0        # 当前局在本窗口的首步下标（跨窗口续跑的局 = 0）
     ep_len_at_start = ep_len  # 当前局在窗口首步之前已累计的步数（跨窗口前段；新局 = 0）
@@ -473,11 +521,25 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
         if seats_list is not None:
             seats_list.append(seat)
         keep_list.append(cur_keep)
+        # P2 单步教师：本步 obs 的教师行（CE 标签；-1=无教师）
+        teacher_list.append(cur_teacher)
         # 信念批次：本步决策时的信念标签（对手隐藏手牌/牌库）+ 本步响应的出牌事件
         belief_rows.append(cur_belief)
 
         # 执行
         next_obs, reward, done, truncated, info = env.step(action_np)
+        # 2026-12-07 判别闸辅助标签：info 的 m1JudgeYes/No 是**本局累计**——只在计数
+        # 从 cur_info（上一步，闸前=0）跃迁的那一步取标签；否则闸后每一步都会被误标成闸步。
+        m1_prev = int(cur_info.get("m1JudgeYes", 0) or 0) + int(cur_info.get("m1JudgeNo", 0) or 0)
+        m1_cur = int(info.get("m1JudgeYes", 0) or 0) + int(info.get("m1JudgeNo", 0) or 0)
+        if m1_cur > m1_prev:
+            gate_label[step, 0] = float(info.get("m1KeyReady", 0) or 0)
+            gate_mask[step, 0] = 1.0
+        m2_prev = int(cur_info.get("m2JudgeYes", 0) or 0) + int(cur_info.get("m2JudgeNo", 0) or 0)
+        m2_cur = int(info.get("m2JudgeYes", 0) or 0) + int(info.get("m2JudgeNo", 0) or 0)
+        if m2_cur > m2_prev:
+            gate_label[step, 1] = float(info.get("m2KeyReady", 0) or 0)
+            gate_mask[step, 1] = 1.0
         # 信念批次：本步动作执行后的最后一张手牌出牌（belief_type 标签前向扫描用）；info.belief
         # 同时描述下一停靠点的隐藏手牌/牌库（与 next_obs 对齐，故下一步的 cur_belief 取它）。
         b_after = _belief_of(info)
@@ -488,6 +550,9 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
         # v24 P2：本响应 info.keepLabels 描述「下一停靠点 decider」的手牌 keep 标签——
         # 与下一步的 obs 逐位对齐（seats 同机制）；done 后由 reset 响应覆写。
         cur_keep = _keep_labels_of(info)
+        # P2 单步教师：本响应 info.teacherRow = 下一停靠点的教师行（与 next_obs 对齐；
+        # done 后由 reset 响应覆写）
+        cur_teacher = _teacher_row_of(info)
 
         rewards_list.append(reward)
         dones_list.append(done or truncated)
@@ -541,6 +606,7 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
             ep_ret, ep_len, ep_shaping = 0.0, 0, 0.0
             obs, info = env.reset()
             cur_keep = _keep_labels_of(info)  # v24 P2：新局首步的 keep 标签（reset 响应同源）
+            cur_teacher = _teacher_row_of(info)  # P2 单步教师：新局首步的教师行（reset 响应同源）
             cur_belief = _belief_of(info)     # 信念批次：新局首步的隐藏手牌/牌库标签
             cur_info = info or {}
             rstate = init_rstate(rnn_type)
@@ -617,6 +683,10 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
     key_row_ban = np.stack(key_ban_list) if key_ban_list else np.zeros(
         (num_steps, MAX_ACTIONS), dtype=bool)
 
+    # ---- P2 单步教师（2026-12-07）：每步 CE 标签（-1=无教师行，loss 不计）----
+    teacher_row = np.asarray(teacher_list, dtype=np.int32) if teacher_list else np.zeros(
+        (num_steps,), dtype=np.int32)
+
     data = {
         "obs": obs_list,
         "rstates": rstates_list,
@@ -649,6 +719,12 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
         "belief_type_valid": belief_type_valid,
         # v24 P2：key 铺地行退火禁矩阵（采样时已压 -1e9；更新期同口径传入 ppo_update）
         "key_row_ban": key_row_ban,
+        # P2 单步教师（2026-12-07）：每步教师行下标（(T,) int32；-1=无——该步 CE 不计；
+        # 标签源 C# GreenStepTeacher.TryNextRow，经 info.teacherRow 下发）
+        "teacher_row": teacher_row,
+        # 2026-12-07 判别闸辅助 BCE 标签（备用）：两列 [M1 可开, M2 可开] + 掩码
+        "gate_label": gate_label,
+        "gate_mask": gate_mask,
         # 信念批次：窗口末的 info（描述携带 obs 的决策点；下窗口 rollout 用它取 keep/信念首步标签）
         "next_info": cur_info,
         # L3-A 循环治理指标（§5.4/§5.6，train 侧聚合进 stats.jsonl）：

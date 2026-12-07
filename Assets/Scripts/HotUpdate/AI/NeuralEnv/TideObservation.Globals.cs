@@ -112,6 +112,15 @@ namespace CardCore.AI.NeuralEnv
                 g[PantherGapSlot] = Clamp((GreenPlan.PantherMinTotal - payable) / 15f, 0f, 1f);
                 var keep = GreenPlan.BuildKeepSet(core, me);
                 g[KeepSizeSlot] = keep != null ? Math.Min(keep.Count, 5) / 5f : 0f;
+                // 2026-12-07 判别闸可读特征（给状态不给答案）：key 计数 + M1Done + M2Key。
+                // 模型自己做 M1/M2 判断；这里只把手牌构成与「M1 是否已完成」显式化，
+                // 不再要求编码器从 pooled global 里数牌/逆推脚本记账。
+                g[HandSpiritSlot] = Clamp(GreenPlan.HandCopies(core, me, GreenPlan.NameSpirit) / 4f, 0f, 1f);
+                g[HandBloomSlot] = Clamp(GreenPlan.HandCopies(core, me, GreenPlan.NameBloom) / 4f, 0f, 1f);
+                g[HandReturnSlot] = Clamp(GreenPlan.HandCopies(core, me, GreenPlan.NameReturn) / 4f, 0f, 1f);
+                g[M1DoneSlot] = GreenPlan.M1Completed(core, me) ? 1f : 0f;
+                g[M2KeySlot] = (GreenPlan.HandCopies(core, me, GreenPlan.NameBloom) > 0
+                                && GreenPlan.HandCopies(core, me, GreenPlan.NameReturn) > 0) ? 1f : 0f;
             }
             else
             {

@@ -57,6 +57,9 @@ dotnet run --project TideSim -- --games 50 --matchup red-blue --seed 20261104
 dotnet run --project TideSim -- --scenario          # 红快攻策略闸（血偿准入 + 拆波 + 战后收尾资源闸，2026-11-30）
 dotnet run --project TideSim -- --tutorial-scenario # 固定盘面（红快攻7场景 + 蓝充盈9场景〔2026-11-30 v4 加 ⑦⑧⑨ 寒冬硬门槛〕 + 自由分支）
 dotnet run --project TideSim -- --red-lethal-ab     # 新旧红策略 A/B（同卡组先后手各 100；--games 200）
+dotnet run --project TideSim -- --green-general-survival --games 200 --seed 20261207
+                                                    # 绿=通用 general（无 GreenRamp）vs 红=RedAggro：只测绿先/后手存活回合 Tx（2026-12-07）
+                                                    # 加 --no-green-skill = 诊断臂（绿英雄技能「牺牲」不自动发动）
 dotnet run --project TideSim -- --blue-winter-check # 蓝策略闸（2026-11-30 v4：5 地/5 费硬门槛 8 项判定断言）
 dotnet run --project TideSim -- --blue-winter-ab    # 新旧蓝策略 A/B（2026-11-30 v4：同卡组先后手各 100；寒冬/充盈/潮痕碑读数）
 dotnet run --project TideSim -- --chain-cast        # 连锁直伤：两张法术各付一次代价（1 生物时第二张效果无效）+ 参照快照

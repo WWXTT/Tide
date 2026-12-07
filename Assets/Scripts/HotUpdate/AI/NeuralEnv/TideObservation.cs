@@ -144,7 +144,7 @@ namespace CardCore.AI.NeuralEnv
         // GreenPlan.LandBurnPriority 挑牌）；GreenCycle=14 扩 [4]modeIndex 0..3（0=旧两步/1=OpenT2/
         // 2=OpenT4/3=Payoff，整段内部执行）。卡特征 160/卡槽 191/动作 26 维/14 类型不变；
         // 卡表/效果/规则零改动（环境冻结 E16）。旧 checkpoint/ONNX/fixture 全部作废。
-        public const int LayoutVersion = 25; // v23 2026-11-29 动作预测：+2 卡特征（unmetMask[158]/fixableThisTurn[159]）；v24 2026-12-01 P2：globals→108（+8 计划量）；v25 2026-12-04 战场 9→10（原场地格复用）：卡槽每玩家 77→78/总 191→193（后续区域槽位整体 +1）、g 己方格块 9→10 格（globals 108→110，g[70..79] 占用+g[80..89] 邻接，后续 g 块整体 +2）。旧 checkpoint/ONNX/fixture 全部作废
+        public const int LayoutVersion = 26; // v23 动作预测；v24 P2 globals→108；v25 战场 9→10（globals 110）；v26（2026-12-07）globals→115（+3 key 计数 + M1Done + M2KeyReady）。旧 checkpoint/ONNX/fixture 作废
         public const int MaxCardsPerPlayer = 78; // v10：43→77（墓地 4→30、除外 8 入册）；v25：77→78（战场 9→10，后续区域槽位整体 +1）
         // v9 己方牌库块（尾接全局块，不走 ZoneLayout 每玩家偏移语义——专用 DeckBase+排序名次路径）：
         // v21 起槽=**唯一卡种类**上限（每种唯一卡一槽、[157] 写张数）——超过 30 种按排序键截断
@@ -251,7 +251,14 @@ namespace CardCore.AI.NeuralEnv
         //   g[101]   己方超上限**剩余待弃张数**（弃牌进行中=HandLimitDiscardGate 快照剩余；
         //            否则己方回合 max(0, 有效手牌−上限)；对手回合恒 0——对手回合超限走
         //            ZoneContainer 入手闸改投除外区，不产生弃牌步）
-        public const int NGlobal = 110; // v19：58→70（+12 元素块）；v20：→88（+9 占用码+9 格邻接）；v21：→97（+8 己方牌库标签+1 截断标记）；v21 定稿（2026-11-24）：→100（+3 手牌上限三槽）；v24（2026-12-01 P2）：→108（+8 绿计划量）；v25（2026-12-04 战场 9→10）：→110（g 己方格块 9→10 格、后续 g 块整体 +2）
+        // v26（2026-12-07 判别闸可读特征；Python 同步 115）：给状态不给答案——
+        //   g[110] 小精灵手牌张数/4（钳 0..1）
+        //   g[111] 沃土手牌张数/4
+        //   g[112] 归根手牌张数/4
+        //   g[113] M1Done（GreenPlan.M1Completed；本局 M1 已完成=1）
+        //   g[114] M2KeyReady（沃土≥1 ∧ 归根≥1 在手；M2 的 key 部分）
+        // 只作观测（模型仍自己判「能不能开」）；非绿循环卡组恒 0。
+        public const int NGlobal = 115; // v19：58→70；v20：→88；v21：→97；v21 定稿：→100；v24：→108；v25：→110；v26（2026-12-07）：→115（+3 key 计数 + M1Done + M2KeyReady）
         public const int DeckTagStart = 50; // v9 g[50..57] = DeckTagsOf（对方牌库开局标签）
         public const int OwnDeckTagStart = 90; // v21 g[88..95]→v25 g[90..97] = DeckTagsOf（己方牌库开局标签）
         public const int DeckTruncatedSlot = OwnDeckTagStart + 8; // v21 g[96]→v25 g[98]：己方牌库唯一卡超 DeckSlots 种被截断=1
@@ -273,6 +280,12 @@ namespace CardCore.AI.NeuralEnv
         public const int ReturnGapSlot = LandGapSlot + 1;            // g[107]
         public const int PantherGapSlot = ReturnGapSlot + 1;         // g[108]
         public const int KeepSizeSlot = PantherGapSlot + 1;          // g[109]
+        // v26（2026-12-07）判别闸可读特征五槽（给状态不给答案；非绿循环卡组恒 0）
+        public const int HandSpiritSlot = KeepSizeSlot + 1;          // g[110]
+        public const int HandBloomSlot = HandSpiritSlot + 1;         // g[111]
+        public const int HandReturnSlot = HandBloomSlot + 1;         // g[112]
+        public const int M1DoneSlot = HandReturnSlot + 1;            // g[113]
+        public const int M2KeySlot = M1DoneSlot + 1;                 // g[114]
         // 动作特征槽（v8 8→11 维；v13 11→12；v14 12→14；v17 14→17=P1 v0.3 移动/宣言）：
         // [0]valid [1]type [2]sourceIndex [3]targetIndex [4]modeIndex
         // [5]actionCost [6]effectIdentity [7]targetKind + v8 多目标追加：

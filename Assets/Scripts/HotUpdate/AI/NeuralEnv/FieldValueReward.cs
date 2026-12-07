@@ -75,13 +75,10 @@ namespace CardCore.AI.NeuralEnv
         /// **只对红预组座位**把角色生命从 0.6/点提到 **2.0/点**（该座位的 Φ 双方生命同权），全局仍 0.6。
         /// 消费口：`TideHeadlessDriver.Step` 按 `_seatTheme[seat]=="red"` 传 lifeWeight。</summary>
         public static float RedAggroLifeWeight = 2.0f;
-        /// <summary>绿慢速专用地牌权重（v24 2026-12-01 P2，规划 §4「绿座位 Φ 铺地 −1→0」）：
-        /// 绿前 3 回合的主要动作就是把手牌铺成地，而全局口径「手 3 / 地 2」使铺地净 −1——梯度与绿
-        /// 赢法反向（E06）。**只对绿预组座位**把地牌从 2.0/块提到 **3.0/块**（该座位 Φ 双方地牌同权，
-        /// 与红座位生命先例同型），铺地净额=−3+3=**0**（Φ 中性）；横置产元素仍 +1、非绿座位不变。
-        /// 消费口：`TideHeadlessDriver.Step` 按 `_seatTheme[seat]=="green"` 传 landWeight。
-        /// 已知后果（规划 §6 风险）：T4 献 8 地的中途 Φ 下探加深（−16→−24），归根回收后回正；
-        /// 链奖励默认 0（E05 算账），不放大该缺口。</summary>
+        /// <summary>绿慢速专用地牌权重（v24 2026-12-01 P2 曾把绿座位提到 3.0；**2026-12-04 用户定案
+        /// 撤回**：绿座位不再特殊，地牌统一 2.0/块——该座位 Φ 双方地牌同权，铺地净 −3+2=−1，
+        /// 与其它卡组一致；横置产元素 +1 才补回。见下方 <see cref="LandTokenWeight"/> 全局值。
+        /// 消费口：`TideHeadlessDriver.Step` 按 `_seatTheme[seat]=="green"` 传 landWeight。</summary>
         public static float GreenSeatLandWeight = 2.0f;   // 2026-12-04 用户定案：绿座位不再特殊——手牌 3、地 2（与其它卡组一致），落下即 −1，横置产费 +1 才补回
         /// <summary>绿座位「地牌上限」势能权重（2026-12-06 用户口径：早盘杠杆加给沃土）。
         /// 上限只由沃土 +2/张抬 → 每张沃土 = +2×该权重 的 Φ；状态项，不是固定奖金。
@@ -413,7 +410,7 @@ namespace CardCore.AI.NeuralEnv
         // ======================================== 资源价值 ========================================
 
         /// <summary>某玩家的资源价值（生命 + 护甲 + 法力 bank + 地牌 + 手牌）。
-        /// landWeight：地牌权重覆盖（v24 绿座位专用 GreenSeatLandWeight=3.0——铺地 Φ 中性；
+        /// landWeight：地牌权重覆盖（2026-12-04 起绿座位与全局同值 2.0；v24 的 3.0 已退役——
         /// null=全局 LandTokenWeight=2.0，双方地牌同权，与红座位生命先例同型）。</summary>
         public static float ResourceValue(GameCore core, Player player, bool includeHand = true, float? lifeWeight = null, float? landWeight = null)
         {

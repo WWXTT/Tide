@@ -657,6 +657,28 @@ namespace CardCore.Editor.TideHeadless
                     // 无引导局（greenGuide=0）同口径计数：验收看「模型自己识别」那列
                     m1UnPick = r.ModelM1UnguidedPicks,
                     m1UnDone = r.ModelM1UnguidedDone,
+                    // 分步编码 M1 奖惩（2026-12-07）：窗口开着没点（miss）/ 点了但执行器中止（abort）各 0/1
+                    m1Miss = r.ModelM1Miss,
+                    m1Abort = r.ModelM1Abort,
+                    m1UnMiss = r.ModelM1UnguidedMiss,
+                    m1UnAbort = r.ModelM1UnguidedAbort,
+                    // 2026-12-07 判别闸：本局答开/答不开/问时 key 齐否（各 0/1）→ stats 混淆矩阵
+                    m1JudgeYes = r.ModelM1JudgeYes,
+                    m1JudgeNo = r.ModelM1JudgeNo,
+                    m1KeyReady = r.ModelM1JudgeKeyReady,
+                    // 2026-12-07 M2 判别闸：答开/答不开/label（CanStart(ModeOpenT4)）
+                    m2JudgeYes = r.ModelM2JudgeYes,
+                    m2JudgeNo = r.ModelM2JudgeNo,
+                    m2KeyReady = r.ModelM2JudgeKeyReady,
+                    // P1 路线宏教师（2026-12-07）：一次判结果 + M1/M2 宏执行状态（各 0/1）
+                    routeActive = r.RouteActive,
+                    routeM1 = r.RouteM1,
+                    routeM2 = r.RouteM2,
+                    // P2 单步教师（2026-12-07）：下一停靠点教师行下标（-1=无；CE 标签）+
+                    // 本局路线内步数/命中数（命中率=hits/steps，P2 冒烟验收口径 §4.1）
+                    teacherRow = r.TeacherRow,
+                    teacherSteps = r.TeacherSteps,
+                    teacherHits = r.TeacherHits,
                     // 本步所在局的引导档（0=无引导）；stats 用它把绿色局分成有导/无导两个分母
                     m1Guide = GreenPlan.GuideMode > 0 ? 1 : 0,
                     phiBefore = r.ModelPhiBefore,
@@ -727,6 +749,17 @@ namespace CardCore.Editor.TideHeadless
             // 分步编码 M1（2026-12-05）：本局模型侧 M1 识别（选中且引擎接受）/ M1 完美释放（端态校验通过）计数；
             // m1Un* = 无引导局同口径；m1Guide = 本步所在局引导档（0=无引导）
             public int m1Pick; public int m1Done; public int m1UnPick; public int m1UnDone; public int m1Guide;
+            // 分步编码 M1 奖惩（2026-12-07）：miss=窗口开着没点（放弃 M1）/ abort=点了但执行器中止；各 0/1
+            public int m1Miss; public int m1Abort; public int m1UnMiss; public int m1UnAbort;
+            // M1 判别闸（2026-12-07）：答开/答不开/问时 key 齐否（各 0/1）——训练 stats 的判别混淆矩阵源
+            public int m1JudgeYes; public int m1JudgeNo; public int m1KeyReady;
+            // M2 判别闸（2026-12-07）：答开/答不开/label（CanStart(ModeOpenT4)）各 0/1
+            public int m2JudgeYes; public int m2JudgeNo; public int m2KeyReady;
+            // P1 路线宏教师（2026-12-07）：routeActive=一次判（路线 key 齐否）/ routeM1·routeM2=宏执行成功（各 0/1）
+            public int routeActive; public int routeM1; public int routeM2;
+            // P2 单步教师（2026-12-07）：teacherRow=下一停靠点教师行下标（-1=无；CE 标签，
+            // 与 keepLabels 同口径描述下一 obs）；teacherSteps/teacherHits=本局路线内步数/命中数
+            public int teacherRow; public int teacherSteps; public int teacherHits;
             // 2026-11-23 追加：绿成长（沃土打出 / T1·T3 地数）+ 红法术线（血偿/炸弹/同回合斩杀尝试）
             public int mGrow; public int mLandT1; public int mLandT3; public int mBlood; public int mBomb; public int mCombo;
             // 2026-11-23 考察项：攻击目标分类——safe=打已横置且无警戒（不吃反击）/ risky=未横置或有警戒 / face=打角色

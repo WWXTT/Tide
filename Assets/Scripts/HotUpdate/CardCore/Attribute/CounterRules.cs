@@ -840,6 +840,8 @@ namespace CardCore.Attribute
                 var spec = Find(kv.Key);
                 if (!purgeAll && spec.Class == CounterClass.Exception)
                     continue; // 生效自减类跨区存活
+                if (purgeAll && spec.Class == CounterClass.System)
+                    continue; // 系统指示物：净化/驱散都不清除
                 RevertStat(card, kv.Key, spec.StatKind);
                 removed.Add(kv.Key);
                 removedLayers.Add(kv.Value);
@@ -1180,3 +1182,8 @@ namespace CardCore.Attribute
         }
     }
 }
+
+/// <summary>
+/// 2026-12-07 新增：系统指示物（CounterClass.System）在净化（PurgeAll）和驱散（ClearAll）时都不清除，
+/// 只能通过特定引擎事件或游戏结束来移除。
+/// </summary>

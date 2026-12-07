@@ -20,6 +20,9 @@ namespace Tide.HotUpdate
         /// <summary>启动装配（原 CloudSave.TapCloudSaveBootstrap.Init：SDK Init→静默登录→启动同步旁路）。</summary>
         void InitOnStartup();
 
+        /// <summary>是否已登录 TapTap（单机风味/未登录=false）。主界面对话的选项条件用，不暴露 SDK 类型。</summary>
+        bool IsLoggedIn { get; }
+
         /// <summary>主菜单 Build 期挂件（2026-11-22 登录迁移定案：TapTap 登录/云存档/退出登录
         /// 全部迁入主菜单设置面板账号区；2026-11-23 烘焙改版：slot-login/slot-logout/up-cloud/
         /// down-cloud 四钮烘焙在 MainUI.prefab——实现侧按名绑定接线，TapLoginBadge/CloudSaveEntry
@@ -138,6 +141,9 @@ namespace Tide.HotUpdate
 
         /// <summary>TapTap 模块是否已装（联机风味 true——UI 显隐/入口拦截用）。</summary>
         public static bool HasModule => Module != null;
+
+        /// <summary>是否已登录 TapTap（模块缺席/未登录=false；主界面对话「我是谁」选项条件用）。</summary>
+        public static bool IsLoggedIn => Module != null && Module.IsLoggedIn;
 
         /// <summary>扫域安装（幂等；HotUpdateEntry.Start 调用）。找不到实现=单机风味，只留一条日志。</summary>
         public static void InstallFromLoadedAssemblies()

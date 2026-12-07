@@ -49,13 +49,20 @@ namespace SynergyUI
         /// <summary>
         /// 对局终局上报（BattleScreen 胜负弹窗时调用）：教学局胜=关卡完成落档（负=进行中保留，
         /// 回菜单再点教学按钮重开）；挑战模式=按难度落战绩档（2026-10-06）。
-        /// 其余对局（普通本地）忽略。
+        /// 其余对局（普通本地）忽略；例外：木桩 AI 档（DummyDifficulty=2）胜利落
+        /// ChallengeProgressManager.NeuralDummyBeaten（2026-12-08 主界面 Amy 分支用）。
         /// 教学四毕业连战（2026-11-02 改版·2026-11-11 重编号）例外：连战进行中单场胜利不落档——过课判据=三场全胜，
         /// 记账与落档归终局弹窗链（BattleTutorialDirector.PromptGauntletOverAsync 调
         /// LunzhuanGauntlet.ReportWin，满 3 胜才 MarkTutorialCompleted）。
         /// </summary>
         public static void ReportBattleResult(BattleMode mode, bool playerWon)
         {
+            // 木桩 AI 档（DummyDifficulty=2，训练后 NeuralAiDriver）胜利：落 ChallengeProgress 的
+            // neuralDummyBeaten，供主界面 Amy「我应该做什么」最后一档用（2026-12-08）。
+            if (playerWon && mode == BattleMode.LocalAI && BattleEntry.DummyTest
+                && BattleEntry.DummyDifficulty == 2)
+                ChallengeProgressManager.Instance.MarkNeuralDummyBeaten();
+
             if (mode == BattleMode.Tutorial)
             {
                 if (BattleEntry.TutorialId == TutorialProgressManager.LunzhuanId

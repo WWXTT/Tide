@@ -657,6 +657,18 @@ namespace Tide.Live2D
         }
 
         /// <summary>
+        /// 绑定说话音源（2026-12-08 主界面对话配音）：赋值后按该源输出 RMS 自动驱动口型。
+        /// 保留 <see cref="_autoBindVoiceSource"/> 开关：显式源存活期间按名自动绑定会让位
+        /// （<see cref="TryBindVoiceSource"/> 见 _voiceSource 非空直接返回）；主菜单销毁后
+        /// 源变 null，教学配音的 <c>tutorial-voice</c> 还能照常自动接上。
+        /// </summary>
+        public void SetVoiceSource(AudioSource source)
+        {
+            _voiceSource = source;
+            _mouthTarget = 0f;
+        }
+
+        /// <summary>
         /// 切换表情。<paramref name="expressionName"/> 为 .exp3 资产名（可带或不带 .exp3 后缀）；
         /// 传 null 或空串表示清除表情。
         /// </summary>
@@ -1200,6 +1212,9 @@ namespace Tide.Live2D
 
             _mouthCurrent = Mathf.Lerp(_mouthCurrent, _mouthTarget, 1f - Mathf.Exp(-_mouthSharpness * deltaTime));
             _mouthController.MouthOpening = Mathf.Clamp01(_mouthCurrent);
+            
+            // 同时控制左右宽度 ParamMouthForm，与 Mouth_Open 同步
+            Write("ParamMouthForm", Mathf.Clamp01(_mouthCurrent), 1f);
         }
 
         /// <summary>

@@ -1,4 +1,4 @@
-"""
+﻿"""
 Tide 特征维度常量与辅助函数（对应 ygo-agent 的 features.py）。
 
 TideObservation 产出的扁平特征向量：
@@ -214,7 +214,7 @@ MAX_CARDS = 193 # v25（2026-12-04 战场 9→10·原场地格复用）：191→
 # AtomTypeIndex/4096（不足补 0，无效果行全 0）+[25] 原子数/16；同批 PlayLand 折叠键并来源卡身份
 #（C8：放地行此前被折成 1 行、模型不能选「烧哪张」）。globals/卡特征/卡槽不变。旧 checkpoint/
 # ONNX/fixture 全部作废（动作编码器输入 276→282）。
-LAYOUT_VERSION = 25  # v25（2026-12-04 战场 9→10）：MAX_CARDS 191→193、N_GLOBAL 108→110、MOVE 行上限随格数 18→20；旧 v24（2026-12-01 P2 结构段，docs/AI训练_P2_改代码单_2026-12.md）：globals 100→108
+LAYOUT_VERSION = 26  # v25（2026-12-04 战场 9→10）：MAX_CARDS 191→193、N_GLOBAL 108→110、MOVE 行上限随格数 18→20；旧 v24（2026-12-01 P2 结构段，docs/AI训练_P2_改代码单_2026-12.md）：globals 100→108
 #（+8 绿计划量 g[100..107]：相位 one-hot×4 + 地差/归根缺口/阿格洛斯缺口/keep 集大小——判据 C# GreenPlan
 # 共享单源）；动作特征 [8] 由「恒 -1 次目标维」改义 **key 烧牌严重度**（-1=非逐张铺地行/0=烧非 key/
 # 1=烧 keep 集 key/2=烧手里最后一张归根·阿格洛斯——key mask 三段退火按此分档）；[20]pickMode 扩
@@ -292,7 +292,7 @@ N_ACTION_FEATURES = 26
 #   非绿循环卡组恒自由段）、+g[104] 地差 (11−池地)/11 钳 0..1、+g[105] 归根缺口 (6−可付总额)/6、
 #   +g[106] 阿格洛斯缺口 (15−可付总额)/15、+g[107] keep 集大小/5（可付总额=GetRemainingElementTotal
 #   与 g[58..69] 同源；非绿四量恒 0）。**P0 诊断断点②「承诺相位不可见」的修复面**。
-N_GLOBAL_FEATURES = 110
+N_GLOBAL_FEATURES = 115
 N_HISTORY_ACTIONS = 32
 H_ACTIONS_FEATS = 14
 N_RNN_CHANNELS = 512
@@ -442,4 +442,5 @@ def pad_or_truncate_actions(actions, max_actions=MAX_ACTIONS):
         padded = np.zeros((max_actions, N_ACTION_FEATURES), dtype=np.float32)
         padded[:n] = actions
         return padded
+
 

@@ -333,7 +333,7 @@ class TideRNNAgent(nn.Module):
 
         Returns:
             new_rstate, logits, value, aux, mask_logits, keep_logits,
-            belief_type_logits, belief_hand_logits, belief_deck_logits
+            belief_type_logits, belief_hand_logits, belief_deck_logits, gate_logits
               logits: (batch, max_actions)
               value:  (batch,)
               aux:    (batch, AUX_DIM=3) = [剩余步数/512（线性）, timeout 概率（sigmoid）,
@@ -344,6 +344,7 @@ class TideRNNAgent(nn.Module):
                       2=Enchantment）；训练期 CE，② 预言取 argmax（rollout/eval 侧）
               belief_hand_logits: (batch, N_NAME_POOL) = 对手手牌卡名桶 multi-label logits
               belief_deck_logits: (batch, N_NAME_POOL) = 对手牌库卡名桶 multi-label logits
+              gate_logits: (batch, 2) = [M1 可开, M2 可开] 的辅助 BCE logits（2026-12-07，默认 coef=0）
         """
         c = self.channels
 
@@ -476,8 +477,22 @@ class TideRNNAgent(nn.Module):
             kernel_init=nn.initializers.zeros, bias_init=nn.initializers.zeros,
         )(belief_hidden)                                           # (B, N_NAME_POOL)
 
+        # 10. 判别闸辅助 BCE 头（2026-12-07 用户口径；**备用**，默认 coef=0 不生效）：
+        #     两个 logit = [M1 可开, M2 可开]；标签由 info.m1KeyReady / m2KeyReady 在闸步下发，
+        #     只在闸步计 loss（gate_mask），pos_weight 由 args 按类给（M1 多数类、M2 少数类）。
+        #     只进 loss、不进 reward/观测；输出层零初始化（起步 logit=0, p=0.5），不冲击主干。
+        #     2026-12-07 加隐层（与 aux/mask/keep 头同构）：线性读 pooled global 数不出 key 张数，
+        #     隐层才能做「数牌 + 记 M1Done」的非线性组合。
+        gate_hidden = nn.relu(nn.Dense(
+            c, dtype=self.dtype, param_dtype=self.param_dtype,
+            kernel_init=default_fc_init)(enhanced_global))
+        gate_logits = nn.Dense(
+            2, dtype=self.dtype, param_dtype=self.param_dtype,
+            kernel_init=nn.initializers.zeros, bias_init=nn.initializers.zeros,
+        )(gate_hidden)                                             # (B, 2)
+
         return (new_rstate, logits, value, aux, mask_logits, keep_logits,
-                belief_type_logits, belief_hand_logits, belief_deck_logits)
+                belief_type_logits, belief_hand_logits, belief_deck_logits, gate_logits)
 
 
 def create_tide_agent(

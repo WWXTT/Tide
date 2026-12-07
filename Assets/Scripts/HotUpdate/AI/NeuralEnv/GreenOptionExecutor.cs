@@ -39,16 +39,30 @@ namespace CardCore.AI.NeuralEnv
     /// </summary>
     public static class GreenOptionExecutor
     {
-        public const int ModeGreenCycle = 0; // 旧两步（牺牲→归根），由 LAE.ApplyGreenCycle 处理
+        /// <summary>旧两步「牺牲→归根」（LAE.ApplyGreenCycle 处理）。2026-12-07 P1/P2：mode 0 行
+        /// 已从枚举表删除（模型侧无绿宏入口）；常量与 Apply 分发保留作兼容（P1 宏教师直调
+        /// mode 1/2、P2 单步教师走普通行，都不经此档）。</summary>
+        public const int ModeGreenCycle = 0;
         /// <summary>M1（2026-12-05 分步编码）：模型只判「T1/T2 现在能不能开」，脚本完美执行启动段。
-        /// 先手 T1=落 1 地→精灵→献 1→精灵#2；后手 T2=落 2 地→精灵×2→献 2→沃土。</summary>
+        /// 先手 T1=落 1 地→精灵→献 1→精灵#2；后手 T2=落 2 地→精灵×2→献 2→沃土。
+        /// 2026-12-07 P1/P2：mode 1 行已从枚举表删除——P1 宏教师由驱动调 ExecuteM1Perfect 代跑；
+        /// P2 单步教师（GreenStepTeacher）把本段拆成逐步行教给模型。</summary>
         public const int ModeOpenT2 = 1;
-        public const int ModeOpenT4 = 2;     // 落地 → 沃土#2 → 全献 → 归根 → 重铺 → 沃土#3
+        /// <summary>落地 → 沃土#2 → 全献 → 归根 → 重铺 → 沃土#3。2026-12-07 P1/P2：mode 2 行已从
+        /// 枚举表删除——P1 宏教师由驱动调 ApplyOpenT4 代跑；P2 单步教师逐步教（GreenStepTeacher）。</summary>
+        public const int ModeOpenT4 = 2;
         public const int ModePayoff = 3;     // 沃土 → （后手 2 精灵）→ 献 → 归根 → 重铺 → 阿格洛斯
         /// <summary>B 阶段尾段 option（2026-12-04 用户目标）：Setup（沃土/献/归根）由模型自己做，
         /// 本档只做 CastPayoff = 重铺到 11 → 阿格洛斯（差费时补沃土/精灵）。用于把 T5 起手到大哥的
         /// 15 个手工动作压成「沃土 + 献&归根 + 尾段」3 个决策，同时保留"模型自己开链"。</summary>
         public const int ModePayoffCast = 4;
+        /// <summary>M1 判别闸的「不开」档（2026-12-07）：零状态动作，只把 `GreenPlan.M1JudgeAnswered`
+        /// 置位——本回合不再问，下一次枚举回全表。选中它本身不改任何局面（不是取消 M1 的铺地/献）。
+        /// 与 mode 0..4 共用 GreenCycle，档位在动作特征 [4]。</summary>
+        public const int ModeDeclineM1 = 5;
+        /// <summary>M2 判别闸的「不开」档（2026-12-07）：零状态动作，只置 `GreenPlan.M2JudgeAnswered`；
+        /// 本回合不再问 M2，下一次枚举回全表。与 M1 的 mode 5 同构。</summary>
+        public const int ModeDeclineM2 = 6;
 
         /// <summary>最近一次失败图元（诊断只读：段名:图元:原因；成功后为 null）。</summary>
         public static string LastFail;
@@ -71,7 +85,22 @@ namespace CardCore.AI.NeuralEnv
             switch (modeIndex)
             {
                 case ModeOpenT2: ok = ExecuteM1Perfect(core, me); break; // 分步编码 M1：模型只决策，脚本完美执行
-                case ModeOpenT4: ok = ApplyOpenT4(core, me); break;
+                case ModeDeclineM1:
+                    // 判别闸的「不开」：零状态，只记已回答（本回合不再问；下一次枚举回全表）。
+                    GreenPlan.M1JudgeAnswered = true;
+                    ok = true;
+                    break;
+                case ModeDeclineM2:
+                    // M2 判别闸的「不开」：同上（2026-12-07，用户口径 M1/M2 都打开）。
+                    GreenPlan.M2JudgeAnswered = true;
+                    ok = true;
+                    break;
+                case ModeOpenT4:
+                    // 2026-12-07 判别闸：M2 行在窗口内无条件出现（key 不齐也出），这里先过
+                    // CanStart——答「开」但不可启动时零改动拒绝（`m2:not-ready`），就是负样本。
+                    if (!CanStart(core, me, ModeOpenT4)) { LastFail = "m2:not-ready"; ok = false; }
+                    else ok = ApplyOpenT4(core, me);
+                    break;
                 case ModePayoff: ok = ApplyPayoff(core, me); break;
                 case ModePayoffCast: ok = CastPayoff(core, me); break; // B 阶段：只做尾段
                 default: return false; // mode 0 不走这里（LAE.Apply 分发前置分流）
@@ -145,6 +174,8 @@ namespace CardCore.AI.NeuralEnv
             // 模型侧的献是 option 代跑的（不经过 loop.AfterActionApplied），这里补记引导口径需要的回合号。
             GreenPlan.SacrificeCastTurn = core.TurnEngine.TurnNumber;
             M1SuccessSeq++;
+            // 2026-12-07 用户口径：M2 可开的前置 = 本局 M1 已完成（M2 的 CanStart/label 都读它）。
+            GreenPlan.MarkM1Completed(core, me);
             if (Environment.GetEnvironmentVariable("TIDE_DEBUG_OPT") == "1")
                 Console.WriteLine($"[m1] ok p{(ReferenceEquals(core.Player1, me) ? 1 : 2)}"
                     + $" t={GreenPlan.TurnScale(core, me)} pool={GreenPlan.TotalLands(core, me)}"
@@ -169,10 +200,16 @@ namespace CardCore.AI.NeuralEnv
         /// 献前守恒闸：献 1 张（+1 彩）后第 2 只精灵（1 费）必须付得起；付不起就在献之前中止。</summary>
         private static bool ExecuteM1FirstPlayer(GameCore core, Player me)
         {
-            LayLandsTo(core, me, 1, Retain((GreenPlan.NameBloom, BloomRetain(core, me)), (GreenPlan.NameSpirit, 2)));
+            // 2026-12-07 修：retain 是**可烧预算**（不是保留数）——M1 必须留下本段要打的
+            // 2 精灵 + 1 沃土，预算 = 手牌册数 − 保留数；旧调用把 BloomRetain（保留口径）当预算，
+            // 手里只有 1 张沃土时会把唯一的沃土烧成地 → `M1P2:guard:bloom`。
+            LayLandsTo(core, me, 1, Retain(
+                (GreenPlan.NameBloom, M1BurnBudget(core, me, GreenPlan.NameBloom, 1)),
+                (GreenPlan.NameSpirit, M1BurnBudget(core, me, GreenPlan.NameSpirit, 2))));
             if (!Cast(core, me, GreenPlan.NameSpirit, GreenPlan.NameBloom, "M1P1:spirit1")) return Fail("M1P1:spirit1");
-            if (!AffordableAfterSacrifice(core, me, GreenPlan.NameSpirit, 1)) return Fail("M1P1:guard:spirit2");
-            if (!Sacrifice(core, me, 1)) return Fail("M1P1:sac");
+            if (!AffordableAfterSacrifice(core, me, GreenPlan.NameSpirit, 1,
+                    sacCands: M1SacrificeCandidates(core, me))) return Fail("M1P1:guard:spirit2");
+            if (!SacrificeM1(core, me, 1)) return Fail("M1P1:sac");
             // 入口 key 保证第 2 只精灵在手（StartupKeyReady=2 精灵）；不写“有才打”，否则半段也算成功。
             if (!Cast(core, me, GreenPlan.NameSpirit, GreenPlan.NameBloom, "M1P1:spirit2")) return Fail("M1P1:spirit2");
             return true;
@@ -185,14 +222,18 @@ namespace CardCore.AI.NeuralEnv
         /// `GetRemainingElementTotal` 里，不能再传 debit。</summary>
         private static bool ExecuteM1SecondPlayer(GameCore core, Player me)
         {
-            LayLandsTo(core, me, 2, Retain((GreenPlan.NameBloom, BloomRetain(core, me)), (GreenPlan.NameSpirit, 2)));
+            // 同 M1P1：retain 是可烧预算，留 2 精灵 + 1 沃土（2026-12-07 修 guard:bloom）。
+            LayLandsTo(core, me, 2, Retain(
+                (GreenPlan.NameBloom, M1BurnBudget(core, me, GreenPlan.NameBloom, 1)),
+                (GreenPlan.NameSpirit, M1BurnBudget(core, me, GreenPlan.NameSpirit, 2))));
             if (!Cast(core, me, GreenPlan.NameSpirit, GreenPlan.NameBloom, "M1P2:spirit1")) return Fail("M1P2:spirit1");
             if (!Cast(core, me, GreenPlan.NameSpirit, GreenPlan.NameBloom, "M1P2:spirit2")) return Fail("M1P2:spirit2");
-            if (!AffordableAfterSacrifice(core, me, GreenPlan.NameBloom, 2))
+            if (!AffordableAfterSacrifice(core, me, GreenPlan.NameBloom, 2,
+                    sacCands: M1SacrificeCandidates(core, me)))
                 return Fail("M1P2:guard:bloom");
             // 2026-12-05 修复（E20 缺陷 2 的落地口）：旧补丁只改守恒闸、把 Sacrifice 整行弄丢，
             // 后手 T2 变成「献 0 张直接打沃土」——2 彩不存在，沃土必然 notfound。这里恢复真献。
-            if (!Sacrifice(core, me, 2)) return Fail("M1P2:sac");
+            if (!SacrificeM1(core, me, 2)) return Fail("M1P2:sac");
             if (!Cast(core, me, GreenPlan.NameBloom, null, "M1P2:bloom")) return Fail("M1P2:bloom");
             return true;
         }
@@ -542,6 +583,8 @@ namespace CardCore.AI.NeuralEnv
 
         /// <summary>守恒闸（R1）：预演「按 cap 献完后」可用费是否 ≥ cardName 折后价——
         /// 不满足返回 false（调用方在**献之前**中止，LastBroken=false）。彩按每献 1 张 +1 估。
+        /// 2026-12-07 P2 单步教师：internal——GreenStepTeacher 的献前守恒闸同源复用
+        ///（闸不过=执行器会中止的步，教师同样不教）。
         ///
         /// 折后价口径（2026-12-05 修正）：`GameActions.GetCardCost` **已经**逐层套了
         /// 「费用降低（绿）」（CounterRules：每层绿费 −1，见 GameActions.Costs L101-108），
@@ -549,8 +592,9 @@ namespace CardCore.AI.NeuralEnv
         /// 的直接成因）。现在 need 直接用 GetCardCost.Total；同名多册取**最低实付**（与 Cast 取
         /// 折扣层最多那册同口径，避免「闸按 A 册算、Cast 打 B 册」）。spiritDiscount=段内**还要再打**
         /// 一只精灵时 −2（只用于入口预判；已打过精灵的段后闸必须传 false）。</summary>
-        private static bool AffordableAfterSacrifice(GameCore core, Player me, string cardName, int cap,
-            bool spiritDiscount = false, int debit = 0, int extraMana = 0)
+        internal static bool AffordableAfterSacrifice(GameCore core, Player me, string cardName, int cap,
+            bool spiritDiscount = false, int debit = 0, int extraMana = 0,
+            List<Entity> sacCands = null)
         {
             Card card = null;
             int need = int.MaxValue;
@@ -563,7 +607,9 @@ namespace CardCore.AI.NeuralEnv
             }
             if (card == null) return false; // 没有这张牌：让后续图元的 notfound 报错（语义同原版）
             if (spiritDiscount && GreenPlan.HandCopies(core, me, GreenPlan.NameSpirit) > 0) need = Math.Max(0, need - 2);
-            var cands = OrderedSacrificeCandidates(core, me);
+            // 2026-12-07：M1 献 1/2 只献场上刚放下去的生物 → 由调用方传入 M1SacrificeCandidates；
+            // 默认（M2/全献）仍用宽表。守卫的「献掉未横置地」与彩到账必须与实际献祭集合同源。
+            var cands = sacCands ?? OrderedSacrificeCandidates(core, me);
             int sacCount = cands.Count;
             if (cap >= 0 && sacCount > cap) sacCount = cap;
             // 2026-12-02 修正（复核 200 局 24 次 T4P1:guard:return）：旧式用 GetTotalAvailableMana
@@ -640,6 +686,10 @@ namespace CardCore.AI.NeuralEnv
                     return GreenPlan.M1ShouldStart(core, me);
                 case ModeOpenT4:
                 {
+                    // 2026-12-07 用户口径：M2 可开的前置 = **M1 已完成**（仅 M1 完成 + M2 key 齐全
+                    // 才算可开）。M1 未完成时 M2 行/label 一律 false；闸内答开会被 Apply 的
+                    // CanStart 零改动拒绝（`m2:not-ready`）。
+                    if (!GreenPlan.M1Completed(core, me)) return false;
                     // 2026-12-05（M2）：本回合已经打过沃土就别再接管——宏的第一步是 Cast(bloom)，
                     // 模型先打沃土再点 option 会得到 T4P1:bloom1:notfound（实测 M2 早段全是这个）。
                     // 不接管不等于惩罚：沃土已打时模型继续按权重走，option 行消失避免白丢一步。
@@ -720,8 +770,15 @@ namespace CardCore.AI.NeuralEnv
         /// ActivateHeroSkill → DrainStack。cap=-1 全献；cap≥0 取排序前 cap 张。
         /// 成功后置 LastBroken=true（此后任何失败=Broken，钩子交还脚本但不指望无损）。</summary>
         private static bool Sacrifice(GameCore core, Player me, int cap)
+            => SacrificeWith(core, me, cap, OrderedSacrificeCandidates(core, me));
+
+        /// <summary>M1 献 1/2（2026-12-07 用户规则）：只能献**场上刚放下去的生物**（本回合打出的
+        /// 小精灵）；元素池/元素区的地不是 M1 合法献祭目标。M2 全献仍走 OrderedSacrificeCandidates。</summary>
+        private static bool SacrificeM1(GameCore core, Player me, int cap)
+            => SacrificeWith(core, me, cap, M1SacrificeCandidates(core, me));
+
+        private static bool SacrificeWith(GameCore core, Player me, int cap, List<Entity> list)
         {
-            var list = OrderedSacrificeCandidates(core, me);
             if (list.Count == 0) return Fail("sac:nocand");
             if (cap >= 0 && list.Count > cap) list = list.Take(cap).ToList();
             if (list.Count == 0) return Fail("sac:empty");
@@ -753,8 +810,9 @@ namespace CardCore.AI.NeuralEnv
             return true;
         }
 
-        /// <summary>牺牲候选（Sacrifice 原子的收集+排序单源）：战场全部 + 池 + 元素池区，OrderSacrifice 排序。</summary>
-        private static List<Entity> OrderedSacrificeCandidates(GameCore core, Player me)
+        /// <summary>牺牲候选（Sacrifice 原子的收集+排序单源）：战场全部 + 池 + 元素池区，OrderSacrifice 排序。
+        /// 2026-12-07 P2 单步教师：internal——GreenStepTeacher 的献祭目标集合同源复用。</summary>
+        internal static List<Entity> OrderedSacrificeCandidates(GameCore core, Player me)
         {
             var raw = new List<Entity>();
             var seen = new HashSet<Card>();
@@ -770,10 +828,29 @@ namespace CardCore.AI.NeuralEnv
             return raw.Count == 0 ? raw : HeroSkillTargetPolicy.OrderSacrifice(core, me, raw);
         }
 
+        /// <summary>M1 献祭候选（2026-12-07 用户规则）：只允许**场上刚放下去的生物**（小精灵）；
+        /// 元素池/元素区的地不是 M1 合法献祭目标。M1P1 献 1、M1P2 献 2；M2 全献仍用宽表。</summary>
+        internal static List<Entity> M1SacrificeCandidates(GameCore core, Player me)
+        {
+            var raw = new List<Entity>();
+            foreach (var x in core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>())
+                if (x != null && x.IsAlive && GreenPlan.NameOf(x) == GreenPlan.NameSpirit) raw.Add(x);
+            return raw.Count == 0 ? raw : HeroSkillTargetPolicy.OrderSacrifice(core, me, raw);
+        }
+
         /// <summary>沃土段内保留数（脚本 §10④ 口径）：手里 ≥3 张留 2（本段 1 张 + T5 的 1 张）、
         /// 否则留 1（只保本段要打的那张）——静态留 2 会在 2~3 张局把铺地全封死（实测 v6 先手 7→3）。</summary>
         private static int BloomRetain(GameCore core, Player me)
             => GreenPlan.HandCopies(core, me, GreenPlan.NameBloom) >= 3 ? 2 : 1;
+
+        /// <summary>M1 铺地可烧预算（2026-12-07 修 `M1P2:guard:bloom`）：`LayLandsTo` 的 retain
+        /// 是**可烧张数**（`PickBurnCard` 在 retain[n]&lt;=0 时拒烧，每烧一张减一），不是保留数。
+        /// M1 必须留下本段要打的 2 精灵 + 1 沃土，所以预算 = 手牌册数 − 保留数。
+        /// 旧调用把 `BloomRetain`（保留口径 1/2）直接当预算传，手里只有 1 张沃土时会把它烧成地
+        /// （`[lay-burn] name=沃土`），随后盾卫闸 `M1P2:guard:bloom`——2026-12-07 无导 200 局
+        /// 9/115 次即此，复跑日志坐实。不改 M2/T4 的 retain（那里需要烧 key 卡换地数）。</summary>
+        private static int M1BurnBudget(GameCore core, Player me, string name, int keep)
+            => Math.Max(0, GreenPlan.HandCopies(core, me, name) - keep);
 
         /// <summary>段内保留集（R2）：name→手中保留册数；铺地烧牌时扣减计数。</summary>
         private static Dictionary<string, int> Retain(params (string name, int count)[] items)
@@ -871,8 +948,9 @@ namespace CardCore.AI.NeuralEnv
             => MinCostBill(core, me, GreenPlan.NamePanther);
 
         /// <summary>铺地锁色（2026-12-05）：给了 coverBill 就选「该卡能锁、且缺口最大」的色；
-        /// 否则回落 GreenPlan.LandColor（前 3 块绿、其余主色）。</summary>
-        private static ManaType? PickLandColor(GameCore core, Player me, Card card,
+        /// 否则回落 GreenPlan.LandColor（前 3 块绿、其余主色）。
+        /// 2026-12-07 P2 单步教师：internal——GreenStepTeacher 的锁色图元同源复用。</summary>
+        internal static ManaType? PickLandColor(GameCore core, Player me, Card card,
             Dictionary<ManaType, int> coverBill)
         {
             if (coverBill != null)
@@ -946,8 +1024,10 @@ namespace CardCore.AI.NeuralEnv
         /// 「回收后保留集外全铺」，回合级 keep 比段内需要保守——2 沃土/多只精灵会被误保导致铺不满）；
         /// 保护=段内可烧余量（`retain`，实为「允许烧 N 张」的预算，见 LayLandsTo 头注）∪ 手里最后一张
         /// 归根/阿格洛斯（IsKeyForLandFold 空keep 口径）∪ 折扣卡永不当地。
-        /// 排序=LandBurnPriority 降序；给了 coverBill 时**能补缺色的卡优先**。</summary>
-        private static Card PickBurnCard(GameCore core, Player me, Dictionary<string, int> retain,
+        /// 排序=LandBurnPriority 降序；给了 coverBill 时**能补缺色的卡优先**。
+        /// 2026-12-07 P2 单步教师：internal——GreenStepTeacher 的铺地图元同源复用
+        /// （教师教的=执行器在同局面会烧的那张）。</summary>
+        internal static Card PickBurnCard(GameCore core, Player me, Dictionary<string, int> retain,
             Dictionary<ManaType, int> coverBill = null)
         {
             Card best = null;

@@ -227,8 +227,9 @@ def make_ppo_update(args):
                     b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep,
                     b_keep_target, b_keep_valid, b_key_row_ban,
                     b_belief_type_target, b_belief_type_valid,
-                    b_belief_hand_target, b_belief_deck_target, b_belief_name_valid)
-                   → (ts, loss, 诊断十元组)
+                    b_belief_hand_target, b_belief_deck_target, b_belief_name_valid,
+                    b_gate_label, b_gate_mask, b_teacher_row)
+                   → (ts, loss, 诊断十五元组)
       b_aux_labels (N,3) / b_aux_mask (N,)：辅助头标签与有效性（rollout_common 按局回填；
       三维=[剩余步数/512, timeout, 到达链目标态]——S3-3 2026-11-26 扩第三维，旧 2 维
       checkpoint 热启动时 aux 头经 merge_params_by_shape 落 fresh）
@@ -243,8 +244,11 @@ def make_ppo_update(args):
       b_belief_type_target/valid (N,)：对手下一张出牌类别（0..2）与有效性（信念批次 2026-12-04）
       b_belief_hand_target/b_belief_deck_target (N, N_NAME_POOL)：对手隐藏手牌/牌库卡名桶 multi-label
       b_belief_name_valid (N,)：名字标签有效性（老协议/窗口末=0，不计 loss）
-      诊断十元组 = (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss,
-                   keep_loss, belief_loss, belief_type_acc)
+      b_teacher_row (N,) int32：P2 单步教师 CE 标签（2026-12-07）——info.teacherRow
+      （C# GreenStepTeacher 路线下一步行下标；-1=无教师，该步 CE 不计）
+      诊断十五元组 = (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss,
+                    keep_loss, belief_loss, belief_type_acc, gate_loss, gate_acc,
+                    teacher_loss, teacher_hit, teacher_rows)
     """
 
     @jax.jit
@@ -252,10 +256,12 @@ def make_ppo_update(args):
                    b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep,
                    b_keep_target, b_keep_valid, b_key_row_ban,
                    b_belief_type_target, b_belief_type_valid,
-                   b_belief_hand_target, b_belief_deck_target, b_belief_name_valid):
+                   b_belief_hand_target, b_belief_deck_target, b_belief_name_valid,
+                   b_gate_label, b_gate_mask, b_teacher_row):
         def loss_fn(params):
             (_, logits, values, aux_pred, mask_logits, keep_logits,
-             belief_type_logits, belief_hand_logits, belief_deck_logits) = ts.apply_fn(
+             belief_type_logits, belief_hand_logits, belief_deck_logits,
+             gate_logits) = ts.apply_fn(
                 params, b_rstates, b_obs, id_keep=b_id_keep,
                 method=TideRNNAgent.forward_with_mask)
             # v24 P2：key 铺地行退火禁令——与采样侧同一份禁矩阵（rollout 记录入批），
@@ -309,15 +315,40 @@ def make_ppo_update(args):
                                 == b_belief_type_target).astype(jnp.float32)
                                * b_belief_type_valid).sum()
                               / jnp.maximum(b_belief_type_valid.sum(), 1.0))
+            # 判别闸辅助 BCE（2026-12-07，备用）：两列 [M1 可开, M2 可开]，只在闸步（gate_mask=1）
+            # 计 loss；pos_weight 按类给（args.gate_pos_weight_m1/m2），压类别不平衡。
+            gate_bce = (jnp.maximum(gate_logits, 0.0) - gate_logits * b_gate_label
+                        + jnp.log1p(jnp.exp(-jnp.abs(gate_logits))))
+            gate_pw = jnp.asarray([args.gate_pos_weight_m1, args.gate_pos_weight_m2],
+                                  dtype=jnp.float32)[None, :]
+            gate_w = 1.0 + (gate_pw - 1.0) * b_gate_label
+            gate_loss = ((gate_bce * gate_w * b_gate_mask).sum()
+                         / jnp.maximum(b_gate_mask.sum(), 1.0))
+            gate_correct = (((gate_logits > 0.0) == (b_gate_label > 0.5))
+                            .astype(jnp.float32) * b_gate_mask)
+            gate_acc = gate_correct.sum() / jnp.maximum(b_gate_mask.sum(), 1.0)
+            # P2 单步教师 CE（2026-12-07，计划 §3.2）：teacherRow≥0 的步对动作 logits 的多类 CE——
+            # 教师行=路线下一步（M1/M2 窗口内）；-1 的步 mask=0 不计（分母护栏 → 0、梯度 0）。
+            # logits 已 key-row-ban（教师行是路线行，不在 ban 里——ban 只烧 key 铺地行）。
+            t_mask = (b_teacher_row >= 0).astype(jnp.float32)
+            t_idx = jnp.maximum(b_teacher_row, 0)
+            teacher_ce = -logp_all[jnp.arange(b_actions.shape[0]), t_idx]
+            teacher_loss = (teacher_ce * t_mask).sum() / jnp.maximum(t_mask.sum(), 1.0)
+            # 诊断（不进梯度）：教师行 argmax 命中率（CE 降但命中率不升 → 查行标签/教师线）
+            teacher_hit = (((jnp.argmax(logits, axis=-1) == t_idx).astype(jnp.float32)
+                            * t_mask).sum() / jnp.maximum(t_mask.sum(), 1.0))
             loss = (pg_loss + args.vf_coef * v_loss - args.ent_coef * entropy
                     + args.aux_coef * aux_loss + args.mask_aux_coef * mask_loss
                     + args.keep_aux_coef * keep_loss
-                    + args.belief_aux_coef * belief_loss)
+                    + args.belief_aux_coef * belief_loss
+                    + args.gate_aux_coef * gate_loss
+                    + args.teacher_bc_coef * teacher_loss)
             # 诊断量（不进梯度）：k3 KL 估计（恒非负）与 clip 触发率——epoch≥2 才有意义
             approx_kl = ((ratios - 1.0) - logratio).mean()
             clipfrac = (jnp.abs(ratios - 1.0) > args.clip_coef).mean()
             return loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss,
-                          keep_loss, belief_loss, belief_type_acc)
+                          keep_loss, belief_loss, belief_type_acc, gate_loss, gate_acc,
+                          teacher_loss, teacher_hit, t_mask.sum())
 
         (loss, diag), grads = jax.value_and_grad(loss_fn, has_aux=True)(ts.params)
         ts = ts.apply_gradients(grads=grads)
@@ -377,6 +408,16 @@ class Args:
     # 信念头（信念批次 2026-12-04 隐藏信息闭环，docs/AI训练_实施规划 §5C）：aux=对手下一张类别 CE +
     # 对手手牌/牌库卡名 multi-label BCE，只做辅助任务（不进 reward、不改最优策略）；0 = 关闭
     belief_aux_coef: float = 0.1
+    # 判别闸辅助 BCE 头（2026-12-07，备用）：两列 [M1 可开, M2 可开] 的 masked BCE；
+    # 标签由 info.m1KeyReady / m2KeyReady 在闸步下发；pos_weight 按类给（M1 多数类、M2 少数类）；
+    # 只进 loss、不进 reward/观测。默认 0 = 关（旧行为零差），做对照跑时再开。
+    gate_aux_coef: float = 0.0
+    gate_pos_weight_m1: float = 1.0
+    gate_pos_weight_m2: float = 1.0
+    # P2 单步教师 CE（2026-12-07，docs/绿预组_P2_单步教师_20261207.md §3.2）：teacherRow≥0 的步
+    # 对动作 logits 的多类 CE（教师行=路线下一步）；只进 loss、不改 reward/观测；0 = 关（零差）。
+    # 教师行不在 key-row-ban 里（ban 只烧 key 铺地行，路线行非 key），CE 不受影响。
+    teacher_bc_coef: float = 0.0
     # key 铺地行退火三段表（v24 P2，用户拍板 2026-12-01；rollout_common.key_mask_schedule）：
     # step < expand（默认 50k）只禁「烧手里最后一张归根/阿格洛斯」（[8]==2）；expand..until
     # （100k）扩到整个 keep 集（[8]≥1）；until..until+release（50k）按比例随机解禁线性放开；
@@ -1112,7 +1153,28 @@ def train(args: Args):
                 # 无导列（greenGuide=0）单独统计：验收看「模型自己识别」，不被引导架着走。
                 "m1_pick_games": 0, "m1_done_games": 0,
                 "m1_unguided_games": 0, "m1_unguided_pick_games": 0,
-                "m1_unguided_done_games": 0}
+                "m1_unguided_done_games": 0,
+                # 分步编码 M1 奖惩（2026-12-07）：漏判局（窗口开着没点，本局放弃 M1）/
+                # 中止局（点了但执行器 Rejected）。与 pick/done 互补：绿色局里每个 M1 窗口
+                # 恰落进 pick / miss / abort 之一。分母=green_games。
+                "m1_miss_games": 0, "m1_abort_games": 0,
+                "m1_unguided_miss_games": 0, "m1_unguided_abort_games": 0,
+                # M1 判别闸（2026-12-07）：问过几局 / 答开 / 答不开 / 标签（问时 key 齐）/
+                # 双向误判。只在 TIDE_M1_JUDGE_GATE=1 的跑里非零。
+                "m1_judge_games": 0, "m1_judge_yes_games": 0, "m1_judge_no_games": 0,
+                "m1_judge_key_ready_games": 0,
+                "m1_judge_wrong_yes_games": 0, "m1_judge_wrong_no_games": 0,
+                # M2 判别闸（2026-12-07，用户口径 M1/M2 都打开）：同 M1 口径；
+                # label = CanStart(ModeOpenT4)（不是执行成功）。
+                "m2_judge_games": 0, "m2_judge_yes_games": 0, "m2_judge_no_games": 0,
+                "m2_judge_key_ready_games": 0,
+                "m2_judge_wrong_yes_games": 0, "m2_judge_wrong_no_games": 0,
+                # P1 路线宏教师（2026-12-07）：路线 key 一次判为真的局（routeActive）及
+                # 其中 M1/M2 宏执行成功局（routeM1/routeM2）。宏=驱动代跑，不是模型动作。
+                "route_active_games": 0, "route_m1_games": 0, "route_m2_games": 0,
+                # P2 单步教师（2026-12-07）：路线局的路线内步数合计/教师行命中合计
+                #（命中率=hits/rows，P2 冒烟验收 ≥0.95，计划 §4.1）。
+                "teacher_rows": 0, "teacher_hits": 0}
 
             # ==================== Rollout ====================
             rollout_data = []
@@ -1216,6 +1278,54 @@ def train(args: Args):
                             behav_win["m1_pick_games"] += 1
                         if int(b.get("m1_done", 0)) > 0:
                             behav_win["m1_done_games"] += 1
+                        # 分步编码 M1 奖惩（2026-12-07）：漏判局 / 中止局（每局 0/1）
+                        if int(b.get("m1_miss", 0)) > 0:
+                            behav_win["m1_miss_games"] += 1
+                        if int(b.get("m1_abort", 0)) > 0:
+                            behav_win["m1_abort_games"] += 1
+                        # M1 判别闸（2026-12-07）：问过 / 答开 / 答不开 / 标签 / 双向误判
+                        # 误判口径：key 不齐答开 = wrong_yes；key 齐答不开 = wrong_no。
+                        _jy = int(b.get("m1_judge_yes", 0))
+                        _jn = int(b.get("m1_judge_no", 0))
+                        _jkr = int(b.get("m1_key_ready", 0))
+                        if _jy or _jn:
+                            behav_win["m1_judge_games"] += 1
+                            if _jy:
+                                behav_win["m1_judge_yes_games"] += 1
+                            if _jn:
+                                behav_win["m1_judge_no_games"] += 1
+                            if _jkr:
+                                behav_win["m1_judge_key_ready_games"] += 1
+                            if _jy and not _jkr:
+                                behav_win["m1_judge_wrong_yes_games"] += 1
+                            if _jn and _jkr:
+                                behav_win["m1_judge_wrong_no_games"] += 1
+                        # M2 判别闸（2026-12-07）：同 M1 口径，label = CanStart(ModeOpenT4)
+                        _m2y = int(b.get("m2_judge_yes", 0))
+                        _m2n = int(b.get("m2_judge_no", 0))
+                        _m2r = int(b.get("m2_key_ready", 0))
+                        if _m2y or _m2n:
+                            behav_win["m2_judge_games"] += 1
+                            if _m2y:
+                                behav_win["m2_judge_yes_games"] += 1
+                            if _m2n:
+                                behav_win["m2_judge_no_games"] += 1
+                            if _m2r:
+                                behav_win["m2_judge_key_ready_games"] += 1
+                            if _m2y and not _m2r:
+                                behav_win["m2_judge_wrong_yes_games"] += 1
+                            if _m2n and _m2r:
+                                behav_win["m2_judge_wrong_no_games"] += 1
+                        # P1 路线宏教师（2026-12-07）：一次判为真的局 + M1/M2 宏执行成功局（各 0/1）
+                        if int(b.get("route_active", 0)) > 0:
+                            behav_win["route_active_games"] += 1
+                            if int(b.get("route_m1", 0)) > 0:
+                                behav_win["route_m1_games"] += 1
+                            if int(b.get("route_m2", 0)) > 0:
+                                behav_win["route_m2_games"] += 1
+                            # P2 单步教师（2026-12-07）：路线局的路线内步数/教师行命中（每局累计）
+                            behav_win["teacher_rows"] += int(b.get("teacher_rows", 0))
+                            behav_win["teacher_hits"] += int(b.get("teacher_hits", 0))
                         # 无导局（greenGuide=0）分列：分母=该局 m1Guide==0 的绿色局
                         if getattr(ep, "theme", "") == "green" and int(b.get("m1_guide", 0)) == 0:
                             behav_win["m1_unguided_games"] += 1
@@ -1223,6 +1333,10 @@ def train(args: Args):
                                 behav_win["m1_unguided_pick_games"] += 1
                             if int(b.get("m1_un_done", 0)) > 0:
                                 behav_win["m1_unguided_done_games"] += 1
+                            if int(b.get("m1_un_miss", 0)) > 0:
+                                behav_win["m1_unguided_miss_games"] += 1
+                            if int(b.get("m1_un_abort", 0)) > 0:
+                                behav_win["m1_unguided_abort_games"] += 1
                         if getattr(ep, "theme", "") == "green":
                             behav_win["green_games"] += 1
                         if n_agros > 0:
@@ -1306,6 +1420,9 @@ def train(args: Args):
                 keep_valid_rows = 0
                 keep_pos_rate = 0.0
                 key_mask_banned_frac = 0.0
+                gate_loss = gate_acc = 0.0
+                gate_m1_pos_rate = gate_m2_pos_rate = 0.0
+                gate_labeled_rows = 0
                 skip_update = True
             else:
                 skip_update = False
@@ -1386,8 +1503,27 @@ def train(args: Args):
                 b_belief_hand_target = jnp.array(b_belief_hand_target_np, dtype=jnp.float32)
                 b_belief_deck_target = jnp.array(b_belief_deck_target_np, dtype=jnp.float32)
                 b_belief_name_valid = jnp.array(b_belief_name_valid_np, dtype=jnp.float32)
+                # 2026-12-07 判别闸辅助 BCE 标签（备用；coef=0 时不计）：与学习者批次同序同过滤
+                b_gate_label_np = np.concatenate(
+                    [d["gate_label"][d["learner"]] for d in rollout_data])
+                b_gate_mask_np = np.concatenate(
+                    [d["gate_mask"][d["learner"]] for d in rollout_data])
+                b_gate_label = jnp.array(b_gate_label_np, dtype=jnp.float32)
+                b_gate_mask = jnp.array(b_gate_mask_np, dtype=jnp.float32)
+                gate_labeled_rows = int(b_gate_mask_np.sum())
+                gate_m1_pos_rate = float(
+                    (b_gate_label_np[:, 0] * b_gate_mask_np[:, 0]).sum()
+                    / max(float(b_gate_mask_np[:, 0].sum()), 1.0))
+                gate_m2_pos_rate = float(
+                    (b_gate_label_np[:, 1] * b_gate_mask_np[:, 1]).sum()
+                    / max(float(b_gate_mask_np[:, 1].sum()), 1.0))
                 belief_type_valid_rows = int(b_belief_type_valid_np.sum())
                 belief_name_valid_rows = int(b_belief_name_valid_np.sum())
+                # P2 单步教师 CE 标签（2026-12-07）：与学习者批次同序同过滤（-1=无教师行）
+                b_teacher_row_np = np.concatenate(
+                    [d["teacher_row"][d["learner"]] for d in rollout_data]).astype(np.int32)
+                b_teacher_row = jnp.array(b_teacher_row_np, dtype=jnp.int32)
+                teacher_rows = int((b_teacher_row_np >= 0).sum())
                 b_id_keep = None
                 if all(d["id_keep"] is not None for d in rollout_data):
                     b_id_keep = jnp.array(np.concatenate(
@@ -1401,13 +1537,15 @@ def train(args: Args):
                 for _ in range(args.update_epochs):
                     train_state, loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss,
                                         mask_loss, keep_loss, belief_loss,
-                                        belief_type_acc) = ppo_update(
+                                        belief_type_acc, gate_loss, gate_acc,
+                                        teacher_loss, teacher_hit, teacher_row_cnt) = ppo_update(
                         train_state, b_obs, b_rstates, b_actions,
                         b_old_logprobs, b_advantages, b_returns,
                         b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep,
                         b_keep_target, b_keep_valid, b_key_row_ban,
                         b_belief_type_target, b_belief_type_valid,
                         b_belief_hand_target, b_belief_deck_target, b_belief_name_valid,
+                        b_gate_label, b_gate_mask, b_teacher_row,
                     )
 
             update_time = time.time() - update_start
@@ -1467,6 +1605,22 @@ def train(args: Args):
                 "belief_type_rows": belief_type_valid_rows,
                 "belief_name_rows": belief_name_valid_rows,
                 "belief_aux_coef": args.belief_aux_coef,
+                # 2026-12-07 判别闸辅助 BCE（备用）：loss / 判对率 / 标签正样本率（M1/M2）/
+                # 有效标签行数 / 系数（coef=0 时全 0，对照跑可直接对账）
+                "gate_aux_loss": float(gate_loss),
+                "gate_acc": round(float(gate_acc), 4),
+                "gate_m1_pos_rate": round(gate_m1_pos_rate, 4),
+                "gate_m2_pos_rate": round(gate_m2_pos_rate, 4),
+                "gate_labeled_rows": gate_labeled_rows,
+                "gate_aux_coef": args.gate_aux_coef,
+                "gate_pos_weight_m1": args.gate_pos_weight_m1,
+                "gate_pos_weight_m2": args.gate_pos_weight_m2,
+                # P2 单步教师 CE（2026-12-07）：loss / 教师行 argmax 命中率（CE 降但命中率不升
+                # → 查行标签/教师线，计划 §5）/ 计 CE 行数 / 系数（coef=0 时全 0，对照跑可直接对账）
+                "teacher_bc_loss": float(teacher_loss),
+                "teacher_hit_rate": round(float(teacher_hit), 4),
+                "teacher_rows": teacher_rows,
+                "teacher_bc_coef": args.teacher_bc_coef,
                 "key_mask_banned_frac": round(key_mask_banned_frac, 4),
                 "identity_dropout": args.identity_dropout,
                 "alpha": [round(w, 4) for w in pathway_weights(train_state.params)],
@@ -1576,7 +1730,17 @@ def train(args: Args):
                       f"绿[牺牲 {green_stats['sacrifice_frac']:.1%}·Any {green_stats['any_gain']}·"
                       f"大哥 {green_stats['big_play_frac']:.1%}] | "
                       f"M1 {behav_win['m1_done_games']}/{behav_win['green_games']}"
-                      f"（无导 {behav_win['m1_unguided_done_games']}/{behav_win['m1_unguided_games']}） | "
+                      f"（无导 {behav_win['m1_unguided_done_games']}/{behav_win['m1_unguided_games']}）"
+                      f"·漏{behav_win['m1_miss_games']}中止{behav_win['m1_abort_games']}"
+                      f"·判{behav_win['m1_judge_games']}误"
+                      f"{behav_win['m1_judge_wrong_yes_games'] + behav_win['m1_judge_wrong_no_games']}"
+                      f"·M2判{behav_win['m2_judge_games']}误"
+                      f"{behav_win['m2_judge_wrong_yes_games'] + behav_win['m2_judge_wrong_no_games']} | "
+                      f"路线[A {behav_win['route_active_games']}"
+                      f"/M1 {behav_win['route_m1_games']}"
+                      f"/M2 {behav_win['route_m2_games']}"
+                      f"·师行{behav_win['teacher_rows']}"
+                      f"/命中{behav_win['teacher_hits']}] | "
                       f"循环 L1 {loop_events} L2 {loop_budget} 剪 {pruned_frac:.1%} 峰值 {max_turn_actions}", flush=True)
                 # 二期 S1 行：辅助头损失 + 三路权重 α（3·softmax，[身份/类型/参数]，和为 3）
                 _a = pathway_weights(train_state.params)
@@ -1586,6 +1750,15 @@ def train(args: Args):
                 print(f"  [S3] mask_aux_loss {float(mask_loss):.4f} | 正样本率 {mask_pos_rate:.1%} | "
                       f"计 loss 行 {mask_valid_rows} | fixable→可用 {fixable_to_usable:.1%} | "
                       f"coef {args.mask_aux_coef}", flush=True)
+                if args.gate_aux_coef > 0.0:
+                    print(f"  [G] gate_aux_loss {float(gate_loss):.4f} | 判对率 {float(gate_acc):.1%} | "
+                          f"正样本率 M1 {gate_m1_pos_rate:.1%} / M2 {gate_m2_pos_rate:.1%} | "
+                          f"计 loss 行 {gate_labeled_rows} | coef {args.gate_aux_coef} "
+                          f"(pos_weight {args.gate_pos_weight_m1:g}/{args.gate_pos_weight_m2:g})", flush=True)
+                # P2 单步教师（2026-12-07）：CE / 教师行 argmax 命中率 / 计 CE 行数（仅 P2 跑显示）
+                if args.teacher_bc_coef > 0.0:
+                    print(f"  [T] teacher_bc_loss {float(teacher_loss):.4f} | 行命中率 {float(teacher_hit):.1%} | "
+                          f"计 CE 行 {teacher_rows} | coef {args.teacher_bc_coef}", flush=True)
                 # 对手池轮换证据（2026-11-02 C 期）：累计来源分布单独成行——分主题/分快照
                 # 可直接对账（与 stats.jsonl 的 oppPool 字段、info.opponentSource 同口径）
                 if args.opponent_pool != "current" or args.fsp:
@@ -1950,6 +2123,21 @@ if __name__ == "__main__":
                         help="信念头权重（信念批次 2026-12-04，默认 0.1）：对手下一张类别 CE + 对手"
                              "隐藏手牌/牌库卡名 multi-label BCE，只进 loss、不进 reward/观测；"
                              "0 = 关闭。优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--gate-aux-coef", type=float, default=None,
+                        help="判别闸辅助 BCE 头权重（2026-12-07，默认 0=关）：两列 [M1 可开, M2 可开]"
+                             "的 masked BCE（标签 info.m1KeyReady/m2KeyReady），只进 loss、不进 reward；"
+                             "做对照跑时再开。优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--gate-pos-weight-m1", type=float, default=None,
+                        help="判别闸 M1 列的正类权重（默认 1.0）；M1 可开率 ~79%%（多数类），"
+                             "调低正类权重可压「全答开」的常数解")
+    parser.add_argument("--gate-pos-weight-m2", type=float, default=None,
+                        help="判别闸 M2 列的正类权重（默认 1.0）；M2 可开率 ~26%%（少数类），"
+                             "调高正类权重可压「全答不开」的常数解")
+    parser.add_argument("--teacher-bc-coef", type=float, default=None,
+                        help="P2 单步教师 CE 权重（2026-12-07，默认 0=关）：teacherRow≥0 的步对"
+                             "动作 logits 的多类 CE（教师行=路线下一步，标签源 C# GreenStepTeacher，"
+                             "经 info.teacherRow 下发），只进 loss、不进 reward；P2 跑 0.2。"
+                             "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
     parser.add_argument("--key-mask-expand", type=int, default=None,
                         help="key 铺地行退火·窄禁段长（v24 P2，默认 50000）：step<该值只禁"
                              "「烧手里最后一张归根/阿格洛斯」（动作特征 [8]==2）。0=与 until 对齐语义见 until")
@@ -2126,6 +2314,24 @@ if __name__ == "__main__":
         args.belief_aux_coef = cli.belief_aux_coef
     if args.belief_aux_coef < 0.0:
         raise SystemExit(f"[!] belief_aux_coef 须 ≥0，得到 {args.belief_aux_coef}")
+    # 判别闸辅助 BCE 头（2026-12-07，备用）：命令行优先；coef/pos_weight 须 ≥0
+    if cli.gate_aux_coef is not None:
+        args.gate_aux_coef = cli.gate_aux_coef
+    if args.gate_aux_coef < 0.0:
+        raise SystemExit(f"[!] gate_aux_coef 须 ≥0，得到 {args.gate_aux_coef}")
+    if cli.gate_pos_weight_m1 is not None:
+        args.gate_pos_weight_m1 = cli.gate_pos_weight_m1
+    if args.gate_pos_weight_m1 < 0.0:
+        raise SystemExit(f"[!] gate_pos_weight_m1 须 ≥0，得到 {args.gate_pos_weight_m1}")
+    if cli.gate_pos_weight_m2 is not None:
+        args.gate_pos_weight_m2 = cli.gate_pos_weight_m2
+    if args.gate_pos_weight_m2 < 0.0:
+        raise SystemExit(f"[!] gate_pos_weight_m2 须 ≥0，得到 {args.gate_pos_weight_m2}")
+    # P2 单步教师 CE（2026-12-07）：命令行优先；须 ≥0（0 = 关闭，旧行为零差）
+    if cli.teacher_bc_coef is not None:
+        args.teacher_bc_coef = cli.teacher_bc_coef
+    if args.teacher_bc_coef < 0.0:
+        raise SystemExit(f"[!] teacher_bc_coef 须 ≥0，得到 {args.teacher_bc_coef}")
     if cli.key_mask_expand is not None:
         args.key_mask_expand = cli.key_mask_expand
     if cli.key_mask_until is not None:
@@ -2340,3 +2546,4 @@ if __name__ == "__main__":
           + ("；自对弈另报先手座次胜率" if args.opponent == "selfplay" else "") + "\n")
 
     train(args)
+

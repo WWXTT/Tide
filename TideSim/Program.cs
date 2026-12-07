@@ -17,6 +17,10 @@ namespace TideSim
         /// 用来复现「固定起手」下的指定操作序列。</summary>
         public bool LockDeckOrder;
 
+        /// <summary>绿=通用 AI 诊断臂（2026-12-07 生存实验）：关闭英雄技能「牺牲」的自动发动，
+        /// 用来分离「通用 AI 不会铺场」与「通用 AI 用牺牲自毁」。只被 --green-general-survival 读取。</summary>
+        public bool NoGreenHeroSkill;
+
         public static SimOptions Parse(string[] args)
         {
             var o = new SimOptions();
@@ -33,6 +37,7 @@ namespace TideSim
                 else if (a == "--lock-order") o.LockDeckOrder = true;
                 // A 方案上限实验（2026-12-02）：固定段起点整段改走 GreenOptionExecutor
                 else if (a == "--green-opt") CardCore.AI.GreenRampStrategy.UseOptionExecutor = true;
+                else if (a == "--no-green-skill") o.NoGreenHeroSkill = true;
             }
             return o;
         }
@@ -60,6 +65,15 @@ namespace TideSim
             {
                 var ab = SimOptions.Parse(args);
                 return RedLethalAbCheck.Run(ab.Games, ab.Seed, ab.MaxTurns, ab.Detail);
+            }
+
+            // 绿预组「通用脚本 AI」生存实验（2026-12-07 用户委托）：绿座位不用 GreenRamp、
+            // 改用 AiStrategy.General（SimpleAI 默认通用启发），红座位仍用 RedAggro；
+            // 只测绿方先手/后手的存活回合 Tx，不测胜率。实现见 GreenGeneralSurvival.cs。
+            if (args.Length > 0 && args[0] == "--green-general-survival")
+            {
+                var gs = SimOptions.Parse(args);
+                return GreenGeneralSurvival.Run(gs);
             }
 
             // 蓝策略闸（2026-11-30 蓝预组 v4「5 地/5 费硬门槛 + 纯充盈保命」）：8 项固定盘面直调判定口
@@ -219,6 +233,8 @@ namespace TideSim
             Console.WriteLine("          [--detail] [--quiet] [--match-log]");
             Console.WriteLine("  TideSim --scenario            场景回归（红快攻策略闸门直调断言）");
             Console.WriteLine("  TideSim --red-lethal-ab       新旧红策略 A/B（同卡组，先后手各 100；--games 200）");
+            Console.WriteLine("  TideSim --green-general-survival 绿=通用 general vs 红=RedAggro 生存实验（只测绿存活回合 Tx）");
+            Console.WriteLine("          [--no-green-skill] 诊断臂：关闭绿方英雄技能「牺牲」的自动发动");
             Console.WriteLine("  TideSim --blue-winter-check   蓝策略闸（2026-11-30 v4：5 地/5 费硬门槛 8 项判定断言）");
             Console.WriteLine("  TideSim --blue-winter-ab      新旧蓝策略 A/B（同卡组，先后手各 100；--games 200）");
             Console.WriteLine("  TideSim --tutorial-scenario   教学式固定盘面回归（红快攻7场景 + 蓝充盈9场景 + 自由分支10场景）");

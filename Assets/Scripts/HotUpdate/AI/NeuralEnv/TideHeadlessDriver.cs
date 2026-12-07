@@ -72,6 +72,41 @@ namespace CardCore.AI.NeuralEnv
         /// 用来把「引导架着走」与「模型自己识别」分开——验收口径看无导那一列。</summary>
         public int ModelM1UnguidedPicks;
         public int ModelM1UnguidedDone;
+        /// <summary>分步编码 M1 奖惩（2026-12-07）：本局「M1 窗口开着却没点」（1=放弃 M1，0=没有窗口/点了）。
+        /// 与 ModelM1Picks 互补：pick+miss+abort 在绿色局里对每个窗口恰有一个为 1。</summary>
+        public int ModelM1Miss;
+        /// <summary>分步编码 M1 奖惩：本局点了 M1 但执行器失败（Rejected；1=中止）。默认不罚
+        /// （当前是执行器献前闸缺陷，不是模型判断错）。</summary>
+        public int ModelM1Abort;
+
+        /// <summary>无引导局（greenGuide=0）的 miss / abort 同口径计数。</summary>
+        public int ModelM1UnguidedMiss;
+        public int ModelM1UnguidedAbort;
+        /// <summary>M1 判别闸（2026-12-07）：本局模型答「开」/「不开」/ 问时 key 是否齐（各 0/1）。
+        /// 训练 stats 由三者组合出判别混淆矩阵（key 齐答不开 / key 不齐答开 = 误判）。</summary>
+        public int ModelM1JudgeYes;
+        public int ModelM1JudgeNo;
+        public int ModelM1JudgeKeyReady;
+        /// <summary>M2 判别闸（2026-12-07）：本局答开/答不开/label（CanStart(ModeOpenT4)）各 0/1。</summary>
+        public int ModelM2JudgeYes;
+        public int ModelM2JudgeNo;
+        public int ModelM2JudgeKeyReady;
+        /// <summary>P1 路线宏教师（2026-12-07）：本局路线 key 一次判结果（1=RouteActive，0=否；
+        /// 协议 info.routeActive；不参与奖励，只作读数/分组）。</summary>
+        public int RouteActive;
+        /// <summary>P1 路线宏教师：本局 M1 宏执行成功（0/1；info.routeM1）。</summary>
+        public int RouteM1;
+        /// <summary>P1 路线宏教师：本局 M2 宏执行成功（0/1；info.routeM2）。</summary>
+        public int RouteM2;
+        // ---- P2 单步教师（2026-12-07，docs/绿预组_P2_单步教师_20261207.md §2.2/§2.3）----
+        /// <summary>下一个 obs 决策点的教师行下标（legal.Actions 内；-1=无教师——路线外/路线
+        /// 完成/行不匹配，宁可 -1 不教错）。与 keepLabels 同口径：info 描述**下一**停靠点；
+        /// Python rollout 据此给该步 CE 标签（teacher_bc_coef，只进 loss 不进 reward）。</summary>
+        public int TeacherRow;
+        /// <summary>本局「路线内」模型决策步数（教师命中率分母；info.teacherSteps）。</summary>
+        public int TeacherSteps;
+        /// <summary>本局教师行命中数（teacherRow≥0；info.teacherHits）。</summary>
+        public int TeacherHits;
         /// <summary>塑形诊断（2026-12-04）：本步出手前/后 Φ、行为项（λ 缩放前）；非塑形步为 0。</summary>
         public float ModelPhiBefore;
         public float ModelPhiAfter;
@@ -199,6 +234,9 @@ namespace CardCore.AI.NeuralEnv
         public const int HeroDeadlineTurn = 5;   // 付款阈值：先手 T5 = 回合号 5；后手 T6 折算为 5
         private float _heroDeadlineLambda = 0f;
         private readonly float[] _heroBonus = new float[2];
+        /// <summary>2026-12-07 用户口径：时限奖励（K1）**只保留 M3 阿格洛斯首次落地**，
+        /// 后续再落地不付（其他删除）。每座次一赔，新局清零。</summary>
+        private readonly bool[] _heroDeadlinePaid = new bool[2];
         private float _heroBonusAtStepStart;
         private float _heroRewardSum; // 本局时限奖励累计（读数：stats.hero_reward_sum）
 
@@ -221,6 +259,31 @@ namespace CardCore.AI.NeuralEnv
         // 每局清零；BuildResult 回传 info.m1Pick / info.m1Done（训练 stats 的 M1 识别/达成率）。
         // 另记**无引导局**（greenGuide=0）同口径计数——验收看「模型自己识别」而不只是被引导架着走。
         private int _m1Picks, _m1Done, _m1UnguidedPicks, _m1UnguidedDone;
+        // 分步编码 M1 奖惩（2026-12-07 用户口径「二元判断的正确/错误都要有信号」）：
+        // pick/done 只记「点了且成功」；miss=窗口开着却没点（本局放弃 M1），abort=点了但执行器中止。
+        // 每局各 0/1；info 回传 m1Miss/m1Abort（+无导 m1UnMiss/m1UnAbort），训练 stats 出对应局数。
+        private int _m1Miss, _m1Abort, _m1UnguidedMiss, _m1UnguidedAbort;
+        // M1 判别闸（2026-12-07）：本局是否问过（yes/no 任一）/ 答开 / 答不开 / 问时 key 是否齐。
+        // 由 driver 的 m1-judge 段按「动作前 key 齐否」判对错（标签=GreenPlan.StartupKeyReady）。
+        private int _m1JudgeYes, _m1JudgeNo, _m1JudgeKeyReady;
+        // M2 判别闸（2026-12-07 用户口径「M1 M2 都打开」）：答开/答不开/label（CanStart(ModeOpenT4)）。
+        private int _m2JudgeYes, _m2JudgeNo, _m2JudgeKeyReady;
+        // ---- P1 路线宏教师 / P2 单步教师（2026-12-07）：路线状态（每局 ResetCore 清零）----
+        /// <summary>P1 一次判是否已做（首个 M1Window 停靠点做一次，之后不再重复、不在 M2 重判）。</summary>
+        private bool _routeEvaluated;
+        /// <summary>P1：本局 M1 宏执行状态（0=未执行/失败，1=成功；每局至多一次）。</summary>
+        private int _routeM1;
+        /// <summary>P1：本局 M2 宏执行状态（0=未执行/失败，1=成功；每局至多一次）。</summary>
+        private int _routeM2;
+        // ---- P2 单步教师（2026-12-07，docs/绿预组_P2_单步教师_20261207.md §2.2）----
+        /// <summary>本局「路线内」模型决策步数（RouteActive ∧ 模型座 ∧ M1/M2 窗口内）——
+        /// teacher 命中率的分母；info.teacherSteps 回传。</summary>
+        private int _teacherSteps;
+        /// <summary>本局教师行命中数（teacherRow≥0）——命中率的分子；info.teacherHits 回传。</summary>
+        private int _teacherHits;
+        /// <summary>M1 窗口是否已被回答（点过/放弃过）——防「点了但献前中止、窗口仍在」时
+        /// 下一步再记一次 miss。窗口本身每局只会出现在刻度 1 的首决策。</summary>
+        private bool _m1WindowAnswered;
         /// <summary>M1 中间奖励（2026-12-05，docs/绿预组_分步编码实施计划.md）：识别正确 +1.0 /
         /// 释放成功 +2.0。只加在模型真正选中 M1 option 的那一步（脚本前缀/执行器代跑不给模型记分）。
         /// 量级说明：λ 塑形步奖励约 0.05 量级，M1 一次 3.0 是刻意的「决策点显著化」；若训练出现
@@ -231,6 +294,46 @@ namespace CardCore.AI.NeuralEnv
         /// 热启动已学会 M1 后设 0——50k 实测 M1 率涨到 70.5%/无导 62.9%，但绿格胜率没动，
         /// +3 的里程碑奖励把优化目标带偏；关掉后让终局 ±1 重新主导。计数照常记（m1Pick/m1Done）。</summary>
         private static readonly float M1RewardScale = ReadFloatEnv("TIDE_M1_REWARD_SCALE", 1f);
+        /// <summary>M1 漏判惩罚（2026-12-07）：M1 窗口开着（key 齐 + 刻度 1 + 池=0）而模型选了别的
+        /// 动作（铺地/结束回合/其它）时扣分。窗口只在刻度 1 的首决策出现，且任何非 M1 动作都会
+        /// 让池≠0 或回合结束 → 窗口**永久**消失，所以「没点」= 本局放弃 M1。
+        /// 环境变量 `TIDE_M1_MISS_PENALTY`，默认 0（旧行为零差）。**不乘** `M1_REWARD_SCALE`：
+        /// 正/负两套口径分开调（奖励退火时惩罚仍可留）。量级参考：识别奖励 1.0、塑形步 ~0.05。
+        /// 口径边界（2026-12-07 用户确认）：这是「要不要开」的惩罚；「能不能开」由
+        /// `GreenPlan.M1ShouldStart` 预判、行只在能开时出现——当前没有「不该开却开」的负类。</summary>
+        private static readonly float M1MissPenalty = ReadFloatEnv("TIDE_M1_MISS_PENALTY", 0f);
+        /// <summary>M1 中止惩罚（2026-12-07）：点了 M1 但执行器返回失败（Rejected）时扣分。
+        /// 默认 0——2026-12-07 实测 9/115 次中止是执行器献前闸缺陷（`M1P2:guard:bloom`，
+        /// 且中止前已铺 2 地/打 2 精灵），不是模型判断错；修好闸之前不要开。
+        /// 环境变量 `TIDE_M1_ABORT_PENALTY`。</summary>
+        private static readonly float M1AbortPenalty = ReadFloatEnv("TIDE_M1_ABORT_PENALTY", 0f);
+        /// <summary>M1 判别闸的判对奖励 / 判错惩罚（2026-12-07，`TIDE_M1_JUDGE_REWARD` /
+        /// `TIDE_M1_JUDGE_PENALTY`，默认 1）。只在 `GreenPlan.M1JudgeGate=1` 时生效：
+        /// 动作前 key 齐（`StartupKeyReady`）答「开」= 对，答「不开」= 错；key 不齐反之。
+        /// 与「执行成功 +1/+2」分开：判对只管判断，执行器中止（guard 缺陷）不罚模型。
+        /// 量级参考见 M1IdentifyReward（1.0 是刻意把判断显著化，塑形步 ~0.05）。</summary>
+        private static readonly float M1JudgeReward = ReadFloatEnv("TIDE_M1_JUDGE_REWARD", 1f);
+        private static readonly float M1JudgePenalty = ReadFloatEnv("TIDE_M1_JUDGE_PENALTY", 1f);
+        /// <summary>M1 判错的双向分档（2026-12-07 用户口径：按类加权）。默认回落到单档
+        /// `M1JudgePenalty`（=旧行为零差）。M1 可开率 ~74%（多数类）→「错开」（can 却答开）
+        /// 重罚，压「常数开」；「错不开」按基础值。`TIDE_M1_JUDGE_WRONG_YES_PENALTY` /
+        /// `_WRONG_NO_PENALTY`。</summary>
+        private static readonly float M1JudgeWrongYesPenalty =
+            ReadFloatEnv("TIDE_M1_JUDGE_WRONG_YES_PENALTY", M1JudgePenalty);
+        private static readonly float M1JudgeWrongNoPenalty =
+            ReadFloatEnv("TIDE_M1_JUDGE_WRONG_NO_PENALTY", M1JudgePenalty);
+        /// <summary>M2 判别闸的判对奖励 / 判错惩罚（2026-12-07 用户口径「M1 M2 都打开」）：
+        /// `TIDE_M2_JUDGE_REWARD` / `TIDE_M2_JUDGE_PENALTY`，默认 1。label =
+        /// `CanStart(ModeOpenT4)` ∧ M1 已完成（动作前）；闸开时生效。</summary>
+        private static readonly float M2JudgeReward = ReadFloatEnv("TIDE_M2_JUDGE_REWARD", 1f);
+        private static readonly float M2JudgePenalty = ReadFloatEnv("TIDE_M2_JUDGE_PENALTY", 1f);
+        /// <summary>M2 判错的双向分档（默认回落单档）：M2 可开率 ~34%（少数类）→「错不开」
+        /// 重罚，压「常数不开」；「错开」也按类加权（防策略翻到「常数开」）。
+        /// `TIDE_M2_JUDGE_WRONG_YES_PENALTY` / `_WRONG_NO_PENALTY`。</summary>
+        private static readonly float M2JudgeWrongYesPenalty =
+            ReadFloatEnv("TIDE_M2_JUDGE_WRONG_YES_PENALTY", M2JudgePenalty);
+        private static readonly float M2JudgeWrongNoPenalty =
+            ReadFloatEnv("TIDE_M2_JUDGE_WRONG_NO_PENALTY", M2JudgePenalty);
         private static float ReadFloatEnv(string name, float dflt)
         {
             var raw = Environment.GetEnvironmentVariable(name);
@@ -244,9 +347,9 @@ namespace CardCore.AI.NeuralEnv
         // 生物属性 0.5/点已是唯一权威价，不再另设战斗伤害修正（详见 Step 奖励段与
         // docs/计价与塑形_统一口径 §2.2）。
         // 2026-12-01 行为项（用户定案）：**行为 +1**，与「横置地 +1」同族，和卡计价无关——
-        // ① 衍生物召唤成功 +1/只（凭空创建一张卡，计价侧只收 2：卡价=无底盘推导+2，内容价=推导+3）；
         // ② 英雄技能成功发动 +1/次（凭空用一张法术，速度 0 而非速度 2）。
-        // 与召唤了什么/技能主动效果/横置得到的元素无关。
+        // 2026-12-07 用户口径：**衍生物召唤不再单列 +1**——效果各有各的赚点（衍生物按内容价进 Φ），
+        // 不可能把每种效果都定价列出；本行为项只保留「英雄技能成功 +1」。
         private int _bonusSkillStep;
         // 2026-11-23 考察项：模型侧攻击目标分类（safe=打已横置且无警戒的单位→不吃反击；
         // risky=未横置或有警戒→吃反击；face=打角色）
@@ -328,7 +431,10 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>按局覆盖链进度奖励系数（P0 2026-11-29；reset 协议透传）。0=关奖励
         ///（闩位计数照常）；P0 判定跑用 0.1（历史初值 0.02 只占回报 ~2%，太弱是首要嫌疑）；
         /// 不调用保持 0（旧行为零差）。</summary>
-        public void SetChainLambda(float lambda) => _chainLambda = lambda;
+        /// <summary>链进度奖励（2026-11-29 P0；**2026-12-07 用户定案禁用**）。仍保留 setter 接口
+        /// （reset 协议/CLI 仍可能传 chainRewardLambda），但强制归零：链奖励永不生效；
+        /// `chainBits` 闩位仍只作读数/aux 标签（不进奖励）。</summary>
+        public void SetChainLambda(float lambda) => _chainLambda = 0f;
 
         /// <summary>K1 时限奖励系数：阿格洛斯真正落地按全局回合刻度付款——
         /// ≤5 全款（T5：先手全局5/后手全局6）、6 半价、≥7 零；款=λ×w(卡)×折扣。0=关（默认）；不调用保持 0。</summary>
@@ -557,6 +663,21 @@ namespace CardCore.AI.NeuralEnv
             // 2026-11-23 行为仪表：每局清零（B4「牺牲+回收」/ 14 费大哥落地计数）
             _mSac = _mRec = _mAgros = _mAgrosTurnMin = _mChain = 0;
             _m1Picks = _m1Done = _m1UnguidedPicks = _m1UnguidedDone = 0;   // 分步编码 M1：本局模型侧 M1 识别/释放计数
+            _m1Miss = _m1Abort = _m1UnguidedMiss = _m1UnguidedAbort = 0;     // 2026-12-07：漏判/中止（二元判断的另一半）
+            _m1WindowAnswered = false;                                       // 2026-12-07：窗口每局只答一次
+            _m1JudgeYes = _m1JudgeNo = _m1JudgeKeyReady = 0;                  // 2026-12-07：判别闸（开/不开/标签）
+            GreenPlan.M1JudgeAnswered = false;                                // 2026-12-07：新局重新问「能不能开」
+            _m2JudgeYes = _m2JudgeNo = _m2JudgeKeyReady = 0;                  // 2026-12-07：M2 判别闸
+            GreenPlan.M2JudgeAnswered = false;                                // 2026-12-07：新局重新问「能不能开 M2」
+            GreenPlan.ResetM1Completed();                                     // 2026-12-07：M2 前置「M1 已完成」新局清零
+            // P1 路线宏教师（2026-12-07）：新局清零——一次判闩、M1/M2 宏执行状态
+            GreenPlan.ResetRoute();
+            _routeEvaluated = false;
+            _routeM1 = 0;
+            _routeM2 = 0;
+            // P2 单步教师（2026-12-07）：路线内步数/教师命中数每局清零（计划 §2.2 重置口径）
+            _teacherSteps = 0;
+            _teacherHits = 0;
             _mPrefixed = _mPrefixTimeout = _mPrefixSetupFail = 0;
             _mGreenKeys = _mPrefixTurn = 0;
             _mGreenPayoff = 0; _mGreenT5Captured = false;
@@ -576,6 +697,7 @@ namespace CardCore.AI.NeuralEnv
             _maskRewardSum = 0f;
             // K1 时限奖励每局清零
             _heroBonus[0] = _heroBonus[1] = 0f;
+            _heroDeadlinePaid[0] = _heroDeadlinePaid[1] = false; // 2026-12-07：时限奖励只付首次落地
             _heroBonusAtStepStart = 0f;
             _heroRewardSum = 0f;
             // 2026-11-23 追加：红/绿招牌操作（成长 / 法术斩杀线）每局清零
@@ -693,9 +815,9 @@ namespace CardCore.AI.NeuralEnv
             // λ=0 基线跳过计算（非终局奖励恒 0，势能白算）
             // 2026-12-01 红预组专用：红座位角色生命 0.6 → 2.0/点（该座位 Φ 双方生命同权），
             // 其余座位仍 0.6——见 FieldValueReward.RedAggroLifeWeight。
-            // v24（2026-12-01 P2）绿预组专用：绿座位地牌 2.0 → 3.0/块（该座位 Φ 双方地牌同权）——
-            // 铺地净额 −3+3=0（Φ 中性，规划 §4「绿座位 Φ」）；其余座位仍 2.0。
-            // 见 FieldValueReward.GreenSeatLandWeight。
+            // 2026-12-04 用户定案：绿座位地价不再特殊（v24 的 3.0 退役）——与全局同为 2.0/块，
+            // 铺地净 −3+2=−1，横置产元素 +1 才补回。见 FieldValueReward.GreenSeatLandWeight。
+            // 2026-12-06：绿座位另加「地牌上限」Φ 项（GreenSeatLandCapWeight，默认 0.5/点）。
             int meSeatForLife = SeatOf(me);
             float lifeWeight = (meSeatForLife is >= 0 and <= 1 && _seatTheme[meSeatForLife] == "red")
                 ? FieldValueReward.RedAggroLifeWeight
@@ -703,6 +825,7 @@ namespace CardCore.AI.NeuralEnv
             float landWeight = (meSeatForLife is >= 0 and <= 1 && _seatTheme[meSeatForLife] == "green")
                 ? FieldValueReward.GreenSeatLandWeight
                 : FieldValueReward.LandTokenWeight;
+
             // 2026-12-06（用户口径：早盘杠杆加给沃土）：绿座位把「地牌上限」计入 Φ——
             // 上限只由沃土 +2/张抬，等价于给沃土一个状态型奖励（非固定奖金）。其它座位 0=旧行为零差。
             float landCapWeight = (meSeatForLife is >= 0 and <= 1 && _seatTheme[meSeatForLife] == "green")
@@ -725,6 +848,19 @@ namespace CardCore.AI.NeuralEnv
             // 分步编码 M1（2026-12-05）：执行器在这步内若跑通 M1，M1SuccessSeq 会自增——
             // 记下基线，本步末用差值判「释放成功」。
             int m1SeqBefore = GreenOptionExecutor.M1SuccessSeq;
+            // 2026-12-07：M1 窗口快照——本步动作**前**窗口是否开着（= 模型这一步在回答
+            // 「要不要开」）。只有刻度 1 首决策可能为真；响应停靠/对手回合恒 false
+            // （M1ShouldStart 要求 TurnPlayer==me 且池=0）。
+            bool m1WindowOpen = GreenPlan.M1ShouldStart(_core, me);
+            // 2026-12-07 判别闸快照（`TIDE_M1_JUDGE_GATE=1` 时）：本步是否要模型回答「能不能开」。
+            // 闸开时窗口内**无条件**问（key 不齐也问）；m1GateKeyReady = 标签（动作前 key 齐否）。
+            bool m1GateOpen = GreenPlan.M1JudgeWanted(_core, me);
+            bool m1GateKeyReady = m1GateOpen && GreenPlan.StartupKeyReady(_core, me);
+            // 2026-12-07 M2 判别闸（用户口径 M1/M2 都打开）：label = 动作前 CanStart(ModeOpenT4)
+            // （含 key=沃土+归根、预铺/彩色账单/可付）；窗口 = 刻度 3 首决策。
+            bool m2GateOpen = GreenPlan.M2JudgeWanted(_core, me);
+            bool m2GateReady = m2GateOpen
+                && GreenOptionExecutor.CanStart(_core, me, GreenOptionExecutor.ModeOpenT4);
 
             // 决策循环单源：应用→推进→L1 指纹（loop 内；B4 仪表经 AfterActionApplied 钩子在
             // 推进前即时计——与原 Step 内联位逐位一致，回合号口径不变）
@@ -771,7 +907,7 @@ namespace CardCore.AI.NeuralEnv
             }
             else
             {
-                float after = FieldValueReward.ComputePotential(_core, me, includeHand: true, lifeWeight: lifeWeight, landWeight: landWeight, landCapWeight: landCapWeight); // v2 同口径（v24：绿座位地价 3.0 同批传入；2026-12-06 加绿座位上限项）
+                float after = FieldValueReward.ComputePotential(_core, me, includeHand: true, lifeWeight: lifeWeight, landWeight: landWeight, landCapWeight: landCapWeight); // v2 同口径（绿座位地价 2.0=全局；2026-12-06 加绿座位上限项）
                 // 2026-12-01（「以塑形为唯一权威」收口）：删除 2026-11-23 的「战斗伤害 0.5 修正」——
                 // Φ 已按角色生命 0.6/点、生物属性 0.5/点计价，再叠加修正会把打脸压到 0.1/点、
                 // 打对方生物压到 0/点（自对弈 _modelPlayer=null 时还会把「打到我方」错记到对手侧）。
@@ -815,15 +951,16 @@ namespace CardCore.AI.NeuralEnv
 
             // 分步编码 M1（2026-12-05）：模型选中 M1 option 且引擎接受 → 识别正确 +1.0；
             // 同一步内 ExecuteM1Perfect 端态校验通过（M1SuccessSeq 增量）→ 释放成功 +2.0。
-            // 识别口径用「Advanced」（引擎接受）；失败（Rejected）不加分也不扣分——
-            // 行存在即必可执行（CanStart 同源），Rejected 只会来自口径漂移，已在拒绝分支记过。
+            // 识别口径用「Advanced」（引擎接受）。**失败（Rejected）与「没点」的信号在下一段**
+            // （2026-12-07 补的 miss/abort）——旧注释「Rejected 不加分也不扣分」已被该段取代。
             var m1Action = _loop.LastAction;
             bool m1Picked = outcome.Status == LoopStepStatus.Advanced
                 && m1Action.Type == TideActionType.GreenCycle
                 && m1Action.ModeIndex == GreenOptionExecutor.ModeOpenT2;
             if (m1Picked)
             {
-                reward += M1IdentifyReward * M1RewardScale;
+                // 判别闸开时，+1 识别奖励由下一段的 m1-judge 给（判对才给）；这里只给释放 +2。
+                if (!GreenPlan.M1JudgeGate) reward += M1IdentifyReward * M1RewardScale;
                 _m1Picks++;
                 // 无引导局（greenGuide=0）单独计数：验收口径看这一列（引导局只证明会点，不证明会认）
                 bool m1Unguided = GreenPlan.GuideMode == 0;
@@ -838,6 +975,105 @@ namespace CardCore.AI.NeuralEnv
                 if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
                     Console.WriteLine($"[m1-reward] turn={_core.TurnEngine.TurnNumber}"
                         + $" seat={SeatOf(me)} guide={GreenPlan.GuideMode} picked=1 done={m1Delta} total={reward:F2}");
+            }
+            // M1 判别闸（2026-12-07 用户口径「辅助只减操作负担、不减判断」）：模型回答「能不能开」，
+            // 标签 = **动作前** key 是否齐（`StartupKeyReady`，不是执行成功——执行中止是执行器缺陷）。
+            //   对：key 齐答开（+M1JudgeReward，执行成不成由执行器另算）/ key 不齐答不开（+M1JudgeReward）；
+            //   错：key 不齐答开（−M1JudgeWrongYesPenalty；执行器 `m1:not-ready` 零改动拒绝）/
+            //       key 齐答不开（−M1JudgeWrongNoPenalty；选不开后回全表，仍可正常铺地/出牌）。
+            if (m1GateOpen)
+            {
+                GreenPlan.M1JudgeAnswered = true; // 每局只问一次（选开被拒也不再问）
+                _m1JudgeKeyReady = m1GateKeyReady ? 1 : 0;
+                bool m1GateYes = m1Action.Type == TideActionType.GreenCycle
+                    && m1Action.ModeIndex == GreenOptionExecutor.ModeOpenT2;
+                bool m1GateNo = m1Action.Type == TideActionType.GreenCycle
+                    && m1Action.ModeIndex == GreenOptionExecutor.ModeDeclineM1;
+                if (m1GateYes)
+                {
+                    _m1JudgeYes = 1;
+                    if (m1GateKeyReady) reward += M1JudgeReward;
+                    else reward -= M1JudgeWrongYesPenalty;
+                    // key 齐的「开」被拒 = 执行器缺陷（guard），不是模型判断错：只记 abort，不罚。
+                    if (m1GateKeyReady && !m1Picked)
+                    {
+                        _m1Abort++;
+                        if (GreenPlan.GuideMode == 0) _m1UnguidedAbort++;
+                    }
+                }
+                else if (m1GateNo)
+                {
+                    _m1JudgeNo = 1;
+                    if (m1GateKeyReady) reward -= M1JudgeWrongNoPenalty;
+                    else reward += M1JudgeReward;
+                }
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                    Console.WriteLine($"[m1-judge-gate] turn={_core.TurnEngine.TurnNumber}"
+                        + $" seat={SeatOf(me)} key={(m1GateKeyReady ? 1 : 0)}"
+                        + $" yes={(m1GateYes ? 1 : 0)} no={(m1GateNo ? 1 : 0)}"
+                        + $" total={reward:F2}");
+            }
+            // M2 判别闸（2026-12-07 用户口径「M1 M2 都打开」）：标签 = 动作前 CanStart(ModeOpenT4)。
+            // 对：可启动答开（+M2JudgeReward）/ 不可启动答不开（+）；错：不可启动答开（−，执行器
+            // `m2:not-ready` 零改动拒绝）/ 可启动答不开（−，回全表）。
+            if (m2GateOpen)
+            {
+                GreenPlan.M2JudgeAnswered = true;
+                _m2JudgeKeyReady = m2GateReady ? 1 : 0;
+                bool m2GateYes = m1Action.Type == TideActionType.GreenCycle
+                    && m1Action.ModeIndex == GreenOptionExecutor.ModeOpenT4;
+                bool m2GateNo = m1Action.Type == TideActionType.GreenCycle
+                    && m1Action.ModeIndex == GreenOptionExecutor.ModeDeclineM2;
+                if (m2GateYes)
+                {
+                    _m2JudgeYes = 1;
+                    if (m2GateReady) reward += M2JudgeReward;
+                    else reward -= M2JudgeWrongYesPenalty;
+                }
+                else if (m2GateNo)
+                {
+                    _m2JudgeNo = 1;
+                    if (m2GateReady) reward -= M2JudgeWrongNoPenalty;
+                    else reward += M2JudgeReward;
+                }
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                    Console.WriteLine($"[m2-judge-gate] turn={_core.TurnEngine.TurnNumber}"
+                        + $" seat={SeatOf(me)} ready={(m2GateReady ? 1 : 0)}"
+                        + $" yes={(m2GateYes ? 1 : 0)} no={(m2GateNo ? 1 : 0)}"
+                        + $" total={reward:F2}");
+            }
+            // 旧路径的漏判/中止（判别闸**关**时）：二元判断只由「点/不点」隐含表达，
+            // 这里补「没点 = 放弃 M1」的惩罚与中止计数。闸开时由上面的 m1-judge 段接管。
+            if (!GreenPlan.M1JudgeGate && m1WindowOpen && !_m1WindowAnswered)
+            {
+                bool m1Attempted = m1Action.Type == TideActionType.GreenCycle
+                    && m1Action.ModeIndex == GreenOptionExecutor.ModeOpenT2;
+                bool m1Unguided2 = GreenPlan.GuideMode == 0;
+                if (m1Picked)
+                {
+                    _m1WindowAnswered = true; // 成功路径：奖励已在上面计
+                }
+                else if (m1Attempted)
+                {
+                    _m1WindowAnswered = true;
+                    _m1Abort++;
+                    if (m1Unguided2) _m1UnguidedAbort++;
+                    reward -= M1AbortPenalty;
+                }
+                else if (!GreenPlan.M1ShouldStart(_core, me))
+                {
+                    // 窗口已关（铺地使池≠0 / 结束回合 / 终局）：这一步就是「放弃 M1」的判定。
+                    // 若窗口还在（0 费动作没关窗）不计，下一步继续问。
+                    _m1WindowAnswered = true;
+                    _m1Miss++;
+                    if (m1Unguided2) _m1UnguidedMiss++;
+                    reward -= M1MissPenalty;
+                }
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                    Console.WriteLine($"[m1-judge] turn={_core.TurnEngine.TurnNumber}"
+                        + $" seat={SeatOf(me)} guide={GreenPlan.GuideMode}"
+                        + $" window=1 picked={(m1Picked ? 1 : 0)} attempted={(m1Attempted ? 1 : 0)}"
+                        + $" miss={_m1Miss} abort={_m1Abort} total={reward:F2}");
             }
 
             // P0（2026-11-29 恢复 S3-3 链进度势能）：λ_chain·ΔΦ_chain，per 座次、只增不减；
@@ -1032,15 +1268,20 @@ namespace CardCore.AI.NeuralEnv
                     int t = _core.TurnEngine.TurnNumber;   // 全局回合号（仪表口径；T5 刻度换算见下）
                     if (_mAgrosTurnMin == 0 || t < _mAgrosTurnMin) _mAgrosTurnMin = t;
                 }
-                // K1 时限奖励：按**全局回合刻度**付款——≤5 全款 / 6 半价 / ≥7 零。
-                if (_heroDeadlineLambda > 0f)
+                // K1 时限奖励（2026-12-07 用户口径：**只保留首次落地**，后续不再付）：
+                // 按全局回合刻度——≤5 全款 / 6 半价 / ≥7 零。
+                if (_heroDeadlineLambda > 0f && !_heroDeadlinePaid[seat])
                 {
                     // 全局回合刻度：先手 = TurnNumber，后手 = TurnNumber-1（T5 = 先手全局5 / 后手全局6）。
                     int tGlobal = _core.TurnEngine.TurnNumber;
                     int tScale = seat == 0 ? tGlobal : tGlobal - 1;
                     float decay = tScale <= HeroDeadlineTurn ? 1f
                                 : (tScale == HeroDeadlineTurn + 1 ? 0.5f : 0f);
-                    if (decay > 0f) _heroBonus[seat] += _heroDeadlineLambda * MaskCardValue(e.Card) * decay;
+                    if (decay > 0f)
+                    {
+                        _heroBonus[seat] += _heroDeadlineLambda * MaskCardValue(e.Card) * decay;
+                        _heroDeadlinePaid[seat] = true; // 只有首次落地付（后续落地 0）
+                    }
                 }
             }
         }
@@ -1488,11 +1729,80 @@ namespace CardCore.AI.NeuralEnv
             }
         }
 
+        /// <summary>P1 路线宏教师（2026-12-07，计划 §1.2.3）：TIDE_ROUTE_TEACHER=1 且 RouteActive 时，
+        /// 在模型座的 M1（刻度1）/M2（刻度3 ∧ M1Completed）窗口由驱动直接调执行器整段代跑。
+        /// · 宏**不是模型动作**：不给 M1/M2 识别/释放奖励、不增 _m1Picks；M1SuccessSeq/M1Completed
+        ///   由执行器照常置位（M2 前置读它）。
+        /// · 成功后 `_loop.AdvanceToDecision()`（与 RunGreenPrefix 收尾同式；执行器内已 DrainStack），
+        ///   外层 BuildStop 重拍宏后局面；宏最多连跑 2 次（M1、M2 各一，刻度不同天然串行）。
+        /// · 失败=零状态（mode1 献前 guard / mode2 CanStart 前置都在不可逆消耗前中止）：
+        ///   该局 routeM1/routeM2 记 0，不重试、模型继续自由打（计划 §3）。
+        /// · 自对弈（_modelPlayer=null）不代跑：宏只服务 vs 模式的模型座（P1 启动器口径）。</summary>
+        private bool TryRouteMacroAuto()
+        {
+            if (Environment.GetEnvironmentVariable("TIDE_ROUTE_TEACHER") != "1") return false;
+            if (!GreenPlan.RouteActive) return false;
+            var me = _loop.Decider;
+            if (me == null || !ReferenceEquals(me, _modelPlayer)) return false;
+            int t = GreenPlan.TurnScale(_core, me);
+            if (t == 1 && _routeM1 == 0
+                && GreenOptionExecutor.CanStart(_core, me, GreenOptionExecutor.ModeOpenT2))
+            {
+                if (GreenOptionExecutor.Apply(_core, me, GreenOptionExecutor.ModeOpenT2))
+                { _routeM1 = 1; _loop.AdvanceToDecision(); return true; }
+                return false;
+            }
+            if (t == 3 && _routeM2 == 0
+                && GreenPlan.M1Completed(_core, me)
+                && GreenOptionExecutor.CanStart(_core, me, GreenOptionExecutor.ModeOpenT4))
+            {
+                if (GreenOptionExecutor.Apply(_core, me, GreenOptionExecutor.ModeOpenT4))
+                { _routeM2 = 1; _loop.AdvanceToDecision(); return true; }
+                return false;
+            }
+            return false;
+        }
+
         private TideStepResult BuildResult(float reward)
         {
+            // P1 路线宏教师（2026-12-07，docs/绿预组_P1_路线宏教师_20261207.md §1.2/§0.3）：
+            // 一次判 + 宏自动执行都挂在**停靠点构建处**（模型行动前）。M1 窗口（池=0/刻度1/自己回合）
+            // 的任何模型动作（铺地/结束回合）都会关窗，宏必须赶在模型第一步之前代跑——计划 §1.2.2
+            // 写「Step 入口」，但 Step 是模型动作的应用口，赶不上 M1 窗口的首个停靠，故一次判落位
+            // 在此；「每局只算一次、不在 M2 重判」语义不变（_routeEvaluated 闩）。
+            if (!_routeEvaluated && GreenPlan.M1Window(_core, _loop.Decider))
+            {
+                _routeEvaluated = true;
+                GreenPlan.RouteActive = GreenPlan.RouteKeyReady(_core, _loop.Decider);
+            }
+            // 宏代跑期间挂起 mask 事件记账（宏不是模型动作，打出分不归模型那一步——计划 §1.2.3
+            // 「不给模型 M1/M2 奖励/记分」）；下方 closing 在恢复 _maskActorSeat 后照常结算本步。
+            int savedMaskActor = _maskActorSeat;
+            _maskActorSeat = -1;
+            while (TryRouteMacroAuto()) { }
+            _maskActorSeat = savedMaskActor;
+
             // 停靠观测/动作表/L1-L3 外显/回合计数：loop.BuildStop 单源（四路枚举 + 回合切换复位，
             // 2026-11-27 S1 迁入 BattleDecisionLoop——本方法只组装训练协议 info 键，集合不变）。
             var stop = _loop.BuildStop();
+
+            // P2 单步教师（2026-12-07，docs/绿预组_P2_单步教师_20261207.md §2.2）：
+            // TIDE_ROUTE_TEACHER=2 且路线激活、下一停靠点是模型座、M1/M2 窗口内 → 给「路线
+            // 下一步」的 legal.Actions 行下标（CE 标签）。与 keepLabels 同口径：info 描述
+            // **下一个** obs 的决策点（首个 reset 的 info 也带——第一个 obs 的标签）。
+            // 路线外/线走完/行不匹配 → -1（宁可 -1 不教错）；_teacherSteps=路线内模型决策步
+            // （命中率分母）、_teacherHits=teacherRow≥0（分子）。
+            // 一次判补跑（闩保证幂等）：上方用 _loop.Decider 判，BuildStop 后的停靠方才是
+            // info 描述的决策方（reset 首个 obs 由此覆盖）。
+            if (!_routeEvaluated && stop.Decider != null && GreenPlan.M1Window(_core, stop.Decider))
+            {
+                _routeEvaluated = true;
+                GreenPlan.RouteActive = GreenPlan.RouteKeyReady(_core, stop.Decider);
+            }
+            int teacherRow = -1;
+            // 2026-12-07 P1 final：P2 单步教师已被 P1 路线宏教师取代。driver 不再编译/调用
+            // GreenStepTeacher 的 Outcome 接口（P2 教师版本接口不一致；P2 文件留档，不参与 P1 final）。
+            // 旧 P2 分支：TIDE_ROUTE_TEACHER=2 时 TryNextRow/Outcome 计数；P1 final 不再使用。
 
             // 动作预测 S4（2026-11-29 晚用户口径）：事件奖励收尾——
             //   ① 新停靠点=本步行动方自己的决策点 → 扫手牌 mask 0 跃迁（解锁 +w，每卡本局一次）；
@@ -1563,6 +1873,27 @@ namespace CardCore.AI.NeuralEnv
                 ModelM1Done = _m1Done,
                 ModelM1UnguidedPicks = _m1UnguidedPicks,
                 ModelM1UnguidedDone = _m1UnguidedDone,
+                // 分步编码 M1 奖惩（2026-12-07）：窗口开着没点（miss）/ 点了但执行器中止（abort）各 0/1
+                ModelM1Miss = _m1Miss,
+                ModelM1Abort = _m1Abort,
+                ModelM1UnguidedMiss = _m1UnguidedMiss,
+                ModelM1UnguidedAbort = _m1UnguidedAbort,
+                // 2026-12-07 判别闸：答开/答不开/标签（key 齐否）
+                ModelM1JudgeYes = _m1JudgeYes,
+                ModelM1JudgeNo = _m1JudgeNo,
+                ModelM1JudgeKeyReady = _m1JudgeKeyReady,
+                // 2026-12-07 M2 判别闸：答开/答不开/label（CanStart(ModeOpenT4)）
+                ModelM2JudgeYes = _m2JudgeYes,
+                ModelM2JudgeNo = _m2JudgeNo,
+                ModelM2JudgeKeyReady = _m2JudgeKeyReady,
+                // P1 路线宏教师（2026-12-07）：一次判结果 + M1/M2 宏执行状态（info.routeActive/routeM1/routeM2）
+                RouteActive = GreenPlan.RouteActive ? 1 : 0,
+                RouteM1 = _routeM1,
+                RouteM2 = _routeM2,
+                // P2 单步教师（2026-12-07）：下一停靠点的教师行下标（-1=无）+ 本局路线内步数/命中数
+                TeacherRow = teacherRow,
+                TeacherSteps = _teacherSteps,
+                TeacherHits = _teacherHits,
                 ModelPhiBefore = _mPhiBefore,
                 ModelPhiAfter = _mPhiAfter,
                 ModelBehavior = _mBehavior,

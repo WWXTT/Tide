@@ -32,11 +32,11 @@ namespace CardCore.AI.NeuralEnv
         DiscardChoice = 13,      // 手牌上限弃牌（P3 2026-11-19 §4.1 建；A0 2026-11-24 逐张弃：每步
                                  // Targets=选中 1 张；独立枚举口 EnumerateDiscardChoices，随
                                  // HandLimitDiscardGate 生命周期）
-        GreenCycle = 14,         // 绿线复合动作（2026-11-29 用户定；v24 2026-12-01 P2 扩 [4]modeIndex 档）：
-                                 // 0=牺牲→归根两步（ApplyGreenCycle：显式目标发动牺牲 → DrainStack →
-                                 // 归根行 Apply——macro 行 Targets 为空、技能入栈不结算会拒付）；
-                                 // 1=OpenT2 / 2=OpenT4 / 3=Payoff = GreenOptionExecutor 整段内部执行
-                                 //（脚本固定段移植；任一图元失败返回 false 由 driver 重观测，不回滚）。
+        GreenCycle = 14,         // 绿线复合动作（2026-11-29 用户定；v24 2026-12-01 P2 扩 [4]modeIndex 档）。
+                                 // 2026-12-07 P1/P2 路线宏教师：mode 0（旧两步）/1（OpenT2）/2（OpenT4）行
+                                 // 已从枚举表删除（模型侧不再有绿宏入口）；Apply 分发保留作兼容。
+                                 // 现行档：3=Payoff / 4=尾段 PayoffCast = GreenOptionExecutor 整段内部执行
+                                 //（TIDE_GREEN_NO_FULLPAYOFF=1 时 mode3 不出）；5/6=判别闸「不开」零状态档。
                                  // 合法性=各档前置（见 EnumerateGreenCycle 注释），回收后的铺地与压
                                  // 阿格洛斯先按 option 内部执行，后续再放开给模型逐张决策。
     }
@@ -446,6 +446,43 @@ namespace CardCore.AI.NeuralEnv
         /// 驱动 reset 经协议 picksMode 下发设置（tide_env_tcp 按次覆盖+回显断言）；
         /// static 字段=同 EquivalentFoldEnabled 惯例（编辑器反射可翻转）。</summary>
         public static string PicksMode = "macro";
+
+        /// <summary>P2 单步教师（2026-12-07，docs/绿预组_P2_单步教师_20261207.md §1.4）：按匹配键
+        /// 找动作行下标。匹配键：`Type`、`Card`（同引用；macro 铺地行双方均 null）、`ModeIndex`
+        /// （铺地=锁色/出牌=抉择档）、`PickMode`（macro 铺地行=3 与逐张行区分）；want.Targets 非空
+        /// 再比 Targets **集合**（个数一致 + 逐元素同引用，顺序无关——提交行规范化重排）。
+        /// 找不到 → **-1，不做近似匹配**（教错比不教更糟）。宏行 mode 0/1/2 已删（P1 §0.4），
+        /// 教师永远不应匹配到宏行。</summary>
+        public static int FindRowIndex(IReadOnlyList<TideAction> acts, TideAction want)
+        {
+            if (acts == null) return -1;
+            var wantTargets = want.Targets != null
+                ? want.Targets.Where(t => t != null).ToList() : null;
+            int wantCount = wantTargets?.Count ?? 0;
+            for (int i = 0; i < acts.Count; i++)
+            {
+                var a = acts[i];
+                if (a.Type != want.Type) continue;
+                if (!ReferenceEquals(a.Card, want.Card)) continue;
+                if (a.ModeIndex != want.ModeIndex) continue;
+                if (a.PickMode != want.PickMode) continue;
+                var rowTargets = a.Targets != null
+                    ? a.Targets.Where(t => t != null).ToList() : null;
+                int rowCount = rowTargets?.Count ?? 0;
+                if (wantCount != rowCount) continue;
+                if (wantCount == 0) return i;   // 双方都无目标：Type/Card/Mode/PickMode 全同
+                bool all = true;                // 集合语义：want 的每个目标在行里都找得到同引用
+                foreach (var t in wantTargets)
+                {
+                    bool found = false;
+                    foreach (var r in rowTargets)
+                        if (ReferenceEquals(r, t)) { found = true; break; }
+                    if (!found) { all = false; break; }
+                }
+                if (all) return i;
+            }
+            return -1;
+        }
 
         /// <summary>等价行动作折叠（方案 §5.5，仅 Enumerate 主表——响应表本就小）：
         /// 键 = 动作特征行去掉 [2]sourceIndex——对模型而言唯一不可区分差异是「来源卡在

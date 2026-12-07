@@ -5,6 +5,7 @@ using UnityEngine.UI;
 using TMPro;
 using CardCore;
 using Cysharp.Threading.Tasks;
+using SynergyUI.Dialogue;
 using Tide.HotUpdate;
 
 namespace SynergyUI
@@ -42,6 +43,11 @@ namespace SynergyUI
         private TMP_Text _sfxValueLabel;                  // lbl-sfx-value（「80%」）
         private TMP_Text _muteLabel;                      // btn-mute 的 label（静音开关文案）
         private Toggle _muteToggle;                       // btn-mute（2026-11-23 重排改版：纯 Toggle，isOn↔MuteOn 同步）
+
+        // ---- 站长对话（2026-12-07）：节点全部烘焙在 MainUI.prefab，文本在 Configs/MainDialogue.json ----
+        // panel-dialogue/lbl-speaker/lbl-text/btn-dialogue-skip + 四个选项槽 btn-choice-0..3（各带 lbl-choice-N）
+        private MainDialogueController _dialogue;
+        private RectTransform _menuNode; // menu（对话打开时收起——面板铺在底部会盖住菜单按钮）
 
         // 账号区（2026-11-23 烘焙改版）：登录/退出登录/存档上传/云存档下载四钮（slot-login/
         // slot-logout/up-cloud/down-cloud）烘焙在 MainUI.prefab panel-settings，接线与登录态
@@ -92,6 +98,11 @@ namespace SynergyUI
             // 程序集=Module null，账号区在 BindSettingsPanel 整体隐藏，主菜单只剩本地方案）。
             BindSettingsPanel();
 
+            // 站长对话（2026-12-07）：面板/选项槽烘焙在 MainUI.prefab，台词从 Configs/MainDialogue.json 读；
+            // 2026-12-08 起入口改为 Live2D 模型根节点的 3D 碰撞体（btn-talk 退役并隐藏），
+            // 点击模型开/关；与设置面板互斥（panel-dialogue 是更晚的兄弟节点，否则会盖住设置）。
+            BindDialogue();
+
             TapBridge.Module?.OnMainMenuBuilt(this);
         }
 
@@ -100,11 +111,15 @@ namespace SynergyUI
             TutorialProgressManager.Instance.OnProgressChanged += RefreshTutorialGates;
             RefreshTutorialGates();
             TapBridge.Module?.OnMainMenuEnter(this); // 静默续登 + 云存档事件订阅（单机风味 no-op）
+            // 本次启动第一次进主菜单：Amy 主动打招呼（之后靠点立绘碰撞体重开；不想要就删这一行）
+            _dialogue?.TryAutoGreet();
         }
 
         public override void OnExit()
         {
             TutorialProgressManager.Instance.OnProgressChanged -= RefreshTutorialGates;
+            _dialogue?.Close(); // 离屏收掉对话框（取消打字、口型归零，防重进残留）
+            Live2DTalkBridge.DetachClick(); // 立绘碰撞体不再回调已离屏的主菜单
             TapBridge.Module?.OnMainMenuExit(this); // 云存档退订 + 关面板（单机风味 no-op）
         }
 
@@ -155,8 +170,80 @@ namespace SynergyUI
             RefreshMuteLabel();
         }
 
+        // ======================================== 站长对话（2026-12-07） ========================================
+
+        /// <summary>按名绑定对话框（节点烘焙在 MainUI.prefab：panel-dialogue / lbl-speaker / lbl-text /
+        /// btn-dialogue-skip / btn-choice-0..3 / lbl-choice-0..3）。缺节点只报错不抛——对话框整体缺席时
+        /// 主菜单其余功能照常。文本、选项、分支、Live2D 动作全部来自 Configs/MainDialogue.json。</summary>
+        private void BindDialogue()
+        {
+            var panel = FindOptional("panel-dialogue");
+            if (panel == null)
+            {
+                Debug.LogWarning("[MainMenu] 预制体缺 panel-dialogue——站长对话不可用"
+                    + "（节点清单见 docs/主界面对话与Live2D交互_2026-12.md §4）");
+                return;
+            }
+
+            var speaker = FindOptional("lbl-speaker");
+            var body = FindOptional("lbl-text");
+            var skip = FindOptional("btn-dialogue-skip");
+
+            var choiceButtons = new Button[MainDialogueController.MaxChoices];
+            var choiceLabels = new TMP_Text[MainDialogueController.MaxChoices];
+            for (int i = 0; i < MainDialogueController.MaxChoices; i++)
+            {
+                var btnRt = FindOptional("btn-choice-" + i);
+                choiceButtons[i] = btnRt != null ? btnRt.GetComponentInChildren<Button>(true) : null;
+                var lblRt = FindOptional("lbl-choice-" + i);
+                choiceLabels[i] = lblRt != null ? lblRt.GetComponentInChildren<TMP_Text>(true) : null;
+            }
+
+            // 配音播放器挂在同一个 panel 上（不新增可见节点）：行上有 voice 才加载/播放，
+            // 缺文件只记日志，对话框退回纯文字；口型由它把 AudioSource 交给立绘驱动。
+            var voicePlayer = panel.GetComponent<AmyVoicePlayer>();
+            if (voicePlayer == null) voicePlayer = panel.gameObject.AddComponent<AmyVoicePlayer>();
+
+            _dialogue = new MainDialogueController(
+                panel,
+                speaker != null ? speaker.GetComponentInChildren<TMP_Text>(true) : null,
+                body != null ? body.GetComponentInChildren<TMP_Text>(true) : null,
+                skip != null ? skip.GetComponentInChildren<Button>(true) : null,
+                choiceButtons,
+                choiceLabels,
+                voicePlayer);
+
+            // 对话是模态的：打开时收起 menu（panel-dialogue 在底部铺满，会压住左侧菜单按钮），关闭时放回
+            _menuNode = FindOptional("menu");
+            _dialogue.OpenStateChanged += open =>
+            {
+                if (_menuNode != null) _menuNode.gameObject.SetActive(!open);
+            };
+
+            // 2026-12-08 入口换代：btn-talk 退役（预制体节点保留但隐藏），点击入口=模型根节点的
+            // 3D 碰撞体（用户已在 Main.unity 的 CubismCharacterDriver 节点加 BoxCollider）。
+            var talkButton = FindOptional("btn-talk");
+            if (talkButton != null) talkButton.gameObject.SetActive(false);
+            Live2DTalkBridge.AttachClick(OnLive2DClicked);
+        }
+
+        /// <summary>立绘碰撞体点击：开/关对话。设置面板开着时点模型不抢（设置面板是模态的）。</summary>
+        private void OnLive2DClicked()
+        {
+            if (_dialogue == null) return;
+            if (_settingsPanel != null && _settingsPanel.gameObject.activeSelf) return;
+
+            if (_dialogue.IsOpen) _dialogue.Close();
+            else
+            {
+                ShowSettingsPanel(false);
+                _dialogue.Open();
+            }
+        }
+
         private void ShowSettingsPanel(bool open)
         {
+            if (open) _dialogue?.Close(); // 设置面板与对话框互斥（对话框是更晚的兄弟节点，会盖住设置）
             if (_settingsPanel != null) _settingsPanel.gameObject.SetActive(open);
         }
 

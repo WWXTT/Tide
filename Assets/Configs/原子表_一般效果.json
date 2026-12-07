@@ -324,10 +324,10 @@
   },
   {
     "ID": "22f33a1a",
-    "TextHash": "22f33a1a",
+    "TextHash": "1872731f",
     "Domain": "双方战场:生物",
     "EnumName": "驱散",
-    "DisplayName": "移除{target}全部指示物以及临时赋予的关键词",
+    "DisplayName": "移除{target}全部指示物",
     "EffectType": "Purify",
     "TargetFilter": null,
     "Polarity": 0,

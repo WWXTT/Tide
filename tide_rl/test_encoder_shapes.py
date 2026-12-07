@@ -247,19 +247,22 @@ def test_shapes():
     # v23 动作预测 S3：forward_with_mask 多出每卡槽 logit（193 维〔v25〕），aux 前四项逐位不变
     # v24 P2（2026-12-01）：再 +keep-set 头（每卡槽 1 logit，同卡槽维），前五项逐位不变
     # 信念批次（2026-12-04）：再 +信念三头（type 3 / hand 1024 / deck 1024），前六项逐位不变
-    full9 = agent.apply(params, init_rstate(), batch, method=TideRNNAgent.forward_with_mask)
-    assert len(full9) == 9 and full9[4].shape == (1, MAX_CARDS) and full9[5].shape == (1, MAX_CARDS)
-    assert full9[6].shape == (1, 3) and full9[7].shape == (1, N_NAME_POOL) and full9[8].shape == (1, N_NAME_POOL)
-    assert all(max_abs(a, b) == 0.0 for a, b in zip(full, full9[:4]))
-    assert np.allclose(np.asarray(full9[4]), 0.0), "mask 头输出层零初始化 → 起步 logit 恒 0"
-    assert np.allclose(np.asarray(full9[5]), 0.0), "keep 头输出层零初始化 → 起步 logit 恒 0"
-    assert np.allclose(np.asarray(full9[6]), 0.0), "belief type 头输出层零初始化 → 起步 logit 恒 0"
-    assert np.allclose(np.asarray(full9[7]), 0.0), "belief hand 头输出层零初始化 → 起步 logit 恒 0"
-    assert np.allclose(np.asarray(full9[8]), 0.0), "belief deck 头输出层零初始化 → 起步 logit 恒 0"
+    # 2026-12-07：再 +判别闸辅助 BCE 头（两列 [M1 可开, M2 可开]），前九项逐位不变
+    full10 = agent.apply(params, init_rstate(), batch, method=TideRNNAgent.forward_with_mask)
+    assert len(full10) == 10 and full10[4].shape == (1, MAX_CARDS) and full10[5].shape == (1, MAX_CARDS)
+    assert full10[6].shape == (1, 3) and full10[7].shape == (1, N_NAME_POOL) and full10[8].shape == (1, N_NAME_POOL)
+    assert full10[9].shape == (1, 2)
+    assert all(max_abs(a, b) == 0.0 for a, b in zip(full, full10[:4]))
+    assert np.allclose(np.asarray(full10[4]), 0.0), "mask 头输出层零初始化 → 起步 logit 恒 0"
+    assert np.allclose(np.asarray(full10[5]), 0.0), "keep 头输出层零初始化 → 起步 logit 恒 0"
+    assert np.allclose(np.asarray(full10[6]), 0.0), "belief type 头输出层零初始化 → 起步 logit 恒 0"
+    assert np.allclose(np.asarray(full10[7]), 0.0), "belief hand 头输出层零初始化 → 起步 logit 恒 0"
+    assert np.allclose(np.asarray(full10[8]), 0.0), "belief deck 头输出层零初始化 → 起步 logit 恒 0"
+    assert np.allclose(np.asarray(full10[9]), 0.0), "gate 头输出层零初始化 → 起步 logit 恒 0"
     print(f"[2] Agent 前向 OK: __call__ → rstate {rstate.shape} logits {logits.shape} value {value.shape}；"
-          f"forward_with_aux → +aux {full[3].shape}；forward_with_mask → +mask {full9[4].shape} "
-          f"+keep {full9[5].shape}；+belief {full9[6].shape}/{full9[7].shape}/{full9[8].shape}（零初始化）| "
-          f"参数量 {n_params:,}（{len(flat(params))} 叶子）")
+          f"forward_with_aux → +aux {full[3].shape}；forward_with_mask → +mask {full10[4].shape} "
+          f"+keep {full10[5].shape}；+belief {full10[6].shape}/{full10[7].shape}/{full10[8].shape}；"
+          f"+gate {full10[9].shape}（零初始化）| 参数量 {n_params:,}（{len(flat(params))} 叶子）")
 
 
 def test_masks():

@@ -43,6 +43,59 @@ namespace CardCore.AI
         /// 只作用于 LegalActionEnumerator.Enumerate 的模型主表；脚本/评估不下发=0（零行为差）。</summary>
         public static int GuideMode;
 
+        /// <summary>M1 判别闸（2026-12-07 用户口径「辅助只减操作负担，不减判断」）：
+        /// 开 = 在 M1 窗口（刻度 1 首决策、自己回合、池=0）**无条件**把「开 M1 / 不开」两个选项
+        /// 摆到模型面前，「能不能开」由模型判断：key 不齐却选开 = 错（执行器 `m1:not-ready`
+        /// 零改动拒绝），key 齐却选不开 = 错；两个方向都进奖惩。关 = 旧行为（LAE 只在 key 齐时
+        /// 出 M1 行，模型只判「要不要点」，可行性由脚本预判——这不是判别闸）。
+        /// 环境变量 `TIDE_M1_JUDGE_GATE`，**默认开**（`=0` 关）。开闸后「行在 = 一定能执行」
+        /// 不再成立：key 不齐时 M1 行也会出现，选中会被 CanStart 拒掉（零状态改动）。</summary>
+        public static readonly bool M1JudgeGate =
+            Environment.GetEnvironmentVariable("TIDE_M1_JUDGE_GATE") != "0";
+
+        /// <summary>本局 M1 判别闸是否已被回答（选「开」或「不开」都算；新局清零）——
+        /// 防「选开被零改动拒绝」后下一步再问一遍（每局只问一次）。</summary>
+        public static bool M1JudgeAnswered;
+
+        /// <summary>M2 判别闸（2026-12-07 用户口径「M1 M2 都打开」）：与 M1 同构——
+        /// 刻度 3（先手 T3 / 后手 T4）首决策无条件摆 [开 M2 / 不开]；label =
+        /// `GreenOptionExecutor.CanStart(ModeOpenT4)` ∧ **本局 M1 已完成**（2026-12-07 用户定案：
+        /// 仅 M1 完成 + M2 key 齐全才算可开；M1 未完成时答开 = 错，执行器 `m2:not-ready` 零改动拒绝）。
+        /// 环境变量 `TIDE_M2_JUDGE_GATE`，**默认开**（`=0` 关）。</summary>
+        public static readonly bool M2JudgeGate =
+            Environment.GetEnvironmentVariable("TIDE_M2_JUDGE_GATE") != "0";
+
+        /// <summary>本局 M2 判别闸是否已被回答（新局清零；每局只问一次）。</summary>
+        public static bool M2JudgeAnswered;
+
+        /// <summary>M1 是否已完成（2026-12-07 用户口径：M2 可开的前置）。按玩家分记——
+        /// `ExecuteM1Perfect` 成功时置位；新局清零。M2 的 `CanStart` 与判别闸 label 都读它。</summary>
+        public static bool M1DoneP1, M1DoneP2;
+        public static bool M1Completed(GameCore core, Player me)
+            => me != null && (ReferenceEquals(core?.Player1, me) ? M1DoneP1 : M1DoneP2);
+        public static void MarkM1Completed(GameCore core, Player me)
+        {
+            if (me == null) return;
+            if (ReferenceEquals(core?.Player1, me)) M1DoneP1 = true;
+            else M1DoneP2 = true;
+        }
+        public static void ResetM1Completed() => M1DoneP1 = M1DoneP2 = false;
+
+        /// <summary>P1 路线宏教师：整条 M1→M2 路线 key（2026-12-07 用户定案）。
+        /// 刻度1/自己回合/池0/未打沃土/未献/循环卡组 + 2精灵 + 1归根 + 足够沃土。</summary>
+        public static bool RouteKeyReady(GameCore core, Player me)
+        {
+            if (!M1Window(core, me)) return false;               // 刻度1/自己回合/池0/未打沃土/未献/循环卡组
+            if (HandCopies(core, me, NameSpirit) < 2) return false;
+            if (HandCopies(core, me, NameReturn) < 1) return false;
+            int needBloom = ReferenceEquals(core.Player1, me) ? 1 : 2; // 先手M1留沃土给M2；后手M1打1张、M2还要1张
+            return HandCopies(core, me, NameBloom) >= needBloom;
+        }
+
+        /// <summary>P1 路线宏教师：路线是否激活（一次判断后整局生效）。</summary>
+        public static bool RouteActive;
+        public static void ResetRoute() => RouteActive = false;
+
         /// <summary>P0 引导判据用：本局**该玩家**从手牌打出沃土的回合号（0=未打）。
         /// 只判「本回合是否已打」——同回合第二张沃土不该再被强制（6 费要留给归根）。</summary>
         public static Player BloomCastPlayer;
@@ -251,31 +304,60 @@ namespace CardCore.AI
             => HandCopies(core, me, NameSpirit) >= 2
                && HandCopies(core, me, NameBloom) >= 1;
 
-        /// <summary>分步编码 M1 决策节点（2026-12-05）：模型学"识别启动时刻"，不涉及执行细节。
-        /// 返回 true = 现在由脚本 `GreenOptionExecutor.ExecuteM1Perfect` 完美执行 T1/T2 启动段
-        /// （先手：落 1 地→精灵→献 1→精灵#2；后手：落 2 地→精灵×2→献 2→沃土）。
-        ///
-        /// 判据=「M1 option 行的出现条件」，不是导引专用（评估/无引导局同样要能选到 M1）：
-        /// 刻度 1（先手全局 T1 / 后手全局 T2）∧ 自己回合 ∧ 起手 key 齐（2 精灵 + 沃土在手）
-        /// ∧ **本回合还没铺过地**（池必须为空）∧ 本回合还没打沃土、还没发动牺牲。
-        ///
-        /// 「池必须为空」是执行段的结构前提（2026-12-05 晚补）：脚本启动线先由执行器铺
-        /// 1~2 张**绿**地（LandColor 前 3 块锁绿）再下精灵；模型若先手铺过一张非绿地，
-        /// 地牌槽（T1 cap 1 / T2 cap 2）被占掉，脚本再铺也凑不出 2 块绿 → 第二只精灵付不出。
-        /// 行在 = 选了一定可执行（CanStart 同源），所以这条必须进行条件。</summary>
-        public static bool M1ShouldStart(GameCore core, Player me)
+        /// <summary>M1 判别窗口（2026-12-07，判别闸开时用）：刻度 1 首决策、自己回合、池=0、
+        /// 本回合未打沃土/未献——即「M1 可以开」的**时点**，不含 key 条件。
+        /// 闸开时 key 不齐也要问，模型答「能」才有负样本（见 <see cref="M1JudgeGate"/>）。</summary>
+        public static bool M1Window(GameCore core, Player me)
         {
             if (core?.TurnEngine == null || me == null) return false;
             if (!IsLoopDeck(core, me)) return false;
             if (TurnScale(core, me) != 1) return false;
             if (!ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
             if (TotalLands(core, me) != 0) return false;
-            if (!StartupKeyReady(core, me)) return false;
             if (ReferenceEquals(BloomCastPlayer, me)
                 && BloomCastTurn == core.TurnEngine.TurnNumber) return false;
             if (SacrificeCastTurn == core.TurnEngine.TurnNumber) return false;
             return true;
         }
+
+        /// <summary>判别闸是否该问：闸开 + 没问过 + 在 M1 窗口。</summary>
+        public static bool M1JudgeWanted(GameCore core, Player me)
+            => M1JudgeGate && !M1JudgeAnswered && M1Window(core, me);
+
+        /// <summary>M2 判别窗口（2026-12-07）：刻度 3（先手 T3 / 后手 T4）首决策、自己回合、
+        /// 本回合未打沃土/未献。label 由 `GreenOptionExecutor.CanStart(ModeOpenT4)` 给——
+        /// 窗口本身不含 key/可付性，key 不齐也问（负样本）。</summary>
+        public static bool M2Window(GameCore core, Player me)
+        {
+            if (core?.TurnEngine == null || me == null) return false;
+            if (!IsLoopDeck(core, me)) return false;
+            if (TurnScale(core, me) != 3) return false;
+            if (!ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
+            if (ReferenceEquals(BloomCastPlayer, me)
+                && BloomCastTurn == core.TurnEngine.TurnNumber) return false;
+            if (SacrificeCastTurn == core.TurnEngine.TurnNumber) return false;
+            return true;
+        }
+
+        /// <summary>M2 判别闸是否该问：闸开 + 没问过 + 在 M2 窗口。</summary>
+        public static bool M2JudgeWanted(GameCore core, Player me)
+            => M2JudgeGate && !M2JudgeAnswered && M2Window(core, me);
+
+        /// <summary>分步编码 M1 决策节点（2026-12-05）：模型学"识别启动时刻"，不涉及执行细节。
+        /// 返回 true = 现在由脚本 `GreenOptionExecutor.ExecuteM1Perfect` 完美执行 T1/T2 启动段
+        /// （先手：落 1 地→精灵→献 1→精灵#2；后手：落 2 地→精灵×2→献 2→沃土）。
+        ///
+        /// 判据 = <see cref="M1Window"/> ∧ 起手 key 齐（2 精灵 + 沃土在手）。这是**旧路径**
+        /// （判别闸关）的「行是否出现」条件；闸开时行在窗口内恒出现，key 只作**标签**
+        /// （正确=key 齐时答开 / key 不齐时答不开），由 driver 的 m1-judge 段判对错。
+        ///
+        /// 「池必须为空」是执行段的结构前提（2026-12-05 晚补）：脚本启动线先由执行器铺
+        /// 1~2 张**绿**地（LandColor 前 3 块锁绿）再下精灵；模型若先手铺过一张非绿地，
+        /// 地牌槽（T1 cap 1 / T2 cap 2）被占掉，脚本再铺也凑不出 2 块绿 → 第二只精灵付不出。
+        /// 旧路径「行在 = 选了一定可执行（CanStart 同源）」；闸开路径**故意不保证**——
+        /// key 不齐时选中会被 CanStart 零改动拒绝（这就是负样本）。</summary>
+        public static bool M1ShouldStart(GameCore core, Player me)
+            => M1Window(core, me) && StartupKeyReady(core, me);
 
         /// <summary>T6 key：阿格洛斯在元素池里（Payoff option 的池侧材料判据同源）。
         /// 2026-12-04 用户口径：**有归根在手时，墓里的阿格洛斯也算存在**（归根把墓地整批回手）；

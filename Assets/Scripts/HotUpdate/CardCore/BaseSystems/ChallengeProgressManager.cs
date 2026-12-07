@@ -7,7 +7,8 @@ namespace CardCore
 {
     /// <summary>
     /// 挑战模式进度管理器（2026-10-06）：仿 TutorialProgressManager 范式（惰性单例 + TideJson +
-    /// 每变更即写、CreateForVerification 注入临时存档），记录九档难度各自的胜/负与最高通关难度。
+    /// 每变更即写、CreateForVerification 注入临时存档），记录九档难度各自的胜/负与最高通关难度；
+    /// 2026-12-08 附带记录「木桩 AI 档（DummyDifficulty=2）是否赢过」，供主界面 Amy 分支用。
     /// 定案：难度全开自由选（不做顺序解锁门禁），战绩只作展示与自我目标。
     /// 难度语义（单值联动）：难度 N（1..9）→ 电脑地牌槽曲线上移 N（封顶 10+N；2026-10-15 基值 7→10，旧「7+N 触顶14」废止）、
     /// 电脑起手 = 起手基值+N（基值现 7：2026-11-15 定案 6→7；GameCore.InitGame
@@ -52,6 +53,10 @@ namespace CardCore
         /// <summary>最高通关难度（0=尚未通关任何档）。</summary>
         public int BestCleared => _data.bestCleared;
 
+        /// <summary>是否赢过木桩 AI 档（DummyDifficulty=2，训练后 NeuralAiDriver；2026-12-08 主界面
+        /// Amy「我应该做什么」分支条件）。与挑战模式的 1..9 难度战绩独立。</summary>
+        public bool NeuralDummyBeaten => _data.neuralDummyBeaten;
+
         /// <summary>某难度的胜场数（越界=0）。</summary>
         public int Wins(int difficulty) => GetRecord(difficulty)?.wins ?? 0;
 
@@ -88,6 +93,15 @@ namespace CardCore
             {
                 r.losses++;
             }
+            SaveAndNotify();
+        }
+
+        /// <summary>木桩 AI 档胜利落档（幂等；2026-12-08 主界面 Amy「我应该做什么」用）。
+        /// 调用方=TutorialFlow.ReportBattleResult（DummyTest + DummyDifficulty=2 + 玩家胜）。</summary>
+        public void MarkNeuralDummyBeaten()
+        {
+            if (_data.neuralDummyBeaten) return;
+            _data.neuralDummyBeaten = true;
             SaveAndNotify();
         }
 
@@ -160,6 +174,8 @@ namespace CardCore
         {
             public int bestCleared;
             public List<DifficultyRecord> records = new List<DifficultyRecord>();
+            /// <summary>木桩 AI 档（DummyDifficulty=2）是否赢过；旧档缺字段=false（2026-12-08 增补）。</summary>
+            public bool neuralDummyBeaten;
         }
 
         [Serializable]

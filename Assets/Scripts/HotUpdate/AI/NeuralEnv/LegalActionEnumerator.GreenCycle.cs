@@ -21,9 +21,53 @@ namespace CardCore.AI.NeuralEnv
         public static void ApplyGreenBloomGuide(GameCore core, Player me, LegalActionEnumerator legal)
         {
             if (legal == null) return;
+            // 2026-12-07 M1 判别闸（用户口径「辅助只减操作负担、不减判断」）：窗口内只留
+            // [开 M1, 不开] 两行，强制模型回答「能不能开」。闸开时不再走下面旧的 M1 引导收表
+            // （那是「开 / 结束回合」，否不可逆，且 key 条件由脚本预判）。
+            if (GreenPlan.M1JudgeGate && GreenPlan.M1Window(core, me) && !GreenPlan.M1JudgeAnswered)
+            {
+                var gate = new List<TideAction>();
+                foreach (var a in legal.Actions)
+                    if (a.Type == TideActionType.GreenCycle
+                        && (a.ModeIndex == GreenOptionExecutor.ModeOpenT2
+                            || a.ModeIndex == GreenOptionExecutor.ModeDeclineM1))
+                        gate.Add(a);
+                if (gate.Count >= 2)
+                {
+                    legal.Actions.Clear();
+                    legal.Actions.AddRange(gate);
+                    legal.RebuildFeatures();
+                    if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                        Console.WriteLine($"[green-guide-m1gate] t={GreenPlan.TurnScale(core, me)}"
+                            + $" key={(GreenPlan.M1ShouldStart(core, me) ? 1 : 0)} rows={legal.Actions.Count}");
+                    return;
+                }
+            }
+            // 2026-12-07 M2 判别闸（用户口径 M1/M2 都打开）：刻度 3 窗口内只留 [开 M2, 不开]，
+            // 强制模型回答「能不能开 M2」；旧 M2 引导收表在闸开时停用。
+            if (GreenPlan.M2JudgeGate && GreenPlan.M2Window(core, me) && !GreenPlan.M2JudgeAnswered)
+            {
+                var gate2 = new List<TideAction>();
+                foreach (var a in legal.Actions)
+                    if (a.Type == TideActionType.GreenCycle
+                        && (a.ModeIndex == GreenOptionExecutor.ModeOpenT4
+                            || a.ModeIndex == GreenOptionExecutor.ModeDeclineM2))
+                        gate2.Add(a);
+                if (gate2.Count >= 2)
+                {
+                    legal.Actions.Clear();
+                    legal.Actions.AddRange(gate2);
+                    legal.RebuildFeatures();
+                    if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                        Console.WriteLine($"[green-guide-m2gate] t={GreenPlan.TurnScale(core, me)}"
+                            + $" ready={(GreenOptionExecutor.CanStart(core, me, GreenOptionExecutor.ModeOpenT4) ? 1 : 0)}"
+                            + $" rows={legal.Actions.Count}");
+                    return;
+                }
+            }
             // M1 段（2026-12-05）：刻度 1 把 OpenT2 宏摆到模型面前——只留 option + EndTurn。
             // 先手 T1（1 地→精灵→献 1→精灵#2）与后手 T2（2 地→精灵×2→献 2→沃土）共用该 option。
-            if (GreenPlan.M1GuideWanted(core, me))
+            if (!GreenPlan.M1JudgeGate && GreenPlan.M1GuideWanted(core, me))
             {
                 var m1 = new List<TideAction>();
                 bool hasM1 = false;
@@ -54,7 +98,7 @@ namespace CardCore.AI.NeuralEnv
             }
             // M2 段（2026-12-05）：刻度 3 把 OpenT4 宏摆到模型面前——只留 option + EndTurn，
             // 模型学「点 option」而不是逐张走 T3/T4；option 内部整段执行（铺地/沃土/精灵/献/归根/沃土#3）。
-            if (GreenPlan.OpenT4GuideWanted(core, me))
+            if (!GreenPlan.M2JudgeGate && GreenPlan.OpenT4GuideWanted(core, me))
             {
                 var opt = new List<TideAction>();
                 bool hasOption = false;

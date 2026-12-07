@@ -51,7 +51,11 @@ namespace CardCore.AI.NeuralEnv
                 // 2026-12-04 用户口径（顺序）：沃土必须在牺牲之前——+2 地牌上限 = +2 可献张数；
                 // T5 起手里有沃土且池地 < 11 时不出牺牲行（先打沃土，池到 11~12 再发动）。
                 // 只对绿循环卡组生效；蓝蛰伏/其它技能不受影响。
-                if (SuppressGreenSacrificeBeforeBloom && HasPrefixAtom(effect)
+                // 2026-12-07 P2 路线教师：M1 的固定线本来就包含「献 1/2」（只献场上刚放下的精灵）——
+                // 路线激活且 M1 窗口时不能按「先沃土后牺牲」顺序闸把这一行吞掉，否则教师无行可标。
+                bool routeM1Sac = Environment.GetEnvironmentVariable("TIDE_ROUTE_TEACHER") == "2"
+                    && GreenPlan.RouteActive && GreenPlan.TurnScale(core, me) == 1;
+                if (SuppressGreenSacrificeBeforeBloom && !routeM1Sac && HasPrefixAtom(effect)
                     && IsGreenSacrificeOrderBlocked(core, me)) continue;
                 var slots = new List<TargetSet>();
                 ExpandDefinitionTargets(core, me, skillCard, effect, 0, slots, sourceOverride: skillCard);
@@ -150,82 +154,31 @@ namespace CardCore.AI.NeuralEnv
         }
 
         // ===================================================== 绿线复合动作（2026-11-29；v24 扩 option 档） =====================================================
-        /// <summary>绿「牺牲 → 归根」复合行（mode 0）+ v24（2026-12-01 P2）option 档 modeIndex 1..3——
-        /// <see cref="GreenOptionExecutor"/>：OpenT2/OpenT4/Payoff 整段内部执行，把 20 步承诺降到
-        /// 3–5 个入口决策（规划 §5.1；模型只学「进/不进/中途改道/放弃」）。
-        /// mode 0 合法性（2026-11-29 晚修订）：**手里有归根（PlayCard 行在列）且执行器真能选到牺牲目标**
-        /// （GreenCycleCandidates 非空）；总价（归根+牺牲）付不出不算合法。不要求池地≥3。
-        /// mode 1..3 前置（判据=GreenPlan 单源，与脚本同判据）：M1/OpenT2=`GreenPlan.M1ShouldStart`
-        /// （刻度 1 + 自己回合 + 2 精灵 + 1 沃土在手 + 本回合未打沃土/未献）；OpenT4=沃土+归根在手
-        /// ∧ 后手再要求可再铺 ≥2 地（先手 T3 形池 3 即费基，不预铺地——脚本同判）；Payoff=池/墓有阿格洛斯
-        /// ∧ 归根行在列（可付）∧ 有可献材料。
-        /// 全部插最前：EnforceActionCap 截断保「前 MaxActions-1 + 末位」，option 行不能被截掉。
-        /// mode1..3 行 Card=null/SourceIndex=-1/PickMode=2（复合标记），档位在 [4]modeIndex
-        /// （Signature 含 ModeIndex，四档互不误并）。</summary>
+        /// <summary>v24（2026-12-01 P2）option 档 modeIndex 1..4——<see cref="GreenOptionExecutor"/>：
+        /// OpenT2/OpenT4/Payoff 整段内部执行，把 20 步承诺降到 3–5 个入口决策（规划 §5.1）。
+        ///
+        /// **2026-12-07 P1 路线宏教师（用户定案，P1/P2 共同）**：不再枚举 mode 0（旧两步合并）、
+        /// mode 1（OpenT2/M1）、mode 2（OpenT4/M2）及其判别闸「不开」行（mode 5/6，闸已停用、
+        /// 开行删除后不再有意义）——M1/M2 的执行移到驱动侧宏教师（P1：TryRouteMacroAuto 整段代跑；
+        /// P2：单步教师另出方案）。**保留 mode 3**（Payoff，与 `TIDE_GREEN_NO_FULLPAYOFF` 同闸）
+        /// **与 mode 4**（尾段重铺+阿格洛斯）。脚本/对手侧不受影响：GreenRampStrategy 固定线
+        /// 直接调执行器，不看 LAE 行；模型侧没有绿宏行可点（M3 自由段不受影响）。
+        /// 行 Card=null/SourceIndex=-1/PickMode=2（复合标记），档位在 [4]modeIndex（Signature 含
+        /// ModeIndex，互不误并）；插最前防 EnforceActionCap 截断。</summary>
         private void EnumerateGreenCycle(GameCore core, Player me)
         {
-            TideAction? genel = null;
-            foreach (var a in Actions)
-            {
-                if (a.Type == TideActionType.PlayCard && a.Card != null && a.Card.ID == GreenReturnCardId)
-                {
-                    genel = a;
-                    break;
-                }
-            }
-
-            // ===== v24 option 档（mode 1..3）：倒序插入，最终表头顺序 = [mode0, mode1, mode2, mode3] =====
+            // ===== v24 option 档（mode 3..4）：倒序插入，最终表头顺序 = [mode3, mode4] =====
             var options = new List<TideAction>();
-            // 分步编码 M1（2026-12-05）：OpenT2 只在「T1/T2 自己的回合 + key 齐」出——这就是模型要学的
-            // 二元决策（点 option = 现在开，EndTurn/别的行 = 先不开）。旧条件只查 StartupKeyReady，
-            // T3+ 手里凑巧 2 精灵 + 沃土也会挂出该行，模型点进去必然献错资源（E20 缺陷 1 的行侧根因）。
-            // 行在 ⇒ ExecuteM1Perfect 必可执行（CanStart 同源），不会出现献到一半失败。
-            if (GreenPlan.M1ShouldStart(core, me))
-            {
-                options.Add(new TideAction
-                {
-                    Type = TideActionType.GreenCycle,
-                    Card = null, SourceIndex = -1, TargetIndex = -1,
-                    ModeIndex = GreenOptionExecutor.ModeOpenT2, PicksRemaining = 0, PickMode = 2,
-                });
-            }
-            bool first = ReferenceEquals(core.Player1, me);
-            bool t4Key = GreenPlan.HandCopies(core, me, GreenPlan.NameBloom) > 0
-                         && GreenPlan.HandCopies(core, me, GreenPlan.NameReturn) > 0;
-            if (t4Key && !first)
-            {
-                // 后手 T4 形要「落 2 地」：地牌上限余量 ≥2 且非 key 可作地卡 ≥2（挑牌同 macro 行口径）
-                int landSlack = core.ElementPool.GetLandCap(me) - GreenPlan.TotalLands(core, me);
-                // 2026-12-02 R6：入口即可完成性（献前开销预扣 + 守恒闸）——付不出的局不出行。
-                if (landSlack >= 2 && CountLandFoldEligible(core, me) >= 2
-                    && GreenOptionExecutor.CanStart(core, me, GreenOptionExecutor.ModeOpenT4))
-                {
-                    options.Add(new TideAction
-                    {
-                        Type = TideActionType.GreenCycle,
-                        Card = null, SourceIndex = -1, TargetIndex = -1,
-                        ModeIndex = GreenOptionExecutor.ModeOpenT4, PicksRemaining = 0, PickMode = 2,
-                    });
-                }
-            }
-            else if (t4Key && first && GreenOptionExecutor.CanStart(core, me, GreenOptionExecutor.ModeOpenT4))
-            {
-                options.Add(new TideAction
-                {
-                    Type = TideActionType.GreenCycle,
-                    Card = null, SourceIndex = -1, TargetIndex = -1,
-                    ModeIndex = GreenOptionExecutor.ModeOpenT4, PicksRemaining = 0, PickMode = 2,
-                });
-            }
             // Payoff（mode 3）：池/墓有阿格洛斯 ∧ 归根在手 ∧ 归根**按卡可付**（CanAffordCast）。
             // 2026-12-01 ⑬ 场景实证修正：「可付」不能用归根 PlayCard 行在列判——枚举点墓地可为空
             //（牺牲还没发生），归根=全域回收、无目标可指 → 行不在列 → option 永不出现（死锁：
-            // 不点 option 就没牺牲、没牺牲归根行就不在）。mode0 两步不受此影响（牺牲后重枚举）。
+            // 不点 option 就没牺牲、没牺牲归根行就不在）。旧 mode0 两步不受此影响（牺牲后重枚举；
+            // 2026-12-07 起 mode0 已删，此注保留作 mode3 判据的来由）。
             Card payoffReturn = null;
             foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
                 if (c != null && GreenPlan.NameOf(c) == GreenPlan.NameReturn) { payoffReturn = c; break; }
             // 2026-12-04 B 阶段诊断开关：TIDE_GREEN_NO_FULLPAYOFF=1 时不出整段 Payoff（mode3）——
-            // 迫使模型自己做 Setup（沃土/献/归根），只保留 mode0 合并行 + mode4 尾段。
+            // 迫使模型自己做 Setup（沃土/献/归根），只保留 mode4 尾段（mode0 合并行 2026-12-07 已删）。
             // 用途：验证「模型自己开链 + 尾段执行器」的 B 形态；默认关（不设变量=旧行为）。
             bool allowFullPayoff = Environment.GetEnvironmentVariable("TIDE_GREEN_NO_FULLPAYOFF") != "1";
             if (allowFullPayoff && payoffReturn != null
@@ -260,30 +213,8 @@ namespace CardCore.AI.NeuralEnv
             }
             for (int i = options.Count - 1; i >= 0; i--) Actions.Insert(0, options[i]);
 
-            // ===== mode 0 两步合并（2026-12-04：沃土先行闸） =====
-            // 用户口径：沃土必须在牺牲之前（+2 地牌上限 = +2 可献张数）。T5 起手里有沃土且池地 < 11 时
-            // 不出合并行——先打沃土，池到 11~12 再发动；否则就是「10 池先献 → 4 彩 + 10 地 = 14 < 15」。
-            if (IsGreenSacrificeOrderBlocked(core, me)) return;
-            var cands = GreenCycleCandidates(core, me);
-            if (cands.Count == 0) return;
-            if (genel == null) return;
-            // 2026-11-29 追加：总价（归根 + 牺牲）付不出就不算合法——只查归根会在技能扣费后失败
-            var sacRow = FindSacrificeRow(Actions);
-            if (sacRow == null || !GreenCycleAffordable(core, me, genel.Value, sacRow.Value)) return;
-            // 2026-11-29 04:3x（用户口径）：**只出一条复合行**，不做 1/2/全部的档位——
-            // 「献几张」不是模型要学的东西；复合行=「把资源（池卡+小精灵）一次献掉 → 归根」。
-            // PicksRemaining 只作信息位（本次会增加几个彩元素），用于标定对齐，不作档位。
-            // 插到最前：EnforceActionCap 截断时保「前 MaxActions-1 + 末位」，复合行不能被截掉
-            Actions.Insert(0, new TideAction
-            {
-                Type = TideActionType.GreenCycle,
-                Card = genel.Value.Card,
-                SourceIndex = genel.Value.SourceIndex,
-                TargetIndex = -1,
-                PicksRemaining = cands.Count,
-                PickMode = 2,          // 2 = 复合动作标记（0=普通行 / 1=选项提交行）
-                ModeIndex = 0,         // v24：档位显式置 0（旧两步；struct 默认同值，显式化防歧义）
-            });
+            // 2026-12-07 P1 路线宏教师：mode 0（旧两步「牺牲→归根」合并行）整段删除——
+            // 模型侧不再有绿宏入口（mode 1/2 同批删除），脚本侧走执行器直调不受影响。
         }
 
         /// <summary>v24（2026-12-01 P2）：铺地折叠意义下「可当土地烧」的手牌张数（macro/option 铺地

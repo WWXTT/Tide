@@ -322,7 +322,7 @@ namespace CloudSave
         // ======================================== 处女档判定 ========================================
 
         /// <summary>
-        /// 处女档=本机看不出任何玩家痕迹（无教学完成/进行中、无挑战战绩、无用户卡组、无对局记录、
+        /// 处女档=本机看不出任何玩家痕迹（无教学完成/进行中、无挑战战绩、无木桩 AI 档胜利、无用户卡组、无对局记录、
         /// 自建卡表与种子一致）。仅此时允许免询问自动恢复云端——换机/重装场景一步到位；
         /// 有任何痕迹一律走询问（防误覆盖）。文件级直读（不经管理器，避免触发首次建档副作用）。
         /// </summary>
@@ -336,6 +336,7 @@ namespace CloudSave
 
                 var cp = ReadJsonQuiet<ChallengeMirror>(Path.Combine(TidePaths.PersistentDataPath, "ChallengeProgress.json"));
                 if (cp?.records != null && cp.records.Any(r => r != null && (r.wins > 0 || r.losses > 0))) return false;
+                if (cp != null && cp.neuralDummyBeaten) return false; // 2026-12-08：木桩 AI 档赢过也算玩家痕迹
 
                 if (Directory.Exists(CardDataPaths.CardDir))
                 {
@@ -408,6 +409,7 @@ namespace CloudSave
         private class ChallengeMirror
         {
             public List<ChallengeRowMirror> records;
+            public bool neuralDummyBeaten; // 2026-12-08：木桩 AI 档胜利痕迹（处女档判定用）
         }
 
         [Serializable]

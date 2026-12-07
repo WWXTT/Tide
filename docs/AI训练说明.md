@@ -110,21 +110,27 @@ dotnet run --project TideSim -c Release -- --games 200 --matchup green-green --s
 
 > 抽样噪声：单格 n=100 约 ±10pp、n=200 约 ±7pp（95% 置信）；红 58.8% vs 蓝 44.0%、绿 47.2% 不是噪声级差距。
 
-### 0.2 回合计数口径（2026-12-07 统一）
+### 0.2 回合计数口径（2026-12-07 统一；换算表已作废）
 
 **本文全文统一**：
 - **Tx（Turn x）**：全局第 x 个回合（T1 = 先手第 1 个回合、T2 = 后手第 1 个回合）
 - **Mx（My turn x）**：自己的第 x 个回合（M1 = 自己第 1 个回合，无论先后手）
-- **决策步（step / avg_len）**：`env.step` 计数，两方交替行动，**决策步 ≈ 2 × 全局回合数**
-- **换算**：
-  - 决策步 → 全局回合：`全局回合 ≈ 决策步 / 2`
-  - 全局回合 → 自己回合：先手 `Mx ≈ Tx`，后手 `Mx ≈ Tx - 1`
-  - 例：19.5 决策步 ≈ 9.8 全局回合 ≈ T10 结束时（先手 M5 完成、后手 M5 进行中）
+- **决策步（step / avg_len）**：`env.step` 计数，**每个决策点一步**（多块地、多张牌、多次响应、多目标结算各算一步）
 
-**历史数据换算**：
-- M2 50k：avg_len 19.5 决策步 ≈ **9.8 全局回合（T10 附近）**
-- M2b 50k：avg_len 25.9 决策步 ≈ **13.0 全局回合（T13 附近）**
-- M2d 50k：avg_len 21.7 决策步 ≈ **10.9 全局回合（T11 附近）**
+**换算表已作废（2026-12-07 用户定案）**：决策步与全局回合**不可线性换算**。
+旧口径「决策步 ≈ 2 × 全局回合」把多决策点/响应窗折成固定系数，实测 7 个全局回合对应
+19.6–21.7 决策步（≈2.8 步/回合），比值随卡组与对局形态漂移（响应、铺地、多目标结算都增步）。
+因此：
+
+- **禁止**用 `avg_len / 2` 反推 T 刻度，也禁止把平均步数写成「T10/T11 附近」；
+- 回合口径**一律取 `[trace-end] turns=`**（驱动侧 `_core.TurnEngine.TurnNumber` = 全局回合号，
+  每局一行；`TIDE_TRACE_EVAL=1` 时由 `TideHeadlessDriver` 打印），以它为准；
+- 己方回合号换算：先手 `Mx = Tx`，后手 `Mx = Tx - 1`（只在已取得 `turns` 之后做这一步，不再由步数反推）；
+- 参考读数（均来自 `[trace-end] turns`）：M2d 50k 与 12.8k 系列对照**平均终局 = 7 个全局回合**
+  （19.6–21.7 决策步），死亡发生在己方 T3–T4。
+
+> 修订记录：2026-12-07 回滚旧换算表（决策步 ÷2 → 全局回合）。原文的
+> 「M2 50k ≈ 9.8 回合 / M2b ≈ 13.0 / M2d ≈ 10.9」三行随表作废，改以 `[trace-end] turns` 为准。
 
 ### 0.3 开训前置
 
@@ -149,8 +155,8 @@ dotnet run --project TideSim -c Release -- --games 200 --matchup green-green --s
 | 网络 | 内容身份 Embedding + **原子集合编码**（S1，2026-11-26：原子 token + 1 层 set-attention，替换三路 masked-sum）128 通道 + GRU 512；Actor/Critic 卡槽 **query-attention 池化**（key 零初始化 ⇒ 起步等价均值池化）+ **牌库集合读出**（S1b：各自对己方牌库块做 query=global 的 attention → Dense 并入 context，零初始化注入）；**辅助头** [剩余步数/512, timeout 概率, 目标态]（只进 loss，不进 reward、不改最优策略） | `tide_encoder.py` / `tide_agent.py` |
 | 辅助头损失系数 | 0.1（S1-4；`aux_coef`，`TIDE_TRAIN_OVERRIDE` 可改，0 = 关） | `train_tide_complete.py` Args |
 | 动作预测辅助头（S3，v23 2026-11-29） | 每卡槽 `mask_logits`（193〔v25〕）预测「该手牌在同座次下一条决策点是否可用」；损失 = `mask_aux_coef × masked BCE`（默认 0.1，`--mask-aux-coef`/`TIDE_TRAIN_OVERRIDE` 可改，0 = 关）；标签由 `rollout_common.mask_aux_labels` 按身份列 [15..29) 对齐、离手/无下一步置无效；只进 loss，不进 reward、不改最优策略；读数 `mask_aux_loss / mask_pos_rate / mask_valid_rows / fixable_to_usable` 落 stats.jsonl | `tide_agent.py` / `rollout_common.py` / `train_tide_complete.py`；动作预测_实施计划（已删 2026-12-07） §3.1 |
-| 链进度奖励 | 见 §2.1（默认关；开不开由 P2 判据决定） | `TideHeadlessDriver.cs` / `train_tide_complete.py` |
-| 时限奖励（K1，2026-11-29） | 阿格洛斯**真正入场**时按**全局回合刻度**付款：≤5 全款（T5 = 先手全局第 5 回合 / 后手全局第 6 回合）/ 6 半价 / ≥7 零；款 = `λ_hero × 卡价 × 折扣`，只记本步行动方、只增不减（把「T5」直接写进奖励）。λ_hero 默认 **0**（`--hero-deadline-lambda`；绿 T5 判定跑建议 **0.05** ≈ 0.5~0.7 回报）；经 reset 协议 `heroDeadlineLambda` 下发，Unity 侧默认 0 = 旧行为零差；读数 `hero_reward_sum / hero_reward_share` 落 stats.jsonl | `TideHeadlessDriver.cs` / `TideHeadlessServer.cs` / `tide_env*.py` / `train_tide_complete.py` |
+| 链进度奖励 | **2026-12-07 用户定案：禁用**（`SetChainLambda` 强制 0；CLI/reset 再传也不生效）。`chainBits` 仍只作读数/aux 标签，不进奖励。历史口径见 §2.1 | `TideHeadlessDriver.cs` / `train_tide_complete.py` |
+| 时限奖励（K1，2026-11-29；2026-12-07 改） | 阿格洛斯**真正入场**时按**全局回合刻度**付款：≤5 全款（T5 = 先手全局第 5 回合 / 后手全局第 6 回合）/ 6 半价 / ≥7 零；款 = `λ_hero × 卡价 × 折扣`，只记本步行动方。**2026-12-07 用户定案：只保留首次落地**（每座次每局一次；后续落地 0，其他删除）。λ_hero 默认 **0**（`--hero-deadline-lambda`；绿 T5 判定跑建议 **0.05**）；经 reset 协议 `heroDeadlineLambda` 下发；读数 `hero_reward_sum / hero_reward_share` 落 stats.jsonl | `TideHeadlessDriver.cs` / `TideHeadlessServer.cs` / `tide_env*.py` / `train_tide_complete.py` |
 | mask 事件奖励（S4-C，v23 2026-11-29 晚用户口径） | 两类只增不减的事件各按卡内容全价加 `λ_mask·w`：①手牌卡本局首次「不可用→可用」（每卡一次）；②从手牌打出/施放（含响应施放，每次各计；放地不算，PlayLand 不发 CardPlayEvent）；「一直留着」不加不减。**不是势能，有意改策略（压囤牌、推 tempo）**；λ_mask 默认 **0.002**（`--mask-shaping-lambda`，0 = 关/回滚）；经 reset 协议 `maskShapingLambda` 下发，Unity 侧默认 0 = 旧行为零差；读数 `mask_reward_sum / mask_reward_share` 落 stats.jsonl | `TideHeadlessDriver.cs` / `TideHeadlessServer.cs` / `tide_env*.py` / `train_tide_complete.py`；动作预测_实施计划（已删 2026-12-07） §4 |
 | 身份通路 dropout | p = **0.5**（v25 2026-12-04 去背卡：0.1→0.5；S1-2 机制；`--identity-dropout`，0 = 关）——掩码在 rollout 抽取并随样本记录，更新期复用**同一份**（首个 epoch ratio 精确为 1）；评估/导出恒关 | `rollout_common.py` / `tide_encoder.py` |
 | 训练分布·模型卡组池（v25 2026-12-04，**延后未启用**） | `--model-pool {theme,random,mixed}` 代码已备、默认 `theme`（旧行为）；random=每局训练池随机 30；mixed=每局 25% 纯随机 30 + 75% 掺卡（红/绿/蓝各 25%，掺卡=主题每种 −1 + 训练池随机补足，正牌技能保留）。**启用前置：三预组达到 §1.2（红/蓝 ≥ 脚本+15pp、绿 parity）/ G4；未达线不要开**——否则预组没学会就换牌，读数不可归因。与 `--model-theme`/`--model-doped`/`--green-prefix` 互斥、只对 `--opponent simpleai`；评估仍用三预组（`--eval-model-theme all`）。启用后读 `config.model_pool` / `stats.modelPool`（sources 来源计数 + win 分源战绩） | `model_pool.py` / `tide_env_tcp.py` / `train_tide_complete.py`；[实施规划 §5B](AI训练_实施规划_2026-12.md) |
@@ -170,8 +176,10 @@ reward = 终局 ±1（actor-centric：归属「刚行动的一方」）
     **攻击/守卫 +0.5 行为奖励同批删除**；**横置地仍是 +1（资源项）、不吃 −0.5**。
   于是普通攻击净 **−0.5**（Φ 横置 −0.5）——塑形收益盖不住就不该动。`reward += λ·Σ行为项`，
   与召唤了什么/技能效果/产什么色无关。**性质**：行为项不是势能差（`γ=1` 下总回报不恒定），属有意改策略；
-  横置本身已是 Φ 势能项（−0.5/+0.5 自抵消）。落点 `TideHeadlessDriver`（`OnBonusTokenEnter`/`OnBonusHeroSkill`
+  横置本身已是 Φ 势能项（−0.5/+0.5 自抵消）。落点 `TideHeadlessDriver`（`OnBonusHeroSkill`
   + `LastAction.Type` 判发动），详见[计价与塑形_统一口径](计价与塑形_统一口径.md) §2.3。
+  **2026-12-07 用户定案：衍生物召唤不再单列 +1**——效果各有赚点，衍生物按内容价进 Φ，
+  不可能把每种效果都定价列出。
 
 - **拒绝动作（2026-11-29 用户定案）**：引擎拒绝时，**同一卡/动作本局首次不扣分**（允许
   「先尝试出牌、被拒后再反推缺哪块地」的探索）；重复尝试同一无效动作才扣
@@ -194,10 +202,10 @@ reward = 终局 ±1（actor-centric：归属「刚行动的一方」）
 - λ=0 是基线开关（`--shaping-lambda 0`）：非终局奖励恒 0，纯终局 ±1。
 - 势能塑形理论上不改变最优策略，**前提是塑形累计量 ≪ 1**。这条是设计红线。
 - **绿座位铺地 Φ 不特殊（现行，以代码为准）**：`FieldValueReward.GreenSeatLandWeight = 2.0`（与其它座位一致：手牌 3、地 2，落下即 −1，横置产费 +1 才补回）。
-  v24 曾把它提到 3.0 使铺地 Φ 中性，**2026-12-04 用户定案撤销**。代码里 `FieldValueReward.cs:78-84` 的 summary 与
-  `TideHeadlessDriver.cs:662-664` 的行内注释仍写着"3.0／Φ 中性"，**与字段值矛盾，属过期注释，待清**（登记见执行文档）。
+  v24 曾把它提到 3.0 使铺地 Φ 中性，**2026-12-04 用户定案撤销**。2026-12-07 已清：
+  `FieldValueReward.cs` / `TideHeadlessDriver.cs` 的 3.0 注释与 `计价与塑形_统一口径.md` 三处表格全部改为 2.0。
 
-### 2.1 链进度势能（默认关；按卡组条件化使用）
+### 2.1 链进度势能（**2026-12-07 起禁用**）
 
 ```
 reward += chainLambda · (Φ_chain(s') − Φ_chain(s))
@@ -205,7 +213,8 @@ reward += chainLambda · (Φ_chain(s') − Φ_chain(s))
 per 座次，只进不出（单调）；γ=1 下 telescoping
 ```
 
-- λ 默认 **0**（`--chain-reward-lambda`；经 reset 协议 `chainLambda`/`chainSet` 下发，0=关）。0 时闩位计数照常，`info.chainBits` 只是只读仪表。
+- **2026-12-07 用户定案：禁用**——`SetChainLambda` 强制 `_chainLambda = 0`，CLI/reset 再传也不生效；
+  闩位计数照常，`info.chainBits` 只作读数/aux 标签。下面为历史口径留档。
 - 里程碑：绿 = 池地≥3 / 施放归根 / 重铺 / 阿格洛斯真正入场；蓝 = 池地≥2 / 深潭碑 / 潮起 / 潮痕碑衍生物；红 = 池地≥3 / 血偿 / 活体炸弹 / 同回合双法术（**②③ 已不可达，待重签**）。
 - **T5 定义（固定说法）**：先手 = 全局第 5 回合（`TurnNumber`），后手 = 全局第 6 回合（`TurnNumber-1`）。
 - `info.chainDone` 是 aux 第三标签「本局是否到达目标态」的标签源。
@@ -217,6 +226,30 @@ per 座次，只进不出（单调）；γ=1 下 telescoping
 - 两类**只增不减**：① 手牌卡本局首次「不可用→可用」（每卡一次）；② 从手牌打出/施放（含响应施放，每次各计；放地不算）。
 - 不是势能，**有意改策略**（压囤牌、推 tempo）；λ_mask 默认 **0.002**（`--mask-shaping-lambda`，0=关）。
 - 读数 `mask_reward_sum / mask_reward_share` 落 stats.jsonl。
+
+### 2.3 M1/M2 判别闸（2026-12-07，默认开）
+
+- **M1**：刻度 1 首决策、自己回合、池=0 时，**无条件** [开 M1 / 不开]；label = 动作前
+  `StartupKeyReady`（2 精灵 + 1 沃土）。对 +1；**判错分档**（2026-12-07 按类加权）：
+  `TIDE_M1_JUDGE_WRONG_YES_PENALTY`（错开，默认回落 `M1_JUDGE_PENALTY`=1；建议 5）/
+  `TIDE_M1_JUDGE_WRONG_NO_PENALTY`（错不开，默认 1）。对且执行端态成功再 +2（`TIDE_M1_REWARD_SCALE`）。
+  错答开 → `m1:not-ready` 零改动拒绝。
+- **M2**：刻度 3 首决策、自己回合、本回合未打沃土/未献时，**无条件** [开 M2 / 不开]；label =
+  `CanStart(ModeOpenT4)` ∧ **本局 M1 已完成**（2026-12-07 用户定案：仅 M1 完成 + M2 key 齐全才算可开）。
+  对 +1；判错分档 `TIDE_M2_JUDGE_WRONG_YES_PENALTY`（默认 1，建议 3）/
+  `TIDE_M2_JUDGE_WRONG_NO_PENALTY`（默认 1，建议 5；M2 可开率 ~34% 是少数类）；M2 无额外释放奖励。
+- **观测 v26（2026-12-07，LayoutVersion 25→26，globals 110→115）**：给状态不给答案——
+  `g[110..112]` = 小精灵/沃土/归根**手牌张数**/4（钳 0..1）；`g[113]` = **M1Done**；
+  `g[114]` = **M2KeyReady**（沃土≥1 ∧ 归根≥1 在手）。只作观测，模型仍自己判「能不能开」；
+  非绿循环卡组恒 0。旧 checkpoint 的 global 编码器输入维度变了（merge 时落 fresh），需重训。
+- 闸默认开（`TIDE_M1_JUDGE_GATE` / `TIDE_M2_JUDGE_GATE`，`=0` 关）；关时回旧行为（行只在 key 齐时出现，
+  模型只判「要不要」）。开闸后动作空间多 `GreenCycle` mode=5/6（「不开」零状态），旧权重需重训。
+- 读数：`m1_judge_*` / `m2_judge_*`（games/yes/no/key_ready/wrong_yes/wrong_no），控制台 `·判N误M·M2判N误M`。
+- **判别闸辅助 BCE 头（2026-12-07，备用）**：网络新增隐层 + `gate_logits (B,2)`=[M1 可开, M2 可开]，
+  只在闸步计 masked BCE（标签 `info.m1KeyReady/m2KeyReady`），只进 loss、不进 reward/观测；
+  `--gate-aux-coef` 默认 **0 = 关**（对照跑用 0.5），`--gate-pos-weight-m1/m2` 按类给（M1 多数类调低、
+  M2 少数类调高）。为常数解（全答开/全答不开）提供反向梯度；
+  读数 `gate_aux_loss / gate_acc / gate_m1_pos_rate / gate_m2_pos_rate / gate_labeled_rows`，控制台 `[G]`。
 
 ## 3. 对手与评估
 
