@@ -42,7 +42,8 @@ namespace SynergyUI
         // ---- 演出调参 ----
         private const float FlySpeed = 13f;         // 飞行速度（世界单位/秒·2026-10-21 走动退役——移动方式唯一=快速飞行）
         private const float FlyArcHeight = 0.9f;    // 飞行离地弧高（sin 半弧：拔起-掠行-落定）
-        private const int ImpactDelayMs = 180;       // 攻击前扑到命中节拍
+        // 攻击起手到命中节拍：改由驱动自报（BattleFieldView.ImpactDelayMsOf——人形=资源包攻击片段接触帧的
+        // 提前量，程序前扑=固定 0.18s），2026-12-09 起替代原私有常量 ImpactDelayMs=180
         private const int AttackBeatMs = 520;        // 一次攻击完整节拍（含缓冲）
         private const float GuardCoverOffset = 0.7f; // 守卫挡位偏移：原目标格心向攻击侧挪——与被保护者错开身位
         private const float GuardCoverCenterPull = 0.5f; // 2026-10-30：闪现点再向盘心（屏幕中心）提半格——两侧对称收拢
@@ -714,7 +715,7 @@ namespace SynergyUI
         {
             _field.BeginVisual(); // 视觉在途门（2026-10-14 人机节奏）：演出期间人机局 AI 动作等待
             Transform attW = null, tgtW = null;
-            MonsterRigAnimator attAnim = null, tgtAnim = null;
+            IUnitAnimator attAnim = null, tgtAnim = null;
             bool attBody = !plan.HeroAttacker && _field.TryGetUnitBody(plan.AttackerId, out attW, out attAnim);
             bool tgtBody = !plan.HeroTarget && _field.TryGetUnitBody(plan.TargetId, out tgtW, out tgtAnim);
             // 宣言期箭头交接：走位/挡位移动中逐帧跟踪（红=攻击→目标，蓝=守卫→攻击者）
@@ -788,7 +789,8 @@ namespace SynergyUI
 
                     // ③ 攻击：前扑→命中（目标受击/角色立柱脉动/溅射第三方原地受击）
                     attAnim?.Play(MonsterAction.Attack);
-                    await DelayChainAware(ImpactDelayMs); // 连锁冻结感知节拍（2026-10-17）
+                    int impactMs = BattleFieldView.ImpactDelayMsOf(attAnim);
+                    await DelayChainAware(impactMs); // 连锁冻结感知节拍（2026-10-17）
                     _arrowLive = false; // 命中节拍：目标箭头使命达成，跟踪器收尾渐隐
                     if (Stopped(epoch, attW, tgtW))
                     {
@@ -808,7 +810,7 @@ namespace SynergyUI
                     }
                     _field.ReleaseUnitStats(plan.TargetId); // 数值节拍：目标伤害此刻滚动显示
                     _field.ReleaseAllHeroStats(); // 数值节拍（2026-10-20）：角色方伤害随主命中落地——角色目标与立柱脉冲同拍，溅射波及角色同拍覆盖；未冻结=幂等无操作
-                    await DelayChainAware(AttackBeatMs - ImpactDelayMs); // 连锁冻结感知节拍（2026-10-17）
+                    await DelayChainAware(AttackBeatMs - impactMs); // 连锁冻结感知节拍（2026-10-17）
                     if (Stopped(epoch, attW, tgtW))
                     {
                         Debug.Log($"[CombatChoreo] 演出中止@攻击节拍尾：{plan.Summary}");
@@ -822,7 +824,8 @@ namespace SynergyUI
                     {
                         Face2D(tgtW, attW.position, BattleFieldView.FacingYawOf(targetOwner));
                         tgtAnim?.Play(MonsterAction.Attack);
-                        await DelayChainAware(ImpactDelayMs); // 连锁冻结感知节拍（2026-10-17）
+                        int counterMs = BattleFieldView.ImpactDelayMsOf(tgtAnim);
+                        await DelayChainAware(counterMs); // 连锁冻结感知节拍（2026-10-17）
                         if (Stopped(epoch, attW, tgtW))
                         {
                             Debug.Log($"[CombatChoreo] 演出中止@反击节拍：{plan.Summary}");
@@ -830,7 +833,7 @@ namespace SynergyUI
                         }
                         attAnim?.Play(MonsterAction.Hit);
                         _field.ReleaseUnitStats(plan.AttackerId); // 数值节拍：反击伤害此刻滚动显示
-                        await DelayChainAware(AttackBeatMs - ImpactDelayMs); // 连锁冻结感知节拍（2026-10-17）
+                        await DelayChainAware(AttackBeatMs - counterMs); // 连锁冻结感知节拍（2026-10-17）
                     }
 
                     // ⑤⑥⑦ 收尾段并行（2026-10-17 用户定案：表现者不是同一个单位就不排队——
@@ -892,7 +895,7 @@ namespace SynergyUI
         /// <summary>幸存者飞行归位尾段（2026-10-17 收尾并行化拆出·2026-10-21 飞行改版）：直线
         /// 飞回原格→呼吸待机→wrapper 恒零。中止（Dispose/销毁）只放弃本段——并行收尾互不
         /// 牵连，finally 兜底统一收场。</summary>
-        private async UniTask ReturnAsync(Transform wrapper, MonsterRigAnimator anim,
+        private async UniTask ReturnAsync(Transform wrapper, IUnitAnimator anim,
             Vector3 home, int epoch, float yaw, string label, string summary)
         {
             if (!await FlyAsync(wrapper, home, epoch, yaw))

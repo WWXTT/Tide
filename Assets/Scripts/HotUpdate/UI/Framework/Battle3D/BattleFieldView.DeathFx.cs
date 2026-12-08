@@ -15,8 +15,9 @@ namespace SynergyUI
     {
 
         /// <summary>死亡退场演出（战斗编舞与通用死亡同路径；2026-10-17 定案：砍掉滚墓与墓上
-        /// 自旋段，退场不再去墓地格）：生物=倒地碎裂（部件抛物线散落）原地停 DeathRestSeconds
-        /// 沉降即收；无 rig 单位（结界等）暂无碎裂，整身原地沉降入板面消失。中途复活
+        /// 自旋段，退场不再去墓地格）：生物=倒地（非人形=碎裂散落【部件抛物线散落】；人形=死亡片段，
+        /// 2026-12-09）后驻留 IUnitAnimator.DeathHoldSeconds 即收；无 rig 单位（结界等）暂无碎裂，
+        /// 整身原地沉降入板面消失。中途复活
         /// （v.Dead 翻回）/拆屏即中止并释放 hold（体型朝向与站位复原交还对账）；退场完
         /// RetireUnit 自清。2026-10-17 可忽略表演定案：**纯装饰不占视觉在途门**——逻辑上卡早已
         /// 入墓（SBA 结算即完成），退场动画期间玩家/AI 照常行动（立即发动墓地相关效果在墓地里
@@ -34,9 +35,9 @@ namespace SynergyUI
             bool finished;
             if (v.Anim != null)
             {
-                // 生物：碎裂散落（部件脱离层级抛物线落地），固定等 0.5s 沉降即收
+                // 生物：倒地（非人形碎裂散落 / 人形死亡片段），驻留时长由驱动自报（先 Play 再读：取本次死亡片段时长）
                 v.Anim.Play(MonsterAction.FallDown);
-                finished = await DeadHoldAsync(v, DeathRestSeconds);
+                finished = await DeadHoldAsync(v, v.Anim.DeathHoldSeconds);
             }
             else
             {

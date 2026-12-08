@@ -4,7 +4,9 @@ using UnityEngine;
 
 namespace MonsterRig
 {
-    /// <summary>动作类别（挂在模型身上的 MonsterRigAnimator.Play 播放）。</summary>
+    /// <summary>动作类别（挂在模型根上的 IUnitAnimator.Play 播放——2026-12-09 起一套语义两套驱动：
+    /// 非人形 MonsterRigAnimator 程序动画=下列括注；人形 HumanoidUnitAnimator=资源包片段：
+    /// Breath/Walk=循环待机·走跑片段、Attack/Hit=一次性攻击·受击片段、FallDown=死亡片段播完定格）。</summary>
     public enum MonsterAction
     {
         Breath,   // 呼吸（默认待机：呼吸族+缓摆；不迈步——迈步只在 Walk）

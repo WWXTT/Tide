@@ -344,14 +344,21 @@ namespace SynergyUI
         }
 
         /// <summary>单槽行（克隆模板）：text=序号标题、des=效果全文/关键词/代价文案（空槽=操作提示）、
-        /// delete=删除（已填删数据/空槽删占位）；行点击=选中该槽（右栏按槽类型过滤，点选候选填入）。</summary>
+        /// delete=删除（已填删数据/空槽删占位）；行点击=选中该槽（右栏按槽类型过滤，点选候选填入）。
+        /// 模板版式（2026-12-09 换肤）：760×76 横向布局行=标题 104+des 弹性宽（58 高·16 号 13–16 自适应·
+        /// 三行内省略——行高与原版 76 一致，长效果全文仍可读）+
+        /// setderivant 自然宽钮（仅 effect/passives 模板带，BindSetDerivant 控显隐）+delete 72×32。
+        /// 行内横向溢出由 des 独自吸收：其 LayoutElement 为弹性填充件（最小宽 0/首选宽显式 0/弹性 1，
+        /// 首选宽填 −1＝忽略、TMP 自然宽会顶上），标题/setderivant/delete 保持自身宽度不被等比压缩。</summary>
         private void MakeSlotRow(ZoneId id, RectTransform tpl, int dataIndex, int ordinal)
         {
             var formCt = FormContent();
             var row = formCt != null ? UiKit.CloneTemplateFrom(formCt, tpl.name, formCt) : null;
             if (row == null) return;
             row.name = "rt-slot";
-            // 紧跟同类型模板之后排布（四类分组：cost→effect→passives→keys，add-slot 恒末位）
+            // 紧跟同类型模板之后排布（content 内三类分组：effect→passives→keys；cost 模板已随
+            // 2026-11-08 代价效果级化退役；加钮行 add-slot 不在 content 内——是 CardPreView 直属节点，
+            // 与小节标题 hdr-slots 同行、在其右侧）
             row.SetSiblingIndex(tpl.GetSiblingIndex() + 1 + ordinal);
 
             bool selected = _selType == id && _selIndex == dataIndex;

@@ -33,7 +33,8 @@ namespace SynergyUI
         // 2026-10-13 立绘随卡类型定案：生物=模型库模型名（卡面立绘+战场 3D 同名双源；2026-12-09 起模型库
         // = Assets/Art/SyntyMonsters，旧方块库 YGOMonstersRig 已移除）；
         // 2026-10-15 法术/结界=无合适立绘（缺省空白不放图）——画廊无选项。
-        // 2026-10-21 虚拟化：贴片结构建一次（MakeArtTile 工厂），数据/高亮反复绑（BindArtTile）——
+        // 2026-10-21 虚拟化：贴片结构建一次（MakeArtTile 工厂——2026-12-09 换肤起=克隆烘焙模板
+        // art-gallery/Content/tpl-tile），数据/高亮反复绑（BindArtTile）——
         // 换类型才重铺，载入/新建卡只重绑可见格（滚动位置不再被重置）。
         private CardKind? _galleryForKind;
 
@@ -72,51 +73,27 @@ namespace SynergyUI
             return Tide.HotUpdate.MonsterRigAssets.Names();
         }
 
-        /// <summary>贴片结构（v2 工厂，只建一次）：184×184 满格=Rounded6 底板+统一方形缩略（preserveAspect）
-        /// +底部半透明名称条（f12 覆盖在缩略下部）+按钮+金框选中描边。内部无布局组（GLG 控格）。</summary>
+        /// <summary>贴片结构（工厂，只建一次；2026-12-09 换肤起不再运行时拼节点）：克隆烘焙模板
+        /// art-gallery/Content/tpl-tile（Attach 接管时 inactive 直属子自动停靠 tpl-park）——
+        /// 184×184 满格=圆角底板+缩略 thumb（绑图前透明）+底部半透明名称条+按钮+金框选中描边，
+        /// 版式/字号/颜色全在模板，代码只绑数据。内部无布局组（GLG 控格）。
+        /// 缺模板=报错返回 null（引擎侧回落空行）——UI 只绑定不生成，不补建。</summary>
         private RectTransform MakeArtTile()
         {
-            var tile = UiKit.Node("tile", _galleryContent);
-            var bg = tile.gameObject.AddComponent<Image>();
-            bg.sprite = UiKit.RoundedSprite; // 程序生成圆角（同 UiKit.Button 口径，无 bundle 依赖）
-            bg.color = new Color(0.16f, 0.18f, 0.22f, 1f);
-            bg.raycastTarget = true;
-
-            var thumb = UiKit.Node("thumb", tile);
-            var img = thumb.gameObject.AddComponent<Image>();
-            img.raycastTarget = false;
-            UiKit.Stretch(thumb); // 184×184 满格（GLG 定格）
-
-            var labelBg = UiKit.Node("label-bg", thumb).gameObject.AddComponent<Image>();
-            labelBg.color = new Color(0f, 0f, 0f, 0.55f);
-            labelBg.raycastTarget = false;
-            var lbRt = labelBg.rectTransform;
-            lbRt.anchorMin = new Vector2(0f, 0f);
-            lbRt.anchorMax = new Vector2(1f, 0f);
-            lbRt.pivot = new Vector2(0.5f, 0f);
-            lbRt.sizeDelta = new Vector2(0f, 20f);
-
-            var label = UiKit.Label("label", thumb, "", UiStyle.SmallSize, UiStyle.TextBody, TextAnchor.MiddleLeft);
-            var lRt = label.rectTransform;
-            lRt.anchorMin = new Vector2(0f, 0f);
-            lRt.anchorMax = new Vector2(1f, 0f);
-            lRt.pivot = new Vector2(0.5f, 0f);
-            lRt.sizeDelta = new Vector2(-8f, 20f);
-            lRt.anchoredPosition = new Vector2(0f, 1f);
-            label.overflowMode = TextOverflowModes.Ellipsis;
-
-            var btn = tile.gameObject.AddComponent<UnityEngine.UI.Button>();
-            btn.transition = Selectable.Transition.None;
-            btn.targetGraphic = bg;
-            var ol = tile.gameObject.AddComponent<Outline>(); // 选中金框（bind 对账开关）
-            ol.effectColor = Gold;
-            ol.effectDistance = new Vector2(2f, -2f);
-            ol.enabled = false;
+            // 停靠点在滚动根（art-gallery）下：Content→Viewport→滚动根（原 ScrollRect 接管后禁用但仍在，组件引用可用）
+            var galleryRt = _galleryContent != null && _galleryContent.parent != null
+                ? _galleryContent.parent.parent as RectTransform
+                : null;
+            var park = UiKit.RecycledList.TemplatePark(new UiKit.Scroll
+            {
+                Rect = galleryRt != null ? galleryRt.GetComponent<ScrollRect>() : null,
+                Content = _galleryContent,
+            });
+            var tile = UiKit.CloneTemplateFrom(park, "tpl-tile", _galleryContent);
+            if (tile == null)
+                Debug.LogError("[CardComposer] 缺 art-gallery/Content/tpl-tile 模板（CardUI.prefab）——立绘画廊无法铺格");
             return tile;
         }
-
-        /// <summary>图库选中金框（v2）。</summary>
-        private static readonly Color Gold = new Color(0.91f, 0.75f, 0.35f);
 
         /// <summary>贴片绑定：立绘图/名称/选中描边/点击监听（原 HighlightArtTile 高亮并入此处）。
         /// 2026-11-06 去占位：数据源无 null 项——占位分支退役，全部条目都是真实可选图。</summary>
@@ -533,8 +510,10 @@ namespace SynergyUI
 
         // ======================================== 列表行模板克隆 ========================================
 
-        /// <summary>克隆列表自带 inactive row 模板（Image+Button+CostSquares+meta）——
-        /// tpl-root 体系已随 2026-10-16 prefab 重做消失，行视觉以两列表模板为单一来源。</summary>
+        /// <summary>克隆列表自带 inactive row 模板（Image+Button+费标 cost+name+meta；list-library 模板另带
+        /// 默认隐藏的行内 edit「编辑」/fix「去修改」钮，2026-12-09 换肤烘入）——
+        /// tpl-root 体系已随 2026-10-16 prefab 重做消失，行视觉以两列表模板为单一来源。
+        /// 表头/提示/新建钮等辅助行各有烘焙模板（tpl-*），见 Library/Pool 的辅助行工厂。</summary>
         private RectTransform CloneRow(UiKit.Scroll list)
         {
             if (list?.Content == null) return null;

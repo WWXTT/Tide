@@ -19,7 +19,7 @@ namespace SynergyUI
         {
             public Transform Wrapper;
             public GameObject Model;
-            public MonsterRigAnimator Anim;   // 占位胶囊时 null
+            public IUnitAnimator Anim;        // 动作驱动（人形=HumanoidUnitAnimator / 非人形=MonsterRigAnimator）；占位胶囊时 null
             // 格面三槽读数（2026-10-26 头顶数值迁格定案）：生物=左攻/右血两槽（旧 Attack/Defense
             // 键位）、无生命单位（结界）=中槽耐久（旧 Activate 键位）——三槽钉 tile 平贴格面，
             // 随对账数据格迁移（箭头同口径），死亡隐藏/复活恢复
@@ -209,9 +209,9 @@ namespace SynergyUI
             // 常态对账不再点亮，见 BattleTileFx.SetUnitGlow）
             v.CardPlate?.SetTapped(card.IsTapped);
 
-            // 死亡↔复活（MonsterRig 基础态）：死亡翻转只落一次记账（v.Dead 锁存）；
-            // 非 hold 的死亡走通用退场演出（生物=碎裂散落原地沉降片刻即收、结界等无 rig
-            // 单位整身沉降入板面——2026-10-17 砍掉滚墓+自旋段，退场不再去墓地格）
+            // 死亡↔复活（驱动基础态）：死亡翻转只落一次记账（v.Dead 锁存）；
+            // 非 hold 的死亡走通用退场演出（生物=倒地——非人形碎裂散落/人形死亡片段——驻留片刻即收，
+            // 结界等无 rig 单位整身沉降入板面——2026-10-17 砍掉滚墓+自旋段，退场不再去墓地格）
             if (card.IsDead && !v.Dead)
             {
                 v.Dead = true;
@@ -260,7 +260,7 @@ namespace SynergyUI
             wrapper.transform.rotation = Quaternion.identity; // 朝向归模型层（2026-10-15）：wrapper 只承载位移/演出旋转
 
             GameObject model;
-            MonsterRigAnimator anim = null;
+            IUnitAnimator anim = null;
             Vector3 baseScale = Vector3.one, basePos = Vector3.zero;
 
             // 结界（2026-10-14）：专属三件模型（圆锥本体+光环环+六向箭头底座）——不走怪兽模型解析；
@@ -294,18 +294,29 @@ namespace SynergyUI
             var prefab = MonsterModelResolver.Resolve(card.CardId, card.Name, card.Illustration);
             if (prefab != null)
             {
-#if UNITY_EDITOR
-                Debug.Log($"[BattleField] 单位 {card.Name}({card.CardId}) 模型={MonsterModelResolver.LastPolicy}");
-#endif
                 model = Object.Instantiate(prefab, wrapper.transform);
                 model.name = prefab.name; // 去 (Clone)：目录名/日志一致性
                 model.transform.localPosition = Vector3.zero;
                 model.transform.localRotation = Quaternion.Euler(0f, FacingYaw(owner), 0f); // 对敌朝向归模型层（2026-10-15）
                 model.transform.localScale = Vector3.one; // 体型已烘进资产（模块数分档 1/1/1.5，小档 2026-10-14 晚并入 1），运行时不缩放
-                model.SetActive(false); // catalogName 必须赶在 OnEnable→BuildDriver 前
-                anim = model.AddComponent<MonsterRigAnimator>();
-                anim.SetCatalogName(prefab.name);
-                model.SetActive(true);  // 此刻按正确目录条目捕获 rest
+                // 驱动分流（2026-12-09）：人形 Animator 带人形 Avatar + 战斗控制器 → 播资源包片段；
+                // 其余（非人形、未挂控制器的人形）沿用程序骨骼动画（目录条目名=prefab 名）
+                var unitAnimator = model.GetComponent<Animator>();
+                bool humanoid = unitAnimator != null && unitAnimator.avatar != null && unitAnimator.avatar.isHuman
+                                && unitAnimator.runtimeAnimatorController != null;
+                model.SetActive(false); // 驱动的 OnEnable 必须赶在根位姿摆好之后（程序动画捕获 rest / 人形驱动重捕获）
+                if (humanoid)
+                    anim = model.AddComponent<HumanoidUnitAnimator>();
+                else
+                {
+                    var rig = model.AddComponent<MonsterRigAnimator>();
+                    rig.SetCatalogName(prefab.name);
+                    anim = rig;
+                }
+                model.SetActive(true);  // 此刻按正确目录条目/根位姿构建
+#if UNITY_EDITOR
+                Debug.Log($"[BattleField] 单位 {card.Name}({card.CardId}) 模型={MonsterModelResolver.LastPolicy} 驱动={(humanoid ? "人形片段" : "程序动画")}");
+#endif
             }
             else
             {
@@ -365,7 +376,7 @@ namespace SynergyUI
         /// （体型分档后各模型高低不一——浮字基线/动作按钮锚仍按头顶口径）；生物挂头注视供应商
         /// （2026-10-15 战场接线：待机=最近敌方生物→对方角色，战斗注视钉优先——见 ResolveGazeOf）。</summary>
         private UnitVisual FinishUnit(BattleCardView card, Transform wrapper, GameObject model,
-            MonsterRigAnimator anim, int owner)
+            IUnitAnimator anim, int owner)
         {
             float textY = 1.35f;
             float lookY = 0.6f;

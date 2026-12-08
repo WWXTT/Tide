@@ -73,12 +73,20 @@ namespace MonsterRig
         public const float AttackDuration = 0.45f;
         public const float AttackPushDist = 0.3f;
         public const float AttackPitchDeg = 10f;
+        /// <summary>攻击前扑到命中节拍（秒）：编舞器播攻击后等这么久结算命中——IUnitAnimator.ImpactLeadSeconds
+        /// 的程序动画档取值（原 CombatChoreographer.ImpactDelayMs=180 的真源，2026-12-09 并入）；人形片段
+        /// 动画另报自己的提前量（HumanoidAnimTuning）。</summary>
+        public const float ImpactLeadSeconds = 0.18f;
 
         // 动作状态（呼吸↔行走）
         public const float IdleGaitShare = 0.4f;  // 呼吸态缓摆类幅度占比（行走=1；迈步类[腿步态/摆臂]走裸 blend，idle 不残留步态）
         public const float WalkBobBoost = 1.4f;   // 行走时根浮动增幅
         public const float StateBlendSpeed = 3f;  // 状态幅度过渡速率（1/s）
         public const float ReviveDuration = 0.5f; // 倒地→复位补间时长
+
+        /// <summary>死亡退场驻留（秒）：程序动画散落后的沉降等待——2026-12-09 起为 IUnitAnimator.DeathHoldSeconds
+        /// 的程序动画档取值（原 BattleFieldView.DeathRestSeconds 私有常量并入此处）；人形片段动画自报死亡片段时长。</summary>
+        public const float DeathRestSeconds = 0.5f;
 
         /// <summary>有翅生物行走=振翅：幅度增益（2026-10-12 用户验收：移动方式是翅膀）。</summary>
         public const float WalkFlapBoost = 1.5f;
@@ -185,6 +193,9 @@ namespace MonsterRig
         /// <summary>行走态根抬升（米）：腿步态切到垂直伸直参考后身体需抬高使脚尖贴地
         /// （LegGaitModule 构造期算出；装配层喂入。模型直立、根仅偏航，up≈世界 Y）。</summary>
         public float WalkRootLift;
+        /// <summary>根浮动（呼吸上下浮动+缓摆）开关，默认开。人形片段动画（HumanoidUnitAnimator）复用
+        /// 本模块的根反应（攻击前扑/召唤起落）时置 false——片段自带呼吸，再叠浮动会让站立的脚离地。</summary>
+        public bool FloatEnabled = true;
 
         public RootIdleModule(BoneRef root, Vector3 rootUpWorld, Vector3 rootFwdWorld, Vector3 rootRightWorld)
         {
@@ -211,8 +222,9 @@ namespace MonsterRig
                 ? Mathf.Sin(RigMotionTuning.Phase(t, RigMotionTuning.KBreath)) * (1f - GaitBlend)
                   + Mathf.Sin(RigMotionTuning.Phase(t, RigMotionTuning.KGait)) * GaitBlend
                 : Mathf.Sin(RigMotionTuning.Phase(t, RigMotionTuning.KBreath));
-            float bob = RigMotionTuning.RootBobAmp * bobBoost * g * bobWave;
-            float sway = RigMotionTuning.MirrorX * RigMotionTuning.RootSwayDeg * g
+            float floatScale = FloatEnabled ? 1f : 0f;
+            float bob = RigMotionTuning.RootBobAmp * bobBoost * g * bobWave * floatScale;
+            float sway = RigMotionTuning.MirrorX * RigMotionTuning.RootSwayDeg * g * floatScale
                 * Mathf.Sin(RigMotionTuning.Phase(t, RigMotionTuning.KSway));
 
             // 攻击前扑：正弦包络前推+俯冲（一次性，叠在当前状态上）

@@ -75,15 +75,45 @@ namespace SynergyUI
 
         // ChipColors/Rgb（关键词 chip 配色）随 tpl-kwchip 退役删除——关键词槽行走统一模板视觉。
 
-        // 2026-10-27 字阶对齐 DeckUI v2 三档——本屏局部常量（其他屏共用 UiStyle，不动全局）：
-        // 25=按钮/chips、18=行名·输入框（行名字号烤在 prefab 模板）、16=meta·提示·费用数字。
-        private const int RowMetaSize = 16;
-        private const int BtnTextSize = 25;
-
-        private const float PoolRowH = 56f;   // 卡行高=模板行（56·圆片费标+名称+右侧标签，2026-10-27 对齐 DeckUI 行规格）
-        private const float PoolBtnH = 40f;   // 空态按钮行高
+        // 行高=烘焙模板行高（2026-12-09 换肤：tpl-clr 44 / row 56）；字号不再由代码持有、全烘在模板
+        // （行名 20 / meta·提示 16 / 表头·按钮文案 18）——原 25/18/16 三档字阶常量随之退役。
+        private const float PoolRowH = 56f;   // 卡行高=模板行（56·32 圆片费标+名称+右侧标签，2026-10-27 对齐 DeckUI 行规格）
+        private const float PoolBtnH = 44f;   // 空态「清除全部」钮行高=tpl-clr 模板
         private HashSet<string> _poolLibIds;  // 本轮刷新的库效果 id 集（断链标记，bind 时消费）
         private Color _poolRowBgDefault = Color.white; // 卡行模板底色（选中态还原基准，工厂首次捕获）
+        private TMP_Text _helperMeasure; // 辅助行量高件=烘焙节点 right-panel/text-measurer（常激活·全透明，版式每次从模板标签抄）
+
+        /// <summary>辅助行（提示/表头）行高=按模板标签版式在量高件上实测的 preferred 高度 + 上下各 4 内缩。
+        /// <paramref name="tplName"/>=该行的模板名（tpl-hint 提示 16 号 / tpl-hdr 表头 18 号粗体），
+        /// <paramref name="list"/>=该行所在列表（取内容宽=列表宽−16：列表内缩 4+标签内缩 4；模板取自其停靠点）。
+        /// 量高件必须常激活（2026-12-09 实测）：TMP 对未激活对象（如停靠中的模板标签）不补动态字体字形，
+        /// 量高恒 1.8px；UiKit.MeasureTextHeight 走 TMP 默认字体的隐藏量高件，与 PZD 标签度量不一致
+        /// （一行字会量成数行高）。版式每次从模板标签抄——改模板字号无需同步代码；缺量高件才回落旧口径。</summary>
+        private float HelperRowHeight(string text, string tplName, UiKit.Scroll list)
+        {
+            var ct = list != null ? list.Content : (_poolList != null ? _poolList.Content : _libraryList != null ? _libraryList.Content : null);
+            float width = ct != null ? ct.rect.width - 16f : 610f;
+            if (_helperMeasure == null)
+            {
+                var measurer = FindOptional("text-measurer");
+                _helperMeasure = measurer != null ? measurer.GetComponent<TMP_Text>() : null;
+            }
+            var park = list != null ? UiKit.RecycledList.TemplatePark(list) : null;
+            var tpl = park != null ? UiKit.FindDeep(park, tplName) : null;
+            var lbl0 = tpl != null ? tpl.GetComponentInChildren<TMP_Text>(true) : null;
+            if (_helperMeasure == null)
+                return UiKit.MeasureTextHeight(text, width, lbl0 != null ? (int)lbl0.fontSize : 18) + 8f;
+            if (lbl0 != null)
+            {
+                _helperMeasure.font = lbl0.font;
+                _helperMeasure.fontStyle = lbl0.fontStyle;
+                _helperMeasure.fontSize = lbl0.fontSize;
+                _helperMeasure.characterSpacing = lbl0.characterSpacing;
+                _helperMeasure.wordSpacing = lbl0.wordSpacing;
+                _helperMeasure.lineSpacing = lbl0.lineSpacing;
+            }
+            return _helperMeasure.GetPreferredValues(text ?? "", Mathf.Max(50f, width), float.PositiveInfinity).y + 8f;
+        }
 
         private void RefreshPool()
         {
@@ -130,7 +160,7 @@ namespace SynergyUI
                 _poolItems.Add(new PoolRowData
                 {
                     Kind = 2, Text = t,
-                    H = UiKit.MeasureTextHeight(t, _poolList.Content.rect.width - 16f, RowMetaSize) + 8f,
+                    H = HelperRowHeight(t, "tpl-hint", _poolList),
                 });
                 foreach (var c in sortedPresets.Where(c => c.Supertype == Cardtype.Creature))
                     _poolItems.Add(new PoolRowData { Kind = 1, Card = c, Preset = true, H = PoolRowH });
@@ -184,27 +214,29 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>提示行结构（工厂）：16 号·暗色·自动换行。</summary>
-        private RectTransform MakePoolHintRow()
+        /// <summary>辅助行工厂（提示/清筛选钮）：克隆 list-effects 的烘焙模板 tpl-*（inactive 直属子，
+        /// Attach 接管时停靠 tpl-park）——版式/字号/图标在模板，代码只填数据（2026-12-09 换肤起不再
+        /// 运行时拼节点）。缺模板=报错并回落空节点（绑定侧按缺控件空转）。</summary>
+        private RectTransform MakePoolHelper(string tplName)
         {
-            var rt = UiKit.Node("hint", _poolList.Content);
-            var lbl = UiKit.Label("lbl", rt, "", RowMetaSize, UiStyle.TextHint, wrap: true);
-            UiKit.StretchInset(lbl.rectTransform, 4f, 4f);
+            var rt = UiKit.CloneTemplateFrom(UiKit.RecycledList.TemplatePark(_poolList), tplName, _poolList.Content);
+            if (rt == null)
+            {
+                Debug.LogError("[CardComposer] 缺 list-effects 辅助行模板 " + tplName + "（CardUI.prefab）——该行空白");
+                rt = UiKit.Node(tplName.StartsWith("tpl-", StringComparison.Ordinal) ? tplName.Substring(4) : tplName, _poolList.Content);
+            }
             return rt;
         }
 
-        /// <summary>清筛选钮行结构（工厂）：左置按钮（清颜色+搜索词，空态用；25 号字·DeckUI 按钮档）。</summary>
-        private RectTransform MakePoolClearRow()
-        {
-            var rt = UiKit.Node("clr", _poolList.Content);
-            var btn = UiKit.Button("btn", rt, "清除全部", null, null, null, 110f, PoolBtnH, BtnTextSize);
-            var brt = (RectTransform)btn.transform;
-            brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0f, 0.5f);
-            brt.anchoredPosition = new Vector2(4f, 0f);
-            return rt;
-        }
+        /// <summary>提示行结构（工厂）：克隆 tpl-hint（16 号提示色标签 lbl，内缩 4、自动换行——行高装配时
+        /// 按该模板标签版式在量高件上实测，见 HelperRowHeight）。</summary>
+        private RectTransform MakePoolHintRow() => MakePoolHelper("tpl-hint");
 
-        /// <summary>卡行结构（工厂）：list-effects 自带 inactive row 模板克隆（Image+Button+CostSquares+meta）。</summary>
+        /// <summary>清筛选钮行结构（工厂）：克隆 tpl-clr（左置按钮 btn=图标+「清除全部」18 号粗体，
+        /// 清颜色+搜索词，空态用；监听 bind 时挂）。</summary>
+        private RectTransform MakePoolClearRow() => MakePoolHelper("tpl-clr");
+
+        /// <summary>卡行结构（工厂）：list-effects 自带 inactive row 模板克隆（Image+Button+cost 费标+name+meta）。</summary>
         private RectTransform MakePoolCardRow()
         {
             var row = CloneRow(_poolList);
@@ -407,11 +439,7 @@ namespace SynergyUI
             if (poolEmpty)
             {
                 const string t = "卡池为空（0 张）——检查 StreamingAssets/Card/Cards.json 与 Console 的 [CardCatalog]/[CardLoader] 警告";
-                _poolItems.Add(new PoolRowData
-                {
-                    Kind = 2, Text = t,
-                    H = UiKit.MeasureTextHeight(t, _poolList.Content.rect.width - 16f, RowMetaSize) + 8f,
-                });
+                _poolItems.Add(new PoolRowData { Kind = 2, Text = t, H = HelperRowHeight(t, "tpl-hint", _poolList) });
                 return;
             }
             var constraints = new List<string>();
@@ -422,11 +450,7 @@ namespace SynergyUI
             var text = constraints.Count == 0
                 ? "（无卡牌可显示）"
                 : "（无匹配卡牌）当前筛选：" + string.Join(" ＋ ", constraints);
-            _poolItems.Add(new PoolRowData
-            {
-                Kind = 2, Text = text,
-                H = UiKit.MeasureTextHeight(text, _poolList.Content.rect.width - 16f, RowMetaSize) + 8f,
-            });
+            _poolItems.Add(new PoolRowData { Kind = 2, Text = text, H = HelperRowHeight(text, "tpl-hint", _poolList) });
             if (constraints.Count > 0)
                 _poolItems.Add(new PoolRowData { Kind = 3, Text = "清除全部", H = PoolBtnH });
         }

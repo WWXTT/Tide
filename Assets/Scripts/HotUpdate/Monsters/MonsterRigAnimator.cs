@@ -456,9 +456,12 @@ namespace MonsterRig
     /// Breath/Walk 恢复）/ Attack 攻击前扑 / Hit 受击压扁 / FallDown 倒地散落（Revive() 复活）。
     /// 使用约定：宿主先实例化并摆好根位置/朝向，再 AddComponent（OnEnable 即捕获 rest）；
     /// 之后移动根须调用 Recapture()。战场宿主层接入时按动作事件调 Play/Revive。
+    /// 2026-12-09 起实现 <see cref="IUnitAnimator"/>（战场只经接口驱动），只服务**非人形**：
+    /// 有 MonsterRigCatalog 条目的按目录骨骼映射动，无条目只做根浮动（优雅降级）；
+    /// 人形模型改走 <see cref="HumanoidUnitAnimator"/>（资源包片段）。
     /// </summary>
     [AddComponentMenu("Tide/Monster Rig Animator")]
-    public class MonsterRigAnimator : MonoBehaviour
+    public class MonsterRigAnimator : MonoBehaviour, IUnitAnimator
     {
         /// <summary>当前活跃实例（预览/注视目标解析用；OnDisable 自动除名）。</summary>
         public static readonly List<MonsterRigAnimator> Active = new List<MonsterRigAnimator>();
@@ -485,6 +488,12 @@ namespace MonsterRig
         public MonsterAction CurrentAction
             => _paused ? MonsterAction.Pause
             : (_driver != null && _driver.Fallen ? MonsterAction.FallDown : _base);
+
+        /// <summary>死亡退场驻留时长：散落后的固定沉降等待（<see cref="RigMotionTuning.DeathRestSeconds"/>）。</summary>
+        public float DeathHoldSeconds => RigMotionTuning.DeathRestSeconds;
+
+        /// <summary>攻击前扑到命中节拍：固定常量（<see cref="RigMotionTuning.ImpactLeadSeconds"/>，原 180ms 口径不变）。</summary>
+        public float ImpactLeadSeconds => RigMotionTuning.ImpactLeadSeconds;
 
         void OnEnable()
         {

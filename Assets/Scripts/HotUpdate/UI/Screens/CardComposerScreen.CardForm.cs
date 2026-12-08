@@ -687,26 +687,27 @@ namespace SynergyUI
             Debug.Log("[UI点击] 卡面放大（组合预览）");
         }
 
-        /// <summary>放大遮罩懒建：半透明全屏底（Button=点按还原）+ 居中 360×648 放大槽。</summary>
+        /// <summary>放大遮罩绑定（首次放大时）：遮罩烘焙在 CardUI.prefab overlay/zoom-overlay
+        ///（2026-12-09 换肤起不再运行时建——全屏暗底 zoom-mask〔Button=点按还原〕+居中 360×648
+        /// zoom-card 槽，默认隐藏；淡入动效在模板）。缺节点=报错空转，放大不可用（UI 只绑定不生成）。</summary>
         private void EnsureZoomOverlay()
         {
             if (_zoomOverlay != null) return;
-            var go = new GameObject("zoom-overlay", typeof(RectTransform));
-            _zoomOverlay = (RectTransform)go.transform;
-            _zoomOverlay.SetParent(Root, false);
-            UiKit.Stretch(_zoomOverlay);
-            var mask = go.AddComponent<Image>();
-            mask.color = new Color(0f, 0f, 0f, 0.6f);
-            mask.raycastTarget = true;
-            var maskBtn = go.AddComponent<UnityEngine.UI.Button>();
-            maskBtn.transition = UnityEngine.UI.Button.Transition.None;
-            maskBtn.onClick.AddListener(CloseZoom);
-            var slotGo = new GameObject("zoom-card", typeof(RectTransform));
-            _zoomSlot = (RectTransform)slotGo.transform;
-            _zoomSlot.SetParent(_zoomOverlay, false);
-            _zoomSlot.anchorMin = _zoomSlot.anchorMax = _zoomSlot.pivot = new Vector2(0.5f, 0.5f);
-            _zoomSlot.anchoredPosition = Vector2.zero;
-            _zoomSlot.sizeDelta = new Vector2(360f, 648f);
+            _zoomOverlay = Find("zoom-overlay");
+            _zoomSlot = _zoomOverlay != null ? UiKit.FindDeep(_zoomOverlay, "zoom-card") : null;
+            if (_zoomOverlay == null || _zoomSlot == null)
+            {
+                Debug.LogError("[CardComposer] 缺 overlay/zoom-overlay/zoom-card（CardUI.prefab）——卡面放大不可用");
+                _zoomOverlay = null;
+                _zoomSlot = null;
+                return;
+            }
+            var maskBtn = UiKit.FindDeep(_zoomOverlay, "zoom-mask")?.GetComponent<UnityEngine.UI.Button>();
+            if (maskBtn != null)
+            {
+                maskBtn.onClick.RemoveAllListeners();
+                maskBtn.onClick.AddListener(CloseZoom);
+            }
             _zoomOverlay.gameObject.SetActive(false);
         }
 

@@ -29,7 +29,9 @@ namespace SynergyUI
     /// · btn-delete=删除卡池中的当前卡：被卡组引用时弹窗提示、允许强制删除（ReferenceAudit 反查），
     ///   强删后卡组界面按 DeckCompositionValidator 标记断链不可用；
     /// · tpl-root 七模板已随 prefab 重做消失：动态控件一律 UiKit 原语；列表行从各 list 自带的
-    ///   inactive row 模板克隆（Image+Button+CostSquares+meta）。
+    ///   inactive row 模板克隆（Image+Button+费标 cost+name+meta）。
+    ///   （已部分废弃：2026-12-09 换肤后辅助行/图库格/放大遮罩也改烘焙模板克隆，UiKit 原语只剩
+    ///   衍生物选卡弹层——见文末「2026-12-09 换肤配套」。）
     ///
     /// 数据模型（2026-09-24 关键词引用化定案）：卡只做卡层增量（名称/类型/身材/耐久），效果与关键词
     /// 全部走 effectIds 引用。编辑旧卡保存=覆盖替换（旧卡被卡组引用则拦截）。
@@ -56,7 +58,8 @@ namespace SynergyUI
     ///
     /// 2026-10-27 三栏占比重定（prefab 手改 400/800/650 配套）：左 400=图库两列 184 格（内容区 376=2×184+8 恰满）/
     /// 右 650=字阶对齐 DeckUI v2 三档（25=按钮·chips/18=行名·输入框/16=meta·提示·费用数字），
-    /// 行规格同步（行高 56·列表间距 4·表头行 44 容纳 25 号切换钮·chips 72×40）。
+    /// 行规格同步（行高 56·列表间距 4·表头行 44 容纳 25 号切换钮·chips 72×40）——字号/间距部分
+    /// 已随 2026-12-09 换肤废止（现行：列表间距 6·切换钮 18 号·chips 80×44·行名 20，见文末「换肤配套」）。
     ///
     /// 2026-11-06 布局改版配套（prefab 手改：编辑控件挪出 ACard 实例）：
     /// · 中栏拆两树——CardPreView 下 ACard 实例=只读实时预览（AddComponent&lt;ACardView&gt;+FromCardDataFull
@@ -71,11 +74,27 @@ namespace SynergyUI
         /// 2026-11-06 二次四改：
         /// · 卡池行缩略写法统一到 CardRowText（2026-11-13 定案「费用｜名称｜类别｜基础属性参数」：
         ///   费用=消耗+代价；生物 属性x/x、结界 耐久x、法术 速度x——与卡组构筑界面同源）；
-        /// · 中栏卡面单击=全屏放大（DeckBuilder OpenZoom 同款：运行时遮罩+360×648 槽×5/3 缩放，
-        ///   点遮罩还原；CardUI.prefab 无烘焙节点——遮罩运行时建）；
+        /// · 中栏卡面单击=全屏放大（DeckBuilder OpenZoom 同款：遮罩+360×648 槽×5/3 缩放，
+        ///   点遮罩还原；原「遮罩运行时建」已废弃——2026-12-09 换肤起烘焙在 overlay/zoom-overlay，
+        ///   代码按名绑定）；
         /// · 图库占位项退役（画廊只列真实可选图；未选立绘=无高亮格，卡面回落烘焙占位图）；
         /// · 效果库补预设段（AppendPresetEffects）：预组卡组效果只读并入——可引用挂载、「编辑」
         ///   跳效果合成器预设只读态（修改保存=另存新效果，与预设同内容拦存；源档不可覆盖不可删）。
+        ///
+        /// 2026-12-09 换肤配套（Modern Dark 配色 + UniTask 动效，与已验收的 DeckUI 同套）：
+        /// · 版式全在预制体：三栏 253859 面板、顶栏 112/116×48 按钮、输入框 48 高白字、页签 80×44、
+        ///   列表行 56 高（费标 32/行名 20/meta 16）、效果槽行 760×76（标题+全文 16 号三行内·13–16 自适应+行内
+        ///   setderivant/delete 钮）、中栏新增小节标题 hdr-slots（add-slot 三钮并排其右）；
+        /// · 运行时生成件改烘焙模板（UI 只绑定不生成）：放大遮罩 overlay/zoom-overlay、图库格
+        ///   art-gallery/Content/tpl-tile、两列表辅助行 tpl-hint/tpl-hdr/tpl-newbtn/tpl-toggle/tpl-clr、
+        ///   list-library 行模板自带 edit「编辑」/fix「去修改」钮——工厂一律 CloneTemplateFrom；
+        /// · 行内横向溢出规则：列表行 name、槽行 des 是弹性填充件（LayoutElement 最小宽 0/首选宽显式 0/
+        ///   弹性 1，只吃剩余空间；首选宽填 −1＝忽略，TMP 的自然宽会顶上），费标/meta/编辑钮/setderivant/
+        ///   删除钮保持自身宽度——uGUI 溢出时按（首选−最小）等比压缩所有子项，name 不做成纯弹性时
+        ///   长名称会把右侧 meta 一起压扁；
+        /// · 右栏烘了常激活全透明的量高节点 text-measurer（不拦射线、不出画面）：提示/表头行高在它上面
+        ///   按模板标签版式实测（TMP 对未激活对象量高恒 1.8px，停靠中的模板标签量不了）；
+        /// · 仍为运行时生成的只剩衍生物选卡弹层（OpenDerivePicker 的 UiKit.ModalBox）。
         /// </summary>
     public sealed partial class CardComposerScreen : UIScreen
     {
@@ -154,8 +173,9 @@ namespace SynergyUI
         private UiKit.Modal _deriveModal; // 选卡弹层（重复点开=换卡窗）
 
         // ---- 卡面放大（2026-11-06）：单击中栏卡面=全屏遮罩+放大卡（DeckBuilder OpenZoom 同款）。
-        // CardUI.prefab 无烘焙遮罩节点——运行时 UiKit 原语建（field-toggle/derive 弹层同口径） ----
-        private RectTransform _zoomOverlay;  // 全屏遮罩（半透明底+点按还原），懒建一次
+        // 遮罩烘焙在 CardUI.prefab overlay/zoom-overlay（2026-12-09 换肤：原运行时 UiKit 原语建已废弃）——
+        // 首次放大时按名绑定（EnsureZoomOverlay），缺节点报错空转 ----
+        private RectTransform _zoomOverlay;  // 全屏遮罩（半透明底+点按还原），烘焙节点、首次放大时绑定
         private RectTransform _zoomSlot;     // 居中 360×648 放大槽（ACard 实例由 CardOverlayController 池化挂入）
         private readonly List<CardOverlayBinding> _zoomBindings = new List<CardOverlayBinding>();
         /// <summary>放大卡整体同比缩放（DeckBuilder 同款：设计矩形 360×648 ×1080/648——文字随 localScale

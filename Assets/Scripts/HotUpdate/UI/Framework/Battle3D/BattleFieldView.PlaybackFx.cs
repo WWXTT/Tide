@@ -581,10 +581,12 @@ namespace SynergyUI
                     await ArcMoveAsync(wrapper, home, dest, 0.9f, 13f);
                     moved = true;
                 }
-                attUnit?.Anim?.Play(MonsterAction.Attack);
+                var attAnim = attUnit != null ? attUnit.Anim : null;
+                attAnim?.Play(MonsterAction.Attack);
                 if (attUnit == null && shot.Attacker.IsPlayer && shot.Attacker.Seat >= 0)
                     HeroImpactPulseAsync(shot.Attacker.Seat).Forget(); // 英雄攻方立柱前扑脉冲（L3-3）
-                await UniTask.Delay(180); // 攻击前扑到命中节拍（同编舞 ImpactDelayMs）
+                int impactMs = ImpactDelayMsOf(attAnim);
+                await UniTask.Delay(impactMs); // 攻击起手到命中节拍（驱动自报，同编舞 ImpactDelayMsOf）
                 // 逐笔命中：主击挂目标、反击笔挂攻击者（就地浮字+受击拍+退让；致死笔加强爆+大字）
                 Vector3 hitFrom = wrapper != null ? wrapper.position : tgtAnchor;
                 for (int i = 0; i < shot.Hits.Count; i++)
@@ -615,7 +617,7 @@ namespace SynergyUI
                         FloatTextAsync(hitEt.FloatParent, hitEt.FloatHeight,
                             (hit.IsCounter ? "↩-" : "-") + hit.Amount, StatDownColor).Forget();
                 }
-                await UniTask.Delay(340); // 命中后缓冲（同编舞 AttackBeatMs 尾段）
+                await UniTask.Delay(520 - impactMs); // 命中后缓冲（同编舞 AttackBeatMs 尾段；整拍仍 520ms）
                 if (moved) await ArcMoveAsync(wrapper, wrapper.position, home, 0.7f, 13f);
                 if (guardWrapper != null) // 守卫归位（L3-1 尾段：挡完回原格）
                     await ArcMoveAsync(guardWrapper, guardWrapper.position, guardHome, 0.7f, 13f);

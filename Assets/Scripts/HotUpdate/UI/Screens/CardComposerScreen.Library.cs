@@ -15,8 +15,8 @@ namespace SynergyUI
     {
         // ======================================== 右栏：效果库列表（zone 选中=按区过滤·回收式） ========================================
 
-        private const float LibHeaderH = 28f;    // 表头行高
-        private const float LibNewBtnH = 40f;    // 「新建效果」钮行高
+        // 行高=烘焙模板行高（2026-12-09 换肤：tpl-newbtn 44 / row 56；表头行与提示行按标签字号实测撑高）
+        private const float LibNewBtnH = 44f;    // 「新建效果」钮行高=tpl-newbtn 模板
         private const float LibRowH = 56f;       // 效果/候选行高=模板行（56，2026-10-27 对齐 DeckUI 行规格）
 
         /// <summary>效果库刷新（2026-10-16 二次改版）：选中槽 → 按槽类型过滤候选——cost=原子表一般效果行直引
@@ -51,16 +51,13 @@ namespace SynergyUI
 
         // ---- 条目装配（纯数据，不动 UI） ----
 
+        /// <summary>表头行：行高按 tpl-hdr 标签版式实测撑高（2026-12-09 换肤起不再固定 28——长表头折行不压到
+        /// 下一行；量高口径同提示行 HelperRowHeight）。</summary>
         private void LibHeader(string text) =>
-            _libItems.Add(new LibRowData { Kind = 0, Text = text, H = LibHeaderH });
+            _libItems.Add(new LibRowData { Kind = 0, Text = text, H = HelperRowHeight(text, "tpl-hdr", _libraryList) });
 
         private void LibHint(string text) =>
-            _libItems.Add(new LibRowData
-            {
-                Kind = 1,
-                Text = text,
-                H = UiKit.MeasureTextHeight(text, _libraryList.Content.rect.width - 16f, RowMetaSize) + 8f,
-            });
+            _libItems.Add(new LibRowData { Kind = 1, Text = text, H = HelperRowHeight(text, "tpl-hint", _libraryList) });
 
         private void LibNewBtn() =>
             _libItems.Add(new LibRowData { Kind = 2, H = LibNewBtnH });
@@ -316,6 +313,21 @@ namespace SynergyUI
         }
 
         // ---- 行工厂/绑定（结构建一次，数据反复绑） ----
+        // 2026-12-09 换肤：全部行=克隆烘焙模板（list-library/Content 下 inactive 直属子，Attach 接管时
+        // 停靠 tpl-park）——版式/字号/图标在模板，代码只填数据，不再运行时拼节点（UI 只绑定不生成）。
+
+        /// <summary>辅助行工厂（表头/提示/新建钮/隐藏计数行）：克隆 list-library 的烘焙模板 tpl-*。
+        /// 缺模板=报错并回落空节点（绑定侧按缺控件空转，列表不炸）——不补建 UI。</summary>
+        private RectTransform MakeLibHelper(string tplName)
+        {
+            var rt = UiKit.CloneTemplateFrom(UiKit.RecycledList.TemplatePark(_libraryList), tplName, _libraryList.Content);
+            if (rt == null)
+            {
+                Debug.LogError("[CardComposer] 缺 list-library 辅助行模板 " + tplName + "（CardUI.prefab）——该行空白");
+                rt = UiKit.Node(tplName.StartsWith("tpl-", StringComparison.Ordinal) ? tplName.Substring(4) : tplName, _libraryList.Content);
+            }
+            return rt;
+        }
 
         /// <summary>效果库行工厂路由（kind 分池：0 表头 / 1 提示 / 2 新建钮 / 3 效果行 / 4 候选行 /
         /// 5 隐藏计数行 / 6 隐藏明细行——P9 宿主不匹配显形）。</summary>
@@ -333,71 +345,58 @@ namespace SynergyUI
             }
         }
 
-        private RectTransform MakeLibHeaderRow()
-        {
-            var rt = UiKit.Node("hdr", _libraryList.Content);
-            var lbl = UiKit.Label("lbl", rt, "", UiStyle.HeaderSize, UiStyle.TextSecondary,
-                TextAnchor.LowerLeft, FontStyle.Bold);
-            UiKit.StretchInset(lbl.rectTransform, 4f, 2f);
-            return rt;
-        }
+        /// <summary>表头行结构：克隆 tpl-hdr（18 号粗体次级字标签 lbl，内缩 4/2，自动换行）。</summary>
+        private RectTransform MakeLibHeaderRow() => MakeLibHelper("tpl-hdr");
 
-        private RectTransform MakeLibHintRow()
-        {
-            var rt = UiKit.Node("hint", _libraryList.Content);
-            var lbl = UiKit.Label("lbl", rt, "", RowMetaSize, UiStyle.TextHint, wrap: true);
-            UiKit.StretchInset(lbl.rectTransform, 4f, 4f);
-            return rt;
-        }
+        /// <summary>提示行结构：克隆 tpl-hint（16 号提示色标签 lbl，内缩 4，自动换行——行高装配时按该
+        /// 模板标签版式在量高件上实测，见 HelperRowHeight）。</summary>
+        private RectTransform MakeLibHintRow() => MakeLibHelper("tpl-hint");
 
-        /// <summary>「新建效果」钮行结构：满宽主按钮（监听 bind 时挂；25 号字·DeckUI 按钮档）。</summary>
-        private RectTransform MakeLibNewBtnRow()
-        {
-            var rt = UiKit.Node("newbtn", _libraryList.Content);
-            var btn = UiKit.Button("btn", rt, "＋ 新建效果（挂到当前卡）", null, null, null, null, LibNewBtnH, BtnTextSize);
-            UiKit.Stretch((RectTransform)btn.transform);
-            return rt;
-        }
+        /// <summary>「新建效果」钮行结构：克隆 tpl-newbtn（满宽主按钮 btn=图标+18 号粗体文案，
+        /// 监听 bind 时挂；文案/图标在模板）。</summary>
+        private RectTransform MakeLibNewBtnRow() => MakeLibHelper("tpl-newbtn");
 
-        /// <summary>效果行结构：list-library 模板克隆 + 行内「编辑」按钮（锚右居中；64×40·25 号字，DeckUI 行内钮规格）。</summary>
+        /// <summary>效果行结构：list-library 模板克隆 + 行内「编辑」钮（烘焙在模板：88×40·18 号字，
+        /// 默认隐藏——建行时点亮 edit、收起 fix）。</summary>
         private RectTransform MakeLibEffectRowStruct()
         {
             var row = CloneRow(_libraryList);
             if (row == null) return UiKit.Node("row-miss", _libraryList.Content);
-            var edit = UiKit.Button("edit", row, "编辑", null, null, null, 64f, 40f, BtnTextSize);
-            var ert = (RectTransform)edit.transform;
-            ert.anchorMin = ert.anchorMax = ert.pivot = new Vector2(1f, 0.5f);
-            ert.anchoredPosition = new Vector2(-8f, 0f);
+            SetRowActions(row, edit: true, fix: false);
             return row;
         }
 
-        /// <summary>候选行结构：模板克隆（无编辑钮——关键词/代价原子等非效果图数据源）。</summary>
+        /// <summary>候选行结构：模板克隆（无编辑钮——关键词/代价原子等非效果图数据源；模板自带的
+        /// edit/fix 两钮收起）。</summary>
         private RectTransform MakeLibCandidateRow()
         {
             var row = CloneRow(_libraryList);
-            return row != null ? row : UiKit.Node("row-miss", _libraryList.Content);
+            if (row == null) return UiKit.Node("row-miss", _libraryList.Content);
+            SetRowActions(row, edit: false, fix: false);
+            return row;
         }
 
-        /// <summary>P9 隐藏计数行结构：满宽次级按钮（展开/收起切换）。</summary>
-        private RectTransform MakeLibHiddenToggleRow()
-        {
-            var rt = UiKit.Node("hidden-toggle", _libraryList.Content);
-            var btn = UiKit.Button("btn", rt, "", null, null, null, null, LibRowH, BtnTextSize);
-            UiKit.Stretch((RectTransform)btn.transform);
-            return rt;
-        }
+        /// <summary>P9 隐藏计数行结构：克隆 tpl-toggle（满宽次级按钮 btn，文案 bind 时写）。</summary>
+        private RectTransform MakeLibHiddenToggleRow() => MakeLibHelper("tpl-toggle");
 
         /// <summary>P9 隐藏明细行结构：模板克隆（name=效果名 / meta=原因）＋行内「去修改」钮
-        ///（规格同效果行编辑钮——64×40·25 号字）。</summary>
+        ///（烘焙在模板 fix：104×40·18 号字，默认隐藏——建行时点亮 fix、收起 edit）。</summary>
         private RectTransform MakeLibHiddenItemRow()
         {
             var row = CloneRow(_libraryList);
             if (row == null) return UiKit.Node("row-miss", _libraryList.Content);
-            var edit = UiKit.Button("fix", row, "去修改", null, null, null, 84f, 40f, BtnTextSize);
-            var ert = (RectTransform)edit.transform;
-            ert.anchorMin = ert.anchorMax = ert.pivot = new Vector2(1f, 0.5f);
-            ert.anchoredPosition = new Vector2(-8f, 0f);
+            SetRowActions(row, edit: false, fix: true);
             return row;
+        }
+
+        /// <summary>行内动作钮显隐（list-library row 模板自带 edit/fix，默认隐藏）——行池按 kind 分
+        ///（效果行/候选行/隐藏明细行各一池），建行时定一次即可，bind 不必逐次改。</summary>
+        private static void SetRowActions(RectTransform row, bool edit, bool fix)
+        {
+            var editRt = UiKit.FindDeep(row, "edit");
+            if (editRt != null) editRt.gameObject.SetActive(edit);
+            var fixRt = UiKit.FindDeep(row, "fix");
+            if (fixRt != null) fixRt.gameObject.SetActive(fix);
         }
 
         /// <summary>效果库绑定：kind 分派（表头/提示/新建钮/效果行/候选行）。</summary>

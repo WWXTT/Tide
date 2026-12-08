@@ -192,8 +192,9 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>单位身体访问（编舞器走位/动作驱动用）；wrapper 承载位移（不触发 Recapture）。</summary>
-        public bool TryGetUnitBody(uint id, out Transform wrapper, out MonsterRigAnimator anim)
+        /// <summary>单位身体访问（编舞器走位/动作驱动用）；wrapper 承载位移（不触发 Recapture）。
+        /// anim=该单位的动作驱动（人形片段 / 非人形程序动画，经 IUnitAnimator 统一）。</summary>
+        public bool TryGetUnitBody(uint id, out Transform wrapper, out IUnitAnimator anim)
         {
             wrapper = null;
             anim = null;
