@@ -60,7 +60,7 @@ namespace CardCore.Editor.Tests
         /// 红=激励 C_77A047CD / 蓝=蛰伏 C_23EE2486），与 TideSim DeckSim（显式传
         /// SkillCardId1/2）/挑战/联机口径分叉，是「脚本绿在 headless 被削」的首要嫌疑。
         /// 本方法保留技能 ID 供 TideHeadlessServer 透传 driver.InitGame。消费方少，故
-        /// 不改 ThemeDecks() 签名（OnnxBatchBattle/BattleFilmVerifier 等零改动）。</summary>
+        /// 不改 ThemeDecks() 签名（OnnxBatchBattle 等零改动；BattleFilmVerifier 2026-12-08 已删）。</summary>
         public static List<(string key, List<CardData> deck, string skillCardId)> ThemeDecksWithSkills()
         {
             var result = new List<(string, List<CardData>, string)>(ThemeKeys.Length);

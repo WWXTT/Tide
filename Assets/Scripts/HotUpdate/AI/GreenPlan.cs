@@ -82,14 +82,17 @@ namespace CardCore.AI
         public static void ResetM1Completed() => M1DoneP1 = M1DoneP2 = false;
 
         /// <summary>P1 路线宏教师：整条 M1→M2 路线 key（2026-12-07 用户定案）。
-        /// 刻度1/自己回合/池0/未打沃土/未献/循环卡组 + 2精灵 + 1归根 + 足够沃土。</summary>
+        /// 刻度1/自己回合/池0/未打沃土/未献/循环卡组 + 整条路线 5 张 key：
+        /// 先手 3 精灵 + 1 沃土 + 1 归根；后手 2 精灵 + 2 沃土 + 1 归根。</summary>
         public static bool RouteKeyReady(GameCore core, Player me)
         {
             if (!M1Window(core, me)) return false;               // 刻度1/自己回合/池0/未打沃土/未献/循环卡组
-            if (HandCopies(core, me, NameSpirit) < 2) return false;
-            if (HandCopies(core, me, NameReturn) < 1) return false;
-            int needBloom = ReferenceEquals(core.Player1, me) ? 1 : 2; // 先手M1留沃土给M2；后手M1打1张、M2还要1张
-            return HandCopies(core, me, NameBloom) >= needBloom;
+            bool first = ReferenceEquals(core.Player1, me);
+            int needSpirit = first ? 3 : 2;                      // 先手 T3 还要 1 只小精灵
+            int needBloom = first ? 1 : 2;                       // 后手 T4 还要第 2 张沃土
+            return HandCopies(core, me, NameSpirit) >= needSpirit
+                && HandCopies(core, me, NameBloom) >= needBloom
+                && HandCopies(core, me, NameReturn) >= 1;
         }
 
         /// <summary>P1 路线宏教师：路线是否激活（一次判断后整局生效）。</summary>

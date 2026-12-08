@@ -196,7 +196,7 @@ namespace SynergyUI
             BattleEntry.ChallengeDeck = deck; // null=StartLocalFan 兜底随机
             BattleEntry.ChallengeSkillCardId = skillCardId;
             BattleEntry.ChallengeTokenBindings = tokenBindings; // P9b：与 ChallengeDeck 成对消费
-            BattleStageDirector.SwallowToBattleAsync(() => Manager.Show<BattleScreen>()).Forget();
+            BattleStageDirector.EnterBattleAsync(() => Manager.Show<BattleScreen>()).Forget();
         }
 
         // ======================================== 小件 ========================================

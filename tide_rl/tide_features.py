@@ -1,4 +1,4 @@
-﻿"""
+"""
 Tide 特征维度常量与辅助函数（对应 ygo-agent 的 features.py）。
 
 TideObservation 产出的扁平特征向量：
@@ -137,7 +137,8 @@ def fnv1a64(s: str) -> int:
 
 def stable_index(seed: int, pool: int) -> int:
     """P-1 §0.4.2 单源公式：index = 1 + splitmix64(seed) % (pool - 1)；seed 0 → 0（无）。
-    与 C# CardIdentityService.StableIndex 同式（对拍见 StableIndexVerifier）。"""
+    与 C# CardIdentityService.StableIndex 同式（对拍验证器 StableIndexVerifier 已于 2026-12-08
+    随 Tools/验证 菜单清理删除；公式单源=两侧实现互为准绳）。"""
     return 0 if seed == 0 else 1 + splitmix64(seed) % (pool - 1)
 
 

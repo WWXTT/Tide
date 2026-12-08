@@ -108,6 +108,7 @@ namespace CardCore.AI.NeuralEnv
             if (ok) VerifyEndState(core, me, modeIndex); // G0 门③：返回成功但端态不符 = 0
             if (Environment.GetEnvironmentVariable("TIDE_DEBUG_OPT") == "1")
                 Console.WriteLine($"[opt] mode={modeIndex} ok={ok} fail={LastFail ?? "-"} lay={LastLayStop ?? "-"}"
+                    + (LastLayStop == "no-pick" ? $" nopick={LastNoPickDetail ?? "-"}" : "") // 2026-12-08：no-pick 逐闸拒绝明细（哪条闸把可烧牌挡掉）
                     + $" detail={LastFailDetail ?? "-"}");
             return ok;
         }
@@ -191,6 +192,9 @@ namespace CardCore.AI.NeuralEnv
             if (core?.TurnEngine == null || me == null) return false;
             if (GreenPlan.TurnScale(core, me) != 1) return false;
             if (GreenPlan.GyCount(core, me) < 1) return false;
+            // 2026-12-08 用户口径：M1 端态只要求 M2 的 key（归根）仍在手；非 key 地不作要求——
+            // 剩余牌本来就能当铺地，M2 的预铺由 M2 自己抽牌 + 剩余非 key 解决。
+            if (GreenPlan.HandCopies(core, me, GreenPlan.NameReturn) < 1) return false;
             if (ReferenceEquals(core.Player1, me))
                 return GreenPlan.SpiritsOnField(core, me) >= 1; // 献 1 只后仍有一只站场（脚本 T1 收尾）
             return GreenPlan.GraveCopies(core, me, GreenPlan.NameBloom) >= 1; // 沃土已打出
@@ -205,7 +209,9 @@ namespace CardCore.AI.NeuralEnv
             // 手里只有 1 张沃土时会把唯一的沃土烧成地 → `M1P2:guard:bloom`。
             LayLandsTo(core, me, 1, Retain(
                 (GreenPlan.NameBloom, M1BurnBudget(core, me, GreenPlan.NameBloom, 1)),
-                (GreenPlan.NameSpirit, M1BurnBudget(core, me, GreenPlan.NameSpirit, 2))));
+                (GreenPlan.NameSpirit, M1BurnBudget(core, me, GreenPlan.NameSpirit, 2)),
+                (GreenPlan.NameReturn, M1BurnBudget(core, me, GreenPlan.NameReturn, 1)),
+                (GreenPlan.NamePanther, M1BurnBudget(core, me, GreenPlan.NamePanther, 1))), keep: M1KeepSet(core, me));
             if (!Cast(core, me, GreenPlan.NameSpirit, GreenPlan.NameBloom, "M1P1:spirit1")) return Fail("M1P1:spirit1");
             if (!AffordableAfterSacrifice(core, me, GreenPlan.NameSpirit, 1,
                     sacCands: M1SacrificeCandidates(core, me))) return Fail("M1P1:guard:spirit2");
@@ -225,7 +231,9 @@ namespace CardCore.AI.NeuralEnv
             // 同 M1P1：retain 是可烧预算，留 2 精灵 + 1 沃土（2026-12-07 修 guard:bloom）。
             LayLandsTo(core, me, 2, Retain(
                 (GreenPlan.NameBloom, M1BurnBudget(core, me, GreenPlan.NameBloom, 1)),
-                (GreenPlan.NameSpirit, M1BurnBudget(core, me, GreenPlan.NameSpirit, 2))));
+                (GreenPlan.NameSpirit, M1BurnBudget(core, me, GreenPlan.NameSpirit, 2)),
+                (GreenPlan.NameReturn, M1BurnBudget(core, me, GreenPlan.NameReturn, 1)),
+                (GreenPlan.NamePanther, M1BurnBudget(core, me, GreenPlan.NamePanther, 1))), keep: M1KeepSet(core, me));
             if (!Cast(core, me, GreenPlan.NameSpirit, GreenPlan.NameBloom, "M1P2:spirit1")) return Fail("M1P2:spirit1");
             if (!Cast(core, me, GreenPlan.NameSpirit, GreenPlan.NameBloom, "M1P2:spirit2")) return Fail("M1P2:spirit2");
             if (!AffordableAfterSacrifice(core, me, GreenPlan.NameBloom, 2,
@@ -235,6 +243,11 @@ namespace CardCore.AI.NeuralEnv
             // 后手 T2 变成「献 0 张直接打沃土」——2 彩不存在，沃土必然 notfound。这里恢复真献。
             if (!SacrificeM1(core, me, 2)) return Fail("M1P2:sac");
             if (!Cast(core, me, GreenPlan.NameBloom, null, "M1P2:bloom")) return Fail("M1P2:bloom");
+            // 2026-12-08 补漏（用户口径「漏了 key 牌操作步骤」）：沃土入场 +2 地牌上限、并从牌库拉 2 张进池——
+            // 脚本 T2 在沃土之后**继续把地铺到新上限**（`ShouldLand` 每回合铺满），T4 起手池才到 6，
+            // 沃土#2 的 6 费才付得出。旧实现停在「落 2 地」，T4 只剩池 4、手 4 张全 key → M2 恒
+            // `lay-short(need=2,can=0)`（2k 探针 22 条首条里 10 条）。这里补铺到上限，5 张 key 按实例保护。
+            LayLandsTo(core, me, core.ElementPool.GetLandCap(me), keep: M1KeepSet(core, me));
             return true;
         }
 
@@ -248,9 +261,7 @@ namespace CardCore.AI.NeuralEnv
                 // 2026-12-05（M2）：T3 起手是池 1（T1 末 1 地），脚本线先铺 2 地到 3 再打沃土#2。
                 // M2 结束要留 T5 的 key：1 沃土（第三册）+ 1 归根（第二册）+ 2 小精灵。
                 // 所以铺地段必须按「本段还要打的 + 下回合要留的」保留，不能只保本段。
-                LayLandsTo(core, me, 3, Retain((GreenPlan.NameBloom, Keep(core, me, GreenPlan.NameBloom, 3)),
-                    (GreenPlan.NameReturn, Keep(core, me, GreenPlan.NameReturn, 2)),
-                    (GreenPlan.NameSpirit, Keep(core, me, GreenPlan.NameSpirit, 3))), GreenBill(6));
+                LayLandsTo(core, me, 3, M2FirstLayRetain(core, me, true), GreenBill(6), keep: GreenPlan.BuildKeepSet(core, me), allowLastKeyBurn: true);
                 if (!Cast(core, me, GreenPlan.NameBloom, null, "T4P1:bloom1")) return Fail("T4P1:bloom1");
                 if (GreenPlan.HandCopies(core, me, GreenPlan.NameSpirit) > 0
                     && !Cast(core, me, GreenPlan.NameSpirit,
@@ -262,9 +273,9 @@ namespace CardCore.AI.NeuralEnv
                 // 2026-12-05（§10.2 同步）：T3 尾段**不再打 2 只回收精灵**——沃土#3 用 5 地 + 1 彩全价付，
                 // 精灵留手给 T5。旧实现无条件打 2 精灵（−4），把 T5 的 −2 载体/余牌烧光。
                 // 回退分支（手里没有第 3 只精灵 / 全价付不出）才打 2 精灵换 −4。
-                LayLandsTo(core, me, 5, Retain((GreenPlan.NameBloom, Keep(core, me, GreenPlan.NameBloom, 1)),
-                    (GreenPlan.NameReturn, Keep(core, me, GreenPlan.NameReturn, 1)),
-                    (GreenPlan.NameSpirit, Keep(core, me, GreenPlan.NameSpirit, 2))), GreenBill(6));
+                LayLandsTo(core, me, 5, Retain((GreenPlan.NameBloom, M1BurnBudget(core, me, GreenPlan.NameBloom, 1)),
+                    (GreenPlan.NameReturn, M1BurnBudget(core, me, GreenPlan.NameReturn, 1)),
+                    (GreenPlan.NameSpirit, M1BurnBudget(core, me, GreenPlan.NameSpirit, 2))), GreenBill(6), keep: GreenPlan.BuildKeepSet(core, me));
                 if (HasCastableBloom(core, me))
                 {
                     if (!Cast(core, me, GreenPlan.NameBloom, null, "T4P1:bloom3")) return Fail("T4P1:bloom3");
@@ -279,9 +290,7 @@ namespace CardCore.AI.NeuralEnv
                 return true;
             }
             // 后手 T4：留 T6 的 1 归根 + 2 精灵；本段打沃土#2/#3。回铺 8 → 沃土#3 = 10 地。
-            LayLandsTo(core, me, 6, Retain((GreenPlan.NameBloom, Keep(core, me, GreenPlan.NameBloom, 2)),
-                (GreenPlan.NameReturn, Keep(core, me, GreenPlan.NameReturn, 1)),
-                (GreenPlan.NameSpirit, Keep(core, me, GreenPlan.NameSpirit, 2))), GreenBill(6));
+            LayLandsTo(core, me, 6, M2FirstLayRetain(core, me, false), GreenBill(6), keep: GreenPlan.BuildKeepSet(core, me), allowLastKeyBurn: true);
             if (!Cast(core, me, GreenPlan.NameBloom, null, "T4P2:bloom2")) return Fail("T4P2:bloom2");
             if (!AffordableAfterSacrifice(core, me, GreenPlan.NameReturn, -1, spiritDiscount: true)) return Fail("T4P2:guard:return");
             if (!Sacrifice(core, me, -1)) return Fail("T4P2:sac");
@@ -289,9 +298,9 @@ namespace CardCore.AI.NeuralEnv
             // 2026-12-05（P2 T4）：回铺 **8** 地再沃土#3（+2 = 10 地）。旧值 7 是
             // §9「后手 T4 收尾 7/9 → 8/10」改前的残留：option 只交到 9 地，T6 起手少 1 池/1 费，
             // 10 地 + 4 彩的 14 < 15 直接变成 9 地 + 4 彩，P2 段 0/30 的成因之一。
-            LayLandsTo(core, me, 8, Retain((GreenPlan.NameBloom, Keep(core, me, GreenPlan.NameBloom, 1)),
-                (GreenPlan.NameReturn, Keep(core, me, GreenPlan.NameReturn, 1)),
-                (GreenPlan.NameSpirit, Keep(core, me, GreenPlan.NameSpirit, 2))), GreenBill(6));
+            LayLandsTo(core, me, 8, Retain((GreenPlan.NameBloom, M1BurnBudget(core, me, GreenPlan.NameBloom, 1)),
+                (GreenPlan.NameReturn, M1BurnBudget(core, me, GreenPlan.NameReturn, 1)),
+                (GreenPlan.NameSpirit, M1BurnBudget(core, me, GreenPlan.NameSpirit, 2))), GreenBill(6), keep: GreenPlan.BuildKeepSet(core, me));
             if (!Cast(core, me, GreenPlan.NameBloom, null, "T4P2:bloom3")) return Fail("T4P2:bloom3");
             return true;
         }
@@ -480,7 +489,7 @@ namespace CardCore.AI.NeuralEnv
                 // 不再「前 3 块绿 + 其余主色」——旧法 11 地常是 8~9 块绿，灰/红不够，Panther 付不出
                 // （50k 实测 761 次 Payoff:panther:notfound，全部 lay=reached）。
                 var bill = PantherBill(core, me);
-                LayLandsTo(core, me, GreenPlan.LandTarget, retain, bill);
+                LayLandsTo(core, me, GreenPlan.LandTarget, retain, bill, keep: GreenPlan.BuildKeepSet(core, me));
                 if (Cast(core, me, GreenPlan.NamePanther, null, "Payoff:panther")) return true;
                 bool progressed = false;
                 if (GreenPlan.HandCopies(core, me, GreenPlan.NameBloom) > 0
@@ -636,6 +645,8 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>入口可完成性（2026-12-02 R6）：把「献前段内开销」（沃土#2/精灵）预扣后再走守恒闸。
         /// 用户口径：**option 行=可执行单元**——闸不过就不该出这一行，也不该让脚本技能先横置。
         /// 旧版入口只查 key/时机，付不出的局照进，献前一刻才 abort（200 局 24 次空进）。</summary>
+        /// <summary>最近一次 CanStart 返回 false 的原因（诊断只读：2026-12-08 M2 探针用）。</summary>
+        public static string LastCanStartWhy;
         public static bool CanStart(GameCore core, Player me, int modeIndex)
         {
             // B 阶段尾段（2026-12-04）：Setup 已由模型完成 → 技能横置是**预期**，不能按 Setup 档的
@@ -676,7 +687,7 @@ namespace CardCore.AI.NeuralEnv
             // 2026-12-02 R7：技能已被本回合用掉（脚本抢先献过）= 段已开始，option 不再接管——
             // 否则执行器的沃土#2/精灵会把脚本献出的彩吃掉，归根当场付不出（49/200 的 return:notfound 成因）。
             var skill = HeroSkillSystem.ResolveSkillCard(core, me);
-            if (skill != null && skill.IsTapped()) return false;
+            if (skill != null && skill.IsTapped()) { LastCanStartWhy = "skill-tapped"; return false; }
             bool first = ReferenceEquals(core.Player1, me);
             switch (modeIndex)
             {
@@ -689,40 +700,54 @@ namespace CardCore.AI.NeuralEnv
                     // 2026-12-07 用户口径：M2 可开的前置 = **M1 已完成**（仅 M1 完成 + M2 key 齐全
                     // 才算可开）。M1 未完成时 M2 行/label 一律 false；闸内答开会被 Apply 的
                     // CanStart 零改动拒绝（`m2:not-ready`）。
-                    if (!GreenPlan.M1Completed(core, me)) return false;
+                    if (!GreenPlan.M1Completed(core, me)) { LastCanStartWhy = "m1-not-done"; return false; }
                     // 2026-12-05（M2）：本回合已经打过沃土就别再接管——宏的第一步是 Cast(bloom)，
                     // 模型先打沃土再点 option 会得到 T4P1:bloom1:notfound（实测 M2 早段全是这个）。
                     // 不接管不等于惩罚：沃土已打时模型继续按权重走，option 行消失避免白丢一步。
                     if (ReferenceEquals(GreenPlan.BloomCastPlayer, me)
-                        && GreenPlan.BloomCastTurn == core.TurnEngine.TurnNumber) return false;
+                        && GreenPlan.BloomCastTurn == core.TurnEngine.TurnNumber) { LastCanStartWhy = "bloom-already"; return false; }
                     if (GreenPlan.HandCopies(core, me, GreenPlan.NameBloom) <= 0
-                        || GreenPlan.HandCopies(core, me, GreenPlan.NameReturn) <= 0) return false;
+                        || GreenPlan.HandCopies(core, me, GreenPlan.NameReturn) <= 0) { LastCanStartWhy = "key-missing"; return false; }
                     int debit = BloomDebit(core, me);
                     if (first && GreenPlan.HandCopies(core, me, GreenPlan.NameSpirit) > 0) debit += 1;
                     // 2026-12-05（M2）：段内先铺地再打沃土#2——把预铺的 2 张地按「+1 费/张」计入
                     // 可付性；否则 T3 起手池 1 时 CanStart 恒 false，4096 闸永远不命中。
                     int startPool = GreenPlan.TotalLands(core, me);
-                    int preLay = first ? Math.Max(0, 3 - startPool) : Math.Max(0, 6 - startPool);
-                    if (preLay > 0 && core.ElementPool.GetLandCap(me) < startPool + preLay) return false;
-                    // 2026-12-05（M2）：沃土#2 必须在**预铺之后**付得出——旧 CanStart 只查「献后归根」，
-                    // 放进 34/45 次 T4P1:bloom1:notfound（池 3、沃土原价 6）。这里按最便宜的一册
-                    // （折扣层最多）算：预铺后的可用总额 < 该册费用 → 不是可启动局面。
-                    int projectedMana = core.ElementPool.GetRemainingElementTotal(me) + preLay;
+                    int planTarget = first ? 3 : 6;
+                    // 2026-12-08：沃土#2 最便宜一册的实付先算（GetCardCost 已套「费用降低（绿）」层，
+                    // 旧式再减 2×层数是重复折扣）。**要铺几张地由「付不付得出这一册」决定，不由计划目标决定**：
+                    // 先手 T3 的沃土常被两只精灵压到 2 费，池 1 再铺 1 张就够；旧闸按计划目标 3 地要 2 张，
+                    // 把手牌只剩 key 的局判成 `lay-short(need=2,can=0)`（2k 探针 34 个 M2 回合里 26 个是这条）。
                     int bestBloomCost = int.MaxValue;
                     foreach (var bc in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
                     {
                         if (bc == null || GreenPlan.NameOf(bc) != GreenPlan.NameBloom) continue;
-                        // GetCardCost 已套「费用降低（绿）」层（每层 −1）；旧式再减 2×层数会重复折扣。
                         int cc = (int)Math.Round(GameActions.GetCardCost(bc, 0)?.Total ?? 0f);
                         if (cc < bestBloomCost) bestBloomCost = cc;
                     }
-                    if (bestBloomCost == int.MaxValue || projectedMana < bestBloomCost) return false;
+                    // 预铺张数 = min(计划目标, 沃土实付) − 当前池；计划目标（3/6）是上限，不是下限。
+                    int preLay = bestBloomCost == int.MaxValue
+                        ? 0
+                        : Math.Max(0, Math.Min(planTarget, bestBloomCost) - startPool);
+                    if (preLay > 0 && core.ElementPool.GetLandCap(me) < startPool + preLay) { LastCanStartWhy = $"land-cap(pool={startPool},pre={preLay},cap={core.ElementPool.GetLandCap(me)})"; return false; }
+                    // 2026-12-08：预铺张数按**实际可烧**计（与 ApplyOpenT4 的 PickBurnCard 同口径：可铺地 ∧ 非待发
+                    // ∧ 无绿折扣层 ∧ 非最后一张归根/阿格洛斯 ∧ 不在 keep 集 ∧ retain 预算未耗尽）。旧版把 preLay
+                    // 全当可铺，gate 放行后 Apply 第一步就 no-pick → 沃土 notfound（63993 日志 166 次执行 164 次死在这里）。
+                    if (preLay > 0)
+                    {
+                        int layable = CountLayableLands(core, me, M2FirstLayRetain(core, me, first), GreenPlan.BuildKeepSet(core, me), allowLastKeyBurn: true);
+                        if (layable < preLay) { LastCanStartWhy = $"lay-short(need={preLay},can={layable})"; return false; }
+                    }
+                    // 2026-12-05（M2）：沃土#2 必须在**预铺之后**付得出——旧 CanStart 只查「献后归根」，
+                    // 放进 34/45 次 T4P1:bloom1:notfound（池 3、沃土原价 6）。按最便宜的一册算。
+                    int projectedMana = core.ElementPool.GetRemainingElementTotal(me) + preLay;
+                    if (bestBloomCost == int.MaxValue || projectedMana < bestBloomCost) { LastCanStartWhy = $"bloom-cost(mana={projectedMana},need={bestBloomCost})"; return false; }
                     // 2026-12-06：M2 入口补**彩色**账单闸——沃土#2 是「6 绿」（或折扣后的绿），
                     // 旧闸只查总费/预铺，颜色不够也出行（50k：171 T4P2:bloom2:notfound +
                     // 102 T4P1:bloom1:notfound，点进去 Aborted 白丢一步）。复用尾段的同一套判据。
                     var bloomBill = MinCostBill(core, me, GreenPlan.NameBloom);
-                    if (bloomBill == null) return false;
-                    if (!CanCoverBillWithLands(core, me, bloomBill, first ? 3 : 6)) return false;
+                    if (bloomBill == null) { LastCanStartWhy = "bill-null"; return false; }
+                    if (!CanCoverBillWithLands(core, me, bloomBill, startPool + preLay)) { LastCanStartWhy = "bill-color"; return false; }
                     // 沃土本身还会从牌库拉 2 张横置进池（献祭时各 +1 彩），守恒闸必须算上；
                     // 旧版漏了这 2 张，T3 池 1 的合法局被系统性判死（4096 命中率仅 ~3%）。
                     int bloomPull = 2;
@@ -763,6 +788,35 @@ namespace CardCore.AI.NeuralEnv
             if (bloom == null) return 0;
             int total = (int)Math.Round(GameActions.GetCardCost(bloom, 0)?.Total ?? 0f);
             return Math.Max(0, total);
+        }
+
+        /// <summary>M2 首段铺地（沃土#2 之前那一次 LayLandsTo）的保留口径 = **脚本同源**（2026-12-08）：
+        /// 只有 `GreenPlan.BuildKeepSet`（后手 T4：1 沃土 + 1 归根；先手 T3：1 精灵 + 1 沃土 + 1 归根），
+        /// 其余全部可当绿地——与 `GreenRampStrategy.LandsAsFodder` 的 `!keep.Contains(card)` 完全一致。
+        /// 旧实现多保了「2 沃土 / 2 精灵」（`M1BurnBudget` 预算），T4 手牌 4 张里 3 张被锁 →
+        /// 最多只能铺 1 张、到不了 6，与脚本跑通的事实矛盾（用户 2026-12-08 指正）。</summary>
+        private static Dictionary<string, int> M2FirstLayRetain(GameCore core, Player me, bool first) => null;
+
+        /// <summary>M2 首段能实际铺出去的地牌张数（2026-12-08）：逐条镜像 `PickBurnCard` 的准入闸
+        /// （可铺地 / 非待发 / 无绿折扣层 / 不在 keep 集 / retain 预算未耗尽；`allowLastKeyBurn` 时
+        /// 连「最后一张归根·阿格洛斯」也放行——脚本 T4 就是这么烧的，牺牲+归根会把它捞回来），
+        /// 供 `CanStart` 用真实值替代理论 `preLay`——闸放行而执行段 `no-pick` 的那批空进由此归零。</summary>
+        private static int CountLayableLands(GameCore core, Player me, Dictionary<string, int> retain, HashSet<Card> keep,
+            bool allowLastKeyBurn = false)
+        {
+            int n = 0;
+            foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+            {
+                if (c == null || !ElementPoolSystem.CanPlaceAsLand(c)) continue;
+                if (core.StackEngine != null && core.StackEngine.IsPendingCast(c)) continue;
+                if (c.GetCounterCount(CounterRules.CostDownGreenCounter) > 0) continue;
+                if (!allowLastKeyBurn && GreenPlan.IsKeyForLandFold(core, me, c, null)) continue;
+                if (keep != null && keep.Contains(c)) continue;
+                string nm = GreenPlan.NameOf(c);
+                if (retain != null && retain.TryGetValue(nm, out var left) && left <= 0) continue;
+                n++;
+            }
+            return n;
         }
 
         /// <summary>图元·牺牲：候选收集镜像策略 HeroSkillTargets（战场全部 + 池两路收——OrderSacrifice
@@ -852,6 +906,20 @@ namespace CardCore.AI.NeuralEnv
         private static int M1BurnBudget(GameCore core, Player me, string name, int keep)
             => Math.Max(0, GreenPlan.HandCopies(core, me, name) - keep);
 
+        /// <summary>M1 的卡实例保护集（2026-12-08 用户口径）：只保整条路线的 5 张 key——
+        /// `GreenPlan.BuildKeepSet`（T1/T2：2 精灵 + 1 沃土 + 1 归根）+ 先手第 3 张精灵 / 后手第 2 张沃土。
+        /// **非 key 地一律不保护**，全部可当铺地牌。</summary>
+        private static HashSet<Card> M1KeepSet(GameCore core, Player me)
+        {
+            var keep = GreenPlan.BuildKeepSet(core, me) ?? new HashSet<Card>();
+            bool first = ReferenceEquals(core.Player1, me);
+            string extraName = first ? GreenPlan.NameSpirit : GreenPlan.NameBloom;
+            var extra = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+                .FirstOrDefault(c => c != null && !keep.Contains(c) && GreenPlan.NameOf(c) == extraName);
+            if (extra != null) keep.Add(extra);
+            return keep;
+        }
+
         /// <summary>段内保留集（R2）：name→手中保留册数；铺地烧牌时扣减计数。</summary>
         private static Dictionary<string, int> Retain(params (string name, int count)[] items)
         {
@@ -880,12 +948,12 @@ namespace CardCore.AI.NeuralEnv
         /// 「即将要打的那张被烧掉」（`T4P2:bloom2:notfound` 8/41），修法应是**只保护指定卡实例**，
         /// 不是按名字保护 N 张——见 docs/绿预组_执行器验收_20261207.md §3.1。</summary>
         private static void LayLandsTo(GameCore core, Player me, int target, Dictionary<string, int> retain = null,
-            Dictionary<ManaType, int> coverBill = null)
+            Dictionary<ManaType, int> coverBill = null, HashSet<Card> keep = null, bool allowLastKeyBurn = false)
         {
             int guard = 0;
             while (GreenPlan.TotalLands(core, me) < target && core.ElementPool.CanAddLand(me) && guard++ < 16)
             {
-                var pick = PickBurnCard(core, me, retain, coverBill);
+                var pick = PickBurnCard(core, me, retain, coverBill, keep, allowLastKeyBurn);
                 if (pick == null) { LastLayStop = "no-pick"; return; }
                 string pickName = GreenPlan.NameOf(pick);
                 if (Environment.GetEnvironmentVariable("TIDE_DEBUG_OPT") == "1")
@@ -1028,7 +1096,7 @@ namespace CardCore.AI.NeuralEnv
         /// 2026-12-07 P2 单步教师：internal——GreenStepTeacher 的铺地图元同源复用
         /// （教师教的=执行器在同局面会烧的那张）。</summary>
         internal static Card PickBurnCard(GameCore core, Player me, Dictionary<string, int> retain,
-            Dictionary<ManaType, int> coverBill = null)
+            Dictionary<ManaType, int> coverBill = null, HashSet<Card> keep = null, bool allowLastKeyBurn = false)
         {
             Card best = null;
             float bestPri = float.MinValue;
@@ -1039,7 +1107,8 @@ namespace CardCore.AI.NeuralEnv
                 if (c == null || !ElementPoolSystem.CanPlaceAsLand(c)) { rej.Append(nm).Append(":place "); continue; }
                 if (core.StackEngine != null && core.StackEngine.IsPendingCast(c)) { rej.Append(nm).Append(":pending "); continue; }
                 if (c.GetCounterCount(CounterRules.CostDownGreenCounter) > 0) { rej.Append(nm).Append(":disc "); continue; } // 折扣卡永不当地（脚本同口径）
-                if (GreenPlan.IsKeyForLandFold(core, me, c, null)) { rej.Append(nm).Append(":key "); continue; }           // 最后一张归根/阿格洛斯不烧
+                if (!allowLastKeyBurn && GreenPlan.IsKeyForLandFold(core, me, c, null)) { rej.Append(nm).Append(":key "); continue; } // 最后一张归根/阿格洛斯不烧（M2 首段放行——脚本 T4 同口径）
+                if (keep != null && keep.Contains(c)) { rej.Append(nm).Append(":keep "); continue; }
                 if (retain != null && retain.TryGetValue(nm, out var n) && n <= 0) { rej.Append(nm).Append(":retain "); continue; }
                 float pri = GreenPlan.LandBurnPriority(core, me, c);
                 if (coverBill != null)
@@ -1058,3 +1127,12 @@ namespace CardCore.AI.NeuralEnv
         }
     }
 }
+
+
+
+
+
+
+
+
+

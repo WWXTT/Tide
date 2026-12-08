@@ -11,7 +11,7 @@ namespace SynergyUI.Dialogue
     ///   next 为空 = 关闭对话框（"没事了"这类出口）；choices 为空 = 自动补一个「（结束）」。
     ///   2026-12-08 增补：voice=该行配音；choicesFrom=答完一行后沿用另一行的未选选项；
     ///   once=选项选过一次后隐藏；requires=登录态条件；action=点击时执行的非跳转动作（复制群号）；
-    ///   progress=按玩家进度选跳转目标（「我应该做什么」分支）。
+    ///   progress=按玩家进度选跳转目标（「我应该做什么」分支；分支可写 nexts 数组轮转多条回复）。
     ///
     /// 序列化走 TideJson（public 字段 + 数组，JsonUtility 同口径）；
     /// TideJson 对缺失字段回落字段默认值，所以旧配置加新字段不用迁移。
@@ -39,10 +39,10 @@ namespace SynergyUI.Dialogue
         /// <summary>说话人显示名（空 = "Amy"）。</summary>
         public string speaker;
 
-        /// <summary>正文（支持 \n 换行；打字机逐字显示）。</summary>
+        /// <summary>正文（支持 \n 换行；整段一次性显示——2026-12-08 起打字机已退役）。</summary>
         public string text;
 
-        /// <summary>配音文件名（Assets/Audio/Voice/Amy/ 下不含扩展名，如 amy_root；空 = 无配音，退回纯打字机）。</summary>
+        /// <summary>配音文件名（Assets/Audio/Voice/Amy/ 下不含扩展名，如 amy_root；空 = 无配音，纯文字+口型归零）。</summary>
         public string voice;
 
         /// <summary>一次性 Live2D 动作：空/"none"=不做，"nod"=点头，"shake"=摇头（大小写不敏感）。</summary>
@@ -87,14 +87,19 @@ namespace SynergyUI.Dialogue
     }
 
     /// <summary>按进度分支：when=条件名（tutorialEarly/tutorialLunzhuan/tutorialDone/neuralBeaten/always，
-    /// 大小写不敏感），next=满足时跳转的行 id。</summary>
+    /// 大小写不敏感），next=满足时跳转的行 id；nexts=轮转目标数组（非空时忽略 next，同一分支每命中
+    /// 一次换下一个 id，循环取用——2026-12-08「全部通过」两条回复轮流用）。</summary>
     [Serializable]
     public class MainDialogueProgressCase
     {
         /// <summary>条件名；空/未知=不满足。</summary>
         public string when;
 
-        /// <summary>满足时跳转行 id（空=跳过本分支）。</summary>
+        /// <summary>满足时跳转行 id（空=跳过本分支；nexts 非空时本字段被忽略）。</summary>
         public string next;
+
+        /// <summary>轮转跳转行 id 数组（非空=本分支启用轮转：第 1 次命中取 [0]、第 2 次取 [1]…
+        /// 用完回卷；计数按数组内容为键、跨对话框开关累计，重启游戏清零）。</summary>
+        public string[] nexts;
     }
 }

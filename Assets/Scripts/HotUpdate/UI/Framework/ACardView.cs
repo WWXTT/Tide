@@ -20,7 +20,9 @@ namespace SynergyUI
         /// 换图，空/未命中回落预制体占位防池复用串图）；上半数字徽章=块内 Atc/Hea TMP（生物=攻/血
         /// 双徽章、结界=耐久 Hea、法术无徽章）；name（TMP 直挂）；行区 form-scroll/viewport/content/
         /// {effect,passives,keys,states}=烘焙标题 text + des 内容（按内容点亮；states=指示物行，
-        /// 2026-10-30 prefab 补节点后接线）。
+        /// 2026-10-30 prefab 补节点后接线；2026-12-08 排版修复：四区行统一 effect 行结构=行内
+        /// VLG(ctlW) 标题行在上+des 横向占满行宽，退役 passives/keys/states 旧 HLG 标题左+des
+        /// 右窄栏及 des 负右边距补宽 hack）。
         /// 已随 2026-10-30 定档退役：type 区换底图（TypeAssets/SpriteCache）、type/effect 费用方格
         /// （CostSquaresView——卡费另觅宿主）、cost 代价行、attribute 区与 B6 运行时攻/血图标行、
         /// back 内嵌节点（伏面=ACardBack 整卡实例，保留）。
@@ -212,7 +214,7 @@ namespace SynergyUI
 
             // des 自适应链同步重建（2026-11-06）：行 CSF(竖=Preferred) 随 TMP 换行 preferredHeight
             // 拉高行块、content VLG/CSF 跟着重排——TMP 赋值只标脏到帧末，池复用/同帧读位会看到
-            // 旧布局（des 溢出行背景），Apply 尾部强刷两遍（首遍按 HLG ctlW 定宽、次遍按新宽
+            // 旧布局（des 溢出行背景），Apply 尾部强刷两遍（首遍按行 VLG ctlW 定宽、次遍按新宽
             // 重算 preferred 高度，覆盖克隆行/新实例的 0 宽初帧）
             RefreshFormLayout();
 
@@ -330,7 +332,7 @@ namespace SynergyUI
         // ==================== 多主动效果行（2026-11-01 抉择上卡） ====================
 
         /// <summary>效果行同步（Apply 多行口径）：模板行（effect）承担第 1 行，克隆行按需增删
-        ///（实例化自模板——Button/Outline/HLG 布局随克隆携带；池复用换卡自动收敛），
+        ///（实例化自模板——Button/Outline/VLG 布局随克隆携带；池复用换卡自动收敛），
         /// 逐行填 标题=效果显示名、内容=效果全文（净费公式内联已在 Item 侧拼好）。
         /// 克隆行插在模板行之后、passives 行之前（VLG 顺序即行序）。</summary>
         private void SyncEffectRows(CardOverlayItem item)
@@ -429,7 +431,7 @@ namespace SynergyUI
         }
 
         /// <summary>des→行块→content 自适应布局同步重建：effect 块的父即行容器（content 或
-        /// 旧行口径的卡根，两者都挂竖排布局），ForceRebuild 自上而下跑行 HLG/行 CSF/content CSF
+        /// 旧行口径的卡根，两者都挂竖排布局），ForceRebuild 自上而下跑行 VLG/行 CSF/content CSF
         /// 全链；两遍=宽→换行 preferred 高度联算（宽度恒定后第二遍即收敛，小卡面开销可忽略）。</summary>
         private void RefreshFormLayout()
         {

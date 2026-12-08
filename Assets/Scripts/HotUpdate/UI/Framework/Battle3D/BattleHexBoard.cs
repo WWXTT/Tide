@@ -34,6 +34,8 @@ namespace SynergyUI
 
         // v3 预制体化（2026-10-23 13:00）：战场=可编辑资产 BattleStage.prefab
         //（Board 50 格+Env+Stairs 预烘焙——盘形随 BoardLayout 定案手工维护/编辑器内改）
+        // 2026-12-08 双模式改版：正式战场改为 BattleMode.prefab（从原战场拆出，Board+Env，
+        // 无 Stairs），由 SceneModeDirector 运行时生成到 Map 下；本路径只作缺失回落。
         private const string StagePrefabAddress = "BattleStage";
         private const string StagePrefabPath = "Assets/Art/Battle3D/Prefab/BattleStage.prefab";
 
@@ -51,11 +53,25 @@ namespace SynergyUI
             return mat; // null=资产未生成：回落预制体自带材质
         }
 
-        /// <summary>拼装战场（v3 预制体化）：优先加载 BattleStage.prefab（美术可在 Prefab 里直接
-        /// 拖动编辑任何件），缺失回落运行时拼装 BuildLegacy。返回=战场总根：prefab 态=BattleStage
-        ///（Board/Env/Stairs 为其子节点，由 BattleStageDirector 认领）；回落态=棋盘根（导演层另行铺环境）。</summary>
+        /// <summary>拼装战场（2026-12-08 双模式改版）：优先认领/生成 SceneModeDirector 的 BattleMode
+        /// （BattleMode.prefab：Board+Env+HUD 已烘焙，美术可在 Prefab 里直接拖动编辑任何件），
+        /// BattleMode 缺失才回落旧 BattleStage.prefab，再缺才 BuildLegacy。
+        /// 返回=战场总根：现役=BattleMode（Board/Env 为其子节点，由 BattleStageDirector 认领）。</summary>
         public static GameObject Build()
         {
+            var sceneStage = SceneModeDirector.EnsureBattleMode();
+            if (sceneStage != null)
+            {
+                // 环境风（2026-10-23 v4 §10.5）：单一驱动器挂战场根——BattleMode.prefab 已烘该组件，
+                // 认领时判重避免二次挂载（同屏重开走的是同一实例）。
+                if (sceneStage.GetComponent<BattleEnvWind>() == null)
+                    sceneStage.AddComponent<BattleEnvWind>();
+                var board = sceneStage.transform.Find("Board");
+                Debug.Log($"[BattleHexBoard] 战斗模式装台：{SceneModeDirector.BattleModePath}" +
+                          $"（Board格={board?.childCount ?? 0} + Env 预烘焙 + BattleEnvWind）");
+                return sceneStage;
+            }
+
             var prefab = HotUpdateAssets.Load<GameObject>(StagePrefabAddress, StagePrefabPath);
             if (prefab != null)
             {
@@ -63,7 +79,8 @@ namespace SynergyUI
                 stage.name = "BattleStage";
                 // 环境风（2026-10-23 v4 §10.5）：单一驱动器挂战场根——植物摆动+篝火倾斜/横向风
                 //（组件走运行时挂载：prefab 保持零脚本引用，热更程序集无序列化耦合）
-                stage.AddComponent<BattleEnvWind>();
+                if (stage.GetComponent<BattleEnvWind>() == null)
+                    stage.AddComponent<BattleEnvWind>();
                 var board = stage.transform.Find("Board");
                 // 2026-12-04：原场地格 (1,2)/(6,4) 已复用为单位格（单位区 9→10）——prefab 里的
                 // tile-1-2/tile-6-4 保留并已由生成器/手工改为单位区材质，装台不再删除。

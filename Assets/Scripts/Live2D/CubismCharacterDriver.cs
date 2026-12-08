@@ -649,6 +649,24 @@ namespace Tide.Live2D
         }
 
         /// <summary>
+        /// 重新采样整体晃动的零点与朝向（2026-12-08 主场景双模式改版）：
+        /// 立绘被场景导演挂到 Main Camera 下并指定局部坐标后调用。Awake 里缓存的
+        /// <c>_figureBasePosition/_figureBaseRotation</c> 不会随运行时改父/改位自动更新，
+        /// 不调用这一口的话 LateUpdate 的 <see cref="ApplyFigureSway"/> 会每帧把模型写回旧世界位。
+        /// 只动晃动零点，不重建口型/表情/物理状态。
+        /// </summary>
+        public void RebaseSwayOrigin()
+        {
+            if (_anchor == null)
+            {
+                _anchor = transform;
+            }
+            _figureBasePosition = transform.position;
+            _figureBaseRotation = transform.rotation;
+            _figureOffset = Vector3.zero;
+        }
+
+        /// <summary>
         /// 口型目标（0 闭合 ~ 1 全开）。有 <see cref="_voiceSource"/> 时无需手动调用。
         /// </summary>
         public void SetMouthOpening(float opening)

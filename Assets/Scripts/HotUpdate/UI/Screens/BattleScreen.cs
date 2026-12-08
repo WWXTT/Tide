@@ -549,8 +549,9 @@ namespace SynergyUI
             _field?.Dispose();
             _field = null;
 
-            // 战场拆台：卸棋盘格子+销毁棋盘根（黑洞/光源/相机由菜单舞台钩子恢复）
-            BattleStageDirector.DismountBoard();
+            // 战场拆台改由场景模式导演在「相机混合回菜单之后」执行（SceneModeDirector.ExitBattleAsync，
+            // 2026-12-08）：飞回菜单时战场仍在画面里。同屏 Replace（教学重开）不走退场，装台前自清。
+            //（黑洞/光源/相机由菜单舞台钩子恢复）
 
             // 本地局棋盘接线归零（静态扩展点不清理会跨界面残留——验证器 S5 锁定此口径）
             _ctrl?.Shutdown();

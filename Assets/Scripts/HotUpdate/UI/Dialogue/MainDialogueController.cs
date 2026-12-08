@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using CardCore;
-using Cysharp.Threading.Tasks;
 using Tide.HotUpdate;
 using TMPro;
 using UnityEngine;
@@ -11,37 +9,26 @@ using UnityEngine.UI;
 namespace SynergyUI.Dialogue
 {
     /// <summary>
-    /// 主界面 Amy 对话控制器（2026-12-07）：把 Assets/Configs/MainDialogue.json 的对话树
-    /// 驱动到 MainUI.prefab 烘焙的 panel-dialogue 上——文本逐字显示、选项按行生成、
-    /// 台词/选项触发 Live2D 动作与口型。**文本一句都不写在这里**，改台词只改配置。
-    ///
-    /// 帧驱动说明：打字机走 UniTask.Delay（每字 CharIntervalSeconds），不依赖 MonoBehaviour，
-    /// 主菜单屏销毁时 Close() 取消；选项在打字完成后才显示（打字中点击正文=跳过）。
+    /// 主界面 Amy 对话控制器（2026-12-07 起；2026-12-08 文字显示改版）：把 Assets/Configs/MainDialogue.json
+    /// 的对话树驱动到 panel-dialogue 预制体（Assets/Art/Prefab/panel-dialogue.prefab——点击立绘后由
+    /// MainMenuScreen 实例化、关闭即销毁）烘焙的节点上——文字整段一次性显示（2026-12-08 用户定案：不做
+    /// 逐字打字机，也不需要跳过按钮），选项随行立即弹出；台词/选项触发 Live2D 动作与口型。
+    /// **文本一句都不写在这里**，改台词只改配置。
     ///
     /// 配音（2026-12-08）：行上有 voice 时由 <see cref="AmyVoicePlayer"/> 播 Assets/Audio/Voice/Amy/<voice>.mp3，
-    /// 打字间隔按「配音时长 / 字数」推算，文字和语音一起收尾；口型由 CubismCharacterDriver 取音源 RMS
-    /// 驱动（无配音的行仍用打字机假口型）。跳过/关闭会立刻停配音并把口型归零。
+    /// 口型由 CubismCharacterDriver 取音源 RMS 驱动；文字不再等配音，配音播完/关闭时归零口型。
     ///
     /// 进度分支（2026-12-08）：选项带 progress 时按玩家教学进度/木桩 AI 战绩选目标行
-    /// （「我应该做什么」的 4 个变体），见 <see cref="MatchesProgressCondition"/>。
+    /// （「我应该做什么」的 4 个变体），见 <see cref="MatchesProgressCondition"/>；
+    /// 分支可写 nexts 数组轮转多条回复（「全部通过」两条轮流用），见 <see cref="ResolveNext"/>。
     ///
     /// 选项上限 = 面板烘焙的按钮槽位数 <see cref="MaxChoices"/>（当前 4）；配置超出会截断并报错，
-    /// 想加槽位就改 MainUI.prefab（加 btn-choice-N / lbl-choice-N）再把 MaxChoices 调大。
+    /// 想加槽位就改 panel-dialogue.prefab（加 btn-choice-N / lbl-choice-N）再把 MaxChoices 调大。
     /// </summary>
     public sealed class MainDialogueController
     {
         /// <summary>面板烘焙的选项按钮槽位数（btn-choice-0..3）。</summary>
         public const int MaxChoices = 4;
-
-        /// <summary>无配音时的逐字间隔（秒）。中文 0.03s≈33 字/秒，长句约 2~3 秒读完。</summary>
-        private const float CharIntervalSeconds = 0.03f;
-
-        /// <summary>有配音时的逐字间隔下限/上限（秒）：按配音时长均摊，太短会闪、太长会拖。</summary>
-        private const float MinVoiceCharIntervalSeconds = 0.02f;
-        private const float MaxVoiceCharIntervalSeconds = 0.25f;
-
-        /// <summary>本次启动是否已自动打过招呼（跨屏实例保留；只自动开一次，之后靠"对话"按钮）。</summary>
-        private static bool _greetedThisLaunch;
 
         /// <summary>配置缓存（静态：主菜单反复进出不重复读盘；ReloadConfig 可强制重读）。</summary>
         private static MainDialogueTable _table;
@@ -49,7 +36,6 @@ namespace SynergyUI.Dialogue
         private readonly RectTransform _panel;
         private readonly TMP_Text _speaker;
         private readonly TMP_Text _body;
-        private readonly Button _skipButton;
         private readonly Button[] _choiceButtons;
         private readonly TMP_Text[] _choiceLabels;
 
@@ -66,27 +52,21 @@ namespace SynergyUI.Dialogue
         private readonly Dictionary<string, MainDialogueLine> _lines =
             new Dictionary<string, MainDialogueLine>(StringComparer.Ordinal);
 
-        /// <summary>配音播放器（由 MainMenuScreen 在 panel-dialogue 上挂；null=纯文字）。</summary>
+        /// <summary>配音播放器（烘焙在 panel-dialogue 预制体上；null=纯文字）。</summary>
         private readonly AmyVoicePlayer _voice;
 
         private MainDialogueLine _current;
-        private CancellationTokenSource _typing;
-        private bool _isTyping;
-        private bool _hasVoice;
-        private string _fullText = "";
 
         public MainDialogueController(RectTransform panel, TMP_Text speaker, TMP_Text body,
-            Button skipButton, Button[] choiceButtons, TMP_Text[] choiceLabels, AmyVoicePlayer voice = null)
+            Button[] choiceButtons, TMP_Text[] choiceLabels, AmyVoicePlayer voice = null)
         {
             _panel = panel;
             _speaker = speaker;
             _body = body;
-            _skipButton = skipButton;
             _choiceButtons = choiceButtons ?? Array.Empty<Button>();
             _choiceLabels = choiceLabels ?? Array.Empty<TMP_Text>();
             _voice = voice;
 
-            if (_skipButton != null) _skipButton.onClick.AddListener(SkipTyping);
             for (int i = 0; i < _choiceButtons.Length; i++)
             {
                 int index = i; // 闭包捕获
@@ -121,18 +101,15 @@ namespace SynergyUI.Dialogue
 
             _usedChoices.Clear(); // 每次重新打开=新会话：once 选项重新出现
             _panel.gameObject.SetActive(true);
-            _panel.SetAsLastSibling(); // 压在主菜单/设置之上（设置面板是更早的兄弟节点）
+            _panel.SetAsLastSibling(); // 压在主菜单/设置之上（对话面板是 UI 根下的晚期兄弟节点）
             OpenStateChanged?.Invoke(true);
             ShowLine(line);
         }
 
-        /// <summary>关闭对话框（取消打字、归零口型、清选项）。</summary>
+        /// <summary>关闭对话框（停配音、归零口型、清选项）。</summary>
         public void Close()
         {
             bool wasOpen = IsOpen;
-            CancelTyping();
-            _isTyping = false;
-            _hasVoice = false;
             _current = null;
             if (_voice != null) _voice.Stop();
             Live2DTalkBridge.SetMouth(0f);
@@ -148,32 +125,10 @@ namespace SynergyUI.Dialogue
             else Open();
         }
 
-        /// <summary>第一次进主菜单自动开一次（演示/引导用；不想要就删 MainMenuScreen.OnEnter 里的调用）。</summary>
-        public void TryAutoGreet()
-        {
-            if (_greetedThisLaunch) return;
-            _greetedThisLaunch = true;
-            Open();
-        }
-
-        /// <summary>打字机跳过：把当前行一次性补全并显示选项（点击正文触发）。</summary>
-        public void SkipTyping()
-        {
-            if (!_isTyping || _current == null) return;
-            CancelTyping();
-            _isTyping = false;
-            _hasVoice = false;
-            if (_voice != null) _voice.Stop(); // 跳过=连配音一起收，避免文字停了声音还在说
-            if (_body != null) _body.text = _fullText;
-            Live2DTalkBridge.SetMouth(0f);
-            RefreshChoices();
-        }
-
         /// <summary>配置热重载（编辑器/调试用；下次 Open 重新读盘）。</summary>
         public static void ReloadConfig()
         {
             _table = null;
-            _greetedThisLaunch = false;
         }
 
         // ============================================================ 内部 ============================================================
@@ -187,73 +142,30 @@ namespace SynergyUI.Dialogue
             }
 
             _current = line;
-            _fullText = line.text ?? "";
             if (_speaker != null) _speaker.text = string.IsNullOrEmpty(line.speaker) ? "Amy" : line.speaker;
-            if (_body != null) _body.text = "";
 
-            // 台词级 Live2D 反应（无立绘场景全部 no-op）：先做动作/表情，再开始打字口型
+            // 台词级 Live2D 反应（无立绘场景全部 no-op）：先做动作/表情
             Live2DTalkBridge.PlayGesture(line.gesture);
             Live2DTalkBridge.SetExpression(line.expression);
 
-            // 配音先起：有配音时按「配音时长 / 字数」均摊打字间隔，文字和声音一起收尾；
-            // 缺配音则回落固定 0.03s + 打字机假口型（口型由驱动取音源 RMS 的那条路只在有配音时走）。
-            float interval = CharIntervalSeconds;
-            _hasVoice = false;
+            // 配音起播：文字不等配音（整段立即显示），口型交给 CubismCharacterDriver 取音源 RMS；
+            // 无配音的行口型保持 0（打字机假口型已随逐字显示一起退役）。
             if (_voice != null)
             {
                 _voice.Stop(); // 上一行可能还在播（正常路径 ShowLine 前已 Stop，这里兜底）
-                if (!string.IsNullOrEmpty(line.voice) && _voice.Play(line.voice))
-                {
-                    _hasVoice = true;
-                    float length = _voice.ClipLength;
-                    if (length > 0.05f)
-                        interval = Mathf.Clamp(length / Mathf.Max(1, _fullText.Length),
-                            MinVoiceCharIntervalSeconds, MaxVoiceCharIntervalSeconds);
-                }
+                if (string.IsNullOrEmpty(line.voice) || !_voice.Play(line.voice))
+                    Live2DTalkBridge.SetMouth(0f);
             }
-            if (!_hasVoice) Live2DTalkBridge.SetMouth(0f);
+            else Live2DTalkBridge.SetMouth(0f);
 
-            HideChoices();
-            CancelTyping();
-            _typing = new CancellationTokenSource();
-            _isTyping = true;
-            TypeAsync(_fullText, interval, _typing.Token).Forget();
-        }
-
-        /// <summary>逐字显示；完成（未被跳过）时补全全文并弹选项。
-        /// 有配音时口型交给 CubismCharacterDriver 的 RMS 驱动，这里不再写假口型。</summary>
-        private async UniTaskVoid TypeAsync(string text, float interval, System.Threading.CancellationToken ct)
-        {
-            try
-            {
-                for (int i = 1; i <= text.Length; i++)
-                {
-                    if (_body != null) _body.text = text.Substring(0, i);
-                    // 无配音时才用打字机假口型（与字流不同拍的正弦，读起来像在说话而不是节拍器）
-                    if (!_hasVoice)
-                        Live2DTalkBridge.SetMouth(0.15f + 0.5f * Mathf.Abs(Mathf.Sin(i * 1.7f)));
-                    await UniTask.Delay(TimeSpan.FromSeconds(interval), cancellationToken: ct);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // 跳过/关闭：由 SkipTyping/Close 负责收尾
-            }
-            finally
-            {
-                if (!ct.IsCancellationRequested && _current != null)
-                {
-                    if (_body != null) _body.text = text;
-                    _isTyping = false;
-                    if (!_hasVoice) Live2DTalkBridge.SetMouth(0f);
-                    RefreshChoices();
-                }
-            }
+            // 文字整段一次性显示（2026-12-08 用户定案），选项立即弹出
+            if (_body != null) _body.text = line.text ?? "";
+            RefreshChoices();
         }
 
         private void OnChoice(int index)
         {
-            if (_isTyping || index < 0 || index >= _visibleChoices.Count) return;
+            if (index < 0 || index >= _visibleChoices.Count) return;
 
             var choice = _visibleChoices[index];
             if (choice.once) _usedChoices.Add(ChoiceKey(_choiceOwnerId, choice.label)); // 先记账，再跳转
@@ -309,7 +221,7 @@ namespace SynergyUI.Dialogue
             if (_visibleChoices.Count > MaxChoices)
             {
                 Debug.LogError($"[MainDialogue] 选项 {_visibleChoices.Count} 个，超过面板槽位 {MaxChoices}，"
-                    + "已截断——加槽位请改 MainUI.prefab 的 btn-choice-N 并调大 MaxChoices");
+                    + "已截断——加槽位请改 panel-dialogue.prefab 的 btn-choice-N 并调大 MaxChoices");
                 _visibleChoices.RemoveRange(MaxChoices, _visibleChoices.Count - MaxChoices);
             }
 
@@ -348,18 +260,39 @@ namespace SynergyUI.Dialogue
         /// <summary>once 选项的会话内唯一键（同一行 + 同一文案）。</summary>
         private static string ChoiceKey(string ownerId, string label) => ownerId + "\u001F" + label;
 
-        /// <summary>选项跳转目标：progress 非空时按顺序取第一个满足条件的分支，都不满足回落 next。</summary>
+        /// <summary>进度分支轮转计数（key=nexts 数组拼接串）：静态跨面板实例累计——面板关闭即销毁，
+        /// 实例字段每次重开清零会让轮转永远停在第一条，所以挂静态；重启游戏自然清零。</summary>
+        private static readonly Dictionary<string, int> _rotateCounters =
+            new Dictionary<string, int>(StringComparer.Ordinal);
+
+        /// <summary>选项跳转目标：progress 非空时按顺序取第一个满足条件的分支，都不满足回落 next；
+        /// 分支写 nexts 数组时轮转取用（第 n 次命中取 [n % 长度]，跨对话开关累计）。</summary>
         private static string ResolveNext(MainDialogueChoice choice)
         {
             if (choice.progress != null)
             {
                 foreach (var c in choice.progress)
                 {
-                    if (c == null || string.IsNullOrEmpty(c.next)) continue;
+                    if (c == null) continue;
+                    if (c.nexts != null && c.nexts.Length > 0)
+                    {
+                        if (!MatchesProgressCondition(c.when)) continue;
+                        return NextRotating(c.nexts);
+                    }
+                    if (string.IsNullOrEmpty(c.next)) continue;
                     if (MatchesProgressCondition(c.when)) return c.next;
                 }
             }
             return choice.next;
+        }
+
+        /// <summary>从轮转数组取第 count 个 id（count 按数组内容为键自增，用完回卷）。</summary>
+        private static string NextRotating(string[] nexts)
+        {
+            string key = string.Join("|", nexts);
+            _rotateCounters.TryGetValue(key, out int n);
+            _rotateCounters[key] = n + 1;
+            return nexts[n % nexts.Length];
         }
 
         /// <summary>进度条件（2026-12-08「我应该做什么」）：
@@ -402,41 +335,40 @@ namespace SynergyUI.Dialogue
             }
         }
 
-        private void CancelTyping()
-        {
-            if (_typing == null) return;
-            _typing.Cancel();
-            _typing.Dispose();
-            _typing = null;
-        }
-
         private bool EnsureTable()
         {
-            if (_table != null) return true;
+            // _table 是静态缓存（跨面板实例存活：主菜单反复进出不重复读盘），但 _lines 是实例字段——
+            // panel-dialogue 关闭即销毁、每次重开都是新 controller，所以静态表命中时仍要给本实例重建索引，
+            // 否则第二次 Open 查不到任何行（2026-12-08 修：起始行不存在：root）。
+            if (_table != null && _lines.Count > 0) return true;
 
-            var raw = TidePaths.ReadConfigText(MainDialogueTable.ConfigRelativePath);
-            if (string.IsNullOrEmpty(raw))
+            string raw = null;
+            if (_table == null)
             {
-                Debug.LogWarning($"[MainDialogue] 读不到 {MainDialogueTable.ConfigRelativePath}（对话不显示）");
-                return false;
-            }
+                raw = TidePaths.ReadConfigText(MainDialogueTable.ConfigRelativePath);
+                if (string.IsNullOrEmpty(raw))
+                {
+                    Debug.LogWarning($"[MainDialogue] 读不到 {MainDialogueTable.ConfigRelativePath}（对话不显示）");
+                    return false;
+                }
 
-            try
-            {
-                _table = TideJson.FromJson<MainDialogueTable>(raw);
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"[MainDialogue] 解析失败：{e.Message}");
-                _table = null;
-                return false;
-            }
+                try
+                {
+                    _table = TideJson.FromJson<MainDialogueTable>(raw);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"[MainDialogue] 解析失败：{e.Message}");
+                    _table = null;
+                    return false;
+                }
 
-            if (_table?.lines == null || _table.lines.Length == 0)
-            {
-                Debug.LogWarning("[MainDialogue] 配置里没有 lines");
-                _table = null;
-                return false;
+                if (_table?.lines == null || _table.lines.Length == 0)
+                {
+                    Debug.LogWarning("[MainDialogue] 配置里没有 lines");
+                    _table = null;
+                    return false;
+                }
             }
 
             _lines.Clear();

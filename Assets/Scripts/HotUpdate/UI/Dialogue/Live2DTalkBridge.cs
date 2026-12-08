@@ -60,7 +60,7 @@ namespace SynergyUI.Dialogue
             if (Resolve() && _setExpression != null) _setExpression.Invoke(_driver, new object[] { expression });
         }
 
-        /// <summary>口型开合 0..1（打字机逐字驱动，打完归零）。</summary>
+        /// <summary>口型开合 0..1（对话层直接写目标值；无配音的行写 0，停声/播完由调用方归零）。</summary>
         public static void SetMouth(float opening)
         {
             if (Resolve() && _setMouth != null) _setMouth.Invoke(_driver, new object[] { Mathf.Clamp01(opening) });

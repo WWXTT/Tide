@@ -13,14 +13,19 @@ namespace SynergyUI.Dialogue
     /// 由 AOT 侧 <c>CubismCharacterDriver</c> 每帧取该源 RMS 驱动嘴部；这里只负责
     /// “播完/停掉/关闭时把嘴归零”——驱动只在音源播放时更新目标，不归零会停在最后一帧。
     ///
-    /// 挂在 panel-dialogue 上（MainMenuScreen 建对话框时 AddComponent）；面板收起时 OnDisable
-    /// 停声。缺文件只记一次日志，对话照常走文字。
+    /// UI 只绑定不生成（2026-12-08 用户定案）：本组件与 amy-voice 子节点的 AudioSource 都烘焙在
+    /// <c>Assets/Art/Prefab/panel-dialogue.prefab</c>（点击立绘后由主菜单实例化该预制体），代码只按名绑定、
+    /// 不 AddComponent、不 new GameObject；预制体缺 amy-voice/AudioSource 时只报错并回落纯文字。
+    /// 面板收起时 OnDisable 停声。缺配音文件只记一次日志，对话照常走文字。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class AmyVoicePlayer : MonoBehaviour
     {
         /// <summary>配音目录（编辑器 AssetDatabase 兜底路径；YooAsset 地址=文件名，Audio 组）。</summary>
         private const string VoiceFolder = "Assets/Audio/Voice/Amy/";
+
+        /// <summary>预制体烘焙的音源节点名（AudioSource 挂在 panel-dialogue 的这个子节点上）。</summary>
+        private const string VoiceNodeName = "amy-voice";
 
         private readonly Dictionary<string, AudioClip> _clips =
             new Dictionary<string, AudioClip>(StringComparer.Ordinal);
@@ -32,13 +37,10 @@ namespace SynergyUI.Dialogue
         private bool _bound;
         private float _startedAt;
 
-        /// <summary>当前 clip 时长（秒；无 clip=0）。对话控制器用它把打字间隔摊到整段配音上。</summary>
-        public float ClipLength => _source != null && _source.clip != null ? _source.clip.length : 0f;
-
         /// <summary>是否正在出声（含尚未被 Unity 音频线程标记 isPlaying 的起播帧）。</summary>
         public bool IsPlaying => _playing && _source != null && _source.isPlaying;
 
-        /// <summary>播一行配音；voice 空/文件缺失返回 false（调用方回落纯文字）。</summary>
+        /// <summary>播一行配音；voice 空/文件缺失/音源缺席返回 false（调用方回落纯文字）。</summary>
         public bool Play(string voice)
         {
             Stop();
@@ -46,8 +48,8 @@ namespace SynergyUI.Dialogue
 
             var clip = Load(voice);
             if (clip == null) return false;
+            if (!EnsureSource()) return false;
 
-            EnsureSource();
             if (AudioService.VoiceGroup != null) // 服务晚于本玩家启动时补一次路由
                 _source.outputAudioMixerGroup = AudioService.VoiceGroup;
             if (!_bound) _bound = Live2DTalkBridge.BindVoice(_source); // 立绘可能晚于对话框创建，每次重试
@@ -58,7 +60,7 @@ namespace SynergyUI.Dialogue
             return true;
         }
 
-        /// <summary>停声并归零口型（切行/跳过/关闭/面板收起）。</summary>
+        /// <summary>停声并归零口型（切行/关闭/面板收起）。</summary>
         public void Stop()
         {
             if (_source != null && _source.isPlaying) _source.Stop();
@@ -78,19 +80,27 @@ namespace SynergyUI.Dialogue
 
         private void OnDestroy() => Stop();
 
-        private void EnsureSource()
+        /// <summary>绑定预制体烘焙的 amy-voice 音源（只绑定不创建）；缺席=预制体配置错误，报错并返回 false。</summary>
+        private bool EnsureSource()
         {
-            if (_source != null) return;
+            if (_source != null) return true;
 
-            // 独立子节点：不碰 panel 上可能已有的 AudioSource，也不改 UI 节点的组件组成
-            var go = new GameObject("amy-voice", typeof(RectTransform));
-            go.transform.SetParent(transform, false);
-            _source = go.AddComponent<AudioSource>();
+            var node = transform.Find(VoiceNodeName);
+            _source = node != null ? node.GetComponent<AudioSource>() : null;
+            if (_source == null)
+            {
+                Debug.LogError($"[MainDialogue] panel-dialogue 预制体缺 {VoiceNodeName} 节点或其 AudioSource，"
+                    + "配音不可用（文字照常）——音源应烘焙在 Assets/Art/Prefab/panel-dialogue.prefab");
+                return false;
+            }
+
+            // 一次性把运行时口径写进烘焙音源（非视觉参数，允许代码设置）
             _source.playOnAwake = false;
             _source.loop = false;
             _source.spatialBlend = 0f; // 2D：对话语音不随位置衰减
             _source.ignoreListenerPause = true; // 与教学配音同口径：暂停期也继续（主菜单本就不暂停）
             _source.outputAudioMixerGroup = AudioService.VoiceGroup; // 混音器缺失=null 直连，不阻塞
+            return true;
         }
 
         private AudioClip Load(string voice)

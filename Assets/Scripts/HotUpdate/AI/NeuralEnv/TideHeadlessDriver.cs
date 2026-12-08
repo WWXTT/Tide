@@ -275,6 +275,9 @@ namespace CardCore.AI.NeuralEnv
         private int _routeM1;
         /// <summary>P1：本局 M2 宏执行状态（0=未执行/失败，1=成功；每局至多一次）。</summary>
         private int _routeM2;
+        /// <summary>M2 入口闸诊断已打印的回合号（2026-12-08）：同一回合只打第一条——
+        /// 旧版每个决策点重打，M2 段献完后全是 `skill-tapped`，把首条真因（bloom-cost/key-missing）刷没了。</summary>
+        private int _m2GateLoggedTurn = -1;
         // ---- P2 单步教师（2026-12-07，docs/绿预组_P2_单步教师_20261207.md §2.2）----
         /// <summary>本局「路线内」模型决策步数（RouteActive ∧ 模型座 ∧ M1/M2 窗口内）——
         /// teacher 命中率的分母；info.teacherSteps 回传。</summary>
@@ -675,6 +678,7 @@ namespace CardCore.AI.NeuralEnv
             _routeEvaluated = false;
             _routeM1 = 0;
             _routeM2 = 0;
+            _m2GateLoggedTurn = -1;                                           // 2026-12-08：新局重置闸诊断回合
             // P2 单步教师（2026-12-07）：路线内步数/教师命中数每局清零（计划 §2.2 重置口径）
             _teacherSteps = 0;
             _teacherHits = 0;
@@ -1753,12 +1757,27 @@ namespace CardCore.AI.NeuralEnv
                 return false;
             }
             if (t == 3 && _routeM2 == 0
-                && GreenPlan.M1Completed(_core, me)
-                && GreenOptionExecutor.CanStart(_core, me, GreenOptionExecutor.ModeOpenT4))
+                && GreenPlan.M1Completed(_core, me))
             {
-                if (GreenOptionExecutor.Apply(_core, me, GreenOptionExecutor.ModeOpenT4))
-                { _routeM2 = 1; _loop.AdvanceToDecision(); return true; }
-                return false;
+                if (GreenOptionExecutor.CanStart(_core, me, GreenOptionExecutor.ModeOpenT4))
+                {
+                    if (GreenOptionExecutor.Apply(_core, me, GreenOptionExecutor.ModeOpenT4))
+                    { _routeM2 = 1; _loop.AdvanceToDecision(); return true; }
+                    return false;
+                }
+                // 2026-12-08：同一回合只打第一条——旧版每个决策点重打，M2 段献完技能横置后
+                // 全是 `skill-tapped`（63993 日志 1030/1230 条），首条真因被刷没。带 turn/tapped/sacTurn，
+                // 「上一回合没恢复」与「本回合已经献过」一眼可分。
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_OPT") == "1"
+                    && _m2GateLoggedTurn != _core.TurnEngine.TurnNumber)
+                {
+                    _m2GateLoggedTurn = _core.TurnEngine.TurnNumber;
+                    var sk = HeroSkillSystem.ResolveSkillCard(_core, me);
+                    Console.WriteLine($"[m2-gate] t={_core.TurnEngine.TurnNumber}"
+                        + $" why={GreenOptionExecutor.LastCanStartWhy}"
+                        + $" tapped={(sk != null && sk.IsTapped() ? 1 : 0)}"
+                        + $" sacTurn={GreenPlan.SacrificeCastTurn} routeM2={_routeM2}");
+                }
             }
             return false;
         }

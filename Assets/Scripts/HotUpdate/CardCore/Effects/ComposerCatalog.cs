@@ -170,7 +170,8 @@ namespace CardCore
         /// <summary>自由分支主动行（2026-11-08 规则地基定案；同日模拟/变形退役出组合——
         /// 两行动态主干出列，挂「系统」位转卡直接引用）：附加诅咒（EngineCurseOnDraw）/
         /// 附加祝福（EngineBlessingOnDraw）——发动方式钉主动。
-        /// 消费：EngineActivationPinOf（合成器钉值/下拉闸）、验证器（EngineRewardRulesVerifier）。</summary>
+        /// 消费：EngineActivationPinOf（合成器钉值/下拉闸）。（历史消费者 EngineRewardRulesVerifier
+        /// 已随 Tools/验证 清理删除，2026-12-08。）</summary>
         public static bool IsActiveFreeBranchRow(AtomicEffectType type)
             => type == AtomicEffectType.EngineCurseOnDraw || type == AtomicEffectType.EngineBlessingOnDraw;
 

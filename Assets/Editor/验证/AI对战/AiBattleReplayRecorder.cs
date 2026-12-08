@@ -15,7 +15,7 @@ namespace CardCore.Editor.Tests
     /// Encounters/&lt;matchId&gt;.json（大厅对战历史行——btn-replay 判定=BattleFilmStore.Has(matchId)）
     /// + Logs/SimLog_&lt;matchId&gt;.md（战报另存，不进对局记录防云存档膨胀）。
     ///
-    /// 配方=BattleFilmVerifier.RunHeadlessWithFilm 已验证的无头录制（投影器钩子全空 +
+    /// 配方=已删的 BattleFilmVerifier.RunHeadlessWithFilm 验证过的无头录制（2026-12-08 删；投影器钩子全空 +
     /// LocalFilmSource 播放器=null 纯录制）套在 AiDuelRunner.Run 外圈，另补两件事（方案 §1）：
     /// ① AiDuelRunner 自建棋盘经 BindBoard 接到外部 BattleController——CaptureSnapshot 读
     ///    ctrl.Board，不接棋盘时所有单位/地牌格位 X/Z=-1，回放棋盘空一片；

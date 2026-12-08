@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a7f515b92b96bf46bd2a7afe6654ed1, type: 3}
+  m_Name: ReadMe
+  m_EditorClassIdentifier: 
+  logo: {fileID: 0}
+  sections:
+  - heading: 
+    text: 
+    linkText: 
+    url: 
+    urlType: 0
+  - heading: Documentation
+    text: 
+    linkText: Open online documentation
+    url: https://amazing-assets.gitbook.io/advanced-dissolve
+    urlType: 0
+  - heading: Forum
+    text: 
+    linkText: Get answers
+    url: https://forum.unity.com/threads/advanced-dissolve.517354/
+    urlType: 0
+  - heading: Support and bug report
+    text: 
+    linkText: Submit a report
+    url: amazingassets.world@gmail.com
+    urlType: 1
+  - heading: More Assets
+    text: 
+    linkText: Open publisher page
+    url: https://assetstore.unity.com/publishers/1295
+    urlType: 0

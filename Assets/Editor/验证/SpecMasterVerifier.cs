@@ -15,30 +15,29 @@ using UnityEngine;
 namespace CardCore.Editor.Tests
 {
     /// <summary>
-    /// 规范总校验（2026-11-02 定案；2026-11-19 增 F 段）：一次性只读体检，Console 分区打印 A~F 报告 + 末尾 PASS/FAIL 汇总。
+    /// 规范总校验（2026-11-02 定案；2026-11-19 增 F 段）：一次性只读体检，Console 分区打印 A~E 报告 + 末尾 PASS/FAIL 汇总。
+    /// （F 段 2026-12-08 移除——StableIndexVerifier 随 Tools/验证 分支菜单清理整体删除。）
     /// 任何一项 FAIL 给出「项名 + 具体卡/原子 + 原因」。
     /// ■ A 对账三件套：A1 卡表合并 SHA256（Cards.json + Effects.json + Configs/原子表_*.json，
     ///   按相对路径 Ordinal 排序后拼接原文，输出前 8 位）；A2 布局版本 C#(TideObservation) vs
     ///   Python(tide_rl/tide_features.py)。A3（ONNX stamp）2026-11-02 已删——与卡表 hash 不同域，恒假警报；
     ///   其附带的 fixture↔manifest / manifest 表指纹↔原子表指纹对账也已随 P-1 稳定下标（2026-11-19）退役，
-    ///   模型代际改由 OnnxTidePolicy 的「输入维度 + 池尺寸」自证（见 F1）。
+    ///   模型代际改由 OnnxTidePolicy 的「输入维度 + 池尺寸」自证。
     /// ■ B 颜色规范：反射复用 CardPipelineVerifier.RunColorAudit（单源不改），捕获其 Console 输出汇总。
     /// ■ C 减费三选一：复用 EffectComposerScreen 单源判定（DiscountConflictOf / BranchRewardCapViolationOf）。
-    /// ■ D 目标口径回归：自动构造对局——D1 诱敌 3 敌 LAE 组合枚举（夹具同 LaeMultiTargetVerifier①）；
+    /// ■ D 目标口径回归：自动构造对局——D1 诱敌 3 敌 LAE 组合枚举（夹具沿自已删的 LaeMultiTargetVerifier①，2026-12-08）；
     ///   D2 预组·22（冻结两个对方单位）3 敌施放后恰 2 横置。
     /// ■ E 系统规则抽检：E1 全体消灭 handler 含结界分支（源码文本）；E2 代价栏两条拒绝文案存在；
     ///   E3 SkillValueViolations 存在；E4 HasPlayableTargets 三态（0 敌 false / 1 敌 true，挂在 D1 对局内）。
-    /// ■ F P-1 稳定下标（2026-11-19）：F1 聚合 StableIndexVerifier——同 ID 同值/范围/Python
-    ///   算法对拍/常量对账（含池尺寸）/碰撞报告；旧 manifest 对账已随稳定下标退役。
     /// 硬约束：全程只读——不写表、不改数据、不触发重推（AtomicEffectTable/EffectsLibrary.Reload 与
     /// RunColorAudit 同款「重读现值」；对局为内存态）。
     /// </summary>
     public static class SpecMasterVerifier
     {
-        // ---- 夹具卡名（与 LaeMultiTargetVerifier 同源；教学池 ID 随内容重推漂移，按卡名解析。
+        // ---- 夹具卡名（沿自已删的 LaeMultiTargetVerifier 同源夹具，2026-12-08 起本类为唯一权威；教学池 ID 随内容重推漂移，按卡名解析。
         //      2026-11-03 教学池红卡改名对齐：火灵→火灵·攻/守、火种→火种·锐/厚、火炬退役。
         //      2026-12-02 夹具再跟进（火灵 2026-11-30 回改**同名双型**：仅攻/仅守各 1/1，名字不可分——
-        //      与 TideObservationDeckVerifier/LaeMultiTargetVerifier 2026-12-01 同款跟进）：
+        //      沿 TideObservationDeckVerifier/LaeMultiTargetVerifier 2026-12-01 同款跟进口径）：
         //      A 取 ByName 首型=仅攻（与旧火灵·攻逐位同属性）；C 改唯一名 1/1 白板「教学·灰源」
         //      （C 仅作填充/蓝地垫材，地垫走 PooledCard 直构不查可作地性）。）----
         private const string LureName = "诱敌";
@@ -79,9 +78,6 @@ namespace CardCore.Editor.Tests
             catch (Exception ex) { Of("D").FailWith("[FAIL] D 段异常中断：" + ex.Message + "\n" + ex.StackTrace); }
             try { SectionE(); }
             catch (Exception ex) { Of("E").FailWith("[FAIL] E 段异常中断：" + ex.Message); }
-            try { SectionF(); }
-            catch (Exception ex) { Of("F1").FailWith("[FAIL] F 段异常中断：" + ex.Message); }
-
             // ---- 分区打印 + 汇总 ----
             Debug.Log("[规范总校验] ===== A. 对账三件套（并行开发防串味）=====");
             Print("A1"); Print("A2"); Print("A");
@@ -93,8 +89,6 @@ namespace CardCore.Editor.Tests
             Print("D1"); Print("D2"); Print("D");
             Debug.Log("[规范总校验] ===== E. 系统规则抽检 =====");
             Print("E1"); Print("E2"); Print("E3"); Print("E4"); Print("E");
-            Debug.Log("[规范总校验] ===== F. P-1 稳定下标（2026-11-19）=====");
-            Print("F1");
 
             int pass = Items.Count(i => !i.Fail), fail = Items.Count(i => i.Fail), warn = Items.Count(i => i.Warn);
             var sb = new StringBuilder();
@@ -588,7 +582,7 @@ namespace CardCore.Editor.Tests
 
         private static bool IsName(Card c, string name) => c is IHasName n && n.CardName == name;
 
-        /// <summary>诱敌夹具卡合成（2026-11-06·同 LaeMultiTargetVerifier①）：诱敌卡（C_AC7E3467，
+        /// <summary>诱敌夹具卡合成（2026-11-06·沿自已删的 LaeMultiTargetVerifier①，2026-12-08）：诱敌卡（C_AC7E3467，
         /// 卡级蓝抽卡代价×红效果=④同色违规）已删出教学池——D1 改从教学效果库取条目合成：效果 88C651B8
         ///（Multiple·count=2·两敌弹回）保留在库专供夹具，断言口径不变；「对方抽1」代价行
         /// 2026-11-08 效果级化改挂该效果 Costs（主动行=法术施放净费账单——对局行为前提等价）。
@@ -637,25 +631,6 @@ namespace CardCore.Editor.Tests
         private static string NameOf(Entity e)
             => e is Player p ? (p.Name ?? (ReferenceEquals(p, GameCore.Instance.Player1) ? "己方角色" : "对方角色"))
              : (e as IHasName)?.CardName ?? "?";
-
-        // ======================================== F. P-1 稳定下标（2026-11-19） ========================================
-
-        /// <summary>F1 聚合 StableIndexVerifier（确定性/范围/Python 对拍/常量/碰撞报告）——
-        /// 失败项逐行折入 F1（计入总校验 FAIL 汇总）；全文报告另有独立菜单可看。</summary>
-        private static void SectionF()
-        {
-            var f = Of("F1");
-            string report = StableIndexVerifier.Run(out int fails, out int total);
-            f.Line($"稳定下标 {total - fails}/{total} 项（同值/范围/Python 对拍/常量对账/碰撞报告）");
-            foreach (var line in report.Split('\n'))
-            {
-                var t = line.TrimEnd('\r');
-                if (t.StartsWith("[FAIL]", StringComparison.Ordinal))
-                    f.FailWith(t);
-                if (t.StartsWith("[碰撞]", StringComparison.Ordinal))
-                    f.Line(t);
-            }
-        }
     }
 }
 

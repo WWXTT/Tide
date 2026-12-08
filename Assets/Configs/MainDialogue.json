@@ -10,7 +10,7 @@
         { "label": "我是谁？", "next": "who", "requires": "loggedOut" },
         { "label": "你是谁？", "next": "you" },
         { "label": "我应该做什么？", "next": "todo_start", "progress": [
-            { "when": "neuralBeaten", "next": "todo_model" },
+            { "when": "neuralBeaten", "nexts": ["todo_model", "todo_done"] },
             { "when": "tutorialDone", "next": "todo_done" },
             { "when": "tutorialLunzhuan", "next": "todo_stuck" },
             { "when": "tutorialEarly", "next": "todo_start" }
@@ -21,7 +21,8 @@
     {
       "id": "who",
       "speaker": "Amy",
-      "text": "我也不知道。你没有登录，我看不到你的个人信息。",
+      "text": "你没有登录，我看不到你的个人信息。",
+      "voice": "amy_who",
       "choices": [
         { "label": "怎么登录？", "next": "who_login" },
         { "label": "先不登录。", "next": "who_skip" }
@@ -30,12 +31,14 @@
     {
       "id": "who_login",
       "speaker": "Amy",
-      "text": "从个人终端的设置选项，在面板选择登录。"
+      "text": "点击个人终端的设置选项，选择登录。",
+      "voice": "amy_who_login"
     },
     {
       "id": "who_skip",
       "speaker": "Amy",
-      "text": "那你得小心，别弄丢了存档。"
+      "text": "那你得小心，别把存档弄丢了。",
+      "voice": "amy_who_skip"
     },
     {
       "id": "you",

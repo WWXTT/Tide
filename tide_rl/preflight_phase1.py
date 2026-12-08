@@ -46,6 +46,7 @@ PY_KEYS = {
 }
 
 # 主仓 ↔ 副本必须逐字节一致的文件（训练读的就是这些）
+# TideObservationDeckVerifier.cs 2026-12-08 已随 Tools/验证 菜单清理删除，同步移出本清单
 SYNC_FILES = [
     "Assets/Scripts/HotUpdate/AI/NeuralEnv/TideObservation.cs",
     "Assets/Scripts/HotUpdate/AI/NeuralEnv/LegalActionEnumerator.cs",
@@ -56,7 +57,6 @@ SYNC_FILES = [
     "Assets/Scripts/HotUpdate/CardCore/Effects/BranchEngines.cs",
     "Assets/Scripts/HotUpdate/CardCore/Attribute/EffectHandlerRegistry.cs",
     "Assets/Editor/验证/AI对战/TideHeadlessServer.cs",
-    "Assets/Editor/验证/AI对战/TideObservationDeckVerifier.cs",
     "tide_rl/tide_features.py",
     "tide_rl/phase1_criterion.py",
     "tide_rl/train_tide_complete.py",

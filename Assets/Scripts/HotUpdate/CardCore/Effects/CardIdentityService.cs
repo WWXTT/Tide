@@ -58,7 +58,8 @@ namespace CardCore
 
         /// <summary>EffectType 下标容量上界（P-1：Python N_EFFECT_TYPES=4096；0=无/空名）。
         /// 旧值 255（256 池 manifest 追加式）已随 2026-11-19 稳定派生废弃。
-        /// public：编辑器验证器（StableIndexVerifier/SpecMaster A2）跨程序集对账取用。</summary>
+        /// public：编辑器验证器跨程序集对账取用（StableIndexVerifier 2026-12-08 已随 Tools/验证 清理删除；
+        /// 保持 public 不动——避免热更侧程序集接口变动）。</summary>
         public const int MaxTypeIndex = 4095;
 
         /// <summary>战斗底盘预留原子槽（v21 2026-11-24，docs/观测_卡组分布与策略分界_实施方案.md）：
@@ -194,7 +195,8 @@ namespace CardCore
         /// <summary>EffectType → 稳定下标（1 基；0 = 无/空名）。P-1：由枚举名 FNV-1a 64 直接
         /// 派生（池 4096）——与池/生成顺序/manifest 无关，main/train 跨进程同号；
         /// 旧「追加式注册表 + manifest type 行」分配已废弃（2026-11-19）。
-        /// public：编辑器验证器（StableIndexVerifier）跨程序集对拍取用。</summary>
+        /// public：编辑器验证器跨程序集对拍取用（StableIndexVerifier 2026-12-08 已随 Tools/验证 清理删除；
+        /// 保持 public 不动）。</summary>
         public static int AtomTypeIndex(string effectType)
             => StableIndex(Fnv1a64(effectType), MaxTypeIndex + 1);
 

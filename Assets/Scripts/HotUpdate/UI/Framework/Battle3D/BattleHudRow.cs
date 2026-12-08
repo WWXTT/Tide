@@ -245,13 +245,18 @@ namespace SynergyUI
 
         // SetMarkActive 已随 P11 时间格合一退役（旧己方/对手双角标联动唯一消费方；结束回合格角标常亮）
 
-        /// <summary>认领中线行格：改名 hud-tile-{key} + 原位换 tint 材质实例（记原始名/材质供还原）。</summary>
+        /// <summary>认领中线行格：改名 hud-tile-{key} + 原位换 tint 材质实例（记原始名/材质供还原）。
+        /// 2026-12-08：不再按 Board 的直接子路径找——中线功能格已被用户挪出 Board 并改名为
+        /// hud-tile-*（父子路径不同），改为**按名字检索**：先找已改名的功能格，再找原始 tile-x-3
+        ///（深搜 Board → 全场景）；两者都没有才报缺格。</summary>
         private static Transform ClaimTile(Transform boardRoot, string name, int col, Color tint)
         {
-            var tile = boardRoot.transform.Find($"tile-{col}-{BoardLayout.MiddleZ}");
+            string tileName = $"tile-{col}-{BoardLayout.MiddleZ}";
+            var tile = FindTile(boardRoot, name) ?? FindTile(boardRoot, tileName);
             if (tile == null)
             {
-                Debug.LogError($"[BattleHudRow] 中线行格 tile-{col}-{BoardLayout.MiddleZ} 缺失——功能地块 {name} 不装");
+                Debug.LogError($"[BattleHudRow] 中线行格 {tileName}/{name} 缺失（Board 内与全场景按名检索均未命中）"
+                    + $"——功能地块 {name} 不装");
                 return null;
             }
 
@@ -269,6 +274,23 @@ namespace SynergyUI
             _claimed.Add(h);
             tile.name = name;
             return tile;
+        }
+
+        /// <summary>中线格按名检索：Board 子树优先（常规摆法，含未激活），其次全场景
+        ///（2026-12-08：用户把功能格挪出 Board 后仍能认领）。</summary>
+        private static Transform FindTile(Transform boardRoot, string tileName)
+        {
+            if (boardRoot != null)
+            {
+                foreach (var t in boardRoot.GetComponentsInChildren<Transform>(true))
+                    if (t != null && t.name == tileName) return t;
+            }
+            foreach (var t in Object.FindObjectsByType<Transform>(
+                         FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (t != null && t.name == tileName) return t;
+            }
+            return null;
         }
 
         /// <summary>状态格第二行改写（操作计时 2026-10-14：真人对战 m:ss / 人机 ∞；

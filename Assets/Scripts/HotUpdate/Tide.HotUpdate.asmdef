@@ -9,7 +9,9 @@
         "UniTask",
         "UnityEngine.UI",
         "Unity.TextMeshPro",
-        "Tide.RenderFX"
+        "Unity.Cinemachine",
+        "Tide.RenderFX",
+        "AmazingAssets.AdvancedDissolve"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

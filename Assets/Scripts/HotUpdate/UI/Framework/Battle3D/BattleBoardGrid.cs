@@ -40,6 +40,11 @@ namespace SynergyUI
         /// BattleStage.prefab 已同步烘焙（38 代理）。</summary>
         public const float CellFillScale = 1.18925f;
 
+        /// <summary>Board 子树应有的格数（2026-12-08 双模式改版）：盘形 7×7 共 43 格，
+        /// 中线行 5 格是 HUD 功能格、已挪到 Board 之外由 BattleHudRow 按名认领，Board 下实为 38。
+        /// SelfCheck 与预制体烘焙同口径；再改盘形/挪格须同步本值。</summary>
+        public const int ExpectedBoardTiles = 38;
+
         /// <summary>棋盘实例根（装台后非 null；null=未装台）。</summary>
         public static Transform Root { get; private set; }
 
@@ -93,8 +98,9 @@ namespace SynergyUI
             sb.Append($" 公式抽拍异常={spotBad}");
             if (spotBad > 0) ok = false;
 
-            // 拼装规格（2026-10-29 P11 盘形 6765676→当晚对座镜像修订）：全盘实拼 43 tile
-            //（每半场行格数 6/7/6 + 中线 5 格居中；缺口 6=x0 列四格 + 中线两端），逐 tile 须带 MeshFilter/sharedMesh
+            // 拼装规格（2026-12-08 双模式改版后）：Board 实拼 38 tile——全盘 7×7 盘形 43 格里，
+            // 中线行 5 格（x0..x6 的 tile-*-3）是 HUD 功能格，已挪到 Board 之外（父子路径不同，
+            // BattleHudRow 按名认领），所以 Board 下只应有 38 格。逐 tile 须带 MeshFilter/sharedMesh。
             int tiles = 0, tileBad = 0;
             if (Root != null)
                 foreach (Transform child in Root)
@@ -103,8 +109,8 @@ namespace SynergyUI
                     var f = child.GetComponent<MeshFilter>();
                     if (f == null || f.sharedMesh == null) tileBad++;
                 }
-            sb.Append($" 格数={tiles}(期望43) 缺mesh格={tileBad}");
-            if (tiles != 43 || tileBad > 0) ok = false;
+            sb.Append($" 格数={tiles}(期望38) 缺mesh格={tileBad}");
+            if (tiles != ExpectedBoardTiles || tileBad > 0) ok = false;
 
             Debug.Log(ok ? $"[PASS]{sb}" : $"[FAIL]{sb}");
             return ok;

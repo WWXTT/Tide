@@ -5,50 +5,49 @@ using UnityEngine;
 namespace SynergyUI
 {
     /// <summary>
-    /// 战场舞台导演（2026-10-03）：主菜单黑洞 ↔ 战场棋盘的可见性与进出场过渡。
+    /// 战场舞台导演（2026-10-03；2026-12-08 主场景双模式改版）：负责战场棋盘的装台/拆台与
+    /// 主光源日出，并把「进/出战斗」的场景时序转交 <see cref="SceneModeDirector"/>。
     ///
     /// 场景约定（Main.unity）：
-    /// - 黑洞 = 相机下子物体 "BlackHole"（自动跟随相机，勿移动/旋转）；
-    /// - 主光源 = "Directional Light"——菜单俯角 x=-20°（黑洞氛围），战场高角 x=45°（棋盘日照）；
-    /// - 相机角度在战场可自由摆位（黑洞随相机走）；UI 全程不挡世界相机（战场底图透明）。
+    /// - 菜单 = MainMode.prefab（运行时生成到 (0,0,-300)），含主菜单布景与立绘；
+    /// - 战斗 = Map 节点（场景根）下的 Camera + Battlemodel（BattleMode.prefab，运行时生成/认领）；
+    /// - 主光源 "Directional Light" 烘在 BattleMode 的 Env 下（Map 收起时是 inactive，按层级找）；
+    /// - 战场相机 = Map/Camera（本类只读其位姿/FOV/清屏，不写序列化属性）；
+    /// - 菜单黑洞 "BlackHole" 仍作主菜单背景，由 UIManager.Activate 的舞台钩子开关。
     ///
-    /// 进战场四步（2026-10-03 用户定案）：
-    /// ① 主光源 x 压到 -20°（0s） ② 视界 _HorizonScale 0.02→0.2（0.5s）吞屏后隐藏黑洞
-    /// ③ 战场棋盘装台（2026-10-13 战场缩水定案：BattleHexBoard 运行时拼装 9×6 核心带——
-    ///    BattleHex 单枚 mesh×54 格 + 分区材质，同步即就绪）
-    /// ④ 主光源 x -20°→45°（战场日出）。
+    /// 进战斗时序（2026-12-08 用户定案）：打开 Map（出现 Battlemodel）→ 过渡（两套模式同时在场）
+    /// → 相机 Main Camera→Map/Camera → 收起 MainMode，然后才 Show&lt;BattleScreen&gt;。
+    /// 这一步在 <see cref="EnterBattleAsync"/> 里完成；战斗屏 OnEnter 只做装台③④：
+    /// 认领/生成 BattleMode → 格位/道具/行/环境挂载 → 棋格浮起 + 主光日出。
     ///
-        /// 挂点：UIManager.Activate 统一分发舞台态（主菜单=黑洞态 / 其它屏隐藏黑洞；
-        /// 战场装台由 BattleScreen.OnEnter 驱动，时序含棋盘装载）。静态缓存场景引用。
-        ///
-        /// 2026-10-24 战场 3D 定案：场景手工调整完成，相机位姿/FOV/清屏与主光强度/环境光
-        /// 一律以场景序列化值为准（v7 装台定档+快照还原整链退役，本类对相机只读）；
-        /// 仅保留主光角度 -20°↔45° 过渡（只写 x，不动手调的 yaw/roll）。
-        /// </summary>
+    /// 2026-10-24 战场 3D 定案：相机位姿/FOV/清屏与主光强度/环境光一律以场景序列化值为准
+    /// （v7 装台定档+快照还原整链退役，本类对相机只读）；仅保留主光角度 -20°↔45° 过渡
+    /// （只写 x，不动手调的 yaw/roll）。
+    /// </summary>
     public static class BattleStageDirector
     {
-        // ---- 过渡参数（①②为定案值；④时长未定案取 1.2s，可调） ----
-        private const float SwallowSeconds = 0.5f;  // ② 视界膨胀时长
-        private const float MenuHorizonScale = 0.0067f; // 菜单常态视界（与 BlackHole.mat 烘焙值同源；
-                                                          // 2026-10-24 按 FOV 60→20 等比 0.02×20/60，菜单 FOV 再改须同步重算）
-        private const float HorizonTo = 0.2f;       // ② 终点（shader 属性上限，全屏吞没）
-        private const float MenuLightX = -20f;      // ① 菜单/过渡俯角
+        // ---- 过渡参数（只保留主光日出；相机混合时长在 CameraTransition 的默认参数） ----
         private const float BattleLightX = 45f;     // ④ 战场高角
         private const float LightUpSeconds = 1.2f;  // ④ 日出时长
+
+        private const string BlackHoleName = "BlackHole";
+        private const string LightName = "Directional Light";
+        private const string BattleCameraName = "Camera";
 
         private static readonly int HorizonId = Shader.PropertyToID("_HorizonScale");
 
         private static Renderer _blackHole;          // 相机下的黑洞球体（MeshRenderer）
         private static Material _blackHoleMat;       // 实例材质（renderer.material，改视界不污染资产）
-        private static float _menuHorizonScale = MenuHorizonScale; // 首次解析时读材质烘焙值
-        private static Transform _light;             // 主光源
-        private static Camera _worldCam;             // 场景相机（位姿/FOV/清屏全程场景控制，本类只读引用）
-        private static GameObject _stageRoot;        // 战场总根（v3 prefab 态=BattleStage；回落态=棋盘根）
-        private static GameObject _boardRoot;        // 棋盘 Board 节点（prefab 态=stage 子节点；回落=stage 自身）
-        private static Transform _mapRoot;           // 运行时战场临时对象总根「Map」（棋盘/BattleFieldView/箭头等）
-        private static bool _mapOwned;               // Map 是否运行时自建（场景手摆颗拆台不销毁）
-        private static bool _swallowing;             // 吞屏重入防抖
+        private static float _menuHorizonScale = MenuHorizonScale; // 首次解析时读材质烘焙值（与 BlackHole.mat 同源）
+        private static Transform _light;             // 主光源（BattleMode/Env 下，Map 收起时 inactive）
+        private static Camera _worldCam;             // 战场相机（Map/Camera；位姿/FOV/清屏全程场景控制，本类只读）
+        private static GameObject _stageRoot;        // 战场总根（=BattleMode；认领或运行时生成）
+        private static GameObject _boardRoot;        // 棋盘 Board 节点（stage 子节点；缺失=stage 自身）
+        private static Transform _mapRoot;           // 战斗根「Map」（含 Camera/Battlemodel）
         private static bool _mounting;               // 装台重入防抖
+
+        private const float MenuHorizonScale = 0.0067f; // 菜单常态视界（BlackHole.mat 烘焙值同源；
+        // 2026-10-24 按 FOV 60→20 等比 0.02×20/60，菜单 FOV 再改须同步重算）
 
         /// <summary>世界相机（战场点击射线/3D→屏幕投影用；装台前可能 null——调用方判空）。</summary>
         public static Camera WorldCam => _worldCam;
@@ -66,14 +65,15 @@ namespace SynergyUI
             _boardRoot = null;
             _stageRoot = null;
             _mapRoot = null;
-            _mapOwned = false;
-            _swallowing = false;
             _mounting = false;
         }
 
         // ======================================== 舞台分发（UIManager.Activate 挂点） ========================================
 
         /// <summary>界面装屏后的舞台态分发：主菜单=黑洞态；战场自行装台（OnEnter 时序）；其它屏隐藏黑洞。
+        /// 新屏不是战斗屏时，顺带把场景从战斗模式切回菜单模式（相机混合/关闭 Map/拆台）——
+        /// 放在这里而不是 BattleScreen.OnExit，是为了让教学局的 Replace&lt;BattleScreen&gt; 同屏重开
+        /// 不触发退场（2026-12-08）。
         /// 编辑态（场景载入/重编译 UIBootstrap 也会走 Show）不导演——免改脏场景、免编辑态材质实例泄漏。</summary>
         public static void OnScreenActivated(UIScreen screen)
         {
@@ -81,131 +81,89 @@ namespace SynergyUI
             if (screen is MainMenuScreen) ShowMenuStage();
             else if (screen is BattleScreen) { /* 装台由 BattleScreen.OnEnter → MountBoardAndDawnAsync 驱动 */ }
             else HideBlackHole();
+
+            if (!(screen is BattleScreen)) SceneModeDirector.ExitBattleAsync().Forget();
         }
 
-        /// <summary>菜单舞台：黑洞可见（视界回常态）+ 主光源菜单俯角。</summary>
+        /// <summary>菜单舞台：黑洞可见（视界回常态）。主光源归 BattleMode 所有（Map 收起时不参与菜单）。</summary>
         public static void ShowMenuStage()
         {
-            if (!ResolveScene()) return;
+            if (!ResolveBlackHole()) return;
             _blackHole.gameObject.SetActive(true);
             if (_blackHoleMat == null)
                 _blackHoleMat = _blackHole.material; // 材质实例中途被销毁（异常路径）→ 从渲染器重取
             if (_blackHoleMat != null)
                 _blackHoleMat.SetFloat(HorizonId, _menuHorizonScale);
-            SetLightX(MenuLightX);
         }
 
         /// <summary>立即隐藏黑洞（非战场的其它界面）。</summary>
         public static void HideBlackHole()
         {
-            if (!ResolveScene()) return;
+            if (!ResolveBlackHole()) return;
             _blackHole.gameObject.SetActive(false);
         }
 
-        // ======================================== 进战场过渡 ①②（吞屏） ========================================
+        // ======================================== 进战场（场景时序转交 SceneModeDirector） ========================================
 
-        /// <summary>过渡①②：主光源压到 -20°（0s）→ 视界 菜单常态→0.2 膨胀（0.5s）→ 隐藏黑洞，
-        /// 然后回调 onSwallowed 切战场屏（屏内 OnEnter 继续③④）。场景缺件（如调试场景）直接回调不过渡。</summary>
-        public static async UniTaskVoid SwallowToBattleAsync(Action onSwallowed)
+        /// <summary>进战斗统一入口（木桩/联机/教学/挑战同口）：打开 Map + 相机混合 + 收起菜单布景
+        /// （细节在 <see cref="SceneModeDirector.EnterBattleAsync"/>），完成后回调切战场屏。
+        /// 场景缺件时 SceneModeDirector 内部降级，回调照常执行——不能把玩家卡在菜单。</summary>
+        public static async UniTaskVoid EnterBattleAsync(Action onReady)
         {
-            if (_swallowing)
-            {
-                Debug.Log("[BattleStage] 吞屏在途——本次进战场请求被忽略（重入防抖）");
-                return;
-            }
-            if (!ResolveScene())
-            {
-                onSwallowed?.Invoke();
-                return;
-            }
-
-            _swallowing = true;
-            try
-            {
-                // ① 主光源压到 -20°（0s，瞬时）
-                SetLightX(MenuLightX);
-
-                // ② 视界膨胀吞屏（0.5s，smoothstep 缓动；realtime 计时对卡顿免疫）
-                _blackHole.gameObject.SetActive(true);
-                float t0 = Time.realtimeSinceStartup;
-                while (true)
-                {
-                    if (_blackHole == null || _blackHoleMat == null) return; // Play 中途停止：对象已销毁，直接弃演
-                    float k = Mathf.Clamp01((Time.realtimeSinceStartup - t0) / SwallowSeconds);
-                    _blackHoleMat.SetFloat(HorizonId, Mathf.Lerp(_menuHorizonScale, HorizonTo, Mathf.SmoothStep(0f, 1f, k)));
-                    if (k >= 1f) break;
-                    await UniTask.Yield();
-                }
-                _blackHole.gameObject.SetActive(false);
-            }
-            finally
-            {
-                _swallowing = false;
-            }
-
-            onSwallowed?.Invoke();
+            await SceneModeDirector.EnterBattleAsync();
+            onReady?.Invoke();
         }
 
         // ======================================== 战场装台 ③④（棋盘 + 日出） ========================================
 
-        /// <summary>装台③④：BattleHexBoard 运行时拼装核心带棋盘（2026-10-29 P11 盘形 6765676 实拼 43 tile
-        /// ——7×7 域、缺口 6（六格行尾格+中线两端）；同步即就绪）→ 棋格画外浮起拼装（≤2s，与日出并行）→
-        /// 主光源 -20°→45° 日出。mesh 缺失只报错不阻塞日出。
-        /// P11 过渡态：BattleStage.prefab 重烘焙前 Board 仍为旧 50 格（SelfCheck 红属预期，重烘焙归用户）。</summary>
+        /// <summary>装台③④：认领/生成 BattleMode（棋盘/环境已烘在预制体里）→ 格位服务/道具/功能行/环境挂载
+        /// → 棋格画外浮起拼装（≤0.5s，与日出并行）→ 主光源 -20°→45° 日出。
+        /// 同屏重开（教学 Replace&lt;BattleScreen&gt;）先拆一次再装，防重复挂件。
+        /// 注：BattleBoardGrid.SelfCheck 的「期望 43 格」是旧盘形文案，BattleMode 实拼 38 格（与
+        /// BattleStage.prefab 同盘形），SelfCheck 红属既有口径，与本次改版无关。</summary>
         public static async UniTaskVoid MountBoardAndDawnAsync()
         {
             if (_mounting) return;
             _mounting = true;
             try
             {
-                // ③ 棋盘装台（2026-10-13 缩盘定案二段：9×6 全盘运行时拼装——
-                // BattleHexMeshBuilder 只产单枚六边形 mesh，摆位/配色在此装配）
-                if (_stageRoot == null)
+                if (_stageRoot != null) DismountBoard(); // 同屏重开：清旧挂件再装
+
+                _worldCam = ResolveBattleCamera();
+                if (_worldCam == null)
+                    Debug.LogWarning("[BattleStage] 找不到 Map/Camera——战场射线/后处理将拿不到相机");
+
+                _mapRoot = SceneModeDirector.EnsureMap();
+                if (_mapRoot != null) _mapRoot.gameObject.SetActive(true);
+
+                var built = BattleHexBoard.Build(); // BattleMode（缺失回落 BattleStage.prefab）
+                if (built != null)
                 {
-                    // 临时战场地块总根「Map」（2026-10-14 晚定案）：运行时临时对象（棋盘根/BattleFieldView/
-                    // 攻击箭头等）统一收进 Map，不堆积场景根目录。优先认领场景里用户手摆的 Map 节点
-                    //（GameObject.Find 只见激活态；缺/未激活才运行时自建，拆台只销毁自建的那颗）。
-                    if (_mapRoot == null)
-                    {
-                        var existing = GameObject.Find("Map");
-                        _mapOwned = existing == null;
-                        _mapRoot = (existing != null ? existing : new GameObject("Map")).transform;
-                        if (_worldCam != null)
-                            Tide.RenderFX.BattlePostFx.Ensure(_worldCam, _mapRoot); // 战场后处理装配
-                            //（2026-11-23 验收：相机 renderPostProcessing + 全局 Bloom——教学描边
-                            // HDR 边此前不出光晕：相机后处理从未开、场景无 Volume，配置空转）。
-                            // 挂 Map 总根=随战场拆台销毁，重进重挂。
-                    }
-                    // v3 预制体化（2026-10-23 13:00）：Build 返回战场总根——prefab 态=BattleStage
-                    //（Board/Env/Stairs 子节点），回落态=运行时拼装的棋盘根。总根挂 Map；
-                    // Grid 认 Board 子节点（回落=根自身）；Env 由 ArenaStage 认领。
-                    var built = BattleHexBoard.Build();
-                    if (built != null)
-                    {
-                        _stageRoot = built;
-                        _stageRoot.transform.SetParent(_mapRoot, false); // Map 恒 identity，局部坐标=世界坐标
-                        var board = _stageRoot.transform.Find("Board");
-                        var env = _stageRoot.transform.Find("Env");
-                        var stairs = _stageRoot.transform.Find("Stairs");
-                        _boardRoot = board != null ? board.gameObject : _stageRoot;
-                        BattleBoardGrid.Mount(_boardRoot.transform);
-                        BattleBoardGrid.SelfCheck(); // 数据层自检（格数/mesh/材质/格心公式）
-                        BattleZoneProps.Mount(); // 特殊格道具：卡组卡堆+墓地/除外漩涡（挂 tile 下随浮起同走）
-                        BattleHudRow.Mount(); // 功能地块行（2026-10-13 按钮上盘：返回/结束回合，独立根）
-                        BattleRevealDirector.PumpBoardReady(); // 显隐指令即时补拍（2026-11-21 教学一改版）：装配同步段尾赶在首帧渲染前应用，免 scene 全藏闪一帧全亮棋盘
-                        if (env != null) BattleArenaStage.Attach(env, stairs); // prefab 态：Env 已烘焙
-                        else BattleArenaStage.Mount(_mapRoot); // 回落态：运行时铺（独立 EnvRoot）
-                    }
+                    _stageRoot = built;
+                    if (_stageRoot.transform.parent != _mapRoot)
+                        _stageRoot.transform.SetParent(_mapRoot, false); // Map 是唯一父级；已在则不重挂
+                    _stageRoot.SetActive(true);
+
+                    var board = _stageRoot.transform.Find("Board");
+                    var env = _stageRoot.transform.Find("Env");
+                    var stairs = _stageRoot.transform.Find("Stairs");
+                    _boardRoot = board != null ? board.gameObject : _stageRoot;
+                    BattleBoardGrid.Mount(_boardRoot.transform);
+                    BattleBoardGrid.SelfCheck(); // 数据层自检（格数/mesh/材质/格心公式）
+                    BattleZoneProps.Mount(); // 特殊格道具：卡组卡堆+墓地/除外漩涡（挂 tile 下随浮起同走）
+                    BattleHudRow.Mount(); // 功能地块行（返回/结束回合，独立根）
+                    BattleRevealDirector.PumpBoardReady(); // 显隐指令即时补拍（2026-11-21 教学一改版）
+                    if (env != null) BattleArenaStage.Attach(env, stairs); // 预制体态：Env/Stairs 已烘焙
+                    else BattleArenaStage.Mount(_mapRoot); // 回落态：运行时铺（独立 EnvRoot）
+                    if (_worldCam != null)
+                        Tide.RenderFX.BattlePostFx.Ensure(_worldCam, _mapRoot); // 战场后处理装配
                 }
 
                 if (_boardRoot != null)
-                {
-                    // 相机由场景控制（Main.unity 手摆机位；2026-10-24 战场 3D 定案后恒真），
-                    // 本类对 _worldCam 只读（ResolveScene 解析）。
-                    BattleBoardAssemble.PlayAsync(_boardRoot.transform, _worldCam).Forget();
-                }
+                    BattleBoardAssemble.PlayAsync(_boardRoot.transform, _worldCam).Forget(); // 与日出并行
 
-                // ④ 战场日出：主光源 x -20° → 45°
+                // ④ 战场日出：主光源 x -20° → 45°（光源在 BattleMode/Env 下，Map 已打开）
+                _light = ResolveBattleLight();
                 await TweenLightX(BattleLightX, LightUpSeconds);
             }
             finally
@@ -214,83 +172,87 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>战场拆台（BattleScreen.OnExit）：销毁棋盘实例 + 清格位服务与地块特效索引。
-        /// 菜单舞台（黑洞/光源）由界面钩子 OnScreenActivated 恢复，此处不越权。
-        /// 场景手摆的 Map 收纳根不销毁（_mapOwned 只在运行时自建时为真）；其余临时子根
-        /// 由各持有方自毁（棋盘根在此、BattleFieldView 在 Dispose），Map 只做挂载点。</summary>
+        /// <summary>战场拆台（退场相机混合完成后由 <see cref="SceneModeDirector.ExitBattleAsync"/> 调）：
+        /// 清格位服务/地块特效/道具/功能行/优先权光条/环境挂载，并销毁 BattleMode 实例。
+        /// 与旧版同口径「每场重建」——BattleTileFx/ZoneProps 的挂件对象都挂在棋格下，随根销毁最干净
+        ///（若改成隐藏复用，这些子件会跨局累积）。Map 与 Map/Camera 保留：相机挂着 CinemachineBrain，
+        /// 销毁会让过渡链的静态引用失效；下次进战斗由 SceneModeDirector 重新生成 BattleMode。</summary>
         public static void DismountBoard()
         {
             BattleTileFx.Unmount(); // 特效对象挂 tile 下随根销毁，此处只清索引
             BattleZoneProps.Unmount(); // 特殊格道具同口径（卡堆/漩涡随根销毁，运行时 mesh 显式销毁）
             BattleHudRow.Unmount(); // 功能地块行（独立根+运行时材质实例显式销毁）
             BattlePriorityGlow.Unmount(); // 优先权底部光条（Map 下独立根，显式销毁+清引用）
-            BattleArenaStage.Unmount(); // 祭坛环境（EnvRoot 显式销毁——场景手摆 Map 根不随之拆）
+            BattleArenaStage.Unmount(); // 祭坛环境（Mount 态 EnvRoot 显式销毁；预制体态只清引用）
             BattleBoardGrid.Unmount();
             if (_stageRoot != null)
             {
-                UnityEngine.Object.Destroy(_stageRoot); // v3：销毁战场总根（Board/Env/Stairs 一并收——prefab 态 Env 挂 stage 下）
-                _stageRoot = null;
+                SceneModeDirector.ReleaseBattleMode(); // 帧末才真正销毁：先清缓存，下一场直接重建
+                if (Application.isPlaying) UnityEngine.Object.Destroy(_stageRoot);
+                else UnityEngine.Object.DestroyImmediate(_stageRoot);
             }
+            _stageRoot = null;
             _boardRoot = null;
-            if (_mapRoot != null && _mapOwned)
-            {
-                UnityEngine.Object.Destroy(_mapRoot.gameObject);
-            }
             _mapRoot = null;
+            _light = null;
         }
 
-        /// <summary>运行时战场临时对象总根「Map」（装台认领/自建，拆台仅销毁自建颗；null=未装台）——
-        /// 临时创建的战场地块等收进本根，不堆积场景根目录（BattleFieldView/攻击箭头等同收）。</summary>
+        /// <summary>战斗根「Map」（含 Camera/Battlemodel；null=未装台/已关闭）——运行时临时对象收进本根。</summary>
         public static Transform MapRoot => _mapRoot;
 
         // ======================================== 内部 ========================================
 
-        /// <summary>场景引用解析（按名；2026-10-13 修复：场景 BlackHole 默认 inactive（m_IsActive:0），
-        /// GameObject.Find 只见激活态——首轮解析必失败、菜单黑洞态/吞屏/取景整链失明。
-        /// 现含 inactive 再找一次；命中后菜单态 SetActive(true) 由调用方负责）。</summary>
-        private static bool ResolveScene()
+        /// <summary>黑洞解析（含 inactive；2026-10-13 修复：场景 BlackHole 可能默认 inactive）。
+        /// 只读渲染器/材质实例，不改激活态（开关由调用方负责）。</summary>
+        private static bool ResolveBlackHole()
         {
-            if (_blackHole != null && _light != null && _worldCam != null) return true;
-
-            var bhGo = GameObject.Find("BlackHole");
+            if (_blackHole != null) return true;
+            var bhGo = FindByName(BlackHoleName);
             if (bhGo == null)
             {
-                foreach (var t in UnityEngine.Object.FindObjectsByType<Transform>(
-                             FindObjectsInactive.Include, FindObjectsSortMode.None))
-                {
-                    if (t.name != "BlackHole") continue;
-                    bhGo = t.gameObject;
-                    break;
-                }
-            }
-            if (bhGo != null)
-            {
-                _blackHole = bhGo.GetComponent<Renderer>();
-                if (_blackHole != null)
-                {
-                    _blackHoleMat = _blackHole.material; // 实例化：运行时改视界不写回资产
-                    _menuHorizonScale = _blackHoleMat.GetFloat(HorizonId); // 首态即菜单常态
-                }
-                _worldCam = bhGo.GetComponentInParent<Camera>();
-            }
-            if (_worldCam == null) _worldCam = Camera.main;
-
-            var lightGo = GameObject.Find("Directional Light");
-            if (lightGo != null) _light = lightGo.transform;
-
-            if (_blackHole == null || _light == null || _worldCam == null)
-            {
-                Debug.LogWarning("[BattleStage] 场景缺件（BlackHole/Directional Light/Camera）——舞台过渡停用");
+                Debug.LogWarning("[BattleStage] 场景缺件 BlackHole——菜单黑洞舞台停用");
                 return false;
             }
-            return true;
+            _blackHole = bhGo.GetComponent<Renderer>();
+            if (_blackHole != null)
+            {
+                _blackHoleMat = _blackHole.material; // 实例化：运行时改视界不写回资产
+                _menuHorizonScale = _blackHoleMat.GetFloat(HorizonId); // 首态即菜单常态
+            }
+            return _blackHole != null;
         }
 
-        private static void SetLightX(float x)
+        /// <summary>战场相机 = Map 下的 "Camera"（含 inactive；Map 收起时也能解析，供装台前的日志/降级）。
+        /// 找不到回落 Camera.main（旧场景/调试场景）。</summary>
+        private static Camera ResolveBattleCamera()
         {
-            if (_light == null) return;
-            var e = _light.eulerAngles;
-            _light.eulerAngles = new Vector3(x, e.y, e.z);
+            var map = SceneModeDirector.Map;
+            if (map != null)
+            {
+                foreach (var cam in map.GetComponentsInChildren<Camera>(true))
+                    if (cam != null && cam.name == BattleCameraName) return cam;
+            }
+            return Camera.main;
+        }
+
+        /// <summary>主光源 = BattleMode/Env 下的 "Directional Light"（Map 收起时 inactive，须含未激活查找）。</summary>
+        private static Transform ResolveBattleLight()
+        {
+            var map = SceneModeDirector.Map;
+            if (map == null) return null;
+            foreach (var t in map.GetComponentsInChildren<Transform>(true))
+                if (t != null && t.name == LightName) return t;
+            return null;
+        }
+
+        private static GameObject FindByName(string name)
+        {
+            foreach (var t in UnityEngine.Object.FindObjectsByType<Transform>(
+                         FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (t != null && t.name == name) return t.gameObject;
+            }
+            return null;
         }
 
         /// <summary>主光源 x 缓动（y/z 冻结；fromX 归一化到 ±180 防 340→45 绕远路）。</summary>
@@ -303,14 +265,13 @@ namespace SynergyUI
             float t0 = Time.realtimeSinceStartup;
             while (true)
             {
-                if (_light == null) return; // Play 中途停止：光源已销毁，弃演
+                if (_light == null) return; // Play 中途停止/拆台：光源引用已清，弃演
                 float k = seconds <= 0f ? 1f : Mathf.Clamp01((Time.realtimeSinceStartup - t0) / seconds);
                 _light.eulerAngles = new Vector3(
-                    Mathf.Lerp(fromX, toX, Mathf.SmoothStep(0f, 1f, k)), yaw, roll);
+                    Mathf.LerpAngle(fromX, toX, Mathf.SmoothStep(0f, 1f, k)), yaw, roll);
                 if (k >= 1f) break;
                 await UniTask.Yield();
             }
         }
-
     }
 }

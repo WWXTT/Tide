@@ -23,22 +23,8 @@ namespace CardCore.Editor
     // =====================================================================================
     public static partial class CardPipelineVerifier
     {
-        [MenuItem("Tools/验证/伤害链（E2E）")]
-        public static void RunDamageChainStandalone()
-        {
-            _pass = 0;
-            _fail = 0;
-            var cardsData = new List<CardData>();
-            try { cardsData.AddRange(SynergyUI.CardCatalog.LoadAll()); }
-            catch (System.Exception e) { Debug.LogWarning($"[伤害链] 正式卡池加载失败：{e.Message}"); }
-            var core = GameCore.Instance;
-            var deck1 = cardsData.Count > 0 ? CardLoader.BuildDeck(cardsData, 1) : new List<Card>();
-            var deck2 = cardsData.Count > 0 ? CardLoader.BuildDeck(cardsData, 1) : new List<Card>();
-            CardCore.ZoneContainer.Reseed(20260910);
-            core.InitGame(deck1, deck2);
-            TestDamageChain(core, core.Player1, core.Player2);
-            Debug.Log($"[伤害链] 完成 — PASS={_pass} FAIL={_fail}");
-        }
+        // 2026-12-08：独立菜单「Tools/验证/伤害链（E2E）」（RunDamageChainStandalone）随 Tools/验证
+        // 分支菜单清理移除——测试主体保留，由 Tools/端到端验证 全量链路继续覆盖（下方 TestDamageChain 即调用点）。
 
         private static void TestDamageChain(GameCore core, Player p1, Player p2)
         {

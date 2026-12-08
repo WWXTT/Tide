@@ -699,7 +699,7 @@ namespace SynergyUI
             BattleEntry.Mode = BattleMode.Replay;
             BattleEntry.ReplayFilmId = r.matchId;
             TideLog.Info($"[Lobby] 复盘入口：{r.matchId}（vs {r.opponentName}）");
-            EnterBattleViaSwallow();
+            EnterBattleViaStage();
         }
 
         /// <summary>复制对手卡组（S6c：btn-copy-deck）：确认框 → 复用 OpponentDeckImporter.Import
@@ -1366,14 +1366,15 @@ namespace SynergyUI
 
         // ============================================================ 开局移交 / 收尾 ============================================================
 
-        /// <summary>进战场统一通道（2026-11-12 用户定案：**先隐藏联机界面再播吞场过渡**——动画仍是
+        /// <summary>进战场统一通道（2026-11-12 用户定案：**先隐藏联机界面再播过渡**——动画与
         /// 主页进战场同款，只是大厅不再浮在动画之上）：屏根 SetActive(false) 只做视觉让位，正式离屏
-        /// 仍由吞场末段 Show&lt;BattleScreen&gt; 的 UIManager.Deactivate 走 OnExit+DestroyRoot 全套
-        ///（对已隐藏层级照常有效）。顺带吞屏窗口内大厅不可再点——复盘双击/重复移交绝源。</summary>
-        private void EnterBattleViaSwallow()
+        /// 仍由过渡末段 Show&lt;BattleScreen&gt; 的 UIManager.Deactivate 走 OnExit+DestroyRoot 全套
+        ///（对已隐藏层级照常有效）。顺带过渡窗口内大厅不可再点——复盘双击/重复移交绝源。
+        /// 2026-12-08：过渡内容改为 SceneModeDirector（打开 Map + 相机 Main Camera→Map/Camera）。</summary>
+        private void EnterBattleViaStage()
         {
             if (Root != null) Root.gameObject.SetActive(false);
-            BattleStageDirector.SwallowToBattleAsync(() => Manager.Show<BattleScreen>()).Forget();
+            BattleStageDirector.EnterBattleAsync(() => Manager.Show<BattleScreen>()).Forget();
         }
 
         /// <summary>选卡组相位到达（房主已开局）：双方移交战场走五段式（掷币演出+战场选卡组+握手开战）。
@@ -1401,7 +1402,7 @@ namespace SynergyUI
             BattleEntry.NetPlayerFirst = playerFirst;
             SetStatus("房主已开局——进入战场（掷币+选卡组）");
             TideLog.Info($"[Lobby] 移交战场：mySeat={mySeat} 先手椅位={room.FirstSeatThisMatch} 掷币演出={coinMode} playerFirst={playerFirst}");
-            EnterBattleViaSwallow();
+            EnterBattleViaStage();
         }
 
         /// <summary>观战移交（二期 C·2026-11-11）：对局开始（Playing 相位）观战者进同一战斗屏——
@@ -1425,7 +1426,7 @@ namespace SynergyUI
             BattleEntry.NetOpponentDeckName = null;
             SetStatus("对局开始——进入战场观战");
             TideLog.Info($"[Lobby] 观战移交战场：{p0} vs {p1}（观战 {room.SpectatorCount} 人）");
-            EnterBattleViaSwallow();
+            EnterBattleViaStage();
         }
 
         private void OnServerError(MsgError err)
