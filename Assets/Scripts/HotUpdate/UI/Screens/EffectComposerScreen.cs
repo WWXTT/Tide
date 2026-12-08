@@ -27,7 +27,8 @@ namespace SynergyUI
         /// 2026-10-07 光环条目迁入槽下作卡（aura-entry-card——克隆 atom-card，编辑走卡内 editor）；
         /// 条目列表区就地编辑与面板 aura-cost 费用预览退役（费用顶栏同源独占）。
         /// 2026-10-07 兜底构建全退（全屏统一）：缺节点只 LogError 不代码创建（槽/奖励区/条目卡/
-        /// row 模板/guide-frame/描述条）；复合检索退役（BindDropdown 单名 TMP、BindableButton 单名、
+        /// row 模板/描述条；guide-frame 自 2026-12-09 起为例外——提示描边改运行时动态添加，见 Save.cs GuideFrame）；
+        /// 复合检索退役（BindDropdown 单名 TMP、BindableButton 单名、
         /// row 模板单名、FillRowParts 按名不按位、费用/计数不再父级回退）。
         /// 2026-10-08 右栏行定案不显示名字：FillRowParts 只填 meta 单列（name 节点绑定与 title 形参退役）。
     /// 2026-10-23 五分类定案：并列/自由分支/有限分支/连接光环/规则光环 五形态（ComposeMode 五值）——
@@ -511,7 +512,7 @@ namespace SynergyUI
         private Button _saveBtn;
         private bool _zoneErrShown; // 描述条当前展示的是校验错误（转合规时清一次——不误清控件描述）
 
-        /// <summary>引导高亮框（单例）：prefab 烘焙的 guide-frame 节点（默认在 EffectUI 根下）；
+        /// <summary>引导高亮框（单例）：guide-frame 节点（EffectUI 根下；2026-12-09 起不烘焙，首次取用时动态添加）；
         /// 提示时临时挂到目标区下拉伸填充，无违规回根下隐藏——闪烁由 SynergyUI/GuideFrame shader 自驱。</summary>
         private Image _guideFrame;
 

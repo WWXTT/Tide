@@ -10,6 +10,8 @@ namespace Tide.HotUpdateTools
     /// 扩展名白名单收录 prefab/png/mat/asset/shader/shadergraph/vfx；YGOMonstersRig/（MonsterRig 专组）
     /// 与 AIModels/（AIModel 专组）子树出局。白名单外扩展（.cginc/.vfxblock 等）不作为主资产——
     /// 它们仍会作为依赖被引用链自动收进包。
+    /// SyntyMonsters/（2026-12-09 入库的 Synty 怪物库：立绘 + 模型 variant + 源文件）子树也出局——
+    /// 运行时尚未接入（MonsterRigAssets 只扫 YGOMonstersRig），收进包只会白增包体；接入时另立专组。
     /// </summary>
     [DisplayName("收集运行时美术资产（白名单+排除专组子树）")]
     public class CollectRuntimeArt : IAssetFilterRule
@@ -18,6 +20,7 @@ namespace Tide.HotUpdateTools
         {
             "Assets/Art/YGOMonstersRig/",
             "Assets/Art/AIModels/",
+            "Assets/Art/SyntyMonsters/",
         };
 
         public string FindAssetType { get { return EAssetFilterType.All.ToString(); } }

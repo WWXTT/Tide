@@ -425,10 +425,24 @@ namespace SynergyUI
             return slot;
         }
 
+        /// <summary>动态提示行（2026-12-09 改「只绑定不生成」）：克隆宿主下烘焙的隐藏模板 tpl-hint（不激活的
+        /// 直属子节点；字号/换行/颜色由预制体携带，代码只填字），克隆体名 hint、置宿主末位。同一宿主多次调用
+        /// =多行按调用序堆叠（模板按 tpl- 前缀恒可再克隆）。宿主随 RefreshSlots 整区重建时克隆体一并销毁，
+        /// 模板由 ClearChildren 放行。缺模板 LogError 不补建——不再运行时 UiKit.Label 现建文本。
+        /// 模板位（EffectUI.prefab）：slot / aura-slot / 两处 atom-card 的 editor / slot-area 的 content。</summary>
         private static void MakeHint(RectTransform parent, string text)
         {
-            var hint = UiKit.Label("hint", parent, text, RowSmallSize, UiStyle.TextHint, wrap: true);
-            UiKit.Size(hint, fw: 1f);
+            var hint = UiKit.CloneTemplate("tpl-hint", parent);
+            var lbl = hint != null ? hint.GetComponentInChildren<TMP_Text>(true) : null;
+            if (lbl == null)
+            {
+                if (hint != null) UnityEngine.Object.Destroy(hint.gameObject); // 残缺克隆体不留空行
+                Debug.LogError("[EffectComposer] 宿主缺 tpl-hint 提示模板（" + (parent != null ? parent.name : "空")
+                    + "）——检查 EffectUI.prefab");
+                return;
+            }
+            lbl.text = text;
+            UiKit.Size(lbl, fw: 1f);
         }
 
         // 槽内原子卡：摘要行（描述+↑↓删除，点击展开）+ 展开态=内联编辑（prefab 静态模板：head/settings/editor）。

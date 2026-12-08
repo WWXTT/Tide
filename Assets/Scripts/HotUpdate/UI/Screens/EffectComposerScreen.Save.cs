@@ -24,29 +24,32 @@ namespace SynergyUI
         ///（描边只有内半段可渲染——外半段无片元，pad 一并补偿）。</summary>
         private const float ZoneFramePad = 6f;
 
-        /// <summary>取引导高亮框（prefab 烘焙 guide-frame——EffectUI 根下带 Image；2026-10-07 兜底退役：
-        /// 缺节点 LogError 一次并返回 null——校验红框不可用。材质共享，shader v2 自推导几何不接收 C# 尺寸）。</summary>
+        /// <summary>取引导高亮框（单例）。提示描边**不烘焙**（2026-12-09 用户定案：预制体里的 guide-frame 已删——
+        /// 它是纯覆盖件、没有可调版式，运行时动态添加，是「UI 只绑定不生成」的登记例外）：缺节点时在 EffectUI 根下
+        /// 建 guide-frame（Image + SynergyUI/GuideFrame 材质，默认隐藏）；预制体若仍烘焙同名节点则优先复用。
+        /// 材质共享，shader v2 自推导几何不接收 C# 尺寸。</summary>
         private Image GuideFrame()
         {
             if (_guideFrame != null) return _guideFrame;
-            if (_guideFrameMissing) return null;
             var node = UiKit.FindDeep(Root, "guide-frame");
             var img = node != null ? node.GetComponent<Image>() : null;
             if (img == null)
             {
-                _guideFrameMissing = true; // 只报一次——防校验高频刷新刷屏
-                Debug.LogError("[EffectComposer] 缺 guide-frame 高亮框（根下带 Image）——校验红框不可用；检查 EffectUI.prefab");
-                return null;
+                var rt = UiKit.Node("guide-frame", Root);
+                rt.gameObject.layer = Root.gameObject.layer;
+                img = rt.gameObject.AddComponent<Image>();
+                rt.gameObject.SetActive(false); // 提示时才由 FocusGuideFrame 激活
             }
-            if (img.material == null) img.material = UiKit.GuideFrameMaterial();
+            // Graphic.material 未指定时取值回落默认 UI 材质（判 null 恒不成立——以前靠预制体烘焙好材质才没暴露，
+            // 2026-12-09 改动态添加后实测挂的是 Default UI Material）：以「仍是默认材质」判未指定，显式挂描边材质
+            if (img.material == img.defaultMaterial)
+                img.material = UiKit.GuideFrameMaterial();
             img.raycastTarget = false;
             img.enabled = true; // 防御：prefab 烘焙/历史状态可能禁用组件——每次取用强制可见
             img.color = UiStyle.ErrorRed; // shader 顶点色相乘（shader 缺失回退材质时=静态红块）
             _guideFrame = img;
             return img;
         }
-
-        private bool _guideFrameMissing;
 
         /// <summary>高亮框聚焦某区：临时挂到该区下、锚点拉伸外扩 pad（矩形由变换系统实时跟随父级）；
         /// ignoreLayout 防布局流排、SetAsLastSibling 顶层。</summary>

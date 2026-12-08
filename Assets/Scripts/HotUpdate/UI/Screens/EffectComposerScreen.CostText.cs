@@ -750,6 +750,10 @@ namespace SynergyUI
             if (!tagExisted && tag != null) UiKit.Size(tag, w: 200f);
         }
 
+        // 形态钮态色（2026-12-08 EffectUI 换皮 UltimateCleanGUIPack「Modern Dark」试点时落屏内常量；
+        // 2026-12-09 UiStyle 整体切资源包配色后并入统一取色，屏内常量删除）：选中=资源包主蓝 #008BE2 + 白字，
+        // 未选=资源包卡色 #2B3C57 + 次级字色 #C9D3DF。
+        // 预制体 mode-* 烘焙同值（并列=选中色）保持编辑器预览与运行一致。
         private void MakeModeChip(ComposeMode mode, string desc)
         {
             bool active = mode == _mode;
@@ -757,8 +761,8 @@ namespace SynergyUI
             // 形态恒可点（2026-11-06 修订：代价迁入效果级后带代价卡普增，chip 硬禁让三形态在编辑
             // 带代价卡时全锁死不可重塑——互斥改由保存闸/槽区校验拦，形态自由切换）
             var btn = UiKit.BindableButton($"mode-{mode}", _modeBar, null, () => SwitchMode(mode),
-                active ? UiStyle.ChipActiveBg : UiStyle.BtnBg,
-                active ? UiStyle.ChipActiveText : UiStyle.TextBody);
+                active ? UiStyle.ChipActiveBg : UiStyle.ChipBg,
+                active ? UiStyle.ChipActiveText : UiStyle.ChipText);
             UiKit.Described(btn, desc);
         }
 
