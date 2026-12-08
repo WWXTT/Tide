@@ -6,6 +6,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
+      "illustration": "SM_Chr_Warrior_02_Black",
       "power": 1,
       "life": 1,
       "costList": [
@@ -32,6 +33,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
+      "illustration": "SM_Chr_Shieldmadien_Black",
       "power": 1,
       "life": 1,
       "costList": [
@@ -51,6 +53,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
+      "illustration": "SM_Chr_Warrior_02_Black",
       "power": 3,
       "life": 2,
       "costList": [
@@ -71,7 +74,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "PetitAngel",
+      "illustration": "SM_Chr_Chief_01_Black",
       "power": 2,
       "life": 2,
       "costList": [
@@ -91,7 +94,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "DragonessTheWickedKnight",
+      "illustration": "SM_Chr_Shieldmadien_Black",
       "power": 7,
       "life": 7,
       "costList": [
@@ -111,7 +114,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "Kojikocy",
+      "illustration": "SM_Chr_Grunt_02_Black",
       "power": 8,
       "life": 8,
       "costList": [
@@ -131,7 +134,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "DarkPrisoner",
+      "illustration": "SM_Chr_Shieldmadien_Black",
       "power": 6,
       "life": 1,
       "costList": [
@@ -205,7 +208,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "Kojikocy",
+      "illustration": "SM_Chr_Warrior_01_Black",
       "power": 8,
       "life": 9,
       "costList": [
@@ -225,7 +228,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "MukaMuka",
+      "illustration": "SM_Chr_Grunt_02_Black",
       "power": 3,
       "life": 3,
       "costList": [
@@ -248,7 +251,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "DarkPrisoner",
+      "illustration": "SM_Chr_Warrior_02_Black",
       "power": 2,
       "life": 2,
       "costList": [
@@ -487,7 +490,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "MukaMuka",
+      "illustration": "SM_Chr_Grunt_01_Black",
       "power": 2,
       "life": 7,
       "costList": [
@@ -510,7 +513,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "PetitAngel",
+      "illustration": "SM_Chr_Chief_01_Black",
       "power": 1,
       "life": 2,
       "costList": [
@@ -533,7 +536,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "MukaMuka",
+      "illustration": "SM_Chr_Grunt_01_Black",
       "power": 2,
       "life": 3,
       "costList": [
@@ -556,7 +559,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "PetitAngel",
+      "illustration": "SM_Chr_Chief_01_Black",
       "power": 1,
       "life": 2,
       "costList": [
@@ -579,7 +582,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "DragonessTheWickedKnight",
+      "illustration": "SM_Chr_Shieldmadien_Black",
       "power": 1,
       "life": 2,
       "costList": [
@@ -602,7 +605,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "Kojikocy",
+      "illustration": "SM_Chr_Grunt_02_Black",
       "power": 1,
       "life": 2,
       "costList": [
@@ -625,7 +628,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "DarkPrisoner",
+      "illustration": "SM_Chr_Shieldmadien_Black",
       "power": 1,
       "life": 2,
       "costList": [
@@ -648,7 +651,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "MukaMuka",
+      "illustration": "SM_Chr_Warrior_01_Black",
       "power": 1,
       "life": 2,
       "costList": [
@@ -671,7 +674,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "Griffore",
+      "illustration": "SM_Chr_Warrior_01_Black",
       "power": 1,
       "life": 2,
       "costList": [
@@ -694,7 +697,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "DragonessTheWickedKnight",
+      "illustration": "SM_Chr_Shieldmadien_Black",
       "power": 1,
       "life": 1,
       "costList": [
@@ -716,7 +719,7 @@
       "cardName": "教学·37",
       "supertype": "Enchantment",
       "durability": 2,
-      "illustration": "MukaMuka",
+      "illustration": "SM_Chr_Shieldmadien_Black",
       "costList": [
         0.0,
         0.0,
@@ -755,7 +758,7 @@
       "cardName": "教学·27",
       "supertype": "Enchantment",
       "durability": 2,
-      "illustration": "DarkPrisoner",
+      "illustration": "SM_Chr_Warrior_02_Black",
       "costList": [
         0.0,
         6.0,
@@ -848,7 +851,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "Kojikocy",
+      "illustration": "SM_Chr_Grunt_02_Black",
       "power": 1,
       "life": 2,
       "costList": [
@@ -871,7 +874,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
-      "illustration": "Morinphen",
+      "illustration": "SM_Chr_Grunt_01_Black",
       "power": 1,
       "life": 1,
       "costList": [
@@ -1079,6 +1082,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
+      "illustration": "SM_Chr_Robot_Mercenary_01",
       "life": 5,
       "costList": [
         2.0,
@@ -1098,6 +1102,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
+      "illustration": "SM_Chr_RobotFemale_01",
       "power": 2,
       "life": 4,
       "costList": [
@@ -1118,6 +1123,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
+      "illustration": "SM_Chr_SpaceSoldier_Female_01",
       "power": 4,
       "life": 5,
       "costList": [
@@ -1170,6 +1176,7 @@
       "effectIds": [
         "AF36EA72"
       ],
+      "illustration": "SM_Chr_Alien_01",
       "power": 5,
       "life": 5,
       "hash": "C07ADE9A"
@@ -1190,6 +1197,7 @@
         "教学"
       ],
       "effectIds": [],
+      "illustration": "SM_Chr_Medic_Male_01",
       "life": 4,
       "keywords": [
         "Guardian"
@@ -1212,6 +1220,7 @@
         "教学"
       ],
       "effectIds": [],
+      "illustration": "SM_Chr_Male_Soldier_01",
       "life": 9,
       "keywords": [
         "Guardian",
@@ -1263,6 +1272,7 @@
       "cardName": "林地守卫",
       "supertype": "Creature",
       "guardAbility": true,
+      "illustration": "SM_Chr_Cryo_Male_01",
       "power": 1,
       "life": 7,
       "keywords": [
@@ -1285,6 +1295,7 @@
       "cardName": "爆荚",
       "supertype": "Creature",
       "guardAbility": true,
+      "illustration": "SM_Chr_Cat_01",
       "power": 1,
       "life": 3,
       "tags": [
@@ -1328,6 +1339,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
+      "illustration": "SM_Chr_Crew_Female_01",
       "power": 1,
       "life": 1,
       "tags": [
@@ -1350,6 +1362,7 @@
       "cardName": "晨露",
       "supertype": "Creature",
       "guardAbility": true,
+      "illustration": "SM_Chr_MechPilot_Male_01",
       "power": 0,
       "life": 6,
       "tags": [
@@ -1625,6 +1638,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
+      "illustration": "SM_Chr_Robot_01",
       "power": 0,
       "life": 6,
       "costList": [
@@ -1800,7 +1814,7 @@
     {
       "id": "C_57BA44EC",
       "cardName": "火灵",
-      "illustration": "FlameSwordsman",
+      "illustration": "SM_Chr_BR_BigAlien_02",
       "supertype": "Creature",
       "attackAbility": true,
       "costList": [
@@ -1823,7 +1837,7 @@
     {
       "id": "C_5F93DCDD",
       "cardName": "火灵",
-      "illustration": "CharubinTheFireKnight",
+      "illustration": "SM_Chr_BR_BigAlien_01",
       "supertype": "Creature",
       "guardAbility": true,
       "costList": [
@@ -1846,7 +1860,7 @@
     {
       "id": "C_138CE290",
       "cardName": "火苗",
-      "illustration": "FlameGhost",
+      "illustration": "SM_Chr_BR_War_Robot_01",
       "supertype": "Creature",
       "attackAbility": true,
       "tags": [
@@ -1945,6 +1959,7 @@
       "cardName": "教学·先攻甲",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Warrior_01_Black",
       "power": 4,
       "life": 2,
       "costList": [
@@ -1966,6 +1981,7 @@
       "cardName": "教学·连击甲",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Grunt_02_Black",
       "power": 4,
       "life": 2,
       "costList": [
@@ -1987,6 +2003,7 @@
       "cardName": "教学·白板2/8甲",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Grunt_02_Black",
       "power": 2,
       "life": 8,
       "costList": [
@@ -2005,6 +2022,7 @@
       "cardName": "教学·碾压",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Grunt_01_Black",
       "power": 6,
       "life": 2,
       "costList": [
@@ -2026,6 +2044,7 @@
       "cardName": "教学·溅射",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Warrior_02_Black",
       "power": 6,
       "life": 3,
       "costList": [
@@ -2047,6 +2066,7 @@
       "cardName": "教学·白板2/6甲",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Warrior_01_Black",
       "power": 2,
       "life": 6,
       "costList": [
@@ -2081,6 +2101,7 @@
       "cardName": "教学·缴械甲",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Warrior_01_Black",
       "power": 3,
       "life": 3,
       "costList": [
@@ -2102,6 +2123,7 @@
       "cardName": "教学·警戒",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Warrior_02_Black",
       "power": 4,
       "life": 4,
       "costList": [
@@ -2123,6 +2145,7 @@
       "cardName": "教学·先攻巨兽",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Grunt_01_Black",
       "power": 4,
       "life": 8,
       "costList": [
@@ -2144,6 +2167,7 @@
       "cardName": "教学·连击巨兽",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Chief_01_Black",
       "power": 2,
       "life": 8,
       "costList": [
@@ -2165,6 +2189,7 @@
       "cardName": "教学·隐密",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Chief_01_Black",
       "power": 2,
       "life": 2,
       "costList": [
@@ -2186,6 +2211,7 @@
       "cardName": "教学·帷幕",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Chief_01_Black",
       "power": 2,
       "life": 7,
       "costList": [
@@ -2207,6 +2233,7 @@
       "cardName": "教学·吸血甲",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Warrior_01_Black",
       "power": 3,
       "life": 3,
       "costList": [
@@ -2228,6 +2255,7 @@
       "cardName": "教学·系命甲",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Grunt_01_Black",
       "power": 3,
       "life": 3,
       "costList": [
@@ -2249,6 +2277,7 @@
       "cardName": "教学·白板3/3甲",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Warrior_02_Black",
       "power": 3,
       "life": 3,
       "costList": [
@@ -2267,6 +2296,7 @@
       "cardName": "教学·剧毒甲",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Shieldmadien_Black",
       "power": 2,
       "life": 2,
       "costList": [
@@ -2288,6 +2318,7 @@
       "cardName": "教学·不灭",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Grunt_01_Black",
       "power": 8,
       "life": 8,
       "costList": [
@@ -2309,6 +2340,7 @@
       "cardName": "教学·再生",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Warrior_02_Black",
       "power": 3,
       "life": 5,
       "costList": [
@@ -2330,6 +2362,7 @@
       "cardName": "教学·守护",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Chief_01_Black",
       "power": 2,
       "life": 7,
       "costList": [
@@ -2351,6 +2384,7 @@
       "cardName": "教学·狩猎",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Grunt_02_Black",
       "power": 4,
       "life": 2,
       "costList": [
@@ -2372,6 +2406,7 @@
       "cardName": "教学·狩猎吸血",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Grunt_01_Black",
       "power": 4,
       "life": 2,
       "costList": [
@@ -2394,6 +2429,7 @@
       "cardName": "教学·病原体甲",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Chief_01_Black",
       "power": 2,
       "life": 4,
       "costList": [
@@ -2415,6 +2451,7 @@
       "cardName": "教学·连击小兵",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Warrior_01_Black",
       "power": 1,
       "life": 3,
       "costList": [
@@ -2454,6 +2491,7 @@
       "cardName": "教学·绝缘体",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Warrior_01_Black",
       "power": 4,
       "life": 4,
       "costList": [
@@ -2551,6 +2589,7 @@
       "cardName": "教学·灰源",
       "supertype": "Creature",
       "attackAbility": true,
+      "illustration": "SM_Chr_Grunt_02_Black",
       "power": 1,
       "life": 1,
       "costList": [
@@ -2701,6 +2740,7 @@
       "id": "C_D1D6C529",
       "cardName": "古木守卫",
       "supertype": "Creature",
+      "illustration": "SM_Chr_PleasureBot_Male_01",
       "power": 2,
       "life": 8,
       "keywords": [
@@ -2723,7 +2763,7 @@
     {
       "id": "C_B0EF3C08",
       "cardName": "系命者 阿格洛斯",
-      "illustration": "FlowerWolf",
+      "illustration": "SM_Chr_Crew_Male_01",
       "supertype": "Creature",
       "power": 12,
       "life": 8,
@@ -2768,7 +2808,7 @@
     {
       "id": "C_F245F2F9",
       "cardName": "小精灵",
-      "illustration": "PetitAngel",
+      "illustration": "SM_Chr_Racer_Female_01",
       "supertype": "Creature",
       "power": 2,
       "life": 2,
@@ -2793,6 +2833,7 @@
       "supertype": "Creature",
       "attackAbility": false,
       "guardAbility": false,
+      "illustration": "SM_Chr_Street_Male_01",
       "power": 3,
       "life": 3,
       "costList": [
@@ -2816,6 +2857,7 @@
       "supertype": "Creature",
       "attackAbility": false,
       "guardAbility": false,
+      "illustration": "SM_Chr_Robot_Female_01",
       "power": 3,
       "life": 3,
       "costList": [
@@ -2839,6 +2881,7 @@
       "supertype": "Creature",
       "attackAbility": false,
       "guardAbility": true,
+      "illustration": "SM_Chr_Hunter_Female_01_SciFiSpace",
       "power": 1,
       "life": 1,
       "costList": [
@@ -2863,6 +2906,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": false,
+      "illustration": "SM_Chr_Psionic_01",
       "power": 1,
       "life": 1,
       "costList": [
@@ -2887,6 +2931,7 @@
       "supertype": "Creature",
       "attackAbility": false,
       "guardAbility": false,
+      "illustration": "SM_Chr_MechPilot_Female_01",
       "power": 3,
       "life": 3,
       "costList": [
@@ -2910,6 +2955,7 @@
       "supertype": "Creature",
       "attackAbility": false,
       "guardAbility": true,
+      "illustration": "SM_Chr_Female_Soldier_01",
       "power": 1,
       "life": 1,
       "costList": [
@@ -2930,7 +2976,7 @@
     },
     {
       "cardName": "火苗",
-      "illustration": "Morinphen",
+      "illustration": "SM_Chr_Cyborg_Male_01",
       "supertype": "Creature",
       "attackAbility": true,
       "power": 1,
@@ -2951,7 +2997,7 @@
     },
     {
       "cardName": "火苗",
-      "illustration": "DragonessTheWickedKnight",
+      "illustration": "SM_Chr_Cyborg_Female_01",
       "supertype": "Creature",
       "attackAbility": true,
       "power": 3,
@@ -3013,6 +3059,7 @@
       "cardName": "枯木守卫",
       "supertype": "Creature",
       "guardAbility": true,
+      "illustration": "SM_Chr_Cryo_Female_01",
       "power": 2,
       "life": 8,
       "keywords": [
@@ -3076,6 +3123,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
+      "illustration": "SM_Chr_Chief_01_Black",
       "power": 1,
       "life": 2,
       "costList": [
@@ -3095,6 +3143,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
+      "illustration": "SM_Chr_Grunt_01_Black",
       "power": 1,
       "life": 1,
       "costList": [
@@ -3117,6 +3166,7 @@
       "supertype": "Creature",
       "attackAbility": false,
       "guardAbility": true,
+      "illustration": "SM_Chr_Grunt_02_Black",
       "power": 1,
       "life": 3,
       "costList": [
@@ -3137,6 +3187,7 @@
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": false,
+      "illustration": "SM_Chr_Shieldmadien_Black",
       "power": 2,
       "life": 4,
       "costList": [

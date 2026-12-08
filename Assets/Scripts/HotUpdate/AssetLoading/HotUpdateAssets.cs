@@ -27,7 +27,7 @@ namespace Tide.HotUpdate
         /// <summary>按 YooAsset 地址加载资产（AddressByFileName=文件名不含扩展名）。
         /// editorAssetPath 为编辑器兜底的完整资产路径（"Assets/..."），仅编辑器生效。
         /// tryBareAddress=第二发裸名试载开关（2026-10-21 撞名事故）：裸名地址与 rig 组 prefab
-        /// 的可寻址地址同名时（如立绘图名 'PetitAngel'=rig prefab 地址），按错误类型加载会触发
+        /// 的可寻址地址同名时（如立绘图名 'SM_Chr_Alien_01'=rig prefab 地址），按错误类型加载会触发
         /// Yoo 内部 LogError——真机仅噪音（回落 #preview 恢复），编辑器离线包（虚拟句柄）直接
         /// 卡死刷新链。裸名组消费方（TutorialAudio 等）保持缺省 true；按路径寻址的消费方
         /// （CardArtLibrary 图标）传 false——裸名对其本就永不合法命中。</summary>

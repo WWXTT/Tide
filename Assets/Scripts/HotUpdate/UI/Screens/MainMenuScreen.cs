@@ -140,7 +140,8 @@ namespace SynergyUI
         // ======================================== 设置面板（2026-11-22 音效系统 B4·计划 §4.5） ========================================
 
         /// <summary>按名绑定设置面板（节点烘焙在 MainUI.prefab：btn-settings/panel-settings/
-        /// slider-music/lbl-music-value/slider-sfx/lbl-sfx-value/btn-mute/btn-settings-close）。
+        /// slider-music/lbl-music-value/slider-sfx/lbl-sfx-value/btn-mute/btn-settings-close/
+        /// panel=设置卡片，绑定期补挂吞点击——见 <see cref="BindSettingsPanelClickBlock"/>）。
         /// 滑条 onValueChanged → AudioService.SetBusVolume（实时生效+防抖持久化）；静音=btn-mute
         /// Toggle（2026-11-23 重排改版：无 Button——onValueChanged → SetMute，isOn 回填同步勾选态）。
         /// 账号区四钮（slot-login/slot-logout/up-cloud/down-cloud）由 Tide.TapTap 侧
@@ -153,6 +154,7 @@ namespace SynergyUI
 
             _settingsPanel = Find("panel-settings");
             if (_settingsPanel != null) _settingsPanel.gameObject.SetActive(false); // 默认收起（§4.5）
+            BindSettingsPanelClickBlock();
 
             BindButton("btn-settings-close", () => ShowSettingsPanel(false));
 
@@ -182,6 +184,30 @@ namespace SynergyUI
             }
 
             RefreshMuteLabel();
+        }
+
+        /// <summary>设置卡片吞点击（2026-12-09 修复「点面板内部分 UI 触发关闭」）：预制体里 panel 是
+        /// btn-settings-close（全屏「点背景关闭」按钮）的**子节点**——uGUI 事件分发不看中间节点的
+        /// Raycast Target，命中后从命中对象逐级向上找第一个指针处理器；panel 自身没有处理器时，
+        /// 面板底板/标题/行标签/数值文字/留白上的点击会冒泡到父级关闭按钮的 onClick。
+        /// 给 panel 补挂 <see cref="UiClickSwallow"/> 截断冒泡（先例 BattleLogController.ClickSwallow）；
+        /// 滑条/开关/按钮自带处理器，照常响应。依赖 panel 背景图开启 Raycast Target（留白处须命中
+        /// panel 或其后代才走得到吞点击）——缺节点/关射线 LogError，不代改预制体。</summary>
+        private void BindSettingsPanelClickBlock()
+        {
+            if (_settingsPanel == null) return; // Find 已报缺
+            var card = UiKit.FindDeep(_settingsPanel, "panel");
+            if (card == null)
+            {
+                Debug.LogError("[MainMenu] panel-settings 下缺 panel（设置卡片）——面板内非交互区域的点击会触发 "
+                    + "btn-settings-close 关闭；检查 MainUI.prefab");
+                return;
+            }
+            var bg = card.GetComponent<Graphic>();
+            if (bg == null || !bg.raycastTarget)
+                Debug.LogError("[MainMenu] panel-settings/panel 背景图须开启 Raycast Target——否则留白处点击"
+                    + "绕过吞点击直达 btn-settings-close；检查 MainUI.prefab");
+            if (card.GetComponent<UiClickSwallow>() == null) card.gameObject.AddComponent<UiClickSwallow>();
         }
 
         // ======================================== 站长对话（2026-12-07） ========================================

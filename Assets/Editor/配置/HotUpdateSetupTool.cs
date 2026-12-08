@@ -76,7 +76,8 @@ namespace Tide.HotUpdateTools
             AddGroup(package, "ArtRuntime", "Assets/Art", "CollectRuntimeArt",
                 ECollectorType.MainAssetCollector, "AddressByRelativePath");
             // 模型库：专用寻址（prefab=名、png=名#preview、_manifest.txt=#names）+ 完整性过滤（残缺目录整组出局）
-            AddGroup(package, "MonsterRig", "Assets/Art/YGOMonstersRig", "CollectRigComplete",
+            // （2026-12-09 换库：旧方块库 YGOMonstersRig 已移除，模型库=Assets/Art/SyntyMonsters）
+            AddGroup(package, "MonsterRig", "Assets/Art/SyntyMonsters", "CollectRigComplete",
                 ECollectorType.MainAssetCollector, "RigModelAddress");
 
             BundleCollectorSettingData.SaveFile();

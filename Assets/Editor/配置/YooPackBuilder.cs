@@ -30,7 +30,7 @@ namespace Tide.HotUpdateTools
     /// </summary>
     public static class YooPackBuilder
     {
-        private const string RigRoot = "Assets/Art/YGOMonstersRig"; // 与 CollectRigComplete 同源
+        private const string RigRoot = "Assets/Art/SyntyMonsters"; // 模型库根（与 CollectRigComplete / MonsterRigAssets 同源；2026-12-09 换库）
         private const string ManifestAsset = RigRoot + "/_manifest.txt"; // #names 数据源（双源：RigModelAddress）
         private const string StampFileName = "SnapshotStamp.tide"; // 快照新鲜度戳：mtime(UTC)=基准时刻；同步时跳过不拷
 
@@ -110,18 +110,17 @@ namespace Tide.HotUpdateTools
             return true;
         }
 
-        /// <summary>刷新模型名单 TextAsset（先写盘再 Import，构建须吃到已导入资产）；返回名单。</summary>
+        /// <summary>刷新模型名单 TextAsset（先写盘再 Import，构建须吃到已导入资产）；返回名单。
+        /// 收录口径与 CollectRigComplete / MonsterRigAssets.Names() 同款：模型目录 = 「目录名.prefab +
+        /// 同名.png」齐全——人形在 Humanoid/&lt;世界观&gt;/ 下多一层，非人形平铺在 NonHumanoid/ 下。</summary>
         private static List<string> RefreshRigManifest()
         {
             var names = new List<string>();
-            if (!Directory.Exists(RigRoot)) return names;
-            foreach (var dir in Directory.GetDirectories(RigRoot))
-            {
-                var n = Path.GetFileName(dir);
-                if (!File.Exists(RigRoot + "/" + n + "/" + n + ".prefab")) continue;
-                if (!File.Exists(RigRoot + "/" + n + "/" + n + ".png")) continue;
-                names.Add(n);
-            }
+            if (Directory.Exists(RigRoot + "/Humanoid"))
+                foreach (var world in Directory.GetDirectories(RigRoot + "/Humanoid"))
+                    AddCompleteModels(names, world);
+            if (Directory.Exists(RigRoot + "/NonHumanoid"))
+                AddCompleteModels(names, RigRoot + "/NonHumanoid");
             names.Sort(StringComparer.Ordinal);
             if (names.Count > 0)
             {
@@ -129,6 +128,18 @@ namespace Tide.HotUpdateTools
                 AssetDatabase.ImportAsset(ManifestAsset);
             }
             return names;
+        }
+
+        /// <summary>rootDir 的直接子目录里，prefab+同名 png 齐全的登记目录名。</summary>
+        private static void AddCompleteModels(List<string> names, string rootDir)
+        {
+            foreach (var dir in Directory.GetDirectories(rootDir))
+            {
+                var n = Path.GetFileName(dir);
+                if (!File.Exists(dir + "/" + n + ".prefab")) continue;
+                if (!File.Exists(dir + "/" + n + ".png")) continue;
+                names.Add(n);
+            }
         }
 
         // ── 平台首包快照：双平台各存一份可直接进 StreamingAssets 的完整首包内容 ──

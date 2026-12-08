@@ -440,16 +440,11 @@ namespace SynergyUI
         private ComposeMode _mode = ComposeMode.Parallel;
         private RightMode _rightMode = RightMode.Atoms;
 
-        // 槽内卡片展开状态（代价栏已上移卡组合层）
+        // 槽内卡片选中状态（2026-12-09 起无「展开」概念——卡头展开逻辑移除、可编辑项常显；代价栏已上移卡组合层）
         // 2026-10-05 两槽定案：原 GateTrunk/GateReward/FreeTrunk/FreeReward 并入 Parallel（主干槽）
         // 与 Reward（槽内 Then 奖励选中态——_selRewardSlot 标记当前编辑哪槽的奖励）
         // 2026-10-23 五分类：Gate=有限分支门槛卡选中态（右栏切 11 条门槛列表）；分支恒挂首主干
         private enum SelKind { None, Parallel, Reward, Gate }
-
-        // 展开态集合（2026-10-06 定案：多卡独立展开——点击其他卡不再收起已展开的卡）：
-        // 键=对象身份——换序/删除免下标维护，ClampSelection 渲染前剪除悬挂条目
-        private readonly HashSet<AtomicEffectEntry> _expandedAtoms = new HashSet<AtomicEffectEntry>();
-        private readonly HashSet<BranchEntryData> _expandedRewards = new HashSet<BranchEntryData>();
 
         // 槽位选中：右侧点击=替换选中槽；默认原子1（首个槽）
         private SelKind _selSlot = SelKind.Parallel;

@@ -6,10 +6,13 @@ using UnityEngine;
 namespace MonsterRig
 {
     /// <summary>
-    /// 生物模型程序动画目录（2026-10-12 美术待办§二）：627 个 YGOMonstersRig prefab 的
+    /// 生物模型程序动画目录（2026-10-12 美术待办§二）：原 YGOMonstersRig 方块模型 prefab 的
     /// 体型分类 + 部位骨骼映射的唯一真相源，运行时只读。原生成菜单已删（2026-10-12，
     /// 编辑器工具只留动画预览），条目改手工维护；手改须置 manual=true。
     /// 预览窗口实例行「存」按钮写回本文件。
+    /// 2026-12-09 换库：旧方块库 YGOMonstersRig 已移除，现行模型库（Assets/Art/SyntyMonsters）在本目录
+    /// 尚无条目——程序动画对无条目模型只做根浮动（RigDriver.Build 优雅降级）；现行条目与骨骼映射
+    /// 随动画系统重做另立，本目录数据暂不改动。
     ///
     /// 命名规约（YGOMCModels 作者习惯，实测 627 模型）：
     /// - 镜像侧 = 同名尾部加 "2"（arm/arm2）或 left_/right_ 前缀；

@@ -12,11 +12,16 @@ using UButton = UnityEngine.UI.Button;
 namespace SynergyUI
 {
     /// <summary>
-    /// 卡组构建界面（2026-10-23 v2 空间重排 + 模板化，deck-ui-plan 定案）：
-    /// 左 648=当前卡组（名称行/汇总/卡表滚动 452/统计区**非滚动** 356——构成检测+曲线/颜色双列+类型行）；
-    /// 中 392=只读卡面（SlotBg 底板 240×432 居中）+ 异常提示 + 英雄技能栏；
-        /// 右 824=卡池（色/型 chips 固定面板内不滚动 + 搜索 + 滚动填充剩余高度）+ 卡组库（预组 3 只读可复制
-        /// + 我的卡组，固定 260 贴底）。中栏卡面可点击放大（全屏遮罩+600×1080，独立 Zoom 绑定）。
+    /// 卡组构建界面（2026-10-23 v2 空间重排 + 模板化，deck-ui-plan 定案；2026-12-09 Modern Dark 换肤重排——
+    /// 旧口径「卡表 452 / 统计区 356 / SlotBg 底板 240×432 / 异常提示」已废弃，以下为现行版式，数值由
+    /// DeckUI.prefab 携带，改版式改预制体不改代码）：
+    /// 左 648=当前卡组（名称行：48 高输入框 + 新建/保存 116×48 / 汇总 / 「当前卡组」标题 / 卡表滚动 444 /
+    /// 统计区 368——容器本身**不滚动**：曲线+颜色统计块（整体 1.25 倍缩放）在上，构成检测提示区 tip 在下）；
+    /// 中 392=只读卡面（preview-stage 368×712 底板，烘焙 ACard 360×648 居中 + 顶部费用条）+ 英雄技能栏
+    /// skill-slot（标题自动换行 + effect 行实例，按内容撑高）；
+        /// 右 824=卡池（色 chips 80×44 / 卡型 chips 88×44 固定面板内不滚动 + 48 高搜索框 + 列表滚动填充至
+        /// 卡组库标题上方、高 450）+ 卡组库（预组 3 只读可复制 + 我的卡组，固定 260 贴底）。
+        /// 中栏卡面可点击放大（全屏遮罩+600×1080，独立 Zoom 绑定）。
     ///
     /// 视觉全部走 prefab 烘焙模板（DeckUI.prefab 各面板 templates 根下 tpl-*，隐藏约定见
     /// UiKit.CloneTemplateFrom）：行/chip/统计块/分区标题/空态一律克隆模板 + 绑文本/显隐/onClick，
@@ -111,7 +116,7 @@ namespace SynergyUI
         private UiKit.Scroll _catalogList;
         private UiKit.Scroll _deckList;
         private UiKit.Scroll _decksList;
-        private RectTransform _statsZone;   // v2：非滚动统计容器（stats-row 预制体实例 + tip 常驻）
+        private RectTransform _statsZone;   // v2：统计容器（自身不滚动；stats-row 统计块 + tip 提示区——tip 自身是纵向 ScrollRect）
         private RectTransform _statsRow;    // 2026-11-10 预制体化：stats-row 嵌套实例（烘焙正本——代码只绑定不生成）
         private TMP_Text _statsTip;         // stats-zone/tip：构成检测提示（兜底单条——行池缺失时）
         private readonly List<TMP_Text> _tipLines = new List<TMP_Text>(); // tip 行池（每行独立色，2026-11-13 去富文本）
@@ -151,7 +156,7 @@ namespace SynergyUI
             _summary = FindText("lbl-summary");
             _toast = FindText("lbl-toast");
             _deckList = FindScroll("list-deck");
-            _statsZone = Find("stats-zone"); // v2 非滚动（RectMask 都不再需要——纯容器）
+            _statsZone = Find("stats-zone"); // v2 纯容器（自身不滚动）；其下 tip 是纵向 ScrollRect（Viewport/Content 烘焙，提示行池在 Content 下）
             _statsRow = Find("stats-row");   // 2026-11-10 预制体化：嵌套 stats-row 实例（烘焙真源）
             _statsTip = FindText("tip");     // 构成检测提示位（兜底单条——行池缺失时整条单色）
             BindTipLinePool();               // 2026-11-13 去富文本：tip 行池（每行独立 TMP 独立颜色）
@@ -677,7 +682,9 @@ namespace SynergyUI
             else SetVisible(row, "flag", false);
 
             // 2026-11-13 改版：删除钮退役——行尾 +/− 双钮（+ 加册=AddCard 口径含限量拦截，
-            // − 减册=RemoveCopy；计数归零行自然消失）；预组只读查看态双钮全隐
+            // − 减册=RemoveCopy；计数归零行自然消失）；预组只读查看态双钮全隐。
+            // 2026-12-09 换肤：双钮改图标钮（预制体烘焙加/减图标，label 文字已清空——代码不写它们的 label）；
+            // flag 位按文字自适应宽、不换行（「衍生物槽N·缺M」等长标记单行显示）
             if (readOnly)
             {
                 SetVisible(row, "btn-add", false);
@@ -1177,7 +1184,7 @@ namespace SynergyUI
             SetSkill(card);
         }
 
-        // ======================================== 统计区（左栏底部·非滚动容器） ========================================
+        // ======================================== 统计区（左栏底部·容器不滚动，提示区 tip 自身可纵向滚动） ========================================
 
         /// <summary>统计区刷新（2026-11-10 预制体化；2026-11-13 口径改版）：stats-row 预制体
         ///（嵌套进 stats-zone）为烘焙正本——费用曲线 10 档柱组（tier 0..8/9+）+颜色分布，代码只按名
@@ -1282,8 +1289,9 @@ namespace SynergyUI
             return lines;
         }
 
-        /// <summary>tip 行池绑定（2026-11-13 去富文本改版）：stats-zone/tip 下烘焙 tip-line-0..N
-        ///（每行独立 TMP 独立颜色；行数自适应=预制体手调，断号即尽）；池空降级单条 _statsTip。</summary>
+        /// <summary>tip 行池绑定（2026-11-13 去富文本改版）：stats-zone/tip/Viewport/Content 下烘焙
+        /// tip-line-0..N（每行独立 TMP 独立颜色；行数自适应=预制体手调，断号即尽；按名深找取节点自身的
+        /// TMP——层级由预制体携带）；池空降级单条 _statsTip。</summary>
         private void BindTipLinePool()
         {
             _tipLines.Clear();
@@ -1298,7 +1306,9 @@ namespace SynergyUI
         }
 
         /// <summary>tip 渲染：行池=逐行纯文本+直接设色、未用行隐藏、超出池折叠「……另有 N 项」；
-        /// 兜底（预制体未烘焙行池）=单条 _statsTip 整条单色（有错红/全过绿/空灰）。</summary>
+        /// 兜底（预制体未烘焙行池）=单条 _statsTip 整条单色（有错红/全过绿/空灰）。
+        /// 版式（2026-12-09 换肤改版，预制体携带）：每行自动换行、按内容撑高；行数多或长句折行使总高超过
+        /// 提示区（111.5 高）时提示区自身纵向滚动。旧版「固定行高 + 溢出」长句会压到下一行，已废弃。</summary>
         private void RenderTipLines(List<(string text, Color color)> lines)
         {
             if (_tipLines.Count > 0)
@@ -1434,7 +1444,8 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>卡组列表行（tpl-row-decklib 克隆）。</summary>
+        /// <summary>卡组列表行（tpl-row-decklib 克隆）。行尾 meta 按文字自适应宽、不换行
+        ///（2026-12-09 换肤版式：「N 张·断链x/形状y…·不可用」整句单行显示，卡组名让位）。</summary>
         private RectTransform MakeDeckLibRow()
         {
             var row = Clone(_catTemplates, "tpl-row-decklib", _decksList.Content);

@@ -7,20 +7,19 @@ namespace Tide.HotUpdateTools
 {
     /// <summary>
     /// Assets/Art 运行时资产过滤（2026-10-18 YooAsset 打包换装，替代旧 ArtStaticBundleBuilder 白名单）：
-    /// 扩展名白名单收录 prefab/png/mat/asset/shader/shadergraph/vfx；YGOMonstersRig/（MonsterRig 专组）
-    /// 与 AIModels/（AIModel 专组）子树出局。白名单外扩展（.cginc/.vfxblock 等）不作为主资产——
-    /// 它们仍会作为依赖被引用链自动收进包。
-    /// SyntyMonsters/（2026-12-09 入库的 Synty 怪物库：立绘 + 模型 variant + 源文件）子树也出局——
-    /// 运行时尚未接入（MonsterRigAssets 只扫 YGOMonstersRig），收进包只会白增包体；接入时另立专组。
+    /// 扩展名白名单收录 prefab/png/mat/asset/shader/shadergraph/vfx；SyntyMonsters/（MonsterRig 专组——
+    /// 2026-12-09 换库后的现行模型库，旧方块库 YGOMonstersRig 已移除）与 AIModels/（AIModel 专组）
+    /// 子树出局。白名单外扩展（.cginc/.vfxblock 等）不作为主资产——它们仍会作为依赖被引用链自动收进包。
+    /// SyntyMonsters 在专组只收「同名 prefab+png 齐全」的模型目录并按模型名寻址（RigModelAddress）；
+    /// 整树若再被本组按相对路径收一遍，即重复入包并多出一套地址。
     /// </summary>
     [DisplayName("收集运行时美术资产（白名单+排除专组子树）")]
     public class CollectRuntimeArt : IAssetFilterRule
     {
         private static readonly string[] ExcludedFolders =
         {
-            "Assets/Art/YGOMonstersRig/",
-            "Assets/Art/AIModels/",
             "Assets/Art/SyntyMonsters/",
+            "Assets/Art/AIModels/",
         };
 
         public string FindAssetType { get { return EAssetFilterType.All.ToString(); } }
@@ -49,7 +48,7 @@ namespace Tide.HotUpdateTools
     }
 
     /// <summary>
-    /// YGOMonstersRig 专用寻址（镜像旧 MonsterRigBundleBuilder 的包内地址约定，运行时零改动）：
+    /// 模型库（Assets/Art/SyntyMonsters，MonsterRig 专组）专用寻址（镜像旧 MonsterRigBundleBuilder 的包内地址约定，运行时零改动）：
     /// prefab→模型名（MonsterRigAssets.LoadPrefab 按名取）、预览图→名#preview（LoadSubAssetsAsync
     /// 多切片取最大矩形的入口）、_manifest.txt→#names（模型名单 TextAsset）。
     /// 双源常量：Tide.HotUpdate.MonsterRigAssets 的 PreviewSuffix/NamesAddress——改一处须两处一起改。
@@ -75,8 +74,10 @@ namespace Tide.HotUpdateTools
     }
 
     /// <summary>
-    /// YGOMonstersRig 完整性过滤（镜像旧 MonsterRigBundleBuilder 收录口径）：「目录名.prefab + 同名.png
+    /// 模型库完整性过滤（镜像旧 MonsterRigBundleBuilder 收录口径）：「目录名.prefab + 同名.png
     /// 齐全」才算可用模型，残缺目录整组出局；_manifest.txt（名单）恒收。防止名单与可加载模型不一致。
+    /// 模型目录可嵌在任意层（人形 Humanoid/&lt;世界观&gt;/&lt;模型名&gt;、非人形 NonHumanoid/&lt;模型名&gt;）；
+    /// Sources/ 下的源文件没有同名 png，天然只作依赖进包、不占模型名地址。
     /// </summary>
     [DisplayName("收集模型库完整目录（prefab+同名png齐全）")]
     public class CollectRigComplete : IAssetFilterRule

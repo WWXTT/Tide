@@ -17,7 +17,7 @@ namespace SynergyUI
         // ======================================== 门槛卡与分支主干（2026-10-23 五分类） ========================================
 
         /// <summary>分支形态主干落槽（自由=引擎行自动挂 Engine 载荷；有限=普通原子、保留既有门槛/奖励载荷
-        /// ——门槛与奖励属效果不属原子，换主干原子不丢）。落位后选中停在主干槽、展开新卡。</summary>
+        /// ——门槛与奖励属效果不属原子，换主干原子不丢）。落位后选中停在主干槽。</summary>
         private void ReplaceBranchTrunk(AtomicEffectEntry entry, bool keepBranch)
         {
             _graph.steps ??= new List<EffectStepData>();
@@ -25,7 +25,6 @@ namespace SynergyUI
             if (keepBranch && old?.branch != null) entry.branch = old.branch;
             _graph.steps.Clear();
             _graph.steps.Add(new EffectStepData { kind = 0, atomic = entry });
-            _expandedAtoms.Add(entry);
             _selSlot = SelKind.Parallel;
             _selSlotIndex = 0;
             RefreshSlots();
@@ -69,7 +68,6 @@ namespace SynergyUI
                 if (s?.kind == 0 && s.atomic != null && s.atomic != entry) s.atomic.branch = null;
             var atoms = LimitedTrunkAtoms();
             if (atoms.Count > 0 && branch != null) atoms[atoms.Count - 1].branch = branch;
-            _expandedAtoms.Add(entry);
             _selSlot = SelKind.Parallel;
             _selSlotIndex = atoms.Count - 1;
             RefreshSlots();
@@ -196,8 +194,10 @@ namespace SynergyUI
         /// 自由分支=引擎载荷（free），有限分支=门槛/产出载荷）：content 烘焙 reward-slot → tpl-reward-slot
         /// 跨级克隆进槽，视觉不再代码构建——slot-title 标题行 + head 摘要行 + editor 参数区。
         /// 非自由主干（局面门/产出条件——预算=门槛 Budget/条件 2）奖励参数按预算自动生成不可控
-        /// ——editor 恒隐藏、head 摘要无展开箭头（点击=选中奖励块）；
-        /// 自由主干（引擎）奖励无上限引擎封顶 6——维持手控：head 点击展开 editor 编辑数值。
+        /// ——editor 恒隐藏（无可编辑项）；
+        /// 自由主干（引擎）/代价门=手控参数：editor 常显编辑数值（奖励已填时）。
+        /// 2026-12-09 用户定案：卡头「点击展开」逻辑移除（旧口径「自由主干 head 点击展开 editor」废弃）
+        /// ——head 不带按钮，点击冒泡到本区=选中奖励块；▶/▼ 前缀随退役。
         /// 奖励=双通道（2026-11-07 分支奖励效果化；**2026-11-10 R4 修订**推翻 2026-11-08 阶段4
         /// 单通道——引擎分支恢复 then 原子+effectId 组合效果两通道并存，附加诅咒/祝福不经本槽）。</summary>
         private void MakeRewardSlot(RectTransform slot, BranchEntryData b)
@@ -241,7 +241,6 @@ namespace SynergyUI
             }
 
             // ---- head：奖励摘要行（空槽=填入提示）----
-            bool expanded = manualParams && _expandedRewards.Contains(b);
             var head = UiKit.FindDeep(area, "head") as RectTransform;
             var text = head != null ? UiKit.FindDeep(head, "text")?.GetComponent<TMP_Text>() : null;
             if (head == null || text == null)
@@ -267,7 +266,7 @@ namespace SynergyUI
                         string body = costGate
                             ? AtomText.RenderCostAtomEntry(reward)
                             : AtomText.RenderRewardAtomEntry(reward);
-                        text.text = (manualParams ? (expanded ? "▼ " : "▶ ") : "") + fxPrefix + body + more;
+                        text.text = fxPrefix + body + more;
                     }
                     else
                     {
@@ -293,23 +292,10 @@ namespace SynergyUI
                 BindCardButton(delNode, "删除", true, () =>
                 {
                     b.then?.Clear();
-                    _expandedRewards.Remove(b);
                     RefreshSlots();
                     RefreshLibrary(); // 全局唯一（隐藏口径）：奖励删除后该原子回归库
                 });
                 delNode.gameObject.SetActive(reward != null);
-            }
-            if (head != null)
-            {
-                var headBtn = head.gameObject.GetComponent<Button>() ?? head.gameObject.AddComponent<Button>();
-                headBtn.transition = Selectable.Transition.None;
-                headBtn.targetGraphic = head.GetComponent<Image>();
-                headBtn.onClick.RemoveAllListeners();
-                headBtn.onClick.AddListener(() =>
-                {
-                    if (free) ToggleRewardExpand(b);               // 自由主干=展开手控（多卡独立展开）
-                    else SelectSlot(SelKind.Reward, 0);            // 非自由主干=仅选中（无原子参数可编）
-                });
             }
 
             // ——「载荷效果」选择行（2026-11-10）：只有附加诅咒/祝福有主动·并列效果引用通道；
@@ -368,11 +354,13 @@ namespace SynergyUI
                 UiKit.FindDeep(area, "derivative")?.gameObject.SetActive(false);
             }
 
-            // ---- editor：参数区（非自由主干恒隐藏——2026-10-06 参数不可控定案）----
+            // ---- editor：参数区（非自由主干恒隐藏——2026-10-06 参数不可控定案；手控形态常显
+            //      ——2026-12-09 卡头展开逻辑移除；空槽无参数可编同样隐藏）----
+            bool showEditor = manualParams && reward != null;
             var editor = UiKit.FindDeep(area, "editor") as RectTransform;
             if (editor == null) Debug.LogError("[EffectComposer] tpl-reward-slot 缺 editor 参数区——检查 EffectUI.prefab");
-            else editor.gameObject.SetActive(expanded);
-            if (editor != null && expanded && reward != null)
+            else editor.gameObject.SetActive(showEditor);
+            if (editor != null && showEditor)
             {
                 var cfg = AtomicEffectTable.GetByHashId(reward.refId);
                 // 奖励位召唤（2026-11-20 定案）：数量恒 1——{value} 模板不开放输入
@@ -433,14 +421,14 @@ namespace SynergyUI
                     : "该原子无可调参数（无数值模板）——行为由描述与目标域决定");
             }
 
-            // 选中态高亮（2026-10-09：选中色改焦点蓝与原子槽一致（MarkSelected 同色）——只跟奖励槽选中走，选别处即褪色；编辑器展开不携带色）
+            // 选中态高亮（2026-10-09：选中色改焦点蓝与原子槽一致（MarkSelected 同色）——只跟奖励槽选中走，选别处即褪色；编辑器常显不携带色）
             if (_selSlot == SelKind.Reward && _selRewardSlot == 0)
             {
                 img.enabled = true; // 防御：组件禁用态强制开启——选中色必可见
                 img.color = new Color(70f / 255f, 110f / 255f, 170f / 255f, 0.32f);
             }
 
-            // 整区点击=选中该奖励块（head 有自己的按钮——其余区域冒泡到本区）
+            // 整区点击=选中该奖励块（卡头不带按钮——2026-12-09 展开逻辑移除，卡头点击同样冒泡到本区）
             var btn = area.gameObject.GetComponent<Button>();
             if (btn == null)
             {
@@ -711,22 +699,9 @@ namespace SynergyUI
                 ? t : AtomicEffectType.DealDamage;
         }
 
-        /// <summary>槽内原子卡展开切换（2026-10-06 定案：多卡独立展开——点击其他卡不再收起已展开卡；
-        /// 键=原子对象身份，换序/删除免下标维护，悬挂条目由 ClampSelection 渲染前剪除）。</summary>
-        private void ToggleExpand(AtomicEffectEntry atom)
-        {
-            if (atom == null) return;
-            if (!_expandedAtoms.Remove(atom)) _expandedAtoms.Add(atom);
-            RefreshSlots();
-        }
-
-        /// <summary>槽内 Then 奖励 editor 展开切换（仅自由主干可展开；键=槽分支载荷）。</summary>
-        private void ToggleRewardExpand(BranchEntryData b)
-        {
-            if (b == null) return;
-            if (!_expandedRewards.Remove(b)) _expandedRewards.Add(b);
-            RefreshSlots();
-        }
+        // 槽内原子卡 / Then 奖励 editor 的展开切换（ToggleExpand / ToggleRewardExpand 及 _expandedAtoms /
+        // _expandedRewards 展开态集合）已随 2026-12-09 用户定案删除：卡头不再可点展开，可编辑项常显
+        //（替代口径=MakeAtomCard / MakeRewardSlot 直接激活 editor）。
 
         // ---- 并列槽操作 ----
         private void MoveParallel(int index, int delta)
@@ -734,7 +709,6 @@ namespace SynergyUI
             int target = index + delta;
             if (index < 0 || index >= _graph.steps.Count || target < 0 || target >= _graph.steps.Count) return;
             (_graph.steps[index], _graph.steps[target]) = (_graph.steps[target], _graph.steps[index]);
-            // 展开键=对象身份——换序不动展开态（2026-10-06 多卡独立展开）
             if (_selSlot == SelKind.Parallel && _selSlotIndex == index) _selSlotIndex = target;
             else if (_selSlot == SelKind.Parallel && _selSlotIndex == target) _selSlotIndex = index;
             RefreshSlots();
@@ -748,7 +722,6 @@ namespace SynergyUI
                 {
                     var removed = _graph.steps[index]?.atomic;
                     var branch = removed?.branch;
-                    _expandedAtoms.Remove(removed); // 悬挂条目 ClampSelection 兜底剪除
                     _graph.steps.RemoveAt(index);
                     // 有限分支：删掉带分支的原子时，把门/奖励迁到新的最后原子（保持"挂最后原子"）
                     if (_mode == ComposeMode.LimitedBranch && branch != null)
@@ -761,7 +734,6 @@ namespace SynergyUI
                 case SelKind.Reward:
                     var br = BranchOfSlot(index);
                     br?.then?.Clear();
-                    if (br != null) _expandedRewards.Remove(br);
                     break;
             }
             RefreshSlots();
@@ -794,10 +766,11 @@ namespace SynergyUI
         }
 
         /// <summary>槽内 Then 奖励落槽（两槽定案）：写入该槽 branch.then（单奖励槽）。
-        /// 2026-10-06 定案：非自由主干奖励参数按预算自动生成不可控——落槽不展开（所属原子展开关闭）；
-        /// 自由主干（引擎）维持展开手控。参数归一在 MakeRewardSlot 渲染期 AutoFitRewardParams 统一执行。
+        /// 2026-10-06 定案：非自由主干奖励参数按预算自动生成不可控（editor 恒隐藏）；
+        /// 自由主干（引擎）/代价门=手控参数（editor 常显——2026-12-09 展开逻辑移除，无「落槽即展开」一说）。
+        /// 参数归一在 MakeRewardSlot 渲染期 AutoFitRewardParams 统一执行。
         /// 代价门（2026-11-06）：条目按代价域收窄锁侧（PayloadCostDomain——同 FillPayloadCost 口径），
-        /// 落槽即展开手控参数（value 可编·超3回退），不经 AutoFit。</summary>
+        /// 落槽即可手控参数（value 可编·超3回退），不经 AutoFit。</summary>
         private void DropBranchReward(LibPayload lp, int slotIndex)
         {
             var b = BranchOfSlot(slotIndex);
@@ -821,7 +794,6 @@ namespace SynergyUI
             b.then = new List<AtomicEffectEntry> { entry };
             // 前 6 引擎=原子单通道：清掉任何残留效果引用（旧数据/切引擎）
             if (free && ComposerCatalog.IsAtomOnlyEngine((BranchEngineKind)b.engine)) b.effectId = null;
-            if (free || costGate) _expandedRewards.Add(b); // 自由主干/代价门=落槽展开手控；其余不展开（参数自动生成）
             _selSlot = SelKind.Reward;
             _selRewardSlot = slotIndex;
             RefreshSlots();

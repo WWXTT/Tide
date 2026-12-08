@@ -199,8 +199,6 @@ namespace SynergyUI
             SynthesizeCostGateView(); // 代价门视图合成（2026-11-08 效果级化）：预设代价行同样进编辑视图
 
             _mode = InferMode(_graph);
-            _expandedAtoms.Clear();
-            _expandedRewards.Clear();
             EnsureDefaultSelection();
             SyncTimingDropdown();
             _activationDropdown?.SetIndex(ActivationIndex(_graph.header.ActivationType));
@@ -233,8 +231,6 @@ namespace SynergyUI
             SynthesizeCostGateView(); // 代价门视图合成（2026-11-08 效果级化）：库条目代价行进编辑视图
 
             _mode = InferMode(_graph);
-            _expandedAtoms.Clear();
-            _expandedRewards.Clear();
             EnsureDefaultSelection();
             SyncTimingDropdown();
             _activationDropdown?.SetIndex(ActivationIndex(_graph.header.ActivationType));
@@ -1033,7 +1029,6 @@ namespace SynergyUI
                 _graph.steps[s].atomic = entry;
             else
                 _graph.steps[s] = new EffectStepData { kind = 0, atomic = entry }; // 只读步（抉择等）整步替换
-            _expandedAtoms.Add(entry); // 落槽即展开新卡（多卡独立展开——旧卡不收起）
             _selSlotIndex = s; // 不自动前进——要填下一槽先手点该槽（规范：右侧点击只替换左侧选中位）
             RefreshSlots();
         }

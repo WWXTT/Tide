@@ -257,10 +257,9 @@ namespace SynergyUI
 
         // ======================================== 槽位选中（右侧点击=替换选中槽） ========================================
 
-        /// <summary>槽高亮（2026-10-05 实测修正：与展开卡一致）——展开卡所在槽即高亮；
-        /// 无展开时回落选中槽（库点击落点提示）。选中态=焦点底色（Outline 描边已随闪光体系退役）。</summary>
-        /// <summary>槽高亮（2026-10-06 二次修正）：颜色只跟选中槽走（单选——选别处即褪色）；
-        /// 展开态独立多卡并存（不收缩），不再携带高亮。选中态=焦点底色（Outline 描边已退役）。</summary>
+        /// <summary>槽高亮：颜色只跟选中槽走（单选——选别处即褪色）；选中态=焦点底色
+        ///（Outline 描边已随闪光体系退役）。旧口径「与展开卡一致 / 展开态多卡并存」已废弃
+        ///（2026-12-09 用户定案移除卡头展开逻辑——可编辑项常显，槽不再有展开态）。</summary>
         private void MarkSelected(RectTransform slot, SelKind kind, int index)
         {
             bool selected = _selSlot == kind && _selSlotIndex == index;
@@ -271,7 +270,7 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>槽点击=选中（整槽可点；卡片摘要点击会冒泡到槽——选中和展开并存）。</summary>
+        /// <summary>槽点击=选中（整槽可点）。卡头不带按钮（2026-12-09 展开逻辑移除）——点卡头冒泡到槽=选中本槽。</summary>
         private void SelectOnClick(RectTransform slot, SelKind kind, int index, bool disabled)
         {
             var btn = slot.gameObject.GetComponent<Button>();
@@ -296,7 +295,6 @@ namespace SynergyUI
         {
             if (kind == SelKind.Reward) _selRewardSlot = index;
             else _selSlotIndex = index;
-            // 2026-10-06 定案：选中槽不再收起任何展开卡（多卡独立展开）
             _selSlot = kind;
             RefreshSlots();
             RefreshRightPanels(); // 库按选中槽重过滤
@@ -321,10 +319,7 @@ namespace SynergyUI
         /// 奖励选中态须仍有分支载荷，门槛选中态（Gate）只在有限分支。</summary>
         private void ClampSelection()
         {
-            // 展开态防悬挂（2026-10-06 多卡独立展开）：键=对象身份——只保留仍挂在当前 steps 上的原子/分支
             var stepsNow = _graph.steps ?? new List<EffectStepData>();
-            _expandedAtoms.RemoveWhere(a => !stepsNow.Any(s => s?.kind == 0 && ReferenceEquals(s.atomic, a)));
-            _expandedRewards.RemoveWhere(br => !stepsNow.Any(s => s?.kind == 0 && ReferenceEquals(s.atomic?.branch, br)));
 
             switch (_mode)
             {
@@ -367,7 +362,7 @@ namespace SynergyUI
             {
                 tpl.name = "tpl-slot";
                 tpl.gameObject.SetActive(false);
-                // 模板内 atom-card 预先收起（克隆体由 MakeAtomCard 按需激活；editor 展开态才激活）
+                // 模板内 atom-card 预先收起（克隆体由 MakeAtomCard 按需激活）
                 var card = tpl.Find("atom-card");
                 if (card != null) card.gameObject.SetActive(false);
                 // 模板内 gate-card 预先收起（2026-10-30 预制体化：有限分支克隆体由 MakeGateCard 按需激活）
@@ -445,12 +440,11 @@ namespace SynergyUI
             UiKit.Size(lbl, fw: 1f);
         }
 
-        // 槽内原子卡：摘要行（描述+↑↓删除，点击展开）+ 展开态=内联编辑（prefab 静态模板：head/settings/editor）。
+        // 槽内原子卡：摘要行（描述+↑↓删除）+ 内联编辑常显（prefab 静态模板：head/des/editor）。
+        // 2026-12-09 用户定案：卡头「点击展开可编辑项」逻辑移除——可编辑项默认全部展示，卡头不再带按钮
+        //（▶/▼ 前缀随退役），点卡头冒泡到槽=选中本槽（SelectOnClick）。
         private void MakeAtomCard(RectTransform slot, AtomicEffectEntry atom, int index, SelKind selKind)
         {
-            // 展开态（2026-10-06 多卡独立展开）：键=原子对象身份——各卡互不收起
-            bool expanded = _expandedAtoms.Contains(atom);
-
             var card = slot.Find("atom-card") as RectTransform;
             if (card == null)
             {
@@ -459,10 +453,6 @@ namespace SynergyUI
             }
             card.gameObject.SetActive(true);
 
-            // 展开区（editor）默认收起——展开卡在下方按需激活（设置盒=content 级单例，不随卡）
-            UiKit.FindDeep(card, "editor")?.gameObject.SetActive(false);
-
-            var head = UiKit.FindDeep(card, "head");
             var text = UiKit.FindDeep(card, "text")?.GetComponent<TMP_Text>();
             if (text == null) Debug.LogError("[EffectComposer] atom-card 缺 text 摘要文本——检查 EffectUI.prefab");
             if (text != null)
@@ -470,7 +460,7 @@ namespace SynergyUI
                 // 2026-10-24 定案：换行/溢出表现归预制体（Text Wrapping Mode 在 prefab 上改）——代码只填字
                 // 2026-11-29 死亡计数增幅面板入口移除：旧［死亡计数增幅］尾巴同步停用（branch 形态已随
                 // 2026-11-20 原子属性化失效；atom.deathToll 的「增幅」标注由 AtomText.RenderAtomEntry 自带）
-                text.text = (expanded ? "▼ " : "▶ ") + AtomText.RenderAtomEntry(atom, _graph.header);
+                text.text = AtomText.RenderAtomEntry(atom, _graph.header);
                 // + (atom?.branch != null
                 //    && (BranchSettleKind)atom.branch.settle == BranchSettleKind.Engine
                 //    && (BranchEngineKind)atom.branch.engine == BranchEngineKind.DeathToll
@@ -478,18 +468,10 @@ namespace SynergyUI
                 UiKit.Size(text, fw: 1f);
             }
 
-            if (head != null)
-            {
-                bool par = selKind == SelKind.Parallel && _mode == ComposeMode.Parallel; // 换序仅并列双槽有意义
-                BindCardButton(UiKit.FindDeep(card, "up"), "↑", par, () => MoveParallel(index, -1));
-                BindCardButton(UiKit.FindDeep(card, "down"), "↓", par, () => MoveParallel(index, 1));
-                BindCardButton(UiKit.FindDeep(card, "del"), "删除", true, () => RemoveAtom(selKind, index));
-                var headBtn = head.gameObject.GetComponent<Button>() ?? head.gameObject.AddComponent<Button>();
-                headBtn.transition = Selectable.Transition.None;
-                headBtn.targetGraphic = head.GetComponent<Image>();
-                headBtn.onClick.RemoveAllListeners();
-                headBtn.onClick.AddListener(() => ToggleExpand(atom));
-            }
+            bool par = selKind == SelKind.Parallel && _mode == ComposeMode.Parallel; // 换序仅并列双槽有意义
+            BindCardButton(UiKit.FindDeep(card, "up"), "↑", par, () => MoveParallel(index, -1));
+            BindCardButton(UiKit.FindDeep(card, "down"), "↓", par, () => MoveParallel(index, 1));
+            BindCardButton(UiKit.FindDeep(card, "del"), "删除", true, () => RemoveAtom(selKind, index));
 
             // 原子表行四参数 des（2026-10-09 定案：作用范围/筛选标签/极性/费用基准——卡面常显）；
             // 传实例（2026-11-06）：组合器收窄/代价锁侧的作用范围按实例 kinds 收窄显示
@@ -498,9 +480,7 @@ namespace SynergyUI
             // 每原子目标行/衍生物行（2026-10-09 下沉定案：placeholder=数量+随机、derivative=召唤配置）
             void RefreshCard()
             {
-                if (text != null)
-                    text.text = (_expandedAtoms.Contains(atom) ? "▼ " : "▶ ")
-                        + AtomText.RenderAtomEntry(atom, _graph.header);
+                if (text != null) text.text = AtomText.RenderAtomEntry(atom, _graph.header);
                 RefreshName();
                 ValidateZones();
             }
@@ -512,8 +492,7 @@ namespace SynergyUI
                 allowDynamic: true); // 动态数量（2026-11-14）：仅主动效果主干预选数量生效（函数内再判）
             BindAtomDerivativeRow(card, atom);
 
-            if (expanded)
-                MakeAtomEditorInline(card, atom, selKind, text);
+            MakeAtomEditorInline(card, atom, selKind, text); // 可编辑项常显（2026-12-09：无展开态）
         }
 
         /// <summary>prefab 的 amplification Toggle（2026-11-10 用户定案）：只对带 {value} 的非引擎原子、
@@ -580,7 +559,9 @@ namespace SynergyUI
 
         /// <summary>原子内联编辑器（prefab 静态 editor 节点：field-value 输入行[内含 slider-amp]）。
         /// headLabel=卡片摘要行（值/随机改动原地重渲，不重建槽区——修复滑条拖动中失焦）。
-        /// 2026-10-09 持续行/每原子目标行迁出编辑器：持续档随指示物层化退役；数量/随机/衍生物=卡面常显行。</summary>
+        /// 2026-10-09 持续行/每原子目标行迁出编辑器：持续档随指示物层化退役；数量/随机/衍生物=卡面常显行。
+        /// 2026-12-09 起恒由 MakeAtomCard 调用（卡头展开逻辑移除——可编辑项常显）；关键词类原子编辑器内
+        /// 无可编辑项 → 整个 editor 隐藏（常显口径下不留空白带）。</summary>
         private void MakeAtomEditorInline(RectTransform card, AtomicEffectEntry atom, SelKind selKind, TMP_Text headLabel)
         {
             var editor = UiKit.FindDeep(card, "editor");
@@ -609,7 +590,7 @@ namespace SynergyUI
             void RefreshTexts()
             {
                 if (headLabel != null)
-                    headLabel.text = "▼ " + AtomText.RenderAtomEntry(atom, _graph.header);
+                    headLabel.text = AtomText.RenderAtomEntry(atom, _graph.header);
                 RefreshName();
                 ValidateZones(); // 值/随机改动可能触发预算超限——原地复验
             }
@@ -618,10 +599,10 @@ namespace SynergyUI
             var sliderNode = UiKit.FindDeep(editor, "slider-amp");
 
             // ---- 关键词类原子（MountKinds 含 Keyword 位）：卡面行已承载参数——编辑器内无参数可编 ----
+            //（2026-12-09 常显口径：无可编辑项则整个 editor 隐藏——否则留一条空白带）
             if (mounts.Contains(MountKind.Keyword))
             {
-                valueNode?.gameObject.SetActive(false);
-                sliderNode?.gameObject.SetActive(false);
+                editor.gameObject.SetActive(false);
                 return;
             }
 

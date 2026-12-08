@@ -639,9 +639,10 @@ namespace SynergyUI
                 BuildHistoryRow(records[i], i);
         }
 
-        /// <summary>历史行（S6c；history-row 预制体实例）：节点契约=根：行底 Image+Button，子：
+        /// <summary>历史行（S6c；history-row 预制体实例）：节点契约=根：行底 Image+Button，子树内按名深找
         /// lbl-result（胜负·对手名，胜 ToastGreen/负 ErrorRed）/ lbl-decks（双方卡组「A」 vs 「B」）/
-        /// lbl-time（MM-dd HH:mm）；整行可点选中。</summary>
+        /// lbl-time（MM-dd HH:mm）；整行可点选中。行内为两行式（2026-12-09 换肤定版）：lbl-result 与
+        /// lbl-time 同在 row-head 行、lbl-decks 占第二行——容器层级由预制体携带，代码不认容器只按名取。</summary>
         private void BuildHistoryRow(EncounterRecord record, int index)
         {
             var row = InstantiateRow("history-row", _historyList, "history-" + index);
@@ -827,8 +828,9 @@ namespace SynergyUI
         }
 
         /// <summary>房间列表行（双源共用：LAN room-{i} / TapTap tap-room-{i}；room-row 预制体实例）：
-        /// 节点契约=根：底图（无 Button——不整行点击，加入只走行内按钮），子：lbl-room（房名，
-        /// 弹性吃满剩余宽）、lbl-host（房主/人数）、input-pwd（行内密码输入——有密码房才显示，
+        /// 节点契约=根：底图（无 Button——不整行点击，加入只走行内按钮），子树内按名深找：
+        /// lbl-room（房名）与 lbl-host（房主/人数）——2026-12-09 换肤起同在 text-col 里上下两行、
+        /// 吃满剩余宽；input-pwd（行内密码输入——有密码房才显示，
         /// 无密码房隐藏不占行宽）、btn-enter（「进入房间」按钮）。密码房空密码点进入=SetError
         /// 不发连接；进入密码=onEnter(行内输入)。</summary>
         private void BuildRoomRow(string name, string roomName, string hostText, bool hasPassword,

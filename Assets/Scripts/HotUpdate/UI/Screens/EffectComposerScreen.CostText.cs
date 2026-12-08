@@ -709,8 +709,6 @@ namespace SynergyUI
                 _presetSnapshotHash = null;
             _graph = CardEffectToGraph(null, out _);
             _mode = InferMode(_graph);
-            _expandedAtoms.Clear();
-            _expandedRewards.Clear();
             EnsureDefaultSelection();
             SyncTimingDropdown();
             SyncActivationVisibility();
@@ -780,7 +778,8 @@ namespace SynergyUI
         /// →自由分支：保留首个引擎行（无则清空提示先选引擎主干），奖励随载荷保留；
         /// →有限分支：保留首个非引擎原子，门槛/奖励保留（引擎载荷不跟普通原子）；
         /// →连接光环：清 steps（仪典步不入）、箭头重选（光环字段只在光环形态存续）；
-        /// →规则光环：清 LinkAuras/箭头，保留仪典步。切换后收起展开卡。</summary>
+        /// →规则光环：清 LinkAuras/箭头，保留仪典步。（旧「切换后收起展开卡」已随 2026-12-09 卡头展开
+        /// 逻辑移除而废弃——可编辑项常显，无展开态可收。）</summary>
         private void SwitchMode(ComposeMode newMode)
         {
             if (newMode == _mode) return;
@@ -898,8 +897,6 @@ namespace SynergyUI
             // 逐原子目标制（2026-10-09；2026-11-30 2.5b TargetKinds 字段删除——无残留可清）
 
             _mode = newMode;
-            _expandedAtoms.Clear();
-            _expandedRewards.Clear();
             EnsureDefaultSelection();
             RefreshAll();
         }

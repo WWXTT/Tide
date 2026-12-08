@@ -9,9 +9,10 @@ namespace Tide.HotUpdateTools
     /// <summary>
     /// 收集所有资源但排除 Launch 启动场景。
     /// Launch 是 AOT 构建场景（EditorBuildSettings 直打进包），若再被 Scene 收集组收进 bundle 会双打包。
-    /// 另排除三处独立分发/不应进热更包的目录（2026-10-18 包体去重）：
-    /// YGOMonstersRig=模型库走 MonsterRigBundleBuilder 独立 bundle（StreamingAssets/MonsterRig）；
+    /// 另排除两处不应进热更包的目录（2026-10-18 包体去重）：
     /// Samples=引擎包示例；StreamingAssets=独立 bundle 输出地（收集会二次装箱）。
+    /// （原第三处「YGOMonstersRig 模型库」排除项已随 2026-12-09 换库删除：旧库已移除，现行模型库
+    /// SyntyMonsters 不在本组收集范围 Assets/Scenes 内，由 MonsterRig 专组收录。）
     /// 再排除 LightingData.asset（2026-10-23 502 修复）：烘焙光照数据是 editor-only 资产，
     /// Unity 拒收进 AssetBundle——Main 场景烘焙后生成 Assets/Scenes/Main/LightingData.asset，
     /// 被本组当主资产收进 assets_scenes_main.bundle，拒收后 bundle 为空不产出，打包 501/502。
@@ -21,7 +22,6 @@ namespace Tide.HotUpdateTools
     {
         private static readonly string[] ExcludedFolders =
         {
-            "Assets/Art/YGOMonstersRig/",
             "Assets/Samples/",
             "Assets/StreamingAssets/",
         };

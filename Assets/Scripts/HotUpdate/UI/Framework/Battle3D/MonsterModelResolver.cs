@@ -10,9 +10,9 @@ namespace SynergyUI
     /// ② 卡名与模型目录名精确匹配（忽略大小写）命中；
     /// ③ 未命中按 CardId 稳定哈希（FNV-1a）落目录清单——同卡恒同模型、跨会话确定；
     /// ④ prefab 加载失败/清单空 → null（调用方摆占位胶囊）。
-    /// 模型与名单来源 = StreamingAssets bundle（2026-10-17 安卓/PC 双端定案，MonsterRigAssets：
-    /// 打包侧只收 prefab+预览图齐全的目录，内嵌 #names 名单）；排序 + 稳定哈希保证下标
-    /// 跨会话/跨平台稳定。解析路径日志留痕（LastPolicy）。
+    /// 模型与名单来源 = 模型库（2026-12-09 换库：Assets/Art/SyntyMonsters，经 MonsterRigAssets 取——
+    /// Yoo MonsterRig 组或编辑器直读；打包侧只收 prefab+预览图齐全的目录，内嵌 #names 名单）；排序 +
+    /// 稳定哈希保证下标跨会话/跨平台稳定。解析路径日志留痕（LastPolicy）。
     /// </summary>
     public static class MonsterModelResolver
     {
@@ -66,7 +66,7 @@ namespace SynergyUI
         {
             if (_names != null) return;
             _names = MonsterRigAssets.Names(); // 已 Ordinal 排序（失败空表由 Names 内部报 Error）
-            Debug.Log("[BattleField] 怪兽模型清单：" + _names.Length + " 个可用模型（StreamingAssets/MonsterRig bundle）");
+            Debug.Log("[BattleField] 怪兽模型清单：" + _names.Length + " 个可用模型（模型库 MonsterRigAssets）");
         }
 
         /// <summary>FNV-1a 32 位（跨会话/平台确定）。</summary>

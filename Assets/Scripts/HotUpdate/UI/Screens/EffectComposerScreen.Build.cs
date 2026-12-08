@@ -186,8 +186,6 @@ namespace SynergyUI
                 _presetSourceId = null;
                 _presetSnapshotHash = null;
                 _returnToCardComposer = false; // 上次会话回跳标记不跨访问残留
-                _expandedAtoms.Clear();
-                _expandedRewards.Clear();
             }
 
             // 库效果编辑会话（2026-11-06 通道补全——此前过渡态只跳转不载入）：卡组合界面右栏「编辑」

@@ -5,16 +5,21 @@ using UnityEngine;
 namespace Tide.HotUpdate
 {
     /// <summary>
-    /// YGOMonstersRig 资源加载器（2026-10-18 打包换装：StreamingAssets 专包 → YooAsset MonsterRig 组）：
+    /// 怪物模型库资源加载器（2026-12-09 换库：旧方块库 YGOMonstersRig 已移除，现行模型库 =
+    /// Assets/Art/SyntyMonsters——人形按世界观分 Humanoid/&lt;世界观&gt;/&lt;模型名&gt;/、非人形平铺
+    /// NonHumanoid/&lt;模型名&gt;/，每个模型目录 = 同名 prefab + 同名 png 立绘；2026-10-18 打包换装：
+    /// StreamingAssets 专包 → YooAsset MonsterRig 组）：
     /// 寻址约定不变（打包侧规则 YooCollectRules.RigModelAddress）——prefab=模型名、预览图=名#preview
     /// （多切片取 rect 面积最大者，2026-10-16 定案）、名单 TextAsset=#names。真机数据源=Yoo 热更包
-    /// （TIDE_HYBRID_YOO 未定义时整档编译掉）；编辑器兜底 AssetDatabase 直读源目录（改模型即所见，
-    /// 免重打包——真机内容以包为准，发布前须重跑 Tools/打包/YooAsset资源打包 对齐）。
+    /// （TIDE_HYBRID_YOO 未定义时整档编译掉）；编辑器兜底 AssetDatabase 直读源目录（按模型名在库内定位，
+    /// 改模型即所见，免重打包——真机内容以包为准，发布前须重跑 Tools/打包/YooAsset资源打包 对齐）。
     /// 失败不静默：真机名单空打 Error；调用方回落占位（MonsterModelResolver 占位胶囊/卡面占位图）。
     /// </summary>
     public static class MonsterRigAssets
     {
-        private const string RigRootEditor = "Assets/Art/YGOMonstersRig"; // 编辑器兜底直读根（同 editor 工具）
+        private const string RigRootEditor = "Assets/Art/SyntyMonsters"; // 模型库根（名单生成器 YooPackBuilder 同源）
+        private const string HumanoidRoot = RigRootEditor + "/Humanoid";     // 人形：<世界观>/<模型名>/
+        private const string NonHumanoidRoot = RigRootEditor + "/NonHumanoid"; // 非人形：<模型名>/
         /// <summary>名单地址（双源：editor 规则 RigModelAddress——改一处须两处一起改）</summary>
         public const string NamesAddress = "#names";
         /// <summary>预览图地址后缀（双源：editor 规则 RigModelAddress）</summary>
@@ -60,14 +65,45 @@ namespace Tide.HotUpdate
             }
 #endif
 #if UNITY_EDITOR
-            return UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
-                RigRootEditor + "/" + name + "/" + name + ".prefab");
+            var dir = ModelDirEditor(name);
+            return dir != null
+                ? UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/" + name + ".prefab")
+                : null;
 #else
             return null;
 #endif
+    }
+
+#if UNITY_EDITOR
+        /// <summary>编辑器兜底：按模型名定位模型目录——人形 Humanoid/&lt;世界观&gt;/&lt;name&gt;、非人形
+        /// NonHumanoid/&lt;name&gt;，以「同名 prefab 在场」为准；null=库内无此模型。只收裸名：卡名当模型名
+        /// 探测（MonsterModelResolver 同名档）是常态，带路径分隔符的名字一律不落盘查找。</summary>
+        private static string ModelDirEditor(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) return null;
+            if (System.IO.Directory.Exists(HumanoidRoot))
+            {
+                foreach (var world in System.IO.Directory.GetDirectories(HumanoidRoot))
+                {
+                    var dir = world + "/" + name;
+                    if (System.IO.File.Exists(dir + "/" + name + ".prefab")) return dir;
+                }
+            }
+            var flat = NonHumanoidRoot + "/" + name;
+            return System.IO.File.Exists(flat + "/" + name + ".prefab") ? flat : null;
         }
 
-        /// <summary>预览图子精灵（Multiple 模式）：取 rect 面积最大者。2026-10-16 定案（用户：
+        /// <summary>目录 = 可用模型（&lt;目录名&gt;.prefab + &lt;目录名&gt;.png 齐全，同打包器
+        /// YooPackBuilder.RefreshRigManifest 口径）时登记目录名。</summary>
+        private static void AddModelNameIfComplete(List<string> list, string dir)
+        {
+            var n = System.IO.Path.GetFileName(dir);
+            if (System.IO.File.Exists(dir + "/" + n + ".prefab") && System.IO.File.Exists(dir + "/" + n + ".png"))
+                list.Add(n);
+        }
+#endif
+
+    /// <summary>预览图子精灵（Multiple 模式）：取 rect 面积最大者。2026-10-16 定案（用户：
         /// 「下有 _0/_1 类似情况一律显示 _0」）：多切片表的其余切片是自动切片碎片（8×8 级），
         /// "首个 Sprite"依赖 API 未定义的返回序不可靠；且 17 张多切片表中 GreenPhantomKing/Tyhone/
         /// WingsOfWickedFlame 的 _0 本身是碎片、真图在 _1/_2，按面积取恰好=其余 14 表的 _0 与这 3 表的真图。
@@ -111,8 +147,9 @@ namespace Tide.HotUpdate
             if (best == null)
             {
                 long bestArea = -1;
-                foreach (var asset in UnityEditor.AssetDatabase.LoadAllAssetsAtPath(
-                    RigRootEditor + "/" + name + "/" + name + ".png"))
+                var dir = ModelDirEditor(name);
+                if (dir == null) { _previewCache[name] = null; return null; }
+                foreach (var asset in UnityEditor.AssetDatabase.LoadAllAssetsAtPath(dir + "/" + name + ".png"))
                     if (asset is Sprite sprite)
                     {
                         var area = (long)sprite.rect.width * (long)sprite.rect.height;
@@ -173,20 +210,20 @@ namespace Tide.HotUpdate
 #if UNITY_EDITOR
             if (list.Count == 0)
             {
-                // 兜底直扫源目录（同打包器口径：prefab+同名png 齐全才算）
-                foreach (var dir in System.IO.Directory.GetDirectories(RigRootEditor))
-                {
-                    var n = System.IO.Path.GetFileName(dir);
-                    if (!System.IO.File.Exists(RigRootEditor + "/" + n + "/" + n + ".prefab")) continue;
-                    if (!System.IO.File.Exists(RigRootEditor + "/" + n + "/" + n + ".png")) continue;
-                    list.Add(n);
-                }
+                // 兜底直扫源目录（同打包器口径：prefab+同名png 齐全才算）：人形逐世界观一层、非人形平铺一层
+                if (System.IO.Directory.Exists(HumanoidRoot))
+                    foreach (var world in System.IO.Directory.GetDirectories(HumanoidRoot))
+                        foreach (var dir in System.IO.Directory.GetDirectories(world))
+                            AddModelNameIfComplete(list, dir);
+                if (System.IO.Directory.Exists(NonHumanoidRoot))
+                    foreach (var dir in System.IO.Directory.GetDirectories(NonHumanoidRoot))
+                        AddModelNameIfComplete(list, dir);
             }
 #endif
             list.Sort(StringComparer.Ordinal);
             _names = list.ToArray();
             if (_names.Length == 0)
-                Debug.LogError("[MonsterRigAssets] 怪兽模型名单为空（包未打包或为空）");
+                Debug.LogError("[MonsterRigAssets] 怪兽模型名单为空（模型库缺失或未打包）");
             return _names;
         }
     }
