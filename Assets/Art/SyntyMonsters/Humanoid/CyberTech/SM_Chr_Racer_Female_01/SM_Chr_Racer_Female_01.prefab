@@ -63,6 +63,16 @@ PrefabInstance:
       propertyPath: m_Name
       value: SM_Chr_Racer_Female_01
       objectReference: {fileID: 0}
+    - target: {fileID: 4907557935159586843, guid: d614c2ce996c21b43bdd8c6cc03083f5,
+        type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 7ca1c84d6c0467e4e93430e822d990a0, type: 2}
+    - target: {fileID: 4907557935159586843, guid: d614c2ce996c21b43bdd8c6cc03083f5,
+        type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:

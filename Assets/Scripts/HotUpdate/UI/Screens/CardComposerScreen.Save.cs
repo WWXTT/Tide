@@ -32,7 +32,9 @@ namespace SynergyUI
 
         // 2026-10-13 立绘随卡类型定案：生物=模型库模型名（卡面立绘+战场 3D 同名双源；2026-12-09 起模型库
         // = Assets/Art/SyntyMonsters，旧方块库 YGOMonstersRig 已移除）；
-        // 2026-10-15 法术/结界=无合适立绘（缺省空白不放图）——画廊无选项。
+        // 法术/结界：2026-10-15 曾=无合适立绘（画廊无选项）→ 2026-11-06 改为各一张默认图 Title；
+        // 2026-12-09 结界增建筑库（Assets/Art/SyntyMonsters/Building，塔/基站——Title 之外逐个列出，
+        // 卡面立绘+战场建筑同名双源，MonsterRigAssets.BuildingNames）；法术仍只有 Title。
         // 2026-10-21 虚拟化：贴片结构建一次（MakeArtTile 工厂——2026-12-09 换肤起=克隆烘焙模板
         // art-gallery/Content/tpl-tile），数据/高亮反复绑（BindArtTile）——
         // 换类型才重铺，载入/新建卡只重绑可见格（滚动位置不再被重置）。
@@ -56,6 +58,11 @@ namespace SynergyUI
                 // ACard.prefab 同图已烘为两类型块的立绘占位，未选时卡面回落同一张图）
                 if (string.IsNullOrEmpty(_galleryQuery) || "Title".IndexOf(_galleryQuery, StringComparison.OrdinalIgnoreCase) >= 0)
                     _artNames.Add("Title");
+                // 2026-12-09 结界建筑库：结界类型在 Title 之后列出建筑（立绘=库内同名 png，战场=同名建筑）
+                if (_kind == CardKind.Enchantment)
+                    foreach (var n in Tide.HotUpdate.MonsterRigAssets.BuildingNames())
+                        if (string.IsNullOrEmpty(_galleryQuery) || n.IndexOf(_galleryQuery, StringComparison.OrdinalIgnoreCase) >= 0)
+                            _artNames.Add(n);
             }
             // 2026-11-06 去占位定案：占位项（清空立绘）退役——画廊只列真实可选图；
             // 未选立绘（null）=无高亮格，卡面回落烘焙占位图
@@ -64,10 +71,10 @@ namespace SynergyUI
             _galleryList.SetGrid(_artNames.Count); // 格几何（184×184·间8·2 列）由 Attach 从 GLG 吸收（2026-10-27 左栏 400 两列化）
         }
 
-        /// <summary>生物立绘可选名（=模型名，与战场 MonsterModelResolver 同源：StreamingAssets bundle
-        /// 内嵌 #names 名单，全平台同一条路径）。打包侧只收「prefab+预览图齐全」的目录——名单即全部可选。
-        /// 旧编辑器直扫 YGOMonstersRig 目录版已随 2026-10-17 StreamingAssets 化退役（#if 空体正是
-        /// CS0161 根因：非编辑器编译下方法体无 yield 无 return）。</summary>
+        /// <summary>生物立绘可选名（=模型名，与战场 MonsterModelResolver 同源：MonsterRigAssets.Names()
+        /// ——真机 #names 名单/编辑器直扫源目录，全平台同一条路径）。打包侧只收「prefab+预览图齐全」的
+        /// 目录——名单即全部可选。旧编辑器直扫 YGOMonstersRig 目录版已随 2026-10-17 StreamingAssets 化退役
+        ///（#if 空体正是 CS0161 根因：非编辑器编译下方法体无 yield 无 return）。</summary>
         private static IEnumerable<string> CreatureArtNames()
         {
             return Tide.HotUpdate.MonsterRigAssets.Names();

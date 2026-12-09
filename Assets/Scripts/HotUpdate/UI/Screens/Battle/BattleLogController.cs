@@ -231,7 +231,10 @@ namespace SynergyUI
         }
 
         /// <summary>种子行绑定（Build 期；节点由 BattleUI 烘焙在 log-list 面板内——lbl-seed 文本位 +
-        /// btn-copy-seed 复制钮，未烘焙 LogWarning 一次提示补位；排版随预制体）。</summary>
+        /// btn-copy-seed 复制钮，排版随预制体；未烘焙 LogWarning 一次提示补位）。
+        /// 2026-12-09 BattleUI 换肤：种子行已烘焙为面板底部常驻页脚 log-list/viewport/seed-row
+        ///（lbl-seed + btn-copy-seed「复制」；带底色盖在滚动区之上、content 底部留白 56 让末行能滚到
+        /// 它上方；放在滚动视口的遮罩内——面板收起（高度 0）时随视口裁掉，不挡 btn-log 的点击）。</summary>
         public void BindSeed(RectTransform scope)
         {
             if (scope == null) return;

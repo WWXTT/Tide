@@ -75,8 +75,8 @@ namespace Tide.HotUpdateTools
             // 相对路径寻址（去 Assets/ 前缀）——BattleHex 网格/预制体等同名异扩展在文件名寻址下撞址（2026-10-18 审计）
             AddGroup(package, "ArtRuntime", "Assets/Art", "CollectRuntimeArt",
                 ECollectorType.MainAssetCollector, "AddressByRelativePath");
-            // 模型库：专用寻址（prefab=名、png=名#preview、_manifest.txt=#names）+ 完整性过滤（残缺目录整组出局）
-            // （2026-12-09 换库：旧方块库 YGOMonstersRig 已移除，模型库=Assets/Art/SyntyMonsters）
+            // 模型库：专用寻址（prefab=名、png=名#preview、_manifest.txt=#names、_buildings.txt=#buildings 结界建筑名单）+ 完整性过滤（残缺目录整组出局）
+            // （2026-12-09 换库：旧方块库 YGOMonstersRig 已移除，模型库=Assets/Art/SyntyMonsters；同日增 Building/ 结界建筑，同组同规则）
             AddGroup(package, "MonsterRig", "Assets/Art/SyntyMonsters", "CollectRigComplete",
                 ECollectorType.MainAssetCollector, "RigModelAddress");
 

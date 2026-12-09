@@ -867,8 +867,9 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>压掉浏览态三件（title/lines/cards——BattleRegionPanel 的代码子物体；名字单源
-        /// 在 BattleScreen）。返回原显隐清单供 RestoreBrowseNodes 还原（Run/预览/文本/下拉共用）。</summary>
+        /// <summary>压掉浏览态三件（title/lines/cards——2026-12-09 起为 BattleUI.prefab 烘焙节点、由
+        /// BattleRegionPanel 按名绑定，不再代码现搭；名字与本处清单单源）。返回原显隐清单供
+        /// RestoreBrowseNodes 还原（Run/预览/文本/下拉共用）。</summary>
         private List<KeyValuePair<GameObject, bool>> HideBrowseNodes()
         {
             var hidden = new List<KeyValuePair<GameObject, bool>>();

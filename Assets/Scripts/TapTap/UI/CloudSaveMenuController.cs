@@ -9,24 +9,30 @@ using UnityEngine.UI;
 namespace CloudSave
 {
     /// <summary>
-    /// 设置面板账号区控制器（2026-11-23 烘焙改版）：登录/退出登录/存档上传/云存档下载四钮
-    ///（slot-login/slot-logout/up-cloud/down-cloud）烘焙在 MainUI.prefab panel-settings，
-    /// 本类只按名绑定与填数（UI 只绑定不生成）；TapLoginBadge/CloudSaveEntry/CloudSavePanel
-    /// 三件注入预制体退役。显隐门禁（2026-11-23 用户定案）=**登录后才显示退出登录与两个存档钮**，
-    /// 登录钮默认显示（未登录=「登录」可点，登录成功原地换用户名；2026-11-24 用户定案：编辑器/
-    /// 不支持平台不再整体隐藏——登录钮照常显示，点击经 toast 提示「未配置或平台不支持」）。
-    /// 唯一整体缺席=本地单机风味（Tide.TapTap 程序集不编译、TapBridge.Module=null，由
-    /// HotUpdate 侧 MainMenuScreen.BindSettingsPanel 隐藏账号区）。
+    /// 设置面板账号区控制器（2026-11-23 烘焙改版；2026-12-09 设置全局化）：登录/退出登录/存档上传/
+    /// 云存档下载四钮（slot-login/slot-logout/up-cloud/down-cloud）烘焙在全局设置层预制体
+    /// Assets/Art/Prefab/SettingUI.prefab 的 panel-settings（原在 MainUI.prefab，随「设置抽成全局
+    /// 按钮 + 独立预制体」迁出），本类只按名绑定与填数（UI 只绑定不生成）；TapLoginBadge/
+    /// CloudSaveEntry/CloudSavePanel 三件注入预制体退役。显隐门禁（2026-11-23 用户定案）=**登录后
+    /// 才显示退出登录与两个存档钮**，登录钮默认显示（未登录=「登录」可点，登录成功原地换用户名；
+    /// 2026-11-24 用户定案：编辑器/不支持平台不再整体隐藏——登录钮照常显示，点击经 toast 提示
+    /// 「未配置或平台不支持」）。
+    /// 唯一整体缺席=本地单机风味（Tide.TapTap 程序集不编译、TapBridge.Module=null，由 HotUpdate 侧
+    /// SettingsLayer.Bind 隐藏账号区）。
     /// 云恢复完成=**原地刷新**（数据已由 GameDataReload 全量失效，重订教学事件+刷门槛即读新
-    /// 数据——2026-11-22 用户定案，旧清栈回启动页链退役）。上传/下载/登录失败结果经
-    /// TipPromptHost toast 反馈（旧 CloudSavePanel 面板与状态行一并退役）。
-    /// 经 TapModule.OnMainMenuBuilt/Enter/Exit 驱动；本地单机风味本类不编译——入口整体缺席。
-    /// 控制器随 TapModule 进程级存续、每任主菜单 Build 重绑（事件订阅在控制器方法上，跨屏重订对称）。
+    /// 数据——2026-11-22 用户定案，旧清栈回启动页链退役）；设置面板可在任何界面打开（2026-12-09），
+    /// 恢复时若当前不在主菜单则回主菜单（善后统一经 SettingsLayer.AfterCloudRestore）。
+    /// 上传/下载/登录失败结果经 TipPromptHost toast 反馈（旧 CloudSavePanel 面板与状态行一并退役）。
+    /// 驱动口=TapModule.OnSettingsBuilt（建层接线一次）/ OnMainMenuEnter·Exit / OnSettingsOpenChanged；
+    /// 本地单机风味本类不编译——入口整体缺席。
+    /// 云存档事件订阅窗口（2026-12-09 起）=「主菜单在场」或「设置面板展开」二者任一成立期间
+    ///（旧口径=仅主菜单在场；账号区现在任何界面都可能被看到，须跟着面板走）。
+    /// 控制器随 TapModule 进程级存续、每次建层重绑（事件订阅跨屏/跨面板开关对称）。
     /// </summary>
     public sealed class CloudSaveMenuController
     {
-        private MainMenuScreen _menu;
-        private RectTransform _root; // 当前主菜单根（toast/确认框挂点——Build 时刷新）
+        private SettingsLayer _settings; // 全局设置层（建层时注入；单机风味/预制体缺失=可能为 null）
+        private RectTransform _root;     // 提示/确认框挂点=设置层根（压在设置面板之上）；层缺席时回落主菜单根
 
         private Button _loginButton;
         private TMP_Text _loginLabel;    // slot-login 的 label：未登录=「登录/登录中…」，已登录=用户名
@@ -36,15 +42,20 @@ namespace CloudSave
         private bool _loggingIn;
         private TipPromptHost _tips;     // 上传/下载结果与游客闸提示
 
-        /// <summary>主菜单 Build 期：账号区四钮按名绑定+登录态刷新。登录钮默认显示（2026-11-24
-        /// 用户定案：不按 IsSupported 隐藏——未登录态只显示登录钮，编辑器/不支持平台点击经
-        /// toast 提示不可用）；缺节点 LogError 不静默。</summary>
-        public void Build(MainMenuScreen menu)
+        private bool _menuActive;     // 主菜单在场（OnEnter 起到 OnExit 止）
+        private bool _settingsOpen;   // 设置面板展开中
+        private bool _subscribed;     // 云存档事件当前是否已订阅（= _menuActive || _settingsOpen）
+
+        /// <summary>设置层建层期：账号区四钮按名绑定+登录态刷新（TapModule.OnSettingsBuilt 转发，
+        /// 全局设置层首次切屏时调一次）。登录钮默认显示（2026-11-24 用户定案：不按 IsSupported
+        /// 隐藏——未登录态只显示登录钮，编辑器/不支持平台点击经 toast 提示不可用）；缺节点 LogError
+        /// 不静默。提示/确认框改挂设置层根（后于面板插入=压在面板之上）。</summary>
+        public void Build(SettingsLayer settings)
         {
-            _menu = menu;
-            _root = menu.Root;
-            _tips = new TipPromptHost(() => _root);
-            _loggingIn = false; // 上一任主菜单登录中途退屏的残留——防新屏登录钮永久禁用
+            _settings = settings;
+            _root = settings != null ? settings.Root : null;
+            if (_tips == null) _tips = new TipPromptHost(() => _root);
+            _loggingIn = false; // 上一任设置层/主菜单登录中途退出的残留——防新屏登录钮永久禁用
 
             _loginButton = BindAccountButton("slot-login", OnLoginClicked);
             _loginLabel = _loginButton != null ? _loginButton.GetComponentInChildren<TMP_Text>(true) : null;
@@ -54,27 +65,60 @@ namespace CloudSave
             RefreshAccountArea();
         }
 
-        /// <summary>主菜单进场：云侧事件订阅 + 账号区刷新 + 启动链挂起询问补问。</summary>
+        /// <summary>主菜单进场：静默续登在 TapModule；此处=云存档事件订阅 + 账号区刷新 + 启动链
+        /// 挂起询问补问。设置层缺席（预制体缺失）时提示/确认框回落挂主菜单根，补问照常可出。</summary>
         public void OnEnter(MainMenuScreen menu)
         {
-            if (_menu == null) Build(menu); // Build 未走过的兜底（正常链路 Show 必先 Build）
-            CloudSyncServiceRef.OnStateChanged += RefreshAccountArea;
-            CloudSyncServiceRef.OnRestoreSuggested += OnCloudRestoreSuggested;
-            CloudSyncServiceRef.OnRestored += OnCloudRestored;
-            TapAccountService.OnAccountChanged += RefreshAccountArea;
-            SynergyUI.Online.TapAccountService.OnChanged += RefreshAccountArea; // 用户名源（PUBLIC_PROFILE 侧）
+            if (_root == null && menu != null) _root = menu.Root;
+            if (_tips == null) _tips = new TipPromptHost(() => _root);
+            _menuActive = true;
+            SyncSubscriptions();
             RefreshAccountArea();
             if (CloudSyncServiceRef.PendingRestorePrompt) OnCloudRestoreSuggested(); // 启动链询问时主菜单未就绪——进场补问
         }
 
-        /// <summary>主菜单离场：退订（无面板可关——旧 CloudSavePanel 弹窗链已退役）。</summary>
+        /// <summary>主菜单离场：订阅窗口收窄到「设置面板是否仍展开」（面板开着则保留到收起）。</summary>
         public void OnExit(MainMenuScreen menu)
         {
-            CloudSyncServiceRef.OnStateChanged -= RefreshAccountArea;
-            CloudSyncServiceRef.OnRestoreSuggested -= OnCloudRestoreSuggested;
-            CloudSyncServiceRef.OnRestored -= OnCloudRestored;
-            TapAccountService.OnAccountChanged -= RefreshAccountArea;
-            SynergyUI.Online.TapAccountService.OnChanged -= RefreshAccountArea;
+            _menuActive = false;
+            SyncSubscriptions();
+        }
+
+        /// <summary>设置面板开/关（任何界面）：开=纳入订阅窗口 + 账号区刷新 + 挂起询问补问；
+        /// 关=主菜单不在场时退出订阅窗口。</summary>
+        public void OnOpenChanged(SettingsLayer settings, bool open)
+        {
+            if (settings != null) _settings = settings;
+            if (_root == null && settings != null) _root = settings.Root;
+            _settingsOpen = open;
+            SyncSubscriptions();
+            if (!open) return;
+            RefreshAccountArea();
+            if (CloudSyncServiceRef.PendingRestorePrompt) OnCloudRestoreSuggested();
+        }
+
+        /// <summary>云存档事件订阅对齐订阅窗口（_menuActive || _settingsOpen）：进出对称、重复调用幂等。</summary>
+        private void SyncSubscriptions()
+        {
+            bool want = _menuActive || _settingsOpen;
+            if (want == _subscribed) return;
+            if (want)
+            {
+                CloudSyncServiceRef.OnStateChanged += RefreshAccountArea;
+                CloudSyncServiceRef.OnRestoreSuggested += OnCloudRestoreSuggested;
+                CloudSyncServiceRef.OnRestored += OnCloudRestored;
+                TapAccountService.OnAccountChanged += RefreshAccountArea;
+                SynergyUI.Online.TapAccountService.OnChanged += RefreshAccountArea;
+            }
+            else
+            {
+                CloudSyncServiceRef.OnStateChanged -= RefreshAccountArea;
+                CloudSyncServiceRef.OnRestoreSuggested -= OnCloudRestoreSuggested;
+                CloudSyncServiceRef.OnRestored -= OnCloudRestored;
+                TapAccountService.OnAccountChanged -= RefreshAccountArea;
+                SynergyUI.Online.TapAccountService.OnChanged -= RefreshAccountArea;
+            }
+            _subscribed = want;
         }
 
         /// <summary>账号区显隐/文案刷新（两侧账号服务任一登录即算已登录；Build/登录态事件/
@@ -110,14 +154,15 @@ namespace CloudSave
             return profile != null && !string.IsNullOrEmpty(profile.Name) ? profile.Name : "TapTap玩家";
         }
 
-        /// <summary>账号区按钮绑定：panel-settings 烘焙节点按名查找→挂回调；缺节点 LogError（不静默）。</summary>
+        /// <summary>账号区按钮绑定：设置层烘焙节点（SettingUI.prefab panel-settings）按名查找→挂回调；
+        /// 缺节点 LogError（不静默）。</summary>
         private Button BindAccountButton(string name, Action onClick)
         {
             var node = UiKit.FindDeep(_root, name);
             var btn = node != null ? node.GetComponentInChildren<Button>(true) : null;
             if (btn == null)
             {
-                Debug.LogError($"[MainMenu] 设置面板账号区缺按钮：{name}（检查 MainUI.prefab panel-settings）");
+                Debug.LogError($"[Settings] 设置面板账号区缺按钮：{name}（检查 SettingUI.prefab panel-settings）");
                 return null;
             }
             btn.onClick.RemoveAllListeners();
@@ -219,13 +264,13 @@ namespace CloudSave
                 "取消", null, danger: true);
         }
 
-        /// <summary>云存档已还原（2026-11-22 用户定案：**原地刷新、不走重进**）：数据已由
-        /// GameDataReload 全量失效——向新教学单例重订事件并刷门槛（RebindTutorialProgressEvents
-        /// 自带补订+RefreshTutorialGates）+ toast 反馈；其余屏（卡组/构筑等）层级每进屏重建、
-        /// 重建即读新数据。</summary>
+        /// <summary>云存档已还原（2026-11-22 用户定案：**原地刷新、不走重进**）：善后统一交全局设置层
+        /// <see cref="SettingsLayer.AfterCloudRestore"/>（2026-12-09 设置全局化：收起面板；当前在主菜单
+        /// =向新 TutorialProgressManager 补订事件并刷门槛，在其它界面=回主菜单——其余屏的内存数据已随
+        /// GameDataReload 失效，重进即重建读新数据）+ 账号区刷新 + toast 反馈。</summary>
         private void OnCloudRestored()
         {
-            _menu?.RebindTutorialProgressEvents(); // 新 TutorialProgressManager 补订 + 门槛刷新
+            if (_settings != null) _settings.AfterCloudRestore();
             RefreshAccountArea();
             if (_tips != null) _tips.ShowAsync("云存档已恢复到本机", "知道了").Forget();
         }

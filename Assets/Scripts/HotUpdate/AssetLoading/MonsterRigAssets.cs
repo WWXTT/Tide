@@ -7,21 +7,27 @@ namespace Tide.HotUpdate
     /// <summary>
     /// 怪物模型库资源加载器（2026-12-09 换库：旧方块库 YGOMonstersRig 已移除，现行模型库 =
     /// Assets/Art/SyntyMonsters——人形按世界观分 Humanoid/&lt;世界观&gt;/&lt;模型名&gt;/、非人形平铺
-    /// NonHumanoid/&lt;模型名&gt;/，每个模型目录 = 同名 prefab + 同名 png 立绘；2026-10-18 打包换装：
+    /// NonHumanoid/&lt;模型名&gt;/、结界建筑按世界观分 Building/&lt;世界观&gt;/&lt;建筑名&gt;/（2026-12-09 增，
+    /// 塔/基站类，见 BuildingNames），每个模型目录 = 同名 prefab + 同名 png 立绘；2026-10-18 打包换装：
     /// StreamingAssets 专包 → YooAsset MonsterRig 组）：
     /// 寻址约定不变（打包侧规则 YooCollectRules.RigModelAddress）——prefab=模型名、预览图=名#preview
-    /// （多切片取 rect 面积最大者，2026-10-16 定案）、名单 TextAsset=#names。真机数据源=Yoo 热更包
-    /// （TIDE_HYBRID_YOO 未定义时整档编译掉）；编辑器兜底 AssetDatabase 直读源目录（按模型名在库内定位，
-    /// 改模型即所见，免重打包——真机内容以包为准，发布前须重跑 Tools/打包/YooAsset资源打包 对齐）。
-    /// 失败不静默：真机名单空打 Error；调用方回落占位（MonsterModelResolver 占位胶囊/卡面占位图）。
+    /// （多切片取 rect 面积最大者，2026-10-16 定案）、名单 TextAsset=#names（生物）/ #buildings（结界建筑）。
+    /// 真机数据源=Yoo 热更包（TIDE_HYBRID_YOO 未定义时整档编译掉）；编辑器兜底 AssetDatabase 直读源目录
+    /// （按模型名在库内定位，改模型即所见，免重打包——真机内容以包为准，发布前须重跑
+    /// Tools/打包/YooAsset资源打包 对齐）。
+    /// 失败不静默：真机生物名单空打 Error；调用方回落占位（MonsterModelResolver 占位胶囊/卡面占位图）。
+    /// 建筑名单空不报错——结界没有建筑时回落三件模型，属正常态。
     /// </summary>
     public static class MonsterRigAssets
     {
         private const string RigRootEditor = "Assets/Art/SyntyMonsters"; // 模型库根（名单生成器 YooPackBuilder 同源）
         private const string HumanoidRoot = RigRootEditor + "/Humanoid";     // 人形：<世界观>/<模型名>/
         private const string NonHumanoidRoot = RigRootEditor + "/NonHumanoid"; // 非人形：<模型名>/
-        /// <summary>名单地址（双源：editor 规则 RigModelAddress——改一处须两处一起改）</summary>
+        private const string BuildingRoot = RigRootEditor + "/Building";     // 结界建筑：<世界观>/<建筑名>/
+        /// <summary>生物名单地址（双源：editor 规则 RigModelAddress——改一处须两处一起改）</summary>
         public const string NamesAddress = "#names";
+        /// <summary>结界建筑名单地址（双源：editor 规则 RigModelAddress / YooPackBuilder.RefreshBuildingManifest）</summary>
+        public const string BuildingsAddress = "#buildings";
         /// <summary>预览图地址后缀（双源：editor 规则 RigModelAddress）</summary>
         public const string PreviewSuffix = "#preview";
 
@@ -32,7 +38,13 @@ namespace Tide.HotUpdate
 #endif
 
         private static string[] _names;
+        private static string[] _buildingNames;
         private static readonly Dictionary<string, Sprite> _previewCache = new Dictionary<string, Sprite>();
+
+        /// <summary>关域重载（Enter Play Mode Options）时建筑名单重新扫：编辑器里两次播放之间可能刚加了建筑。
+        /// 生物名单 _names 不在此列（原行为不动：内容与目录无关紧要时可沿用）。</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetBuildingStatics() => _buildingNames = null;
 
         /// <summary>模型 prefab；null=未命中，调用方回落占位。</summary>
         public static GameObject LoadPrefab(string name)
@@ -76,14 +88,24 @@ namespace Tide.HotUpdate
 
 #if UNITY_EDITOR
         /// <summary>编辑器兜底：按模型名定位模型目录——人形 Humanoid/&lt;世界观&gt;/&lt;name&gt;、非人形
-        /// NonHumanoid/&lt;name&gt;，以「同名 prefab 在场」为准；null=库内无此模型。只收裸名：卡名当模型名
-        /// 探测（MonsterModelResolver 同名档）是常态，带路径分隔符的名字一律不落盘查找。</summary>
+        /// NonHumanoid/&lt;name&gt;、结界建筑 Building/&lt;世界观&gt;/&lt;name&gt;（2026-12-09 增：立绘与 prefab 同这一条
+        /// 定位，卡面立绘 CardArtLibrary.Load 与战场 LoadPrefab 都吃到建筑），以「同名 prefab 在场」为准；
+        /// null=库内无此模型。只收裸名：卡名当模型名探测（MonsterModelResolver 同名档）是常态，带路径
+        /// 分隔符的名字一律不落盘查找。</summary>
         private static string ModelDirEditor(string name)
         {
             if (string.IsNullOrEmpty(name) || name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) return null;
             if (System.IO.Directory.Exists(HumanoidRoot))
             {
                 foreach (var world in System.IO.Directory.GetDirectories(HumanoidRoot))
+                {
+                    var dir = world + "/" + name;
+                    if (System.IO.File.Exists(dir + "/" + name + ".prefab")) return dir;
+                }
+            }
+            if (System.IO.Directory.Exists(BuildingRoot))
+            {
+                foreach (var world in System.IO.Directory.GetDirectories(BuildingRoot))
                 {
                     var dir = world + "/" + name;
                     if (System.IO.File.Exists(dir + "/" + name + ".prefab")) return dir;
@@ -225,6 +247,63 @@ namespace Tide.HotUpdate
             if (_names.Length == 0)
                 Debug.LogError("[MonsterRigAssets] 怪兽模型名单为空（模型库缺失或未打包）");
             return _names;
+        }
+
+        /// <summary>结界建筑名（=prefab 名=目录名，Ordinal 排序）。与生物名单 <see cref="Names"/> 是两张表：
+        /// 生物的稳定哈希兜底（MonsterModelResolver ③）不能落到建筑上，结界也不参与生物哈希。真机读
+        /// <see cref="BuildingsAddress"/>；编辑器兜底直扫 Building/&lt;世界观&gt;/&lt;建筑名&gt;/（prefab+同名png
+        /// 齐全，同打包器 YooPackBuilder.RefreshBuildingManifest 口径）。返回的数组为共享实例，调用方勿改写；
+        /// 库空/包里没有名单 = 空数组，不报错（结界回落三件模型，属正常态）。</summary>
+        public static string[] BuildingNames()
+        {
+            if (_buildingNames != null) return _buildingNames;
+            var list = new List<string>();
+#if TIDE_HYBRID_YOO
+            try
+            {
+                if (YooAsset.YooAssets.TryGetPackage(HotUpdateAssets.DefaultPackageName, out var package)
+                    && package.IsLocationValid(BuildingsAddress))
+                {
+                    var handle = package.LoadAssetAsync<TextAsset>(BuildingsAddress);
+                    handle.WaitForAsyncComplete();
+                    if (handle.Status == YooAsset.EOperationStatus.Succeeded && handle.AssetObject is TextAsset ta)
+                    {
+                        _keepAlive.Add(handle);
+                        foreach (var line in ta.text.Split('\n'))
+                        {
+                            var n = line.Trim();
+                            if (n.Length > 0) list.Add(n);
+                        }
+                    }
+                    else
+                    {
+                        handle.Dispose();
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // 包未初始化（编辑器直启 Main），走兜底
+            }
+#endif
+#if UNITY_EDITOR
+            if (list.Count == 0 && System.IO.Directory.Exists(BuildingRoot))
+                foreach (var world in System.IO.Directory.GetDirectories(BuildingRoot))
+                    foreach (var dir in System.IO.Directory.GetDirectories(world))
+                        AddModelNameIfComplete(list, dir);
+#endif
+            list.Sort(StringComparer.Ordinal);
+            _buildingNames = list.ToArray();
+            return _buildingNames;
+        }
+
+        /// <summary>结界建筑 prefab（按建筑名，名单见 <see cref="BuildingNames"/>；只认建筑——结界卡的立绘名
+        /// 指到生物/Title/空一律不命中）；null=库内无此建筑，调用方维持三件模型。</summary>
+        public static GameObject LoadBuildingPrefab(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            var names = BuildingNames();
+            return System.Array.IndexOf(names, name) >= 0 ? LoadPrefab(name) : null;
         }
     }
 }

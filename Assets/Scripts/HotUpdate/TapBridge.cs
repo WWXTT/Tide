@@ -23,17 +23,22 @@ namespace Tide.HotUpdate
         /// <summary>是否已登录 TapTap（单机风味/未登录=false）。主界面对话的选项条件用，不暴露 SDK 类型。</summary>
         bool IsLoggedIn { get; }
 
-        /// <summary>主菜单 Build 期挂件（2026-11-22 登录迁移定案：TapTap 登录/云存档/退出登录
-        /// 全部迁入主菜单设置面板账号区；2026-11-23 烘焙改版：slot-login/slot-logout/up-cloud/
-        /// down-cloud 四钮烘焙在 MainUI.prefab——实现侧按名绑定接线，TapLoginBadge/CloudSaveEntry
-        /// 注入链退役）。</summary>
-        void OnMainMenuBuilt(MainMenuScreen menu);
+        /// <summary>设置层建层挂件（2026-12-09 设置全局化：登录/云存档/退出登录的账号区随设置面板
+        /// 从主菜单迁入全局设置层 SettingUI.prefab——slot-login/slot-logout/up-cloud/down-cloud
+        /// 四钮烘焙在该预制体，实现侧按名绑定接线；原 OnMainMenuBuilt(MainMenuScreen) 随迁退役）。
+        /// 首次切屏时调用一次（全局设置层 OnScreenActivated）。</summary>
+        void OnSettingsBuilt(SettingsLayer settings);
 
         /// <summary>主菜单进场：静默续登 Warmup + 云存档事件订阅 + 挂起恢复询问补问。</summary>
         void OnMainMenuEnter(MainMenuScreen menu);
 
-        /// <summary>主菜单离场：云存档事件退订 + 关面板。</summary>
+        /// <summary>主菜单离场：云存档事件退订 + 关面板（设置面板开着时订阅保留到面板收起）。</summary>
         void OnMainMenuExit(MainMenuScreen menu);
+
+        /// <summary>设置面板开/关（全局设置层，任何界面都可能发生）：开=云存档事件订阅 + 账号区
+        /// 刷新 + 挂起恢复询问补问；关=主菜单不在场时退订。云恢复完成的善后经
+        /// <see cref="SettingsLayer.AfterCloudRestore"/>（收面板；不在主菜单则回主菜单）。</summary>
+        void OnSettingsOpenChanged(SettingsLayer settings, bool open);
 
         /// <summary>联机屏 TapTap 段（登录/建房/房间列表/加入）。仅联机风味可达。</summary>
         ITapLobbySection CreateLobbySection(LobbyScreen screen);

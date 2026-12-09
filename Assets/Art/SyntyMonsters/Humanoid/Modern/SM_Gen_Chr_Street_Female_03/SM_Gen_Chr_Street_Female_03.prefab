@@ -87,6 +87,16 @@ PrefabInstance:
       propertyPath: m_Name
       value: SM_Gen_Chr_Street_Female_03
       objectReference: {fileID: 0}
+    - target: {fileID: 6342454644329998674, guid: 078289b95e4329c4698859519204f23e,
+        type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 7ca1c84d6c0467e4e93430e822d990a0, type: 2}
+    - target: {fileID: 6342454644329998674, guid: 078289b95e4329c4698859519204f23e,
+        type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6936365892841279929, guid: 078289b95e4329c4698859519204f23e,
         type: 3}
       propertyPath: m_LocalPosition.x

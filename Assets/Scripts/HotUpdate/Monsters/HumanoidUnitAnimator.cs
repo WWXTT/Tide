@@ -113,6 +113,7 @@ namespace MonsterRig
         readonly List<ClipState> _hit = new List<ClipState>();      // 不分性别 + 本单位性别
         readonly List<ClipState> _death = new List<ClipState>();
         readonly List<ClipState> _walk = new List<ClipState>();
+        readonly Dictionary<int, ClipState> _byHash = new Dictionary<int, ClipState>(); // 状态哈希 → 状态（读回当前状态名用）
 
         ClipState _baseIdle, _curDeath, _oneShot;
         MonsterAction _base = MonsterAction.Breath;
@@ -154,8 +155,12 @@ namespace MonsterRig
             if (!_ready) return;
             _animator.speed = 1f;
             _paused = false;
-            // 起播待机：随机相位，同场单位不同步
-            if (_baseIdle != null) _animator.Play(_baseIdle.Hash, 0, (float)_rng.NextDouble()); // Play 的偏移对循环片段=归一化相位
+            // 起播待机：随机相位，同场单位不同步（Play 的偏移实参对循环片段=归一化相位）
+            if (_baseIdle != null)
+            {
+                _animator.Play(_baseIdle.Hash, 0, (float)_rng.NextDouble());
+                CurrentStateName = _baseIdle.Name;
+            }
             ScheduleFidget(); // 重新启用也重排小动作
         }
 
@@ -191,21 +196,26 @@ namespace MonsterRig
                 case MonsterAction.Breath:
                     if (_fallen) return; // 倒地中：复活归 Revive()
                     _paused = false; _animator.speed = 1f; _base = MonsterAction.Breath;
+                    bool reentered = false;
                     if (_oneShot != null && _fidget.Contains(_oneShot))
                     {
                         _oneShot = null;                              // 待机小动作被打断：立刻回待机
                         Enter(_baseIdle, IdleFade, IdlePhase(_baseIdle));
+                        reentered = true;
                     }
                     else if (_oneShot == null && !IsCurrent(_baseIdle))
                     {
                         Enter(_baseIdle, IdleFade, IdlePhase(_baseIdle));     // 从走跑回待机；已在待机则不动（不重启循环）
+                        reentered = true;
                     }
-                    // 攻击/受击一次性动作还在播：让它演完（挥击收势），Step 检测播完自动回待机
+                    // 攻击/受击一次性动作还在播：让它演完（挥击收势），Step 检测播完自动回待机。
+                    // 没发起新过渡时才按 Animator 实际状态对齐读数（刚 Enter 的过渡要到下一帧求值才生效）
+                    if (!reentered) SyncStateName();
                     break;
                 case MonsterAction.Walk:
                     if (_fallen) return;
                     _paused = false; _animator.speed = 1f; _base = MonsterAction.Walk;
-                    if (_oneShot == null && (_walk.Count == 0 || _walk.Exists(IsCurrent))) break; // 已在走
+                    if (_oneShot == null && (_walk.Count == 0 || _walk.Exists(IsCurrent))) { SyncStateName(); break; } // 已在走
                     _oneShot = null;
                     if (_walk.Count > 0) { var w = _walk[_rng.Next(_walk.Count)]; Enter(w, IdleFade, IdlePhase(w)); }
                     break;
@@ -329,7 +339,7 @@ namespace MonsterRig
         /// 表与控制器错位：该行跳过并告警一次（提示重跑生成工具），其余照常。</summary>
         void BuildTables()
         {
-            _idle.Clear(); _fidget.Clear(); _attack.Clear(); _hit.Clear(); _death.Clear(); _walk.Clear();
+            _idle.Clear(); _fidget.Clear(); _attack.Clear(); _hit.Clear(); _death.Clear(); _walk.Clear(); _byHash.Clear();
             var rc = _animator.runtimeAnimatorController;
             var index = ClipIndexOf(rc);
             int stale = 0;
@@ -355,6 +365,7 @@ namespace MonsterRig
                 };
                 int cut = row.name.IndexOf('_');
                 string kind = cut > 0 ? row.name.Substring(0, cut) : row.name;
+                _byHash[cs.Hash] = cs;
                 // 分性别片段只归对应性别；中性片段人人可用
                 if (cs.Style.Length > 0 && cs.Style != _style) continue;
                 switch (kind)
@@ -430,6 +441,14 @@ namespace MonsterRig
         /// <summary>起始偏移换算成 FixedTime 版的偏移实参：状态秒 = 片段秒 ÷ 倍速（归一化版 CrossFade 的
         /// 第 4 参才是片段归一化偏移，循环/非循环都是）。</summary>
         static float OffsetArg(ClipState s) => s.CycleOffset <= 0f ? 0f : s.CycleOffset * s.PlayLength;
+
+        /// <summary>把读数用的当前状态名对齐到 Animator 实际所在状态（没经 Enter 就在的状态，如控制器的默认待机）。</summary>
+        void SyncStateName()
+        {
+            ClipState s;
+            int h = (_animator.IsInTransition(0) ? _animator.GetNextAnimatorStateInfo(0) : _animator.GetCurrentAnimatorStateInfo(0)).shortNameHash;
+            if (h != 0 && _byHash.TryGetValue(h, out s)) CurrentStateName = s.Name;
+        }
 
         /// <summary>Animator 当前（或过渡目标）是否就是这个状态。</summary>
         bool IsCurrent(ClipState s)

@@ -50,10 +50,11 @@ namespace Tide.HotUpdateTools
     /// <summary>
     /// 模型库（Assets/Art/SyntyMonsters，MonsterRig 专组）专用寻址（镜像旧 MonsterRigBundleBuilder 的包内地址约定，运行时零改动）：
     /// prefab→模型名（MonsterRigAssets.LoadPrefab 按名取）、预览图→名#preview（LoadSubAssetsAsync
-    /// 多切片取最大矩形的入口）、_manifest.txt→#names（模型名单 TextAsset）。
-    /// 双源常量：Tide.HotUpdate.MonsterRigAssets 的 PreviewSuffix/NamesAddress——改一处须两处一起改。
+    /// 多切片取最大矩形的入口）、_manifest.txt→#names（生物名单）、_buildings.txt→#buildings（结界建筑名单，
+    /// 2026-12-09）。建筑与生物同库同规则——地址=裸名，故建筑名须全库唯一（入库自检兜底）。
+    /// 双源常量：Tide.HotUpdate.MonsterRigAssets 的 PreviewSuffix/NamesAddress/BuildingsAddress——改一处须两处一起改。
     /// </summary>
-    [DisplayName("定位地址: 模型库专用（名/名#preview/#names）")]
+    [DisplayName("定位地址: 模型库专用（名/名#preview/#names/#buildings）")]
     public class RigModelAddress : IAddressRule
     {
         public string GetAssetAddress(AddressRuleData data)
@@ -66,7 +67,7 @@ namespace Tide.HotUpdateTools
                 case ".txt":
                     return fileName == "_manifest"
                         ? Tide.HotUpdate.MonsterRigAssets.NamesAddress
-                        : fileName;
+                        : fileName == "_buildings" ? Tide.HotUpdate.MonsterRigAssets.BuildingsAddress : fileName;
                 default:
                     return fileName; // prefab 及其余
             }
@@ -75,9 +76,11 @@ namespace Tide.HotUpdateTools
 
     /// <summary>
     /// 模型库完整性过滤（镜像旧 MonsterRigBundleBuilder 收录口径）：「目录名.prefab + 同名.png
-    /// 齐全」才算可用模型，残缺目录整组出局；_manifest.txt（名单）恒收。防止名单与可加载模型不一致。
-    /// 模型目录可嵌在任意层（人形 Humanoid/&lt;世界观&gt;/&lt;模型名&gt;、非人形 NonHumanoid/&lt;模型名&gt;）；
-    /// Sources/ 下的源文件没有同名 png，天然只作依赖进包、不占模型名地址。
+    /// 齐全」才算可用模型，残缺目录整组出局；名单 TextAsset（_manifest.txt 生物 / _buildings.txt 结界建筑）
+    /// 恒收。防止名单与可加载模型不一致。
+    /// 模型目录可嵌在任意层（人形 Humanoid/&lt;世界观&gt;/&lt;模型名&gt;、非人形 NonHumanoid/&lt;模型名&gt;、
+    /// 结界建筑 Building/&lt;世界观&gt;/&lt;建筑名&gt;）；Sources/ 下的源文件没有同名 png，天然只作依赖进包、
+    /// 不占模型名地址（入库工具 BuildingLibraryBuilder 自检同款：源 prefab 若带同名 png 会撞裸名地址）。
     /// </summary>
     [DisplayName("收集模型库完整目录（prefab+同名png齐全）")]
     public class CollectRigComplete : IAssetFilterRule
@@ -91,7 +94,7 @@ namespace Tide.HotUpdateTools
             switch (Path.GetExtension(path).ToLowerInvariant())
             {
                 case ".txt":
-                    return fileName == "_manifest";
+                    return fileName == "_manifest" || fileName == "_buildings";
                 case ".prefab":
                 case ".png":
                     var dir = Path.GetDirectoryName(path) ?? "";

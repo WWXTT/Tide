@@ -10,9 +10,11 @@ namespace MonsterRig
     /// 体型分类 + 部位骨骼映射的唯一真相源，运行时只读。原生成菜单已删（2026-10-12，
     /// 编辑器工具只留动画预览），条目改手工维护；手改须置 manual=true。
     /// 预览窗口实例行「存」按钮写回本文件。
-    /// 2026-12-09 换库：旧方块库 YGOMonstersRig 已移除，现行模型库（Assets/Art/SyntyMonsters）在本目录
-    /// 尚无条目——程序动画对无条目模型只做根浮动（RigDriver.Build 优雅降级）；现行条目与骨骼映射
-    /// 随动画系统重做另立，本目录数据暂不改动。
+    /// 2026-12-09 换库 + 动画分流定案（用户：人形用资源包动画、非人形沿用程序动画）：带人形骨架的模型走
+    /// 资源包片段动画（HumanoidUnitAnimator，控制器与状态表由 HumanoidBattleAnimBuilder 生成）；非人形
+    /// 沿用本目录驱动的程序动画（MonsterRigAnimator）。现行模型库（Assets/Art/SyntyMonsters）在本目录
+    /// 尚无条目——仅有的 2 个非人形模型（Hologram_Dragon_Rig_01、SM_Chr_Fancy_Bot_01）只做根浮动
+    /// （RigDriver.Build 优雅降级）；给它们补体型分类与骨骼映射时再写本文件。
     ///
     /// 命名规约（YGOMCModels 作者习惯，实测 627 模型）：
     /// - 镜像侧 = 同名尾部加 "2"（arm/arm2）或 left_/right_ 前缀；

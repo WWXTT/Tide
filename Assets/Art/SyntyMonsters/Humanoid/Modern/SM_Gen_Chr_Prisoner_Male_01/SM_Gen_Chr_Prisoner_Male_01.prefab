@@ -137,6 +137,16 @@ PrefabInstance:
       propertyPath: m_Name
       value: SM_Gen_Chr_Prisoner_Male_01
       objectReference: {fileID: 0}
+    - target: {fileID: 7786949971037823963, guid: 2d07864ce16f5e042a9bb64e7d61d8ff,
+        type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 7ca1c84d6c0467e4e93430e822d990a0, type: 2}
+    - target: {fileID: 7786949971037823963, guid: 2d07864ce16f5e042a9bb64e7d61d8ff,
+        type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:

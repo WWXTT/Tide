@@ -8,6 +8,16 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 1638529916931636534, guid: e11ce839d96dc92419d0914c5be330e4,
+        type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 7ca1c84d6c0467e4e93430e822d990a0, type: 2}
+    - target: {fileID: 1638529916931636534, guid: e11ce839d96dc92419d0914c5be330e4,
+        type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4637888014862952268, guid: e11ce839d96dc92419d0914c5be330e4,
         type: 3}
       propertyPath: m_LocalPosition.x

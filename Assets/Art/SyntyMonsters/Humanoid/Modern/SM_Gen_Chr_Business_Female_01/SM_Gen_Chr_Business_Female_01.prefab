@@ -143,6 +143,16 @@ PrefabInstance:
       propertyPath: m_Name
       value: SM_Gen_Chr_Business_Female_01
       objectReference: {fileID: 0}
+    - target: {fileID: 8258067472365439630, guid: 0a84514f554d6724098bbb2bd951d28b,
+        type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 7ca1c84d6c0467e4e93430e822d990a0, type: 2}
+    - target: {fileID: 8258067472365439630, guid: 0a84514f554d6724098bbb2bd951d28b,
+        type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:

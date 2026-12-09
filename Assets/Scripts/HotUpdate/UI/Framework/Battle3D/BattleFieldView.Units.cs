@@ -264,7 +264,9 @@ namespace SynergyUI
             Vector3 baseScale = Vector3.one, basePos = Vector3.zero;
 
             // 结界（2026-10-14）：专属三件模型（圆锥本体+光环环+六向箭头底座）——不走怪兽模型解析；
-            // 箭头/光环环按卡数据对账（圆环=有链接光环效果的结界，箭头=卡面箭头方向的绝对指向）
+            // 箭头/光环环按卡数据对账（圆环=有链接光环效果的结界，箭头=卡面箭头方向的绝对指向）。
+            // 2026-12-09 建筑本体：卡的立绘名命中结界建筑库（Assets/Art/SyntyMonsters/Building）→
+            // 圆锥换成同名建筑、光环环贴合建筑包围盒（AttachEnchantBuilding）；未命中维持三件模型
             if (card.Type == Cardtype.Enchantment)
             {
                 var enchantPrefab = BattleEnchantModel.Load();
@@ -280,8 +282,9 @@ namespace SynergyUI
                     var fx = model.GetComponent<BattleEnchantFx>();
                     if (fx != null)
                         fx.Apply((HexDirection)card.ArrowDirs, owner == 1, card.HasAura);
+                    var building = AttachEnchantBuilding(model, card.Illustration, fx);
                     Debug.Log($"[BattleField] 结界 {card.Name}({card.CardId}) 三件模型"
-                              + $"（箭头={(HexDirection)card.ArrowDirs} 光环环={(card.HasAura ? "亮" : "无")}）");
+                              + $"（箭头={(HexDirection)card.ArrowDirs} 光环环={(card.HasAura ? "亮" : "无")} 建筑={(building ?? "无")}）");
                     var ve = FinishUnit(card, wrapper.transform, model, null, owner);
                     ve.ModelYaw = owner == 0 ? 180f : 0f;
                     return ve;
@@ -350,6 +353,53 @@ namespace SynergyUI
             uv.ModelYaw = FacingYaw(owner);
             uv.CardPlate = plate;
             return uv;
+        }
+
+        /// <summary>结界建筑本体（2026-12-09）：立绘名命中结界建筑库（MonsterRigAssets.LoadBuildingPrefab——
+        /// 只认建筑名单，Title/空/生物名不命中）→ 圆锥隐藏、同名建筑 prefab 挂到结界根下。建筑保留库内
+        /// 根变换（统一大小已烘进 BuildingLibraryBuilder 生成的变体：底面中心在原点、高度对齐生物库最大的
+        /// SM_Chr_Kaiju_02 身高 2.46 米、占地兜底 3.53 米——2026-12-09 用户定案；运行时不缩放不挪位），
+        /// 随结界根转 180/0 对敌；渲染器不投真影（同生物 2026-10-26 口径）；光环环按
+        /// 建筑包围盒贴合（BattleEnchantFx.FitTo）。返回建筑名，null=未命中/建筑无渲染器（圆锥照旧）。</summary>
+        private static string AttachEnchantBuilding(GameObject model, string illustration, BattleEnchantFx fx)
+        {
+            var prefab = Tide.HotUpdate.MonsterRigAssets.LoadBuildingPrefab(illustration);
+            if (prefab == null) return null;
+            var cone = model.transform.Find("cone");
+            if (cone != null) cone.gameObject.SetActive(false);
+            var building = Object.Instantiate(prefab, model.transform);
+            building.name = prefab.name;
+            var renderers = building.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0)
+            {
+                Debug.LogWarning($"[BattleField] 结界建筑 {prefab.name} 无渲染器——维持圆锥");
+                Object.Destroy(building);
+                if (cone != null) cone.gameObject.SetActive(true);
+                return null;
+            }
+            foreach (var r in renderers)
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            bool has = false;
+            var bounds = new Bounds();
+            var toLocal = model.transform.worldToLocalMatrix;
+            // 包围盒只取激活的渲染器（同 FinishUnit / ModelHeightAbove 口径）：库里停用的不可见面片
+            //（如充电站的全息片）不能把环顶高
+            foreach (var r in building.GetComponentsInChildren<Renderer>())
+            {
+                var wb = r.bounds;
+                var mn = wb.min;
+                var mx = wb.max;
+                if (wb.size.sqrMagnitude < 1e-10f || float.IsNaN(mn.x) || float.IsInfinity(mx.y)) continue; // 无网格/退化盒
+                for (int i = 0; i < 8; i++)
+                {
+                    var c = toLocal.MultiplyPoint3x4(new Vector3(
+                        (i & 1) == 0 ? mn.x : mx.x, (i & 2) == 0 ? mn.y : mx.y, (i & 4) == 0 ? mn.z : mx.z));
+                    if (!has) { bounds = new Bounds(c, Vector3.zero); has = true; }
+                    else bounds.Encapsulate(c);
+                }
+            }
+            if (fx != null && has) fx.FitTo(bounds);
+            return prefab.name;
         }
 
         // ---- 出场粒子汇聚（2026-10-15）：CastPlayed 入场的模型隐藏至粒子回调显现 ----

@@ -5,9 +5,10 @@ using UnityEngine;
 namespace SynergyUI
 {
     /// <summary>
-    /// 启动页（2026-11-22 登录迁设置面板定案）：不再承载 TapTap 登录（登录/云存档/退出登录全部在
-    /// 主菜单设置面板 panel-settings 的账号区）——本页退化为过场页：隐私同意（UIBootstrap 装）后
-    /// 首屏停留一拍即自动进主菜单；<see cref="ForceShowForDebug"/> 可钉住调布局。
+    /// 启动页（2026-11-22 登录迁设置面板定案；2026-12-09 设置面板再迁全局设置层）：不再承载
+    /// TapTap 登录（登录/云存档/退出登录全部在全局设置层 SettingUI.prefab 的 panel-settings 账号区，
+    /// 右上角图标钮任何界面可开）——本页退化为过场页：隐私同意（UIBootstrap 装）后首屏停留一拍即
+    /// 自动进主菜单；<see cref="ForceShowForDebug"/> 可钉住调布局。
     /// 历史口径：2026-11-09 登录迁入本页 → 2026-11-22 用户定案再迁设置面板，LoginSlot/
     /// AttachLaunchLogin/NotifyLoginStateChanged/PendingNotice（云恢复重进提示，随「云恢复原地刷新」
     /// 定案一并退役）全链剃除。

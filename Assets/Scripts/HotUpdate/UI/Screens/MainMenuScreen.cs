@@ -18,6 +18,9 @@ namespace SynergyUI
     /// 隐藏，战斗入口=btn-match 联机 + btn-teststart 木桩测试。
     /// 2026-12-01 木桩测试入门闸：教学进度 0（教学三 advanced 未完成）隐藏 btn-teststart——与
     /// 卡组/卡面/效果合成三入口同门解封（RefreshTutorialGates 单源），防新玩家绕过教学直入战场。
+    /// 2026-12-09 设置全局化（用户定案）：设置按钮与设置面板不再属于本屏——右上角图标钮 + 面板
+    /// 住在全局设置层（SettingUI.prefab，SynergyUI.SettingsLayer，UIManager 持有），本屏只剩
+    /// 「与站长对话互斥」一条联动（见 OnEnter 的 SettingsLayer.OpenStateChanged 订阅）。
     /// </summary>
     public sealed class MainMenuScreen : UIScreen
     {
@@ -25,7 +28,7 @@ namespace SynergyUI
         protected override string RootName => "main-menu";
 
         /// <summary>主界面选项点击音=确认音（2026-11-29 用户定案：确定 + 主界面选项走 sfx_ui_confirm）：
-        /// 名字分型仍优先（btn-settings-close 等取消族照走取消音），其余入口按钮走确认音。</summary>
+        /// 名字分型仍优先（取消族照走取消音），其余入口按钮走确认音。</summary>
         protected override SfxId DefaultButtonSfx => SfxId.UiConfirm;
 
         private RectTransform _teachingNode;
@@ -34,15 +37,6 @@ namespace SynergyUI
         private RectTransform _matchNode;
         private readonly RectTransform[] _comboNodes = new RectTransform[3]; // 卡组/卡面/效果三入口（对局记录 2026-11-10 移联机屏）
         private RectTransform _testStartNode; // 木桩测试入口（2026-12-01 起=组合界面同门：advanced 完成才解封）
-
-        // ---- 设置面板（2026-11-22 音效系统 B4·计划 §4.5）：节点全部烘焙在 MainUI.prefab，代码只按名绑定 ----
-        private RectTransform _settingsPanel;             // panel-settings（默认 inactive）
-        private Slider _musicSlider;                      // slider-music（0..1）
-        private Slider _sfxSlider;                        // slider-sfx（0..1）
-        private TMP_Text _musicValueLabel;                // lbl-music-value（「60%」）
-        private TMP_Text _sfxValueLabel;                  // lbl-sfx-value（「80%」）
-        private TMP_Text _muteLabel;                      // btn-mute 的 label（静音开关文案）
-        private Toggle _muteToggle;                       // btn-mute（2026-11-23 重排改版：纯 Toggle，isOn↔MuteOn 同步）
 
         // ---- 站长对话（2026-12-07 起；2026-12-08 面板预制体化·点击立绘后实例化）：文本在 Configs/MainDialogue.json ----
         // panel-dialogue 是独立预制体 Assets/Art/Prefab/panel-dialogue.prefab（含 lbl-speaker/lbl-text
@@ -55,10 +49,10 @@ namespace SynergyUI
         private RectTransform _dialoguePanel;     // 本次打开的面板实例根（关闭时销毁）
         private RectTransform _menuNode; // menu（对话打开时收起——面板铺在底部会盖住菜单按钮）
 
-        // 账号区（2026-11-23 烘焙改版）：登录/退出登录/存档上传/云存档下载四钮（slot-login/
-        // slot-logout/up-cloud/down-cloud）烘焙在 MainUI.prefab panel-settings，接线与登录态
-        // 显隐在 Tide.TapTap 侧 CloudSaveMenuController——旧跨程序集槽位（SettingsLoginSlot/
-        // SettingsCloudSlot）与 TapLoginBadge/CloudSaveEntry 注入链退役。
+        // 账号区（2026-11-23 烘焙改版；2026-12-09 随设置面板迁入全局设置层 SettingUI.prefab）：
+        // 登录/退出登录/存档上传/云存档下载四钮（slot-login/slot-logout/up-cloud/down-cloud）的接线与
+        // 登录态显隐在 Tide.TapTap 侧 CloudSaveMenuController（经 TapBridge.Module.OnSettingsBuilt）——
+        // 本屏不再持有任何设置/账号节点。
 
         protected override void Build()
         {
@@ -102,29 +96,26 @@ namespace SynergyUI
             var teachingLabel = _teachingNode != null ? FindUnder(_teachingNode, "label") : null;
             _teachingLabel = teachingLabel != null ? teachingLabel.GetComponentInChildren<TMP_Text>(true) : null;
 
-            // 设置面板（2026-11-22 音效系统 B4；2026-11-23 账号区烘焙改版）：音乐/音效两条滑条+
-            // 静音+关闭，主音量不单列（§4.5 定案）；账号区（登录/退出登录/存档上传/云存档下载）
-            // 四钮烘焙在预制体，接线在 Tide.TapTap 侧——必须先于下方 TapBridge 挂件。
-            //（TapBridge.Module 由 HotUpdateEntry.Start 扫域安装；本地单机风味无 Tide.TapTap
-            // 程序集=Module null，账号区在 BindSettingsPanel 整体隐藏，主菜单只剩本地方案）。
-            BindSettingsPanel();
+            // 设置面板（2026-11-22 音效系统 B4；2026-11-23 账号区烘焙改版）：**已随 2026-12-09 设置全局化
+            // 迁出本屏**——按钮/面板/音量与静音绑定都在 SynergyUI.SettingsLayer（SettingUI.prefab），
+            // 账号区接线在 Tide.TapTap 侧（TapModule.OnSettingsBuilt）。本屏不再 BindSettingsPanel，也
+            // 不再调 TapBridge.Module.OnMainMenuBuilt（该口随迁退役）。
 
             // 站长对话（2026-12-07）：panel-dialogue 独立预制体，点立绘碰撞体才实例化到 UI 根、关闭即销毁
-            //（2026-12-08 用户定案）；台词从 Configs/MainDialogue.json 读；btn-talk 退役并隐藏。
+            //（2026-12-08 用户定案）；台词从 Configs/MainDialogue.json 读；btn-talk 退役（节点已删）。
             // 与设置面板互斥。不做进屏自动打招呼（对话必须由点击立绘触发）。
             BindDialogue();
-
-            TapBridge.Module?.OnMainMenuBuilt(this);
         }
 
         public override void OnEnter()
         {
             // 场景模式：首次进入播「布景消融显形 → 立绘出现」；从战斗返回只保证两者可见
-            // （2026-12-08 双模式改版：入口过渡由 StageDissolveDirector 的 AD 模型消融提供）。
+            //（2026-12-08 双模式改版：入口过渡由 StageDissolveDirector 的 AD 模型消融提供）。
             SceneModeDirector.EnterMenuAsync().Forget();
 
             TutorialProgressManager.Instance.OnProgressChanged += RefreshTutorialGates;
             RefreshTutorialGates();
+            SettingsLayer.OpenStateChanged += OnSettingsOpenChanged; // 设置面板展开=收起站长对话（互斥）
             TapBridge.Module?.OnMainMenuEnter(this); // 静默续登 + 云存档事件订阅（单机风味 no-op）
             // 2026-12-08 用户定案：进主菜单不再自动打招呼（原 TryAutoGreet 退役）——对话只由点击立绘碰撞体触发
         }
@@ -132,82 +123,17 @@ namespace SynergyUI
         public override void OnExit()
         {
             TutorialProgressManager.Instance.OnProgressChanged -= RefreshTutorialGates;
+            SettingsLayer.OpenStateChanged -= OnSettingsOpenChanged;
             CloseDialogue(); // 离屏销毁对话面板实例（停配音、口型归零，防重进残留）
             Live2DTalkBridge.DetachClick(); // 立绘碰撞体不再回调已离屏的主菜单
             TapBridge.Module?.OnMainMenuExit(this); // 云存档退订 + 关面板（单机风味 no-op）
         }
 
-        // ======================================== 设置面板（2026-11-22 音效系统 B4·计划 §4.5） ========================================
-
-        /// <summary>按名绑定设置面板（节点烘焙在 MainUI.prefab：btn-settings/panel-settings/
-        /// slider-music/lbl-music-value/slider-sfx/lbl-sfx-value/btn-mute/btn-settings-close/
-        /// panel=设置卡片，绑定期补挂吞点击——见 <see cref="BindSettingsPanelClickBlock"/>）。
-        /// 滑条 onValueChanged → AudioService.SetBusVolume（实时生效+防抖持久化）；静音=btn-mute
-        /// Toggle（2026-11-23 重排改版：无 Button——onValueChanged → SetMute，isOn 回填同步勾选态）。
-        /// 账号区四钮（slot-login/slot-logout/up-cloud/down-cloud）由 Tide.TapTap 侧
-        /// CloudSaveMenuController 按名接线（TapModule.OnMainMenuBuilt）；单机风味 Module=null
-        /// 时此处整体隐藏账号区（缺席即正确态——节点常驻烘焙后必须主动藏；2026-11-24 定案：
-        /// 有 Tide.TapTap 时账号区默认显示（登录钮未登录态常驻），TapTap 侧按平台隐藏链已退役）。</summary>
-        private void BindSettingsPanel()
+        /// <summary>设置面板开/关（全局设置层通知，2026-12-09）：展开时销毁站长对话实例（两者互斥——
+        /// 旧实现是本屏内部 ShowSettingsPanel(true)→CloseDialogue，设置迁出后改由静态事件联动）。</summary>
+        private void OnSettingsOpenChanged(bool open)
         {
-            BindButton("btn-settings", () => ShowSettingsPanel(true));
-
-            _settingsPanel = Find("panel-settings");
-            if (_settingsPanel != null) _settingsPanel.gameObject.SetActive(false); // 默认收起（§4.5）
-            BindSettingsPanelClickBlock();
-
-            BindButton("btn-settings-close", () => ShowSettingsPanel(false));
-
-            var muteNode = Find("btn-mute");
-            _muteLabel = muteNode != null ? muteNode.GetComponentInChildren<TMP_Text>(true) : null;
-            _muteToggle = muteNode != null ? muteNode.GetComponentInChildren<Toggle>(true) : null;
-            if (_muteToggle != null)
-            {
-                _muteToggle.SetIsOnWithoutNotify(AudioService.MuteOn); // 初值不带通知（防绑定期误触发写盘）
-                _muteToggle.onValueChanged.AddListener(on =>
-                {
-                    AudioService.SetMute(on); // Master 闸（§4.2 SetMute；防抖持久化）
-                    RefreshMuteLabel();
-                });
-            }
-
-            _musicSlider = BindVolumeSlider("slider-music", "lbl-music-value", AudioBus.Music);
-            _sfxSlider = BindVolumeSlider("slider-sfx", "lbl-sfx-value", AudioBus.Sfx);
-
-            // 账号区（2026-11-23 烘焙改版）：接线在 Tide.TapTap 侧（CloudSaveMenuController——
-            // 旧 SettingsLoginSlot/SettingsCloudSlot 槽位注入链退役）；单机风味整体隐藏。
-            bool hasTap = TapBridge.Module != null;
-            foreach (var nodeName in new[] { "lbl-account", "slot-login", "slot-logout", "up-cloud", "down-cloud" })
-            {
-                var node = FindOptional(nodeName);
-                if (node != null) node.gameObject.SetActive(hasTap);
-            }
-
-            RefreshMuteLabel();
-        }
-
-        /// <summary>设置卡片吞点击（2026-12-09 修复「点面板内部分 UI 触发关闭」）：预制体里 panel 是
-        /// btn-settings-close（全屏「点背景关闭」按钮）的**子节点**——uGUI 事件分发不看中间节点的
-        /// Raycast Target，命中后从命中对象逐级向上找第一个指针处理器；panel 自身没有处理器时，
-        /// 面板底板/标题/行标签/数值文字/留白上的点击会冒泡到父级关闭按钮的 onClick。
-        /// 给 panel 补挂 <see cref="UiClickSwallow"/> 截断冒泡（先例 BattleLogController.ClickSwallow）；
-        /// 滑条/开关/按钮自带处理器，照常响应。依赖 panel 背景图开启 Raycast Target（留白处须命中
-        /// panel 或其后代才走得到吞点击）——缺节点/关射线 LogError，不代改预制体。</summary>
-        private void BindSettingsPanelClickBlock()
-        {
-            if (_settingsPanel == null) return; // Find 已报缺
-            var card = UiKit.FindDeep(_settingsPanel, "panel");
-            if (card == null)
-            {
-                Debug.LogError("[MainMenu] panel-settings 下缺 panel（设置卡片）——面板内非交互区域的点击会触发 "
-                    + "btn-settings-close 关闭；检查 MainUI.prefab");
-                return;
-            }
-            var bg = card.GetComponent<Graphic>();
-            if (bg == null || !bg.raycastTarget)
-                Debug.LogError("[MainMenu] panel-settings/panel 背景图须开启 Raycast Target——否则留白处点击"
-                    + "绕过吞点击直达 btn-settings-close；检查 MainUI.prefab");
-            if (card.GetComponent<UiClickSwallow>() == null) card.gameObject.AddComponent<UiClickSwallow>();
+            if (open) CloseDialogue();
         }
 
         // ======================================== 站长对话（2026-12-07） ========================================
@@ -231,19 +157,21 @@ namespace SynergyUI
             // 对话是模态的：打开时收起 menu（panel-dialogue 铺在底部会盖住菜单按钮），关闭/销毁时放回
             _menuNode = FindOptional("menu");
 
-            // 2026-12-08 入口换代：btn-talk 退役（MainUI 节点保留但运行时隐藏），点击入口=模型根节点的
-            // 3D 碰撞体（用户已在 Main.unity 的 CubismCharacterDriver 节点加 BoxCollider）。
+            // 2026-12-08 入口换代：btn-talk 退役，点击入口=模型根节点的 3D 碰撞体（用户已在 Main.unity 的
+            // CubismCharacterDriver 节点加 BoxCollider）。MainUI.prefab 已删 btn-talk 节点（2026-12-09 核对）
+            // ——下方 FindOptional 常态为 null 空转，只留作旧预制体兜底（仍在则隐藏）。
             var talkButton = FindOptional("btn-talk");
             if (talkButton != null) talkButton.gameObject.SetActive(false);
             Live2DTalkBridge.AttachClick(OnLive2DClicked);
         }
 
         /// <summary>立绘碰撞体点击：开着就关（销毁实例），关着就开（实例化预制体）。
-        /// 设置面板开着时点模型不抢（设置面板是模态的）。</summary>
+        /// 设置面板开着时点模型不抢（设置面板是模态的；状态问全局设置层——立绘点击走 3D 碰撞体，
+        /// 不经 uGUI 射线，面板遮罩拦不住它）。</summary>
         private void OnLive2DClicked()
         {
             if (_dialoguePrefab == null) return;
-            if (_settingsPanel != null && _settingsPanel.gameObject.activeSelf) return;
+            if (Manager.Settings != null && Manager.Settings.IsOpen) return;
 
             if (_dialogue != null && _dialogue.IsOpen) CloseDialogue();
             else OpenDialogue();
@@ -259,7 +187,7 @@ namespace SynergyUI
                 if (_dialogue.IsOpen) return;
                 CloseDialogue(); // 上一次会话走「（结束）」内部关闭：先销毁残留实例再开新的
             }
-            ShowSettingsPanel(false); // 与设置面板互斥
+            if (Manager.Settings != null) Manager.Settings.Close(); // 与设置面板互斥
 
             var go = UnityEngine.Object.Instantiate(_dialoguePrefab, Parent, false);
             go.name = "panel-dialogue"; // 实例名去掉 (Clone) 后缀，保持按名断言口径
@@ -295,12 +223,15 @@ namespace SynergyUI
             _dialogue.Open();
         }
 
-        /// <summary>关闭对话并销毁面板实例（面板=点击时实例化的临时弹层，不留场景残留）。</summary>
+        /// <summary>关闭对话并销毁面板实例（面板=点击时实例化的临时弹层，不留场景残留）。
+        /// 先 Close 再退订（2026-12-09 修复既有顺序缺陷）：Close 会发 OpenStateChanged(false)——
+        /// 菜单列表靠它放回；旧实现先退订再 Close，通知落空，经本口关对话（再点立绘/开设置/离屏）
+        /// 后 menu 一直藏着，重进主菜单才恢复。</summary>
         private void CloseDialogue()
         {
             if (_dialogue == null) return;
+            _dialogue.Close();               // 先关：OnDialogueOpenChanged(false) 放回 menu
             _dialogue.OpenStateChanged -= OnDialogueOpenChanged;
-            _dialogue.Close();
             _dialogue = null;
             if (_dialoguePanel != null)
             {
@@ -315,40 +246,6 @@ namespace SynergyUI
             if (_menuNode != null) _menuNode.gameObject.SetActive(!open);
         }
 
-        private void ShowSettingsPanel(bool open)
-        {
-            if (open) CloseDialogue(); // 设置面板与对话框互斥（开设置=销毁对话面板实例）
-            if (_settingsPanel != null) _settingsPanel.gameObject.SetActive(open);
-        }
-
-        private void RefreshMuteLabel()
-        {
-            if (_muteLabel != null) _muteLabel.text = AudioService.MuteOn ? "静音：开" : "静音：关";
-        }
-
-        /// <summary>单条音量滑条绑定：初值不带通知回填（防 Awake 期误触发写盘），拖动实时生效。</summary>
-        private Slider BindVolumeSlider(string sliderName, string valueLabelName, AudioBus bus)
-        {
-            var sliderRt = Find(sliderName);
-            var slider = sliderRt != null ? sliderRt.GetComponentInChildren<Slider>(true) : null;
-            if (slider == null) return null;
-
-            var labelRt = Find(valueLabelName);
-            var label = labelRt != null ? labelRt.GetComponentInChildren<TMP_Text>(true) : null;
-            if (bus == AudioBus.Music) _musicValueLabel = label; else _sfxValueLabel = label;
-
-            float v = AudioService.GetBusVolume(bus);
-            slider.SetValueWithoutNotify(v);
-            if (label != null) label.text = Mathf.RoundToInt(v * 100f) + "%";
-
-            slider.onValueChanged.AddListener(nv =>
-            {
-                AudioService.SetBusVolume(bus, nv);
-                if (label != null) label.text = Mathf.RoundToInt(nv * 100f) + "%";
-            });
-            return slider;
-        }
-
         /// <summary>教学门禁（2026-10-19 三课制·2026-10-25 本地对战退役改版）：教学未整体完成=
         /// btn-teaching 在、btn-match 藏；IsTutorialDone（四课全胜）反转——教学按钮隐藏、联机入口
         /// 外露（考验三未胜不换装=依旧不给用；本地对战按钮已退役，打 AI 走木桩测试难度档）。
@@ -357,7 +254,7 @@ namespace SynergyUI
         /// 教学进度 0 不显示，与效果合成界面一起解封）。btn-teaching 文案按进度显示：基础教学一/二/三/四
         ///（2026-11-02 教学三连战改版上线——原「内容尚未完成」置灰闸退役；2026-11-11 课程重编号：
         /// basics_plus 关键词课升格教学二，原教学二/三顺延为教学三/四）。
-        /// public=云存档控制器跨程序集（Tide.TapTap）重订调用。</summary>
+        /// public=全局设置层跨程序集转发重订调用（Tide.TapTap → SettingsLayer.AfterCloudRestore → 本口）。</summary>
         public void RefreshTutorialGates()
         {
             var p = TutorialProgressManager.Instance;
@@ -414,7 +311,10 @@ namespace SynergyUI
         // ======================================== 云存档还原回调（UI 实现住 Tide.TapTap 的 CloudSaveMenuController） ========================================
 
         /// <summary>云存档还原后重订教学事件（还原会重建 TutorialProgressManager 单例——旧实例
-        /// 订阅随实例消亡，须向新实例补订并刷新门槛；云存档控制器在 OnRestored 时跨程序集调用）。</summary>
+        /// 订阅随实例消亡，须向新实例补订并刷新门槛）。调用链（2026-12-09 设置全局化起）：
+        /// Tide.TapTap CloudSaveMenuController.OnCloudRestored → 全局设置层
+        /// <see cref="SettingsLayer.AfterCloudRestore"/>（当前在主菜单才调本口；在其它界面则由
+        /// 设置层 ResetTo 回主菜单，本屏 OnEnter 自行补订）。</summary>
         public void RebindTutorialProgressEvents()
         {
             TutorialProgressManager.Instance.OnProgressChanged -= RefreshTutorialGates; // 新实例上 no-op 兜底

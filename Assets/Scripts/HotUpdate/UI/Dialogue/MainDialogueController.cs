@@ -101,7 +101,7 @@ namespace SynergyUI.Dialogue
 
             _usedChoices.Clear(); // 每次重新打开=新会话：once 选项重新出现
             _panel.gameObject.SetActive(true);
-            _panel.SetAsLastSibling(); // 压在主菜单/设置之上（对话面板是 UI 根下的晚期兄弟节点）
+            _panel.SetAsLastSibling(); // 压在主菜单/全局设置层之上（对话面板是 UI 根下的晚期兄弟节点；开设置时会先关对话）
             OpenStateChanged?.Invoke(true);
             ShowLine(line);
         }

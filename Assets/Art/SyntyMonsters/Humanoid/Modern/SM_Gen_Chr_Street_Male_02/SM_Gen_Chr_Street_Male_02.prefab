@@ -63,6 +63,16 @@ PrefabInstance:
       propertyPath: m_Name
       value: SM_Gen_Chr_Street_Male_02
       objectReference: {fileID: 0}
+    - target: {fileID: 8157733199891967838, guid: 0f895ab6fa2a7e9419ef17d25c18bf9c,
+        type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 7ca1c84d6c0467e4e93430e822d990a0, type: 2}
+    - target: {fileID: 8157733199891967838, guid: 0f895ab6fa2a7e9419ef17d25c18bf9c,
+        type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:

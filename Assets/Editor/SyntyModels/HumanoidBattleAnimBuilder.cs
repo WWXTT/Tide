@@ -291,7 +291,7 @@ namespace SyntyModels
             }
             sm.defaultState = firstIdle;
             EditorUtility.SetDirty(ctrl);
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(ctrl); // 只存这一个（SaveAssets 会把并行会话的脏资产一并落盘）
 
             // 状态表（驱动器的运行时状态清单）——与控制器同批落盘
             Directory.CreateDirectory(Path.GetDirectoryName(TablePath));
@@ -316,10 +316,12 @@ namespace SyntyModels
 
         // ------------------------------------------------------------------ 自检
 
-        /// <summary>自检（不改资产）：①表↔控制器一致 ②起始偏移实参口径 ③过渡时长归一化基准
+        /// <summary>自检（不改资产）：①表↔控制器一致 ②起始偏移实参口径 ③过渡时长口径
         /// ④接触帧对拍（提前量到时片内时间=接触帧）⑤驱动器状态机（攻击/受击→回待机、死亡定格、复活、
-        /// 重复 Breath 不重启、头注视不累积、召唤起落）。预览场景里对临时实例做编辑器内播放
-        /// （Animator.Update 逐帧推进 + 驱动器 Step），全部是数据断言；改节拍常量/片段后复验用。</summary>
+        /// 重复 Breath 不重启、头注视不累积、召唤起落）⑥走跑/暂停/小动作/攻击不连续重复/倒地只落一次
+        /// ⑦分套与性别（女模型、怪物体型模型的池读数）⑧分流对账 / 命中提前量口径 / 非人形程序动画回归。
+        /// 预览场景里对临时实例做编辑器内播放（Animator.Update 逐帧推进 + 驱动器 Step），全部是数据断言；
+        /// 改节拍常量/片段后复验用。</summary>
         public static string SelfCheck()
         {
             var sb = new StringBuilder("[HumanoidBattleAnim] 自检（不改资产）\n");
@@ -515,6 +517,144 @@ namespace SyntyModels
                 Advance(70);
                 bool landed = (go.transform.localPosition - restPos).magnitude < 1e-3f && (go.transform.localScale - restScale).magnitude < 1e-3f;
                 Check(lifted && landed, "⑤ 召唤起落：起跳后 1.3s 回到原位原尺度");
+
+                // ⑥ 走跑 / 暂停 / 小动作 / 攻击不连续重复 / 倒地只落一次
+                drv.Play(MonsterAction.Walk);
+                Advance(30);
+                Check(drv.CurrentStateName.StartsWith("Walk_", StringComparison.Ordinal) && drv.CurrentAction == MonsterAction.Walk
+                          && an.GetCurrentAnimatorStateInfo(0).shortNameHash == Animator.StringToHash(drv.CurrentStateName),
+                    "⑥ Walk → " + drv.CurrentStateName);
+                drv.Play(MonsterAction.Breath);
+                Advance(45);
+                Check(atIdle(), "⑥ 走跑后 Play(Breath) 回待机");
+                drv.Play(MonsterAction.Pause);
+                Advance(2);
+                float ntP = an.GetCurrentAnimatorStateInfo(0).normalizedTime;
+                Advance(30);
+                Check(drv.CurrentAction == MonsterAction.Pause && Mathf.Abs(an.GetCurrentAnimatorStateInfo(0).normalizedTime - ntP) < 1e-4f,
+                    "⑥ Pause 冻结（1.5s 内待机相位不变）");
+                drv.Play(MonsterAction.Breath);
+                Advance(30);
+                Check(drv.CurrentAction == MonsterAction.Breath && an.GetCurrentAnimatorStateInfo(0).normalizedTime > ntP && atIdle(), "⑥ Pause 后 Play(Breath) 恢复");
+                // 小动作：把计时器拨到已到期，接下来应插入本单位待机同套的小动作，播完回待机
+                typeof(HumanoidUnitAnimator).GetField("_nextFidget", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .SetValue(drv, Time.time - 1f);
+                Advance(3);
+                string fid = drv.CurrentStateName;
+                var fidRow = table.states.FirstOrDefault(r => r.name == fid);
+                Check(fidRow != null && fid.StartsWith("Fidget_" + baseIdle.family + "_", StringComparison.Ordinal),
+                    "⑥ 小动作到期 → " + fid + "（待机同套 " + baseIdle.family + "）");
+                float fidReal = fidRow != null ? fidRow.len * (1f - fidRow.offset) / fidRow.speed : 99f;
+                float fBack = backToIdle();
+                Check(fBack >= fidReal - 0.02f && fBack <= fidReal + 0.3f + 0.15f,
+                    "⑥ 小动作 " + fid + "（实播 " + fidReal.ToString("F2") + "s + 回待机过渡 0.3s），实测 " + fBack.ToString("F2") + "s 回到待机");
+                string prevAttack = ""; bool repeated = false, notIdle = false, badKind = false;
+                var seen = new HashSet<string>();
+                for (int i = 0; i < 12; i++)
+                {
+                    if (!atIdle()) notIdle = true;
+                    drv.Play(MonsterAction.Attack);
+                    string a = drv.CurrentStateName;
+                    var aRow = table.states.FirstOrDefault(r => r.name == a);
+                    if (aRow == null || !a.StartsWith("Attack_", StringComparison.Ordinal)) { badKind = true; break; }
+                    if (a == prevAttack) repeated = true;
+                    prevAttack = a;
+                    seen.Add(a);
+                    Advance(Mathf.CeilToInt((aRow.len * (1f - aRow.offset) / aRow.speed + 0.45f) / dt));
+                }
+                Check(!badKind && !repeated && !notIdle, "⑥ 攻击连打 12 次：每次都是攻击态、不与上一招相同、打完先回待机（用到 " + seen.Count + " 招）");
+                drv.Play(MonsterAction.FallDown);
+                string d1 = drv.CurrentStateName;
+                Advance(20);
+                drv.Play(MonsterAction.FallDown);
+                Check(drv.Fallen && drv.CurrentStateName == d1 && an.GetCurrentAnimatorStateInfo(0).shortNameHash == Animator.StringToHash(d1),
+                    "⑥ 倒地中重复 FallDown 不换片段（" + d1 + "）");
+                drv.Revive();
+                Advance(45);
+
+                // ⑦ 分套与性别：女模型 / 怪物体型模型按名推断后的池读数
+                foreach (var pair in new[]
+                {
+                    Tuple.Create("SM_Chr_Witch_Female_01", "Femn", "Sword", "Idle_Sword_Base"),
+                    Tuple.Create("SM_Chr_Ghoul_01", "Masc", "Gbl", "Idle_Gbl_Standing"),
+                })
+                {
+                    string pp = FindModelPath(pair.Item1);
+                    if (pp == null) { Check(false, "⑦ 样本模型缺失 " + pair.Item1); continue; }
+                    var g2 = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(pp), scene);
+                    var d2 = g2.AddComponent<HumanoidUnitAnimator>();
+                    d2.Play(MonsterAction.Breath);
+                    sb.Append("    样本读数 ").Append(d2.DebugSummary).Append('\n');
+                    Check(d2.Style == pair.Item2 && d2.IdleFamily == pair.Item3 && d2.CurrentStateName == pair.Item4
+                              && d2.DebugSummary.Contains("/攻击10/受击15/死亡9/走跑3"),
+                        "⑦ " + pair.Item1 + " → " + d2.Style + "/" + d2.IdleFamily + "，当前 " + d2.CurrentStateName);
+                }
+
+                // ⑧ 分流对账 / 命中提前量口径 / 非人形程序动画回归
+                //   分流条件同 BattleFieldView.CreateUnit：根 Animator 带人形 Avatar + 控制器 → 片段动画，其余 → 程序动画
+                int humanWithCtrl = 0, humanAvatar = 0, other = 0;
+                foreach (var g in AssetDatabase.FindAssets("t:prefab", new[] { LibraryRoot }))
+                {
+                    var p = AssetDatabase.GUIDToAssetPath(g);
+                    string fn = Path.GetFileNameWithoutExtension(p);
+                    if (Path.GetFileName(Path.GetDirectoryName(p)) != fn) continue; // 只看模型目录里的同名 prefab
+                    var a = AssetDatabase.LoadAssetAtPath<GameObject>(p).GetComponent<Animator>();
+                    bool isHumanoid = a != null && a.avatar != null && a.avatar.isHuman;
+                    if (!isHumanoid) { other++; continue; }
+                    humanAvatar++;
+                    if (a.runtimeAnimatorController != null) humanWithCtrl++;
+                }
+                int humanoidDirs = Directory.GetDirectories(LibraryRoot + "/Humanoid")
+                    .Sum(w => Directory.GetDirectories(w).Count(d => File.Exists(Path.Combine(d, Path.GetFileName(d) + ".prefab"))));
+                Check(humanAvatar == humanWithCtrl && humanWithCtrl >= humanoidDirs,
+                    "⑧ 分流：带人形 Avatar 的模型 " + humanAvatar + " 个全部挂了控制器走片段动画（实测 " + humanWithCtrl
+                    + "：人形目录 " + humanoidDirs + " + 非人形目录里带人形骨架的 " + (humanWithCtrl - humanoidDirs) + "），其余 " + other
+                    + " 个走程序动画（没挂控制器的 " + (humanAvatar - humanWithCtrl) + "，先跑 2）");
+
+                var impactMi = typeof(SynergyUI.BattleFieldView).GetMethod("ImpactDelayMsOf", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                int msNone = impactMi != null ? (int)impactMi.Invoke(null, new object[] { null }) : -1;
+                int msHuman = impactMi != null ? (int)impactMi.Invoke(null, new object[] { drv }) : -1;
+                int msRigExpected = Mathf.RoundToInt(RigMotionTuning.ImpactLeadSeconds * 1000f); // MonsterRigAnimator.ImpactLeadSeconds 即此常量
+                Check(impactMi != null && msNone == msRigExpected && Mathf.Abs(msHuman - Mathf.RoundToInt(table.impactLead * 1000f)) == 0,
+                    "⑧ 命中提前量口径：无驱动/表现缺失 " + msNone + "ms、程序动画 " + msRigExpected + "ms（原 180ms 不变）、人形 " + msHuman
+                    + "ms（=状态表 " + table.impactLead.ToString("F2") + "s）");
+
+                // 非人形回归样本：非人形目录里根 Animator 无人形 Avatar 的第一个（Hologram_Dragon / Fancy_Bot 这类）
+                string nhRoot = LibraryRoot + "/NonHumanoid";
+                string nhPath = Directory.Exists(nhRoot)
+                    ? Directory.GetDirectories(nhRoot)
+                        .Select(d => Path.Combine(d, Path.GetFileName(d) + ".prefab").Replace('\\', '/'))
+                        .Where(File.Exists)
+                        .FirstOrDefault(p =>
+                        {
+                            var a = AssetDatabase.LoadAssetAtPath<GameObject>(p).GetComponent<Animator>();
+                            return a == null || a.avatar == null || !a.avatar.isHuman;
+                        })
+                    : null;
+                if (nhPath == null) Check(false, "⑧ 非人形模型缺失（" + nhRoot + "）");
+                else
+                {
+                    var ng = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(nhPath), scene);
+                    var nr = ng.AddComponent<MonsterRigAnimator>();
+                    nr.SetCatalogName(Path.GetFileNameWithoutExtension(nhPath));
+                    nr.EditorTick(0f, 1f / 60f); // 编辑模式不跑 OnEnable：懒构建程序动画驱动
+                    bool built = nr.Built;
+                    nr.Play(MonsterAction.Attack);
+                    for (int i = 0; i < 60; i++) nr.EditorTick(i * dt, dt);
+                    nr.Play(MonsterAction.Hit);
+                    nr.PlaySummonPop();
+                    for (int i = 0; i < 90; i++) nr.EditorTick(1f + i * dt, dt);
+                    nr.Play(MonsterAction.FallDown);
+                    bool fell = nr.CurrentAction == MonsterAction.FallDown;
+                    nr.Revive();
+                    for (int i = 0; i < 60; i++) nr.EditorTick(3f + i * dt, dt);
+                    sb.Append("    非人形读数 ").Append(nr.DebugSummary).Append('\n');
+                    Check(built && fell && nr.CurrentAction != MonsterAction.FallDown
+                              && Mathf.Abs(nr.ImpactLeadSeconds - RigMotionTuning.ImpactLeadSeconds) < 1e-6f
+                              && Mathf.Abs(nr.DeathHoldSeconds - RigMotionTuning.DeathRestSeconds) < 1e-6f,
+                        "⑧ 非人形程序动画回归（" + Path.GetFileNameWithoutExtension(nhPath) + "）：驱动构建=" + built + " 倒地=" + fell + " 复活复位=" + (nr.CurrentAction != MonsterAction.FallDown)
+                        + " 命中 " + Mathf.RoundToInt(nr.ImpactLeadSeconds * 1000f) + "ms 死亡驻留 " + nr.DeathHoldSeconds.ToString("F2") + "s");
+                }
             }
             catch (Exception ex)
             {
@@ -546,38 +686,42 @@ namespace SyntyModels
 
         // ------------------------------------------------------------------ 挂到人形模型
 
-        /// <summary>把控制器写到模型库全部人形 prefab 的 Animator 上（变体关系不丢）；
-        /// 非人形/无人形 Avatar 的不动（它们走程序动画）。</summary>
+        /// <summary>把控制器写到模型库里「根 Animator 带人形 Avatar」的模型上：走序列化对象改两个属性
+        /// （m_Controller / m_ApplyRootMotion），变体 prefab 只增覆盖项、不重存整份（diff 最小）。
+        /// 挂不挂看骨架不看目录（判定同 BattleFieldView.CreateUnit：只认根上的 Animator）——非人形目录里的
+        /// SM_Chr_Helper_Bot_01 带人形骨架，照挂；其余非人形/无人形 Avatar 的不动（走程序动画）。
+        /// 幂等：已挂且已关根运动的跳过。</summary>
         public static string AssignToPrefabs()
         {
             var ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
             if (ctrl == null) return "[HumanoidBattleAnim] ABORT：控制器不存在，先跑 1 重建战斗控制器\n";
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            int assigned = 0, already = 0, nonHuman = 0;
-            string humanoidRoot = LibraryRoot + "/Humanoid";
-            foreach (var worldDir in Directory.GetDirectories(humanoidRoot))
+            int assigned = 0, already = 0, nonHuman = 0, failed = 0;
+            // 模型目录：人形逐世界观一层、非人形平铺一层
+            var modelDirs = new List<string>();
+            foreach (var worldDir in Directory.GetDirectories(LibraryRoot + "/Humanoid"))
+                modelDirs.AddRange(Directory.GetDirectories(worldDir));
+            modelDirs.AddRange(Directory.GetDirectories(LibraryRoot + "/NonHumanoid"));
+            foreach (var modelDir in modelDirs)
             {
-                foreach (var modelDir in Directory.GetDirectories(worldDir))
-                {
-                    string name = Path.GetFileName(modelDir);
-                    string path = modelDir.Replace('\\', '/') + "/" + name + ".prefab";
-                    if (!File.Exists(path)) continue;
-                    var root = PrefabUtility.LoadPrefabContents(path);
-                    try
-                    {
-                        var an = root.GetComponent<Animator>();
-                        if (an == null) an = root.GetComponentInChildren<Animator>(true);
-                        if (an == null || an.avatar == null || !an.avatar.isHuman) { nonHuman++; continue; }
-                        if (an.runtimeAnimatorController == ctrl && !an.applyRootMotion) { already++; continue; }
-                        an.runtimeAnimatorController = ctrl;
-                        an.applyRootMotion = false; // 片段全是原地版
-                        PrefabUtility.SaveAsPrefabAsset(root, path);
-                        assigned++;
-                    }
-                    finally { PrefabUtility.UnloadPrefabContents(root); }
-                }
+                string name = Path.GetFileName(modelDir);
+                string path = modelDir.Replace('\\', '/') + "/" + name + ".prefab";
+                if (!File.Exists(path)) continue;
+                var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                var an = asset != null ? asset.GetComponent<Animator>() : null; // 只认根上的（CreateUnit 同口径）
+                if (an == null || an.avatar == null || !an.avatar.isHuman) { nonHuman++; continue; }
+                if (an.runtimeAnimatorController == ctrl && !an.applyRootMotion) { already++; continue; }
+                var so = new SerializedObject(an);
+                so.FindProperty("m_Controller").objectReferenceValue = ctrl;
+                so.FindProperty("m_ApplyRootMotion").boolValue = false; // 片段全是原地版
+                so.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.SaveAssetIfDirty(asset);
+                if (an.runtimeAnimatorController == ctrl && !an.applyRootMotion) assigned++;
+                else failed++;
             }
-            return "[HumanoidBattleAnim] 控制器挂到人形模型：新挂 " + assigned + "｜已是 " + already + "｜非人形跳过 " + nonHuman + "｜" + sw.ElapsedMilliseconds + " ms\n";
+            // 只存自己改过的资产（SaveAssets 会把并行会话的脏资产一并落盘）
+            return "[HumanoidBattleAnim] 控制器挂到人形模型：新挂 " + assigned + "｜已是 " + already + "｜非人形跳过 " + nonHuman
+                   + "｜失败 " + failed + "｜" + sw.ElapsedMilliseconds + " ms\n";
         }
 
         /// <summary>干跑报告（不改任何资产）：归类结果 + 循环标记差异。</summary>

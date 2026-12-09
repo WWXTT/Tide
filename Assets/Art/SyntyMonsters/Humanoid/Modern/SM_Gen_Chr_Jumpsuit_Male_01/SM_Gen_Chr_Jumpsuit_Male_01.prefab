@@ -13,6 +13,16 @@ PrefabInstance:
       propertyPath: m_Name
       value: SM_Gen_Chr_Jumpsuit_Male_01
       objectReference: {fileID: 0}
+    - target: {fileID: 3522570986378414803, guid: 6b755f2212fb17d4f8d6ee004f322f2c,
+        type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 7ca1c84d6c0467e4e93430e822d990a0, type: 2}
+    - target: {fileID: 3522570986378414803, guid: 6b755f2212fb17d4f8d6ee004f322f2c,
+        type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4056297337635119728, guid: 6b755f2212fb17d4f8d6ee004f322f2c,
         type: 3}
       propertyPath: m_LocalPosition.x

@@ -15,9 +15,11 @@ namespace SynergyUI
     /// <summary>
     /// Region 区域面板（2026-10-18 BattleScreen 功能拆分第四块外迁）：骨架构建（prefab 用户节点：
     /// 点棋盘墓地/除外/发动区/卡组格打开）+ 开关/重列 + 列卡池化。纯 C# 类——与
-    /// RegionTargetSelector 共用同一 prefab 节点（选择面三件 label-num/btn-select/viewport
+    /// RegionTargetSelector 共用同一 prefab 节点（选择面四件 label-num/btn-select/viewport/btn-hide
     /// 不参与浏览态排版），互斥判定留在屏侧（OpenRegion/CloseRegion/RefreshRegion 守卫转发——
     /// 选择面占用期间关面板=窗口蒸发，2026-10-15 冻结教训）。
+    /// 2026-12-09 BattleUI 换肤：浏览态三件（title/lines/cards）改为 BattleUI.prefab 烘焙节点按名绑定
+    ///（UI 只绑定不生成），代码不再 UiKit 现搭。
     /// </summary>
     internal sealed class BattleRegionPanel
     {
@@ -45,14 +47,15 @@ namespace SynergyUI
             _p1 = p1;
         }
 
-        /// <summary>面板骨架（prefab 用户节点：标题+关闭+卡片网格/文本行两态；默认隐藏）。</summary>
+        /// <summary>面板骨架（2026-12-09 BattleUI 换肤：标题行/文本行容器/列卡网格由 UiKit 现搭改为
+        /// 烘焙节点按名绑定——Select/title（lbl + btn-close）、Select/lines、Select/cards；缺节点 LogError
+        /// 不补建。版式随 BattleUI.prefab，代码只写数据：网格列宽 232 固定、列高随 AHandCard 战场尺寸
+        /// 单源在绑定后写回。默认隐藏。Select 节点自身不带底板（标题行/列卡区各自带底色），
+        /// 故不再有「面板 Image 改深衬」一步。</summary>
         public void Build(RectTransform panelNode)
         {
             _panel = panelNode;
             if (_panel == null) return;
-
-            var img = _panel.GetComponent<Image>();
-            if (img != null) img.color = new Color(0.07f, 0.08f, 0.12f, 0.92f); // 白底改深衬（文字可读）
 
             var vg = _panel.GetComponent<VerticalLayoutGroup>()
                      ?? _panel.gameObject.AddComponent<VerticalLayoutGroup>();
@@ -64,20 +67,33 @@ namespace SynergyUI
             vg.childForceExpandHeight = false;
             vg.childAlignment = TextAnchor.UpperLeft;
 
-            var titleRow = UiKit.Row("title", _panel, spacing: 8f);
-            _title = UiKit.Label("lbl", titleRow, "", UiStyle.BodySize, UiStyle.TextPrimary, TextAnchor.MiddleLeft);
-            UiKit.Size(_title, fw: 1f);
-            UiKit.Button("btn-close", titleRow, "关闭", Close, height: 30f);
+            // 标题行（烘焙 Select/title）：标题 lbl + 关闭钮 btn-close
+            var titleRow = FindChild(_panel, "title") as RectTransform;
+            _title = titleRow != null ? UiKit.FindDeep(titleRow, "lbl")?.GetComponent<TMP_Text>() : null;
+            var closeBtn = titleRow != null ? UiKit.FindDeep(titleRow, "btn-close")?.GetComponent<Button>() : null;
+            if (_title == null || closeBtn == null)
+                Debug.LogError("[Region] Select 缺烘焙节点 title/lbl 或 title/btn-close——区域标题/关闭钮不可用（检查 BattleUI.prefab）");
+            if (closeBtn != null) closeBtn.onClick.AddListener(Close);
 
-            _lines = UiKit.Column("lines", _panel, spacing: 6f);
-            UiKit.Size(_lines, fw: 1f, fh: 1f);
-            _lines.gameObject.SetActive(false);
+            // 文本行容器（烘焙 Select/lines）：临时元素面板退役后只作占位，保持隐藏
+            _lines = FindChild(_panel, "lines") as RectTransform;
+            if (_lines == null) Debug.LogError("[Region] Select 缺烘焙节点 lines（检查 BattleUI.prefab）");
+            else _lines.gameObject.SetActive(false);
 
+            // 列卡网格（烘焙 Select/cards：ScrollRect + viewport/content 网格）。
             // 2026-10-30：列卡纵横比随 AHandCard 战场尺寸单源（cellW=232 固定，cellH=等比）——
             // 旧 296 高把 360×648 卡面压扁失真
-            float cellH = 232f * HandFanView.BattleFaceSize.y / HandFanView.BattleFaceSize.x;
-            _grid = UiKit.ScrollGrid("cards", _panel, cellW: 232f, cellH: cellH, spacing: 10f);
-            UiKit.Size(_grid.Rect.transform, fw: 1f, fh: 1f);
+            var cardsNode = FindChild(_panel, "cards") as RectTransform;
+            var cardsScroll = cardsNode != null ? cardsNode.GetComponent<ScrollRect>() : null;
+            var cardsContent = cardsNode != null ? FindChild(cardsNode, "content") as RectTransform : null;
+            if (cardsScroll == null || cardsContent == null)
+                Debug.LogError("[Region] Select 缺烘焙节点 cards（ScrollRect + viewport/content）——区域列卡不可用（检查 BattleUI.prefab）");
+            else
+            {
+                var grid = cardsContent.GetComponent<GridLayoutGroup>();
+                if (grid != null) grid.cellSize = new Vector2(232f, 232f * HandFanView.BattleFaceSize.y / HandFanView.BattleFaceSize.x);
+                _grid = new UiKit.Scroll { Rect = cardsScroll, Content = cardsContent };
+            }
 
             // 选择面四件（label-num/btn-select/viewport/btn-hide——btn-hide 2026-11-03 Select 改版新增收起口）
             // 不参与浏览态 VLG 排版（保持 prefab 摆位；viewport 拉伸锚点被 VLG 接管则横滑面崩坏）；
@@ -188,6 +204,7 @@ namespace SynergyUI
         ///（重指向新运行态卡）再激活：OnEnable 订阅落在正确卡上；多余件 SetActive(false)（OnDisable 自退订）。</summary>
         private void FillCards(List<Card> cards, bool ownerIsOpp)
         {
+            if (_lines == null || _grid == null || _grid.Rect == null) return; // 烘焙节点缺失（Build 已报错）——不列卡
             _lines.gameObject.SetActive(false);
             _grid.Rect.gameObject.SetActive(true);
             int n = cards?.Count ?? 0;

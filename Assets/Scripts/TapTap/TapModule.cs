@@ -20,12 +20,12 @@ namespace SynergyUI.Online
         /// ——与 CloudSaveMenuController 的判定同口径（两套账号服务并存期）。</summary>
         public bool IsLoggedIn => CloudSave.TapAccountService.LoggedIn || TapAccountService.IsLoggedIn;
 
-        /// <summary>主菜单挂件（2026-11-22 登录迁移定案：登录/云存档/退出登录全在设置面板账号区；
-        /// 2026-11-23 烘焙改版：slot-login/slot-logout/up-cloud/down-cloud 四钮烘焙在
-        /// MainUI.prefab——CloudSaveMenuController 按名绑定，TapLoginBadge 注入链退役）。</summary>
-        public void OnMainMenuBuilt(MainMenuScreen menu)
+        /// <summary>设置层建层挂件（2026-12-09 设置全局化：登录/云存档/退出登录的账号区随设置面板
+        /// 迁入全局设置层 SettingUI.prefab——slot-login/slot-logout/up-cloud/down-cloud 四钮烘焙在
+        /// 该预制体，CloudSaveMenuController 按名绑定；原 OnMainMenuBuilt(MainMenuScreen) 随迁退役）。</summary>
+        public void OnSettingsBuilt(SettingsLayer settings)
         {
-            _cloudMenu.Build(menu);
+            _cloudMenu.Build(settings);
         }
 
         public void OnMainMenuEnter(MainMenuScreen menu)
@@ -35,6 +35,9 @@ namespace SynergyUI.Online
         }
 
         public void OnMainMenuExit(MainMenuScreen menu) => _cloudMenu.OnExit(menu);
+
+        /// <summary>设置面板开/关（任何界面）：转 CloudSaveMenuController 同步云存档事件订阅与账号区刷新。</summary>
+        public void OnSettingsOpenChanged(SettingsLayer settings, bool open) => _cloudMenu.OnOpenChanged(settings, open);
 
         public Tide.HotUpdate.ITapLobbySection CreateLobbySection(LobbyScreen screen)
             => new TapLobbySection(screen);

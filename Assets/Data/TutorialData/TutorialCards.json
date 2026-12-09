@@ -719,7 +719,7 @@
       "cardName": "教学·37",
       "supertype": "Enchantment",
       "durability": 2,
-      "illustration": "SM_Chr_Shieldmadien_Black",
+      "illustration": "SM_Bld_Guard_Tower_01",
       "costList": [
         0.0,
         0.0,
@@ -739,6 +739,7 @@
       "cardName": "教学·52",
       "supertype": "Enchantment",
       "durability": 2,
+      "illustration": "SM_Bld_Tower_01",
       "costList": [
         0.0,
         0.0,
@@ -758,7 +759,7 @@
       "cardName": "教学·27",
       "supertype": "Enchantment",
       "durability": 2,
-      "illustration": "SM_Chr_Warrior_02_Black",
+      "illustration": "SM_Bld_Tower_Stone_Base_01",
       "costList": [
         0.0,
         6.0,
@@ -912,6 +913,7 @@
         "38B76368"
       ],
       "durability": 2,
+      "illustration": "SM_Prop_Antenna_02",
       "hash": "13ED558F"
     },
     {
@@ -932,6 +934,7 @@
         "B3EC27CE"
       ],
       "durability": 2,
+      "illustration": "SM_Prop_Robot_Charger_01",
       "hash": "76A8072B"
     },
     {
@@ -952,6 +955,7 @@
         "72E637F4"
       ],
       "durability": 2,
+      "illustration": "SM_Prop_Antenna_05",
       "hash": "F1DB1F80"
     },
     {
@@ -972,6 +976,7 @@
         "3A891EB7"
       ],
       "durability": 2,
+      "illustration": "SM_Prop_Antenna_04",
       "hash": "40A05034"
     },
     {
@@ -1474,6 +1479,7 @@
         "643BFF5D"
       ],
       "durability": 4,
+      "illustration": "SM_Prop_Satellite_02",
       "hash": "388DDD43"
     },
     {
@@ -1494,6 +1500,7 @@
         "B3EC27CE"
       ],
       "durability": 4,
+      "illustration": "SM_Prop_Charge_Station_01",
       "hash": "B65AE29B"
     },
     {
@@ -1514,6 +1521,7 @@
         "302E1C7E"
       ],
       "durability": 4,
+      "illustration": "SM_Prop_Server_01",
       "hash": "063231E0"
     },
     {
@@ -1534,6 +1542,7 @@
         "3A891EB7"
       ],
       "durability": 4,
+      "illustration": "SM_Veh_Beacon_01",
       "hash": "20AD043D"
     },
     {
@@ -1554,6 +1563,7 @@
         "735B2360"
       ],
       "durability": 4,
+      "illustration": "SM_Prop_Powerpole_01",
       "hash": "F28E7372"
     },
     {
@@ -1732,6 +1742,7 @@
         "851A70F1"
       ],
       "durability": 4,
+      "illustration": "SM_Prop_Turret_Base_Single_07",
       "hash": "5F80C764"
     },
     {
@@ -1752,6 +1763,7 @@
         "3442A01E"
       ],
       "durability": 4,
+      "illustration": "SM_Ship_Station_06",
       "hash": "1A188F03"
     },
     {
@@ -2088,6 +2100,7 @@
         "教学"
       ],
       "durability": 6,
+      "illustration": "SM_Env_Stone_Statue_01",
       "costList": [
         0.0,
         0.0,
@@ -2517,6 +2530,7 @@
         "教学"
       ],
       "durability": 9,
+      "illustration": "SM_Prop_Rock_Totem_01",
       "linkAuras": [
         {
           "keyword": "Insulator"

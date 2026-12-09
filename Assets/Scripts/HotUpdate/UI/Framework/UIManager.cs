@@ -16,11 +16,21 @@ namespace SynergyUI
     ///   manager.Back();                       // 返回上一界面
     ///   manager.Replace&lt;BattleScreen&gt;();  // 替换当前界面（不入历史）
     /// 界面实例按类型缓存复用（C# 实例与字段状态保留，层级每进屏重建）。
+    ///
+    /// 全局设置层（2026-12-09 用户定案：设置从主界面抽成全局按钮 + 独立预制体）：<see cref="Settings"/>
+    /// =右上角图标钮 + 设置面板（SettingUI.prefab），不进导航栈——构造时创建并常驻画布根，
+    /// 每次 Activate 后置顶并在切屏时收起（见 SettingsLayer.OnScreenActivated）。
     /// </summary>
     public sealed class UIManager
     {
         // 根容器：bootstrap 的 ScreenRoot（Canvas 下全屏层）。
         private readonly RectTransform _root;
+
+        // 全局设置层（2026-12-09）：右上角图标钮 + 设置面板，任何界面可开合。
+        private readonly SettingsLayer _settings;
+
+        /// <summary>全局设置层（预制体缺失时 Root=null、各口空转）。</summary>
+        public SettingsLayer Settings => _settings;
 
         // 导航历史栈，栈顶为当前界面。
         private readonly Stack<UIScreen> _stack = new Stack<UIScreen>();
@@ -35,6 +45,8 @@ namespace SynergyUI
             // 列表行/卡面按钮没有经过工厂/屏根补挂，由它按 Selectable 登记表周期补 UiClickSfx。
             if (_root.GetComponent<UiClickSfxAutoAttach>() == null)
                 _root.gameObject.AddComponent<UiClickSfxAutoAttach>();
+            // 全局设置层：根下旧内容刚被 bootstrap 清空，此处建层即位于屏实例之外、随每次切屏置顶
+            _settings = new SettingsLayer(this, _root);
         }
 
         /// <summary>当前栈顶界面，无则返回 null。</summary>
@@ -104,6 +116,8 @@ namespace SynergyUI
         private void Activate(UIScreen screen)
         {
             screen.Mount(this, _root); // Bind → 建/实例化 Root → Build（绑定）→ OnEnter
+            // 全局设置层：屏根实例化时排到了最后一个兄弟——收起在途面板并重新置顶（压在屏之上）
+            _settings?.OnScreenActivated(screen);
             BattleStageDirector.OnScreenActivated(screen); // 舞台态：主菜单=黑洞 / 战场自装台 / 其它屏隐藏黑洞
             ScreenMusic.OnScreenActivated(screen); // 屏级音乐（2026-11-22 音效系统 B3）：Audio.json 场景表切曲，未配置屏=no-op
         }
