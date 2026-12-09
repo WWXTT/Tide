@@ -97,61 +97,18 @@ namespace CardCore.AI
 
         /// <summary>P1 路线宏教师：路线是否激活（一次判断后整局生效）。</summary>
         public static bool RouteActive;
-        /// <summary>新局清路线状态（2026-12-09 同批清 <see cref="RouteMacroTurn"/> 与
-        /// <see cref="RouteMacroBloomCount"/>）。</summary>
+        /// <summary>新局清路线状态。</summary>
         public static void ResetRoute()
         {
             RouteActive = false;
-            RouteMacroTurn = 0;
-            RouteMacroBloomCount = 0;
         }
 
-        /// <summary>路线宏收口开关（2026-12-09 用户定案「应该收口：沃土达成就完成了核心要求」）。
-        /// 环境变量 `TIDE_ROUTE_CLOSE`，**默认关**（未设 = 旧行为零差；`=1` 开）。开着时路线宏整段成功、
-        /// 且该窗口计划的沃土都由宏打出后，该回合模型主阶段表只剩 EndTurn（见 <see cref="RouteCloseWanted"/>）。
-        /// 与 `TIDE_ROUTE_TEACHER` 一样只存在于训练/评估驱动；游戏内 NeuralAI 不置 RouteActive，恒不触发。</summary>
-        public static readonly bool RouteClose =
-            Environment.GetEnvironmentVariable("TIDE_ROUTE_CLOSE") == "1";
-
-        /// <summary>路线宏（M1/M2）最近一次成功执行时的全局回合号（0=本局没有宏成功过；新局清零）。
-        /// 只由驱动 `TideHeadlessDriver.TryRouteMacroAuto` 在宏成功时置位——与 <see cref="BloomCastTurn"/>
-        /// 同类，是驱动持有的跨回合状态，不是只读判据。</summary>
-        public static int RouteMacroTurn;
-
-        /// <summary>最近一次成功的路线宏里**宏自己**打出的沃土张数（新局清零）。只由驱动
-        /// `TideHeadlessDriver.TryRouteMacroAuto` 在宏成功时抄自 `GreenOptionExecutor.SegmentBloomCasts`。
-        /// 按窗口计划：后手 M1（刻度 1）1 张、M2（刻度 3）2 张、先手 T1 的 M1 0 张（沃土留给 M2）。</summary>
-        public static int RouteMacroBloomCount;
-
-        /// <summary>路线宏收口判据（2026-12-09，单源）：路线局 ∧ **本回合有路线宏整段成功过** ∧ 该窗口
-        /// 计划的沃土张数已由**宏**打出（<see cref="RouteMacroBloomCount"/>：刻度 3 要 ≥2、刻度 1 要 ≥1）∧ 自己回合。
-        /// 为真时 <c>LegalActionEnumerator.ApplyGreenRouteClose</c> 把模型主阶段表收成只剩 EndTurn。
-        /// 动机（2026-12-08 留痕实证）：M2 宏之后模型在同一回合的自由动作（把留存的精灵打掉、把
-        /// 阿格洛斯/沃土地折叠掉）会把 M3 的入口状态打偏；宏已把该回合的核心动作（沃土）做完。
-        /// 边界：先手 T1 的 M1 不打沃土（计划 0 张）→ 永不收口；M2 闸没过（本回合没有宏成功）→ 不触发；
-        /// **模型自己在同一回合打的沃土不计入**（2026-12-09 修归属：旧实现按「该玩家本回合从手牌打出过
-        /// 几张沃土」判，先手 T1 模型自己打出一张沃土就会被误当成窗口完成而收口——100k 留痕 117 局）；
-        /// M3（刻度 ≥5）恒不触发——T5 的「沃土 → 献 → 归根」必须同回合连打。</summary>
-        public static bool RouteCloseWanted(GameCore core, Player me)
-        {
-            if (!RouteClose || !RouteActive) return false;
-            if (RouteMacroTurn <= 0 || core?.TurnEngine == null || me == null) return false;
-            if (!ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
-            if (RouteMacroTurn != core.TurnEngine.TurnNumber) return false;
-            int t = TurnScale(core, me);
-            if (t != 1 && t != 3) return false;
-            // 按窗口计划张数判（2026-12-09 用户口径「有时候一回合要打两张沃土，不能在第一张沃土就要求
-            // 收口」）：M2（刻度 3）= 沃土#2 → 献 → 归根 → 铺 → 沃土#3 两张；后手 M1（刻度 1）一张；
-            // 先手 T1 的 M1 零张。宏是一次同步调用、两张沃土之间没有模型停靠点，这条闸今天是冗余保险
-            //——留着是为了宏将来被拆段 / 出现半段成功路径时也不会提前收口。
-            int need = t == 3 ? 2 : 1;
-            return RouteMacroBloomCount >= need;
-        }
+        // 路线宏收口（TIDE_ROUTE_CLOSE / RouteCloseWanted / ApplyGreenRouteClose）已于 2026-12-09 整体删除：
+        // 用户定案不限制模型在路线宏之后的同回合行为——收口的收益短暂，M2 把沃土铺完后怎么打由模型自己学。
+        // 旧启动器里残留的 TIDE_ROUTE_CLOSE=1 现在没有读者，等价于不设。
 
         /// <summary>P0 引导判据用：本局**该玩家**从手牌打出沃土的回合号（0=未打）。
-        /// 只判「本回合是否已打」——同回合第二张沃土不该再被强制（6 费要留给归根）。
-        /// 路线宏收口**不读**这两个字段（2026-12-09 起改读 <see cref="RouteMacroBloomCount"/>：它们分不清
-        /// 沃土是宏打的还是模型自己打的）。</summary>
+        /// 只判「本回合是否已打」——同回合第二张沃土不该再被强制（6 费要留给归根）。</summary>
         public static Player BloomCastPlayer;
         public static int BloomCastTurn;
 

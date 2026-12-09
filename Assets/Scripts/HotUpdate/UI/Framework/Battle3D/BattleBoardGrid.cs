@@ -36,14 +36,17 @@ namespace SynergyUI
         /// 世界外接=OuterRadius，相邻格边贴边：菲涅尔壳高光连成一片无暗缝（shader Cull Back
         /// 互剔共格界墙面，无叠面闪），拾取代理点击无死区。
         /// = OuterRadius / (mesh 原外接 0.94 × HexMeshScale × TileScale) ≈ 1.18925。
-        /// 消费：BattleTileFx.EnsureGlow（菲涅尔壳 xz）、BattleHexBoard.BuildLegacy（拾取代理）；
+        /// 消费：BattleTileFx.EnsureGlow（菲涅尔壳 xz）、BattleHexBoard.PopulateTiles（拾取代理）；
         /// BattleStage.prefab 已同步烘焙（38 代理）。</summary>
         public const float CellFillScale = 1.18925f;
 
-        /// <summary>Board 子树应有的格数（2026-12-08 双模式改版）：盘形 7×7 共 43 格，
-        /// 中线行 5 格是 HUD 功能格、已挪到 Board 之外由 BattleHudRow 按名认领，Board 下实为 38。
-        /// SelfCheck 与预制体烘焙同口径；再改盘形/挪格须同步本值。</summary>
-        public const int ExpectedBoardTiles = 38;
+        /// <summary>Board 直接子节点应有的格数（2026-12-09 六边形改回代码创建）：盘形 7×7 共 43 格
+        /// 全在 Board 内（含中线 5 格 tile-*-3——BattleHudRow 装台时按名认领改名 hud-tile-*，不挪出）。
+        /// 预制体烘焙口径（中线 5 格被手工挪出 Board）下为 <see cref="BakedBoardTiles"/>，SelfCheck 同样放行；
+        /// 再改盘形/挪格须同步这两个值。</summary>
+        public const int ExpectedBoardTiles = 43;
+        /// <summary>预制体烘焙口径的 Board 格数（2026-12-08：中线 5 格挪到 Board 之外，Board 下只剩 38）。</summary>
+        public const int BakedBoardTiles = 38;
 
         /// <summary>棋盘实例根（装台后非 null；null=未装台）。</summary>
         public static Transform Root { get; private set; }
@@ -98,9 +101,10 @@ namespace SynergyUI
             sb.Append($" 公式抽拍异常={spotBad}");
             if (spotBad > 0) ok = false;
 
-            // 拼装规格（2026-12-08 双模式改版后）：Board 实拼 38 tile——全盘 7×7 盘形 43 格里，
-            // 中线行 5 格（x0..x6 的 tile-*-3）是 HUD 功能格，已挪到 Board 之外（父子路径不同，
-            // BattleHudRow 按名认领），所以 Board 下只应有 38 格。逐 tile 须带 MeshFilter/sharedMesh。
+            // 拼装规格（2026-12-09 六边形改回代码创建）：Board 下 43 tile——全盘 7×7 盘形 43 格全在
+            // Board 内（中线 5 格 tile-*-3 由 BattleHudRow 随后按名认领改名 hud-tile-*，仍留在 Board 下，
+            // 浮起/沉底随行同走）。预制体烘焙口径（2026-12-08：中线 5 格被手工挪出 Board）下 Board 只有
+            // 38 格，同样放行。逐 tile 须带 MeshFilter/sharedMesh。
             int tiles = 0, tileBad = 0;
             if (Root != null)
                 foreach (Transform child in Root)
@@ -109,8 +113,9 @@ namespace SynergyUI
                     var f = child.GetComponent<MeshFilter>();
                     if (f == null || f.sharedMesh == null) tileBad++;
                 }
-            sb.Append($" 格数={tiles}(期望38) 缺mesh格={tileBad}");
-            if (tiles != ExpectedBoardTiles || tileBad > 0) ok = false;
+            bool countOk = tiles == ExpectedBoardTiles || tiles == BakedBoardTiles;
+            sb.Append($" 格数={tiles}(期望{ExpectedBoardTiles}·烘焙口径{BakedBoardTiles}) 缺mesh格={tileBad}");
+            if (!countOk || tileBad > 0) ok = false;
 
             Debug.Log(ok ? $"[PASS]{sb}" : $"[FAIL]{sb}");
             return ok;

@@ -15,10 +15,15 @@ namespace SynergyUI
     /// - 战场相机 = Map/Camera（本类只读其位姿/FOV/清屏，不写序列化属性）；
     /// - 菜单黑洞 "BlackHole" 仍作主菜单背景，由 UIManager.Activate 的舞台钩子开关。
     ///
-    /// 进战斗时序（2026-12-08 用户定案）：打开 Map（出现 Battlemodel）→ 过渡（两套模式同时在场）
-    /// → 相机 Main Camera→Map/Camera → 收起 MainMode，然后才 Show&lt;BattleScreen&gt;。
-    /// 这一步在 <see cref="EnterBattleAsync"/> 里完成；战斗屏 OnEnter 只做装台③④：
-    /// 认领/生成 BattleMode → 格位/道具/行/环境挂载 → 棋格浮起 + 主光日出。
+    /// 进战斗时序（2026-12-08 用户定案；2026-12-09 改序）：打开 Map（出现 Battlemodel）→ AD 消融
+    /// 播完（主场景消融、战斗场景出现）→ 相机 Main Camera→Map/Camera → 收起 MainMode，然后才
+    /// Show&lt;BattleScreen&gt;。这一步在 <see cref="EnterBattleAsync"/> 里完成；战斗屏 OnEnter 只做装台③④：
+    /// 认领/生成 BattleMode（Board 无格则代码拼格）→ 格位/道具/行/环境挂载 → 棋格自下浮现 + 主光日出。
+    /// 六边形棋格走独立 shader 不参与消融，所以装台在相机到位之后——棋格出现即「从下往上浮现」。
+    ///
+    /// 退场时序（2026-12-09 用户定案，由 SceneModeDirector.ExitBattleAsync 驱动）：
+    /// <see cref="SinkStageContentAsync"/>（棋格等非消融内容沉底隐藏）→ 战斗场景消融 → 相机混合
+    /// → 主场景出现 → <see cref="DismountBoard"/>。
     ///
     /// 2026-10-24 战场 3D 定案：相机位姿/FOV/清屏与主光强度/环境光一律以场景序列化值为准
     /// （v7 装台定档+快照还原整链退役，本类对相机只读）；仅保留主光角度 -20°↔45° 过渡
@@ -33,6 +38,7 @@ namespace SynergyUI
         private const string BlackHoleName = "BlackHole";
         private const string LightName = "Directional Light";
         private const string BattleCameraName = "Camera";
+        private const string EnvName = "Env";        // 战场环境节点（降落平台=AD 消融负责，退场不沉底）
 
         private static readonly int HorizonId = Shader.PropertyToID("_HorizonScale");
 
@@ -45,6 +51,11 @@ namespace SynergyUI
         private static GameObject _boardRoot;        // 棋盘 Board 节点（stage 子节点；缺失=stage 自身）
         private static Transform _mapRoot;           // 战斗根「Map」（含 Camera/Battlemodel）
         private static bool _mounting;               // 装台重入防抖
+
+        /// <summary>Map 下允许参与退场沉底隐藏的挂件根名（每场重建、拆台时销毁）：优先权光条根、
+        /// 回落态环境根。名单外的 Map 子节点（battle-post-volume 等常驻件、自管理生命周期的
+        /// 特效/单位根）不参与——见 <see cref="SinkStageContentAsync"/>。</summary>
+        private static readonly string[] SinkableMapRoots = { "fx-priority-bars", "EnvRoot" };
 
         private const float MenuHorizonScale = 0.0067f; // 菜单常态视界（BlackHole.mat 烘焙值同源；
         // 2026-10-24 按 FOV 60→20 等比 0.02×20/60，菜单 FOV 再改须同步重算）
@@ -71,7 +82,8 @@ namespace SynergyUI
         // ======================================== 舞台分发（UIManager.Activate 挂点） ========================================
 
         /// <summary>界面装屏后的舞台态分发：主菜单=黑洞态；战场自行装台（OnEnter 时序）；其它屏隐藏黑洞。
-        /// 新屏不是战斗屏时，顺带把场景从战斗模式切回菜单模式（相机混合/关闭 Map/拆台）——
+        /// 新屏不是战斗屏时，顺带把场景从战斗模式切回菜单模式（沉底隐藏→消融→相机混合→
+        /// 主场景出现/关闭 Map/拆台）——
         /// 放在这里而不是 BattleScreen.OnExit，是为了让教学局的 Replace&lt;BattleScreen&gt; 同屏重开
         /// 不触发退场（2026-12-08）。
         /// 编辑态（场景载入/重编译 UIBootstrap 也会走 Show）不导演——免改脏场景、免编辑态材质实例泄漏。</summary>
@@ -116,11 +128,11 @@ namespace SynergyUI
 
         // ======================================== 战场装台 ③④（棋盘 + 日出） ========================================
 
-        /// <summary>装台③④：认领/生成 BattleMode（棋盘/环境已烘在预制体里）→ 格位服务/道具/功能行/环境挂载
-        /// → 棋格画外浮起拼装（≤0.5s，与日出并行）→ 主光源 -20°→45° 日出。
+        /// <summary>装台③④：认领/生成 BattleMode（环境烘在预制体里；棋格 2026-12-09 起恢复代码创建——
+        /// Board 下无格即 BattleHexBoard 按格实例化）→ 格位服务/道具/功能行/环境挂载 → 棋格自下浮现
+        /// （≤0.6s，与日出并行；时机=战斗场景消融播完、相机已挪到战场之后）→ 主光源 -20°→45° 日出。
         /// 同屏重开（教学 Replace&lt;BattleScreen&gt;）先拆一次再装，防重复挂件。
-        /// 注：BattleBoardGrid.SelfCheck 的「期望 43 格」是旧盘形文案，BattleMode 实拼 38 格（与
-        /// BattleStage.prefab 同盘形），SelfCheck 红属既有口径，与本次改版无关。</summary>
+        /// 注：棋格不参与 AD 消融（独立 shader）——装台前 Battlemodel 只有 Env，消融只管战斗场景布景。</summary>
         public static async UniTaskVoid MountBoardAndDawnAsync()
         {
             if (_mounting) return;
@@ -136,7 +148,7 @@ namespace SynergyUI
                 _mapRoot = SceneModeDirector.EnsureMap();
                 if (_mapRoot != null) _mapRoot.gameObject.SetActive(true);
 
-                var built = BattleHexBoard.Build(); // BattleMode（缺失回落 BattleStage.prefab）
+                var built = BattleHexBoard.Build(); // BattleMode（Board 无格则代码拼格；缺失回落 BattleStage.prefab）
                 if (built != null)
                 {
                     _stageRoot = built;
@@ -170,6 +182,36 @@ namespace SynergyUI
             {
                 _mounting = false;
             }
+        }
+
+        /// <summary>退场第一拍（2026-12-09 用户定案）：非消融内容先沉底隐藏——六边形棋格（独立 shader，
+        /// 不参与 AD 消融）逐格沉入台面后 Board 整根隐藏。同拍下沉后隐藏的挂件根只认**每场重建**的件：
+        /// 战场根下除 Board/Env 外的子节点（如被挪出 Board 的 hud-tile-*，随战场根销毁）+ Map 下的
+        /// <see cref="SinkableMapRoots"/>（拆台时销毁）。不动：Map/Camera（过渡链静态引用）、战场 Env
+        /// （降落平台=消融负责）、battle-post-volume 等常驻件与自管理生命周期的特效/单位根——
+        /// 隐藏它们会跨场残留（后处理 Volume 靠静态引用常驻，不会重建）。
+        /// 未装台（无棋盘根）直接返回。由 <see cref="SceneModeDirector.ExitBattleAsync"/> 在
+        /// 战斗场景消融之前 await。</summary>
+        public static async UniTask SinkStageContentAsync()
+        {
+            if (_boardRoot == null) return;
+            var board = _boardRoot.transform;
+            bool boardIsStage = _stageRoot != null && _stageRoot.transform == board; // 回落态无 Board 节点：格直接挂战场根
+
+            var extras = new System.Collections.Generic.List<Transform>();
+            if (_mapRoot != null)
+                foreach (Transform child in _mapRoot)
+                    if (System.Array.IndexOf(SinkableMapRoots, child.name) >= 0)
+                        extras.Add(child);
+            if (_stageRoot != null && !boardIsStage)
+                foreach (Transform child in _stageRoot.transform)
+                {
+                    if (child == board) continue;        // 棋格逐格沉（BattleBoardAssemble 负责）
+                    if (child.name == EnvName) continue;  // 降落平台=消融负责
+                    extras.Add(child);
+                }
+
+            await BattleBoardAssemble.SinkAsync(board, extras);
         }
 
         /// <summary>战场拆台（退场相机混合完成后由 <see cref="SceneModeDirector.ExitBattleAsync"/> 调）：

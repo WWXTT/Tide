@@ -18,8 +18,11 @@ namespace SynergyUI
     ///   过渡期间两套模式同时在场（用户定案），过渡完成后再收起 MainMode。
     ///
     /// 相机混合由 <see cref="CameraTransition"/>（Cinemachine）执行；模型消融由
-    /// <see cref="StageDissolveDirector"/>（Advanced Dissolve 球形遮罩）执行，本类只负责
-    /// 顺序、延后与显隐。
+    /// <see cref="StageDissolveDirector"/>（Advanced Dissolve 球形遮罩，只管 Mainmodel/Battlemodel
+    /// 两套布景）执行，本类只负责顺序与显隐。先后口径（2026-12-09 用户定案）：
+    /// - 进战斗：主场景消融 + 战斗场景出现（同时）→ 挪镜头 → 装台后六边形棋格从下往上浮现
+    ///   （棋格走独立 shader 不参与消融，由战斗屏装台时创建）；
+    /// - 返回：棋格等非消融内容先沉底隐藏 → 战斗场景消融 → 挪镜头 → 主场景出现 → 立绘显形。
     ///
     /// 生命周期：进战斗由 <see cref="BattleStageDirector.EnterBattleAsync"/> 统一入口调用；
     /// 离战斗由 <see cref="BattleStageDirector.OnScreenActivated"/> 在「新屏不是战斗屏」时调用
@@ -169,7 +172,7 @@ namespace SynergyUI
                 SetCatVisible(false);
                 SetActive(menu, true);
                 await StageDissolveDirector.MenuIntroAsync(menu, MainCameraPosition(),
-                    StageDissolveDirector.DefaultSeconds);
+                    StageDissolveDirector.IntroSeconds);
                 await CatAppearAsync(); // 立绘只做显隐/缩放（Live2D 自定义着色器不进 AD）
             }
             finally
@@ -179,8 +182,12 @@ namespace SynergyUI
         }
 
         /// <summary>
-        /// 进战斗：打开 Map（出现 Battlemodel）→ 过渡（两套模式同时在场）→ 相机 Main Camera→Map/Camera
-        /// → 收起 MainMode。最后一步收起是为了战斗视口里不残留菜单布景（Map 相机看不到它，但省渲染）。
+        /// 进战斗：打开 Map（出现 Battlemodel）→ AD 消融（两套模式同时在场，播完为止）→
+        /// 相机 Main Camera→Map/Camera → 收起 MainMode。消融播完才挪镜头（2026-12-09 用户定案，
+        /// 取代旧的「相机延后 0.3s 与消融并行」）。最后一步收起是为了战斗视口里不残留菜单布景
+        /// （Map 相机看不到它，但省渲染）。
+        /// 时长（2026-12-09 用户定案「每条切换流程共加 1s 表现时间」）：进战斗流程的 +1s 加在 AD 消融
+        /// 这一拍（<see cref="StageDissolveDirector.EnterSeconds"/>）；挪镜头与棋格浮起时长未改。
         /// </summary>
         public static async UniTask EnterBattleAsync()
         {
@@ -194,14 +201,13 @@ namespace SynergyUI
                 var battle = EnsureBattleMode();
                 if (battle != null) SetActive(battle, true);
 
-                // 过渡期间两套模式都在场（用户定案）：Mainmodel 与 Battlemodel 同时被 AD 球形遮罩扫过，
-                // 相机混合延后 0.3s 启动（用户定案），与消融并行。
+                // 过渡期间两套模式都在场（用户定案）：Mainmodel 与 Battlemodel 同时被 AD 球形遮罩扫过。
+                // 2026-12-09 用户定案改序：先把 AD 消融播完（主场景消失、战场出现），再挪镜头；
+                // 六边形棋格不参与消融——战斗屏装台（本方法返回后）才创建并自下浮现。
                 var origin = MainCameraPosition();
-                var dissolve = StageDissolveDirector.BattleEnterAsync(_menuMode, battle, origin,
-                    StageDissolveDirector.DefaultSeconds);
-                await UniTask.Delay((int)(StageDissolveDirector.CameraDelaySeconds * 1000f));
+                await StageDissolveDirector.BattleEnterAsync(_menuMode, battle, origin,
+                    StageDissolveDirector.EnterSeconds);
                 await CameraTransition.BlendMainToCameraAsync();
-                await dissolve;
                 StageDissolveDirector.CompleteBattleEnter(); // 收起 Mainmodel（此时已被遮罩全隐）
                 _inBattle = true;
             }
@@ -212,8 +218,12 @@ namespace SynergyUI
         }
 
         /// <summary>
-        /// 出战斗：重新点亮 MainMode → 过渡（两套模式同时在场）→ 相机 Map/Camera→Main Camera
-        /// → 拆台并关闭 Map。拆台放在相机混合之后，飞回菜单时战场仍在画面里。
+        /// 出战斗（2026-12-09 用户定案四拍）：① 六边形棋格等非消融内容先沉底隐藏 → ② 战斗场景消融
+        /// （Battlemodel 从战场相机位置向外隐去）→ ③ 相机 Map/Camera→Main Camera → ④ 主场景出现
+        /// （Mainmodel 从主相机位置向外长出）后立绘显形 → 拆台并关闭 Map。
+        /// 拆台放在最后：Battlemodel 实例（含棋盘）要等消融/镜头走完才销毁。
+        /// 时长（2026-12-09 用户定案「每条切换流程共加 1s 表现时间」）：返回流程的 +1s 平分给两拍 AD，
+        /// ②④ 各 <see cref="StageDissolveDirector.ReturnSeconds"/>；①沉底与 ③挪镜头时长未改。
         /// </summary>
         public static async UniTask ExitBattleAsync()
         {
@@ -222,20 +232,27 @@ namespace SynergyUI
             _busy = true;
             try
             {
+                SetCatVisible(false); // 立绘随主场景在末拍显形（先布景后立绘，与入场同序）；菜单相机停渲期间它本就不可见
+
+                // ① 非 AD 内容先沉底隐藏（棋格走独立 shader 不参与消融）
+                await BattleStageDirector.SinkStageContentAsync();
+
+                // ② 战斗场景消融：球心=战场相机（玩家当前视角）
+                await StageDissolveDirector.BattleHideAsync(_battleMode, BattleCameraPosition(),
+                    StageDissolveDirector.ReturnSeconds);
+
+                // ③ 挪镜头（Mainmodel 仍是收起态：主场景要等镜头到位才出现）
+                await CameraTransition.BlendCameraToMainAsync();
+
+                // ④ 主场景出现：Mainmodel 从主相机位置向外长出，布景显形后立绘再显
                 var menu = EnsureMenuModeInstance();
                 if (menu != null)
                 {
                     SetActive(menu, true);
-                    SetCatVisible(true);
+                    await StageDissolveDirector.MenuRevealAsync(menu, MainCameraPosition(),
+                        StageDissolveDirector.ReturnSeconds);
+                    await CatAppearAsync();
                 }
-
-                // 逆向：球半径 R→0，Battlemodel 反向消失、Mainmodel 反向显形；相机混合同样延后 0.3s
-                var origin = BattleCameraPosition();
-                var dissolve = StageDissolveDirector.BattleExitAsync(menu, _battleMode, origin,
-                    StageDissolveDirector.DefaultSeconds);
-                await UniTask.Delay((int)(StageDissolveDirector.CameraDelaySeconds * 1000f));
-                await CameraTransition.BlendCameraToMainAsync();
-                await dissolve;
 
                 StageDissolveDirector.CompleteBattleExit(); // 收起 Battlemodel、Mainmodel 置全显
                 BattleStageDirector.DismountBoard();

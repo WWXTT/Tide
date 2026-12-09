@@ -22,7 +22,9 @@ namespace CardCore.AI.NeuralEnv
             var cards = new List<Card>();
             if (hand != null)
                 foreach (var c in hand)
-                    if (c != null) cards.Add(c); // 不滤 IsAlive——手牌卡 IsAlive=false 是常态（仅战场/在场为 true，池地牌同例）
+                    // 不滤 IsAlive：枚举不设这道多余的闸。旧注释「手牌卡 IsAlive=false 是常态」已废弃（2026-12-09）——
+                    // 那只是死过 / 被献过又被回收回手的牌；同日引擎修复后卡进手牌一律复位 IsAlive=true（Zones.cs 进手牌复位）。
+                    if (c != null) cards.Add(c);
             if (cards.Count == 0)
             {
                 lae.Actions.Add(new TideAction { Type = TideActionType.DiscardChoice, SourceIndex = -1, TargetIndex = -1, PicksRemaining = 0 });

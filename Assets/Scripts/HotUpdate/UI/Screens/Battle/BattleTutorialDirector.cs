@@ -473,7 +473,7 @@ namespace SynergyUI
 
         /// <summary>教学掷币演出（coinToss 步专用，2026-11-23 验收定案）：BattleCoinToss 与五段式段三
         /// 同款（rest=HUD 链速格/板心兜底），结果钉蓝=我方先手（教学剧本按 P1 先手编排；后手 +10 临时护甲
-        /// 补偿仍归 GameCore.SecondPlayerTempArmorBonus 单源〔2026-12-03 改版：后手回合结束整清〕，
+        /// 补偿仍归 GameCore.SecondPlayerTempArmorBonus 单源〔2026-12-03 改版；2026-12-04 起=对手回合结束整清〕，
         /// scenario firstPlayer=P1）。**无快进**
         ///（skipRequested 恒 false——教学不需要点击快进功能）。纯演出——不触碰引擎先后手。</summary>
         private async Cysharp.Threading.Tasks.UniTask PlayCoinTossAsync()
@@ -754,7 +754,7 @@ namespace SynergyUI
                 MakePacedScriptedAi(tutorial);
                 ctrl.StartNewGame(playerCards, aiCards, _scriptedAi,
                     rngSeed: matchSeed, scenario: tutorial.scenario,
-                    secondTempArmorBonus: GameCore.SecondPlayerTempArmorBonus, // 后手临时护甲补偿（2026-11-23 验收修复；2026-12-03 改版=10 层临时护甲，后手回合结束整清）
+                    secondTempArmorBonus: GameCore.SecondPlayerTempArmorBonus, // 后手临时护甲补偿（2026-11-23 验收修复；2026-12-03 改版=10 层临时护甲，对手回合结束整清）
                     deferScenarioStart: deferStart);
                 ctrl.EnablePassiveAiResponder();
                 // 语音联动显隐（2026-10-19 建；2026-11-21 时序修复）：guide 以 intro 开头=介绍段

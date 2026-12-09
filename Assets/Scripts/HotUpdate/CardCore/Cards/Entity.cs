@@ -58,7 +58,9 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 是否存活
+        /// 是否存活。默认 true；死亡 / 牺牲 / 被消灭时置 false，此后只在四个时点复位为 true：再次进战场
+        /// （ZoneContainer.OnCardMoved 入场复活，2026-11-15）、进手牌（同处「进手牌复位」，2026-12-09）、
+        /// 复生 / 延迟死亡、治疗救回。墓地 / 牌库 / 除外里的死卡保持 false。
         /// </summary>
         public bool IsAlive
         {

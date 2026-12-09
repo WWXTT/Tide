@@ -233,32 +233,6 @@ namespace CardCore.AI.NeuralEnv
             return true;
         }
 
-        /// <summary>路线宏收口（2026-12-09 用户定案「应该收口：沃土达成就完成了核心要求」）：
-        /// 判据 <see cref="GreenPlan.RouteCloseWanted"/>（单源）为真时把模型主阶段表收成只剩 EndTurn。
-        /// 「沃土达成」按窗口计划张数判，且只认**宏自己**打出的沃土（M2 一回合两张：两张都由宏打出后才
-        /// 收口；先手 T1 的 M1 零张 → 永不收口；模型自己打的沃土不计入——2026-12-09 修归属）。
-        /// 只在**模型主表**这一路生效（BattleDecisionLoop.BuildStop 主表分支，紧随 ApplyGreenBloomGuide）；
-        /// 弃牌/拾取/响应/脚本停靠/执行器内部枚举都不走本行。表里没有 EndTurn → 不动原表（绝不造空表）。
-        /// 开关 `TIDE_ROUTE_CLOSE` 未设（默认）时恒 false = 旧行为零差。
-        /// 返回是否收口；调试留痕 `[green-route-close]`（TIDE_DEBUG_GREEN=1；t=己方刻度，
-        /// blooms=宏本段打出的沃土张数/窗口计划张数）。</summary>
-        public static bool ApplyGreenRouteClose(GameCore core, Player me, LegalActionEnumerator legal)
-        {
-            if (legal == null || !GreenPlan.RouteCloseWanted(core, me)) return false;
-            var ends = new List<TideAction>();
-            foreach (var a in legal.Actions)
-                if (a.Type == TideActionType.EndTurn) ends.Add(a);
-            if (ends.Count == 0) return false;
-            legal.Actions.Clear();
-            legal.Actions.AddRange(ends);
-            legal.RebuildFeatures(); // 行集变了，特征张量必须同批重建（错位=直接毁训练）
-            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
-                Console.WriteLine($"[green-route-close] t={GreenPlan.TurnScale(core, me)}"
-                    + $" pool={GreenPlan.TotalLands(core, me)} blooms={GreenPlan.RouteMacroBloomCount}"
-                    + $"/{(GreenPlan.TurnScale(core, me) == 3 ? 2 : 1)} rows={legal.Actions.Count}");
-            return true;
-        }
-
         /// <summary>P7（2026-12-04 §16）：手牌上限弃牌的 keep 过滤（只在**模型弃牌停靠**生效）。
         /// 手牌超上限时，非保留牌够张数就只露非保留行（保留 = keep 集 ∪ 任意沃土 ∪ 最后一张归根/阿格洛斯）；
         /// 不够（要弃到保留牌）时保留行排在末尾兜底——绝不让表变空（引擎弃牌闸不许空表）。</summary>

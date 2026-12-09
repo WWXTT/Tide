@@ -20,7 +20,7 @@ namespace CardCore.Attribute
         /// 伤害管线（效果 TakeDamage 与战斗 CombatSystem 两条路径都经 ApplyDamage）：
         /// 替代引擎（光环层）→ 圣盾指示物（每层挡一次任意伤害，消耗 1 层）→
         /// 临时护甲指示物（2026-12-03 新增：逐点吸收，先于永久护甲——易逝资源先花；
-        /// 持有者回合末全部移除）→ 护甲指示物（逐点吸收）→ 坚韧指示物（每层 −1，生效后层数减半）→ 落血；
+        /// 2026-12-04 起对手回合末全部移除）→ 护甲指示物（逐点吸收）→ 坚韧指示物（每层 −1，生效后层数减半）→ 落血；
         /// 吸血（恢复随从自身）/系命（回复角色）→ 荆棘指示物（2026-10-16 新增、2026-11-09 改名
         /// 原「报复」：受伤落定后对来源反噬=层数的伤害、生效后减半——先减半再反击，互带几何衰减防互弹）
         /// → 报复关键词（2026-11-09 新增：受伤落定后对来源反噬等量伤害——反噬期间重入门拦截，
@@ -44,8 +44,9 @@ namespace CardCore.Attribute
         public const string ArmorCounter = "Armor";
 
         /// <summary>临时护甲指示物名（AddTempArmor 原子写入，2026-12-03 新增）：与护甲同吸收口径
-        ///（逐点吸收、每层 1 点、吸收即消耗），但在**持有者回合结束全部移除**（自然衰退整清——
-        /// CounterRules.OnTurnEnd ②b 块）；Exception 生效自减档（换区不清）。防护层序=先临时后永久。
+        ///（逐点吸收、每层 1 点、吸收即消耗），但在**对手回合结束全部移除**（2026-12-04 用户定案，
+        /// TickPolicy=OpponentTurnEndRemove——CounterRules.OnTurnEnd ②c 块，结算非回合方实体；持有者
+        /// 自己的回合末不动）；Exception 生效自减档（换区不清）。防护层序=先临时后永久。
         /// 禁疗令同拦（2026-12-03）：受影响方正量投放与护甲同收（EntityEffectExtensions.AddCounters 咽喉）。</summary>
         public const string TempArmorCounter = "TempArmor";
 
@@ -861,7 +862,7 @@ namespace CardCore.Attribute
             }
 
             // 2. 临时护甲指示物（2026-12-03 新增）：与护甲同吸收口径（逐点、每层 1 点、吸收即消耗），
-            //    先于永久护甲吸收（易逝资源先花——持有者回合末整清，留着也是过期）；
+            //    先于永久护甲吸收（易逝资源先花——对手回合末整清，留着也是过期）；
             //    吸收口与投放口（AddTempArmorHandler/后手补偿注入）同读 TempArmorCounter。
             int tempArmor = target.GetEffectiveCounterCount(TempArmorCounter);
             if (tempArmor > 0)

@@ -641,8 +641,8 @@ namespace CardCore.AI.NeuralEnv
                 // 折扣被手牌最前那张吸走。
                 // 全局静态钩子：Dispose 清，自对弈/脚本局不装。
                 // 开关 `TIDE_SEAT_ORDER`（2026-12-09，默认开；`=0` 不装）：对照评估/复现修复前的环境用——
-                // 不装 = 模型座的自动选目标照旧被 AiOrder（对手策略闭包）代排。与 TIDE_ROUTE_CLOSE 一样
-                // 是进程级环境变量，只影响训练/评估驱动。
+                // 不装 = 模型座的自动选目标照旧被 AiOrder（对手策略闭包）代排。进程级环境变量，只影响
+                // 训练/评估驱动。
                 TargetSelectionService.AiOrderOverride =
                     Environment.GetEnvironmentVariable("TIDE_SEAT_ORDER") == "0" ? null : ModelSeatTargetOrder;
             }
@@ -884,16 +884,18 @@ namespace CardCore.AI.NeuralEnv
 
             // 2026-12-04 P0 诊断：绿 T5 窗口逐步动作留痕（动作类型/卡名 + 池/cap/手）——
             // 用来回答「引导铺到 10 之后模型到底选了啥、为什么没在 T5 献+归根」。
+            // 2026-12-08（用户口径：看 M1/M2 成功后的 M3 打了什么）：条件放宽到刻度 ≥3，
+            // 即 M2 之后的整个 M3 段都留痕（仍只在 TIDE_DEBUG_GREEN=1 时输出）。
             if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1"
                 && _core?.TurnEngine != null && _loop.Decider != null
                 && SeatOf(_loop.Decider) is >= 0 and <= 1 && _seatTheme[SeatOf(_loop.Decider)] == "green"
-                && GreenPlan.TurnScale(_core, _loop.Decider) == 5)
+                && GreenPlan.TurnScale(_core, _loop.Decider) >= 3)
             {
                 var la = _loop.LastAction;
-                Console.WriteLine($"[green-act] t=5 pool={GreenPlan.TotalLands(_core, _loop.Decider)}"
+                Console.WriteLine($"[green-act] t={GreenPlan.TurnScale(_core, _loop.Decider)} pool={GreenPlan.TotalLands(_core, _loop.Decider)}"
                     + $" cap={_core.ElementPool.GetLandCap(_loop.Decider)}"
                     + $" hand={(_core.ZoneManager.GetCards(_loop.Decider, Zone.Hand)?.Count ?? 0)}"
-                    + $" act={la.Type}:{GreenPlan.NameOf(la.Card) ?? "-"} -> {outcome.Status}");
+                    + $" act={la.Type}:{GreenPlan.NameOf(la.Card) ?? "-"} mode={la.ModeIndex} tg={la.Targets?.Count ?? 0} -> {outcome.Status}");
             }
 
             // 奖励：终局 ±1 主导（不再叠加塑形，避免 Φ 在终局无界）；λ=0 基线非终局恒 0
@@ -1248,8 +1250,9 @@ namespace CardCore.AI.NeuralEnv
                     + $" used={(returnUsed ? 1 : 0)} both={(both ? 1 : 0)} rule=retfirst"
                     + $" pick={GreenPlan.NameOf(ordered[0] as Card)}"
                     // palive = 被选中的那张卡 IsAlive（2026-12-09）：加层原子（StatCounterAtomHandlerBase）会跳过
-                    // IsAlive=false 的卡——归根从墓地回收回来的卡带着死亡/牺牲时留下的 false，减费落在它上面会被
-                    // 引擎静默丢弃。palive=0 = 这次的减费没有生效，用于量化模型座自己打小精灵时的「减费丢失」。
+                    // IsAlive=false 的卡。修引擎前归根从墓地回收回来的卡带着死亡/牺牲时留下的 false，减费落在它上面
+                    // 会被引擎静默丢弃（实测七成）；同日 Zones.cs「进手牌复位」修复后手牌卡恒为 true，palive 应恒为 1，
+                    // 留着当回归探针——再出现 palive=0 即引擎标记又脏了。
                     + $" palive={(ordered[0] is Card pickCard && pickCard.IsAlive ? 1 : 0)}"
                     + $" order={string.Join(",", ordered.OfType<Card>().Select(GreenPlan.NameOf))}");
             return ordered;
@@ -1819,12 +1822,7 @@ namespace CardCore.AI.NeuralEnv
         /// · 失败=零状态（mode1 献前 guard / mode2 CanStart 前置都在不可逆消耗前中止）：
         ///   该局 routeM1/routeM2 记 0，不重试、模型继续自由打（计划 §3）。
         /// · 自对弈（_modelPlayer=null）不代跑：宏只服务 vs 模式的模型座（P1 启动器口径）。
-        /// · 宏成功时置 `GreenPlan.RouteMacroTurn`=本回合号、`GreenPlan.RouteMacroBloomCount`=宏自己打出的
-        ///   沃土张数（2026-12-09）：路线宏收口（`TIDE_ROUTE_CLOSE=1`，`GreenPlan.RouteCloseWanted`）只认
-        ///   「本回合有宏成功过 ∧ 窗口计划的沃土是宏打的」。宏是一次同步调用（`Apply` 整段返回后才置位），
-        ///   M2 段内 沃土#2 → … → 沃土#3 之间**没有模型停靠点**，不会在第一张沃土后收口（2026-12-09 用户口径）。
-        ///   先手 T1 的 M1 不打沃土（计划 0 张）→ 永不收口；模型自己在同一回合打的沃土不计入（2026-12-09 修归属：
-        ///   旧实现按「该玩家本回合从手牌打出过几张沃土」判，先手 T1 模型自己打出 0 费沃土时会被误收口）。</summary>
+        /// · 宏之后模型在同一回合的动作不受限制（路线宏收口已于 2026-12-09 按用户定案整体删除，见 GreenPlan.ResetRoute 处说明）。</summary>
         private bool TryRouteMacroAuto()
         {
             if (Environment.GetEnvironmentVariable("TIDE_ROUTE_TEACHER") != "1") return false;
@@ -1838,8 +1836,6 @@ namespace CardCore.AI.NeuralEnv
                 if (GreenOptionExecutor.Apply(_core, me, GreenOptionExecutor.ModeOpenT2))
                 {
                     _routeM1 = 1;
-                    GreenPlan.RouteMacroTurn = _core.TurnEngine.TurnNumber;
-                    GreenPlan.RouteMacroBloomCount = GreenOptionExecutor.SegmentBloomCasts;
                     _loop.AdvanceToDecision();
                     return true;
                 }
@@ -1856,8 +1852,6 @@ namespace CardCore.AI.NeuralEnv
                         if (Environment.GetEnvironmentVariable("TIDE_DEBUG_OPT") == "1")
                             Console.WriteLine($"[m2-run] p{(ReferenceEquals(_core.Player1, me) ? 1 : 2)} proj={GreenOptionExecutor.LastM2Proj}");
                         _routeM2 = 1;
-                        GreenPlan.RouteMacroTurn = _core.TurnEngine.TurnNumber;
-                        GreenPlan.RouteMacroBloomCount = GreenOptionExecutor.SegmentBloomCasts;
                         _loop.AdvanceToDecision();
                         return true;
                     }

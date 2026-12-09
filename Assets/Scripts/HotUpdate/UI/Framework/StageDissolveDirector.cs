@@ -6,8 +6,8 @@ namespace SynergyUI
 {
     /// <summary>
     /// 主场景双模式的 Advanced Dissolve 模型消融（2026-12-08 用户定案，晚间改用 Global Control）：
-    /// 过渡作用在 **Mainmodel 与 Battlemodel 的渲染器本身**，用 AD 的几何球形遮罩从主相机位置
-    /// 向外扩散——Mainmodel 逐渐隐藏、Battlemodel 逐渐显示；返回时逆向。
+    /// 过渡作用在 **Mainmodel 与 Battlemodel 的渲染器本身**，用 AD 的几何球形遮罩从「观众当前所在
+    /// 相机位置」向外扩散——「消融」= 从相机向外隐藏，「出现」= 从相机向外显示。
     ///
     /// 控制方式（Global Control ID，用户定案：One=主场景、Two=战场）：
     /// - 材质关键字决定读哪一路**全局值**：MainMode 的 AD 材质挂 Global Control ID One、
@@ -20,22 +20,45 @@ namespace SynergyUI
     /// - 预制体根上由转换器烘焙了一个静止态控制器（EveryFrame + invert=true + 半径 0 = 全显），
     ///   [ExecuteAlways] 让编辑态也持续有人写全局值，预制体不会凭空消失；运行时本类接管
     ///   同一个控制器推半径。
+    /// - 边缘高光（2026-12-09 用户要求「模型过渡边缘的高光」）：材质关键字 Edge Base Source=
+    ///   Cutout Geometric；Global Control 下边缘的宽度/颜色/强度**不读材质**而读 `_ID1/_ID2`
+    ///   全局值，由预制体根上的 `AdvancedDissolvePropertiesController`（MainMode=One /
+    ///   BattleMode=Two，EveryFrame，materials 须为非空列表否则不写）逐帧写入。调边缘观感去
+    ///   MainMode.prefab / BattleMode.prefab 根节点的 AD Properties Controller → Edge Base
+    ///   （宽度=世界单位 0..1，初始 0.3；青白 (0.45,0.85,1)；Smooth；强度 1.1）。本类不写这些值。
     ///
     /// 球形遮罩语义（AD 源码 Core.cginc）：invert=false = **只显示球内**（球外裁掉），
-    /// invert=true = **隐藏球内**。所以：
-    /// 入场=Mainmodel 用 false、半径 0→R（从相机向外长出）；
-    /// 进战斗=Mainmodel 用 true（从相机向外隐藏）、Battlemodel 用 false（从相机向外显示）；
-    /// 返回=同进战斗，半径 R→0 即逆向；静止态=true + 半径 0（不裁任何东西）。
+    /// invert=true = **隐藏球内**。所以每个动作都是半径 0→R：
+    /// 「出现」用 false（球内可见 → 从球心向外长出）；「消融」用 true（球内隐藏 → 从球心向外隐去）。
     ///
-    /// 调用时序由 <see cref="SceneModeDirector"/> 负责（含相机混合延后 0.3s），本类只做
-    /// 「校验材质关键字 → 播半径」。
+    /// 四拍（2026-12-09 用户定案；调用时序由 <see cref="SceneModeDirector"/> 负责，本类只做
+    /// 「校验材质关键字 → 播半径」）：
+    /// - 入场 <see cref="MenuIntroAsync"/>：Mainmodel 出现（球心=主相机）；
+    /// - 进战斗 <see cref="BattleEnterAsync"/>：Mainmodel 消融 + Battlemodel 出现同时播（球心=主相机），
+    ///   播完调用方才挪镜头；
+    /// - 返回第一拍 <see cref="BattleHideAsync"/>：Battlemodel 消融（球心=战场相机）——调用方先让
+    ///   六边形棋格等非 AD 内容沉底隐藏，再播这一拍；
+        /// - 返回末拍 <see cref="MenuRevealAsync"/>：Mainmodel 出现（球心=主相机）——调用方挪完镜头再播。
+        ///
+        /// 时长（2026-12-09 用户定案「每条切换流程共加 1s 表现时间」，加在 AD 消融上）：
+        /// 进战斗 <see cref="EnterSeconds"/>（2.2s）；返回两拍各 <see cref="ReturnSeconds"/>（1.7s）；
+        /// 开局入场 <see cref="IntroSeconds"/>（1.2s，不属于切换流程、不在 +1s 范围内）。
+        /// 挪镜头（CameraTransition）与棋格浮起/沉底（BattleBoardAssemble）的时长不在本类、未改。
+        /// 静止态=true + 半径 0（不裁任何东西）。
     /// </summary>
     public static class StageDissolveDirector
     {
-        /// <summary>默认消融时长（秒）。</summary>
-        public const float DefaultSeconds = 1.2f;
-        /// <summary>消融开始到相机混合开始的延后（秒，用户定案 0.3）。</summary>
-        public const float CameraDelaySeconds = 0.3f;
+        /// <summary>进战斗消融时长（秒）。2026-12-09 用户定案「每条切换流程共加 1s 表现时间」：
+        /// 进战斗流程只有这一拍 AD（主场景消融 + 战斗场景出现同时播），+1s 全加在这里（1.2→2.2s）。</summary>
+        public const float EnterSeconds = 2.2f;
+
+        /// <summary>返回流程两拍（战场消融 / 主场景出现）各自的时长（秒）：每拍 +0.5s，
+        /// 返回流程合计 +1s（1.2→1.7s）——同 2026-12-09 用户定案。</summary>
+        public const float ReturnSeconds = 1.7f;
+
+        /// <summary>开局入场（主场景出现）时长（秒）。不属于菜单↔战斗的切换流程，
+        /// 不在「+1s」范围内，维持 1.2s。</summary>
+        public const float IntroSeconds = 1.2f;
 
         /// <summary>主场景（MainMode）AD 材质的 Global Control ID（用户定案 One）。</summary>
         public const AdvancedDissolveKeywords.GlobalControlID MenuGlobalControlID =
@@ -75,31 +98,43 @@ namespace SynergyUI
             _warned = false;
         }
 
-        // ======================================== 对外：三拍 ========================================
+        // ======================================== 对外：四拍 ========================================
 
-        /// <summary>首次进主界面：Mainmodel 从主相机位置向外长出（球内可见 → 半径 0→R）。</summary>
-        public static async UniTask MenuIntroAsync(GameObject menuRoot, Vector3 origin, float seconds = DefaultSeconds)
+        /// <summary>入场：Mainmodel 从主相机位置向外长出（出现：invert=false，半径 0→R，
+        /// 默认 <see cref="IntroSeconds"/>）。</summary>
+        public static async UniTask MenuIntroAsync(GameObject menuRoot, Vector3 origin, float seconds = IntroSeconds)
         {
             if (!Prepare(menuRoot, ref _menu, MenuGlobalControlID)) return;
-            await TweenAsync(origin, 0f, 1f, seconds, menuInvert: false, battleInvert: false);
+            await PlayAsync(_menu, origin, invert: false, seconds);
         }
 
-        /// <summary>切战场：Mainmodel 从相机向外隐藏、Battlemodel 从相机向外显示（半径 0→R）。
-        /// 相机混合由调用方在 0.3s 后自行启动，与本消融并行。</summary>
+        /// <summary>切战场：Mainmodel 消融（invert=true）+ Battlemodel 出现（invert=false）同时播，
+        /// 半径各自 0→R、球心=主相机。相机混合由调用方在本消融播完后启动（2026-12-09 用户定案）。
+        /// 默认时长 <see cref="EnterSeconds"/>（进战斗流程的 +1s 加在这一拍）。</summary>
         public static async UniTask BattleEnterAsync(GameObject menuRoot, GameObject battleRoot, Vector3 origin,
-            float seconds = DefaultSeconds)
+            float seconds = EnterSeconds)
         {
             if (!Prepare(menuRoot, ref _menu, MenuGlobalControlID) | !Prepare(battleRoot, ref _battle, BattleGlobalControlID)) return;
-            await TweenAsync(origin, 0f, 1f, seconds, menuInvert: true, battleInvert: false);
+            var menuPlay = PlayAsync(_menu, origin, invert: true, seconds);
+            var battlePlay = PlayAsync(_battle, origin, invert: false, seconds);
+            await UniTask.WhenAll(menuPlay, battlePlay);
         }
 
-        /// <summary>返回主界面：半径 R→0，Mainmodel 反向显形、Battlemodel 反向消失（逆向）。
-        /// 调用前 Mainmodel 必须已 SetActive(true)。</summary>
-        public static async UniTask BattleExitAsync(GameObject menuRoot, GameObject battleRoot, Vector3 origin,
-            float seconds = DefaultSeconds)
+        /// <summary>返回第一拍：战斗场景消融——Battlemodel 从战场相机位置向外隐去（消融：invert=true，
+        /// 半径 0→R，默认时长 <see cref="ReturnSeconds"/>）。六边形棋格走独立 shader 不在本拍内，
+        /// 由调用方先沉底隐藏。</summary>
+        public static async UniTask BattleHideAsync(GameObject battleRoot, Vector3 origin, float seconds = ReturnSeconds)
         {
-            if (!Prepare(menuRoot, ref _menu, MenuGlobalControlID) | !Prepare(battleRoot, ref _battle, BattleGlobalControlID)) return;
-            await TweenAsync(origin, 1f, 0f, seconds, menuInvert: true, battleInvert: false);
+            if (!Prepare(battleRoot, ref _battle, BattleGlobalControlID)) return;
+            await PlayAsync(_battle, origin, invert: true, seconds);
+        }
+
+        /// <summary>返回末拍：主场景出现——Mainmodel 从主相机位置向外长出（出现：invert=false，
+        /// 半径 0→R，默认时长 <see cref="ReturnSeconds"/>）。调用前 Mainmodel 必须已 SetActive(true)。</summary>
+        public static async UniTask MenuRevealAsync(GameObject menuRoot, Vector3 origin, float seconds = ReturnSeconds)
+        {
+            if (!Prepare(menuRoot, ref _menu, MenuGlobalControlID)) return;
+            await PlayAsync(_menu, origin, invert: false, seconds);
         }
 
         /// <summary>进战斗结束：收起 Mainmodel（已被球遮罩全隐），两套控制器停更。</summary>
@@ -130,38 +165,15 @@ namespace SynergyUI
 
         // ======================================== 内部 ========================================
 
-        private static async UniTask TweenAsync(Vector3 origin, float from, float to, float seconds,
-            bool menuInvert, bool battleInvert)
-        {
-            float menuRadius = RadiusFor(_menu, origin);
-            float battleRadius = RadiusFor(_battle, origin);
-
-            Setup(_menu, origin, menuRadius, menuInvert, from);
-            Setup(_battle, origin, battleRadius, battleInvert, from);
-
-            if (seconds > 0f)
-            {
-                float t0 = Time.realtimeSinceStartup;
-                while (true)
-                {
-                    float k = Mathf.Clamp01((Time.realtimeSinceStartup - t0) / seconds);
-                    float t = Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, k));
-                    SetRadius(_menu, menuRadius * t);
-                    SetRadius(_battle, battleRadius * t);
-                    if (k >= 1f) break;
-                    await UniTask.Yield();
-                }
-            }
-
-            SetRadius(_menu, menuRadius * to);
-            SetRadius(_battle, battleRadius * to);
-            Settle();
-        }
-
-        private static void Setup(Stage s, Vector3 origin, float radius, bool invert, float startT)
+        /// <summary>单边补间：球心钉到 origin，半径 0→R（R=该模式包围盒到球心的最远距离+余量），
+        /// SmoothStep 缓动；补间中控制器走 EveryFrame 逐帧推全局值，收尾切 Manual 并钉终值。
+        /// 同一帧内先写起点（半径 0）再进循环，中间不渲染半成品帧。</summary>
+        private static async UniTask PlayAsync(Stage s, Vector3 origin, bool invert, float seconds)
         {
             if (s == null || s.Controller == null) return;
             var c = s.Controller;
+            float radius = RadiusFor(s, origin);
+
             c.type = AdvancedDissolveKeywords.CutoutGeometricType.Sphere;
             c.count = AdvancedDissolveKeywords.CutoutGeometricCount.One;
             c.updateMode = AdvancedDissolveGeometricCutoutController.UpdateMode.EveryFrame;
@@ -169,14 +181,24 @@ namespace SynergyUI
             c.noise = EdgeNoise;
             c.target1StartPointTransform = null;
             c.target1StartPointPosition = origin;
-            c.target1Radius = radius * Mathf.Clamp01(startT);
+            c.target1Radius = 0f;
             c.ForceUpdateShaderData();
-        }
 
-        private static void SetRadius(Stage s, float radius)
-        {
-            if (s == null || s.Controller == null) return;
-            s.Controller.target1Radius = radius;
+            if (seconds > 0f)
+            {
+                float t0 = Time.realtimeSinceStartup;
+                while (true)
+                {
+                    float k = Mathf.Clamp01((Time.realtimeSinceStartup - t0) / seconds);
+                    c.target1Radius = radius * Mathf.SmoothStep(0f, 1f, k);
+                    if (k >= 1f) break;
+                    await UniTask.Yield();
+                }
+            }
+
+            c.target1Radius = radius;
+            c.updateMode = AdvancedDissolveGeometricCutoutController.UpdateMode.Manual;
+            c.ForceUpdateShaderData();
         }
 
         /// <summary>停更（手动模式），并强制推一次最终值到全局属性。</summary>

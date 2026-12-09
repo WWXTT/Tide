@@ -43,10 +43,11 @@ namespace CardCore.Attribute.Handlers
     /// <summary>
     /// 临时护甲原子（2026-12-03 新增，表行 c17568a9——绿 0.25/层）：为目标添加 {value} 层临时护甲指示物
     ///（KeywordRules.TempArmorCounter，Entity 级——角色可持有）。伤害结算时先于永久护甲逐点吸收
-    ///（每层 1 点，吸收即消耗——KeywordRules.ApplyPreventionLayers 第 2 层），且**持有者回合结束全部移除**
-    ///（自然衰退整清——CounterRules.OnTurnEnd ②b，TickPolicy=TurnEndRemove）。Exception 生效自减档
-    ///（换区不清）、净化/解减益可清。与 AddArmor 的差异只在「回合末整清」一条——计价 0.25=护甲 0.5 的
-    /// 半价（易逝资源）。后手开局补偿（SecondPlayerTempArmorBonus=10 层）即本指示物。
+    ///（每层 1 点，吸收即消耗——KeywordRules.ApplyPreventionLayers 第 2 层），且**对手回合结束全部移除**
+    ///（2026-12-04 用户定案——CounterRules.OnTurnEnd ②c，TickPolicy=OpponentTurnEndRemove；持有者
+    /// 自己的回合末不动）。Exception 生效自减档（换区不清）、净化/解减益可清。与 AddArmor 的差异只在
+    /// 「对手回合末整清」一条——计价 0.25=护甲 0.5 的半价（易逝资源）。后手开局补偿
+    ///（SecondPlayerTempArmorBonus=10 层）即本指示物。
     /// 禁疗令同收（2026-12-03）：受影响方正量投放与护甲同拦（AddCounters 咽喉，actualDelta=0）。
     /// </summary>
     public class AddTempArmorHandler : AtomicEffectHandlerBase

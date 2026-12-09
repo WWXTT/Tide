@@ -26,6 +26,11 @@ namespace SynergyUI
     ///
     /// 通路：BattleStageDirector 装台③ → Build() → BattleBoardGrid.Mount；
     /// 格心公式单一事实源=BattleBoardGrid.CellCenterLocal。
+    ///
+    /// 2026-12-09（用户定案）六边形恢复代码创建：BattleMode.prefab 的 Board 不再烘焙格——六边形走
+    /// 独立 shader，不参与主场景/战场的 Advanced Dissolve 消融，所以不随战斗场景一起出现，而是
+    /// 装台时（相机已挪到战场之后）才由本类按格实例化，再由 BattleBoardAssemble 自下浮现。
+    /// Board 下已有格（预制体烘焙口径）则直接认领，不重复拼。
     /// </summary>
     public static class BattleHexBoard
     {
@@ -53,9 +58,10 @@ namespace SynergyUI
             return mat; // null=资产未生成：回落预制体自带材质
         }
 
-        /// <summary>拼装战场（2026-12-08 双模式改版）：优先认领/生成 SceneModeDirector 的 BattleMode
-        /// （BattleMode.prefab：Board+Env+HUD 已烘焙，美术可在 Prefab 里直接拖动编辑任何件），
-        /// BattleMode 缺失才回落旧 BattleStage.prefab，再缺才 BuildLegacy。
+        /// <summary>拼装战场（2026-12-08 双模式改版；2026-12-09 棋格改回代码创建）：优先认领/生成
+        /// SceneModeDirector 的 BattleMode（BattleMode.prefab：Env 已烘焙；Board 节点下**不再烘焙格**，
+        /// 无格即按格实例化——六边形走独立 shader 不参与消融，装台时才出现），
+        /// BattleMode 缺失才回落旧 BattleStage.prefab（Board 预烘焙），再缺才 BuildLegacy。
         /// 返回=战场总根：现役=BattleMode（Board/Env 为其子节点，由 BattleStageDirector 认领）。</summary>
         public static GameObject Build()
         {
@@ -67,8 +73,14 @@ namespace SynergyUI
                 if (sceneStage.GetComponent<BattleEnvWind>() == null)
                     sceneStage.AddComponent<BattleEnvWind>();
                 var board = sceneStage.transform.Find("Board");
+
+                // 2026-12-09：Board 下没有格（预制体不再烘焙）就按格实例化；已有烘焙格则直接用。
+                var tileParent = board != null ? board : sceneStage.transform;
+                int built = 0;
+                if (!HasAnyTile(tileParent))
+                    built = PopulateTiles(tileParent, LoadTilePrefab());
                 Debug.Log($"[BattleHexBoard] 战斗模式装台：{SceneModeDirector.BattleModePath}" +
-                          $"（Board格={board?.childCount ?? 0} + Env 预烘焙 + BattleEnvWind）");
+                          $"（Board格={tileParent.childCount}，其中代码拼装 {built} + Env 预烘焙 + BattleEnvWind）");
                 return sceneStage;
             }
 
@@ -93,29 +105,37 @@ namespace SynergyUI
             return BuildLegacy();
         }
 
-        /// <summary>运行时逐格拼装（生成器/回落路径·2026-10-23 v3 前的 Build 原体）：
-        /// 每格一枚 BattleHex 预制体实例（tile-x-z 命名+缩格+同名拾取代理），分区配色资产引用。
-        /// 预制体缺失返回 null（装台降级，不阻塞日出）。</summary>
-        public static GameObject BuildLegacy()
+        /// <summary>BattleHex 预制体（格实例母本）；缺失报错返回 null（装台降级，不阻塞日出）。</summary>
+        private static GameObject LoadTilePrefab()
         {
             var prefab = HotUpdateAssets.Load<GameObject>(TilePrefabAddress, TilePrefabPath);
             if (prefab == null)
-            {
                 Debug.LogError("[BattleHexBoard] BattleHex.prefab 缺失（" + TilePrefabPath
                                + "）——棋盘拼装降级，不阻塞日出");
-                return null;
-            }
+            return prefab;
+        }
 
-            var root = new GameObject("BattleBoardRoot");
-            // 2026-10-30 格距×1.1：绕盘心等比扩、世界盘心不动（与 BattleStage.prefab 烘焙口径一致）——
-            // 新盘面 x 0..12.383 中心 6.192，root 0.187 复位旧盘心 x=6.379；z 0..9.9 中心 4.95，root −1.2 复位 3.75。
-            root.transform.position = new Vector3(0.1871f, 0f, -1.2f);
+        /// <summary>parent 直接子节点里是否已有棋格（tile-* / hud-tile-*，含未激活）。</summary>
+        private static bool HasAnyTile(Transform parent)
+        {
+            foreach (Transform child in parent)
+                if (child != null && (child.name.StartsWith("tile-") || child.name.StartsWith("hud-tile-")))
+                    return true;
+            return false;
+        }
+
+        /// <summary>运行时逐格拼装（2026-10-23 v3 前的 Build 原体；2026-12-09 抽成 BattleMode 装台与
+        /// 回落路径共用）：每格一枚 BattleHex 预制体实例（tile-x-z 命名+缩格+同名拾取代理），分区配色
+        /// 资产引用，落在 root 的本地系（格心公式位姿）。prefab 为空返回 0（装台降级，不阻塞日出）。</summary>
+        private static int PopulateTiles(Transform root, GameObject prefab)
+        {
+            if (prefab == null) return 0;
             int count = 0, zoned = 0;
             for (int z = 0; z < BoardLayout.Height; z++)
                 for (int x = 0; x < BoardLayout.Width; x++)
                 {
                     if (BoardLayout.NoTileAt(x, z)) continue; // 缺口（六格行尾格 + 中线两端）不拼格
-                    var tile = Object.Instantiate(prefab, root.transform, false);
+                    var tile = Object.Instantiate(prefab, root, false);
                     tile.name = $"tile-{x}-{z}";
                     tile.transform.localPosition = BattleBoardGrid.CellCenterLocal(x, z);
                     // P0 缩格（2026-10-23 战场美化）：格心不变，视觉缩 0.82 露缝。
@@ -153,8 +173,22 @@ namespace SynergyUI
                 }
 
             Debug.Log($"[BattleHexBoard] 拼装 {BoardLayout.Width}×{BoardLayout.Height}（盘形6765676·缺口6）：{count} 格"
-                      + $"（BattleHex.prefab 实例，分区配色 {zoned}/{count}"
-                      + "，未配格=预制体自带材质；root (+0.75,-0.75) 居中）");
+                      + $"（BattleHex.prefab 实例，分区配色 {zoned}/{count}，未配格=预制体自带材质）");
+            return count;
+        }
+
+        /// <summary>回落路径：独立棋盘根 BattleBoardRoot（世界位 (0.187,0,-1.2)——2026-10-30 格距×1.1：
+        /// 绕盘心等比扩、世界盘心不动（与 BattleStage.prefab 烘焙口径一致）：新盘面 x 0..12.383 中心 6.192，
+        /// root 0.187 复位旧盘心 x=6.379；z 0..9.9 中心 4.95，root −1.2 复位 3.75）下按格拼装。
+        /// 预制体缺失返回 null（装台降级，不阻塞日出）。</summary>
+        public static GameObject BuildLegacy()
+        {
+            var prefab = LoadTilePrefab();
+            if (prefab == null) return null;
+
+            var root = new GameObject("BattleBoardRoot");
+            root.transform.position = new Vector3(0.1871f, 0f, -1.2f);
+            PopulateTiles(root.transform, prefab);
             return root;
         }
     }

@@ -544,7 +544,7 @@ namespace CardCore
 
         /// <summary>
         /// 换区统一清理（定案默认持续：未写持续时间的指示物=持续到移动所属区域）：
-        /// 指示物属性先反向回写再清空；入手重置宣言"已展示"标记；离场发事件并解除变形。
+        /// 指示物属性先反向回写再清空；入手重置宣言"已展示"标记、入手 / 入场复位存活标记（IsAlive）；离场发事件并解除变形。
         /// 【发动区豁免已删（S3b 2026-11-04 删发动区）】卡施放中**留在来源区**——不再有
         /// 进/出 Activation 的换区移动；指示物清除恢复普通换区口径（from≠to 即清）。
         /// 施放期间费用指示物存活由「卡未移动」天然保证。
@@ -567,6 +567,11 @@ namespace CardCore
 
             if (to == Zone.Hand && from != Zone.Hand)
             {
+                // 进手牌复位（2026-12-09 修，用户定案「引擎 bug」）：与上面的入场复活同理——死过 / 被献过的卡带
+                // IsAlive=false，被归根等「从墓地回手」捞回手牌后标记不复位；而加层原子（StatCounterAtomHandlerBase）、
+                // 展示（RevealRules.Reveal）、诅咒 / 预言等原子对 !IsAlive 的目标直接跳过，小精灵「专一」的减费层
+                // 被静默丢弃（实测模型座 M3 自己放的减费七成落在这样的卡上）。必须在发布 CardEnterHand 之前置位。
+                card.IsAlive = true;
                 card._isRevealed = false; // 入手重置：宣言确认手牌的"已展示"标记
                 PublishCardEnterHand(card, from);
             }

@@ -88,7 +88,9 @@ namespace CardCore.Attribute
     /// <summary>
     /// 指示物消退驱动（机制轴；主分类见 CounterClass）：谁来推进消退/消耗——
     /// None=无自动消退（Resident 常驻）；TurnEndTickDown=持有者回合末逐层倒数（=Decay 类，
-    /// ③块按此遍历）；External=外部系统驱动（例外例程、引擎主干、伤害管线吸收/装备消耗）。
+    /// ③块按此遍历）；External=外部系统驱动（例外例程、引擎主干、伤害管线吸收/装备消耗）；
+    /// TurnEndRemove=持有者回合末整清（OnTurnEnd ②b 块）；OpponentTurnEndRemove=对手回合末整清
+    ///（OnTurnEnd ②c 块，结算非回合方实体）。
     /// </summary>
     public enum CounterTickPolicy
     {
@@ -98,8 +100,9 @@ namespace CardCore.Attribute
         TurnEndTickDown,
         /// <summary>外部系统驱动消退/消耗</summary>
         External,
-        /// <summary>持有者回合末整清（2026-12-03 随临时护甲新增）：不逐层倒数，回合结束全部移除
-        /// ——Exception 生效自减档（伤害吸收消耗）+ 自然衰退并存的双驱动形态（OnTurnEnd ②b 块）。</summary>
+        /// <summary>持有者回合末整清（2026-12-03 随临时护甲新增）：不逐层倒数，持有者回合结束全部移除
+        ///（OnTurnEnd ②b 块）。临时护甲 2026-12-04 已迁 OpponentTurnEndRemove——**当前没有登记成员**，
+        /// 档位与 ②b 块保留给以后「持有者自己回合末整清」的指示物。</summary>
         TurnEndRemove,
         /// <summary>对手回合末整清（2026-12-04 用户定案）：只在**对手**回合结束时全部移除，
         /// 持有者自己的回合末不动——临时护甲专用（生效消耗 + 对手回合末解除，双移除）。</summary>
@@ -116,7 +119,7 @@ namespace CardCore.Attribute
         public CounterClass Class = CounterClass.Resident;
         /// <summary>层语义（Strength/Clock/Display/Reading；Decay 类恒 Clock）</summary>
         public CounterLayerRole LayerRole = CounterLayerRole.Display;
-        /// <summary>消退驱动（None/TurnEndTickDown/External）</summary>
+        /// <summary>消退驱动（None/TurnEndTickDown/External/TurnEndRemove/OpponentTurnEndRemove）</summary>
         public CounterTickPolicy TickPolicy = CounterTickPolicy.None;
         /// <summary>持有期间无法重置（Decay 类专属标记：冻结/沉睡；倒数统一在回合末③块）</summary>
         public bool BlocksUntap;
@@ -130,9 +133,10 @@ namespace CardCore.Attribute
     /// 指示物统一管理（2026-10-08 终版：四分类 + 层即持续 + 换区口径按型）。
     ///
     /// 【设计原则】
-    /// - 时间行为只有三种：Decay 类=持有者回合末 −1 层（层=剩余回合，归零消失）；
-    ///   TurnEndRemove 档（2026-12-03 随临时护甲新增）=持有者回合末**整清**（全部移除——
-    ///   生效自减消耗与自然衰退并存的双驱动形态）；其余=不降层。
+    /// - 时间行为只有四种：Decay 类=持有者回合末 −1 层（层=剩余回合，归零消失）；
+    ///   TurnEndRemove 档（2026-12-03 随临时护甲新增）=持有者回合末**整清**（全部移除；临时护甲
+    ///   2026-12-04 已迁下一档，当前无登记成员）；OpponentTurnEndRemove 档（2026-12-04 用户定案）=
+    ///   **对手**回合末整清、持有者自己回合末不动（临时护甲专用）；其余=不降层。
     ///   Duration 概念已由层数全面取代（UntilEndOfTurn 整清/永久档/三轨永久层均已退役）。
     /// - 换区口径按型（2026-10-08 晚补裁决）：Resident/Decay/System **换区清**（战场减益与常驻层
     ///   不跟卡走；倒计时引擎重挂兜底）；Exception 生效自减**换区不清**（护甲/圣盾/复生/潜行/毒素/
@@ -935,14 +939,17 @@ namespace CardCore.Attribute
         // ==================== 回合结束处理 ====================
 
         /// <summary>
-        /// 回合结束处理（由 GameCore.OnTurnEnd 调用）。只结算**持有者侧**（回合方玩家+战场+手牌卡；
-        /// 对手实体上的指示物等对手自己回合末）：
+        /// 回合结束处理（由 GameCore.OnTurnEnd 调用）。①②②b③ 只结算**持有者侧**（回合方玩家+战场+手牌卡；
+        /// 对手实体上的指示物等对手自己回合末）；②c 例外——结算**非回合方**（otherPlayer）实体：
         /// ① 毒素例外例程（每回合末受到=层数的伤害，随后层数减半 floor）；
         /// ② 临时指示物例程（2026-10-10 回响临时指示物化；2026-10-12 生效自减改稿）：全区域扫描——
         ///    不在战场的挂标卡从游戏中移除（消失，不进墓）；**在战场不生效也不倒数**（层保留——
         ///    旧场上衰退/转正路径退役）；
         /// ②b 回合末整清族（2026-12-03 随临时护甲新增）：TickPolicy=TurnEndRemove 的指示物
-        ///    持有者回合结束**全部移除**（不逐层倒数——临时护甲：吸收消耗+自然衰退并存）；
+        ///    持有者回合结束**全部移除**（不逐层倒数；临时护甲 2026-12-04 已迁 ②c，当前无登记成员）；
+        /// ②c 对手回合末整清族（2026-12-04 用户定案）：TickPolicy=OpponentTurnEndRemove 的指示物
+        ///    在**对手**回合结束时从非回合方实体上全部移除，持有者自己回合末不动（临时护甲）；
+        ///    otherPlayer 为 null（两参调用）时本块跳过；
         /// ③ 衰退族逐层倒数（Class=Decay：层=剩余回合，持有者回合末 −1，归零解除——冻结/紊乱/
         ///    沉睡/锁定（易损 2026-10-09 迁生效自减档，已退出倒数））。
         /// </summary>
@@ -990,7 +997,8 @@ namespace CardCore.Attribute
             }
 
             // ── ②b 回合末整清族（2026-12-03 随临时护甲新增）：TickPolicy=TurnEndRemove——
-            //    持有者回合结束全部移除（临时护甲：后手补偿 10 层在 P2 首个回合末自然解除）。
+            //    持有者回合结束全部移除。临时护甲 2026-12-04 已迁 ②c（OpponentTurnEndRemove），
+            //    本族当前无登记成员（removeIds 为空即空转），档位保留。
             //    Entity 级持有者侧结算域（AllEntities 含回合玩家——角色与战场单位都清）；
             //    不走 ③通用倒数（整清 ≠ 逐层减半），TempCounter 登记 External 避免双扣同理 ──
             var removeIds = _registry.Values
@@ -1067,7 +1075,8 @@ namespace CardCore.Attribute
             turnEndParts?.Add($"{EffectText.Name(entity)} 毒素 {layers}→{halved}");
         }
 
-        /// <summary>回合末整清指示物通用移除（TickPolicy=TurnEndRemove——持有者回合结束全部移除并播报；
+        /// <summary>回合末整清指示物通用移除（②b：TickPolicy=TurnEndRemove——持有者回合结束全部移除并播报；
+        /// ②c：TickPolicy=OpponentTurnEndRemove——对手回合结束移除非回合方实体上的层，reason 入播报文案；
         /// 2026-12-03 随临时护甲新增，镜像 TickLayeredCounter 口径；Entity 级——角色/战场单位都清）。</summary>
         private static void RemoveCounterAtTurnEnd(Entity entity, string counterId, string displayName,
             List<string> turnEndParts = null, string reason = "持有者回合结束")

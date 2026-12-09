@@ -82,18 +82,11 @@ namespace CardCore.AI.NeuralEnv
         ///（TargetSelectionService.ExplicitAutoOrder，2026-12-09）钉在那张卡上，M1/M2 教师段不归模型座钩子管。</summary>
         public static int CastDepth;
 
-        /// <summary>最近一次路线宏段（<see cref="ExecuteM1Perfect"/> / <see cref="ApplyOpenT4"/>）里执行器**自己**
-        /// 打出的沃土张数：段入口清零、<c>Cast(沃土)</c> 成功后 +1。只读——驱动在宏成功时把它抄进
-        /// <c>GreenPlan.RouteMacroBloomCount</c>，路线宏收口只认这个数（2026-12-09 修收口归属：模型自己
-        /// 在同一回合打的沃土不再算进窗口计划，见 <c>GreenPlan.RouteCloseWanted</c>）。</summary>
-        public static int SegmentBloomCasts;
-
         public static bool Apply(GameCore core, Player me, int modeIndex)
         {
             LastFail = null;
             LastBroken = false;
             LastFailDetail = null; // 2026-12-06：成功步也会打印 detail（[opt] 行），不清会把上一段的失败账单带出来
-            SegmentBloomCasts = 0; // 本段入口清零：路线宏收口只认「这一段宏自己打出的沃土」（2026-12-09）
             bool ok;
             switch (modeIndex)
             {
@@ -173,7 +166,6 @@ namespace CardCore.AI.NeuralEnv
         {
             LastFail = null;
             LastBroken = false;
-            SegmentBloomCasts = 0; // 路线宏段入口清零（收口只认宏自己打出的沃土）
             if (!CanStart(core, me, ModeOpenT2))
                 return Fail("m1:not-ready"); // 行/时机不符：零状态改动
             bool ok = ReferenceEquals(core.Player1, me)
@@ -645,7 +637,6 @@ namespace CardCore.AI.NeuralEnv
                 CastDepth--;
                 TargetSelectionService.ExplicitAutoOrder = savedOrder;
             }
-            if (name == GreenPlan.NameBloom) SegmentBloomCasts++;
             if (discountCard != null)
             {
                 int afterLayers = discountCard.GetCounterCount(CounterRules.CostDownGreenCounter);
@@ -653,10 +644,10 @@ namespace CardCore.AI.NeuralEnv
                 {
                     // 兜底：指定卡没涨层 = 引擎的加层原子没在这张卡上生效。仍补 2 层，保段内后续的守恒闸/打牌
                     // 不因缺这 2 层断在半截（献之后失败 = Broken）；留痕 [cast-disc-miss] 供对账（带 alive 读数）。
-                    // 2026-12-09 修复后 240 局实测 27 次，全部是尾段 `Payoff:gap-spirit` 指定**归根回收回来的**
-                    // 阿格洛斯——落点已钉在它上（[pick-auto] src=explicit 首张就是它），但加层原子
-                    //（StatCounterAtomHandlerBase）会跳过 IsAlive=false 的卡，回收卡带的是死亡/牺牲时留下的
-                    // IsAlive=false。这一步靠这里的直接补层才生效（恰好 2 层、无多余落点，与修复前同结果）。
+                    // 历史：2026-12-09 修复后 240 局实测 27 次，全部是尾段 `Payoff:gap-spirit` 指定归根回收回来的阿格洛斯——
+                    // 回收卡带着死亡/牺牲时留下的 IsAlive=false，加层原子（StatCounterAtomHandlerBase）跳过它。
+                    // 根因已于同日修在引擎（Zones.cs 进手牌复位 IsAlive），这一步现在只是保险：正常应为 0 次，
+                    // [cast-disc-miss] 再出现即说明引擎加层又丢了层，要对账而不是靠它续命。
                     discountCard.AddCounters(CounterRules.CostDownGreenCounter, 2, target);
                     if (Environment.GetEnvironmentVariable("TIDE_DEBUG_OPT") == "1")
                         Console.WriteLine($"[cast-disc-miss] {where} card={discountTo} layers {beforeLayers}->{afterLayers}"

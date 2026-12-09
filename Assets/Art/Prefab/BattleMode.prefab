@@ -42,6 +42,7 @@ GameObject:
   - component: {fileID: 8718629591782755298}
   - component: {fileID: 2937026014144819011}
   - component: {fileID: 1877507258206286630}
+  - component: {fileID: 870381022413438954}
   m_Layer: 0
   m_Name: BattleMode
   m_TagString: Untagged
@@ -136,6 +137,76 @@ MonoBehaviour:
   target4Size: {x: 1, y: 1, z: 1}
   invert: 1
   noise: 0.05
+--- !u!114 &870381022413438954
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7803838631849708232}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 483b807ffb020c943abd58c5f25e7ffe, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AmazingAssets.AdvancedDissolve::AmazingAssets.AdvancedDissolve.AdvancedDissolvePropertiesController
+  globalControlID: 2
+  materials: []
+  updateMode: 2
+  cutoutStandard:
+    clip: 0
+    map1: {fileID: 0}
+    map1Tiling: {x: 1, y: 1, z: 1}
+    map1Offset: {x: 0, y: 0, z: 0}
+    map1Scroll: {x: 0, y: 0, z: 0}
+    map1Intensity: 1
+    map1Channel: 3
+    map1Invert: 0
+    map2: {fileID: 0}
+    map2Tiling: {x: 1, y: 1, z: 1}
+    map2Offset: {x: 0, y: 0, z: 0}
+    map2Scroll: {x: 0, y: 0, z: 0}
+    map2Intensity: 1
+    map2Channel: 3
+    map2Invert: 0
+    map3: {fileID: 0}
+    map3Tiling: {x: 1, y: 1, z: 1}
+    map3Offset: {x: 0, y: 0, z: 0}
+    map3Scroll: {x: 0, y: 0, z: 0}
+    map3Intensity: 1
+    map3Channel: 3
+    map3Invert: 0
+    mapsBlendType: 0
+    triplanarMappingSpace: 0
+    screenSpaceUVScale: 0
+    baseInvert: 0
+  edgeBase:
+    widthCutoutStandard: 0.1
+    widthCutoutGeometric: 0.3
+    shape: 1
+    color: {r: 0.45, g: 0.85, b: 1, a: 1}
+    colorTransparency: 1
+    colorIntensity: 1.1
+  edgeAdditionalColor:
+    map: {fileID: 0}
+    mapTiling: {x: 1, y: 1}
+    mapOffset: {x: 0, y: 0}
+    mapScroll: {x: 0, y: 0}
+    mapReverse: 0
+    mapMipmap: 0
+    phaseOffset: 0
+    alphaOffset: 0
+    color: {r: 1, g: 0, b: 0, a: 1}
+    colorTransparency: 1
+    colorIntensity: 0
+    clipInterpolation: 0
+  edgeUVDistortion:
+    map: {fileID: 0}
+    mapTiling: {x: 1, y: 1}
+    mapOffset: {x: 0, y: 0}
+    mapScroll: {x: 0, y: 0}
+    strength: 0
+  edgeGlobalIllumination:
+    metaPassMultiplier: 0
 --- !u!1 &8933243045112303769
 GameObject:
   m_ObjectHideFlags: 0

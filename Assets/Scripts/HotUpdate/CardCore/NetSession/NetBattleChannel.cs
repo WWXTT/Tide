@@ -402,7 +402,7 @@ namespace CardCore.Network
             // Reset→StartGame，注入时点在 Reset 清角色指示物之后，时序镜像 BattleController.StartNewGame。
             // 注入先于 EventCursor=0 对齐——首帧事件/快照都带临时护甲，客户端 PlayerState.Counters 直接可见）。
             core.Player2.AddCounters(KeywordRules.TempArmorCounter, GameCore.SecondPlayerTempArmorBonus, core.Player2);
-            TideLog.Info($"[NetRoom] 后手 {core.Player2.Name} 开局临时护甲 +{GameCore.SecondPlayerTempArmorBonus}（先后手补偿，其回合结束移除）");
+            TideLog.Info($"[NetRoom] 后手 {core.Player2.Name} 开局临时护甲 +{GameCore.SecondPlayerTempArmorBonus}（先后手补偿，对手回合结束移除）");
 
             // 棋盘占用层接线（碾压邻接 + 连接光环；核心不绑棋盘，宿主接线——静态扩展点惯例）
             _board?.Dispose();

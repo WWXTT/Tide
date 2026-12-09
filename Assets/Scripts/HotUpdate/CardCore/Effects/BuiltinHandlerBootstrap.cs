@@ -85,8 +85,8 @@ namespace CardCore
                 // 指示物原子（护甲/坚韧/毒素——Entity 级，角色可持有；坚韧 2026-10-08 指示物化：
                 // GrantToughness 原子（原 GrantArmor）与 refId 不变，执行改挂 ToughnessCounter 层，退出关键词处理器族）
                 new AddArmorHandler(),
-                // 临时护甲（2026-12-03 新增，绿0.25/层）：同护甲吸收、持有者回合末整清
-                //（CounterRules.OnTurnEnd ②b——后手补偿 10 层的载体）
+                // 临时护甲（2026-12-03 新增，绿0.25/层）：同护甲吸收、对手回合末整清
+                //（2026-12-04 用户定案——CounterRules.OnTurnEnd ②c；后手补偿 10 层的载体）
                 new AddTempArmorHandler(),
                 new GrantToughnessHandler(),
                 new AddToxinHandler(),

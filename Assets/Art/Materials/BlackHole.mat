@@ -26,7 +26,7 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _BinaryPeriod: 80
+    - _BinaryPeriod: 120
     - _BinaryPhase: 0
     - _BinarySeparation: 10
     - _BudgetCut: 1
@@ -34,15 +34,15 @@ Material:
     - _DiskDetail: 1
     - _DiskFalloff: 3
     - _DiskInnerRadius: 1.79
-    - _DiskOuterRadius: 5.07
+    - _DiskOuterRadius: 5
     - _DiskRotationSpeed: 1
     - _DopplerStrength: 0
     - _HorizonScale: 0.0067
     - _ParticleIntensity: 0
     - _ParticleThreshold: 0
-    - _SecondaryDiskScale: 0.6
-    - _SecondaryDiskTilt: 0
-    - _SecondaryHorizonScale: 0.7
+    - _SecondaryDiskScale: 1
+    - _SecondaryDiskTilt: -0.02
+    - _SecondaryHorizonScale: 1
     - _StepCount: 64
     - _StepSize: 0.2
     - _StreamBrightness: 0
