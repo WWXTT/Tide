@@ -38,16 +38,21 @@ namespace SyntyModels
     /// </summary>
     public static class BuildingLibraryBuilder
     {
-        public const string LibraryRoot = "Assets/Art/SyntyMonsters";
-        /// <summary>结界建筑库根：Building/&lt;世界观&gt;/&lt;建筑名&gt;/（与 Humanoid / NonHumanoid 平级，同在 MonsterRig 组内）。</summary>
+        /// <summary>模型库根（目录口径的单一来源 = <see cref="SyntyLibrary"/>）。</summary>
+        public const string LibraryRoot = SyntyLibrary.LibraryRoot;
+        /// <summary>结界建筑库根：Building/&lt;世界观&gt;/&lt;建筑名&gt;/（与 Humanoid / Monster 平级，同在 MonsterRig 组内）。</summary>
         public const string BuildingRoot = LibraryRoot + "/Building";
         /// <summary>建筑名单（双源：MonsterRigAssets.BuildingsAddress——改一处须两处一起改）。</summary>
         public const string ManifestPath = LibraryRoot + "/_buildings.txt";
-        /// <summary>转成 URP Lit 的材质副本（本工程自有的派生资产；下划线开头的目录不算世界观）。</summary>
+        /// <summary>转成 URP Lit 的材质副本（本工程自有的派生资产；下划线开头的目录不算世界观）。
+        /// 生物模型库的同款修复（CreatureLibraryBuilder：包里 Materials/Alts 的 Standard 材质）也落这里——
+        /// 同一材质全库只留一份副本，建筑和生物共用。目录名带 Building 是历史原因，未改。</summary>
         public const string MaterialDir = BuildingRoot + "/_Materials";
         /// <summary>统一高度（米）。2026-12-09 用户定案「结界统一大小，以目前最大的生物为对照，缩放到近似的大小」：
         /// 参照 = 生物库最大者 SM_Chr_Kaiju_02（按包围盒体积）的身高 2.46。量法见 <see cref="MeasureCreatureReference"/>
-        ///（2026-12-09 实测 151 个模型：身高最小 1.09 / 中位 1.95 / 最大 2.77；全息龙 rig 渲染器飘在原点外 45 米，剔除）。
+        ///（2026-12-09 实测 151 个模型：身高最小 1.09 / 中位 1.95 / 最大 2.77；全息龙 rig 渲染器飘在原点外 45 米，剔除。
+        /// 同日晚 Fantasy Rivals 整包入库后复量 170 个模型：体积最大仍是 Kaiju_02（身高 2.46 / 占地 3.53），身高最小 1.31 /
+        /// 中位 1.96 / P90 2.20 / 最大 2.77——参照不变，常量不动）。
         /// 生物库换了模型后重跑该菜单，按新读数改这里。</summary>
         public const float TargetHeight = 2.46f;
         /// <summary>占地兜底上限（米）= 同一参照生物的包围盒最大边 3.53。只有极扁的建筑（高/宽 &lt; 0.7）按统一高度放大后
@@ -317,8 +322,9 @@ namespace SyntyModels
         }
 
         /// <summary>把 URP 下不出图的材质换成 <see cref="MaterialDir"/>/&lt;原名&gt;_URP.mat；已存在则复用（rebuild=true 时
-        /// 原地重写属性——保住 GUID，别的变体上的引用不断）。返回该用的材质（不用换 = 原件）。</summary>
-        static Material ConvertMaterial(Material src, bool rebuild, string problem, List<string> notes)
+        /// 原地重写属性——保住 GUID，别的变体上的引用不断）。返回该用的材质（不用换 = 原件）。
+        /// internal：生物模型库修复 CreatureLibraryBuilder.FixMaterials 共用。</summary>
+        internal static Material ConvertMaterial(Material src, bool rebuild, string problem, List<string> notes)
         {
             var lit = LitShader;
             if (lit == null)
@@ -492,8 +498,9 @@ namespace SyntyModels
         // ---- ④ 立绘 -------------------------------------------------------------------------------------
 
         /// <summary>立绘导入设置与生物立绘逐项一致（模板 = PortraitTemplatePath）。
-        /// sprite 网格类型/挤出/轴心等只在 TextureImporterSettings 上，整份从模板抄；压缩与平台上限在导入器上另抄。</summary>
-        static void CopyPortraitSettings(TextureImporter from, TextureImporter to)
+        /// sprite 网格类型/挤出/轴心等只在 TextureImporterSettings 上，整份从模板抄；压缩与平台上限在导入器上另抄。
+        /// internal：生物库导入立绘（CreatureLibraryBuilder.ImportPortraits）共用同一套口径。</summary>
+        internal static void CopyPortraitSettings(TextureImporter from, TextureImporter to)
         {
             var s = new TextureImporterSettings();
             from.ReadTextureSettings(s);
@@ -503,7 +510,7 @@ namespace SyntyModels
             to.alphaSource = from.alphaSource;
         }
 
-        static bool SamePortraitSettings(TextureImporter a, TextureImporter b)
+        internal static bool SamePortraitSettings(TextureImporter a, TextureImporter b)
         {
             if (a == null || b == null) return false;
             var sa = new TextureImporterSettings();
@@ -653,19 +660,9 @@ namespace SyntyModels
             Action<bool, string> check = (ok, msg) => { if (!ok) fail.Add(msg); };
 
             // ① 目录
+            // 生物库全部模型（人类/怪物逐世界观一层，口径见 SyntyLibrary）：地址=裸名，建筑不得与之重名
             var creatureNames = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var sub in new[] { "Humanoid", "NonHumanoid" })
-            {
-                string root = LibraryRoot + "/" + sub;
-                if (!Directory.Exists(root)) continue;
-                if (sub == "Humanoid")
-                    foreach (var world in Directory.GetDirectories(root))
-                        foreach (var dir in Directory.GetDirectories(world))
-                            creatureNames.Add(Path.GetFileName(dir));
-                else
-                    foreach (var dir in Directory.GetDirectories(root))
-                        creatureNames.Add(Path.GetFileName(dir));
-            }
+            foreach (var dir in SyntyLibrary.CreatureModelDirs()) creatureNames.Add(Path.GetFileName(dir));
             var incomplete = new List<string>();
             var dup = new List<string>();
             var allDirs = new List<string>();
@@ -909,16 +906,12 @@ namespace SyntyModels
                     }
                     finally { UnityEngine.Object.DestroyImmediate(inst); }
                 };
-                foreach (var w in Directory.GetDirectories(LibraryRoot + "/Humanoid"))
-                    foreach (var d in Directory.GetDirectories(w))
-                    {
-                        var n = Path.GetFileName(d);
-                        if (File.Exists(d + "/" + n + ".prefab")) visit(d + "/" + n + ".prefab", Path.GetFileName(w));
-                    }
-                foreach (var d in Directory.GetDirectories(LibraryRoot + "/NonHumanoid"))
+                // 全部生物（人类/怪物逐世界观一层；口径见 SyntyLibrary）——现行参照 SM_Chr_Kaiju_02
+                // 2026-12-09 起在 Monster/ 下，不能只量 Humanoid/
+                foreach (var d in SyntyLibrary.CreatureModelDirs())
                 {
                     var n = Path.GetFileName(d);
-                    if (File.Exists(d + "/" + n + ".prefab")) visit(d + "/" + n + ".prefab", "NonHumanoid");
+                    visit(SyntyLibrary.PrefabPathOf(d), Path.GetFileName(Path.GetDirectoryName(d))); // 世界观=上一层目录名
                 }
             }
             finally

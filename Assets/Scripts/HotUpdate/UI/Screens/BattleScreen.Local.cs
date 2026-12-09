@@ -115,7 +115,7 @@ namespace SynergyUI
         /// <summary>staged 局段五交班（BattleOpeningDirector 回调）：掷币/选卡组结果直喂
         /// EngageLocalBattle；开场导演先退役（指针闸让位）+首刷门随段五起（Core 就位即刷）。
         /// forceMatch=true=对局分支强制（null 卡组随机兜底+硬币先后手+后手 10 临时护甲〔2026-12-03 改版，
-        /// 后手回合结束整清〕；旧对局准备流程
+        /// 对手回合结束整清〔2026-12-04 起，原为后手自己回合结束〕〕；旧对局准备流程
         /// 全随机选择回落无头兜底分支丢硬币结果的潜在洞顺带堵上——兜底分支保留给测试路径）。
         /// myTokenBindings/aiTokenBindings（P9b）：所选卡组的衍生物槽绑定。</summary>
         private void EngageStagedBattle(List<CardData> myDeck, string mySkill, List<CardData> aiDeck,
@@ -291,7 +291,7 @@ namespace SynergyUI
                 // PreMatchScreen 当日整删）：AI 策略按其卡组自适配（卡组缺=缺省策略）；硬币后手
                 // 角色临时护甲。forceMatch=staged 局恒走本分支（null 卡组
                 // 随机兜底——掷币结果不因全随机选择漏进无头兜底分支）；
-                // 后手补偿（2026-12-03 改版）：+10 层临时护甲（StartNewGame 内注入，后手回合结束整清）
+                // 后手补偿（2026-12-03 改版）：+10 层临时护甲（StartNewGame 内注入，对手回合结束整清〔2026-12-04 起〕）
                 _ctrl.StartNewGame(matchDeck, aiDeck,
                     MakePacedAi(aiDeck != null ? AiStrategy.AutoMatch(aiDeck) : null),
                     mySkillCardId: matchSkill, aiSkillCardId: aiSkill,

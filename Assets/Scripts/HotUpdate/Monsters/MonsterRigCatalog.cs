@@ -7,14 +7,15 @@ namespace MonsterRig
 {
     /// <summary>
     /// 生物模型程序动画目录（2026-10-12 美术待办§二）：原 YGOMonstersRig 方块模型 prefab 的
-    /// 体型分类 + 部位骨骼映射的唯一真相源，运行时只读。原生成菜单已删（2026-10-12，
-    /// 编辑器工具只留动画预览），条目改手工维护；手改须置 manual=true。
-    /// 预览窗口实例行「存」按钮写回本文件。
+    /// 体型分类 + 部位骨骼映射的唯一真相源，运行时只读。原生成菜单已删（2026-10-12），条目改手工维护；
+    /// 手改须置 manual=true。（旧预览窗 Tools/YGO模型/动画预览 实例行「存」按钮的写回已随旧库工具于
+    /// 2026-12-09 删除——现在只手改本 JSON；现行「模型陈列」窗口不写回。）
     /// 2026-12-09 换库 + 动画分流定案（用户：人形用资源包动画、非人形沿用程序动画）：带人形骨架的模型走
     /// 资源包片段动画（HumanoidUnitAnimator，控制器与状态表由 HumanoidBattleAnimBuilder 生成）；非人形
     /// 沿用本目录驱动的程序动画（MonsterRigAnimator）。现行模型库（Assets/Art/SyntyMonsters）在本目录
-    /// 尚无条目——仅有的 2 个非人形模型（Hologram_Dragon_Rig_01、SM_Chr_Fancy_Bot_01）只做根浮动
-    /// （RigDriver.Build 优雅降级）；给它们补体型分类与骨骼映射时再写本文件。
+    /// 尚无条目：曾有 2 个非人形模型（Hologram_Dragon_Rig_01、SM_Chr_Fancy_Bot_01）只做根浮动
+    /// （RigDriver.Build 优雅降级），2026-12-09 晚已从库里移除——目前库内没有非人形模型，程序动画路径
+    /// 保留备用（占位胶囊等仍走它）；给非人形模型补体型分类与骨骼映射时再写本文件。
     ///
     /// 命名规约（YGOMCModels 作者习惯，实测 627 模型）：
     /// - 镜像侧 = 同名尾部加 "2"（arm/arm2）或 left_/right_ 前缀；
@@ -26,7 +27,7 @@ namespace MonsterRig
         public const string ConfigRelativePath = "Configs/MonsterRigCatalog.json";
 
         /// <summary>行走方式（2026-10-12 定案：目录按移动方式分类，不按解剖体型；
-        /// 每只怪可手改 moveType+manual 单独指定，预览窗口可切换并写回）。</summary>
+        /// 每只怪可手改 moveType+manual 单独指定——原预览窗口的切换写回已随 YGO 工具删除，2026-12-09）。</summary>
         public const string MoveFlight = "Flight";       // 飞行：振翅+同频起伏（有翅默认）
         public const string MoveSpider = "Spider";       // 多足爬行：逐腿相位涟漪
         public const string MoveSlither = "Slither";     // 蛇形蠕动：沿躯干/尾链行波
@@ -101,7 +102,7 @@ namespace MonsterRig
                 }
                 else
                 {
-                    _loadError = "配置文件缺失（先跑菜单 Tools/YGO模型/4 生成体型分类目录）";
+                    _loadError = "配置文件缺失（Configs/MonsterRigCatalog.json——目录手工维护，没有生成菜单）";
                 }
             }
             catch (Exception ex)
@@ -110,7 +111,7 @@ namespace MonsterRig
             }
             _byName = map;
             if (_loadError == null && map.Count == 0)
-                _loadError = "目录为空（先跑菜单 Tools/YGO模型/4 生成体型分类目录）";
+                _loadError = "目录为空（Configs/MonsterRigCatalog.json 没有条目——目录手工维护，没有生成菜单）";
             if (_loadError != null)
                 TideLog.Warn("[MonsterRigCatalog] " + _loadError);
         }

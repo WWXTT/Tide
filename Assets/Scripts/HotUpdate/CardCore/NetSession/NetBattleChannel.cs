@@ -397,8 +397,9 @@ namespace CardCore.Network
             core.Player1.IsAI = false; // 人类在环：反问走 NetworkTargetSelector
             core.Player2.IsAI = false;
 
-            // 后手开局临时护甲补偿（2026-12-03 改版：原 +5 永久护甲→+10 临时护甲，后手回合结束自动
-            // 整清——本地局同规则，引擎座位 1 恒后手〔换先手=换卡组进 Player1〕；InitGame 内含
+            // 后手开局临时护甲补偿（2026-12-03 改版：原 +5 永久护甲→+10 临时护甲，对手回合结束自动
+            // 整清〔2026-12-04 起由「自己回合结束」改为「对手回合结束」〕——本地局同规则，引擎座位 1 恒后手
+            // 〔换先手=换卡组进 Player1〕；InitGame 内含
             // Reset→StartGame，注入时点在 Reset 清角色指示物之后，时序镜像 BattleController.StartNewGame。
             // 注入先于 EventCursor=0 对齐——首帧事件/快照都带临时护甲，客户端 PlayerState.Counters 直接可见）。
             core.Player2.AddCounters(KeywordRules.TempArmorCounter, GameCore.SecondPlayerTempArmorBonus, core.Player2);

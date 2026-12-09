@@ -301,9 +301,9 @@ namespace SynergyUI
                 model.name = prefab.name; // 去 (Clone)：目录名/日志一致性
                 model.transform.localPosition = Vector3.zero;
                 model.transform.localRotation = Quaternion.Euler(0f, FacingYaw(owner), 0f); // 对敌朝向归模型层（2026-10-15）
-                model.transform.localScale = Vector3.one; // 体型已烘进资产（模块数分档 1/1/1.5，小档 2026-10-14 晚并入 1），运行时不缩放
+                model.transform.localScale = Vector3.one; // 运行时不缩放，体型以模型 prefab 为准（旧方块库的模块数分档烘入已随 2026-12-09 换库退役）
                 // 驱动分流（2026-12-09）：人形 Animator 带人形 Avatar + 战斗控制器 → 播资源包片段；
-                // 其余（非人形、未挂控制器的人形）沿用程序骨骼动画（目录条目名=prefab 名）
+                // 其余（未挂控制器的人形等）沿用程序骨骼动画兜底（目录条目名=prefab 名；非人形类别已取消，库内现无）
                 var unitAnimator = model.GetComponent<Animator>();
                 bool humanoid = unitAnimator != null && unitAnimator.avatar != null && unitAnimator.avatar.isHuman
                                 && unitAnimator.runtimeAnimatorController != null;

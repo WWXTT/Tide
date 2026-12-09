@@ -6,8 +6,9 @@ namespace Tide.HotUpdate
 {
     /// <summary>
     /// 怪物模型库资源加载器（2026-12-09 换库：旧方块库 YGOMonstersRig 已移除，现行模型库 =
-    /// Assets/Art/SyntyMonsters——人形按世界观分 Humanoid/&lt;世界观&gt;/&lt;模型名&gt;/、非人形平铺
-    /// NonHumanoid/&lt;模型名&gt;/、结界建筑按世界观分 Building/&lt;世界观&gt;/&lt;建筑名&gt;/（2026-12-09 增，
+    /// Assets/Art/SyntyMonsters——带人形骨架的生物按世界观分两层：人类 Humanoid/&lt;世界观&gt;/&lt;模型名&gt;/、
+    /// 非人类（怪物，2026-12-09 自 Humanoid 拆出）Monster/&lt;世界观&gt;/&lt;模型名&gt;/；结界建筑按世界观分
+    /// Building/&lt;世界观&gt;/&lt;建筑名&gt;/（2026-12-09 增，
     /// 塔/基站类，见 BuildingNames），每个模型目录 = 同名 prefab + 同名 png 立绘；2026-10-18 打包换装：
     /// StreamingAssets 专包 → YooAsset MonsterRig 组）：
     /// 寻址约定不变（打包侧规则 YooCollectRules.RigModelAddress）——prefab=模型名、预览图=名#preview
@@ -21,9 +22,14 @@ namespace Tide.HotUpdate
     public static class MonsterRigAssets
     {
         private const string RigRootEditor = "Assets/Art/SyntyMonsters"; // 模型库根（名单生成器 YooPackBuilder 同源）
-        private const string HumanoidRoot = RigRootEditor + "/Humanoid";     // 人形：<世界观>/<模型名>/
-        private const string NonHumanoidRoot = RigRootEditor + "/NonHumanoid"; // 非人形：<模型名>/
+        private const string HumanoidRoot = RigRootEditor + "/Humanoid";     // 人类（人形骨架）：<世界观>/<模型名>/
+        /// <summary>非人类但带人形骨架的怪物（2026-12-09 自 Humanoid 拆出，同走人形片段动画）：<世界观>/<模型名>/</summary>
+        private const string MonsterRoot = RigRootEditor + "/Monster";
         private const string BuildingRoot = RigRootEditor + "/Building";     // 结界建筑：<世界观>/<建筑名>/
+        /// <summary>按世界观分两层的生物类别根（人类 / 怪物）——名单扫描与按名定位都按它遍历。再增同构类别只加这里
+        /// （同口径另见 YooPackBuilder.RefreshRigManifest 与编辑器工具 SyntyLibrary——改一处须几处一起改；
+        /// 原平铺的 NonHumanoid/ 已随「非人形不单独作类别」于 2026-12-09 取消，这里不再扫平铺目录）。</summary>
+        private static readonly string[] HumanRigRoots = { HumanoidRoot, MonsterRoot };
         /// <summary>生物名单地址（双源：editor 规则 RigModelAddress——改一处须两处一起改）</summary>
         public const string NamesAddress = "#names";
         /// <summary>结界建筑名单地址（双源：editor 规则 RigModelAddress / YooPackBuilder.RefreshBuildingManifest）</summary>
@@ -87,17 +93,18 @@ namespace Tide.HotUpdate
     }
 
 #if UNITY_EDITOR
-        /// <summary>编辑器兜底：按模型名定位模型目录——人形 Humanoid/&lt;世界观&gt;/&lt;name&gt;、非人形
-        /// NonHumanoid/&lt;name&gt;、结界建筑 Building/&lt;世界观&gt;/&lt;name&gt;（2026-12-09 增：立绘与 prefab 同这一条
+        /// <summary>编辑器兜底：按模型名定位模型目录——人类/怪物 &lt;类别&gt;/&lt;世界观&gt;/&lt;name&gt;、结界建筑
+        /// Building/&lt;世界观&gt;/&lt;name&gt;（2026-12-09 增：立绘与 prefab 同这一条
         /// 定位，卡面立绘 CardArtLibrary.Load 与战场 LoadPrefab 都吃到建筑），以「同名 prefab 在场」为准；
         /// null=库内无此模型。只收裸名：卡名当模型名探测（MonsterModelResolver 同名档）是常态，带路径
         /// 分隔符的名字一律不落盘查找。</summary>
         private static string ModelDirEditor(string name)
         {
             if (string.IsNullOrEmpty(name) || name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) return null;
-            if (System.IO.Directory.Exists(HumanoidRoot))
+            foreach (var root in HumanRigRoots)
             {
-                foreach (var world in System.IO.Directory.GetDirectories(HumanoidRoot))
+                if (!System.IO.Directory.Exists(root)) continue;
+                foreach (var world in System.IO.Directory.GetDirectories(root))
                 {
                     var dir = world + "/" + name;
                     if (System.IO.File.Exists(dir + "/" + name + ".prefab")) return dir;
@@ -111,8 +118,7 @@ namespace Tide.HotUpdate
                     if (System.IO.File.Exists(dir + "/" + name + ".prefab")) return dir;
                 }
             }
-            var flat = NonHumanoidRoot + "/" + name;
-            return System.IO.File.Exists(flat + "/" + name + ".prefab") ? flat : null;
+            return null;
         }
 
         /// <summary>目录 = 可用模型（&lt;目录名&gt;.prefab + &lt;目录名&gt;.png 齐全，同打包器
@@ -232,14 +238,14 @@ namespace Tide.HotUpdate
 #if UNITY_EDITOR
             if (list.Count == 0)
             {
-                // 兜底直扫源目录（同打包器口径：prefab+同名png 齐全才算）：人形逐世界观一层、非人形平铺一层
-                if (System.IO.Directory.Exists(HumanoidRoot))
-                    foreach (var world in System.IO.Directory.GetDirectories(HumanoidRoot))
+                // 兜底直扫源目录（同打包器口径：prefab+同名png 齐全才算）：人类/怪物逐世界观一层
+                foreach (var root in HumanRigRoots)
+                {
+                    if (!System.IO.Directory.Exists(root)) continue;
+                    foreach (var world in System.IO.Directory.GetDirectories(root))
                         foreach (var dir in System.IO.Directory.GetDirectories(world))
                             AddModelNameIfComplete(list, dir);
-                if (System.IO.Directory.Exists(NonHumanoidRoot))
-                    foreach (var dir in System.IO.Directory.GetDirectories(NonHumanoidRoot))
-                        AddModelNameIfComplete(list, dir);
+                }
             }
 #endif
             list.Sort(StringComparer.Ordinal);

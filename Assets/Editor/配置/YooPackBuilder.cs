@@ -114,16 +114,19 @@ namespace Tide.HotUpdateTools
 
         /// <summary>刷新模型名单 TextAsset（先写盘再 Import，构建须吃到已导入资产）；返回名单。
         /// 收录口径与 CollectRigComplete / MonsterRigAssets.Names() 同款：模型目录 = 「目录名.prefab +
-        /// 同名.png」齐全——人形在 Humanoid/&lt;世界观&gt;/ 下多一层，非人形平铺在 NonHumanoid/ 下。
-        /// 不含结界建筑（另见 RefreshBuildingManifest）。</summary>
+        /// 同名.png」齐全——带人形骨架的两类（人类 Humanoid / 怪物 Monster，2026-12-09 自 Humanoid 拆出）在
+        /// &lt;类别&gt;/&lt;世界观&gt;/ 下多一层。不含结界建筑（另见 RefreshBuildingManifest）；
+        /// 原平铺的 NonHumanoid/ 已随「非人形不单独作类别」于 2026-12-09 取消。</summary>
         private static List<string> RefreshRigManifest()
         {
             var names = new List<string>();
-            if (Directory.Exists(RigRoot + "/Humanoid"))
-                foreach (var world in Directory.GetDirectories(RigRoot + "/Humanoid"))
+            // 类别根与 MonsterRigAssets.HumanRigRoots 同源（改一处须两处一起改）
+            foreach (var root in new[] { RigRoot + "/Humanoid", RigRoot + "/Monster" })
+            {
+                if (!Directory.Exists(root)) continue;
+                foreach (var world in Directory.GetDirectories(root))
                     AddCompleteModels(names, world);
-            if (Directory.Exists(RigRoot + "/NonHumanoid"))
-                AddCompleteModels(names, RigRoot + "/NonHumanoid");
+            }
             names.Sort(StringComparer.Ordinal);
             if (names.Count > 0)
             {

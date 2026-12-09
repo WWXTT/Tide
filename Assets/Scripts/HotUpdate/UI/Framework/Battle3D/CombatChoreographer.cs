@@ -27,9 +27,12 @@ namespace SynergyUI
         /// 自然无）→死者倒地碎裂、原地沉降片刻即收（BattleFieldView.PlayDeathExitAsync，
         /// 2026-10-17 砍掉滚墓+自旋段）→幸存者飞回待机（准备阶段回正由对账恢复；24° 横置
         /// 侧倾 2026-10-15 退役）。
+        /// 持握攻击（弓/法杖，2026-12-09 晚用户定案）：攻击者不飞临——原地匀速转向目标、保持持握站立
+        /// （IUnitAnimator.HoldsWhenAttacking），具体攻击内容交给粒子效果（不在编舞/动画这边出）；
+        /// 打完把朝向恢复成对敌默认，没有归位飞行。
         /// 守卫拦截（2026-10-15 挡位定案·2026-10-21 闪现保留）：守卫者瞬移闪现到被攻击者
-        /// 那一格挡伤害（SummonPop 现身·挡位点向攻击侧偏移与被保护者错开身位——闪现即到，
-        /// 避免守卫后到达），攻击者飞行接近原目标格邻格开打，战后各自飞回归位；规划失败
+        /// 那一格挡伤害（闪现即到，避免守卫后到达；挡位点向攻击侧偏移与被保护者错开身位——现身动作
+        /// 只有非人形程序动画的 SummonPop 起落，人形不做动作），攻击者飞行接近原目标格邻格开打，战后各自飞回归位；规划失败
         /// 回落（攻击者单方飞到守卫者临格开打）。
     ///
     /// 边界：宣攻被取消/响应窗内目标被移走→释放 hold 防幽灵；模型缺失占位胶囊=只动位姿不播
@@ -718,6 +721,9 @@ namespace SynergyUI
             IUnitAnimator attAnim = null, tgtAnim = null;
             bool attBody = !plan.HeroAttacker && _field.TryGetUnitBody(plan.AttackerId, out attW, out attAnim);
             bool tgtBody = !plan.HeroTarget && _field.TryGetUnitBody(plan.TargetId, out tgtW, out tgtAnim);
+            // 持握攻击（弓/法杖，2026-12-09 晚用户定案）：攻击者不飞临目标——原地转向目标、保持持握站立，
+            // 具体攻击内容交给粒子效果（不在编舞/动画这边出）。近战照旧：飞到接近格再打。
+            bool attHold = attAnim != null && attAnim.HoldsWhenAttacking;
             // 宣言期箭头交接：走位/挡位移动中逐帧跟踪（红=攻击→目标，蓝=守卫→攻击者）
             _arrowLive = true;
             TrackArrowsAsync(plan, attW, tgtW, epoch).Forget();
@@ -735,8 +741,8 @@ namespace SynergyUI
 
                     // ② 飞行赴位（2026-10-21 定案：走动退役——移动方式唯一=快速飞行）：攻击者
                     //    直线飞到接近格（sin 半弧拔起-掠行-落定，不迈步保持呼吸）；守卫拦截局
-                    //    守卫者保持瞬移闪现赴挡（SummonPop 现身·闪现即到，避免守卫后到达），
-                    //    与攻击者飞行并行
+                    //    守卫者保持瞬移闪现赴挡（闪现即到，避免守卫后到达），与攻击者飞行并行。
+                    //    持握攻击（弓/法杖）的攻击者不飞——attHold，见 ③ 前的转向
                     Vector3? attEnd = plan.Path != null && plan.Path.Count > 0
                         ? (Vector3?)ToWorldAnchor(plan.Path[plan.Path.Count - 1]) // 战斗站位=接近格格心
                         : null; // 原地（已相邻/路径空）
@@ -748,9 +754,9 @@ namespace SynergyUI
                         tgtW.position = blkPoint; // 瞬移挡位（原目标格心向攻击侧偏移错身）
                         tgtAnim?.Revive();
                         tgtAnim?.Play(MonsterAction.Breath);
-                        tgtAnim?.PlaySummonPop(); // 现身：召唤弹出（0.9s，随飞行并行，命中前等完全显形）
-                        float popDeadline = Time.realtimeSinceStartup + RigMotionTuning.PopDuration;
-                        if (attEnd.HasValue && !await FlyAsync(attW, attEnd.Value, epoch,
+                        tgtAnim?.PlaySummonPop(); // 现身：非人形=召唤弹出（0.9s，随飞行并行，命中前等完全显形）；人形不做动作（召唤有粒子演出，2026-12-09 用户定案）
+                        float popDeadline = Time.realtimeSinceStartup + RigMotionTuning.PopDuration; // 起落窗口：与飞行并行（非人形起落 0.9s 要走完；人形没有起落，仍等到这时点）
+                        if (attEnd.HasValue && !attHold && !await FlyAsync(attW, attEnd.Value, epoch,
                                 modelYaw: BattleFieldView.FacingYawOf(plan.AttackerOwner)))
                         {
                             Debug.Log($"[CombatChoreo] 演出中止@攻击者飞行：{plan.Summary}");
@@ -768,7 +774,7 @@ namespace SynergyUI
                         }
                         Face2D(tgtW, attW.position, BattleFieldView.FacingYawOf(targetOwner)); // 守卫者转面攻击者（挡位迎敌）
                     }
-                    else if (attBody && attEnd.HasValue)
+                    else if (attBody && attEnd.HasValue && !attHold)
                     {
                         if (!await FlyAsync(attW, attEnd.Value, epoch,
                                 modelYaw: BattleFieldView.FacingYawOf(plan.AttackerOwner)))
@@ -785,7 +791,19 @@ namespace SynergyUI
                     tgtBody = tgtBody && tgtW != null;
 
                     Vector3 tgtPos = tgtBody ? tgtW.position : HeroPosOf(targetOwner);
-                    if (attBody && attW != null) Face2D(attW, tgtPos, BattleFieldView.FacingYawOf(plan.AttackerOwner));
+                    if (attBody && attW != null)
+                    {
+                        if (attHold)
+                        {
+                            // 持握攻击：模型转向目标（匀速转过去，不闪切），站着打——转向中止（Dispose/销毁）同飞行中止处理
+                            if (!await TurnAsync(attW, tgtPos, BattleFieldView.FacingYawOf(plan.AttackerOwner), epoch))
+                            {
+                                Debug.Log($"[CombatChoreo] 演出中止@攻击者转向：{plan.Summary}");
+                                return;
+                            }
+                        }
+                        else Face2D(attW, tgtPos, BattleFieldView.FacingYawOf(plan.AttackerOwner));
+                    }
 
                     // ③ 攻击：前扑→命中（目标受击/角色立柱脉动/溅射第三方原地受击）
                     attAnim?.Play(MonsterAction.Attack);
@@ -852,7 +870,13 @@ namespace SynergyUI
                     if (attBody && !plan.AttackerDead && attW != null)
                     {
                         _field.ClearCombatGaze(plan.AttackerId);
-                        tails.Add(ReturnAsync(attW, attAnim, homePos, epoch,
+                        if (attHold)
+                        {
+                            // 原地攻击的没有归位飞行：收尾只把朝向恢复成对敌默认（同 ReturnAsync 末尾那句；wrapper 恒零）
+                            attAnim?.Play(MonsterAction.Breath);
+                            attW.rotation = Quaternion.identity;
+                        }
+                        else tails.Add(ReturnAsync(attW, attAnim, homePos, epoch,
                             BattleFieldView.FacingYawOf(plan.AttackerOwner), "攻击者归位", plan.Summary));
                     }
 
@@ -1031,6 +1055,32 @@ namespace SynergyUI
             dir.y = 0f;
             if (dir.sqrMagnitude > 1e-4f)
                 wrapper.rotation = Quaternion.Euler(0f, Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg - modelYaw, 0f); // 前向 +Z（2026-10-15 用户定案）：世界朝向=Atan2，wrapper 补 modelYaw
+        }
+
+        /// <summary>原地转向（持握攻击用，2026-12-09 晚用户定案：弓/法杖攻击者转向目标站着，攻击表现交给粒子）：
+        /// wrapper 绕竖轴匀速转到面向目标，不位移；角速度同 FlyAsync 的转向（460°/s），连锁窗口期同样停帧。
+        /// 返回 false=中止（Dispose/销毁），调用方应放弃后续步骤。</summary>
+        private async UniTask<bool> TurnAsync(Transform wrapper, Vector3 target, float modelYaw, int epoch)
+        {
+            const float turnSpeed = 460f; // 与 FlyAsync 的转向同速（改一处须两处一起改）
+            Vector3 dir = target - wrapper.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude > 1e-4f)
+            {
+                float yaw = wrapper.rotation.eulerAngles.y;
+                float targetYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg - modelYaw; // 前向 +Z：世界朝向=Atan2，wrapper 补 modelYaw
+                while (Mathf.Abs(Mathf.DeltaAngle(yaw, targetYaw)) > 0.5f)
+                {
+                    if (wrapper == null || _disposed || epoch != _epoch) return false;
+                    await WaitChainIdleAsync(); // 连锁窗口期停帧：窗口关闭接着转
+                    if (wrapper == null || _disposed || epoch != _epoch) return false;
+                    yaw = Mathf.MoveTowardsAngle(yaw, targetYaw, turnSpeed * Time.deltaTime);
+                    wrapper.rotation = Quaternion.Euler(0f, yaw, 0f);
+                    await UniTask.Yield();
+                }
+            }
+            Face2D(wrapper, target, modelYaw); // 收尾对准（不足半度的零头）
+            return true;
         }
 
         private Vector3 HeroPosOf(int owner)

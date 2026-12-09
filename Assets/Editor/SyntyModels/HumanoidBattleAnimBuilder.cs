@@ -16,11 +16,25 @@ namespace SyntyModels
     /// 人形战斗动画控制器生成器（2026-12-09，用户定案：人形用资源包动画、同义动作多备几组）。
     ///
     /// 输入 = Synty ANIMATION 包片段（只导了战斗要用的原地版 FBX，在
-    /// Assets/Art/SyntyMonsters/Sources/{SwordCombat,GoblinLocomotion,BowCombat}/…）：
+    /// Assets/Art/SyntyMonsters/Sources/{SwordCombat,GoblinLocomotion,BowCombat}/…）+ 大型生物攻击包
+    /// （<see cref="BeastClipRoot"/>，2026-12-09 用户提供）+ 拼段（<see cref="Composites"/>，弓攻击）：
     ///   Sword Combat：        待机 1 / 待机小动作 3 / 攻击 10（重·轻连击 A/B/C、重挥、突刺、轻刺、跃击）/
     ///                        受击 8（反应·踉跄 × 前后左右）/ 死亡 4；
-    ///   Goblin Locomotion：  待机 1 / 小动作 3 / 走·跑·冲刺（原地）；
-    ///   Bow Combat：         受击 14 / 死亡 10（男女各一套，只分给对应性别的模型；弓专用攻击/待机不取）。
+    ///   Goblin Locomotion：  待机 1 / 小动作 3（含徒手前挥 Swipe）/ 走·跑·冲刺（原地）；
+    ///   Bow Combat：         受击 14 / 死亡 10（男女各一套，只分给对应性别的模型）+ 持弓待机 2（男女）/
+    ///                        弓攻击 1（拼段，见下）；包里举弓、取箭、跃射、翻滚、蹲跪瞄准等不取；
+    ///   大型生物攻击包：      攻击 8（Beast 套，只给拳脚单位——手/脚攻击：横扫 ×2、合击、转身踢、
+    ///                        踩地 ×2、砸地 ×2；包里其余内容不取，见 <see cref="Rules"/>）。
+    ///
+    /// 拼段（2026-12-09，弓攻击）：Synty 弓包把一次射击拆成状态机式的多段（举弓、搭箭未拉、拉弦、满弓保持、
+    /// 松手、取箭……），没有一段完整的「拉弓放箭」。这里把「拉弦到满弓」和「松手甩弦」两段按时间拼成一个片段
+    /// （曲线逐条截取平移后接起来，输出到 <see cref="CompositeDir"/>，重建时原地覆写、GUID 不变）当弓的攻击。
+    /// 接缝选在两段手部姿态相差不到 0.3cm 的一帧；放箭帧 = 松手段的起点（实测：松手段从第一个子帧起右手就以
+    /// 4.6m/s 甩开，之前静止）。
+    /// 【备用，运行时不播】2026-12-09 晚用户定案：弓与法杖的攻击不在动画这边处理——攻击时原地转向目标、保持
+    /// 持握站立，具体攻击内容交给粒子效果（口径单源 HumanoidAnimTuning.HoldsWhenAttacking，驱动器的弓/法杖
+    /// 攻击池为空）。拼段这套生成代码与产物按用户要求整套保留（同非人形程序动画：有价值、后续可能用得上），
+    /// 每次重建照常重拼、自检照常复核它的放箭帧，不让它烂掉。
     ///
     /// 输出（一对产物，不手改）：
     ///   · <see cref="ControllerPath"/>：第 0 层平铺状态，无过渡，状态名 = {Kind}_{Family}_{Variant}[_Femn|_Masc]；
@@ -30,28 +44,47 @@ namespace SyntyModels
     /// 分组（状态名前缀，运行时约定）：Idle_*（循环待机）/ Fidget_*（一次性待机小动作）/ Attack_* / Hit_* /
     /// Death_*（一次性，播完定格）/ Walk_*（循环）。分套（第二段）= 姿态族：待机与小动作的起止姿态绑在
     /// 同一套上（实测：剑包小动作起止贴剑待机姿，哥布林小动作起止贴哥布林站立姿，两姿相差 80°+），
-    /// 驱动器只让单位播自己待机那套的小动作；攻击/受击/死亡/走跑不分套，人人可播。
+    /// 驱动器只让单位播自己待机那套的小动作；攻击按武器分池（拳脚 = Beast 套、剑 = Sword 套；弓与法杖攻击
+    /// 不播片段——见上；武器四种的认法在 HumanoidAnimTuning.KindOf，2026-12-09 用户定案「攻击动作要和武器相符」）；
+    /// 受击/死亡/走跑不分套，人人可播。
     ///
-    /// 攻击状态：资源包攻击 FBX 自带 WindUp / Hit / FollowThrough 分段。取接触帧 = 蓄力段末 + 挥击段的一半
+    /// 攻击状态：Synty 剑包的攻击 FBX 自带 WindUp / Hit / FollowThrough 分段。取接触帧 = 蓄力段末 + 挥击段的一半
     /// （ContactHitShare），按 HumanoidAnimTuning.AttackTiming 算出「倍速 + 起始偏移」，让接触帧落在编舞器的
-    /// 命中节拍上（长前摇只保留末段，不整段快进）：倍速烘进状态，起始偏移只随状态表下发、由驱动器起播时带入；
+    /// 命中节拍上（长前摇只保留末段，不整段快进）：倍速烘进状态，起始偏移只随状态表下发、由驱动器起播时带入。
+    /// 大型生物攻击包的片段和拼段片段没有分段，接触帧由规则按实测指定（Rule.ContactSeconds）——怎么测的、
+    /// 怎么复核见 <see cref="Rules"/> 里 Beast 那一段、<see cref="Composites"/> 和自检 ⑦。
     /// 死亡状态按 HumanoidAnimTuning.DeathSpeed 提速。
     /// 循环标记：待机/走跑片段的 loopTime 按归类表置位（与包内标记一致时不动、不重导入）。
     ///
     /// 片段名以包内实际为准（包内起名并不规整：HeavyFlourish01 的片段名没有 01、HeavyCombo01C 的蓄力段
     /// 少一个下划线、个别 Bow 片段名与文件名不符）——主片段取与文件同名者，没有就取最长的一段。
     ///
-    /// 菜单：0 干跑报告（Logs/HumanoidBattleAnimReport.txt）→ 1 重建控制器 + 状态表 → 2 挂到人形模型。
-    /// 增减片段 = 把 FBX 拷进上述目录并在 <see cref="Rules"/> 加一条归类正则，重跑 1、2。
+    /// 菜单：0 干跑报告（Logs/HumanoidBattleAnimReport.txt）→ 1 重建控制器 + 状态表（先重拼拼段片段）→ 2 挂到人形模型。
+    /// 增减片段 = 把 FBX 拷进上述目录并在 <see cref="Rules"/> 加一条归类正则（一个文件可以命中多条规则、
+    /// 各出一个状态），重跑 1、2。控制器是原地重建（不删不建），GUID 不变、模型上的引用不断——重跑 1 之后
+    /// 跑 2 只做查漏，正常不改任何模型。
     /// </summary>
     public static class HumanoidBattleAnimBuilder
     {
         public const string ControllerPath = "Assets/Art/SyntyMonsters/Animation/BattleHumanoid.controller";
         /// <summary>状态表（Configs 组，地址=文件名；与 HumanoidAnimTable.ConfigRelativePath 同一文件——改一处须两处一起改）。</summary>
         public const string TablePath = "Assets/Configs/HumanoidBattleAnim.json";
-        public const string LibraryRoot = "Assets/Art/SyntyMonsters";
-        /// <summary>片段根：其下所有 FBX 都参与归类（未命中任何规则 = 不进控制器，报告点名）。</summary>
+        /// <summary>模型库根（目录口径的单一来源 = <see cref="SyntyLibrary"/>：人类/怪物逐世界观一层）。</summary>
+        public const string LibraryRoot = SyntyLibrary.LibraryRoot;
+        /// <summary>片段根：其下 Animations/ 里的 FBX 都参与归类（未命中任何规则 = 不进控制器，报告点名）。</summary>
         public const string ClipRoot = LibraryRoot + "/Sources";
+        /// <summary>大型生物攻击包的片段根（2026-12-09 用户提供）：只认原地版 Inplace/——同级根目录下还有一套
+        /// 同名的带位移版（片段名相同，会撞「片段名被多个文件共用」的校验）；且只取 attack 开头的文件，
+        /// 包里的受击/死亡/走跑/待机等不参与归类（那些仍用 Synty 包的）。</summary>
+        public const string BeastClipRoot = LibraryRoot + "/Animation/Humanoid/Inplace";
+        /// <summary>拼段片段的输出目录（<see cref="Composites"/> 生成的 .anim，重建时原地覆写；不手改）。</summary>
+        public const string CompositeDir = LibraryRoot + "/Animation/Composite";
+        /// <summary>状态表里大型生物攻击包的 pack 标签。</summary>
+        public const string BeastPack = "Creature";
+        /// <summary>状态表里拼段片段的 pack 标签。</summary>
+        public const string CompositePack = "Composite";
+        /// <summary>拼段片段的文件名前缀：拼段的归类规则只匹配它开头的文件。</summary>
+        public const string CompositePrefix = "TIDE_";
         /// <summary>接触帧在挥击段（Hit 分段）内的位置：0=挥击开始、0.5=挥到一半。</summary>
         public const float ContactHitShare = 0.5f;
         /// <summary>报告落工程根下 Logs/（按 Assets 上级定位，不依赖进程工作目录——批处理/命令行启动时工作目录不定）。</summary>
@@ -60,6 +93,22 @@ namespace SyntyModels
 
         enum Kind { Idle, Fidget, Attack, Hit, Death, Walk }
 
+        /// <summary>接触帧的判据（没有蓄力/挥击分段的攻击用——大型生物攻击包与拼段；自检 ⑦ 按它重新采样片段复核规则里的实测值）。</summary>
+        enum ContactMode
+        {
+            /// <summary>发力肢体相对髋部的前伸在接触帧前后半秒内最大（挥击扫过正前方、踢到最远）。</summary>
+            FrontReach,
+            /// <summary>发力肢体落定：接触帧处的速度降到落地前峰值的三成以下（砸地、踩地）。</summary>
+            Landed,
+            /// <summary>放箭：接触帧（= 拼段接缝）处拉弦手还静止（满弓保持，速度不到 ReleaseStillSpeed），下一采样点
+            /// 已经甩开（速度不低于 ReleaseMoveSpeed）——箭是在手动的前一瞬间离弦的。</summary>
+            Release,
+        }
+
+        /// <summary>放箭判据的速度门槛（m/s）：接触帧前低于它算「还拉着」，接触帧处高于它算「已甩开」。
+        /// 实测：满弓保持时右手 ≤0.2m/s，松手段第一个子帧就到 4.6m/s。</summary>
+        const float ReleaseStillSpeed = 0.5f, ReleaseMoveSpeed = 1.0f;
+
         sealed class Entry
         {
             public string File, ClipName, StateName, Style, Family, Pack;
@@ -67,8 +116,11 @@ namespace SyntyModels
             public bool Loop;
             public AnimationClip Clip;
             public float Speed = 1f, CycleOffset;
-            /// <summary>接触帧在片段内的秒数（蓄力段末 + 挥击段一半；仅攻击）——自检对拍用。</summary>
+            /// <summary>接触帧在片段内的秒数（蓄力段末 + 挥击段一半；大型生物攻击包/拼段 = 规则实测值）——自检对拍用。</summary>
             public float Contact;
+            /// <summary>接触帧复核用：发力的手/脚与判据（只有规则指定的那几条攻击有）。</summary>
+            public HumanBodyBones? ContactLimb;
+            public ContactMode ContactMode;
             public string Note = "";
             public float RealLength => Clip != null ? Clip.length * (1f - CycleOffset) / Speed : 0f;
         }
@@ -82,9 +134,57 @@ namespace SyntyModels
             /// <summary>取最后一段捕获作 _Femn/_Masc 性别后缀。</summary>
             public bool StyleSuffix;
             public Func<Match, string> Variant;
+            /// <summary>攻击专用：片段没有蓄力/挥击分段时，由规则直接指定接触帧在片段内的秒数（实测值）。
+            /// 拼段的攻击规则不填——接触帧取自 <see cref="Composites"/> 的定义。</summary>
+            public float? ContactSeconds;
+            /// <summary>接触帧复核用（配合 ContactSeconds）：发力的手/脚与判据。</summary>
+            public HumanBodyBones? ContactLimb;
+            public ContactMode ContactMode;
         }
 
-        /// <summary>片段归类表（按文件名不含扩展名匹配，命中第一条生效）。顺序 = 各组内状态编号顺序。</summary>
+        /// <summary>拼段的一节：源片段（按片段名找，不分在哪个 FBX）里 [Start, End] 秒这一段。</summary>
+        sealed class Segment
+        {
+            public string Clip;
+            public float Start, End; // End ≤ 0 = 到片尾
+        }
+
+        /// <summary>拼段定义：几节按先后接成一个片段，文件名（去扩展名）= 片段名 = 归类规则的匹配对象。</summary>
+        sealed class Composite
+        {
+            public string Name;
+            public Segment[] Parts;
+            /// <summary>接触帧在拼后片段内的秒数（实测值，自检 ⑦ 复核）与判据。</summary>
+            public float ContactSeconds;
+            public HumanBodyBones ContactLimb;
+            public ContactMode ContactMode;
+            public string Note = "";
+        }
+
+        /// <summary>拼段表（弓攻击，2026-12-09）。弓包里一次射击是状态机式的多段，这里取「拉弦」与「松手」接起来：
+        /// · Stand_Aiming_ToDrawn（0.63s）：从搭箭未拉位拉到满弓，第 15–19 帧基本拉满——截到第 16 帧（0.533s），
+        ///   该帧两手与松手段第 0 帧相差 0.3cm/0.1cm，接缝看不出来；
+        /// · Stand_Shoot_Only（0.133s，和 Reload 同在一个 FBX 里）：从满弓起右手向头后甩弦。
+        /// 放箭帧 = 接缝（0.533s）：松手段从第一个子帧（8ms）起右手就以 4.6m/s 甩开，箭是在手动的前一瞬间离弦的。
+        /// 拼后 0.667s；按 HumanoidAnimTuning.AttackTiming 烘出来是倍速 2.0、跳过头 0.033s——放箭恰好落在命中节拍上。
+        /// 【备用】2026-12-09 晚用户定案弓/法杖攻击不在动画这边处理（持握站立，攻击表现交给粒子）：运行时不播这一段，
+        /// 拼段代码与产物按用户要求整套保留、照常重建与自检。</summary>
+        static readonly Composite[] Composites =
+        {
+            new Composite
+            {
+                Name = CompositePrefix + HumanoidAnimTuning.BowFamily + "_Attack_Shoot",
+                Parts = new[]
+                {
+                    new Segment { Clip = "A_POLY_BOW_Stand_Aiming_ToDrawn_Neut", Start = 0f, End = 16f / 30f },
+                    new Segment { Clip = "A_POLY_BOW_Stand_Shoot_Only_Neut", Start = 0f, End = 0f },
+                },
+                ContactSeconds = 16f / 30f, ContactLimb = HumanBodyBones.RightHand, ContactMode = ContactMode.Release,
+                Note = "拉弦到满弓（截到第 16 帧）+ 松手甩弦",
+            },
+        };
+
+        /// <summary>片段归类表（按文件名不含扩展名匹配；一个文件可以命中多条规则、各出一个状态——顺序 = 各组内状态编号顺序）。</summary>
         static readonly Rule[] Rules =
         {
             // ---- Sword Combat（Sword 套）----
@@ -100,9 +200,46 @@ namespace SyntyModels
             new Rule { Re = new Regex(@"^A_POLY_GBL_Idle_Standing_Neut$"),        Kind = Kind.Idle,   Family = "Gbl", Loop = true, Variant = m => "Standing" },
             new Rule { Re = new Regex(@"^A_POLY_GBL_Idle_Fidget_(.+)_Neut$"),     Kind = Kind.Fidget, Family = "Gbl", Variant = m => m.Groups[1].Value },
             new Rule { Re = new Regex(@"^A_POLY_GBL_(Walk|Run|Sprint)_F_Neut$"),  Kind = Kind.Walk,   Family = "Gbl", Loop = true, Variant = m => m.Groups[1].Value },
-            // ---- Bow Combat（Bow 套：分性别受击/死亡）----
+            // ---- 大型生物攻击包（Beast 套；2026-12-09 用户提供。用户口径：取手和脚的攻击，包里混进来的别的内容不用）----
+            // 只给拳脚单位播（手上没有武器的 = 去了武器的大体形怪物，名单 HumanoidAnimTuning.BigMonsterNames；
+            // 运行时按武器认，不按名单）。这些 FBX 没有蓄力/挥击分段，
+            // 接触帧逐个实测：在库内人形模型上 30fps 逐帧采样发力肢体相对髋部的轨迹（常人/巨兽两个体型各采一遍，
+            // 发力帧一致，所以按片段定一次全模型通用）——挥击/踢取扫过正前方或伸到最远的那一帧，砸地/踩地取落定的那一帧。
+            // 自检 ⑦ 按同一判据重新采样复核这些值；换片段/改导入设置后复核不过就重测。
+            // 包里另外四个攻击片段不取（不命中任何规则，重建时报告点名）：attack_throwstone 扔石头要道具；
+            // attack_jumpAtk 起跳段会被命中节拍截掉（接触帧前只保留 0.5s 片段时间），单位凭空出现在半空；
+            // attack_DashAtk 冲刺攻击；attack_whirlwind 原地转四圈半——都不属于手/脚的攻击。
+            new Rule { Re = new Regex(@"^attack01_inplace$"),          Kind = Kind.Attack, Family = HumanoidAnimTuning.BeastFamily, Variant = m => "SweepL",
+                ContactSeconds = 1.78f, ContactLimb = HumanBodyBones.LeftHand,  ContactMode = ContactMode.FrontReach }, // 左手贴地横扫
+            new Rule { Re = new Regex(@"^attack02_inplace$"),          Kind = Kind.Attack, Family = HumanoidAnimTuning.BeastFamily, Variant = m => "SweepSpin",
+                ContactSeconds = 1.96f, ContactLimb = HumanBodyBones.LeftHand,  ContactMode = ContactMode.FrontReach }, // 转身连扫两下：取后一下（左手）
+            new Rule { Re = new Regex(@"^attack03_inplace$"),          Kind = Kind.Attack, Family = HumanoidAnimTuning.BeastFamily, Variant = m => "SmashPalm",
+                ContactSeconds = 1.77f, ContactLimb = HumanBodyBones.LeftHand,  ContactMode = ContactMode.FrontReach }, // 双手在身前合击
+            new Rule { Re = new Regex(@"^attack04_inplace$"),          Kind = Kind.Attack, Family = HumanoidAnimTuning.BeastFamily, Variant = m => "Kick",
+                ContactSeconds = 1.18f, ContactLimb = HumanBodyBones.RightFoot, ContactMode = ContactMode.FrontReach }, // 转身踢
+            new Rule { Re = new Regex(@"^attack_foot_left_inplace$"),  Kind = Kind.Attack, Family = HumanoidAnimTuning.BeastFamily, Variant = m => "StompL",
+                ContactSeconds = 1.68f, ContactLimb = HumanBodyBones.LeftFoot,  ContactMode = ContactMode.Landed },    // 抬左脚停一下再踩地
+            new Rule { Re = new Regex(@"^attack_foot_right_inplace$"), Kind = Kind.Attack, Family = HumanoidAnimTuning.BeastFamily, Variant = m => "StompR",
+                ContactSeconds = 1.68f, ContactLimb = HumanBodyBones.RightFoot, ContactMode = ContactMode.Landed },   // 抬右脚停一下再踩地
+            new Rule { Re = new Regex(@"^attack_ground01_inplace$"),   Kind = Kind.Attack, Family = HumanoidAnimTuning.BeastFamily, Variant = m => "Slam1H",
+                ContactSeconds = 1.89f, ContactLimb = HumanBodyBones.RightHand, ContactMode = ContactMode.Landed },   // 单手过顶砸地
+            new Rule { Re = new Regex(@"^attack_ground02_inplace$"),   Kind = Kind.Attack, Family = HumanoidAnimTuning.BeastFamily, Variant = m => "Slam2H",
+                ContactSeconds = 1.18f, ContactLimb = HumanBodyBones.LeftHand,  ContactMode = ContactMode.Landed },   // 双手过顶砸地（两手一帧内先后落定）
+            // ---- Bow Combat（Bow 套）----
+            // 持弓待机（男女各一，循环）：弓手的待机套（HumanoidAnimTuning.BowFamily）——弓在手里的站姿，剑待机接不上。
+            // 弓包的小动作/走跑不取：没有持弓版的小动作，走跑沿用哥布林包那三段。
+            new Rule { Re = new Regex(@"^A_POLY_BOW_Stand_Idle_Base_WithBow_(Femn|Masc)$"), Kind = Kind.Idle, Family = HumanoidAnimTuning.BowFamily, Loop = true, StyleSuffix = true, Variant = m => "Base" },
+            // 受击/死亡（男女各一套）
             new Rule { Re = new Regex(@"^A_POLY_BOW_Hit_(.+)_React_(Femn|Masc)$"), Kind = Kind.Hit,   Family = "Bow", StyleSuffix = true, Variant = m => m.Groups[1].Value.Replace("_", "") },
             new Rule { Re = new Regex(@"^A_POLY_BOW_Death_(.+)_(Femn|Masc)$"),      Kind = Kind.Death, Family = "Bow", StyleSuffix = true, Variant = m => m.Groups[1].Value.Replace("_", "") },
+            // ---- 拼段（<see cref="Composites"/> 生成到 CompositeDir 的 .anim；文件名 = TIDE_{套}_{动作}）----
+            // 弓攻击（TIDE_Bow_Attack_Shoot = 拉弦 + 松手）：【备用】照常生成进控制器，但运行时不播——2026-12-09 晚用户
+            // 定案弓手攻击是持握站立（HumanoidAnimTuning.HoldsWhenAttacking：弓/法杖攻击池为空）。接触帧/判据取自拼段定义
+            // （放箭 = 松手段起点）。弓包里其余片段不取（不命中任何规则，重建时报告点名）：举弓 ToAiming / 收弓 ToBowDown
+            // 是从满弓起步的收势段，单独当不了攻击；Stand_Shoot_Reload 是松手后取下一支箭；跃射 Leaping 整段 5.3s 太长
+            // 且落在蹲姿；Blocking_Attack_01 是拿弓近战格挡反击——远程单位平白挥弓不像射击；Aiming_* 是瞄准保持位。
+            new Rule { Re = new Regex(@"^" + CompositePrefix + HumanoidAnimTuning.BowFamily + @"_Attack_(.+)$"), Kind = Kind.Attack, Family = HumanoidAnimTuning.BowFamily, Variant = m => m.Groups[1].Value,
+                ContactLimb = HumanBodyBones.RightHand, ContactMode = ContactMode.Release },
         };
 
         static readonly string[] PackOrder = { "SwordCombat", "GoblinLocomotion", "BowCombat" };
@@ -115,8 +252,9 @@ namespace SyntyModels
         [MenuItem("Tools/Synty模型/人形战斗动画/1 重建战斗控制器和状态表")]
         public static void MenuBuild()
         {
-            var entries = Collect(out var unmatched, out var problems);
             var sb = new StringBuilder();
+            sb.Append(BuildComposites());
+            var entries = Collect(out var unmatched, out var problems);
             sb.Append(ApplyLoops(entries));
             sb.Append(BuildController(entries, unmatched, problems));
             Debug.Log(sb.ToString());
@@ -128,11 +266,12 @@ namespace SyntyModels
         [MenuItem("Tools/Synty模型/人形战斗动画/3 自检")]
         public static void MenuSelfCheck() => Debug.Log(SelfCheck());
 
-        /// <summary>一键：补循环标记 → 重建控制器 + 状态表 → 挂到全部人形模型（MCP/命令行调用口）。</summary>
+        /// <summary>一键：拼段 → 补循环标记 → 重建控制器 + 状态表 → 挂到全部人形模型（MCP/命令行调用口）。</summary>
         public static string RebuildAll(bool assign = true)
         {
-            var entries = Collect(out var unmatched, out var problems);
             var sb = new StringBuilder();
+            sb.Append(BuildComposites());
+            var entries = Collect(out var unmatched, out var problems);
             sb.Append(ApplyLoops(entries));
             sb.Append(BuildController(entries, unmatched, problems));
             if (assign) sb.Append(AssignToPrefabs());
@@ -141,72 +280,258 @@ namespace SyntyModels
             return summary;
         }
 
+        // ------------------------------------------------------------------ 拼段
+
+        /// <summary>把 <see cref="Composites"/> 重新拼出来（已存在的原地覆写、GUID 不变）。每条曲线：各节按
+        /// [Start, End] 截取关键帧，截点不在关键帧上就按曲线值补一帧，平移到拼后的时间轴后首尾相接；接缝处
+        /// （前一节的末帧与后一节的首帧同一时刻）丢掉后一节的首帧，接缝两侧的切线改成线性——两段在那里本来就是
+        /// 同一姿态，不让原片段的切线在接缝处拐弯。肌肉曲线、根运动曲线、非人形骨骼（手指、道具节点）的变换曲线
+        /// 一视同仁，绑定原样照搬；片段设置也照抄源片段（根运动的烘焙方式必须一致，见函数体内的注释）。</summary>
+        public static string BuildComposites()
+        {
+            var sb = new StringBuilder("[HumanoidBattleAnim] 拼段：\n");
+            Directory.CreateDirectory(CompositeDir);
+            foreach (var c in Composites)
+            {
+                string path = CompositeDir + "/" + c.Name + ".anim";
+                var clip = new AnimationClip { name = c.Name, frameRate = 30f };
+                var curves = new Dictionary<EditorCurveBinding, List<Keyframe>>();
+                var seams = new List<float>();
+                var missing = new List<string>();
+                float cursor = 0f; // 拼后时间轴上下一节的起点
+                bool first = true;
+                AnimationClip settingsSource = null; // 片段设置照抄第一节的源片段（见下）
+                foreach (var seg in c.Parts)
+                {
+                    var src = FindSourceClip(seg.Clip);
+                    if (src == null) { missing.Add(seg.Clip); continue; }
+                    if (settingsSource == null) settingsSource = src;
+                    float end = seg.End > 0f ? Mathf.Min(seg.End, src.length) : src.length;
+                    float shift = cursor - seg.Start;
+                    foreach (var b in AnimationUtility.GetCurveBindings(src))
+                    {
+                        if (b.isPPtrCurve) continue; // 对象引用曲线拼不了（包里的片段没有）
+                        var curve = AnimationUtility.GetEditorCurve(src, b);
+                        List<Keyframe> keys;
+                        if (!curves.TryGetValue(b, out keys)) { keys = new List<Keyframe>(); curves[b] = keys; }
+                        var part = new List<Keyframe>();
+                        foreach (var k in curve.keys)
+                        {
+                            if (k.time < seg.Start - 1e-5f) continue;
+                            if (k.time > end + 1e-5f) break;
+                            part.Add(k);
+                        }
+                        if (part.Count > 0)
+                        {
+                            if (part[part.Count - 1].time < end - 1e-5f) part.Add(new Keyframe(end, curve.Evaluate(end)));
+                            if (part[0].time > seg.Start + 1e-5f) part.Insert(0, new Keyframe(seg.Start, curve.Evaluate(seg.Start)));
+                        }
+                        for (int i = 0; i < part.Count; i++) { var k = part[i]; k.time += shift; part[i] = k; }
+                        // 接缝：留前一节的末帧（这一节的首帧与它同一时刻、姿态相同）
+                        if (!first && keys.Count > 0 && part.Count > 1) part.RemoveAt(0);
+                        keys.AddRange(part);
+                    }
+                    if (!first) seams.Add(cursor);
+                    cursor += end - seg.Start;
+                    first = false;
+                }
+                foreach (var kv in curves)
+                {
+                    var keys = kv.Value;
+                    foreach (var s in seams)
+                    {
+                        int i = keys.FindIndex(k => Mathf.Abs(k.time - s) < 1e-5f);
+                        if (i < 0 || i + 1 >= keys.Count) continue;
+                        float dt = keys[i + 1].time - keys[i].time;
+                        float slope = dt > 1e-6f ? (keys[i + 1].value - keys[i].value) / dt : 0f;
+                        var a = keys[i]; a.outTangent = slope; a.outWeight = 0f; a.weightedMode = WeightedMode.None; keys[i] = a;
+                        var b2 = keys[i + 1]; b2.inTangent = slope; b2.inWeight = 0f; b2.weightedMode = WeightedMode.None; keys[i + 1] = b2;
+                    }
+                    AnimationUtility.SetEditorCurve(clip, kv.Key, new AnimationCurve(keys.ToArray()));
+                }
+                // 片段设置照抄源片段（2026-12-09 自检抓出的坑）：FBX 片段的根运动烘焙是「保持原始朝向 / 位置」
+                // （keepOriginalOrientation / keepOriginalPositionY / XZ 勾着，loopBlend 同）。新建的 .anim 这些开关默认是关的，
+                // 导入器会把 RootQ 曲线当成「要施加到身上的根旋转」——Animator 播的时候整个人侧转 90°（弓包瞄准姿态的
+                // 根节点本来就是侧对着目标的），弓手朝侧面放箭；AnimationClip.SampleAnimation 不施加根旋转，用它验不出来。
+                // 只有起止时间与循环标记按拼段改。
+                var settings = AnimationUtility.GetAnimationClipSettings(settingsSource);
+                settings.startTime = 0f;
+                settings.stopTime = cursor;
+                settings.loopTime = false;
+                AnimationUtility.SetAnimationClipSettings(clip, settings);
+                if (missing.Count > 0)
+                {
+                    sb.AppendLine("  [注意] " + c.Name + " 缺源片段 " + string.Join("，", missing.ToArray()) + "——没有落盘");
+                    continue;
+                }
+                var existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+                if (existing != null)
+                {
+                    EditorUtility.CopySerialized(clip, existing);
+                    EditorUtility.SetDirty(existing);
+                    AssetDatabase.SaveAssetIfDirty(existing);
+                    AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate); // 重新导入才有肌肉片段数据（humanMotion）
+                }
+                else AssetDatabase.CreateAsset(clip, path);
+                var saved = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+                sb.AppendLine("  " + c.Name + "：" + string.Join(" + ", c.Parts.Select(p => p.Clip.Replace("A_POLY_", "") + "[" + p.Start.ToString("F3") + "–" + p.End.ToString("F3") + "]").ToArray())
+                    + " → " + (saved == null ? "落盘失败" : saved.length.ToString("F3") + "s，曲线 " + AnimationUtility.GetCurveBindings(saved).Length + " 条，人形=" + saved.humanMotion)
+                    + "，放箭帧 " + c.ContactSeconds.ToString("F3") + "s（" + c.Note + "）");
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>按片段名找包里的源片段（不分在哪个 FBX；排除 __preview__ 副本）。拼段按片段名引用：
+        /// 弓包里 Stand_Shoot_Only 和 Reload 同在一个 FBX 里，按文件名找会拿到整段。</summary>
+        public static AnimationClip FindSourceClip(string clipName)
+        {
+            string path = FindSourceFile(clipName);
+            if (path == null) return null;
+            foreach (var o in AssetDatabase.LoadAllAssetRepresentationsAtPath(path))
+            {
+                var c = o as AnimationClip;
+                if (c != null && c.name == clipName) return c;
+            }
+            return null;
+        }
+
+        /// <summary>含这个片段名的 FBX 路径；找不到返回 null。</summary>
+        public static string FindSourceFile(string clipName)
+        {
+            foreach (var path in SyntyClipPaths())
+            {
+                foreach (var o in AssetDatabase.LoadAllAssetRepresentationsAtPath(path))
+                {
+                    var c = o as AnimationClip;
+                    if (c != null && c.name == clipName) return path;
+                }
+            }
+            return null;
+        }
+
         // ------------------------------------------------------------------ 收集与归类
 
-        /// <summary>扫片段根下全部 FBX，按文件名归类；攻击片段顺手取同 FBX 里的蓄力段/挥击段算倍速与起始偏移。</summary>
+        /// <summary>Synty 包的片段 FBX：片段根下 Animations/ 里的。</summary>
+        static IEnumerable<string> SyntyClipPaths() =>
+            AssetDatabase.FindAssets("t:Model", new[] { ClipRoot })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(p => p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) && p.Contains("/Animations/"));
+
+        /// <summary>全部待归类的片段文件：Synty 包 = <see cref="SyntyClipPaths"/>；大型生物攻击包 = 原地目录里
+        /// attack 开头的（口径见 <see cref="BeastClipRoot"/>）；拼段 = <see cref="CompositeDir"/> 下的 .anim。</summary>
+        static List<string> ClipPaths()
+        {
+            IEnumerable<string> beast = AssetDatabase.FindAssets("t:Model", new[] { BeastClipRoot })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(p => p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase)
+                            && Path.GetFileNameWithoutExtension(p).StartsWith("attack", StringComparison.Ordinal));
+            IEnumerable<string> composed = AssetDatabase.IsValidFolder(CompositeDir)
+                ? AssetDatabase.FindAssets("t:AnimationClip", new[] { CompositeDir })
+                    .Select(AssetDatabase.GUIDToAssetPath)
+                    .Where(p => p.EndsWith(".anim", StringComparison.OrdinalIgnoreCase))
+                : Enumerable.Empty<string>();
+            return SyntyClipPaths().Concat(beast).Concat(composed).OrderBy(p => p, StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>扫 <see cref="ClipPaths"/> 里的片段文件，按文件名归类（一个文件命中几条规则就出几个状态）；
+        /// 攻击片段顺手取同 FBX 里的蓄力段/挥击段算倍速与起始偏移（拼段与大型生物攻击包没有分段，用规则/拼段定义里的实测接触帧）。</summary>
         static List<Entry> Collect(out List<string> unmatched, out List<string> problems)
         {
             unmatched = new List<string>();
             problems = new List<string>();
             var entries = new List<Entry>();
-            var paths = AssetDatabase.FindAssets("t:Model", new[] { ClipRoot })
-                .Select(AssetDatabase.GUIDToAssetPath)
-                .Where(p => p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) && p.Contains("/Animations/"))
-                .OrderBy(p => p, StringComparer.Ordinal);
-            foreach (var path in paths)
+            foreach (var path in ClipPaths())
             {
                 string file = Path.GetFileNameWithoutExtension(path);
-                Rule rule = null; Match match = null;
-                foreach (var r in Rules)
+                bool isComposite = path.StartsWith(CompositeDir + "/", StringComparison.Ordinal);
+                Composite def = isComposite ? Composites.FirstOrDefault(c => c.Name == file) : null;
+                bool matched = false;
+                foreach (var rule in Rules)
                 {
-                    var m = r.Re.Match(file);
-                    if (m.Success) { rule = r; match = m; break; }
-                }
-                if (rule == null) { unmatched.Add(path); continue; }
+                    var match = rule.Re.Match(file);
+                    if (!match.Success) continue;
+                    matched = true;
 
-                var clips = AssetDatabase.LoadAllAssetRepresentationsAtPath(path).OfType<AnimationClip>().ToList();
-                // 主片段：与文件同名者；没有则最长的一段（攻击 FBX 的完整段最长，蓄力/挥击/收势都是它的子段）
-                AnimationClip windUp = null, hitSeg = null;
-                if (rule.Kind == Kind.Attack)
-                {
-                    windUp = clips.FirstOrDefault(c => c.name.IndexOf("WindUp", StringComparison.OrdinalIgnoreCase) >= 0);
-                    hitSeg = clips.FirstOrDefault(c => c != windUp && c.name.IndexOf("Hit", StringComparison.OrdinalIgnoreCase) >= 0);
-                }
-                AnimationClip clip = clips.FirstOrDefault(c => c.name == file)
-                    ?? clips.Where(c => c != windUp && c != hitSeg).OrderByDescending(c => c.length).FirstOrDefault();
-                if (clip == null) { problems.Add("主片段缺失 " + path); continue; }
-                if (!clip.humanMotion) { problems.Add("非 Humanoid 片段 " + path); continue; }
+                    // __preview__ 是导入器给检视面板生成的副本，不参与
+                    var clips = isComposite ? new List<AnimationClip>()
+                        : AssetDatabase.LoadAllAssetRepresentationsAtPath(path).OfType<AnimationClip>()
+                            .Where(c => !c.name.StartsWith("__preview__", StringComparison.Ordinal)).ToList();
+                    // 主片段：拼段文件整份就是一段；其余 = 与文件同名者；大型生物攻击包的文件名比片段名多一个
+                    // _inplace 后缀，去掉后缀再对一次；都没有则最长的一段（攻击 FBX 的完整段最长，蓄力/挥击/收势都是它的子段）
+                    AnimationClip windUp = null, hitSeg = null;
+                    bool measured = rule.ContactSeconds.HasValue || def != null;
+                    if (rule.Kind == Kind.Attack && !measured)
+                    {
+                        windUp = clips.FirstOrDefault(c => c.name.IndexOf("WindUp", StringComparison.OrdinalIgnoreCase) >= 0);
+                        hitSeg = clips.FirstOrDefault(c => c != windUp && c.name.IndexOf("Hit", StringComparison.OrdinalIgnoreCase) >= 0);
+                    }
+                    AnimationClip clip = isComposite ? AssetDatabase.LoadAssetAtPath<AnimationClip>(path)
+                        : clips.FirstOrDefault(c => c.name == file)
+                        ?? clips.FirstOrDefault(c => c.name == file.Replace("_inplace", ""))
+                        ?? clips.Where(c => c != windUp && c != hitSeg).OrderByDescending(c => c.length).FirstOrDefault();
+                    if (clip == null) { problems.Add("主片段缺失 " + path); continue; }
+                    if (!clip.humanMotion) { problems.Add("非 Humanoid 片段 " + path); continue; }
 
-                string pack = "Other";
-                foreach (var p in PackOrder) if (path.Contains("/Sources/" + p + "/")) pack = p;
-                string style = rule.StyleSuffix ? match.Groups[match.Groups.Count - 1].Value : "";
-                var e = new Entry
-                {
-                    File = path, ClipName = clip.name, Clip = clip, Kind = rule.Kind, Loop = rule.Loop,
-                    Pack = pack, Family = rule.Family, Style = style,
-                    StateName = rule.Kind + "_" + rule.Family + "_" + rule.Variant(match) + (style.Length > 0 ? "_" + style : ""),
-                };
-                if (rule.Kind == Kind.Attack)
-                {
-                    // 接触帧 = 蓄力段末 + 挥击段的一半；缺分段按 0 计（报告点名）
-                    if (windUp == null) problems.Add("攻击片段缺蓄力段（按无蓄力处理）" + file);
-                    float contact = (windUp != null ? windUp.length : 0f) + (hitSeg != null ? hitSeg.length * ContactHitShare : 0f);
-                    e.Contact = contact;
-                    HumanoidAnimTuning.AttackTiming(contact, clip.length, out e.Speed, out e.CycleOffset);
-                    e.Note = "蓄力=" + (windUp != null ? windUp.length : 0f).ToString("F2") + "s 挥击=" + (hitSeg != null ? hitSeg.length : 0f).ToString("F2")
-                           + "s speed=" + e.Speed.ToString("F2") + "x 起点=" + (e.CycleOffset * clip.length).ToString("F2") + "s";
+                    string pack = "Other";
+                    foreach (var p in PackOrder) if (path.Contains("/Sources/" + p + "/")) pack = p;
+                    if (path.StartsWith(BeastClipRoot + "/", StringComparison.Ordinal)) pack = BeastPack;
+                    if (isComposite) pack = CompositePack;
+                    string style = rule.StyleSuffix ? match.Groups[match.Groups.Count - 1].Value : "";
+                    var e = new Entry
+                    {
+                        File = path, ClipName = clip.name, Clip = clip, Kind = rule.Kind, Loop = rule.Loop,
+                        Pack = pack, Family = rule.Family, Style = style,
+                        StateName = rule.Kind + "_" + rule.Family + "_" + rule.Variant(match) + (style.Length > 0 ? "_" + style : ""),
+                        ContactLimb = rule.ContactLimb, ContactMode = rule.ContactMode,
+                    };
+                    if (rule.Kind == Kind.Attack)
+                    {
+                        // 接触帧：有分段的 = 蓄力段末 + 挥击段的一半；没分段的（大型生物攻击包/拼段）由规则或拼段定义按实测指定
+                        float contact;
+                        if (def != null)
+                        {
+                            contact = def.ContactSeconds;
+                            e.ContactLimb = def.ContactLimb; e.ContactMode = def.ContactMode;
+                            e.Note = def.Note + "；接触帧=拼段定义 " + contact.ToString("F3") + "s";
+                        }
+                        else if (rule.ContactSeconds.HasValue)
+                        {
+                            contact = rule.ContactSeconds.Value;
+                            e.Note = "接触帧=规则指定 " + contact.ToString("F2") + "s";
+                        }
+                        else
+                        {
+                            contact = (windUp != null ? windUp.length : 0f) + (hitSeg != null ? hitSeg.length * ContactHitShare : 0f);
+                            if (windUp == null) problems.Add("攻击片段缺蓄力段（按无蓄力处理）" + file);
+                            e.Note = "蓄力=" + (windUp != null ? windUp.length : 0f).ToString("F2") + "s 挥击=" + (hitSeg != null ? hitSeg.length : 0f).ToString("F2") + "s";
+                        }
+                        e.Contact = contact;
+                        HumanoidAnimTuning.AttackTiming(contact, clip.length, out e.Speed, out e.CycleOffset);
+                        e.Note += " speed=" + e.Speed.ToString("F2") + "x 起点=" + (e.CycleOffset * clip.length).ToString("F2") + "s";
+                    }
+                    else if (rule.Kind == Kind.Death)
+                    {
+                        e.Speed = HumanoidAnimTuning.DeathSpeed(clip.length);
+                        e.Note = "speed=" + e.Speed.ToString("F2") + "x";
+                    }
+                    entries.Add(e);
                 }
-                else if (rule.Kind == Kind.Death)
-                {
-                    e.Speed = HumanoidAnimTuning.DeathSpeed(clip.length);
-                    e.Note = "speed=" + e.Speed.ToString("F2") + "x";
-                }
-                entries.Add(e);
+                if (!matched) unmatched.Add(path);
             }
 
             foreach (var g in entries.GroupBy(e => e.StateName).Where(g => g.Count() > 1)) problems.Add("状态名重复 " + g.Key);
-            foreach (var g in entries.GroupBy(e => e.ClipName).Where(g => g.Count() > 1))
+            // 同一段片段出多个状态是允许的（一个文件命中多条规则）；不同文件共用片段名才是问题（状态表按片段名校验时长）
+            foreach (var g in entries.GroupBy(e => e.ClipName).Where(g => g.Select(e => e.File).Distinct().Count() > 1))
                 problems.Add("片段名被多个文件共用 " + g.Key + "（状态表按片段名校验，时长不同即有一行失效）");
+            // 拼段的源片段自己不出状态（已经拼进 CompositeDir 的 .anim），不算未归类
+            var compositeSources = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var c in Composites)
+                foreach (var seg in c.Parts)
+                {
+                    string p = FindSourceFile(seg.Clip);
+                    if (p != null) compositeSources.Add(p);
+                }
+            unmatched.RemoveAll(p => compositeSources.Contains(p));
             return entries;
         }
 
@@ -250,11 +575,17 @@ namespace SyntyModels
         static string BuildController(List<Entry> entries, List<string> unmatched, List<string> problems)
         {
             if (entries.Count == 0) return "[HumanoidBattleAnim] ABORT：没有可用的战斗片段\n";
-            if (File.Exists(ControllerPath)) AssetDatabase.DeleteAsset(ControllerPath);
+            // 原地重建（不删不建）：控制器 GUID 不变，模型上挂着的引用不断——重跑后不必全库重挂。
+            // 已有的状态全部删掉再按归类表加（第 0 层平铺，没有过渡/子状态机可留）
             Directory.CreateDirectory(Path.GetDirectoryName(ControllerPath));
-            var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+            var ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath)
+                ?? AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
             var sm = ctrl.layers[0].stateMachine;
-            foreach (var s in sm.states) sm.RemoveState(s.state); // 去掉新建自带的空状态
+            foreach (var tr in sm.anyStateTransitions) sm.RemoveAnyStateTransition(tr);
+            foreach (var tr in sm.entryTransitions) sm.RemoveEntryTransition(tr);
+            var oldStates = sm.states;
+            sm.defaultState = null;
+            foreach (var s in oldStates) sm.RemoveState(s.state);
 
             // 固定次序：分组（KindOrder）→ 状态名——控制器与状态表同序，重跑结果稳定
             var ordered = entries.OrderBy(e => Array.IndexOf(KindOrder, e.Kind)).ThenBy(e => e.StateName, StringComparer.Ordinal).ToList();
@@ -317,9 +648,16 @@ namespace SyntyModels
         // ------------------------------------------------------------------ 自检
 
         /// <summary>自检（不改资产）：①表↔控制器一致 ②起始偏移实参口径 ③过渡时长口径
-        /// ④接触帧对拍（提前量到时片内时间=接触帧）⑤驱动器状态机（攻击/受击→回待机、死亡定格、复活、
-        /// 重复 Breath 不重启、头注视不累积、召唤起落）⑥走跑/暂停/小动作/攻击不连续重复/倒地只落一次
-        /// ⑦分套与性别（女模型、怪物体型模型的池读数）⑧分流对账 / 命中提前量口径 / 非人形程序动画回归。
+        /// ④接触帧对拍（提前量到时片内时间=接触帧）⑤驱动器状态机（攻击/受击→回待机、死亡定格、
+        /// 复活立切回待机、重复 Breath 不重启、头注视不累积、召唤不做动作）⑥走跑/暂停/小动作/攻击不连续重复/倒地只落一次
+        /// ⑦分套与性别（女模型、怪物体型模型的池读数）+ 武器 → 攻击池/待机套（弓男女各一 = 持弓待机、没有小动作、
+        /// 攻击池为空；法杖 = 普通持械待机、攻击池为空；拳脚 = 大体形怪物只播巨兽套 Beast）+ 持握攻击（弓/法杖攻击
+        /// 不播片段、不前扑、打断小动作回持握待机；2026-12-09 晚用户定案）+ 备用拼段在位
+        /// + 接触帧复核（大型生物攻击包与拼段的实测接触帧，重新采样片段核对）
+        /// ⑧分流对账 / 命中提前量口径 ⑨附属程序动画（翅膀/尾巴：自动运行、不随动作变、
+        /// 暂停冻结、倒地收敛、还原写回 rest）。
+        /// （原 ⑧ 的「非人形程序动画回归」已随非人形类别于 2026-12-09 取消而删除：库里没有非人形模型，
+        /// 程序动画路径只剩占位等兜底在用，没有样本可回归。）
         /// 预览场景里对临时实例做编辑器内播放（Animator.Update 逐帧推进 + 驱动器 Step），全部是数据断言；
         /// 改节拍常量/片段后复验用。</summary>
         public static string SelfCheck()
@@ -484,8 +822,8 @@ namespace SyntyModels
                           && dc.shortNameHash == Animator.StringToHash(deathName) && dc.normalizedTime >= 1f,
                     "⑤ FallDown → " + deathName + "：驻留 " + hold.ToString("F2") + "s 后仍定格在片尾（没循环、没回待机）");
                 drv.Revive();
-                Advance(Mathf.CeilToInt(0.6f / dt));
-                Check(!drv.Fallen && atIdle(), "⑤ Revive → 回待机");
+                Advance(2); // 不做复活动作（2026-12-09 用户定案）：Play 立切，两帧求值后就该停在待机，没有过渡
+                Check(!drv.Fallen && atIdle(), "⑤ Revive → 立即回待机（不做复活动作：无过渡）");
                 float nt0 = an.GetCurrentAnimatorStateInfo(0).normalizedTime;
                 drv.Play(MonsterAction.Breath); drv.Play(MonsterAction.Breath);
                 Check(Mathf.Abs(an.GetCurrentAnimatorStateInfo(0).normalizedTime - nt0) < 1e-4f && atIdle(), "⑤ 重复 Play(Breath) 不重启待机循环");
@@ -510,13 +848,17 @@ namespace SyntyModels
                 }
                 drv.Play(MonsterAction.Breath);
 
+                // 召唤现身不做动作（2026-12-09 用户定案：战场有粒子演出）：1s 内根位姿不得变化
                 Vector3 restPos = go.transform.localPosition, restScale = go.transform.localScale;
+                bool still = true;
                 drv.PlaySummonPop();
-                Advance(8);
-                bool lifted = go.transform.localPosition.y > restPos.y + 0.1f || go.transform.localScale.x < restScale.x * 0.9f;
-                Advance(70);
-                bool landed = (go.transform.localPosition - restPos).magnitude < 1e-3f && (go.transform.localScale - restScale).magnitude < 1e-3f;
-                Check(lifted && landed, "⑤ 召唤起落：起跳后 1.3s 回到原位原尺度");
+                for (int i = 0; i < 60; i++)
+                {
+                    Advance(1);
+                    if ((go.transform.localPosition - restPos).magnitude > 1e-5f
+                        || (go.transform.localScale - restScale).magnitude > 1e-5f) still = false;
+                }
+                Check(still, "⑤ 召唤现身不做动作：1s 内根位置/缩放不变");
 
                 // ⑥ 走跑 / 暂停 / 小动作 / 攻击不连续重复 / 倒地只落一次
                 drv.Play(MonsterAction.Walk);
@@ -572,11 +914,12 @@ namespace SyntyModels
                 drv.Revive();
                 Advance(45);
 
-                // ⑦ 分套与性别：女模型 / 怪物体型模型按名推断后的池读数
+                // ⑦ 分套与性别：女模型 / 怪物体型模型按名推断后的池读数（攻击数后面可能跟武器标记——剑样本后面是
+                //    「攻击10」；拿法杖的女巫是「攻击0(持握站立)」；拳脚样本是「攻击8(巨兽)」——所以攻击数与后面的读数分开对）
                 foreach (var pair in new[]
                 {
-                    Tuple.Create("SM_Chr_Witch_Female_01", "Femn", "Sword", "Idle_Sword_Base"),
-                    Tuple.Create("SM_Chr_Ghoul_01", "Masc", "Gbl", "Idle_Gbl_Standing"),
+                    Tuple.Create("SM_Chr_Witch_Female_01", "Femn", "Sword", "Idle_Sword_Base", "/攻击0" + HumanoidAnimTuning.HoldAttackTag, true),
+                    Tuple.Create("SM_Chr_Ghoul_01", "Masc", "Gbl", "Idle_Gbl_Standing", "/攻击10", false),
                 })
                 {
                     string pp = FindModelPath(pair.Item1);
@@ -586,11 +929,207 @@ namespace SyntyModels
                     d2.Play(MonsterAction.Breath);
                     sb.Append("    样本读数 ").Append(d2.DebugSummary).Append('\n');
                     Check(d2.Style == pair.Item2 && d2.IdleFamily == pair.Item3 && d2.CurrentStateName == pair.Item4
-                              && d2.DebugSummary.Contains("/攻击10/受击15/死亡9/走跑3"),
-                        "⑦ " + pair.Item1 + " → " + d2.Style + "/" + d2.IdleFamily + "，当前 " + d2.CurrentStateName);
+                              && d2.DebugSummary.Contains(pair.Item5) && d2.DebugSummary.Contains("/受击15/死亡9/走跑3")
+                              && d2.HoldsWhenAttacking == pair.Item6,
+                        "⑦ " + pair.Item1 + " → " + d2.Style + "/" + d2.IdleFamily + "，当前 " + d2.CurrentStateName
+                              + "（持握攻击=" + d2.HoldsWhenAttacking + "）");
                 }
 
-                // ⑧ 分流对账 / 命中提前量口径 / 非人形程序动画回归
+                // 武器 → 攻击池 / 待机套 + 持握攻击（2026-12-09 用户定案「攻击动作要和武器相符」；当晚晚些定案：
+                // 弓/法杖攻击不播片段——原地转向目标、保持持握站立，攻击表现交给粒子）：弓男女各一、法杖一
+                foreach (var s in new[]
+                {
+                    Tuple.Create("SM_Chr_Hunter_Male_01", WeaponKind.Bow, "Masc", HumanoidAnimTuning.BowFamily, "Idle_Bow_Base_Masc",
+                        "/小动作0/攻击0" + HumanoidAnimTuning.HoldAttackTag + "/受击15/死亡9/走跑3"),
+                    Tuple.Create("SM_Chr_Hunter_Female_01_DarkFantasy", WeaponKind.Bow, "Femn", HumanoidAnimTuning.BowFamily, "Idle_Bow_Base_Femn",
+                        "/小动作0/攻击0" + HumanoidAnimTuning.HoldAttackTag + "/受击15/死亡9/走跑3"),
+                    Tuple.Create("SM_Chr_Mage_01", WeaponKind.Staff, "Masc", "Sword", "Idle_Sword_Base",
+                        "/小动作3/攻击0" + HumanoidAnimTuning.HoldAttackTag + "/受击15/死亡9/走跑3"),
+                })
+                {
+                    string sp = FindModelPath(s.Item1);
+                    if (sp == null) { Check(false, "⑦ 样本模型缺失 " + s.Item1); continue; }
+                    var g4 = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(sp), scene);
+                    var a4 = g4.GetComponent<Animator>();
+                    a4.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    a4.enabled = true;
+                    var d4 = g4.AddComponent<HumanoidUnitAnimator>();
+                    d4.Play(MonsterAction.Breath);
+                    sb.Append("    样本读数 ").Append(d4.DebugSummary).Append('\n');
+                    Check(d4.Weapon == s.Item2 && d4.Style == s.Item3 && d4.IdleFamily == s.Item4 && d4.CurrentStateName == s.Item5
+                              && d4.DebugSummary.Contains(s.Item6),
+                        "⑦ " + s.Item1 + " → 武器 " + d4.WeaponLabel + "，" + d4.IdleFamily + " 待机套，当前 " + d4.CurrentStateName
+                        + "（期望 " + HumanoidAnimTuning.KindLabel(s.Item2) + " / " + s.Item5 + "）");
+
+                    // 持握攻击：攻击不播片段、不前扑——连打 6 次，每一拍里 Animator 都停在待机那个持握站姿（一帧都不进
+                    // 攻击/受击/死亡态），根位姿不变；正插着待机小动作的要被打断回待机（弓手没有小动作，这步自然空过）
+                    Action<int> advance4 = n => { for (int i = 0; i < n; i++) { a4.Update(dt); d4.Step(dt); } };
+                    advance4(20); // 待机过渡走完
+                    int idleHash4 = Animator.StringToHash(d4.CurrentStateName);
+                    Func<bool> inIdle4 = () => a4.IsInTransition(0)
+                        ? a4.GetCurrentAnimatorStateInfo(0).shortNameHash == idleHash4 && a4.GetNextAnimatorStateInfo(0).shortNameHash == idleHash4
+                        : a4.GetCurrentAnimatorStateInfo(0).shortNameHash == idleHash4;
+                    Vector3 rootPos4 = g4.transform.localPosition;
+                    Quaternion rootRot4 = g4.transform.localRotation;
+                    typeof(HumanoidUnitAnimator).GetField("_nextFidget", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                        .SetValue(d4, Time.time - 1f);
+                    advance4(3);
+                    bool fidget4 = d4.CurrentStateName.StartsWith("Fidget_", StringComparison.Ordinal);
+                    bool held4 = d4.HoldsWhenAttacking;
+                    for (int i = 0; i < 6; i++)
+                    {
+                        d4.Play(MonsterAction.Attack);
+                        if (d4.CurrentStateName != s.Item5) held4 = false; // 读数立刻是持握待机
+                        advance4(Mathf.RoundToInt(0.3f / dt)); // 命中提前量那一拍
+                        if (!inIdle4()) held4 = false;
+                    }
+                    bool rootStill4 = (g4.transform.localPosition - rootPos4).magnitude < 1e-5f && Quaternion.Angle(rootRot4, g4.transform.localRotation) < 0.01f;
+                    Check(held4 && rootStill4 && Mathf.Abs(d4.ImpactLeadSeconds - table.impactLead) < 1e-4f,
+                        "⑦ " + s.Item1 + " 持握攻击 6 次：每次停在 " + d4.CurrentStateName + "（不进攻击态），根位姿不变=" + rootStill4
+                        + "，小动作打断=" + (fidget4 ? "验到（攻击前正插着小动作）" : "无小动作可验") + "，命中提前量 " + d4.ImpactLeadSeconds.ToString("F2") + "s 不变");
+                    UnityEngine.Object.DestroyImmediate(g4);
+                }
+                // 常规样本（剑）不是持握攻击
+                Check(!drv.HoldsWhenAttacking && drv.CurrentStateName.StartsWith("Idle_", StringComparison.Ordinal),
+                    "⑦ 剑样本 " + drv.WeaponLabel + " 不是持握攻击（照常播攻击片段）");
+                drv.Play(MonsterAction.Attack);
+                Check(drv.CurrentStateName.StartsWith("Attack_Sword_", StringComparison.Ordinal), "⑦ 剑样本攻击 → " + drv.CurrentStateName);
+                drv.Play(MonsterAction.Breath);
+
+                // 攻击池按武器分（2026-12-09 用户定案：大体形怪物去武器、攻击换非剑类 → 手上没武器 = 拳脚 = 大型生物攻击包 Beast 套）
+                var beastRows = table.states.Where(r => r.name.StartsWith("Attack_" + HumanoidAnimTuning.BeastFamily + "_", StringComparison.Ordinal)).ToList();
+                Check(beastRows.Count > 0, "⑦ 状态表里有巨兽套 " + HumanoidAnimTuning.BeastFamily + " 的攻击 " + beastRows.Count + " 个（"
+                        + string.Join("，", beastRows.Select(r => r.name + " " + r.clip + " ×" + r.speed.ToString("F2")).ToArray()) + "）");
+
+                // 接触帧复核：大型生物攻击包的接触帧是规则里的实测值，这里在样本模型上重新采样片段、按同一判据核对。
+                // 60Hz 采样（比片段的 30fps 密，接触帧落在两帧之间也不吃亏）；样本用常人体型——发力帧与体型无关（实测）
+                {
+                    string cp = FindModelPath("SM_Chr_Chief_01_Black") ?? FirstHumanoidPath();
+                    var proxy = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(cp), scene);
+                    try
+                    {
+                        var pa = proxy.GetComponent<Animator>();
+                        Transform ph = pa.GetBoneTransform(HumanBodyBones.Hips);
+                        Vector3 fwd = proxy.transform.forward;
+                        const float hs = 1f / 60f, win = 0.5f;
+                        foreach (var e in entries.Where(x => x.ContactLimb.HasValue && x.Clip != null))
+                        {
+                            var limb = pa.GetBoneTransform(e.ContactLimb.Value);
+                            int n = Mathf.CeilToInt(e.Clip.length / hs) + 1;
+                            var rel = new Vector3[n]; var spd = new float[n]; var reach = new float[n];
+                            for (int i = 0; i < n; i++)
+                            {
+                                e.Clip.SampleAnimation(proxy, Mathf.Min(i * hs, e.Clip.length));
+                                rel[i] = limb.position - ph.position;
+                                spd[i] = i > 0 ? (rel[i] - rel[i - 1]).magnitude / hs : 0f;
+                                reach[i] = Vector3.Dot(rel[i], fwd);
+                            }
+                            // 第一个不早于接触帧的采样点；放箭的接触帧 = 拼段接缝，取最接近的采样点（60Hz 下正落在接缝上）
+                            int ci = Mathf.Clamp(e.ContactMode == ContactMode.Release ? Mathf.RoundToInt(e.Contact / hs) : Mathf.CeilToInt(e.Contact / hs), 0, n - 1);
+                            int w = Mathf.RoundToInt(win / hs);
+                            string reading;
+                            bool ok;
+                            if (e.ContactMode == ContactMode.FrontReach)
+                            {
+                                float best = float.MinValue;
+                                for (int i = Mathf.Max(0, ci - w); i <= Mathf.Min(n - 1, ci + w); i++) best = Mathf.Max(best, reach[i]);
+                                ok = reach[ci] >= best - 0.03f;
+                                reading = "接触帧处前伸 " + reach[ci].ToString("F2") + "m（前后 " + win.ToString("F1") + "s 内最大 " + best.ToString("F2") + "m）";
+                            }
+                            else if (e.ContactMode == ContactMode.Landed)
+                            {
+                                float peak = 0f;
+                                for (int i = Mathf.Max(0, ci - w); i <= ci; i++) peak = Mathf.Max(peak, spd[i]);
+                                ok = spd[ci] <= peak * 0.35f;
+                                reading = "接触帧处速度 " + spd[ci].ToString("F1") + "m/s（落定前 " + win.ToString("F1") + "s 内峰值 " + peak.ToString("F1") + "m/s）";
+                            }
+                            else
+                            {
+                                // 放箭：接触帧处（及之前 50ms）拉弦手还静止，下一个采样点已甩开
+                                float before = 0f;
+                                for (int i = Mathf.Max(0, ci - 3); i <= ci; i++) before = Mathf.Max(before, spd[i]);
+                                float after = ci + 1 < n ? spd[ci + 1] : 0f;
+                                ok = ci + 1 < n && before < ReleaseStillSpeed && after >= ReleaseMoveSpeed;
+                                reading = "接触帧处及之前 50ms 拉弦手最高 " + before.ToString("F2") + "m/s，下一采样点 " + after.ToString("F2") + "m/s";
+                            }
+                            Check(ok, "⑦ 接触帧复核 " + e.StateName + " ← " + e.ClipName + " " + e.Contact.ToString("F2") + "s：" + reading);
+                        }
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(proxy); }
+                }
+
+                string bigName = HumanoidAnimTuning.BigMonsterNames.FirstOrDefault(n => FindModelPath(n) != null);
+                string bigPath = bigName != null ? FindModelPath(bigName) : null;
+                if (bigPath == null) Check(false, "⑦ 大体形怪物样本缺失（名单 " + HumanoidAnimTuning.BigMonsterNames.Length + " 个都不在库里）");
+                else
+                {
+                    var g3 = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(bigPath), scene);
+                    var a3 = g3.GetComponent<Animator>();
+                    a3.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    a3.enabled = true;
+                    a3.Rebind();
+                    var d3 = g3.AddComponent<HumanoidUnitAnimator>();
+                    d3.Play(MonsterAction.Breath);
+                    sb.Append("    样本读数 ").Append(d3.DebugSummary).Append('\n');
+                    // 池读数：攻击 = 巨兽套全部；小动作 = 本待机套全部（攻击包与待机小动作没有共用片段）
+                    int gblFidget = table.states.Count(r => r.name.StartsWith("Fidget_" + d3.IdleFamily + "_", StringComparison.Ordinal));
+                    bool poolOk = d3.DebugSummary.Contains("/攻击" + beastRows.Count + HumanoidAnimTuning.BeastPoolTag)
+                                  && d3.DebugSummary.Contains("/小动作" + gblFidget + "/");
+                    for (int i = 0; i < 20; i++) { a3.Update(dt); d3.Step(dt); } // 待机过渡走完
+                    int idleHash3 = Animator.StringToHash(d3.CurrentStateName);
+                    Func<float> backToIdle3 = () =>
+                    {
+                        int guard = 0;
+                        float tBack = -1f;
+                        while (tBack < 0f && guard++ < 900)
+                        {
+                            a3.Update(dt); d3.Step(dt);
+                            var c = a3.GetCurrentAnimatorStateInfo(0);
+                            if (c.shortNameHash == idleHash3 && !a3.IsInTransition(0)) tBack = guard * dt;
+                        }
+                        return tBack;
+                    };
+                    // 连打 24 次：每次都是巨兽套、打完回待机（不卡在攻击态）；随机抽取不要求 8 招全用到
+                    var seen3 = new HashSet<string>();
+                    bool stray = false, stuck = false;
+                    string lastState = "";
+                    float lastTBack = 0f, lastReal = 0f;
+                    for (int i = 0; i < 24 && !stuck; i++)
+                    {
+                        d3.Play(MonsterAction.Attack);
+                        string s = d3.CurrentStateName;
+                        var row = beastRows.FirstOrDefault(r => r.name == s);
+                        if (row == null) stray = true;
+                        seen3.Add(s);
+                        float real = row != null ? row.len * (1f - row.offset) / row.speed : 0f;
+                        float tBack = backToIdle3();
+                        lastState = s; lastTBack = tBack; lastReal = real;
+                        if (row == null || tBack < real - 0.02f || tBack > real + 0.26f + 0.1f) stuck = true;
+                    }
+                    // 常规样本的攻击池里不该有巨兽套
+                    drv.Play(MonsterAction.Attack);
+                    bool normalClean = !beastRows.Any(r => r.name == drv.CurrentStateName);
+                    Check(poolOk && !stray && !stuck && seen3.Count >= 4 && normalClean && d3.Weapon == WeaponKind.Fist
+                              && Mathf.Abs(d3.ImpactLeadSeconds - table.impactLead) < 1e-4f,
+                        "⑦ 攻击池按武器分：" + bigName + " 武器 " + d3.WeaponLabel + " → 攻击 " + beastRows.Count + " 招全为巨兽套，连打 24 次用到 " + seen3.Count + " 招、每次打完回待机（末次 "
+                        + lastState + " 实播 " + lastReal.ToString("F2") + "s，实测 " + lastTBack.ToString("F2") + "s 回到待机），小动作 " + gblFidget
+                        + " 段 = 本套全部，普通样本进 " + drv.CurrentStateName + "（不含巨兽套），命中提前量 " + d3.ImpactLeadSeconds.ToString("F2") + "s 不变");
+                    UnityEngine.Object.DestroyImmediate(g3);
+                }
+
+                // 备用拼段在位：弓的射击拼段照常生成进控制器与状态表（2026-12-09 晚用户定案：运行时不播——弓手攻击是
+                // 持握站立、攻击表现交给粒子；拼段代码与产物整套保留，这里守住它不烂掉；放箭帧由上面的接触帧复核把关）
+                {
+                    foreach (var c in Composites)
+                    {
+                        var row = table.states.FirstOrDefault(r => r.name == "Attack_" + HumanoidAnimTuning.BowFamily + "_" + c.Name.Substring((CompositePrefix + HumanoidAnimTuning.BowFamily + "_Attack_").Length));
+                        AnimatorState st;
+                        bool inCtrl = states.TryGetValue("Attack_" + HumanoidAnimTuning.BowFamily + "_" + c.Name.Substring((CompositePrefix + HumanoidAnimTuning.BowFamily + "_Attack_").Length), out st) && st.motion != null;
+                        Check(row != null && inCtrl && row.clip == c.Name, "⑦ 备用拼段在位：" + c.Name + " 在状态表" + (row != null ? "（×" + row.speed.ToString("F2") + "）" : "（缺）") + "与控制器" + (inCtrl ? "里" : "里没有"));
+                    }
+                }
+
+                // ⑧ 分流对账 / 命中提前量口径
                 //   分流条件同 BattleFieldView.CreateUnit：根 Animator 带人形 Avatar + 控制器 → 片段动画，其余 → 程序动画
                 int humanWithCtrl = 0, humanAvatar = 0, other = 0;
                 foreach (var g in AssetDatabase.FindAssets("t:prefab", new[] { LibraryRoot }))
@@ -604,11 +1143,13 @@ namespace SyntyModels
                     humanAvatar++;
                     if (a.runtimeAnimatorController != null) humanWithCtrl++;
                 }
-                int humanoidDirs = Directory.GetDirectories(LibraryRoot + "/Humanoid")
-                    .Sum(w => Directory.GetDirectories(w).Count(d => File.Exists(Path.Combine(d, Path.GetFileName(d) + ".prefab"))));
-                Check(humanAvatar == humanWithCtrl && humanWithCtrl >= humanoidDirs,
+                // 两类目录（人类 Humanoid / 怪物 Monster）里的模型全部带人形骨架——须全部挂着控制器。
+                // 「非人形」类别 2026-12-09 晚已取消（样本太少）：库里的生物现在都是人形片段动画，
+                // 程序动画路径只给占位等兜底留着
+                int humanRigDirs = SyntyLibrary.ModelDirs(SyntyCategory.Human).Count + SyntyLibrary.ModelDirs(SyntyCategory.Monster).Count;
+                Check(humanAvatar == humanWithCtrl && humanWithCtrl >= humanRigDirs,
                     "⑧ 分流：带人形 Avatar 的模型 " + humanAvatar + " 个全部挂了控制器走片段动画（实测 " + humanWithCtrl
-                    + "：人形目录 " + humanoidDirs + " + 非人形目录里带人形骨架的 " + (humanWithCtrl - humanoidDirs) + "），其余 " + other
+                    + " = 人类+怪物目录 " + humanRigDirs + " + 两类目录之外带人形骨架的 " + (humanWithCtrl - humanRigDirs) + "），其余 " + other
                     + " 个走程序动画（没挂控制器的 " + (humanAvatar - humanWithCtrl) + "，先跑 2）");
 
                 var impactMi = typeof(SynergyUI.BattleFieldView).GetMethod("ImpactDelayMsOf", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
@@ -619,41 +1160,75 @@ namespace SyntyModels
                     "⑧ 命中提前量口径：无驱动/表现缺失 " + msNone + "ms、程序动画 " + msRigExpected + "ms（原 180ms 不变）、人形 " + msHuman
                     + "ms（=状态表 " + table.impactLead.ToString("F2") + "s）");
 
-                // 非人形回归样本：非人形目录里根 Animator 无人形 Avatar 的第一个（Hologram_Dragon / Fancy_Bot 这类）
-                string nhRoot = LibraryRoot + "/NonHumanoid";
-                string nhPath = Directory.Exists(nhRoot)
-                    ? Directory.GetDirectories(nhRoot)
-                        .Select(d => Path.Combine(d, Path.GetFileName(d) + ".prefab").Replace('\\', '/'))
-                        .Where(File.Exists)
-                        .FirstOrDefault(p =>
-                        {
-                            var a = AssetDatabase.LoadAssetAtPath<GameObject>(p).GetComponent<Animator>();
-                            return a == null || a.avatar == null || !a.avatar.isHuman;
-                        })
-                    : null;
-                if (nhPath == null) Check(false, "⑧ 非人形模型缺失（" + nhRoot + "）");
-                else
+                // ⑨ 附属程序动画（翅膀/尾巴）：自动运行、不随动作变；暂停冻结、倒地收敛、还原写回 rest
+                foreach (var sample in new[]
                 {
-                    var ng = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(nhPath), scene);
-                    var nr = ng.AddComponent<MonsterRigAnimator>();
-                    nr.SetCatalogName(Path.GetFileNameWithoutExtension(nhPath));
-                    nr.EditorTick(0f, 1f / 60f); // 编辑模式不跑 OnEnable：懒构建程序动画驱动
-                    bool built = nr.Built;
-                    nr.Play(MonsterAction.Attack);
-                    for (int i = 0; i < 60; i++) nr.EditorTick(i * dt, dt);
-                    nr.Play(MonsterAction.Hit);
-                    nr.PlaySummonPop();
-                    for (int i = 0; i < 90; i++) nr.EditorTick(1f + i * dt, dt);
-                    nr.Play(MonsterAction.FallDown);
-                    bool fell = nr.CurrentAction == MonsterAction.FallDown;
-                    nr.Revive();
-                    for (int i = 0; i < 60; i++) nr.EditorTick(3f + i * dt, dt);
-                    sb.Append("    非人形读数 ").Append(nr.DebugSummary).Append('\n');
-                    Check(built && fell && nr.CurrentAction != MonsterAction.FallDown
-                              && Mathf.Abs(nr.ImpactLeadSeconds - RigMotionTuning.ImpactLeadSeconds) < 1e-6f
-                              && Mathf.Abs(nr.DeathHoldSeconds - RigMotionTuning.DeathRestSeconds) < 1e-6f,
-                        "⑧ 非人形程序动画回归（" + Path.GetFileNameWithoutExtension(nhPath) + "）：驱动构建=" + built + " 倒地=" + fell + " 复活复位=" + (nr.CurrentAction != MonsterAction.FallDown)
-                        + " 命中 " + Mathf.RoundToInt(nr.ImpactLeadSeconds * 1000f) + "ms 死亡驻留 " + nr.DeathHoldSeconds.ToString("F2") + "s");
+                    Tuple.Create("SM_Chr_Kaiju_02", "尾巴"), Tuple.Create("SM_Chr_Gargoyle_01", "尾巴+整片翅膀"), Tuple.Create("SM_Chr_Fairy_01", "骨骼翅膀"),
+                })
+                {
+                    string sp = FindModelPath(sample.Item1);
+                    if (sp == null) { Check(false, "⑨ 样本模型缺失 " + sample.Item1); continue; }
+                    var g5 = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(sp), scene);
+                    var a5 = g5.GetComponent<Animator>();
+                    a5.applyRootMotion = false;
+                    a5.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    a5.enabled = true;
+                    a5.Rebind(); // rest 姿态下建驱动：附属动画在这里捕获各节的 rest 与轴向
+                    var d5 = g5.AddComponent<HumanoidUnitAnimator>();
+                    d5.Play(MonsterAction.Breath);
+                    var app = d5.Appendage;
+                    if (app == null) { Check(false, "⑨ " + sample.Item1 + "（" + sample.Item2 + "）：没识别到翅膀/尾巴"); continue; }
+                    var rest = app.Pieces.Select(p => p.Node.localRotation).ToList();
+                    var maxDev = new float[app.Pieces.Count];
+                    var tip = app.Pieces[app.Pieces.Count - 1].Node; // 尾巴链的最后一节 / 最后一片翅膀
+                    Action step = () => { a5.Update(dt); d5.Step(dt); };
+                    Action measure = () =>
+                    {
+                        for (int i = 0; i < app.Pieces.Count; i++)
+                            maxDev[i] = Mathf.Max(maxDev[i], Quaternion.Angle(rest[i], app.Pieces[i].Node.localRotation));
+                    };
+                    for (int i = 0; i < 120; i++) { step(); measure(); } // 待机 2s：至少跨过一个摆幅极值
+                    float idleMax = maxDev.Max();
+                    // 攻击期间照常摆（不参与动作变换）：起播后 0.67s 里尾端相对起播时仍在变。
+                    // 按窗口比、不按相邻帧比：Quaternion.Angle 对 <0.16° 的差恒返回 0，尾巴每帧只动 0.04° 量级
+                    d5.Play(MonsterAction.Attack);
+                    Quaternion atAttackStart = tip.localRotation;
+                    for (int i = 0; i < 40; i++) step();
+                    measure();
+                    float attackSwing = Quaternion.Angle(atAttackStart, tip.localRotation);
+                    // 暂停：原地冻结
+                    d5.Play(MonsterAction.Pause);
+                    step(); step();
+                    var frozen = app.Pieces.Select(p => p.Node.localRotation).ToList();
+                    bool pauseStill = true;
+                    for (int i = 0; i < 30; i++)
+                    {
+                        step();
+                        for (int j = 0; j < app.Pieces.Count; j++)
+                            if (Quaternion.Angle(frozen[j], app.Pieces[j].Node.localRotation) > 0.01f) pauseStill = false;
+                    }
+                    d5.Play(MonsterAction.Breath);
+                    for (int i = 0; i < 30; i++) step();
+                    // 倒地：向 rest 收敛
+                    d5.Play(MonsterAction.FallDown);
+                    for (int i = 0; i < Mathf.RoundToInt(1f / dt); i++) step();
+                    float restErr = 0f;
+                    for (int j = 0; j < app.Pieces.Count; j++) restErr = Mathf.Max(restErr, Quaternion.Angle(rest[j], app.Pieces[j].Node.localRotation));
+                    // 复活：恢复摆动
+                    d5.Revive();
+                    Quaternion afterRevive = tip.localRotation;
+                    float reviveSwing = 0f;
+                    for (int i = 0; i < 60; i++) { step(); reviveSwing = Mathf.Max(reviveSwing, Quaternion.Angle(afterRevive, tip.localRotation)); }
+                    // 还原：写回 rest（驱动 OnDisable 调的就是它；编辑模式不跑 OnEnable/OnDisable，这里直接调）
+                    app.ApplyRest();
+                    float offErr = 0f;
+                    for (int j = 0; j < app.Pieces.Count; j++) offErr = Mathf.Max(offErr, Quaternion.Angle(rest[j], app.Pieces[j].Node.localRotation));
+                    float limit = Mathf.Max(HumanoidAnimTuning.TailTipSwingDeg, HumanoidAnimTuning.WingFlapDeg) * 1.1f;
+                    bool attackMoving = attackSwing > 0.3f;
+                    Check(idleMax > 1f && idleMax <= limit && attackMoving && pauseStill && restErr < 0.5f && reviveSwing > 1f && offErr < 1e-3f,
+                        "⑨ " + sample.Item1 + "（" + sample.Item2 + "；" + d5.AppendageSummary + "）：待机 2s 内最大偏转 " + idleMax.ToString("F2")
+                        + "°（上限 " + limit.ToString("F1") + "°），攻击起播后 0.67s 内仍在摆 " + attackSwing.ToString("F2") + "°，暂停冻结=" + pauseStill + "，倒地 1s 后离 rest "
+                        + restErr.ToString("F2") + "°，复活后恢复摆动 " + reviveSwing.ToString("F2") + "°，还原后离 rest " + offErr.ToString("F4") + "°");
                 }
             }
             catch (Exception ex)
@@ -668,48 +1243,39 @@ namespace SyntyModels
             return sb.ToString();
         }
 
-        static string FindModelPath(string modelName)
-        {
-            foreach (var g in AssetDatabase.FindAssets(modelName + " t:prefab", new[] { LibraryRoot + "/Humanoid" }))
-            {
-                var p = AssetDatabase.GUIDToAssetPath(g);
-                if (Path.GetFileNameWithoutExtension(p) == modelName) return p;
-            }
-            return null;
-        }
+        /// <summary>按模型名取库内 prefab（样本用）：只认生物模型目录（Sources/ 下的同名源 prefab 不算）——
+        /// 怪物样本（如 SM_Chr_Ghoul_01）2026-12-09 起在 Monster/ 下，不能只搜 Humanoid/。</summary>
+        static string FindModelPath(string modelName) => SyntyLibrary.FindCreaturePrefab(modelName);
 
         static string FirstHumanoidPath()
         {
-            var g = AssetDatabase.FindAssets("t:prefab", new[] { LibraryRoot + "/Humanoid" });
-            return g.Length > 0 ? AssetDatabase.GUIDToAssetPath(g[0]) : null;
+            var dirs = SyntyLibrary.ModelDirs(SyntyCategory.Human);
+            return dirs.Count > 0 ? SyntyLibrary.PrefabPathOf(dirs[0]) : null;
         }
 
         // ------------------------------------------------------------------ 挂到人形模型
 
         /// <summary>把控制器写到模型库里「根 Animator 带人形 Avatar」的模型上：走序列化对象改两个属性
         /// （m_Controller / m_ApplyRootMotion），变体 prefab 只增覆盖项、不重存整份（diff 最小）。
-        /// 挂不挂看骨架不看目录（判定同 BattleFieldView.CreateUnit：只认根上的 Animator）——非人形目录里的
-        /// SM_Chr_Helper_Bot_01 带人形骨架，照挂；其余非人形/无人形 Avatar 的不动（走程序动画）。
+        /// 挂不挂看骨架不看目录（判定同 BattleFieldView.CreateUnit：只认根上的 Animator）：人类、怪物两类
+        /// （2026-12-09 拆库，SM_Chr_Helper_Bot_01 等机器人随怪物挪到 Monster/）都按骨架挂；库里目前没有
+        /// 无人机形骨架的模型（非人形类别已于 2026-12-09 取消），真遇到也不动——战场回落程序动画。
         /// 幂等：已挂且已关根运动的跳过。</summary>
         public static string AssignToPrefabs()
         {
             var ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
             if (ctrl == null) return "[HumanoidBattleAnim] ABORT：控制器不存在，先跑 1 重建战斗控制器\n";
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            int assigned = 0, already = 0, nonHuman = 0, failed = 0;
-            // 模型目录：人形逐世界观一层、非人形平铺一层
-            var modelDirs = new List<string>();
-            foreach (var worldDir in Directory.GetDirectories(LibraryRoot + "/Humanoid"))
-                modelDirs.AddRange(Directory.GetDirectories(worldDir));
-            modelDirs.AddRange(Directory.GetDirectories(LibraryRoot + "/NonHumanoid"));
-            foreach (var modelDir in modelDirs)
+            int assigned = 0, already = 0, noHumanRig = 0, failed = 0;
+            // 模型目录：全部生物（人类/怪物逐世界观一层），口径见 SyntyLibrary
+            foreach (var modelDir in SyntyLibrary.CreatureModelDirs())
             {
                 string name = Path.GetFileName(modelDir);
                 string path = modelDir.Replace('\\', '/') + "/" + name + ".prefab";
                 if (!File.Exists(path)) continue;
                 var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 var an = asset != null ? asset.GetComponent<Animator>() : null; // 只认根上的（CreateUnit 同口径）
-                if (an == null || an.avatar == null || !an.avatar.isHuman) { nonHuman++; continue; }
+                if (an == null || an.avatar == null || !an.avatar.isHuman) { noHumanRig++; continue; }
                 if (an.runtimeAnimatorController == ctrl && !an.applyRootMotion) { already++; continue; }
                 var so = new SerializedObject(an);
                 so.FindProperty("m_Controller").objectReferenceValue = ctrl;
@@ -720,7 +1286,7 @@ namespace SyntyModels
                 else failed++;
             }
             // 只存自己改过的资产（SaveAssets 会把并行会话的脏资产一并落盘）
-            return "[HumanoidBattleAnim] 控制器挂到人形模型：新挂 " + assigned + "｜已是 " + already + "｜非人形跳过 " + nonHuman
+            return "[HumanoidBattleAnim] 控制器挂到人形模型：新挂 " + assigned + "｜已是 " + already + "｜无人机形骨架跳过 " + noHumanRig
                    + "｜失败 " + failed + "｜" + sw.ElapsedMilliseconds + " ms\n";
         }
 

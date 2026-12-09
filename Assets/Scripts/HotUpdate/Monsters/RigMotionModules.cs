@@ -18,7 +18,8 @@ namespace MonsterRig
 
         /// <summary>横向摆动全局符号（坐标系重烘后如左右镜像改 -1）。</summary>
         public static float MirrorX = 1f;
-        /// <summary>总幅度倍率（预览窗口滑杆；验证时保持 1）。</summary>
+        /// <summary>总幅度倍率（恒 1。原 Tools/YGO模型 预览窗口的幅度滑杆已随旧库工具于 2026-12-09 删除，
+        /// 现行「模型陈列」窗口不调幅度——要整体调强弱只能改这个静态值）。</summary>
         public static float GlobalAmplitude = 1f;
 
         // 谐波次数（2026-10-12 用户验收：行走左右摇摆频率×2）

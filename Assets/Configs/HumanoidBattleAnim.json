@@ -4,6 +4,28 @@
   "generatedNote": "HumanoidBattleAnimBuilder 生成，勿手改；增减片段改工具归类表后重跑",
   "states": [
     {
+      "name": "Idle_Bow_Base_Femn",
+      "clip": "A_POLY_BOW_Stand_Idle_Base_WithBow_Femn",
+      "family": "Bow",
+      "len": 1.76666677,
+      "speed": 1.0,
+      "offset": 0.0,
+      "loop": true,
+      "style": "Femn",
+      "pack": "BowCombat"
+    },
+    {
+      "name": "Idle_Bow_Base_Masc",
+      "clip": "A_POLY_BOW_Stand_Idle_Base_WithBow_Masc",
+      "family": "Bow",
+      "len": 1.76666677,
+      "speed": 1.0,
+      "offset": 0.0,
+      "loop": true,
+      "style": "Masc",
+      "pack": "BowCombat"
+    },
+    {
       "name": "Idle_Gbl_Standing",
       "clip": "A_POLY_GBL_Idle_Standing_Neut",
       "family": "Gbl",
@@ -123,6 +145,105 @@
       "loop": false,
       "style": "",
       "pack": "SwordCombat"
+    },
+    {
+      "name": "Attack_Beast_Kick",
+      "clip": "attack04",
+      "family": "Beast",
+      "len": 3.33333349,
+      "speed": 2.0,
+      "offset": 0.203999981,
+      "loop": false,
+      "style": "",
+      "pack": "Creature"
+    },
+    {
+      "name": "Attack_Beast_Slam1H",
+      "clip": "attack_ground01",
+      "family": "Beast",
+      "len": 4.73333359,
+      "speed": 2.0,
+      "offset": 0.293661952,
+      "loop": false,
+      "style": "",
+      "pack": "Creature"
+    },
+    {
+      "name": "Attack_Beast_Slam2H",
+      "clip": "attack_ground02",
+      "family": "Beast",
+      "len": 3.33333349,
+      "speed": 2.0,
+      "offset": 0.203999981,
+      "loop": false,
+      "style": "",
+      "pack": "Creature"
+    },
+    {
+      "name": "Attack_Beast_SmashPalm",
+      "clip": "attack03",
+      "family": "Beast",
+      "len": 3.66666675,
+      "speed": 2.0,
+      "offset": 0.346363634,
+      "loop": false,
+      "style": "",
+      "pack": "Creature"
+    },
+    {
+      "name": "Attack_Beast_StompL",
+      "clip": "attack_foot_left",
+      "family": "Beast",
+      "len": 3.466667,
+      "speed": 2.0,
+      "offset": 0.340384573,
+      "loop": false,
+      "style": "",
+      "pack": "Creature"
+    },
+    {
+      "name": "Attack_Beast_StompR",
+      "clip": "attack_foot_right",
+      "family": "Beast",
+      "len": 3.466667,
+      "speed": 2.0,
+      "offset": 0.340384573,
+      "loop": false,
+      "style": "",
+      "pack": "Creature"
+    },
+    {
+      "name": "Attack_Beast_SweepL",
+      "clip": "attack01",
+      "family": "Beast",
+      "len": 3.73333359,
+      "speed": 2.0,
+      "offset": 0.342857122,
+      "loop": false,
+      "style": "",
+      "pack": "Creature"
+    },
+    {
+      "name": "Attack_Beast_SweepSpin",
+      "clip": "attack02",
+      "family": "Beast",
+      "len": 3.33333349,
+      "speed": 2.0,
+      "offset": 0.438,
+      "loop": false,
+      "style": "",
+      "pack": "Creature"
+    },
+    {
+      "name": "Attack_Bow_Shoot",
+      "clip": "TIDE_Bow_Attack_Shoot",
+      "family": "Bow",
+      "len": 0.6666667,
+      "speed": 2.0,
+      "offset": 0.05000004,
+      "loop": false,
+      "style": "",
+      "pack": "Composite"
     },
     {
       "name": "Attack_Sword_HeavyCombo01A",

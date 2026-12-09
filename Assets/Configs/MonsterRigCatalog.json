@@ -32731,5 +32731,5 @@
       "yawOffsetDeg": -79.859375
     }
   ],
-  "generatedNote": "生成于 2026-10-12 20:11；规则见 Assets/Editor/YGOModels/RigPartClassifier.cs；手改条目须 manual=true；重烘模型后重跑本菜单"
+  "generatedNote": "生成于 2026-10-12 20:11；生成器与菜单已退役（原规则文件 Assets/Editor/YGOModels/RigPartClassifier.cs 所在目录 2026-12-09 随旧方块库工具删除）；本文件现手工维护：改条目须 manual=true"
 }

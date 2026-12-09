@@ -40,7 +40,7 @@ namespace MonsterRig
         List<Quaternion> _reviveToRot;
         int _scatterSeedSeq;
 
-        string _moveOverride;   // 行走方式覆盖（预览切换/宿主指定，优先于目录）
+        string _moveOverride;   // 行走方式覆盖（宿主指定，优先于目录）
 
         public string Name => _entry != null ? _entry.name : (_root != null ? _root.name : "?");
         /// <summary>行走方式（覆盖 > 目录 > 漂浮）。</summary>
@@ -62,7 +62,7 @@ namespace MonsterRig
         }
 
         /// <summary>解析目录条目并捕获 rest 姿态。目录缺失/条目缺失时只建根浮动（优雅降级）；
-        /// moveTypeOverride 可临时改行走方式（预览试摆用，不落盘）。</summary>
+        /// moveTypeOverride 可临时改行走方式（宿主指定用，不落盘）。</summary>
         public static RigDriver Build(Transform root, string catalogNameOverride = null, string moveTypeOverride = null)
         {
             string name = string.IsNullOrEmpty(catalogNameOverride) ? root.name : catalogNameOverride;
@@ -456,9 +456,9 @@ namespace MonsterRig
     /// Breath/Walk 恢复）/ Attack 攻击前扑 / Hit 受击压扁 / FallDown 倒地散落（Revive() 复活）。
     /// 使用约定：宿主先实例化并摆好根位置/朝向，再 AddComponent（OnEnable 即捕获 rest）；
     /// 之后移动根须调用 Recapture()。战场宿主层接入时按动作事件调 Play/Revive。
-    /// 2026-12-09 起实现 <see cref="IUnitAnimator"/>（战场只经接口驱动），只服务**非人形**：
-    /// 有 MonsterRigCatalog 条目的按目录骨骼映射动，无条目只做根浮动（优雅降级）；
-    /// 人形模型改走 <see cref="HumanoidUnitAnimator"/>（资源包片段）。
+    /// 2026-12-09 起实现 <see cref="IUnitAnimator"/>（战场只经接口驱动），只作**无人形骨架模型的兜底**
+    /// （非人形类别已于同日取消——样本太少不值得单列，库内现无此类模型）：有 MonsterRigCatalog 条目的按目录
+    /// 骨骼映射动，无条目只做根浮动（优雅降级）；带人形骨架的模型走 <see cref="HumanoidUnitAnimator"/>（资源包片段）。
     /// </summary>
     [AddComponentMenu("Tide/Monster Rig Animator")]
     public class MonsterRigAnimator : MonoBehaviour, IUnitAnimator
@@ -474,7 +474,7 @@ namespace MonsterRig
         bool _paused;
         MonsterAction _base = MonsterAction.Breath;
         Func<Vector3?> _lookTarget;      // 组件层持有：驱动（重）构建后重挂，防静默丢失
-        string _moveTypeOverride;        // 行走方式覆盖（预览试摆；SetMoveType）
+        string _moveTypeOverride;        // 行走方式覆盖（宿主指定；SetMoveType）
 
         public RigDriver Driver => _driver;
         public bool Built => _driver != null;
@@ -494,6 +494,9 @@ namespace MonsterRig
 
         /// <summary>攻击前扑到命中节拍：固定常量（<see cref="RigMotionTuning.ImpactLeadSeconds"/>，原 180ms 口径不变）。</summary>
         public float ImpactLeadSeconds => RigMotionTuning.ImpactLeadSeconds;
+
+        /// <summary>程序动画的攻击是前扑，不是持握站立——恒 false（接口说明见 <see cref="IUnitAnimator.HoldsWhenAttacking"/>）。</summary>
+        public bool HoldsWhenAttacking => false;
 
         void OnEnable()
         {
@@ -577,8 +580,8 @@ namespace MonsterRig
         /// 本方法→摆好根位姿→SetActive(true)，OnEnable 的 BuildDriver 才能用正确名字捕获）。</summary>
         public void SetCatalogName(string name) => _catalogName = name;
 
-        /// <summary>行走方式覆盖（预览试摆/宿主指定）：立即重建驱动生效，不落盘目录。
-        /// 传 null 回退目录值。</summary>
+        /// <summary>行走方式覆盖（宿主指定）：立即重建驱动生效，不落盘目录。传 null 回退目录值。
+        /// （原 Tools/YGO模型 预览窗口的试摆入口已随旧库工具于 2026-12-09 删除，当前工程内没有调用方。）</summary>
         public void SetMoveType(string moveType)
         {
             if (_driver != null && _driver.Fallen) Revive();

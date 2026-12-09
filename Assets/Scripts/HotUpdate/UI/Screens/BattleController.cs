@@ -47,7 +47,7 @@ namespace SynergyUI
         /// 挑战模式（2026-10-06）：aiLandCapBonus/aiExtraOpeningDraws 直通 InitGame（P2 曲线上移+起手加抽）。
         /// 对局准备流程（2026-10-17）：playerFirst=硬币先手（null=现状 P1 先）；secondTempArmorBonus&gt;0=
         /// StartGame 后给后手角色加临时护甲指示物（2026-12-03 改版：原 5 层永久护甲→10 层临时护甲，
-        /// 后手回合结束自动整清；InitGame 开头 Reset 清角色指示物——注入必须在 StartGame 后）。
+        /// 对手回合结束自动整清〔2026-12-04 起，原为后手自己回合结束〕；InitGame 开头 Reset 清角色指示物——注入必须在 StartGame 后）。
         /// myTokenBindings/aiTokenBindings（P9b 2026-10-29）：卡组期衍生物槽绑定随装载盖到
         /// 双方卡实例（教程/镜像/随机预组无绑定=固定绑定走原子 str）。
         /// deferScenarioStart（2026-12-01 教学一掷币前无回合定案）：true=scenario 注入完成后**不起跳**——
@@ -125,14 +125,14 @@ namespace SynergyUI
             if (GameCore.Instance.Player2 != null)
                 GameCore.Instance.Player2.IsAI = true;
             WireAiResponseStrategy();
-            // 后手角色临时护甲补偿（2026-12-03 改版：原 +N 永久护甲→+N 临时护甲，后手回合结束自动整清；
+            // 后手角色临时护甲补偿（2026-12-03 改版：原 +N 永久护甲→+N 临时护甲，对手回合结束自动整清〔2026-12-04 起〕；
             // StartGame 已随 InitGame 跑完——Reset 清指示物的窗口已过）
             if (secondTempArmorBonus > 0)
             {
                 var core = GameCore.Instance;
                 var second = first == core.Player2 ? core.Player1 : core.Player2;
                 second.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter, secondTempArmorBonus, second);
-                TideLog.Info($"[Battle] 后手 {second.Name} 开局临时护甲 +{secondTempArmorBonus}（硬币补偿，回合结束移除）");
+                TideLog.Info($"[Battle] 后手 {second.Name} 开局临时护甲 +{secondTempArmorBonus}（硬币补偿，对手回合结束移除）");
             }
             AttachBoard();
         }
@@ -155,7 +155,7 @@ namespace SynergyUI
             {
                 var second = scenario.firstPlayer == "P1" ? GameCore.Instance.Player2 : GameCore.Instance.Player1;
                 second?.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter, secondTempArmorBonus, second);
-                TideLog.Info($"[Battle] 后手 {second?.Name} 开局临时护甲 +{secondTempArmorBonus}（硬币补偿·教学场景路径，回合结束移除）");
+                TideLog.Info($"[Battle] 后手 {second?.Name} 开局临时护甲 +{secondTempArmorBonus}（硬币补偿·教学场景路径，对手回合结束移除）");
             }
             _board?.Resync(); // 首铺落位兜底（2026-10-19 实测根因）：SeedSide 未钉格/越区单位按序填空
                               // ——重置与换场路径均显式 Resync（生物正常出场），本路径漏调致教学直入局

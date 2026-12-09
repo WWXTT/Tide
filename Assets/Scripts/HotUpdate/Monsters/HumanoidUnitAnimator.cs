@@ -4,10 +4,30 @@ using UnityEngine;
 
 namespace MonsterRig
 {
+    /// <summary>武器种类（2026-12-09 用户定案：攻击动作要和武器相符，四种）。认法在
+    /// <see cref="HumanoidAnimTuning.KindOf"/>，攻击池在 <see cref="HumanoidAnimTuning.AttackFamilyOf"/>，
+    /// 「攻击时持握站立、不播片段」在 <see cref="HumanoidAnimTuning.HoldsWhenAttacking"/>。</summary>
+    public enum WeaponKind
+    {
+        /// <summary>手上没有武器（去了武器的大体形怪物等）：播 Beast 套手脚攻击。</summary>
+        Fist,
+        /// <summary>剑与一切近战武器（斧、锤、矛、匕首、工具……）：播 Sword 套。</summary>
+        Sword,
+        /// <summary>弓（挂在左手）：待机是持弓待机；攻击不播片段——原地转向目标、保持持握站立，攻击表现交给粒子
+        /// （2026-12-09 晚用户定案）。</summary>
+        Bow,
+        /// <summary>法杖（含权杖、魔杖）：不准备专属动作，攻击同弓——原地转向目标、保持持握站立，攻击表现交给粒子
+        /// （2026-12-09 晚用户定案；此前「暂借剑套」的过渡口径已废）。</summary>
+        Staff,
+    }
+
     /// <summary>
     /// 人形片段动画的节拍/幅度参数（编辑器生成工具 HumanoidBattleAnimBuilder 与运行时驱动
     /// <see cref="HumanoidUnitAnimator"/> 共用——改一处两边同时生效）。节拍常量（ImpactLeadSeconds /
     /// AttackMaxSpeed）参与烘焙：改后须重跑生成工具，运行时以状态表里烘进去的值为准。
+    /// 大体形怪物名单、巨兽套名（大型生物攻击包）、翅膀/尾巴附属动画的调参也在这个类里（编辑器工具与自检同样读这里）。
+    /// 武器种类（拳脚/剑/弓/法杖，2026-12-09 用户定案「攻击动作要和武器相符」）的认法也在这里，是编辑器工具、
+    /// 自检、运行时驱动三方共用的单一来源。
     /// </summary>
     public static class HumanoidAnimTuning
     {
@@ -28,6 +48,132 @@ namespace MonsterRig
         /// <summary>待机小动作（fidget）间隔区间（秒）：每个单位独立随机，不与同场单位同步。</summary>
         public const float FidgetMinInterval = 10f;
         public const float FidgetMaxInterval = 22f;
+
+        /// <summary>大型生物攻击包那一套的状态族名（状态名第二段，如 Attack_Beast_SweepL）——大体形怪物的攻击池：
+        /// 手/脚攻击（横扫、合击、转身踢、踩地、砸地），片段在 Assets/Art/SyntyMonsters/Animation/Humanoid/Inplace/。</summary>
+        public const string BeastFamily = "Beast";
+        /// <summary>诊断读数里攻击池是巨兽套时跟在攻击数后面的标记（DebugSummary 打它、自检找它，单源）。</summary>
+        public const string BeastPoolTag = "(巨兽)";
+
+        // ---- 武器种类（2026-12-09 用户定案：攻击动作要和武器相符，四种 = 拳脚 / 剑 / 弓 / 法杖）----
+        // 攻击池按种类分：拳脚 → Beast 套（大型生物攻击包的手/脚攻击）；剑 → Sword 套；
+        // 弓与法杖 → 不播攻击片段（2026-12-09 晚用户定案：攻击时原地转向目标、保持持握站立，具体攻击内容交给
+        // 粒子效果，不在动画这边处理——见 HoldsWhenAttacking）。
+        // 斧/锤/矛/匕首/工具等近战武器都归「剑」这一类。
+
+        /// <summary>弓那一套的状态族名：待机 Idle_Bow_Base_Femn / _Masc（持弓站立，分性别）+ 受击/死亡。
+        /// 弓手的待机套固定是它（不看模型名关键词），并且没有待机小动作（小动作都是剑/哥布林套的，起止姿态接不上）。
+        /// 攻击状态不在这一套里——弓手攻击不播片段（见 <see cref="HoldsWhenAttacking"/>）。</summary>
+        public const string BowFamily = "Bow";
+        /// <summary>诊断读数里「攻击时持握站立、不播攻击片段」跟在攻击数（0）后面的标记（弓/法杖）。</summary>
+        public const string HoldAttackTag = "(持握站立)";
+        /// <summary>模型上手里的武器节点名（右手的近战武器、左手的弓都叫它）：编辑器工具 CreatureLibraryBuilder
+        /// 建节点，运行时与编辑器工具都按这个名字找武器、按节点下的网格名认种类。</summary>
+        public const string WeaponNodeName = "Weapon";
+        /// <summary>网格名含这些词 = 法杖（权杖、魔杖并入）。</summary>
+        static readonly string[] StaffWords = { "staff", "sceptre", "scepter", "wand" };
+
+        /// <summary>按网格名认不出种类的模型在这里点名（包里武器网格以角色名命名、名字不带武器类型时用；
+        /// 键 = 模型名，区分大小写）。没点名的按 <see cref="KindOf"/> 的规则认。
+        /// Fantasy Rivals 包（2026-12-09 入库）的武器网格都叫 SM_Wep_&lt;角色名&gt;_01，看不出类型，拿杖的四个在这里点名；
+        /// 同包其余带武器的都是剑类（剑/矛/锤/刀），不用点名。</summary>
+        public static readonly Dictionary<string, WeaponKind> WeaponKindOverrides = new Dictionary<string, WeaponKind>(StringComparer.Ordinal)
+        {
+            { "SM_Chrr_AncientQueen_01", WeaponKind.Staff },   // 安卡杖
+            { "SM_Chr_ForestWitch_01", WeaponKind.Staff },     // 短杖
+            { "SM_Chr_ForestGuardian_01", WeaponKind.Staff },  // 树枝法杖
+            { "SM_Chr_Medusa_01", WeaponKind.Staff },          // 蛇缠杖
+        };
+
+        /// <summary>按武器网格名认种类：没有武器 = 拳脚；名字带 bow = 弓；带 staff/sceptre/wand = 法杖；其余（剑、斧、
+        /// 锤、矛、匕首、工具……）都是剑。多个武器节点时弓优先、其次法杖。<see cref="WeaponKindOverrides"/> 里点过名的模型以表为准。</summary>
+        public static WeaponKind KindOf(string modelName, IList<string> weaponMeshNames)
+        {
+            WeaponKind forced;
+            if (!string.IsNullOrEmpty(modelName) && WeaponKindOverrides.TryGetValue(modelName, out forced)) return forced;
+            bool any = false, bow = false, staff = false;
+            if (weaponMeshNames != null)
+            {
+                foreach (var raw in weaponMeshNames)
+                {
+                    if (string.IsNullOrEmpty(raw)) continue;
+                    any = true;
+                    string n = raw.ToLowerInvariant();
+                    if (n.Contains("bow")) bow = true;
+                    foreach (var w in StaffWords) if (n.Contains(w)) staff = true;
+                }
+            }
+            if (!any) return WeaponKind.Fist;
+            if (bow) return WeaponKind.Bow;
+            if (staff) return WeaponKind.Staff;
+            return WeaponKind.Sword;
+        }
+
+        /// <summary>这个种类播哪一套攻击（状态名第二段）。弓与法杖返回 null——攻击不播片段
+        /// （<see cref="HoldsWhenAttacking"/>）。</summary>
+        public static string AttackFamilyOf(WeaponKind kind)
+        {
+            switch (kind)
+            {
+                case WeaponKind.Fist: return BeastFamily;
+                case WeaponKind.Sword: return "Sword";
+                default: return null; // 弓 / 法杖：持握站立，不播攻击片段
+            }
+        }
+
+        /// <summary>攻击时是否「持握站立」：弓与法杖 = true（2026-12-09 晚用户定案——法杖不准备专属动作，攻击时复用
+        /// 持握动作站立；弓与法杖都由编舞把模型转向目标，具体攻击内容交给粒子效果，不在动画这边处理）。
+        /// true 的单位：驱动器收到攻击不播片段、不前扑，保持待机那个持握站姿（IUnitAnimator.HoldsWhenAttacking）；
+        /// 编舞与回放据此不飞临目标、原地转向。命中提前量沿用同一常量（粒子演出要改节拍时改 ImpactLeadSeconds
+        /// 并重跑生成工具）。</summary>
+        public static bool HoldsWhenAttacking(WeaponKind kind) => kind == WeaponKind.Bow || kind == WeaponKind.Staff;
+
+        /// <summary>读数用的中文名。</summary>
+        public static string KindLabel(WeaponKind kind)
+        {
+            switch (kind)
+            {
+                case WeaponKind.Fist: return "拳脚";
+                case WeaponKind.Bow: return "弓";
+                case WeaponKind.Staff: return "法杖";
+                default: return "剑";
+            }
+        }
+
+        /// <summary>大体形怪物名单（2026-12-09 用户定案：去武器、攻击换成非剑类）。按肩宽聚类取的：肩宽约为
+        /// 常人 1.7 倍的宽体 + 同族的 Kaiju_03；Fantasy Rivals 包里 9 个 BigRig 骨架的怪物（肩宽 0.652m = 常人
+        /// 0.382m 的 1.71 倍，2026-12-09 入库时并入）——同骨架的 BR_Dwarf、BR_Slayer 是人形角色，照常拿武器。
+        /// 名单现在只给编辑器工具用——生物模型工具去武器、自检对账；运行时的攻击池不看名单，看模型手上有没有武器
+        /// （去完武器 = 拳脚，见 <see cref="KindOf"/>）。
+        /// 增删只动这张表（编辑器工具在 CreatureLibraryBuilder，重跑菜单 7）。</summary>
+        public static readonly string[] BigMonsterNames =
+        {
+            "SM_Chr_Kaiju_01", "SM_Chr_Kaiju_02", "SM_Chr_Kaiju_03", "SM_Chr_Kaiju_04",
+            "SM_Chr_Behemoth_01", "SM_Chr_Colossus_01", "SM_Chr_Gargoyle_01", "SM_Chr_Demon_01_DarkFantasy",
+            "SM_Chr_BR_BigAlien_01", "SM_Chr_BR_BigAlien_02", "SM_Chr_BR_War_Robot_01",
+            "SM_Chr_BR_BarbarianGiant_01", "SM_Chr_BR_BigOrk_01", "SM_Chr_BR_ElementalGolem_01", "SM_Chr_BR_FortGolem_01",
+            "SM_Chr_BR_MechanicalGolem_01", "SM_Chr_BR_MutantGuy_01", "SM_Chr_BR_PigButcher_01", "SM_Chr_BR_RedDemon_01",
+            "SM_Chr_BR_Troll_01",
+        };
+
+        public static bool IsBigMonster(string modelName)
+            => !string.IsNullOrEmpty(modelName) && Array.IndexOf(BigMonsterNames, modelName) >= 0;
+
+        // ---- 附属程序动画（翅膀/尾巴，AppendageSway；2026-12-09 用户定案：自动运行、不参与动作变换）----
+        /// <summary>尾巴尾尖的合计摆角（度，各节叠加起来的尾尖偏转）：摊到各节，越靠尾端幅度越大。</summary>
+        public const float TailTipSwingDeg = 16f;
+        /// <summary>尾巴俯仰幅度占左右摆幅的比例。</summary>
+        public const float TailPitchShare = 0.35f;
+        /// <summary>尾巴相邻两节的相位延迟（弧度）：摆动沿链向尾端传。</summary>
+        public const float TailSegDelayRad = 0.7f;
+        /// <summary>尾巴摆动谐波次数（周期 = RigMotionTuning.BasePeriod ÷ 次数 = 4 秒）。</summary>
+        public const int TailHarmonic = 3;
+        /// <summary>翅膀开合幅度（度，绕模型前轴）。</summary>
+        public const float WingFlapDeg = 10f;
+        /// <summary>翅膀开合谐波次数（周期 3 秒）。</summary>
+        public const int WingHarmonic = 4;
+        /// <summary>停摆（倒地）后回到 rest 姿态的收敛时间（秒）；暂停是原地冻结，不用它。</summary>
+        public const float AppendageSettleSeconds = 0.4f;
 
         /// <summary>攻击状态烘焙参数：返回倍速与起始偏移（片段归一化时间）。contact=接触帧在片段内的秒数
         /// （蓄力段末 + 挥击段的一半，HumanoidBattleAnimBuilder.ContactHitShare）。</summary>
@@ -56,11 +202,22 @@ namespace MonsterRig
     ///   编舞器命中节拍）/ Hit（一次性）/ Death（一次性，播完定格）/ Walk（循环）；
     /// · Family（套 = 姿态族）：待机与小动作的起止姿态绑在同一套上（剑待机姿 / 哥布林蹲姿相差 80°+），
     ///   单位按模型名认一套待机（<see cref="InferIdleFamily"/>），小动作只播这一套的；
-    ///   攻击/受击/死亡/走跑不分套；
+    ///   攻击按武器分池（见下）；受击/死亡/走跑不分套；
     /// · 性别后缀 _Femn / _Masc：分性别片段只分给对应性别的模型（<see cref="InferStyle"/>）。
     ///
-    /// 根运动：片段全是原地版（applyRootMotion 关），攻击前扑与召唤起落沿用程序动画的根反应
-    /// （<see cref="RootIdleModule"/>，关掉根浮动）；头注视在 Animator 求值之后叠加（LateUpdate）。
+    /// 武器与攻击池（2026-12-09 用户定案「攻击动作要和武器相符」）：就绪时按模型手上的武器节点认种类
+    /// （<see cref="HumanoidAnimTuning.KindOf"/>，四种 = 拳脚/剑/弓/法杖，读数 <see cref="Weapon"/>）——
+    /// 拳脚只播 Beast 套（大型生物攻击包的手/脚攻击），剑播剑套；弓与法杖**攻击不播片段**（2026-12-09 晚用户定案：
+    /// 攻击时复用持握动作站立，编舞把模型转向目标，具体攻击内容交给粒子效果，不在动画这边处理——见
+    /// <see cref="HoldsWhenAttacking"/>）；弓手的待机换成持弓待机、没有待机小动作。表里缺对应那组攻击时兜底放开
+    /// 全部攻击（宁可错招，不能不攻击）。
+    ///
+    /// 根运动：片段全是原地版（applyRootMotion 关），只有攻击前扑沿用程序动画的根反应
+    /// （<see cref="RootIdleModule"/>，关掉根浮动）；召唤现身与复活**不做动作**（2026-12-09 用户定案：这两个在
+    /// 战场上有完整的粒子演出）；头注视在 Animator 求值之后叠加（LateUpdate）。
+    ///
+    /// 附属程序动画（<see cref="AppendageSway"/>，2026-12-09 用户定案）：带翅膀/尾巴的模型，翅膀开合与尾巴摆动
+    /// 自动运行、不参与动作变换——片段只驱动 Avatar 映射的人形骨骼，碰不到这些部件。
     /// </summary>
     [AddComponentMenu("Tide/Humanoid Unit Animator")]
     public class HumanoidUnitAnimator : MonoBehaviour, IUnitAnimator
@@ -70,14 +227,13 @@ namespace MonsterRig
         const float DeathFade = 0.15f;
         const float IdleFade = 0.25f;
         const float FidgetFade = 0.3f;
-        const float ReviveFade = 0.35f;
 
         /// <summary>模型名含这些词的认蹲姿待机套（哥布林包）——怪物体型；其余模型用剑包站立待机。
-        /// 改口径只动这张表（小写子串匹配）。</summary>
+        /// 改口径只动这张表（小写子串匹配）。2026-12-09 用户定案 Tengu 是人类：已从表里去掉，走站立套。</summary>
         public static readonly string[] MonsterIdleKeywords =
         {
             "alien", "cat", "kitten", "chick", "fairy", "behemoth", "colossus", "kaiju", "demon", "gargoyle",
-            "plague", "werewolf", "ghoul", "yokai", "skeleton", "undead", "wraith", "corpse", "charred", "tengu",
+            "plague", "werewolf", "ghoul", "yokai", "skeleton", "undead", "wraith", "corpse", "charred",
         };
 
         /// <summary>状态表里的一个状态（EnsureReady 从 <see cref="HumanoidAnimTable"/> 读出缓存，按前缀分组）。</summary>
@@ -126,6 +282,11 @@ namespace MonsterRig
         float _lookYaw, _lookPitch;
         bool _lookEngaged;
 
+        /// <summary>翅膀/尾巴的附属程序动画（没有这类部件 = null）。自动运行、不参与动作变换。</summary>
+        AppendageSway _appendage;
+        float _appT;      // 附属动画自己的时钟（暂停不走；编辑模式验证也靠它推进，不读 Time.time）
+        float _appPhase;  // 每个单位随机相位（同场不同步）
+
         /// <summary>当前生效动作：暂停 &gt; 倒地 &gt; 基础态。</summary>
         public MonsterAction CurrentAction
             => _paused ? MonsterAction.Pause
@@ -146,8 +307,19 @@ namespace MonsterRig
         public string CurrentStateName { get; private set; } = "";
         public bool Fallen => _fallen;
         public string Style => _style;
-        /// <summary>本单位认的待机套（Sword / Gbl…），诊断读数。</summary>
+        /// <summary>本单位认的待机套（Sword / Gbl / Bow…），诊断读数。</summary>
         public string IdleFamily { get; private set; } = "";
+        /// <summary>就绪时按模型手上的武器认出的种类（2026-12-09 用户定案：攻击动作要和武器相符），诊断读数。</summary>
+        public WeaponKind Weapon { get; private set; } = WeaponKind.Sword;
+        /// <summary>武器种类的中文名 + 认它用的网格名，诊断读数。</summary>
+        public string WeaponLabel { get; private set; } = "";
+        /// <summary>攻击时持握站立、不播攻击片段（弓/法杖，2026-12-09 晚用户定案；口径单源
+        /// <see cref="HumanoidAnimTuning.HoldsWhenAttacking"/>）。编舞与回放据此让攻击者原地转向目标、不飞临。</summary>
+        public bool HoldsWhenAttacking => HumanoidAnimTuning.HoldsWhenAttacking(Weapon);
+        /// <summary>翅膀/尾巴附属动画的读数（没有这类部件返回"无"）。</summary>
+        public string AppendageSummary => _appendage != null ? _appendage.Describe() : "无";
+        /// <summary>翅膀/尾巴附属动画本体（验证器读各节姿态用；没有这类部件 = null）。</summary>
+        public AppendageSway Appendage => _appendage;
 
         void OnEnable()
         {
@@ -162,6 +334,12 @@ namespace MonsterRig
                 CurrentStateName = _baseIdle.Name;
             }
             ScheduleFidget(); // 重新启用也重排小动作
+        }
+
+        void OnDisable()
+        {
+            // 附属动画是直接写骨骼的：驱动停用/销毁时写回 rest，别把模型留在摆到一半的姿态
+            if (_appendage != null) _appendage.ApplyRest();
         }
 
         void LateUpdate() => Step(Time.deltaTime);
@@ -184,6 +362,13 @@ namespace MonsterRig
             }
             if (_root != null) _root.Tick(Time.time, dt);
             UpdateLook(dt);
+            if (_appendage != null)
+            {
+                // 自动运行、不参与动作变换：攻击/受击/走跑期间照常摆。两个例外：暂停 = 原地冻结（整身都停，
+                // 恢复时从原处接着摆，不跳）；倒地 = 向 rest 收敛（死了的怪物尾巴翅膀不该还在动）
+                if (_fallen) _appendage.Tick(_appT + _appPhase, dt, false);
+                else if (!_paused) { _appT += dt; _appendage.Tick(_appT + _appPhase, dt, true); }
+            }
         }
 
         /// <summary>按动作类别播放（语义同 <see cref="MonsterRigAnimator.Play"/>；重复的 Breath/Walk 不重启循环）。</summary>
@@ -226,6 +411,21 @@ namespace MonsterRig
                 case MonsterAction.Attack:
                     if (_fallen) return;
                     _paused = false; _animator.speed = 1f;
+                    if (HoldsWhenAttacking)
+                    {
+                        // 持握站立（弓/法杖，2026-12-09 晚用户定案）：不播攻击片段、不前扑——保持待机那个持握站姿，
+                        // 具体攻击内容交给粒子。正插着待机小动作/上一下没演完的一律打断回待机（要的是面向目标的持握站姿）；
+                        // 小动作计时重排，攻击这一拍里不再插小动作。
+                        // 判「已经在待机」不能只看当前态：待机→小动作的过渡中途当前态仍是待机（2026-12-09 自检抓出），
+                        // Animator 没在过渡里才算站稳；正在转去待机的则不必再起一次过渡。
+                        _oneShot = null;
+                        ScheduleFidget();
+                        bool inTrans = _animator.IsInTransition(0);
+                        bool toIdle = inTrans && _baseIdle != null && _animator.GetNextAnimatorStateInfo(0).shortNameHash == _baseIdle.Hash;
+                        if (!toIdle && (inTrans || !IsCurrent(_baseIdle))) Enter(_baseIdle, IdleFade, IdlePhase(_baseIdle));
+                        else SyncStateName();
+                        return;
+                    }
                     var atk = Pick(_attack, _lastAttack);
                     _lastAttack = atk != null ? _attack.IndexOf(atk) : -1;
                     if (atk != null) { _oneShot = atk; Enter(atk, AttackFade, OffsetArg(atk)); }
@@ -250,22 +450,24 @@ namespace MonsterRig
             }
         }
 
-        /// <summary>复活：从死亡定格交叉淡化回待机。</summary>
+        /// <summary>复活：不做复活动作（2026-12-09 用户定案——复活在战场上有完整的粒子演出，不使用动作）。
+        /// 只复位状态并**立即**切回待机（Animator.Play，不从死亡定格交叉淡化），姿态切换由粒子演出盖住。</summary>
         public void Revive()
         {
             _fallen = false;
             _curDeath = null;
-            if (!_ready) return;
+            if (!_ready || _baseIdle == null) return;
             _paused = false;
             _animator.speed = 1f;
             _oneShot = null;
-            Enter(_baseIdle, ReviveFade, IdlePhase(_baseIdle));
+            _animator.Play(_baseIdle.Hash, 0, (float)_rng.NextDouble()); // 循环待机：第 3 参 = 归一化相位（随机，同场不同步）
+            CurrentStateName = _baseIdle.Name;
         }
 
+        /// <summary>召唤现身：不做动作（2026-12-09 用户定案——召唤在战场上有完整的粒子演出，不使用动作）。
+        /// 接口保留：战场对两种驱动统一调用（<see cref="IUnitAnimator.PlaySummonPop"/>），非人形程序动画仍有根起落。</summary>
         public void PlaySummonPop()
         {
-            if (_fallen) return;
-            if (_root != null) _root.PlaySummonPop();
         }
 
         public void SetLookTarget(Func<Vector3?> supplier) => _lookTarget = supplier;
@@ -284,9 +486,14 @@ namespace MonsterRig
                 if (!_ready) return name + ": 人形驱动未就绪（缺 Animator/人形 Avatar/控制器或状态表为空）";
                 // 性别标签先算成局部变量：内插串里的三元表达式不能直接跟 ':'（会被当成格式分隔符）
                 string styleLabel = _style.Length > 0 ? _style : "中性";
-                return name + ": " + styleLabel + " 待机套=" + IdleFamily + "，状态 待机" + _idle.Count + "/小动作" + _fidget.Count
-                    + "/攻击" + _attack.Count + "/受击" + _hit.Count + "/死亡" + _death.Count + "/走跑" + _walk.Count
-                    + "，当前 " + CurrentStateName + "，动作 " + CurrentAction;
+                // 攻击池标记：池里第一招的套——Beast 有标记；弓/法杖不播攻击片段（池为空），标「持握站立」
+                string poolTag = HoldsWhenAttacking ? HumanoidAnimTuning.HoldAttackTag
+                    : _attack.Count == 0 ? ""
+                    : _attack[0].Family == HumanoidAnimTuning.BeastFamily ? HumanoidAnimTuning.BeastPoolTag : "";
+                return name + ": " + styleLabel + " 武器=" + WeaponLabel + " 待机套=" + IdleFamily + "，状态 待机" + _idle.Count + "/小动作" + _fidget.Count
+                    + "/攻击" + _attack.Count + poolTag
+                    + "/受击" + _hit.Count + "/死亡" + _death.Count + "/走跑" + _walk.Count
+                    + "，当前 " + CurrentStateName + "，动作 " + CurrentAction + "，附属 " + AppendageSummary;
             }
         }
 
@@ -306,7 +513,10 @@ namespace MonsterRig
             _animator.applyRootMotion = false;                      // 片段全是原地版
             _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate; // 离屏单位也要把动作演完（受击/死亡时序不看镜头）
             if (_style.Length == 0) _style = InferStyle(name);
-            if (string.IsNullOrEmpty(IdleFamily)) IdleFamily = InferIdleFamily(name);
+            // 武器种类（拳脚/剑/弓/法杖）：按模型手上的武器节点认，认不出种类的以 HumanoidAnimTuning.WeaponKindOverrides 为准
+            Weapon = HumanoidAnimTuning.KindOf(name, WeaponMeshNames(transform, out _weaponMesh));
+            WeaponLabel = HumanoidAnimTuning.KindLabel(Weapon) + (string.IsNullOrEmpty(_weaponMesh) ? "" : "(" + _weaponMesh + ")");
+            if (string.IsNullOrEmpty(IdleFamily)) IdleFamily = InferIdleFamily(name, Weapon);
             if (_rng == null)
             {
                 // 同名模型的不同实例也要拿到不同待机相位/不同动作序列：名哈希 × 实例序号
@@ -322,6 +532,9 @@ namespace MonsterRig
             }
             BuildTables();
             BuildRoot();
+            // 翅膀/尾巴的附属程序动画：此刻模型还在 rest 姿态（Animator 没求值过），各节的 rest 与轴向在这里捕获
+            _appendage = AppendageSway.Build(transform);
+            if (_appendage != null) _appPhase = (float)_rng.NextDouble() * (2f * Mathf.PI);
             _ready = _idle.Count > 0 || _attack.Count > 0;
             ScheduleFidget(); // 就绪即排第一个小动作（不能只靠 OnEnable：没经过 OnEnable 就绪时计时器初值 0，一次性动作一结束就会立刻插小动作）
             if (!_ready)
@@ -384,11 +597,72 @@ namespace MonsterRig
             // 小动作只留待机同套的（起止姿态才接得上）
             _fidget.RemoveAll(s => _baseIdle == null || s.Family != _baseIdle.Family);
             if (_baseIdle != null) IdleFamily = _baseIdle.Family;
+            SplitAttackPool(Weapon);
             if (stale > 0 && s_warnedController != rc)
             {
                 s_warnedController = rc;
                 Debug.LogWarning("[HumanoidAnim] 状态表与控制器 " + rc.name + " 错位 " + stale + " 行——重跑 Tools/Synty模型/人形战斗动画/1 重建战斗控制器和状态表");
             }
+        }
+
+        static string s_warnedPool; // 已报过「攻击池缺组」的单位名（只报一次）
+
+        /// <summary>攻击池按武器分（2026-12-09 用户定案：攻击动作要和武器相符）：只留本单位武器该播的那一套
+        /// （<see cref="HumanoidAnimTuning.AttackFamilyOf"/>——拳脚 = Beast 套、剑 = Sword 套）。
+        /// 弓与法杖攻击不播片段（<see cref="HumanoidAnimTuning.HoldsWhenAttacking"/>）：池清空，攻击时保持待机。
+        /// 表里缺对应那组时兜底放开全部攻击并告警一次（宁可错招，不能不攻击）。</summary>
+        void SplitAttackPool(WeaponKind weapon)
+        {
+            if (HoldsWhenAttacking)
+            {
+                _attack.Clear();
+                return;
+            }
+            string family = HumanoidAnimTuning.AttackFamilyOf(weapon);
+            var picked = _attack.FindAll(s => s.Family == family);
+            if (picked.Count == 0)
+            {
+                if (_attack.Count > 0 && s_warnedPool != name)
+                {
+                    s_warnedPool = name;
+                    Debug.LogWarning("[HumanoidAnim] " + name + " 的武器是" + HumanoidAnimTuning.KindLabel(weapon)
+                                     + "，但状态表里没有 " + family + " 套的攻击——兜底放开全部攻击（重跑 Tools/Synty模型/人形战斗动画/1）");
+                }
+                return;
+            }
+            _attack.Clear();
+            _attack.AddRange(picked);
+        }
+
+        string _weaponMesh = "";
+
+        /// <summary>模型手上武器节点的网格名（节点名 <see cref="HumanoidAnimTuning.WeaponNodeName"/>，在左右手骨下；
+        /// 这里按名字找、不经 Animator 的骨骼映射——就绪时 Animator 还没第一次求值，取不到骨骼变换）。
+        /// first 返回第一个有网格的武器名，没有武器返回空串。</summary>
+        static IList<string> WeaponMeshNames(Transform root, out string first)
+        {
+            first = "";
+            var names = new List<string>();
+            if (root == null) return names;
+            // 嵌套的弓 prefab 实例下也是同名节点：连不活动的子物体一起找（武器节点不参与显隐）
+            var nodes = root.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (nodes[i].name != HumanoidAnimTuning.WeaponNodeName) continue;
+                var mf = nodes[i].GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                names.Add(mf.sharedMesh.name);
+                if (first.Length == 0) first = mf.sharedMesh.name;
+            }
+            return names;
+        }
+
+        /// <summary>按模型 prefab 认武器种类（编辑器工具与自检对账用；运行时驱动走的是同一套认法）。
+        /// weaponMesh = 第一个武器的网格名（没有武器为空串）。</summary>
+        public static WeaponKind DetectWeaponKind(GameObject model, out string weaponMesh)
+        {
+            var names = WeaponMeshNames(model != null ? model.transform : null, out weaponMesh);
+            return HumanoidAnimTuning.KindOf(model != null ? model.name : null, names);
         }
 
         /// <summary>控制器的片段名 → 时长（RuntimeAnimatorController.animationClips 是运行时唯一能读到的片段清单）。</summary>
@@ -405,7 +679,7 @@ namespace MonsterRig
             return index;
         }
 
-        /// <summary>根反应（前扑/召唤起落）复用程序动画根模块：只碰模型根，不碰 Animator 驱动的骨骼。</summary>
+        /// <summary>攻击前扑复用程序动画根模块：只碰模型根，不碰 Animator 驱动的骨骼。</summary>
         void BuildRoot()
         {
             var t = transform;
@@ -555,14 +829,20 @@ namespace MonsterRig
             if (string.IsNullOrEmpty(modelName)) return "Masc";
             string n = modelName.ToLowerInvariant();
             if (n.Contains("female") || n.Contains("_fem") || n.Contains("girl") || n.Contains("woman")) return "Femn";
-            string[] femaleWords = { "witch", "queen", "princess", "geisha", "kunoichi", "nun", "maiden", "madien", "bride", "goddess", "heroine", "priestess" };
+            string[] femaleWords = { "witch", "queen", "princess", "geisha", "kunoichi", "nun", "maiden", "madien", "bride", "goddess", "heroine", "priestess", "medusa" };
             foreach (var w in femaleWords) if (n.Contains(w)) return "Femn";
             return "Masc";
         }
 
-        /// <summary>按模型名推断待机套：名字含 <see cref="MonsterIdleKeywords"/> 的认蹲姿套（Gbl），其余站立套（Sword）。</summary>
-        public static string InferIdleFamily(string modelName)
+        /// <summary>按模型名推断待机套：名字含 <see cref="MonsterIdleKeywords"/> 的认蹲姿套（Gbl），其余站立套（Sword）。
+        /// 这是「没有武器信息」时的口径（编辑器样本用）；驱动就绪时走带武器种类的重载。</summary>
+        public static string InferIdleFamily(string modelName) => InferIdleFamily(modelName, WeaponKind.Sword);
+
+        /// <summary>按武器种类 + 模型名推断待机套：弓手固定认持弓待机（Bow，不看名字——名字里的
+        /// skeleton 等词本来会把 Skeleton_Ranger 归到蹲姿套）；其余按名字关键词。</summary>
+        public static string InferIdleFamily(string modelName, WeaponKind weapon)
         {
+            if (weapon == WeaponKind.Bow) return HumanoidAnimTuning.BowFamily;
             if (string.IsNullOrEmpty(modelName)) return "Sword";
             string n = modelName.ToLowerInvariant();
             foreach (var w in MonsterIdleKeywords) if (n.Contains(w)) return "Gbl";

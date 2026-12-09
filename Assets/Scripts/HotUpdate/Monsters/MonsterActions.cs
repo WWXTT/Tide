@@ -5,7 +5,8 @@ using UnityEngine;
 namespace MonsterRig
 {
     /// <summary>动作类别（挂在模型根上的 IUnitAnimator.Play 播放——2026-12-09 起一套语义两套驱动：
-    /// 非人形 MonsterRigAnimator 程序动画=下列括注；人形 HumanoidUnitAnimator=资源包片段：
+    /// 无人形骨架的兜底驱动 MonsterRigAnimator 程序动画=下列括注（非人形类别已于 2026-12-09 取消，库内现无样本）；
+    /// 带人形骨架的 HumanoidUnitAnimator=资源包片段：
     /// Breath/Walk=循环待机·走跑片段、Attack/Hit=一次性攻击·受击片段、FallDown=死亡片段播完定格）。</summary>
     public enum MonsterAction
     {

@@ -521,7 +521,8 @@ namespace SynergyUI
 
         /// <summary>战斗演出回放（方案 §2.2 CombatShot；2026-11-13 阶段3 精度批）：攻击者飞向目标临格
         ///（sin 半弧）→攻击前扑→目标受击+逐笔伤害浮字（反击笔挂攻击者+受击退让；致死笔加强爆+大字）
-        /// →幸存者飞回。守卫闪现赴挡（Blocker+Original 格：现身→挡位→归位）；角色攻击者立柱前扑脉冲
+        /// →幸存者飞回。持握攻击（弓/法杖，2026-12-09 晚用户定案）的攻击者不飞临：原地转向目标、
+        /// 保持持握站立（攻击表现交给粒子），打完恢复朝向。守卫闪现赴挡（Blocker+Original 格：现身→挡位→归位）；角色攻击者立柱前扑脉冲
         ///（L3-3）。死亡退场归 Death 指令（PreOps/Ops）。旧剧本缺字段容错（Blocker null/Lethal false/
         /// Original=-1 → 退化 v1 行为）。占视觉门。</summary>
         public async UniTask PlayCombatShotAsync(CombatShot shot)
@@ -569,8 +570,13 @@ namespace SynergyUI
                 var attUnit = attEt?.Unit;
                 Transform wrapper = attUnit?.Wrapper;
                 Vector3 home = wrapper != null ? wrapper.position : Vector3.zero;
+                var attAnim = attUnit != null ? attUnit.Anim : null;
+                // 持握攻击（弓/法杖，2026-12-09 晚用户定案，同编舞 CombatChoreographer）：不飞临——原地转向目标、
+                // 保持持握站立，攻击表现交给粒子。回放是快进演出：转向直接对准（不做匀速转）
+                bool hold = attAnim != null && attAnim.HoldsWhenAttacking;
+                bool turned = false;
                 bool moved = false;
-                if (wrapper != null && tgtEt != null && tgtEt.Unit != null)
+                if (wrapper != null && tgtEt != null && tgtEt.Unit != null && !hold)
                 {
                     // 飞行段：目标格心向攻击侧回撤一格当临格（近似——回放不寻路）
                     Vector3 dir = home - tgtEt.Unit.Wrapper.position;
@@ -581,7 +587,13 @@ namespace SynergyUI
                     await ArcMoveAsync(wrapper, home, dest, 0.9f, 13f);
                     moved = true;
                 }
-                var attAnim = attUnit != null ? attUnit.Anim : null;
+                if (hold && wrapper != null)
+                {
+                    // 模型转向目标：单位目标取其 wrapper 位置，角色目标取命中锚
+                    bool unitTarget = tgtEt != null && tgtEt.Unit != null && tgtEt.Unit.Wrapper != null;
+                    FaceWrapper(wrapper, unitTarget ? tgtEt.Unit.Wrapper.position : tgtAnchor, attUnit.ModelYaw);
+                    turned = true;
+                }
                 attAnim?.Play(MonsterAction.Attack);
                 if (attUnit == null && shot.Attacker.IsPlayer && shot.Attacker.Seat >= 0)
                     HeroImpactPulseAsync(shot.Attacker.Seat).Forget(); // 英雄攻方立柱前扑脉冲（L3-3）
@@ -618,11 +630,22 @@ namespace SynergyUI
                             (hit.IsCounter ? "↩-" : "-") + hit.Amount, StatDownColor).Forget();
                 }
                 await UniTask.Delay(520 - impactMs); // 命中后缓冲（同编舞 AttackBeatMs 尾段；整拍仍 520ms）
+                if (turned && wrapper != null) wrapper.rotation = Quaternion.identity; // 原地攻击的收尾：朝向恢复对敌默认（wrapper 恒零）
                 if (moved) await ArcMoveAsync(wrapper, wrapper.position, home, 0.7f, 13f);
                 if (guardWrapper != null) // 守卫归位（L3-1 尾段：挡完回原格）
                     await ArcMoveAsync(guardWrapper, guardWrapper.position, guardHome, 0.7f, 13f);
             }
             finally { EndVisual(); }
+        }
+
+        /// <summary>wrapper 转向目标（只转竖轴；朝向归模型层——期望世界朝向减 ModelYaw，同 CombatChoreographer.Face2D：
+        /// 模型烘焙前向 = 本地 +Z）。</summary>
+        private static void FaceWrapper(Transform wrapper, Vector3 target, float modelYaw)
+        {
+            Vector3 dir = target - wrapper.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude > 1e-4f)
+                wrapper.rotation = Quaternion.Euler(0f, Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg - modelYaw, 0f);
         }
 
         /// <summary>受击退让（L3-2·反击/溅射走位近似）：受击者沿攻击来向快速被推 0.35 格再弹回
