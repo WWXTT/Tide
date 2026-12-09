@@ -33,7 +33,8 @@ namespace SynergyUI
         private string _hoverSrcKey;               // 悬停源键（hit+btn+视图版本，2026-10-18 性能）：未变跳过整段文本构建
 
         // 主动效果预制体行（2026-11-09 hover 改版：主动效果弃纯文本行，改用 effect 行预制体——
-        // 与 ACard effect 行同源模板，完整信息=效果名(text)/速度徽章(lbl-skill-speed)/全文+费用(des)）。
+        // 与 ACard effect 行同源模板，完整信息=效果名(text)/速度徽章(lbl-skill-speed)/全文+费用(des)；
+        // 费用条节点 text/lbl-skill-cost 不驱动（费用随 des 全文），行构建时隐藏（2026-12-09）。
         // 行实例挂 hover-info（自带 VLG+CSF——随 label 堆叠自适应）；预制体缺失回落旧纯文本行。
         private readonly List<RectTransform> _effectRows = new List<RectTransform>();
         private List<(string label, string line)> _pendingEffectRows; // CardHoverInfo 收集、SetHoverInfo 消费
@@ -385,7 +386,9 @@ namespace SynergyUI
         }
 
         /// <summary>行集重建：旧行全毁→逐主动实例化填值。行内 Button 拆除+Graphic 射线关闭
-        ///（ACard 行可点选施放模式，hover 行纯展示——不可拦盘面射线）。</summary>
+        ///（ACard 行可点选施放模式，hover 行纯展示——不可拦盘面射线）。费用条节点
+        ///（text/lbl-skill-cost）整体隐藏（2026-12-09 换肤复查）：hover 行不驱动色块（费用随 des 全文），
+        /// 预制体默认带「费用」组标签——不藏会悬空显示一个没有色块的「费用」字样。</summary>
         private void RebuildEffectRows(List<(string label, string line)> rows, int? speed)
         {
             DestroyEffectRows();
@@ -400,6 +403,8 @@ namespace SynergyUI
                 _effectRows.Add(rt);
                 foreach (var btn in go.GetComponentsInChildren<Button>(true)) UnityEngine.Object.Destroy(btn);
                 foreach (var g in go.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
+                var costT = rt.Find("text/lbl-skill-cost");
+                if (costT != null) costT.gameObject.SetActive(false);
                 var nameTmp = rt.Find("text") != null ? rt.Find("text").GetComponent<TMP_Text>() : null;
                 if (nameTmp != null) nameTmp.text = row.label;
                 var speedT = rt.Find("text/lbl-skill-speed");

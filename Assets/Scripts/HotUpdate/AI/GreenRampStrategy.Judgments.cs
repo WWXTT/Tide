@@ -194,21 +194,12 @@ namespace CardCore.AI
         private static int OwnTurnIndex(GameCore core)
             => core?.TurnEngine == null ? 0 : (core.TurnEngine.TurnNumber + 1) / 2;
 
-        /// <summary>当前回合是否处于某个脚本线（且所需卡在手里）。</summary>
+        /// <summary>当前回合是否处于某个脚本线（且所需卡在手里）。
+        /// 2026-12-09：刻度判定下沉 <see cref="GreenPlan.ScriptTurnScale"/>（减费落点共享序要读同一份），此处只转发。</summary>
         private static bool InScriptTurn(GameCore core, Player me, out int scriptTurn)
         {
-            scriptTurn = 0;
-            if (core.TurnEngine == null || !ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
-            // T 编号是**全局回合刻度**，不是“自己的第 N 回合”：
-            // 先手 T1/T3/T5/T7 = 全局 1/3/5/7，后手 = 全局 2/4/6/8（= 双方各自第 1/2/3/4 次行动）。
-            // T5 = 先手全局第 5 回合 / 后手全局第 6 回合。
-            int tScale = ReferenceEquals(core.Player1, me)
-                ? core.TurnEngine.TurnNumber
-                : core.TurnEngine.TurnNumber - 1;
-            if (tScale == 3) { scriptTurn = 3; return true; }
-            if (tScale == 5) { scriptTurn = 5; return true; }
-            if (tScale >= 7) { scriptTurn = 7; return true; }
-            return false;
+            scriptTurn = GreenPlan.ScriptTurnScale(core, me);
+            return scriptTurn != 0;
         }
 
 

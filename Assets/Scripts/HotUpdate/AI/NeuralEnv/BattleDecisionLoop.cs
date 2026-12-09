@@ -1036,6 +1036,11 @@ namespace CardCore.AI.NeuralEnv
                 // P0 引导（2026-12-04 §16）：T5 窗口第一动作把「沃土」摆出来（GuideMode=0 时空转）。
                 // 只在**模型主表**这一路生效——弃牌/拾取/响应/执行器内部枚举都不走本行。
                 LegalActionEnumerator.ApplyGreenBloomGuide(_core, _decider, _legal);
+                // 路线宏收口（2026-12-09）：路线宏整段成功、且该窗口计划的沃土都打出后（M2 = 两张），
+                // 本回合主表只剩 EndTurn；不在第一张沃土后收口。
+                // 判据/开关全在 GreenPlan.RouteCloseWanted（TIDE_ROUTE_CLOSE 默认关 = 下一行空转）；
+                // 游戏内 NeuralAI 不置 RouteActive，恒不触发。
+                LegalActionEnumerator.ApplyGreenRouteClose(_core, _decider, _legal);
             }
             if (!_discardStop && !TargetPickGate.HasPending)
             {

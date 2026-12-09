@@ -17,7 +17,7 @@ namespace SynergyUI
     /// DeckUI.prefab 携带，改版式改预制体不改代码）：
     /// 左 648=当前卡组（名称行：48 高输入框 + 新建/保存 116×48 / 汇总 / 「当前卡组」标题 / 卡表滚动 444 /
     /// 统计区 368——容器本身**不滚动**：曲线+颜色统计块（整体 1.25 倍缩放）在上，构成检测提示区 tip 在下）；
-    /// 中 392=只读卡面（preview-stage 368×712 底板，烘焙 ACard 360×648 居中 + 顶部费用条）+ 英雄技能栏
+    /// 中 392=只读卡面（preview-stage 368×712 底板，烘焙 ACard 360×648·实例缩放 0.8 居中 + 顶部费用条）+ 英雄技能栏
     /// skill-slot（标题自动换行 + effect 行实例，按内容撑高）；
         /// 右 824=卡池（色 chips 80×44 / 卡型 chips 88×44 固定面板内不滚动 + 48 高搜索框 + 列表滚动填充至
         /// 卡组库标题上方、高 450）+ 卡组库（预组 3 只读可复制 + 我的卡组，固定 260 贴底）。
@@ -85,7 +85,8 @@ namespace SynergyUI
         // 右栏卡组列表选中名（null=新建态）；保存成功后指向保存名（行高亮对账）。
         private string _selectedDeckName;
 
-        // 中栏预览（2026-10-28 preview-panel 重构）：烘焙 ACard（preview-stage/ACard 360×648 原尺寸）
+        // 中栏预览（2026-10-28 preview-panel 重构）：烘焙 ACard（preview-stage/ACard 360×648 预制体原尺寸，
+        // 实例缩放 0.8=显示 288×518，2026-12-09 核对预制体）
         // 直挂 ACardView——不再经 CardOverlayController 填 card-slot；费用=烘焙 CostSquares 直填。
         private CardData _previewCard;      // 当前预览卡（数据源；null=空态藏卡）
         private ACardView _previewView;     // 烘焙卡面 View（Build 挂一次，幂等）
@@ -163,7 +164,7 @@ namespace SynergyUI
             _deckCount = FindUnder(Find("hdr-deck"), "count")?.GetComponentInChildren<TMP_Text>(true);
 
             // ---- 中栏：只读卡面 + 英雄技能栏（2026-10-28 preview-panel 重构：烘焙 ACard 360×648
-            // 原尺寸直挂 ACardView，点卡面放大=运行时补 Button；费用=preview-stage/CostSquares 直填） ----
+            // 预制体原尺寸（实例缩放 0.8）直挂 ACardView，点卡面放大=运行时补 Button；费用=preview-stage/CostSquares 直填） ----
             var bakedCard = Find("ACard") as RectTransform;
             if (bakedCard != null)
             {
@@ -785,7 +786,8 @@ namespace SynergyUI
         }
 
         /// <summary>中栏卡面（2026-10-28 preview-panel 重构）：烘焙 ACard 直挂 View——
-        /// FromCardDataFull 六区静态快照（与手牌/合成器同族，去运行态），360×648 原尺寸不缩放；
+        /// FromCardDataFull 六区静态快照（与手牌/合成器同族，去运行态），预制体原尺寸 360×648
+        /// （显示缩放随 preview-stage 的实例烘焙值，现 0.8=288×518；代码不改缩放）；
         /// 空卡=藏卡；点卡面放大全屏（Button 在 Build 接线）。
         /// P4 §2（2026-10-29）：选中带槽卡 → 预览区右下展开衍生物（BuildTokenExpansion）。</summary>
         private void BuildPreview()

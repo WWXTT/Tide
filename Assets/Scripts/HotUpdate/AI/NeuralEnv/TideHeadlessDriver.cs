@@ -635,11 +635,22 @@ namespace CardCore.AI.NeuralEnv
                 // 同步决策 DecideAiResponse=未注册原路，零漂移）。未注册该口的模式（自对弈/脚本局）
                 // 泵走旧同步链，逐位不变。
                 ResponseWindowService.AiAsyncResponder = _loop.OnEngineAsyncResponse;
+                // 2026-12-09（用户定案 A）：模型座的小精灵减费落点按「先给归根、归根用过才给阿格洛斯」排
+                //（见 ModelSeatTargetOrder；作用域 = 路线局刻度 ≥5，其余照旧）。不接管时模型座的这类请求走的是
+                // AiOrder 里**对手策略**的闭包（它由脚本座在自己回合开头装上、不卸载）：打红 = 手牌原序，
+                // 折扣被手牌最前那张吸走。
+                // 全局静态钩子：Dispose 清，自对弈/脚本局不装。
+                // 开关 `TIDE_SEAT_ORDER`（2026-12-09，默认开；`=0` 不装）：对照评估/复现修复前的环境用——
+                // 不装 = 模型座的自动选目标照旧被 AiOrder（对手策略闭包）代排。与 TIDE_ROUTE_CLOSE 一样
+                // 是进程级环境变量，只影响训练/评估驱动。
+                TargetSelectionService.AiOrderOverride =
+                    Environment.GetEnvironmentVariable("TIDE_SEAT_ORDER") == "0" ? null : ModelSeatTargetOrder;
             }
             else
             {
                 // 自对弈不注册（模型两座都走本驱动的响应循环）；残留回调清零防上局 vs 局串入
                 ResponseWindowService.AiAsyncResponder = null;
+                TargetSelectionService.AiOrderOverride = null;
             }
 
             // 棋盘占用层（派生，单向读核心）：为碾压关键词注入邻接解析 + 连接光环接线（核心不绑棋盘，宿主接线）
@@ -1192,6 +1203,58 @@ namespace CardCore.AI.NeuralEnv
             if (theme == "green" && (_chainBits[seat] & 2) != 0) LatchChain(seat, 2);
         }
 
+        /// <summary>模型座自动选目标的排序（2026-12-09 用户定案 A：模型座的小精灵减费落点按
+        /// 「先给归根、归根用过才给阿格洛斯」排——用户原话「没把减费减到要用的卡上」）。只接管一族请求：
+        /// 小精灵「专一：为一手牌 +2 层绿色费用减少指示物」的落点（引擎 ResolveRewardTargetsAsync →
+        /// TargetSelectionService 自动路径，PromptAtom=AddCostDownGreen）。
+        /// **作用域（2026-12-09 收窄，用户口径「修复只针对 key 牌固定路线，不扩散到全局」）**：只在
+        /// 路线局（<see cref="GreenPlan.RouteActive"/>）且刻度 ≥5（= M3，没有教师的段）接管；其余返回 null、
+        /// 照旧走 AiOrder——与改前环境逐位相同。改前连刻度 1/3 和非路线局也接管，而共享序里带脚本开局档
+        ///（刻度 1 强制给沃土、先手刻度 3 归根前给归根，<see cref="GreenPlan.CostDownForcedName"/>）：那是脚本
+        /// 固定序的开局规则，不是用户给模型座定的口径，且非路线局/先手 T1 的模型自己打小精灵时把 +2 送上
+        /// 沃土，叠出 0 费沃土（100k 留痕：非路线局占刻度 1 接管量的 96%）。
+        /// 排序 = <see cref="GreenPlan.OrderCostDownTargets"/>（与脚本座同一个函数，returnFirst=true）：
+        /// 剔小精灵、同分按层数/费用；归根本回合还没打时「先给归根」，归根已打 → 阿格洛斯（用户原话
+        /// 「先给归根、归根用过才给阿格洛斯」；脚本座维持「手里有沃土先给沃土」，为脚本 T5 固定序设计，
+        /// 见 GreenPlan.OrderCostDownTargets 注释）；绿费已经是 0 的卡不再吃减费（GreenPlan.SeatCostDownScore）。
+        /// 「本回合归根已打」读驱动自己记的 <see cref="GreenPlan.ReturnCastThisTurn"/>（脚本策略的静态标记
+        /// 只属于脚本座，不能拿来判模型座）。
+        /// 不接管（返回 null = 照旧走 AiOrder）的情况：非路线局；刻度 &lt;5；非模型座的请求；非该原子；候选不足 2；
+        /// 候选不全是模型座手牌；模型座不执绿循环套；模型座已绑策略（G2 前缀重放期按脚本口径走）；
+        /// 执行器正在代打（<see cref="GreenOptionExecutor.CastDepth"/> &gt;0：那里的小精灵由执行器自己的
+        /// 调用方级钩子钉在指定落点，见 GreenOptionExecutor.Cast）。</summary>
+        private List<Entity> ModelSeatTargetOrder(TargetSelectionRequest req)
+        {
+            var me = _modelPlayer;
+            var core = _core;
+            if (me == null || core == null || req == null) return null;
+            if (!ReferenceEquals(req.Chooser, me)) return null;
+            if (req.PromptAtom != AtomicEffectType.AddCostDownGreen) return null;
+            var list = req.Candidates;
+            if (list == null || list.Count < 2) return null;
+            if (AiStrategyRegistry.TryGet(me, out _)) return null;
+            if (GreenOptionExecutor.CastDepth > 0) return null;
+            if (!GreenPlan.RouteActive || GreenPlan.TurnScale(core, me) < 5) return null;
+            if (!GreenPlan.IsLoopDeck(core, me)) return null;
+            var hand = new HashSet<Entity>(core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>());
+            foreach (var e in list)
+                if (e == null || !hand.Contains(e)) return null;
+            bool returnUsed = GreenPlan.ReturnCastThisTurn(core, me);
+            bool both = GreenRampStrategy.CanCastReturnAndBloom(core, me);
+            var ordered = GreenPlan.OrderCostDownTargets(core, me, list, returnUsed,
+                GreenPlan.ScriptTurnScale(core, me), both, returnFirst: true);
+            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1" && ordered != null && ordered.Count > 0)
+                Console.WriteLine($"[seat-order] t={GreenPlan.TurnScale(core, me)} p{(ReferenceEquals(core.Player1, me) ? 1 : 2)}"
+                    + $" used={(returnUsed ? 1 : 0)} both={(both ? 1 : 0)} rule=retfirst"
+                    + $" pick={GreenPlan.NameOf(ordered[0] as Card)}"
+                    // palive = 被选中的那张卡 IsAlive（2026-12-09）：加层原子（StatCounterAtomHandlerBase）会跳过
+                    // IsAlive=false 的卡——归根从墓地回收回来的卡带着死亡/牺牲时留下的 false，减费落在它上面会被
+                    // 引擎静默丢弃。palive=0 = 这次的减费没有生效，用于量化模型座自己打小精灵时的「减费丢失」。
+                    + $" palive={(ordered[0] is Card pickCard && pickCard.IsAlive ? 1 : 0)}"
+                    + $" order={string.Join(",", ordered.OfType<Card>().Select(GreenPlan.NameOf))}");
+            return ordered;
+        }
+
         /// <summary>S3-3 里程碑：出牌类（归根/阿格洛斯/血偿/炸弹/深潭碑/潮起；红 combo 同回合双法术）。</summary>
         private void OnChainCardPlay(CardPlayEvent e)
         {
@@ -1221,6 +1284,19 @@ namespace CardCore.AI.NeuralEnv
                     {
                         GreenPlan.ReturnCastPlayer = e.Player;
                         GreenPlan.ReturnCastTurn = _core.TurnEngine.TurnNumber;
+                        // 诊断（2026-12-09，TIDE_DEBUG_GREEN=1）：归根打出瞬间的折后价 / 绿折扣层数 / 万能彩 / 未横置地
+                        // ——核对「小精灵减费有没有落到归根上、归根吃掉多少彩」（尾段阿格洛斯付不出的成因排查）。只打印。
+                        if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1" && card != null)
+                        {
+                            int untapped = 0;
+                            foreach (var pc in _core.ElementPool.GetPooledCards(e.Player))
+                                if (pc != null && !pc.IsTapped) untapped++;
+                            var wal = _core.ElementPool.GetPool(e.Player)?.TempElements;
+                            int wild = wal != null && wal.TryGetValue(ManaType.Any, out var wn) ? wn : 0;
+                            Console.WriteLine($"[green-return] seat={seat} model={(ReferenceEquals(e.Player, _modelPlayer) ? 1 : 0)}"
+                                + $" t={GreenPlan.TurnScale(_core, e.Player)} layers={EntityEffectExtensions.GetCounterCount(card, CardCore.Attribute.CounterRules.CostDownGreenCounter)}"
+                                + $" cost={GameActions.GetCardCost(card, 0)?.Total} wild={wild} untapped={untapped} pool={GreenPlan.TotalLands(_core, e.Player)}");
+                        }
                     }
                 }
                 // P0 引导（2026-12-04 §16）：记录本回合是否已打沃土——同回合第二张不再被强制（费要留给归根）。
@@ -1319,6 +1395,7 @@ namespace CardCore.AI.NeuralEnv
             AiStrategyRegistry.Clear();
             ResponseWindowService.AiResponder = null;
             ResponseWindowService.AiAsyncResponder = null;
+            TargetSelectionService.AiOrderOverride = null; // 2026-12-09：模型座减费共享序钩子同批还原
             EventManager.Instance.Unsubscribe<GameOverEvent>(OnGameOver);
             // 2026-12-01：CombatDamageEvent 订阅随「0.5 修正」删除（无记账口）
             EventManager.Instance.Unsubscribe<HeroSkillActivatedEvent>(OnBonusHeroSkill); // 行为项②
@@ -1741,7 +1818,13 @@ namespace CardCore.AI.NeuralEnv
         ///   外层 BuildStop 重拍宏后局面；宏最多连跑 2 次（M1、M2 各一，刻度不同天然串行）。
         /// · 失败=零状态（mode1 献前 guard / mode2 CanStart 前置都在不可逆消耗前中止）：
         ///   该局 routeM1/routeM2 记 0，不重试、模型继续自由打（计划 §3）。
-        /// · 自对弈（_modelPlayer=null）不代跑：宏只服务 vs 模式的模型座（P1 启动器口径）。</summary>
+        /// · 自对弈（_modelPlayer=null）不代跑：宏只服务 vs 模式的模型座（P1 启动器口径）。
+        /// · 宏成功时置 `GreenPlan.RouteMacroTurn`=本回合号、`GreenPlan.RouteMacroBloomCount`=宏自己打出的
+        ///   沃土张数（2026-12-09）：路线宏收口（`TIDE_ROUTE_CLOSE=1`，`GreenPlan.RouteCloseWanted`）只认
+        ///   「本回合有宏成功过 ∧ 窗口计划的沃土是宏打的」。宏是一次同步调用（`Apply` 整段返回后才置位），
+        ///   M2 段内 沃土#2 → … → 沃土#3 之间**没有模型停靠点**，不会在第一张沃土后收口（2026-12-09 用户口径）。
+        ///   先手 T1 的 M1 不打沃土（计划 0 张）→ 永不收口；模型自己在同一回合打的沃土不计入（2026-12-09 修归属：
+        ///   旧实现按「该玩家本回合从手牌打出过几张沃土」判，先手 T1 模型自己打出 0 费沃土时会被误收口）。</summary>
         private bool TryRouteMacroAuto()
         {
             if (Environment.GetEnvironmentVariable("TIDE_ROUTE_TEACHER") != "1") return false;
@@ -1753,7 +1836,13 @@ namespace CardCore.AI.NeuralEnv
                 && GreenOptionExecutor.CanStart(_core, me, GreenOptionExecutor.ModeOpenT2))
             {
                 if (GreenOptionExecutor.Apply(_core, me, GreenOptionExecutor.ModeOpenT2))
-                { _routeM1 = 1; _loop.AdvanceToDecision(); return true; }
+                {
+                    _routeM1 = 1;
+                    GreenPlan.RouteMacroTurn = _core.TurnEngine.TurnNumber;
+                    GreenPlan.RouteMacroBloomCount = GreenOptionExecutor.SegmentBloomCasts;
+                    _loop.AdvanceToDecision();
+                    return true;
+                }
                 return false;
             }
             if (t == 3 && _routeM2 == 0
@@ -1762,7 +1851,16 @@ namespace CardCore.AI.NeuralEnv
                 if (GreenOptionExecutor.CanStart(_core, me, GreenOptionExecutor.ModeOpenT4))
                 {
                     if (GreenOptionExecutor.Apply(_core, me, GreenOptionExecutor.ModeOpenT4))
-                    { _routeM2 = 1; _loop.AdvanceToDecision(); return true; }
+                    {
+                        // 留痕（TIDE_DEBUG_OPT=1）：这次 M2 入口预估的明细（2026-12-09 守恒闸重定后的对账读数）
+                        if (Environment.GetEnvironmentVariable("TIDE_DEBUG_OPT") == "1")
+                            Console.WriteLine($"[m2-run] p{(ReferenceEquals(_core.Player1, me) ? 1 : 2)} proj={GreenOptionExecutor.LastM2Proj}");
+                        _routeM2 = 1;
+                        GreenPlan.RouteMacroTurn = _core.TurnEngine.TurnNumber;
+                        GreenPlan.RouteMacroBloomCount = GreenOptionExecutor.SegmentBloomCasts;
+                        _loop.AdvanceToDecision();
+                        return true;
+                    }
                     return false;
                 }
                 // 2026-12-08：同一回合只打第一条——旧版每个决策点重打，M2 段献完技能横置后
@@ -1776,7 +1874,8 @@ namespace CardCore.AI.NeuralEnv
                     Console.WriteLine($"[m2-gate] t={_core.TurnEngine.TurnNumber}"
                         + $" why={GreenOptionExecutor.LastCanStartWhy}"
                         + $" tapped={(sk != null && sk.IsTapped() ? 1 : 0)}"
-                        + $" sacTurn={GreenPlan.SacrificeCastTurn} routeM2={_routeM2}");
+                        + $" sacTurn={GreenPlan.SacrificeCastTurn} routeM2={_routeM2}"
+                        + (GreenOptionExecutor.LastCanStartWhy == "sac-guard" ? $" proj={GreenOptionExecutor.LastM2Proj}" : ""));
                 }
             }
             return false;

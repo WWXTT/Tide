@@ -71,7 +71,7 @@ namespace CardCore.AI
         private bool _t6KeyOk; // T6 key 在回合开始锁存（成长打掉一张沃土后不再重查）
         private int _t6Step;   // T6 固定步：0 沃土，1 小精灵×2，2 牺牲闸，3 归根，4 阿格洛斯
         private static bool T4KeepAgros; // T4 回收后留 1 张阿格洛斯给 T5（静态，与 T7PostSacrifice 同模式）
-        private static bool _returnUsedThisTurn; // 静态：CostDownTargetScore（静态）要读「本回合归根已打」来切减费落点
+        private static bool _returnUsedThisTurn; // 静态：减费落点共享序（GreenPlan.OrderCostDownTargets，经 OrderTargetCandidates 传入）要读「本回合归根已打」来切落点
         private int _lastRawTurn = 1; // 上一拍看到的原始回合号：新局回退到 1 时用来重置固定步
         private static int CoreTurn(GameCore core) => core?.TurnEngine?.TurnNumber ?? 0;
         private static int _statGameSeq;

@@ -97,12 +97,257 @@ namespace CardCore.AI
 
         /// <summary>P1 路线宏教师：路线是否激活（一次判断后整局生效）。</summary>
         public static bool RouteActive;
-        public static void ResetRoute() => RouteActive = false;
+        /// <summary>新局清路线状态（2026-12-09 同批清 <see cref="RouteMacroTurn"/> 与
+        /// <see cref="RouteMacroBloomCount"/>）。</summary>
+        public static void ResetRoute()
+        {
+            RouteActive = false;
+            RouteMacroTurn = 0;
+            RouteMacroBloomCount = 0;
+        }
+
+        /// <summary>路线宏收口开关（2026-12-09 用户定案「应该收口：沃土达成就完成了核心要求」）。
+        /// 环境变量 `TIDE_ROUTE_CLOSE`，**默认关**（未设 = 旧行为零差；`=1` 开）。开着时路线宏整段成功、
+        /// 且该窗口计划的沃土都由宏打出后，该回合模型主阶段表只剩 EndTurn（见 <see cref="RouteCloseWanted"/>）。
+        /// 与 `TIDE_ROUTE_TEACHER` 一样只存在于训练/评估驱动；游戏内 NeuralAI 不置 RouteActive，恒不触发。</summary>
+        public static readonly bool RouteClose =
+            Environment.GetEnvironmentVariable("TIDE_ROUTE_CLOSE") == "1";
+
+        /// <summary>路线宏（M1/M2）最近一次成功执行时的全局回合号（0=本局没有宏成功过；新局清零）。
+        /// 只由驱动 `TideHeadlessDriver.TryRouteMacroAuto` 在宏成功时置位——与 <see cref="BloomCastTurn"/>
+        /// 同类，是驱动持有的跨回合状态，不是只读判据。</summary>
+        public static int RouteMacroTurn;
+
+        /// <summary>最近一次成功的路线宏里**宏自己**打出的沃土张数（新局清零）。只由驱动
+        /// `TideHeadlessDriver.TryRouteMacroAuto` 在宏成功时抄自 `GreenOptionExecutor.SegmentBloomCasts`。
+        /// 按窗口计划：后手 M1（刻度 1）1 张、M2（刻度 3）2 张、先手 T1 的 M1 0 张（沃土留给 M2）。</summary>
+        public static int RouteMacroBloomCount;
+
+        /// <summary>路线宏收口判据（2026-12-09，单源）：路线局 ∧ **本回合有路线宏整段成功过** ∧ 该窗口
+        /// 计划的沃土张数已由**宏**打出（<see cref="RouteMacroBloomCount"/>：刻度 3 要 ≥2、刻度 1 要 ≥1）∧ 自己回合。
+        /// 为真时 <c>LegalActionEnumerator.ApplyGreenRouteClose</c> 把模型主阶段表收成只剩 EndTurn。
+        /// 动机（2026-12-08 留痕实证）：M2 宏之后模型在同一回合的自由动作（把留存的精灵打掉、把
+        /// 阿格洛斯/沃土地折叠掉）会把 M3 的入口状态打偏；宏已把该回合的核心动作（沃土）做完。
+        /// 边界：先手 T1 的 M1 不打沃土（计划 0 张）→ 永不收口；M2 闸没过（本回合没有宏成功）→ 不触发；
+        /// **模型自己在同一回合打的沃土不计入**（2026-12-09 修归属：旧实现按「该玩家本回合从手牌打出过
+        /// 几张沃土」判，先手 T1 模型自己打出一张沃土就会被误当成窗口完成而收口——100k 留痕 117 局）；
+        /// M3（刻度 ≥5）恒不触发——T5 的「沃土 → 献 → 归根」必须同回合连打。</summary>
+        public static bool RouteCloseWanted(GameCore core, Player me)
+        {
+            if (!RouteClose || !RouteActive) return false;
+            if (RouteMacroTurn <= 0 || core?.TurnEngine == null || me == null) return false;
+            if (!ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
+            if (RouteMacroTurn != core.TurnEngine.TurnNumber) return false;
+            int t = TurnScale(core, me);
+            if (t != 1 && t != 3) return false;
+            // 按窗口计划张数判（2026-12-09 用户口径「有时候一回合要打两张沃土，不能在第一张沃土就要求
+            // 收口」）：M2（刻度 3）= 沃土#2 → 献 → 归根 → 铺 → 沃土#3 两张；后手 M1（刻度 1）一张；
+            // 先手 T1 的 M1 零张。宏是一次同步调用、两张沃土之间没有模型停靠点，这条闸今天是冗余保险
+            //——留着是为了宏将来被拆段 / 出现半段成功路径时也不会提前收口。
+            int need = t == 3 ? 2 : 1;
+            return RouteMacroBloomCount >= need;
+        }
 
         /// <summary>P0 引导判据用：本局**该玩家**从手牌打出沃土的回合号（0=未打）。
-        /// 只判「本回合是否已打」——同回合第二张沃土不该再被强制（6 费要留给归根）。</summary>
+        /// 只判「本回合是否已打」——同回合第二张沃土不该再被强制（6 费要留给归根）。
+        /// 路线宏收口**不读**这两个字段（2026-12-09 起改读 <see cref="RouteMacroBloomCount"/>：它们分不清
+        /// 沃土是宏打的还是模型自己打的）。</summary>
         public static Player BloomCastPlayer;
         public static int BloomCastTurn;
+
+        // ===== 小精灵「专一」减费落点共享序（2026-12-09 原样迁自 GreenRampStrategy） =====
+
+        /// <summary>该玩家本回合是否已从手牌打出归根（读驱动维护的 <see cref="ReturnCastPlayer"/>/
+        /// <see cref="ReturnCastTurn"/>）。训练模型座的减费落点用它代替脚本策略的静态标记
+        /// <c>_returnUsedThisTurn</c>（2026-12-09）。</summary>
+        public static bool ReturnCastThisTurn(GameCore core, Player me)
+            => core?.TurnEngine != null && ReferenceEquals(ReturnCastPlayer, me)
+               && ReturnCastTurn == core.TurnEngine.TurnNumber;
+
+        /// <summary>脚本回合刻度（2026-12-09 自 GreenRampStrategy.InScriptTurn 下沉，真源在此）：
+        /// 自己回合且刻度 ∈ {3, 5, ≥7} 时返回 3/5/7，其余（非自己回合 / 刻度 1、2、4、6 / 无回合引擎）= 0。
+        /// T 编号是**全局回合刻度**，不是「自己的第 N 回合」：先手 T3/T5/T7 = 全局 3/5/7，
+        /// 后手 = 全局 4/6/8（= 双方各自第 2/3/4 次行动）。</summary>
+        public static int ScriptTurnScale(GameCore core, Player me)
+        {
+            if (core?.TurnEngine == null || !ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return 0;
+            int tScale = TurnScale(core, me);
+            if (tScale == 3) return 3;
+            if (tScale == 5) return 5;
+            if (tScale >= 7) return 7;
+            return 0;
+        }
+
+        /// <summary>刻度 1/3 强制落点档的目标卡名（2026-12-09 自 GreenRampStrategy.OrderTargetCandidates 下沉）：
+        /// T1/T2（刻度 1）两层 −2 都落在沃土；T3/T4（刻度 3）——先手在归根打出前给归根（2026-12-01 用户口径·
+        /// 先手 T3 固定序「沃土 → 小精灵 → 牺牲 → 归根」：−2 必须落到归根 6→4，否则献完 5 地只有 5 彩、
+        /// 归根永远放不出来），归根已打给沃土#3；后手 T4 给沃土。
+        /// 返回 null = 本档不适用（非循环套 / 候选里没有该卡）→ 调用方走评分档。
+        /// 只对**脚本座**生效：训练模型座自 2026-12-09 收窄作用域后只在路线局刻度 ≥5 调用排序
+        ///（TideHeadlessDriver.ModelSeatTargetOrder），刻度 1/3 不接管、照旧走 AiOrder。</summary>
+        public static string CostDownForcedName(GameCore core, Player me, List<Entity> list, bool returnUsedThisTurn)
+        {
+            if (list == null || !IsLoopDeck(core, me)) return null;
+            int scale = TurnScale(core, me);
+            if (scale != 1 && scale != 3) return null;
+            bool preferReturn = scale == 3 && ReferenceEquals(core.Player1, me) && !returnUsedThisTurn;
+            if (preferReturn && list.Any(e => e is Card cr && NameOf(cr) == NameReturn)) return NameReturn;
+            return list.Any(e => e is Card cb && NameOf(cb) == NameBloom) ? NameBloom : null;
+        }
+
+        /// <summary>小精灵「专一：为一手牌添加 2 层绿色费用减少指示物」的落点排序——**脚本座与训练模型座
+        /// 共享序单源**（2026-12-09 用户定案 A：模型座的自动选目标接上脚本排序；规则原样迁自
+        /// GreenRampStrategy.OrderTargetCandidates 的 AddCostDownGreen 分支，脚本行为逐位不变）。
+        /// 调用方：脚本座 = GreenRampStrategy（所有刻度）；训练模型座 = 驱动 ModelSeatTargetOrder，
+        /// **只在路线局刻度 ≥5**（2026-12-09 收窄：M3 才是用户要修的段，刻度 1/3 与非路线局不接管）。
+        /// · 强制档（<see cref="CostDownForcedName"/> 非空）：只在该同名卡里挑「已带层数最多 → 费用最高」
+        ///   的那张（2026-11-15 用户推导：两层 −2 要落在同一张沃土上，6→2）。模型座不在刻度 1/3 调用，
+        ///   本档实际只对脚本座生效。
+        /// · 评分档：先剔小精灵（2026-12-05 用户口径：减费不给小精灵——1 费卡吃 −2 溢出；手里只剩精灵才
+        ///   回退原列表，避免专一原子空转），按 <see cref="CostDownTargetScore"/> 降序 → 层数降序 → 费用降序。
+        /// 状态由调用方给（本类只读 GameCore、不持有策略状态机）：returnUsedThisTurn=本回合归根已打
+        /// （脚本=策略静态标记；模型座=<see cref="ReturnCastThisTurn"/>）；scriptTurn=<see cref="ScriptTurnScale"/>；
+        /// bothCastable=本回合能否「归根 + 沃土」一起开。
+        /// returnFirst（2026-12-09 用户定案 A，训练模型座传 true / 脚本座 false）= 刻度 ≥5 且归根本回合还没打时
+        /// **先给归根**、不给沃土。只有这一处两座不同：脚本座维持「手里有沃土先给沃土」（为脚本 T5 固定序
+        /// 「先沃土后归根」设计）；模型不走那条序——改前基线 88 个 M3 回合里，模型放完小精灵同回合打出沃土的
+        /// 只有 17%、打出归根的 50%，照搬脚本规则会把一半以上的减费落在当回合不用的沃土上。
+        /// 模型座另加一条（2026-12-09）：**绿费已经是 0 的卡不再吃减费**（强制档只挑同名里绿费未清的册，
+        /// 评分档把绿费已清的卡压到 0.5 分，见 <see cref="SeatCostDownScore"/>）——每层绿费 −1（阿格洛斯 3 绿、
+        /// 归根 / 沃土 6 绿），减到 0 之后再叠只是浪费，让给下一个还要绿费的卡。</summary>
+        public static List<Entity> OrderCostDownTargets(GameCore core, Player me, List<Entity> list,
+            bool returnUsedThisTurn, int scriptTurn, bool bothCastable, bool returnFirst = false)
+        {
+            if (list == null) return null;
+            string forced = CostDownForcedName(core, me, list, returnUsedThisTurn);
+            if (forced != null)
+            {
+                var forcedCards = list.Where(e => e is Card c0 && NameOf(c0) == forced).ToList();
+                // 模型座追加（2026-12-09）：绿费已经是 0 的那几册不再吃减费——同名里只挑还有绿费可减的；
+                // 一册都没有时落到下面的评分档，把减费让给还要绿费的卡。
+                if (returnFirst)
+                    forcedCards = forcedCards.Where(e => GreenCostRemaining(e as Card) > 0f).ToList();
+                if (forcedCards.Count > 0)
+                    return forcedCards
+                        .OrderByDescending(e => e is Card c1 ? c1.GetCounterCount(CounterRules.CostDownGreenCounter) : 0)
+                        .ThenByDescending(e => e is Card c2 ? GameActions.GetCardCost(c2, 0).Total : 0f)
+                        .ToList();
+            }
+            var nonSpirit = list.Where(e => e is Card cc && NameOf(cc) != NameSpirit).ToList();
+            if (nonSpirit.Count > 0) list = nonSpirit;
+            if (returnFirst)
+                return list
+                    .OrderByDescending(e => e is Card c6 ? SeatCostDownScore(c6, core, me, bothCastable, returnUsedThisTurn, scriptTurn) : 0f)
+                    .ThenByDescending(e => e is Card c7 ? c7.GetCounterCount(CounterRules.CostDownGreenCounter) : 0)
+                    .ThenByDescending(e => e is Card c8 ? GameActions.GetCardCost(c8, 0).Total : 0f)
+                    .ToList();
+            return list
+                .OrderByDescending(e => e is Card c3 ? CostDownTargetScore(NameOf(c3), core, me, bothCastable, returnUsedThisTurn, scriptTurn, returnFirst) : 0f)
+                .ThenByDescending(e => e is Card c4 ? c4.GetCounterCount(CounterRules.CostDownGreenCounter) : 0)
+                .ThenByDescending(e => e is Card c5 ? GameActions.GetCardCost(c5, 0).Total : 0f)
+                .ToList();
+        }
+
+        /// <summary>这张卡还剩多少绿费要付（折后账单的绿分量；= 0 表示绿减费对它已经没有用）。</summary>
+        public static float GreenCostRemaining(Card card)
+        {
+            if (card == null) return 0f;
+            var bill = ElementPaymentValidator.NormalizeBill(GameActions.GetCardCost(card, 0));
+            return bill != null && bill.TryGetValue(ManaType.Green, out int g) ? g : 0f;
+        }
+
+        /// <summary>模型座评分档（returnFirst=true，2026-12-09）：名字分照 <see cref="CostDownTargetScore"/>，
+        /// 但**绿费已经是 0 的卡统一压到 0.5**——排在所有还要绿费的候选之后、小精灵（−1）之前。
+        /// 动机：同名并列规则是脚本同款「层数多的优先」。归根优先落地后的冒烟（第 3 轮，训练段 425 次）里，
+        /// 21% 的减费落在绿费已经减完的卡上（后段 M3 37%），其中 88 次里 87 次手里还有别的卡要绿费。
+        /// 这一条把那部分让给下一个还要绿费的卡（另一册归根 → 阿格洛斯 → 沃土）。脚本座不走这里。</summary>
+        private static float SeatCostDownScore(Card card, GameCore core, Player me, bool bothCastable,
+            bool returnUsedThisTurn, int scriptTurn)
+        {
+            float s = CostDownTargetScore(NameOf(card), core, me, bothCastable, returnUsedThisTurn, scriptTurn, returnFirst: true);
+            if (s < 0f) return s;
+            return GreenCostRemaining(card) > 0f ? s : 0.5f;
+        }
+
+        /// <summary>减费落点评分（分高者先选；2026-12-09 自 GreenRampStrategy.CostDownTargetScore 两段重载原样下沉）。
+        /// 参数含义见 <see cref="OrderCostDownTargets"/>。</summary>
+        public static float CostDownTargetScore(string name, GameCore core, Player me, bool bothCastable,
+            bool returnUsedThisTurn, int scriptTurn, bool returnFirst = false)
+        {
+            if (name == null) return 0f;
+            // 2026-12-05 用户口径（使用限制）：**小精灵的减费不给小精灵**——同类白烧（1 费卡吃 −2 溢出），
+            // 且 T4 回收后按权重打出的精灵把 −2 落到归根上，T6 的 10 地局才能「全献 → 归根 4 → 放 10 地 = 16 ≥ 15」。
+            // 降到最低分而非直接排除：手里只剩精灵时仍能选，避免专一原子空转。
+            if (name == NameSpirit) return -1f;
+            // 脚本回合（2026-11-15 T5 循环）：折扣要落在「本回合真要打的那张」——
+            // T3 给沃土（成长引擎），T5/T7 给归根（回收 4→2 是循环的启动费）。
+            // 旧口径在 T5 会把折扣给沃土（6→4），归根仍是 4 费，回收永远差费打不出来。
+            // T1/T3 循环：两层 -2 都必须落在沃土（6→2），不能给归根。
+            // 2026-12-01 用户口径：T4 固定段的减费目标**固定给归根**（回收是启动费的关键；
+            // 小精灵在 T4 放下去后，−2 一律落到手里的归根上，不给沃土）。
+            if (IsLoopDeck(core, me) && TurnScale(core, me) == 3)
+            {
+                // 先手 T3 分两段：归根还没打 → −2 给归根；归根打完（回收后排段）→ −2 给沃土#3。
+                bool returnDone = returnUsedThisTurn;
+                if (ReferenceEquals(core.Player1, me) ? !returnDone : true)
+                {
+                    if (name == NameReturn) return 130f;
+                    if (name == NameBloom) return 60f;
+                }
+                else
+                {
+                    if (name == NameBloom) return 130f;
+                    if (name == NameReturn) return 60f;
+                }
+            }
+            if (IsLoopDeck(core, me) && TurnScale(core, me) == 1)
+            {
+                if (name == NameBloom) return 130f;
+                if (name == NameReturn) return 60f;
+            }
+            if (scriptTurn >= 5)
+            {
+                // 2026-12-01（先手 T5 费算术）：归根本回合**已经打过** → 这张 −2 必须落到阿格洛斯（15→13）。
+                // 旧口径「沃土在手→给沃土；沃土不在→给归根」在 T5 会把 −2 扔给已经被 ShouldHold 留手的归根，
+                // 折扣白烧（实测 seed 20261222：−2 落在手里的归根上，阿格洛斯仍是 15 费）。
+                // 归根已用 = 本回合不会再打第二张，此时阿格洛斯是唯一消费点。
+                if (returnUsedThisTurn && name == NamePanther
+                    && HandCopies(core, me, NamePanther) > 0) return 140f;
+                // T5 固定序（脚本座）：沃土在手里 → 折扣给沃土（6→4，腾出 4 费给归根）；
+                // 沃土在墓地、要靠归根捞 → 折扣给归根（4→2，先让回收转起来）。
+                // 模型座差异（2026-12-09，returnFirst=true，用户原话「先给归根、归根用过才给阿格洛斯」）：
+                // 不看手里有没有沃土，一律走「给归根」那一档（归根 130 / 沃土 60；归根已打则阿格洛斯 140
+                // 在上）；手里没有归根时沃土只有 60，落到下面的阿格洛斯档（≥6 地 120）。
+                bool bloomInHand = !returnFirst && HandCopies(core, me, NameBloom) > 0;
+                if (bloomInHand)
+                {
+                    if (name == NameBloom) return 130f;
+                    if (name == NameReturn) return 60f;
+                }
+                else
+                {
+                    if (name == NameReturn) return 130f;
+                    if (name == NameBloom) return 60f;
+                }
+            }
+            // 7 地之后手里有阿格洛斯/荒原猎兽 → 折扣优先给终端（阿格洛斯 15→13 正好是「9 地 + 牺牲3 + 补1地」
+            // 能凑到的数）；否则走成长/回收的旧口径。
+            if (name == NamePanther && HandCopies(core, me, NamePanther) > 0
+                && TotalLands(core, me) >= 6) return 120f;
+            if (name == NameBeast && HandCopies(core, me, NameBeast) > 0
+                && TotalLands(core, me) >= 6) return 110f;
+            // 旧口径兜底（2026-11-15）：能「回收 + 成长」同回合开 → **先给回收**（归根 4→2，两者合计 2+6=8）；
+            // 只能开一张 → 给成长（沃土 6→4，先把引擎点起来）；其它手牌兜底。
+            if (bothCastable)
+            {
+                if (name == NameReturn) return 100f;
+                if (name == NameBloom) return 80f;
+                return 10f;
+            }
+            if (name == NameBloom) return 100f;
+            if (name == NameReturn) return 70f;
+            return 10f;
+        }
 
         // ===== 卡名常量（与 GreenRampStrategy 同值；策略侧改为引用这里） =====
 

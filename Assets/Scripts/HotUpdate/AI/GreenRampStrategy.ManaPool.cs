@@ -92,93 +92,17 @@ namespace CardCore.AI
             return 100f;
         }
 
-        /// <summary>减费落点（2026-11-15 用户口径）：能「回收 + 成长」同回合开 → **先给回收**（归根 4→2，
-        /// 两者合计 2+6=8）；只能开一张 → 给成长（沃土 6→4，先把引擎点起来）；其它手牌兜底。</summary>
-        private static float CostDownTargetScore(string name, bool bothCastable)
-        {
-            if (name == null) return 0f;
-            if (bothCastable)
-            {
-                if (name == NameReturn) return 100f;
-                if (name == NameBloom) return 80f;
-                return 10f;
-            }
-            if (name == NameBloom) return 100f;
-            if (name == NameReturn) return 70f;
-            return 10f;
-        }
+        // 减费落点排序与评分（CostDownTargetScore 两段重载）2026-12-09 原样下沉 GreenPlan
+        //（OrderCostDownTargets / CostDownTargetScore / CostDownForcedName）——脚本座与训练模型座共享序单源。
 
         /// <summary>这张手牌是否已经吃过小精灵的「费用降低（绿）」——同一张卡只减一次费。</summary>
         private static bool AlreadyDiscounted(Card c)
             => c != null && c.GetCounterCount(CounterRules.CostDownGreenCounter) > 0;
 
-        /// <summary>减费落点（带暗影豹版）：7 地之后手里有暗影豹 → 折扣优先给暗影豹
-        /// （14→12 正好是「9 地 + 牺牲3 + 补1地」能凑到的数）；否则走成长/回收的旧口径。</summary>
-        private static float CostDownTargetScore(string name, GameCore core, Player me, bool bothCastable)
-        {
-            if (name == null) return 0f;
-            // 2026-12-05 用户口径（使用限制）：**小精灵的减费不给小精灵**——同类白烧（1 费卡吃 −2 溢出），
-            // 且 T4 回收后按权重打出的精灵把 −2 落到归根上，T6 的 10 地局才能「全献 → 归根 4 → 放 10 地 = 16 ≥ 15」。
-            // 降到最低分而非直接排除：手里只剩精灵时仍能选，避免专一原子空转。
-            if (name == NameSpirit) return -1f;
-            // 脚本回合（2026-11-15 T5 循环）：折扣要落在「本回合真要打的那张」——
-            // T3 给沃土（成长引擎），T5/T7 给归根（回收 4→2 是循环的启动费）。
-            // 旧口径在 T5 会把折扣给沃土（6→4），归根仍是 4 费，回收永远差费打不出来。
-            // T1/T3 循环：两层 -2 都必须落在沃土（6→2），不能给归根。
-            // 2026-12-01 用户口径：T4 固定段的减费目标**固定给归根**（回收是启动费的关键；
-            // 小精灵在 T4 放下去后，−2 一律落到手里的归根上，不给沃土）。
-            if (IsLoopDeck(core, me) && TurnScale(core, me) == 3)
-            {
-                // 先手 T3 分两段：归根还没打 → −2 给归根；归根打完（回收后排段）→ −2 给沃土#3。
-                bool returnDone = _returnUsedThisTurn;
-                if (ReferenceEquals(core.Player1, me) ? !returnDone : true)
-                {
-                    if (name == NameReturn) return 130f;
-                    if (name == NameBloom) return 60f;
-                }
-                else
-                {
-                    if (name == NameBloom) return 130f;
-                    if (name == NameReturn) return 60f;
-                }
-            }
-            if (IsLoopDeck(core, me) && TurnScale(core, me) == 1)
-            {
-                if (name == NameBloom) return 130f;
-                if (name == NameReturn) return 60f;
-            }
-            if (InScriptTurn(core, me, out int scriptTurn) && scriptTurn >= 5)
-            {
-                // 2026-12-01（先手 T5 费算术）：归根本回合**已经打过** → 这张 −2 必须落到阿格洛斯（15→13）。
-                // 旧口径「沃土在手→给沃土；沃土不在→给归根」在 T5 会把 −2 扔给已经被 ShouldHold 留手的归根，
-                // 折扣白烧（实测 seed 20261222：−2 落在手里的归根上，阿格洛斯仍是 15 费）。
-                // 归根已用 = 本回合不会再打第二张，此时阿格洛斯是唯一消费点。
-                if (_returnUsedThisTurn && name == NamePanther
-                    && HandCopies(core, me, NamePanther) > 0) return 140f;
-                // T5 固定序：沃土在手里 → 折扣给沃土（6→4，腾出 4 费给归根）；
-                // 沃土在墓地、要靠归根捞 → 折扣给归根（4→2，先让回收转起来）。
-                bool bloomInHand = HandCopies(core, me, NameBloom) > 0;
-                if (bloomInHand)
-                {
-                    if (name == NameBloom) return 130f;
-                    if (name == NameReturn) return 60f;
-                }
-                else
-                {
-                    if (name == NameReturn) return 130f;
-                    if (name == NameBloom) return 60f;
-                }
-            }
-            if (name == NamePanther && HandCopies(core, me, NamePanther) > 0
-                && TotalLands(core, me) >= 6) return 120f;
-            if (name == NameBeast && HandCopies(core, me, NameBeast) > 0
-                && TotalLands(core, me) >= 6) return 110f;
-            return CostDownTargetScore(name, bothCastable);
-        }
-
         /// <summary>这一回合能不能把「回收 + 成长」一起开出来（归根 4 + 沃土 6 − 2 层减费 = 8 费）。
-        /// 可达费 = 未横置地 + 临时 + 可祭横置地 + 手牌可铺地（牺牲腾槽后补地的量）。</summary>
-        private static bool CanCastReturnAndBloom(GameCore core, Player me)
+        /// 可达费 = 未横置地 + 临时 + 可祭横置地 + 手牌可铺地（牺牲腾槽后补地的量）。
+        /// 2026-12-09 改 internal：训练驱动给模型座算减费落点时也走这一份（纯状态判据，不读策略状态机）。</summary>
+        internal static bool CanCastReturnAndBloom(GameCore core, Player me)
         {
             if (HandCopies(core, me, NameReturn) == 0 || HandCopies(core, me, NameBloom) == 0) return false;
             if (ReturnHeldEarly(core, me)) return false;          // 回收留手期不抢折扣（T3/T4 只做成长）

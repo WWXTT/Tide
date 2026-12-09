@@ -114,6 +114,23 @@ namespace CardCore
         /// 返回 null/空 = 不改动。</summary>
         public static Func<TargetSelectionRequest, List<Entity>> AiOrder { get; set; }
 
+        /// <summary>决策方级排序钩子（2026-12-09，训练模型座专用）：仅 AI/无头自动选择路径生效，**先于
+        /// <see cref="AiOrder"/> 咨询**——返回非空列表 = 接管本次请求的候选序（不再走 AiOrder）；
+        /// 返回 null/空 = 不接管、照旧走 AiOrder。
+        /// 动机：AiOrder 是**当回合脚本策略**装的闭包且不卸载（SimpleAI 口径「下一回合由下一个 AI 覆盖」），
+        /// 轮到未绑定策略的座位（训练模型座）时，它的自动选目标也会被对手策略代排（打红 = 手牌原序）。
+        /// 本钩子给这类座位一个显式的排序口；默认 null = 行为与从前逐位相同（脚本局/游戏内无人设置）。</summary>
+        public static Func<TargetSelectionRequest, List<Entity>> AiOrderOverride { get; set; }
+
+        /// <summary>调用方级排序钩子（2026-12-09，修执行器「双减费」）：仅 AI/无头自动选择路径生效，
+        /// **先于 <see cref="AiOrderOverride"/> 与 <see cref="AiOrder"/> 咨询**——返回非空列表 = 用它做候选序；
+        /// null/空 = 往下照常（决策方级钩子 → AiOrder）。
+        /// 给「同步代打一段动作、已为触发原子指定好落点」的调用方用（训练路线执行器
+        /// <c>GreenOptionExecutor.Cast</c>）：小精灵的「专一：为一手牌 +2 层」是登场触发原子，落点由这里的
+        /// 自动选目标决定，预选目标带不进去——不接管的话落点跟 AiOrder（对手策略闭包 ≈ 手牌原序）走，
+        /// 与调用方指定的那张不一致。调用方须在同步段内设置、finally 还原；默认 null = 行为与从前逐位相同。</summary>
+        public static Func<TargetSelectionRequest, List<Entity>> ExplicitAutoOrder { get; set; }
+
         /// <summary>超时下限（回合 1）。</summary>
         private const float BaseTimeout = 10f;
         /// <summary>每回合增量。</summary>
@@ -186,11 +203,24 @@ namespace CardCore
             if (Current == null || (req.Chooser != null && req.Chooser.IsAI))
             {
                 var order = AiOrder;
-                if (order != null)
+                // 排序钩子咨询顺序（2026-12-09）：调用方级（ExplicitAutoOrder：执行器代打指定的落点）→
+                // 决策方级（AiOrderOverride）→ AiOrder（原行为）。前者返回非空即接管；null/空 往下回落。
+                string orderSrc = "-";
+                List<Entity> ordered = null;
+                var explicitOrder = ExplicitAutoOrder;
+                if (explicitOrder != null) { ordered = explicitOrder(req); orderSrc = "explicit"; }
+                if ((ordered == null || ordered.Count == 0) && AiOrderOverride != null)
                 {
-                    var ordered = order(req);
-                    if (ordered != null && ordered.Count > 0) req.Candidates = ordered;
+                    ordered = AiOrderOverride(req);
+                    orderSrc = "seat";
                 }
+                if ((ordered == null || ordered.Count == 0) && order != null)
+                {
+                    ordered = order(req);
+                    orderSrc = "aiorder";
+                }
+                if (ordered != null && ordered.Count > 0) req.Candidates = ordered;
+                else orderSrc = "none";
                 int take = req.MinCount;
                 if (req.MinCount <= 0 && req.MaxCount > 1) take = req.Candidates.Count;
                 // 2026-11-29 三方圆一：目标必须由决策方显式给出；走到这里=有人没给（脚本/模型 bug）。
@@ -198,6 +228,26 @@ namespace CardCore
                 if (req.PromptAtom == AtomicEffectType.Sacrifice || req.PromptAtom == AtomicEffectType.Dormancy)
                     Console.WriteLine($"[TargetAuto] {req.PromptAtom} 走了引擎代选（候选 {req.Candidates.Count}，取 {take}）"
                                       + "——目标应由决策方显式给出");
+                // 诊断（2026-12-09，TIDE_DEBUG_GREEN=1）：候选全是卡的**自动选目标**（无头/AI 路径）实际候选序
+                //（钩子重排之后，首张 = 被选中的）。小精灵「专一：为一手牌 +2 层」的落点看这里：该原子嵌在
+                // FXGREEN09 的 branch.then 里，经 ResolveRewardTargetsAsync 发请求，PromptAtom=AddCostDownGreen。
+                // 脚本座由 AiOrder（本座策略）排序；训练模型座由 AiOrderOverride（驱动装的减费共享序）排序；
+                // 执行器代打的小精灵由 ExplicitAutoOrder 钉在指定落点（2026-12-09 修双减费）。src = 实际生效的
+                // 排序来源（explicit / seat / aiorder / none）。只打印，不改选择。
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1"
+                    && req.Candidates.Count > 0 && req.Candidates.All(c => c is CardWrapper))
+                {
+                    var dbg = new System.Text.StringBuilder("[pick-auto] chooser=" + (req.Chooser?.Name ?? "?")
+                        + " atom=" + req.PromptAtom + " fx=" + (req.PromptEffectId ?? "-") + " take=" + take
+                        + " src=" + orderSrc + " | cands=");
+                    foreach (var c in req.Candidates)
+                    {
+                        var cw = c as CardWrapper;
+                        dbg.Append(' ').Append(cw?.GetData()?.CardName ?? "?").Append("x")
+                            .Append(EntityEffectExtensions.GetCounterCount(c, CardCore.Attribute.CounterRules.CostDownGreenCounter));
+                    }
+                    Console.WriteLine(dbg.ToString());
+                }
                 return AutoSelect(req.Candidates, take);
             }
 

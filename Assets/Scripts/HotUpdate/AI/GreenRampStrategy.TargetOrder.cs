@@ -200,43 +200,17 @@ namespace CardCore.AI
                     .ToList();
             }
 
-            // 减费落点（2026-11-15 用户口径）：**能「回收 + 成长」一起开 → 先给回收**（归根 4→2，
-            // 两者合计 2+6=8）；只能开一张 → 给成长；**允许两层 −2 叠在同一张沃土上**
-            // （用户 T3 线：T1 和 T3 的小精灵都给沃土 → 6−4 = 2，先出沃土再牺牲 2 横置地、保留小精灵）。
+            // 减费落点：规则与历次用户口径（2026-11-15 / 12-01 / 12-05）见 GreenPlan.OrderCostDownTargets /
+            // GreenPlan.CostDownTargetScore——2026-12-09 原样下沉（用户定案 A：脚本座与训练模型座共用同一个
+            // 排序函数；脚本座行为逐位不变，returnFirst 取默认 false）。本策略的状态只出两样：
+            // 归根已打标记、CanCastReturnAndBloom。
             if (atom == AtomicEffectType.AddCostDownGreen)
             {
-                // T1/T3 两层 -2 强制都落在沃土，且优先已经带一层的那张（6→4→2）。
-                // 例外（2026-12-01 用户口径·先手 T3 固定序「沃土 → 小精灵 → 牺牲 → 归根」）：
-                // 归根还没打时，小精灵的 −2 **必须落到归根**（6→4）——否则献完 5 地只有 5 彩，归根永远放不出来。
-                if (IsLoopDeck(core, me) && (TurnScale(core, me) == 1 || TurnScale(core, me) == 3))
-                {
-                    bool preferReturn = TurnScale(core, me) == 3
-                        && ReferenceEquals(core.Player1, me)
-                        && !_returnUsedThisTurn;
-                    var want = preferReturn
-                        ? list.Where(e => e is Card cr && NameOf(cr) == NameReturn).ToList()
-                        : new List<Entity>();
-                    if (want.Count == 0)
-                        want = list.Where(e => e is Card cb && NameOf(cb) == NameBloom).ToList();
-                    if (want.Count > 0)
-                        return want
-                            .OrderByDescending(e => e is Card c2 ? c2.GetCounterCount(CounterRules.CostDownGreenCounter) : 0)
-                            .ThenByDescending(e => e is Card c3 ? GameActions.GetCardCost(c3, 0).Total : 0f)
-                            .ToList();
-                }
-                bool both = CanCastReturnAndBloom(core, me);
-                // 2026-12-05 用户口径：小精灵的减费不给小精灵——有非精灵候选就先把精灵排除；
-                // 手里只剩精灵（极端）才回退到原列表，避免专一原子无目标空转。
-                var nonSpirit = list.Where(e => e is Card cc && NameOf(cc) != NameSpirit).ToList();
-                if (nonSpirit.Count > 0) list = nonSpirit;
-                var ordered = list
-                    .OrderByDescending(e => e is Card c2 ? CostDownTargetScore(NameOf(c2), core, me, both) : 0f)
-                    // 用户推导（2026-11-15 T3）：**两层 −2 要落在同一张沃土上**（6→2）——
-                    // 所以同名候选里优先挑「已经带了一层折扣」的那张。
-                    .ThenByDescending(e => e is Card c3 ? c3.GetCounterCount(CounterRules.CostDownGreenCounter) : 0)
-                    .ThenByDescending(e => e is Card c4 ? GameActions.GetCardCost(c4, 0).Total : 0f)
-                    .ToList();
-                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                var ordered = GreenPlan.OrderCostDownTargets(core, me, list, _returnUsedThisTurn,
+                    GreenPlan.ScriptTurnScale(core, me), CanCastReturnAndBloom(core, me));
+                // 留痕口径不变：只有评分档打印（强制档 = 刻度 1/3 且候选里有目标卡）。
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1"
+                    && GreenPlan.CostDownForcedName(core, me, list, _returnUsedThisTurn) == null)
                     Console.WriteLine($"[dbg-disc] turn={TurnScale(core, me)} p{(ReferenceEquals(core.Player1, me) ? 1 : 2)}"
                         + $" pick={NameOf(ordered.FirstOrDefault() as Card)}"
                         + $" order={string.Join(",", ordered.OfType<Card>().Select(NameOf))}");

@@ -1182,7 +1182,8 @@ def train(args: Args):
             for env_id, e in enumerate(envs):
                 obs, rstate, pend_ret, pend_len, pend_shaping, seat, carry_info = carries[env_id]
                 # v24 P2：key 铺地行退火（三段表）——按窗口起始 global_step 算本窗口档位；
-                # 评估/探针不走这里（evaluate_greedy 直接 argmax，无 mask）
+                # 评估/探针不走这里（evaluate_greedy 为采样口径、不套 key mask；P1 2026-11-25 起评估动作
+                # = categorical 采样，旧注「直接 argmax」已过时）
                 km_sev, km_release = key_mask_schedule(
                     global_step, args.key_mask_expand, args.key_mask_until, args.key_mask_release)
                 cur_key_mask = None if km_sev is None else (km_sev, km_release)
