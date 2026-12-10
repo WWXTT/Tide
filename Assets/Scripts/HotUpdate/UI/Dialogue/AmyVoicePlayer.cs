@@ -21,8 +21,9 @@ namespace SynergyUI.Dialogue
     [DisallowMultipleComponent]
     public sealed class AmyVoicePlayer : MonoBehaviour
     {
-        /// <summary>配音目录（编辑器 AssetDatabase 兜底路径；YooAsset 地址=文件名，Audio 组）。</summary>
-        private const string VoiceFolder = "Assets/Audio/Voice/Amy/";
+        /// <summary>配音目录（编辑器 AssetDatabase 兜底路径；YooAsset 地址=文件名，Audio 组）。
+        /// internal：变身配音（Live2DTalkBridge.TransformForm）与行配音同目录同口径。</summary>
+        internal const string VoiceFolder = "Assets/Audio/Voice/Amy/";
 
         /// <summary>预制体烘焙的音源节点名（AudioSource 挂在 panel-dialogue 的这个子节点上）。</summary>
         private const string VoiceNodeName = "amy-voice";

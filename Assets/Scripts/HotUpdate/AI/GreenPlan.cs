@@ -36,11 +36,14 @@ namespace CardCore.AI
         /// 只在模型侧动作应用成功后写（TrackModelBehavior）；新局清零。</summary>
         public static int SacrificeCastTurn;
 
-        /// <summary>P0 引导（2026-12-04）：绿 T5 窗口「先打沃土」的引导档（0=关 / 1=沃土首步）。
+        /// <summary>P0 引导（2026-12-04）：绿 T5 窗口「先打沃土」的引导档（0=关 / 1=沃土首步 / 2=四段全程 /
+        /// 3=只教 M1/M2 / 4=M3 完整档）。
         /// reset 协议 greenGuide 下发，训练侧按 global_step 退火（train 的 --green-guide-steps）：
         /// 早期强制把「沃土」摆到模型面前（随机初策略在「不打沃土不许献 + 沃土不可当土地烧」
         /// 双闸下只能空过，20k 实测 1/36 胜），退火后回全表由策略自己决定。
-        /// 只作用于 LegalActionEnumerator.Enumerate 的模型主表；脚本/评估不下发=0（零行为差）。</summary>
+        /// 只作用于 LegalActionEnumerator.Enumerate 的模型主表；脚本/评估不下发=0（零行为差）。
+        /// 2026-12-10 档 4：不走本类下面四个段判据，改按 M3 单步教师的「下一步」收表
+        /// （LegalActionEnumerator.ApplyGreenM3Guide）；1/2/3 档的判据与行为逐位不变。</summary>
         public static int GuideMode;
 
         /// <summary>M1 判别闸（2026-12-07 用户口径「辅助只减操作负担，不减判断」）：
@@ -443,6 +446,40 @@ namespace CardCore.AI
             => (core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>())
                 .Count(c => c != null && c.IsAlive && NameOf(c) == NamePanther);
 
+        // ===== M1–M3 全代打（2026-12-10 用户定案）=====
+
+        /// <summary>「M1–M3 全代打」总开关（2026-12-10 用户定案：先出一版 M1 到 M3 全由脚本代打的，
+        /// 固定成果）。开 = 绿循环卡组的模型座前几回合由脚本（SimpleAI + GreenRampStrategy，
+        /// 与脚本座同一套代码）整回合代打，交棒判据见 <see cref="RouteProxyDrives"/>；
+        /// 关（环境变量 `TIDE_ROUTE_PROXY=0`）= 各座照旧（模型座从第一回合起自己打），**默认开**。
+        /// 两个入口同读本开关：训练侧 = 前缀重放 `greenPrefixMode=4`（TideHeadlessDriver.RunGreenPrefix），
+        /// 游戏内 = RouteProxyAiDriver（木桩难度 2「AI」的复合回合驱动器）。</summary>
+        public static readonly bool RouteProxyOn =
+            Environment.GetEnvironmentVariable("TIDE_ROUTE_PROXY") != "0";
+
+        /// <summary>全代打最后一个由脚本打的自己回合的刻度（11 = 自己第 6 回合；先手全局 T11 / 后手全局 T12）。
+        /// 阿格洛斯到这一回合还没落地也交棒（不无限代打）。取 11 的依据：脚本座同种子 600 局
+        /// （2026-12-09 `script_trace`，种子基 20261123）阿格洛斯落地时机 自己第 3/4/5/6 回合 =
+        /// 167/12/72/21 局，≤ 第 6 回合覆盖落地局的 90%（272/303）。</summary>
+        public const int RouteProxyLastScale = 11;
+
+        /// <summary>全代打「该谁打」判据（2026-12-10，训练前缀重放与游戏内复合驱动器共用的单源）：
+        /// 在模型座**自己回合开始时**问——真 = 脚本替它打本回合，假 = 模型自己打本回合。
+        /// 真 = 开关开 ∧ 是它的回合 ∧ 循环卡组 ∧ 自己场上没有存活阿格洛斯 ∧ 刻度 ≤ <see cref="RouteProxyLastScale"/>。
+        /// 所以：M1/M2/M3 三个刻度（1/3/5）必由脚本打；M3 当回合没落地时脚本接着打尾段
+        ///（铺到 11 地 + 出阿格洛斯），落地后的下一个自己回合起归模型；最晚自己第 7 回合归模型。
+        /// 调用约定：**一局只交棒一次**——首次返回假即交棒，之后不再问（交棒后阿格洛斯离场不回头；
+        /// 前缀重放本就是一次性的，RouteProxyAiDriver 自己记已交棒位）。
+        /// 与本类其余判据同约束：只读 GameCore、不持有跨回合状态。</summary>
+        public static bool RouteProxyDrives(GameCore core, Player me)
+        {
+            if (!RouteProxyOn || core?.TurnEngine == null || me == null) return false;
+            if (!ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
+            if (!IsLoopDeck(core, me)) return false;
+            if (AgrosOnField(core, me) > 0) return false;
+            return TurnScale(core, me) <= RouteProxyLastScale;
+        }
+
         // ===== keep 集 / 启动判据（原样提取） =====
 
         /// <summary>keep 集（「能不能进地」的唯一真源，原样提取自策略）：
@@ -750,10 +787,12 @@ namespace CardCore.AI
         /// <summary>P0 引导·M1 段（2026-12-05）：刻度 1（先手 T1 / 后手 T2）把 M1 option 摆到模型面前。
         /// M1 的固定线（先手：1 地→精灵→献 1→精灵#2；后手：2 地→精灵×2→献 2→沃土）由
         /// `GreenOptionExecutor.ExecuteM1Perfect` 整段执行；模型只决定「点不点」。
-        /// 判据与 M1 option 行同源（`M1ShouldStart`）——引导期只收表，不改行是否存在。</summary>
+        /// 判据与 M1 option 行同源（`M1ShouldStart`）——引导期只收表，不改行是否存在。
+        /// 只在档 2/3 生效（2026-12-10 写明：档 4 = M3 完整档不教 M1/M2，按「下一步」收表走
+        /// LegalActionEnumerator.ApplyGreenM3Guide，不读本判据）。</summary>
         public static bool M1GuideWanted(GameCore core, Player me)
         {
-            if (GuideMode < 2) return false;
+            if (GuideMode != 2 && GuideMode != 3) return false;
             return M1ShouldStart(core, me);
         }
 
@@ -761,10 +800,11 @@ namespace CardCore.AI
         /// M3 段靠四段引导把操作压到 5~6 步；M2 段同理——T3/T4 的整段（铺到 3/6 → 沃土#2 → 精灵 →
         /// 献 → 归根 → 回铺 → 沃土#3）由 OpenT4 一个 option 代跑，模型只决定「点不点」。
         /// 判据：刻度 3 ∧ 自己回合 ∧ 本回合未打沃土/未献（宏的第一步/献都还没发生）。
-        /// 只负责判「该不该收表」；option 行是否存在由 LegalActionEnumerator 查（CanStart 同源）。</summary>
+        /// 只负责判「该不该收表」；option 行是否存在由 LegalActionEnumerator 查（CanStart 同源）。
+        /// 只在档 2/3 生效（2026-12-10 写明：档 4 = M3 完整档不教 M1/M2，不读本判据）。</summary>
         public static bool OpenT4GuideWanted(GameCore core, Player me)
         {
-            if (GuideMode < 2) return false;
+            if (GuideMode != 2 && GuideMode != 3) return false;
             if (core?.TurnEngine == null || me == null) return false;
             if (!IsLoopDeck(core, me)) return false;
             if (TurnScale(core, me) != 3) return false;

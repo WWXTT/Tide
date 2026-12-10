@@ -12,6 +12,7 @@ namespace SynergyUI.Dialogue
     ///   2026-12-08 增补：voice=该行配音；choicesFrom=答完一行后沿用另一行的未选选项；
     ///   once=选项选过一次后隐藏；requires=登录态条件；action=点击时执行的非跳转动作（复制群号）；
     ///   progress=按玩家进度选跳转目标（「我应该做什么」分支；分支可写 nexts 数组轮转多条回复）。
+    ///   2026-12-09 增补：action=transform（变身形态 + 配音，播完换回本体），见 MainDialogueChoice.action。
     ///
     /// 序列化走 TideJson（public 字段 + 数组，JsonUtility 同口径）；
     /// TideJson 对缺失字段回落字段默认值，所以旧配置加新字段不用迁移。
@@ -75,10 +76,13 @@ namespace SynergyUI.Dialogue
         /// <summary>显示条件：空=总是显示；"loggedOut"=仅未登录；"loggedIn"=仅已登录（大小写不敏感）。</summary>
         public string requires;
 
-        /// <summary>点击时先执行的动作：空=只跳转；"copy"=把 actionValue 写入系统剪贴板。</summary>
+        /// <summary>点击时先执行的动作（大小写不敏感）：空=只跳转；"copy"=把 actionValue 写入系统剪贴板；
+        /// "transform"=立绘换到变身形态（奶蛙）并播放 actionValue 指定的配音，形态按笑声节奏晃动，
+        /// 播完自动换回本体（2026-12-09「AI是什么？」；配音由立绘自己播，对话可以先关）。</summary>
         public string action;
 
-        /// <summary>action 的入参（目前只有 copy 用：要复制的文本，如 QQ 群号）。</summary>
+        /// <summary>action 的入参：copy=要复制的文本（QQ 群号）；transform=配音文件名
+        /// （Assets/Audio/Voice/Amy/ 下不含扩展名，如 奶龙大笑）。</summary>
         public string actionValue;
 
         /// <summary>按玩家进度选跳转目标（空=直接走 next）。按顺序取第一条 when 满足的分支；

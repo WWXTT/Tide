@@ -244,8 +244,8 @@ def make_ppo_update(args):
       b_belief_type_target/valid (N,)：对手下一张出牌类别（0..2）与有效性（信念批次 2026-12-04）
       b_belief_hand_target/b_belief_deck_target (N, N_NAME_POOL)：对手隐藏手牌/牌库卡名桶 multi-label
       b_belief_name_valid (N,)：名字标签有效性（老协议/窗口末=0，不计 loss）
-      b_teacher_row (N,) int32：P2 单步教师 CE 标签（2026-12-07）——info.teacherRow
-      （C# GreenStepTeacher 路线下一步行下标；-1=无教师，该步 CE 不计）
+      b_teacher_row (N,) int32：单步教师 CE 标签（P2 2026-12-07 建；2026-12-10 标签源换成 M3 段）——info.teacherRow
+      （C# GreenStepTeacher.TryNextM3 的 M3 setup 链下一步行下标；-1=无教师，该步 CE 不计）
       诊断十五元组 = (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss,
                     keep_loss, belief_loss, belief_type_acc, gate_loss, gate_acc,
                     teacher_loss, teacher_hit, teacher_rows)
@@ -327,9 +327,9 @@ def make_ppo_update(args):
             gate_correct = (((gate_logits > 0.0) == (b_gate_label > 0.5))
                             .astype(jnp.float32) * b_gate_mask)
             gate_acc = gate_correct.sum() / jnp.maximum(b_gate_mask.sum(), 1.0)
-            # P2 单步教师 CE（2026-12-07，计划 §3.2）：teacherRow≥0 的步对动作 logits 的多类 CE——
-            # 教师行=路线下一步（M1/M2 窗口内）；-1 的步 mask=0 不计（分母护栏 → 0、梯度 0）。
-            # logits 已 key-row-ban（教师行是路线行，不在 ban 里——ban 只烧 key 铺地行）。
+            # 单步教师 CE（P2 2026-12-07 建，计划 §3.2；2026-12-10 标签源 = M3 setup 链下一步）：
+            # teacherRow≥0 的步对动作 logits 的多类 CE；-1 的步 mask=0 不计（分母护栏 → 0、梯度 0）。
+            # logits 已 key-row-ban（教师行不是逐张 key 铺地行，不在 ban 里——ban 只烧 key 铺地行）。
             t_mask = (b_teacher_row >= 0).astype(jnp.float32)
             t_idx = jnp.maximum(b_teacher_row, 0)
             teacher_ce = -logp_all[jnp.arange(b_actions.shape[0]), t_idx]
@@ -414,9 +414,10 @@ class Args:
     gate_aux_coef: float = 0.0
     gate_pos_weight_m1: float = 1.0
     gate_pos_weight_m2: float = 1.0
-    # P2 单步教师 CE（2026-12-07，docs/绿预组_P2_单步教师_20261207.md §3.2）：teacherRow≥0 的步
-    # 对动作 logits 的多类 CE（教师行=路线下一步）；只进 loss、不改 reward/观测；0 = 关（零差）。
-    # 教师行不在 key-row-ban 里（ban 只烧 key 铺地行，路线行非 key），CE 不受影响。
+    # 单步教师 CE（P2 2026-12-07，docs/绿预组_P2_单步教师_20261207.md §3.2；2026-12-10 标签源换成 M3 段）：
+    # teacherRow≥0 的步对动作 logits 的多类 CE（教师行=M3 setup 链下一步，C# 开关 TIDE_M3_TEACHER=1）；
+    # 只进 loss、不改 reward/观测；0 = 关（零差）。
+    # 教师行不在 key-row-ban 里（ban 只烧逐张 key 铺地行；教师的铺地行是 macro 色行、[8]=-1），CE 不受影响。
     teacher_bc_coef: float = 0.0
     # key 铺地行退火三段表（v24 P2，用户拍板 2026-12-01；rollout_common.key_mask_schedule）：
     # step < expand（默认 50k）只禁「烧手里最后一张归根/阿格洛斯」（[8]==2）；expand..until
@@ -475,7 +476,10 @@ class Args:
     green_prefix: int = 0
     # G2-b（2026-12-03）：前缀交棒档——0=整段 Payoff 交模型选（G2-a 口径）；
     # 1=交棒前先跑 Payoff·Setup 的「归根前」段（沃土/精灵/献/精灵减费），模型自己打
-    # 归根→重铺→阿格洛斯。仅在 green_prefix>0 时随 reset 下发（缺省 0=旧行为零差）。
+    # 归根→重铺→阿格洛斯；2=T4 起手交棒（G2-c）；3=T5 定点交棒（G2-T5）；
+    # 4=M1–M3 全代打（2026-12-10）：脚本整线打到阿格洛斯落地后的下一个自己回合才交棒
+    # （判据单源 GreenPlan.RouteProxyDrives，与游戏内 RouteProxyAiDriver 同一条；对全部对手主题生效；
+    # green_prefix 须 ≥7 才轮不到兜底上限）。仅在 green_prefix>0 时随 reset 下发（缺省 0=旧行为零差）。
     green_prefix_mode: int = 0
     # 混合课程（2026-12-03）：前缀局占比——1.0=每局都带（旧行为）；<1 时每局 reset 掷一次，
     # 未命中按自然起局。用途：纯前缀训练会让入口/前期行为退化（20k 实测 M2 53.9→41.2%），
@@ -488,8 +492,10 @@ class Args:
     # 0 = 后手不设闸。位定义在 --green-require-keys 的帮助里（含 128/256 先手线、
     # 512/1024 后手线），先手读 green_require_keys、后手读本项。
     green_require_keys_p2: int = 0
-    # P0 引导（2026-12-04 §16）：前 N 步训练里 T5 窗口第一动作只露「沃土」行（早期课程）。
-    # 0=关（旧行为零差）；到 N 步自动退火回全表。档位 1=沃土首步（唯一档）。
+    # P0 引导（2026-12-04 §16）：前 N 步训练里绿 T5 窗口收表（早期课程）。
+    # 0=关（旧行为零差）；到 N 步自动退火回全表。档位：1=沃土首步 / 2=沃土+铺地+献+归根四段 /
+    # 3=只教 M1/M2 / 4=M3 完整档（2026-12-10：按 M3 单步教师的「下一步」收表，四段 + 尾段；
+    # 教师无步就不收表——与 --teacher-bc-coef 的标签源同一个状态机 GreenStepTeacher.TryNextM3）。
     green_guide_steps: int = 0
     green_guide_mode: int = 1
     green_guide_prob: float = 1.0
@@ -1031,11 +1037,31 @@ def train(args: Args):
     )
 
     def save_model(dir_name, meta):
-        """YOLO 风格模型落盘：固定目录覆盖保存（best/ = 评估最优，last/ = 最新）。"""
+        """YOLO 风格模型落盘：固定目录覆盖保存（best/ = 评估最优，last/ = 最新）。
+        2026-12-10：**先序列化、写临时文件、再原子替换**。旧写法先以 "wb" 打开旧存档再序列化——
+        当日凌晨放开臂 run 在 PPO 更新 OOM 后走退出存档，序列化再次 OOM，把 12 秒前刚存好的
+        last/params.msgpack 清成 0 字节（1 小时训练无可恢复存档）。现在序列化失败不碰旧存档；
+        替换撞上外部读句柄（快照看门狗 Copy-Item）时重试，仍不行才退回直接覆盖。"""
         save_path = log_dir / dir_name
         save_path.mkdir(exist_ok=True)
-        with open(save_path / "params.msgpack", "wb") as f:
-            f.write(flax.serialization.to_bytes(train_state.params))
+        payload = flax.serialization.to_bytes(train_state.params)  # 先序列化：失败时旧存档原样保留
+        tmp_path = save_path / "params.msgpack.tmp"
+        with open(tmp_path, "wb") as f:
+            f.write(payload)
+        try:
+            for _attempt in range(20):
+                try:
+                    tmp_path.replace(save_path / "params.msgpack")
+                    break
+                except PermissionError:
+                    time.sleep(0.5)   # Windows：目标正被别的进程读着，等它放手
+            else:
+                with open(save_path / "params.msgpack", "wb") as f:  # 兜底：直接覆盖（旧写法）
+                    f.write(payload)
+                tmp_path.unlink(missing_ok=True)
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
         meta = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), **meta}
         with open(save_path / "meta.json", "w", encoding="utf-8") as f:
             json.dump(meta, f, ensure_ascii=False, indent=2)
@@ -2135,9 +2161,10 @@ if __name__ == "__main__":
                         help="判别闸 M2 列的正类权重（默认 1.0）；M2 可开率 ~26%%（少数类），"
                              "调高正类权重可压「全答不开」的常数解")
     parser.add_argument("--teacher-bc-coef", type=float, default=None,
-                        help="P2 单步教师 CE 权重（2026-12-07，默认 0=关）：teacherRow≥0 的步对"
-                             "动作 logits 的多类 CE（教师行=路线下一步，标签源 C# GreenStepTeacher，"
-                             "经 info.teacherRow 下发），只进 loss、不进 reward；P2 跑 0.2。"
+                        help="单步教师 CE 权重（P2 2026-12-07 建，默认 0=关）：teacherRow≥0 的步对"
+                             "动作 logits 的多类 CE（教师行=M3 setup 链下一步，标签源 C# GreenStepTeacher.TryNextM3，"
+                             "开关 TIDE_M3_TEACHER=1，经 info.teacherRow 下发），只进 loss、不进 reward；"
+                             "P2（M1/M2）跑过 0.2；2026-12-10 M3 两段课程跑 0.1。"
                              "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
     parser.add_argument("--key-mask-expand", type=int, default=None,
                         help="key 铺地行退火·窄禁段长（v24 P2，默认 50000）：step<该值只禁"
@@ -2155,12 +2182,15 @@ if __name__ == "__main__":
                         help="G2-a 绿座位脚本前缀重放（默认 0=关；规划 §5A.3 ①）：>0 时模型座=绿的局，"
                              "脚本先打到「Payoff 可完成态」再交棒模型，上限=该值个模型回合；"
                              "评估/探针不带（部署口径=自然起局）。")
-    parser.add_argument("--green-prefix-mode", type=int, default=None, choices=(0, 1, 2, 3),
+    parser.add_argument("--green-prefix-mode", type=int, default=None, choices=(0, 1, 2, 3, 4),
                         help="G2 前缀交棒档（默认 0；须配合 --green-prefix>0）：0=整段 Payoff 交模型选"
                              "（G2-a 口径）；1=交棒前先跑「归根前」Setup（沃土/精灵/献/精灵减费），"
                              "模型自己打 归根→重铺→阿格洛斯（G2-b）；2=T4 相位起手交棒（G2-c）；"
                              "3=T5 定点交棒（先手全局 T5 / 后手 T6，key 掩码走 info.mGreenKeys，"
-                             "Python 侧按掩码换种子重采——2026-12-04 绿×红倒序课程第一档）。")
+                             "Python 侧按掩码换种子重采——2026-12-04 绿×红倒序课程第一档）；"
+                             "4=M1–M3 全代打（2026-12-10：脚本整线打到阿格洛斯落地后的下一个自己回合"
+                             "才交棒，对全部对手主题生效，--green-prefix 须 ≥7；与游戏内 "
+                             "RouteProxyAiDriver 同一条判据 GreenPlan.RouteProxyDrives）。")
     parser.add_argument("--green-prefix-prob", type=float, default=None,
                         help="混合课程（2026-12-03，默认 1.0=每局都带前缀）：<1 时每局 reset 掷一次，"
                              "未命中按自然起局——纯前缀训练会让入口退化（20k 实测 M2 53.9→41.2%%）。")
@@ -2168,11 +2198,13 @@ if __name__ == "__main__":
                         help="P0 引导（2026-12-04 §16，默认 0=关）：前 N 步训练里，绿 T5 窗口第一动作"
                              "只露「沃土」行（+EndTurn）——随机初策略在「不打沃土不许献 + 沃土不可当土地烧」"
                              "双闸下只能空过（20k 实测 1/36 胜）。到 N 步自动退火回全表（回滚=0 或不传）。")
-    parser.add_argument("--green-guide-mode", type=int, default=None, choices=(0, 1, 2, 3),
+    parser.add_argument("--green-guide-mode", type=int, default=None, choices=(0, 1, 2, 3, 4),
                         help="P0 引导档（默认 1，仅 --green-guide-steps>0 时生效）："
                              "1=T5 沃土首步 / 2=沃土 + 铺到 11（第二段；沃土打完池还 <11 时只露铺地行） / "
                              "3=只教 M1/M2（T5 的献/归根/铺地/沃土不引导，M3 交模型自己学；"
-                             "刻度 3 的补归根保留） / 0=关。")
+                             "刻度 3 的补归根保留） / "
+                             "4=M3 完整档（2026-12-10：刻度 ≥5 按 M3 单步教师的下一步收表——沃土/铺地/献/归根"
+                             "四段 + 尾段阿格洛斯或小精灵；教师给不出步就不收表、绝不造空表） / 0=关。")
     parser.add_argument("--green-guide-prob", type=float, default=None,
                         help="引导局占比（2026-12-05，默认 1.0=每局都引导）：<1 时每局 reset 掷一次，"
                              "未命中本局 greenGuide=0（混合课程）。单行引导下被引导步 logprob≈0、没有策略梯度，"
@@ -2364,13 +2396,13 @@ if __name__ == "__main__":
     if args.green_prefix < 0:
         raise SystemExit(f"[!] green_prefix 须 ≥0，得到 {args.green_prefix}")
 
-    # --green-prefix-mode（G2-b 2026-12-03）：命令行优先；0/1/2/3
-    # （0=G2-a / 1=归根前交棒 / 2=T4 起手 / 3=T5 定点交棒）；
+    # --green-prefix-mode（G2-b 2026-12-03）：命令行优先；0/1/2/3/4
+    # （0=G2-a / 1=归根前交棒 / 2=T4 起手 / 3=T5 定点交棒 / 4=M1–M3 全代打（2026-12-10））；
     # prefix=0 时 mode 无意义——显式给了 >0 却漏了 prefix 属口径错误，响亮失败而不是静默跑成 G2-a
     if cli.green_prefix_mode is not None:
         args.green_prefix_mode = cli.green_prefix_mode
-    if args.green_prefix_mode not in (0, 1, 2, 3):
-        raise SystemExit(f"[!] green_prefix_mode 须为 0/1/2/3，得到 {args.green_prefix_mode}")
+    if args.green_prefix_mode not in (0, 1, 2, 3, 4):
+        raise SystemExit(f"[!] green_prefix_mode 须为 0/1/2/3/4，得到 {args.green_prefix_mode}")
     # --green-require-keys（G2-T5 2026-12-04）：key 掩码过滤，0=不过滤
     if getattr(cli, "green_require_keys", None) is not None:
         args.green_require_keys = cli.green_require_keys
@@ -2385,7 +2417,7 @@ if __name__ == "__main__":
         raise SystemExit("[!] green_prefix_mode>0 需要 green_prefix>0（否则前缀重放根本不开）")
 
     # --green-guide-steps / --green-guide-mode（P0 引导 2026-12-04 §16）：命令行优先；
-    # steps 须 ≥0（0=关）；mode ∈ {0,1}；steps>0 且 mode=0 等于关（允许，作回退对照）
+    # steps 须 ≥0（0=关）；mode ∈ {0,1,2,3,4}（4=M3 完整档，2026-12-10）；steps>0 且 mode=0 等于关（允许，作回退对照）
     if getattr(cli, "green_guide_steps", None) is not None:
         args.green_guide_steps = cli.green_guide_steps
     if getattr(cli, "green_guide_mode", None) is not None:
@@ -2398,8 +2430,8 @@ if __name__ == "__main__":
         args.green_guide_prob_end = -1.0
     if args.green_guide_steps < 0:
         raise SystemExit(f"[!] green_guide_steps 须 ≥0，得到 {args.green_guide_steps}")
-    if args.green_guide_mode not in (0, 1, 2, 3):
-        raise SystemExit(f"[!] green_guide_mode 须为 0/1/2/3，得到 {args.green_guide_mode}")
+    if args.green_guide_mode not in (0, 1, 2, 3, 4):
+        raise SystemExit(f"[!] green_guide_mode 须为 0/1/2/3/4，得到 {args.green_guide_mode}")
     if not 0.0 < float(args.green_guide_prob) <= 1.0:
         raise SystemExit(f"[!] green_guide_prob 须在 (0,1]，得到 {args.green_guide_prob}")
     if float(args.green_guide_prob_end) >= 0.0 and not 0.0 < float(args.green_guide_prob_end) <= 1.0:
@@ -2487,11 +2519,12 @@ if __name__ == "__main__":
     # G2（2026-12-02/03）：前缀重放与交棒档——config.json/stats.jsonl 同名字段三口对账
     print(f"  Green prefix: {args.green_prefix}"
           + (f"（交棒档 {args.green_prefix_mode}：0=整段 Payoff / 1=归根前 / 2=T4 起手"
-             f"；前缀局占比 {args.green_prefix_prob:.2f}）"
+             f" / 3=T5 定点 / 4=M1–M3 全代打；前缀局占比 {args.green_prefix_prob:.2f}）"
              if args.green_prefix > 0 else "（关=自然起局）"))
     # P0 引导 / P8 学习率（2026-12-04 §16）：启动横幅与 config.json / stats.jsonl 同名字段对账
     _guide_desc = {1: "T5 窗口只露沃土首步", 2: "T5 沃土 + 铺到 11",
-                   3: "只教 M1/M2（T5/M3 不引导）"}.get(args.green_guide_mode, "")
+                   3: "只教 M1/M2（T5/M3 不引导）",
+                   4: "M3 完整档（刻度 ≥5 按 M3 教师下一步收表：四段 + 尾段）"}.get(args.green_guide_mode, "")
     print(f"  Green guide: {args.green_guide_mode if args.green_guide_steps > 0 else 0}"
           + (f"（前 {args.green_guide_steps} 步 {_guide_desc}，之后自动退火"
              f"；引导局占比 {args.green_guide_prob:.2f}"

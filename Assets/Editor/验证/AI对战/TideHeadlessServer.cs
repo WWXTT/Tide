@@ -646,6 +646,8 @@ namespace CardCore.Editor.TideHeadless
                     mPrefixTimeout = r.ModelPrefixTimeout,
                     // G2-b（2026-12-03）：交棒前「归根前段」Setup 失败局数（诊断，不改判）
                     mPrefixSetupFail = r.ModelPrefixSetupFail,
+                    // 2026-12-10 M1–M3 全代打（greenPrefixMode=4）：交棒时阿格洛斯已在模型座场上（1=落地后交棒）
+                    mPrefixAgros = r.ModelPrefixAgros,
                     // G2-T5（2026-12-04）：mode 3 交棒 key 掩码 / 交棒回合（0=未交棒）
                     mGreenKeys = r.ModelGreenKeys,
                     mPrefixTurn = r.ModelPrefixTurn,
@@ -745,7 +747,7 @@ namespace CardCore.Editor.TideHeadless
             // S3-3 遗留：链进度闩位（只读仪表；2026-11-28 链奖励已删）
             public int chainBits; public bool chainDone;
             // 2026-11-23 行为仪表（B4 用户口径）：模型侧「牺牲 + 回收」链与 14 费大哥落地（每局累计）
-            public int mSac; public int mRec; public int mChain; public int mAgros; public int mAgrosTurn; public int mPrefixed; public int mPrefixTimeout; public int mPrefixSetupFail; public int mGreenKeys; public int mPrefixTurn; public int mGreenPayoff; public float phiBefore; public float phiAfter; public float beh; public string act;
+            public int mSac; public int mRec; public int mChain; public int mAgros; public int mAgrosTurn; public int mPrefixed; public int mPrefixTimeout; public int mPrefixSetupFail; public int mPrefixAgros; public int mGreenKeys; public int mPrefixTurn; public int mGreenPayoff; public float phiBefore; public float phiAfter; public float beh; public string act;
             // 分步编码 M1（2026-12-05）：本局模型侧 M1 识别（选中且引擎接受）/ M1 完美释放（端态校验通过）计数；
             // m1Un* = 无引导局同口径；m1Guide = 本步所在局引导档（0=无引导）
             public int m1Pick; public int m1Done; public int m1UnPick; public int m1UnDone; public int m1Guide;

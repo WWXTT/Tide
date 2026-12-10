@@ -304,8 +304,10 @@ namespace SynergyUI
         /// AI 响应策略装配（2026-11-02 响应窗任务A）：AiResponder 装配为按玩家查表
         /// （AiStrategyRegistry.PickFor → strategy.PickResponse；查不到/不作主=null → GameActions
         /// 调用侧回落内置守卫启发 DefaultAiRespond）；P2 驱动为 SimpleAI 时把注入策略
-        /// （BattleScreen.MakePacedAi 等开局装配口的策略）按玩家登记。教学局装配的被动/剧本
-        /// 响应器在调用顺序上后装（StartNewGame 之后），会整体覆盖本口——教学行为不受影响；
+        /// （BattleScreen.MakePacedAi 等开局装配口的策略）按玩家登记。P2 驱动为全代打复合驱动器
+        /// RouteProxyAiDriver 时走它的开局登记口（2026-12-10：循环卡组才登记脚本策略，交棒给模型时
+        /// 由驱动器自己解绑——与脚本代打期间/交棒后两种座的口径各自一致）。
+        /// 教学局装配的被动/剧本响应器在调用顺序上后装（StartNewGame 之后），会整体覆盖本口——教学行为不受影响；
         /// 解绑归 Shutdown（AiStrategyRegistry.Clear）。
         /// </summary>
         private void WireAiResponseStrategy()
@@ -313,6 +315,8 @@ namespace SynergyUI
             ResponseWindowService.AiResponder = CardCore.AI.AiStrategyRegistry.PickFor;
             if (_ai is SimpleAI simple) // SimpleAI=SynergyUI 命名空间（本类同域）
                 CardCore.AI.AiStrategyRegistry.Bind(GameCore.Instance.Player2, simple.Strategy);
+            else if (_ai is RouteProxyAiDriver proxy) // 2026-12-10 M1–M3 全代打复合驱动器
+                proxy.BeginGame(GameCore.Instance, GameCore.Instance.Player2);
         }
 
         /// <summary>教学局开关：机器人响应窗口全让过（永不反制/拦截玩家操作——教学必需）。

@@ -36,7 +36,9 @@ namespace CardCore.AI.NeuralEnv
                                  // 2026-12-07 P1/P2 路线宏教师：mode 0（旧两步）/1（OpenT2）/2（OpenT4）行
                                  // 已从枚举表删除（模型侧不再有绿宏入口）；Apply 分发保留作兼容。
                                  // 现行档：3=Payoff / 4=尾段 PayoffCast = GreenOptionExecutor 整段内部执行
-                                 //（TIDE_GREEN_NO_FULLPAYOFF=1 时 mode3 不出）；5/6=判别闸「不开」零状态档。
+                                 //（TIDE_GREEN_NO_FULLPAYOFF=1 时 mode3 不出；TIDE_GREEN_NO_TAILPAYOFF=1 时
+                                 // mode4 不出——2026-12-10 M3 单步教师课程的两个诊断开关，默认都不设=照旧）；
+                                 // 5/6=判别闸「不开」零状态档。
                                  // 合法性=各档前置（见 EnumerateGreenCycle 注释），回收后的铺地与压
                                  // 阿格洛斯先按 option 内部执行，后续再放开给模型逐张决策。
     }

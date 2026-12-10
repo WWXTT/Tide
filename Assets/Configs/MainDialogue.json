@@ -21,9 +21,10 @@
     {
       "id": "who",
       "speaker": "Amy",
-      "text": "你没有登录，我看不到你的个人信息。",
+      "text": "你没有登录，我看不到你存档里的个人信息。",
       "voice": "amy_who",
       "choices": [
+        { "label": "什么是登录？", "next": "login" },
         { "label": "怎么登录？", "next": "who_login" },
         { "label": "先不登录。", "next": "who_skip" }
       ]
@@ -43,14 +44,20 @@
     {
       "id": "you",
       "speaker": "Amy",
-      "text": "我是Amy，0791星门计划的AI助理。",
+      "text": "我是Amy，0791星门计划的AI。",
       "voice": "amy_you",
       "choices": [
+        { "label": "什么是星门？", "next": "stargate_what" },
         { "label": "什么是星门计划？", "next": "stargate" },
         { "label": "0791是什么？", "next": "world_0791" },
-        { "label": "我还有很多别的问题", "next": "qq" },
-        { "label": "没事了。", "next": "" }
+        { "label": "我还有很多别的问题", "next": "qq" }
       ]
+    },
+    {
+      "id": "stargate_what",
+      "speaker": "Amy",
+      "text": "星门不是门，是相变面。不同物理规则的交界，穿过畴壁你就会被新的物理规则改写。",
+      "voice": "amy_stargate_what"
     },
     {
       "id": "qq",
@@ -64,11 +71,11 @@
     {
       "id": "stargate",
       "speaker": "Amy",
-      "text": "利用超大质量黑洞作为能量源，KK作为信道，引力子作为信息载体，向别的世界传递模因的超级工程",
+      "text": "利用超大质量黑洞作为能量源，KK作为信道，引力子作为信息载体，向别的世界传递模因的超级工程。让它在两膜交界处生成新的物理规则的空间。",
       "voice": "amy_stargate",
       "choices": [
         { "label": "什么是KK信道？", "next": "stargate_kk", "once": true },
-        { "label": "什么是引力子？", "next": "stargate_graviton", "once": true },
+        { "label": "什么是引力子通信？", "next": "stargate_graviton", "once": true },
         { "label": "什么是模因？", "next": "stargate_meme", "once": true },
         { "label": "叽里咕噜的说啥呢", "next": "" }
       ]
@@ -76,55 +83,55 @@
     {
       "id": "stargate_kk",
       "speaker": "Amy",
-      "text": "Kaluza-Klein引力子塔，被黑洞充能后，具有质量的KK引力子会被激活，在模式的占据数、相对相位和到达时间结构中，形成双向信道。",
+      "text": "Kaluza-Klein引力子塔，被黑洞充能后，具有质量的KK引力子会被激活，在模式的占据数、相对相位和到达时间结构中，形成信道。",
       "voice": "amy_stargate_kk",
       "choicesFrom": "stargate"
     },
     {
       "id": "stargate_graviton",
       "speaker": "Amy",
-      "text": "引力子是闭弦的一种特殊振动模式，闭弦没有端点，不被束缚在任何一张膜上。它可以在高维空间中自由传播。",
+      "text": "引力子是闭弦的无质量自旋-2 模式，闭弦没有端点，不被束缚在任何一张膜上。我们用一束相干引力波，让它传播到临近的膜。",
       "voice": "amy_stargate_graviton",
       "choicesFrom": "stargate"
     },
     {
       "id": "stargate_meme",
       "speaker": "Amy",
-      "text": "弦的不同振动对应不同粒子，模因是弦制作一个完整功能的设施的工程蓝图。用生物类比的话，有点像基因，转录RNA到蛋白质，最后形成完整的生物。",
+      "text": "波的振幅/相位/到达时间结构，是一张三维的“模量分布图”。膜吸收它，模量就按这张图排布——这张图就是模因，非均匀成核，真空的种子。",
       "voice": "amy_stargate_meme",
       "choicesFrom": "stargate"
     },
     {
       "id": "world_0791",
       "speaker": "Amy",
-      "text": "弦近似率，用来给相近膜世界打标签，0791对应的相似度是7.91%。以目前汇报的信息来看，是一个做什么都需要打牌的新世界。",
+      "text": "一个在真空参数空间和我们的世界相距 7.91% 的膜世界。以目前的信息来看，是一个做什么都需要打牌的新世界。",
       "voice": "amy_0791",
       "choices": [
         { "label": "还是没听懂，能用简单的词汇描述么？", "next": "world_0791_plain", "once": true },
-        { "label": "新世界？听起来像新大陆", "next": "world_0791_foodchain", "once": true },
         { "label": "这和我有什么关系？", "next": "world_0791_soldier", "once": true },
+        { "label": "这样做的意义是什么？", "next": "world_0791_meaning", "once": true },
         { "label": "叽里咕噜的说啥呢", "next": "" }
       ]
     },
     {
       "id": "world_0791_plain",
       "speaker": "Amy",
-      "text": "我们正在朝编号0791的世界，投放类似病毒的模因，在相近的世界规则下，模因会被表达成现实，变成从那个世界反向连接到我们的世界的星门。",
+      "text": "我们正在朝编号0791的世界，发送模因。模量被推到目标值，局部真空翻转，成核出一个新相的畴，得到一个具有新的物理规则的真空区域。",
       "voice": "amy_0791_plain",
-      "choicesFrom": "world_0791"
-    },
-    {
-      "id": "world_0791_foodchain",
-      "speaker": "Amy",
-      "text": "没办法，主脑每天要烧掉很多物质才能工作，人类剥削AI，AI剥削其他世界。这就是新时代的食物链。",
-      "voice": "amy_0791_foodchain",
       "choicesFrom": "world_0791"
     },
     {
       "id": "world_0791_soldier",
       "speaker": "Amy",
-      "text": "7.91%的相似度，意味着我们世界里制作的武器，在那个世界很难正常工作，主脑不会把算力浪费在这种地方。作为一名士兵，你需要学习新的战斗方式。",
+      "text": "连续物理硬件依赖连续的场和耦合；换一套离散底层，硬件的有效理论变了。作为一名士兵，你需要学习新的战斗方式，在新的物理规则下生活，作为我们探索新世界的前哨站。",
       "voice": "amy_0791_soldier",
+      "choicesFrom": "world_0791"
+    },
+    {
+      "id": "world_0791_meaning",
+      "speaker": "Amy",
+      "text": "探究万事万物的理，理解世界，改变世界。",
+      "voice": "amy_0791_meaning",
       "choicesFrom": "world_0791"
     },
     {
@@ -150,6 +157,39 @@
       "speaker": "Amy",
       "text": "你已经打赢了我训练好久的战斗模型，我没什么可以教你了，找别人玩去",
       "voice": "amy_todo_model"
+    },
+    {
+      "id": "login",
+      "speaker": "Amy",
+      "text": "登录就是系统确保你没有被扭曲，然后授予你公民的权限。0791的物理规则和这里不一样。组成你的物质会被新的物理规则改写，意识人格也会受到影响。",
+      "voice": "amy_login",
+      "choices": [
+        { "label": "系统怎么鉴定？", "next": "login_check", "once": true },
+        { "label": "被判定为扭曲会怎么样？", "next": "login_ghost", "once": true },
+        { "label": "我不本体么？", "next": "login_body", "once": true },
+        { "label": "叽里咕噜的说啥呢", "next": "" }
+      ]
+    },
+    {
+      "id": "login_check",
+      "speaker": "Amy",
+      "text": "对人类这个概念的认同，对美好生活和稳定的秩序的认同，对记忆中情绪的重现没有偏移。",
+      "voice": "amy_login_check",
+      "choicesFrom": "login"
+    },
+    {
+      "id": "login_ghost",
+      "speaker": "Amy",
+      "text": "失去公民权利，不能从本体同步记忆，也不能同步记忆到本体，降级为电子幽灵。",
+      "voice": "amy_login_ghost",
+      "choicesFrom": "login"
+    },
+    {
+      "id": "login_body",
+      "speaker": "Amy",
+      "text": "当然，人类无法在黑洞附近生存，服役的是你上传的意识。",
+      "voice": "amy_login_body",
+      "choicesFrom": "login"
     }
   ]
 }

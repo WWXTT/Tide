@@ -6,6 +6,13 @@ using CardCore.Attribute;
 
 namespace CardCore.AI.NeuralEnv
 {
+    /// <summary>M3 单步教师的「下一步」档（2026-12-10）。None=无步可教（给 -1）；
+    /// 其余 = setup 链上的一个图元：Bloom 沃土 / Lay 铺地（献前垫到地牌上限、归根后回铺）/
+    /// Sacrifice 全献 / Return 归根 / Panther 直接出阿格洛斯 / Spirit 先出小精灵（−2 落阿格洛斯）。
+    /// 引导档 GuideMode=4 按「教师下一步的档」收表（LegalActionEnumerator.ApplyGreenM3Guide），
+    /// 所以档名同时是引导段的段名。</summary>
+    public enum GreenM3Step { None = 0, Bloom, Lay, Sacrifice, Return, Panther, Spirit }
+
     /// <summary>P2 单步教师（2026-12-07，docs/绿预组_P2_单步教师_20261207.md）：
     /// 把 P1 的「脚本代跑 M1/M2」换成**单步教师**——模型逐步执行，教师只给「路线下一步」的
     /// 动作表行下标（CE 标签），不代执行。基本半无教师、模型 RL。
@@ -23,9 +30,16 @@ namespace CardCore.AI.NeuralEnv
     ///
     /// 路线覆盖：M1（刻度 1：先手 落1地→精灵→献1→精灵#2 / 后手 落2地→精灵×2→献2→沃土）+
     /// M2（刻度 3：先手 铺3→沃土→[精灵]→全献→归根→铺5→沃土#3 / 后手 铺6→沃土#2→全献→
-    /// 归根→铺8→沃土#3）。M3 不覆盖——M2 尾段（最后一朵沃土）落地即 -1（计划 §5）。
+    /// 归根→铺8→沃土#3）。
     ///
-    /// 拾取/目标步（计划 §1.3）：精灵「专一」减费目标=沃土的 PlayCard 行自带 Targets（单步
+    /// **M3（2026-12-10 追加，两段课程 + 对照臂；入口 <see cref="TryNextM3"/>）**：刻度 ≥5 的
+    /// 「垫地 → 沃土 → 垫地 → 献 → 归根 → 回铺 → 阿格洛斯 / 精灵 −2 → 阿格洛斯」逐步给 CE 标签。M1/M2 段
+    /// （<see cref="TryNextRow"/>，2026-12-07 P2）自 P1 final 起无调用方、保留不动；M3 段与它并列、
+    /// 各走各的窗口。M3 段的边界（用户 2026-12-09 口径「M3 不照抄脚本、硬抄会压模型上限」的回应）：
+    /// 只教 setup 链到阿格洛斯落地为止，**落地后的打法一步不教**（场上已有阿格洛斯即无步）；
+    /// 每一步都从局面派生并带可完成性闸，匹配不上给 -1（宁缺毋错）。
+    ///
+    /// 拾取/目标步（计划 §1.3，M1/M2 段）：精灵「专一」减费目标=沃土的 PlayCard 行自带 Targets（单步
     /// 直发行，不开闸）；献祭目标在 macro 表下是「全选提交行」（PickMode=1）——只在
     /// **自动补全集合 == 教师想要的集合**时才教（M2 全献满足；M1 献 1/献 2 不满足 → -1，
     /// 宁缺毋错）。TargetPickGate 挂起（step 模式）时走拾取分支：按教师集合选剩余候选行。
@@ -414,6 +428,493 @@ namespace CardCore.AI.NeuralEnv
             foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
                 if (c != null && GreenPlan.NameOf(c) == GreenPlan.NameBloom
                     && GameActions.CanAffordCast(core, me, c, 0)) return true;
+            return false;
+        }
+
+        // ===================================================== M3（刻度 ≥5，2026-12-10） =====
+
+        /// <summary>M3 教师窗口：自己回合 ∧ 循环卡组 ∧ 刻度 ≥5 ∧ 未终局 ∧ **场上还没有阿格洛斯**（driver 数
+        /// _teacherSteps 的分母；引导档 4 同此判）。只在模型座的**主阶段停靠**问——响应窗/弃牌/拾取步的行
+        /// 不是 setup 链的图元，不计步、不给标签。阿格洛斯已落地 = 链走完，落地后的停靠不在窗口内：
+        /// 否则它们全算「缺标签」，命中率被落地后的步数稀释（对拍实测落地局 17/19，缺的 2 步都是落地后的
+        /// m3:done）。</summary>
+        public static bool M3Window(GameCore core, Player me)
+        {
+            if (core?.TurnEngine == null || me == null || core.IsGameOver) return false;
+            if (!ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return false;
+            if (!GreenPlan.IsLoopDeck(core, me)) return false;
+            if (GreenPlan.AgrosOnField(core, me) > 0) return false;
+            return GreenPlan.TurnScale(core, me) >= 5;
+        }
+
+        /// <summary>M3 状态机（**只规划、不 Apply**；状态全部从 GameCore 与驱动记的回合号派生，不另存阶段
+        /// 计数器——模型偏离时状态不在线上，自然给 None）。序 = 方案表「沃土 → 铺地 → 献 → 归根 → 回铺 →
+        /// 尾段」，判定次序（2026-12-10 对拍后重排，400 局同种子三臂数据见 .ztmp/m3x）：
+        /// ⓪ 场上已有阿格洛斯 → None：落地后的打法一步不教。
+        /// ① **尾段优先**（本回合归根已施）：回铺（池 &lt; 地牌上限且还有可烧的非 key 牌）→ 阿格洛斯付得出
+        ///    直接教 → 付不出且手里有小精灵教「精灵」（专一 −2 落阿格洛斯，落点由驱动的模型座钩子定，见
+        ///    <see cref="TideHeadlessDriver.ModelSeatTargetOrder"/>）。这一条同时覆盖方案表的「先手直接 /
+        ///    后手先精灵」和脚本固定线自己的回退分支（阿格洛斯差 1~2 费时小精灵才是减费载体，付得出就先出）。
+        ///    **必须排在沃土规则前面**：归根会把墓地里的沃土全捞回手，旧序在这里又去教沃土（池已空付不出
+        ///    → 缺行 → 整回合空转；对拍实测后手 51 局栽在这一条）。
+        /// ② 已献未归根：归根在手 → 归根；不在手（被献/被烧）→ None，链已断。
+        /// ③ 开链前：归根不在手 / 阿格洛斯手·池·墓都没有 → None。
+        /// ④ 垫地优先：池 &lt; 地牌上限且还有可烧的非 key 牌 → 先铺（脚本 T5 的实际序是先放地、再打沃土；
+        ///    挑牌与引擎 Apply macro 铺地行同一个函数，每块地献掉都是 +1 彩）。
+        /// ⑤ 沃土：本回合未打 ∧ 手里有**付得出**的一张 ∧ 池 &lt; 11（付不出的沃土当没有——脚本后手线同款
+        ///    回退「沃土差费 → 先走牺牲」，不原地等费）。打完上限 +2，下一停靠回到 ④ 继续铺。
+        ///    **④ 必须排在 ⑤ 前面**：keep 集只保 1 张沃土，先打沃土后手里那张就成了受保护的「唯一一张」，
+        ///    再没牌可烧——献 9 张只有 9 彩、尾段差 1（对拍实测先手 16/83 局）；先铺则它当地进池，照样是
+        ///    献候选（同局面脚本代打 97.6% 落地的序就是这个）。
+        /// ⑥ 献：只教模型表达得了的「全献」（macro 表只有一条全选提交行）∧ <see cref="M3SacFeasible"/>。
+        ///    全献走不完、手里还有一张付得出的沃土、而**献前补打它**能走完 → 回到沃土。脚本先手线是
+        ///    「牺牲后补打沃土」；这里挪到献前是因为沃土全价 6 点，献前由地付、付费用掉的地献掉照样 +1 彩，
+        ///    献后再打就得从彩里扣——留痕在 `[m3-teach]` 行的 gapbloom[...] >>[...]，落地率由对拍实测；
+        ///    都不行 → None。</summary>
+        /// <param name="skipBloom">true = 本局沃土行缺失（教师实测：牌合法但 LAE 的搜索目标展开出不了行），
+        /// 跳过 ⑤/⑥ 的沃土分支继续规划；只由 <see cref="TryNextM3"/> 在 Bloom 行匹配失败时重规划用。</param>
+        public static GreenM3Step PlanM3(GameCore core, Player me, out string why, out string detail,
+            bool skipBloom = false)
+        {
+            why = null; detail = null;
+            int turn = core.TurnEngine.TurnNumber;
+            bool first = ReferenceEquals(core.Player1, me);
+            int pool = GreenPlan.TotalLands(core, me);
+            int cap = core.ElementPool.GetLandCap(me);
+            int bloomHand = GreenPlan.HandCopies(core, me, GreenPlan.NameBloom);
+            int returnHand = GreenPlan.HandCopies(core, me, GreenPlan.NameReturn);
+            int spiritHand = GreenPlan.HandCopies(core, me, GreenPlan.NameSpirit);
+            int pantherHand = GreenPlan.HandCopies(core, me, GreenPlan.NamePanther);
+            bool bloomCast = ReferenceEquals(GreenPlan.BloomCastPlayer, me)
+                && GreenPlan.BloomCastTurn == turn;
+            bool sacCast = GreenPlan.SacrificeCastTurn == turn;
+            bool returnCast = GreenPlan.ReturnCastThisTurn(core, me);
+            detail = $"p{(first ? 1 : 2)} t={GreenPlan.TurnScale(core, me)} pool={pool} cap={cap}"
+                + $" hand=B{bloomHand}/R{returnHand}/S{spiritHand}/A{pantherHand}"
+                + $" cast={(bloomCast ? 1 : 0)}{(sacCast ? 1 : 0)}{(returnCast ? 1 : 0)}";
+
+            if (GreenPlan.AgrosOnField(core, me) > 0) { why = "m3:done"; return GreenM3Step.None; }
+
+            // 铺不动 = 池到地牌上限 / 没有可烧的非 key 牌（与引擎 Apply macro 铺地行同一个挑牌函数）
+            bool layPending = pool < cap && LegalActionEnumerator.PickLandFoldCard(core, me) != null;
+
+            // ① 尾段优先（本回合归根已施）
+            if (returnCast)
+            {
+                if (layPending) return GreenM3Step.Lay;
+                if (pantherHand <= 0) { why = "m3:tail:no-panther"; return GreenM3Step.None; }
+                if (CastPick(core, me, GreenPlan.NamePanther) != null) return GreenM3Step.Panther;
+                if (spiritHand > 0 && CastPick(core, me, GreenPlan.NameSpirit) != null
+                    && !PantherDiscounted(core, me) && TideHeadlessDriver.M3SeatOrderHookOn)
+                    return GreenM3Step.Spirit;
+                why = "m3:tail:unaffordable";   // 阿格洛斯还吃不起、又没有可用的减费载体
+                return GreenM3Step.None;
+            }
+
+            // ② 已献未归根
+            if (sacCast)
+            {
+                if (returnHand > 0) return GreenM3Step.Return;
+                why = "m3:return:no-card";       // 献完了归根却不在手（被献/被烧）：链已断
+                return GreenM3Step.None;
+            }
+
+            // ③ 开链前：key 不齐不教
+            if (returnHand <= 0) { why = "m3:chain:no-return"; return GreenM3Step.None; }
+            if (pantherHand <= 0 && GreenPlan.PoolCopies(core, me, GreenPlan.NamePanther) <= 0
+                && GreenPlan.GraveCopies(core, me, GreenPlan.NamePanther) <= 0)
+            { why = "m3:chain:no-panther"; return GreenM3Step.None; }
+
+            // ④ 垫地优先：池 < 地牌上限且还有可烧的非 key 牌 → 先铺（脚本 T5 的实际序：先放地、再打沃土）。
+            //    keep 集只保 1 张沃土：先打沃土后手里那张就成「唯一一张」被保护，再没牌可烧——献 9 张只有
+            //    9 彩，尾段差 1（对拍实测先手 16/83 局）；先铺则它当地进池，照样是献候选。
+            if (layPending) return GreenM3Step.Lay;
+
+            // ⑤ 沃土（付得出的才算有）；打完上限 +2，下一停靠回到 ④ 继续铺
+            bool bloomReady = bloomHand > 0 && CastPick(core, me, GreenPlan.NameBloom) != null;
+            if (!skipBloom && !bloomCast && bloomReady && pool < GreenPlan.LandTarget)
+                return GreenM3Step.Bloom;
+
+            // ⑥ 献
+            var cands = GreenOptionExecutor.OrderedSacrificeCandidates(core, me);
+            if (cands.Count == 0) { why = "m3:sac:no-cands"; return GreenM3Step.None; }
+            int sacCap = GreenPlan.SacrificeCap(core, me);
+            if (sacCap >= 0 && sacCap < cands.Count)
+            { why = "m3:sac:partial-unsupported"; return GreenM3Step.None; } // 要献的张数少于全部候选：macro 表表达不了
+            string sacDetail;
+            if (M3SacFeasible(core, me, false, out sacDetail)) { detail += " " + sacDetail; return GreenM3Step.Sacrifice; }
+            string gapDetail;
+            if (!skipBloom && bloomReady && M3SacFeasible(core, me, true, out gapDetail))
+            {
+                detail += $" gapbloom[{sacDetail}] >>[{gapDetail}]";
+                return GreenM3Step.Bloom;        // 献前补打沃土（见方法注 ⑥）
+            }
+            why = "m3:sac:gate"; detail += " " + sacDetail; return GreenM3Step.None;
+        }
+
+        /// <summary>教师·献前全链路预估（保守口径：宁可不给标签，不教一条走不完的献）。按教师自己的后续序
+        /// 预演「全献 → 归根 → 回铺 → [精灵 −2] → 阿格洛斯」：
+        /// · 献：每张 +1 彩，持有钳 = 地牌上限（`wild1 = min(现有彩 + 献张数, 上限)`）；被献的未横置地不再产费；
+        /// · 归根：取最低实付册；先由**剩下的未横置绿地**付，差额吃彩；
+        /// · 回铺：归根把整墓地回手——可铺 = 当前手牌 + 墓地里的牌 + **这次要献掉的牌**（献后进墓地、
+        ///   一样被捞回）里「可作地 ∧ 无绿折扣层」的牌（后手保 2 只小精灵不当土地，同 keep 集口径），
+        ///   张数钳到地牌上限；新铺的地本回合可横置。只留终端：阿格洛斯一共留 1 张施放、归根留手里那 1 张
+        ///   施放——铺在地里/躺在墓地里的归根、阿格洛斯被捞回手后，多出来的册同样能铺（2026-12-10 对拍：
+        ///   首版按卡名整类排除，池里有 2 张归根地时预算少算 2 点，能走完的线被判死）；
+        /// · 阿格洛斯：彩 + 剩余未横置地 + 回铺 ≥ 15 直接出；否则手里还有小精灵时 ≥ 14 即可
+        ///   （精灵 1 费、−2 层 = 阿格洛斯绿费 3→1）。另查彩色缺口：红 2 / 绿 3（精灵路线绿 1）须由
+        ///   未横置本色地 + 可铺同色牌 + 彩覆盖。
+        /// <paramref name="bloom2"/> = true：按「献前先补打一张沃土」预估——地牌上限 +2、牌库拉 2 张地入池
+        /// （多 2 张献候选、归根后多 2 张可铺）；沃土全价从未横置地付，付不完的差额保守从彩里扣；那 2 张
+        /// 新地是否已横置不确定，不计入归根的绿费来源。
+        /// 与执行器 <see cref="GreenOptionExecutor.PlanPayoffSacrifice"/> 的差别：那边的「可铺手牌」只数当前
+        /// 手牌、不数献掉后会被归根捞回来的牌，且它的后续序里后手先下 2 只小精灵。两套在对拍里并排留痕
+        /// （`[m3-teach]` 行 gate= / proj=），这里放不放行以对拍的实测端态为准。</summary>
+        internal static bool M3SacFeasible(GameCore core, Player me, bool bloom2, out string detail)
+        {
+            var cands = GreenOptionExecutor.OrderedSacrificeCandidates(core, me);
+            int n = cands.Count + (bloom2 ? 2 : 0);
+            int gate = cands.Count > 0 ? GreenOptionExecutor.PlanPayoffSacrifice(core, me) : -1; // 只读留痕：执行器闸给的 s
+            detail = $"n={n} gate={gate}";
+            if (n == 0) return false;
+            bool first = ReferenceEquals(core.Player1, me);
+            int scale = GreenPlan.TurnScale(core, me);
+            int cap = core.ElementPool.GetLandCap(me) + (bloom2 ? 2 : 0);
+            int pool = GreenPlan.TotalLands(core, me) + (bloom2 ? 2 : 0);
+
+            int untapped = 0, untappedGreen = 0, untappedRed = 0, sacLands = 0;
+            foreach (var pc in core.ElementPool.GetPooledCards(me))
+            {
+                if (pc == null) continue;
+                bool isSac = cands.Any(c => ReferenceEquals(pc.SourceCard, c));
+                if (isSac) sacLands++;
+                else if (!pc.IsTapped)
+                {
+                    untapped++;
+                    if (pc.LockedColor == ManaType.Green) untappedGreen++;
+                    else if (pc.LockedColor == ManaType.Red) untappedRed++;
+                }
+            }
+            if (bloom2) sacLands += 2;             // 沃土拉进池的 2 张地同样全献（pool 同步 +2，净地数不变）
+            int wild = GreenOptionExecutor.WildcardWallet(core, me);
+            if (bloom2)
+            {
+                int bloomCost = MinCost(core, me, GreenPlan.NameBloom);
+                wild = Math.Max(0, wild - Math.Max(0, Math.Max(0, bloomCost) - untapped));
+            }
+            int wild1 = Math.Min(wild + n, cap);
+
+            int retCost = MinCost(core, me, GreenPlan.NameReturn);
+            if (retCost < 0) { detail += " no-return"; return false; }
+            if (untapped + wild1 < retCost)
+            { detail += $" short-return(untap={untapped} wild={wild1} need={retCost})"; return false; }
+            int payGreen = Math.Min(untappedGreen, retCost);
+            int wild2 = wild1 - (retCost - payGreen);
+            int untapped2 = untapped - payGreen;
+            int greenLeft = untappedGreen - payGreen;
+
+            // 回铺可铺（手牌 + 归根将捞回的墓地牌）
+            var hand = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
+            var grave = core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>();
+            int spiritHand = GreenPlan.HandCopies(core, me, GreenPlan.NameSpirit);
+            int keptSpirits = !first && scale < 7 ? Math.Min(2, spiritHand) : 0; // 后手 keep 集：2 只小精灵留手
+            int placeable = 0, coverRed = 0, coverGreen = 0;
+            int returnKeep = 1;    // 手里留 1 张归根施放（多出的册可铺）
+            int pantherKeep = 1;   // 阿格洛斯一共留 1 张当终端（手里的、铺在地里的、墓地里的一样算）
+            void Tally(Card c, bool inHand)
+            {
+                if (c == null || !ElementPoolSystem.CanPlaceAsLand(c)) return;
+                if (c.GetCounterCount(CounterRules.CostDownGreenCounter) > 0) return;
+                string nm = GreenPlan.NameOf(c);
+                if (nm == GreenPlan.NamePanther && pantherKeep > 0) { pantherKeep--; return; }
+                if (inHand && nm == GreenPlan.NameReturn && returnKeep > 0) { returnKeep--; return; }
+                var choices = ElementPoolSystem.GetLandColorChoices(c);
+                if (choices == null || choices.Count == 0) return;
+                placeable++;
+                if (choices.Contains(ManaType.Red)) coverRed++;
+                if (choices.Contains(ManaType.Green)) coverGreen++;
+            }
+            int spiritSeen = 0;
+            foreach (var c in hand)
+            {
+                if (GreenPlan.Is(c, GreenPlan.NameSpirit) && spiritSeen++ < keptSpirits) continue;
+                Tally(c, true);
+            }
+            foreach (var c in grave) Tally(c, false);
+            // 这次要献掉的牌：献后进墓地、归根一样捞回——首版漏了这一项（实测 place=3 → 预算 8/11，
+            // 标准先手/后手线全被判死），加上才是「归根回手后能铺多少」。
+            foreach (var e in cands) Tally(e as Card, false);
+            if (bloom2) placeable += 2;           // 沃土拉进池的 2 张地，献后同样被归根捞回
+
+            int lay = Math.Min(placeable, Math.Max(0, cap - (pool - sacLands)));
+            int budget = wild2 + untapped2 + lay;
+            int spiritFree = spiritHand - keptSpirits;
+            bool direct = budget >= GreenPlan.PantherMinTotal;
+            bool viaSpirit = !direct && spiritFree > 0 && budget - 1 >= GreenPlan.PantherMinTotal - 2;
+            bool ok = direct || viaSpirit;
+            if (ok)
+            {
+                int greenNeed = viaSpirit ? 1 : 3;
+                int redShort = Math.Max(0, 2 - (untappedRed + Math.Min(coverRed, lay)));
+                int greenShort = Math.Max(0, greenNeed - (greenLeft + Math.Min(coverGreen, lay)));
+                if (wild2 < redShort + greenShort) { ok = false; detail += $" color-short(r{redShort}/g{greenShort} wild={wild2})"; }
+            }
+            detail += $" pool={pool} cap={cap} sac={n}/{sacLands} wild={wild}>{wild1}>{wild2} untap={untapped}>{untapped2}"
+                + $" place={placeable} lay={lay} budget={budget} ok={(ok ? 1 : 0)}{(bloom2 ? " b2=1" : "")}";
+            return ok;
+        }
+
+        /// <summary>M3 教师主入口：窗口内给「setup 链下一步」在当前动作表里的行下标（CE 标签）。
+        /// respondStop=true 时在**响应窗表**里找同一图元的 RespondPlay 行（引导档收响应表用；CE 标签只在
+        /// 主阶段停靠给）。想要的动作在表里没有精确行 → false、why 记原因（不是「判不能开」）。
+        /// Bloom 行缺失（2026-12-10：牌合法、但 LAE 的搜索目标展开为空，见 .ztmp/m3x 的 fresh=0）→
+        /// 跳过沃土分支重规划一次、继续教下一段；仍无步才 -1。</summary>
+        public static bool TryNextM3(GameCore core, Player me, LegalActionEnumerator legal, bool respondStop,
+            out GreenM3Step step, out int row, out string why, out string detail)
+        {
+            row = -1; why = null; detail = null;
+            step = GreenM3Step.None;
+            if (core?.TurnEngine == null || me == null || legal == null) { why = "null"; return false; }
+            step = PlanM3(core, me, out why, out detail);
+            if (step == GreenM3Step.None) return false;
+            // 2026-12-10：沃土行缺失（牌合法、LAE 的搜索目标展开为空）→ 当「这一局没沃土」重规划，
+            // 跳过 ⑤/⑥ 的沃土分支继续教下一段；仍无步 → -1（与改前一致，不教错）。
+            if (step == GreenM3Step.Bloom)
+            {
+                if (M3CastRow(core, me, legal, GreenPlan.NameBloom, respondStop, "m3:bloom", out row, out why))
+                    return true;
+                string bloomWhy = why;
+                step = PlanM3(core, me, out why, out detail, skipBloom: true);
+                detail = (detail ?? "") + " skipbloom=1 bloomwhy=" + (bloomWhy ?? "-");
+                if (step == GreenM3Step.None) return false;
+            }
+            switch (step)
+            {
+                case GreenM3Step.Bloom:
+                    return M3CastRow(core, me, legal, GreenPlan.NameBloom, respondStop, "m3:bloom", out row, out why);
+                case GreenM3Step.Lay:
+                    if (respondStop) { why = "m3:lay:respond"; return false; }
+                    return M3LandRow(core, me, legal, respondStop, out row, out why);
+                case GreenM3Step.Sacrifice:
+                    if (respondStop) { why = "m3:sac:respond"; return false; }
+                    return SacrificeRow(core, me, legal, -1, "m3:sac", out row, out why);
+                case GreenM3Step.Return:
+                    return M3CastRow(core, me, legal, GreenPlan.NameReturn, respondStop, "m3:return", out row, out why);
+                case GreenM3Step.Panther:
+                    return M3CastRow(core, me, legal, GreenPlan.NamePanther, respondStop, "m3:panther", out row, out why);
+                case GreenM3Step.Spirit:
+                    if (respondStop) { why = "m3:spirit:respond"; return false; }
+                    return M3SpiritRow(core, me, legal, out row, out why);
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>图元·按名打手牌（M3 版）：<see cref="CastRow"/> 的选册口径（折扣层最多 ∧ 付得出），行 =
+        /// PlayCard / RespondPlay（respondStop）+ 无目标。表的等价折叠可能只留了同名另一册的行——精确册
+        /// 找不到时退到同名无目标行（同名同费同模式，对结算等价）；再没有 → -1。</summary>
+        private static bool M3CastRow(GameCore core, Player me, LegalActionEnumerator legal, string name,
+            bool respondStop, string where, out int row, out string why)
+        {
+            row = -1;
+            var card = CastPick(core, me, name);
+            if (card == null) { why = $"{where}:no-card"; return false; }
+            var type = respondStop ? TideActionType.RespondPlay : TideActionType.PlayCard;
+            row = FindPlayRow(legal, card, type, null);
+            if (row < 0)
+                for (int i = 0; i < legal.Actions.Count; i++)
+                {
+                    var a = legal.Actions[i];
+                    if (a.Type != type || !GreenPlan.Is(a.Card, name)) continue;
+                    if (a.Targets != null && a.Targets.Count > 0) continue;
+                    row = i;
+                    break;
+                }
+            if (row >= 0) { why = null; return true; }
+            // 缺行诊断（对拍用，记进 why，不含空格）：枚举器出牌行的四道前置逐项留痕——
+            // play=RuleHooks 限制 / gate=代价门槛 / dom=可出目标域 / aff=净费可付 / lay=绿折扣层 / pend=施放中；
+            // 再按名列出手里每一册的同一组读数，以及「同一局面重新枚举一次」的原始表里该卡有几条出牌行
+            //（fresh）——区分「行没生成」与「生成后被收表/摘除/折叠拿掉」。
+            string diag;
+            try
+            {
+                string reason;
+                bool canPlay = RuleHooks.TryPlay(core, me, card, Zone.Hand, out reason);
+                string gate = GameActions.GetPayloadGateReject(core, me, card);
+                var handNow = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
+                var sb = new System.Text.StringBuilder();
+                int seq = 0;
+                foreach (var c in handNow)
+                {
+                    if (c == null || !GreenPlan.Is(c, name)) continue;
+                    bool pend = core.StackEngine != null && core.StackEngine.IsPendingCast(c);
+                    sb.Append(seq++ == 0 ? "copies=" : ";").Append(GreenPlan.NameOf(c)).Append(':')
+                      .Append(GameActions.CanAffordCast(core, me, c, 0) ? 'a' : '-')
+                      .Append(RuleHooks.CanPlay(core, me, c, Zone.Hand) ? 'p' : '-')
+                      .Append(GameActions.GetPayloadGateReject(core, me, c) == null ? 'g' : '-')
+                      .Append(TargetDomainService.HasPlayableTargets(core, me, c, 0) ? 'd' : '-')
+                      .Append(pend ? 'q' : 'r');
+                }
+                int fresh = -1;
+                if (legal != null && ReferenceEquals(legal.GetType(), typeof(LegalActionEnumerator)))
+                {
+                    var re = new LegalActionEnumerator();
+                    re.Enumerate(core, me);
+                    fresh = 0;
+                    foreach (var a in re.Actions)
+                        if (a.Type == type && GreenPlan.Is(a.Card, name)) fresh++;
+                    sb.Append(" freshRows=").Append(re.Actions.Count);
+                }
+                diag = $"play={(canPlay ? 1 : 0)}{(string.IsNullOrEmpty(reason) ? "" : "(" + reason.Replace(" ", "") + ")")}"
+                    + $" gate={(gate == null ? "-" : gate.Replace(" ", ""))}"
+                    + $" dom={(TargetDomainService.HasPlayableTargets(core, me, card, 0) ? 1 : 0)}"
+                    + $" aff={(GameActions.CanAffordCast(core, me, card, 0) ? 1 : 0)}"
+                    + $" lay={card.GetCounterCount(CounterRules.CostDownGreenCounter)}"
+                    + $" fresh={fresh} {sb}";
+            }
+            catch (Exception e) { diag = "diag-err:" + e.GetType().Name; }
+            why = $"{where}:row-missing[{diag}]";
+            return false;
+        }
+
+        /// <summary>图元·M3 铺地：教「非 key 铺地 macro 行」。模型点的是**颜色行**（Card=null/PickMode=3），
+        /// 烧哪张由引擎 Apply 时按 <see cref="LegalActionEnumerator.PickLandFoldCard"/> 挑——所以这里用同一个
+        /// 函数取「引擎实际会烧的那张」，只在它的候选色里选锁色：
+        /// 归根后的回铺按阿格洛斯最低实付账单补缺色（缺口最大的色优先）；献前的垫地随意（每块地献掉都是
+        /// +1 彩）。该卡补不上任何缺色时取它自己的第一个候选色。行不存在就换下一个候选色，全没有 → -1。</summary>
+        private static bool M3LandRow(GameCore core, Player me, LegalActionEnumerator legal, bool respondStop,
+            out int row, out string why)
+        {
+            row = -1;
+            if (respondStop) { why = "m3:lay:respond"; return false; }
+            var pick = LegalActionEnumerator.PickLandFoldCard(core, me);
+            if (pick == null) { why = "m3:lay:no-pick"; return false; }
+            var colors = ElementPoolSystem.GetLandColorChoices(pick);
+            if (colors == null || colors.Count == 0) { why = "m3:lay:no-color"; return false; }
+
+            var ordered = new List<ManaType>(colors);
+            if (GreenPlan.ReturnCastThisTurn(core, me))
+            {
+                var bill = MinCostBill(core, me, GreenPlan.NamePanther);
+                ManaType? best = null;
+                int bestGap = 0;
+                foreach (var c in colors)
+                {
+                    int needC = bill != null && bill.TryGetValue(c, out var k) ? k : 0;
+                    int gap = needC - GreenOptionExecutor.UntappedColorCount(core, me, c);
+                    if (gap > bestGap) { bestGap = gap; best = c; }
+                }
+                if (best.HasValue)
+                {
+                    ordered.Remove(best.Value);
+                    ordered.Insert(0, best.Value);
+                }
+            }
+            var want = new TideAction { Type = TideActionType.PlayLand, Card = null, PickMode = 3, ModeIndex = -1 };
+            foreach (var c in ordered)
+            {
+                want.ModeIndex = (int)c;
+                int i = LegalActionEnumerator.FindRowIndex(legal.Actions, want);
+                if (i >= 0) { row = i; why = null; return true; }
+            }
+            why = $"m3:lay:row-missing";
+            return false;
+        }
+
+        /// <summary>图元·M3 尾段小精灵（−2 载体）。专一落点不在动作表里（结算期引擎自动选，落点由驱动装的
+        /// 模型座钩子定）——优先教「带阿格洛斯目标」的行（表里有逐目标行时），没有就教无目标行；都不给
+        /// 落到别的同名册以外的行。前提（<see cref="PlanM3"/> 已判）：钩子在岗、阿格洛斯还没吃过减费。</summary>
+        private static bool M3SpiritRow(GameCore core, Player me, LegalActionEnumerator legal,
+            out int row, out string why)
+        {
+            row = -1;
+            var spirit = CastPick(core, me, GreenPlan.NameSpirit);
+            if (spirit == null) { why = "m3:spirit:no-card"; return false; }
+            var panther = MostDiscounted(core, me, GreenPlan.NamePanther);
+            if (panther != null)
+                row = FindPlayRow(legal, spirit, TideActionType.PlayCard, new List<Entity> { panther });
+            if (row < 0) row = FindPlayRow(legal, spirit, TideActionType.PlayCard, null);
+            why = row >= 0 ? null : "m3:spirit:row-missing";
+            return row >= 0;
+        }
+
+        private static int FindPlayRow(LegalActionEnumerator legal, Card card, TideActionType type, List<Entity> targets)
+            => LegalActionEnumerator.FindRowIndex(legal.Actions, new TideAction
+            {
+                Type = type, Card = card, ModeIndex = 0, Targets = targets,
+            });
+
+        /// <summary>诊断（对拍用，TIDE_M3_ROWS=1 时驱动在教师缺行处调用）：把动作表压成一行
+        /// `下标:类型[/抉择档][/p拾取模式]:卡名[目标…]`——查「教师想要的行为什么不在模型看到的这张表里」。</summary>
+        internal static string DescribeRows(LegalActionEnumerator legal)
+        {
+            if (legal?.Actions == null) return "-";
+            var sb = new System.Text.StringBuilder(legal.Actions.Count * 24);
+            for (int i = 0; i < legal.Actions.Count; i++)
+            {
+                var a = legal.Actions[i];
+                if (i > 0) sb.Append(' ');
+                sb.Append(i).Append(':').Append(a.Type);
+                if (a.ModeIndex != 0) sb.Append('/').Append(a.ModeIndex);
+                if (a.PickMode != 0) sb.Append("/p").Append(a.PickMode);
+                sb.Append(':').Append(a.Card != null ? GreenPlan.NameOf(a.Card) : "-");
+                if (a.Targets != null && a.Targets.Count > 0)
+                    sb.Append('[').Append(string.Join(",", a.Targets.Take(4).Select(t =>
+                        t is Card tc ? GreenPlan.NameOf(tc) : t is Player ? "hero" : t == null ? "?" : t.GetType().Name)))
+                      .Append(a.Targets.Count > 4 ? ",…" : "").Append(']');
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>手里指定卡名的最低实付（GetCardCost 已含绿费指示物层；同名多册取最便宜）；没有 → -1。</summary>
+        private static int MinCost(GameCore core, Player me, string name)
+        {
+            int best = -1;
+            foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+            {
+                if (c == null || GreenPlan.NameOf(c) != name) continue;
+                int total = (int)Math.Round(GameActions.GetCardCost(c, 0)?.Total ?? 0f);
+                if (best < 0 || total < best) best = total;
+            }
+            return best;
+        }
+
+        /// <summary>手里指定卡名最低实付册的逐色账单（归一化）；没有该卡 → null。</summary>
+        private static Dictionary<ManaType, int> MinCostBill(GameCore core, Player me, string name)
+        {
+            Card best = null;
+            int bestTotal = int.MaxValue;
+            foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+            {
+                if (c == null || GreenPlan.NameOf(c) != name) continue;
+                var cost = GameActions.GetCardCost(c, 0);
+                int total = (int)Math.Round(cost?.Total ?? 0f);
+                if (total < bestTotal) { bestTotal = total; best = c; }
+            }
+            return best == null ? null : ElementPaymentValidator.NormalizeBill(GameActions.GetCardCost(best, 0));
+        }
+
+        /// <summary>手里折扣层最多的那一册阿格洛斯（不要求付得出）；没有 → null。</summary>
+        private static Card MostDiscounted(GameCore core, Player me, string name)
+        {
+            Card best = null;
+            int bestLayers = -1;
+            foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+            {
+                if (c == null || GreenPlan.NameOf(c) != name) continue;
+                int layers = c.GetCounterCount(CounterRules.CostDownGreenCounter);
+                if (layers > bestLayers) { bestLayers = layers; best = c; }
+            }
+            return best;
+        }
+
+        /// <summary>手里的阿格洛斯是否已有任一册带绿折扣层（带过 = 减费载体已经用过，不再教第二只精灵：
+        /// 阿格洛斯绿费只有 3，第二只精灵省下的 1 点刚好被它自己的 1 费抵掉）。</summary>
+        private static bool PantherDiscounted(GameCore core, Player me)
+        {
+            foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
+                if (c != null && GreenPlan.NameOf(c) == GreenPlan.NamePanther
+                    && c.GetCounterCount(CounterRules.CostDownGreenCounter) > 0) return true;
             return false;
         }
     }

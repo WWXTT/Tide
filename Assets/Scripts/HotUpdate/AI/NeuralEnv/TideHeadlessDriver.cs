@@ -53,6 +53,12 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>G2-b 前缀读数（2026-12-03）：prefixMode=1 时交棒前「归根前段」Setup 失败局数
         /// （1=Setup 失败，交棒仍成立；只诊断，不改判）。模式 0 恒 0。</summary>
         public int ModelPrefixSetupFail;
+        /// <summary>M1–M3 全代打前缀读数（2026-12-10）：prefixMode=4 交棒时模型座场上已有存活
+        /// 阿格洛斯（1=脚本已把 M1→M3 整线打完并落地后交棒；0=到代打上限仍未落地才交棒，或本局没交棒）。
+        /// 前缀里脚本代打落地的阿格洛斯照常进 ModelAgros/ModelAgrosTurnMin（那是换区钩子的计数，不分
+        /// 谁驱动——冒烟实测交棒全局回合 8 / 首落地回合 6）；本位单独回答「交棒那一刻在不在场」。
+        /// 其它 prefixMode 恒 0。</summary>
+        public int ModelPrefixAgros;
         /// <summary>G2-T5 前缀读数（2026-12-04）：prefixMode=3 交棒时的绿 key 位掩码
         /// （1=归根在手 / 2=阿格洛斯在手 / 4=阿格洛斯在池或墓 / 8=小精灵在手 / 16=沃土在手）；
         /// 0=非 mode 3 或未交棒。Python 侧据此「手牌不对换种子」。</summary>
@@ -99,11 +105,13 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>P1 路线宏教师：本局 M2 宏执行成功（0/1；info.routeM2）。</summary>
         public int RouteM2;
         // ---- P2 单步教师（2026-12-07，docs/绿预组_P2_单步教师_20261207.md §2.2/§2.3）----
-        /// <summary>下一个 obs 决策点的教师行下标（legal.Actions 内；-1=无教师——路线外/路线
-        /// 完成/行不匹配，宁可 -1 不教错）。与 keepLabels 同口径：info 描述**下一**停靠点；
+        // 2026-12-10：这套协议原样复用给 **M3 单步教师**（TIDE_M3_TEACHER=1；标签源 GreenStepTeacher.TryNextM3，
+        // 见 BuildResult）。P2 的 M1/M2 段自 P1 final 起无调用方，字段语义按现行（M3）口径读：
+        /// <summary>下一个 obs 决策点的教师行下标（legal.Actions 内；-1=无教师——窗口外/链已完成/
+        /// 行不匹配，宁可 -1 不教错）。与 keepLabels 同口径：info 描述**下一**停靠点；
         /// Python rollout 据此给该步 CE 标签（teacher_bc_coef，只进 loss 不进 reward）。</summary>
         public int TeacherRow;
-        /// <summary>本局「路线内」模型决策步数（教师命中率分母；info.teacherSteps）。</summary>
+        /// <summary>本局 M3 窗口内（刻度 ≥5、模型座主阶段）的模型决策步数（教师命中率分母；info.teacherSteps）。</summary>
         public int TeacherSteps;
         /// <summary>本局教师行命中数（teacherRow≥0；info.teacherHits）。</summary>
         public int TeacherHits;
@@ -253,6 +261,7 @@ namespace CardCore.AI.NeuralEnv
         private int _mSac, _mRec, _mAgros, _mAgrosTurnMin, _mChain;
         // G2-a（2026-12-02）：前缀读数——payoff 前置态交棒 / 上限兜底 二选一
         private int _mPrefixed, _mPrefixTimeout, _mPrefixSetupFail;
+        private int _mPrefixAgros;               // 2026-12-10 全代打（mode 4）：交棒时阿格洛斯是否已在场
         private int _mGreenKeys, _mPrefixTurn;   // G2-T5（2026-12-04）：mode 3 交棒 key 掩码 / 回合
         private int _mGreenPayoff;              // G2-T5 探针：T5 时点 payoff 是否已可完成（1=是）
         // 分步编码 M1（2026-12-05）：本局模型点中 M1 option / M1 端态成功的次数（各 0/1）。
@@ -284,6 +293,26 @@ namespace CardCore.AI.NeuralEnv
         private int _teacherSteps;
         /// <summary>本局教师行命中数（teacherRow≥0）——命中率的分子；info.teacherHits 回传。</summary>
         private int _teacherHits;
+
+        // ---- M3 单步教师（2026-12-10，两段课程 + 对照臂）----
+        /// <summary>M3 教师 CE 标签开关：环境变量 `TIDE_M3_TEACHER=1`（进程级，默认关 = teacherRow 恒 -1、
+        /// 零行为差）。开 = 模型座刻度 ≥5 的主阶段停靠给「setup 链下一步」的行下标（见 BuildResult）；
+        /// 标签只进 loss（Python `--teacher-bc-coef`），不进 reward、不代执行。评估/探针/脚本座不设。</summary>
+        private static readonly bool _m3Teacher =
+            Environment.GetEnvironmentVariable("TIDE_M3_TEACHER") == "1";
+
+        /// <summary>M3 课程·模型座减费落点钩子的作用域开关（环境变量 `TIDE_M3_SEAT_ORDER=1`，默认关）。
+        /// 开 = <see cref="ModelSeatTargetOrder"/> 在刻度 ≥5 的循环卡组局不再要求路线激活（RouteActive）。
+        /// 来由：路线激活的一次判只在「刻度 1 的模型停靠点」做，前缀重放（greenPrefixMode=3，脚本打到刻度 5
+        /// 才交棒）的局里它恒 false，钩子不接管 → 模型自己放小精灵时 −2 落回对手策略闭包（打红 = 手牌原序），
+        /// 教师尾段「精灵 −2 → 阿格洛斯」的标签就落不到阿格洛斯上。教师臂与对照臂要设成一样
+        /// （它改的是环境不是标签：两臂环境不同就分不清「教」和「落点变了」）。</summary>
+        internal static readonly bool M3SeatOrder =
+            Environment.GetEnvironmentVariable("TIDE_M3_SEAT_ORDER") == "1";
+
+        /// <summary>本局模型座是否装了减费落点钩子（ResetCore 每局写；vs 模式且 TIDE_SEAT_ORDER≠0 才装）。
+        /// GreenStepTeacher 尾段「精灵」步的前置——钩子不在岗就不教那一步（教了 −2 也落不到阿格洛斯上）。</summary>
+        internal static bool M3SeatOrderHookOn;
         /// <summary>M1 窗口是否已被回答（点过/放弃过）——防「点了但献前中止、窗口仍在」时
         /// 下一步再记一次 miss。窗口本身每局只会出现在刻度 1 的首决策。</summary>
         private bool _m1WindowAnswered;
@@ -443,7 +472,9 @@ namespace CardCore.AI.NeuralEnv
         /// ≤5 全款（T5：先手全局5/后手全局6）、6 半价、≥7 零；款=λ×w(卡)×折扣。0=关（默认）；不调用保持 0。</summary>
         public void SetHeroDeadlineLambda(float lambda) => _heroDeadlineLambda = lambda;
 
-        /// <summary>P0 引导档（2026-12-04 §16）：0=关 / 1=T5 窗口沃土首步。
+        /// <summary>P0 引导档（2026-12-04 §16）：0=关 / 1=T5 窗口沃土首步 / 2=沃土+铺地+献+归根四段 /
+        /// 3=只教 M1/M2 / 4=M3 完整档（2026-12-10：按 M3 单步教师的「下一步」收表，四段 + 尾段，
+        /// 见 LegalActionEnumerator.ApplyGreenM3Guide）。
         /// reset 协议 greenGuide 下发（每局都发，含 0）；训练侧按 global_step 退火，评估/脚本局恒 0。
         /// 只影响主表露出的行集（LegalActionEnumerator.ApplyGreenBloomGuide），不改判据/不改脚本。</summary>
         public void SetGreenGuideMode(int mode)
@@ -645,12 +676,14 @@ namespace CardCore.AI.NeuralEnv
                 // 训练/评估驱动。
                 TargetSelectionService.AiOrderOverride =
                     Environment.GetEnvironmentVariable("TIDE_SEAT_ORDER") == "0" ? null : ModelSeatTargetOrder;
+                M3SeatOrderHookOn = TargetSelectionService.AiOrderOverride != null; // 2026-12-10：教师尾段「精灵」步的前置读数
             }
             else
             {
                 // 自对弈不注册（模型两座都走本驱动的响应循环）；残留回调清零防上局 vs 局串入
                 ResponseWindowService.AiAsyncResponder = null;
                 TargetSelectionService.AiOrderOverride = null;
+                M3SeatOrderHookOn = false;
             }
 
             // 棋盘占用层（派生，单向读核心）：为碾压关键词注入邻接解析 + 连接光环接线（核心不绑棋盘，宿主接线）
@@ -694,6 +727,7 @@ namespace CardCore.AI.NeuralEnv
             _teacherSteps = 0;
             _teacherHits = 0;
             _mPrefixed = _mPrefixTimeout = _mPrefixSetupFail = 0;
+            _mPrefixAgros = 0;                                           // 2026-12-10：全代打交棒读数新局清零
             _mGreenKeys = _mPrefixTurn = 0;
             _mGreenPayoff = 0; _mGreenT5Captured = false;
             GreenPlan.ReturnCastPlayer = null; // B 阶段尾段判据：新局清零（防上一局残留）
@@ -748,9 +782,12 @@ namespace CardCore.AI.NeuralEnv
             // 打到「Payoff 可完成态」（CanStart 与执行器/LAE 同一前置）再交棒；prefix=0=旧行为。
             // 用「状态条件」而非固定 k 回合：脚本 T4 gating 67%，固定回合会把段切一半。
             // 只开绿×红（规划 §5A.3 风险条：其他格照常自然起局，不做全局切档）。
+            // 例外（2026-12-10）：prefixMode=4（M1–M3 全代打）对**所有对手主题**开——它不是 G2 的
+            // 课程前缀，是「固定成果」口径本身（游戏内 RouteProxyAiDriver 对任何对手都代打），两边须一致。
+            bool routeProxy = greenPrefixMode == 4;
             if (!scriptVsScript && greenPrefix > 0 && _modelPlayer != null && simpleAI != null
                 && _seatTheme[SeatOf(_modelPlayer)] == "green"
-                && _seatTheme[1 - SeatOf(_modelPlayer)] == "red")
+                && (routeProxy || _seatTheme[1 - SeatOf(_modelPlayer)] == "red"))
                 RunGreenPrefix(deck1, deck2, simpleAI, greenPrefix, greenPrefixMode);
 
             if (scriptVsScript)
@@ -1215,13 +1252,17 @@ namespace CardCore.AI.NeuralEnv
         ///（刻度 1 强制给沃土、先手刻度 3 归根前给归根，<see cref="GreenPlan.CostDownForcedName"/>）：那是脚本
         /// 固定序的开局规则，不是用户给模型座定的口径，且非路线局/先手 T1 的模型自己打小精灵时把 +2 送上
         /// 沃土，叠出 0 费沃土（100k 留痕：非路线局占刻度 1 接管量的 96%）。
+        /// **作用域补充（2026-12-10，`TIDE_M3_SEAT_ORDER=1`，见 <see cref="M3SeatOrder"/>）**：开关开时，刻度 ≥5
+        /// 不再要求路线激活——前缀重放（greenPrefixMode=3）的局一次判从未做过、RouteActive 恒 false，
+        /// 而那正是 M3 单步教师的主训练分布（S1：前缀 3 · 绿×红）。开关不开 = 作用域与 12-09 收窄后逐位相同。
         /// 排序 = <see cref="GreenPlan.OrderCostDownTargets"/>（与脚本座同一个函数，returnFirst=true）：
         /// 剔小精灵、同分按层数/费用；归根本回合还没打时「先给归根」，归根已打 → 阿格洛斯（用户原话
         /// 「先给归根、归根用过才给阿格洛斯」；脚本座维持「手里有沃土先给沃土」，为脚本 T5 固定序设计，
         /// 见 GreenPlan.OrderCostDownTargets 注释）；绿费已经是 0 的卡不再吃减费（GreenPlan.SeatCostDownScore）。
         /// 「本回合归根已打」读驱动自己记的 <see cref="GreenPlan.ReturnCastThisTurn"/>（脚本策略的静态标记
         /// 只属于脚本座，不能拿来判模型座）。
-        /// 不接管（返回 null = 照旧走 AiOrder）的情况：非路线局；刻度 &lt;5；非模型座的请求；非该原子；候选不足 2；
+        /// 不接管（返回 null = 照旧走 AiOrder）的情况：非路线局（`TIDE_M3_SEAT_ORDER=1` 时仅刻度 <5）；刻度 &lt;5；
+        /// 非模型座的请求；非该原子；候选不足 2；
         /// 候选不全是模型座手牌；模型座不执绿循环套；模型座已绑策略（G2 前缀重放期按脚本口径走）；
         /// 执行器正在代打（<see cref="GreenOptionExecutor.CastDepth"/> &gt;0：那里的小精灵由执行器自己的
         /// 调用方级钩子钉在指定落点，见 GreenOptionExecutor.Cast）。</summary>
@@ -1236,7 +1277,11 @@ namespace CardCore.AI.NeuralEnv
             if (list == null || list.Count < 2) return null;
             if (AiStrategyRegistry.TryGet(me, out _)) return null;
             if (GreenOptionExecutor.CastDepth > 0) return null;
-            if (!GreenPlan.RouteActive || GreenPlan.TurnScale(core, me) < 5) return null;
+            if (!GreenPlan.RouteActive && GreenPlan.TurnScale(core, me) < 5) return null;
+            // 2026-12-10 M3 课程（TIDE_M3_SEAT_ORDER=1）：刻度 ≥5 不再要求路线激活——前缀重放（greenPrefixMode=3）
+            // 的局里 RouteActive 恒 false（一次判只在刻度 1 的模型停靠点做），不放开的话教师尾段「精灵 −2 →
+            // 阿格洛斯」落不到阿格洛斯上。开关不开 = 下一行照旧，行为与改前逐位相同。
+            if (!GreenPlan.RouteActive && !M3SeatOrder) return null;
             if (!GreenPlan.IsLoopDeck(core, me)) return null;
             var hand = new HashSet<Entity>(core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>());
             foreach (var e in list)
@@ -1399,6 +1444,7 @@ namespace CardCore.AI.NeuralEnv
             ResponseWindowService.AiResponder = null;
             ResponseWindowService.AiAsyncResponder = null;
             TargetSelectionService.AiOrderOverride = null; // 2026-12-09：模型座减费共享序钩子同批还原
+            M3SeatOrderHookOn = false;                     // 2026-12-10：钩子已卸，教师尾段「精灵」步不再放行
             EventManager.Instance.Unsubscribe<GameOverEvent>(OnGameOver);
             // 2026-12-01：CombatDamageEvent 订阅随「0.5 修正」删除（无记账口）
             EventManager.Instance.Unsubscribe<HeroSkillActivatedEvent>(OnBonusHeroSkill); // 行为项②
@@ -1584,7 +1630,13 @@ namespace CardCore.AI.NeuralEnv
         /// prefixMode：0=交棒后模型选整段 Payoff option（G2-a：模型只做入口选择 + 收尾）；
         /// 1=交棒前先跑 Setup 的「归根前」段（沃土/精灵/献/精灵减费），模型自己打
         /// 归根→重铺→阿格洛斯（G2-b：把归根这一张牌交给模型，不再由 option 代打）；
-        /// 2=T4 相位起手交棒（G2-c：脚本打完 T1–T3，模型学 T4→兑现，补早盘决策样本）。
+        /// 2=T4 相位起手交棒（G2-c：脚本打完 T1–T3，模型学 T4→兑现，补早盘决策样本）；
+        /// 3=刻度 5 定点交棒（G2-T5，见下）；
+        /// 4=M1–M3 全代打（2026-12-10 用户定案）：脚本整线打到**阿格洛斯落地后的下一个自己回合**
+        /// 才交棒（M3 当回合没落地就接着打尾段；最晚自己第 7 回合交棒），判据单源
+        /// <see cref="GreenPlan.RouteProxyDrives"/>——与游戏内 RouteProxyAiDriver 同一条规则。
+        /// mode 4 对全部对手主题生效（见调用处），maxTurns 仍是兜底上限（须 ≥7 才轮不到它；
+        /// 传 3 = 只代打自己前三个回合的变体）。交棒时阿格洛斯是否已在场记 ModelPrefixAgros。
         /// 前缀期两座都走 SimpleAI（同脚本局口径）：模型座临时绑定策略供响应窗用，异步停靠口断开
         /// （防模型座在脚本回合挂起）；手牌上限弃牌改自动代选。结束后恢复 vs 模式接线。
         /// 协议：reset 新增 greenPrefix / greenPrefixMode（缺省 0 = 旧行为零差）。</summary>
@@ -1662,7 +1714,16 @@ namespace CardCore.AI.NeuralEnv
                     // 「手牌不对就直接换种子」重采样——C# 不在此处判输赢。
                     bool t5Ready = prefixMode == 3
                         && GreenPlan.PlanPhase(_core, _modelPlayer) == GreenPlan.PhaseT5T6;
-                    bool ready = prefixMode == 3 ? t5Ready : (payoffReady || t4Ready);
+                    // mode 4（2026-12-10 全代打）：交不交棒**只**看共享判据 GreenPlan.RouteProxyDrives
+                    //（脚本打到阿格洛斯落地后的下一个自己回合 / 最晚自己第 7 回合）。不吃 payoffReady：
+                    // 首版写成 `proxyDone || payoffReady || t4Ready`，实测 226 次交棒里 25 次是 payoffReady
+                    // 在自己第 4~6 回合开头提前交的（M3 当回合没落地、下一回合开头整段 Payoff 可启动），
+                    // 那是 G2-a 的口径，不是全代打。
+                    bool proxyDone = prefixMode == 4
+                        && !GreenPlan.RouteProxyDrives(_core, _modelPlayer);
+                    bool ready = prefixMode == 3 ? t5Ready
+                        : prefixMode == 4 ? proxyDone
+                        : (payoffReady || t4Ready);
                     if (mine && ready)
                     {
                         // G2-b（prefixMode=1）：先把 沃土→精灵→献→精灵减费 做掉，停在归根前交棒。
@@ -1694,6 +1755,9 @@ namespace CardCore.AI.NeuralEnv
                         }
                         _mPrefixTurn = _core.TurnEngine.TurnNumber;
                         _mGreenPayoff = payoffReady ? 1 : 0;
+                        // 2026-12-10 全代打（mode 4）：交棒时阿格洛斯已在模型座场上 = 脚本已把整线打完
+                        if (prefixMode == 4 && GreenPlan.AgrosOnField(_core, _modelPlayer) > 0)
+                            _mPrefixAgros = 1;
                         if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
                         {
                             // 2026-12-04 前置条件核对（用户要求实跑）：把交棒局面的原始事实打全——
@@ -1912,9 +1976,31 @@ namespace CardCore.AI.NeuralEnv
                 GreenPlan.RouteActive = GreenPlan.RouteKeyReady(_core, stop.Decider);
             }
             int teacherRow = -1;
-            // 2026-12-07 P1 final：P2 单步教师已被 P1 路线宏教师取代。driver 不再编译/调用
-            // GreenStepTeacher 的 Outcome 接口（P2 教师版本接口不一致；P2 文件留档，不参与 P1 final）。
-            // 旧 P2 分支：TIDE_ROUTE_TEACHER=2 时 TryNextRow/Outcome 计数；P1 final 不再使用。
+            // 2026-12-10 M3 单步教师（两段课程 + 对照臂）：TIDE_M3_TEACHER=1 且下一停靠点是**模型座的主阶段**
+            // 决策、刻度 ≥5、循环卡组（GreenStepTeacher.M3Window）→ 给「setup 链下一步」的行下标
+            // （GreenStepTeacher.TryNextM3：垫地 → 沃土 → 垫地 → 献 → 归根 → 回铺 → 阿格洛斯 / 精灵）。
+            // 传入的是 BuildStop 之后的最终表（引导档收表、摘除、兜底都已生效）——行下标与模型看到的是同一张表。
+            // · _teacherSteps = 窗口内的主阶段模型决策步（命中率分母；响应窗/弃牌/拾取步不计）；
+            // · _teacherHits = teacherRow ≥0 的步（分子）。无步/行不匹配 = -1，宁缺毋错。
+            // 2026-12-07 P1 final 的说明仍然成立：P2 的 M1/M2 单步教师（TryNextRow）无调用方；这里只接 M3 段。
+            if (_m3Teacher && stop.Decider != null && ReferenceEquals(stop.Decider, _modelPlayer)
+                && !stop.ResponseStop && !TargetPickGate.HasPending && GreenStepTeacher.M3Window(_core, stop.Decider))
+            {
+                _teacherSteps++;
+                GreenM3Step step;
+                string why, detail;
+                bool has = GreenStepTeacher.TryNextM3(_core, stop.Decider, stop.Legal, false,
+                    out step, out teacherRow, out why, out detail);
+                if (has && teacherRow >= 0) _teacherHits++;
+                // 留痕（TIDE_DEBUG_GREEN=1）：逐停教师的档/行/原因 + 局面读数——对拍脚本（教师行 vs 执行器端态、
+                // 命中率、各档分布）的数据源。只打印，不改选择。
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                    Console.WriteLine($"[m3-teach] seat={SeatOf(stop.Decider)} step={step} row={teacherRow} hit={(has && teacherRow >= 0 ? 1 : 0)}"
+                        + $" why={why ?? "-"} rows={stop.Legal.Actions.Count} {detail ?? "-"}");
+                // 教师缺行时把模型看到的这张表逐行打出来（TIDE_M3_ROWS=1；对拍排查「想要的行不在表里」）
+                if (!(has && teacherRow >= 0) && Environment.GetEnvironmentVariable("TIDE_M3_ROWS") == "1")
+                    Console.WriteLine("[m3-rows] " + GreenStepTeacher.DescribeRows(stop.Legal));
+            }
 
             // 动作预测 S4（2026-11-29 晚用户口径）：事件奖励收尾——
             //   ① 新停靠点=本步行动方自己的决策点 → 扫手牌 mask 0 跃迁（解锁 +w，每卡本局一次）；
@@ -1976,6 +2062,8 @@ namespace CardCore.AI.NeuralEnv
                 ModelPrefixTimeout = _mPrefixTimeout,
                 // G2-b（2026-12-03）：交棒前 Setup（归根前段）失败局数——只诊断，不改判
                 ModelPrefixSetupFail = _mPrefixSetupFail,
+                // 2026-12-10 全代打（mode 4）：交棒时阿格洛斯已在场（1）/ 未落地才交棒（0）
+                ModelPrefixAgros = _mPrefixAgros,
                 // G2-T5（2026-12-04）：mode 3 交棒 key 掩码 / 交棒回合（0=未交棒）
                 ModelGreenKeys = _mGreenKeys,
                 ModelPrefixTurn = _mPrefixTurn,

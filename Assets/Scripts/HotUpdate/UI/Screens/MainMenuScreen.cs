@@ -126,6 +126,7 @@ namespace SynergyUI
             SettingsLayer.OpenStateChanged -= OnSettingsOpenChanged;
             CloseDialogue(); // 离屏销毁对话面板实例（停配音、口型归零，防重进残留）
             Live2DTalkBridge.DetachClick(); // 立绘碰撞体不再回调已离屏的主菜单
+            Live2DTalkBridge.RevertForm(); // 变身演出提前收场（停笑声、奶蛙换回猫娘）——笑声不挂在对话面板上，离屏要显式收
             TapBridge.Module?.OnMainMenuExit(this); // 云存档退订 + 关面板（单机风味 no-op）
         }
 

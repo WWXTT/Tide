@@ -198,7 +198,13 @@ namespace CardCore.AI.NeuralEnv
             // 「重铺 11 + 大哥」一条 option，把 T5 起手到大哥的 15 个手工动作压成 3 个决策
             // （沃土 + 献&归根 + 尾段），同时保留"模型自己开链"。与 mode 3 互斥：
             // 归根已打掉（不在手）+ 大哥回手 + 池已清空（CanStart 同判）。
-            if (GreenOptionExecutor.CanStart(core, me, GreenOptionExecutor.ModePayoffCast))
+            // 2026-12-10 M3 单步教师课程诊断开关：TIDE_GREEN_NO_TAILPAYOFF=1 时不出尾段（mode4）——
+            // 与 TIDE_GREEN_NO_FULLPAYOFF 同族（进程级环境变量，默认不设=旧行为）。教师要把
+            // 「回铺 → 阿格洛斯 / 精灵 −2 → 阿格洛斯」逐步教给模型；尾段 option 还在表里的话，
+            // 模型一点它，「出阿格洛斯」那一步又由执行器代打，CE 标签永远落不到那一行上。
+            // 只影响模型主表的行集；脚本/游戏内默认不设、照旧出行。
+            bool allowTailPayoff = Environment.GetEnvironmentVariable("TIDE_GREEN_NO_TAILPAYOFF") != "1";
+            if (allowTailPayoff && GreenOptionExecutor.CanStart(core, me, GreenOptionExecutor.ModePayoffCast))
             {
                 if (Environment.GetEnvironmentVariable("TIDE_DEBUG_OPT") == "1")
                     Console.WriteLine($"[opt-row] mode4 t={GreenPlan.TurnScale(core, me)}"

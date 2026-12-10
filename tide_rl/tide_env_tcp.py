@@ -140,8 +140,10 @@ class TideEnvTcp(gym.Env):
             green_prefix_mode: 前缀交棒档（G2-b 2026-12-03）：0=整段 Payoff 交模型选（G2-a）；
                          1=交棒前先由执行器跑 Payoff·Setup 的「归根前」段（沃土/精灵/献/精灵减费），
                          模型自己打 归根→重铺→阿格洛斯；2=T4 相位起手交棒（G2-c：脚本打完 T1–T3，
-                         模型学 T4→兑现）。仅在 green_prefix>0 时随 reset 下发 greenPrefixMode；
-                         缺省 0=旧行为零差。
+                         模型学 T4→兑现）；3=T5 定点交棒（G2-T5）；4=M1–M3 全代打（2026-12-10：脚本整线
+                         打到阿格洛斯落地后的下一个自己回合才交棒，对全部对手主题生效，green_prefix 须 ≥7；
+                         判据单源 GreenPlan.RouteProxyDrives，与游戏内 RouteProxyAiDriver 同一条）。
+                         仅在 green_prefix>0 时随 reset 下发 greenPrefixMode；缺省 0=旧行为零差。
             green_prefix_prob: 前缀局占比（2026-12-03，默认 1.0=每局都带前缀）：1.0 以下每局
                          reset 前掷一次，未命中则本局按自然起局（greenPrefix 不下发）。用途=
                          混合课程——纯前缀训练会让入口/前期行为退化（20k 实测 M2 53.9→41.2%）。
@@ -300,21 +302,21 @@ class TideEnvTcp(gym.Env):
 
     def reset(self, seed=None, options=None):
         """G2-T5（2026-12-04）：green_require_keys>0 时在 reset 内部换种子重试，直到
-        info.mGreenKeys 满足掩码（最多 12 次，兜底返回「命中比例最高」的那次）——对训练循环透明，
-        不会产生零长度 episode（旧实现放在 rollout 层会污染 episode 统计与 rollout）。
+        info.mGreenKeys 满足掩码（最多 12 次；12 次都不中就兜底收下**最后一次重试**的那局）——对
+        训练循环透明，不会产生零长度 episode（旧实现放在 rollout 层会污染 episode 统计与 rollout）。
         2026-12-04 修复：C# 协议字段是 mGreenKeys，旧代码读 greenKeys 恒 0 → 过滤空转。
         2026-12-04 晚：重试 8→12——加 32（池地 ≥8）后组合更严，8 次常凑不出 T5 局面。
         2026-12-04 深夜（用户口径：先后手是两套操作）：按本局 info.modelSeat 选**两套独立的闸**——
-        先手读 green_require_keys、后手读 green_require_keys_p2（0 = 该座位不设闸，本局直接可用）。"""
+        先手读 green_require_keys、后手读 green_require_keys_p2（0 = 该座位不设闸，本局直接可用）。
+        掩码的命中率决定重试的开销：某座位单次命中率 p 时，兜底概率 = (1-p)^12（p=0 则该座位每次
+        reset 都白跑 12 局）——定掩码前先量 greenKeys 命中率（.ztmp/m3_xcheck.py）。"""
         req0 = int(getattr(self, "green_require_keys", 0) or 0)
         req1 = int(getattr(self, "green_require_keys_p2", 0) or 0)
         if req0 <= 0 and req1 <= 0:
             return self._reset_once(seed=seed, options=options)
         opts = dict(options or {})
         base = opts.get("seed")
-        obs = info = None
-        best = None
-        best_hit = -1.0
+        matched = False
         for k in range(12):
             o = dict(opts)
             if base is not None:
@@ -322,18 +324,17 @@ class TideEnvTcp(gym.Env):
             obs, info = self._reset_once(seed=seed, options=o)
             seat = int((info or {}).get("modelSeat", -1))
             req = req1 if seat == 1 else req0
-            if req <= 0:
-                best, best_hit = (obs, info), 1.0
-                break  # 该座位不设闸：本局直接可用
             keys = int((info or {}).get("mGreenKeys") or 0)
-            hit = bin(keys & req).count("1") / max(bin(req).count("1"), 1)
-            if hit > best_hit:  # 兜底取「命中比例最高」的一局，而不是最后一次
-                best, best_hit = (obs, info), hit
-            if (keys & req) == req:
-                break
-        if best_hit < 1.0:
+            if req <= 0 or (keys & req) == req:
+                matched = True
+                break  # 该座位不设闸 / 掩码全中：本局可用
+        if not matched:
             self.key_filter_fallbacks = int(getattr(self, "key_filter_fallbacks", 0)) + 1
-        return best
+        # 2026-12-10 修（M3 课程对拍时实测）：兜底返回**最后一次重试**的响应。旧实现返回「命中比例
+        # 最高的那一次」的 (obs, info)，但引擎没有快照、未钉种子的随机局也不能重播——服务端实际停在
+        # 最后一次重试的局面上，于是首步的观测/动作表与对局错位（实测：返回 info 说交棒在刻度 5，
+        # 引擎那边已是另一局且已终局，首步直接 done）。要「最好的那局」只能重放，这里没有种子可重放。
+        return obs, info
 
     def _reset_once(self, seed=None, options=None):
         """重置环境（开新局）。options={"opponent": ...} 可按次覆盖对手位
@@ -431,11 +432,13 @@ class TideEnvTcp(gym.Env):
                 green_prefix = 0
         if green_prefix > 0:
             payload["greenPrefix"] = green_prefix
-            # G2-b（2026-12-03）：交棒档 0=整段 Payoff 交模型 / 1=归根前交棒（Setup 由执行器代跑）。
-            # 非法值在此响亮失败（打成整数后 Unity 侧只认 0/1，其它值按 0 走 = 静默换档）。
+            # G2-b（2026-12-03）：交棒档 0=整段 Payoff 交模型 / 1=归根前交棒（Setup 由执行器代跑）；
+            # 2=T4 起手 / 3=T5 定点 / 4=M1–M3 全代打（2026-12-10，与游戏内 RouteProxyAiDriver 同一判据）。
+            # 非法值在此响亮失败（Unity 侧其它值按 0 走 = 静默换档）。
             mode = int((options or {}).get("greenPrefixMode") or self.green_prefix_mode or 0)
-            if mode not in (0, 1, 2, 3):
-                raise ValueError(f"[TideEnv] greenPrefixMode 非法 {mode!r}（0=G2-a / 1=G2-b / 2=G2-c / 3=T5 定点）")
+            if mode not in (0, 1, 2, 3, 4):
+                raise ValueError(f"[TideEnv] greenPrefixMode 非法 {mode!r}"
+                                 f"（0=G2-a / 1=G2-b / 2=G2-c / 3=T5 定点 / 4=M1–M3 全代打）")
             if mode > 0:
                 payload["greenPrefixMode"] = mode
         # v22 二期 S2a：目标拾取行模式（macro=默认/step=A6 现状/both=诊断）——非法值在此响亮失败

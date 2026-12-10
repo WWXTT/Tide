@@ -148,8 +148,10 @@ namespace SynergyUI
 
         /// <summary>木桩局对手难度（2026-11-15 用户定案）：0=木桩（PassiveDummyAi 纯空过——
         /// 不动作/不产色/自动拒绝连锁/引擎自动弃牌）、1=脚本（预组主题策略：MakePacedAi+AutoMatch
-        /// 按对方预组 Theme 映红快攻/蓝控制/绿慢速）、2=AI（训练后 NeuralAiDriver——tide_policy.onnx，
-        /// 模型缺失响亮回落 SimpleAI）。仅木桩分支消费（2026-11-20 改序：StartDummyOpeningAsync
+        /// 按对方预组 Theme 映射红快攻/蓝控制/绿慢速）、2=AI（训练后 NeuralAiDriver——tide_policy.onnx，
+        /// 模型缺失响亮回落 SimpleAI；2026-12-10 起外面包 RouteProxyAiDriver：AI 卡组为绿循环卡组时
+        /// 先由脚本代打 M1→M3 到阿格洛斯落地再交模型，判据 GreenPlan.RouteProxyDrives）。
+        /// 仅木桩分支消费（2026-11-20 改序：StartDummyOpeningAsync
         /// 选卡组弹窗确认时写入、EngageLocalBattle 木桩分支消费——旧「段四弹窗写入」口径退役），
         /// 其他模式不读无需入口清。</summary>
         public static int DummyDifficulty;

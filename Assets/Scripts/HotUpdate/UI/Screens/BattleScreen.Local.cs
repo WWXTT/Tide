@@ -265,11 +265,16 @@ namespace SynergyUI
                 // 2026-11-15 用户定案：三档口径——0=纯空过木桩（PassiveDummyAi：不动作/不产色/
                 // 自动拒绝连锁/引擎自动弃牌）；1=脚本（预组主题策略 AutoMatch）；2=AI（训练后
                 // NeuralAiDriver——tide_policy.onnx，模型缺失自动响亮回落 SimpleAI）。
+                // 2 档自 2026-12-10（M1–M3 全代打）起经 RouteProxyAiDriver 包一层：AI 卡组是绿循环
+                // 卡组时，先由脚本（与 1 档同一套带节奏 SimpleAI）代打 M1→M3 到阿格洛斯落地，之后的
+                // 自己回合才交给模型（判据单源 GreenPlan.RouteProxyDrives，TIDE_ROUTE_PROXY=0 关）；
+                // 其它卡组 = 纯 NeuralAiDriver，行为不变。
                 IAiTurnDriver dummyDriver;
                 if (BattleEntry.DummyDifficulty == 0)
                     dummyDriver = new PassiveDummyAi();
                 else if (BattleEntry.DummyDifficulty == 2)
-                    dummyDriver = new NeuralAiDriver();
+                    dummyDriver = new RouteProxyAiDriver(new NeuralAiDriver(),
+                        MakePacedAi(AiStrategy.AutoMatch(aiDummy)));
                 else
                     dummyDriver = MakePacedAi(AiStrategy.AutoMatch(aiDummy));
                 if (BattleEntry.DummyFullPool

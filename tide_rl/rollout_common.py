@@ -118,11 +118,13 @@ def _keep_labels_of(info):
 
 
 def _teacher_row_of(info):
-    """P2 单步教师（2026-12-07）：step/reset 响应 info.teacherRow → int（-1=无教师）。
+    """单步教师（P2 2026-12-07 建；2026-12-10 起标签源换成 M3 段）：step/reset 响应 info.teacherRow → int（-1=无教师）。
 
-    C# TideHeadlessDriver.BuildResult 经 GreenStepTeacher.TryNextRow 给「路线下一步」的
-    动作表行下标（与 keepLabels 同口径：info 描述**下一个** obs 的决策点；reset 响应带
-    第一个 obs 的标签）。老协议无键 → -1（该步 CE 不计）。"""
+    C# TideHeadlessDriver.BuildResult 经 GreenStepTeacher.TryNextM3 给「M3 setup 链下一步」的
+    动作表行下标（开关 TIDE_M3_TEACHER=1：刻度 ≥5、模型座主阶段停靠；垫地 → 沃土 → 垫地 → 献 → 归根 →
+    回铺 → 阿格洛斯 / 小精灵）。12-07 的 M1/M2 段（TryNextRow）自 P1 final 起无调用方。
+    与 keepLabels 同口径：info 描述**下一个** obs 的决策点；reset 响应带第一个 obs 的标签。
+    老协议无键 → -1（该步 CE 不计）。"""
     raw = (info or {}).get("teacherRow", -1)
     try:
         return int(raw)
@@ -719,8 +721,9 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
         "belief_type_valid": belief_type_valid,
         # v24 P2：key 铺地行退火禁矩阵（采样时已压 -1e9；更新期同口径传入 ppo_update）
         "key_row_ban": key_row_ban,
-        # P2 单步教师（2026-12-07）：每步教师行下标（(T,) int32；-1=无——该步 CE 不计；
-        # 标签源 C# GreenStepTeacher.TryNextRow，经 info.teacherRow 下发）
+        # 单步教师（P2 2026-12-07 建 / M3 段 2026-12-10）：每步教师行下标（(T,) int32；-1=无——该步 CE 不计；
+        # 标签源 C# GreenStepTeacher.TryNextM3，经 info.teacherRow 下发；教师行不是逐张 key 铺地行，
+        # 不在 key_row_ban 里）
         "teacher_row": teacher_row,
         # 2026-12-07 判别闸辅助 BCE 标签（备用）：两列 [M1 可开, M2 可开] + 掩码
         "gate_label": gate_label,

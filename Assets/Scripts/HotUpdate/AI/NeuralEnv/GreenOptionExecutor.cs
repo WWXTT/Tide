@@ -425,8 +425,15 @@ namespace CardCore.AI.NeuralEnv
         /// · 万能彩：`现有 Any + min(s, 地牌上限 − 现有 Any)`（与 `AffordableAfterSacrifice` 同钳）；
         /// · 可铺手牌：`CanPlaceAsLand` ∧ 非折扣卡 ∧ 非终端的阿格洛斯（留手）；
         /// · 总点：`最终地数 + 万能彩 ≥ 账单总点`；红/蓝/绿逐色：现存未横置本色 + 可铺牌能锁的色 + 彩；
-        /// · 归根：再走一次 `AffordableAfterSacrifice(归 根, s)`（含精灵 −2 折扣）。</summary>
-        private static int PlanPayoffSacrifice(GameCore core, Player me)
+        /// · 归根：再走一次 `AffordableAfterSacrifice(归 根, s)`（含精灵 −2 折扣）。
+        ///
+        /// **2026-12-10 M3 单步教师（GreenStepTeacher.TryNextM3）：internal——只读复用，不改口径。**
+        /// 教师在「献」这一步照本办法预估；已知它的「可铺手牌」只数**当前手牌**，不数献掉后会被归根
+        /// 捞回来的牌（保守偏严）——教师侧另有一套按教师自己的后续序（全献 → 归根 → 回铺 → 精灵 →
+        /// 阿格洛斯）的预估（GreenStepTeacher.M3SacFeasible），两者在对拍脚本里并排留痕
+        /// （`[m3-teach]` 行的 gate= / proj=），哪一套放行以实测端态为准，本办法自身不动
+        /// （它是 mode 3 行的入口闸，动它会改游戏内动作空间）。</summary>
+        internal static int PlanPayoffSacrifice(GameCore core, Player me)
         {
             var cands = OrderedSacrificeCandidates(core, me);
             if (cands.Count == 0) return -1;
@@ -1112,15 +1119,17 @@ namespace CardCore.AI.NeuralEnv
             => new Dictionary<ManaType, int> { { ManaType.Green, green } };
 
         /// <summary>临时钱包里的万能彩数量（ManaType.Any：牺牲每张 +1，持有钳=地牌上限）。
-        /// 支付链里 Any 是万能货币（ElementPaymentValidator.ChainFor 末位垫付）。</summary>
-        private static int WildcardWallet(GameCore core, Player me)
+        /// 支付链里 Any 是万能货币（ElementPaymentValidator.ChainFor 末位垫付）。
+        /// 2026-12-10 M3 单步教师：internal——GreenStepTeacher.M3SacFeasible 的献前预估同源读数。</summary>
+        internal static int WildcardWallet(GameCore core, Player me)
         {
             var w = core.ElementPool.GetPool(me)?.TempElements;
             return w != null && w.TryGetValue(ManaType.Any, out var n) ? n : 0;
         }
 
-        /// <summary>该玩家**未横置**地牌的逐色张数（现取现用口径：已横置的地这回合不能再付）。</summary>
-        private static int UntappedColorCount(GameCore core, Player me, ManaType color)
+        /// <summary>该玩家**未横置**地牌的逐色张数（现取现用口径：已横置的地这回合不能再付）。
+        /// 2026-12-10 M3 单步教师：internal——同上，献前预估同源读数。</summary>
+        internal static int UntappedColorCount(GameCore core, Player me, ManaType color)
         {
             int n = 0;
             foreach (var pc in core.ElementPool.GetPooledCards(me))

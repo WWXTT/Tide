@@ -21,6 +21,9 @@ namespace CardCore.AI.NeuralEnv
         public static void ApplyGreenBloomGuide(GameCore core, Player me, LegalActionEnumerator legal)
         {
             if (legal == null) return;
+            // 2026-12-10 M3 完整档（GuideMode=4）：不走向下 1/2/3 档的段判据，改按 M3 单步教师的
+            // 「下一步」收表（四段 + 尾段，见 ApplyGreenM3Guide）。1/2/3 档的行为逐位不变。
+            if (GreenPlan.GuideMode == 4) { ApplyGreenM3Guide(core, me, legal, responseStop: false); return; }
             // 2026-12-07 M1 判别闸（用户口径「辅助只减操作负担、不减判断」）：窗口内只留
             // [开 M1, 不开] 两行，强制模型回答「能不能开」。闸开时不再走下面旧的 M1 引导收表
             // （那是「开 / 结束回合」，否不可逆，且 key 条件由脚本预判）。
@@ -216,6 +219,10 @@ namespace CardCore.AI.NeuralEnv
             bool responseStop = false)
         {
             if (legal == null) return false;
+            // 2026-12-10：GuideMode=4（M3 完整档）的响应表收表走 ApplyGreenM3Guide——教师下一步是「归根」时
+            // 只露归根的 RespondPlay 行（与下面第四段同目的：别在响应窗把归根跳掉）；其余步不收。
+            if (GreenPlan.GuideMode == 4)
+                return responseStop && ApplyGreenM3Guide(core, me, legal, responseStop: true);
             if (!GreenPlan.ReturnGuideWanted(core, me)) return false;
             var rets = new List<TideAction>();
             foreach (var a in legal.Actions)
@@ -230,6 +237,75 @@ namespace CardCore.AI.NeuralEnv
                 Console.WriteLine($"[green-guide-return] t={GreenPlan.TurnScale(core, me)}"
                     + $" pool={GreenPlan.TotalLands(core, me)} cap={core.ElementPool.GetLandCap(me)}"
                     + $" resp={(responseStop ? 1 : 0)} rows={legal.Actions.Count}");
+            return true;
+        }
+
+        /// <summary>M3 完整引导档（GuideMode=4，2026-12-10 两段课程）：**按 M3 单步教师的「下一步」收表**。
+        /// 刻度 ≥5 的模型主表（以及教师下一步=归根时的响应表）只露「教师此刻所在的那一段」的行：
+        /// 沃土行 / 非 key 铺地行 / 牺牲技能行 / 归根行 / 尾段 阿格洛斯行 或 小精灵行。
+        /// 与 1/2/3 档的差别：那几档按各自的段判据收表（判据与教师可能不一致，例：池够 11 就只露牺牲行，
+        /// 哪怕这条献下去尾段付不出）；这一档收的永远是教师放行的那一步所在的段——教师给不出步
+        /// （局面已偏离 / 闸不过 / 行匹配不上）就**不收表**，原表交回。于是：
+        /// · 绝不造空表（教师行本身就在留下的行里；下方 Count==0 只是防御）；
+        /// · 收表后 BuildResult 再在最终表上问一次教师，CE 标签与模型看到的表恒是同一张；
+        /// · 不留 EndTurn（沿用 12-04 的口径：随机初策略见表里有 EndTurn 会有一半概率直接结束这一回合；
+        ///   引导段的行恒可执行，真被引擎拒掉会进摘除表、表空时 AppendFallback 补 EndTurn，不会死锁）。
+        /// 主表入口 ApplyGreenBloomGuide、响应表入口 ApplyGreenReturnGuide（仅归根步）。返回是否替换了行集。</summary>
+        public static bool ApplyGreenM3Guide(GameCore core, Player me, LegalActionEnumerator legal,
+            bool responseStop = false)
+        {
+            if (legal == null || legal.Actions.Count == 0) return false;
+            if (!GreenStepTeacher.M3Window(core, me)) return false;
+            bool dbg = Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1";
+            GreenM3Step step;
+            int row;
+            string why, detail;
+            if (!GreenStepTeacher.TryNextM3(core, me, legal, responseStop, out step, out row, out why, out detail)
+                || row < 0)
+            {
+                if (dbg)
+                    Console.WriteLine($"[green-guide-m3] seg=none resp={(responseStop ? 1 : 0)} why={why ?? "-"} {detail ?? "-"}");
+                return false; // 教师无步 / 行不匹配：不收表
+            }
+            // 2026-12-10 口径：响应窗只在教师下一步是「归根」时收表——沃土/阿格洛斯的 RespondPlay 行
+            // 不是 setup 链的图元，收了会逼模型在响应窗里打它们（12-05 实测「RespondPlay 沃土把归根跳掉」）；
+            // 其余步原表交回。
+            if (responseStop && step != GreenM3Step.Return) return false;
+            var playType = responseStop ? TideActionType.RespondPlay : TideActionType.PlayCard;
+            bool first = ReferenceEquals(core.Player1, me);
+            var kept = new List<TideAction>();
+            foreach (var a in legal.Actions)
+            {
+                bool hit;
+                switch (step)
+                {
+                    case GreenM3Step.Bloom: hit = a.Type == playType && GreenPlan.Is(a.Card, GreenPlan.NameBloom); break;
+                    case GreenM3Step.Return: hit = a.Type == playType && GreenPlan.Is(a.Card, GreenPlan.NameReturn); break;
+                    case GreenM3Step.Panther: hit = a.Type == playType && GreenPlan.Is(a.Card, GreenPlan.NamePanther); break;
+                    case GreenM3Step.Spirit: hit = a.Type == playType && GreenPlan.Is(a.Card, GreenPlan.NameSpirit); break;
+                    case GreenM3Step.Sacrifice: hit = a.Type == TideActionType.HeroSkill; break;
+                    case GreenM3Step.Lay:
+                        // 非 key 铺地行：macro 色行（Card=null）+ 逐张行里的非「最后一张归根/阿格洛斯」；
+                        // 后手保最后一只小精灵（同第二段旧口径：T6 的 −2 载体）
+                        hit = a.Type == TideActionType.PlayLand
+                             && (a.Card == null
+                                 || (!GreenPlan.IsKeyForLandFold(core, me, a.Card, null)
+                                     && !(!first && GreenPlan.NameOf(a.Card) == GreenPlan.NameSpirit
+                                          && GreenPlan.HandCopies(core, me, GreenPlan.NameSpirit) <= 1)));
+                        break;
+                    default: hit = false; break;
+                }
+                if (hit) kept.Add(a);
+            }
+            if (kept.Count == 0) return false; // 防御：绝不造空表
+            int orig = legal.Actions.Count;
+            legal.Actions.Clear();
+            legal.Actions.AddRange(kept);
+            legal.RebuildFeatures(); // 行集变了，特征张量必须同批重建（错位=直接毁训练）
+            if (dbg)
+                Console.WriteLine($"[green-guide-m3] seg={step} rows={kept.Count}/{orig} resp={(responseStop ? 1 : 0)}"
+                    + $" t={GreenPlan.TurnScale(core, me)} pool={GreenPlan.TotalLands(core, me)}"
+                    + $" cap={core.ElementPool.GetLandCap(me)} {detail ?? "-"}");
             return true;
         }
 

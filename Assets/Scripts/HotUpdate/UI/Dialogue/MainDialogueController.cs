@@ -22,6 +22,10 @@ namespace SynergyUI.Dialogue
     /// （「我应该做什么」的 4 个变体），见 <see cref="MatchesProgressCondition"/>；
     /// 分支可写 nexts 数组轮转多条回复（「全部通过」两条轮流用），见 <see cref="ResolveNext"/>。
     ///
+    /// 变身演出（2026-12-09「AI是什么？」）：选项 action=transform 时，立绘换成变身形态（奶蛙）并播
+    /// actionValue 指定的配音，形态按笑声节奏晃动；配音由立绘自己播，所以对话可以先关（next 留空 =
+    /// 点完即自动结束对话），笑完由 AOT 侧自动换回本体，见 <see cref="Live2DTalkBridge.TransformForm"/>。
+    ///
     /// 选项上限 = 面板烘焙的按钮槽位数 <see cref="MaxChoices"/>（当前 4）；配置超出会截断并报错，
     /// 想加槽位就改 panel-dialogue.prefab（加 btn-choice-N / lbl-choice-N）再把 MaxChoices 调大。
     /// </summary>
@@ -169,8 +173,10 @@ namespace SynergyUI.Dialogue
 
             var choice = _visibleChoices[index];
             if (choice.once) _usedChoices.Add(ChoiceKey(_choiceOwnerId, choice.label)); // 先记账，再跳转
-            ExecuteAction(choice);
-            Live2DTalkBridge.Nod(); // 选项确认反馈（等同对话层事件动作）
+
+            // 选项确认反馈（等同对话层事件动作）。transform 选项成立时立绘已被变身形态接管
+            // （本体停用、笑声在形态上播），不再对本体点头。
+            if (!ExecuteAction(choice)) Live2DTalkBridge.Nod();
 
             string nextId = ResolveNext(choice);
             if (string.IsNullOrEmpty(nextId))
@@ -319,10 +325,15 @@ namespace SynergyUI.Dialogue
             }
         }
 
-        /// <summary>选项附带动作：目前只有 copy（复制 QQ 群号到系统剪贴板）。</summary>
-        private static void ExecuteAction(MainDialogueChoice choice)
+        /// <summary>
+        /// 选项附带动作。返回 true = 该动作接管了立绘（transform 成立：本体已换成变身形态），
+        /// 调用方不再对本体做点头反馈。动作名大小写不敏感：
+        /// copy = 把 actionValue 写入系统剪贴板；transform = 换到变身形态（奶蛙）并播 actionValue 指定的配音，
+        /// 播完自动换回本体（2026-12-09「AI是什么？」）。配音/形态缺失时 transform 返回 false，对话照常走 next。
+        /// </summary>
+        private static bool ExecuteAction(MainDialogueChoice choice)
         {
-            if (string.IsNullOrEmpty(choice.action)) return;
+            if (string.IsNullOrEmpty(choice.action)) return false;
             switch (choice.action.Trim().ToLowerInvariant())
             {
                 case "copy":
@@ -332,7 +343,10 @@ namespace SynergyUI.Dialogue
                         Debug.Log($"[MainDialogue] 已复制到剪贴板：{choice.actionValue}");
                     }
                     break;
+                case "transform":
+                    return Live2DTalkBridge.TransformForm(choice.actionValue);
             }
+            return false;
         }
 
         private bool EnsureTable()

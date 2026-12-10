@@ -35510,6 +35510,7 @@ GameObject:
   - component: {fileID: 3110001222934874141}
   - component: {fileID: 7075850943374460908}
   - component: {fileID: 635529643803971634}
+  - component: {fileID: 577606892064407461}
   m_Layer: 0
   m_Name: catmodel
   m_TagString: Untagged
@@ -37864,6 +37865,19 @@ MonoBehaviour:
   _nodSeconds: 0.5
   _shakeHeadDegrees: 11
   _shakeHeadSeconds: 0.75
+  _laughHeadMin: -12
+  _laughHeadMax: 12
+  _laughBodyMin: -3
+  _laughBodyMax: 10
+  _laughWindowSeconds: 0.0213
+  _laughFastSeconds: 0.02
+  _laughSlowSeconds: 0.2
+  _laughGateRms: 0.03
+  _laughFullRms: 0.2
+  _laughRhythmGain: 2
+  _laughFallbackRate: 5.6
+  _laughNoDataSeconds: 0.5
+  _laughTailSeconds: 0.2
   _enableBlink: 1
   _blinkIntervalMin: 2.2
   _blinkIntervalMax: 5.5
@@ -37907,6 +37921,20 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.45, y: 1, z: 0.2}
   m_Center: {x: 0, y: 0.25, z: 0}
+--- !u!114 &577606892064407461
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9157596944772423807}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c9c5fb3fb56e3124bb36452933981bae, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tide.Live2D.Live2DFormSwitcher
+  _formPrefab: {fileID: 1263524217722125011, guid: d7fd33f3b4adecb42aa92752a9a6a57e,
+    type: 3}
 --- !u!1 &9182646227671075708
 GameObject:
   m_ObjectHideFlags: 0

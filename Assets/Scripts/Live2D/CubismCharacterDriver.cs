@@ -27,6 +27,11 @@
  *
  * 时序：LateUpdate + 执行顺序 -50，早于 CubismUpdateController（默认 0）的 LateUpdate，
  * 保证参数在物理求值和 Cubism Core 重算顶点之前写入；动作播放期间本组件让出参数控制权。
+ *
+ * 事件动画里的「笑」（2026-12-09 变身演出：奶蛙捧腹大笑）：与点头/摇头同级，一次性、由对话层触发、
+ * 不进待机。PlayLaugh 在已绑定的配音音源上播 clip，播放期间按音源响度包络让 ParamAngleY 与
+ * ParamBodyAngleY 上下晃动（每个「哈」向前/向下一次），播完自动回正并发 LaughFinished——
+ * 换回本体（Live2DFormSwitcher）靠这个通知。算法见 TickLaugh / FollowLaughRhythm。
  */
 
 using System.Collections.Generic;
@@ -231,6 +236,72 @@ namespace Tide.Live2D
         [SerializeField, Range(0.3f, 2f)]
         private float _shakeHeadSeconds = 0.75f;
 
+        [Header("事件动作：笑（按配音节奏上下晃动，PlayLaugh 触发）")]
+        /// <summary>
+        /// 笑的时候「角度 Y」（ParamAngleY）晃动的下限/上限（度）。2026-12-09 用户定案 -12~12；
+        /// 参数量程 ±30，写之前仍会按各参数自身范围钳制。
+        /// </summary>
+        [SerializeField, Range(-30f, 30f)]
+        private float _laughHeadMin = -12f;
+
+        [SerializeField, Range(-30f, 30f)]
+        private float _laughHeadMax = 12f;
+
+        /// <summary>
+        /// 笑的时候「身体 Y」（ParamBodyAngleY，前后俯仰）晃动的下限/上限（度）。
+        /// 2026-12-09 用户定案 -3~10：整体略前倾（捧腹），每个「哈」再往前一下。参数量程 ±10。
+        /// </summary>
+        [SerializeField, Range(-10f, 10f)]
+        private float _laughBodyMin = -3f;
+
+        [SerializeField, Range(-10f, 10f)]
+        private float _laughBodyMax = 10f;
+
+        /// <summary>
+        /// 取音源末尾多长一段采样算响度（秒）。太短（&lt;10ms）只覆盖一两个基音周期、响度会抖；
+        /// 太长会把「哈」与「哈」之间的起伏抹平。实际缓冲区取最接近的 2 的幂（GetOutputData 的要求）。
+        /// </summary>
+        [SerializeField, Range(0.005f, 0.1f)]
+        private float _laughWindowSeconds = 0.0213f;
+
+        /// <summary>快包络时间常数（秒）：跟得上单个「哈」的起落（实测笑声约 5.6 次/秒）。</summary>
+        [SerializeField, Range(0.005f, 0.1f)]
+        private float _laughFastSeconds = 0.02f;
+
+        /// <summary>慢基准时间常数（秒）：比「哈」的间隔长得多，代表这一段的整体响度。</summary>
+        [SerializeField, Range(0.05f, 1f)]
+        private float _laughSlowSeconds = 0.2f;
+
+        /// <summary>慢基准低于该 RMS 视为静音（没有笑声），晃动幅度归零、停在范围中点。</summary>
+        [SerializeField, Range(0f, 0.5f)]
+        private float _laughGateRms = 0.03f;
+
+        /// <summary>慢基准达到该 RMS 算「足够响」，晃动幅度给满。两条笑声实测整体 RMS 中位 0.17~0.28。</summary>
+        [SerializeField, Range(0.01f, 1f)]
+        private float _laughFullRms = 0.2f;
+
+        /// <summary>
+        /// 节奏增益：快包络相对慢基准的起伏比例 × 该值 = 摆到 0.5±0.5 的哪一段。
+        /// 2026-12-09 用 12.19s 奶蛙笑声离线标定：2.0 时映射信号铺满全范围、两端各约 10% 时间顶格。
+        /// </summary>
+        [SerializeField, Range(0.5f, 8f)]
+        private float _laughRhythmGain = 2f;
+
+        /// <summary>
+        /// 兜底节奏（次/秒）：配音在播但一直读不到输出数据（无音频设备/输出被禁用）时，
+        /// 超过 <see cref="_laughNoDataSeconds"/> 仍无数据就改按这个固定频率晃，保证演出不至于完全不动。
+        /// </summary>
+        [SerializeField, Range(1f, 12f)]
+        private float _laughFallbackRate = 5.6f;
+
+        /// <summary>读不到输出数据的判定时间（秒）。要长于配音开头的静音（当前笑声开头 0.23s）。</summary>
+        [SerializeField, Range(0.1f, 2f)]
+        private float _laughNoDataSeconds = 0.5f;
+
+        /// <summary>播完后先在这么长时间内回正到范围中点，再发 <see cref="LaughFinished"/>。</summary>
+        [SerializeField, Range(0f, 1f)]
+        private float _laughTailSeconds = 0.2f;
+
         [Header("Idle：眨眼")]
         /// <summary>
         /// 是否自动眨眼。写 ParamEyeLOpen/ROpen（0 闭 ~ 1 开），两条曲线同步。
@@ -327,7 +398,10 @@ namespace Tide.Live2D
         private float _mouthSharpness = 30f;
 
         [Header("口型")]
-        /// <summary>说话音源。赋值后按输出 RMS 自动驱动口型；留空则只能手动 SetMouthOpening。</summary>
+        /// <summary>
+        /// 说话音源。赋值后按输出 RMS 自动驱动口型；留空则只能手动 SetMouthOpening。
+        /// 2026-12-09 起也是「笑」的音源：<see cref="PlayLaugh"/> 在它上面播 clip 并取响度包络当节奏。
+        /// </summary>
         [SerializeField]
         private AudioSource _voiceSource;
 
@@ -441,6 +515,36 @@ namespace Tide.Live2D
         private float _gestureYaw;
         private float _gesturePitch;
 
+        /// <summary>起播宽限（秒）：这之内即使 isPlaying 还没翻上来也按「在播」处理（同 AmyVoicePlayer）。</summary>
+        private const float LaughStartGraceSeconds = 0.1f;
+
+        /// <summary>慢基准低于该值时用它做分母，避免静音段除零放大。</summary>
+        private const float LaughMinReference = 0.02f;
+
+        /// <summary>是否正在笑（PlayLaugh 起，到自然播完回正止）。</summary>
+        private bool _laughing;
+
+        /// <summary>笑的响度采样缓冲（2 的幂，长度由 _laughWindowSeconds 与输出采样率定）。</summary>
+        private float[] _laughSamples;
+
+        /// <summary>快包络 / 慢基准（RMS）。</summary>
+        private float _laughFast;
+        private float _laughSlow;
+
+        /// <summary>节奏信号 0~1：0 = 范围下限，1 = 范围上限，0.5 = 中点（静止）。</summary>
+        private float _laughK;
+
+        /// <summary>本次笑的起播时刻（unscaled）与已进行时间（秒）。</summary>
+        private float _laughStartedAt;
+        private float _laughElapsed;
+
+        /// <summary>回正阶段已用时间（秒）与回正起点（节奏信号）。</summary>
+        private float _laughTailElapsed;
+        private float _laughTailFromK;
+
+        /// <summary>本次笑是否读到过输出数据（没有则启用兜底节奏）。</summary>
+        private bool _laughHasData;
+
         #endregion Runtime
 
         #region Lifecycle
@@ -552,6 +656,9 @@ namespace Tide.Live2D
             }
 
             var weight = 1f - Mathf.Exp(-_sharpness * deltaTime);
+
+            // 笑的包络跟随逐帧推进（与是否在播动作无关）；结果 _laughK 由 ApplyPose 写进参数。
+            TickLaugh(deltaTime);
 
             // 动作播放期间参数归动作所有，本组件不写，避免互相覆盖。
             var motionPlaying = _motionController != null && _motionController.IsPlayingAnimation(0);
@@ -757,6 +864,66 @@ namespace Tide.Live2D
             get { return _gestureKind != GestureKind.None; }
         }
 
+        /// <summary>是否正在笑（<see cref="PlayLaugh"/> 起，到自然播完回正止）。</summary>
+        public bool IsLaughing
+        {
+            get { return _laughing; }
+        }
+
+        /// <summary>
+        /// 笑自然播完并回正后触发（每次 PlayLaugh 至多一次）。换回本体（<c>Live2DFormSwitcher</c>）
+        /// 靠它知道何时收场；被 <see cref="StopLaugh"/> 打断时不发。
+        /// </summary>
+        public event System.Action LaughFinished;
+
+        /// <summary>
+        /// 播一段「笑」（2026-12-09 变身演出：奶蛙捧腹大笑）。在 <see cref="_voiceSource"/> 上播 clip，
+        /// 播放期间按音源响度包络让 ParamAngleY 在 <see cref="_laughHeadMin"/>~<see cref="_laughHeadMax"/>、
+        /// ParamBodyAngleY 在 <see cref="_laughBodyMin"/>~<see cref="_laughBodyMax"/> 之间上下晃动；
+        /// 播完先在 <see cref="_laughTailSeconds"/> 内回正到范围中点，再发 <see cref="LaughFinished"/>。
+        /// 调用级别等同 <see cref="Nod"/>：一次性事件，不进待机。音源未绑定或 clip 为空返回 false。
+        /// </summary>
+        public bool PlayLaugh(AudioClip clip)
+        {
+            if (_voiceSource == null || clip == null)
+            {
+                Debug.LogWarning("[CubismCharacterDriver] PlayLaugh 缺音源或配音（_voiceSource 未绑定？）", this);
+                return false;
+            }
+
+            PlayGesture(GestureKind.None); // 点头/摇头与笑写同一批参数，让位
+
+            _voiceSource.clip = clip;
+            _voiceSource.ignoreListenerPause = true; // 该属性不进序列化，只能运行时写；与对话配音同口径（暂停期也继续）
+            _voiceSource.Play();
+            _laughing = true;
+            _laughStartedAt = Time.unscaledTime;
+            _laughElapsed = 0f;
+            _laughTailElapsed = 0f;
+            _laughTailFromK = 0.5f;
+            _laughFast = 0f;
+            _laughSlow = 0f;
+            _laughK = 0.5f; // 从范围中点起：快/慢包络从 0 爬升的那零点几秒里先不动，响度起来后开始晃
+            _laughHasData = false;
+            return true;
+        }
+
+        /// <summary>停笑并停声（打断，不发 <see cref="LaughFinished"/>）；没在笑时空操作，不碰正在播的普通配音。</summary>
+        public void StopLaugh()
+        {
+            if (!_laughing)
+            {
+                return;
+            }
+
+            _laughing = false;
+
+            if (_voiceSource != null && _voiceSource.isPlaying)
+            {
+                _voiceSource.Stop();
+            }
+        }
+
         #endregion Public API
 
         #region Internals
@@ -789,13 +956,25 @@ namespace Tide.Live2D
             var swayZ = Mathf.Sin(_idleTime * Mathf.PI * 2f / _swayPeriodZ + 2.3f) * _idleSwayZDegrees;
 
             WriteAll(YawParameterIds, swayX + x * _headYawDegrees + _gestureYaw, weight);
-            WriteAll(PitchParameterIds, swayY + y * _headPitchDegrees + _gesturePitch, weight);
+
+            // 笑进行中：俯仰角归笑所有（待机摆动/鼠标跟随/点头都让位），且不再过 _sharpness 平滑——
+            // 包络跟随自带时间常数，再平滑一次会把每秒 5~6 次的晃动吃掉近一半。
+            WriteAll(PitchParameterIds,
+                _laughing ? Mathf.Lerp(_laughHeadMin, _laughHeadMax, _laughK)
+                          : swayY + y * _headPitchDegrees + _gesturePitch,
+                _laughing ? 1f : weight);
             WriteAll(RollParameterIds, swayZ + x * _headRollDegrees, weight);
 
             // 身体只做头部摆动的弱跟随：物理在 BodyXINF → ParamBodyAngleX 这条链上还会再叠一次，
             // 幅度给大了只会显得腰折。重音テト 的 ParamBodyAngleX 是物理输出，这里的写入会被物理覆盖，
             // 真正的身体跟随由 ParamAngleXIN 经 physics 算出（无害，留着兼容直驱模型）。
             WriteAll(BodyLeanParameterIds, swayX * 0.25f + x * _bodyLeanDegrees, weight);
+
+            // 笑进行中：身体前后俯仰同样归笑所有（ApplyBreath 里对同一参数的呼吸写入让位）。
+            if (_laughing)
+            {
+                WriteAll(BreathBodyParameterIds, Mathf.Lerp(_laughBodyMin, _laughBodyMax, _laughK), 1f);
+            }
 
             // 眼珠只跟指针，不跟着摆动，否则视线会显得涣散。
             Write("ParamEyeBallX", x * _eyeTracking, weight);
@@ -855,6 +1034,103 @@ namespace Tide.Live2D
                     break;
                 }
             }
+        }
+
+        /// <summary>
+        /// 笑的逐帧推进：读 <see cref="_voiceSource"/> 的输出包络得到节奏信号 <see cref="_laughK"/>（0~1），
+        /// 播完后回正并发 <see cref="LaughFinished"/>。参数值由 <see cref="ApplyPose"/> 写进
+        /// ParamAngleY / ParamBodyAngleY（这两路在笑期间归笑所有）。
+        /// </summary>
+        private void TickLaugh(float deltaTime)
+        {
+            if (!_laughing)
+            {
+                return;
+            }
+
+            _laughElapsed += deltaTime;
+
+            // 音源被销毁（对话面板销毁等）按「已播完」处理；起播首帧 isPlaying 可能还没翻上来，给宽限。
+            bool audible = _voiceSource != null
+                && (_voiceSource.isPlaying || Time.unscaledTime - _laughStartedAt < LaughStartGraceSeconds);
+
+            if (audible)
+            {
+                _laughTailElapsed = 0f;
+                _laughTailFromK = _laughK;
+                _laughK = FollowLaughRhythm(deltaTime);
+                return;
+            }
+
+            // 播完：先回正到范围中点，再通知（换回本体时不会停在弯腰姿势上）
+            _laughTailElapsed += deltaTime;
+            var progress = Mathf.Clamp01(_laughTailElapsed / Mathf.Max(0.01f, _laughTailSeconds));
+            _laughK = Mathf.Lerp(_laughTailFromK, 0.5f, Mathf.SmoothStep(0f, 1f, progress));
+
+            if (progress >= 1f)
+            {
+                _laughing = false;
+                LaughFinished?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// 节奏信号：快包络（<see cref="_laughFastSeconds"/>）减慢基准（<see cref="_laughSlowSeconds"/>）
+        /// ＝这一下相对整体响度的起伏；起伏 × <see cref="_laughRhythmGain"/> 摆到 0.5±0.5，
+        /// 再乘整体响度（慢基准低于 <see cref="_laughGateRms"/> 的静音段不动）。
+        ///
+        /// 为什么不直接把快包络映射到范围：笑声整体很响、平均电平高，直接映射会一直顶在上限附近、
+        /// 看不出「哈—哈—哈」；减掉慢基准后剩下的才是每个「哈」的起落。
+        /// 参数取值是 2026-12-09 用 12.19s 奶蛙笑声离线标定的（60fps、末尾 21ms 采样求 RMS）：
+        /// 映射信号铺满 0~1、每秒晃 5.6 次与笑声一致。
+        /// </summary>
+        private float FollowLaughRhythm(float deltaTime)
+        {
+            EnsureLaughBuffer();
+            _voiceSource.GetOutputData(_laughSamples, 0);
+
+            var sum = 0f;
+
+            for (var i = 0; i < _laughSamples.Length; i++)
+            {
+                sum += _laughSamples[i] * _laughSamples[i];
+            }
+
+            var rms = Mathf.Sqrt(sum / _laughSamples.Length);
+
+            if (rms > 0.0005f)
+            {
+                _laughHasData = true;
+            }
+            else if (!_laughHasData && _laughElapsed > _laughNoDataSeconds)
+            {
+                // 一直读不到输出数据：按固定频率晃，至少是个「在笑」的样子
+                return 0.5f + 0.5f * Mathf.Sin(Mathf.PI * 2f * _laughFallbackRate * _laughElapsed);
+            }
+
+            var fastWeight = 1f - Mathf.Exp(-deltaTime / Mathf.Max(0.001f, _laughFastSeconds));
+            var slowWeight = 1f - Mathf.Exp(-deltaTime / Mathf.Max(0.001f, _laughSlowSeconds));
+            _laughFast += (rms - _laughFast) * fastWeight;
+            _laughSlow += (rms - _laughSlow) * slowWeight;
+
+            var loud = Mathf.InverseLerp(_laughGateRms, Mathf.Max(_laughGateRms + 0.001f, _laughFullRms), _laughSlow);
+            var rhythm = (_laughFast - _laughSlow) / Mathf.Max(_laughSlow, LaughMinReference) * _laughRhythmGain;
+
+            return 0.5f + Mathf.Clamp(rhythm, -0.5f, 0.5f) * loud;
+        }
+
+        /// <summary>按需建响度采样缓冲：长度 = 输出采样率 × <see cref="_laughWindowSeconds"/> 取最近的 2 的幂。</summary>
+        private void EnsureLaughBuffer()
+        {
+            if (_laughSamples != null)
+            {
+                return;
+            }
+
+            var sampleRate = AudioSettings.outputSampleRate > 0 ? AudioSettings.outputSampleRate : 48000;
+            var wanted = Mathf.RoundToInt(sampleRate * Mathf.Max(0.001f, _laughWindowSeconds));
+            var length = Mathf.Clamp(Mathf.ClosestPowerOfTwo(wanted), 256, 4096);
+            _laughSamples = new float[length];
         }
 
         /// <summary>
@@ -1190,7 +1466,12 @@ namespace Tide.Live2D
             var phase = (Mathf.Sin(_idleTime * Mathf.PI * 2f / _breathPeriod) + 1f) * 0.5f;
 
             Write("ParamBreath", phase * _breathDepth, weight);
-            WriteAll(BreathBodyParameterIds, (phase - 0.5f) * 2f * _breathBodyDegrees, weight);
+
+            // 笑进行中 ParamBodyAngleY 由 ApplyPose 写（本方法在其后执行，不再写同一参数免得盖掉）。
+            if (!_laughing)
+            {
+                WriteAll(BreathBodyParameterIds, (phase - 0.5f) * 2f * _breathBodyDegrees, weight);
+            }
 
             if (_breathVisualRoot != null)
             {
