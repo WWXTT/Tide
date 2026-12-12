@@ -189,6 +189,22 @@ namespace SynergyUI
             return n;
         }
 
+        /// <summary>教学五探针（2026-12-13，CreationGuideOverlay.Probe 判据 effect.atomFilled 的只读口）：
+        /// 当前编辑图里的主干原子数（与 <see cref="TrunkAtomCount"/> 同口径，读的是正在组合的图）——
+        /// 填进第一颗原子即成立，不等校验全过（校验未过时保存钮不出现，由步骤表的回落目标接手）。</summary>
+        internal int GuideTrunkAtomCount
+        {
+            get
+            {
+                int n = 0;
+                var steps = _graph?.steps;
+                if (steps == null) return 0;
+                foreach (var s in steps)
+                    if (s != null && s.kind == 0 && s.atomic != null) n++;
+                return n;
+            }
+        }
+
         /// <summary>效果是否分支形态（有限/自由——三选一的分支两形态）。</summary>
         public static bool IsBranchEffect(CardEffectData fx)
         {

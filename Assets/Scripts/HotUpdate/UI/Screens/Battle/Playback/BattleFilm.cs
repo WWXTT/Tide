@@ -71,7 +71,8 @@ namespace SynergyUI
     // ==== 演出指令数据化（2026-11-11 S2·方案 §2.2：闭包→数据，可录制可跨端回放） ====
 
     /// <summary>演出指令种类（与投影器各演出钩子一一对应；2026-11-13 阶段1 起全 Kind 均可录制
-    ///——轮外 op（DrawFlyIn/PhaseAnnounce/Fatigue 等）经方案 A 挂下一结算步/End 帧）。</summary>
+    ///——轮外 op（DrawFlyIn/PhaseAnnounce/Fatigue 等）经方案 A 挂下一结算步/End 帧）。
+    /// 例外：Activate 不出自投影器事件钩子，由 LocalFilmSource.OnStepResolved 按步帧挂（见该项注释）。</summary>
     public enum BattleFxKind
     {
         Damage,        // 效果伤害（AtomicDamageEvent·非战斗）
@@ -93,6 +94,9 @@ namespace SynergyUI
         LandPulse,     // 放地入池短闪（L2-2·2026-11-13 阶段4）：对应元素地格顶面一枚小 Hit 件（Tint=锁定色）
         Depart,        // 离场微拖尾（L2-2）：弃牌/牌库弃置/除外——起点（战场格/牌堆顶）→对应漩涡一枚灰 Orb（Reason 0=墓地 1=除外；战场→墓归死亡链不播）
         ValueFloat,    // 值浮字统一入口（2026-11-13 战场数值 P2·§4.3）：Text=拼好的短标签（含符号），Amount=差值，Polarity=+1 增益/-1 减益/0 中性；不占视觉门
+        Activate,      // 效果发动浮起扩张（2026-12-13）：Target=发动来源的场上单位（主动/触发效果结算步），单位整体浮起放大、
+                       // 本帧效果演完落回。由 LocalFilmSource.OnStepResolved 按步帧挂（不出自投影器事件钩子）；
+                       // 联机下行事件流不带结算项来源——联机局暂不产本指令。占视觉门（浮起→落回全程）
     }
 
     /// <summary>视图空间引用（不持有引擎对象）：单位=Rid（0=无效）；角色=IsPlayer+Seat。
@@ -128,7 +132,8 @@ namespace SynergyUI
     }
 
     /// <summary>演出指令（数据而非闭包，方案 §2.2）：投影器/屏侧各演出钩子在捕获时构造
-    /// （双轨录制——闭包照旧执行），挂到当前步帧的 PreOps/Ops；回放由 BattleFxOpExecutor 按帧解释。</summary>
+    /// （双轨录制——闭包照旧执行），挂到当前步帧的 PreOps/Ops；回放由 BattleFxOpExecutor 按帧解释。
+    /// 例外=Activate（效果发动浮起，2026-12-13）：由 LocalFilmSource.OnStepResolved 按步帧构造。</summary>
     public sealed class BattleFxOp
     {
         public BattleFxKind Kind;
@@ -152,10 +157,15 @@ namespace SynergyUI
 
     /// <summary>攻击步战斗演出载荷（方案 §2.2 CombatShot）：编舞器攻击步捕获时写入帧（本地实时），
     /// 回放按 shot 播「攻击者飞向目标→命中/受击→伤害浮字→死亡退场」；2026-11-13 阶段3 起还原
-    /// 守卫闪现赴挡（Blocker+Original 格）、反击/溅射受击退让、英雄攻方立柱脉冲、致死特写。</summary>
+    /// 守卫闪现赴挡（Blocker+Original 格）、反击/溅射受击退让、英雄攻方立柱脉冲、致死特写；
+    /// 2026-12-13 起持握攻击（弓/法杖）回放弹体+命中件，法杖元素按 AttackerTint 认。</summary>
     public sealed class CombatShot
     {
         public FxRef Attacker, Target, Blocker;   // Blocker=守卫拦截者（拦截时=Target 同人；旧剧本 null=未拦截）
+        /// <summary>攻击者主色（ManaType 下标；捕获时取来源卡费用主色——同 BattleFxOp.Tint 的口径）：持握攻击的
+        /// 法杖元素按它认（红=火/蓝=冰/绿=闪电/灰=秘法，BattleRangedAttackFx.AmmoOf）；弓的箭矢风格看模型名，不用它。
+        /// -1 = 未知（旧剧本、联机剧本 NetFilmSource 没带）→ 回放按灰 = 秘法弹。</summary>
+        public int AttackerTint = -1;
         public int TargetX, TargetZ;              // 攻击临格参照（目标格）
         /// <summary>原攻击目标格（守卫挡位参照——L3-1）：拦截发生时的最初目标格，守卫现身挡在其
         /// 向攻击侧偏移 GuardCoverOffset 处；-1=无拦截（旧剧本缺字段同 -1 容错）。</summary>

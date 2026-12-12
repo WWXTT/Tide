@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: SynergyUI_HandCardGlow
+  m_Shader: {fileID: 4800000, guid: 03b6448bd66c6084bbf3e5007d3684a8, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _MainTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _NoiseTex:
+        m_Texture: {fileID: 2800000, guid: a68843d9d18c52a48b5585d7c3368925, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Armed: 0
+    - _CornerRadius: 18
+    - _Fade: 1
+    - _Falloff: 9
+    - _FlameAmount: 0.7
+    - _FlameScale: 110
+    - _FlameSpeed: 26
+    - _InnerStrength: 0.45
+    - _InnerWidth: 7
+    - _Intensity: 1.3
+    - _OuterStrength: 0.85
+    - _PulseAmount: 0.35
+    - _PulseSpeed: 2.6
+    - _RimOffset: 1.5
+    - _RimWidth: 2.4
+    - _Seed: 0
+    - _SwirlSharpness: 14
+    - _SwirlSpeed: 2.4
+    m_Colors:
+    - _ArmedColor: {r: 1, g: 0.76, b: 0.21999997, a: 1}
+    - _CardHalf: {r: 108, g: 194.4, b: 0, a: 0}
+    - _Color: {r: 0.34999996, g: 1, b: 0.45, a: 1}
+    - _QuadSize: {r: 276, g: 448.8, b: 0, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

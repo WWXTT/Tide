@@ -53,7 +53,7 @@ namespace SynergyUI
         private GameObject _actionLayer;
         // 卡根 CanvasGroup 已删（2026-11-12 用户定案）：原为横置卡 0.62 半透明而建，唯一真实
         // 喂入=Information 地牌格窗的横置地（横置区分仍走地牌格 hover-info）；手牌扇飞入淡入/
-        // 消融的共用件改由 HandFanCard 惰性自建（原兜底转正），连锁台本就自建一份不再叠乘。
+        // 离场主体渐消的共用件改由 HandFanCard 惰性自建（原兜底转正），连锁台本就自建一份不再叠乘。
         private Transform _faceRoot; // 六区卡面宿主（AHandCard 嵌套时=子实例 ACard；独立 ACard=卡根）
         private bool _bound, _faceUp = true;
 
@@ -79,7 +79,7 @@ namespace SynergyUI
         public void Bind()
         {
             // 卡面六区宿主解析（2026-10-15 AHandCard 手牌改版）：手牌扇预制体 AHandCard 把
-            // ACard 整卡嵌为名为 "ACard" 的子实例（btn/Flowing 等外层件是它的兄弟）；
+            // ACard 整卡嵌为名为 "ACard" 的子实例（btn/Glow/Frame_* 等外层件是它的兄弟）；
             // 独立 ACard prefab（选目标 Region 面板/合成器预览/悬停卡）六区直挂卡根。
             _faceRoot = transform.Find("ACard");
             if (_faceRoot == null) _faceRoot = transform;

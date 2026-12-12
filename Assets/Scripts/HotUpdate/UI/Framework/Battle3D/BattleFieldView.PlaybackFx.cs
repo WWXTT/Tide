@@ -66,6 +66,22 @@ namespace SynergyUI
         private static int CastSeatOf(BattleFxOp op)
             => op?.Source != null && op.Source.Seat >= 0 ? op.Source.Seat : 0;
 
+        /// <summary>目标/来源的「所在点」（单位 = wrapper 位，角色 = 立柱位）：受击定向拿来当来向点。不在视图 = null。</summary>
+        private static Vector3? FxPointOf(EffectTarget et)
+            => et == null ? (Vector3?)null
+               : et.Unit != null && et.Unit.Wrapper != null ? et.Unit.Wrapper.position
+               : et.FloatParent != null ? et.FloatParent.position : (Vector3?)null;
+
+        /// <summary>单位受击（2026-12-13 用户定案「按生物相对位置播不同方向的受击」）：给了来向点 = 按攻击者相对受击者的
+        /// 方位选受击片段（IUnitAnimator.PlayHitFrom，倒地随即按同一来向选）；没给（范围伤害这类不知道从哪打来的）=
+        /// 整池随机。受击判据（退场未开演）由调用方把。</summary>
+        private static void PlayUnitHit(UnitVisual u, Vector3? attackFrom)
+        {
+            if (u?.Anim == null) return;
+            if (attackFrom.HasValue) u.Anim.PlayHitFrom(attackFrom.Value);
+            else u.Anim.Play(MonsterAction.Hit);
+        }
+
         /// <summary>Cast→弹体→Hit 三节点 VFX 路由（镜像 DamageFxCoreAsync 路由段；false=回落旧链）。</summary>
         private async UniTask<bool> TryRouteCastChainAsync(ManaType mana, Vector3? src, Vector3 dst)
         {
@@ -115,7 +131,7 @@ namespace SynergyUI
                 if (area)
                 {
                     if (et.Unit != null && !et.Unit.DeathExitStarted)
-                        et.Unit.Anim?.Play(MonsterAction.Hit);
+                        PlayUnitHit(et.Unit, null); // 范围伤害在目标身上炸开，没有单一来向——整池随机
                     else if (et.Unit == null)
                         HeroImpactPulseAsync(et.HeroOwner).Forget();
                     await FloatTextAsync(et.FloatParent, et.FloatHeight, "-" + op.Amount, StatDownColor);
@@ -133,7 +149,7 @@ namespace SynergyUI
                 BattleEffectFx.PlayImpact(et.ImpactAnchor, tint);
             }
             if (et.Unit != null && !et.Unit.DeathExitStarted)
-                et.Unit.Anim?.Play(MonsterAction.Hit);
+                PlayUnitHit(et.Unit, src); // 受击定向：来向点 = 弹体起飞处（法术位 / 来源单位胸口 / 施放者立柱）
             else if (et.Unit == null)
                 HeroImpactPulseAsync(et.HeroOwner).Forget();
             await FloatTextAsync(et.FloatParent, et.FloatHeight, "-" + op.Amount, StatDownColor);
@@ -519,12 +535,55 @@ namespace SynergyUI
         /// 攻击侧挪——与被保护者错开身位（L3-1 闪现赴挡落点）。</summary>
         private const float ReplayGuardCoverOffset = 0.7f;
 
+        /// <summary>持握攻击命中后的缓冲下限（毫秒）：弹体飞行吃掉大半节拍时，受击至少露面这么久
+        ///（编舞器同值，见 CombatChoreographer.RangedTailFloorMs——改一处须两处一起改）。</summary>
+        private const int ReplayRangedTailFloorMs = 140;
+
+        /// <summary>战斗落点（持握攻击弹体的终点与命中件地面点，2026-12-13）：单位 = 场上 wrapper（终点 = 胸口
+        /// 注视高，同 ResolveFxTarget 的单位锚）；角色 = 立柱位（终点抬 1.1，同角色锚）。不在视图 = false——
+        /// 调用方不回落别处（编舞器的本地实时局用；回放走 ResolveFxTarget 的 EffectTarget）。</summary>
+        internal bool TryGetCombatImpactPoint(uint id, bool hero, int owner, out Vector3 ground, out Vector3 anchor)
+        {
+            ground = anchor = Vector3.zero;
+            if (hero)
+            {
+                if (!_heroes.TryGetValue(owner, out var hv) || hv == null || hv.Root == null) return false;
+                ground = hv.Root.position;
+                anchor = ground + Vector3.up * 1.1f;
+                return true;
+            }
+            if (!_units.TryGetValue(id, out var v) || v.Wrapper == null) return false;
+            ground = v.Wrapper.position;
+            anchor = ground + Vector3.up * v.LookHeight;
+            return true;
+        }
+
+        /// <summary>持握攻击的弹体终点与命中件地面点（回放口径）：目标在视图 = 其命中锚与脚下（角色 = 立柱根）；
+        /// 不在视图但剧本带目标格 = 该格格心（终点抬 0.8，同 PlayCombatShotAsync 的 tgtAnchor 回落）；
+        /// 都没有 = false——弹体不放，回落定时命中（不回落到别处，免得莫名其妙多挨一发）。</summary>
+        private static bool TryGetRangedTarget(EffectTarget et, CombatShot shot, out Vector3 to, out Vector3 ground)
+        {
+            to = ground = Vector3.zero;
+            if (et != null)
+            {
+                to = et.ImpactAnchor;
+                ground = et.Unit != null && et.Unit.Wrapper != null ? et.Unit.Wrapper.position : et.FloatParent.position;
+                return true;
+            }
+            if (shot.TargetX < 0) return false;
+            ground = CastingAnchor(shot.TargetX, shot.TargetZ);
+            to = ground + Vector3.up * 0.8f;
+            return true;
+        }
+
         /// <summary>战斗演出回放（方案 §2.2 CombatShot；2026-11-13 阶段3 精度批）：攻击者飞向目标临格
-        ///（sin 半弧）→攻击前扑→目标受击+逐笔伤害浮字（反击笔挂攻击者+受击退让；致死笔加强爆+大字）
-        /// →幸存者飞回。持握攻击（弓/法杖，2026-12-09 晚用户定案）的攻击者不飞临：原地转向目标、
-        /// 保持持握站立（攻击表现交给粒子），打完恢复朝向。守卫闪现赴挡（Blocker+Original 格：现身→挡位→归位）；角色攻击者立柱前扑脉冲
+        ///（sin 半弧）→攻击前扑→目标受击+逐笔伤害浮字（反击笔挂攻击者+受击退让；致死笔加强爆+大字；
+        /// 受击按来向选招——主击来自攻击者、反击笔来自原目标，2026-12-13，倒地按同一来向）
+        /// →幸存者飞回。持握攻击（弓/法杖，2026-12-09 晚用户定案）的攻击者不飞临、不出招：原地转向目标、
+        /// 保持持握站立，攻击内容 = 弹体飞向目标 + 命中件（BattleRangedAttackFx，2026-12-13 接线）——飞到即
+        /// 进入逐笔命中，命中节拍 = 飞行时长；打完恢复朝向。守卫闪现赴挡（Blocker+Original 格：现身→挡位→归位）；角色攻击者立柱前扑脉冲
         ///（L3-3）。死亡退场归 Death 指令（PreOps/Ops）。旧剧本缺字段容错（Blocker null/Lethal false/
-        /// Original=-1 → 退化 v1 行为）。占视觉门。</summary>
+        /// Original=-1 / AttackerTint=-1 → 退化 v1 行为 / 法杖按秘法弹）。占视觉门。</summary>
         public async UniTask PlayCombatShotAsync(CombatShot shot)
         {
             if (shot?.Attacker == null || shot.Target == null) return;
@@ -571,8 +630,9 @@ namespace SynergyUI
                 Transform wrapper = attUnit?.Wrapper;
                 Vector3 home = wrapper != null ? wrapper.position : Vector3.zero;
                 var attAnim = attUnit != null ? attUnit.Anim : null;
-                // 持握攻击（弓/法杖，2026-12-09 晚用户定案，同编舞 CombatChoreographer）：不飞临——原地转向目标、
-                // 保持持握站立，攻击表现交给粒子。回放是快进演出：转向直接对准（不做匀速转）
+                // 持握攻击（弓/法杖，2026-12-09 晚用户定案，同编舞 CombatChoreographer）：不飞临、不出招——原地转向
+                // 目标、保持持握站立，攻击内容 = 下面的弹体 + 命中件（BattleRangedAttackFx）。回放是快进演出：转向直接
+                // 对准（不做匀速转）
                 bool hold = attAnim != null && attAnim.HoldsWhenAttacking;
                 bool turned = false;
                 bool moved = false;
@@ -597,10 +657,39 @@ namespace SynergyUI
                 attAnim?.Play(MonsterAction.Attack);
                 if (attUnit == null && shot.Attacker.IsPlayer && shot.Attacker.Seat >= 0)
                     HeroImpactPulseAsync(shot.Attacker.Seat).Forget(); // 英雄攻方立柱前扑脉冲（L3-3）
+                // 持握攻击（2026-12-13）：弹体从攻击者胸口前飞向目标，飞到即播命中件并进入逐笔命中——命中节拍 =
+                // 飞行时长（不出招，没有接触帧可等）。弹药按攻击者主色认（AttackerTint 捕获时写入；旧剧本/联机剧本
+                // 缺 = 灰）；弹体放不出来（落点取不到/弹药 None）回落下面的定时命中，缺件回落旧法术弹体。
+                // 回放走墙钟（scaledTime=false），与 ArcMoveAsync 同为 realtime 驱动
                 int impactMs = ImpactDelayMsOf(attAnim);
-                await UniTask.Delay(impactMs); // 攻击起手到命中节拍（驱动自报，同编舞 ImpactDelayMsOf）
+                bool ranged = false;
+                if (hold && wrapper != null)
+                {
+                    Vector3 to, ground;
+                    if (TryGetRangedTarget(tgtEt, shot, out to, out ground)
+                        && _units.TryGetValue(shot.Attacker.Rid, out var shooter) && shooter.Wrapper != null)
+                    {
+                        BattleRangedAttackFx.Aim(shooter.Wrapper.position + Vector3.up * shooter.LookHeight, to,
+                            out var fireFrom, out to);
+                        var tint = shot.AttackerTint >= 0 ? (ManaType)shot.AttackerTint : ManaType.Gray;
+                        var ammo = BattleRangedAttackFx.AmmoOf(attAnim, tint);
+                        bool fired = false;
+                        try { fired = await BattleRangedAttackFx.TryFireAsync(ammo, fireFrom, to, false, null); }
+                        catch (Exception ex) { BattleVfxFx.NoteFailure(ex); }
+                        var color = BattleCastArrival.ManaColor(tint);
+                        if (!fired) await BattleEffectFx.PlayOrbAsync(fireFrom, to, color); // 缺件=立即返回直落爆点
+                        if (!BattleRangedAttackFx.TryPlayHit(ammo, ground)) BattleEffectFx.PlayImpact(to, color);
+                        impactMs = Mathf.RoundToInt(BattleRangedAttackFx.FlightSeconds(ammo, fireFrom, to) * 1000f);
+                        ranged = true;
+                    }
+                }
+                if (!ranged)
+                    await UniTask.Delay(impactMs); // 攻击起手到命中节拍（驱动自报，同编舞 ImpactDelayMsOf）
                 // 逐笔命中：主击挂目标、反击笔挂攻击者（就地浮字+受击拍+退让；致死笔加强爆+大字）
                 Vector3 hitFrom = wrapper != null ? wrapper.position : tgtAnchor;
+                // 受击定向（2026-12-13）：这一笔的来向点——反击笔（守方打回攻击者）来自原目标，其余来自攻击者
+                //（单位 = 当前 wrapper 位：近战已飞到临格；角色 = 立柱位）。致死笔紧跟着的死亡退场按同一来向选倒地片段
+                Vector3? attackFrom = FxPointOf(attEt), counterFrom = FxPointOf(tgtEt);
                 for (int i = 0; i < shot.Hits.Count; i++)
                 {
                     var hit = shot.Hits[i];
@@ -608,7 +697,7 @@ namespace SynergyUI
                     if (hitEt == null) continue;
                     if (hitEt.Unit != null && !hitEt.Unit.DeathExitStarted)
                     {
-                        hitEt.Unit.Anim?.Play(MonsterAction.Hit);
+                        PlayUnitHit(hitEt.Unit, hit.IsCounter ? counterFrom : attackFrom);
                         if (hitEt.Unit.Wrapper != null)
                             RecoilAsync(hitEt.Unit.Wrapper, hitFrom).Forget(); // 受击退让（L3-2：反击/溅射第三方同款）
                     }
@@ -629,7 +718,9 @@ namespace SynergyUI
                         FloatTextAsync(hitEt.FloatParent, hitEt.FloatHeight,
                             (hit.IsCounter ? "↩-" : "-") + hit.Amount, StatDownColor).Forget();
                 }
-                await UniTask.Delay(520 - impactMs); // 命中后缓冲（同编舞 AttackBeatMs 尾段；整拍仍 520ms）
+                // 命中后缓冲：整拍仍 520ms（同编舞 AttackBeatMs 尾段）；持握攻击弹体飞得久（impactMs 接近或超过
+                // 520）时只保底 ReplayRangedTailFloorMs——受击/浮字露面不被下一拍直接盖掉
+                await UniTask.Delay(ranged ? Mathf.Max(520 - impactMs, ReplayRangedTailFloorMs) : 520 - impactMs);
                 if (turned && wrapper != null) wrapper.rotation = Quaternion.identity; // 原地攻击的收尾：朝向恢复对敌默认（wrapper 恒零）
                 if (moved) await ArcMoveAsync(wrapper, wrapper.position, home, 0.7f, 13f);
                 if (guardWrapper != null) // 守卫归位（L3-1 尾段：挡完回原格）

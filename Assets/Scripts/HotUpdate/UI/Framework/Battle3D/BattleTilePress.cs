@@ -11,8 +11,9 @@ namespace SynergyUI
     /// 不改点击路由、不阻塞输入、不进结算 await 链（调用点一行、本类自持循环）。
     ///
     /// 双轨位移（挂件层级现实，2026-11-11 逐一核实）：格面读数三槽/地牌计数条/元素图标/高光环/
-    /// 特殊格道具/生物箭头均钉 tile 下随 tile 动；但单位 wrapper（unit-{rid}）、施放占格图标
-    ///（cast-{rid}）、角色柱（hero-*）世界坐标锚定挂 _root 不钉 tile——由 BattleFieldView.
+    /// 特殊格道具/生物箭头均钉 tile 下随 tile 动（脚下卡背 UnitCardPlate 2026-12-13 起同属此列——
+    /// 层级上挂单位 wrapper 下，位姿每帧取自所在地块，按压下沉照旧跟随）；但单位 wrapper（unit-{rid}）、
+    /// 施放占格图标（cast-{rid}）、角色柱（hero-*）世界坐标锚定挂 _root 不钉 tile——由 BattleFieldView.
     /// CollectPressAnchors 采集，与 tile 同拍同深同步下沉回升，防「只动格子不动挂件」错位。
     /// 位移全程偏移记账：每帧先撤销上帧自身偏移再写新偏移——对账/编舞中途改写挂件位姿不被吞
     ///（撤销的只是本动画的份额）。

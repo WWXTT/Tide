@@ -75,8 +75,10 @@ namespace SynergyUI
             => BattleCastArrival.ManaColor(DominantCostMana(source));
 
         /// <summary>DominantCostColor 的 ManaType 版（2026-10-23 VFX 路由接入）：主色循环同源拷贝——
-        /// BattleVfxFx 按 ManaType 查 BattleVfxCatalog（红蓝绿主色/无卡或无彩=Gray）。</summary>
-        private static ManaType DominantCostMana(Entity source)
+        /// BattleVfxFx 按 ManaType 查 BattleVfxCatalog（红蓝绿主色/无卡或无彩=Gray）。
+        /// 2026-12-13 起持握攻击（弓/法杖）的弹药选型与缺件回落染色也走它（CombatChoreographer 装配演出计划 /
+        /// CaptureShot 带进剧本、编辑器 AI 对战录制器合成 CombatShot）——「来源卡费用主色」的单源，改选色规则只动这里。</summary>
+        public static ManaType DominantCostMana(Entity source)
         {
             if (source is Card sc)
             {
@@ -153,7 +155,7 @@ namespace SynergyUI
                 BattleEffectFx.PlayImpact(et.ImpactAnchor, tint);
             }
             if (et.Unit != null && !et.Unit.DeathExitStarted)
-                et.Unit.Anim?.Play(MonsterAction.Hit); // 受击（一次性压扁回弹，叠在待机上）；碎裂退场排在链尾——受击先放
+                PlayUnitHit(et.Unit, src); // 受击定向（2026-12-13）：来向点 = 弹体起飞处；碎裂退场排在链尾——受击先放
             else if (et.Unit == null)
                 HeroImpactPulseAsync(et.HeroOwner).Forget(); // 角色立柱脉冲（自带门配对）
 #if UNITY_EDITOR

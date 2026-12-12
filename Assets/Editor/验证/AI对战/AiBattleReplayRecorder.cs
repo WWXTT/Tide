@@ -100,6 +100,7 @@ namespace CardCore.Editor.Tests
                     Attacker = FxRef.Of(shotAttacker, SeatOf),
                     Target = FxRef.Of(shotTarget, SeatOf),
                     TargetX = -1, TargetZ = -1, // 未知格=回放器自跳（NetFilmSource 同约定）
+                    AttackerTint = (int)BattleFieldView.DominantCostMana(shotAttacker), // 来源卡费用主色（编舞器 CaptureShot 同口径）：回放持握攻击的法杖元素按它认
                 };
                 // 目标格参照（编舞器 CaptureShot 同口径）：角色目标=防守方角色格；单位目标=帧视图内同 Rid 格位
                 if (shotTarget is Player tp)

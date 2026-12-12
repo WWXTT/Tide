@@ -123,14 +123,14 @@
     {
       "id": "world_0791_soldier",
       "speaker": "Amy",
-      "text": "连续物理硬件依赖连续的场和耦合；换一套离散底层，硬件的有效理论变了。作为一名士兵，你需要学习新的战斗方式，在新的物理规则下生活，作为我们探索新世界的前哨站。",
+      "text": "连续物理硬件依赖连续的场和耦合；换一套离散底层，硬件的有效理论变了。作为一名士兵，你需要学习新的战斗方式，在新的物理规则下生活。",
       "voice": "amy_0791_soldier",
       "choicesFrom": "world_0791"
     },
     {
       "id": "world_0791_meaning",
       "speaker": "Amy",
-      "text": "探究万事万物的理，理解世界，改变世界。",
+      "text": "就像过去，探索宇宙。探索世界，改变世界。",
       "voice": "amy_0791_meaning",
       "choicesFrom": "world_0791"
     },
@@ -161,13 +161,28 @@
     {
       "id": "login",
       "speaker": "Amy",
-      "text": "登录就是系统确保你没有被扭曲，然后授予你公民的权限。0791的物理规则和这里不一样。组成你的物质会被新的物理规则改写，意识人格也会受到影响。",
+      "text": "0791的物理规则和这里不一样。组成你的物质会被新的物理规则改写，意识人格也会受到影响。登录就是系统确保你没有被扭曲，然后授予你公民的权限。",
       "voice": "amy_login",
       "choices": [
-        { "label": "系统怎么鉴定？", "next": "login_check", "once": true },
-        { "label": "被判定为扭曲会怎么样？", "next": "login_ghost", "once": true },
-        { "label": "我不本体么？", "next": "login_body", "once": true },
-        { "label": "叽里咕噜的说啥呢", "next": "" }
+        {
+          "label": "系统怎么鉴定？",
+          "next": "login_check",
+          "once": true
+        },
+        {
+          "label": "被判定为扭曲会怎么样？",
+          "next": "login_ghost",
+          "once": true
+        },
+        {
+          "label": "我不本体么？",
+          "next": "login_body",
+          "once": true
+        },
+        {
+          "label": "叽里咕噜的说啥呢",
+          "next": ""
+        }
       ]
     },
     {

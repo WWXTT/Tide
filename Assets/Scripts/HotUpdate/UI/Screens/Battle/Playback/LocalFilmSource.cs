@@ -17,7 +17,8 @@ namespace SynergyUI
     ///    轮末尾行经播放器收尾放出；轮外行（回合头/自然抽/阶段）即时入列；
     /// ③ <see cref="Present"/>=演出单源路由：轮内 op 挂帧（随帧经 IBattleStageSink 数据指令执行——
     ///    闭包延迟队列已退役），轮外 op 即时执行（DeathHold 例外：引擎时点恒即时持票）；
-    /// ④ 攻击步从编舞器拉 CombatShot；⑤ OnGameStart 补帧 #0（View 开局局面）+ 建剧本头；
+    /// ④ 攻击步从编舞器拉 CombatShot；④' 场上卡的效果结算步挂效果发动指令 Activate（卡牌本体高亮上浮 +
+    /// 透明卡框，2026-12-13——见 PresentActivate）；⑤ OnGameStart 补帧 #0（View 开局局面）+ 建剧本头；
     /// ⑥ OnGameOver 封卷（End 帧+行归帧+BattleFilmStore 落盘）。
         /// 轮外事件（回合切换/自然抽/疲劳——两次结算轮之间）不产帧：行即时入列；演出 op 自
         /// 2026-11-13 阶段1（方案 A）起即时演 + 照录挂下一结算步/End 帧（OutOfBand 标记）——
@@ -183,6 +184,9 @@ namespace SynergyUI
             };
             // 轮内捕获的演出指令随帧入剧本（先冲刷再入队——帧归属唯一）
             FlushPendingInto(frame);
+            // 效果发动（2026-12-13）：场上卡的主动/触发效果结算步——步帧挂一条 Activate 指令（卡牌本体
+            // 高亮上浮放大 + 透明卡框玻璃折射）。插在轮外已即时演过的 op 之后、本步效果演出之前
+            PresentActivate(item, frame);
             // 未归帧行随帧填 Lines（二期 A：实时随帧入列；FrameIndex=剧本帧号——回放时间轴跳转目标）
             AttachLinesTo(frame);
             if (frame.IsAttack && _choreo != null)
@@ -262,6 +266,25 @@ namespace SynergyUI
         {
             if (op == null || Film == null || _finalized) return;
             (pre ? _pendingPre : _pendingOps).Add(op);
+        }
+
+        /// <summary>效果发动演出指令（2026-12-13 用户定案：场上单位发动/触发效果=卡牌本体高亮上浮放大 +
+        /// 透明卡框玻璃折射）：栈对象是场上卡的主动/触发效果、且来源卡结算完仍在战场 → 步帧 Ops 插一条
+        /// Activate（Target=来源卡视图引用；执行侧 BattleFieldView.PlayActivateByRefAsync 按视图单位解析，
+        /// 不在视图静默）。不产本指令的：整卡施放（手牌打出=入场演出管）、攻击/守卫宣言、SBA、阶段窗、
+        /// 角色技能、非场上卡的效果（墓地/手牌/除外——无场上单位可浮）、本步把自己送离战场的。
+        /// 插入位=轮外已即时演过的 op（OutOfBand 前缀：付费粒子等）之后、本步效果演出之前——回放观感
+        /// =付费粒子到位→来源单位浮起出卡框→效果演出；实时帧回放跳过 OutOfBand 前缀，位次等价。</summary>
+        private void PresentActivate(EffectInstance item, BattleFrame frame)
+        {
+            var card = item != null && !item.IsCardCast && !item.IsSBA && !item.IsPhaseWindow
+                       && !item.IsAttackDeclaration && !item.IsGuardDeclaration
+                       ? item.Source as Card
+                       : null;
+            if (card == null || card.GetZone() != Zone.Battlefield) return;
+            int at = 0;
+            while (at < frame.Ops.Count && frame.Ops[at] != null && frame.Ops[at].OutOfBand) at++;
+            frame.Ops.Insert(at, new BattleFxOp { Kind = BattleFxKind.Activate, Target = FxRef.Of(card, SeatOf) });
         }
 
         // ---- 入场/付费路由（2026-11-11 P0-2 收口自屏侧迁来；规则与屏侧逐字同源） ----

@@ -18,13 +18,17 @@ namespace SynergyUI
     ///    （悬停不再显钮；条件评估走 FanInteractions 钩子；点选入口曾随 2026-11-15 全拖拽
     ///    改版退役、2026-11-20 回退恢复——按钮与拖拽双出牌入口并存）；指针从卡面移到按钮上
     ///    （子孙物体）不收悬停态——Exit 事件按射线落点是否本卡子孙判留；
-    /// ④ 可发动边缘雾光（AHandCard/Flowing 节点，2026-10-15 雾气改版）：Flowing 是用户在
-    ///    手牌预制体上摆位的常开占位层（垫在嵌套 ACard 卡面之下）；运行时归一为「卡面四边
-    ///    外扩 36px」的雾光画布并挂 SynergyUI/FogEdgeGlow 材质（逐卡随机 _Seed——雾形各异）。
-    ///    雾带扩散/噪声翻涌/呼吸全在 shader 内 _Time 自驱，C# 只按可用性缓动 _Fade 淡入淡出。
+    /// ④ 可发动边缘光（AHandCard/Glow + SynergyUI/HandCardGlow，2026-12-13 炉石式重做——替代
+    ///    2026-10-15 雾光：雾光挂靠的 Flowing 节点自 2026-11-01 起已不在预制体内，整段静默失效）：
+    ///    Glow 是预制体烘焙的加法光层（卡面之上、btn 之下；材质 SynergyUI_HandCardGlow 可调），
+    ///    运行时换挂逐卡实例材质（_Seed 随机——火苗/呼吸逐卡错相）。亮边线/外晕/内缘光/呼吸/
+    ///    金圈游光全在 shader 内 _Time 自驱，C# 只按可用性缓动 _Fade 淡入淡出、按武装写 _Armed。
     /// ⑤ 拖拽出牌（2026-11-15 全拖拽改版）：IBeginDrag/IDrag/IEndDrag 三接口——起手 12px 位移门
     ///    （防点选/点效果行误触），逻辑下沉 HandFanView（扇区状态机），落点裁决归宿主屏钩子
     ///    OnDragEnd（战场=发动/地牌长条=放地/边缘=取消，见 BattleScreen.HandleFanDragEnd）。
+    /// ⑥ 离场演出（2026-12-13 炉石三段取前两段）：手牌主体渐消 → 卡型透明高光框在内容消失后
+    ///    残留一下再消失（Frame_Creature 三角 / Frame_Enchantment 圆 / Frame_Spell 方——预制体
+    ///    烘焙的三张 2D 透明框 CardFrame2D_*，各带独立 CanvasGroup）；第三段（框飞向战场/落地）不做。
     /// </summary>
     public sealed class HandFanCard : MonoBehaviour,
         IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler,
@@ -92,23 +96,28 @@ namespace SynergyUI
         private const float FlyDuration = 0.55f;       // 飞入时长（2026-10-17 用户实测 0.38s 太快看不见）
         private const float FlyStartScale = 0.5f;      // 起始缩放（到达即 TargetScale）
 
-        // ---- 可发动边缘雾光（AHandCard/Flowing + SynergyUI/FogEdgeGlow shader） ----
-        private RectTransform _flowRoot;  // Flowing 容器（雾光画布：卡面四边外扩，运行时归一尺寸）
-        private Material _flowMat;        // 逐卡实例（_Seed 随机=每卡雾形互不相同）
+        // ---- 可发动边缘光（AHandCard/Glow + SynergyUI/HandCardGlow shader） ----
+        private RectTransform _glowRoot;  // Glow 层（预制体烘焙：卡面之上、btn 之下的加法光层）
+        private Material _glowMat;        // 逐卡实例（自预制体材质资产拷贝=可调参数单源；_Seed/_Fade/_Armed 逐卡写）
         private float _fade;              // 当前淡入值（0..1，TickGlow 线性缓动）
         private float _fadeTarget;        // 目标淡入值（SetPlayable 设置）
-        private static Texture2D _noiseTex; // 平铺值噪声纹理（shader 滚动雾用，扇区共享，运行时生成）
-        private static bool _fogWarned;
+        private static bool _glowWarned;
+        private const float GlowFadeRate = 4.5f; // 淡入淡出速率（1/s；≈0.22s 过渡）
 
-        // ---- 离场消融（2026-10-18：放置/使用等结算移卡的对账瞬间起势） ----
-        private RectTransform _burnRoot;  // Dissolve 层（卡根下运行时建：Image+逐卡烧蚀材质）
-        private Material _burnMat;        // 逐卡实例（_Progress 由 TickDissolve 推进；池复用留用）
-        private float _burnT;             // 消融进度 0..1
-        private CanvasGroup _cardGroup;   // 卡根 CanvasGroup（本类惰性自建——飞入淡入/消融共用件，消融期独占 alpha；2026-11-12 ACardView 停建后兜底转正）
-        private static bool _burnWarned;
-        private const float BurnDuration = 0.5f; // 烧蚀线全程扫完时长
+        // ---- 离场演出（2026-12-13：放置/使用等结算移卡的对账瞬间起势，炉石三段取前两段） ----
+        private RectTransform _frameCreature;     // 生物三角透明框（AHandCard/Frame_Creature，预制体烘焙）
+        private RectTransform _frameEnchantment;  // 结界圆透明框（AHandCard/Frame_Enchantment）
+        private RectTransform _frameSpell;        // 法术方透明框（AHandCard/Frame_Spell）
+        private CanvasGroup _frameGroup;          // 本次离场所用透明框的独立透明度件（预制体烘焙，ignoreParentGroups）
+        private bool _leaveFrameOnly;             // 只演框段（起势时卡处于隐藏：主体不回显）
+        private float _leaveT;                    // 演出计时（秒）
+        private CanvasGroup _cardGroup;           // 卡根 CanvasGroup（本类惰性自建——飞入淡入/离场主体渐消共用件，离场期独占 alpha；2026-11-12 ACardView 停建后兜底转正）
+        private const float LeaveBodyFade = 0.22f;  // ① 手牌主体渐消时长
+        private const float LeaveFrameIn = 0.08f;   // 透明框亮起时长（叠在渐消中的卡面上）
+        private const float LeaveHold = 0.12f;      // ② 主体消失后透明框残留时长
+        private const float LeaveFrameFade = 0.24f; // 透明框淡出时长
 
-        /// <summary>消融退场中（HandFanView 退场列表驱动；位姿冻结在起势时的扇形位）。</summary>
+        /// <summary>离场演出中（HandFanView 退场列表驱动；位姿冻结在起势时的扇形位）。</summary>
         public bool Dissolving { get; private set; }
 
         public void OnPointerEnter(PointerEventData eventData)
@@ -320,6 +329,7 @@ namespace SynergyUI
         {
             if (item == null) return;
             EnsureChromeRefs(); // 域重载僵尸件自愈（字段 null=费用方格不赋值）
+            EnsureFxRefs();     // 同上（特效层引用 null=边缘光不亮/透明框滞留）
             if (_chromeKey != item.Key)
             {
                 SelectedEffectMode = 0;   // 池复用换卡：选行复位（默认第一模式行）
@@ -443,150 +453,173 @@ namespace SynergyUI
             Fan?.Hooks?.OnPlaceLand?.Invoke(this);
         }
 
-        // ---- 可发动边缘雾光 ----
+        // ---- 特效层接线 / 可发动边缘光 ----
 
-        /// <summary>雾光层接线（HandFanView.Create 时调用一次）：Flowing 预制体摆位为
-        /// 常开占位，接线即收起——显示由 SetPlayable 独占开关（对手扇/不可用卡常态隐藏）。
-        /// 画布几何在首次启用时（EnsureFogFx）归一为「卡面四边外扩 36px」，prefab 摆位仅占位。</summary>
-        public void WireFlowing()
+        /// <summary>特效层接线（HandFanView.Create 时调用一次）：按名绑定预制体烘焙的特效节点——
+        /// Glow（可发动边缘光）/ Frame_Creature·Frame_Enchantment·Frame_Spell（离场卡型透明框）。
+        /// 节点在预制体内默认全关，显示分别由 SetPlayable / BeginDissolve 独占开关；缺节点=该
+        /// 特效缺省（边缘光首次启用时警告一次，透明框静默无框）。</summary>
+        public void WireFx()
         {
-            _flowRoot = transform.Find("Flowing") as RectTransform;
-            if (_flowRoot != null && _flowRoot.gameObject.activeSelf)
-                _flowRoot.gameObject.SetActive(false);
+            _glowRoot = transform.Find("Glow") as RectTransform;
+            _frameCreature = transform.Find("Frame_Creature") as RectTransform;
+            _frameEnchantment = transform.Find("Frame_Enchantment") as RectTransform;
+            _frameSpell = transform.Find("Frame_Spell") as RectTransform;
         }
 
-        /// <summary>可发动雾光开关（宿主屏对账后逐卡设置）：开启=首次惰性装配并淡入，
-        /// 关闭=淡出（TickGlow 在 fade 归零时收尾关层——池复用/对账中转都友好退场）。
-        /// gateArmed（2026-10-19 教学二·分支金圈）：卡上有限分支条件已达成时光圈换金色，
-        /// 区别于常规「费用可用」绿——色值写进逐卡实例材质的 _Color（shader 属性本就在，
-        /// 此前恒用默认绿）；池复用/重评每次覆写，无脏态。</summary>
+        /// <summary>特效层件重解析（SetHandChrome 对账拍自愈，2026-12-13）：Play 中域重载
+        /// （Recompile-And-Continue）会清空 NonSerialized 引用——存量卡实例的 Glow/Frame_*
+        /// 引用全 null＝边缘光永不亮、离场后透明框滞留、主体停在半透明。两件首引用皆缺（未接线/
+        /// 已重载）即重跑 WireFx；非离场中的卡顺手收掉可能滞留的透明框、主体透明度归位。</summary>
+        private void EnsureFxRefs()
+        {
+            if (_glowRoot != null || _frameCreature != null) return;
+            WireFx();
+            if (Dissolving) return;
+            HideFrames();
+            var group = GetComponent<CanvasGroup>();
+            if (group != null)
+            {
+                group.alpha = 1f;
+                group.blocksRaycasts = true;
+            }
+        }
+
+        /// <summary>可发动边缘光开关（宿主屏对账后逐卡设置）：开启=首次惰性装配并淡入，关闭=淡出
+        ///（TickGlow 在 fade 归零时收尾关层——池复用/对账中转都友好退场）。gateArmed（2026-10-19
+        /// 教学二·分支金圈）：卡上有限分支条件已达成时光圈换金色（材质 _ArmedColor）并叠沿边框
+        /// 游走的高光（炉石金圈），区别于常规「费用可用」绿（材质 _Color）；池复用/重评每次覆写，
+        /// 无脏态。</summary>
         public void SetPlayable(bool playable, bool gateArmed = false)
         {
             _fadeTarget = playable ? 1f : 0f;
-            if (_flowMat != null)
-                _flowMat.SetColor("_Color", gateArmed ? ArmedGlowColor : PlayableGlowColor);
-            if (playable)
-            {
-                EnsureFogFx();
-                if (_flowRoot != null && !_flowRoot.gameObject.activeSelf)
-                    _flowRoot.gameObject.SetActive(true);
-            }
+            if (playable) EnsureGlowFx();
+            if (_glowMat != null) _glowMat.SetFloat("_Armed", gateArmed ? 1f : 0f);
+            if (playable && _glowRoot != null && !_glowRoot.gameObject.activeSelf)
+                _glowRoot.gameObject.SetActive(true);
         }
 
-        /// <summary>常规可用光圈色（=FogEdgeGlow shader 默认绿，显式写回防上一张金残留）。</summary>
-        private static readonly Color PlayableGlowColor = new Color(0.38f, 1f, 0.58f, 1f);
-
-        /// <summary>分支条件已达成（武装态）光圈色——金黄色（2026-10-19 教学二定案）。</summary>
-        private static readonly Color ArmedGlowColor = new Color(1f, 0.82f, 0.25f, 1f);
-
-        /// <summary>淡入淡出推进（扇区 Tick 统一调用）：雾带/噪声翻涌/呼吸全在 shader 内
-        /// _Time 自驱，此处只线性缓动 _Fade（4.5/s≈0.22s 过渡）；淡出归零后关层省一张 quad。
-        /// phase 参数仅为调用点兼容保留（巡游相位已随旧流光方案退役）。</summary>
-        public void TickGlow(float phase)
+        /// <summary>淡入淡出推进（扇区 Tick 统一调用）：火苗窜动/呼吸/游光全在 shader 内 _Time
+        /// 自驱，此处只按 dt 线性缓动 _Fade（GlowFadeRate≈0.22s 过渡）；淡出归零后关层省一张 quad。</summary>
+        public void TickGlow(float dt)
         {
-            if (_flowRoot == null || _flowMat == null) return;
+            if (_glowRoot == null || _glowMat == null) return;
             if (Mathf.Abs(_fade - _fadeTarget) > 0.004f)
             {
-                _fade = Mathf.MoveTowards(_fade, _fadeTarget, Time.deltaTime * 4.5f);
-                _flowMat.SetFloat("_Fade", _fade);
+                _fade = Mathf.MoveTowards(_fade, _fadeTarget, dt * GlowFadeRate);
+                _glowMat.SetFloat("_Fade", _fade);
             }
-            else if (_fadeTarget == 0f && _flowRoot.gameObject.activeSelf)
-                _flowRoot.gameObject.SetActive(false);
+            else if (_fadeTarget == 0f && _glowRoot.gameObject.activeSelf)
+                _glowRoot.gameObject.SetActive(false);
         }
 
-        /// <summary>雾光装配（首次启用惰性执行一次）：Flowing 归一为「卡面+四边外扩 36px」
-        /// （中心锚点、与卡面同心中放），Image sprite 清空挂逐卡实例材质（几何常数=卡面半尺寸
-        /// +画布尺寸 + 随机 _Seed）。raycastTarget 关——不挡卡面/按钮指针。
-        /// shader 缺失（未导入/未随包收录）整段降级为无雾光并警告一次。</summary>
-        private void EnsureFogFx()
+        /// <summary>边缘光装配（首次启用惰性执行一次）：Glow 节点换挂逐卡实例材质——源=预制体上
+        /// 烘焙的材质资产（Assets/Art/Materials/SynergyUI_HandCardGlow，可调参数单源）；节点未挂
+        /// 材质时回落按地址加载 shader 新建（无噪声贴图=火苗退化为均匀外晕）。几何按预制体实值
+        /// 写入（见 ApplyFaceGeometry）。shader 缺失（未导入/未随包收录）整段降级为无边缘光并警告一次。</summary>
+        private void EnsureGlowFx()
         {
-            if (_flowRoot == null || _flowMat != null) return;
-            // 2026-10-18 真机修复：Shader.Find 只搜玩家包本体，美术 shader 只在 artstatic bundle 里
-            // （玩家日志实锤找不到）——改走 HotUpdateAssets（编辑器 AssetDatabase → 真机 bundle）。
-            var shader = HotUpdateAssets.Load<Shader>("FogEdgeGlow", "Assets/Art/Shaders/FogEdgeGlow.shader");
+            if (_glowRoot == null || _glowMat != null) return;
+            var img = _glowRoot.GetComponent<Image>();
+            var src = img != null && img.material != Graphic.defaultGraphicMaterial ? img.material : null;
+            var shader = src != null ? src.shader : null;
             if (shader == null)
             {
-                if (!_fogWarned)
+                // 2026-10-18 真机修复口径沿用：Shader.Find 只搜玩家包本体，美术 shader 只在 art 包里
+                //（玩家日志实锤找不到）——走 HotUpdateAssets（编辑器 AssetDatabase → 真机 bundle）
+                shader = HotUpdateAssets.Load<Shader>("HandCardGlow", "Assets/Art/Shaders/HandCardGlow.shader");
+            }
+            if (shader == null)
+            {
+                if (!_glowWarned)
                 {
-                    _fogWarned = true;
-                    Debug.LogWarning("[HandFan] SynergyUI/FogEdgeGlow shader 未找到"
-                        + "（Assets/Art/Shaders/FogEdgeGlow.shader 未导入/未随包收录）——可发动雾光缺省");
+                    _glowWarned = true;
+                    Debug.LogWarning("[HandFan] SynergyUI/HandCardGlow shader 未找到"
+                        + "（Assets/Art/Shaders/HandCardGlow.shader 未导入/未随包收录）——可发动边缘光缺省");
                 }
-                _flowRoot = null; // 后续路径全部静默跳过
+                _glowRoot = null; // 后续路径全部静默跳过
                 return;
             }
 
-            // 卡面真值：嵌套 ACard 实例（缺=卡根，与 ACardView.Bind 同回落链）；布局未就绪的异常尺寸回落卡根。
-            // 2026-10-30 AHandCard 改版：嵌套 ACard 带 0.6 缩放——几何须取「卡根系内视觉尺寸」
-            //（rect × 本级 localScale），否则按 360×648 原尺寸铺画布=卡四周大片溢出
+            _glowMat = src != null ? new Material(src) : new Material(shader);
+            ApplyFaceGeometry(_glowMat, _glowRoot);
+            _glowMat.SetFloat("_Seed", UnityEngine.Random.value * 97f); // 逐卡呼吸错相+噪声域错开
+            _glowMat.SetFloat("_Fade", _fade);
+            img.material = _glowMat;
+        }
+
+        /// <summary>卡面几何写入光层材质：卡面真值=嵌套 ACard 实例（缺=卡根）的 rect×本级缩放
+        ///（2026-10-30：嵌套 ACard 带 0.6 缩放——须取「卡根系内视觉尺寸」，否则按 360×648 原尺寸
+        /// 铺画布=卡四周大片溢出）；_QuadSize=光层自身画布在卡根系内的尺寸（预制体摆位实值，
+        /// 用户改节点尺寸/缩放即改外扩边距；画布比卡面还小=异常摆位，回落外扩 30px）。</summary>
+        private void ApplyFaceGeometry(Material mat, RectTransform layer)
+        {
             var face = transform.Find("ACard") as RectTransform ?? (RectTransform)transform;
             Vector2 faceSize = Vector2.Scale(face.rect.size, face.localScale);
             if (faceSize.x < 1f || faceSize.y < 1f) faceSize = ((RectTransform)transform).rect.size;
-
-            const float margin = 36f; // 雾气外扩边距（shader 在 quad 边前强制归零，完整雾尾不留切口）
-            _flowRoot.anchorMin = _flowRoot.anchorMax = _flowRoot.pivot = new Vector2(0.5f, 0.5f);
-            _flowRoot.anchoredPosition = Vector2.zero; // 卡面在卡根居中，雾光画布同以卡根为中心
-            _flowRoot.sizeDelta = faceSize + new Vector2(margin * 2f, margin * 2f);
-
-            var flowImg = _flowRoot.GetComponent<Image>();
-            if (flowImg == null) flowImg = _flowRoot.gameObject.AddComponent<Image>();
-            flowImg.sprite = null; // 整幅四边形交 shader 绘制（prefab 旧占位美术一并清退）
-            flowImg.color = Color.white;
-            flowImg.raycastTarget = false;
-
-            _flowMat = new Material(shader);
-            _flowMat.SetTexture("_NoiseTex", EnsureNoiseTexture());
-            _flowMat.SetVector("_CardHalf", new Vector4(faceSize.x * 0.5f, faceSize.y * 0.5f, 0f, 0f));
-            _flowMat.SetVector("_QuadSize", new Vector4(faceSize.x + margin * 2f, faceSize.y + margin * 2f, 0f, 0f));
-            _flowMat.SetFloat("_Margin", margin);
-            _flowMat.SetFloat("_Seed", UnityEngine.Random.value * 97f); // 逐卡呼吸错相+噪声域错开
-            _flowMat.SetFloat("_Fade", _fade);
-            flowImg.material = _flowMat;
+            Vector2 quad = Vector2.Scale(layer.rect.size, layer.localScale);
+            if (quad.x < faceSize.x || quad.y < faceSize.y) quad = faceSize + new Vector2(60f, 60f);
+            mat.SetVector("_CardHalf", new Vector4(faceSize.x * 0.5f, faceSize.y * 0.5f, 0f, 0f));
+            mat.SetVector("_QuadSize", new Vector4(quad.x, quad.y, 0f, 0f));
         }
 
-        // ---- 离场消融（2026-10-18） ----
+        // ---- 离场演出（2026-12-13 炉石三段取前两段） ----
 
-        /// <summary>离场消融起势（HandFanView 对账移除时调用＝引擎开始结算移卡的瞬间；确认
-        /// 使用/选格阶段不经过对账移除，天然不触发）：叠噪声烧蚀层+卡面同步淡出。按钮/雾光
-        /// 同拍收起（悬停中的卡离场不残留交互件）、指针射线关闭、渲染置顶（邻卡合拢期烧蚀
-        /// 光盖在其上）。shader 缺失返回 false＝调用方即时回收（无消融不阻断对账）。</summary>
-        public bool BeginDissolve()
+        /// <summary>离场演出起势（HandFanView 对账移除时调用＝引擎开始结算移卡的瞬间；确认使用/选格
+        /// 阶段不经过对账移除，天然不触发）。按钮/边缘光同拍收起（悬停中的卡离场不残留交互件）、
+        /// 指针射线关闭、渲染置顶（邻卡合拢期透明框盖在其上）。起势时卡处于隐藏（法术声明期藏卡/
+        /// 拖拽期藏卡后直接离场）＝复现后只演框段——主体不回闪（旧版演出跑在隐藏对象上=完全不可见）。
+        /// 卡型透明框节点缺失（预制体未烘焙/非三型卡）＝只演主体渐消。</summary>
+        public void BeginDissolve()
         {
-            if (Dissolving) return true;
-            if (!EnsureBurnFx()) return false;
+            if (Dissolving) return;
             Dissolving = true;
-            _burnT = 0f;
+            _leaveT = 0f;
             Fresh = false;
             Flying = false;
             HideActionButtons();
-            SetPlayable(false); // 雾光目标转淡出（TickGlow 由退场驱动链继续推）
+            SetPlayable(false); // 边缘光目标转淡出（TickGlow 由退场驱动链继续推）
             _cardGroup = GetComponent<CanvasGroup>(); // 飞入淡入可能已建（共用件）；未建=自建（2026-11-12 ACardView 停建后转正路径）
             if (_cardGroup == null) _cardGroup = gameObject.AddComponent<CanvasGroup>();
             _cardGroup.blocksRaycasts = false; // 退场卡不再接指针
-            _cardGroup.alpha = 1f;
+            _leaveFrameOnly = !gameObject.activeSelf;
+            if (!gameObject.activeSelf) gameObject.SetActive(true); // 隐藏卡复现
+            _cardGroup.alpha = _leaveFrameOnly ? 0f : 1f;
+            _frameGroup = _chromeItem != null ? FrameOf(_chromeItem.Supertype) : null;
+            if (_frameGroup != null)
+            {
+                _frameGroup.alpha = 0f;
+                _frameGroup.gameObject.SetActive(true);
+            }
             transform.SetAsLastSibling();
-            return true;
         }
 
-        /// <summary>消融推进（HandFanView.Tick 退场列表驱动）：烧蚀线 0.5s 自下而上扫完；
-        /// 卡面在 10%~75% 进度间同步淡出（线扫到哪儿卡面隐到哪儿）。返回 true＝播完可回池。</summary>
+        /// <summary>离场推进（HandFanView.Tick 退场列表驱动）：① 主体在 LeaveBodyFade 内渐消；透明框
+        /// 在 LeaveFrameIn 内亮起，主体消失后残留 LeaveHold，再用 LeaveFrameFade 淡出。返回 true＝
+        /// 演完可回池（无框卡=主体渐消完即回池）。</summary>
         public bool TickDissolve(float dt)
         {
-            _burnT = Mathf.Clamp01(_burnT + dt / BurnDuration);
-            if (_burnMat != null) _burnMat.SetFloat("_Progress", _burnT);
-            if (_cardGroup != null) _cardGroup.alpha = 1f - Mathf.SmoothStep(0.1f, 0.75f, _burnT);
-            return _burnT >= 1f;
+            _leaveT += dt;
+            // ① 手牌主体渐消（SmoothStep 自带钳位：过点后归零即停写）
+            if (!_leaveFrameOnly && _cardGroup != null && _cardGroup.alpha > 0f)
+                _cardGroup.alpha = 1f - Mathf.SmoothStep(0f, 1f, _leaveT / LeaveBodyFade);
+            // ② 卡型透明高光框：亮起 → 残留 → 淡出
+            if (_frameGroup == null) return _leaveT >= LeaveBodyFade;
+            float fadeFrom = (_leaveFrameOnly ? 0f : LeaveBodyFade) + LeaveHold; // 淡出起点
+            float a = Mathf.Clamp01(_leaveT / LeaveFrameIn);
+            if (_leaveT > fadeFrom) a *= 1f - Mathf.SmoothStep(0f, 1f, (_leaveT - fadeFrom) / LeaveFrameFade);
+            _frameGroup.alpha = a;
+            return _leaveT >= fadeFrom + LeaveFrameFade;
         }
 
-        /// <summary>消融态复位（播完回池/中途回手两种出口都过这里）：alpha/射线归位+烧蚀层
-        /// 收起（材质留用——_Progress 回零，池内复用零装配；卡面 alpha 由对账 Apply 重写无冲突）。</summary>
+        /// <summary>离场态复位（播完回池/中途回手两种出口都过这里）：主体 alpha/射线归位+透明框收起。</summary>
         public void ResetDissolve()
         {
             Dissolving = false;
-            _burnT = 0f;
-            if (_burnMat != null) _burnMat.SetFloat("_Progress", 0f);
-            if (_burnRoot != null && _burnRoot.gameObject.activeSelf)
-                _burnRoot.gameObject.SetActive(false);
+            _leaveT = 0f;
+            _leaveFrameOnly = false;
+            HideFrames();
+            _frameGroup = null;
             if (_cardGroup != null)
             {
                 _cardGroup.alpha = 1f;
@@ -594,107 +627,32 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>烧蚀层装配（BeginDissolve 惰性执行；池复用只校准几何）。几何与雾光同口径：
-        /// 嵌套 ACard 卡面实值、卡根居中、外扩 8px（SDF 卡形在 quad 边内收，辉光贴边不裁切）。
-        /// shader 缺失（未导入/未随包收录）整段降级=无消融并警告一次。</summary>
-        private bool EnsureBurnFx()
+        /// <summary>卡型→透明高光框的独立透明度件（生物=三角 / 结界=圆 / 法术=方；其余卡型无框）。
+        /// 框节点的 CanvasGroup 随预制体烘焙且 ignoreParentGroups——不受卡根 CanvasGroup 主体渐消
+        /// 牵连；缺节点/缺组件=null 不报错。</summary>
+        private CanvasGroup FrameOf(Cardtype type)
         {
-            var shader = HotUpdateAssets.Load<Shader>("CardDissolve", "Assets/Art/Shaders/CardDissolve.shader");
-            if (shader == null)
-            {
-                if (!_burnWarned)
-                {
-                    _burnWarned = true;
-                    Debug.LogWarning("[HandFan] SynergyUI/CardDissolve shader 未找到"
-                        + "（Assets/Art/Shaders/CardDissolve.shader 未导入/未随包收录）——手牌离场消融缺省");
-                }
-                return false;
-            }
-
-            var face = transform.Find("ACard") as RectTransform ?? (RectTransform)transform;
-            // 同雾光口径（2026-10-30）：嵌套 ACard 0.6 缩放须并入——消融层按视觉卡面外扩 8px
-            Vector2 faceSize = Vector2.Scale(face.rect.size, face.localScale);
-            if (faceSize.x < 1f || faceSize.y < 1f) faceSize = ((RectTransform)transform).rect.size;
-
-            const float margin = 8f;
-            if (_burnRoot == null)
-            {
-                _burnRoot = new GameObject("Dissolve", typeof(RectTransform), typeof(Image)).transform as RectTransform;
-                _burnRoot.SetParent(transform, false);
-            }
-            _burnRoot.anchorMin = _burnRoot.anchorMax = _burnRoot.pivot = new Vector2(0.5f, 0.5f);
-            _burnRoot.anchoredPosition = Vector2.zero;
-            _burnRoot.sizeDelta = faceSize + new Vector2(margin * 2f, margin * 2f);
-            _burnRoot.SetAsLastSibling();
-
-            var burnImg = _burnRoot.GetComponent<Image>();
-            burnImg.sprite = null; // 整幅四边形交 shader 绘制
-            burnImg.color = Color.white;
-            burnImg.raycastTarget = false;
-            if (_burnMat == null)
-            {
-                _burnMat = new Material(shader);
-                _burnMat.SetTexture("_NoiseTex", EnsureNoiseTexture()); // 与雾光共享平铺噪声
-                _burnMat.SetFloat("_Seed", UnityEngine.Random.value * 89f); // 逐卡烧蚀毛边各异
-            }
-            _burnMat.SetVector("_CardHalf", new Vector4(faceSize.x * 0.5f, faceSize.y * 0.5f, 0f, 0f));
-            _burnMat.SetVector("_QuadSize", new Vector4(faceSize.x + margin * 2f, faceSize.y + margin * 2f, 0f, 0f));
-            _burnMat.SetFloat("_Progress", 0f);
-            burnImg.material = _burnMat;
-            _burnRoot.gameObject.SetActive(true);
-            return true;
+            RectTransform rt = type == Cardtype.Creature ? _frameCreature
+                : type == Cardtype.Enchantment ? _frameEnchantment
+                : type == Cardtype.Spell ? _frameSpell : null;
+            return rt != null ? rt.GetComponent<CanvasGroup>() : null;
         }
 
-        /// <summary>平铺值噪声纹理（128px，R 通道；8/16 格双倍频——格点确定性哈希+平滑插值，
-        /// 边界取模=无缝平铺）。扇区间静态共享（无资产文件，运行时生成）；shader 两层滚动雾
-        /// 以不同尺度/方向采样同一张。</summary>
-        private static Texture2D EnsureNoiseTexture()
+        /// <summary>三个透明框全部收起（节点关+透明度归零）。</summary>
+        private void HideFrames()
         {
-            if (_noiseTex != null) return _noiseTex;
-            const int s = 128;
-            var tex = new Texture2D(s, s, TextureFormat.ARGB32, false)
-            {
-                wrapMode = TextureWrapMode.Repeat,
-                filterMode = FilterMode.Bilinear,
-            };
-            var px = new Color32[s * s];
-            for (int y = 0; y < s; y++)
-                for (int x = 0; x < s; x++)
-                {
-                    float v = 0.65f * TileValueNoise(x, y, s, 8) + 0.35f * TileValueNoise(x, y, s, 16);
-                    byte b = (byte)(Mathf.Clamp01(v) * 255f);
-                    px[y * s + x] = new Color32(b, b, b, 255);
-                }
-            tex.SetPixels32(px);
-            tex.Apply(false, true);
-            _noiseTex = tex;
-            return tex;
+            HideFrame(_frameCreature);
+            HideFrame(_frameEnchantment);
+            HideFrame(_frameSpell);
         }
 
-        /// <summary>平铺值噪声采样（lattice 周期数=cells）：双线性+smoothstep 插值，
-        /// 索引按格数取模——左右/上下边界无缝衔接。</summary>
-        private static float TileValueNoise(int x, int y, int size, int cells)
+        private static void HideFrame(RectTransform frame)
         {
-            float fx = x * (cells / (float)size), fy = y * (cells / (float)size);
-            int x0 = (int)fx, y0 = (int)fy;
-            float u = fx - x0, v = fy - y0;
-            u = u * u * (3f - 2f * u);
-            v = v * v * (3f - 2f * v);
-            float a = Lattice(x0 % cells, y0 % cells);
-            float b = Lattice((x0 + 1) % cells, y0 % cells);
-            float c = Lattice(x0 % cells, (y0 + 1) % cells);
-            float d = Lattice((x0 + 1) % cells, (y0 + 1) % cells);
-            return Mathf.Lerp(Mathf.Lerp(a, b, u), Mathf.Lerp(c, d, u), v);
+            if (frame == null) return;
+            var cg = frame.GetComponent<CanvasGroup>();
+            if (cg != null) cg.alpha = 0f;
+            if (frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
         }
 
-        /// <summary>格点确定性哈希→[0,1)（uint 回绕乘法混淆，不占 Random 全局状态）。</summary>
-        private static float Lattice(int x, int y)
-        {
-            uint h = ((uint)x * 374761393u + (uint)y * 668265263u) * 1274126177u + 1013904223u;
-            h ^= h >> 13;
-            h *= 1274126177u;
-            h ^= h >> 16;
-            return (h & 0xFFFFFF) / 16777215f;
-        }
     }
 }

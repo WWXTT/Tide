@@ -6,9 +6,10 @@ using UnityEngine;
 namespace SynergyUI
 {
     /// <summary>回放演出执行器（2026-11-11 演出统一 S2·方案 §2.2）：BattleFxOp → BattleFieldView
-    /// ref 版入口（PlaybackFx.cs）分发。颜色/锚点/座位全由 op 捕获时携带的数据决定，不查引擎。
+    /// ref 版入口（PlaybackFx.cs / ActivateFx.cs）分发。颜色/锚点/座位全由 op 捕获时携带的数据决定，不查引擎。
     /// 演出异步体自带视觉门配对（BeginVisual/EndVisual）——本口 fire-and-forget 后由播放器
-    /// WaitVisualsIdleAsync 等待收束（与 Live 闭包路径同节拍协议）。异常单条吞并告警（回放容错——
+    /// WaitVisualsIdleAsync 等待收束（与 Live 闭包路径同节拍协议）。例外=Activate（效果发动，2026-12-13）：
+    /// awaited 到上浮段到位才返回（后续指令要排在浮起之后）。异常单条吞并告警（回放容错——
     /// 单条演出缺件不得炸整局复盘）。</summary>
     public sealed class BattleFxOpExecutor
     {
@@ -64,6 +65,8 @@ namespace SynergyUI
                     case BattleFxKind.PhaseAnnounce: // HUD 阶段格（与屏侧 OnPhaseAnnounced 同组字单源式）
                         BattleHudRow.SetPhase(PhaseAnnounceText((PhaseType)op.Reason, op.Seat == 0), op.Seat == 0);
                         break;
+                    case BattleFxKind.Activate: // 效果发动（2026-12-13）：卡牌本体高亮上浮放大+透明卡框——**唯一 awaited 的指令**：
+                        return f.PlayActivateByRefAsync(op); // 等上浮段到位才返回，本帧后续演出指令在浮起状态下播；停留/落回尾段自持视觉门
                 }
             }
             catch (Exception ex)

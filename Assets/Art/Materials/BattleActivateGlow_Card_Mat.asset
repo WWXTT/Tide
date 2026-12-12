@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: BattleActivateGlow_Card_Mat
+  m_Shader: {fileID: 4800000, guid: 4d1d22a29a8f4ce4082297cf5b33f835, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _Alpha: 1
+    - _Aspect: 1.488
+    - _Corner: 0.07
+    - _Drift: 0.06
+    - _Fill: 1.1
+    - _FillRange: 0.24
+    - _HueOffset: 0
+    - _HueSpan: 0.5
+    - _HueStart: 0.45
+    - _Intensity: 1
+    - _Line: 0.9
+    - _LineWidth: 0.03
+    - _Margin: 0.14
+    - _Outer: 0.5
+    - _OuterRange: 0.18
+    - _Prism: 0.15
+    - _WhiteCore: 0.55
+    m_Colors:
+    - _GlowColor: {r: 0.82, g: 0.95, b: 1, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

@@ -498,6 +498,10 @@ namespace MonsterRig
         /// <summary>程序动画的攻击是前扑，不是持握站立——恒 false（接口说明见 <see cref="IUnitAnimator.HoldsWhenAttacking"/>）。</summary>
         public bool HoldsWhenAttacking => false;
 
+        /// <summary>定向受击（接口说明见 <see cref="IUnitAnimator.PlayHitFrom"/>）：程序动画没有分方向的受击/倒地片段，
+        /// 不分来向，等同 <see cref="Play"/>(Hit)；倒地也照旧随机。</summary>
+        public void PlayHitFrom(Vector3 attackFrom) => Play(MonsterAction.Hit);
+
         void OnEnable()
         {
             BuildDriver();

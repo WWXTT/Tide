@@ -9,7 +9,8 @@ namespace SynergyUI
     /// 脚下以贴地软圆片代替）。面=Element.prefab 平贴四边形（与地牌元素图标/BattleTargetReticle
     /// 瞄准面片同管线同模板），材质=Elem_White 透明模板克隆换运行时径向渐变黑纹理（零落盘资产）。
     ///
-    /// 挂单位 wrapper 下：出击飞行/守卫瞬移等一切位移 XZ 跟随（wrapper 只承载位移/演出旋转）；
+    /// 挂单位 wrapper 下：出击飞行/守卫瞬移等一切位移 XZ 跟随（wrapper 只承载位移/演出旋转；
+    /// wrapper 缩放不放大脚印——效果发动浮起扩张 2026-12-13 起按世界尺寸恒定）；
     /// LateUpdate 把世界 Y 钉回所在地块顶面（tile 原点=顶面；地块浮起动画由此跟随，飞行抬升
     /// 不带走影子）并压平朝向（不随演出俯仰/旋转翻滚）。地块查表走 BattleTileFx.TileOf
     /// （建时捕获；盘拆 tile 销毁后维持末次高度）。依赖缺失告警一次降级为无假影，不阻塞对局
@@ -76,7 +77,12 @@ namespace SynergyUI
         public void ApplyVisual()
         {
             float size = Mathf.Max(0.05f, Size);
-            float target = size / _baseScale;
+            // 脚印按世界尺寸恒定：父级（wrapper）带缩放时反缩抵消——效果发动浮起扩张（2026-12-13）
+            // 放大的是模型+脚下卡，留在地面的假影不跟着胀（wrapper 常态缩放恒 1，此处=无操作）
+            float parentScale = transform.parent != null
+                ? Mathf.Max(0.0001f, Mathf.Abs(transform.parent.lossyScale.y))
+                : 1f;
+            float target = size / _baseScale / parentScale;
             if (!Mathf.Approximately(transform.localScale.x, target))
                 transform.localScale = Vector3.one * target;
             if (_tile != null) _y = _tile.position.y + Mathf.Max(0f, LiftY);

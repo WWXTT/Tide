@@ -46,7 +46,8 @@ namespace SyntyModels
     /// 同一套上（实测：剑包小动作起止贴剑待机姿，哥布林小动作起止贴哥布林站立姿，两姿相差 80°+），
     /// 驱动器只让单位播自己待机那套的小动作；攻击按武器分池（拳脚 = Beast 套、剑 = Sword 套；弓与法杖攻击
     /// 不播片段——见上；武器四种的认法在 HumanoidAnimTuning.KindOf，2026-12-09 用户定案「攻击动作要和武器相符」）；
-    /// 受击/死亡/走跑不分套，人人可播。
+    /// 受击/死亡/走跑不分套，人人可播。受击与死亡的状态名末位字母是方向（B/F/L/R）：运行时按攻击者相对受击者的
+/// 方位选片段（受伤按这一击的来向、死亡按最后一击的来向，2026-12-13 用户定案），读法 HumanoidAnimTuning.BlowSideOf。
     ///
     /// 攻击状态：Synty 剑包的攻击 FBX 自带 WindUp / Hit / FollowThrough 分段。取接触帧 = 蓄力段末 + 挥击段的一半
     /// （ContactHitShare），按 HumanoidAnimTuning.AttackTiming 算出「倍速 + 起始偏移」，让接触帧落在编舞器的
@@ -194,6 +195,9 @@ namespace SyntyModels
             // Menacing01：包内 loop 未勾、首尾差 3.4°、离基础待机 104°——是「摆出威吓架势」的一次性动作，不当循环待机
             new Rule { Re = new Regex(@"^A_Idle_Menacing01_Sword$"),             Kind = Kind.Fidget, Family = "Sword", Variant = m => "Menacing" },
             new Rule { Re = new Regex(@"^A_Attack_(.+)_Sword$"),                 Kind = Kind.Attack, Family = "Sword", Variant = m => m.Groups[1].Value },
+            // 受击/死亡的状态名末位字母 = 方向（Variant 末位 B/F/L/R，2026-12-13 定向受击/倒地：运行时按攻击者相对受击者的方位
+            // 选片段，读法在 HumanoidAnimTuning.BlowSideOf）。**字母的含义两个包相反**：剑包受击的字母 = 身体被击退的方向
+            // （ReactB 后仰 = 正面挨打），弓包受击与全部死亡 = 来向——那里的注释是逐段采样头/髋位移量出来的，自检 ⑩ 按同一判据复核。
             new Rule { Re = new Regex(@"^A_Hit_([BFLR])_(React|Stagger)_Sword$"), Kind = Kind.Hit,    Family = "Sword", Variant = m => m.Groups[2].Value + m.Groups[1].Value },
             new Rule { Re = new Regex(@"^A_Death_([BFLR])_01_Sword$"),           Kind = Kind.Death,  Family = "Sword", Variant = m => "Fall" + m.Groups[1].Value },
             // ---- Goblin Locomotion（Gbl 套：蹲姿，怪物体型用）----
@@ -229,7 +233,8 @@ namespace SyntyModels
             // 持弓待机（男女各一，循环）：弓手的待机套（HumanoidAnimTuning.BowFamily）——弓在手里的站姿，剑待机接不上。
             // 弓包的小动作/走跑不取：没有持弓版的小动作，走跑沿用哥布林包那三段。
             new Rule { Re = new Regex(@"^A_POLY_BOW_Stand_Idle_Base_WithBow_(Femn|Masc)$"), Kind = Kind.Idle, Family = HumanoidAnimTuning.BowFamily, Loop = true, StyleSuffix = true, Variant = m => "Base" },
-            // 受击/死亡（男女各一套）
+            // 受击/死亡（男女各一套）：片段名自带「部位_方向」（Hit_Head_F / Hit_Back_B / Death_Spine_B / Death_Stomach_F …），
+            // Variant = 部位 + 方向字母（HeadF / BackB / SpineB），末位字母就是上面说的方向（弓包 = 来向）
             new Rule { Re = new Regex(@"^A_POLY_BOW_Hit_(.+)_React_(Femn|Masc)$"), Kind = Kind.Hit,   Family = "Bow", StyleSuffix = true, Variant = m => m.Groups[1].Value.Replace("_", "") },
             new Rule { Re = new Regex(@"^A_POLY_BOW_Death_(.+)_(Femn|Masc)$"),      Kind = Kind.Death, Family = "Bow", StyleSuffix = true, Variant = m => m.Groups[1].Value.Replace("_", "") },
             // ---- 拼段（<see cref="Composites"/> 生成到 CompositeDir 的 .anim；文件名 = TIDE_{套}_{动作}）----
@@ -655,7 +660,9 @@ namespace SyntyModels
         /// 不播片段、不前扑、打断小动作回持握待机；2026-12-09 晚用户定案）+ 备用拼段在位
         /// + 接触帧复核（大型生物攻击包与拼段的实测接触帧，重新采样片段核对）
         /// ⑧分流对账 / 命中提前量口径 ⑨附属程序动画（翅膀/尾巴：自动运行、不随动作变、
-        /// 暂停冻结、倒地收敛、还原写回 rest）。
+        /// 暂停冻结、倒地收敛、还原写回 rest）⑩定向受击/倒地（受击片段的击退方向背离状态名读出的来向——两个包的
+        /// 字母含义相反，按片段实测复核；死亡片段左右挨打往对侧倒、背后挨打髋先前冲；方位换算与状态名读法的边界；
+        /// 驱动器四向选招、倒地沿用来向、来向记忆过期/复活回落整池；程序动画不分方向不抛异常）。
         /// （原 ⑧ 的「非人形程序动画回归」已随非人形类别于 2026-12-09 取消而删除：库里没有非人形模型，
         /// 程序动画路径只剩占位等兜底在用，没有样本可回归。）
         /// 预览场景里对临时实例做编辑器内播放（Animator.Update 逐帧推进 + 驱动器 Step），全部是数据断言；
@@ -1229,6 +1236,267 @@ namespace SyntyModels
                         "⑨ " + sample.Item1 + "（" + sample.Item2 + "；" + d5.AppendageSummary + "）：待机 2s 内最大偏转 " + idleMax.ToString("F2")
                         + "°（上限 " + limit.ToString("F1") + "°），攻击起播后 0.67s 内仍在摆 " + attackSwing.ToString("F2") + "°，暂停冻结=" + pauseStill + "，倒地 1s 后离 rest "
                         + restErr.ToString("F2") + "°，复活后恢复摆动 " + reviveSwing.ToString("F2") + "°，还原后离 rest " + offErr.ToString("F4") + "°");
+                }
+
+                // ⑩ 定向受击 / 倒地（2026-12-13 用户定案：按攻击者相对受击者的方位播不同方向的受击，受伤和死亡两类）
+                //   a) 受击片段的字母含义按片段实测复核：头在片段内的最大水平位移必须**背离**状态名读出的来向。两个包的受击字母
+                //      含义相反（剑包 = 击退方向、弓包 = 来向，见 HumanoidAnimTuning.BlowSideOf），只看字母选招必有一包是反的——
+                //      改那条规则 / 往表里加新片段后先过这一关；
+                //   b) 死亡片段：能从动作判出来的两条——左右挨打往对侧倒、背后挨打髋先向前冲，用来确认「字母 = 来向」；
+                //      正面挨打的死亡包里有两种做法（被打得仰倒 / 弯腰前扑倒），动作上分不出来向，只报读数不断言；
+                //   c) 方位换算与状态名读法的边界；
+                //   d) 驱动器：模型转过一个角度后给**世界系**来向点，四个方位各自只进本方位的受击片段、不连续重复、能抽全，
+                //      倒地沿用同一来向；来向记忆过期、复活之后回落整池；
+                //   e) 程序动画没有分方向的片段：PlayHitFrom 不抛异常。
+                {
+                    // 实测口径（2026-12-13，样本 SM_Chr_Chief_01_Black；头/髋相对片段起点的水准位移，模型本地 +Z 正面、+X 右手侧；
+                    // 每段等距采 16 个点）：受击 22 段峰值最小 0.11m、离「背离」最偏 47°；死亡 14 段里左右挨打的片尾头横向最小 0.60m、
+                    // 背后挨打的髋前冲最小 0.44m。门槛都留了余量——复核不过先看是片段的事还是规则的事，别直接动门槛。
+                    const float HitAwayMinM = 0.05f, HitAwayMinDot = 0.5f, DeathSideMinM = 0.3f, DeathLurchMinM = 0.2f;
+                    const int TrackSamples = 16;
+                    Func<float, string> degOff = dot => (Mathf.Acos(Mathf.Clamp(dot, -1f, 1f)) * Mathf.Rad2Deg).ToString("F0");
+                    Transform mdl = go.transform;
+                    var headBone = an.GetBoneTransform(HumanBodyBones.Head);
+                    var hipsBone = an.GetBoneTransform(HumanBodyBones.Hips);
+                    var handL = an.GetBoneTransform(HumanBodyBones.LeftHand);
+                    var handR = an.GetBoneTransform(HumanBodyBones.RightHand);
+                    drv.Revive(); an.Update(0f); an.Update(0f); // 回待机站姿再量手的位置
+                    float lx = handL != null ? mdl.InverseTransformPoint(handL.position).x : 0f;
+                    float rx = handR != null ? mdl.InverseTransformPoint(handR.position).x : 0f;
+                    Check(headBone != null && hipsBone != null && handL != null && handR != null && lx < rx,
+                        "⑩ 朝向前提：样本 " + Path.GetFileNameWithoutExtension(samplePath) + " 站姿下左手 x=" + lx.ToString("F2") + " < 右手 x=" + rx.ToString("F2")
+                        + "（模型本地 +X=右手侧、+Z=正面——方位换算与字母含义都按它）");
+
+                    // 来向 → 被击退的方向（模型本地 x/z）：正面挨打推向背后，背后挨打推向正面，左手侧挨打推向右手侧
+                    Func<HitSide, Vector2> awayOf = side =>
+                    {
+                        switch (side)
+                        {
+                            case HitSide.Front: return new Vector2(0f, -1f);
+                            case HitSide.Back: return new Vector2(0f, 1f);
+                            case HitSide.Left: return new Vector2(1f, 0f);
+                            case HitSide.Right: return new Vector2(-1f, 0f);
+                            default: return Vector2.zero;
+                        }
+                    };
+                    var headTrack = new Vector2[TrackSamples]; // (x, z)：头相对片段起点的水准位移，模型本地
+                    var hipsTrack = new Vector2[TrackSamples];
+                    void SampleTrack(string stateName)
+                    {
+                        int h = Animator.StringToHash(stateName);
+                        an.Play(h, 0, 0f); an.Update(0f); an.Update(0f);
+                        Vector3 h0 = mdl.InverseTransformPoint(headBone.position), p0 = mdl.InverseTransformPoint(hipsBone.position);
+                        for (int k = 1; k <= TrackSamples; k++)
+                        {
+                            an.Play(h, 0, k / (float)TrackSamples); an.Update(0f); an.Update(0f);
+                            Vector3 delta = mdl.InverseTransformPoint(headBone.position) - h0;
+                            headTrack[k - 1] = new Vector2(delta.x, delta.z);
+                            delta = mdl.InverseTransformPoint(hipsBone.position) - p0;
+                            hipsTrack[k - 1] = new Vector2(delta.x, delta.z);
+                        }
+                    }
+
+                    // a) 受击：分性别片段也直接在样本上放（人形重定向不看性别，性别只管运行时分池）
+                    int hitN = 0, hitBad = 0; string hitBadList = "";
+                    float minHitMag = float.MaxValue, minHitDot = 1f; string minHitDotAt = "";
+                    foreach (var row in table.states.Where(r => r.name.StartsWith("Hit_", StringComparison.Ordinal)))
+                    {
+                        HitSide side = HumanoidAnimTuning.BlowSideOf(row.name);
+                        if (side == HitSide.None) { hitBad++; hitBadList += row.name + "(读不出方位) "; continue; }
+                        SampleTrack(row.name);
+                        Vector2 peakVec = Vector2.zero; float peakMag = -1f;
+                        for (int k = 0; k < TrackSamples; k++)
+                            if (headTrack[k].magnitude > peakMag) { peakMag = headTrack[k].magnitude; peakVec = headTrack[k]; }
+                        hitN++;
+                        float peakDot = Vector2.Dot(peakVec.normalized, awayOf(side));
+                        minHitMag = Mathf.Min(minHitMag, peakMag);
+                        if (peakDot < minHitDot) { minHitDot = peakDot; minHitDotAt = row.name; }
+                        if (peakMag < HitAwayMinM || peakDot < HitAwayMinDot)
+                            hitBadList += row.name + "(峰值 " + peakMag.ToString("F2") + "m、离背离 " + degOff(peakDot) + "°) ";
+                    }
+                    Check(hitN > 0 && hitBad == 0,
+                        "⑩ 受击片段实测：" + hitN + " 段的头最大水平位移都背离状态名读出的来向（最小 " + minHitMag.ToString("F2") + "m、离背离最偏 " + degOff(minHitDot)
+                        + "°@" + minHitDotAt + "；门槛 ≥" + HitAwayMinM + "m 且 ≤" + degOff(HitAwayMinDot) + "°" + (hitBad > 0 ? "；不符 " + hitBad + "：" + hitBadList : ""));
+
+                    // b) 死亡：左右 / 背后按动作断言；正面只报做法
+                    int deathN = 0, deathBad = 0, deathNoSide = 0; string deathBadList = "", deathPosture = "";
+                    float minDeathSide = float.MaxValue, minDeathLurch = float.MaxValue;
+                    foreach (var row in table.states.Where(r => r.name.StartsWith("Death_", StringComparison.Ordinal)))
+                    {
+                        HitSide side = HumanoidAnimTuning.BlowSideOf(row.name);
+                        if (side == HitSide.None) { deathNoSide++; continue; }
+                        SampleTrack(row.name);
+                        deathN++;
+                        Vector2 finalHead = headTrack[TrackSamples - 1];
+                        if (side == HitSide.Left || side == HitSide.Right)
+                        {
+                            // 左右挨打：往对侧倒（字母要是「击退方向」，这里就会倒向同名那一侧）
+                            float lateral = side == HitSide.Left ? finalHead.x : -finalHead.x; // 朝对侧为正
+                            minDeathSide = Mathf.Min(minDeathSide, lateral);
+                            if (lateral < DeathSideMinM) { deathBad++; deathBadList += row.name + "(片尾头横向 " + finalHead.x.ToString("F2") + "m) "; }
+                        }
+                        else if (side == HitSide.Back)
+                        {
+                            // 背后挨打：身体先被推得向前冲（髋前移），之后才倒下
+                            float lurch = 0f;
+                            for (int k = 0; k < TrackSamples / 2; k++) lurch = Mathf.Max(lurch, hipsTrack[k].y);
+                            minDeathLurch = Mathf.Min(minDeathLurch, lurch);
+                            if (lurch < DeathLurchMinM) { deathBad++; deathBadList += row.name + "(髋前冲 " + lurch.ToString("F2") + "m) "; }
+                        }
+                        else deathPosture += row.name + (finalHead.y < 0f ? "仰倒 " : "前扑倒 ");
+                    }
+                    Check(deathN > 0 && deathBad == 0 && deathNoSide == 0,
+                        "⑩ 死亡片段实测：" + deathN + " 段——左右挨打的往对侧倒（片尾头横向最小 " + minDeathSide.ToString("F2") + "m，门槛 ≥" + DeathSideMinM
+                        + "）、背后挨打的髋先前冲（最小 " + minDeathLurch.ToString("F2") + "m，门槛 ≥" + DeathLurchMinM + "）；读不出方位 " + deathNoSide
+                        + (deathBad > 0 ? "；不符 " + deathBad + "：" + deathBadList : "")
+                        + (deathPosture.Length > 0 ? "；正面挨打的两种做法（动作分不出来向，只报不断言）：" + deathPosture : ""));
+
+                    // c) 方位换算与状态名读法
+                    int sideErr = 0;
+                    void WantSide(Vector3 localDir, HitSide want) { if (HumanoidAnimTuning.SideOfLocalDir(localDir) != want) sideErr++; }
+                    void WantBlow(string stateName, HitSide want) { if (HumanoidAnimTuning.BlowSideOf(stateName) != want) sideErr++; }
+                    var bearings = new[]
+                    {
+                        Tuple.Create(0f, HitSide.Front), Tuple.Create(44.5f, HitSide.Front), Tuple.Create(45.5f, HitSide.Right), Tuple.Create(90f, HitSide.Right),
+                        Tuple.Create(134.5f, HitSide.Right), Tuple.Create(135.5f, HitSide.Back), Tuple.Create(180f, HitSide.Back), Tuple.Create(-180f, HitSide.Back),
+                        Tuple.Create(224.5f, HitSide.Back), Tuple.Create(225.5f, HitSide.Left), Tuple.Create(270f, HitSide.Left), Tuple.Create(314.5f, HitSide.Left), Tuple.Create(315.5f, HitSide.Front),
+                    };
+                    foreach (var b in bearings)
+                        WantSide(new Vector3(Mathf.Sin(b.Item1 * Mathf.Deg2Rad), 0.4f, Mathf.Cos(b.Item1 * Mathf.Deg2Rad)), b.Item2);
+                    WantSide(Vector3.zero, HitSide.None);   // 来向点与自身重合
+                    WantSide(new Vector3(0f, 3f, 0f), HitSide.None); // 正上/正下
+                    // 状态名读来向：剑包受击取反、弓包受击与全部死亡照字母；非受击/死亡状态、末位不是方向字母 = None
+                    WantBlow("Hit_Sword_ReactB", HitSide.Front); WantBlow("Hit_Sword_StaggerF", HitSide.Back);
+                    WantBlow("Hit_Sword_ReactL", HitSide.Right); WantBlow("Hit_Sword_StaggerR", HitSide.Left);
+                    WantBlow("Hit_Bow_HeadF_Femn", HitSide.Front); WantBlow("Hit_Bow_BackB_Masc", HitSide.Back);
+                    WantBlow("Hit_Bow_HeadL_Femn", HitSide.Left); WantBlow("Hit_Bow_ShoulderR_Masc", HitSide.Right);
+                    WantBlow("Death_Sword_FallB", HitSide.Back); WantBlow("Death_Sword_FallL", HitSide.Left);
+                    WantBlow("Death_Bow_SpineB_Femn", HitSide.Back); WantBlow("Death_Bow_StomachF_Masc", HitSide.Front);
+                    WantBlow("Attack_Sword_HeavyA", HitSide.None); WantBlow("Idle_Sword_Base", HitSide.None);
+                    WantBlow("Hit_Sword_React", HitSide.None); WantBlow("", HitSide.None);
+                    Check(sideErr == 0, "⑩ 方位换算与状态名读法：" + bearings.Length + " 个方向（含四个分界两侧各 0.5°）+ 2 个重合/竖直 + 16 个状态名，不符 " + sideErr);
+
+                    // d) 驱动器定向选招：男样本（drv）+ 女样本（弓包分性别的那一半受击/死亡片段归她）
+                    string femPath = FindModelPath("SM_Chr_Witch_Female_01");
+                    var femGo = femPath != null ? (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(femPath), scene) : null;
+                    HumanoidUnitAnimator femDrv = null;
+                    if (femGo != null)
+                    {
+                        var femAn = femGo.GetComponent<Animator>();
+                        femAn.applyRootMotion = false; femAn.cullingMode = AnimatorCullingMode.AlwaysAnimate; femAn.enabled = true; femAn.Rebind();
+                        femDrv = femGo.AddComponent<HumanoidUnitAnimator>();
+                        femDrv.Play(MonsterAction.Breath);
+                    }
+                    if (femDrv == null || femDrv.Animator == null) Check(false, "⑩ 女模型样本 SM_Chr_Witch_Female_01 缺失或驱动未就绪");
+                    var blowDirs = new[]
+                    {
+                        Tuple.Create(new Vector3(0f, 0f, 1f), HitSide.Front, "正面"), Tuple.Create(new Vector3(1f, 0f, 0f), HitSide.Right, "右手侧"),
+                        Tuple.Create(new Vector3(0f, 0f, -1f), HitSide.Back, "背后"), Tuple.Create(new Vector3(-1f, 0f, 0f), HitSide.Left, "左手侧"),
+                    };
+                    var pickers = new List<HumanoidUnitAnimator> { drv };
+                    if (femDrv != null && femDrv.Animator != null) pickers.Add(femDrv);
+                    int pickFails = 0; string pickReading = "";
+                    foreach (var one in pickers)
+                    {
+                        one.Revive();
+                        Transform mdlTr = one.transform;
+                        Animator mdlAn = one.Animator;
+                        string mdlStyle = one.Style;
+                        mdlTr.rotation = Quaternion.Euler(0f, 137f, 0f); // 模型转过一个角度：来向点按世界坐标给，驱动自己换算到本地
+                        string oneLine = "";
+                        foreach (var dir in blowDirs)
+                        {
+                            Vector3 fromWorld = mdlTr.TransformPoint(dir.Item1 * 2f + Vector3.up * 0.5f); // 攻击者所在位置（世界坐标）
+                            var wantHit = new HashSet<string>(table.states.Where(r => r.name.StartsWith("Hit_", StringComparison.Ordinal)
+                                && (r.style.Length == 0 || r.style == mdlStyle) && HumanoidAnimTuning.BlowSideOf(r.name) == dir.Item2).Select(r => r.name));
+                            var wantDeath = new HashSet<string>(table.states.Where(r => r.name.StartsWith("Death_", StringComparison.Ordinal)
+                                && (r.style.Length == 0 || r.style == mdlStyle) && HumanoidAnimTuning.BlowSideOf(r.name) == dir.Item2).Select(r => r.name));
+                            var gotHit = new HashSet<string>(); var gotDeath = new HashSet<string>();
+                            int wrongSide = 0; bool hitRepeat = false, deathRepeat = false; string lastHitName = "", lastDeathName = "";
+                            for (int k = 0; k < 80; k++)
+                            {
+                                one.PlayHitFrom(fromWorld); mdlAn.Update(0f);
+                                string hitName = one.CurrentStateName;
+                                if (!wantHit.Contains(hitName)) wrongSide++;
+                                if (wantHit.Count >= 2 && hitName == lastHitName) hitRepeat = true; // 该来向 ≥2 段时不与上次同
+                                lastHitName = hitName; gotHit.Add(hitName);
+                                one.Play(MonsterAction.FallDown); mdlAn.Update(0f); // 倒地沿用这一击的来向
+                                string fallName = one.CurrentStateName;
+                                if (!wantDeath.Contains(fallName)) wrongSide++;
+                                if (wantDeath.Count >= 2 && fallName == lastDeathName) deathRepeat = true;
+                                lastDeathName = fallName; gotDeath.Add(fallName);
+                                one.Revive(); mdlAn.Update(0f);
+                            }
+                            bool sideOk = wrongSide == 0 && !hitRepeat && !deathRepeat && gotHit.SetEquals(wantHit) && gotDeath.SetEquals(wantDeath);
+                            if (!sideOk) pickFails++;
+                            oneLine += (oneLine.Length > 0 ? "、" : "") + dir.Item3 + "（受击 " + gotHit.Count + "/" + wantHit.Count + "、倒地 " + gotDeath.Count + "/" + wantDeath.Count
+                                + (sideOk ? "" : "；错选 " + wrongSide + " 连重 " + (hitRepeat || deathRepeat)) + "）";
+                        }
+                        mdlTr.rotation = Quaternion.identity;
+                        pickReading += "\n      " + one.name + "(" + mdlStyle + ")：" + oneLine;
+                    }
+                    Check(pickFails == 0, "⑩ 驱动器定向选招（模型转向 137°、给世界系来向点；每向连打 80 次，每次挨打后紧跟倒地）：" + pickReading);
+
+                    // 来向记忆：挨打后紧接着倒地只出该来向；把这一击拨到记忆窗口之前 / 挨打后先复活 = 整池随机
+                    var blowTimeField = typeof(HumanoidUnitAnimator).GetField("_blowTime", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    Func<HumanoidAnimStateRow, bool> ownDeath = r => r.name.StartsWith("Death_", StringComparison.Ordinal) && (r.style.Length == 0 || r.style == drv.Style);
+                    int allDeaths = table.states.Count(ownDeath);
+                    int frontDeaths = table.states.Count(r => ownDeath(r) && HumanoidAnimTuning.BlowSideOf(r.name) == HitSide.Front);
+                    Vector3 frontWorld = drv.transform.TransformPoint(new Vector3(0f, 0.5f, 2f));
+                    var freshDeaths = new HashSet<string>(); var agedDeaths = new HashSet<string>(); var revivedDeaths = new HashSet<string>();
+                    for (int k = 0; k < 200; k++)
+                    {
+                        drv.Revive(); drv.PlayHitFrom(frontWorld); drv.Play(MonsterAction.FallDown); freshDeaths.Add(drv.CurrentStateName);
+                        drv.Revive(); drv.PlayHitFrom(frontWorld);
+                        if (blowTimeField != null) blowTimeField.SetValue(drv, Time.time - HumanoidAnimTuning.DeathBlowMemorySeconds - 0.5f);
+                        drv.Play(MonsterAction.FallDown); agedDeaths.Add(drv.CurrentStateName);
+                        drv.Revive(); drv.PlayHitFrom(frontWorld); drv.Revive(); drv.Play(MonsterAction.FallDown); revivedDeaths.Add(drv.CurrentStateName);
+                    }
+                    Check(blowTimeField != null && frontDeaths > 0 && freshDeaths.Count == frontDeaths && agedDeaths.Count == allDeaths && revivedDeaths.Count == allDeaths,
+                        "⑩ 来向记忆：正面挨打后紧接着倒地，只出 " + frontDeaths + " 段正面来向的死亡（200 次抽到 " + freshDeaths.Count + " 段）；把这一击拨到 "
+                        + HumanoidAnimTuning.DeathBlowMemorySeconds.ToString("0.#") + "s 之前再倒地 = 整池 " + allDeaths + " 段随机（抽到 " + agedDeaths.Count
+                        + " 段）；挨打后先复活再倒地也不沿用来向（抽到 " + revivedDeaths.Count + " 段）");
+
+                    // e) 程序动画：没有分方向的片段，定向受击 = 普通受击。受击反应是根缩放的压扁回弹（RootIdleModule），
+                    //    三个同构探针同拍推进：Play(Hit) 与 PlayHitFrom 的缩放逐帧相同，没挨击的对照缩放不变
+                    Func<GameObject> MakeRigProbe = () =>
+                    {
+                        var rg = new GameObject("selfcheck-rig-probe");
+                        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(rg, scene);
+                        var rc = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(rc, scene);
+                        rc.transform.SetParent(rg.transform, false);
+                        return rg;
+                    };
+                    var rigCtl = MakeRigProbe(); var rigPlay = MakeRigProbe(); var rigFrom = MakeRigProbe();
+                    bool rigThrew = false, rigOk = false; string rigRead = "";
+                    try
+                    {
+                        var rigCtlDrv = rigCtl.AddComponent<MonsterRigAnimator>();
+                        var rigPlayDrv = rigPlay.AddComponent<MonsterRigAnimator>();
+                        var rigFromDrv = rigFrom.AddComponent<MonsterRigAnimator>();
+                        rigCtlDrv.EditorTick(0f, 0f); rigPlayDrv.EditorTick(0f, 0f); rigFromDrv.EditorTick(0f, 0f); // 编辑模式懒构建
+                        rigPlayDrv.Play(MonsterAction.Hit);
+                        rigFromDrv.PlayHitFrom(rigFrom.transform.TransformPoint(new Vector3(3f, 0f, 0f)));
+                        Vector3 rigRest = rigCtl.transform.localScale;
+                        float rigPeak = 1f; bool rigSameAsPlay = true, rigControlStill = true;
+                        for (int k = 1; k <= 6; k++)
+                        {
+                            rigCtlDrv.EditorTick(k / 60f, 1f / 60f); rigPlayDrv.EditorTick(k / 60f, 1f / 60f); rigFromDrv.EditorTick(k / 60f, 1f / 60f);
+                            Vector3 sp = rigPlay.transform.localScale, sf = rigFrom.transform.localScale;
+                            if ((sp - sf).magnitude > 1e-5f) rigSameAsPlay = false;
+                            rigPeak = Mathf.Max(rigPeak, sp.x);
+                            if ((rigCtl.transform.localScale - rigRest).magnitude > 1e-6f) rigControlStill = false;
+                        }
+                        rigRead = "压扁峰值 x=" + rigPeak.ToString("F3") + "，与 Play(Hit) 逐帧相同=" + rigSameAsPlay + "，没挨击的对照不变=" + rigControlStill;
+                        rigOk = rigPeak > 1.01f && rigSameAsPlay && rigControlStill && rigCtlDrv.Built && rigFromDrv.Built;
+                    }
+                    catch (Exception ex2) { rigThrew = true; rigRead = ex2.GetType().Name; }
+                    Check(!rigThrew && rigOk, "⑩ 程序动画没有分方向的片段：PlayHitFrom 不抛异常、等同受击（" + rigRead + "）");
+                    UnityEngine.Object.DestroyImmediate(rigCtl);
+                    UnityEngine.Object.DestroyImmediate(rigPlay);
+                    UnityEngine.Object.DestroyImmediate(rigFrom);
+                    if (femGo != null) UnityEngine.Object.DestroyImmediate(femGo);
                 }
             }
             catch (Exception ex)

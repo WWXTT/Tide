@@ -114,6 +114,32 @@ namespace SynergyUI
             RefreshPool();
         }
 
+        // ======================================== 教学五探针（2026-12-13，CreationGuideOverlay.Probe 的只读口） ========================================
+
+        /// <summary>教学五开课强制回到空白新卡（CreationGuide.EnterStage 调）：屏实例按类型缓存——玩家此前
+        /// 手动编辑过的卡会留在实例里，不复位就会被当成「正在做的卡」。右栏复位到卡池视图（默认入口同款；
+        /// 随后的加槽步会自动切到效果库）。</summary>
+        internal void GuideBeginNewCard()
+        {
+            OnNewCard();
+            RefreshLibrary();
+            ShowRightView(true);
+        }
+
+        /// <summary>判据 card.statsFilled：攻击/生命两框都非空——与保存闸「生物必填项：攻击/生命（留空=未填）」同口径。</summary>
+        internal bool GuideStatsFilled()
+            => !string.IsNullOrWhiteSpace(_attackInput?.text) && !string.IsNullOrWhiteSpace(_lifeInput?.text);
+
+        /// <summary>判据 card.slotAdded：卡上存在对应类型的空槽（active=主动槽，否则=自动槽）。</summary>
+        internal bool GuideHasEmptySlot(bool active)
+            => _emptySlots.TryGetValue(active ? ZoneId.Effect : ZoneId.Passives, out var n) && n > 0;
+
+        /// <summary>判据 card.effectAttached：卡上已挂的效果里有一条的 id 在给定集合内（按 Id 与内容哈希双查——
+        /// 效果库图 id=内容哈希，快照内容不变时两者相同）。</summary>
+        internal bool GuideHasAnyEffect(HashSet<string> ids)
+            => ids != null && _card.Effects != null && _card.Effects.Any(fx =>
+                   fx != null && (ids.Contains(fx.Id) || ids.Contains(ContentHasher.HashEffectOf(fx))));
+
         /// <summary>删除卡池中的当前卡（2026-10-16 强制删除机制定案）：无引用直接删；
         /// 被卡组引用→TipPanel 提示+允许强制（2026-10-18 弹窗统一）——强删后卡组断链，卡组界面按
         /// DeckCompositionValidator.MissingIds 标记「不可用」。</summary>
@@ -158,7 +184,7 @@ namespace SynergyUI
             }
             CardCatalog.Invalidate();
             CorpusCache.Clear();
-            TutorialCreationFlow.NotifyCardsChanged(); // 第三课走查步检测（未开课零行为）
+            TutorialCreationFlow.NotifyCardsChanged(); // 教学五走查检查点检测（未开课零行为）
             var deleted = _card.CardName;
             OnNewCard();
             RefreshLibrary();

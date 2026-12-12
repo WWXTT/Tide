@@ -1838,7 +1838,7 @@ namespace SynergyUI
                     .ToList(),
             };
             var path = DeckSerializer.Save(deck);
-            if (path != null) TutorialCreationFlow.NotifyDecksChanged(); // 第三课走查步检测（未开课零行为）
+            if (path != null) TutorialCreationFlow.NotifyDecksChanged(); // 教学五走查检查点检测（未开课零行为）
             ShowToast(path == null ? "保存失败" : $"已保存：{name}");
             if (path == null) return;
 
@@ -1846,6 +1846,19 @@ namespace SynergyUI
             _currentDeckName = name;
             RefreshDecksList(); // 保存行高亮对账
         }
+
+        // ======================================== 教学五探针（2026-12-13，CreationGuideOverlay.Probe 的只读口） ========================================
+
+        /// <summary>判据 deck.copied：左栏当前载入的是一套玩家自己的成型卡组（不是预组只读视图、构筑张数已达
+        /// 下限）——复制预组确认后 LoadDeck(副本) 即成立；续课时玩家载入自己已有的副本同样成立。</summary>
+        internal bool GuidePlayerDeckLoaded()
+            => !string.IsNullOrEmpty(_selectedDeckName)
+               && !CardDataPaths.IsPresetDeckName(_selectedDeckName)
+               && DeckBuildCount >= MinDeckCards;
+
+        /// <summary>判据 deck.hasNewCard：当前卡组里有一张卡 id 在给定集合内（教学五=含新效果的新卡集）。</summary>
+        internal bool GuideDeckHasAnyCard(HashSet<string> ids)
+            => ids != null && _deckCardIds.Any(ids.Contains);
 
         // ======================================== 衍生物区（2026-11-13 自动引用改版：绑定面板/区管理弹层随手动通道退役整删） ========================================
 

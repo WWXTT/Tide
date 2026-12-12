@@ -14,11 +14,24 @@ namespace MonsterRig
         /// <summary>剑与一切近战武器（斧、锤、矛、匕首、工具……）：播 Sword 套。</summary>
         Sword,
         /// <summary>弓（挂在左手）：待机是持弓待机；攻击不播片段——原地转向目标、保持持握站立，攻击表现交给粒子
-        /// （2026-12-09 晚用户定案）。</summary>
+        /// （弹体 + 命中件，2026-12-09 晚用户定案；2026-12-13 由 BattleRangedAttackFx 接上）。</summary>
         Bow,
         /// <summary>法杖（含权杖、魔杖）：不准备专属动作，攻击同弓——原地转向目标、保持持握站立，攻击表现交给粒子
-        /// （2026-12-09 晚用户定案；此前「暂借剑套」的过渡口径已废）。</summary>
+        /// （2026-12-09 晚用户定案；此前「暂借剑套」的过渡口径已废；弹体 + 命中件 2026-12-13 接上）。</summary>
         Staff,
+    }
+
+    /// <summary>来向方位（2026-12-13 用户定案「根据生物相对位置播放不同方向的受击动画」，受伤和死亡两类）：
+    /// 攻击者相对**受击者自身朝向**在哪一侧——Front=正面（模型本地 +Z）、Back=背后（−Z）、Left=受击者左手侧
+    ///（本地 −X）、Right=受击者右手侧（本地 +X）。None=分不出方向（来向点与自身重合/没给来向）→ 整池随机。
+    /// 换算在 <see cref="HumanoidAnimTuning.SideOfLocalDir"/>，状态名到方位在 <see cref="HumanoidAnimTuning.BlowSideOf"/>。</summary>
+    public enum HitSide
+    {
+        None = 0,
+        Front,
+        Back,
+        Left,
+        Right,
     }
 
     /// <summary>
@@ -34,7 +47,9 @@ namespace MonsterRig
         /// <summary>攻击起手到命中（接触帧）的时长（秒）：资源包攻击片段按分段（蓄力段 WindUp + 挥击段 Hit）取
         /// 接触帧，烘「倍速 + 起始偏移」让接触帧恰好在这段时长到达——长前摇只保留末段，不整段快进。
         /// 编舞器按驱动自报的提前量等命中（IUnitAnimator.ImpactLeadSeconds）；改这个值后须重跑
-        /// Tools/Synty模型/人形战斗动画/1（倍速/偏移烘在状态与状态表里）。程序前扑另有自己的档（0.18s）。</summary>
+        /// Tools/Synty模型/人形战斗动画/1（倍速/偏移烘在状态与状态表里）。程序前扑另有自己的档（0.18s）。
+        /// 持握攻击（弓/法杖）不出招，命中节拍 = 弹体飞行时长（BattleRangedAttackFx，2026-12-13），不读这个常量——
+        /// 要调那边的快慢改 BattleRangedAttackFx 的 BowSpeed/StaffSpeed 与时长上下限，不用重跑生成工具。</summary>
         public const float ImpactLeadSeconds = 0.25f;
         /// <summary>攻击片段倍速上限：接触帧再靠后也最多快进到这个倍速，其余前摇直接跳过。</summary>
         public const float AttackMaxSpeed = 2.0f;
@@ -58,7 +73,8 @@ namespace MonsterRig
         // ---- 武器种类（2026-12-09 用户定案：攻击动作要和武器相符，四种 = 拳脚 / 剑 / 弓 / 法杖）----
         // 攻击池按种类分：拳脚 → Beast 套（大型生物攻击包的手/脚攻击）；剑 → Sword 套；
         // 弓与法杖 → 不播攻击片段（2026-12-09 晚用户定案：攻击时原地转向目标、保持持握站立，具体攻击内容交给
-        // 粒子效果，不在动画这边处理——见 HoldsWhenAttacking）。
+        // 粒子效果，不在动画这边处理——见 HoldsWhenAttacking；粒子 = 弹体 + 命中件，由 BattleRangedAttackFx 在编舞/
+        // 回放里播，2026-12-13 接线）。
         // 斧/锤/矛/匕首/工具等近战武器都归「剑」这一类。
 
         /// <summary>弓那一套的状态族名：待机 Idle_Bow_Base_Femn / _Masc（持弓站立，分性别）+ 受击/死亡。
@@ -124,8 +140,8 @@ namespace MonsterRig
         /// <summary>攻击时是否「持握站立」：弓与法杖 = true（2026-12-09 晚用户定案——法杖不准备专属动作，攻击时复用
         /// 持握动作站立；弓与法杖都由编舞把模型转向目标，具体攻击内容交给粒子效果，不在动画这边处理）。
         /// true 的单位：驱动器收到攻击不播片段、不前扑，保持待机那个持握站姿（IUnitAnimator.HoldsWhenAttacking）；
-        /// 编舞与回放据此不飞临目标、原地转向。命中提前量沿用同一常量（粒子演出要改节拍时改 ImpactLeadSeconds
-        /// 并重跑生成工具）。</summary>
+        /// 编舞与回放据此不飞临目标、原地转向，转向后放弹体（BattleRangedAttackFx：箭矢/法球飞向目标 + 命中件），
+        /// 命中节拍 = 飞行时长——2026-12-13 起不再用 ImpactLeadSeconds 当命中提前量（弹体放不出来时才兜底用它）。</summary>
         public static bool HoldsWhenAttacking(WeaponKind kind) => kind == WeaponKind.Bow || kind == WeaponKind.Staff;
 
         /// <summary>读数用的中文名。</summary>
@@ -138,6 +154,85 @@ namespace MonsterRig
                 case WeaponKind.Staff: return "法杖";
                 default: return "剑";
             }
+        }
+
+        // ---- 定向受击 / 倒地（2026-12-13 用户定案：按攻击者相对受击者的方位播不同方向的受击，受伤和死亡两类）----
+        // 口径：来向 = 攻击者相对受击者自身朝向的方位，四向（前/后/受击者左/受击者右，每向 90°）。受击按来向选片段；
+        // 倒地按「最后一击」的来向选片段（挨击时记下，DeathBlowMemorySeconds 内倒地才用；隔太久或没挨过击=整池随机）。
+        // 方位从哪来：状态名的 Variant 末位字母 B/F/L/R（生成工具 HumanoidBattleAnimBuilder 的命名约定）。**字母的含义按包分**，
+        // 下面是 2026-12-13 在库内真人形模型上逐帧采样头/胸/髋位移量出来的（坐标：+Z 正面、+X 受击者右手侧）：
+        // · 剑包受击 A_Hit_{B|F|L|R}_{React|Stagger}_Sword：字母 = **身体被击退的方向**，不是来向——ReactB 头胸向后仰
+        //   （正面挨打）、ReactF 前扑（背后挨打）、ReactL 倒向左手侧（右手侧挨打）。所以来向 = 字母的反方向；
+        // · 弓包受击（{部位}_{B|F|L|R}_React）：字母 = 来向——Head_B 前扑（背后挨打）、Head_F 后仰、Head_L 倒向右手侧；
+        // · 死亡（剑包 A_Death_{B|F|L|R}、弓包 Death_{部位}_{B|F|L|R}）：字母 = 来向——B 背后挨打（先前冲、再仰倒）、
+        //   F 正面挨打（向前扑倒）、L/R 左/右挨打往对侧倒。
+        // 两个包的受击字母含义相反，只看字母选招必有一包是反的——改这里的规则前先重采样（自检 ⑩ 会按片段实测复核）。
+
+        /// <summary>最后一击的来向记忆时长（秒）：挨击后这么久之内倒地，死亡片段按这一击的来向选；超过=隔太久了，
+        /// 不是这一击打死的，整池随机。战斗击杀=命中后 0.1–1.2s 内倒地，法术致死=受击后下一演出步倒地，都落在这个窗口里。</summary>
+        public const float DeathBlowMemorySeconds = 3f;
+
+        /// <summary>来向点相对受击者的方向（**模型本地空间**）→ 四向方位。模型本地 +Z 是正面、+X 是受击者右手侧
+        ///（库内人形模型都是这个朝向：左手在 −X）。水平分量为零（来向点与自身重合）= None。</summary>
+        public static HitSide SideOfLocalDir(Vector3 localDir)
+        {
+            var d = new Vector3(localDir.x, 0f, localDir.z);
+            if (d.sqrMagnitude < 1e-8f) return HitSide.None;
+            float deg = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; // 0=正前，+90=右手侧，±180=背后，−90=左手侧
+            if (deg < 0f) deg += 360f;
+            if (deg < 45f || deg >= 315f) return HitSide.Front;
+            if (deg < 135f) return HitSide.Right;
+            if (deg < 225f) return HitSide.Back;
+            return HitSide.Left;
+        }
+
+        /// <summary>反方向：前↔后、左↔右。</summary>
+        public static HitSide Opposite(HitSide side)
+        {
+            switch (side)
+            {
+                case HitSide.Front: return HitSide.Back;
+                case HitSide.Back: return HitSide.Front;
+                case HitSide.Left: return HitSide.Right;
+                case HitSide.Right: return HitSide.Left;
+                default: return HitSide.None;
+            }
+        }
+
+        /// <summary>方位的中文名（读数用）。</summary>
+        public static string SideLabel(HitSide side)
+        {
+            switch (side)
+            {
+                case HitSide.Front: return "正面";
+                case HitSide.Back: return "背后";
+                case HitSide.Left: return "左手侧";
+                case HitSide.Right: return "右手侧";
+                default: return "无方向";
+            }
+        }
+
+        /// <summary>状态名 → 这一招是「哪一侧挨打」的（受击/死亡状态才有方向，其余=None）。读的是 Variant 末位字母
+        ///（状态名 = {Kind}_{Family}_{Variant}[_Femn|_Masc]），含义按上面的实测口径：剑包受击取反，其余照字母。
+        /// 末位不是 B/F/L/R 的状态（以后加的不带方向的受击/死亡）= None，留在整池里当随机兜底。</summary>
+        public static HitSide BlowSideOf(string stateName)
+        {
+            if (string.IsNullOrEmpty(stateName)) return HitSide.None;
+            bool hit = stateName.StartsWith("Hit_", StringComparison.Ordinal);
+            bool death = stateName.StartsWith("Death_", StringComparison.Ordinal);
+            if (!hit && !death) return HitSide.None;
+            string[] parts = stateName.Split('_'); // [Kind, Family, Variant, (Style)]
+            if (parts.Length < 3 || parts[2].Length == 0) return HitSide.None;
+            HitSide letter;
+            switch (char.ToUpperInvariant(parts[2][parts[2].Length - 1]))
+            {
+                case 'F': letter = HitSide.Front; break;
+                case 'B': letter = HitSide.Back; break;
+                case 'L': letter = HitSide.Left; break;
+                case 'R': letter = HitSide.Right; break;
+                default: return HitSide.None;
+            }
+            return hit && parts[1] == "Sword" ? Opposite(letter) : letter; // 剑包受击：字母是击退方向，来向取反
         }
 
         /// <summary>大体形怪物名单（2026-12-09 用户定案：去武器、攻击换成非剑类）。按肩宽聚类取的：肩宽约为
@@ -199,7 +294,8 @@ namespace MonsterRig
     /// 状态清单来自 <see cref="HumanoidAnimTable"/>（控制器旁同批生成的状态表；运行时读不到
     /// AnimatorController），状态名 = {Kind}_{Family}_{Variant}[_Femn|_Masc]，全部靠约定：
     /// · Kind（前缀）：Idle（循环待机）/ Fidget（一次性待机小动作，随机间隔插入）/ Attack（一次性，接触帧落在
-    ///   编舞器命中节拍）/ Hit（一次性）/ Death（一次性，播完定格）/ Walk（循环）；
+    ///   编舞器命中节拍）/ Hit（一次性；按来向分前/后/左/右，2026-12-13 定向受击 <see cref="PlayHitFrom"/>）/
+    ///   Death（一次性，播完定格；同分四向，按最后一击的来向选片段）/ Walk（循环）；
     /// · Family（套 = 姿态族）：待机与小动作的起止姿态绑在同一套上（剑待机姿 / 哥布林蹲姿相差 80°+），
     ///   单位按模型名认一套待机（<see cref="InferIdleFamily"/>），小动作只播这一套的；
     ///   攻击按武器分池（见下）；受击/死亡/走跑不分套；
@@ -208,7 +304,8 @@ namespace MonsterRig
     /// 武器与攻击池（2026-12-09 用户定案「攻击动作要和武器相符」）：就绪时按模型手上的武器节点认种类
     /// （<see cref="HumanoidAnimTuning.KindOf"/>，四种 = 拳脚/剑/弓/法杖，读数 <see cref="Weapon"/>）——
     /// 拳脚只播 Beast 套（大型生物攻击包的手/脚攻击），剑播剑套；弓与法杖**攻击不播片段**（2026-12-09 晚用户定案：
-    /// 攻击时复用持握动作站立，编舞把模型转向目标，具体攻击内容交给粒子效果，不在动画这边处理——见
+    /// 攻击时复用持握动作站立，编舞把模型转向目标，具体攻击内容交给粒子效果，不在动画这边处理——粒子 =
+    /// BattleRangedAttackFx 的弹体 + 命中件，2026-12-13 在编舞/回放接上；见
     /// <see cref="HoldsWhenAttacking"/>）；弓手的待机换成持弓待机、没有待机小动作。表里缺对应那组攻击时兜底放开
     /// 全部攻击（宁可错招，不能不攻击）。
     ///
@@ -247,6 +344,9 @@ namespace MonsterRig
             public float CycleOffset; // 起始偏移（归一化）
             public bool Loop;
             public string Style;      // "" / Femn / Masc
+            /// <summary>受击/死亡状态的来向（2026-12-13 定向受击/倒地，<see cref="HumanoidAnimTuning.BlowSideOf"/>）；
+            /// 其余动作与不分方向的片段 = None。</summary>
+            public HitSide Side;
             /// <summary>全长实播时长（秒）= 片段秒 ÷ 倍速——FixedTime 起播偏移实参（状态秒）的换算基。</summary>
             public float PlayLength => Length > 0f ? Length / Speed : 0f;
             /// <summary>起始偏移之后的实播时长（秒）。</summary>
@@ -276,6 +376,9 @@ namespace MonsterRig
         bool _paused, _fallen, _ready;
         int _lastAttack = -1, _lastHit = -1, _lastDeath = -1;
         float _nextFidget;
+        HitSide _blowSide;  // 最后一击的来向（PlayHitFrom 记下；紧接着的倒地按它选片段，用过/过期/复活即清）
+        float _blowTime;    // 最后一击的时刻（Time.time）——判断倒地时这一击还作不作数
+        readonly List<int> _sideIdx = new List<int>(); // PickSide 按来向筛出的下标（复用，不逐击分配）
 
         Func<Vector3?> _lookTarget;
         Transform _head, _neck;
@@ -298,7 +401,8 @@ namespace MonsterRig
                                  : RigMotionTuning.DeathRestSeconds;
 
         /// <summary>攻击起手到命中的提前量：取状态表烘进去的那份（片段倍速/偏移就是按它算的，保证对得上拍）；
-        /// 表缺失/未就绪回落当前常量。</summary>
+        /// 表缺失/未就绪回落当前常量。持握攻击（弓/法杖）不出招，命中节拍 = 弹体飞行时长（BattleRangedAttackFx），
+        /// 这个值只作弹体放不出来时的兜底节拍。</summary>
         public float ImpactLeadSeconds
             => _ready && HumanoidAnimTable.ImpactLead > 0f ? HumanoidAnimTable.ImpactLead : HumanoidAnimTuning.ImpactLeadSeconds;
 
@@ -314,7 +418,8 @@ namespace MonsterRig
         /// <summary>武器种类的中文名 + 认它用的网格名，诊断读数。</summary>
         public string WeaponLabel { get; private set; } = "";
         /// <summary>攻击时持握站立、不播攻击片段（弓/法杖，2026-12-09 晚用户定案；口径单源
-        /// <see cref="HumanoidAnimTuning.HoldsWhenAttacking"/>）。编舞与回放据此让攻击者原地转向目标、不飞临。</summary>
+        /// <see cref="HumanoidAnimTuning.HoldsWhenAttacking"/>）。编舞与回放据此让攻击者原地转向目标、不飞临、
+        /// 转向后放弹体（BattleRangedAttackFx）。</summary>
         public bool HoldsWhenAttacking => HumanoidAnimTuning.HoldsWhenAttacking(Weapon);
         /// <summary>翅膀/尾巴附属动画的读数（没有这类部件返回"无"）。</summary>
         public string AppendageSummary => _appendage != null ? _appendage.Describe() : "无";
@@ -371,7 +476,9 @@ namespace MonsterRig
             }
         }
 
-        /// <summary>按动作类别播放（语义同 <see cref="MonsterRigAnimator.Play"/>；重复的 Breath/Walk 不重启循环）。</summary>
+        /// <summary>按动作类别播放（语义同 <see cref="MonsterRigAnimator.Play"/>；重复的 Breath/Walk 不重启循环）。
+        /// 受击这里不分方向（整池随机）——要按攻击者相对位置选受击片段用 <see cref="PlayHitFrom"/>；倒地按最近一击的
+        /// 来向选死亡片段（<see cref="HumanoidAnimTuning.DeathBlowMemorySeconds"/> 内挨过击才算，否则整池随机）。</summary>
         public void Play(MonsterAction action)
         {
             EnsureReady();
@@ -414,7 +521,8 @@ namespace MonsterRig
                     if (HoldsWhenAttacking)
                     {
                         // 持握站立（弓/法杖，2026-12-09 晚用户定案）：不播攻击片段、不前扑——保持待机那个持握站姿，
-                        // 具体攻击内容交给粒子。正插着待机小动作/上一下没演完的一律打断回待机（要的是面向目标的持握站姿）；
+                        // 具体攻击内容交给粒子（弹体 + 命中件由编舞/回放经 BattleRangedAttackFx 播，2026-12-13）。
+                        // 正插着待机小动作/上一下没演完的一律打断回待机（要的是面向目标的持握站姿）；
                         // 小动作计时重排，攻击这一拍里不再插小动作。
                         // 判「已经在待机」不能只看当前态：待机→小动作的过渡中途当前态仍是待机（2026-12-09 自检抓出），
                         // Animator 没在过渡里才算站稳；正在转去待机的则不必再起一次过渡。
@@ -443,11 +551,34 @@ namespace MonsterRig
                     _paused = false; _animator.speed = 1f;
                     _fallen = true;
                     _oneShot = null;
-                    _curDeath = Pick(_death, _lastDeath);
-                    _lastDeath = _curDeath != null ? _death.IndexOf(_curDeath) : -1;
+                    // 定向倒地（2026-12-13）：DeathBlowMemorySeconds 内挨过击 → 死亡片段按最后一击的来向选（正面挨打就仰倒、
+                    // 左侧挨打就往右倒，和紧接着的那一下受击是同一个方向）；隔太久（不是这一击打死的）/没挨过击 = 整池随机
+                    HitSide blow = _blowSide;
+                    if (Time.time - _blowTime > HumanoidAnimTuning.DeathBlowMemorySeconds) blow = HitSide.None;
+                    _blowSide = HitSide.None; // 用过即清：复活后再死不能沿用上一条命的来向
+                    _curDeath = PickSide(_death, _lastDeath, blow, out int di);
+                    _lastDeath = di;
                     if (_curDeath != null) Enter(_curDeath, DeathFade, OffsetArg(_curDeath)); // 播完定格（不循环）
                     break;
             }
+        }
+
+        /// <summary>定向受击（2026-12-13 用户定案「根据生物相对位置播放不同方向的受击动画」）：attackFrom = 这一击的
+        /// 来向点（世界坐标——攻击者位置 / 弹体起点 / 法术源锚点），按它相对自身朝向的方位（<see cref="HitSide"/>，四向）
+        /// 从受击池里选对应来向的片段；该来向没有片段（或来向点与自身重合）回落整池随机，所以不会没有受击。
+        /// 同时记下这一击的来向：紧接着的倒地（<see cref="MonsterAction.FallDown"/>）按同一来向选死亡片段。
+        /// 其它同 <see cref="Play"/>(Hit)：倒地中不播；打断待机小动作，播完回待机。</summary>
+        public void PlayHitFrom(Vector3 attackFrom)
+        {
+            EnsureReady();
+            if (!_ready || _fallen) return;
+            _paused = false; _animator.speed = 1f;
+            HitSide side = HumanoidAnimTuning.SideOfLocalDir(transform.InverseTransformPoint(attackFrom));
+            _blowSide = side;
+            _blowTime = Time.time;
+            var hit = PickSide(_hit, _lastHit, side, out int i);
+            _lastHit = i;
+            if (hit != null) { _oneShot = hit; Enter(hit, HitFade, OffsetArg(hit)); }
         }
 
         /// <summary>复活：不做复活动作（2026-12-09 用户定案——复活在战场上有完整的粒子演出，不使用动作）。
@@ -460,6 +591,7 @@ namespace MonsterRig
             _paused = false;
             _animator.speed = 1f;
             _oneShot = null;
+            _blowSide = HitSide.None; // 上一条命的最后一击不作数：复活后的倒地不沿用它的来向
             _animator.Play(_baseIdle.Hash, 0, (float)_rng.NextDouble()); // 循环待机：第 3 参 = 归一化相位（随机，同场不同步）
             CurrentStateName = _baseIdle.Name;
         }
@@ -578,6 +710,7 @@ namespace MonsterRig
                 };
                 int cut = row.name.IndexOf('_');
                 string kind = cut > 0 ? row.name.Substring(0, cut) : row.name;
+                if (kind == "Hit" || kind == "Death") cs.Side = HumanoidAnimTuning.BlowSideOf(row.name); // 定向受击/倒地：读状态名末位字母
                 _byHash[cs.Hash] = cs;
                 // 分性别片段只归对应性别；中性片段人人可用
                 if (cs.Style.Length > 0 && cs.Style != _style) continue;
@@ -609,7 +742,8 @@ namespace MonsterRig
 
         /// <summary>攻击池按武器分（2026-12-09 用户定案：攻击动作要和武器相符）：只留本单位武器该播的那一套
         /// （<see cref="HumanoidAnimTuning.AttackFamilyOf"/>——拳脚 = Beast 套、剑 = Sword 套）。
-        /// 弓与法杖攻击不播片段（<see cref="HumanoidAnimTuning.HoldsWhenAttacking"/>）：池清空，攻击时保持待机。
+        /// 弓与法杖攻击不播片段（<see cref="HumanoidAnimTuning.HoldsWhenAttacking"/>）：池清空，攻击时保持待机
+        ///（攻击内容 = 编舞/回放放的弹体 + 命中件，BattleRangedAttackFx）。
         /// 表里缺对应那组时兜底放开全部攻击并告警一次（宁可错招，不能不攻击）。</summary>
         void SplitAttackPool(WeaponKind weapon)
         {
@@ -758,6 +892,31 @@ namespace MonsterRig
             int i;
             do { i = _rng.Next(pool.Count); } while (i == last);
             return pool[i];
+        }
+
+        /// <summary>按来向取一个（2026-12-13 定向受击/倒地）：只在池里 <see cref="ClipState.Side"/>==side 的片段中随机
+        ///（该来向 ≥2 段时不与上次同），返回整池下标（给「不与上次相同」用）。该来向没有片段、或 side=None
+        /// = 整池随机（同 <see cref="Pick"/>）——定向是锦上添花，绝不会因为分了方向就没有受击/倒地。</summary>
+        ClipState PickSide(List<ClipState> pool, int last, HitSide side, out int index)
+        {
+            index = -1;
+            if (side != HitSide.None)
+            {
+                _sideIdx.Clear();
+                for (int i = 0; i < pool.Count; i++) if (pool[i].Side == side) _sideIdx.Add(i);
+                int n = _sideIdx.Count;
+                if (n == 1) { index = _sideIdx[0]; return pool[index]; }
+                if (n > 1)
+                {
+                    int pick;
+                    do { pick = _sideIdx[_rng.Next(n)]; } while (pick == last);
+                    index = pick;
+                    return pool[index];
+                }
+            }
+            var fallback = Pick(pool, last);
+            index = fallback != null ? pool.IndexOf(fallback) : -1;
+            return fallback;
         }
 
         // ---- 头注视：Animator 求值后叠加（每帧 Animator 先写回片段姿态，这里再加偏转，不累积）----

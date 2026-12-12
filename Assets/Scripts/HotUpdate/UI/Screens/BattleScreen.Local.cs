@@ -73,7 +73,7 @@ namespace SynergyUI
                 if (BattleEntry.Mode == BattleMode.Tutorial
                     && BattleEntry.TutorialId == TutorialProgressManager.LunzhuanId)
                 {
-                    // 教学四毕业连战（2026-11-02 改版·2026-11-11 重编号）：首场战前规则说明弹窗后走五段式开场
+                    // 教学六毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六）：首场战前规则说明弹窗后走五段式开场
                     StartGauntletOpeningAsync().Forget();
                     return;
                 }
@@ -88,7 +88,7 @@ namespace SynergyUI
             EngageLocalBattle(mirrorDeck, mirrorSkill, challengeDeck, challengeSkill, testScenario);
         }
 
-        /// <summary>教学四毕业连战开局（2026-11-02 改版：末日降临 Boss 战退役）：首场（未选过
+        /// <summary>教学六毕业连战开局（2026-11-02 改版：末日降临 Boss 战退役）：首场（未选过
         /// 卡组）先弹规则说明（TipPanel 双键：开始连战/返回主菜单）；确认或后续场次（Picked=true
         /// ——场间弹窗「继续挑战」与败局「再战」均经 Manager.Replace 重入，不再打扰）直接走五段式
         /// 开场（段四首场单轮选我方卡组、后续沿用已选；段五对手=LunzhuanGauntlet.OpponentName
@@ -98,7 +98,7 @@ namespace SynergyUI
             if (!LunzhuanGauntlet.Picked)
             {
                 var ok = await ShowTipPromptAsync(
-                    "教学四·毕业连战：用你的卡组（或直接选一套预组）依次击败三套预组——红·快攻、蓝·控制、绿·慢速。\n"
+                    "教学六·毕业连战：用你在教学五做的卡组（或直接选一套预组）依次击败三套预组——红·快攻、蓝·控制、绿·慢速。\n"
                     + "三场全胜即完成教学；任一场失败可保留胜场，重整旗鼓再战当前对手。",
                     "开始连战", "返回主菜单");
                 if (!_running) return; // 拆屏（面板随 Root 销毁自清）
@@ -212,7 +212,7 @@ namespace SynergyUI
 
             if (BattleEntry.Mode == BattleMode.Tutorial
                 && BattleEntry.TutorialId == TutorialProgressManager.LunzhuanId)
-                // 教学四毕业连战（2026-11-02 改版·2026-11-11 重编号）：不走教学装配（引导/课规/
+                // 教学六毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六）：不走教学装配（引导/课规/
                 // 剧本 AI/被动响应器全不装）——AI 正式对手（MakePacedAi+AutoMatch 按预组 Theme
                 // 标签映主题策略，木桩难度 2 同款；响应行为归驱动自身内置启发），常规洗牌常规
                 // 开局（不钉种子——同对手重战不复现同局）。胜负不直接落档：TutorialFlow 连战
@@ -369,7 +369,7 @@ namespace SynergyUI
             // 手牌扇交互接线（2026-10-14；SpUse 钩子随 2026-11-01 上卡退役）：
             // 2026-11-12 点选制（OwnerSide）：点击选中才亮「放置/使用」钮、费用栏常驻、
             // 扇外点击收扇到最小（点选入口 2026-11-20 回退恢复——曾随 11-15 全拖拽改版退役）；
-            // 可发动流光照旧对账刷新（对手扇不注入=无按钮）；按钮与拖拽双出牌入口并存
+            // 可发动边缘光照旧对账刷新（对手扇不注入=无按钮）；按钮与拖拽双出牌入口并存
             _selfFan?.SetInteractions(new FanInteractions
             {
                 OwnerSide = true,
@@ -616,7 +616,7 @@ namespace SynergyUI
 
             _selfFan?.SetCards(self);
             _oppFan?.SetCards(opp);
-            EvaluateFanPlayability(); // 可发动流光随对账刷新（费用/上限/阶段变化即时反映）
+            EvaluateFanPlayability(); // 可发动边缘光随对账刷新（费用/上限/阶段变化即时反映）
         }
 
         /// <summary>牌库顶虚拟手牌（2026-10-29 阶段3b，本地局）：TopDeckAsHandAura 命中己方且

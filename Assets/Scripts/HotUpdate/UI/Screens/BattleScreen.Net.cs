@@ -73,13 +73,13 @@ namespace SynergyUI
             _log?.ResetForNetMatch(); // 联机战报开局复位（2026-11-11 C 案：时序态/连锁开合标记——须先于行流到达）
 
             // 联机帧生产者+播放器接线（二期 C）：FxOnly 事件+行流+快照 → 帧投 BattlePlayhead（LiveData
-            // 与本地实时同播放器/同舞台协议）；节拍 350ms/步 + 积压>6 压缩追帧。玩家座位兼录制剧本
-            //（观战 NetSpectator 不录制）。
+            // 与本地实时同播放器/同舞台协议）；节拍取 BattlePacing 快列（回放同列，缺省 350ms/步）+ 联机
+            // 积压阈值压缩追帧（缺省 >6）。玩家座位兼录制剧本（观战 NetSpectator 不录制）。
             bool spectate = BattleEntry.NetSpectator;
             _netSource = new NetFilmSource(_director, BattleView.BuildNet, NetApplyView, NetAppendLines,
                 spectate ? "" : _netMyDeckName, spectate ? "" : _netOppDeckName, record: !spectate);
             _director.SetLiveSink(new NetStageSink(this));
-            _director.SetLivePacing(350, 6, 0); // 联机节拍：350ms/步·积压>6 压缩·零导拍（低延迟）
+            _director.SetLivePacing(true); // 联机节拍列：快列 + 零导拍 + 积压压缩（数值在 BattlePacing，低延迟）
 
             _netClient.OnSnapshot += NetOnSnapshot;
             _netClient.OnLogBatch += NetOnLogLines; // v15 C 案：服务端渲染行流（帧生产者归帧/空闲放出）

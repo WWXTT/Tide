@@ -108,7 +108,9 @@ namespace SynergyUI
 
         /// <summary>攻击起手到命中的等待（毫秒）：驱动自报（IUnitAnimator.ImpactLeadSeconds——程序前扑=固定
         /// 0.18s；人形=资源包攻击片段接触帧的提前量）；攻击者表现缺失（并行演出降级/无驱动）按程序动画档。
-        /// 2026-12-09 起替代原编舞器私有常量 ImpactDelayMs=180（编舞与回放两条攻击链共用）。</summary>
+        /// 2026-12-09 起替代原编舞器私有常量 ImpactDelayMs=180（编舞与回放两条攻击链共用）。
+        /// 持握攻击（弓/法杖，2026-12-13）放出弹体时命中节拍 = 飞行时长（BattleRangedAttackFx.FlightSeconds），
+        /// 本口只作弹体放不出来（目标落点取不到/弹药认不出）时的兜底节拍。</summary>
         internal static int ImpactDelayMsOf(IUnitAnimator anim)
             => anim != null
                 ? Mathf.Max(1, Mathf.RoundToInt(anim.ImpactLeadSeconds * 1000f))

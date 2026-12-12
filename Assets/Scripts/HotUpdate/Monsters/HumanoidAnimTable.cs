@@ -8,6 +8,8 @@ namespace MonsterRig
     /// 人形战斗控制器状态表的一行（<see cref="HumanoidAnimTable"/>）：一个控制器状态 = 一段资源包片段。
     /// 状态名 = {Kind}_{Family}_{Variant}[_Femn|_Masc]：Kind=动作类别（Idle/Fidget/Attack/Hit/Death/Walk），
     /// Family=套（姿态族，待机与小动作按套绑定），Variant=同义动作的第几组。
+    /// 受击/死亡的 Variant 末位字母 B/F/L/R 是方向（2026-12-13 定向受击/倒地）：运行时按它认「哪一侧挨打」
+    ///（<see cref="HumanoidAnimTuning.BlowSideOf"/>——剑包受击的字母是击退方向、要取反，其余照字母），状态表本身不另存字段。
     /// </summary>
     [Serializable]
     public class HumanoidAnimStateRow

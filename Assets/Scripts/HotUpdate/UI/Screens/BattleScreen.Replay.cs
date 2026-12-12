@@ -9,7 +9,7 @@ namespace SynergyUI
 {
     // ======================================== 复盘回放（2026-11-11 演出统一 S2·方案 §2.6） ========================================
     // Replay 模式：不建 BattleController/NetGameClient——剧本（BattleFilmStore）整包投 BattlePlayhead
-    //（Replay 分支：PreOps→View→Ops→时间轴→Combat→350ms 节拍）；交互全关（无 Wire/无扇交互/无引擎闸）；
+    //（Replay 分支：PreOps→View→Ops→时间轴→Combat→节拍——BattlePacing 快列，缺省 350ms）；交互全关（无 Wire/无扇交互/无引擎闸）；
     // 战报面板=时间轴（全量行预铺、当前行高亮、点击行 SeekTo 续播）；认输键改「退出复盘」。
 
     public sealed partial class BattleScreen : UIScreen

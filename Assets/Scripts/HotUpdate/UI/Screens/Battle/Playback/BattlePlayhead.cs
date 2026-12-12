@@ -34,7 +34,10 @@ namespace SynergyUI
     /// 剧本播放器（2026-11-11 战斗演出统一重构 S1·Battle/Playback/BattlePlayhead.cs；二期 A 起双模式数据化）：
     /// 队列/首步导拍/步间节拍/看门狗/WaitIdleAsync/Shutdown/链消散延迟沿用，
     /// 帧体统一为数据指令（二期方案 §A）：**LiveData 与 Replay 走同一帧体/同一执行协议**
-    ///（PreOps→View→Ops→Lines→Combat→等视觉→节拍），区别只在节拍时长（900/350ms）与收卷口径。
+    ///（PreOps→View→Ops→Lines→Combat→等视觉→节拍），区别只在节拍列（本地实时列 / 快列）与收卷口径。
+    /// 节拍数值 2026-12-13 起统一在 <see cref="BattlePacing"/> 配置表：帧后节拍按本帧事件行查表
+    ///（BattlePacing.BeatMsOf），导拍 / 链消散延迟 / 联机积压阈值 / 全局倍率同表——本类每次用值时读表，
+    /// 不持有节拍常量（Play 中改表即时生效）。
     /// LiveData（本地实时）：引擎侧结算一口气完成（数据真值瞬达、无头/验证零改动），表现层按帧回放；
     /// 期间引用计数 PresentationHold 冻结引擎泵、投影器抑制自动对账（防终态直出）；
     /// 轮外事件不产帧（行由帧生产者即时入列、演出 op 即时执行）；队列空且回合未完=WaitingForInput。
@@ -48,11 +51,7 @@ namespace SynergyUI
     /// </summary>
     public sealed class BattlePlayhead
     {
-        private const int LeadMs = 600;            // 首帧前置导拍：先看清链堆叠再开演（LiveData）
-        private const int StepMs = 900;            // 帧间节拍（LiveData 本地现状值）
-        private const int ReplayStepMs = 350;      // 帧间节拍（回放/联机——方案 §2.3）
-        private const int DissolveLingerMs = 350;  // 轮末链消散延迟（期间新轮激活则取消消散）
-        private const float WatchdogSeconds = 15f; // 无进展强制收口（战斗走位等长演出不误伤）
+        private const float WatchdogSeconds = 15f; // 无进展强制收口（战斗走位等长演出不误伤）——安全闸，不进 BattlePacing、不乘倍率
 
         private readonly Func<GameCore> _core;
         private readonly Func<BattleProjector> _projector;
@@ -62,9 +61,7 @@ namespace SynergyUI
         private readonly Action _refreshFans;
         private readonly Func<int, UniTask> _delay; // 可注入节拍（验证器=同步完成）
         private readonly Func<UniTask> _yield;      // 可注入帧让（验证器=同步完成）
-        private int _liveStepMs = StepMs;                 // LiveData 节拍（联机 350ms——SetLivePacing 调）
-        private int _liveBacklogSkip = int.MaxValue;      // LiveData 积压压缩阈值（队列超此值跳过节拍追帧）
-        private int _liveLeadMs = LeadMs;                 // LiveData 首帧导拍（本地 600ms 看链堆叠；联机 0——低延迟）
+        private bool _fastTrack;                          // LiveData 节拍列：false=本地实时列（缺省）/ true=快列（联机——SetLivePacing 切）
 
         private readonly List<BattleFrame> _queue = new List<BattleFrame>();
         private bool _active;          // 回放会话在途（hold 已上）
@@ -131,15 +128,19 @@ namespace SynergyUI
             _sink = sink;
         }
 
-        /// <summary>LiveData 节拍调参（二期 C·联机）：stepMs=帧间停顿（联机 350ms）；backlogSkip=
-        /// 积压压缩阈值（队列积压超此值跳过节拍追帧——防演出越落越远）；leadMs=首帧导拍
-        ///（本地 600ms 看链堆叠；联机 0 低延迟）。</summary>
-        public void SetLivePacing(int stepMs, int backlogSkip, int leadMs = LeadMs)
-        {
-            _liveStepMs = Math.Max(0, stepMs);
-            _liveBacklogSkip = Math.Max(1, backlogSkip);
-            _liveLeadMs = Math.Max(0, leadMs);
-        }
+        /// <summary>LiveData 节拍列切换（联机进屏调；本地实时不调=本地实时列）：fast=true → 帧后节拍取
+        /// <see cref="BattlePacing"/> 各事件行的快列（与回放同列），首帧导拍 / 积压压缩阈值取联机值
+        ///（BattlePacing.NetLeadMs / NetBacklogSkip——低延迟）。节拍数值全在 BattlePacing（Play 中可直改、
+        /// 即时生效），本口只选列、不传数值。</summary>
+        public void SetLivePacing(bool fast) => _fastTrack = fast;
+
+        /// <summary>LiveData 首帧导拍（毫秒，已乘倍率）：每次回放会话首帧前先停这么久（先看清链堆叠再开演）。
+        /// 数值用值时读 <see cref="BattlePacing"/>——联机 NetLeadMs（缺省 0 直开）/ 本地 LeadMs。</summary>
+        private int LiveLeadMs => BattlePacing.ScaleMs(_fastTrack ? BattlePacing.NetLeadMs : BattlePacing.LeadMs);
+
+        /// <summary>LiveData 积压压缩阈值（队列积压帧数超过它，当前帧不加帧后节拍——追帧）：联机取
+        /// <see cref="BattlePacing.NetBacklogSkip"/>（最小 1）；本地实时不压缩。</summary>
+        private int LiveBacklogSkip => _fastTrack ? Math.Max(1, BattlePacing.NetBacklogSkip) : int.MaxValue;
 
         /// <summary>逆结算回合开始（BeginResolution）：只标记轮始（Busy 口径——HP 读数/终局闸消费）；
         /// 空轮（双 Pass 空栈）由轮末钩子即时还原，零停顿；会话延迟到首帧落地才建。</summary>
@@ -230,9 +231,10 @@ namespace SynergyUI
             _playbackRunning = true;
             try
             {
-                if (_film == null && _liveLeadMs > 0) // 首帧前置导拍（LiveData 本地；联机 0 直开）
+                int lead = _film == null ? LiveLeadMs : 0;
+                if (lead > 0) // 首帧前置导拍（LiveData 本地实时；联机 0 直开）——数值读 BattlePacing
                 {
-                    await _delay(_liveLeadMs);
+                    await _delay(lead);
                     if (epoch != _epoch) return;
                 }
                 while (epoch == _epoch && _active)
@@ -299,8 +301,10 @@ namespace SynergyUI
             await _sink.WaitVisualsIdleAsync();
             if (epoch != _epoch) return;
             if (f.IsAttack) _field()?.ReleaseAllHeldStats(); // 攻击帧兜底：演出中止/未开演的冻结放行（幂等）
-            int beat = live ? _liveStepMs : ReplayStepMs;
-            if (live && _queue.Count > _liveBacklogSkip) beat = 0; // 积压压缩：跳过节拍追帧
+            // 帧后节拍=本帧事件行查表（BattlePacing.BeatMsOf，已乘倍率）：回放与联机取快列、本地实时取本地实时列；
+            // live 下本帧不重播的轮外指令（OutOfBand）不计入——与 LiveStageSink.ExecuteFxAsync 跳过它们同口径
+            int beat = BattlePacing.BeatMsOf(f, fast: !live || _fastTrack, live);
+            if (live && _queue.Count > LiveBacklogSkip) beat = 0; // 积压压缩：跳过节拍追帧
             if (beat > 0)
             {
                 await _delay(beat);
@@ -314,7 +318,8 @@ namespace SynergyUI
         private async UniTaskVoid FinishAsync(int epoch, int session)
         {
             FinishCore();
-            await _delay(DissolveLingerMs);
+            int linger = BattlePacing.ScaleMs(BattlePacing.DissolveLingerMs); // 链消散延迟（配置表·已乘倍率）
+            if (linger > 0) await _delay(linger);
             if (epoch != _epoch || session != _session || _active) return;
             _chain()?.Dissolve();
         }

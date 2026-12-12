@@ -510,7 +510,7 @@ namespace SynergyUI
             // savedId 已在保存前算定（= ToEntry 落盘 id：既有卡沿用原 id，新卡=内容指纹）
             CardCatalog.Invalidate();
             CorpusCache.Clear();
-            TutorialCreationFlow.NotifyCardsChanged(); // 第三课走查步检测（未开课零行为）
+            TutorialCreationFlow.NotifyCardsChanged(); // 教学五走查检查点检测（未开课零行为）
 
             ShowToast(replacing
                 ? $"已覆盖替换：{_card.CardName}（{_editingOriginalId} → {savedId}）"

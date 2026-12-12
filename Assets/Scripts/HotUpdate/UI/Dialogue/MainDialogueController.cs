@@ -301,9 +301,9 @@ namespace SynergyUI.Dialogue
             return nexts[n % nexts.Length];
         }
 
-        /// <summary>进度条件（2026-12-08「我应该做什么」）：
-        /// tutorialEarly=未完成教学且未到毕业连战；tutorialLunzhuan=当前该打毕业连战；
-        /// tutorialDone=四课全完成；neuralBeaten=四课完成且木桩 AI 档（DummyDifficulty=2）赢过。</summary>
+        /// <summary>进度条件（2026-12-08「我应该做什么」；2026-12-13 六课制后口径不变——教学五创作课归 tutorialEarly）：
+        /// tutorialEarly=未完成教学且未到毕业连战；tutorialLunzhuan=当前该打毕业连战（教学六）；
+        /// tutorialDone=课程全部完成；neuralBeaten=课程全完成且木桩 AI 档（DummyDifficulty=2）赢过。</summary>
         private static bool MatchesProgressCondition(string when)
         {
             switch ((when ?? "").Trim().ToLowerInvariant())

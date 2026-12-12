@@ -14,7 +14,7 @@ namespace SynergyUI
     /// 战场五段式开局编排器（2026-10-19 掷币演出挪战场定案）：
     /// 1 地块就位（等 BattleBoardAssemble 浮起落位）→ 2 角色就位（立柱自板下升起）→
     /// 3 硬币先后手（镜头推近板心+BattleCoinToss）→
-    /// 4 战场选卡组（BattleDeckPickStage·双选两轮/教学四连战单轮·后续场沿用已选；木桩局跳过——
+    /// 4 战场选卡组（BattleDeckPickStage·双选两轮/教学六连战单轮·后续场沿用已选；木桩局跳过——
     /// 卡组与对手开局前已定，2026-11-20 改序：先选卡组→再定先后手→掷币后直接开战）→ 5 交班段五：
     /// 组装卡组喂 BattleScreen.EngageLocalBattle（StartNewGame/教学装配/AI 先手 kickoff 全在段五）。
     ///
@@ -28,7 +28,7 @@ namespace SynergyUI
     {
         private readonly Func<bool> _running;
         private readonly BattleFieldView _field;
-        private readonly bool _lunzhuan;      // 教学四毕业连战（2026-11-02 改版·2026-11-11 重编号）：段四单轮选我方（后续场沿用）、段五对手=预组序列
+        private readonly bool _lunzhuan;      // 教学六毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六）：段四单轮选我方（后续场沿用）、段五对手=预组序列
         private readonly bool _dummy;          // 木桩测试局（2026-10-23；2026-11-20 改序）：卡组与对手开局前已定（见 _dummyMyDeck/_dummyAiDeck），段四跳过
         private readonly Action<List<CardData>, string, List<CardData>, string, bool?,
             List<DeckTokenBinding>, List<DeckTokenBinding>> _engage;
@@ -146,7 +146,7 @@ namespace SynergyUI
                 if (Dead) return;
 
                 // ---- 段五交班：组装卡组（旧 PreMatchScreen.OnStart 门槛口径平移）→ Engage ----
-                // 教学四毕业连战（2026-11-02 改版·2026-11-11 重编号）：对手=连战当前场预组
+                // 教学六毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六）：对手=连战当前场预组
                 //（LunzhuanGauntlet.OpponentName 按胜场索引：红·快攻→蓝·控制→绿·慢速）。
                 var aiDeckName = _lunzhuan ? LunzhuanGauntlet.OpponentName : aiName;
                 var myDeck = BuildDeckOf(myName, "我方");
@@ -281,7 +281,7 @@ namespace SynergyUI
             _netEngage?.Invoke(pick.DeckName, cardIds, skill, tokenIds, tokenBindings);
         }
 
-        /// <summary>段四：候选卡组建堆 → 双选两轮/教学四连战单轮；返回卡组名（null=随机）。
+        /// <summary>段四：候选卡组建堆 → 双选两轮/教学六连战单轮；返回卡组名（null=随机）。
         /// 连战后续场次（2026-11-02 改版）：LunzhuanGauntlet.Picked=沿用已选卡组跳过重选
         ///（MyDeckName=null=首轮选了随机，同样沿用）。
         /// 木桩局（2026-10-23 弹窗选卡；2026-11-20 改序提前）不走 3D 卡堆也不在本段弹窗——卡组与

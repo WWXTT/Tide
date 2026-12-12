@@ -1,0 +1,224 @@
+{
+  "tutorials": [
+    {
+      "id": "creation",
+      "name": "第五课·做卡与卡组",
+      "_说明": "第五课·做卡与卡组（2026-12-13 建；用户定案：教学四=自动效果预留编号位、毕业连战挪教学六、聚光灯强引导、卡组环节=复制预组再改）。无战斗剧本——本条目只带 creationGuide 步骤表，由 TutorialCreationFlow（步骤机+宏检查点差集检测）与 CreationGuide（聚光灯覆盖层）消费；主菜单教学按钮在 NextTutorialId=creation 时分流到 CreationGuide.Start。stages=三个合成界面按序：effect 效果合成器（检查点①效果已保存）→ card 卡牌编辑器（检查点②含新效果的卡已保存）→ deck 卡组构筑（检查点③含新卡的卡组已保存），三检查点走完=本课完成。每段步骤=解说块（intro，点确定推进）在前 + 操作链（do=轮询 until 判据达成才推进，其后可再穿插 intro）在后；段末步必须是 intro（转场/收尾）。target=界面根下节点名或 a/b 作用域路径（a 根下深找、b 在 a 下深找——同名节点并存时限定，如 CardPreView/fields/name），空=全屏压暗无洞；@slotAdd=动态目标（按玩家效果的主动/自动形态取 addeffect/addpassives，文案 {槽型} 同步替换）；fallback=目标不可见时的回落目标（回落期间不压暗不拦截，气泡换 fallbackText）。until 判据单源=CreationGuideOverlay.Probe：effect.atomFilled/effect.saved、card.statsFilled/card.slotAdded/card.effectAttached/card.saved、deck.copied/deck.hasNewCard/deck.saved。断点续课：Creation.guideStep 只记解说块步号，操作链重进从链首重来且已满足的 do 步自动跳过。audio=可选配音文件名（TutorialAudio/{audio}.mp3），现全部留空=纯文字。文案叫法对齐界面：主菜单按钮=效果合成器/卡牌编辑器/卡组构筑。改课只改本文件，验证=Tools/验证/创作课（教学五）。",
+      "creationGuide": {
+        "stages": [
+          {
+            "screen": "effect",
+            "name": "效果合成器",
+            "steps": [
+              {
+                "type": "intro",
+                "text": "第五课：做卡与卡组\n做卡分三步——先做一条效果，再把它装到卡上，最后把卡组成一套卡组。\n中途退出会保留进度，回到主菜单点教学就能接着做。"
+              },
+              {
+                "type": "intro",
+                "target": "right",
+                "text": "这一屏是「效果合成器」。\n右边是原子库：每个原子是一种最基本的效果，比如造成伤害、抽牌。上面可以按颜色筛选，也可以搜索。"
+              },
+              {
+                "type": "intro",
+                "target": "slot-area",
+                "text": "左边是组合区。\n把原子填进「原子槽」，就成了一条效果。空槽上写着「从右侧选原子填入」——点槽可以选中它，右边点的原子会填进选中的槽。"
+              },
+              {
+                "type": "intro",
+                "target": "mode-bar",
+                "text": "「形态」决定原子怎么组合：并列、分支、光环。\n这节课用默认的「并列」——放进去的原子一起生效。"
+              },
+              {
+                "type": "do",
+                "target": "right",
+                "until": "effect.atomFilled",
+                "text": "在原子库里点一个原子，它会填进左边选中的槽。"
+              },
+              {
+                "type": "intro",
+                "target": "slot-area",
+                "text": "填进去的原子可以调参数。\n数值就是效果的强度：数值越大效果越强，费用也越高。"
+              },
+              {
+                "type": "intro",
+                "target": "lbl-effect-cost",
+                "text": "费用不用自己定。\n系统按原子和数值自动算出来。鼠标停在「费用预览」上，能看到完整的费用构成。"
+              },
+              {
+                "type": "intro",
+                "target": "activate-bar",
+                "text": "顶栏这里决定这条效果是自动还是主动发动、在什么时机触发。\n就是前面教学里学过的主动效果和自动效果。"
+              },
+              {
+                "type": "intro",
+                "target": "btn-switch-table",
+                "text": "保存过的效果都收在「效果表」里。\n用这个按钮在原子库和效果表之间切换，点效果表里的一条可以载入继续改。"
+              },
+              {
+                "type": "do",
+                "target": "btn-save",
+                "fallback": "slot-area",
+                "until": "effect.saved",
+                "text": "点「保存」，这条效果就存进你的效果库。",
+                "fallbackText": "「保存」按钮还没出现——说明这条效果还有必填项没填好。\n红框的位置就是，左下角的提示写了原因；也可以点槽里的「删除」换一个原子。"
+              },
+              {
+                "type": "intro",
+                "okText": "前往卡牌编辑器",
+                "text": "效果做好了！\n下一步到「卡牌编辑器」，把它装到一张卡上。"
+              }
+            ]
+          },
+          {
+            "screen": "card",
+            "name": "卡牌编辑器",
+            "steps": [
+              {
+                "type": "intro",
+                "text": "这一屏是「卡牌编辑器」，做卡的地方。\n一张卡 = 名字、类型、身材，加上装效果的槽。"
+              },
+              {
+                "type": "intro",
+                "target": "form-panel/type",
+                "text": "先看类型：生物能攻击、守卫；法术是一次性效果；结界是留在场上的耐久体。\n这张卡用默认的「生物」。"
+              },
+              {
+                "type": "intro",
+                "target": "CardPreView/fields/name",
+                "text": "这里给卡起名字。\n留空也能保存，系统会用卡的 ID 当名字。"
+              },
+              {
+                "type": "do",
+                "target": "CardPreView/fields/attribute",
+                "until": "card.statsFilled",
+                "text": "生物必须填攻击和生命。\n在两个输入框里各填一个数字（费用会跟着自动变化）。"
+              },
+              {
+                "type": "intro",
+                "target": "CardPreView/fields/basicability",
+                "text": "「具备攻击」「具备守卫」默认是关的。\n想让这张卡能攻击或守卫，就打开它。"
+              },
+              {
+                "type": "do",
+                "target": "@slotAdd",
+                "until": "card.slotAdded",
+                "text": "点「添加{槽型}效果」，给卡新建一个槽。\n（你那条效果是{槽型}效果，所以要加对应的槽。）"
+              },
+              {
+                "type": "intro",
+                "target": "right-panel",
+                "text": "加了槽以后，右边自动切到了「效果库」，只列出能装进这个槽的效果。\n点其中一条，就填进选中的槽。"
+              },
+              {
+                "type": "do",
+                "target": "right-panel",
+                "until": "card.effectAttached",
+                "text": "在效果库里找到你刚保存的那条效果，点它填进槽。\n卡多的话可以用上面的搜索框。"
+              },
+              {
+                "type": "intro",
+                "target": "form-scroll",
+                "text": "装好的效果显示在槽里。\n想换：点槽选中，再点效果库里的另一条；想删：点槽右边的「删除」。"
+              },
+              {
+                "type": "intro",
+                "target": "CardPreView/ACard",
+                "text": "中间的卡面是实时预览：你改什么，它就显示什么。\n点一下可以放大看整张卡。"
+              },
+              {
+                "type": "intro",
+                "target": "btn-switch-table",
+                "text": "右栏还能切到「卡池」：那里是所有已有的卡，点一张可以载入修改。"
+              },
+              {
+                "type": "intro",
+                "target": "pool-panel",
+                "text": "左边是美术图库：给这张卡挑一张立绘。"
+              },
+              {
+                "type": "do",
+                "target": "btn-save",
+                "until": "card.saved",
+                "text": "点「保存」，这张卡就进卡池了。"
+              },
+              {
+                "type": "intro",
+                "okText": "前往卡组构筑",
+                "text": "卡做好了！\n最后一步：到「卡组构筑」把它装进一套卡组。"
+              }
+            ]
+          },
+          {
+            "screen": "deck",
+            "name": "卡组构筑",
+            "steps": [
+              {
+                "type": "intro",
+                "text": "这一屏是「卡组构筑」。\n保存卡组有两条规则：30 到 60 张，并且要有一个英雄技能。"
+              },
+              {
+                "type": "intro",
+                "target": "catalog-panel",
+                "text": "右上是卡池：所有能入组的卡都在这里。\n每行右边的「添加」一次加一张；颜色、卡型筛选和搜索框能帮你快速找到想要的卡。"
+              },
+              {
+                "type": "intro",
+                "target": "list-decks",
+                "text": "右下是卡组库。\n上面三套是预组，只读、不能直接改；下面是「我的卡组」。"
+              },
+              {
+                "type": "do",
+                "target": "list-decks",
+                "until": "deck.copied",
+                "text": "点一套预组右边的「复制」，再点「复制」确认。\n（如果「我的卡组」里已经有副本，点它载入也可以）"
+              },
+              {
+                "type": "intro",
+                "target": "name-row",
+                "text": "这里给卡组起名字。「新建」是清空重来，「保存」是存盘。"
+              },
+              {
+                "type": "do",
+                "target": "catalog-panel",
+                "until": "deck.hasNewCard",
+                "text": "在卡池里找到你刚做的那张卡，点「添加」加进卡组。\n可以用搜索框。"
+              },
+              {
+                "type": "intro",
+                "target": "list-deck",
+                "text": "左边是当前卡组。\n同名卡合并成一行，后面写着张数；行右侧的 +/- 可以增减。"
+              },
+              {
+                "type": "intro",
+                "target": "preview-panel",
+                "text": "中间是卡面预览：点卡池或卡组里的卡就能看到。\n点预览卡面上的主动效果，可以把那张法术设为英雄技能。"
+              },
+              {
+                "type": "intro",
+                "target": "skill-slot",
+                "text": "英雄技能：每回合能发动一次，不占卡组张数。\n复制预组时已经一起带过来了——保存前必须有。"
+              },
+              {
+                "type": "intro",
+                "target": "stats-zone",
+                "text": "左下是统计：费用曲线和颜色分布。\n下面的提示会写卡组还差什么才能保存。"
+              },
+              {
+                "type": "do",
+                "target": "btn-save",
+                "until": "deck.saved",
+                "text": "点「保存」。"
+              },
+              {
+                "type": "intro",
+                "okText": "完成",
+                "text": "你已完成第五课的教学！\n下一课：用你的卡组（或直接选一套预组）连赢三套预组。"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

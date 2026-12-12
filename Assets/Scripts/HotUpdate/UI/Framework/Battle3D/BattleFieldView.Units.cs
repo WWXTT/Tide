@@ -43,7 +43,9 @@ namespace SynergyUI
             public Func<Vector3?> LookPin;    // 战斗注视钉（编舞器）：非空优先于待机注视
             public int IdleGazeVer;           // 待机注视缓存版本（_gazeVersion 对账递增——版本不符才重扫最近敌人）
             public UnitVisual IdleGazeEnemy;  // 缓存的最近敌方生物（null=无→回落角色立柱）
-            public UnitCardPlate CardPlate;   // 脚下卡背指示牌（2026-11-03 横置视觉：竖直=可用/横置=旋90°；仅生物挂载）
+            public UnitCardPlate CardPlate;   // 脚下卡背指示牌（2026-11-03 横置视觉：竖直=可用/横置=旋90°；仅生物挂载）。
+                                              // 钉数据格不随 wrapper 演出位移（2026-12-13）；效果发动浮起期临时随 wrapper（Activate）
+            public ActivateFloat Activate;    // 效果发动浮起扩张的在途状态（惰性建——见 BattleFieldView.ActivateFx.cs）
 
             // —— 头顶数值节拍（2026-10-15 定案：攻击结算同帧改血，展示等命中时刻）——
             // Shown=当前展示值（滚动起点/逐帧推进）；Target=对账目标值（冻结期只缓冲）；
@@ -191,6 +193,7 @@ namespace SynergyUI
                 // 释放后对账按差量重新落笔
                 // 格面读数钉格不跟 wrapper（箭头同口径）：数据格已迁即重钉，不等演出
                 v.ReparentStats(BattleTileFx.TileOf(card.X, card.Z));
+                v.CardPlate?.Repin(card.X, card.Z); // 脚下卡背同口径钉数据格（2026-12-13：演出位移不跟，换格即重钉）
             }
 
             // 朝向架构（2026-10-15 用户定案·二次修订）：模型层持对敌朝向（己方0/对手180）、stats 自
@@ -345,7 +348,8 @@ namespace SynergyUI
             UnitBlobShadow.Attach(wrapper.transform, card.X, card.Z);
 
             // 脚下卡背指示牌（2026-11-03 横置视觉改版）：竖直=可用、横置=原地旋 90°——
-            // 仅生物（结界走三件模型早退分支，无横置概念不挂）
+            // 仅生物（结界走三件模型早退分支，无横置概念不挂）。钉数据格（2026-12-13）：位姿取自
+            // 所在地块，不随 wrapper 的出击飞行/守卫赴挡/受击退让/归位走（UnitCardPlate 类注）
             var plate = UnitCardPlate.Attach(wrapper.transform, card.X, card.Z);
 
             // 头顶数值高度=实际包围盒顶+余量（2026-10-14 体型分档后各模型高低不一，不能再按统一基准估算）

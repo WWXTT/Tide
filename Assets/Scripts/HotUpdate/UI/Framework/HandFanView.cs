@@ -79,15 +79,16 @@ namespace SynergyUI
             public float TweenSpeed = 14f;             // exp 缓动速率（1/s）
         }
 
-        // 手牌扇专用卡预制体（2026-10-15）：ACard 卡面嵌为子实例 + btn 悬浮层 + Flowing
-        // 可用流光层（HandFanCard 驱动）；选目标 Region 面板等仍直用 ACard。
+        // 手牌扇专用卡预制体（2026-10-15）：ACard 卡面嵌为子实例 + btn 悬浮层 + Glow 可发动
+        // 边缘光层 + Frame_* 离场卡型透明框（后两者 2026-12-13 重烘焙，均 HandFanCard 驱动）；
+        // 选目标 Region 面板等仍直用 ACard。
         private const string PrefabName = "AHandCard"; // 地址=文件名；路径由 UiKit.PrefabPath 派生
 
         private readonly RectTransform _layer;
         private readonly Config _cfg;
         private readonly List<HandFanCard> _cards = new List<HandFanCard>();
         private readonly Stack<HandFanCard> _pool = new Stack<HandFanCard>();
-        private readonly List<HandFanCard> _dissolving = new List<HandFanCard>(); // 消融退场中（2026-10-18）
+        private readonly List<HandFanCard> _dissolving = new List<HandFanCard>(); // 离场演出中（2026-10-18 起；2026-12-13 改炉石两段）
         private readonly Dictionary<uint, HandFanCard> _alive = new Dictionary<uint, HandFanCard>();
         private GameObject _prefab;
         private Vector2 _cardSize;   // 动态读取的卡牌尺寸（卡面改版只动 prefab，布局自适应）
@@ -95,7 +96,6 @@ namespace SynergyUI
         private HandFanCard _selected; // 点选中的卡（2026-11-12 点选制）：Use/Place 只跟选中卡亮
         private bool _collapsed;       // 扇外点击收扇（2026-11-12）：已收最小档——悬停仍临时展开，离手回落收缩位
         private FanInteractions _hooks;
-        private float _glowPhase;    // 可发动流光脉冲相位（Tick 推进）
         private float _sinkT;        // 收缩插值（比率值：0=展开 · IdleSinkRatio=常态收缩 · CollapseSinkRatio=最小档；
                                      // Tick 缓动，RebuildTargets 直接乘卡高消费）
         private Vector2? _drawOrigin; // 抽卡飞入起点（挂载层坐标系；单次消费，对账末恒清防滞留）
@@ -295,7 +295,7 @@ namespace SynergyUI
                 _layer.gameObject.SetActive(visible);
         }
 
-        /// <summary>逐卡可发动流光（宿主屏对账后刷新；未知 id 忽略）。gateArmed=分支条件
+        /// <summary>逐卡可发动边缘光（宿主屏对账后刷新；未知 id 忽略）。gateArmed=分支条件
         /// 已达成（金圈，2026-10-19 教学二），缺省 false=常规可用绿。</summary>
         public void SetPlayable(uint runtimeId, bool playable, bool gateArmed = false)
         {
@@ -397,7 +397,7 @@ namespace SynergyUI
                 {
                     if (!_alive.Remove(d.RuntimeId, out var card))
                     {
-                        card = TakeBackDissolving(d.RuntimeId); // 消融中途回手（结算失败同拍回牌等）：原实例撤演续用，防双影
+                        card = TakeBackDissolving(d.RuntimeId); // 离场中途回手（结算失败同拍回牌等）：原实例撤演续用，防双影
                         if (card == null)
                         {
                             while (_pool.Count > 0 && card == null) card = _pool.Pop(); // 池内销毁实例丢弃
@@ -426,15 +426,11 @@ namespace SynergyUI
             foreach (var leftover in _alive.Values)
             {
                 leftover.ResetFlyState(); // 池回收复位（防出池残留飞入态/半透明）
-                // 离场消融（2026-10-18）：放置/使用等结算移卡的对账瞬间起势（确认使用/选格期
-                // 卡未离手不触发）；播完由 Tick 退场链回池。shader 缺失回落即时回收。
-                if (leftover.BeginDissolve())
-                    _dissolving.Add(leftover);
-                else
-                {
-                    leftover.gameObject.SetActive(false);
-                    _pool.Push(leftover);
-                }
+                // 离场演出（2026-10-18 起；2026-12-13 改炉石两段：主体渐消→卡型透明框残留后消失）：
+                // 放置/使用等结算移卡的对账瞬间起势（确认使用/选格期卡未离手不触发）；播完由
+                // Tick 退场链回池。
+                leftover.BeginDissolve();
+                _dissolving.Add(leftover);
             }
             _alive.Clear();
 
@@ -517,7 +513,7 @@ namespace SynergyUI
                 _hovered.transform.SetAsLastSibling(); // 悬停卡渲染置顶（盖住邻卡）
         }
 
-        /// <summary>消融中途回手接管（对账同帧离场又回列＝引擎快速回牌，如声明失败收回）：
+        /// <summary>离场中途回手接管（对账同帧离场又回列＝引擎快速回牌，如声明失败收回）：
         /// 撤演复位原实例，不与新建实例双影并存。无此 id 在演=返回 null 走池。</summary>
         private HandFanCard TakeBackDissolving(uint runtimeId)
         {
@@ -532,15 +528,15 @@ namespace SynergyUI
             return null;
         }
 
-        /// <summary>消融退场推进（2026-10-18）：必须在 _cards 空的早退之前——打出手牌最后
-        /// 一张时对账后 _cards 已空，漏推=卡永远冻在半消融态。雾光同链淡出收层；播完复位回池。</summary>
+        /// <summary>离场演出推进（2026-10-18 起）：必须在 _cards 空的早退之前——打出手牌最后
+        /// 一张时对账后 _cards 已空，漏推=卡永远冻在半离场态。边缘光同链淡出收层；播完复位回池。</summary>
         private void TickDissolving()
         {
             for (int i = _dissolving.Count - 1; i >= 0; i--)
             {
                 var c = _dissolving[i];
                 if (c == null) { _dissolving.RemoveAt(i); continue; } // 防销毁卡（同 SetCards 清扫口径）
-                c.TickGlow(_glowPhase);
+                c.TickGlow(Time.deltaTime);
                 if (c.TickDissolve(Time.deltaTime))
                 {
                     _dissolving.RemoveAt(i);
@@ -552,13 +548,12 @@ namespace SynergyUI
         }
 
         /// <summary>帧驱动：全部活跃卡向目标 exp 缓动（宿主挂 UiKit.Updater 调用）；
-        /// 流光相位统一推进（可发动卡的边缘光带巡游）。
+        /// 可发动边缘光淡入淡出同步推进（火苗/呼吸/游光在 shader 内自驱）。
         /// 收缩插值同步缓动（悬停→展开 0；未悬停→常态 IdleSink / 已收扇 CollapseSink 档），
         /// 过渡期间逐帧重排目标；主人扇另轮询扇外点击收扇（PollOutsideClick）。</summary>
         public void Tick()
         {
             PollOutsideClick(); // 扇外点击收扇（2026-11-12）：须在空扇早退前——空扇无收缩可言但态照记
-            _glowPhase += Time.deltaTime * 4.5f;
             TickDissolving(); // 先推退场（手牌清空早退前——见方法注）
             if (_cards.Count == 0) return;
             float t = 1f - Mathf.Exp(-Mathf.Min(Time.deltaTime, 0.05f) * _cfg.TweenSpeed);
@@ -575,7 +570,7 @@ namespace SynergyUI
             {
                 var c = _cards[i];
                 if (c == null) continue; // 防销毁卡（同 SetCards 清扫口径）：防 Updater 链被单卡异常打断
-                c.TickGlow(_glowPhase);
+                c.TickGlow(Time.deltaTime);
                 if (Dragging && c == DraggingCard) continue; // 拖拽卡由 MoveDrag 直写（不走 tween）
                 if (c.Flying)
                 {
@@ -646,7 +641,7 @@ namespace SynergyUI
             var card = go.AddComponent<HandFanCard>();
             card.Face = face;
             card.Fan = this;
-            card.WireFlowing(); // 可用流光层接线（AHandCard/Flowing；缺节点=无流光不报错）
+            card.WireFx(); // 特效层接线（AHandCard/Glow 边缘光 + Frame_* 离场透明框；缺节点=该特效缺省不报错）
             // 触摸垫片（2026-10-22 B2 防漏点）随 2026-10-30 定档烘进 AHandCard prefab（touch-shield
             // 拉伸贴根·alpha 0·可射线）——运行时生成段退役
             // 放置/使用按钮+费用方格接线（prefab 用户摆位，m_OnClick 空）：点击交宿主屏钩子接管

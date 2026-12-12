@@ -135,7 +135,7 @@ namespace SynergyUI
         public void PromptBattleOver(bool win)
         {
             if (BattleEntry.Mode != BattleMode.Tutorial) return;
-            // 教学四毕业连战（2026-11-02 改版·2026-11-11 重编号）：胜场记账+场间/再战/通关弹窗链全归连战口
+            // 教学六毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六）：胜场记账+场间/再战/通关弹窗链全归连战口
             if (BattleEntry.TutorialId == TutorialProgressManager.LunzhuanId)
             {
                 PromptGauntletOverAsync(win).Forget();
@@ -1048,9 +1048,10 @@ namespace SynergyUI
                 _back();
         }
 
-        /// <summary>教学四毕业连战终局（2026-11-02 改版：Boss 战退役——胜场记账+弹窗链；2026-11-11 重编号，旧注「教学三」为当时编号）：
+        /// <summary>教学六毕业连战终局（2026-11-02 改版：Boss 战退役——胜场记账+弹窗链；2026-11-11 编为教学四，
+        /// 2026-12-13 挪为教学六）：
         /// 胜=LunzhuanGauntlet.ReportWin——满 3 场=MarkTutorialCompleted 过课+通关弹窗（确定回主菜单，
-        /// 四课全胜=教学按钮隐藏/联机外露）；未满=场间弹窗（继续挑战=Replace 重入战屏重放开场：
+        /// CourseOrder 全完成=教学按钮隐藏/联机外露）；未满=场间弹窗（继续挑战=Replace 重入战屏重放开场：
         /// 重掷币+沿用已选卡组、对手=预组序列下一场）。败=**胜场保留**（用户定案）——「再战当前
         /// 对手」（同卡组同预组重掷币：Wins/Picked 均不变）或返回。取消/拆屏=留在终局画面
         ///（「返回主菜单」键直回，连战态由下次主菜单入口 Begin 作废）。
@@ -1065,7 +1066,7 @@ namespace SynergyUI
                 {
                     TutorialProgressManager.Instance.MarkTutorialCompleted(TutorialProgressManager.LunzhuanId);
                     LunzhuanGauntlet.End(); // 连战收口（完成态不再进任何分支）
-                    if (await _showTip("你已完成第四课的教学——毕业连战三战全胜！", "确定", null) == true)
+                    if (await _showTip("你已完成第六课的教学——毕业连战三战全胜！", "确定", null) == true)
                         _back(); // 战场→主菜单
                     return;
                 }

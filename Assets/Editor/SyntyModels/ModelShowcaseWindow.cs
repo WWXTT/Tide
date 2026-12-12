@@ -213,6 +213,15 @@ namespace SyntyModels
                     if (GUILayout.Button("复活")) PlayAll(null);
                     if (GUILayout.Button("召唤冒出")) PlayAllSummonPop();
                 }
+                // 定向受击（2026-12-13）：方位相对每个模型**自己的**朝向（陈列里模型都朝 +Z = 镜头这一侧，左手在画面右边）；
+                // 挨完再点「倒地」= 死亡片段沿用同一来向
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button("定向受击·正面")) PlayAllHitFrom(Vector3.forward);
+                    if (GUILayout.Button("·背后")) PlayAllHitFrom(Vector3.back);
+                    if (GUILayout.Button("·左手侧(画面右)")) PlayAllHitFrom(Vector3.left);
+                    if (GUILayout.Button("·右手侧(画面左)")) PlayAllHitFrom(Vector3.right);
+                }
             }
             if (movable == 0 && _entries.Count > 0)
                 EditorGUILayout.HelpBox("建筑没有动画——只陈列，看体型/占地/朝向/材质即可。", MessageType.Info);
@@ -584,6 +593,20 @@ namespace SyntyModels
             }
         }
 
+        /// <summary>定向受击（2026-12-13 用户定案：按攻击者相对受击者的方位播不同方向的受击）：localFrom = 来向相对各实例
+        /// 自身朝向的方向，来向点 = 该方向两米处（世界坐标，驱动自己换算到本地）。紧接着的「倒地」沿用这一来向
+        ///（来向记忆 HumanoidAnimTuning.DeathBlowMemorySeconds 内有效）。程序动画实例没有分方向的片段，等同普通受击。</summary>
+        void PlayAllHitFrom(Vector3 localFrom)
+        {
+            foreach (var e in _entries)
+            {
+                if (!IsMovable(e)) continue;
+                e.Manual = false;
+                if (e.Driver != null) e.Driver.PlayHitFrom(e.Driver.transform.TransformPoint(localFrom * 2f + Vector3.up * 0.5f));
+                else e.Rig.PlayHitFrom(localFrom * 2f);
+            }
+        }
+
         /// <summary>状态表里的一个状态播到全部人形片段实例上（性别专属状态只给对应性别的实例；其余实例回待机）。
         /// 起始偏移换算同驱动器 OffsetArg（FixedTime 版实参 = 片段归一化偏移 × 片长 ÷ 倍速）。</summary>
         void PlayState(HumanoidAnimStateRow row)
@@ -705,7 +728,8 @@ namespace SyntyModels
         /// ① 生物全部：实例数 = 目录数；驱动分流数 = 按骨架判定数；落点成行列无重位；专用根 DontSave；名牌朝向与缩放
         /// ② 人形实例播待机后离开绑定姿势、停在 Idle_ 态；程序动画实例驱动已构建；holder 位姿不被驱动改写
         /// ③ 攻击 → Attack_ 态，播完回待机（弓/法杖 = 持握站立，2026-12-09 晚用户定案：不进 Attack_ 态、停在待机）；受击 → Hit_ 态；倒地 → Death_ 态定格；复活 → 一帧后已在待机（不做复活动作）；
-        ///    召唤冒出 → 人形模型根位姿 1s 内不变（不做动作）；翅膀/尾巴 → 带这类部件的实例全部识别到、待机时都在动
+        ///    召唤冒出 → 人形模型根位姿 1s 内不变（不做动作）；翅膀/尾巴 → 带这类部件的实例全部识别到、待机时都在动；
+        ///    定向受击/倒地 → 四个来向各打一遍，受击与紧跟的倒地都只出该来向的片段（2026-12-13）
         /// ④ 指定状态：人形实例的 Animator 落在指定状态上，推进 2s 仍停在该状态（驱动不介入）
         /// ⑤ 注视：看右前/左前两种目标，头骨朝向差 &gt; 3°
         /// ⑥ 建筑：实例数 = 目录数、无驱动、变体根变换（烘好的归一化）原样保留
@@ -823,6 +847,38 @@ namespace SyntyModels
                 advance(1, w._entries);
                 check(humans.All(e => !e.Driver.Fallen) && humans.All(atIdle),
                     "③ 复活：全部" + humans.Count + " 个一帧后即解除倒地并停在待机（不做复活动作：无过渡）");
+
+                // 定向受击/倒地（2026-12-13）：来向相对各实例自身朝向——四个方位各打 3 遍，受击与紧跟的倒地都只出该来向的片段
+                var hitDirs = new[]
+                {
+                    Tuple.Create(Vector3.forward, HitSide.Front, "正面"), Tuple.Create(Vector3.right, HitSide.Right, "右手侧"),
+                    Tuple.Create(Vector3.back, HitSide.Back, "背后"), Tuple.Create(Vector3.left, HitSide.Left, "左手侧"),
+                };
+                int dirWrong = 0, dirPlays = 0; string dirBad = "";
+                foreach (var d in hitDirs)
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        foreach (var e in humans)
+                        {
+                            e.Driver.PlayHitFrom(e.Driver.transform.TransformPoint(d.Item1 * 2f + Vector3.up * 0.5f));
+                            string hitFrom = e.Driver.CurrentStateName;
+                            e.Driver.Play(MonsterAction.FallDown); // 倒地沿用这一击的来向
+                            dirPlays++;
+                            if (!hitFrom.StartsWith("Hit_", StringComparison.Ordinal) || HumanoidAnimTuning.BlowSideOf(hitFrom) != d.Item2
+                                || HumanoidAnimTuning.BlowSideOf(e.Driver.CurrentStateName) != d.Item2)
+                            {
+                                dirWrong++;
+                                if (dirBad.Length == 0) dirBad = "（例：" + e.Name + " 从" + d.Item3 + "挨打 → 受击 " + hitFrom + "、倒地 " + e.Driver.CurrentStateName + "）";
+                            }
+                            e.Driver.Revive();
+                        }
+                    }
+                }
+                advance(2, w._entries);
+                check(dirPlays == humans.Count * 12 && dirWrong == 0 && humans.All(e => !e.Driver.Fallen) && humans.All(atIdle),
+                    "③ 定向受击/倒地：四个方位各打 3 遍，" + humans.Count + " 个人形实例的受击与紧跟的倒地共 " + dirPlays + " 次全部出该来向的片段（错选 "
+                    + dirWrong + "）" + dirBad + "；之后复活全部回待机");
 
                 // 召唤冒出：人形不做动作（2026-12-09 用户定案，战场用粒子演出）——1s 内模型根的相对位姿不得变化
                 var restPos = humans.ToDictionary(e => e, e => e.Model.transform.localPosition);

@@ -430,7 +430,7 @@ namespace SynergyUI
             return top != null && top.RuntimeId == fan.RuntimeId ? top : null;
         }
 
-        /// <summary>GateFanMyMain 静默版（按钮/流光逐帧评估用——不弹 toast）。
+        /// <summary>GateFanMyMain 静默版（按钮/边缘光逐帧评估用——不弹 toast）。
         /// 暂停短路（2026-11-21 通用暂停系统）：暂停期按钮全熄（可读提示走 GateMyMain 口）。</summary>
         private bool FanGateQuiet()
         {
@@ -481,7 +481,7 @@ namespace SynergyUI
             return true;
         }
 
-        /// <summary>己方手牌可发动流光评估（随 RefreshFans 对账刷新；非主阶段全熄）。
+        /// <summary>己方手牌可发动边缘光评估（随 RefreshFans 对账刷新；非主阶段全熄）。
         /// 2026-10-19 分支金圈：可付且卡上有限分支（Gate）条件已达成=金色光圈，
         /// 区别于常规「费用可用」绿（教学二·命运一抽定案）。</summary>
         private void EvaluateFanPlayability()
@@ -494,7 +494,7 @@ namespace SynergyUI
                 _selfFan.SetPlayable(card.RuntimeId, castable, castable && GateArmedNow(card));
             }
 
-            // 牌库顶虚拟手牌（2026-10-29 阶段3b）：发动流光随对账刷新（打出后顶牌换新即重评）
+            // 牌库顶虚拟手牌（2026-10-29 阶段3b）：发动边缘光随对账刷新（打出后顶牌换新即重评）
             var deckTop = TopDeckVirtualCard();
             if (deckTop != null)
             {
@@ -613,7 +613,7 @@ namespace SynergyUI
             else TutorialGuide.PollLuckUse(); // 运势段等待步（2026-10-20；2026-11-08 奖励效果化改版）：六只运势单位 LuckRolledEvent 全掷过（准备阶段自动掷骰）才推进
         }
 
-        /// <summary>选格/出牌流程收尾：恢复手牌扇+全量对账（按钮条件/流光随刷新重评估）。</summary>
+        /// <summary>选格/出牌流程收尾：恢复手牌扇+全量对账（按钮条件/边缘光随刷新重评估）。</summary>
         private void RestoreFan()
         {
             _selfFan?.SetVisible(true);

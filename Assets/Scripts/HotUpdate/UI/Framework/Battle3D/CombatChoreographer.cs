@@ -23,13 +23,15 @@ namespace SynergyUI
 /// 另算 BFS 接近路径供演出定飞行终点）；右键/ESC/点空地取消。
         /// 任务② 演出（2026-10-21 定案：走动退役，移动方式唯一=快速飞行）：直线飞行到目标
         /// 临格（sin 半弧拔起-掠行-落定，不迈步保持呼吸）→攻击前扑→目标受击（溅射第三方
-        /// 原地受击；角色目标=立柱脉动）→反击（以实际伤害事件存在性判定——守方横置/先击杀
+        /// 原地受击；角色目标=立柱脉动；受击按攻击者相对受击者的方位选招，IUnitAnimator.PlayHitFrom，
+        /// 2026-12-13，倒地按同一来向）→反击（以实际伤害事件存在性判定——守方横置/先击杀
         /// 自然无）→死者倒地碎裂、原地沉降片刻即收（BattleFieldView.PlayDeathExitAsync，
         /// 2026-10-17 砍掉滚墓+自旋段）→幸存者飞回待机（准备阶段回正由对账恢复；24° 横置
         /// 侧倾 2026-10-15 退役）。
         /// 持握攻击（弓/法杖，2026-12-09 晚用户定案）：攻击者不飞临——原地匀速转向目标、保持持握站立
-        /// （IUnitAnimator.HoldsWhenAttacking），具体攻击内容交给粒子效果（不在编舞/动画这边出）；
-        /// 打完把朝向恢复成对敌默认，没有归位飞行。
+        /// （IUnitAnimator.HoldsWhenAttacking），不出招；攻击内容交给粒子 = 弹体飞向目标 + 命中件
+        /// （BattleRangedAttackFx，2026-12-13 接线：转向后从胸口前放弹体，飞到即播命中件并结算受击/数值，
+        /// 命中节拍 = 飞行时长）；打完把朝向恢复成对敌默认，没有归位飞行。守方的持握反击同款（原地转向放弹体）。
         /// 守卫拦截（2026-10-15 挡位定案·2026-10-21 闪现保留）：守卫者瞬移闪现到被攻击者
         /// 那一格挡伤害（闪现即到，避免守卫后到达；挡位点向攻击侧偏移与被保护者错开身位——现身动作
         /// 只有非人形程序动画的 SummonPop 起落，人形不做动作），攻击者飞行接近原目标格邻格开打，战后各自飞回归位；规划失败
@@ -48,6 +50,10 @@ namespace SynergyUI
         // 攻击起手到命中节拍：改由驱动自报（BattleFieldView.ImpactDelayMsOf——人形=资源包攻击片段接触帧的
         // 提前量，程序前扑=固定 0.18s），2026-12-09 起替代原私有常量 ImpactDelayMs=180
         private const int AttackBeatMs = 520;        // 一次攻击完整节拍（含缓冲）
+        /// <summary>持握攻击命中后的缓冲下限（毫秒）：弹体飞行吃掉大半节拍时（命中节拍接近/超过整拍），
+        /// 受击/数值至少露面这么久再进下一段（回放同值，见 BattleFieldView.PlaybackFx.ReplayRangedTailFloorMs——
+        /// 改一处须两处一起改）。</summary>
+        private const int RangedTailFloorMs = 140;
         private const float GuardCoverOffset = 0.7f; // 守卫挡位偏移：原目标格心向攻击侧挪——与被保护者错开身位
         private const float GuardCoverCenterPull = 0.5f; // 2026-10-30：闪现点再向盘心（屏幕中心）提半格——两侧对称收拢
         // 24° 横置侧倾（TiltTapped）2026-10-15 退役：wrapper 恒零；横置当晚再裁=呼吸也不停，只由光波熄表达
@@ -494,16 +500,19 @@ namespace SynergyUI
 
         /// <summary>战斗演出数据捕获（2026-11-11 演出统一 S2·方案 §2.2 CombatShot）：攻击步出栈时
         /// LocalFilmSource 调——把当前捕获态（攻击者/目标/伤害缓冲）转成可录制数据挂帧；不消费捕获
-        /// （开演仍归 PerformCapturedNow）。无捕获返回 null；守卫拦截下 Target 已被改写为守卫者
-        /// ——Blocker/Original 格/Lethal（2026-11-13 阶段3）随 shot 携带，回放据此还原闪现赴挡与致死特写。</summary>
-        public CombatShot CaptureShot(Func<Player, int> seatOf)
+    /// （开演仍归 PerformCapturedNow）。无捕获返回 null；守卫拦截下 Target 已被改写为守卫者
+    /// ——Blocker/Original 格/Lethal（2026-11-13 阶段3）随 shot 携带，回放据此还原闪现赴挡与致死特写。
+    /// AttackerTint（2026-12-13）= 攻击者来源卡费用主色：回放持握攻击（弓/法杖）的法杖元素按它认——
+    /// 回放期没有引擎实体可查，必须在捕获时取好带进剧本。</summary>
+    public CombatShot CaptureShot(Func<Player, int> seatOf)
+    {
+        if (!_capturing) return null;
+        var shot = new CombatShot
         {
-            if (!_capturing) return null;
-            var shot = new CombatShot
-            {
-                Attacker = FxRef.Of(_attackerEntity, seatOf),
-                Target = FxRef.Of(_targetEntity, seatOf),
-            };
+            Attacker = FxRef.Of(_attackerEntity, seatOf),
+            Target = FxRef.Of(_targetEntity, seatOf),
+            AttackerTint = (int)BattleFieldView.DominantCostMana(_attackerEntity),
+        };
             // 目标格（回放飞行参照）：角色目标=防守方角色格；单位目标=当前视图格
             if (_heroTarget)
             {
@@ -623,6 +632,9 @@ namespace SynergyUI
             public bool GuardCover;                     // 守卫闪现赴挡已规划（false=规划失败回落：攻击者单方飞守卫临格）
             public (int x, int z)? GuardVictimCell;     // 挡位参照格=宣言期原目标格（挡位点=其格心向攻击侧偏移）
             public uint ReticleSubjectId;               // 瞄准贴片主体=宣言期原目标（0=角色格；守卫改写不覆盖——收尾对账用）
+            // 持握攻击（弓/法杖，2026-12-13）弹药选型用：攻击者 / 守方（反击时）的来源卡费用主色——法杖元素按它认。
+            // 装配时从捕获态取好：演出期不能再读 _attackerEntity/_targetEntity（并行演出下新宣言会 ClearCapture 清掉它们）
+            public ManaType AttackerTint = ManaType.Gray, TargetTint = ManaType.Gray;
         }
 
         private void AssembleAndPerform()
@@ -640,6 +652,8 @@ namespace SynergyUI
                 TargetTapped = _targetEntity != null && _targetEntity.IsTapped(),
                 Blocked = _blocked,
                 ReticleSubjectId = _declaredTargetId,
+                AttackerTint = BattleFieldView.DominantCostMana(_attackerEntity), // 持握攻击的弹药选型（法杖元素）与缺件回落染色
+                TargetTint = BattleFieldView.DominantCostMana(_targetEntity),
                 Counter = _damages.Any(d => ReferenceEquals(d.Attacker, _targetEntity)
                                             && ReferenceEquals(d.Defender, _attackerEntity)),
                 AttackerName = NameOf(_attackerEntity),
@@ -721,8 +735,8 @@ namespace SynergyUI
             IUnitAnimator attAnim = null, tgtAnim = null;
             bool attBody = !plan.HeroAttacker && _field.TryGetUnitBody(plan.AttackerId, out attW, out attAnim);
             bool tgtBody = !plan.HeroTarget && _field.TryGetUnitBody(plan.TargetId, out tgtW, out tgtAnim);
-            // 持握攻击（弓/法杖，2026-12-09 晚用户定案）：攻击者不飞临目标——原地转向目标、保持持握站立，
-            // 具体攻击内容交给粒子效果（不在编舞/动画这边出）。近战照旧：飞到接近格再打。
+            // 持握攻击（弓/法杖，2026-12-09 晚用户定案）：攻击者不飞临目标——原地转向目标、保持持握站立、不出招，
+            // 攻击内容 = 弹体飞向目标 + 命中件（③ 的 FireRangedAsync）。近战照旧：飞到接近格再打。
             bool attHold = attAnim != null && attAnim.HoldsWhenAttacking;
             // 宣言期箭头交接：走位/挡位移动中逐帧跟踪（红=攻击→目标，蓝=守卫→攻击者）
             _arrowLive = true;
@@ -806,9 +820,20 @@ namespace SynergyUI
                     }
 
                     // ③ 攻击：前扑→命中（目标受击/角色立柱脉动/溅射第三方原地受击）
-                    attAnim?.Play(MonsterAction.Attack);
-                    int impactMs = BattleFieldView.ImpactDelayMsOf(attAnim);
-                    await DelayChainAware(impactMs); // 连锁冻结感知节拍（2026-10-17）
+                    attAnim?.Play(MonsterAction.Attack); // 持握（弓/法杖）不出招：保持站姿，攻击内容 = 下面的弹体
+                    int impactMs = BattleFieldView.ImpactDelayMsOf(attAnim); // 出招片段的接触帧提前量；持握攻击放出弹体时换成飞行时长
+                    bool ranged = false;
+                    if (attHold && attBody && attW != null && (tgtBody || plan.HeroTarget))
+                    {
+                        // 持握攻击（弓/法杖，2026-12-13）：弹体飞到即命中。目标单位已不在视图又不是角色目标 = 不放
+                        //（目标提前消失时该侧表现跳过，不回落立柱——见下方受击段同口径注释）
+                        var shot = await FireRangedAsync(attAnim, plan.AttackerTint, plan.AttackerId,
+                            unitTarget: tgtBody, tgtW, plan.TargetId, targetOwner);
+                        ranged = shot.fired;
+                        impactMs = shot.impactMs;
+                    }
+                    if (!ranged)
+                        await DelayChainAware(impactMs); // 连锁冻结感知节拍（2026-10-17；近战与弹体放不出来的持握攻击都走这里）
                     _arrowLive = false; // 命中节拍：目标箭头使命达成，跟踪器收尾渐隐
                     if (Stopped(epoch, attW, tgtW))
                     {
@@ -817,18 +842,21 @@ namespace SynergyUI
                     }
                     attBody = attBody && attW != null; // 节拍中途同样可能被并行演出销毁——再重估
                     tgtBody = tgtBody && tgtW != null;
-                    if (tgtBody && tgtW != null) tgtAnim?.Play(MonsterAction.Hit);
+                    // 受击定向（2026-12-13 用户定案）：按攻击者相对受击者的方位选受击片段——来向点 = 攻击者位（角色攻击=
+                    // 其立柱位；攻击者实体被并行演出销毁时同样回落立柱位，方向仍在攻击者那一侧）。倒地随即按同一来向选片段
+                    Vector3 hitFrom = attBody && attW != null ? attW.position : HeroPosOf(plan.AttackerOwner);
+                    if (tgtBody && tgtW != null) tgtAnim?.PlayHitFrom(hitFrom);
                     else if (plan.HeroTarget) _field.HeroImpactPulseAsync(targetOwner).Forget();
                     // 单位目标 wrapper 缺失（并行演出降级，见上）＝跳过该侧表现——不回落角色立柱
                     // 脉冲（2026-10-18 修：被攻击单位提前消失时角色立柱会莫名"受击"一次）
                     foreach (var id in plan.SplashIds)
                     {
-                        if (_field.TryGetUnitBody(id, out _, out var fa)) fa?.Play(MonsterAction.Hit);
+                        if (_field.TryGetUnitBody(id, out _, out var fa)) fa?.PlayHitFrom(hitFrom);
                         _field.ReleaseUnitStats(id); // 数值节拍：溅射方伤害随主命中落地
                     }
                     _field.ReleaseUnitStats(plan.TargetId); // 数值节拍：目标伤害此刻滚动显示
                     _field.ReleaseAllHeroStats(); // 数值节拍（2026-10-20）：角色方伤害随主命中落地——角色目标与立柱脉冲同拍，溅射波及角色同拍覆盖；未冻结=幂等无操作
-                    await DelayChainAware(AttackBeatMs - impactMs); // 连锁冻结感知节拍（2026-10-17）
+                    await DelayChainAware(TailMs(impactMs, ranged)); // 连锁冻结感知节拍（2026-10-17）
                     if (Stopped(epoch, attW, tgtW))
                     {
                         Debug.Log($"[CombatChoreo] 演出中止@攻击节拍尾：{plan.Summary}");
@@ -840,18 +868,45 @@ namespace SynergyUI
                     // 它把攻击者的掉血冻到归位后兜底放行（"走回去才扣血"观感）
                     if (plan.Counter && attBody && tgtBody && attW != null && tgtW != null)
                     {
-                        Face2D(tgtW, attW.position, BattleFieldView.FacingYawOf(targetOwner));
+                        // 持握反击（弓/法杖守方，2026-12-13）：同攻击方的持握攻击——原地匀速转向攻击者（不闪切）、
+                        // 不出招、放弹体；近战守方照旧闪切转向后出招
+                        bool counterHold = tgtAnim != null && tgtAnim.HoldsWhenAttacking;
+                        if (counterHold)
+                        {
+                            if (!await TurnAsync(tgtW, attW.position, BattleFieldView.FacingYawOf(targetOwner), epoch))
+                            {
+                                Debug.Log($"[CombatChoreo] 演出中止@守方转向：{plan.Summary}");
+                                return;
+                            }
+                        }
+                        else Face2D(tgtW, attW.position, BattleFieldView.FacingYawOf(targetOwner));
                         tgtAnim?.Play(MonsterAction.Attack);
                         int counterMs = BattleFieldView.ImpactDelayMsOf(tgtAnim);
-                        await DelayChainAware(counterMs); // 连锁冻结感知节拍（2026-10-17）
+                        bool counterRanged = false;
+                        if (counterHold)
+                        {
+                            var shot = await FireRangedAsync(tgtAnim, plan.TargetTint, plan.TargetId,
+                                unitTarget: true, attW, plan.AttackerId, plan.AttackerOwner);
+                            counterRanged = shot.fired;
+                            counterMs = shot.impactMs;
+                        }
+                        if (!counterRanged)
+                            await DelayChainAware(counterMs); // 连锁冻结感知节拍（2026-10-17）
                         if (Stopped(epoch, attW, tgtW))
                         {
                             Debug.Log($"[CombatChoreo] 演出中止@反击节拍：{plan.Summary}");
                             return;
                         }
-                        attAnim?.Play(MonsterAction.Hit);
+                        // 受击定向：反击的来向点 = 守方位（守方是角色=其立柱位）
+                        attAnim?.PlayHitFrom(tgtBody && tgtW != null ? tgtW.position : HeroPosOf(targetOwner));
                         _field.ReleaseUnitStats(plan.AttackerId); // 数值节拍：反击伤害此刻滚动显示
-                        await DelayChainAware(AttackBeatMs - counterMs); // 连锁冻结感知节拍（2026-10-17）
+                        await DelayChainAware(TailMs(counterMs, counterRanged)); // 连锁冻结感知节拍（2026-10-17）
+                        if (counterHold && tgtW != null && !plan.TargetDead)
+                        {
+                            // 持握反击打完：同⑥攻击方的收尾——朝向恢复对敌默认（wrapper 恒零）
+                            tgtAnim?.Play(MonsterAction.Breath);
+                            tgtW.rotation = Quaternion.identity;
+                        }
                     }
 
                     // ⑤⑥⑦ 收尾段并行（2026-10-17 用户定案：表现者不是同一个单位就不排队——
@@ -930,6 +985,41 @@ namespace SynergyUI
             anim?.Play(MonsterAction.Breath);
             if (wrapper != null)
                 wrapper.rotation = Quaternion.identity; // wrapper 恒零（2026-10-15 横置侧倾退役）
+        }
+
+        // ---- 持握攻击（弓/法杖，2026-12-13 接线）：弹体段与节拍 ----
+
+        /// <summary>攻击节拍的命中后缓冲 = 整拍 AttackBeatMs 减去命中前已用的时间；持握攻击弹体飞得久
+        ///（命中节拍接近/超过整拍）时只保底 RangedTailFloorMs——受击/数值露面不被下一段直接盖掉。
+        /// 回放同口径（BattleFieldView.PlaybackFx.PlayCombatShotAsync）。</summary>
+        private static int TailMs(int impactMs, bool ranged)
+            => ranged ? Mathf.Max(AttackBeatMs - impactMs, RangedTailFloorMs) : AttackBeatMs - impactMs;
+
+        /// <summary>持握攻击的弹体段：攻击者胸口前放弹体（BattleRangedAttackFx——弹药按武器种类 + 模型名 + tint 认）
+        /// → 匀速飞到目标 → 弹体销毁、目标脚下播命中件；返回 (fired, 命中节拍毫秒 = 飞行时长)，调用方拿到返回
+        /// 即结算受击/立柱脉冲/数值。随 Time.timeScale、连锁窗口期停帧（同 DelayChainAware）。
+        /// 落点取不到（目标单位已不在视图且不是角色目标）= (false, 驱动自报提前量)——调用方走原定时命中，不回落到
+        /// 角色立柱（2026-10-18 口径：单位目标提前消失时立柱不该莫名受击）。缺件/异常：弹体回落 BattleEffectFx 的
+        /// MagicOrb、命中件回落 Impact（染 tint 色），节拍照按弹道算——命中节点绝不丢。</summary>
+        private async UniTask<(bool fired, int impactMs)> FireRangedAsync(IUnitAnimator anim, ManaType tint,
+            uint attackerId, bool unitTarget, Transform tgtW, uint targetId, int targetOwner)
+        {
+            int fallbackMs = BattleFieldView.ImpactDelayMsOf(anim);
+            // ground/anchor 先置零再传 out：下面的 && 短路时（tgtW 已销）不会被赋值，而编译器的定值分析不认 bool 中间量
+            Vector3 ground = Vector3.zero, anchor = Vector3.zero, chest;
+            bool hasTarget = unitTarget
+                ? tgtW != null && _field.TryGetCombatImpactPoint(targetId, false, targetOwner, out ground, out anchor)
+                : _field.TryGetCombatImpactPoint(0, true, targetOwner, out ground, out anchor);
+            if (!hasTarget || !_field.TryGetUnitLookPoint(attackerId, out chest)) return (false, fallbackMs);
+            BattleRangedAttackFx.Aim(chest, anchor, out Vector3 from, out Vector3 to);
+            var ammo = BattleRangedAttackFx.AmmoOf(anim, tint);
+            bool fired = false;
+            try { fired = await BattleRangedAttackFx.TryFireAsync(ammo, from, to, true, () => ChainFrozen); }
+            catch (Exception ex) { Debug.LogWarning($"[CombatChoreo] 持握攻击弹体异常（回落 MagicOrb）：{ex.Message}"); }
+            var color = BattleCastArrival.ManaColor(tint);
+            if (!fired) await BattleEffectFx.PlayOrbAsync(from, to, color); // 缺件=立即返回直落爆点
+            if (!BattleRangedAttackFx.TryPlayHit(ammo, ground)) BattleEffectFx.PlayImpact(to, color);
+            return (true, Mathf.RoundToInt(BattleRangedAttackFx.FlightSeconds(ammo, from, to) * 1000f));
         }
 
         // ---- 连锁冻结门（2026-10-17 用户定案：连锁期间动画表现全部冻结，结算时恢复） ----
@@ -1057,7 +1147,8 @@ namespace SynergyUI
                 wrapper.rotation = Quaternion.Euler(0f, Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg - modelYaw, 0f); // 前向 +Z（2026-10-15 用户定案）：世界朝向=Atan2，wrapper 补 modelYaw
         }
 
-        /// <summary>原地转向（持握攻击用，2026-12-09 晚用户定案：弓/法杖攻击者转向目标站着，攻击表现交给粒子）：
+        /// <summary>原地转向（持握攻击用，2026-12-09 晚用户定案：弓/法杖攻击者转向目标站着不出招，攻击内容 = 粒子；
+        /// 攻击方与持握反击的守方两处用——转完才放弹体）：
         /// wrapper 绕竖轴匀速转到面向目标，不位移；角速度同 FlyAsync 的转向（460°/s），连锁窗口期同样停帧。
         /// 返回 false=中止（Dispose/销毁），调用方应放弃后续步骤。</summary>
         private async UniTask<bool> TurnAsync(Transform wrapper, Vector3 target, float modelYaw, int epoch)
