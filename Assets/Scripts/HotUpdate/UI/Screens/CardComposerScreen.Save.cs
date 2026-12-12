@@ -38,37 +38,108 @@ namespace SynergyUI
         // 2026-10-21 虚拟化：贴片结构建一次（MakeArtTile 工厂——2026-12-09 换肤起=克隆烘焙模板
         // art-gallery/Content/tpl-tile），数据/高亮反复绑（BindArtTile）——
         // 换类型才重铺，载入/新建卡只重绑可见格（滚动位置不再被重置）。
+        // 2026-12-10 风格筛选：左栏 field-art-style 下拉（选项=模型库世界观文件夹，按当前文件夹分类走）
+        // 与搜索词 AND 过滤入列（ArtNameMatches）；换风格/换搜索词=重铺，换卡型=选项换源+选择复位。
         private CardKind? _galleryForKind;
 
         private void BuildArtGallery(bool force = false)
         {
             if (_galleryList == null) return;
+            SyncArtStyleOptions(); // 选项随卡型换源（先于下方同型短路：换型时风格先复位，首铺即按新选项过滤）
             if (!force && _galleryForKind == _kind) { _galleryList.RebindVisible(); return; } // 同类型：仅对账高亮
             _galleryForKind = _kind;
             _artNames = new List<string>();
             if (_kind == CardKind.Creature)
             {
                 foreach (var n in CreatureArtNames())
-                    if (string.IsNullOrEmpty(_galleryQuery) || n.IndexOf(_galleryQuery, StringComparison.OrdinalIgnoreCase) >= 0)
-                        _artNames.Add(n);
+                    if (ArtNameMatches(n, _galleryQuery, _artStyle)) _artNames.Add(n);
             }
             else
             {
                 // 2026-11-06 默认图定案：法术/结界各一张默认图 Title（Assets/Art/Icons/Title.png——
                 // ACard.prefab 同图已烘为两类型块的立绘占位，未选时卡面回落同一张图）
-                if (string.IsNullOrEmpty(_galleryQuery) || "Title".IndexOf(_galleryQuery, StringComparison.OrdinalIgnoreCase) >= 0)
-                    _artNames.Add("Title");
+                if (ArtNameMatches("Title", _galleryQuery, _artStyle)) _artNames.Add("Title");
                 // 2026-12-09 结界建筑库：结界类型在 Title 之后列出建筑（立绘=库内同名 png，战场=同名建筑）
                 if (_kind == CardKind.Enchantment)
                     foreach (var n in Tide.HotUpdate.MonsterRigAssets.BuildingNames())
-                        if (string.IsNullOrEmpty(_galleryQuery) || n.IndexOf(_galleryQuery, StringComparison.OrdinalIgnoreCase) >= 0)
-                            _artNames.Add(n);
+                        if (ArtNameMatches(n, _galleryQuery, _artStyle)) _artNames.Add(n);
             }
             // 2026-11-06 去占位定案：占位项（清空立绘）退役——画廊只列真实可选图；
             // 未选立绘（null）=无高亮格，卡面回落烘焙占位图
             if (_galleryCount != null)
-                _galleryCount.text = _artNames.Count + " 张";
+                _galleryCount.text = _artNames.Count + " 张"; // 计数=筛选后入列数
             _galleryList.SetGrid(_artNames.Count); // 格几何（184×184·间8·2 列）由 Attach 从 GLG 吸收（2026-10-27 左栏 400 两列化）
+        }
+
+        // ---- 风格筛选（2026-12-10：field-art-style 下拉=模型库世界观文件夹分类） ----
+
+        /// <summary>风格下拉绑定：pool-panel/field-art-style（行根自带「风格：」标签）下烘焙 TMP 下拉
+        /// （子节点 dropdown）。选项随卡型换源（SyncArtStyleOptions，首铺时定）；换选 → 重铺画廊。
+        /// 缺节点/缺组件 LogError 空转：行根隐藏、画廊照常全量。</summary>
+        private void BindArtStyleFilter()
+        {
+            _artStyleRow = FindOptional("field-art-style");
+            _artStyleForKind = null; // Build=每次进屏重建：换型守卫复位，首铺必重算选项
+            _artStyle = "";
+            _artStyleDrop = BindDropdown("field-art-style", new[] { ArtStyleAll }, 0, OnArtStyleChanged);
+        }
+
+        /// <summary>风格下拉选项换源（换卡型时）：首项「全部」+ 当前画廊名单里出现过的世界观
+        /// （<see cref="ArtStyleWorldsOf"/>），选择复位「全部」（不同卡型的世界观集不同，如 Kaiju 只有生物）。
+        /// 无风格可选=整行隐藏且不限风格——法术立绘未备（现只有 Title 默认图，2026-12-10 现不管）、
+        /// 真机名单不带世界观、下拉缺失三种情况同一表现。</summary>
+        private void SyncArtStyleOptions()
+        {
+            if (_artStyleDrop == null)
+            {
+                if (_artStyleRow != null) _artStyleRow.gameObject.SetActive(false);
+                _artStyle = "";
+                return;
+            }
+            if (_artStyleForKind == _kind) return; // 同型：选项与当前选择都不动
+            _artStyleForKind = _kind;
+            _artStyle = "";
+            var options = new List<string> { ArtStyleAll };
+            // 法术立绘未备（现只有 Title，无风格可言）=不加选项；生物=false 取生物名单、结界=true 取建筑名单
+            if (_kind != CardKind.Spell) options.AddRange(ArtStyleWorldsOf(_kind == CardKind.Enchantment));
+            _artStyleDrop.SetOptions(options, 0); // notify=false：换型复位不回调（画廊由调用方铺）
+            if (_artStyleRow != null) _artStyleRow.gameObject.SetActive(options.Count > 1);
+        }
+
+        /// <summary>风格换选：「全部」=不限；其余=只留该世界观文件夹下的立绘（与搜索词 AND），重铺画廊。</summary>
+        private void OnArtStyleChanged(int index, string value)
+        {
+            _artStyle = value == ArtStyleAll ? "" : value ?? "";
+            BuildArtGallery(true);
+        }
+
+        /// <summary>风格下拉的世界观选项（去重、Ordinal 排序）：building=false 取生物名单（Humanoid+
+        /// Monster 两类的世界观并集——同世界观的人类与怪物归同一风格）/ true 取结界建筑名单（Building）。
+        /// 按名回查 <see cref="Tide.HotUpdate.MonsterRigAssets.WorldOf"/>：选项跟着库内现有文件夹走；
+        /// 查不到世界观的名字不计入（真机平铺名单=空表）。internal（2026-12-10）：编辑器探针按目录对账。</summary>
+        internal static List<string> ArtStyleWorldsOf(bool building)
+        {
+            var names = building ? Tide.HotUpdate.MonsterRigAssets.BuildingNames() : Tide.HotUpdate.MonsterRigAssets.Names();
+            var set = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var n in names)
+            {
+                var world = Tide.HotUpdate.MonsterRigAssets.WorldOf(n);
+                if (!string.IsNullOrEmpty(world)) set.Add(world);
+            }
+            return new List<string>(set);
+        }
+
+        /// <summary>立绘入列条件（2026-12-10 增风格）：搜索词子串匹配（空=不限）AND 风格匹配——限定了
+        /// 风格时只留 <see cref="Tide.HotUpdate.MonsterRigAssets.WorldOf"/> 命中该世界观的名字；查不到
+        /// 世界观的名字（Title 默认图、真机平铺名单）限定风格时不显示。
+        /// internal（2026-12-10）：编辑器探针断言过滤口径。</summary>
+        internal static bool ArtNameMatches(string artName, string query, string world)
+        {
+            if (string.IsNullOrEmpty(artName)) return false;
+            if (!string.IsNullOrEmpty(query)
+                && artName.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0) return false;
+            return string.IsNullOrEmpty(world)
+                   || Tide.HotUpdate.MonsterRigAssets.WorldOf(artName) == world;
         }
 
         /// <summary>生物立绘可选名（=模型名，与战场 MonsterModelResolver 同源：MonsterRigAssets.Names()
@@ -508,7 +579,9 @@ namespace SynergyUI
         }
 
         /// <summary>操作反馈（2026-10-16 toast 退役定案）：Console 必落，desc-strip 尽力显示
-        /// （悬浮事件随后自然覆盖——两机制共存）。</summary>
+        /// （悬浮事件随后自然覆盖——两机制共存）。2026-12-10 讲解范围收窄为中栏后本口不收窄：
+        /// 反馈仍全屏共用描述条——它是保存闸/挂载拒绝原因/载入结果等唯一显示口，左栏（立绘已选）、
+        /// 右栏（挂载与拒绝原因）触发的反馈照上条。</summary>
         private void ShowToast(string message)
         {
             Debug.Log("[CardComposer] " + message);

@@ -126,6 +126,8 @@ def main():
     ap.add_argument("--model-themes", default="all",
                     help="评估局模型卡组：all=三预组（默认）；也可 red / red,green")
     ap.add_argument("--themes", default="", help="对手主题：空=三主题（默认）；也可 red 或 red,green")
+    ap.add_argument("--argmax", action="store_true",
+                    help="评估动作=argmax（部署口径，2026-12-10）；默认采样口径（训练内旧口径）")
     ap.add_argument("--out", default="", help="结果 json 路径（默认 <run>/six_cell_eval.json）")
     ap.add_argument("--unity-path", default="", help="Unity.exe 路径（默认自动发现，同训练）")
     ap.add_argument("--project-path", default="", help="Unity 工程路径（默认脚本父目录 = 训练副本）")
@@ -146,6 +148,8 @@ def main():
         args.unity_path = cli.unity_path
     if cli.project_path:
         args.project_path = cli.project_path
+    if cli.argmax:
+        args.eval_argmax = 1   # 2026-12-10：部署口径；默认采样（训练内旧口径）
 
     eval_themes = parse_eval_themes(cli.themes)
     mt_spec = (cli.model_themes or "").strip()
@@ -180,6 +184,11 @@ def main():
         opponent="simpleai",
         model_theme=args.model_theme,
         model_doped=args.model_doped,
+        # 2026-12-10：按 run 配置还原前缀（否则 prefix 3 的训练跑会被当成自然起局评估）；
+        # key 闸不套（与训练内 eval 同口径，evaluate_greedy 内部清零 green_require_keys）。
+        green_prefix=int(getattr(args, "green_prefix", 0) or 0),
+        green_prefix_mode=int(getattr(args, "green_prefix_mode", 0) or 0),
+        green_prefix_prob=1.0,
         startup_timeout=args.startup_timeout,
         chain_dims=chain_dims_of(run_dir),
         step_timeout=args.step_timeout,

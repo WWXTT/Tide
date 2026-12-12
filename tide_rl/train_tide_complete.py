@@ -54,6 +54,29 @@ GAE λ 可配置化（S3-5，2026-11-26）：--gae-lambda 显式覆盖（优先�
 0<λ<1。启动横幅 / config.json / stats.jsonl（gae_lambda 字段，每行）三口同值——有效窗口
 1/(1-γλ)=50 步 ≥ 绿链「首献→施放归根」折叠后 22，判读见计划 §5。
 
+红自锚（2026-12-11，--red-anchor-params / --red-anchor-coef / --red-anchor-theme，默认关）：
+loss += red_anchor_coef·KL(π_ref‖π_θ)，只在「模型执锚定卡组的学习者步」上计；参照 = 冻结的
+RL 策略自身（如红 50k best），用 rollout 的真实 incoming rstate / 身份 dropout 乘子 / key 行禁
+矩阵每 update 算一次。动机：混训里把红锚到**脚本**（离线 BC）会把 RL 红策略拉回脚本
+（红镜像 64.6%→20.8%），而红专项的优势恰是「偏离脚本」的选择。stats.jsonl 增
+red_anchor_kl_pre / red_anchor_hit_pre（更新前漂移）/ red_anchor_kl / red_anchor_hit_rate /
+red_anchor_rows / red_anchor_coef / red_anchor_theme。
+
+蓝自锚（2026-12-12，--blue-anchor-params / --blue-anchor-coef / --blue-anchor-theme，默认关）：
+与红同一套机制，红、蓝可同时开（各一份参照、各一个系数，锚行按所在局的模型卡组分开，互不重叠）。
+红、蓝两族参数同式（校验 validate_anchor_args、载入 _load_anchor_ref、入批 anchor_batch、
+loss 里的锚项循环），stats.jsonl 的 blue_anchor_* 七键与 red_anchor_* 同形。蓝的参照来源与红不同：
+红锚到 RL 策略自身，蓝没有 RL 专项，参照 = 从脚本策略造出来的一份策略：脚本蓝局 → 行为克隆
+（.ztmp/blue_bc_collect.py → bc_deck_pretrain.py）→ 蓝专精 PPO（run_n0_s2_e2_bluebc_rl25k.cmd）的 best。
+纯 BC 那份不够格当参照（配对实战蓝整行 30.7%，脚本蓝自己 45.8%；BC → RL 后 42.8%）。混训仍从 N0
+起跑时蓝离参照很远，蓝锚先在 on-policy 状态上把蓝拉到参照、再按住——blue_anchor_kl_pre 由大到小可见。
+两个锚都经共享主干起作用：蓝锚的拉力会把红带离原点，红锚只拉回一部分（run n0_s4_e2_redblueanchor25k
+seed 47/48：只开红锚时红更新前 KL 均值 0.0025，红蓝同开 0.0157 / 0.0206；红配对整行 44.8% / 60.2%）。
+按系数 20 从 N0 起跑，蓝、红都保住了，但绿的 M3 两跑都掉到无锚水平（闸内 0/200、8/200）——不建议直接采用。
+实测与读数见 docs/蓝自锚_混训_20261212.md。
+ppo_update 的诊断元组 = 前 17 项 + 每个启用的锚 3 项（KL / argmax 一致率 / 锚行数）；单红锚时仍是
+20 元组。
+
 运行（推荐临时工程隔离训练，见 make_train_copy.ps1 / start_training_traincopy.ps1）：
   python tide_rl/train_tide_complete.py
   （Unity.exe 自动发现：UNITY_PATH 环境变量 → Hub 扫描匹配工程版本；
@@ -217,7 +240,7 @@ def _seat_of(info):
     return int(to_play) if isinstance(to_play, int) and to_play >= 0 else None
 
 
-def make_ppo_update(args):
+def make_ppo_update(args, red_bc=None):
     """PPO 更新步工厂（jit + 整批前向，N 个样本一次算，替代旧版逐样本 eager 前向——那是单
     update 数分钟的瓶颈）。rollout 已记录每步 incoming rstate，更新期用同一 rstate 重算
     logprob/value，与采样口径一致（ratio 初始为 1）。提成模块级（二期 S1）是为了不连 Unity
@@ -228,8 +251,9 @@ def make_ppo_update(args):
                     b_keep_target, b_keep_valid, b_key_row_ban,
                     b_belief_type_target, b_belief_type_valid,
                     b_belief_hand_target, b_belief_deck_target, b_belief_name_valid,
-                    b_gate_label, b_gate_mask, b_teacher_row)
-                   → (ts, loss, 诊断十五元组)
+                    b_gate_label, b_gate_mask, b_teacher_row,
+                    b_anchor, b_ref_logp)
+                   → (ts, loss, 诊断 17+3K 元组，K = 启用中的自锚数)
       b_aux_labels (N,3) / b_aux_mask (N,)：辅助头标签与有效性（rollout_common 按局回填；
       三维=[剩余步数/512, timeout, 到达链目标态]——S3-3 2026-11-26 扩第三维，旧 2 维
       checkpoint 热启动时 aux 头经 merge_params_by_shape 落 fresh）
@@ -246,10 +270,32 @@ def make_ppo_update(args):
       b_belief_name_valid (N,)：名字标签有效性（老协议/窗口末=0，不计 loss）
       b_teacher_row (N,) int32：单步教师 CE 标签（P2 2026-12-07 建；2026-12-10 标签源换成 M3 段）——info.teacherRow
       （C# GreenStepTeacher.TryNextM3 的 M3 setup 链下一步行下标；-1=无教师，该步 CE 不计）
-      诊断十五元组 = (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss,
-                    keep_loss, belief_loss, belief_type_acc, gate_loss, gate_acc,
-                    teacher_loss, teacher_hit, teacher_rows)
+      red_bc（2026-12-11，红族离线 BC 辅助）：预载的脚本红局分片 dict（cards/global/actions/
+      mask/target/h_actions），非 None 时每个更新额外算一个 BC 批的策略头 CE，与绿 M3 教师 CE
+      同 loss 一起生效；红/绿/蓝混训靠它保住红族的通用场面处理。
+      b_anchor tuple[K] of (N,) float32 / b_ref_logp tuple[K] of (N, MAX_ACTIONS) float32：自锚
+        （2026-12-11 红单锚；2026-12-12 扩成按启用顺序各一份，红、蓝可同开）。第 k 份对应
+        anchor_coefs_of(args) 的第 k 个锚（顺序 red、blue，coef>0 才在列）：
+        b_anchor[k]=1 的行是「模型执该锚锚定卡组（args.<族>_anchor_theme，默认同族）的学习者步」；
+        b_ref_logp[k] = 该锚的冻结参照策略（args.<族>_anchor_params）在**同一份 incoming rstate、
+        身份 dropout 乘子、key 行禁矩阵**上的对数概率（调用方每 update 用 make_ref_logp 算一次——
+        参照冻结，epoch 间不变；不进梯度）。各锚在自己的锚行上计前向 KL(π_ref ‖ π_θ) 并按自己的
+        锚行数平均，乘各自的系数进 loss。红锚把红策略拉回**它自己的 RL 最优**——动机：脚本 BC
+        是把红策略往脚本拉（混训 run 实测红镜像 64.6%→20.8%，红专项的中后期偏离脚本选择被抹掉），
+        而红专项的优势恰恰来自那些偏离，所以红锚的对象是 RL 策略自身，不是脚本。蓝没有 RL 专项，
+        蓝锚的参照是从脚本蓝造的策略（脚本蓝局 → 行为克隆 → 蓝专精 RL；蓝整行原本无参照可依）。
+        参照的非法行（log-prob≈−1e9）不计（两侧合法集同源）。K=0（两族系数都 ≤0）时整项不进
+        loss（loss 表达式与加自锚之前逐字相同）；只开红锚时循环体与加蓝锚之前的单锚实现同式。
+      诊断元组 = (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss,
+                keep_loss, belief_loss, belief_type_acc, gate_loss, gate_acc,
+                teacher_loss, teacher_hit, teacher_rows, red_bc_loss, red_bc_hit,
+                锚0 KL, 锚0 一致率, 锚0 行数, …, 锚K-1 KL, 锚K-1 一致率, 锚K-1 行数)
+      各锚三项 = 锚行上的 KL / argmax 与参照的一致率 / 锚行数（与 train 侧 anchor_batch 同序）。
     """
+
+    # 自锚是否进 loss：Python 级静态开关——两族都关时 loss_fn 里根本不出现该项，
+    # 编译出的计算与加自锚之前逐字相同（默认口径零行为差）。启用的锚按 red、blue 固定顺序各一份系数。
+    anchor_coefs = anchor_coefs_of(args)
 
     @jax.jit
     def ppo_update(ts, b_obs, b_rstates, b_actions, b_old_logprobs, b_advantages, b_returns,
@@ -257,7 +303,7 @@ def make_ppo_update(args):
                    b_keep_target, b_keep_valid, b_key_row_ban,
                    b_belief_type_target, b_belief_type_valid,
                    b_belief_hand_target, b_belief_deck_target, b_belief_name_valid,
-                   b_gate_label, b_gate_mask, b_teacher_row):
+                   b_gate_label, b_gate_mask, b_teacher_row, b_anchor, b_ref_logp):
         def loss_fn(params):
             (_, logits, values, aux_pred, mask_logits, keep_logits,
              belief_type_logits, belief_hand_logits, belief_deck_logits,
@@ -337,24 +383,287 @@ def make_ppo_update(args):
             # 诊断（不进梯度）：教师行 argmax 命中率（CE 降但命中率不升 → 查行标签/教师线）
             teacher_hit = (((jnp.argmax(logits, axis=-1) == t_idx).astype(jnp.float32)
                             * t_mask).sum() / jnp.maximum(t_mask.sum(), 1.0))
+            # 2026-12-11 红族离线 BC 辅助：脚本红局 (obs, chosen_row) 分片预载成 red_bc，
+            # 每个更新对这批算策略头 CE（h_actions 用零，与离线 BC 训练口径一致；id_keep 不传）。
+            # 与上面的绿 M3 教师 CE 同 loss 一起生效——红/绿/蓝混训不拆辅助教学。
+            if red_bc is not None:
+                bc_obs = {"cards_": red_bc["cards"], "global_": red_bc["global"],
+                          "actions_": red_bc["actions"], "h_actions_": red_bc["h_actions"]}
+                (_, bc_logits, *_) = ts.apply_fn(
+                    params, init_rstate(args.rnn_type), bc_obs,
+                    method=TideRNNAgent.forward_with_mask)
+                bc_logits = jnp.where(red_bc["mask"] > 0.5, bc_logits, -1e9)
+                bc_logp = jax.nn.log_softmax(bc_logits, axis=-1)
+                bc_ce = -jnp.take_along_axis(
+                    bc_logp, red_bc["target"][:, None], axis=-1)[:, 0]
+                red_bc_loss = bc_ce.mean()
+                red_bc_hit = (jnp.argmax(bc_logits, axis=-1) == red_bc["target"]).mean()
+            else:
+                red_bc_loss = jnp.asarray(0.0, dtype=jnp.float32)
+                red_bc_hit = jnp.asarray(0.0, dtype=jnp.float32)
             loss = (pg_loss + args.vf_coef * v_loss - args.ent_coef * entropy
                     + args.aux_coef * aux_loss + args.mask_aux_coef * mask_loss
                     + args.keep_aux_coef * keep_loss
                     + args.belief_aux_coef * belief_loss
                     + args.gate_aux_coef * gate_loss
-                    + args.teacher_bc_coef * teacher_loss)
+                    + args.teacher_bc_coef * teacher_loss
+                    + (args.red_bc_coef * red_bc_loss if red_bc is not None else 0.0))
+            # 自锚（2026-12-11 红单锚；2026-12-12 扩成红、蓝各一份）：锚行上的前向 KL(π_ref ‖ π_θ)。
+            # 对 logits 的梯度 = π_θ − π_ref，策略与参照重合时恰为 0——是「偏离了才往回拉」的弹簧，
+            # 不像 CE-to-argmax 那样一味把参照 argmax 的概率推向 1（那会改掉参照自身的犹豫度）。
+            # 参照的非法行不计。各锚只在自己的锚行上平均、乘自己的系数；循环按 Python 级展开
+            # （anchor_coefs 是工厂期定下的元组），K=0 时本段为空。
+            anchor_diag = []
+            for _k in range(len(anchor_coefs)):
+                a_mask, a_ref = b_anchor[_k], b_ref_logp[_k]
+                a_legal = a_ref > -1e8
+                a_kl_rows = jnp.where(
+                    a_legal, jnp.exp(a_ref) * (a_ref - logp_all), 0.0
+                ).sum(axis=-1)                                              # (N,)
+                a_cnt = a_mask.sum()
+                a_kl = (a_kl_rows * a_mask).sum() / jnp.maximum(a_cnt, 1.0)
+                # 诊断（不进梯度）：锚行上当前 argmax 与参照 argmax 的一致率
+                a_hit = (((jnp.argmax(logits, axis=-1)
+                           == jnp.argmax(a_ref, axis=-1)).astype(jnp.float32)
+                          * a_mask).sum() / jnp.maximum(a_cnt, 1.0))
+                loss = loss + anchor_coefs[_k] * a_kl
+                anchor_diag += [a_kl, a_hit, a_cnt]
             # 诊断量（不进梯度）：k3 KL 估计（恒非负）与 clip 触发率——epoch≥2 才有意义
             approx_kl = ((ratios - 1.0) - logratio).mean()
             clipfrac = (jnp.abs(ratios - 1.0) > args.clip_coef).mean()
             return loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss,
                           keep_loss, belief_loss, belief_type_acc, gate_loss, gate_acc,
-                          teacher_loss, teacher_hit, t_mask.sum())
+                          teacher_loss, teacher_hit, t_mask.sum(),
+                          red_bc_loss, red_bc_hit, *anchor_diag)
 
         (loss, diag), grads = jax.value_and_grad(loss_fn, has_aux=True)(ts.params)
         ts = ts.apply_gradients(grads=grads)
         return ts, loss, diag
 
     return ppo_update
+
+
+def load_red_bc_samples(args):
+    """2026-12-11：预载脚本红局 BC 分片 → red_bc dict（供 make_ppo_update 的离线 CE）。
+    过滤 chosen 合法步；随机取 red_bc_samples 条；h_actions 零（与离线 BC 训练口径一致）。"""
+    if not args.red_bc_dir or args.red_bc_coef <= 0.0:
+        return None
+    from distill_student import parse_bc_bin
+    from tide_features import MAX_ACTIONS, N_ACTION_FEATURES, H_ACTIONS_SHAPE
+    recs = []
+    for f in sorted(Path(args.red_bc_dir).glob("bc_*.bin")):
+        for rec in parse_bc_bin(f):
+            n = int(rec["n_actions"])
+            ch = int(rec["chosen"])
+            if ch < 0 or ch >= n or n <= 0:
+                continue
+            recs.append(rec)
+    if not recs:
+        print(f"[red-bc] 目录 {args.red_bc_dir} 没有可用样本（red_bc_coef={args.red_bc_coef}）", flush=True)
+        return None
+    rng = np.random.default_rng(args.seed)
+    if len(recs) > args.red_bc_samples:
+        idx = rng.choice(len(recs), size=args.red_bc_samples, replace=False)
+        recs = [recs[i] for i in sorted(idx)]
+    cards = np.stack([r["cards"] for r in recs]).astype(np.float32)
+    globs = np.stack([r["global"] for r in recs]).astype(np.float32)
+    acts = np.zeros((len(recs), MAX_ACTIONS, N_ACTION_FEATURES), dtype=np.float32)
+    masks = np.zeros((len(recs), MAX_ACTIONS), dtype=np.float32)
+    targets = np.zeros((len(recs),), dtype=np.int32)
+    for i, r in enumerate(recs):
+        n = int(r["n_actions"])
+        acts[i, :n] = r["actions"]
+        masks[i, :n] = 1.0
+        targets[i] = int(r["chosen"])
+    h = np.zeros((len(recs),) + H_ACTIONS_SHAPE, dtype=np.float32)
+    print(f"[red-bc] 预载 {len(recs)} 条（from {args.red_bc_dir}，coef={args.red_bc_coef}）", flush=True)
+    return {
+        "cards": jnp.asarray(cards), "global": jnp.asarray(globs),
+        "actions": jnp.asarray(acts), "mask": jnp.asarray(masks),
+        "target": jnp.asarray(targets), "h_actions": jnp.asarray(h),
+    }
+
+
+# 自锚卡组族（2026-12-11 红；2026-12-12 加蓝）：每族一组参数 <族>_anchor_params / _coef / _theme，
+# 掩码、参照与读数固定按此顺序出。系数 >0 才启用。
+ANCHOR_FAMILIES = ("red", "blue")
+
+
+def anchor_coefs_of(args):
+    """启用中的自锚系数 → tuple（固定顺序 red、blue；coef>0 才在列）。make_ppo_update 据此在工厂期
+    定下锚项循环的长度（Python 级静态值），入批的 b_anchor / b_ref_logp（anchor_batch）与此同序同长。"""
+    coefs = [float(getattr(args, f"{fam}_anchor_coef", 0.0) or 0.0) for fam in ANCHOR_FAMILIES]
+    return tuple(c for c in coefs if c > 0.0)
+
+
+def validate_anchor_args(args):
+    """自锚参数校验（2026-12-11 红单锚；2026-12-12 两族同式）：命令行合并之后、起跑之前调用。
+
+    每族：系数须 ≥0（0=关）；>0 须给参照路径（存在性与逐叶结构在 _load_anchor_ref 里再校验）；
+    锚定卡组须为合法主题，且模型侧卡组要含它（否则没有锚行，锚恒空转——整个 run 白跑错口径，
+    在此响亮失败）。两族不可锚同一卡组：锚行重叠 = 同一批行重复计 KL，系数含义失效。"""
+    mt_spec = str(getattr(args, "model_theme", "") or "")
+    model_themes = [t.strip() for t in mt_spec.split(",") if t.strip()]
+    seen = {}
+    for fam in ANCHOR_FAMILIES:
+        coef = float(getattr(args, f"{fam}_anchor_coef", 0.0) or 0.0)
+        theme = str(getattr(args, f"{fam}_anchor_theme", fam))
+        if coef < 0.0:
+            raise SystemExit(f"[!] {fam}_anchor_coef 须 ≥0，得到 {coef}")
+        if coef > 0.0 and not getattr(args, f"{fam}_anchor_params", ""):
+            raise SystemExit(f"[!] {fam}_anchor_coef>0 须同时给 --{fam}-anchor-params（冻结参照策略）")
+        if theme not in THEME_KEYS:
+            raise SystemExit(f"[!] {fam}_anchor_theme 须为 {list(THEME_KEYS)}，得到 {theme!r}")
+        if coef > 0.0 and mt_spec and mt_spec != "all" and theme not in model_themes:
+            raise SystemExit(f"[!] 模型侧卡组 model_theme={mt_spec!r} 不含锚定卡组 "
+                             f"{theme!r}——锚恒为空；改 --{fam}-anchor-theme 或 --model-theme")
+        if coef > 0.0:
+            if theme in seen:
+                raise SystemExit(f"[!] 卡组 {theme!r} 同时被 {seen[theme]}_anchor 与 {fam}_anchor 锚定"
+                                 "——锚行重叠；同一卡组只留一个锚")
+            seen[theme] = fam
+
+
+def anchor_mask(rollout_data, theme):
+    """自锚锚行掩码（2026-12-11 红单锚；2026-12-12 按卡组通用）→ (学习者行数,) bool，与其它批元素
+    **同序同过滤**。
+
+    每个窗口的 data["model_theme"]（逐步所在局的模型卡组）先按 data["learner"] 过滤再比较主题——
+    窗口内非学习者/被剪枝的步不入批，掩码长度必须等于学习者行数（b_obs/b_actions 的行数），
+    否则与批错位（2026-12-11 首次起跑即在此崩：未过滤得 (512,) 对 (444,)）。"""
+    return np.concatenate([
+        np.asarray(d["model_theme"])[d["learner"]] == theme for d in rollout_data
+    ])
+
+
+def _load_anchor_ref(args, family, like_params):
+    """自锚（2026-12-11 红；2026-12-12 扩蓝）：载入某一族的冻结参照策略参数
+    （args.<族>_anchor_params = run 目录或 params.msgpack）。
+
+    参照必须与当前网络**逐叶同结构同形状**——自锚是在同一份 (obs, rstate, 身份 dropout 乘子) 上
+    比较两份策略的输出分布；任何叶子形状不符（改 channels/rnn_channels、增删头）都会让「锚」
+    锚到一棵部分重新初始化的树上，读数无意义，故此处响亮失败（**不做**形状匹配合并）。
+    系数 ≤0 → None（=关）；系数 >0 但没给路径 / 路径不存在同样响亮失败。"""
+    label = f"{family}_anchor"
+    coef = float(getattr(args, f"{label}_coef", 0.0) or 0.0)
+    if coef <= 0.0:
+        return None
+    spec = getattr(args, f"{label}_params")
+    if not spec:
+        raise SystemExit(f"[!] {label}_coef>0 须同时给 {label}_params"
+                         "（冻结参照策略的 params.msgpack 或所在目录）")
+    p = Path(spec)
+    if p.is_dir():
+        p = p / "params.msgpack"
+    if not p.exists():
+        raise SystemExit(f"[!] {label}_params 不存在：{p}")
+    with open(p, "rb") as f:
+        ref = flax.serialization.from_bytes(None, f.read())
+    ref_leaves, ref_treedef = jax.tree.flatten(ref)
+    like_leaves, like_treedef = jax.tree.flatten(like_params)
+    same = (ref_treedef == like_treedef and len(ref_leaves) == len(like_leaves)
+            and all(a.shape == b.shape and a.dtype == b.dtype
+                    for a, b in zip(ref_leaves, like_leaves)))
+    if not same:
+        raise SystemExit(
+            f"[!] {label}_params 与当前网络结构不一致（参照 {len(ref_leaves)} 叶 / 当前 "
+            f"{len(like_leaves)} 叶；treedef 相同={ref_treedef == like_treedef}）——自锚要求"
+            f"逐叶同形状，拒绝起跑：{p}")
+    print(f"[{family}-anchor] 参照策略 {p}（{sum(int(x.size) for x in ref_leaves):,} 参数，逐叶同结构同形状）"
+          f" | 锚定卡组 {getattr(args, f'{label}_theme')} | coef {coef}", flush=True)
+    return ref
+
+
+def load_red_anchor_params(args, like_params):
+    """红自锚参照（2026-12-11）：见 _load_anchor_ref（family="red"）。"""
+    return _load_anchor_ref(args, "red", like_params)
+
+
+def load_blue_anchor_params(args, like_params):
+    """蓝自锚参照（2026-12-12）：见 _load_anchor_ref（family="blue"）。"""
+    return _load_anchor_ref(args, "blue", like_params)
+
+
+def make_ref_logp(agent):
+    """自锚（2026-12-11 红；2026-12-12 扩蓝）：一份策略在整批上的对数概率（jit；只取 logits，不进梯度）。
+
+    口径与采样/更新两侧一致：同一份 incoming rstate、同一份身份 dropout 乘子（id_keep；None=关）、
+    模型内合法性 mask 之后再压同一份 key 行禁矩阵（-1e9）。两个用途：
+    - 传**参照参数**：参照冻结 → 每 update 只算一次，结果作为常量入批（4 个 epoch 内不变）；
+    - 传**当前参数**：得到「本窗口采样时该卡组策略离参照多远」的更新前读数（train 侧
+      <族>_anchor_kl_pre / <族>_anchor_hit_pre）。"""
+    @jax.jit
+    def ref_logp(policy_params, b_rstates, b_obs, b_id_keep, b_key_row_ban):
+        _, policy_logits, _ = agent.apply(policy_params, b_rstates, b_obs, id_keep=b_id_keep)
+        return jax.nn.log_softmax(jnp.where(b_key_row_ban, -1e9, policy_logits), axis=-1)
+
+    return ref_logp
+
+
+def anchor_batch(anchor_refs, args, rollout_data, ref_logp, cur_params,
+                 b_rstates, b_obs, b_id_keep, b_key_row_ban):
+    """训练侧自锚入批（2026-12-11 红单锚；2026-12-12 扩双卡组）→ (b_anchor, b_ref_logp, pre)。
+
+    anchor_refs = {族: 参照参数树 或 None}（train 启动时每族各载一份，_load_anchor_ref；关闭=None）。
+    只为**启用中的族**出一份掩码/参照，顺序同 anchor_coefs_of(args)（red、blue），ppo_update 的
+    锚项循环按同序取用：
+      b_anchor   tuple[K] of (N,) float32：锚行掩码（anchor_mask：模型执该族锚定卡组的学习者步）
+      b_ref_logp tuple[K] of (N, MAX_ACTIONS) float32：该族参照在整批上的对数概率——每 update 算一次，
+                 用的是同一份 incoming rstate / 身份 dropout 乘子 / key 行禁矩阵（参照冻结，epoch 间不变）
+      pre        {族: dict(rows, kl_pre, hit_pre)}：更新前漂移读数 = 本窗口采样时该卡组策略离参照
+                 多远（当前策略的 log-prob 各族共用、只前向一次；关闭的族 rows=0、读数 0）
+    掩码与其它批元素同序同过滤（anchor_mask）；无锚启用时返回两个空元组（ppo_update 不收锚参）。"""
+    pre = {fam: {"rows": 0, "kl_pre": 0.0, "hit_pre": 0.0} for fam in ANCHOR_FAMILIES}
+    masks, refs, cur_logp = [], [], None
+    for fam in ANCHOR_FAMILIES:
+        ref = anchor_refs.get(fam)
+        if ref is None:
+            continue
+        m_np = anchor_mask(rollout_data, getattr(args, f"{fam}_anchor_theme"))
+        m = jnp.array(m_np, dtype=jnp.float32)
+        ref_lp = ref_logp(ref, b_rstates, b_obs, b_id_keep, b_key_row_ban)
+        if cur_logp is None:
+            cur_logp = ref_logp(cur_params, b_rstates, b_obs, b_id_keep, b_key_row_ban)
+        rows = int(m_np.sum())
+        kl_rows = jnp.where(
+            ref_lp > -1e8, jnp.exp(ref_lp) * (ref_lp - cur_logp), 0.0).sum(axis=-1)
+        pre[fam] = {
+            "rows": rows,
+            "kl_pre": float((kl_rows * m).sum() / max(rows, 1)),
+            "hit_pre": float(((jnp.argmax(cur_logp, axis=-1) == jnp.argmax(ref_lp, axis=-1))
+                              .astype(jnp.float32) * m).sum() / max(rows, 1)),
+        }
+        masks.append(m)
+        refs.append(ref_lp)
+    return tuple(masks), tuple(refs), pre
+
+
+def anchor_stat_default(args, anchor_refs):
+    """每个 update 的自锚读数初值：关闭的族全程保持这份全 0（theme 空串、on=False）；
+    启用的族在 ppo_update 之后由 anchor_batch 的更新前读数与 loss 侧读数覆盖。"""
+    st = {}
+    for fam in ANCHOR_FAMILIES:
+        on = anchor_refs.get(fam) is not None
+        st[fam] = {"on": on, "coef": float(getattr(args, f"{fam}_anchor_coef", 0.0) or 0.0),
+                   "theme": (str(getattr(args, f"{fam}_anchor_theme", fam)) if on else ""),
+                   "rows": 0, "kl_pre": 0.0, "hit_pre": 0.0, "kl": 0.0, "hit": 0.0}
+    return st
+
+
+def anchor_stats_fields(st, family):
+    """stats.jsonl 的 <族>_anchor_* 七键（2026-12-11 红口径原样；2026-12-12 蓝同形）：
+    更新前的漂移读数 kl_pre / hit_pre 与「第 4 次 ppo_update 调用前」的 loss 侧读数 kl / hit_rate
+    （口径同 [T]/[R]：已走 3 步梯度）；锚行数 / 系数 / 锚定卡组。关闭的族全 0（对照跑可直接对账）。"""
+    s = st[family]
+    return {
+        f"{family}_anchor_kl_pre": round(float(s["kl_pre"]), 5),
+        f"{family}_anchor_hit_pre": round(float(s["hit_pre"]), 4),
+        f"{family}_anchor_kl": float(s["kl"]),
+        f"{family}_anchor_hit_rate": round(float(s["hit"]), 4),
+        f"{family}_anchor_rows": int(s["rows"]),
+        f"{family}_anchor_coef": s["coef"],
+        f"{family}_anchor_theme": s["theme"],
+    }
 
 
 @dataclass
@@ -444,6 +753,28 @@ class Args:
     # =288//3=96 → 每格 96 局 σ_Δ≈7pp（旧 48 局/格 σ≈10pp）——「训练内评估每格 ≥96 局」
     # 口径；沿革 2026-09-22 20→50。单模型主题 per_combo=288 → 每格 288 局更稳但时长×2
     # （绿/红/蓝专精 run 的 TIDE_TRAIN_OVERRIDE 已显式钉 48，不受本默认影响；P3 用本默认）。
+    # 2026-12-10：评估动作口径（0=采样，旧口径；1=argmax=部署口径）。只影响评估，不影响训练采样。
+    eval_argmax: int = 0
+    # 2026-12-11：红族离线 BC 辅助（与绿 M3 教师 CE 同一个 loss，一起生效）。红/绿/蓝混训时
+    # 用脚本红局的 (obs, chosen_row) 分片做策略头 CE 正则，避免红族像纯红训那样把绿能力冲掉、
+    # 也避免绿 M3 课程把红族冲掉；red_bc_dir = ScriptBcRecorder 分片目录（bc_*.bin），
+    # red_bc_coef>0 才启用，red_bc_samples = 预载样本数（默认 1024，控显存/耗时）。
+    red_bc_dir: str = ""
+    red_bc_coef: float = 0.0
+    red_bc_samples: int = 1024
+    # 自锚（2026-12-11 红；2026-12-12 加蓝）：把「模型执锚定卡组的学习者步」的策略锚到一份**冻结的
+    # 参照策略**（<族>_anchor_params，须与当前网络逐叶同形状；红现用于红 50k best，蓝用于「脚本蓝 →
+    # 行为克隆 → 蓝专精 RL」的 best——纯 BC 的 blue_bc_model 配对实战不够，见模块说明）。loss 项 =
+    # <族>_anchor_coef · KL(π_ref ‖ π_θ)，在 rollout 记录的真实 incoming rstate / 身份 dropout 乘子上算
+    # （见 make_ppo_update 的 b_anchor 注释）。
+    # 系数 >0 才启用（默认 0=关，旧行为零差）；<族>_anchor_theme = 被锚的模型卡组主题（默认同族）。
+    # 红、蓝两族可同时开（各一份参照、锚行按所在局的模型卡组分开）；不可锚同一卡组。
+    red_anchor_params: str = ""
+    red_anchor_coef: float = 0.0
+    red_anchor_theme: str = "red"
+    blue_anchor_params: str = ""
+    blue_anchor_coef: float = 0.0
+    blue_anchor_theme: str = "blue"
     # 每 2 万步保存（2026-11-18 循环治理 §6：run 1794909970 一次崩溃丢 88k 步 ≈2.6h——
     # 10 万间隔过大；2 万=崩溃损失上限 ~35min，保存开销占比可忽略）
     save_interval: int = 20_000
@@ -495,7 +826,8 @@ class Args:
     # P0 引导（2026-12-04 §16）：前 N 步训练里绿 T5 窗口收表（早期课程）。
     # 0=关（旧行为零差）；到 N 步自动退火回全表。档位：1=沃土首步 / 2=沃土+铺地+献+归根四段 /
     # 3=只教 M1/M2 / 4=M3 完整档（2026-12-10：按 M3 单步教师的「下一步」收表，四段 + 尾段；
-    # 教师无步就不收表——与 --teacher-bc-coef 的标签源同一个状态机 GreenStepTeacher.TryNextM3）。
+    # 教师无步就不收表——与 --teacher-bc-coef 的标签源同一个状态机 GreenStepTeacher.TryNextM3）/
+    # 5=M2+M3 完整档（2026-12-10：刻度 3 按 TryNextRow 的 M2 段收表、刻度 ≥5 按 TryNextM3）。
     green_guide_steps: int = 0
     green_guide_mode: int = 1
     green_guide_prob: float = 1.0
@@ -674,7 +1006,12 @@ def evaluate_greedy(agent_apply, params, env, args, num_episodes=20, opponent=No
             # 预言类别已由 C# ProphecyTypeMemory 在 LAE 侧定稿（2026-12-04 二次定案），
             # 这里不再按 belief_type 改选。
             rng, sub = jax.random.split(rng)
-            action = int(jax.random.categorical(sub, logits[0]))
+            # 2026-12-10：eval_argmax=1 → 部署口径 argmax（与 behavior_probe 的 argmax 臂同口径）；
+            # 默认 0 = 旧采样口径（P1 2026-11-25 定的训练内评估口径），行为零差。
+            if int(getattr(args, "eval_argmax", 0) or 0):
+                action = int(np.argmax(logits[0]))
+            else:
+                action = int(jax.random.categorical(sub, logits[0]))
             obs, reward, done, truncated, info = env.step(action)
             step_count += 1
             done = done or truncated
@@ -1074,7 +1411,16 @@ def train(args: Args):
     # PPO 更新步（jit + 整批前向）：定义在模块级 make_ppo_update——不连 Unity 也能单测更新链路。
     # rollout 记录每步 incoming rstate，更新期用同一 rstate（及同一身份 dropout 乘子）重算
     # logprob/value，与采样口径一致（ratio 首个 epoch 精确为 1）。
-    ppo_update = make_ppo_update(args)
+    red_bc = load_red_bc_samples(args)
+    ppo_update = make_ppo_update(args, red_bc)
+    # 自锚（2026-12-11 红；2026-12-12 扩蓝）：每个启用中的族一份冻结参照（逐叶同结构同形状校验；
+    # 关闭→None）+ 同口径对数概率前向（每 update 一次：各参照一次、当前策略一次——后者是更新前的
+    # 漂移读数，各锚共用）
+    anchor_refs = {fam: _load_anchor_ref(args, fam, train_state.params) for fam in ANCHOR_FAMILIES}
+    ref_logp = (make_ref_logp(agent)
+                if any(v is not None for v in anchor_refs.values()) else None)
+    # 启用中的族（顺序同 anchor_coefs_of）；ppo_update 诊断元组里每族占 3 项，按下标对回族名
+    anchor_fams_on = [fam for fam in ANCHOR_FAMILIES if anchor_refs[fam] is not None]
 
     # eval.jsonl 追加行（2026-11-02 训练管线加固）：每次评估每个口径一行——
     # win_rate 均为该口径自身数值；best 选点只消费 vs SimpleAI（vs_script）口径，
@@ -1441,6 +1787,9 @@ def train(args: Args):
                 pg_loss = v_loss = entropy = approx_kl = clipfrac = aux_loss = mask_loss = keep_loss = 0.0
                 explained_var = 0.0
                 aux_labeled_frac = 0.0
+                # 自锚（2026-12-11）：本窗口没有学习者步 → 无锚行，读数全 0（anchor_stat 取初值，
+                # 汇总处在 PPO Update 之后）
+                anchor_pre = {}
                 mask_valid_rows = 0
                 mask_pos_rate = 0.0
                 fixable_to_usable = 0.0
@@ -1556,16 +1905,30 @@ def train(args: Args):
                     b_id_keep = jnp.array(np.concatenate(
                         [d["id_keep"][d["learner"]] for d in rollout_data]), dtype=jnp.float32)
                 aux_labeled_frac = float(np.asarray(b_aux_mask).mean())
+                # 自锚（2026-12-11 红单锚；2026-12-12 扩红/蓝各一份）：锚行 = 模型执该锚锚定卡组的学习者步——
+                # 与其它批元素同序同过滤（data["model_theme"][data["learner"]]：窗口内非学习者/被剪枝的步
+                # 不入批，掩码长度必须等于学习者行数，否则与 b_obs 错位）。每个启用的锚一份参照 log-prob，
+                # 每 update 算一次——同一份 incoming rstate / 身份 dropout 乘子 / key 行禁矩阵（参照冻结，
+                # epoch 间不变）。再算一次**当前策略**的同口径 log-prob（各锚共用），得到更新前的漂移读数
+                # <族>_anchor_kl_pre / <族>_anchor_hit_pre（= 采样时该卡组策略离参照多远；
+                # 与 [A] 行的「第 4 次调用前」值不同口径）。
+                # 关闭的锚不占位：两族都关时两个元组为空，loss 不含锚项，jitted 计算与加自锚之前逐字相同。
+                b_anchor, b_ref_logp, anchor_pre = anchor_batch(
+                    anchor_refs, args, rollout_data, ref_logp, train_state.params,
+                    b_rstates, b_obs, b_id_keep, b_key_row_ban)
 
             # ==================== PPO Update（jit 整批，update 1 编译一次后亚秒级） ====================
             # 多 epoch 复用同批：epoch1 ratio=1（params 未动，等价纯 PG），epoch≥2 偏离
             # 采样口径、clip 窗口接管——单 epoch 时代 clip 恒不触发（2026-09-29 修正）。
+            # 诊断元组 = 前 17 项 + 每个启用的自锚 3 项（KL / argmax 一致率 / 锚行数），下标对齐 anchor_fams_on。
+            anchor_diag = []
             if not skip_update:
                 for _ in range(args.update_epochs):
                     train_state, loss, (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss,
                                         mask_loss, keep_loss, belief_loss,
                                         belief_type_acc, gate_loss, gate_acc,
-                                        teacher_loss, teacher_hit, teacher_row_cnt) = ppo_update(
+                                        teacher_loss, teacher_hit, teacher_row_cnt,
+                                        red_bc_loss, red_bc_hit, *anchor_diag) = ppo_update(
                         train_state, b_obs, b_rstates, b_actions,
                         b_old_logprobs, b_advantages, b_returns,
                         b_aux_labels, b_aux_mask, b_mask_target, b_mask_valid, b_id_keep,
@@ -1573,7 +1936,17 @@ def train(args: Args):
                         b_belief_type_target, b_belief_type_valid,
                         b_belief_hand_target, b_belief_deck_target, b_belief_name_valid,
                         b_gate_label, b_gate_mask, b_teacher_row,
+                        b_anchor, b_ref_logp,
                     )
+
+            # 自锚读数汇总（2026-12-11 红口径原样；2026-12-12 扩蓝）：关闭的族保持全 0；
+            # 启用的族 = anchor_batch 的更新前读数 + loss 侧读数（口径同 [T]/[R]：第 4 次调用前，已走 3 步梯度）
+            anchor_stat = anchor_stat_default(args, anchor_refs)
+            if not skip_update:      # 跳过更新的窗口没有 ppo_update 诊断、也没有 anchor_batch 读数 → 保持全 0
+                assert len(anchor_diag) == 3 * len(anchor_fams_on), (len(anchor_diag), anchor_fams_on)
+                for _i, _fam in enumerate(anchor_fams_on):
+                    _kl, _hit, _cnt = anchor_diag[3 * _i: 3 * _i + 3]
+                    anchor_stat[_fam].update(anchor_pre[_fam], kl=float(_kl), hit=float(_hit))
 
             update_time = time.time() - update_start
 
@@ -1648,6 +2021,17 @@ def train(args: Args):
                 "teacher_hit_rate": round(float(teacher_hit), 4),
                 "teacher_rows": teacher_rows,
                 "teacher_bc_coef": args.teacher_bc_coef,
+                # 2026-12-11 红族离线 BC 辅助：CE / BC argmax 命中率 / 预载条数 / 系数
+                "red_bc_loss": float(red_bc_loss),
+                "red_bc_hit_rate": round(float(red_bc_hit), 4),
+                "red_bc_samples": (int(red_bc["target"].shape[0]) if red_bc is not None else 0),
+                "red_bc_coef": args.red_bc_coef,
+                # 自锚（2026-12-11 红口径原样；2026-12-12 扩蓝，blue_anchor_* 七键同形）：更新前的漂移读数
+                # （采样时锚行上 KL(π_ref‖π_当前) / argmax 一致率）与「第 4 次 ppo_update 调用前」的 loss 侧
+                # 读数（口径同 [T]/[R]：已走 3 步梯度）；锚行数 / 系数 / 锚定卡组。关闭的族全 0
+                # （对照跑可直接对账）。
+                **anchor_stats_fields(anchor_stat, "red"),
+                **anchor_stats_fields(anchor_stat, "blue"),
                 "key_mask_banned_frac": round(key_mask_banned_frac, 4),
                 "identity_dropout": args.identity_dropout,
                 "alpha": [round(w, 4) for w in pathway_weights(train_state.params)],
@@ -1786,6 +2170,18 @@ def train(args: Args):
                 if args.teacher_bc_coef > 0.0:
                     print(f"  [T] teacher_bc_loss {float(teacher_loss):.4f} | 行命中率 {float(teacher_hit):.1%} | "
                           f"计 CE 行 {teacher_rows} | coef {args.teacher_bc_coef}", flush=True)
+                # 2026-12-11 红族离线 BC 辅助（与绿 M3 教师 CE 同 loss 一起生效）
+                if args.red_bc_coef > 0.0 and red_bc is not None:
+                    print(f"  [R] red_bc_loss {float(red_bc_loss):.4f} | BC 命中率 {float(red_bc_hit):.1%} | "
+                          f"样本 {int(red_bc['target'].shape[0])} | coef {args.red_bc_coef}", flush=True)
+                # 自锚（2026-12-11 红；2026-12-12 扩蓝）：每个启用的锚一行 [A]——更新前漂移读数（本窗口
+                # 采样时）+ loss 侧读数（口径同 [R]/[T]）。红那行与扩蓝之前逐字相同。
+                for _fam in anchor_fams_on:
+                    _s = anchor_stat[_fam]
+                    print(f"  [A] {_fam}_anchor 更新前 KL {_s['kl_pre']:.4f} / argmax 一致 "
+                          f"{_s['hit_pre']:.1%} | loss 侧 KL {_s['kl']:.4f} / "
+                          f"{_s['hit']:.1%} | 锚行 {_s['rows']} | coef {_s['coef']}"
+                          f" | 卡组 {_s['theme']}", flush=True)
                 # 对手池轮换证据（2026-11-02 C 期）：累计来源分布单独成行——分主题/分快照
                 # 可直接对账（与 stats.jsonl 的 oppPool 字段、info.opponentSource 同口径）
                 if args.opponent_pool != "current" or args.fsp:
@@ -2166,6 +2562,31 @@ if __name__ == "__main__":
                              "开关 TIDE_M3_TEACHER=1，经 info.teacherRow 下发），只进 loss、不进 reward；"
                              "P2（M1/M2）跑过 0.2；2026-12-10 M3 两段课程跑 0.1。"
                              "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--red-anchor-params", default=None,
+                        help="红自锚的冻结参照策略（2026-12-11；run 目录或 params.msgpack，须与当前"
+                             "网络逐叶同形状——不符直接拒跑）。锚=在模型执 --red-anchor-theme 卡组的"
+                             "学习者步上把策略拉回该参照（RL 策略自身，不是脚本）；与 --red-anchor-coef 配合，"
+                             "默认关。优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--red-anchor-coef", type=float, default=None,
+                        help="红自锚权重（默认 0=关）：锚行上前向 KL(π_ref‖π_θ)·coef 进 loss"
+                             "（带 rollout 的真实 incoming rstate 与身份 dropout 乘子）。>0 须同时给"
+                             " --red-anchor-params。优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--red-anchor-theme", default=None,
+                        help="红自锚锚定的模型卡组主题（默认 red；可选 red/green/blue）。"
+                             "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--blue-anchor-params", default=None,
+                        help="蓝自锚的冻结参照策略（2026-12-12；run 目录或 params.msgpack，须与当前"
+                             "网络逐叶同形状——不符直接拒跑）。机制同 --red-anchor-*；参照来源不同：蓝没有"
+                             " RL 专项，用「脚本蓝局 → 行为克隆 → 蓝专精 RL」得到的策略。可与红锚同时开，"
+                             "两族不可锚同一卡组。优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--blue-anchor-coef", type=float, default=None,
+                        help="蓝自锚权重（默认 0=关）：模型执 --blue-anchor-theme 卡组的学习者步上"
+                             "前向 KL(π_ref‖π_θ)·coef 进 loss（带 rollout 的真实 incoming rstate 与身份"
+                             " dropout 乘子）。>0 须同时给 --blue-anchor-params。"
+                             "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--blue-anchor-theme", default=None,
+                        help="蓝自锚锚定的模型卡组主题（默认 blue；可选 red/green/blue）。"
+                             "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
     parser.add_argument("--key-mask-expand", type=int, default=None,
                         help="key 铺地行退火·窄禁段长（v24 P2，默认 50000）：step<该值只禁"
                              "「烧手里最后一张归根/阿格洛斯」（动作特征 [8]==2）。0=与 until 对齐语义见 until")
@@ -2198,13 +2619,14 @@ if __name__ == "__main__":
                         help="P0 引导（2026-12-04 §16，默认 0=关）：前 N 步训练里，绿 T5 窗口第一动作"
                              "只露「沃土」行（+EndTurn）——随机初策略在「不打沃土不许献 + 沃土不可当土地烧」"
                              "双闸下只能空过（20k 实测 1/36 胜）。到 N 步自动退火回全表（回滚=0 或不传）。")
-    parser.add_argument("--green-guide-mode", type=int, default=None, choices=(0, 1, 2, 3, 4),
+    parser.add_argument("--green-guide-mode", type=int, default=None, choices=(0, 1, 2, 3, 4, 5),
                         help="P0 引导档（默认 1，仅 --green-guide-steps>0 时生效）："
                              "1=T5 沃土首步 / 2=沃土 + 铺到 11（第二段；沃土打完池还 <11 时只露铺地行） / "
                              "3=只教 M1/M2（T5 的献/归根/铺地/沃土不引导，M3 交模型自己学；"
                              "刻度 3 的补归根保留） / "
                              "4=M3 完整档（2026-12-10：刻度 ≥5 按 M3 单步教师的下一步收表——沃土/铺地/献/归根"
-                             "四段 + 尾段阿格洛斯或小精灵；教师给不出步就不收表、绝不造空表） / 0=关。")
+                             "四段 + 尾段阿格洛斯或小精灵；教师给不出步就不收表、绝不造空表） / "
+                             "5=M2+M3 完整档（2026-12-10：刻度 3 按 M2 教师收表、刻度 ≥5 按 M3 教师） / 0=关。")
     parser.add_argument("--green-guide-prob", type=float, default=None,
                         help="引导局占比（2026-12-05，默认 1.0=每局都引导）：<1 时每局 reset 掷一次，"
                              "未命中本局 greenGuide=0（混合课程）。单行引导下被引导步 logprob≈0、没有策略梯度，"
@@ -2365,6 +2787,17 @@ if __name__ == "__main__":
         args.teacher_bc_coef = cli.teacher_bc_coef
     if args.teacher_bc_coef < 0.0:
         raise SystemExit(f"[!] teacher_bc_coef 须 ≥0，得到 {args.teacher_bc_coef}")
+    # 自锚（2026-12-11 红；2026-12-12 扩蓝，两族同式）：命令行优先；随后统一校验（coef 须 ≥0、0=关，
+    # >0 须给参照；锚定卡组须为合法主题且模型侧卡组要含它——否则没有锚行，锚恒空转，整个 run 白跑
+    # 错口径；两族不可锚同一卡组）
+    for _fam in ANCHOR_FAMILIES:
+        if getattr(cli, f"{_fam}_anchor_coef") is not None:
+            setattr(args, f"{_fam}_anchor_coef", getattr(cli, f"{_fam}_anchor_coef"))
+        if getattr(cli, f"{_fam}_anchor_params") is not None:
+            setattr(args, f"{_fam}_anchor_params", getattr(cli, f"{_fam}_anchor_params"))
+        if getattr(cli, f"{_fam}_anchor_theme") is not None:
+            setattr(args, f"{_fam}_anchor_theme", getattr(cli, f"{_fam}_anchor_theme"))
+    validate_anchor_args(args)
     if cli.key_mask_expand is not None:
         args.key_mask_expand = cli.key_mask_expand
     if cli.key_mask_until is not None:
@@ -2430,7 +2863,7 @@ if __name__ == "__main__":
         args.green_guide_prob_end = -1.0
     if args.green_guide_steps < 0:
         raise SystemExit(f"[!] green_guide_steps 须 ≥0，得到 {args.green_guide_steps}")
-    if args.green_guide_mode not in (0, 1, 2, 3, 4):
+    if args.green_guide_mode not in (0, 1, 2, 3, 4, 5):
         raise SystemExit(f"[!] green_guide_mode 须为 0/1/2/3/4，得到 {args.green_guide_mode}")
     if not 0.0 < float(args.green_guide_prob) <= 1.0:
         raise SystemExit(f"[!] green_guide_prob 须在 (0,1]，得到 {args.green_guide_prob}")
@@ -2524,7 +2957,8 @@ if __name__ == "__main__":
     # P0 引导 / P8 学习率（2026-12-04 §16）：启动横幅与 config.json / stats.jsonl 同名字段对账
     _guide_desc = {1: "T5 窗口只露沃土首步", 2: "T5 沃土 + 铺到 11",
                    3: "只教 M1/M2（T5/M3 不引导）",
-                   4: "M3 完整档（刻度 ≥5 按 M3 教师下一步收表：四段 + 尾段）"}.get(args.green_guide_mode, "")
+                   4: "M3 完整档（刻度 ≥5 按 M3 教师下一步收表：四段 + 尾段）",
+                   5: "M2+M3 完整档（刻度 3 按 M2 教师、刻度 ≥5 按 M3 教师收表）"}.get(args.green_guide_mode, "")
     print(f"  Green guide: {args.green_guide_mode if args.green_guide_steps > 0 else 0}"
           + (f"（前 {args.green_guide_steps} 步 {_guide_desc}，之后自动退火"
              f"；引导局占比 {args.green_guide_prob:.2f}"
@@ -2558,6 +2992,13 @@ if __name__ == "__main__":
     print(f"  Identity dropout: {args.identity_dropout}"
           + ("（v25 去背卡默认 0.5；0 = 关，评估/导出恒关）" if args.identity_dropout > 0
              else "（关）"))
+    # 自锚（2026-12-11 红；2026-12-12 扩蓝）：启动横幅与 config.json / stats.jsonl 同名字段对账
+    for _fam in ANCHOR_FAMILIES:
+        if getattr(args, f"{_fam}_anchor_coef") > 0.0:
+            print(f"  {_fam.capitalize()} anchor: {getattr(args, f'{_fam}_anchor_theme')} 卡组的学习者步"
+                  f" → 冻结参照 {getattr(args, f'{_fam}_anchor_params')}"
+                  f" | KL(π_ref‖π_θ)·{getattr(args, f'{_fam}_anchor_coef'):g}"
+                  f"（带真实 rstate/身份 dropout 乘子；stats: {_fam}_anchor_kl_pre/hit_pre）")
     print(f"  Eval themes: {', '.join(parse_eval_themes(args.eval_theme))}"
           f"（每主题 {args.eval_episodes} 局；6 格=模型执三套 × 先/后手；早停/best 选择口径"
           f"= 17 格矩阵 Δ 中位数〔P1 2026-11-25〕，矩阵无数据回落 6 格 margin）")

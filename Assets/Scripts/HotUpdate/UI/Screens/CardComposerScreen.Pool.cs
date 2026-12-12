@@ -275,7 +275,8 @@ namespace SynergyUI
                 }
             }
 
-            // ---- 卡行（2026-10-27 行模板：f18 名称+右侧 f16 标签+26 圆片费标；详情走悬浮） ----
+            // ---- 卡行（2026-10-27 行模板：f18 名称+右侧 f16 标签+26 圆片费标；详情文案在下方 Describe——
+            // 2026-12-10 起右栏不在讲解范围，悬浮不上条，要看详情点行载入中间） ----
             var card = item.Card;
             bool selected = !string.IsNullOrEmpty(_editingOriginalId) && card.ID == _editingOriginalId;
             bool broken = (card.Effects ?? new List<CardEffectData>())

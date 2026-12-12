@@ -362,6 +362,9 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
               seats = 每步行动方座次；next_seat = 窗口末携带 obs 的行动方座次
               （bootstrap 符号用）；中途 toPlay 缺失则两者置 None
               learner = 每步是否学习者决策（无快照对手时恒 True）
+              model_theme (T,) 字符串 = 每步所在局的模型侧卡组主题 key（red/green/blue；""=未知，
+              旧调用方宿主无 carry_ep_theme 时）——2026-12-11 红自锚按它挑「执锚定卡组的学习者步」；
+              不参与任何标签/损失口径
               aux_labels (num_steps, 3) float32 = 辅助头标签 [剩余步数/512, timeout,
               本局到达链目标态]——二期 S1-4 + S3-3（2026-11-26），
               aux_mask (num_steps,) float32 = 1 表示该步标签有效——二期 S1-4
@@ -396,6 +399,10 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
     dones_list = []
     values_list = []
     learner_list = []
+    # 每步所在局的模型侧卡组主题（2026-12-11 红自锚：train 侧按「执某套的学习者步」挑锚行）。
+    # 取 env.carry_ep_theme——与 EpisodeStats.theme 同源（调用方首局登记、局末 reset 后刷新）；
+    # 非 setattr 宿主/旧调用方缺该属性 → ""（锚行自然为空）。
+    theme_list = []
     seats_list = [] if seat is not None else None
     episodes = []
     ep_ret, ep_len, ep_shaping = pending
@@ -520,6 +527,7 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
         # 记录
         obs_list.append(obs)
         actions_list.append(action_np)
+        theme_list.append(str(getattr(env, "carry_ep_theme", "") or ""))
         if seats_list is not None:
             seats_list.append(seat)
         keep_list.append(cur_keep)
@@ -700,6 +708,8 @@ def rollout_single_env(agent_apply, params, env, obs, rstate, num_steps, rng, rn
         "seats": np.array(seats_list, dtype=np.int32) if seats_list is not None else None,
         "next_seat": seat if seats_list is not None else None,
         "learner": np.array(learner_list, dtype=np.bool_),
+        # 每步所在局的模型侧卡组主题 key（red/green/blue；""=未知）——(T,) 字符串数组，与 learner 同序
+        "model_theme": np.asarray(theme_list) if theme_list else np.zeros(0, dtype="<U1"),
         # 辅助头标签 + 身份 dropout 乘子（二期 S1-4/S1-2；口径见 docstring）
         "aux_labels": aux_labels,
         "aux_mask": aux_mask,

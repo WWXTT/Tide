@@ -148,9 +148,17 @@ namespace SynergyUI
         /// 不会清掉音效），本口只把解析好的最终分型写入组件：显式 sfx 参数优先，其次按钮名分型
         /// <see cref="ButtonSfxOrNull"/>，再回落屏默认 <see cref="DefaultButtonSfx"/>（主界面=确认音）。
         /// 声音只挂本接线层一处——UIManager.Back 等导航口不再播，避免与按钮音叠加。</summary>
-        protected UButton BindButton(string name, Action onClick, SfxId? sfx = null)
+        protected UButton BindButton(string name, Action onClick, SfxId? sfx = null) =>
+            BindButtonUnder(Root, name, onClick, sfx);
+
+        /// <summary>在指定范围内深度按名查找按钮并接线（2026-12-10 增：同名节点并存时限定范围——
+        /// <see cref="BindButton(string, Action, SfxId?)"/> 在 Root 下按层级序深扫，先命中的若是同名
+        /// 非按钮节点就报「节点无 Button 组件」且绑不上；先例=CardUI 类型三钮 type/biology 与卡面
+        /// ACard 实例内部的同名立绘块）。查找/接线/点击音口径与 BindButton 完全一致，只是查找根换成
+        /// <paramref name="scope"/>（null=查无，同样报缺节点）。</summary>
+        protected UButton BindButtonUnder(RectTransform scope, string name, Action onClick, SfxId? sfx = null)
         {
-            var rt = Find(name);
+            var rt = FindUnder(scope, name);
             var btn = rt != null ? rt.GetComponentInChildren<UButton>(true) : null;
             if (btn == null)
             {

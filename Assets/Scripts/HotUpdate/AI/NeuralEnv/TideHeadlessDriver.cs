@@ -301,6 +301,18 @@ namespace CardCore.AI.NeuralEnv
         private static readonly bool _m3Teacher =
             Environment.GetEnvironmentVariable("TIDE_M3_TEACHER") == "1";
 
+        // ---- M2 单步教师（2026-12-10，M1 宏 + M2 模型）----
+        /// <summary>M2 教师 CE 标签开关：环境变量 `TIDE_M2_TEACHER=1`（进程级，默认关 = teacherRow 恒 -1）。
+        /// 开 = 模型座刻度 3 的主阶段停靠给 `GreenStepTeacher.TryNextRow`（M2 段）的行下标；与
+        /// `TIDE_ROUTE_M2_MACRO=0` 配套——M1 仍由路线宏代跑，M2 交给模型。标签只进 loss（CE），不进 reward。</summary>
+        private static readonly bool _m2Teacher =
+            Environment.GetEnvironmentVariable("TIDE_M2_TEACHER") == "1";
+
+        /// <summary>路线宏是否代跑 M2：环境变量 `TIDE_ROUTE_M2_MACRO=0` 关（默认开 = 旧行为零差）。
+        /// 关 = M1 仍宏、M2 窗口留给模型（M2 课程）。</summary>
+        private static readonly bool M2Macro =
+            Environment.GetEnvironmentVariable("TIDE_ROUTE_M2_MACRO") != "0";
+
         /// <summary>M3 课程·模型座减费落点钩子的作用域开关（环境变量 `TIDE_M3_SEAT_ORDER=1`，默认关）。
         /// 开 = <see cref="ModelSeatTargetOrder"/> 在刻度 ≥5 的循环卡组局不再要求路线激活（RouteActive）。
         /// 来由：路线激活的一次判只在「刻度 1 的模型停靠点」做，前缀重放（greenPrefixMode=3，脚本打到刻度 5
@@ -474,7 +486,7 @@ namespace CardCore.AI.NeuralEnv
 
         /// <summary>P0 引导档（2026-12-04 §16）：0=关 / 1=T5 窗口沃土首步 / 2=沃土+铺地+献+归根四段 /
         /// 3=只教 M1/M2 / 4=M3 完整档（2026-12-10：按 M3 单步教师的「下一步」收表，四段 + 尾段，
-        /// 见 LegalActionEnumerator.ApplyGreenM3Guide）。
+        /// 见 LegalActionEnumerator.ApplyGreenM3Guide）/ 5=M2+M3 完整档（刻度 3 按 M2 教师、≥5 按 M3 教师）。
         /// reset 协议 greenGuide 下发（每局都发，含 0）；训练侧按 global_step 退火，评估/脚本局恒 0。
         /// 只影响主表露出的行集（LegalActionEnumerator.ApplyGreenBloomGuide），不改判据/不改脚本。</summary>
         public void SetGreenGuideMode(int mode)
@@ -1905,7 +1917,7 @@ namespace CardCore.AI.NeuralEnv
                 }
                 return false;
             }
-            if (t == 3 && _routeM2 == 0
+            if (t == 3 && M2Macro && _routeM2 == 0
                 && GreenPlan.M1Completed(_core, me))
             {
                 if (GreenOptionExecutor.CanStart(_core, me, GreenOptionExecutor.ModeOpenT4))
@@ -1976,6 +1988,24 @@ namespace CardCore.AI.NeuralEnv
                 GreenPlan.RouteActive = GreenPlan.RouteKeyReady(_core, stop.Decider);
             }
             int teacherRow = -1;
+            // 2026-12-10 M2 单步教师（M1 宏 + M2 模型）：TIDE_M2_TEACHER=1 且下一停靠点是模型座主阶段、
+            // 刻度 3、路线未走完（GreenStepTeacher.RouteStepWindow）→ 给 M2 段的下一步行号（TryNextRow，
+            // 逐段镜像 ApplyOpenT4：铺到 3/6 → 沃土#2 → 精灵 → 全献 → 归根 → 回铺 → 沃土#3）。
+            // 与 M3 块互斥（刻度 3 vs ≥5）；标签只进 CE，不代执行。
+            if (_m2Teacher && stop.Decider != null && ReferenceEquals(stop.Decider, _modelPlayer)
+                && !stop.ResponseStop && !TargetPickGate.HasPending
+                && GreenPlan.TurnScale(_core, stop.Decider) == 3
+                && GreenPlan.RouteActive   // 2026-12-10：非路线局不计分母（TryNextRow 会 route-off，那是无教学局不是 miss）
+                && GreenStepTeacher.RouteStepWindow(_core, stop.Decider))
+            {
+                _teacherSteps++;
+                bool hasM2 = GreenStepTeacher.TryNextRow(_core, stop.Decider, stop.Legal,
+                    out teacherRow, out string whyM2);
+                if (hasM2 && teacherRow >= 0) _teacherHits++;
+                if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
+                    Console.WriteLine($"[m2-teach] seat={SeatOf(stop.Decider)} row={teacherRow}"
+                        + $" hit={(hasM2 && teacherRow >= 0 ? 1 : 0)} why={whyM2 ?? "-"} rows={stop.Legal.Actions.Count}");
+            }
             // 2026-12-10 M3 单步教师（两段课程 + 对照臂）：TIDE_M3_TEACHER=1 且下一停靠点是**模型座的主阶段**
             // 决策、刻度 ≥5、循环卡组（GreenStepTeacher.M3Window）→ 给「setup 链下一步」的行下标
             // （GreenStepTeacher.TryNextM3：垫地 → 沃土 → 垫地 → 献 → 归根 → 回铺 → 阿格洛斯 / 精灵）。

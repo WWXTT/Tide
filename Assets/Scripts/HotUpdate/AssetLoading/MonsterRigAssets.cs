@@ -18,6 +18,9 @@ namespace Tide.HotUpdate
     /// Tools/打包/YooAsset资源打包 对齐）。
     /// 失败不静默：真机生物名单空打 Error；调用方回落占位（MonsterModelResolver 占位胶囊/卡面占位图）。
     /// 建筑名单空不报错——结界没有建筑时回落三件模型，属正常态。
+    /// 世界观（2026-12-10 增 <see cref="WorldOf"/>）：名单不带世界观，按名回查库内文件夹
+    /// &lt;类别&gt;/&lt;世界观&gt;/&lt;模型名&gt;/ 的中间一层——只有编辑器做得到（源目录在场）；
+    /// 真机无目录可查，一律 null。
     /// </summary>
     public static class MonsterRigAssets
     {
@@ -46,11 +49,23 @@ namespace Tide.HotUpdate
         private static string[] _names;
         private static string[] _buildingNames;
         private static readonly Dictionary<string, Sprite> _previewCache = new Dictionary<string, Sprite>();
+#if UNITY_EDITOR
+        /// <summary><see cref="WorldOf"/> 的按名缓存（含查无的 null，防逐名重扫目录）。编辑器专有——
+        /// 真机没有源目录可查，WorldOf 恒 null 不走缓存。</summary>
+        private static readonly Dictionary<string, string> WorldCache = new Dictionary<string, string>();
+#endif
 
         /// <summary>关域重载（Enter Play Mode Options）时建筑名单重新扫：编辑器里两次播放之间可能刚加了建筑。
-        /// 生物名单 _names 不在此列（原行为不动：内容与目录无关紧要时可沿用）。</summary>
+        /// 生物名单 _names 不在此列（原行为不动：内容与目录无关紧要时可沿用）。世界观缓存同批清空
+        /// （2026-12-10）：两次播放之间模型可能挪了世界观文件夹，WorldOf 回查要吃到新位置。</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetBuildingStatics() => _buildingNames = null;
+        private static void ResetBuildingStatics()
+        {
+            _buildingNames = null;
+#if UNITY_EDITOR
+            WorldCache.Clear();
+#endif
+        }
 
         /// <summary>模型 prefab；null=未命中，调用方回落占位。</summary>
         public static GameObject LoadPrefab(string name)
@@ -130,6 +145,40 @@ namespace Tide.HotUpdate
                 list.Add(n);
         }
 #endif
+
+        /// <summary>模型所在世界观（库目录 &lt;类别&gt;/&lt;世界观&gt;/&lt;模型名&gt;/ 的中间一层目录名，如 Fantasy；
+        /// 结界建筑同构 Building/&lt;世界观&gt;/&lt;建筑名&gt;/）。2026-12-10 增：卡牌组合界面左栏「风格」筛选
+        /// （field-art-style）的数据源——选项跟着库内现有文件夹走，不在代码里写死。
+        /// 编辑器=直扫源目录按名定位，口径同 <see cref="ModelDirEditor"/>（只认裸名；以同名 prefab 在场为准，
+        /// 不要求立绘 png；人类/怪物/建筑三根都查；下划线开头的世界观目录不算，同 SyntyLibrary）——
+        /// 模型挪了文件夹，下次进播放即跟着变（缓存随 <see cref="ResetBuildingStatics"/> 清空）。
+        /// 真机查不到：名单 #names/#buildings 是平铺名、不带世界观——返回 null，调用方按「无风格信息」处理
+        /// （风格筛选在真机无选项、整行隐藏；要真机可用须让名单带上世界观）。
+        /// null=库内无此模型 / 非编辑器平台。</summary>
+        public static string WorldOf(string name)
+        {
+#if UNITY_EDITOR
+            if (string.IsNullOrEmpty(name) || name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) return null;
+            if (WorldCache.TryGetValue(name, out var cached)) return cached;
+            string world = null;
+            foreach (var root in new[] { HumanoidRoot, MonsterRoot, BuildingRoot })
+            {
+                if (!System.IO.Directory.Exists(root)) continue;
+                foreach (var worldDir in System.IO.Directory.GetDirectories(root))
+                {
+                    if (System.IO.Path.GetFileName(worldDir).StartsWith("_", StringComparison.Ordinal)) continue;
+                    if (!System.IO.File.Exists(worldDir + "/" + name + "/" + name + ".prefab")) continue;
+                    world = System.IO.Path.GetFileName(worldDir);
+                    break;
+                }
+                if (world != null) break;
+            }
+            WorldCache[name] = world;
+            return world;
+#else
+            return null;
+#endif
+        }
 
     /// <summary>预览图子精灵（Multiple 模式）：取 rect 面积最大者。2026-10-16 定案（用户：
         /// 「下有 _0/_1 类似情况一律显示 _0」）：多切片表的其余切片是自动切片碎片（8×8 级），

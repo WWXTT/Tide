@@ -237,6 +237,14 @@ namespace CardCore.AI.NeuralEnv
             row = -1;
             var pick = GreenOptionExecutor.PickBurnCard(core, me, retain, coverBill);
             if (pick == null) { why = "lay:no-pick"; return false; }
+            // 2026-12-10 M2 课程修（对拍实测 21 次 lay:row-missing:color=Green）：macro 色行只折叠
+            // **非 key** 牌；执行器 PickBurnCard 在 key 预算富余时会挑到 key（沃土/归根/阿格洛斯），
+            // 表里没有对应 macro 行。这种 pick 换成引擎的 fold 挑牌（与 macro 行 Apply 同一函数）。
+            if (GreenPlan.IsKeyForLandFold(core, me, pick, null))
+            {
+                pick = LegalActionEnumerator.PickLandFoldCard(core, me);
+                if (pick == null) { why = "lay:key-only"; return false; }
+            }
             var color = GreenOptionExecutor.PickLandColor(core, me, pick, coverBill);
             if (!color.HasValue) { why = "lay:no-color"; return false; }
             var want = new TideAction
@@ -247,6 +255,18 @@ namespace CardCore.AI.NeuralEnv
                 PickMode = 3,
             };
             row = LegalActionEnumerator.FindRowIndex(legal.Actions, want);
+            if (row < 0)
+            {
+                // 兜底：折叠表在少数局面不出该色 macro 行 → 退到该卡的逐张铺地行（同卡同色）。
+                var perCard = new TideAction
+                {
+                    Type = TideActionType.PlayLand,
+                    Card = pick,
+                    ModeIndex = (int)color.Value,
+                    PickMode = 0,
+                };
+                row = LegalActionEnumerator.FindRowIndex(legal.Actions, perCard);
+            }
             why = row >= 0 ? null : $"lay:row-missing:color={color.Value}";
             return row >= 0;
         }

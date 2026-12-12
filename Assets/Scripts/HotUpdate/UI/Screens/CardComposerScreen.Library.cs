@@ -81,7 +81,8 @@ namespace SynergyUI
             if (!RowPassFilters(title + "\n" + (summary ?? ""), null)) return;
             _libItems.Add(new LibRowData
             {
-                Kind = 4, Text = title, // v2：单行显示（summary 参与过滤；悬浮经 SummaryOverride 展示）
+                Kind = 4, Text = title, // v2：单行显示（summary 参与过滤、经 SummaryOverride 供 Describe 文案——
+                // 2026-12-10 起右栏不在讲解范围，悬浮不上条）
                 ClickAction = onClick, Tag = tag, SummaryOverride = summary, H = LibRowH,
             });
         }
@@ -493,7 +494,8 @@ namespace SynergyUI
                 }
             }
 
-            // ---- 效果行（v2：f14 名称+右侧 f12 标签+费标；摘要走悬浮） ----
+            // ---- 效果行（v2：f14 名称+右侧 f12 标签+费标；摘要文案供 Describe——2026-12-10 起右栏不在
+            // 讲解范围，悬浮不上条） ----
             var graph = item.Graph;
             var name = item.Preset ? "［预设］" + item.Text : item.Text; // 预设段前缀（同卡池预设卡行口径）
             var summary = item.SummaryOverride ?? "";

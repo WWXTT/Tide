@@ -37,13 +37,14 @@ namespace CardCore.AI
         public static int SacrificeCastTurn;
 
         /// <summary>P0 引导（2026-12-04）：绿 T5 窗口「先打沃土」的引导档（0=关 / 1=沃土首步 / 2=四段全程 /
-        /// 3=只教 M1/M2 / 4=M3 完整档）。
+        /// 3=只教 M1/M2 / 4=M3 完整档 / 5=M2+M3 完整档）。
         /// reset 协议 greenGuide 下发，训练侧按 global_step 退火（train 的 --green-guide-steps）：
         /// 早期强制把「沃土」摆到模型面前（随机初策略在「不打沃土不许献 + 沃土不可当土地烧」
         /// 双闸下只能空过，20k 实测 1/36 胜），退火后回全表由策略自己决定。
         /// 只作用于 LegalActionEnumerator.Enumerate 的模型主表；脚本/评估不下发=0（零行为差）。
-        /// 2026-12-10 档 4：不走本类下面四个段判据，改按 M3 单步教师的「下一步」收表
-        /// （LegalActionEnumerator.ApplyGreenM3Guide）；1/2/3 档的判据与行为逐位不变。</summary>
+        /// 2026-12-10 档 4/5：不走本类下面四个段判据，改按单步教师的「下一步」收表
+        /// （4=刻度 ≥5 → ApplyGreenM3Guide；5=刻度 3 → ApplyGreenM2Guide、≥5 → M3）；
+        /// 1/2/3 档的判据与行为逐位不变。</summary>
         public static int GuideMode;
 
         /// <summary>M1 判别闸（2026-12-07 用户口径「辅助只减操作负担，不减判断」）：

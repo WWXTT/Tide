@@ -1,0 +1,11 @@
+{
+  "time": "2026-12-11 04:05:51",
+  "step": 25600,
+  "update": 50,
+  "win_rate": -0.18648148148148153,
+  "select_label": "17格中位Δ(P1)",
+  "wins": 134,
+  "draws": 0,
+  "avg_length": 43.50925925925926,
+  "baseline_era": "v26rules-20261209e1-script-100"
+}

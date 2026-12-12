@@ -12,9 +12,10 @@ using UInputField = TMPro.TMP_InputField;
 namespace SynergyUI
 {
     /// <summary>
-    /// 卡牌合成界面（2026-10-01 预制体化；2026-10-16 prefab 用户重做对接）：
-    /// 顶栏=返回/类型三钮（biology 生物·barrier 结界·spell 法术，取代旧下拉）/保存/删除；
-    /// 左栏=美术画廊（立绘点选）+desc-strip 悬浮讲解条；
+    /// 卡牌合成界面（2026-10-01 预制体化；2026-10-16 prefab 用户重做对接；版式以文末最新一段为准）：
+    /// 顶栏=返回+标题（类型三钮 biology 生物·barrier 结界·spell 法术〔取代旧下拉〕与保存/删除
+    /// 2026-12-10 起挪进中栏 form-panel，见文末「2026-12-10 改版配套」）；
+    /// 左栏=美术画廊（风格下拉筛选+搜索+立绘点选；desc-strip 讲解条 2026-12-10 起挪进中栏）；
     /// 中栏=静态 ACard 卡面**即编辑器**（form-panel/ACard：卡名/攻击/生命/耐久为输入框直写、
     /// type 区方格=自动算费终值〔悬浮 desc-strip 看构成明细〕、cost 区=代价 payload、
     /// effect 区=主动效果槽行、passives 区=自动效果槽行、keys 区=本体关键词）；
@@ -54,7 +55,8 @@ namespace SynergyUI
     /// 2026-10-23 v2 三栏重排（对齐卡组 v2 观感）：左 520=图库（3 列 160 格+搜索+金框选中）/
     /// 中 800=卡面 360×648 只读预览+表单两列网格（名称/类别/费用｜攻/血/耐久 带图标输入）+
     /// 追加四钮 88×32/右 568=行模板（44 高·26 圆片费标·f14 名称·右侧 meta 标签·操作钮）；
-    /// 行描述全部走 desc-strip 悬停（行内不再塞全文）；chips 选中=ChipActive 底+描边。
+    /// chips 选中=ChipActive 底+描边。（本段「行描述全部走 desc-strip 悬停」已于 2026-12-10 废止：
+    /// 右栏行不在讲解范围、悬浮不上条，见文末「2026-12-10 改版配套」；行内仍不塞全文。）
     ///
     /// 2026-10-27 三栏占比重定（prefab 手改 400/800/650 配套）：左 400=图库两列 184 格（内容区 376=2×184+8 恰满）/
     /// 右 650=字阶对齐 DeckUI v2 三档（25=按钮·chips/18=行名·输入框/16=meta·提示·费用数字），
@@ -94,8 +96,23 @@ namespace SynergyUI
         ///   长名称会把右侧 meta 一起压扁；
         /// · 右栏烘了常激活全透明的量高节点 text-measurer（不拦射线、不出画面）：提示/表头行高在它上面
         ///   按模板标签版式实测（TMP 对未激活对象量高恒 1.8px，停靠中的模板标签量不了）；
-        /// · 仍为运行时生成的只剩衍生物选卡弹层（OpenDerivePicker 的 UiKit.ModalBox）。
-        /// </summary>
+    /// · 仍为运行时生成的只剩衍生物选卡弹层（OpenDerivePicker 的 UiKit.ModalBox）。
+    ///
+    /// 2026-12-10 改版配套（prefab 用户重排；代码只改绑定与讲解范围，版式不动）：
+    /// · desc-strip 自左栏挪进中栏（form-panel/CardPreView 内），**讲解范围收窄为中栏**：Describe 只给
+    ///   form-panel 子树内的控件（类型三钮 type/保存/删除/卡面/属性输入/开关/追加钮/槽行）挂讲解标签，
+    ///   悬浮或按下才上报；左栏（风格下拉/搜索/图库格）、右栏（效果库/卡池行/色筛/搜索/切换钮）、
+    ///   顶栏返回钮不挂——悬浮/按下不改写中栏描述条（左右栏的 Describe 调用连文案保留、挂载空转，
+    ///   见 Describe）。操作反馈（ShowToast）不在收窄之列：仍全屏共用描述条——保存闸/挂载拒绝原因等
+    ///   只有这一个显示口；
+    /// · 类型三钮随 prefab 从顶栏挪到 form-panel/type 行：卡面 ACard 实例内部有同名立绘块
+    ///   biology/barrier/spell 且层级序在前，根上深扫先命中卡面块（三钮绑不上）——绑定限定在 type 行内
+    ///  （UIScreen.BindButtonUnder）；
+    /// · 左栏新增风格筛选 field-art-style（烘焙 TMP 下拉）：选项=模型库现有世界观文件夹
+    ///  （生物=Humanoid+Monster 并集、结界=Building；MonsterRigAssets.WorldOf 按名回查），与搜索词 AND
+    ///   过滤立绘画廊；换卡型选择复位「全部」。法术立绘未备（现只有 Title 默认图）=无风格选项、整行隐藏；
+    ///   真机名单不带世界观（WorldOf 恒 null）同样无选项隐藏——要真机可用须让名单带上世界观。
+    /// </summary>
     public sealed partial class CardComposerScreen : UIScreen
     {
         protected override string PrefabName => "CardUI";
@@ -104,7 +121,8 @@ namespace SynergyUI
         // 速度由免费额度按卡型默认分配（2026-10-15 定案）：法术=效果槽1+速2 / 结界=槽1+耐久+速1 / 生物=属性+攻+守。
         private enum CardKind { Creature, Spell, Enchantment }
 
-        // 顶栏类型钮（prefab 重做：三图标按钮取代 dropdown-cardtype；选中态=Outline 描边同 chips 视觉）
+        // 类型三钮（prefab 重做：三图标按钮取代 dropdown-cardtype；选中态=Outline 描边同 chips 视觉）。
+        // 节点 2026-12-10 起在中栏 form-panel/type 行（自顶栏挪入）——绑定须限定该行，见 BindKindButtons。
         private static readonly (CardKind kind, string zh, string node)[] KindDefs =
         {
             (CardKind.Creature, "生物", "biology"),
@@ -189,6 +207,12 @@ namespace SynergyUI
         private UInputField _artSearchField; // v2：左栏图库搜索（按立绘名子串过滤）
         private TMP_Text _galleryCount;      // v2：图库表头计数
         private string _galleryQuery = "";
+        // 风格筛选（2026-12-10：field-art-style 下拉——按模型库世界观文件夹分类过滤立绘）
+        private const string ArtStyleAll = "全部"; // 下拉首项=不限风格
+        private UiKit.Dropdown _artStyleDrop;   // pool-panel/field-art-style 下烘焙 TMP 下拉（子节点 dropdown）
+        private RectTransform _artStyleRow;     // field-art-style 行根（标签+下拉；无风格可选时整行隐藏）
+        private string _artStyle = "";          // 当前风格=世界观文件夹名；空=全部
+        private CardKind? _artStyleForKind;     // 选项集对应的卡型（换型=换选项+选择复位「全部」；Build 复位）
 
         // ---- 右栏两列表（同日虚拟化：行池复用，筛选/搜索只重绑可见行） ----
         private UiKit.RecycledList _poolRows;   // list-effects=卡池
@@ -231,9 +255,13 @@ namespace SynergyUI
         private readonly Dictionary<UIColor, UnityEngine.UI.Button> _filterChips = new Dictionary<UIColor, UnityEngine.UI.Button>();
         private readonly Dictionary<UIColor, Color> _filterChipBase = new Dictionary<UIColor, Color>(); // v2：chip 原底色
 
-        // ---- 悬浮介绍（2026-10-16：与效果组合界面同机制——UiKit.Described/DescRequested） ----
-        private TMP_Text _descStrip;               // pool-panel 内 desc-strip 下 lbl-prop-desc
+        // ---- 悬浮介绍（2026-10-16：与效果组合界面同机制——UiKit.Described/DescRequested；
+        //      2026-12-10 起讲解范围=中栏 form-panel 子树，见 Describe） ----
+        private TMP_Text _descStrip;               // form-panel/CardPreView 内 desc-strip 下 lbl-prop-desc
         private RectTransform _descStripNode;
+        /// <summary>讲解范围=中栏面板 form-panel（2026-12-10：desc-strip 挪进中栏，讲解只关于中间按钮的
+        /// 点击/悬浮）——Describe 只给该子树内的控件挂标签；缺节点=报错且无人有讲解（不代码补建）。</summary>
+        private RectTransform _explainScope;
 
         // ---- 槽位选中制（2026-10-16 二次改版：add-slot 四钮新建槽 + 槽行选中制） ----
         // 四区节点=单槽模板（prefab 恒 inactive）；每个槽行=克隆模板（text/des/delete）。
@@ -257,11 +285,13 @@ namespace SynergyUI
 
         protected override void Build()
         {
-            // ---- 悬浮描述条（先绑：后续所有 Describe 依赖它；事件路由 Build 挂/OnExit 摘） ----
+            // ---- 悬浮描述条（先绑：讲解范围 form-panel 随它定，后续所有 Describe 按范围筛；
+            //      事件路由 Build 挂/OnExit 摘） ----
             EnsureDescStrip();
             UiKit.DescRequested += OnDescRequested;
 
-            // ---- 顶栏 ----
+            // ---- 操作钮（2026-12-10 prefab 改版：返回钮留顶栏；保存/删除/类型三钮挪进中栏 form-panel，
+            //      都在讲解范围内——返回钮不在，其 Describe 空转） ----
             Describe(BindButton("btn-back", () => Manager.Back()),
                 "返回上级界面（不会自动保存——未保存的改动先点「保存」再离开）");
             Describe(BindButton("btn-save", OnSave),
@@ -301,6 +331,8 @@ namespace SynergyUI
                 _artSearchField.onValueChanged.RemoveAllListeners();
                 _artSearchField.onValueChanged.AddListener(q => { _galleryQuery = q ?? ""; BuildArtGallery(true); });
             }
+            // 2026-12-10：风格下拉（按模型库世界观文件夹过滤立绘）——先于首铺绑定，BuildArtGallery 内换源
+            BindArtStyleFilter();
             var hdrGallery = Find("hdr-gallery");
             _galleryCount = hdrGallery != null ? UiKit.FindDeep(hdrGallery, "count")?.GetComponent<TMP_Text>() : null;
             BuildArtGallery();
@@ -376,8 +408,10 @@ namespace SynergyUI
 
         // ======================================== 悬浮介绍 ========================================
 
-        /// <summary>描述条单名绑定：pool-panel 内 desc-strip 下 lbl-prop-desc；缺节点 LogError 留空——不代码补建。
-        /// 初始隐藏（有悬浮才出现；空串=隐藏）。2026-10-16 起兼做操作反馈（toast 退役定案——悬浮事件随后自然覆盖）。</summary>
+        /// <summary>描述条单名绑定：form-panel/CardPreView 内 desc-strip 下 lbl-prop-desc（2026-12-10 自
+        /// pool-panel 挪进中栏）；缺节点 LogError 留空——不代码补建。
+        /// 初始隐藏（有悬浮才出现；空串=隐藏）。2026-10-16 起兼做操作反馈（toast 退役定案——悬浮事件随后自然覆盖）。
+        /// 同批绑讲解范围（中栏面板 form-panel）——Describe 按它筛，须先于任何 Describe 调用。</summary>
         private void EnsureDescStrip()
         {
             _descStripNode = Find("desc-strip");
@@ -386,14 +420,37 @@ namespace SynergyUI
             if (_descStrip == null)
             {
                 Debug.LogError("[CardComposer] desc-strip 缺 lbl-prop-desc 文本——检查 CardUI.prefab");
-                return;
             }
-            _descStrip.text = "";
-            _descStripNode.gameObject.SetActive(false);
+            else
+            {
+                _descStrip.text = "";
+                _descStripNode.gameObject.SetActive(false);
+            }
+            _explainScope = FindOptional("form-panel");
+            if (_explainScope == null)
+                Debug.LogError("[CardComposer] 缺 form-panel（CardUI.prefab 中栏）——讲解范围空，悬浮讲解全部不上条");
         }
 
-        /// <summary>给控件挂悬浮介绍（幂等：同物体重复挂=覆盖文本）——直接委托 UiKit.Described。</summary>
-        private static void Describe(Component c, string desc) => UiKit.Described(c, desc);
+        /// <summary>给控件挂悬浮介绍（幂等：同物体重复挂=覆盖文本）。
+        /// 2026-12-10 定案（desc-strip 挪进中栏，讲解只关于中间按钮的点击/悬浮）：只给讲解范围
+        ///（<see cref="_explainScope"/>=form-panel 子树）内的控件挂 UiKit.Described——悬浮或按下即上报；
+        /// 范围外（左栏风格/搜索/图库格、右栏两列表行/色筛/搜索/切换钮、顶栏返回钮）直接返回不挂，
+        /// 悬浮/按下不上报、不改写中栏描述条。范围外的 Describe 调用连文案保留（挂载空转，不耗标签组件）：
+        /// 左右栏日后各自配讲解条时，在挂载点按范围分流即可。</summary>
+        private void Describe(Component c, string desc)
+        {
+            if (!InExplainScope(c)) return;
+            UiKit.Described(c, desc);
+        }
+
+        /// <summary>控件是否落在讲解范围内（自身或任一上级=范围根；范围根缺失=全不在）。</summary>
+        private bool InExplainScope(Component c)
+        {
+            if (c == null || _explainScope == null) return false;
+            for (var t = c.transform; t != null; t = t.parent)
+                if (t == _explainScope) return true;
+            return false;
+        }
 
         /// <summary>描述条统一写口（空串=隐藏）。</summary>
         private void SetDescStrip(string text)
@@ -413,14 +470,18 @@ namespace SynergyUI
             _card.Effects ??= new List<CardEffectData>();
         }
 
-        // ======================================== 顶栏：类型三钮 ========================================
+        // ======================================== 类型三钮（中栏 form-panel/type 行） ========================================
 
         private void BindKindButtons()
         {
+            // 2026-12-10 prefab 改版：类型三钮自顶栏挪到中栏 form-panel/type 行。卡面 ACard 实例内部有同名
+            // 立绘块 biology/barrier/spell，层级序在 type 行之前——根上深扫会先命中卡面块（无 Button →
+            // 报「节点无 Button 组件」且三钮全绑不上），故限定在 type 行内查找。
+            var typeRow = Find("type");
             foreach (var def in KindDefs)
             {
                 var captured = def.kind;
-                var btn = BindButton(def.node, () => SetKind(captured));
+                var btn = BindButtonUnder(typeRow, def.node, () => SetKind(captured));
                 if (btn == null) continue;
                 Describe(btn, captured switch
                 {

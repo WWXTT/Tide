@@ -24,6 +24,14 @@ namespace CardCore.AI.NeuralEnv
             // 2026-12-10 M3 完整档（GuideMode=4）：不走向下 1/2/3 档的段判据，改按 M3 单步教师的
             // 「下一步」收表（四段 + 尾段，见 ApplyGreenM3Guide）。1/2/3 档的行为逐位不变。
             if (GreenPlan.GuideMode == 4) { ApplyGreenM3Guide(core, me, legal, responseStop: false); return; }
+            // 2026-12-10 M2+M3 档（GuideMode=5）：刻度 3 走 M2 单步教师、刻度 ≥5 走 M3；其余刻度不收表。
+            if (GreenPlan.GuideMode == 5)
+            {
+                int gs = GreenPlan.TurnScale(core, me);
+                if (gs == 3) ApplyGreenM2Guide(core, me, legal, responseStop: false);
+                else if (gs >= 5) ApplyGreenM3Guide(core, me, legal, responseStop: false);
+                return;
+            }
             // 2026-12-07 M1 判别闸（用户口径「辅助只减操作负担、不减判断」）：窗口内只留
             // [开 M1, 不开] 两行，强制模型回答「能不能开」。闸开时不再走下面旧的 M1 引导收表
             // （那是「开 / 结束回合」，否不可逆，且 key 条件由脚本预判）。
@@ -306,6 +314,49 @@ namespace CardCore.AI.NeuralEnv
                 Console.WriteLine($"[green-guide-m3] seg={step} rows={kept.Count}/{orig} resp={(responseStop ? 1 : 0)}"
                     + $" t={GreenPlan.TurnScale(core, me)} pool={GreenPlan.TotalLands(core, me)}"
                     + $" cap={core.ElementPool.GetLandCap(me)} {detail ?? "-"}");
+            return true;
+        }
+
+        /// <summary>M2 引导档（GuideMode=5，2026-12-10）：刻度 3 的模型主表按 M2 单步教师的「下一步」收表——
+        /// 沃土 / 非 key 铺地 / 牺牲 / 归根 / 小精灵（−2 载体）那一类行；教师无步/行不匹配就不收表。
+        /// 与 M3 档同一思路；M2 的献是全献 macro 行（教师只教集合匹配的提交行）。</summary>
+        public static bool ApplyGreenM2Guide(GameCore core, Player me, LegalActionEnumerator legal,
+            bool responseStop = false)
+        {
+            if (legal == null || legal.Actions.Count == 0 || responseStop) return false;
+            if (!GreenStepTeacher.RouteStepWindow(core, me)) return false;
+            bool dbg = Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1";
+            if (!GreenStepTeacher.TryNextRow(core, me, legal, out int row, out string why) || row < 0)
+            {
+                if (dbg) Console.WriteLine($"[green-guide-m2] seg=none why={why ?? "-"} rows={legal.Actions.Count}");
+                return false;
+            }
+            var want = legal.Actions[row];
+            bool first = ReferenceEquals(core.Player1, me);
+            var kept = new List<TideAction>();
+            foreach (var a in legal.Actions)
+            {
+                bool hit;
+                if (want.Type == TideActionType.HeroSkill) hit = a.Type == TideActionType.HeroSkill;
+                else if (want.Type == TideActionType.PlayLand)
+                    hit = a.Type == TideActionType.PlayLand
+                          && (a.Card == null
+                              || (!GreenPlan.IsKeyForLandFold(core, me, a.Card, null)
+                                  && !(!first && GreenPlan.NameOf(a.Card) == GreenPlan.NameSpirit
+                                       && GreenPlan.HandCopies(core, me, GreenPlan.NameSpirit) <= 1)));
+                else if (want.Type == TideActionType.PlayCard && want.Card != null)
+                    hit = a.Type == TideActionType.PlayCard && GreenPlan.Is(a.Card, GreenPlan.NameOf(want.Card));
+                else hit = false;
+                if (hit) kept.Add(a);
+            }
+            if (kept.Count == 0) return false;
+            int orig = legal.Actions.Count;
+            legal.Actions.Clear();
+            legal.Actions.AddRange(kept);
+            legal.RebuildFeatures();
+            if (dbg)
+                Console.WriteLine($"[green-guide-m2] row={row} rows={kept.Count}/{orig} t={GreenPlan.TurnScale(core, me)}"
+                    + $" pool={GreenPlan.TotalLands(core, me)} cap={core.ElementPool.GetLandCap(me)}");
             return true;
         }
 
