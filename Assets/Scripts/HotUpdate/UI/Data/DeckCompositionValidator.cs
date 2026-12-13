@@ -21,6 +21,8 @@ namespace SynergyUI
     /// 须至少带 1 张对应补偿色的代价卡（数量不限）。
     /// 地源检查（2026-10-26，advisory）：CheckLandSupport——施放费是否有足够可放地的卡支撑
     /// （红3 需 ≥3 张可产红的卡），只提示不拦保存（Ok/UnusableTag 不含）。
+    /// 专一纯度（2026-11-30 定案为卡组级硬约束；2026-12-13 用户定案改 advisory）：卡组可以带，
+    /// 纯度不达标时对局里专一无效——Report.DevotionWarnings 只提示，不计入 Ok/UnusableTag。
     /// </summary>
     public static class DeckCompositionValidator
     {
@@ -34,17 +36,19 @@ namespace SynergyUI
             /// <summary>衍生物区/槽绑定违规（P9b 2026-10-29：空槽未绑定/绑定不在区/类型不符/区超容
             /// 或重复——不过不可保存）。仅 Check(DeckData) 口径（绑定数据随 DeckData 携带）。</summary>
             public List<string> TokenErrors = new List<string>();
-            /// <summary>专一纯度违规（2026-11-30 定案，卡组级硬约束——不过不可保存）：卡组含专一卡时，
-            /// 只能由一种卡携带专一（不同卡即使奖励内容相同也不得同带，同名多张可），且任何卡不得
-            /// 携带其他有限分支/自由分支效果。单源 ComposerCatalog.AuditDevotion；卡级兜底见 CheckEffectLegality。</summary>
-            public List<string> DevotionErrors = new List<string>();
+            /// <summary>专一纯度提示（2026-11-30 定案为卡组级硬约束；**2026-12-13 用户定案改为仅警告**——
+            /// 卡组可以带，纯度不达标时对局里专一无效，不拦保存/提交）：卡组含专一卡时，只能由一种卡携带专一
+            ///（不同卡即使奖励内容相同也不算同一种，同名多张可），且任何卡不得携带其他有限分支/自由分支效果。
+            /// 单源 ComposerCatalog.AuditDevotion；不计入 <see cref="Ok"/>。</summary>
+            public List<string> DevotionWarnings = new List<string>();
             /// <summary>含该色的册数（出牌费口径，与统计区色点行同语义）。</summary>
             public Dictionary<ManaType, int> CardsByColor = new Dictionary<ManaType, int>();
             /// <summary>该色费点合计（出牌费口径）。</summary>
             public Dictionary<ManaType, float> PipsByColor = new Dictionary<ManaType, float>();
             public int CardCount;
-            public bool Ok => MissingIds.Count == 0 && ShapeErrors.Count == 0 && TokenErrors.Count == 0
-                              && DevotionErrors.Count == 0;
+            /// <summary>卡组可用性（硬约束）：断链/形状/衍生物绑定任一不过即不可用。专一纯度是提示，
+            /// 不参与（2026-12-13）。</summary>
+            public bool Ok => MissingIds.Count == 0 && ShapeErrors.Count == 0 && TokenErrors.Count == 0;
         }
 
         // 展示序=CostSquaresView.DisplayOrder 同款（红蓝绿灰；白/黑席位已删 2026-10-28 P2）
@@ -120,10 +124,11 @@ namespace SynergyUI
                 }
             }
 
-            // 专一纯度（2026-11-30 定案，卡组级硬约束）：含专一卡时——只能由一种卡携带专一
-            //（不同卡即使奖励内容相同也不得同带），且任何卡不得携带其他有限分支/自由分支效果。
-            // 单源 ComposerCatalog.AuditDevotion（构筑添加口/联机提交同口径）；卡级兜底见 CheckEffectLegality。
-            report.DevotionErrors.AddRange(ComposerCatalog.AuditDevotion(resolved).Problems);
+            // 专一纯度（2026-11-30 定案；2026-12-13 改仅警告——卡组可以带，纯度不达标时对局里专一无效）：
+            // 含专一卡时——只能由一种卡携带专一（不同卡即使奖励内容相同也不算同一种），且任何卡不得携带
+            // 其他有限分支/自由分支效果。单源 ComposerCatalog.AuditDevotion（与对局内专一门判定、联机提交
+            // 放行日志同口径）；卡级「一张卡最多 1 个专一」见 CheckEffectLegality。
+            report.DevotionWarnings.AddRange(ComposerCatalog.AuditDevotion(resolved).Problems);
             return report;
         }
 
@@ -234,15 +239,12 @@ namespace SynergyUI
                 errors.Add($"{name}：挂了 {uniqueBranches} 个「唯一」分支——一张卡最多 1 个"
                            + "（每卡组只允许一张卡带一个此分支的效果）");
 
-            // 专一卡级兜底（2026-11-30 定案，卡面硬约束——镜像「唯一」先例）：
-            // ① 一张卡最多 1 个「专一」分支；② 专一与其他分支不得混挂同一张卡
-            // （混挂卡进不了任何合法卡组——卡组纯度恒不过；合成器保存闸同口径拦在作者侧）。
-            // 卡组级约束（奖励内容全同/他卡禁分支）见 Check 的 AuditDevotion 段。
+            // 专一卡级兜底（2026-11-30 定案，卡面硬约束——镜像「唯一」先例）：一张卡最多 1 个「专一」分支。
+            // 旧第二条「专一与其他分支不得混挂同一张卡」已于 2026-12-13 随专一门改口径删除——卡可以这样写，
+            // 只是这种卡所在的卡组恒不纯（卡组面 DevotionWarnings 会点名），对局里它的专一无效。
             var devotionScan = CardCore.ComposerCatalog.ScanDevotion(card);
             if (devotionScan.DevotionBranches > 1)
                 errors.Add($"{name}：挂了 {devotionScan.DevotionBranches} 个「专一」分支——一张卡最多 1 个");
-            if (devotionScan.DevotionBranches > 0 && devotionScan.OtherBranch)
-                errors.Add($"{name}：专一与其他分支混挂——带专一的卡不得再携带其他有限分支/自由分支效果");
             return errors;
         }
 
@@ -618,9 +620,12 @@ namespace SynergyUI
                 : string.Join(" · ", DisplayOrder
                     .Where(report.CardsByColor.ContainsKey)
                     .Select(c => $"{ColorZh(c)} {report.CardsByColor[c]}卡/{report.PipsByColor[c]:0.#}点"));
+            string devotionNote = report.DevotionWarnings.Count > 0
+                ? $"（专一无效 ×{report.DevotionWarnings.Count}：{report.DevotionWarnings[0]}）"
+                : "";
             string verdict = report.Ok
-                ? "✔ 通过"
-                : $"✘ 断链{report.MissingIds.Count}张/形状{report.ShapeErrors.Count}项/衍生物{report.TokenErrors.Count}项/专一{report.DevotionErrors.Count}项";
+                ? $"√ 通过{devotionNote}"
+                : $"× 断链{report.MissingIds.Count}张/形状{report.ShapeErrors.Count}项/衍生物{report.TokenErrors.Count}项{devotionNote}";
             return $"{report.DeckName}（{report.CardCount}张）：{stats}——{verdict}";
         }
 
@@ -639,7 +644,7 @@ namespace SynergyUI
             if (r.MissingIds.Count > 0) parts.Add("断链" + r.MissingIds.Count);
             if (r.ShapeErrors.Count > 0) parts.Add("形状" + r.ShapeErrors.Count);
             if (r.TokenErrors.Count > 0) parts.Add("衍生物" + r.TokenErrors.Count);
-            if (r.DevotionErrors.Count > 0) parts.Add("专一" + r.DevotionErrors.Count);
+            // 专一纯度不进不可用标签（2026-12-13 改仅警告——卡组可保存可对战，对局里专一无效）
             return string.Join("/", parts) + "·不可用";
         }
     }

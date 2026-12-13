@@ -172,7 +172,8 @@ namespace CardCore.Editor
                        "对照：解除失效后光环恢复（清掉载体失效层即恢复；净化不压箭头——箭头是卡面数据）");
 
                 // ---- 4c. 属性光环负值（Power）：LayerEngine 战斗读数同减。
-                //      2026-10-09 清理：Life 负值/Both（六类属性光环方案）未实施——两断言删除，待方案落地再回锚 ----
+                //      2026-10-09 清理：Life 负值/Both（六类属性光环方案）当时未实施，两断言删除；
+                //      2026-12-13 修复负生命光环的回落裁剪后回锚，见 4c-2 ----
                 var statBen = MakePlain(p1, 3, 5);
                 var statSrc = MakePlain(p1, 2, 5);
                 var sDir = DirBetween(statSrc, statBen, out bool sAdj);
@@ -182,6 +183,86 @@ namespace CardCore.Editor
                 GameBoard.LinkAuraSystem.InvalidateCache();
                 Assert(core.LayerEngine.CalculatePower(statBen) == 1,
                        "攻−光环：LayerEngine.CalculatePower 基值同减（战斗/SBA 同源）");
+
+                // ---- 4c-2. 负生命光环（2026-12-13 修复回锚）：有效生命/上限 = 原始值 + 同一个加成，
+                //      所以「原始生命 ≤ 原始上限」与加成无关。旧实现在缓存失效的回落裁剪里按「原始上限 + 加成」
+                //      裁原始生命——加成为负时多裁一次（已在场且被读过的受益者：满血 4/4 读 0/0、3/5 读 1/1，
+                //      再受 1 点伤害直接判死）。受益者须先在场、被读过（进缓存）才走得到回落裁剪。
+                //      落格用钉子显式放到一对相邻空格（不依赖 first-free 的落位顺序——第 5、6 张起不再保证相邻）----
+                void PlaceAdjacentP1(Card first, Card second)
+                {
+                    foreach (var (ux, uz) in GameBoard.BoardLayout.UnitCells(0))
+                    {
+                        if (board.CardAt(ux, uz) != null) continue;
+                        foreach (GameBoard.BoardDirection d in System.Enum.GetValues(typeof(GameBoard.BoardDirection)))
+                        {
+                            var (nx, nz) = GameBoard.BoardMath.Neighbor(ux, uz, d);
+                            if (!GameBoard.BoardMath.InBounds(nx, nz) || board.CardAt(nx, nz) != null
+                                || GameBoard.BoardLayout.OwnerOf(nx, nz) != 0
+                                || !GameBoard.BoardLayout.UnitCells(0).Any(c => c.x == nx && c.z == nz)) continue;
+                            board.PinCard(first, ux, uz);
+                            board.PinCard(second, nx, nz);
+                            return;
+                        }
+                    }
+                }
+
+                var negBen = MakePlain(p1, 4, 4);
+                var negSrc = MakePlain(p1, 2, 4);
+                PlaceAdjacentP1(negBen, negSrc);
+                GameBoard.LinkAuraSystem.InvalidateCache();
+                var nDir = DirBetween(negSrc, negBen, out bool nAdj);
+                Assert(nAdj, "负生命光环段：落位相邻前提");
+                Assert(negBen.IsAlive && negBen.GetLife() == 4 && negBen.GetMaxLife() == 4,
+                       "负生命光环段前提：受益者已在场且被读过（满血 4/4，加成 0 进缓存）");
+                DataOf(negSrc).ArrowDirections = GameBoard.BoardMath.ArrowOf(nDir);
+                DataOf(negSrc).LinkAuras.Add(new LinkAuraData { stat = "Life", value = -2 });
+                GameBoard.LinkAuraSystem.InvalidateCache();
+                Assert(negBen.IsAlive && negBen.GetLife() == 2 && negBen.GetMaxLife() == 2,
+                       "负生命光环：满血 4/4 带 −2 读 2/2（上限与当前同减，原始生命不重复裁——旧实现读 0/0）");
+                Assert(core.LayerEngine.CalculateToughness(negBen) == 2,
+                       "负生命光环：LayerEngine.CalculateToughness 基值同减（战斗/SBA 同源）");
+                Attribute.KeywordRules.ApplyDamage(p1, negBen, 1, false); // 有效 2 受 1 伤剩 1
+                Assert(negBen.IsAlive && negBen.GetLife() == 1,
+                       "负生命光环：伤害照常扣（有效 2 受 1 伤剩 1 不死——旧实现此处判死）");
+                core.ZoneManager.MoveCard(negSrc, p1, Zone.Battlefield, Zone.Graveyard); // 光环离场
+                Assert(negBen.IsAlive && negBen.GetLife() == 3 && negBen.GetMaxLife() == 4,
+                       "负生命光环离场：回到 3/4（只保留受过的 1 点伤害）");
+
+                // 属性降低（Both 负值）：攻守同减，生命不重复裁
+                var bothBen = MakePlain(p1, 3, 5);
+                var bothSrc = MakePlain(p1, 2, 5);
+                PlaceAdjacentP1(bothBen, bothSrc);
+                GameBoard.LinkAuraSystem.InvalidateCache();
+                var bDir = DirBetween(bothSrc, bothBen, out bool bAdj);
+                Assert(bAdj, "属性降低段：落位相邻前提");
+                Assert(bothBen.IsAlive && bothBen.GetPower() == 3 && bothBen.GetLife() == 5 && bothBen.GetMaxLife() == 5,
+                       "属性降低段前提：受益者已在场且被读过（满血 3/5）");
+                DataOf(bothSrc).ArrowDirections = GameBoard.BoardMath.ArrowOf(bDir);
+                DataOf(bothSrc).LinkAuras.Add(new LinkAuraData { stat = "Both", value = -2 });
+                GameBoard.LinkAuraSystem.InvalidateCache();
+                Assert(bothBen.IsAlive && bothBen.GetPower() == 1 && bothBen.GetLife() == 3 && bothBen.GetMaxLife() == 3,
+                       "属性降低 −2/−2：满血 3/5 读 1/3（旧实现读 1/1）");
+                core.ZoneManager.MoveCard(bothSrc, p1, Zone.Battlefield, Zone.Graveyard);
+                Assert(bothBen.IsAlive && bothBen.GetPower() == 3 && bothBen.GetLife() == 5 && bothBen.GetMaxLife() == 5,
+                       "属性降低离场：回到 3/5");
+
+                // 负生命光环把有效生命压到 0：仍经 SBA 收尸（回落裁剪不再靠把原始生命裁到 0 实现死亡）
+                var lethalBen = MakePlain(p1, 4, 4);
+                var lethalSrc = MakePlain(p1, 2, 4);
+                PlaceAdjacentP1(lethalBen, lethalSrc);
+                GameBoard.LinkAuraSystem.InvalidateCache();
+                var lDir = DirBetween(lethalSrc, lethalBen, out bool lAdj);
+                Assert(lAdj, "负生命归零段：落位相邻前提");
+                Assert(lethalBen.IsAlive && lethalBen.GetLife() == 4, "负生命归零段前提：满血 4/4 已被读过");
+                DataOf(lethalSrc).ArrowDirections = GameBoard.BoardMath.ArrowOf(lDir);
+                DataOf(lethalSrc).LinkAuras.Add(new LinkAuraData { stat = "Life", value = -4 });
+                GameBoard.LinkAuraSystem.InvalidateCache();
+                core.SBAEngine.CheckAndExecute();
+                Assert(!lethalBen.IsAlive && core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(lethalBen),
+                       "负生命光环 −4 压满血 4/4 到 0：经 SBA 收尸入墓");
+                core.ZoneManager.MoveCard(lethalSrc, p1, Zone.Battlefield, Zone.Graveyard);
+                GameBoard.LinkAuraSystem.InvalidateCache();
 
                 // ---- 4d. 坚韧指示物（2026-10-09 生效自减改版，同毒素档）：受伤每层 −1，实际拦到即生效
                 //      ——生效后层数减半（floor）；值/limit 台账与次数闸已退役 ----

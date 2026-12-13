@@ -240,16 +240,20 @@ namespace CardCore.Network
             if (slotExamples.Count > 0)
                 problems.Add($"卡组含超额限量卡 ×{slotExamples.Count}（如 {slotExamples[0]}——唯一门每卡组限 1 张）");
 
-            // 专一纯度（2026-11-30 定案）：含专一卡时——卡组只能由一种卡携带专一（不同卡即使
-            // 奖励内容相同也不得同带），且任何卡不得携带其他有限分支/自由分支效果。与
-            // DeckBuilderScreen 添加口/保存口同口径（ComposerCatalog.AuditDevotion 单源，按卡去重）。
+            // 专一纯度（2026-11-30 定案为提交硬闸；2026-12-13 用户定案改放行）：含专一卡时——卡组只能由
+            // 一种卡携带专一（不同卡即使奖励内容相同也不算同一种），且任何卡不得携带其他有限分支/自由分支
+            // 效果。不纯的卡组照常入局，对局里专一门恒假（专一无效）——这里只留一行日志便于对账。
+            // 审计单源 ComposerCatalog.AuditDevotion（与构筑界面警告、对局内专一门判定同口径，按卡去重）。
             var devotionCards = new List<CardData>();
             foreach (var id in submit.CardIds.Distinct())
             {
                 var dc = CardCatalog.GetById(id);
                 if (dc != null) devotionCards.Add(dc);
             }
-            problems.AddRange(ComposerCatalog.AuditDevotion(devotionCards).Problems);
+            var devotionAudit = ComposerCatalog.AuditDevotion(devotionCards);
+            if (!devotionAudit.Ok)
+                TideLog.Warn("[NetMatch] 卡组提交：专一无效（已放行入局，对局中专一不会触发）——"
+                             + string.Join("；", devotionAudit.Problems));
 
             // 卡表命中（服务器本地 CardCatalog 解析）
             var missingCards = submit.CardIds.Where(id => CardCatalog.GetById(id) == null).Distinct().ToList();

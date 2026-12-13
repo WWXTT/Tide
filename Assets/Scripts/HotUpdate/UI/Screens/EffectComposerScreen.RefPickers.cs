@@ -144,7 +144,7 @@ namespace SynergyUI
                         string.IsNullOrEmpty(pick.CardName) ? pick.ID : pick.CardName, 13), w: 200f);
                     UiKit.Size(UiKit.Label("meta", line, CardRefMetaOf(pick), 12, UiStyle.TextFaint), fw: 1f);
                     bool current = atom.str == pick.ID;
-                    UiKit.Button("btn-pick", line, current ? "已选 ✓" : "选择", () =>
+                    UiKit.Button("btn-pick", line, current ? "已选 √" : "选择", () =>
                     {
                         atom.str = pick.ID;
                         RefreshSlots(); // 摘要（{引用卡}→卡名）与装载校验随写刷新
@@ -320,7 +320,7 @@ namespace SynergyUI
                     UiKit.Size(UiKit.Label("meta", line,
                         $"{timingZh}·主动·{(blessing ? "极性+1" : "极性−1")}·{atomN} 原子", 12, UiStyle.TextFaint), fw: 1f);
                     bool current = atom.str == pick.id;
-                    UiKit.Button("btn-pick", line, current ? "已选 ✓" : "选择", () =>
+                    UiKit.Button("btn-pick", line, current ? "已选 √" : "选择", () =>
                     {
                         atom.str = pick.id;
                         RefreshSlots(); // 摘要/校验/附加费预览随写刷新
@@ -461,7 +461,7 @@ namespace SynergyUI
                     UiKit.Size(UiKit.Label("meta", line,
                         $"{timingZh}·{c.cost:0.#} 费·{atomN} 原子", 12, UiStyle.TextFaint), fw: 1f);
                     bool current = b.effectId == pick.id;
-                    UiKit.Button("btn-pick", line, current ? "已选 ✓" : "选择", () =>
+                    UiKit.Button("btn-pick", line, current ? "已选 √" : "选择", () =>
                     {
                         b.effectId = pick.id;
                         RefreshSlots(); // 摘要/校验/门槛预览随写刷新（then 保留——双通道并存）

@@ -24,7 +24,8 @@ namespace SyntyModels
     ///   Bow Combat：         受击 14 / 死亡 10（男女各一套，只分给对应性别的模型）+ 持弓待机 2（男女）/
     ///                        弓攻击 1（拼段，见下）；包里举弓、取箭、跃射、翻滚、蹲跪瞄准等不取；
     ///   大型生物攻击包：      攻击 8（Beast 套，只给拳脚单位——手/脚攻击：横扫 ×2、合击、转身踢、
-    ///                        踩地 ×2、砸地 ×2；包里其余内容不取，见 <see cref="Rules"/>）。
+    ///                        踩地 ×2、砸地 ×2）+ 防御 2（defence02 / defence03：左 / 右手单臂格挡，人人可播——
+    ///                        守卫赴挡用，2026-12-13）；包里其余内容不取，见 <see cref="Rules"/>。
     ///
     /// 拼段（2026-12-09，弓攻击）：Synty 弓包把一次射击拆成状态机式的多段（举弓、搭箭未拉、拉弦、满弓保持、
     /// 松手、取箭……），没有一段完整的「拉弓放箭」。这里把「拉弦到满弓」和「松手甩弦」两段按时间拼成一个片段
@@ -42,12 +43,13 @@ namespace SyntyModels
     ///   · <see cref="TablePath"/>：状态表——AnimatorController 是编辑器类型，运行时读不到状态，驱动器
     ///     HumanoidUnitAnimator 按表寻址（HumanoidAnimTable），倍速/起始偏移/循环/性别/套随表下发。
     ///
-    /// 分组（状态名前缀，运行时约定）：Idle_*（循环待机）/ Fidget_*（一次性待机小动作）/ Attack_* / Hit_* /
-    /// Death_*（一次性，播完定格）/ Walk_*（循环）。分套（第二段）= 姿态族：待机与小动作的起止姿态绑在
+    /// 分组（状态名前缀，运行时约定）：Idle_*（循环待机）/ Fidget_*（一次性待机小动作）/ Attack_* / Guard_*（一次性
+    /// 防御，2026-12-13：原速整段播，守卫赴挡起手 → 保持，命中由受击片段打断）/ Hit_* / Death_*（一次性，播完定格）/
+    /// Walk_*（循环）。分套（第二段）= 姿态族：待机与小动作的起止姿态绑在
     /// 同一套上（实测：剑包小动作起止贴剑待机姿，哥布林小动作起止贴哥布林站立姿，两姿相差 80°+），
     /// 驱动器只让单位播自己待机那套的小动作；攻击按武器分池（拳脚 = Beast 套、剑 = Sword 套；弓与法杖攻击
     /// 不播片段——见上；武器四种的认法在 HumanoidAnimTuning.KindOf，2026-12-09 用户定案「攻击动作要和武器相符」）；
-    /// 受击/死亡/走跑不分套，人人可播。受击与死亡的状态名末位字母是方向（B/F/L/R）：运行时按攻击者相对受击者的
+    /// 防御/受击/死亡/走跑不分套，人人可播。受击与死亡的状态名末位字母是方向（B/F/L/R）：运行时按攻击者相对受击者的
 /// 方位选片段（受伤按这一击的来向、死亡按最后一击的来向，2026-12-13 用户定案），读法 HumanoidAnimTuning.BlowSideOf。
     ///
     /// 攻击状态：Synty 剑包的攻击 FBX 自带 WindUp / Hit / FollowThrough 分段。取接触帧 = 蓄力段末 + 挥击段的一半
@@ -55,7 +57,8 @@ namespace SyntyModels
     /// 命中节拍上（长前摇只保留末段，不整段快进）：倍速烘进状态，起始偏移只随状态表下发、由驱动器起播时带入。
     /// 大型生物攻击包的片段和拼段片段没有分段，接触帧由规则按实测指定（Rule.ContactSeconds）——怎么测的、
     /// 怎么复核见 <see cref="Rules"/> 里 Beast 那一段、<see cref="Composites"/> 和自检 ⑦。
-    /// 死亡状态按 HumanoidAnimTuning.DeathSpeed 提速。
+    /// 死亡状态按 HumanoidAnimTuning.DeathSpeed 提速。防御状态不烘倍速 / 起始偏移（原速整段播：编舞的命中时点要落在
+    /// 它的保持段里——见 <see cref="Rules"/> 的防御那一段，自检 ⑪ 按片段实测复核）。
     /// 循环标记：待机/走跑片段的 loopTime 按归类表置位（与包内标记一致时不动、不重导入）。
     ///
     /// 片段名以包内实际为准（包内起名并不规整：HeavyFlourish01 的片段名没有 01、HeavyCombo01C 的蓄力段
@@ -76,8 +79,8 @@ namespace SyntyModels
         /// <summary>片段根：其下 Animations/ 里的 FBX 都参与归类（未命中任何规则 = 不进控制器，报告点名）。</summary>
         public const string ClipRoot = LibraryRoot + "/Sources";
         /// <summary>大型生物攻击包的片段根（2026-12-09 用户提供）：只认原地版 Inplace/——同级根目录下还有一套
-        /// 同名的带位移版（片段名相同，会撞「片段名被多个文件共用」的校验）；且只取 attack 开头的文件，
-        /// 包里的受击/死亡/走跑/待机等不参与归类（那些仍用 Synty 包的）。</summary>
+        /// 同名的带位移版（片段名相同，会撞「片段名被多个文件共用」的校验）；且只取 attack（攻击）与 defence（防御，
+        /// 2026-12-13）开头的文件，包里的受击/死亡/走跑/待机等不参与归类（那些仍用 Synty 包的）。</summary>
         public const string BeastClipRoot = LibraryRoot + "/Animation/Humanoid/Inplace";
         /// <summary>拼段片段的输出目录（<see cref="Composites"/> 生成的 .anim，重建时原地覆写；不手改）。</summary>
         public const string CompositeDir = LibraryRoot + "/Animation/Composite";
@@ -93,7 +96,7 @@ namespace SyntyModels
         static readonly string ProjectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
         static string ReportPath => Path.Combine(ProjectRoot, "Logs", "HumanoidBattleAnimReport.txt");
 
-        enum Kind { Idle, Fidget, Attack, Hit, Death, Walk }
+        enum Kind { Idle, Fidget, Attack, Guard, Hit, Death, Walk }
 
         /// <summary>接触帧的判据（没有蓄力/挥击分段的攻击用——大型生物攻击包与拼段；自检 ⑦ 按它重新采样片段复核规则里的实测值）。</summary>
         enum ContactMode
@@ -230,6 +233,19 @@ namespace SyntyModels
                 ContactSeconds = 1.89f, ContactLimb = HumanBodyBones.RightHand, ContactMode = ContactMode.Landed },   // 单手过顶砸地
             new Rule { Re = new Regex(@"^attack_ground02_inplace$"),   Kind = Kind.Attack, Family = HumanoidAnimTuning.BeastFamily, Variant = m => "Slam2H",
                 ContactSeconds = 1.18f, ContactLimb = HumanBodyBones.LeftHand,  ContactMode = ContactMode.Landed },   // 双手过顶砸地（两手一帧内先后落定）
+            // ---- 防御（2026-12-13 用户定案「守卫赴挡改播防御动画」；同一包的 defence 片段。挂 Beast 族名，但不按武器分池：
+            //      不分套、不分性别、人人可播——HumanoidUnitAnimator 的 Guard 分组）----
+            // 两段都是「起手抬手挡在脸前 → 保持 → 收手」的整段，首末帧同姿；左手 / 右手互为镜像（BlockL / BlockR）。
+            // 不烘倍速与起始偏移，原速整段播——编舞在守卫瞬移赴挡那一刻起播，命中时点 = 赴挡就位窗口
+            // （CombatChoreographer.GuardCoverReadySeconds 0.9s）+ 攻击者的命中提前量（人形 0.25s → 1.15s；无驱动 0.18s、
+            // 持握攻击 = 弹体飞行时长，都在保持段里），须落在保持段里，由受击片段打断。
+            // 片内时序（2026-12-13 在库内模型上 30fps 采样两手相对髋的位置量的；常人 SM_Chr_Chief_01_Black / 巨兽
+            // SM_Chr_Kaiju_02 / 哥布林体 SM_Chr_Ghoul_01 三个体型一致）：抬手 0–0.6s 到位，后摆的那条手臂到 0.9s 甩回
+            // 身侧，0.9–2.7s 静止（两手速度 ≤0.30m/s），2.7s 起收手、3.6s 回到起手姿。自检 ⑪ 按同一判据复核。
+            // defence01（1.33s：下蹲、双手护头，静止段只有 0.2–0.8s）不取（不命中任何规则，重建时报告点名）：
+            // 命中落下时它已经在收手。
+            new Rule { Re = new Regex(@"^defence02_inplace$"), Kind = Kind.Guard, Family = HumanoidAnimTuning.BeastFamily, Variant = m => "BlockL" }, // 左手抬到脸前
+            new Rule { Re = new Regex(@"^defence03_inplace$"), Kind = Kind.Guard, Family = HumanoidAnimTuning.BeastFamily, Variant = m => "BlockR" }, // 右手抬到脸前
             // ---- Bow Combat（Bow 套）----
             // 持弓待机（男女各一，循环）：弓手的待机套（HumanoidAnimTuning.BowFamily）——弓在手里的站姿，剑待机接不上。
             // 弓包的小动作/走跑不取：没有持弓版的小动作，走跑沿用哥布林包那三段。
@@ -249,8 +265,8 @@ namespace SyntyModels
         };
 
         static readonly string[] PackOrder = { "SwordCombat", "GoblinLocomotion", "BowCombat" };
-        /// <summary>状态表/控制器里的分组次序（待机→走跑→小动作→攻击→受击→死亡）。</summary>
-        static readonly Kind[] KindOrder = { Kind.Idle, Kind.Walk, Kind.Fidget, Kind.Attack, Kind.Hit, Kind.Death };
+        /// <summary>状态表/控制器里的分组次序（待机→走跑→小动作→攻击→防御→受击→死亡）。</summary>
+        static readonly Kind[] KindOrder = { Kind.Idle, Kind.Walk, Kind.Fidget, Kind.Attack, Kind.Guard, Kind.Hit, Kind.Death };
 
         [MenuItem("Tools/Synty模型/人形战斗动画/0 干跑报告")]
         public static void MenuReport() => Debug.Log(Report(applyLoops: false));
@@ -424,13 +440,14 @@ namespace SyntyModels
                 .Where(p => p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) && p.Contains("/Animations/"));
 
         /// <summary>全部待归类的片段文件：Synty 包 = <see cref="SyntyClipPaths"/>；大型生物攻击包 = 原地目录里
-        /// attack 开头的（口径见 <see cref="BeastClipRoot"/>）；拼段 = <see cref="CompositeDir"/> 下的 .anim。</summary>
+        /// attack / defence 开头的（口径见 <see cref="BeastClipRoot"/>）；拼段 = <see cref="CompositeDir"/> 下的 .anim。</summary>
         static List<string> ClipPaths()
         {
             IEnumerable<string> beast = AssetDatabase.FindAssets("t:Model", new[] { BeastClipRoot })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Where(p => p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase)
-                            && Path.GetFileNameWithoutExtension(p).StartsWith("attack", StringComparison.Ordinal));
+                            && (Path.GetFileNameWithoutExtension(p).StartsWith("attack", StringComparison.Ordinal)
+                                || Path.GetFileNameWithoutExtension(p).StartsWith("defence", StringComparison.Ordinal)));
             IEnumerable<string> composed = AssetDatabase.IsValidFolder(CompositeDir)
                 ? AssetDatabase.FindAssets("t:AnimationClip", new[] { CompositeDir })
                     .Select(AssetDatabase.GUIDToAssetPath)
@@ -541,7 +558,10 @@ namespace SyntyModels
             return entries;
         }
 
-        /// <summary>待机/走跑片段的循环标记按归类表置位（与包内标记一致时不动、不重导入）。</summary>
+        /// <summary>片段的循环标记按归类表置位（待机/走跑 = 循环；攻击/防御/受击/死亡/小动作 = 不循环；与包内标记
+        /// 一致时不动、不重导入）。2026-12-13 修：ModelImporter.clipAnimations 每次读到的都是一份拷贝（数组和新对象），
+        /// 只改元素不整组写回 = 只改了拷贝——旧写法照样报「改写并重导入」但标记原样（给防御片段去掉循环标记时实测抓出；
+        /// 此前库内片段的标记早已与归类表一致，所以一直没露出来）。</summary>
         static string ApplyLoops(List<Entry> entries)
         {
             var dirty = new Dictionary<string, ModelImporter>();
@@ -549,14 +569,17 @@ namespace SyntyModels
             {
                 var mi = AssetImporter.GetAtPath(e.File) as ModelImporter;
                 if (mi == null) continue;
+                var clipAnims = mi.clipAnimations; // 拷贝：改完必须写回（同一文件命中多条规则时逐条读—改—写回）
                 bool changed = false;
-                foreach (var ca in mi.clipAnimations)
+                foreach (var ca in clipAnims)
                 {
                     if (ca.name != e.ClipName || ca.loopTime == e.Loop) continue;
                     ca.loopTime = e.Loop;
                     changed = true;
                 }
-                if (changed) dirty[e.File] = mi;
+                if (!changed) continue;
+                mi.clipAnimations = clipAnims;
+                dirty[e.File] = mi;
             }
             if (dirty.Count == 0) return "[HumanoidBattleAnim] 循环标记：与归类表一致，0 个 FBX 需要重导入\n";
             foreach (var kv in dirty)
@@ -664,6 +687,9 @@ namespace SyntyModels
         /// 暂停冻结、倒地收敛、还原写回 rest）⑩定向受击/倒地（受击片段的击退方向背离状态名读出的来向——两个包的
         /// 字母含义相反，按片段实测复核；死亡片段左右挨打往对侧倒、背后挨打髋先前冲；方位换算与状态名读法的边界；
         /// 驱动器四向选招、倒地沿用来向、来向记忆过期/复活回落整池）。
+    /// ⑪ 防御（2026-12-13 守卫赴挡改播防御片段）：状态表里防御状态不循环、原速无偏移；按片段实测保持段罩住编舞的
+    /// 命中时点（赴挡就位窗口 + 命中提前量）、首末帧同姿；驱动器防御 → Guard_ 态、命中时点仍在该态、受击能打断、
+    /// 两段都用到且不连续重复。
         /// （非人形程序动画〔目录驱动的 MonsterRigAnimator〕已于 2026-12-13 退役：归档 我的程序动画.unitypackage 后
         /// 从工程移除，它的回归项与「定向受击不分方向」探针一并删除；人形攻击前扑仍走保留下来的根反应模块 RootIdleModule。）
         /// 预览场景里对临时实例做编辑器内播放（Animator.Update 逐帧推进 + 驱动器 Step），全部是数据断言；
@@ -809,15 +835,17 @@ namespace SyntyModels
                     while (tBack < 0f && guard++ < 900) { Advance(1); if (atIdle()) tBack = guard * dt; }
                     return tBack;
                 };
-                foreach (var act in new[] { MonsterAction.Attack, MonsterAction.Hit })
+                foreach (var act in new[] { MonsterAction.Attack, MonsterAction.Hit, MonsterAction.Guard })
                 {
                     drv.Play(act);
                     string stateName = drv.CurrentStateName;
                     var row = table.states.FirstOrDefault(r => r.name == stateName);
+                    // 一次性动作各自的状态名前缀（防御是 2026-12-13 加的一组，同属「播完回待机」）
+                    string actPrefix = act == MonsterAction.Attack ? "Attack_" : act == MonsterAction.Hit ? "Hit_" : "Guard_";
                     if (row == null) { Check(false, "⑤ " + act + " 后当前状态 " + stateName + " 不在状态表"); continue; }
                     float real = row.len * (1f - row.offset) / row.speed;
                     float tBack = backToIdle();
-                    Check(stateName.StartsWith(act == MonsterAction.Attack ? "Attack_" : "Hit_", StringComparison.Ordinal)
+                    Check(stateName.StartsWith(actPrefix, StringComparison.Ordinal)
                           && tBack >= real - 0.02f && tBack <= real + 0.26f + 0.1f,
                         "⑤ " + act + " → " + stateName + "（实播 " + real.ToString("F2") + "s + 回待机过渡 0.25s），实测 " + tBack.ToString("F2") + "s 回到待机");
                 }
@@ -1458,6 +1486,92 @@ namespace SyntyModels
                         + " 段）；挨打后先复活再倒地也不沿用来向（抽到 " + revivedDeaths.Count + " 段）");
 
                     if (femGo != null) UnityEngine.Object.DestroyImmediate(femGo);
+                }
+
+                // ⑪ 防御（2026-12-13 用户定案「守卫赴挡改播防御动画」——大型生物攻击包的格挡片段）
+                //   a) 状态表：防御状态 ≥2 段、不分性别、不循环、原速无偏移（命中要落在保持段里，烘了倍速/偏移就对不上）；
+                //   b) 片段实测：两手相对髋的速度 ≤0.30m/s 的最长静止段 = 保持段，须罩住编舞的命中时点 = 赴挡就位窗口
+                //      （CombatChoreographer.GuardCoverReadySeconds）+ 命中提前量；首末帧同姿（没被打断时播完回待机不跳）；
+                //   c) 驱动器：防御 → Guard_ 态，命中时点仍在该态，受击能打断并回待机；连打 8 次两段都用到、不连续重复。
+                {
+                    drv.Revive(); Advance(45);
+                    var guardRows = table.states.Where(r => r.name.StartsWith("Guard_", StringComparison.Ordinal)).ToList();
+                    int guardBadRows = guardRows.Count(r => r.loop || Mathf.Abs(r.speed - 1f) > 1e-4f || Mathf.Abs(r.offset) > 1e-6f || r.style.Length > 0);
+                    var readyField = typeof(SynergyUI.CombatChoreographer).GetField("GuardCoverReadySeconds",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    float readySec = readyField != null ? (float)readyField.GetRawConstantValue() : -1f;
+                    float hitAt = readySec + table.impactLead;
+                    Check(guardRows.Count >= 2 && guardBadRows == 0 && drv.DebugSummary.Contains("/防御" + guardRows.Count),
+                        "⑪ 状态表防御 " + guardRows.Count + " 段（" + string.Join("，", guardRows.Select(r => r.name + " ← " + r.clip + " " + r.len.ToString("F2") + "s").ToArray())
+                        + "）：不分性别、不循环、原速无偏移（不符 " + guardBadRows + "）；驱动器防御池 " + guardRows.Count + " 段");
+
+                    const float ghs = 1f / 30f, StillSpeed = 0.30f, LoopJumpMax = 0.02f;
+                    int guardTested = 0; bool guardTimingOk = true; string guardReading = "";
+                    string gsp = FindModelPath("SM_Chr_Chief_01_Black") ?? FirstHumanoidPath();
+                    var gproxy = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(gsp), scene);
+                    try
+                    {
+                        var gan = gproxy.GetComponent<Animator>();
+                        Transform gHips = gan.GetBoneTransform(HumanBodyBones.Hips);
+                        Transform gHandL = gan.GetBoneTransform(HumanBodyBones.LeftHand);
+                        Transform gHandR = gan.GetBoneTransform(HumanBodyBones.RightHand);
+                        if (gHips == null || gHandL == null || gHandR == null) { guardTimingOk = false; guardReading = "样本取不到髋/手骨"; }
+                        else foreach (var e in entries.Where(x => x.Kind == Kind.Guard && x.Clip != null))
+                        {
+                            int n = Mathf.RoundToInt(e.Clip.length * 30f);
+                            var hl = new Vector3[n + 1]; var hr = new Vector3[n + 1];
+                            for (int i = 0; i <= n; i++)
+                            {
+                                e.Clip.SampleAnimation(gproxy, Mathf.Min(i * ghs, e.Clip.length));
+                                Vector3 hp = gproxy.transform.InverseTransformPoint(gHips.position);
+                                hl[i] = gproxy.transform.InverseTransformPoint(gHandL.position) - hp;
+                                hr[i] = gproxy.transform.InverseTransformPoint(gHandR.position) - hp;
+                            }
+                            // 第 i 帧的速度 = 第 i−1→i 帧的位移 ÷ 采样间隔，取两手较大者；静止段 = 连续不超门槛的最长一段
+                            int bs = -1, be = -1, cs = -1;
+                            for (int i = 1; i <= n; i++)
+                            {
+                                float s = Mathf.Max((hl[i] - hl[i - 1]).magnitude, (hr[i] - hr[i - 1]).magnitude) / ghs;
+                                if (s > StillSpeed) { cs = -1; continue; }
+                                if (cs < 0) cs = i;
+                                if (i - cs > be - bs) { bs = cs; be = i; }
+                            }
+                            float holdStart = bs < 0 ? -1f : bs * ghs, holdEnd = be < 0 ? -1f : (be + 1) * ghs;
+                            float jump = Mathf.Max((hl[n] - hl[0]).magnitude, (hr[n] - hr[0]).magnitude);
+                            bool ok = bs >= 0 && holdStart <= hitAt && hitAt <= holdEnd && jump <= LoopJumpMax;
+                            guardTested++;
+                            if (!ok) guardTimingOk = false;
+                            guardReading += (guardReading.Length > 0 ? "；" : "") + e.StateName + " 保持段 [" + holdStart.ToString("F2") + ", " + holdEnd.ToString("F2") + "]s"
+                                + (ok ? "" : "（不符）") + "，首末帧手位移 " + jump.ToString("F3") + "m";
+                        }
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(gproxy); }
+                    Check(readyField != null && guardTested > 0 && guardTimingOk,
+                        "⑪ 防御片段实测（样本 " + Path.GetFileNameWithoutExtension(gsp) + "，30fps 采两手相对髋的位置）：" + guardTested
+                        + " 段的保持段（两手速度 ≤" + StillSpeed.ToString("F2") + "m/s 的最长静止段）都罩住编舞命中时点 " + hitAt.ToString("F2") + "s（赴挡就位窗口 "
+                        + readySec.ToString("F2") + "s + 命中提前量 " + table.impactLead.ToString("F2") + "s），首末帧手位移 ≤" + LoopJumpMax + "m——" + guardReading);
+
+                    string prevGuard = ""; bool guardRepeat = false, guardBadState = false, guardHeld = true, guardInterrupt = true;
+                    var guardSeen = new HashSet<string>();
+                    for (int i = 0; i < 8; i++)
+                    {
+                        drv.Play(MonsterAction.Guard);
+                        string g = drv.CurrentStateName;
+                        if (!guardRows.Any(r => r.name == g)) { guardBadState = true; break; }
+                        if (g == prevGuard) guardRepeat = true;
+                        prevGuard = g;
+                        guardSeen.Add(g);
+                        Advance(Mathf.CeilToInt(hitAt / dt)); // 编舞节拍：赴挡起防御 → 命中
+                        var gc = an.GetCurrentAnimatorStateInfo(0);
+                        if (gc.shortNameHash != Animator.StringToHash(g) || an.IsInTransition(0)) guardHeld = false;
+                        drv.Play(MonsterAction.Hit); // 命中：受击片段打断防御
+                        if (!drv.CurrentStateName.StartsWith("Hit_", StringComparison.Ordinal)) guardInterrupt = false;
+                        if (backToIdle() < 0f) guardInterrupt = false;
+                    }
+                    Check(!guardBadState && !guardRepeat && guardHeld && guardInterrupt && guardSeen.Count >= 2,
+                        "⑪ 驱动器防御：连打 8 次，每次进 Guard_ 态（用到 " + guardSeen.Count + " 段：" + string.Join("，", guardSeen.OrderBy(x => x, StringComparer.Ordinal).ToArray())
+                        + "，不连续重复=" + !guardRepeat + "）；推进到命中时点 " + hitAt.ToString("F2") + "s 时仍在防御态=" + guardHeld
+                        + "；随后受击打断防御并回待机=" + guardInterrupt);
                 }
             }
             catch (Exception ex)

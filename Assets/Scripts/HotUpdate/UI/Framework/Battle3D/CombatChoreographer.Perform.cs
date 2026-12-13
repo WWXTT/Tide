@@ -132,8 +132,11 @@ namespace SynergyUI
             return false;
         }
 
-        /// <summary>守卫闪现赴挡段：守卫者瞬移到挡位点（现身）并与攻击者飞行并行，等起落窗口走完、
-        /// 守卫者转面攻击者。闪现即到，避免守卫后到达。返回 false=中止，调用方放弃后续步骤。</summary>
+        /// <summary>守卫闪现赴挡段：守卫者瞬移到挡位点，随即起防御动作（2026-12-13 用户定案「守卫赴挡改播防御动画」：
+        /// <see cref="IUnitAnimator.Play"/>(Guard)——大型生物攻击包的格挡片段，抬手 → 保持 → 收手；此前这里是「非人形
+        /// 召唤起落、人形不做动作」，程序动画 2026-12-13 退役后人形等于干等一个窗口），与攻击者飞行并行，等就位窗口
+        /// 走完、守卫者转面攻击者。命中落在防御片段的保持段里，由受击片段打断它（StrikeAsync）。闪现即到，避免守卫
+        /// 后到达。返回 false=中止，调用方放弃后续步骤。</summary>
         private async UniTask<bool> GuardCoverFlashAsync(CombatStage st, Vector3? attEnd)
         {
             var plan = st.Plan;
@@ -143,10 +146,10 @@ namespace SynergyUI
             tgtW.position = blkPoint; // 瞬移挡位（原目标格心向攻击侧偏移错身）
             st.TgtAnim?.Revive();
             st.TgtAnim?.Play(MonsterAction.Breath);
-            st.TgtAnim?.PlaySummonPop(); // 现身：非人形=召唤弹出（0.9s，随飞行并行，命中前等完全显形）；人形不做动作（召唤有粒子演出，2026-12-09 用户定案）
-            float popDeadline = Time.realtimeSinceStartup + RigMotionTuning.PopDuration; // 起落窗口：与飞行并行（非人形起落 0.9s 要走完；人形没有起落，仍等到这时点）
+            st.TgtAnim?.Play(MonsterAction.Guard); // 赴挡即起防御：抬手 0.6s 到位、保持到 2.7s（与飞行并行）；命中时正在保持段，受击片段打断它
+            float coverDeadline = Time.realtimeSinceStartup + GuardCoverReadySeconds; // 就位窗口：与飞行并行——防御抬手到位加余量，与攻击者飞行取长者
             if (attEnd.HasValue && !st.AttHold && !await FlyAttackerAsync(st, attEnd.Value)) return false;
-            while (Time.realtimeSinceStartup < popDeadline)
+            while (Time.realtimeSinceStartup < coverDeadline)
             {
                 if (Stopped(st.Epoch, attW, tgtW)) break; // 中止/销毁不再干等
                 await UniTask.Yield();

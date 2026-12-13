@@ -6,7 +6,7 @@ namespace MonsterRig
 {
     /// <summary>
     /// 人形战斗控制器状态表的一行（<see cref="HumanoidAnimTable"/>）：一个控制器状态 = 一段资源包片段。
-    /// 状态名 = {Kind}_{Family}_{Variant}[_Femn|_Masc]：Kind=动作类别（Idle/Fidget/Attack/Hit/Death/Walk），
+    /// 状态名 = {Kind}_{Family}_{Variant}[_Femn|_Masc]：Kind=动作类别（Idle/Fidget/Attack/Guard/Hit/Death/Walk），
     /// Family=套（姿态族，待机与小动作按套绑定），Variant=同义动作的第几组。
     /// 受击/死亡的 Variant 末位字母 B/F/L/R 是方向（2026-12-13 定向受击/倒地）：运行时按它认「哪一侧挨打」
     ///（<see cref="HumanoidAnimTuning.BlowSideOf"/>——剑包受击的字母是击退方向、要取反，其余照字母），状态表本身不另存字段。
@@ -16,13 +16,13 @@ namespace MonsterRig
     {
         public string name = "";    // 控制器状态名 = 寻址键
         public string clip = "";    // 片段名（控制器里查得到才算有效——防表与控制器错位）
-        public string family = "";  // 套：Sword / Gbl / Bow（待机与小动作起止姿态所属；攻击/受击/死亡/走跑仅作盘点读数）
+        public string family = "";  // 套：Sword / Gbl / Bow / Beast（待机与小动作起止姿态所属；攻击/防御/受击/死亡/走跑仅作盘点读数）
         public float len;           // 片段原长（秒）
         public float speed = 1f;    // 状态倍速（攻击按接触帧、死亡按目标时长烘）
         public float offset;        // 起始偏移（归一化；攻击=长前摇只留接触帧前一段）——驱动器起播时带入，控制器状态本身不烘
         public bool loop;
         public string style = "";   // ""=不分性别 / Femn / Masc（分性别片段只分给对应模型）
-        public string pack = "";    // 来源资源包（SwordCombat / GoblinLocomotion / BowCombat）——只作盘点读数
+        public string pack = "";    // 来源资源包（SwordCombat / GoblinLocomotion / BowCombat / Creature=大型生物攻击包 / Composite=拼段）——只作盘点读数
     }
 
     [Serializable]

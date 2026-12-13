@@ -301,7 +301,7 @@ namespace Tide.HotUpdate
         /// 生物的稳定哈希兜底（MonsterModelResolver ③）不能落到建筑上，结界也不参与生物哈希。真机读
         /// <see cref="BuildingsAddress"/>；编辑器兜底直扫 Building/&lt;世界观&gt;/&lt;建筑名&gt;/（prefab+同名png
         /// 齐全，同打包器 YooPackBuilder.RefreshBuildingManifest 口径）。返回的数组为共享实例，调用方勿改写；
-        /// 库空/包里没有名单 = 空数组，不报错（结界回落三件模型，属正常态）。</summary>
+        /// 库空/包里没有名单 = 空数组，不报错（结界回落三件模型的圆锥本体，属正常态）。</summary>
         public static string[] BuildingNames()
         {
             if (_buildingNames != null) return _buildingNames;
@@ -346,12 +346,26 @@ namespace Tide.HotUpdate
         }
 
         /// <summary>结界建筑 prefab（按建筑名，名单见 <see cref="BuildingNames"/>；只认建筑——结界卡的立绘名
-        /// 指到生物/Title/空一律不命中）；null=库内无此建筑，调用方维持三件模型。</summary>
+        /// 指到生物/Title/空一律不命中）；null=库内无此建筑，调用方走 <see cref="LoadFallbackBuildingPrefab"/>。</summary>
         public static GameObject LoadBuildingPrefab(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
             var names = BuildingNames();
             return System.Array.IndexOf(names, name) >= 0 ? LoadPrefab(name) : null;
+        }
+
+        /// <summary>结界兜底建筑（2026-12-13 用户定案「结界不再用临时模型」）：立绘名未命中建筑库
+        ///（Title/空/生物名/已删建筑）时按 <paramref name="key"/> 的稳定哈希（FNV-1a，同生物
+        /// MonsterModelResolver ③ 的做法）在建筑名单里取一栋——同一张卡恒得同一栋，不同卡尽量分散。
+        /// 建筑库为空=null（只有这时调用方才维持三件模型的圆锥本体）。</summary>
+        public static GameObject LoadFallbackBuildingPrefab(string key)
+        {
+            var names = BuildingNames();
+            if (names.Length == 0) return null;
+            string k = key ?? "";
+            uint h = 2166136261u;
+            for (int i = 0; i < k.Length; i++) { h ^= (uint)k[i]; h *= 16777619u; }
+            return LoadPrefab(names[(int)(h % (uint)names.Length)]);
         }
     }
 }

@@ -269,7 +269,9 @@ namespace SynergyUI
             // 结界（2026-10-14）：专属三件模型（圆锥本体+光环环+六向箭头底座）——不走怪兽模型解析；
             // 箭头/光环环按卡数据对账（圆环=有链接光环效果的结界，箭头=卡面箭头方向的绝对指向）。
             // 2026-12-09 建筑本体：卡的立绘名命中结界建筑库（Assets/Art/SyntyMonsters/Building）→
-            // 圆锥换成同名建筑、光环环贴合建筑包围盒（AttachEnchantBuilding）；未命中维持三件模型
+            // 圆锥换成同名建筑、光环环贴合建筑包围盒（AttachEnchantBuilding）。
+            // 2026-12-13 用户定案「结界不再用临时模型」：立绘名未命中（Title/空/生物名/已删建筑）时按卡 ID
+            // 稳定哈希取一栋兜底建筑——同一张卡恒同一栋；只有建筑库为空才维持圆锥本体
             if (card.Type == Cardtype.Enchantment)
             {
                 var enchantPrefab = BattleEnchantModel.Load();
@@ -285,9 +287,9 @@ namespace SynergyUI
                     var fx = model.GetComponent<BattleEnchantFx>();
                     if (fx != null)
                         fx.Apply((HexDirection)card.ArrowDirs, owner == 1, card.HasAura);
-                    var building = AttachEnchantBuilding(model, card.Illustration, fx);
-                    Debug.Log($"[BattleField] 结界 {card.Name}({card.CardId}) 三件模型"
-                              + $"（箭头={(HexDirection)card.ArrowDirs} 光环环={(card.HasAura ? "亮" : "无")} 建筑={(building ?? "无")}）");
+                    string building = AttachEnchantBuilding(model, card.Illustration, card.CardId, fx, out bool byFallback);
+                    Debug.Log($"[BattleField] 结界 {card.Name}({card.CardId}) 建筑={(building == null ? "无（建筑库空，圆锥本体）" : building + (byFallback ? "（立绘未命中建筑库，按卡 ID 哈希兜底）" : ""))}"
+                              + $"（箭头={(HexDirection)card.ArrowDirs} 光环环={(card.HasAura ? "亮" : "无")}）");
                     var ve = FinishUnit(card, wrapper.transform, model, null, owner);
                     ve.ModelYaw = owner == 0 ? 180f : 0f;
                     return ve;
@@ -354,14 +356,23 @@ namespace SynergyUI
         }
 
         /// <summary>结界建筑本体（2026-12-09）：立绘名命中结界建筑库（MonsterRigAssets.LoadBuildingPrefab——
-        /// 只认建筑名单，Title/空/生物名不命中）→ 圆锥隐藏、同名建筑 prefab 挂到结界根下。建筑保留库内
-        /// 根变换（统一大小已烘进 BuildingLibraryBuilder 生成的变体：底面中心在原点、高度对齐生物库最大的
-        /// SM_Chr_Kaiju_02 身高 2.46 米、占地兜底 3.53 米——2026-12-09 用户定案；运行时不缩放不挪位），
-        /// 随结界根转 180/0 对敌；渲染器不投真影（同生物 2026-10-26 口径）；光环环按
-        /// 建筑包围盒贴合（BattleEnchantFx.FitTo）。返回建筑名，null=未命中/建筑无渲染器（圆锥照旧）。</summary>
-        private static string AttachEnchantBuilding(GameObject model, string illustration, BattleEnchantFx fx)
+        /// 只认建筑名单）→ 圆锥隐藏、同名建筑 prefab 挂到结界根下；2026-12-13 起未命中（Title/空/生物名/
+        /// 已删建筑）不再维持圆锥，改按卡 ID 稳定哈希取一栋兜底建筑（<paramref name="fallbackKey"/>，
+        /// MonsterRigAssets.LoadFallbackBuildingPrefab），<paramref name="byFallback"/> 报告是否走了兜底。
+        /// 建筑保留库内根变换（统一大小已烘进 BuildingLibraryBuilder 生成的变体：底面中心在原点、高度对齐
+        /// 生物库最大的 SM_Chr_Kaiju_02 身高 2.46 米、占地兜底 3.53 米——2026-12-09 用户定案；运行时不缩放
+        /// 不挪位），随结界根转 180/0 对敌；渲染器不投真影（同生物 2026-10-26 口径）；光环环按
+        /// 建筑包围盒贴合（BattleEnchantFx.FitTo）。返回建筑名，null=建筑库为空或建筑无渲染器（圆锥照旧）。</summary>
+        private static string AttachEnchantBuilding(GameObject model, string illustration, string fallbackKey, BattleEnchantFx fx,
+            out bool byFallback)
         {
+            byFallback = false;
             var prefab = Tide.HotUpdate.MonsterRigAssets.LoadBuildingPrefab(illustration);
+            if (prefab == null)
+            {
+                prefab = Tide.HotUpdate.MonsterRigAssets.LoadFallbackBuildingPrefab(fallbackKey);
+                byFallback = prefab != null;
+            }
             if (prefab == null) return null;
             var cone = model.transform.Find("cone");
             if (cone != null) cone.gameObject.SetActive(false);

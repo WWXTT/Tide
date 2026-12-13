@@ -16,9 +16,11 @@ namespace TideSim
     /// · 结构校验：TutorialConfigAutoEffects.json 装载（本地 DTO 镜像——不引 UI 侧 TutorialScript/TutorialGuide）、
     ///   16 步 / 2 换场 / 3 段盘面 / completeOnConfirm 收尾、全部引用卡 id 在卡表、
     ///   guide 攻击步 attacker/target 与出牌步 card 落在所属段、aiScript 2 回合的 attacker/target 可解析。
-    /// · 数据对账：新卡（号令手/号令旗手/木桩/离散仪典台/白板2/2）与新效果（离散仪典）的表行——
+    /// · 数据对账：新卡（号令手/号令旗手/木桩/离散仪典台）、复用的火苗与新效果（离散仪典）的表行——
     ///   id=C_+HashCard、hash 列、costList=EnsureCost 现推导值；效果 id/hash=HashEffect、
     ///   锚价=现推导值（费用只认推导，不认手填）。
+    /// · 出牌费用钉子（2026-12-13 连接光环开放生物载体：生物连接光环条目照常计价——号令手由 0 费变 1 红）：
+    ///   段0 玩家无地牌，号令手推导费由 scenario.player.bank 预置临时元素支付，断言「bank ≥ 号令手推导费」。
     /// · 走查教训两条钉在数据层（本探针直驱引擎、不经人类响应窗与表现层闸，测不出，只能由配置形状保证）：
     ///   ① 玩家单位一律不带守卫（guardAbility）——对手在 AI 回合攻击时，场上只要有一只能守卫，游戏就给
     ///     玩家开守卫响应窗（速度 1 档、无倒计时），不点「不连锁」就一直停，玩家若守卫则后续文案失真；
@@ -28,9 +30,10 @@ namespace TideSim
     ///   GameActions.PlayCard/DeclareAttack/EndTurn（回合间补 TurnEngine.CheckPhaseTransition 泵）——
     ///   教案文案里的每个读数（4/2、一击打碎、2 点抬成 3、8 点压成 5、同名闸拒因、载体碎即失效）在此钉死。
     /// · 文案依据补测（内存构造探针卡，不入表）：无光环时 2 点打不掉 0/4、关键词光环授予与断链。
-    ///   属性降低（范围光环的另一表现）只留读数不断言——引擎对负生命光环条目存在既有缺口
-    ///   （LinkAuraSystem.InvalidateCache 把有效上限写回裸生命后再叠一次加成：满血 4/4 归零、
-    ///   3/5 读数 1/1），本课因此不演示它；缺口修复后读数会变，届时可把演示与断言补进本课。
+    ///   属性降低（范围光环的另一表现）只留读数不断言——引擎对负生命光环条目的既有缺口已于 2026-12-13 修复
+    ///   （LinkAuraSystem.InvalidateCache 原先按「原始上限 + 加成」裁原始生命，负加成多裁一次：满血 4/4 归零、
+    ///   3/5 读数 1/1；现裁剪线=原始上限，回归断言在 CardPipelineVerifier 4c-2 段），读数已是正确值；
+    ///   演示与断言仍待补进本课（届时把「只留读数」改成断言）。
     /// 用法：dotnet run --project TideSim -- --aura-scenario
     /// </summary>
     internal static class AuraTutorialCheck
@@ -43,11 +46,12 @@ namespace TideSim
         private const string DummyId = "C_1D08219A";    // 教学·木桩：0/4
         private const string AltarId = "C_FA74FB85";    // 教学·离散仪典台：结界 5 耐久，登场=离散仪典
         private const string RitualFxId = "192F85E9";   // 效果·离散仪典（原子 c752bd98，规则短名 DamageCap）
-        // 玩家侧白板 2/2（本请新增，TutorialCards 表行）
+        // 玩家侧白板 2/2（TutorialCards 表行）——2026-12-13 起用预组红套的【火苗】：原为课内新增的
+        // 「教学·白板2/2」，与火苗功能完全重复（E2E 牌库查重① 红），用户定案删白板卡、留预组那一张。
         // **必须不带守卫**（2026-12-13 Play 走查实测）：最初复用「教学·7」（guardAbility=true）——对手 3/3 攻击
         // 号令手时游戏照常给玩家开守卫响应窗（BattleDecisionHub 速度 1 档、无倒计时）：不点「不连锁」就一直停，
         // 玩家若守卫则号令手不死、后续文案全部失真。本探针直驱引擎不经人类响应窗测不出，故钉在数据层。
-        private const string White22Id = "C_131ABF48";  // 教学·白板2/2：2/2，无守卫
+        private const string White22Id = "C_138CE290";  // 火苗：2/2，无守卫，无效果（纯白板）
         // 复用的既有教学卡
         private const string White33Id = "C_BA6BE8EC";  // 教学·白板3/3甲
         private const string White88Id = "C_8C47525E";  // 教学·9：8/8
@@ -389,7 +393,7 @@ namespace TideSim
             var white22 = loaded.FirstOrDefault(c => c.ID == White22Id);
             Assert(white22 != null && white22.Power == 2 && white22.Life == 2 && white22.AttackAbility
                 && !white22.GuardAbility && white22.ArrowDirections == HexDirection.None && white22.LinkAuras.Count == 0,
-                "教学·白板2/2=2/2、能攻击、不带守卫、无箭头无光环（纯白板）");
+                "火苗（玩家侧白板）=2/2、能攻击、不带守卫、无箭头无光环（纯白板）");
         }
 
         // ======================================== 段引擎驱动 ========================================
@@ -435,6 +439,22 @@ namespace TideSim
                     $"两只 2/2 落 (2,1)/(2,2)（实际 {Cell(a)}/{Cell(b)}）");
                 if (a == null || b == null) return;
                 Assert(a.GetPower() == 2 && a.GetLife() == 2 && b.GetPower() == 2 && b.GetLife() == 2, "开局两只都是 2/2");
+
+                // 出牌费用钉子（2026-12-13 连接光环开放生物载体——生物连接光环条目照常计价，号令手不再是 0 费）：
+                // 段0 玩家无地牌，推导费须由 scenario.player.bank 预置的临时元素付得起（下标=ManaType 色序）。
+                var heraldData = CardCatalog.GetById(HeraldId);
+                bool bankOk = heraldData != null && sc.player.bank != null && sc.player.bank.Length >= 4;
+                string bankZh = "[" + string.Join(",", sc.player.bank ?? new int[0]) + "]";
+                string costZh = "n/a";
+                if (heraldData != null)
+                {
+                    CardCostService.EnsureCost(heraldData);
+                    costZh = string.Format("[{0},{1},{2},{3}]", heraldData.Cost[ManaType.Gray], heraldData.Cost[ManaType.Red],
+                        heraldData.Cost[ManaType.Blue], heraldData.Cost[ManaType.Green]);
+                    if (bankOk)
+                        for (int i = 0; i < 4 && bankOk; i++) bankOk = sc.player.bank[i] >= heraldData.Cost[(ManaType)i];
+                }
+                Assert(bankOk, $"段0 bank 预置覆盖号令手推导费（bank {bankZh} / 费用 灰,红,蓝,绿 {costZh}）");
 
                 // 出牌步（guide play：号令手 → 高亮格 cell:3:2 = 玩家所选落位）
                 var playStep = course.guide.First(s => s?.type == "play" && BaseId(s.card) == HeraldId);
@@ -663,7 +683,7 @@ namespace TideSim
 
         private static void Facts_StatDownReadings()
         {
-            Console.WriteLine("  —— 属性降低读数留档（引擎既有缺口：负生命光环把生命扣两次——只记不断言，本课不演示）");
+            Console.WriteLine("  —— 属性降低读数（引擎负生命光环的缺口已于 2026-12-13 修复：读数=规则口径；本课暂不演示，断言待补）");
             BuildProbeCards();
             var core = StartProbe(new TutorialScenario
             {
@@ -694,8 +714,8 @@ namespace TideSim
                 bool midGone = OnField(core, p2, "P_WHITE35") == null;
                 Console.WriteLine($"      [读数] 对面 4/4 → {(bigGone ? "已离场" : big.GetPower() + "/" + big.GetLife())}（规则口径应为 2/2）；" +
                                   $"3/5 → {(midGone ? "已离场" : mid.GetPower() + "/" + mid.GetLife())}（规则口径应为 1/3）");
-                Console.WriteLine("      [读数] 根因=LinkAuraSystem.InvalidateCache：生命加成回落时把「上限+新加成」写回裸生命 _life，" +
-                                  "而 GetLife=_life+加成——负加成被叠两次。修法=钳到 _maxLife 而非 _maxLife+now（需用户拍板，本课不动引擎）。");
+                Console.WriteLine("      [读数] 缺口回顾（已修）：LinkAuraSystem.InvalidateCache 原先在生命加成回落时按「原始上限+新加成」裁原始生命 _life，" +
+                                  "而 GetLife=_life+加成——负加成被叠两次（旧读数 4/4→0/0、3/5→1/1）；现裁剪线=原始上限，回归断言在 CardPipelineVerifier 4c-2 段。");
             }
             finally { End(core); }
         }

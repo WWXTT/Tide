@@ -186,7 +186,7 @@ namespace SynergyUI
                         string.IsNullOrEmpty(pick.CardName) ? pick.ID : pick.CardName, 13), w: 200f);
                     UiKit.Size(UiKit.Label("meta", line, DeriveMetaOf(pick), 12, UiStyle.TextFaint), fw: 1f);
                     bool current = slot.FixedTemplateId == pick.ID;
-                    UiKit.Button("btn-pick", line, current ? "已选 ✓" : "选择", () =>
+                    UiKit.Button("btn-pick", line, current ? "已选 √" : "选择", () =>
                     {
                         slot.Atom.str = pick.ID; // 定义期直绑
                         Recalculate();           // 卡面效果文案 {引用卡}→卡名 同拍

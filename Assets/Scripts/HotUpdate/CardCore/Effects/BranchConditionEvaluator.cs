@@ -9,7 +9,8 @@ namespace CardCore
     ///   读当前目标的 EffectOutcome 即时判定；ProphecyHit/Miss 为延迟验证——引擎拦截为 PendingProphecy，
     ///   由 ProphecySystem 在验证时刻结算（此处兜底恒假）。
 /// ② 局面状态族（有限分支·Gate，2026-09-22）读 EffectExecutionContext（生命/卡组/生物对比、
-///   本回合第一个效果、「唯一」「专一」两个无条件门——纯构筑限量/纯度标识）——通用门，任意主
+///   本回合第一个效果、「唯一」无条件门（纯构筑限量标识）与「专一」纯度门（2026-12-13 起：入局卡组
+///   纯度不达标=假——纯度标识）——通用门，任意主
 ///   效果原子可挂，per-target 结果恒同；
     ///   2026-11-29 起主动效果与自动（触发/登场）效果**都可挂**：谓词只读局面，不看效果形态。
     /// 有限分支语义（2026-10-09 定案）：达标 → Then 奖励；不达标 → 不奖励也不惩罚（纯条件奖励）。
@@ -54,11 +55,12 @@ namespace CardCore
                 case "Unique": // 唯一（2026-11-29 由「命运一抽」改版）：纯构筑限量标识，**奖励无条件触发**——
                     // 限量改走唯一门（每卡组 1 张，ComposerCatalog.IsUniqueGate），不再看准备阶段是否自然抽到。
                     return true;
-                case "Devotion": // 专一（2026-11-30 定案）：纯构筑纯度标识，**奖励无条件触发**——
-                    // 构筑约束改走卡组纯度审计（ComposerCatalog.AuditDevotion：卡组只能由一种卡带专一
-                    // ——不同卡即使奖励内容相同也不得同带，同名多张可；且不得携带其他任何有限分支/
-                    // 自由分支效果），对局内不再看条件。
-                    return true;
+                case "Devotion": // 专一（2026-11-30 定案；2026-12-13 改口径）：看**入局卡组的纯度**——
+                    // 卡组可以带（构筑界面只警告），但纯度不达标的卡组专一无效（本门恒假，奖励不触发）。
+                    // 纯度单源 ComposerCatalog.AuditDevotion：只能由一种卡携带专一（不同卡即使奖励内容
+                    // 相同也不算同一种，同名多张可），且卡组不含其他任何有限分支/自由分支效果。
+                    // 入局卡表未留存（教学直入/无头夹具等没走 InitGame 的场合）沿旧口径恒真。
+                    return DevotionPure(context);
                 case "DrawnInStandbyThisTurn": // 已废弃（2026-11-29 唯一改版，表行 GateId 已改 Unique）——
                     // 保留旧键仅作存档数据兜底；无门引用，判定回落「准备阶段自然抽到」。
                     return HostCard(context) != null
@@ -118,6 +120,17 @@ namespace CardCore
 
         private static Player Opp(EffectExecutionContext context) => context?.Controller?.Opponent;
 
+        /// <summary>专一门判定（2026-12-13 用户定案「可以带，带了专一无效」）：读宿主卡控制者的入局卡表
+        /// 快照（GameCore.OriginalDeckOf——InitGame 装载点留存、洗牌抽牌前的卡组，token 模板卡不入册）
+        /// 跑 ComposerCatalog.AuditDevotion；纯=真，不纯=假。无活动对局/无控制者/未留存入局卡表=真
+        ///（沿用旧「恒真」口径，避免纯函数评估与无头夹具被误判）。</summary>
+        private static bool DevotionPure(EffectExecutionContext context)
+        {
+            var controller = context?.Controller;
+            var deck = controller != null ? GameCore.Instance?.OriginalDeckOf(controller) : null;
+            return deck == null || ComposerCatalog.AuditDevotion(deck).Ok;
+        }
+
         /// <summary>宿主卡：施放链路上的卡实例（魔法卡 Source=角色，先读 CastCard 退回 Source）。</summary>
         private static Card HostCard(EffectExecutionContext context)
             => context == null ? null : (context.CastCard ?? context.Source as Card);
@@ -144,7 +157,7 @@ namespace CardCore
                 case "ProphecyMiss":
                 // 局面状态族（有限分支·Gate，2026-09-22）
                 case "Unique":
-                case "Devotion": // 专一（2026-11-30）：纯构筑纯度标识，判定恒真（同 Unique）
+                case "Devotion": // 专一（2026-11-30）：纯构筑纯度标识，判定看入局卡组纯度（2026-12-13 起不纯=假）
                 case "DrawnInStandbyThisTurn": // 已废弃键（2026-11-29 唯一改版）——仅存档数据兜底
                 case "LifeBelowOpp":
                 case "LifeAboveOpp":

@@ -526,6 +526,7 @@ namespace SynergyUI
             if (card != null)
             {
                 string auraWarning = null;
+                string devotionWarning = null;
                 foreach (var slot in ComposerCatalog.DeckUniqueSlots(card))
                 {
                     var cap = ComposerCatalog.SlotCapacity(slot.Key, DeckBuildCount + 1);
@@ -542,9 +543,10 @@ namespace SynergyUI
                     return;
                 }
 
-                // 专一纯度（2026-11-30 定案，添加口预检——保存口/联机提交同源）：当前卡组 + 本卡模拟
-                // 跑 ComposerCatalog.AuditDevotion——含专一卡时只能一种卡带专一、全卡组禁其他分支效果。
-                // （卡级「一张卡最多 1 个专一/专一不混挂」属卡数据缺陷，走 CheckEffectLegality 兜底。）
+                // 专一纯度（2026-11-30 定案为硬拦；2026-12-13 用户定案改警告制——卡照常进卡组）：当前卡组 +
+                // 本卡模拟跑 ComposerCatalog.AuditDevotion——不纯时提示「专一无效」；对局里专一门恒假
+                //（BranchConditionEvaluator 读入局卡表，同一审计单源），保存口与联机提交都不拦。
+                // （卡级「一张卡最多 1 个专一」属卡数据缺陷，走 CheckEffectLegality 兜底。）
                 if (ComposerCatalog.ScanDevotion(card).DevotionBranches > 0
                     || ComposerCatalog.HasNonDevotionBranch(card))
                 {
@@ -557,15 +559,17 @@ namespace SynergyUI
                     simCards.Add(card);
                     var audit = ComposerCatalog.AuditDevotion(simCards);
                     if (!audit.Ok)
-                    {
-                        ShowToast(audit.Problems[0] + "——不可添加");
-                        return;
-                    }
+                        devotionWarning ??= audit.Problems[0]
+                            + "。\n本卡组可以保存、可以对战，但对局里专一不会触发。\n"
+                            + "（专一要求：全卡组只有这一种卡带专一，且不含其他有限分支/自由分支效果）";
                 }
 
                 // 同名光环=警告而非禁止（2026-12-03 用户定案）：卡照常进卡组，弹窗说明对局限制。
-                if (auraWarning != null)
-                    Tips.ShowAsync(auraWarning, "知道了").Forget();
+                // 专一纯度同走警告弹窗（2026-12-13）；两条都有时合成一屏。
+                string addWarnings = string.Join("\n\n",
+                    new[] { auraWarning, devotionWarning }.Where(w => !string.IsNullOrEmpty(w)));
+                if (addWarnings.Length > 0)
+                    Tips.ShowAsync(addWarnings, "知道了").Forget();
             }
             _deckCardIds.Add(id);
             RefreshAll();
@@ -685,20 +689,20 @@ namespace SynergyUI
             SetText(row, "name", NameOf(card) + (copies > 1 ? $" ×{copies}" : ""));
 
             // 异常/槽位标记：形状违规红字优先；带槽卡（str 空=旧档未设置槽）显示「衍生物槽N·缺M」
-            //（缺=红——补设须到卡组合界面「设置衍生物」；全兜底=灰 ✓）
+            //（缺=红——补设须到卡组合界面「设置衍生物」；全兜底=灰 √）
             var flags = CardFlags(card);
             var slots = DeckTokenSupport.EnumerateSlots(card).Where(s => s.NeedsBinding).ToList();
             int missing = slots.Count(s => BindingOf(s.CardId, s.EffectIndex) == null);
             if (flags.Count > 0)
             {
                 SetVisible(row, "flag", true);
-                SetText(row, "flag", "✘" + string.Join("/", flags), UiStyle.DotRed);
+                SetText(row, "flag", "×" + string.Join("/", flags), UiStyle.DotRed);
             }
             else if (slots.Count > 0)
             {
                 SetVisible(row, "flag", true);
                 SetText(row, "flag",
-                    missing > 0 ? $"衍生物槽{slots.Count}·缺{missing}" : $"衍生物槽{slots.Count}✓",
+                    missing > 0 ? $"衍生物槽{slots.Count}·缺{missing}" : $"衍生物槽{slots.Count}√",
                     missing > 0 ? UiStyle.DotRed : UiStyle.TextHint);
             }
             else SetVisible(row, "flag", false);
@@ -1248,8 +1252,9 @@ namespace SynergyUI
         }
 
         /// <summary>tip 行构造（纯文本+颜色，无富文本标签——探针可断言不含 '&lt;'）：
-        /// 绿 ✔ 通过行 / 红 ✘ 硬约束与 advisory（地源、费用超自动上限）/ 灰 空卡组提示。分项折叠同旧口径
-        ///（衍生物 2 行、地源 2 行、费用上限 2 行）。</summary>
+        /// 绿 √ 通过行 / 红 × 硬约束与 advisory（地源、费用超自动上限）/ 灰 空卡组提示与专一提示
+        ///（专一纯度 2026-12-13 起仅警告：灰字，不计入可用性）。分项折叠同旧口径
+        ///（衍生物 2 行、地源 2 行、费用上限 2 行、专一 2 行）。</summary>
         internal static List<(string text, Color color)> BuildStatsTipLines(
             DeckCompositionValidator.Report report, List<DeckCompositionValidator.LandShortage> landShort,
             List<DeckCompositionValidator.CostCapGap> costCap,
@@ -1259,20 +1264,20 @@ namespace SynergyUI
 
             // ---- 硬约束（任一不过=不可保存）----
             if (report.CardCount > 0 && report.Ok && skillOk && bwGaps.Count == 0 && tokenErrors.Count == 0)
-                lines.Add(("✔ 构成约束通过（断链/形状/技能/黑白代价/衍生物引用）"
+                lines.Add(("√ 构成约束通过（断链/形状/技能/黑白代价/衍生物引用）"
                            + (landShort.Count == 0 ? "·地源足" : ""), UiStyle.DotGreen));
             else if (report.CardCount == 0)
                 lines.Add(("（空卡组——右侧卡池点「添加」入组）", UiStyle.TextHint));
 
             foreach (var id in report.MissingIds)
-                lines.Add(($"✘ 断链卡 {id}——卡表中无此 ID（该卡可能已被删除），请移除", UiStyle.DotRed));
+                lines.Add(($"× 断链卡 {id}——卡表中无此 ID（该卡可能已被删除），请移除", UiStyle.DotRed));
             foreach (var err in report.ShapeErrors)
-                lines.Add(($"✘ {err}", UiStyle.DotRed));
+                lines.Add(($"× {err}", UiStyle.DotRed));
             if (!skillOk)
-                lines.Add(("✘ 未设置英雄技能（选一张法术，点其预览的主动效果切换）——无法保存",
+                lines.Add(("× 未设置英雄技能（选一张法术，点其预览的主动效果切换）——无法保存",
                     UiStyle.DotRed));
             foreach (var gap in bwGaps)
-                lines.Add(($"✘ {gap.CardName} 等卡施放需{DeckCompositionValidator.ColorZh(gap.Color)}元素，"
+                lines.Add(($"× {gap.CardName} 等卡施放需{DeckCompositionValidator.ColorZh(gap.Color)}元素，"
                            + $"卡组没有能补偿{DeckCompositionValidator.ColorZh(gap.Color)}的代价卡（至少带 1 张）——无法保存",
                     UiStyle.DotRed));
             // 衍生物引用（硬约束——最多显两行）
@@ -1280,7 +1285,7 @@ namespace SynergyUI
             foreach (var err in tokenErrors)
             {
                 if (tokenShown++ >= 2) break;
-                lines.Add(($"✘ {err}", UiStyle.DotRed));
+                lines.Add(($"× {err}", UiStyle.DotRed));
             }
             if (tokenErrors.Count > 2)
                 lines.Add(($"……另有 {tokenErrors.Count - 2} 项衍生物引用问题", UiStyle.DotRed));
@@ -1291,7 +1296,7 @@ namespace SynergyUI
             foreach (var s in landShort)
             {
                 if (landShown++ >= maxLandRows) break;
-                lines.Add(($"✘ {s.CardName} ×{s.Copies}｜{s.Surface}｜{s.Detail}——无法释放", UiStyle.DotRed));
+                lines.Add(($"× {s.CardName} ×{s.Copies}｜{s.Surface}｜{s.Detail}——无法释放", UiStyle.DotRed));
             }
             if (landShort.Count > maxLandRows)
                 lines.Add(($"……另有 {landShort.Count - maxLandRows} 张卡地源不足无法释放", UiStyle.DotRed));
@@ -1304,11 +1309,19 @@ namespace SynergyUI
             foreach (var gap in costCap)
             {
                 if (costShown++ >= maxCostRows) break;
-                lines.Add(($"✘ {gap.CardName} ×{gap.Copies}｜费用 {gap.Cost}｜超过自动上限 {gap.Cap}"
+                lines.Add(($"× {gap.CardName} ×{gap.Copies}｜费用 {gap.Cost}｜超过自动上限 {gap.Cap}"
                            + "（本卡组不带「成长」）——本局打不出", UiStyle.DotRed));
             }
             if (costCap.Count > maxCostRows)
                 lines.Add(($"……另有 {costCap.Count - maxCostRows} 张卡费用超自动上限", UiStyle.DotRed));
+
+            // ---- 专一纯度（2026-12-13 改仅警告：可保存可对战，对局里专一不会触发；灰字，最多显两行）----
+            int devShown = 0;
+            foreach (var w in report.DevotionWarnings)
+            {
+                if (devShown++ >= 2) break;
+                lines.Add(($"{w}——可保存、可对战，对局里专一不会触发", UiStyle.DotGray));
+            }
             return lines;
         }
 
@@ -1329,7 +1342,7 @@ namespace SynergyUI
         }
 
         /// <summary>tip 渲染：行池=逐行纯文本+直接设色、未用行隐藏、超出池折叠「……另有 N 项」；
-        /// 兜底（预制体未烘焙行池）=单条 _statsTip 整条单色（有错红/全过绿/空灰）。
+        /// 兜底（预制体未烘焙行池）=单条 _statsTip 整条单色（有红行红 / 只有通过行绿 / 其余灰）。
         /// 版式（2026-12-09 换肤改版，预制体携带）：每行自动换行、按内容撑高；行数多或长句折行使总高超过
         /// 提示区（111.5 高）时提示区自身纵向滚动。旧版「固定行高 + 溢出」长句会压到下一行，已废弃。</summary>
         private void RenderTipLines(List<(string text, Color color)> lines)
@@ -1356,9 +1369,11 @@ namespace SynergyUI
             }
             else if (_statsTip != null)
             {
+                // 整条单色：有红行=红（硬约束 / 地源 / 费用上限）；只有绿通过行=绿；其余=灰（空卡组提示，或
+                // 绿通过行 + 专一灰字提示——2026-12-13 起多行不再必然有红行，旧「多行=红」会把合法卡组染红）
                 Color c = UiStyle.TextHint;
-                if (lines.Count == 1) c = lines[0].color;
-                else if (lines.Count > 1) c = UiStyle.DotRed; // 多行=必有 ✘（绿通过恒单行）
+                if (lines.Count > 0 && lines.All(l => l.color == UiStyle.DotGreen)) c = UiStyle.DotGreen;
+                else if (lines.Any(l => l.color == UiStyle.DotRed)) c = UiStyle.DotRed;
                 _statsTip.text = string.Join("\n", lines.Select(l => l.text));
                 _statsTip.color = c;
             }
@@ -1805,13 +1820,8 @@ namespace SynergyUI
                 ShowToast($"卡组含 {composition.ShapeErrors.Count} 项类型形状违规（首项：{composition.ShapeErrors[0]}）——不可保存");
                 return;
             }
-            // 专一纯度（2026-11-30 定案，保存口兜底——添加口已拦，此处兜旧档载入/卡数据热改）：
-            // 含专一卡时只能一种卡带专一、全卡组禁其他有限分支/自由分支效果
-            if (composition.DevotionErrors.Count > 0)
-            {
-                ShowToast($"卡组专一纯度违规 ×{composition.DevotionErrors.Count}（首项：{composition.DevotionErrors[0]}）——不可保存");
-                return;
-            }
+            // 专一纯度不再拦保存（2026-12-13 用户定案：卡组可以带，纯度不达标时对局里专一无效）——
+            // 提示走统计区灰字（BuildStatsTipLines）与添加口警告弹窗
 
             // 黑白代价覆盖（2026-10-26 定案）：需黑/白元素的卡须至少带 1 张对应补偿色的代价卡
             var bwGaps = DeckCompositionValidator.CheckBWCostCoverage(_deckCardIds);

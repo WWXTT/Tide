@@ -290,8 +290,9 @@ namespace GameBoard
 
         /// <summary>
         /// 手动失效（事件已自动覆盖常规路径；直改区域列表/手动 Resync 的测试场景调用）。
-        /// 生命加成回落的受益者：裁剪溢出治疗（raw 不保留超出有效上限的部分）并泵一次 SBA
-        /// （有效生命可能被压到 0——ZeroToughnessChecker 经层引擎基值含光环，会收尸）。
+        /// 生命加成回落的受益者：兜底裁剪溢出治疗（原始生命不保留超出**原始上限**的部分——上限与当前
+        /// 带同一个加成，「有效当前 ≤ 有效上限」恒等于「原始当前 ≤ 原始上限」，裁剪线与加成无关）并泵一次
+        /// SBA（负加成可把有效生命压到 0——ZeroToughnessChecker 经层引擎基值含光环，会收尸）。
         /// </summary>
         public static void InvalidateCache()
         {
@@ -311,9 +312,13 @@ namespace GameBoard
                 int now = GetLifeBonus(card); // 重算（新鲜值）
                 if (now >= oldLifeBonus) continue;
                 anyLifeDrop = true;
-                // 断链回落：溢出治疗部分不保留（当前 ≤ 有效上限）
-                int effectiveMax = card._maxLife + now;
-                if (card._life > effectiveMax) card._life = Math.Max(0, effectiveMax);
+                // 断链回落：溢出治疗部分不保留（原始当前 ≤ 原始上限）。
+                // 2026-12-13 修复：旧写法按「原始上限 + 加成」裁原始生命——加成为负时多裁一次（已在场且被
+                // 读过的满血受益者带 −2 读 0/0、再受 1 点伤害即死，光环离场后生命也回不来）。治疗口本就把
+                // 原始生命钳在原始上限，这里只做兜底；负加成把有效生命压到 0 的死亡由下方 SBA 收尸，
+                // 不靠把原始生命裁到 0。
+                int rawCap = card._maxLife > 0 ? card._maxLife : card._life; // 未初始化兜底同 GetMaxLife
+                if (card._life > rawCap) card._life = rawCap;
             }
             if (anyLifeDrop)
                 GameCore.Instance?.SBAEngine?.CheckAndExecute();

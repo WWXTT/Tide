@@ -154,8 +154,9 @@ namespace SynergyUI
         }
 
         /// <summary>守卫闪现赴挡（PlayCombatShotAsync 的 L3-1 段；2026-12-13 结构重排抽出，行为零漂移）：
-        /// 拦截者瞬移到原目标格向攻击侧偏移的挡位（Aura 现身件），战后由调用方归位到 guardHome。守卫不在
-        /// 视图/旧剧本无载荷=返回 null（静默跳过，退化为 v1 目标侧演出）。</summary>
+        /// 拦截者瞬移到原目标格向攻击侧偏移的挡位（Aura 现身件），随即起防御动作（2026-12-13 同编舞赴挡改播防御片段：
+        /// <see cref="IUnitAnimator.Play"/>(Guard)；回放是快进演出、没有就位窗口，抬手段没走完就进逐笔命中，由受击片段
+        /// 打断），战后由调用方归位到 guardHome。守卫不在视图/旧剧本无载荷=返回 null（静默跳过，退化为 v1 目标侧演出）。</summary>
         private Transform TryFlashGuardToCover(CombatShot shot, EffectTarget attEt, out Vector3 guardHome)
         {
             guardHome = Vector3.zero;
@@ -179,6 +180,7 @@ namespace SynergyUI
                     guardWrapper = guardUnit.Wrapper;
                     guardHome = guardWrapper.position;
                     guardWrapper.position = cover;
+                    guardUnit.Anim?.Play(MonsterAction.Guard); // 赴挡即起防御（同编舞 GuardCoverFlashAsync；没挂驱动的单位跳过）
                     BattleVfxFx.TryPlaySummon(ManaType.Gray, cover + Vector3.up * SparkLift, 1f); // 现身汇聚（缺件静默）
                     Debug.Log($"[PlaybackFx] 守卫闪现赴挡：rid={shot.Blocker.Rid} → ({shot.OriginalX},{shot.OriginalZ}) 偏移 {ReplayGuardCoverOffset}");
                 }

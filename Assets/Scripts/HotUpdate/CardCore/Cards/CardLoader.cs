@@ -999,15 +999,13 @@ namespace CardCore
                     TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：挂了 {uniqueBranches} 个「唯一」分支"
                                   + "——一张卡最多 1 个（每卡组只允许一张卡带一个此分支的效果）");
                 // 专一卡级兜底（2026-11-30 定案，同上「只报错不整卡拒绝」口径）：一张卡最多 1 个
-                // 「专一」分支，且专一不与其他分支混挂（混挂卡进不了任何合法卡组——卡组纯度恒不过；
-                // 构筑侧合成器保存闸/卡组校验会拦）。卡组级约束（奖励全同/他卡禁分支）不在此查。
+                // 「专一」分支。旧「专一与其他分支不得混挂」报错已于 2026-12-13 随专一门改口径删除——
+                // 卡可以这样写，只是这种卡所在的卡组恒不纯，对局里它的专一无效（BranchConditionEvaluator）。
+                // 卡组级纯度（一种卡/他卡禁分支）不在此查。
                 var devotionScan = ComposerCatalog.ScanDevotion(card);
                 if (devotionScan.DevotionBranches > 1)
                     TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：挂了 {devotionScan.DevotionBranches} 个「专一」分支"
                                   + "——一张卡最多 1 个");
-                if (devotionScan.DevotionBranches > 0 && devotionScan.OtherBranch)
-                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：专一与其他分支混挂"
-                                  + "——带专一的卡不得再携带其他有限分支/自由分支效果");
                 foreach (var eff in card.Effects)
                 {
                     if (eff == null) continue;

@@ -784,8 +784,12 @@ namespace CardCore.Editor
             Assert(!EvalGate("FirstEffectThisTurn"), "状态门：第二个效果发动后 → 假（EffectsStarted==2）");
             // 唯一（2026-11-29 由命运一抽改版）：判定恒真，限量在构筑侧（唯一门）
             Assert(EvalGate("Unique"), "状态门：唯一 → 恒真（奖励无条件触发）");
-            // 专一（2026-11-30 定案）：判定恒真，纯度约束在构筑侧（AuditDevotion，见下方 7a 段）
-            Assert(EvalGate("Devotion"), "状态门：专一 → 恒真（奖励无条件触发）");
+            // 专一（2026-11-30 定案；2026-12-13 改口径）：判定看**入局卡组纯度**——纯=真、不纯=假（卡组可以带，
+            // 但带了专一无效）；纯度单源 AuditDevotion（见下方 7a 段）。本局：门与审计同读入局卡表，结果必须一致。
+            Assert(ReferenceEquals(core, GameCore.Instance), "专一门定向前置：测试核心就是 GameCore.Instance");
+            bool deckPure = CardCore.ComposerCatalog.AuditDevotion(GameCore.Instance.OriginalDeckOf(p1) ?? new List<CardData>()).Ok;
+            Assert(EvalGate("Devotion") == deckPure,
+                   $"状态门：专一 → 与入局卡组纯度一致（本局卡组{(deckPure ? "纯 → 真" : "不纯 → 假")}）");
 
             // ---- 7a. 专一纯度审计（2026-11-30 定案，同日追加「一种卡」限制；AuditDevotion/ScanDevotion 单源直测）----
             CardData DevotionFixture(string id, string name, params AtomicEffectEntry[] atoms)
@@ -821,21 +825,46 @@ namespace CardCore.Editor
             // 同一种卡多册可共存。此前「多卡同奖励可共存」口径已被本条覆盖。
             var devSamePair = CardCore.ComposerCatalog.AuditDevotion(new[] { devSame1, devSame2, devPlain });
             Assert(!devSamePair.Ok && devSamePair.Problems.Any(p => p.Contains("一种卡")),
-                "专一纯度：两张不同卡同奖励内容 → 拒（一种专一只能由一种卡带，2026-11-30 追加）");
+                "专一纯度：两张不同卡同奖励内容 → 不纯=专一无效（一种专一只能由一种卡带，2026-11-30 追加）");
             Assert(CardCore.ComposerCatalog.AuditDevotion(new[] { devSame1, devSame1, devPlain }).Ok,
                 "专一纯度：同一种卡多册 + 无分支卡 → 过（同名卡可多张）");
             var devConflict = CardCore.ComposerCatalog.AuditDevotion(new[] { devSame1, devDiff });
             Assert(!devConflict.Ok && devConflict.Problems.Any(p => p.Contains("一种卡")),
-                "专一纯度：两张不同卡（奖励不同）→ 拒（同属多卡，点名两卡）");
+                "专一纯度：两张不同卡（奖励不同）→ 不纯=专一无效（同属多卡，点名两卡）");
             var devMixed = CardCore.ComposerCatalog.AuditDevotion(new[] { devSame1, devUniquePeer });
             Assert(!devMixed.Ok && devMixed.Problems.Any(p => p.Contains("不允许携带其他")),
-                "专一纯度：卡组含专一 + 唯一门卡 → 拒（唯一属有限分支，同在禁列）");
+                "专一纯度：卡组含专一 + 唯一门卡 → 不纯=专一无效（唯一属有限分支，同在禁列）");
             var devEngine = CardCore.ComposerCatalog.AuditDevotion(new[] { devSame1, devEnginePeer });
             Assert(!devEngine.Ok && devEngine.Problems.Any(p => p.Contains("不允许携带其他")),
-                "专一纯度：卡组含专一 + 引擎主干原子卡（元素充盈）→ 拒（填入槽即自由分支）");
+                "专一纯度：卡组含专一 + 引擎主干原子卡（元素充盈）→ 不纯=专一无效（填入槽即自由分支）");
             Assert(CardCore.ComposerCatalog.AuditDevotion(new[] { devUniquePeer, devPlain }).Ok,
                 "专一纯度：无专一卡组不受约束（唯一门+无分支卡照常组）→ 过");
-            // 卡级两兜底：一卡两专一（>1）/专一混挂他分支（DevotionBranches>0 ∧ OtherBranch）
+            // 2026-12-13 定向：把入局卡表临时换成纯/不纯两组，专一门必须跟着变（换完在 finally 还原）
+            var deckField = typeof(GameCore).GetField("_originalDeck1",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            Assert(deckField != null, "专一门定向前置：能取到入局卡表字段 _originalDeck1");
+            if (deckField != null)
+            {
+                var savedDeck = core.OriginalDeckOf(p1);
+                try
+                {
+                    deckField.SetValue(core, new List<CardData> { devSame1, devSame1, devPlain });
+                    Assert(EvalGate("Devotion"),
+                        "专一门：入局卡组纯（一种专一卡多册 + 无分支卡）→ 真（奖励触发）");
+                    deckField.SetValue(core, new List<CardData> { devSame1, devUniquePeer });
+                    Assert(!EvalGate("Devotion"),
+                        "专一门：入局卡组不纯（专一卡 + 唯一门卡）→ 假（专一无效，奖励不触发——2026-12-13「带了专一无效」）");
+                    deckField.SetValue(core, new List<CardData> { devSame1, devDiff });
+                    Assert(!EvalGate("Devotion"), "专一门：入局卡组有两种专一卡 → 假（专一无效）");
+                }
+                finally
+                {
+                    deckField.SetValue(core, savedDeck);
+                }
+            }
+            // 卡级检出（ScanDevotion）：一卡两专一（DevotionBranches>1）仍是硬违规——卡组校验/合成器保存闸按此拦；
+            // 专一混挂他分支（DevotionBranches>0 ∧ OtherBranch）自 2026-12-13 起只作「所在卡组不纯」的依据，不再是卡面违规
+            //（2026-12-13 前：两种都拦；现在卡可以这样写并进卡组，对局里专一无效——见本段末的卡面校验）
             var devDirty2 = DevotionFixture("VERIFY_DEV_D2", "双专一脏卡",
                 GateAtom(CardCore.AtomicEffectType.DealDamage, 3, "Devotion",
                     AtomRefs.New(CardCore.AtomicEffectType.DrawCard, value: 2)),
@@ -851,6 +880,12 @@ namespace CardCore.Editor
             var dirtyMixScan = CardCore.ComposerCatalog.ScanDevotion(devDirtyMix);
             Assert(dirtyMixScan.DevotionBranches == 1 && dirtyMixScan.OtherBranch,
                 "专一卡级：专一+唯一混挂可检出");
+            // 2026-12-13 改口径后的卡面校验：一卡两专一仍是硬违规；专一混挂不再是违规
+            //（卡可以这样写并进卡组，只是所在卡组恒不纯——对局里专一无效，卡组界面以警告点名）
+            Assert(SynergyUI.DeckCompositionValidator.CheckEffectLegality(devDirty2).Any(e => e.Contains("专一")),
+                "专一卡面校验：一卡两专一仍报违规（一张卡最多 1 个）");
+            Assert(!SynergyUI.DeckCompositionValidator.CheckEffectLegality(devDirtyMix).Any(e => e.Contains("专一")),
+                "专一卡面校验：专一+其他分支混挂不再报违规（2026-12-13——卡组面 DevotionWarnings 警告，对局里专一无效）");
 
             // 前面段可能已把牌库抽空：补两张探针卡（本测试只验抽牌事件登记；禁抽令按回合计，若命中则下方前置断言报出）
             for (int i = 0; i < 2; i++)

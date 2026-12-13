@@ -322,18 +322,13 @@ namespace SynergyUI
                 return;
             }
 
-            // 专一卡级保存闸（2026-11-30 定案，镜像上一闸）：一张卡最多挂 1 个「专一」分支，
-            // 且专一不与其他分支（有限门/产出条件/事件引擎/引擎主干原子）混挂——混挂卡进不了
-            // 任何合法卡组（卡组纯度恒不过）。卡组级约束（多卡奖励全同/他卡禁分支）在卡组界面拦。
+            // 专一卡级保存闸（2026-11-30 定案，镜像上一闸）：一张卡最多挂 1 个「专一」分支。
+            // 旧「专一与其他分支不能混挂」拦截已于 2026-12-13 随专一门改口径删除——卡可以这样写并保存，
+            // 只是这种卡所在的卡组恒不纯、对局里它的专一无效（卡组界面的专一警告会点名）。
             var devotionScan = ComposerCatalog.ScanDevotion(_card);
             if (devotionScan.DevotionBranches > 1)
             {
                 ShowToast($"「专一」分支一张卡最多挂 1 个（现 {devotionScan.DevotionBranches} 个）");
-                return;
-            }
-            if (devotionScan.DevotionBranches > 0 && devotionScan.OtherBranch)
-            {
-                ShowToast("「专一」与其他分支不能混挂——带专一的卡不得再携带其他有限分支/自由分支效果");
                 return;
             }
 

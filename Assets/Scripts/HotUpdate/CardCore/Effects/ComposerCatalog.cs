@@ -529,17 +529,19 @@ namespace CardCore
             return b != null && (BranchSettleKind)b.settle == BranchSettleKind.Gate && IsUniqueGate(b.gateId) ? 1 : 0;
         }
 
-        // ======================================== 专一门·卡组纯度（2026-11-30 定案） ========================================
+        // ======================================== 专一门·卡组纯度（2026-11-30 定案；2026-12-13 改「可带、不纯则无效」） ========================================
 
-        /// <summary>「专一」门的 gateId（2026-11-30 定案）：纯构筑纯度标识——判定恒真（同「唯一」，
-        /// 奖励无条件触发，见 BranchConditionEvaluator "Devotion" case），对局内不看条件；
-        /// 构筑约束全在卡组面（<see cref="AuditDevotion"/> 单源）：
-        /// ① 卡组只能由**一种卡**携带专一分支——2026-11-30 追加定案：两张不同卡即使奖励内容
-        ///   完全相同也不得同带（「一种卡带一种专一效果」）；同一种卡多册可共存；
+        /// <summary>「专一」门的 gateId（2026-11-30 定案）：纯构筑纯度标识；**2026-12-13 用户定案改口径**：
+        /// 卡组**可以带**不纯的牌（构筑界面只警告、联机提交放行），但纯度不达标的卡组**专一无效**——
+        /// 对局内由 BranchConditionEvaluator "Devotion" case 读入局卡表跑 <see cref="AuditDevotion"/>，
+        /// 不纯=门恒假、奖励不触发；纯=奖励无条件触发。纯度口径（<see cref="AuditDevotion"/> 单源）：
+        /// ① 卡组只能由**一种卡**携带专一分支——两张不同卡即使奖励内容完全相同也不算同一种
+        ///   （「一种卡带一种专一效果」）；同一种卡多册可共存；
         /// ② 卡组一旦含专一卡，任何卡不得再携带其他有限分支（含唯一门）/自由分支效果
         ///   （<see cref="HasNonDevotionBranch"/>）。
-        /// 卡级另有两条兜底（DeckCompositionValidator.CheckEffectLegality / CardComposerScreen 保存闸 /
-        /// CardLoader 装载告警）：一张卡最多 1 个专一分支；专一与其他分支不得混挂同一张卡。
+        /// 卡级仍留一条兜底（DeckCompositionValidator.CheckEffectLegality / CardComposerScreen 保存闸 /
+        /// CardLoader 装载告警）：一张卡最多 1 个专一分支。「专一与其他分支混挂同一张卡」自 2026-12-13
+        /// 起不再拦卡（这种卡所在的卡组恒不纯→专一无效，由卡组面警告说明）。
         /// 不进 DeckUniqueSlots 限量槽体系——专一不是「每卡组 1 张」的限制，<see cref="IsUniqueGate"/>
         /// 的结构化/后缀两分支均不会命中它。</summary>
         public const string DevotionGateId = "Devotion";
@@ -619,7 +621,8 @@ namespace CardCore
         /// <summary>卡是否携带专一以外的分支载荷（有限门/产出条件/事件引擎/旧条件步/引擎主干原子）。</summary>
         public static bool HasNonDevotionBranch(CardData card) => ScanDevotion(card).OtherBranch;
 
-        /// <summary>卡组专一纯度审计结果（Problems=人读问题串，空=合规）。</summary>
+        /// <summary>卡组专一纯度审计结果（Problems=人读的「专一为什么无效」，空=纯→专一有效）。
+        /// 2026-12-13 起只作警告/对局判定依据，不再是构筑与联机提交的硬约束。</summary>
         public sealed class DevotionAudit
         {
             /// <summary>卡组是否含专一分支（false 时卡组不受专一约束，Problems 恒空）。</summary>
@@ -628,10 +631,12 @@ namespace CardCore
             public bool Ok => Problems.Count == 0;
         }
 
-        /// <summary>卡组专一纯度审计（单源；消费方：DeckCompositionValidator.Check、DeckBuilderScreen
-        /// 添加口预检、NetMatchHandshake.ValidateDeckSubmit）：无专一 → 恒过；有专一 →
-        /// ① 卡组只能有**一种卡**携带专一分支（两张不同卡即使奖励内容相同也拒，2026-11-30 追加；
+        /// <summary>卡组专一纯度审计（单源；消费方：BranchConditionEvaluator 专一门判定（对局内）、
+        /// DeckCompositionValidator.Check（构筑警告）、DeckBuilderScreen 添加口警告提示、
+        /// NetMatchHandshake.ValidateDeckSubmit（放行、只记日志））：无专一 → 恒过；有专一 →
+        /// ① 卡组只能有**一种卡**携带专一分支（两张不同卡即使奖励内容相同也报，2026-11-30 追加；
         ///    同一种卡多册可共存）；② 任何卡不得携带其他分支载荷（点名首例）。
+        /// 不纯的后果（2026-12-13 用户定案）=该卡组的专一门恒假（专一无效），不是禁止携带。
         /// 调用方负责去重/解析卡实例（断链卡此处跳过，由各自的缺卡检查另报）。</summary>
         public static DevotionAudit AuditDevotion(IEnumerable<CardData> cards)
         {
@@ -653,12 +658,12 @@ namespace CardCore
                         firstName = name;
                     }
                     else if (cardKey != firstCardKey && audit.Problems.Count == 0)
-                        audit.Problems.Add($"专一只允许一种卡携带（已有「{firstName}」，不能同时带「{name}」）");
+                        audit.Problems.Add($"专一无效：专一只允许一种卡携带（已有「{firstName}」，不能同时带「{name}」）");
                 }
                 if (scan.OtherBranch && offender == null) offender = name;
             }
             if (audit.HasDevotion && offender != null)
-                audit.Problems.Add($"带专一的卡组不允许携带其他有限分支/自由分支效果（如 {offender}）");
+                audit.Problems.Add($"专一无效：带专一的卡组不允许携带其他有限分支/自由分支效果（如 {offender}）");
             return audit;
         }
 

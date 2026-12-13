@@ -43,6 +43,9 @@ namespace MonsterRig
         public const float PopRiseHeight = 2f;
         public const float PopRiseTime = 0.3f;
         public const float PopFallTime = 0.6f;
+        /// <summary>召唤起落总时长。2026-12-13 起只剩 RootIdleModule 的召唤起落支路在读——人形驱动
+        ///（HumanoidUnitAnimator）从不触发那条支路，等于无人调用；守卫赴挡的就位窗口原先也借这个值，同日赴挡改播
+        /// 防御片段后自带常量 CombatChoreographer.GuardCoverReadySeconds，不再读它。</summary>
         public const float PopDuration = 0.9f;
 
         // 受击压扁：阻尼弹簧回弹

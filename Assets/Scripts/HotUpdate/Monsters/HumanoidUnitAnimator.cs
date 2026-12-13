@@ -65,7 +65,9 @@ namespace MonsterRig
         public const float FidgetMaxInterval = 22f;
 
         /// <summary>大型生物攻击包那一套的状态族名（状态名第二段，如 Attack_Beast_SweepL）——大体形怪物的攻击池：
-        /// 手/脚攻击（横扫、合击、转身踢、踩地、砸地），片段在 Assets/Art/SyntyMonsters/Animation/Humanoid/Inplace/。</summary>
+        /// 手/脚攻击（横扫、合击、转身踢、踩地、砸地），片段在 Assets/Art/SyntyMonsters/Animation/Humanoid/Inplace/。
+        /// 同一包的防御片段也挂这个族名（Guard_Beast_BlockL / _BlockR，2026-12-13），但防御**不按武器分池**——
+        /// 不分套、人人可播（守卫赴挡用，见 <see cref="HumanoidUnitAnimator"/> 类说明）。</summary>
         public const string BeastFamily = "Beast";
         /// <summary>诊断读数里攻击池是巨兽套时跟在攻击数后面的标记（DebugSummary 打它、自检找它，单源）。</summary>
         public const string BeastPoolTag = "(巨兽)";
@@ -295,11 +297,12 @@ namespace MonsterRig
     /// 状态清单来自 <see cref="HumanoidAnimTable"/>（控制器旁同批生成的状态表；运行时读不到
     /// AnimatorController），状态名 = {Kind}_{Family}_{Variant}[_Femn|_Masc]，全部靠约定：
     /// · Kind（前缀）：Idle（循环待机）/ Fidget（一次性待机小动作，随机间隔插入）/ Attack（一次性，接触帧落在
-    ///   编舞器命中节拍）/ Hit（一次性；按来向分前/后/左/右，2026-12-13 定向受击 <see cref="PlayHitFrom"/>）/
-    ///   Death（一次性，播完定格；同分四向，按最后一击的来向选片段）/ Walk（循环）；
+    ///   编舞器命中节拍）/ Guard（一次性防御：抬手格挡→保持→收手，2026-12-13 守卫赴挡用——赴挡即起，命中落在
+    ///   保持段里、由受击片段打断，没人打断则播完回待机）/ Hit（一次性；按来向分前/后/左/右，2026-12-13 定向受击
+    ///   <see cref="PlayHitFrom"/>）/ Death（一次性，播完定格；同分四向，按最后一击的来向选片段）/ Walk（循环）；
     /// · Family（套 = 姿态族）：待机与小动作的起止姿态绑在同一套上（剑待机姿 / 哥布林蹲姿相差 80°+），
     ///   单位按模型名认一套待机（<see cref="InferIdleFamily"/>），小动作只播这一套的；
-    ///   攻击按武器分池（见下）；受击/死亡/走跑不分套；
+    ///   攻击按武器分池（见下）；防御/受击/死亡/走跑不分套；
     /// · 性别后缀 _Femn / _Masc：分性别片段只分给对应性别的模型（<see cref="InferStyle"/>）。
     ///
     /// 武器与攻击池（2026-12-09 用户定案「攻击动作要和武器相符」）：就绪时按模型手上的武器节点认种类
@@ -309,6 +312,11 @@ namespace MonsterRig
     /// BattleRangedAttackFx 的弹体 + 命中件，2026-12-13 在编舞/回放接上；见
     /// <see cref="HoldsWhenAttacking"/>）；弓手的待机换成持弓待机、没有待机小动作。表里缺对应那组攻击时兜底放开
     /// 全部攻击（宁可错招，不能不攻击）。
+    ///
+    /// 防御（2026-12-13 用户定案「守卫赴挡改播防御动画」）：Guard_* 是大型生物攻击包的防御片段（左手/右手单臂
+    /// 格挡两段，不分套、不分武器，人人可播）。编舞器在守卫瞬移赴挡的那一刻播它（CombatChoreographer.GuardCoverFlashAsync），
+    /// 原速整段播：起手 0.6s 抬手 → 保持到 2.7s → 收手；命中落在赴挡 0.9s 窗口加攻击者的命中提前量之后（人形攻击者
+    /// 1.15s），正在保持段里，由受击片段打断；没人打断（演出中止等）就播完自己回待机（3.6s）。
     ///
     /// 根运动：片段全是原地版（applyRootMotion 关），只有攻击前扑沿用程序动画的根反应
     /// （<see cref="RootIdleModule"/>，关掉根浮动）；召唤现身与复活**不做动作**（2026-12-09 用户定案：这两个在
@@ -321,6 +329,7 @@ namespace MonsterRig
     public class HumanoidUnitAnimator : MonoBehaviour, IUnitAnimator
     {
         const float AttackFade = 0.08f;   // 攻击起手过渡（秒）——节拍内要完成蓄力末段，过渡要短
+        const float GuardFade = 0.1f;    // 防御起手过渡（秒）：赴挡瞬间从待机接格挡——片段自带 0.6s 抬手，过渡只管接上
         const float HitFade = 0.06f;
         const float DeathFade = 0.15f;
         const float IdleFade = 0.25f;
@@ -367,6 +376,7 @@ namespace MonsterRig
         readonly List<ClipState> _idle = new List<ClipState>();
         readonly List<ClipState> _fidget = new List<ClipState>();   // 只收本单位待机那套的
         readonly List<ClipState> _attack = new List<ClipState>();
+        readonly List<ClipState> _guard = new List<ClipState>();      // 防御（2026-12-13 守卫赴挡）：不分套、不分性别、不分武器
         readonly List<ClipState> _hit = new List<ClipState>();      // 不分性别 + 本单位性别
         readonly List<ClipState> _death = new List<ClipState>();
         readonly List<ClipState> _walk = new List<ClipState>();
@@ -375,7 +385,7 @@ namespace MonsterRig
         ClipState _baseIdle, _curDeath, _oneShot;
         MonsterAction _base = MonsterAction.Breath;
         bool _paused, _fallen, _ready;
-        int _lastAttack = -1, _lastHit = -1, _lastDeath = -1;
+        int _lastAttack = -1, _lastGuard = -1, _lastHit = -1, _lastDeath = -1;
         float _nextFidget;
         HitSide _blowSide;  // 最后一击的来向（PlayHitFrom 记下；紧接着的倒地按它选片段，用过/过期/复活即清）
         float _blowTime;    // 最后一击的时刻（Time.time）——判断倒地时这一击还作不作数
@@ -479,7 +489,9 @@ namespace MonsterRig
 
         /// <summary>按动作类别播放（语义见 <see cref="MonsterAction"/>；重复的 Breath/Walk 不重启循环）。
         /// 受击这里不分方向（整池随机）——要按攻击者相对位置选受击片段用 <see cref="PlayHitFrom"/>；倒地按最近一击的
-        /// 来向选死亡片段（<see cref="HumanoidAnimTuning.DeathBlowMemorySeconds"/> 内挨过击才算，否则整池随机）。</summary>
+        /// 来向选死亡片段（<see cref="HumanoidAnimTuning.DeathBlowMemorySeconds"/> 内挨过击才算，否则整池随机）。
+        /// 防御（<see cref="MonsterAction.Guard"/>，2026-12-13 守卫赴挡）：从片头起播一段防御片段（不与上一段相同），
+        /// 打断正播着的小动作/攻击/受击——赴挡必须立刻起手；受击会反过来打断它，没人打断则播完回待机。</summary>
         public void Play(MonsterAction action)
         {
             EnsureReady();
@@ -539,6 +551,13 @@ namespace MonsterRig
                     _lastAttack = atk != null ? _attack.IndexOf(atk) : -1;
                     if (atk != null) { _oneShot = atk; Enter(atk, AttackFade, OffsetArg(atk)); }
                     if (_root != null) _root.PlayAttack(); // 前扑沿用程序动画根反应
+                    break;
+                case MonsterAction.Guard:
+                    if (_fallen) return;
+                    _paused = false; _animator.speed = 1f;
+                    var gd = Pick(_guard, _lastGuard);
+                    _lastGuard = gd != null ? _guard.IndexOf(gd) : -1;
+                    if (gd != null) { _oneShot = gd; Enter(gd, GuardFade, 0f); } // 从片头起播：抬手→保持→收手（原速，不烘偏移）
                     break;
                 case MonsterAction.Hit:
                     if (_fallen) return;
@@ -625,7 +644,7 @@ namespace MonsterRig
                     : _attack[0].Family == HumanoidAnimTuning.BeastFamily ? HumanoidAnimTuning.BeastPoolTag : "";
                 return name + ": " + styleLabel + " 武器=" + WeaponLabel + " 待机套=" + IdleFamily + "，状态 待机" + _idle.Count + "/小动作" + _fidget.Count
                     + "/攻击" + _attack.Count + poolTag
-                    + "/受击" + _hit.Count + "/死亡" + _death.Count + "/走跑" + _walk.Count
+                    + "/受击" + _hit.Count + "/死亡" + _death.Count + "/走跑" + _walk.Count + "/防御" + _guard.Count
                     + "，当前 " + CurrentStateName + "，动作 " + CurrentAction + "，附属 " + AppendageSummary;
             }
         }
@@ -685,7 +704,7 @@ namespace MonsterRig
         /// 表与控制器错位：该行跳过并告警一次（提示重跑生成工具），其余照常。</summary>
         void BuildTables()
         {
-            _idle.Clear(); _fidget.Clear(); _attack.Clear(); _hit.Clear(); _death.Clear(); _walk.Clear(); _byHash.Clear();
+            _idle.Clear(); _fidget.Clear(); _attack.Clear(); _guard.Clear(); _hit.Clear(); _death.Clear(); _walk.Clear(); _byHash.Clear();
             var rc = _animator.runtimeAnimatorController;
             var index = ClipIndexOf(rc);
             int stale = 0;
@@ -720,6 +739,7 @@ namespace MonsterRig
                     case "Idle": _idle.Add(cs); break;
                     case "Fidget": _fidget.Add(cs); break;
                     case "Attack": _attack.Add(cs); break;
+                    case "Guard": _guard.Add(cs); break; // 防御（不分套/性别/武器：规则出的防御状态没有性别后缀）
                     case "Hit": _hit.Add(cs); break;
                     case "Death": _death.Add(cs); break;
                     case "Walk": _walk.Add(cs); break;

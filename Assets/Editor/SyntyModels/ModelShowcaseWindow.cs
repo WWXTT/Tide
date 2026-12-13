@@ -206,6 +206,7 @@ namespace SyntyModels
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     if (GUILayout.Button("攻击")) PlayAll(MonsterAction.Attack);
+                    if (GUILayout.Button("防御")) PlayAll(MonsterAction.Guard);
                     if (GUILayout.Button("受击")) PlayAll(MonsterAction.Hit);
                     if (GUILayout.Button("倒地")) PlayAll(MonsterAction.FallDown);
                     if (GUILayout.Button("复活")) PlayAll(null);
@@ -224,7 +225,7 @@ namespace SyntyModels
             if (movable == 0 && _entries.Count > 0)
                 EditorGUILayout.HelpBox("建筑没有动画——只陈列，看体型/占地/朝向/材质即可。", MessageType.Info);
             else if (_entries.Any(e => e.Driver != null))
-                EditorGUILayout.HelpBox("人形实例：「复活」= 立即回待机，「召唤冒出」不做动作（战场用粒子演出）。", MessageType.Info);
+                EditorGUILayout.HelpBox("人形实例：「复活」= 立即回待机，「召唤冒出」不做动作（战场用粒子演出），「防御」= 守卫赴挡的格挡片段（抬手 → 保持 → 收手；点完接着点「受击」= 命中打断）。", MessageType.Info);
 
             DrawStateSection();
 
@@ -717,6 +718,7 @@ namespace SyntyModels
         /// ① 生物全部：实例数 = 目录数；驱动分流数 = 按骨架判定数；落点成行列无重位；专用根 DontSave；名牌朝向与缩放
         /// ② 人形实例播待机后离开绑定姿势、停在 Idle_ 态；holder 位姿不被驱动改写
         /// ③ 攻击 → Attack_ 态，播完回待机（弓/法杖 = 持握站立，2026-12-09 晚用户定案：不进 Attack_ 态、停在待机）；受击 → Hit_ 态；倒地 → Death_ 态定格；复活 → 一帧后已在待机（不做复活动作）；
+        ///    防御 → Guard_ 态、到编舞命中时点前仍在防御态、受击打断后回待机（2026-12-13 守卫赴挡改播防御片段）；
         ///    召唤冒出 → 人形模型根位姿 1s 内不变（不做动作）；翅膀/尾巴 → 带这类部件的实例全部识别到、待机时都在动；
         ///    定向受击/倒地 → 四个来向各打一遍，受击与紧跟的倒地都只出该来向的片段（2026-12-13）
         /// ④ 指定状态：人形实例的 Animator 落在指定状态上，推进 2s 仍停在该状态（驱动不介入）
@@ -823,6 +825,21 @@ namespace SyntyModels
                 while (frames < 120 && !humans.All(atIdle)) { advance(1, w._entries); frames++; }
                 check(hitting == humans.Count && humans.All(atIdle),
                     "③ 受击：" + hitting + "/" + humans.Count + " 个进入 Hit_ 态，" + (frames * dt).ToString("F2") + "s 后全部回到待机");
+                // 防御（2026-12-13 守卫赴挡改播防御片段）：进 Guard_ 态；编舞的命中时点（赴挡就位窗口 0.9s + 命中提前量 0.25s）
+                // 之前仍在防御态；随后受击打断、回待机。保持段罩不罩得住命中时点由生成工具自检 ⑪ 按片段实测把关
+                w.PlayAll(MonsterAction.Guard);
+                advance(3, w._entries);
+                int guarding = humans.Count(e => e.Driver.CurrentStateName.StartsWith("Guard_", StringComparison.Ordinal) && atState(e, Animator.StringToHash(e.Driver.CurrentStateName)));
+                advance(Mathf.Max(0, Mathf.CeilToInt(1.1f / dt)) - 3, w._entries);
+                int stillGuarding = humans.Count(e => e.Driver.CurrentStateName.StartsWith("Guard_", StringComparison.Ordinal) && atState(e, Animator.StringToHash(e.Driver.CurrentStateName)));
+                w.PlayAll(MonsterAction.Hit);
+                advance(3, w._entries);
+                int guardHit = humans.Count(e => e.Driver.CurrentStateName.StartsWith("Hit_", StringComparison.Ordinal) && atState(e, Animator.StringToHash(e.Driver.CurrentStateName)));
+                frames = 0;
+                while (frames < 120 && !humans.All(atIdle)) { advance(1, w._entries); frames++; }
+                check(guarding == humans.Count && stillGuarding == humans.Count && guardHit == humans.Count && humans.All(atIdle),
+                    "③ 防御：" + guarding + "/" + humans.Count + " 个进入 Guard_ 态，推进到 1.1s（编舞命中时点之前）仍在防御态 " + stillGuarding
+                    + "，随后受击 " + guardHit + " 个进入 Hit_ 态打断防御，" + (frames * dt).ToString("F2") + "s 后全部回到待机");
                 w.PlayAll(MonsterAction.FallDown);
                 advance(100, w._entries); // 1.67s：死亡实播 ≤ 1.1s（HumanoidAnimTuning.DeathClipSeconds）
                 int dead = humans.Count(e => e.Driver.Fallen && e.Driver.CurrentStateName.StartsWith("Death_", StringComparison.Ordinal)
