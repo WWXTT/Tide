@@ -11,7 +11,7 @@ namespace SynergyUI
 {
     /// <summary>持握攻击（弓/法杖）的弹药种类 = 弹体 + 命中件一对（<see cref="BattleRangedAttackFx"/>）。
     /// 资产在 Assets/Art/SpellActions/：弹体 = Attack_&lt;枚举名&gt;，命中件查 <see cref="BattleRangedAttackFx.HitNameOf"/>。
-    /// None = 不是持握武器（拳脚/剑/程序动画）。</summary>
+    /// None = 不是持握武器（拳脚/剑），或攻击者不是人形驱动。</summary>
     public enum RangedAmmo
     {
         None = -1,
@@ -113,7 +113,7 @@ namespace SynergyUI
         }
 
         /// <summary>按驱动认弹药：人形驱动按武器种类（拳脚/剑 = None）；弓看模型名，法杖看攻击者卡费用主色。
-        /// 程序动画驱动不是持握攻击（IUnitAnimator.HoldsWhenAttacking 恒 false）= None。</summary>
+        /// 不是人形驱动（不可能是持握攻击）= None。</summary>
         public static RangedAmmo AmmoOf(IUnitAnimator anim, ManaType tint)
         {
             var human = anim as HumanoidUnitAnimator;

@@ -398,7 +398,7 @@ namespace SynergyUI
                     var fxData = fxWrapper.GetData();
                     if (fxData != null && fxData.Effects != null && fxData.Effects.Count > 0)
                     {
-                        foreach (var def in CardEffectConverter.ConvertAll(fxData.Effects, fxData.ID))
+                        foreach (var def in CardEffectConverter.ConvertAllCached(fxData))
                         {
                             if (def == null || !def.IsActivatedEffect) continue;
                             if (executor.CanActivate(def, card, owner, turnPlayer, phase,
@@ -649,7 +649,7 @@ namespace SynergyUI
         {
             var data = CardCatalog.GetByInstanceId(cardId);
             if (data == null || data.Effects == null || data.Effects.Count == 0) return false;
-            foreach (var def in CardEffectConverter.ConvertAll(data.Effects, data.ID))
+            foreach (var def in CardEffectConverter.ConvertAllCached(data))
                 if (def != null && def.IsActivatedEffect) return true;
             return false;
         }

@@ -45,12 +45,19 @@ namespace CardCore.Network
                 _buffer.AddRange(data);
             }
 
-            /// <summary>喂入缓冲的一段（socket 读返回 count &lt; 缓冲长时用，防把未读垃圾并入流）。</summary>
+            /// <summary>喂入缓冲的一段（socket 读返回 count &lt; 缓冲长时用，防把未读垃圾并入流）。
+            /// 2026-12-13：整段并入（原逐字节 <c>Add</c>——每个字节一次边界检查与可能的扩容）；整段即整包时免拷。</summary>
             public void Append(byte[] data, int offset, int count)
             {
                 if (data == null || count <= 0) return;
-                for (int i = 0; i < count; i++)
-                    _buffer.Add(data[offset + i]);
+                if (offset == 0 && count == data.Length)
+                {
+                    _buffer.AddRange(data);
+                    return;
+                }
+                var slice = new byte[count];
+                Buffer.BlockCopy(data, offset, slice, 0, count);
+                _buffer.AddRange(slice);
             }
 
             /// <summary>尝试取出下一条完整消息；不足一帧返回 false。</summary>

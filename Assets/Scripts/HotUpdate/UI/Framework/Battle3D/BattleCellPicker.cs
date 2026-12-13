@@ -183,16 +183,15 @@ namespace SynergyUI
                 BattleTileFx.ClearUnitGlow(_options[i].X, _options[i].Z);
         }
 
-        /// <summary>tile-{x}-{z} BoxCollider 射线（与 CombatChoreographer.RaycastCell/HandleFieldClick 同口径同源；点=裁决落点）。</summary>
+        /// <summary>tile-{x}-{z} 格射线（与 CombatChoreographer/BattleScreen.HandleFieldClick 同口径同源；点=裁决落点）。
+        /// 逐帧调用：格名解析走 <see cref="BattleBoardGrid.TryParseTileName"/>（零分配，不走 Split——2026-12-13）。</summary>
         private static bool RaycastCell(Camera cam, Vector2 screenPoint, out int x, out int z)
         {
             x = z = -1;
             RaycastHit hit;
             if (!Physics.Raycast(cam.ScreenPointToRay(screenPoint), out hit, 300f)) return false;
-            var name = hit.collider != null ? hit.collider.gameObject.name : "";
-            if (!name.StartsWith("tile-")) return false;
-            var parts = name.Split('-');
-            return parts.Length == 3 && int.TryParse(parts[1], out x) && int.TryParse(parts[2], out z)
+            if (hit.collider == null) return false;
+            return BattleBoardGrid.TryParseTileName(hit.collider.gameObject.name, out x, out z)
                    && GameBoard.BoardMath.InBounds(x, z);
         }
     }

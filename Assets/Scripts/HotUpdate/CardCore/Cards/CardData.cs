@@ -111,6 +111,18 @@ namespace CardCore
         [NonSerialized]
         internal List<ManaType> LandColorChoicesCache;
 
+        // 效果定义只读缓存（2026-12-13）：CardEffectConverter.ConvertAllCached 写入/读取——只读消费面
+        //（AI 原子扫描、计价、UI 预检）共享同一份转换结果。ResetCache 失效；变形在运行期整体换 Effects
+        // 列表引用而不发通知，故条目另按列表实例比对。使用/失效约定见 ConvertAllCached 注释。
+        [NonSerialized]
+        internal EffectDefsCacheEntry EffectDefsCache;
+
+        // 缓存代数（2026-12-13）：ResetCache 每次 +1。效果定义缓存条目记下转换时的代数——后台线程在
+        // 编辑器就地改效果的同时完成转换时，ResetCache 清掉的条目可能被这个迟到的写回覆盖；就地编辑不改
+        // 列表实例，靠代数兜住。
+        [NonSerialized]
+        internal int CacheVersion;
+
         /// <summary>测试/夹具专用四色可锁候选（2026-11-15 回退版）：非空时 GetLandColorChoices 直接返回
         /// 该集合——仅供「测试开局·地牌充满」素材卡在灰/红/蓝/绿四格各锁 10 张；**不产多色**，
         /// 入池仍由 colorChoice/放置格锁定单一色。正常卡表不得填。
@@ -384,7 +396,7 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 重置缓存
+        /// 重置缓存（费用/标志缓存 + 效果定义只读缓存；卡组合成器、效果编辑器的编辑路径与 EnsureCost 调）
         /// </summary>
         public void ResetCache()
         {
@@ -393,7 +405,14 @@ namespace CardCore
             DerivedCostCache = null; // 整卡推导费随内容/配置失效（下次 GetRuntimeCost/EnsureCost 重推导）
             ModeCostCache = null; // 抉择 per-mode 费用随配置失效（下次构筑期重推导）
             LandColorChoicesCache = null; // 地牌锁色候选随费用/效果数据失效（2026-10-23 锚价开格）
+            EffectDefsCache = null; // 效果定义只读缓存随效果数据失效（2026-12-13）
+            CacheVersion++; // 缓存代数前移：迟到的转换结果不得再命中
         }
+
+        /// <summary>浅拷贝（2026-12-13 变形隔离）：字段值原样带过来，集合字段（效果/光环/关键词/标签等）与原件
+        /// 共享引用。供 <see cref="CardWrapper.GetWritableData"/> 做写时复制——调用方只替换自己要改的槽位
+        /// （整列表赋值），不得就地改共享集合。</summary>
+        internal CardData ShallowClone() => (CardData)MemberwiseClone();
 
         /// <summary>效果层光环聚合（2026-09-23 定案：箭头/光环随效果合成，卡面=聚合缓存）——
         /// 把各效果携带的 ArrowDirections/LinkAuras 并集入卡面（多光环取并集）。
@@ -719,7 +738,10 @@ namespace CardCore
         IHasKeywords,
         CardDataWrapper
     {
-        private readonly CardData _data;
+        // 卡表数据。卡组里的每份副本默认都包着卡表里的同一个 CardData（CardLoader.BuildDeck 不克隆）；
+        // 需要改写它的运行时路径（变形）先经 GetWritableData 换成本卡专属副本，故非 readonly。
+        private CardData _data;
+        private bool _ownsData; // 已持有专属副本（写时复制后恒真）
         private List<IEffect> _runtimeEffects;
 
         // IHasSupertype
@@ -836,6 +858,20 @@ namespace CardCore
         /// 获取原始数据
         /// </summary>
         public CardData GetData() => _data;
+
+        /// <summary>本卡专属的可写数据（写时复制，2026-12-13 用户定案「变形只应是场上这个单位，而不是全部的这张卡」）。
+        /// 卡组里的每份副本都包着卡表里的同一个 CardData——直接改它的效果/光环，同卡其它副本、卡组编辑器和
+        /// 后面的对局都会跟着变。首次调用浅拷一份专属副本（引用字段随行：费用缓存等读数与改写前一致），
+        /// 此后本卡的 GetData 读写的就是这份副本。</summary>
+        internal CardData GetWritableData()
+        {
+            if (!_ownsData)
+            {
+                _data = _data.ShallowClone();
+                _ownsData = true;
+            }
+            return _data;
+        }
 
         // 建造已建额已删（2026-10-31 P12 改版——预付账本整体退役，进度改挂
         // 四色费用降低指示物 CostDownGray/Red/Blue/Green（Resident 换区清，ClearAll 统一口；

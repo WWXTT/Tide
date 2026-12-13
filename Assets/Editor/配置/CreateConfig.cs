@@ -31,7 +31,8 @@ namespace CardCore.Editor
             {
                 var process = new Process();
                 process.StartInfo.FileName = "cmd.exe";
-                process.StartInfo.Arguments = $"/c {genBatPath}";
+                // 路径加引号（2026-12-13）：工程路径含空格时 cmd 会把脚本路径截断成「找不到命令」
+                process.StartInfo.Arguments = $"/c \"{genBatPath}\"";
                 process.StartInfo.WorkingDirectory = batpath;
                 process.StartInfo.UseShellExecute = true;
                 process.StartInfo.WindowStyle = ProcessWindowStyle.Normal;

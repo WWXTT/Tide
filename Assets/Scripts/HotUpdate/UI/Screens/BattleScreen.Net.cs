@@ -16,6 +16,10 @@ using Tide.HotUpdate;
 
 namespace SynergyUI
 {
+    /// <summary>
+    /// BattleScreen·联机会话：入场上行与下行缓存重放、摘要/快照落地、战报行流与抽象窗。
+    /// 出牌住 BattleScreen.NetFan.cs，单位动作住 .NetActions.cs，响应请求住 .NetRespond.cs，房态/断线/收尾住 .NetRoom.cs。类总览见 BattleScreen.cs。
+    /// </summary>
     public sealed partial class BattleScreen : UIScreen
     {
         // ======================================== 网络模式（2026-10-21 P2P 复活） ========================================
@@ -36,7 +40,6 @@ namespace SynergyUI
         private bool _abstractOpen;
         private string _netMyDeckName = "", _netOppDeckName = ""; // BattleEntry 移交快照（行标题）
         private NetFilmSource _netSource; // 联机帧生产者（二期 C：事件/行/快照 → 帧投播放器，玩家座位兼录制）
-
         /// <summary>网络对局接入（LobbyScreen 移交的连接一次性消费）。观战（NetSpectator）同屏
         /// 走同一路径（viewerSeat=-1 不录制；交互被 MyTurn=false 天然关闭）。</summary>
         private void StartNetFan()
@@ -133,7 +136,6 @@ namespace SynergyUI
 
             Debug.Log($"[BattleScreen] 网络对局已接入（{_netClient.Remote}）——{(StagedOpeningActive() ? "五段式开局（掷币+选卡组）" : "等待首快照")}");
         }
-
         /// <summary>交接窗口补投（2026-11-11）：把 NetGameClient 缓存的 RoomState/Manifest/首快照
         /// 按序喂给本屏已挂的处理器（顺序：房态→清单→快照；清单先到=摘要窗对手行与覆盖层就位）。
         /// 重复应用幂等（清单=回显校验+绑行，快照=全量对账）。</summary>
@@ -149,7 +151,6 @@ namespace SynergyUI
             if (snap != null) NetOnSnapshot(snap);
             TideLog.Info($"[BattleScreen] 交接窗口补投：房态={room != null} 清单={manifest != null} 首快照={snap != null}");
         }
-
         /// <summary>装台完成后的 3D 补刷（2026-11-11）：首帧快照常早于棋盘装台（Apply 自跳过），
         /// 服务器不会再自发快照——这里等 BattleBoardGrid 就绪后把当前视图对账一次。
         /// 幂等（Apply 是全量对账）；30s 等不到装台=放弃。</summary>
@@ -166,7 +167,6 @@ namespace SynergyUI
             RefreshFansNet();
             Debug.Log("[BattleScreen] 网络首帧视图补刷完成（装台后·幂等对账）");
         }
-
         /// <summary>网络五段式段五（确认出战；S7a 后仅兜底路径可达——提前提交已跳过段四）：
         /// 发送逻辑已平移 NetDeckSubmit.SendRaw（两处共用单源），此处只留提交快照转正+提示。</summary>
         private void NetEngageStaged(string deckName, string[] cardIds, string skillCardId,
@@ -182,7 +182,6 @@ namespace SynergyUI
             BindAbstractSelfRow(cardIds);
             _toast.Show("已确认卡组——等待对手与开局…");
         }
-
         // ======================================== S7b 卡组摘要窗（btn-abstract） ========================================
 
         /// <summary>摘要窗接线（网络局 StartNetFan / 回放局 StartReplayFan 均可调——2026-11-12
@@ -209,14 +208,12 @@ namespace SynergyUI
             _log.PanelToggled -= HideAbstractWindow; // 幂等订阅（防重入叠挂）
             _log.PanelToggled += HideAbstractWindow;
         }
-
         private void ToggleAbstractWindow()
         {
             _abstractOpen = !_abstractOpen;
             if (_abstractSelfRow != null) _abstractSelfRow.gameObject.SetActive(_abstractOpen);
             if (_abstractOppRow != null) _abstractOppRow.gameObject.SetActive(_abstractOpen);
         }
-
         /// <summary>日志关闭/重开自动隐藏双方卡组摘要（2026-11-11 btn-abstract 常驻改版：
         /// 摘要行为 log-list 直属子级、Mask 外，面板收起时不会随高度动画消失——开合切换一律归零）。</summary>
         private void HideAbstractWindow()
@@ -225,7 +222,6 @@ namespace SynergyUI
             if (_abstractSelfRow != null) _abstractSelfRow.gameObject.SetActive(false);
             if (_abstractOppRow != null) _abstractOppRow.gameObject.SetActive(false);
         }
-
         /// <summary>摘要窗我方行绑定（S7a 提前提交路径与 NetEngageStaged 兜底路径共用）。</summary>
         private void BindAbstractSelfRow(string[] cardIds)
         {
@@ -233,7 +229,6 @@ namespace SynergyUI
             CostChartView.BindDeckRow(_abstractSelfRow,
                 string.IsNullOrEmpty(_netMyDeckName) ? "我方卡组" : _netMyDeckName, cardIds);
         }
-
         /// <summary>回放摘要行绑定（2026-11-12 阶段2）：剧本头带卡表走 BindDeckRow，
         /// 旧剧本（null）只填名字+「剧本无卡表」，图表留空——不报错。</summary>
         private void BindAbstractRowsFromFilm(BattleFilm film)
@@ -251,7 +246,6 @@ namespace SynergyUI
                     + (h.OppCardIds == null ? "（剧本无卡表）" : ""),
                     h.OppCardIds ?? Array.Empty<string>());
         }
-
         /// <summary>开局清单到达（双方确认完毕）：校验回显→收口段四面板→对局开始（等首快照）。
         /// v11：对手自建内容（OpponentCards/Effects/Rows）装瞬态覆盖层——快照按 CardId 查表渲染
         /// 对手卡、终局导入对手卡组均有据（本地已有同 ID 跳过；对局结束 NetShutdown 统一清）。</summary>
@@ -276,7 +270,6 @@ namespace SynergyUI
             _opening?.NetDeckPanel?.ForceClose(); // 服务器代提/双方已齐——面板收口（不再本地提交）
             Debug.Log($"[BattleScreen] 网络开局清单校验通过（OwnSeat={manifest.OwnSeat}）——对局开始");
         }
-
         /// <summary>终局摘要到达（2026-11-09 协议 v11 对局记录）：落 EncounterRecord（对手完整卡组+
         /// 自建内容载荷+胜负+服务器渲染战报全文），随云存档同步；对手内容默认不进玩家库——
         /// 「导入对手卡组」在对局记录屏操作（OpponentDeckImporter）。</summary>
@@ -319,7 +312,6 @@ namespace SynergyUI
             }
             Debug.Log($"[BattleScreen] 对局记录已入账：vs {record.opponentName}（{record.opponentDeckName}）——{(record.win ? "胜" : "负")}");
         }
-
         /// <summary>快照到达：交互数据即时更新（反问候选/计时），渲染投帧生产者
         ///（首帧定格视角；播放期暂存待空闲落地——二期 C）。</summary>
         private void NetOnSnapshot(MsgGameStateSync snap)
@@ -331,7 +323,6 @@ namespace SynergyUI
             _netTurnClockAt = Time.realtimeSinceStartup;
             _netSource?.OnSnapshot(snap);
         }
-
         /// <summary>快照视图直刷（帧生产者空闲期口——投影器 ApplySnapshot 渲染扇出+双扇对账）。</summary>
         private void NetApplyView(BattleViewData view)
         {
@@ -339,13 +330,10 @@ namespace SynergyUI
             _projector.ApplySnapshot(view);
             RefreshFansNet();
         }
-
         /// <summary>FxOnly 事件批次 → 帧生产者（切步帧/映射演出指令）。</summary>
         private void NetOnEvents(NetEvent[] events) => _netSource?.OnEventBatch(events);
-
         /// <summary>终局全量行 → 帧生产者（FullText 回填 + 剧本重写）。</summary>
         private void NetOnLogFull(NetLogLine[] lines) => _netSource?.OnLogFull(lines);
-
         /// <summary>行入列（帧生产者放行口=帧 Lines/空闲期即时）：连锁开合旗标 + 纯入列 + 终局收口。</summary>
         private void NetAppendLines(IReadOnlyList<BattleLogLine> lines)
         {
@@ -372,7 +360,6 @@ namespace SynergyUI
                 }
             }
         }
-
         /// <summary>可用时间格文案（2026-11-11 v14 服务器权威回合计时）：联机局按服务器剩余秒数
         /// 本地掉表成 m:ss；本地局（∞）/无快照/终局 = 占位。4Hz 由 BattleHudTicker 取用。</summary>
         private string NetTurnClockText()
@@ -383,694 +370,5 @@ namespace SynergyUI
             int left = Mathf.Max(0, Mathf.CeilToInt(_netTurnSecondsLeft - elapsed));
             return left >= 60 ? $"{left / 60}:{left % 60:00}" : $"{left}s";
         }
-
-        /// <summary>网络局双扇对账：己方手牌正面（快照 OwnRuntimeIds）；对手=数量背面+展示卡翻正面。</summary>
-        private void RefreshFansNet()
-        {
-            if (BattleRevealDirector.SuppressHandFan) return;
-            var d = _view;
-            if (d == null) return;
-
-            var self = new List<HandFanCardData>();
-            foreach (var card in d.SelfHand)
-                self.Add(new HandFanCardData
-                {
-                    RuntimeId = card.RuntimeId,
-                    Item = CardOverlayItem.FromHand(card),
-                    FaceUp = true,
-                });
-            _selfFan?.SetCards(self);
-
-            // 对手手牌：背面按数量（RuntimeId 隐藏——合成键）；被展示（Exposed）的经 RevealedZoneCards 翻正面
-            var exposed = new List<SerializableRuntimeCardState>();
-            if (_netSnapshot?.RevealedZoneCards != null)
-                foreach (var z in _netSnapshot.RevealedZoneCards)
-                    if (z != null && (Zone)z.Zone == Zone.Hand && z.Seat == 1 - d.NetViewerSeat)
-                        exposed.AddRange(z.Cards ?? Array.Empty<SerializableRuntimeCardState>());
-            var opp = new List<HandFanCardData>();
-            int backs = Math.Max(0, d.Opp.HandCount - exposed.Count);
-            for (int i = 0; i < backs; i++)
-                opp.Add(new HandFanCardData { RuntimeId = 0x80000000u + (uint)i, Item = BlankBack(0), FaceUp = false });
-            foreach (var s in exposed)
-            {
-                var v = BattleView.FromRuntime(s, null, ownerIsOpponent: true);
-                opp.Add(new HandFanCardData { RuntimeId = s.RuntimeId, Item = CardOverlayItem.FromHand(v), FaceUp = true });
-            }
-            _oppFan?.SetCards(opp);
-
-            // 可发动性精确化（2026-10-28 取代「主阶段全亮」近似）：逐卡费用可付/永久物空格
-            //（放地上限在 NetFanCanPlaceLand）——置灰口径与本地一致（SetPlayable 同源）
-            if (_selfFan != null)
-                foreach (var card in d.SelfHand)
-                {
-                    bool castable = NetCardCastableNet(card);
-                    _selfFan.SetPlayable(card.RuntimeId, castable, false);
-                }
-        }
-
-        // ---- 网络局交互（intent 上行） ----
-
-        private bool NetFanGate()
-        {
-            var d = _view;
-            return !_gameEnded && d != null && d.MyTurn && d.Phase == PhaseType.Main && !IsTargetSelecting();
-        }
-
-        /// <summary>网络「使用」条件（2026-11-01 SpUse 退役·合并口径）：普通出牌=NetCardCastableNet。</summary>
-        private bool NetFanCanUse(HandFanCard fan)
-        {
-            if (!NetFanGate()) return false;
-            var card = NetHandViewOf(fan);
-            if (card == null) return false;
-            return NetCardCastableNet(card);
-        }
-
-        /// <summary>网络逐卡可发动（2026-10-28 可用性精确化，取代「主阶段全亮」近似）：
-        /// 费用任一模式可付（快照每色可用量）+ 永久物另需单位区空格——同本地 CardCastableNow
-        /// 口径；数据源=快照（WalletByColor/单位占用），服务器仍真校验（Error+toast 兜底）。
-        /// 已知近似：法术锚价（SpellCastAnchor 绑引擎卡实例）未并入，法术显示偏亮由服务器拒兜底。</summary>
-        private bool NetCardCastableNet(BattleCardView card)
-        {
-            var data = DataOf(card);
-            if (data == null) return false;
-            int modes = Math.Max(1, CostDerivationService.GetModeCount(data));
-            bool ok = false;
-            for (int i = 0; i < modes && !ok; i++)
-                ok = NetCanAfford(data, i);
-            if (!ok) return false;
-            if (data.Supertype != Cardtype.Spell)
-                return NetEmptyUnitCells().Count > 0; // 永久物=单位区空格（法术恒自动落位；2026-12-03 无场地豁免）
-            return true;
-        }
-
-        /// <summary>网络可付判定：恒推导费用账单 vs 快照每色可用量（WalletByColor=
-        /// GetAvailableManaCount：钱包+未横置地牌现取现用合计）。Any（万能货币）由付完
-        /// 本色后的盈余垫付（链尾垫付同口径）。</summary>
-        private bool NetCanAfford(CardData data, int modeIndex)
-        {
-            var d = _view;
-            if (d == null) return false;
-            var bill = ElementPaymentValidator.NormalizeBill(CardCostService.GetRuntimeCost(data, modeIndex));
-            if (bill.Count == 0) return true;
-            var avail = d.Self.WalletByColor;
-            int surplus = 0;
-            foreach (var kv in bill)
-            {
-                if (kv.Key == ManaType.Any) continue;
-                int have = (int)kv.Key >= 0 && (int)kv.Key < avail.Length ? avail[(int)kv.Key] : 0;
-                if (kv.Value > have) return false;
-                surplus += have - kv.Value;
-            }
-            return !bill.TryGetValue(ManaType.Any, out var anyNeed) || anyNeed <= surplus;
-        }
-
-        private bool NetFanCanPlaceLand(HandFanCard fan)
-        {
-            if (!NetFanGate()) return false;
-            var data = DataOf(NetHandViewOf(fan));
-            if (data == null) return false;
-            // 可作地牌（唯一判定口，静态口径）：三型/非抉择/非0费/有可锁色；
-            // 被费用指示物减到 0 的运行态由服务器 TryAddToPool 终审兜底
-            if (!ElementPoolSystem.CanPlaceAsLand(data)) return false;
-            // 地牌池上限（快照 LandCap vs 我方已放地牌数——同本地 CanAddLand 口径）
-            var d = _view;
-            return (d?.SelfLands?.Count ?? 0) < (d?.Self.LandCap ?? 0);
-        }
-
-        /// <summary>可锁产色（GetLandColorChoices 网络侧口径——CardData 单源重载直转，锚价开格 2026-10-23）。</summary>
-        private static List<ManaType> NetLandColorChoices(CardData data)
-            => ElementPoolSystem.GetLandColorChoices(data);
-
-        /// <summary>扇区卡 → 视图手牌卡（RuntimeId 对账；不在手=已过态返回 null）。</summary>
-        private BattleCardView NetHandViewOf(HandFanCard fan)
-        {
-            if (fan == null) return null;
-            foreach (var c in _view?.SelfHand ?? new List<BattleCardView>())
-                if (c != null && c.RuntimeId == fan.RuntimeId) return c;
-            return null;
-        }
-
-        /// <summary>网络「使用」点击（2026-11-01 上卡·SpUse 退役）：
-        /// 多主动法术按卡面效果行选中模式（selectedMode 上行）。服务器终审一切。</summary>
-        private void NetOnFanUse(HandFanCard fan)
-        {
-            var card = NetHandViewOf(fan);
-            if (card == null || !NetFanGate())
-            {
-                // 2026-11-03 失败提示细化：非回合/非主阶段给可读反馈（与本地 GateFanMyMain 对称；
-                // 目标选择期不弹——其自有选择 UX）
-                if (card != null && !_gameEnded && _view != null && !IsTargetSelecting())
-                    _toast.Show(!_view.MyTurn ? "对手回合，暂不可操作" : "当前不是主要阶段");
-                return;
-            }
-            NetUseCardAsync(card, fan.SelectedEffectMode).Forget();
-        }
-
-        /// <summary>网络出牌：模式抉择（Region）→ 永久物（生物/结界）
-        /// 棋盘选格（光圈候选，同本地交互——钉 NetCellPins 随快照生效）→ IntentPlayCard
-        ///（目标 null=结算期反问回弹）。法术恒自动落位（B4 定案）；选格钉=客户端表现层权威
-        ///（快照不承载坐标）。2026-11-01 抉择上卡：多主动法术不再弹
-        /// 「选择要发动的效果」Region 窗——模式=卡面效果行直选（selectedMode，同本地口径）；
-        /// 永久物多模式照旧弹窗。）</summary>
-        private async UniTaskVoid NetUseCardAsync(BattleCardView card, int selectedMode = 0)
-        {
-            var data = DataOf(card);
-            if (data == null) return;
-
-            int modeIndex = 0;
-            if (GetModeCount(card) >= 2)
-            {
-                if (data.Supertype == Cardtype.Spell)
-                {
-                    modeIndex = Mathf.Clamp(selectedMode, 0, CostDerivationService.GetModeCount(data) - 1);
-                }
-                else
-                {
-                    var labels = FindChoiceLabels(data);
-                    int modeCount = Math.Max(2, CostDerivationService.GetModeCount(data)); // P12：非充能主动效果数
-                    var options = new List<string>();
-                    for (int i = 0; i < modeCount; i++)
-                    {
-                        string name = i < labels.Count && !string.IsNullOrEmpty(labels[i]) ? labels[i] : $"模式 {i + 1}";
-                        options.Add(name);
-                    }
-                    int? picked = await PickRegionOptionAsync("选择模式", options);
-                    if (picked == null) return; // 取消/缺 Region：本次不出牌
-                    modeIndex = picked.Value;
-                }
-            }
-
-            // 2026-12-03 场地概念移除：所有永久物（生物/结界）都走单位区选格，不再有场地卡固定落位。
-            // 永久物（2026-10-28 用户反馈：结界/生物不再 first-free 自动落位）——棋盘选格后发
-            if (data.Supertype != Cardtype.Spell && !await NetPickUnitCellAsync(card)) return;
-
-            // v19 落格上行：选格结果（观察者坐标）→ 绝对坐标（ViewerSeat==1 镜像换算）随 intent 携带；
-            // 服务端校验（己方单位格+空格）后 PinCard 权威钉格、快照回传实际格。法术恒 -1。
-            int cellX = -1, cellZ = -1;
-            if (_netPickX >= 0)
-            {
-                int viewerSeat = _view?.NetViewerSeat ?? _netSnapshot?.ViewerSeat ?? 0;
-                int x = _netPickX, z = _netPickZ;
-                if (viewerSeat == 1) (x, z) = BoardLayout.MirrorSeat(x, z); // 观察者→绝对
-                cellX = x; cellZ = z;
-            }
-            _netPickX = _netPickZ = -1; // 消费即清（防下张法术误带）
-
-            _netClient.Send(NetworkMessageType.IntentPlayCard, new MsgIntentPlayCard
-            {
-                CardRuntimeId = card.RuntimeId,
-                FromZone = (int)Zone.Hand,
-                ModeIndex = modeIndex,
-                Targets = null, // 声明期目标不预收：结算期经 SelectRequest 反问（服务器候选集权威）
-                CellX = cellX,
-                CellZ = cellZ,
-            });
-        }
-
-        /// <summary>网络局选格暂存（v19）：观察者坐标——NetUseCardAsync 换算绝对坐标随 intent 上行。
-        /// 字段带出而非元组返回（AOT 口径：不引入 UniTask&lt;Nullable&lt;ValueTuple&gt;&gt; 新泛型组合）。</summary>
-        private int _netPickX = -1, _netPickZ = -1;
-
-        /// <summary>网络永久物选格（光圈候选=己方单位区空格，同本地 BeginUseCellPicking 交互）：
-        /// 点格=记 _netPickX/_netPickZ（NetUseCardAsync 镜像换算绝对坐标随 intent 上行——v19 服务端
-        /// 权威钉格）+ 写 NetCellPins 兜底（仅快照无坐标的 fallback 路径消费）；取消返回 false。
-        /// 满区 toast 拦截。</summary>
-        private async UniTask<bool> NetPickUnitCellAsync(BattleCardView card)
-        {
-            _netPickX = _netPickZ = -1;
-            var options = NetEmptyUnitCells();
-            if (options.Count == 0) { _toast.Show("单位区已满——无法打出"); return false; }
-
-            _choreo?.CancelTargeting();
-            _selfFan?.SetVisible(false);
-            var origin = BoardLayout.CharacterCell(0);
-            var picked = await PickCellAsync(BattleBoardGrid.WorldPositionOf(origin.x, origin.z), options);
-            if (picked == null)
-            {
-                RestoreFanNet();
-                return false;
-            }
-            _netPickX = picked.Opt.X;
-            _netPickZ = picked.Opt.Z;
-            NetCellPins.Pin(card.RuntimeId, _netPickX, _netPickZ); // 兜底：仅快照无坐标的旧路径消费
-            RestoreFanNet();
-            Debug.Log($"[HandPlay] 网络永久物选格：{card.Name} → 观察者格 ({_netPickX},{_netPickZ})（v19 随 intent 上行，服务端权威钉格）");
-            return true;
-        }
-
-        /// <summary>网络局空格候选（己方单位区未被单位占用的格——视图坐标权威；
-        /// 施放卡不占格——S3b 收口 2026-11-05 起 CastingCards 恒 X=-1 不参与占用）。</summary>
-        private List<BattleCellPicker.CellOption> NetEmptyUnitCells()
-        {
-            var occupied = new HashSet<int>();
-            foreach (var u in _view?.SelfUnits ?? new List<BattleCardView>())
-                if (u != null && u.X >= 0) occupied.Add(u.X * 100 + u.Z);
-            var options = new List<BattleCellPicker.CellOption>();
-            foreach (var cell in BoardLayout.UnitCells(0))
-                if (!occupied.Contains(cell.x * 100 + cell.z))
-                    options.Add(new BattleCellPicker.CellOption { X = cell.x, Z = cell.z, ColorIndex = -1 });
-            return options;
-        }
-
-        private void NetOnFanPlaceLand(HandFanCard fan)
-        {
-            var card = NetHandViewOf(fan);
-            if (card == null || !NetFanGate()) return;
-            // 可作地牌闸（2026-11-17 拖拽改版后本口是联机放地主入口）：不满足=不发 intent
-            var data = DataOf(card);
-            if (!ElementPoolSystem.CanPlaceAsLand(data))
-            {
-                _toast.Show("不可作为地牌放置（抉择/0费/无可锁产色）");
-                return;
-            }
-            var d = _view;
-            if ((d?.SelfLands?.Count ?? 0) >= (d?.Self.LandCap ?? 0))
-            {
-                _toast.Show("地牌槽已满");
-                return;
-            }
-            NetPlaceLandAsync(card).Forget();
-        }
-
-        /// <summary>网络放地（2026-10-28 改版：棋盘选格取代 Region 弹窗——同本地交互）：
-        /// 候选格=可锁色 → BoardLayout 固定元素格（与 FillLandsNet/AssignLandCells 同构映射）；
-        /// 点格→单色直发 IntentAddToElementPool（ModeIndex=锁色）；同格多候选色=Region 列表消歧
-        ///（本地同款）；取消恢复手牌扇。</summary>
-        private async UniTaskVoid NetPlaceLandAsync(BattleCardView card)
-        {
-            var colors = NetLandColorChoices(DataOf(card));
-            if (colors == null || colors.Count == 0) return;
-
-            // 候选格（cell → 候选色集）：颜色→固定元素格映射（观察者视角己方 owner=0）
-            var cellColors = new Dictionary<(int x, int z), List<ManaType>>();
-            var options = new List<BattleCellPicker.CellOption>();
-            foreach (var color in colors)
-            {
-                var cell = BoardLayout.LandCellOfElement(0, color);
-                if (cell.x < 0) continue;
-                if (!cellColors.TryGetValue((cell.x, cell.z), out var list))
-                {
-                    list = new List<ManaType>();
-                    cellColors[(cell.x, cell.z)] = list;
-                    options.Add(new BattleCellPicker.CellOption { X = cell.x, Z = cell.z, ColorIndex = (int)color });
-                }
-                list.Add(color);
-            }
-            if (options.Count == 0) { _toast.Show("地牌行无空位（颜色数超格）"); return; }
-
-            _choreo?.CancelTargeting();
-            _selfFan?.SetVisible(false);
-            var origin = BoardLayout.CharacterCell(0);
-            var picked = await PickCellAsync(BattleBoardGrid.WorldPositionOf(origin.x, origin.z), options);
-            if (picked == null) { RestoreFanNet(); return; } // 取消
-            RestoreFanNet();
-
-            var candidates = cellColors[(picked.Opt.X, picked.Opt.Z)];
-            if (candidates.Count == 1)
-            {
-                NetLandFinal(card, candidates[0]);
-                return;
-            }
-            // 同格多候选色：Region 列表消歧（本地 PickLandColorAsync 同款）
-            var labels = candidates.Select(c => $"锁定 {BattleView.ManaZh(c)} 产色").ToList();
-            int? idx = await PickRegionOptionAsync("选择地牌产色", labels);
-            if (idx == null) return;
-            NetLandFinal(card, candidates[idx.Value]);
-        }
-
-        private void NetLandFinal(BattleCardView card, ManaType color)
-        {
-            Debug.Log($"[HandPlay] 网络放地：{card.Name} → 锁定 {BattleView.ManaZh(color)}（棋盘选格确认）");
-            _netClient.Send(NetworkMessageType.IntentAddToElementPool, new MsgIntentAddToElementPool
-            {
-                CardRuntimeId = card.RuntimeId,
-                ModeIndex = (int)color, // 2026-10-11 锁色定案：ModeIndex 复用为 ManaType 枚举值
-            });
-        }
-
-        /// <summary>网络局手牌扇恢复（选格取消/确认后——同本地 RestoreFan 口径，走网络刷新链）。</summary>
-        private void RestoreFanNet()
-        {
-            _selfFan?.SetVisible(true);
-            RefreshFansNet();
-        }
-
-        /// <summary>选格结果包装（AOT 约束：CellOption 是热更 struct——UniTask 泛型参禁热更
-        /// struct，引用类型包装走已锚 &lt;object&gt; 共享形态；null=取消）。</summary>
-        private sealed class NetCellPick
-        {
-            public BattleCellPicker.CellOption Opt;
-        }
-
-        /// <summary>选格异步包装（2026-10-28 网络放地/永久物选格共用：光圈候选+点格回调）。
-        /// 取消=返回 null。</summary>
-        private async UniTask<NetCellPick> PickCellAsync(
-            Vector3 origin, List<BattleCellPicker.CellOption> options)
-        {
-            var tcs = new Cysharp.Threading.Tasks.UniTaskCompletionSource<NetCellPick>();
-            _cellPicker.Begin(origin, options,
-                opt => tcs.TrySetResult(new NetCellPick { Opt = opt }),
-                () => tcs.TrySetResult(null));
-            return await tcs.Task;
-        }
-
-        /// <summary>网络局点己方单位：响应窗口在身=守卫候选；我方主阶段=攻击宣言（Region 选目标——
-        /// 3D 寻路箭头选择器依赖本地引擎路径，网络局列表选择）。</summary>
-        private void NetUnitClick(BattleCardView card)
-        {
-            var d = _view;
-            if (_gameEnded || d == null) return;
-            if (d.StackNotEmpty && d.MyPriority)
-            {
-                NetGuardFlowAsync(card).Forget();
-                return;
-            }
-            if (!d.MyTurn || d.Phase != PhaseType.Main)
-            {
-                _toast.Show(!d.MyTurn ? "对手回合，暂不可操作" : "当前不是主要阶段");
-                return;
-            }
-            if (card.IsTapped) { _toast.Show("该单位已横置"); return; }
-            if (card.CoreCard is Card netUnitCard && !netUnitCard.HasAttackAbility())
-            { _toast.Show("该单位不具备攻击能力"); return; } // 无攻资格预检（2026-11-06 opt-in）：点击即提示，不进选目标
-            if (card.Runtime != null && card.Runtime.Power <= 0) { _toast.Show("该单位攻击力为 0"); return; }
-            NetAttackFlowAsync(card).Forget();
-        }
-
-        private async UniTaskVoid NetAttackFlowAsync(BattleCardView card)
-        {
-            var d = _view;
-            var options = new List<string> { "对方角色" };
-            var targets = new List<NetEntityRef>
-            {
-                new NetEntityRef { Seat = 1 - d.NetViewerSeat, IsPlayer = true },
-            };
-            foreach (var u in d.OppUnits)
-            {
-                if (u == null) continue;
-                options.Add(u.Name);
-                targets.Add(new NetEntityRef
-                {
-                    RuntimeId = u.RuntimeId,
-                    CardId = u.CardId,
-                    Seat = 1 - d.NetViewerSeat,
-                    IsPlayer = false,
-                });
-            }
-            int? picked = await PickRegionOptionAsync("选择攻击目标", options);
-            if (picked == null) return;
-            _netClient.Send(NetworkMessageType.IntentDeclareAttack, new MsgIntentDeclareAttack
-            {
-                Attacker = new NetEntityRef
-                {
-                    RuntimeId = card.RuntimeId,
-                    CardId = card.CardId,
-                    Seat = d.NetViewerSeat,
-                    IsPlayer = false,
-                },
-                Target = targets[picked.Value],
-            });
-        }
-
-        /// <summary>网络守卫：守卫对象=栈上的攻击宣言（StackObjectType==AttackDeclaration，Source=攻击者）。</summary>
-        private async UniTaskVoid NetGuardFlowAsync(BattleCardView blocker)
-        {
-            if (blocker.IsTapped) { _toast.Show("该单位已横置（守卫须未横置）"); return; }
-            var snap = _netSnapshot;
-            if (snap == null) return;
-            var options = new List<string>();
-            var attackers = new List<NetEntityRef>();
-            foreach (var item in snap.StackV2 ?? Array.Empty<StackItemDTO>())
-            {
-                if (item == null || item.StackObjectType != (int)StackObjectType.AttackDeclaration) continue;
-                if (item.Source == null || item.Source.IsPlayer) continue;
-                options.Add($"拦截 {BattleView.EntityTextOf(item.Source, snap.ViewerSeat)} 的攻击");
-                attackers.Add(item.Source);
-            }
-            if (options.Count == 0) { _toast.Show("没有可守卫的攻击"); return; }
-            int? picked = await PickRegionOptionAsync("选择要守卫的攻击", options);
-            if (picked == null) return;
-            _netClient.Send(NetworkMessageType.IntentDeclareBlock, new MsgIntentDeclareBlock
-            {
-                Blocker = new NetEntityRef
-                {
-                    RuntimeId = blocker.RuntimeId,
-                    CardId = blocker.CardId,
-                    Seat = snap.ViewerSeat,
-                    IsPlayer = false,
-                },
-                Attacker = attackers[picked.Value],
-            });
-        }
-
-        /// <summary>网络局英雄技能发动（角色格【发动】键）：多效果 Region 抉择 → intent（服务器横置闸校验）。</summary>
-        private async UniTaskVoid NetActivateSkillAsync()
-        {
-            var d = _view;
-            if (_gameEnded || d == null || !d.MyTurn || d.Phase != PhaseType.Main) return;
-            var skill = d.Self?.Skill;
-            if (skill == null) { _toast.Show("本局无英雄技能"); return; }
-            if (skill.IsTapped) { _toast.Show("技能本回合已发动"); return; }
-
-            // 主动效果计数（CardData 口径——与 HeroSkillSystem.SkillEffectsOf 同谓词）；
-            // 转换后 def 同序对齐，供抉择文案显示各效果锚价（与引擎现付同源）
-            var data = DataOf(skill);
-            var defs = data != null ? CardEffectConverter.ConvertAll(data.Effects, data.ID) : null;
-            int count = 0;
-            var names = new List<string>();
-            var fees = new List<string>();
-            if (data?.Effects != null)
-                foreach (var e in data.Effects)
-                {
-                    int timing = e?.TriggerTiming ?? -1;
-                    if (timing != (int)TriggerTiming.Activate_Active
-                        && timing != (int)TriggerTiming.Activate_Instant) continue;
-                    string name = string.IsNullOrEmpty(e.DisplayName) ? $"效果 {count + 1}" : e.DisplayName;
-                    var def = defs != null && count < defs.Count ? defs[count] : null;
-                    names.Add(name);
-                    fees.Add(def != null ? SkillFeeZh(def) : "付费");
-                    count++;
-                }
-            if (count == 0) { _toast.Show("技能无可发动效果"); return; }
-
-            int effectIndex = 0;
-            if (count > 1)
-            {
-                var options = new List<string>();
-                for (int i = 0; i < names.Count; i++)
-                    options.Add($"{names[i]}（{fees[i]}·速度0）");
-                int? picked = await PickRegionOptionAsync("选择要发动的效果", options);
-                if (picked == null) return;
-                effectIndex = picked.Value;
-            }
-            _netClient.Send(NetworkMessageType.IntentActivateHeroSkill,
-                new MsgIntentActivateHeroSkill { EffectIndex = effectIndex });
-        }
-
-        /// <summary>网络局结束回合（hud 结束格）。</summary>
-        private void NetEndTurn()
-        {
-            var d = _view;
-            if (_gameEnded || d == null) return;
-            if (!d.MyTurn) { _toast.Show("对手回合进行中，暂不可结束回合"); return; }
-            _netClient.Send<object>(NetworkMessageType.IntentEndTurn, null);
-        }
-
-        /// <summary>网络局让行（btn-notchain：响应窗口/优先权在我时让过=PassPriority）。</summary>
-        private void NetPassPriority()
-            => _netClient.Send<object>(NetworkMessageType.IntentPassPriority, null);
-
-        /// <summary>btn-notchain 分发（2026-10-21 网络复活）：网络局=让过 intent；本地局=决策中枢三义键。</summary>
-        private void OnNotChainClick()
-        {
-            if (NetActive)
-            {
-                NetPassPriority();
-                return;
-            }
-            _decision.OnNotChainClick();
-        }
-
-        // ---- 网络局反问（SelectRequest → Region 选项列表 → SelectResponse） ----
-
-        private void NetOnSelectRequest(MsgSelectRequest req)
-        {
-            if (req == null || !NetActive) return;
-            NetSelectAsync(req).Forget();
-        }
-
-        private async UniTaskVoid NetSelectAsync(MsgSelectRequest req)
-        {
-            int me = _view?.NetViewerSeat ?? _netSnapshot?.ViewerSeat ?? 0;
-            List<string> options;
-            if (req.Candidates != null && req.Candidates.Length > 0)
-            {
-                // 实体反问：候选按 CardId 查表渲染卡名（Labels 恒空——线上去文本口径）
-                options = new List<string>(req.Candidates.Length);
-                foreach (var r in req.Candidates)
-                    options.Add(BattleView.EntityTextOf(r, me));
-            }
-            else
-            {
-                options = req.Labels?.ToList() ?? new List<string>();
-            }
-
-            string title = string.IsNullOrWhiteSpace(req.Title) ? "请选择" : req.Title;
-            if (options.Count == 0)
-            {
-                // 空候选（无目标可用等）：直接空应答（引擎 AutoSelect 兜底同口径）
-                _netClient.Send(NetworkMessageType.SelectResponse, new MsgSelectResponse
-                {
-                    RequestId = req.RequestId,
-                    Indices = Array.Empty<int>(),
-                });
-                return;
-            }
-
-            int[] indices;
-            if (req.Max > 1 && _regionSelector != null)
-            {
-                var picked = await _regionSelector.SelectIndicesAsync(
-                    options, Math.Max(1, Math.Min(req.Min, options.Count)),
-                    Math.Min(Math.Max(req.Max, 1), options.Count), title, "", false, 60f);
-                indices = picked != null ? picked.ToArray() : Array.Empty<int>();
-            }
-            else
-            {
-                int? picked = await PickRegionOptionAsync(title, options);
-                indices = picked == null ? Array.Empty<int>() : new[] { picked.Value };
-            }
-            if (!NetActive) return; // 断线后不再应答
-            _netClient.Send(NetworkMessageType.SelectResponse, new MsgSelectResponse
-            {
-                RequestId = req.RequestId,
-                Indices = indices,
-            });
-        }
-
-        // ---- 网络局文本反问（2026-10-31 阶段C：TextRequest → 模态输入窗 → TextResponse）----
-
-        private void NetOnTextRequest(MsgTextRequest req)
-        {
-            if (req == null || !NetActive) return;
-            NetTextAsync(req).Forget();
-        }
-
-        private async UniTaskVoid NetTextAsync(MsgTextRequest req)
-        {
-            // 本地局同款模态输入窗（RegionTargetSelector.PromptTextAsync——中文输入法随 TMP）；
-            // null=取消（Text=null 应答），服务器侧再按长度/座位校验收口
-            string text = _regionSelector != null
-                ? await _regionSelector.PromptTextAsync(
-                    req.Title, req.Default, req.MaxLen, req.TimeoutSeconds > 0f ? req.TimeoutSeconds : 120f)
-                : null;
-            if (!NetActive) return; // 断线后不再应答
-            _netClient.Send(NetworkMessageType.TextResponse, new MsgTextResponse
-            {
-                RequestId = req.RequestId,
-                Text = text,
-            });
-        }
-
-        // ---- 网络局战报行流（2026-11-11 C 案 v15；二期 C 帧化）：服务端 MatchLogRenderer 逐视角
-        // 渲染好的最终行——经帧生产者归帧（播放期随帧放行/空闲期即时入列），连锁开合按服务端
-        // 旗标、终局收口按 GameOver 旗标（双保险：RoomState Finished / MatchSummary；断线兜底）。
-
-        private void NetOnLogLines(NetLogLine[] lines) => _netSource?.OnLogLines(lines);
-
-        private void NetOnRoomState(MsgRoomState room)
-        {
-            if (room == null) return;
-            if (room.Seed != 0) _log.ShowSeed(room.Seed); // v13：开局定死的实际种子——日志种子行（展示/复制复现）
-            // 选卡组相位：服务器权威倒计时整秒校准转发（面板本地走字+此处校准）
-            if (room.Phase == (int)NetRoomPhase.DeckSubmit)
-                _opening?.NetDeckPanel?.OnServerSeconds(room.DeckPickSecondsLeft);
-            // 终局三信号之一：房态 Finished（帧生产者封卷剧本——幂等）。中性文案（2026-11-21 v0.4 §5.4）：
-            // 客人端区分不了"对手断线/房主解散"——统一"连接已断开"，胜负归属走 MatchSummary 口径。
-            if (room.Phase == (int)NetRoomPhase.Finished)
-            {
-                _netSource?.OnMatchFinished();
-                if (!_gameEnded)
-                {
-                    _gameEnded = true;
-                    MarkGameOverUi("连接已断开——对局已结束（返回主菜单）");
-                }
-            }
-        }
-
-        private void NetOnDisconnected()
-        {
-            _netSource?.OnMatchFinished(); // 断线=终局信号（剧本保遮蔽版落盘——全量行不再到达）
-            if (_gameEnded) return;
-            _gameEnded = true;
-            // 中性文案（2026-11-21 计划 v0.4 §5.4）：客人端判定不了是"自己断"还是"房主没了"
-            // ——不写"对手掉线/重连中"，断开就结束、返回主菜单
-            MarkGameOverUi("连接已断开——对局已结束");
-        }
-
-        /// <summary>服务器拒绝（2026-11-11 静默死局修复）：DeckSubmit 被拒=本局**永远开不了**
-        /// （服务器在等该座位交卡组，而 S7a 已提前提交、五段式跳过选卡面板 → 没有重交入口），
-        /// 旧口径只弹一条 toast，停在空战场「双方无手牌、无法推进」且无任何报错。
-        /// 收口：明示原因 + 退回大厅重来（本盘连接/服务器出屏 NetShutdown 统一拆除）。
-        /// 其余上下文（非法 intent 等）保持原口径：仅 toast。</summary>
-        private void NetOnError(MsgError e)
-        {
-            if (e == null) return;
-            // 回合计时（v14）：超时代打属规则内事件，不按「被拒」措辞弹（会被误读成操作违法）
-            if (e.Context == "TurnTimeout")
-            {
-                _toast.Show(e.Reason ?? "回合超时——服务器已代为处理");
-                return;
-            }
-            // 同名光环（2026-12-03 用户定案）：服务器拒绝原因=对局同名闸统一文案——弹窗说明，
-            // 与本地 PlayCardFinal 同口径；其余非法 intent 仍走 toast。
-            if (!string.IsNullOrEmpty(e.Reason) && e.Reason.Contains(RuleAuraSystem.DuplicatePlayMessage))
-            {
-                ShowTipPromptAsync(RuleAuraSystem.DuplicatePlayMessage, "知道了", null).Forget();
-                return;
-            }
-            _toast.Show($"被拒（{e.Context}）：{e.Reason}");
-            if (e.Context != "DeckSubmit" || _gameEnded) return;
-            _gameEnded = true;
-            TideLog.Error($"[BattleScreen] 卡组提交被拒（{e.Reason}）——本局无法开局，退回大厅");
-            RejectDeckAndBackAsync(e.Reason).Forget();
-        }
-
-        private async UniTaskVoid RejectDeckAndBackAsync(string reason)
-        {
-            _toast.Show($"卡组提交被拒——本局无法开局：{reason}");
-            await UniTask.Delay(2500); // 让提示可读再退出（toast 随屏销毁）
-            if (!_gameEnded) return;
-            Manager.Back();
-        }
-
-        /// <summary>网络局收口（OnExit）：拆连接；房主侧会话服务器一并停机（重开=回房间屏重建）；
-        /// 瞬态内容覆盖层清空（v11——对手自建内容出索引，默认不显示铁律）。</summary>
-        private void NetShutdown()
-        {
-            _netSource?.OnMatchFinished(); // 剧本封卷兜底（幂等——行流旗标/房态已触发则跳过）
-            _netSource = null;
-            if (_netClient != null)
-            {
-                _netClient.OnSnapshot -= NetOnSnapshot;
-                _netClient.OnLogBatch -= NetOnLogLines; // v15 C 案：行流退订
-                _netClient.OnEventBatch -= NetOnEvents; // 二期 C：FxOnly 事件退订
-                _netClient.OnLogFull -= NetOnLogFull;   // 二期 C：全量行退订
-                _netClient.OnSelectRequest -= NetOnSelectRequest;
-                _netClient.OnTextRequest -= NetOnTextRequest;
-                _netClient.OnRoomState -= NetOnRoomState;
-                _netClient.OnManifest -= NetOnManifest;
-                _netClient.OnMatchSummary -= NetOnMatchSummary;
-                _netClient.OnError -= NetOnError; // 2026-11-11 补漏：九订八退残留（此前靠 Close 兜底）
-                _netClient.OnDisconnected -= NetOnDisconnected;
-                NetClientRuntime.Unbind(_netClient);
-                _netClient.Close();
-                _netClient = null;
-            }
-            NetSessionServer.Current?.Stop(); // 房主侧：非 host 为 no-op（Stop 内 Teardown 也清覆盖层）
-            TransientNetContent.Clear(); // 纯客人侧兜底（房主已在 TeardownMatch 清过——幂等）
-            _netSnapshot = null;
-        }
-
     }
 }

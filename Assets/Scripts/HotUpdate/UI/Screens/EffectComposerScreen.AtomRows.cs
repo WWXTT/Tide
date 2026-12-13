@@ -12,6 +12,9 @@ using UInputField = TMPro.TMP_InputField;
 
 namespace SynergyUI
 {
+    /// <summary>
+    /// EffectComposerScreen·每原子行绑定：描述与作用域、参数文本、代价锁极性、域展示与 chip、目标数量行（dd-num 动态档）与引用卡行。类总览见 EffectComposerScreen.cs。
+    /// </summary>
     public sealed partial class EffectComposerScreen : UIScreen
     {
         // ======================================== 每原子行与卡面 des（2026-10-09 下沉定案） ========================================
@@ -32,7 +35,6 @@ namespace SynergyUI
             des.text = cfg != null ? AtomParamLine(cfg, atom, costGate) : "—";
             UiKit.Size(des, fw: 1f);
         }
-
         /// <summary>作用范围轴（des 与 dd-domain chip 单源）：效果语境=resolver 轴（实例 domain→
         /// 行 Domain，极性折叠）；代价语境=实例显式 domain 按声明显示，否则按
         /// <see cref="CostLockPolarity"/> 取受益方反面解析（抽牌代价=对方牌库等，2026-11-30 定案）。
@@ -45,7 +47,6 @@ namespace SynergyUI
             return EffectDomainResolver.Resolve(cfg, atom,
                 instanceDeclared ? (float?)null : CostLockPolarity(cfg)).Axis;
         }
-
         /// <summary>原子表行四参数文本（2026-10-09 定案格式；2026-11-30 阶段2 作用范围单源化；
         /// 2026-12-02 全取不再钉域）：作用范围=<see cref="ScopeAxisOf"/> 轴（实例 domain 折叠显示、
         /// 极性折叠、count=0 全部 selector——与候选/摘要/运行时同口径；实例 domain 不再原样输出）、
@@ -80,7 +81,6 @@ namespace SynergyUI
                 : "";
             return $"作用范围：{scope}{refSeg} 筛选标签：{filter} 极性：{polarity} 费用基准：{mana}";
         }
-
         /// <summary>代价锁侧极性（2026-11-30 用户定案·单源）：代价原子锁**受益方反面**——
         /// p&gt;0（有益）→ −1（锁对方=资敌，如抽牌代价=对手抽牌）、p&lt;0（有害）→ +1（锁己方=自伤，
         /// 如弃牌代价=自己弃牌）、p=0 → 0。与 CostDerivationService.PayloadCostDomain 的
@@ -92,7 +92,6 @@ namespace SynergyUI
             float p = UnityEngine.Mathf.Clamp(cfg?.Polarity ?? 0f, -1f, 1f);
             return p > 0f ? -1f : p < 0f ? 1f : 0f;
         }
-
         /// <summary>dd-domain 只读展示项（2026-12-02 用户定案：下拉选项→展示 chip）：
         /// 按实际解析（实例 domain→行 Domain、极性折叠、代价锁侧）逐 selector 产一枚域串——
         /// 一段一项，全部并列展示、不可修改（预制体已改为「作用范围：」标签 + Domain 子项）。
@@ -118,7 +117,6 @@ namespace SynergyUI
             }
             return list;
         }
-
         /// <summary>dd-domain chip 渲染（2026-12-02 用户定案；预制体已改为展示容器）：
         /// 克隆预制体烘焙的隐藏模板 Domain（dd-domain 直属子节点）逐项实例化，填 label 文本并按
         /// 文本宽度撑开 chip；先清上一轮克隆（同一行重绑幂等）。不建视觉结构——样式/底色/行高
@@ -158,13 +156,11 @@ namespace SynergyUI
                                        + "要改域请改卡/效果数据（本界面不再提供域下拉）。");
             }
         }
-
         /// <summary>数量档判定用有效轴（2026-11-30 阶段2 单源化；2026-12-02 全取不钉域）：resolver 轴
         ///（实例域→行域、极性折叠——与显示/运行时候选同源）；全域只看区域（战场/手牌 vs 牌库/墓地/
         /// 除外区/元素池），侧别收窄不改区域。</summary>
         private static TargetAxis CountAxisOf(AtomicEffectConfig cfg, AtomicEffectEntry atom)
             => EffectDomainResolver.Resolve(cfg, atom).Axis;
-
         /// <summary>每原子目标行（placeholder：dd-num 目标数量 1/2/3 + rand 随机目标 Toggle——2026-10-09
         /// 数量/随机下沉每原子；2026-10-20 增 dd-select 目标选择方式=预选/结算期）：写 atom.count/atom.rand
         /// /atom.defer（未声明=首档占位/显 off 不写回——回落效果级）；
@@ -180,12 +176,17 @@ namespace SynergyUI
         /// （动态必须发动时计费；结界/光环/引擎钉档拒绝）。allowDynamic=false 不出现该档。
         /// 2026-11-29 代价门数量收口（用户定案）：代价原子推导价必须 ≤CostDiscountCap(3)——代价=消灭
         /// 目标数量恒 1（单原子价 3 已是上限，多目标无价差）；造成伤害的数值上限 3 在参数编辑器收口
-        /// （见 MakeRewardSlot）。
+        /// （见 BindRewardValueInput，EffectComposerScreen.RewardSlot.cs）。
         /// 2026-11-30 代价门锁侧收口（用户定案）：① 作用范围按代价锁侧=受益方反面解析（ScopeAxisOf
         /// costGate 语境·单源 CostLockPolarity；dd-domain 只读 chip 展示锁定侧）；② 目标域含牌库 →
         /// 数量恒 1（隐藏区不可逐张指定）。
         /// 2026-12-02 用户定案：dd-domain 从下拉改为只读展示——按实际解析逐 selector 克隆 Domain chip，
-        /// 不再写 atom.domain、不再提供域换选；全取（count=0）也不再钉域（见 AllowsAllTarget）。</summary>
+        /// 不再写 atom.domain、不再提供域换选；全取（count=0）也不再钉域（见 AllowsAllTarget）。
+        /// 2026-12-13 结构重排（行为零漂移）：本方法只留行骨架（找行/有效域/隐蔽域·钉 1·代价禁整体档
+        /// 归一 + 开放面判定），分区下沉——数量下拉=<see cref="BindTargetCountDropdown"/>（写回
+        /// <see cref="OnTargetCountPicked"/>）、域 chip=<see cref="BindTargetDomainChips"/>、随机=
+        /// <see cref="BindTargetRandomToggle"/>、选择方式=<see cref="BindTargetDeferDropdown"/>、全取/动态
+        /// 联动=<see cref="SyncTargetCountDependents"/>（原局部函数 BindCountCore/SyncWholeDependents 转正）。</summary>
         private void BindAtomTargetRow(RectTransform host, AtomicEffectEntry atom, Action refresh,
             bool pinCountOne = false, bool costGate = false, bool allowDynamic = false)
         {
@@ -237,132 +238,163 @@ namespace SynergyUI
             if (ddNumNode == null)
                 Debug.LogError("[EffectComposer] placeholder 行缺 dd-num 下拉（目标数量不可编）——检查 EffectUI.prefab");
 
+            // 数量域闸 + 档位表 + dd-num 绑定（数量域闸说明见 BindTargetCountDropdown）
+            var ddCount = BindTargetCountDropdown(atom, cfg, host, ddNumNode, pinCountOne, costGate, dynamicAllowed, refresh);
+
+            BindTargetDomainChips(row, cfg, atom, grantRow, costGate);
+
+            var tg = BindTargetRandomToggle(row, atom, hiddenDomain, refresh);
+
+            var ddDefer = BindTargetDeferDropdown(row, atom, hiddenDomain, refresh);
+            if (tg != null && ddDefer != null)
+                tg.onValueChanged.AddListener(on => ddDefer.interactable = !hiddenDomain && !on);
+
+            // 「全部」档联动（P2-1）：count=0=域内全取——随机（全取无抽取语境）与结算期选择
+            //（全取不弹选）双双禁用；切回 1/2/3 恢复。联动体=SyncTargetCountDependents（tg/ddDefer
+            // 以参数传入）；dd-num 的档位联动经下拉第二监听挂接（首监听=BindTierDropdown 的写回，
+            // 顺序保证同步于写后）。
+            SyncTargetCountDependents(atom, tg, ddDefer, hiddenDomain); // 存量 count=0 初次绑定即生效
+            if (ddCount != null) ddCount.onValueChanged.AddListener(_ => SyncTargetCountDependents(atom, tg, ddDefer, hiddenDomain));
+        }
+        /// <summary>每原子目标数量下拉（dd-num）——BindAtomTargetRow 的数量域闸段（2026-12-13 结构重排
+        /// 抽出，行为零漂移）：按有效轴归一非法档位（全取/多选/动态）→ 刷新 des → 代价门消灭/牌库域
+        /// 锁 1 → 产档位表并绑定。返回下拉（prefab 缺 dd-num=null）；档位写回见
+        /// <see cref="OnTargetCountPicked"/>。</summary>
+        private TMP_Dropdown BindTargetCountDropdown(AtomicEffectEntry atom, AtomicEffectConfig cfg, RectTransform host,
+            RectTransform ddNumNode, bool pinCountOne, bool costGate, bool dynamicAllowed, Action refresh)
+        {
             // 数量域闸（2026-11-07 定案；2026-12-02 全取=全部 Domain）：有效域=实例域→行域；
             // 全取只看是否含面积 selector 且不含牌库（AllowsAllTarget）；Self 域 2/3 收 1。
             // 全取不再钉域——count=0 的轴保留全部 selector，des/chip 与执行同口径。
             TMP_Dropdown ddCount = null;
-            void BindCountCore()
+            var countAxis = CountAxisOf(cfg, atom);
+            bool allowsAll = TargetAxisRules.AllowsAllTarget(countAxis);
+            bool allowsMulti = countAxis != null && countAxis.Selectors.Any(s =>
+                s != null && s.Region != TargetRegion.Self
+                && !TargetRegionRules.IsCharacter(s.Region)); // 角色域只 1（2026-11-07 定案）
+            if (!allowsAll && atom.count == 0)
             {
-                var countAxis = CountAxisOf(cfg, atom);
-                bool allowsAll = TargetAxisRules.AllowsAllTarget(countAxis);
-                bool allowsMulti = countAxis != null && countAxis.Selectors.Any(s =>
-                    s != null && s.Region != TargetRegion.Self
-                    && !TargetRegionRules.IsCharacter(s.Region)); // 角色域只 1（2026-11-07 定案）
-                if (!allowsAll && atom.count == 0)
-                {
-                    Debug.LogWarning($"[EffectComposer] 原子 {cfg.EnumName}（{atom.refId}）不可开「全部」档"
-                                   + "（全取需至少一个战场/手牌/墓地/除外区/元素池 selector，且不得含牌库 selector"
-                                   + "——2026-12-02 定案）：数量已收为 1");
-                    atom.count = 1;
-                }
-                if (!allowsMulti && (atom.count == 2 || atom.count == 3))
-                {
-                    Debug.LogWarning($"[EffectComposer] 原子 {cfg.EnumName}（{atom.refId}）域仅 Self——目标数量已收为 1");
-                    atom.count = 1;
-                }
-                if (atom.count == AtomicEffectInstance.DynamicTargetCount && (!allowsMulti || !dynamicAllowed))
-                {
-                    Debug.LogWarning($"[EffectComposer] 原子 {cfg.EnumName}（{atom.refId}）不可用动态数量"
-                                   + "（仅主动效果主干/非召唤/可多选域）——数量已收为 1");
-                    atom.count = 1;
-                }
-                // 2026-12-02：全取不再钉域（CountAxisOf/AtomParamLine 消费 resolver 全轴），
-                // **不写回 atom.domain**；此处只随绑定刷新 des 显示（代价语境传 costGate 显示锁侧）。
-                BindAtomDes(host, cfg, atom, costGate);
-                // 代价门·消灭（2026-11-29 用户定案）：代价=消灭只能 1 个目标——单原子价 3 已是减免
-                // 上限（CostDiscountCap），多目标（两具己方单位）换同样 3 点减免既无价差也无意义；
-                // 载入的 count>1 旧数据在此归一（与显示/保存同口径）。
-                bool devourCost = costGate && cfg != null
-                    && cfg.EnumName == nameof(AtomicEffectType.Devour);
-                if (devourCost && atom.count != 1)
-                {
-                    Debug.LogWarning($"[EffectComposer] 代价=消灭（{atom.refId}）只允许 1 个目标"
-                                   + "（单原子价 3=减免上限）——数量已收为 1");
-                    atom.count = 1;
-                }
-                // 代价门·牌库域（2026-11-30 用户定案）：目标域含牌库 → 数量恒 1——牌库是隐藏区
-                // 不可逐张指定，多目标档无意义（如抽牌代价=对手抽 1 张）。载入 count>1 旧数据归一；
-                // 判定按有效轴区域（CountAxisOf：实例域→行域），侧别收窄不改区域、与域归一顺序无关。
-                bool deckCost = costGate && cfg != null
-                    && CountAxisOf(cfg, atom)?.Selectors.Any(s =>
-                           s != null && TargetRegionRules.ZoneOf(s.Region) == Zone.Deck) == true;
-                if (deckCost && atom.count != 1)
-                {
-                    Debug.LogWarning($"[EffectComposer] 代价原子 {cfg.EnumName}（{atom.refId}）目标域含牌库"
-                                   + "（隐藏区不可逐张指定——2026-11-30 定案）——数量已收为 1");
-                    atom.count = 1;
-                }
-                int[] tiers = devourCost ? new[] { 1 } // 代价=消灭：目标数量恒 1（2026-11-29 定案）
-                    : deckCost ? new[] { 1 } // 代价=牌库域：目标数量恒 1（2026-11-30 定案）
-                    : costGate ? new[] { 1, 2, 3 } // 代价门恒 1/2/3（禁整体档——A2 定案，创作期即拦）
-                    : pinCountOne ? new[] { 1 }
-                    : allowsAll ? (dynamicAllowed ? new[] { 1, 2, 3, 0, AtomicEffectInstance.DynamicTargetCount } : CountTiers)
-                    : allowsMulti ? (dynamicAllowed ? new[] { 1, 2, 3, AtomicEffectInstance.DynamicTargetCount } : new[] { 1, 2, 3 })
-                    : new[] { 1 };
-                ddCount = BindTierDropdown(ddNumNode, tiers, atom.count,
-                    v =>
-                    {
-                        atom.count = v;
-                        if (v == AtomicEffectInstance.DynamicTargetCount)
-                        {
-                            // 动态数量=声明期选目标再计费：随机/结算期选择均冲突（转换器同口径归一）
-                            atom.rand = 0;
-                            atom.defer = 0;
-                            // 动态数量只在主动效果成立（费用发动时现付）：自动效果选中即自动切主动
-                            if (_graph?.header != null
-                                && _graph.header.ActivationType != (int)EffectActivationType.Voluntary)
-                            {
-                                var actPin = EngineActivationPin(); // 引擎主干钉档：自动钉死的行不可切主动
-                                if (IsAuraMode(_mode)
-                                    || (actPin != null && actPin.Value != EffectActivationType.Voluntary))
-                                {
-                                    ShowToast("该效果不能改为主动（宿主/引擎/光环形态）——动态数量不可用（已保持 1 个目标）");
-                                    atom.count = 1;
-                                    if (ddCount != null)
-                                    {
-                                        ddCount.SetValueWithoutNotify(Mathf.Max(0, Array.IndexOf(tiers, 1)));
-                                        ddCount.RefreshShownValue();
-                                    }
-                                }
-                                else
-                                {
-                                    _graph.header.ActivationType = (int)EffectActivationType.Voluntary;
-                                    _activationDropdown?.SetIndex(
-                                        ActivationIndex((int)EffectActivationType.Voluntary));
-                                    SyncActivationVisibility();
-                                    ShowToast("动态数量需发动时计费——已把效果发动方式切换为「主动」");
-                                }
-                                refresh?.Invoke();
-                                return;
-                            }
-                        }
-                        // 2026-12-02：全取不再钉域/不再同步域下拉（chip 只读，轴不随 count 变）；
-                        // 数量档只影响计价/摘要与 des 的「全部」措辞。
-                        if (v == 0) BindAtomDes(host, cfg, atom, costGate);
-                        refresh?.Invoke(); // 数量影响计价/摘要——随改随刷
-                    },
-                    "目标数量：这个原子发动时选取几个目标——点选项看各档说明。"
-                    + "「动态」=发动时自由选目标数，费用按基准×实际目标数收（不享数量档减免，仅主动效果开放）。",
-                    labelOf: v => v == AtomicEffectInstance.DynamicTargetCount ? "动态"
-                                : v == 0 ? "全部" : v.ToString(),
-                    optionDesc: v => v switch
-                    {
-                        AtomicEffectInstance.DynamicTargetCount =>
-                            "动态数量：发动时弹窗自由选 1~候选数个目标，选几个就收几份基础费（1:1，不享数量档减免）；仅主动效果（法术/主动技能）可用。",
-                        0 => "域内全取：不弹窗，取全部列出的 Domain（面积域+角色；牌库域不可全取；费用 3 倍）。",
-                        1 => "发动时弹窗由你选 1 个目标（基础价）。",
-                        2 => "弹窗由你选 2 个目标（费用 1.5 倍）。",
-                        _ => "弹窗由你选 3 个目标（费用 2 倍）。",
-                    });
-                if (ddCount != null)
-                    ddCount.interactable = allowsMulti && !pinCountOne && !devourCost && !deckCost; // 可改=非 Self 域可多选；钉 1/锁域/代价消灭/代价牌库域=不可改
+                Debug.LogWarning($"[EffectComposer] 原子 {cfg.EnumName}（{atom.refId}）不可开「全部」档"
+                               + "（全取需至少一个战场/手牌/墓地/除外区/元素池 selector，且不得含牌库 selector"
+                               + "——2026-12-02 定案）：数量已收为 1");
+                atom.count = 1;
             }
-            BindCountCore();
-
-            // 作用范围 dd-domain：只读展示（2026-12-02 用户定案，下拉选项→展示 chip）。
-            // 解析单源=DomainDisplayOf（实例 domain→行 Domain、极性折叠、代价锁侧）；逐 selector
-            // 克隆预制体 Domain 子项，一段一枚，不可修改。空 Domain 行由 hasDomain 整行隐藏；
-            // 光环行不产域（dd-domain 隐藏，方向由 RuleAuraScope 承载）。
+            if (!allowsMulti && (atom.count == 2 || atom.count == 3))
+            {
+                Debug.LogWarning($"[EffectComposer] 原子 {cfg.EnumName}（{atom.refId}）域仅 Self——目标数量已收为 1");
+                atom.count = 1;
+            }
+            if (atom.count == AtomicEffectInstance.DynamicTargetCount && (!allowsMulti || !dynamicAllowed))
+            {
+                Debug.LogWarning($"[EffectComposer] 原子 {cfg.EnumName}（{atom.refId}）不可用动态数量"
+                               + "（仅主动效果主干/非召唤/可多选域）——数量已收为 1");
+                atom.count = 1;
+            }
+            // 2026-12-02：全取不再钉域（CountAxisOf/AtomParamLine 消费 resolver 全轴），
+            // **不写回 atom.domain**；此处只随绑定刷新 des 显示（代价语境传 costGate 显示锁侧）。
+            BindAtomDes(host, cfg, atom, costGate);
+            // 代价门·消灭（2026-11-29 用户定案）：代价=消灭只能 1 个目标——单原子价 3 已是减免
+            // 上限（CostDiscountCap），多目标（两具己方单位）换同样 3 点减免既无价差也无意义；
+            // 载入的 count>1 旧数据在此归一（与显示/保存同口径）。
+            bool devourCost = costGate && cfg != null
+                && cfg.EnumName == nameof(AtomicEffectType.Devour);
+            if (devourCost && atom.count != 1)
+            {
+                Debug.LogWarning($"[EffectComposer] 代价=消灭（{atom.refId}）只允许 1 个目标"
+                               + "（单原子价 3=减免上限）——数量已收为 1");
+                atom.count = 1;
+            }
+            // 代价门·牌库域（2026-11-30 用户定案）：目标域含牌库 → 数量恒 1——牌库是隐藏区
+            // 不可逐张指定，多目标档无意义（如抽牌代价=对手抽 1 张）。载入 count>1 旧数据归一；
+            // 判定按有效轴区域（CountAxisOf：实例域→行域），侧别收窄不改区域、与域归一顺序无关。
+            bool deckCost = costGate && cfg != null
+                && CountAxisOf(cfg, atom)?.Selectors.Any(s =>
+                       s != null && TargetRegionRules.ZoneOf(s.Region) == Zone.Deck) == true;
+            if (deckCost && atom.count != 1)
+            {
+                Debug.LogWarning($"[EffectComposer] 代价原子 {cfg.EnumName}（{atom.refId}）目标域含牌库"
+                               + "（隐藏区不可逐张指定——2026-11-30 定案）——数量已收为 1");
+                atom.count = 1;
+            }
+            int[] tiers = devourCost ? new[] { 1 } // 代价=消灭：目标数量恒 1（2026-11-29 定案）
+                : deckCost ? new[] { 1 } // 代价=牌库域：目标数量恒 1（2026-11-30 定案）
+                : costGate ? new[] { 1, 2, 3 } // 代价门恒 1/2/3（禁整体档——A2 定案，创作期即拦）
+                : pinCountOne ? new[] { 1 }
+                : allowsAll ? (dynamicAllowed ? new[] { 1, 2, 3, 0, AtomicEffectInstance.DynamicTargetCount } : CountTiers)
+                : allowsMulti ? (dynamicAllowed ? new[] { 1, 2, 3, AtomicEffectInstance.DynamicTargetCount } : new[] { 1, 2, 3 })
+                : new[] { 1 };
+            ddCount = BindTierDropdown(ddNumNode, tiers, atom.count,
+                v => OnTargetCountPicked(v, atom, cfg, host, costGate, tiers, ddCount, refresh),
+                "目标数量：这个原子发动时选取几个目标——点选项看各档说明。"
+                + "「动态」=发动时自由选目标数，费用按基准×实际目标数收（不享数量档减免，仅主动效果开放）。",
+                labelOf: v => v == AtomicEffectInstance.DynamicTargetCount ? "动态"
+                            : v == 0 ? "全部" : v.ToString(),
+                optionDesc: v => v switch
+                {
+                    AtomicEffectInstance.DynamicTargetCount =>
+                        "动态数量：发动时弹窗自由选 1~候选数个目标，选几个就收几份基础费（1:1，不享数量档减免）；仅主动效果（法术/主动技能）可用。",
+                    0 => "域内全取：不弹窗，取全部列出的 Domain（面积域+角色；牌库域不可全取；费用 3 倍）。",
+                    1 => "发动时弹窗由你选 1 个目标（基础价）。",
+                    2 => "弹窗由你选 2 个目标（费用 1.5 倍）。",
+                    _ => "弹窗由你选 3 个目标（费用 2 倍）。",
+                });
+            if (ddCount != null)
+                ddCount.interactable = allowsMulti && !pinCountOne && !devourCost && !deckCost; // 可改=非 Self 域可多选；钉 1/锁域/代价消灭/代价牌库域=不可改
+            return ddCount;
+        }
+        /// <summary>目标数量下拉写回（dd-num 档位 onValueChanged；2026-12-13 自 BindAtomTargetRow 抽出，
+        /// 行为零漂移）：写 atom.count；动态档清随机/结算期并把效果切「主动」（宿主/引擎/光环钉档不可切
+        /// 则拒绝并回 1）；全取档原地刷新 des；随后刷新摘要/计价。ddCount 以闭包传入——回调触发时
+        /// 才取值（与原先捕获局部变量的时序一致）。</summary>
+        private void OnTargetCountPicked(int v, AtomicEffectEntry atom, AtomicEffectConfig cfg, RectTransform host,
+            bool costGate, int[] tiers, TMP_Dropdown ddCount, Action refresh)
+        {
+            atom.count = v;
+            if (v == AtomicEffectInstance.DynamicTargetCount)
+            {
+                // 动态数量=声明期选目标再计费：随机/结算期选择均冲突（转换器同口径归一）
+                atom.rand = 0;
+                atom.defer = 0;
+                // 动态数量只在主动效果成立（费用发动时现付）：自动效果选中即自动切主动
+                if (_graph?.header != null
+                    && _graph.header.ActivationType != (int)EffectActivationType.Voluntary)
+                {
+                    var actPin = EngineActivationPin(); // 引擎主干钉档：自动钉死的行不可切主动
+                    if (IsAuraMode(_mode)
+                        || (actPin != null && actPin.Value != EffectActivationType.Voluntary))
+                    {
+                        ShowToast("该效果不能改为主动（宿主/引擎/光环形态）——动态数量不可用（已保持 1 个目标）");
+                        atom.count = 1;
+                        if (ddCount != null)
+                        {
+                            ddCount.SetValueWithoutNotify(Mathf.Max(0, Array.IndexOf(tiers, 1)));
+                            ddCount.RefreshShownValue();
+                        }
+                    }
+                    else
+                    {
+                        _graph.header.ActivationType = (int)EffectActivationType.Voluntary;
+                        _activationDropdown?.SetIndex(
+                            ActivationIndex((int)EffectActivationType.Voluntary));
+                        SyncActivationVisibility();
+                        ShowToast("动态数量需发动时计费——已把效果发动方式切换为「主动」");
+                    }
+                    refresh?.Invoke();
+                    return;
+                }
+            }
+            // 2026-12-02：全取不再钉域/不再同步域下拉（chip 只读，轴不随 count 变）；
+            // 数量档只影响计价/摘要与 des 的「全部」措辞。
+            if (v == 0) BindAtomDes(host, cfg, atom, costGate);
+            refresh?.Invoke(); // 数量影响计价/摘要——随改随刷
+        }
+        /// <summary>作用范围 dd-domain 只读展示（2026-12-02 用户定案，下拉选项→展示 chip）。解析单源=
+        /// DomainDisplayOf（实例 domain→行 Domain、极性折叠、代价锁侧）；逐 selector 克隆预制体 Domain
+        /// 子项，一段一枚，不可修改。空 Domain 行由 hasDomain 整行隐藏；光环行不产域（dd-domain 隐藏，
+        /// 方向由 RuleAuraScope 承载）。</summary>
+        private static void BindTargetDomainChips(RectTransform row, AtomicEffectConfig cfg, AtomicEffectEntry atom,
+            bool grantRow, bool costGate)
+        {
             var domNode = UiKit.FindDeep(row, "dd-domain");
             if (domNode == null)
                 Debug.LogWarning("[EffectComposer] placeholder 行缺 dd-domain 展示容器（作用范围不可见）——检查 EffectUI.prefab");
@@ -372,7 +404,11 @@ namespace SynergyUI
                 domNode.gameObject.SetActive(domChips.Count > 0);
                 if (domChips.Count > 0) RenderDomainChips(domNode, domChips);
             }
-
+        }
+        /// <summary>随机目标 Toggle（rand）：隐蔽域强制随机=锁定不可改（hiddenDomain 的 atom.rand=1 归一
+        /// 在 BindAtomTargetRow 开头）；写回 atom.rand 后刷新摘要/计价。返回 Toggle（prefab 缺节点=null）。</summary>
+        private static Toggle BindTargetRandomToggle(RectTransform row, AtomicEffectEntry atom, bool hiddenDomain, Action refresh)
+        {
             var tgNode = UiKit.FindDeep(row, "rand");
             var tg = tgNode != null
                 ? tgNode.GetComponent<Toggle>() ?? tgNode.GetComponentInChildren<Toggle>(true)
@@ -391,11 +427,15 @@ namespace SynergyUI
                 UiKit.Described(tg,
                     "目标随机：开启后这个原子不再弹窗选目标，改为在其作用范围内随机抽取（潜行挡不住随机）。");
             }
-
-            // 目标选择方式（2026-10-20 用户定案）：预选=发动前声明期选（默认·可取消撤销发动）/
-            // 结算期=效果处理时选（必须选不可取消，类自动效果）。prefab 静态下拉 dd-select
-            //（槽/奖励两模板 placeholder 行各一枚；dd-num=目标数量是独立有效参数不可挪用）；
-            // 与随机正交——随机开启=无弹选语境，本下拉禁用。
+            return tg;
+        }
+        /// <summary>目标选择方式下拉 dd-select（2026-10-20 用户定案）：预选=发动前声明期选（默认·可取消
+        /// 撤销发动）/结算期=效果处理时选（必须选不可取消，类自动效果）。prefab 静态下拉（槽/奖励两模板
+        /// placeholder 行各一枚；dd-num=目标数量是独立有效参数不可挪用）；与随机正交——随机开启=无弹选
+        /// 语境，本下拉禁用。返回下拉（prefab 缺节点=null）。</summary>
+        private static TMP_Dropdown BindTargetDeferDropdown(RectTransform row, AtomicEffectEntry atom, bool hiddenDomain,
+            Action refresh)
+        {
             TMP_Dropdown ddDefer = null;
             var deferNode = UiKit.FindDeep(row, "dd-select");
             if (deferNode == null)
@@ -415,37 +455,33 @@ namespace SynergyUI
                         : "结算期：效果处理时才选目标——类似自动效果必须选、不可取消（费已付卡已承诺）。");
                 if (ddDefer != null) ddDefer.interactable = !hiddenDomain && atom.rand != 1;
             }
-            if (tg != null && ddDefer != null)
-                tg.onValueChanged.AddListener(on => ddDefer.interactable = !hiddenDomain && !on);
-
-            // 「全部」档联动（P2-1）：count=0=域内全取——随机（全取无抽取语境）与结算期选择
-            //（全取不弹选）双双禁用；切回 1/2/3 恢复。局部函数捕获 tg/ddDefer——声明于两变量之后，
-            // dd-num 的档位联动经下拉第二监听挂接（首监听=BindTierDropdown 的写回，顺序保证同步于写后）。
-            void SyncWholeDependents()
-            {
-                bool whole = atom.count == 0;
-                bool dynamic = atom.count == AtomicEffectInstance.DynamicTargetCount;
-                if ((whole || dynamic) && atom.rand == 1)
-                {
-                    atom.rand = 0;
-                    if (tg != null) tg.SetIsOnWithoutNotify(false);
-                }
-                if (dynamic && atom.defer != 0)
-                {
-                    atom.defer = 0;
-                    if (ddDefer != null)
-                    {
-                        ddDefer.SetValueWithoutNotify(0);
-                        ddDefer.RefreshShownValue();
-                    }
-                }
-                if (tg != null && !hiddenDomain) tg.interactable = !whole && !dynamic;
-                if (ddDefer != null) ddDefer.interactable = !hiddenDomain && atom.rand != 1 && !whole && !dynamic;
-            }
-            SyncWholeDependents(); // 存量 count=0 初次绑定即生效
-            if (ddCount != null) ddCount.onValueChanged.AddListener(_ => SyncWholeDependents());
+            return ddDefer;
         }
-
+        /// <summary>「全部」/动态档联动（P2-1；2026-12-13 自 BindAtomTargetRow 局部函数转正，行为零漂移）：
+        /// count=0=域内全取、动态=任意数量窗——随机（全取无抽取语境）与结算期选择（全取不弹选）双双
+        /// 禁用并清零 rand/defer，切回 1/2/3 恢复。初次绑定调一次（存量 count=0 即生效），此后挂在
+        /// dd-num 的第二监听（首监听=BindTierDropdown 的写回，顺序保证同步于写后）。</summary>
+        private static void SyncTargetCountDependents(AtomicEffectEntry atom, Toggle tg, TMP_Dropdown ddDefer, bool hiddenDomain)
+        {
+            bool whole = atom.count == 0;
+            bool dynamic = atom.count == AtomicEffectInstance.DynamicTargetCount;
+            if ((whole || dynamic) && atom.rand == 1)
+            {
+                atom.rand = 0;
+                if (tg != null) tg.SetIsOnWithoutNotify(false);
+            }
+            if (dynamic && atom.defer != 0)
+            {
+                atom.defer = 0;
+                if (ddDefer != null)
+                {
+                    ddDefer.SetValueWithoutNotify(0);
+                    ddDefer.RefreshShownValue();
+                }
+            }
+            if (tg != null && !hiddenDomain) tg.interactable = !whole && !dynamic;
+            if (ddDefer != null) ddDefer.interactable = !hiddenDomain && atom.rand != 1 && !whole && !dynamic;
+        }
         /// <summary>每原子引用卡行（derivative）——按原子表「参数」列分流：
         /// CardRef（召唤衍生物）＝「选择卡牌」控件（点按开搜索+列表弹层，生物/结界模板
         /// ——2026-11-18 放宽），选中写卡 ID 进 str、已选显卡名缩略；
@@ -506,7 +542,6 @@ namespace SynergyUI
             if (numNode != null) numNode.gameObject.SetActive(false);
             if (isCardRef && !isSummon) atom.value = 1; // 变形/模拟恒 1（原口径）
         }
-
         /// <summary>只读输入位点按接线（2026-11-08 修复）：InputField 节点已挂 TMP_InputField
         ///（Selectable 子类），Button 同为 Selectable——DisallowMultipleComponent 令
         /// AddComponent&lt;Button&gt; 被引擎拒收并返回 null（曾致「Can't add 'Button' to InputField」
@@ -523,625 +558,5 @@ namespace SynergyUI
             entry.callback.AddListener(_ => onTap());
             trig.triggers.Add(entry);
         }
-
-        /// <summary>CardRef 行选择控件（2026-10-31 阶段C）：InputField 退化为只读显示位
-        ///（已选=卡名缩略+ID，未选=占位提示），点按本体开卡牌选择弹层。</summary>
-        /// <summary>召唤数量输入（2026-11-18）：走 atom.value（任意正整数），与 target count 的
-        /// 1/2/3 档完全分开——效果组合期不选召唤对象，只改数量/时机。
-        /// 奖励位（2026-11-20 定案）：数量恒 1——只读展示（显示口径 Max(1,·) 与运行时
-        /// SummonTokenHandler 同源钳 1），**不回写 atom.value**（旧档 value=0 原样保留，拍板容忍 0/1）；
-        /// 数量违规（value>1）由槽区 zone 红框拦，不在此静默改数。</summary>
-        private void BindSummonQuantityField(RectTransform row, AtomicEffectEntry atom, bool inRewardSlot)
-        {
-            var field = UiKit.FindDeep(row, "InputField")?.GetComponentInChildren<TMP_InputField>(true);
-            if (field == null)
-            {
-                Debug.LogError("[EffectComposer] derivative 行缺 InputField——召唤数量不可编；检查 EffectUI.prefab");
-                return;
-            }
-            field.gameObject.SetActive(true);
-            field.contentType = TMP_InputField.ContentType.IntegerNumber;
-            int value = Mathf.Max(1, atom.value);
-            if (inRewardSlot)
-            {
-                field.readOnly = true;
-                field.interactable = false;
-                field.SetTextWithoutNotify("1");
-                field.onValueChanged.RemoveAllListeners();
-                UiKit.Described(field, "召唤数量（奖励位）：恒 1——一次只召唤 1 个衍生物（2026-11-20 定案）；"
-                                       + "要一次召唤多个请把召唤放并列位（数量任意正整数）。"
-                                       + "模板在卡牌合成界面「设置衍生物」选择（受该分支奖励上限约束）。");
-                return;
-            }
-            field.readOnly = false;
-            field.interactable = true;
-            field.SetTextWithoutNotify(value.ToString());
-            field.onValueChanged.RemoveAllListeners();
-            field.onValueChanged.AddListener(text =>
-            {
-                if (int.TryParse(text, out var v) && v >= 1) atom.value = v;
-            });
-            UiKit.Described(field, "召唤数量（value）：任意正整数——一次召唤几个衍生物；"
-                                   + "这里的 1/2/3 不是目标数量档（target count），两者独立。");
-        }
-
-        private void BindCardRefField(RectTransform row, AtomicEffectEntry atom, bool creatureOnly)
-        {
-            var idField = UiKit.FindDeep(row, "InputField")?.GetComponentInChildren<TMP_InputField>(true);
-            if (idField == null)
-            {
-                Debug.LogError("[EffectComposer] derivative 行缺 InputField——引用卡不可选；检查 EffectUI.prefab");
-                return;
-            }
-            idField.interactable = false;
-            idField.readOnly = true;
-            RefreshCardRefField(idField, atom.str, creatureOnly);
-            BindInputFieldTap(idField, () => OpenCardRefPicker(atom, creatureOnly,
-                () => RefreshCardRefField(idField, atom.str, creatureOnly)));
-            UiKit.Described(idField, creatureOnly
-                ? "选择卡牌（召唤衍生物）：指向一张真实生物/结界卡——实例=该卡全参数复制、恒落战场。"
-                  + "未选则保存被拦（与装载期校验同口径）。"
-                : "选择卡牌（变形/模拟/诅咒/祝福载荷）：指向一张真实生物或结界卡——选中写卡 ID 进原子。"
-                  + "未选则保存被拦（与装载期校验同口径）。");
-        }
-
-        /// <summary>引用卡显示位刷新：已选=卡名缩略（ID 备查·断链照实报）；未选=占位提示。</summary>
-        private static void RefreshCardRefField(TMP_InputField field, string str, bool creatureOnly)
-        {
-            CardData picked = string.IsNullOrEmpty(str) ? null : CardCatalog.GetById(str);
-            field.SetTextWithoutNotify(picked != null
-                ? $"已选：{(string.IsNullOrEmpty(picked.CardName) ? picked.ID : picked.CardName)}"
-                : "");
-            if (field.placeholder is TMP_Text ph)
-                ph.text = string.IsNullOrEmpty(str)
-                    ? (creatureOnly ? "（未选——点此选择生物/结界卡）" : "（未选——点此选择生物/结界卡）")
-                    : (picked == null ? $"[断链] {str}" : $"（点此重选·现 {str}）");
-        }
-
-        /// <summary>卡牌选择弹层（2026-10-31 阶段C；2026-11-18 放宽）：
-        /// 召唤/变形模板可生物或结界；模板不再排除衍生物模板/教学/训练，费用不再要求 ≥1；
-        /// 仍要求不带代价且不嵌套引用卡槽（TokenTemplateCandidateOk 单源）。</summary>
-        private UiKit.Modal _cardRefModal;
-
-        private void OpenCardRefPicker(AtomicEffectEntry atom, bool creatureOnly, Action onPicked)
-        {
-            if (_cardRefModal != null) { _cardRefModal.Close(); _cardRefModal = null; } // 重复点开=换卡窗
-            bool tokenSlotAtom = IsSummonTokenEntry(atom) || IsGrantMorphEntry(atom);
-            var rowName = AtomicEffectTable.GetByHashId(atom?.refId)?.DisplayName ?? "引用卡";
-            var modal = UiKit.ModalBox(Root, $"选择卡牌——{rowName}（{(tokenSlotAtom ? "生物/结界" : (creatureOnly ? "仅生物" : "生物/结界"))}）",
-                width: 660f, height: 600f);
-            _cardRefModal = modal;
-
-            var searchRow = UiKit.Row("search", modal.Panel, spacing: 8f);
-            UiKit.Size(UiKit.Label("lbl", searchRow, "搜索：", 13, UiStyle.TextSecondary), w: 40f);
-            var searchField = UiKit.InputField("input", searchRow, "卡名 / ID 关键词", "",
-                width: 400f);
-            UiKit.Button("btn-close", searchRow, "关闭", () =>
-            {
-                _cardRefModal?.Close();
-                _cardRefModal = null;
-            }, height: 30f, fontSize: 13);
-
-            var scroll = UiKit.ScrollColumn("list", modal.Panel);
-            UiKit.Size(scroll.Rect, fw: 1f, fh: 1f);
-
-            void Rebuild()
-            {
-                for (int i = scroll.Content.childCount - 1; i >= 0; i--)
-                    UnityEngine.Object.Destroy(scroll.Content.GetChild(i).gameObject);
-                string key = (searchField.text ?? "").Trim();
-                var candidates = CardSorter.Sort(CardCatalog.LoadAll()
-                        .Where(c => tokenSlotAtom
-                            ? DeckTokenSupport.TokenTemplateCandidateOk(c, creatureOnly)
-                            : CardRefCandidateOk(c, creatureOnly))
-                        .Where(c => string.IsNullOrEmpty(key)
-                                    || (c.CardName ?? "").Contains(key, StringComparison.OrdinalIgnoreCase)
-                                    || (c.ID ?? "").Contains(key, StringComparison.OrdinalIgnoreCase)))
-                    .ToList();
-                const int cap = 150;
-                int shown = 0;
-                foreach (var card in candidates)
-                {
-                    if (shown++ >= cap) break;
-                    var pick = card;
-                    var line = UiKit.Row("card-" + pick.ID, scroll.Content, spacing: 8f);
-                    UiKit.Size(UiKit.Label("cost", line, ((int)pick.TotalCost).ToString(), 13, UiStyle.TextFaint), w: 30f);
-                    UiKit.Size(UiKit.Label("name", line,
-                        string.IsNullOrEmpty(pick.CardName) ? pick.ID : pick.CardName, 13), w: 200f);
-                    UiKit.Size(UiKit.Label("meta", line, CardRefMetaOf(pick), 12, UiStyle.TextFaint), fw: 1f);
-                    bool current = atom.str == pick.ID;
-                    UiKit.Button("btn-pick", line, current ? "已选 ✓" : "选择", () =>
-                    {
-                        atom.str = pick.ID;
-                        RefreshSlots(); // 摘要（{引用卡}→卡名）与装载校验随写刷新
-                        onPicked?.Invoke();
-                        _cardRefModal?.Close();
-                        _cardRefModal = null;
-                    }, bg: current ? UiStyle.SelectedRowBg : null, height: 30f, fontSize: 13);
-                }
-                UiKit.Label("count", scroll.Content,
-                    candidates.Count == 0
-                        ? "（无匹配卡——换关键词）"
-                        : shown < candidates.Count ? $"共 {candidates.Count} 张，仅列前 {cap} 张——用搜索缩小范围"
-                        : $"共 {candidates.Count} 张", 12, UiStyle.TextHint);
-            }
-
-            searchField.onValueChanged.RemoveAllListeners();
-            searchField.onValueChanged.AddListener(_ => Rebuild());
-            Rebuild();
-        }
-
-        /// <summary>选择器候选资格（2026-10-31 阶段C；2026-11-18 召唤/变形改走
-        /// TokenTemplateCandidateOk）：非召唤/变形引用卡——剔除衍生物模板（IsTokenTemplate）、
-        /// 教学卡与训练卡（2026-11-03 分家：训练池不可见）。</summary>
-        private static bool CardRefCandidateOk(CardData card, bool creatureOnly)
-        {
-            if (card == null || string.IsNullOrEmpty(card.ID) || card.IsTokenTemplate) return false;
-            if (CardCatalog.IsTeachingCard(card)) return false;
-            if (CardCatalog.IsTrainingCard(card)) return false;
-            return creatureOnly
-                ? card.Supertype == Cardtype.Creature
-                : card.Supertype == Cardtype.Creature || card.Supertype == Cardtype.Enchantment;
-        }
-
-        // ======================================== 附加诅咒/祝福·载荷效果（2026-11-06 载荷效果化） ========================================
-
-        /// <summary>当前主干是否为附加诅咒/附加祝福引擎（载荷=效果引用通道）。</summary>
-        private static bool IsCurseEngine(BranchEngineKind kind)
-            => kind == BranchEngineKind.CurseOnDraw || kind == BranchEngineKind.BlessingOnDraw;
-
-        /// <summary>附加诅咒/祝福载荷校验（2026-11-10 双通道）：原子 Then（≤1）与主动·并列效果引用
-        /// 至少一个；效果引用须解析成功、主动、极性匹配（祝福+1/诅咒−1）、并列形状。null=合规。
-        /// 槽区校验与 ZonesAllValid 共用；装载期 ValidateAtomParams 同口径兜底直改 JSON。</summary>
-        private static string CursePayloadError(AtomicEffectEntry atom, BranchEngineKind kind)
-        {
-            bool blessing = kind == BranchEngineKind.BlessingOnDraw;
-            var b = atom?.branch;
-            var fx = !string.IsNullOrEmpty(b?.effectId) ? b.effectId : atom?.str;
-            bool hasAtom = b?.then != null && b.then.Count > 0;
-            if (!hasAtom && string.IsNullOrEmpty(fx))
-                return blessing
-                    ? "附加祝福：载荷=单个原子 和/或 主动·极性+1 的并列效果——点本槽选原子，或点「载荷效果」行选组合效果"
-                    : "附加诅咒：载荷=单个原子 和/或 主动·极性−1 的并列效果——点本槽选原子，或点「载荷效果」行选组合效果";
-            if (b?.then != null && b.then.Count > 1)
-                return $"载荷原子 {b.then.Count} 个——附加诅咒/祝福只收单个原子（并列组合请用效果引用）";
-            if (hasAtom)
-            {
-                var row = AtomicEffectTable.GetByHashId(b.then[0]?.refId);
-                if (row == null) return $"载荷原子 {b.then[0]?.refId} 不在原子表——请改选";
-                if (!ComposerCatalog.CanBeRewardRow(row)) return $"载荷原子 {row.DisplayName} 无奖励资格——请改选";
-                bool positive = row.Polarity >= 0.5f, negative = row.Polarity <= -0.5f;
-                if ((blessing && !positive) || (!blessing && !negative))
-                    return $"载荷原子 {row.DisplayName} 极性不匹配（祝福只收 +1 / 诅咒只收 −1）——请改选";
-            }
-            if (string.IsNullOrEmpty(fx)) return null;
-            var data = EffectsLibrary.Resolve(fx);
-            if (data == null) return $"载荷效果 '{fx}' 不在效果库（悬空——效果可能已被删除），请改选";
-            var rowCfg = AtomicEffectTable.GetByHashId(atom.refId);
-            var reason = EffectEligibility.CursePayloadRejectReason(data, rowCfg?.Polarity ?? 0f)
-                         ?? EffectEligibility.BranchRewardRejectReason(data);
-            return reason != null ? $"载荷效果 '{fx}' {reason}——请改选" : null;
-        }
-
-        /// <summary>EffectRef 行选择控件（2026-11-06 载荷效果化）：InputField 只读显示位
-        ///（已选=效果名+ID，未选=占位提示），点按开载荷效果选择弹层。资格单源
-        /// EffectEligibility.CursePayloadRejectReason——只列主动效果且极性匹配引擎行
-        ///（附加祝福=+1 给自己 / 附加诅咒=−1 给对手）。</summary>
-        private void BindEffectRefField(RectTransform row, AtomicEffectEntry atom)
-        {
-            var idField = UiKit.FindDeep(row, "InputField")?.GetComponentInChildren<TMP_InputField>(true);
-            if (idField == null)
-            {
-                Debug.LogError("[EffectComposer] derivative 行缺 InputField——载荷效果不可选；检查 EffectUI.prefab");
-                return;
-            }
-            var cfg = AtomicEffectTable.GetByHashId(atom?.refId);
-            float polarity = cfg?.Polarity ?? 0f;
-            idField.interactable = false;
-            idField.readOnly = true;
-            RefreshEffectRefField(idField, atom.str, polarity);
-            BindInputFieldTap(idField, () => OpenEffectRefPicker(atom,
-                () => RefreshEffectRefField(idField, atom.str, polarity)));
-            UiKit.Described(idField, polarity >= 0.5f
-                ? "选择载荷效果（附加祝福→给自己牌库）：只列主动效果且极性 +1 的组合效果——抽到该卡时以你为控制者自动结算（一次性）。"
-                  + "未选则保存被拦（与装载期校验同口径）。"
-                : "选择载荷效果（附加诅咒→给对手牌库）：只列主动效果且极性 −1 的组合效果——对手抽到该卡时以你为控制者自动结算（一次性）。"
-                  + "未选则保存被拦（与装载期校验同口径）。");
-        }
-
-        /// <summary>载荷效果显示位刷新：已选=效果名缩略（ID 备查·断链照实报）；未选=占位提示。</summary>
-        private static void RefreshEffectRefField(TMP_InputField field, string str, float polarity)
-        {
-            var picked = string.IsNullOrEmpty(str) ? null : EffectsLibrary.Get(str);
-            field.SetTextWithoutNotify(picked != null ? $"已选：{picked.name}" : "");
-            if (field.placeholder is TMP_Text ph)
-                ph.text = string.IsNullOrEmpty(str)
-                    ? (polarity >= 0.5f ? "（未选——点此选择极性+1主动效果）" : "（未选——点此选择极性−1主动效果）")
-                    : (picked == null ? $"[断链] {str}" : $"（点此重选·现 {str}）");
-        }
-
-        /// <summary>载荷效果选择弹层（2026-11-06 载荷效果化）：搜索 + 效果库列表（主∪教学——
-        /// 训练表不随包下发不入；重复 id 保主表，与光环效果库同口径）。只列主动效果且极性匹配
-        /// 引擎行的组合效果（资格单源 CursePayloadRejectReason）。选中写 atom.str=效果 id。</summary>
-        private UiKit.Modal _effectRefModal;
-
-        private void OpenEffectRefPicker(AtomicEffectEntry atom, Action onPicked)
-        {
-            if (_effectRefModal != null) { _effectRefModal.Close(); _effectRefModal = null; } // 重复点开=换窗
-            var cfg = AtomicEffectTable.GetByHashId(atom?.refId);
-            float polarity = cfg?.Polarity ?? 0f;
-            bool blessing = polarity >= 0.5f;
-            var rowName = cfg?.DisplayName ?? "载荷效果";
-            var modal = UiKit.ModalBox(Root,
-                $"选择载荷效果——{rowName}{(blessing ? "（主动·极性+1·给自己）" : "（主动·极性−1·给对手）")}",
-                width: 660f, height: 600f);
-            _effectRefModal = modal;
-
-            var searchRow = UiKit.Row("search", modal.Panel, spacing: 8f);
-            UiKit.Size(UiKit.Label("lbl", searchRow, "搜索：", 13, UiStyle.TextSecondary), w: 40f);
-            var searchField = UiKit.InputField("input", searchRow, "效果名 / ID 关键词", "", width: 400f);
-            UiKit.Button("btn-close", searchRow, "关闭", () =>
-            {
-                _effectRefModal?.Close();
-                _effectRefModal = null;
-            }, height: 30f, fontSize: 13);
-
-            var scroll = UiKit.ScrollColumn("list", modal.Panel);
-            UiKit.Size(scroll.Rect, fw: 1f, fh: 1f);
-
-            void Rebuild()
-            {
-                for (int i = scroll.Content.childCount - 1; i >= 0; i--)
-                    UnityEngine.Object.Destroy(scroll.Content.GetChild(i).gameObject);
-                string key = (searchField.text ?? "").Trim();
-                // 资格判定走运行时同源通道：EffectsLibrary.Resolve 还原完整 Steps（EffectGraphData.header
-                // 只带头部字段不带原子——直接喂 header 会极性判定恒空）；EffectId/结算/装载校验同链。
-                var candidates = EffectLibrarySerializer.LoadAll()               // 主表
-                    .Concat(EffectLibrarySerializer.LoadAll(tutorial: true))      // 教学副表（重复 id 保主表）
-                    .GroupBy(g => g.id).Select(grp => grp.First())
-                    .Where(g => g != null && !string.IsNullOrEmpty(g.id))
-                    .Select(g => new { graph = g, data = EffectsLibrary.Resolve(g.id) })
-                    .Where(t => t.data != null
-                                && EffectEligibility.CursePayloadRejectReason(t.data, polarity) == null
-                                && EffectEligibility.BranchRewardRejectReason(t.data) == null)
-                    .Where(t => string.IsNullOrEmpty(key)
-                                || (t.graph.name ?? "").Contains(key, StringComparison.OrdinalIgnoreCase)
-                                || (t.graph.id ?? "").Contains(key, StringComparison.OrdinalIgnoreCase))
-                    .Select(t => t.graph)
-                    .ToList();
-                const int cap = 150;
-                int shown = 0;
-                foreach (var g in candidates)
-                {
-                    if (shown++ >= cap) break;
-                    var pick = g;
-                    var timing = (TriggerTiming)pick.header.TriggerTiming;
-                    string timingZh = AtomText.TimingZh.TryGetValue(timing, out var tz) ? tz : timing.ToString();
-                    int atomN = 0;
-                    foreach (var s in pick.steps ?? new List<EffectStepData>())
-                        if (s?.kind == 0 && s.atomic != null) atomN++;
-                    var line = UiKit.Row("fx-" + pick.id, scroll.Content, spacing: 8f);
-                    UiKit.Size(UiKit.Label("name", line,
-                        string.IsNullOrEmpty(pick.name) ? pick.id : pick.name, 13), w: 220f);
-                    UiKit.Size(UiKit.Label("meta", line,
-                        $"{timingZh}·主动·{(blessing ? "极性+1" : "极性−1")}·{atomN} 原子", 12, UiStyle.TextFaint), fw: 1f);
-                    bool current = atom.str == pick.id;
-                    UiKit.Button("btn-pick", line, current ? "已选 ✓" : "选择", () =>
-                    {
-                        atom.str = pick.id;
-                        RefreshSlots(); // 摘要/校验/附加费预览随写刷新
-                        onPicked?.Invoke();
-                        _effectRefModal?.Close();
-                        _effectRefModal = null;
-                    }, bg: current ? UiStyle.SelectedRowBg : null, height: 30f, fontSize: 13);
-                }
-                UiKit.Label("count", scroll.Content,
-                    candidates.Count == 0
-                        ? $"（无可选效果——只列主动·{(blessing ? "极性+1" : "极性−1")}的组合效果，先在效果表组合）"
-                        : shown < candidates.Count ? $"共 {candidates.Count} 条，仅列前 {cap} 条——用搜索缩小范围"
-                        : $"共 {candidates.Count} 条", 12, UiStyle.TextHint);
-            }
-
-            searchField.onValueChanged.RemoveAllListeners();
-            searchField.onValueChanged.AddListener(_ => Rebuild());
-            Rebuild();
-        }
-
-        /// <summary>候选行 meta 文本：类型 + 攻/血（生物，缺项显 ?）或类型标注。</summary>
-        private static string CardRefMetaOf(CardData card)
-            => card.Supertype == Cardtype.Creature
-                ? $"生物 {(card.Power.HasValue ? card.Power.Value.ToString() : "?")}/{(card.Life.HasValue ? card.Life.Value.ToString() : "?")}"
-                : card.Supertype == Cardtype.Enchantment ? "结界" : card.Supertype.ToString();
-
-        // ======================================== 分支奖励效果（2026-11-07 分支奖励效果化） ========================================
-
-        /// <summary>槽内「奖励效果」选择行（2026-11-07 分支奖励效果化；**2026-11-10 R4 修订**：
-        /// 引擎分支与有限分支共用同一双通道——奖励=组合效果引用+原子并存，效果经弹层选择（右栏库仍
-        /// 只列原子），原子照旧点库落槽；两通道费合计并入分支预算（超限禁存）与引擎门槛/倒计时换算
-        /// 推导。2026-11-08 阶段4 的「引擎奖励单通道/时机锁定」文案随 R4 退役——弹层统一按
-        /// BranchRewardRejectReason 单谓词过滤（只列并列、无代价、无嵌套分支、无无域原子的效果，
-        /// 任意发动档；自动三评估窗口=外层时机由玩家在发动条选）。</summary>
-        private void MakeRewardFxRow(RectTransform area, BranchEntryData b, RectTransform head, Action refresh)
-        {
-            var row = UiKit.Row("fx-reward-ref", area, spacing: 6f);
-            if (head != null) row.SetSiblingIndex(head.GetSiblingIndex() + 1); // 紧随摘要行
-            UiKit.Size(UiKit.Label("lbl", row, "载荷效果：", 12, UiStyle.TextSecondary), w: 62f);
-            var state = UiKit.Label("state", row, "", 12);
-            UiKit.Size(state, fw: 1f);
-            void RefreshState()
-            {
-                var fxg = string.IsNullOrEmpty(b.effectId) ? null : EffectsLibrary.Get(b.effectId);
-                state.text = string.IsNullOrEmpty(b.effectId)
-                    ? "（未选——可选主动·并列组合效果；与原子载荷可并存）"
-                    : fxg != null ? $"已选：{fxg.name}（{b.effectId}）" : $"[断链] {b.effectId}";
-            }
-            RefreshState();
-            UiKit.Button("btn-pick", row, "选择", () => OpenRewardFxPicker(b), height: 26f, fontSize: 12);
-            UiKit.Button("btn-clear", row, "清除", () =>
-            {
-                b.effectId = null;
-                RefreshState();
-                refresh?.Invoke();
-            }, height: 26f, fontSize: 12);
-            UiKit.Described(state,
-                "选择载荷效果（2026-11-10）：只列主动发动、并列形状（1~2 原子、无代价/无嵌套分支）且极性匹配的组合效果；"
-                + "抽到被诅咒/祝福的卡时先结算该效果、再结算原子载荷；附加费=载荷费减半入卡价。");
-        }
-
-        /// <summary>分支奖励效果校验（2026-11-07 分支奖励效果化——保存闸）：须在效果库解析成功、
-        /// 通过奖励资格（R4 单谓词 EffectEligibility.BranchRewardRejectReason——并列/无代价/无嵌套
-        /// 分支/无无域原子/非引擎主干/非光环）、且不得引用本效果自身（自引用环）。null=合规。
-        /// 与装载期 ValidateAtomParams 同口径（自由/有限/引擎分支统一）。</summary>
-        private string BranchRewardFxError(BranchEntryData b)
-        {
-            var fxId = b?.effectId;
-            if (string.IsNullOrEmpty(fxId)) return null;
-            if (fxId == _graph?.id) return "分支奖励效果不能引用本效果自身（自引用环）——请改选";
-            var data = EffectsLibrary.Resolve(fxId);
-            if (data == null) return $"奖励效果 '{fxId}' 不在效果库（悬空——效果可能已被删除），请改选";
-            var reason = EffectEligibility.BranchRewardRejectReason(data);
-            return reason != null ? $"奖励效果 '{fxId}' {reason}——请改选" : null;
-        }
-
-        /// <summary>分支奖励效果选择弹层（2026-11-07 分支奖励效果化；**2026-11-10 R4**：自由分支与
-        /// 有限分支共用同一选择器）：搜索 + 效果库列表（主∪教学——训练表不随包下发不入，重复 id 保
-        /// 主表，与载荷效果弹层同口径）。只列奖励资格通过的组合效果（资格单源 R4 单谓词
-        /// BranchRewardRejectReason——只列并列、无代价、无嵌套分支、无无域原子的效果，任意发动档）；
-        /// 排除本效果自身防自引用环。选中写 b.effectId——不清 then（双通道并存）。</summary>
-        private UiKit.Modal _rewardFxModal;
-
-        private void OpenRewardFxPicker(BranchEntryData b)
-        {
-            if (_rewardFxModal != null) { _rewardFxModal.Close(); _rewardFxModal = null; } // 重复点开=换窗
-            var selfId = _graph?.id;
-            var trunkCfg = AtomicEffectTable.GetByHashId(FirstKind0Atom()?.refId);
-            float cursePolarity = trunkCfg?.Polarity ?? 0f;
-            var modal = UiKit.ModalBox(Root, "选择载荷效果（附加诅咒/祝福·主动·并列效果）", width: 660f, height: 600f);
-            _rewardFxModal = modal;
-
-            var searchRow = UiKit.Row("search", modal.Panel, spacing: 8f);
-            UiKit.Size(UiKit.Label("lbl", searchRow, "搜索：", 13, UiStyle.TextSecondary), w: 40f);
-            var searchField = UiKit.InputField("input", searchRow, "效果名 / ID 关键词", "", width: 400f);
-            UiKit.Button("btn-close", searchRow, "关闭", () =>
-            {
-                _rewardFxModal?.Close();
-                _rewardFxModal = null;
-            }, height: 30f, fontSize: 13);
-
-            var scroll = UiKit.ScrollColumn("list", modal.Panel);
-            UiKit.Size(scroll.Rect, fw: 1f, fh: 1f);
-
-            void Rebuild()
-            {
-                for (int i = scroll.Content.childCount - 1; i >= 0; i--)
-                    UnityEngine.Object.Destroy(scroll.Content.GetChild(i).gameObject);
-                string key = (searchField.text ?? "").Trim();
-                // 资格判定走运行时同源通道：EffectsLibrary.Resolve 还原完整 Steps（header 不带原子）
-                var candidates = EffectLibrarySerializer.LoadAll()               // 主表
-                    .Concat(EffectLibrarySerializer.LoadAll(tutorial: true))      // 教学副表（重复 id 保主表）
-                    .GroupBy(g => g.id).Select(grp => grp.First())
-                    .Where(g => g != null && !string.IsNullOrEmpty(g.id) && g.id != selfId)
-                    .Select(g => new { graph = g, data = EffectsLibrary.Resolve(g.id) })
-                    .Where(t => t.data != null
-                                && EffectEligibility.CursePayloadRejectReason(t.data, cursePolarity) == null
-                                && EffectEligibility.BranchRewardRejectReason(t.data) == null)
-                    .Where(t => string.IsNullOrEmpty(key)
-                                || (t.graph.name ?? "").Contains(key, StringComparison.OrdinalIgnoreCase)
-                                || (t.graph.id ?? "").Contains(key, StringComparison.OrdinalIgnoreCase))
-                    .Select(t => new { t.graph, cost = CostDerivationService.ReferencedEffectCostByColor(t.graph.id).Total })
-                    .ToList();
-                const int cap = 150;
-                int shown = 0;
-                foreach (var c in candidates)
-                {
-                    if (shown++ >= cap) break;
-                    var pick = c.graph;
-                    var timing = (TriggerTiming)pick.header.TriggerTiming;
-                    string timingZh = AtomText.TimingZh.TryGetValue(timing, out var tz) ? tz : timing.ToString();
-                    int atomN = 0;
-                    foreach (var s in pick.steps ?? new List<EffectStepData>())
-                        if (s?.kind == 0 && s.atomic != null) atomN++;
-                    var line = UiKit.Row("fx-" + pick.id, scroll.Content, spacing: 8f);
-                    UiKit.Size(UiKit.Label("name", line,
-                        string.IsNullOrEmpty(pick.name) ? pick.id : pick.name, 13), w: 220f);
-                    UiKit.Size(UiKit.Label("meta", line,
-                        $"{timingZh}·{c.cost:0.#} 费·{atomN} 原子", 12, UiStyle.TextFaint), fw: 1f);
-                    bool current = b.effectId == pick.id;
-                    UiKit.Button("btn-pick", line, current ? "已选 ✓" : "选择", () =>
-                    {
-                        b.effectId = pick.id;
-                        RefreshSlots(); // 摘要/校验/门槛预览随写刷新（then 保留——双通道并存）
-                        _rewardFxModal?.Close();
-                        _rewardFxModal = null;
-                    }, bg: current ? UiStyle.SelectedRowBg : null, height: 30f, fontSize: 13);
-                }
-                UiKit.Label("count", scroll.Content,
-                    candidates.Count == 0
-                        ? "（无可选效果——奖励只收并列·无代价·无嵌套分支的组合效果，先在效果表组合）"
-                        : shown < candidates.Count ? $"共 {candidates.Count} 条，仅列前 {cap} 条——用搜索缩小范围"
-                        : $"共 {candidates.Count} 条", 12, UiStyle.TextHint);
-            }
-
-            searchField.onValueChanged.RemoveAllListeners();
-            searchField.onValueChanged.AddListener(_ => Rebuild());
-            Rebuild();
-        }
-
-
-        /// <summary>仪典作用方向可选集（方向码：1=己方/2=双方/3=对方；2026-11-06 定案翻转）：
-        /// 极性 0 行只能双方（表价即实价，无单侧档）；±1 行=极性单侧+双方两档
-        ///（缺省双方=表价档，单侧计价 ×RuleAuraSingleSideFactor）。仅仪典卡作用面下拉消费
-        ///（连接光环条目作用范围已删、范围光环属性降低条目恒对方）。</summary>
-        private static List<int> AllowedScopesOfPolarity(float p)
-            => p >= 0.5f ? new List<int> { 1, 2 } : p <= -0.5f ? new List<int> { 3, 2 } : new List<int> { 2 };
-
-        /// <summary>档位下拉静态绑定（两段式描述）：desc=头部总述；optionDesc=选中项介绍
-        ///（index→文本，null/空＝保持总述）。标签由档位值生成（默认 -1/0=「全部」；可传 labelOf
-        /// 直显数字）；现值不在档内=首档占位显示不写回（存量兼容——改选才落值，
-        /// 同发动方式的系统强制档占位策略）。</summary>
-        private static TMP_Dropdown BindTierDropdown(RectTransform node, int[] tiers, int current,
-            Action<int> write, string desc, Func<int, string> labelOf = null, Func<int, string> optionDesc = null)
-        {
-            var dd = DdOf(node);
-            if (dd == null) return null;
-            labelOf ??= v => v == -1 || v == 0 ? "全部" : v.ToString();
-            dd.ClearOptions();
-            dd.AddOptions(tiers.Select(labelOf).ToList());
-            dd.SetValueWithoutNotify(Mathf.Max(0, Array.IndexOf(tiers, current)));
-            dd.RefreshShownValue();
-            dd.onValueChanged.RemoveAllListeners();
-            dd.onValueChanged.AddListener(i => write(tiers[Mathf.Clamp(i, 0, tiers.Length - 1)]));
-            UiKit.DescribedOptions(dd, desc, optionDesc != null
-                ? i => optionDesc(tiers[Mathf.Clamp(i, 0, tiers.Length - 1)]) : null);
-            return dd;
-        }
-
-        /// <summary>当前效果引擎种类（与 InferMode 同口径：**仅引擎主干行**算引擎在案——行身份∪其槽级
-        /// 引擎载荷；非引擎行挂的旧引擎载荷按并列单行展示（2026-10-26 定案），不再触发效果头锁定。
-        /// null=无引擎）。</summary>
-        private BranchEngineKind? EngineKindOfGraph()
-        {
-            var atom = _graph?.steps?.FirstOrDefault(s => s?.kind == 0 && s.atomic != null)?.atomic;
-            if (atom == null) return null;
-            var cfg = AtomicEffectTable.GetByHashId(atom.refId);
-            if (!ComposerCatalog.IsEngineTrunkRow(cfg)) return null;
-            if (atom.branch != null && (BranchSettleKind)atom.branch.settle == BranchSettleKind.Engine
-                && Enum.IsDefined(typeof(BranchEngineKind), atom.branch.engine))
-                return (BranchEngineKind)atom.branch.engine;
-            if (cfg != null && Enum.TryParse<AtomicEffectType>(cfg.EnumName, out var t)) // 行身份兜底（引擎行落槽即挂载荷——双保险）
-            {
-                var k = ComposerCatalog.EngineKindOf(t);
-                if (k != BranchEngineKind.None) return k;
-            }
-            return null;
-        }
-
-        /// <summary>自由分支主干发动方式单值钉（2026-11-08 规则地基定案，取代 2026-10-30 双选组）：
-        /// 主动行（附加诅咒/附加祝福）=仅主动；其余引擎行（倒计时/运势/拼抢/
-        /// 死亡计数/元素充盈/团结）=仅自动；非引擎主干（并列/有限分支/光环）=null（宿主形状闸照旧管辖）。
-        ///（模拟/变形 2026-11-08 退役出组合——不再经此口。）
-        /// 钉值表单源=ComposerCatalog.EngineActivationPinOf（与验证器共用，图形态判定在调用侧）。
-        /// 消费：ApplyEngineHeaderLock（钉值+锁下拉）、发动方式下拉 Changed 闸（非法选择弹回）。</summary>
-        private EffectActivationType? EngineActivationPin()
-        {
-            var atom = _graph?.steps?.FirstOrDefault(s => s?.kind == 0 && s.atomic != null)?.atomic;
-            if (atom == null) return null;
-            var cfg = AtomicEffectTable.GetByHashId(atom.refId);
-            if (!ComposerCatalog.IsEngineTrunkRow(cfg)) return null;
-            return Enum.TryParse<AtomicEffectType>(cfg.EnumName, out var t)
-                ? ComposerCatalog.EngineActivationPinOf(t)
-                : null;
-        }
-
-        /// <summary>引擎效果头锁定（2026-10-09 自由分支九项定案；2026-11-08 规则地基定案修订；
-        /// **2026-11-10 R4 修订**）：首槽引擎在案 → 速度/生效次数按 ComposerCatalog.EngineHeaderPresetOf
-        /// 归一；发动方式按 EngineActivationPinOf 单值钉（四类主动行=仅主动、其余引擎行=仅自动——下拉锁定）；
-        /// 时机——主动钉 Activate_*；自动固定组（倒计时/死亡计数/元素充盈）钉预设时机；
-        /// 自然缺省组（运势/拼抢/团结，FreeTiming）时机可改：外层时机=引擎评估窗口由玩家选
-        ///（2026-11-08 阶段4「时机随奖励效果钉」随 R4 退役——主动效果作奖励时引用时机反钉会令
-        /// 事件类型永不匹配；预设 Timing 仅作落槽瞬间且图值缺省 OnPlay(0) 时的占位缺省），
-        /// 无奖励/有奖励均解锁下拉（时机影响 BranchEngines.OnRoutedEvent 的评估窗口）。
-        /// 引擎主干零计价——limit=-1 档无费用影响。
-        /// 消费点：RefreshSlots 尾部（覆盖引擎落槽/换引擎/载入/选中奖励四路径）。</summary>
-        private BranchEngineKind? _lastEngineLockKind; // 落槽种类跟踪：FreeTiming 缺省只在切换瞬间补，刷新不覆写用户值
-
-        private void ApplyEngineHeaderLock()
-        {
-            var h = _graph?.header;
-            if (h == null) return;
-            var engKind = EngineKindOfGraph();
-            var preset = engKind != null ? ComposerCatalog.EngineHeaderPresetOf(engKind.Value) : null;
-            bool locked = preset != null;
-            bool freeTiming = locked && preset.Value.FreeTiming;
-            bool justLanded = engKind != _lastEngineLockKind; // null→kind 落槽 / kindA→kindB 换引擎
-            _lastEngineLockKind = engKind;
-
-            // 发动方式单值钉（2026-11-08 规则地基）：四类主动行=主动、其余引擎行=自动；null=非引擎主干
-            var actPin = EngineActivationPin();
-
-            if (locked)
-            {
-                if (actPin != null)
-                {
-                    // 钉死组（全部在册引擎行）：发动方式恒钉值；时机=主动钉 Activate_*、自动固定组钉预设；
-                    // 自然缺省组时机可改——只在落槽瞬间补占位缺省，其余刷新不动用户值
-                    //（2026-11-10 R4：不再随奖励效果时机反钉——评估窗口由玩家在此选）
-                    h.ActivationType = (int)actPin.Value;
-                    if (freeTiming)
-                    {
-                        if (justLanded && h.TriggerTiming == 0) h.TriggerTiming = (int)preset.Value.Timing;
-                    }
-                    else
-                    {
-                        h.TriggerTiming = actPin == EffectActivationType.Voluntary
-                            ? (int)TriggerTiming.Activate_Active : (int)preset.Value.Timing;
-                    }
-                }
-                else
-                {
-                    // 未知引擎行兜底（表新增未登记行）：预设 Activation 仅落槽缺省——合法声明值保留
-                    if (justLanded || (h.ActivationType != (int)EffectActivationType.Automatic
-                                     && h.ActivationType != (int)EffectActivationType.Voluntary))
-                        h.ActivationType = (int)preset.Value.Activation;
-                    bool vol = h.ActivationType == (int)EffectActivationType.Voluntary;
-                    h.TriggerTiming = (int)(vol ? TriggerTiming.Activate_Active : preset.Value.Timing);
-                }
-                h.BaseSpeed = preset.Value.Speed;
-                h.TriggerLimitPerTurn = preset.Value.Limit;
-            }
-
-            // 值对齐先行，禁用态最后落——防同步链覆写锁定
-            _activationDropdown?.SetIndex(ActivationIndex(h.ActivationType));
-            SyncActivationVisibility();
-            SyncTimingDropdown();
-
-            // 禁用面（2026-11-08 规则地基修订；2026-11-10 R4）：发动下拉=引擎主干一律锁定
-            //（主动行/自动引擎行均单值钉）；时机=自动固定组锁、自然缺省组（运势/拼抢/团结）解锁
-            //——评估窗口=外层时机由玩家选（2026-11-08 阶段4「先选奖励以确定时机」占位锁随 R4 退役）；
-            // 速度组已退役无控件；次数选项已整删。
-            if (_activationDropdown != null)
-                _activationDropdown.Interactable = actPin == null;
-            if (_timingDropdown != null)
-                _timingDropdown.Interactable = !locked || freeTiming;
-        }
-
-        /// <summary>费用指示物行判定（四色增减 8 行，2026-10-31 四色化）——奖励槽数量钉 1 定案配套
-        ///（BindAtomTargetRow；handler 恒 1 层，数量档对全族无效）。</summary>
-        private static bool IsAddCostDownRow(AtomicEffectConfig cfg)
-            => cfg != null && Enum.TryParse<AtomicEffectType>(cfg.EnumName, out var t)
-               && (t == AtomicEffectType.AddCostUpGray || t == AtomicEffectType.AddCostUpRed
-                   || t == AtomicEffectType.AddCostUpBlue || t == AtomicEffectType.AddCostUpGreen
-                   || t == AtomicEffectType.AddCostDownGray || t == AtomicEffectType.AddCostDownRed
-                   || t == AtomicEffectType.AddCostDownBlue || t == AtomicEffectType.AddCostDownGreen);
-
-        /// <summary>prefab 静态下拉取件（节点在而组件缺=数据层可见错误，不静默）。</summary>
-        private static TMP_Dropdown DdOf(RectTransform node)
-        {
-            var dd = node?.GetComponent<TMP_Dropdown>() ?? node?.GetComponentInChildren<TMP_Dropdown>(true);
-            if (node != null && dd == null)
-                Debug.LogError($"[EffectComposer] 节点 {node.name} 缺 TMP_Dropdown 组件（2026-10-05 prefab 静态化）");
-            return dd;
-        }
-
     }
 }

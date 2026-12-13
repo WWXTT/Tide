@@ -462,6 +462,11 @@ namespace CardCore
         // （抽牌/送墓/检索/牌库顶操作均依赖 index 0 = 牌库顶的约定）。
         private Dictionary<Zone, List<Card>> zones = new Dictionary<Zone, List<Card>>();
 
+        // 区域变更记录（2026-12-13 SBA 快照改造）：本容器的 Move/Add/Remove/Clear 在写口登记「哪张卡的区域
+        // 成员变过」。ZoneChangeChecker 每次检查只核对这些卡（按旧全量扫描同一条规则现查所在），不再每次
+        // 重建全局面板快照；回合首次检查另做一次全量扫描兜底。记录由检查器消费后截断（DropTouched）。
+        private readonly List<Card> _touched = new List<Card>();
+
         // 可重定种子（2026-09-10）：验证器/无头对拍需要同种子复现（M3 联网里程碑同款要求）；
         // 默认时间种子不变，Reseed 后同种子 → 同洗牌序列。
         // 2026-10-26 检查点口（回合快照前置，同 GameRng 口径）：静态洗牌流调用计数 + Capture/Restore。
@@ -522,10 +527,15 @@ namespace CardCore
                 to = Zone.Exile;
                 overflowExiled = true;
             }
-            zones[from].Remove(card);
+            bool removed = zones[from].Remove(card);
+            bool added = false;
             if (!zones[to].Contains(card))
+            {
                 zones[to].Add(card);
+                added = true;
+            }
             card._zone = to; // 区域真源维护：_zone 随容器移动同步（见类尾注释）
+            if (removed || added) _touched.Add(card); // 成员确有变化才登记（卡不在来源区且已在目标区的空移动不算）
             OnCardMoved(card, from, to);
             if (overflowExiled)
                 PublishHandOverflowExile(card, from);
@@ -536,9 +546,10 @@ namespace CardCore
         /// </summary>
         public void Move(Card card, Zone from, Zone to, DeckPosition position)
         {
-            zones[from].Remove(card);
-            InsertByPosition(zones[to], card, position);
+            bool removed = zones[from].Remove(card);
+            bool inserted = InsertByPosition(zones[to], card, position);
             card._zone = to;
+            if (removed || inserted) _touched.Add(card);
             OnCardMoved(card, from, to);
         }
 
@@ -638,7 +649,10 @@ namespace CardCore
                 overflowExiled = true;
             }
             if (!zones[zone].Contains(card))
+            {
                 zones[zone].Add(card);
+                _touched.Add(card);
+            }
             card._zone = zone;
             if (overflowExiled)
                 PublishHandOverflowExile(card, Zone.None);
@@ -649,7 +663,8 @@ namespace CardCore
         /// </summary>
         public void Add(Card card, Zone zone, DeckPosition position)
         {
-            InsertByPosition(zones[zone], card, position);
+            if (InsertByPosition(zones[zone], card, position))
+                _touched.Add(card);
             card._zone = zone;
         }
 
@@ -658,7 +673,8 @@ namespace CardCore
         /// </summary>
         public void Remove(Card card, Zone zone)
         {
-            zones[zone].Remove(card);
+            if (zones[zone].Remove(card))
+                _touched.Add(card);
             card._zone = Zone.None;
         }
 
@@ -717,15 +733,36 @@ namespace CardCore
         /// </summary>
         public void Clear(Zone zone)
         {
+            if (zones[zone].Count > 0) _touched.AddRange(zones[zone]); // 成员清空前登记（同卡去重由检查器做）
             foreach (var card in zones[zone])
                 card._zone = Zone.None;
             zones[zone].Clear();
         }
 
+        // ======================================== 区域变更记录（ZoneChangeChecker 消费） ========================================
+
+        /// <summary>尚未被检查器消费的变更记录条数。</summary>
+        internal int TouchedCount => _touched.Count;
+
+        /// <summary>按登记顺序读第 index 条记录涉及的卡（不拷贝；同一张卡多次移动会出现多次）。</summary>
+        internal Card GetTouched(int index) => _touched[index];
+
+        /// <summary>丢弃前 count 条记录（检查器消费到哪截到哪；count ≥ 总数即清空）。</summary>
+        internal void DropTouched(int count)
+        {
+            if (count >= _touched.Count) _touched.Clear();
+            else if (count > 0) _touched.RemoveRange(0, count);
+        }
+
+        /// <summary>卡在本区域列表内的下标（不在 = -1）；直接读内部列表，不拷贝。</summary>
+        internal int IndexOfCard(Zone zone, Card card) => zones[zone].IndexOf(card);
+
         // 【区域真源约定】Card._zone 由本容器的 Move/Add/Remove/Clear 统一维护，
         // 调用方不再手动 SetZone（历史上仅部分 handler 手动同步，导致 _zone 与容器
         // 真实位置脱节、卡双挂在旧区域列表）。例外：RuntimeCardStateDTO.ApplyToCard
         // 直写 _zone 重建快照——快照恢复=状态重建，不发区域事件，保持现状。
+        // 区域列表的增删只发生在上述写口与 InsertByPosition（洗牌/重排只改顺序不改成员）——
+        // 变更记录因此完整；新增写口必须同步登记 _touched，否则 ZoneChangeChecker 要等回合首次全量扫描才能发现。
 
         /// <summary>
         /// 就地洗乱指定区域顺序（Fisher-Yates）。
@@ -763,11 +800,12 @@ namespace CardCore
             for (int i = 0; i < rest.Count; i++) list[orderedTop.Count + i] = rest[i];
         }
 
-        /// <summary>按 DeckPosition 将卡牌插入列表（Top=index0 牌库顶，Bottom=末尾，Random=随机）</summary>
-        private static void InsertByPosition(List<Card> list, Card card, DeckPosition position)
+        /// <summary>按 DeckPosition 将卡牌插入列表（Top=index0 牌库顶，Bottom=末尾，Random=随机）。
+        /// 返回是否真的插入（卡已在本列表内则不重复插入）。</summary>
+        private static bool InsertByPosition(List<Card> list, Card card, DeckPosition position)
         {
             if (list.Contains(card))
-                return;
+                return false;
 
             switch (position)
             {
@@ -782,6 +820,7 @@ namespace CardCore
                     list.Add(card);
                     break;
             }
+            return true;
         }
     }
 

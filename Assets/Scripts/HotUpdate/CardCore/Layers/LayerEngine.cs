@@ -268,9 +268,17 @@ namespace CardCore
 
     /// <summary>
     /// 层引擎（MTG 7 语义层）
-    /// 负责按层/子层/时间戳计算实体的当前特征（力量/防御/费用/颜色），
-    /// 使用脏标记缓存，仅在修饰器变更时重算。
+    /// 负责按层/子层/时间戳计算实体的当前特征（力量/防御/费用/颜色）。
     /// 计算结果按需读取，绝不写回实体基础字段（基础值仅由指示物/永久效果改变）。
+    ///
+    /// 接线现状（2026-12-13 读路径接线）：
+    /// - 登记面（持续效果 / CDA 四张表）当前全程为空——没有任何调用方登记层效果或 CDA：增益减益走指示物、
+    ///   连接光环走 LinkAuraSystem live-query、变形走 MorphSystem，均已含在基础值里。读路径据此判空
+    ///   （<see cref="_anyRegistered"/>）：登记面为空时最终值恒等于基础值，直接返回，不建缓存条目、零分配。
+    /// - 缓存（`_cache`）不生效是现行语义而非缺陷：缓存值要有效，前提是两次读之间基础值不变，而基础值
+    ///   （_power/_life、伤害、指示物、光环加成）在本引擎之外被改写且不通知本引擎——所以非空路径每次从
+    ///   实时基础值重算（`_globalDirty` 恒真即此语义）。要启用缓存，须先把基础值变更收口成可订阅的事件，
+    ///   届时再改脏标记生命周期（接通登记面会改变现行卡牌行为，见 docs/项目概览.md「已知缺口」）。
     /// </summary>
     public class LayerEngine
     {
@@ -288,7 +296,11 @@ namespace CardCore
         // 全局特征定义能力
         private List<CharacteristicDefiningAbility> _globalCDAs = new List<CharacteristicDefiningAbility>();
 
-        // 脏标记缓存
+        // 登记面是否非空（上面四张表任一有登记）——读路径据此判空：空 = 没有层效果/CDA 可应用，
+        // 最终值恒等于基础值。Add* 置真、Remove* 重算、ClearAll 置假；当前全程为 false。
+        private bool _anyRegistered;
+
+        // 脏标记缓存（现行语义下 _globalDirty 恒真 = 每次读都从实时基础值重算，见类注释）
         private HashSet<Entity> _dirtyEntities = new HashSet<Entity>();
         private bool _globalDirty = true;
         private Dictionary<Entity, CharacteristicCache> _cache =
@@ -353,11 +365,14 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 计算实体最终力量（带缓存）。L7 子层联合计算（含力量/防御互换）。
+        /// 计算实体最终力量。L7 子层联合计算（含力量/防御互换）。
+        /// 登记面为空时直取基础值（2026-12-13 接线）：没有层效果/CDA 可应用，全量路径的输出恒等于基础值——
+        /// 两条路径等价，快路径不建缓存条目、零分配。非空路径照旧每次从实时基础值重算。
         /// </summary>
         public int CalculatePower(Entity entity)
         {
             if (entity == null) return 0;
+            if (!_anyRegistered) return GetBasePower(entity);
             if (!IsDirty(entity) && _cache.TryGetValue(entity, out var cached) && cached.PTValid)
                 return cached.Power;
 
@@ -369,11 +384,12 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 计算实体最终防御（带缓存）。
+        /// 计算实体最终防御。登记面为空时直取基础值（同 <see cref="CalculatePower"/>）。
         /// </summary>
         public int CalculateToughness(Entity entity)
         {
             if (entity == null) return 0;
+            if (!_anyRegistered) return GetBaseToughness(entity);
             if (!IsDirty(entity) && _cache.TryGetValue(entity, out var cached) && cached.PTValid)
                 return cached.Toughness;
 
@@ -564,6 +580,7 @@ namespace CardCore
                 _entityEffects[entity].Add(effect);
             }
 
+            _anyRegistered = true;
             MarkDirty(entity);
             PublishCharacteristicChanges(entity, affected, olds);
         }
@@ -588,8 +605,16 @@ namespace CardCore
                 _entityEffects[entity].Remove(effect);
             }
 
+            UpdateRegisteredFlag();
             MarkDirty(entity);
             PublishCharacteristicChanges(entity, affected, olds);
+        }
+
+        /// <summary>登记面判空重算（Remove* 后调用；实体键下的空列表保留，走全量路径——结果等价）。</summary>
+        private void UpdateRegisteredFlag()
+        {
+            _anyRegistered = _entityEffects.Count > 0 || _globalEffects.Count > 0
+                          || _entityCDAs.Count > 0 || _globalCDAs.Count > 0;
         }
 
         /// <summary>
@@ -614,6 +639,7 @@ namespace CardCore
                 _entityCDAs[entity].Add(cda);
             }
 
+            _anyRegistered = true;
             MarkDirty(entity);
             PublishCharacteristicChanges(entity, new[] { characteristic }, olds);
         }
@@ -638,6 +664,7 @@ namespace CardCore
                 _entityCDAs[entity].Remove(cda);
             }
 
+            UpdateRegisteredFlag();
             MarkDirty(entity);
             PublishCharacteristicChanges(entity, new[] { characteristic }, olds);
         }
@@ -875,7 +902,7 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 清空所有效果
+        /// 清空所有效果（GameCore.Reset 调用——回到空登记面，读路径恢复直取基础值）
         /// </summary>
         public void ClearAll()
         {
@@ -883,14 +910,18 @@ namespace CardCore
             _entityCDAs.Clear();
             _globalEffects.Clear();
             _globalCDAs.Clear();
+            _anyRegistered = false;
             InvalidateAllCache();
         }
 
         /// <summary>
-        /// 处理游戏事件
+        /// 处理游戏事件（GameCore.PublishEventRouted 路由链末端调用）：失效相应缓存。
+        /// 登记面为空时直接返回（2026-12-13 接线）——读路径此时直取基础值，没有任何缓存值可失效，
+        /// 省掉逐个 StateChangeEvent 的脏集合写入与逐个 EffectResolveEvent 的整表清空。
         /// </summary>
         public void OnEvent<T>(T e) where T : IGameEvent
         {
+            if (!_anyRegistered) return;
             switch (e)
             {
                 case StateChangeEvent stateChange:

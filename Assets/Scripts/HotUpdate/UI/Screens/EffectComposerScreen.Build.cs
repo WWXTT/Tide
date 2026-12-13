@@ -12,13 +12,16 @@ using UInputField = TMPro.TMP_InputField;
 
 namespace SynergyUI
 {
+    /// <summary>
+    /// EffectComposerScreen·构建与生命周期：预制体根按名绑定（Build）、进入/退出、描述条、时机下拉与同步。
+    /// 发动方式相关（发动下拉/显隐同步）住 EffectComposerScreen.Activation.cs；类总览见 EffectComposerScreen.cs。
+    /// </summary>
     public sealed partial class EffectComposerScreen : UIScreen
     {
         // ======================================== 构建 ========================================
 
         protected override string PrefabName => "EffectUI";
         protected override string RootName => "effect-composer";
-
         protected override void Build()
         {
             // ---- 顶栏（2026-10-24 三行重排：行1=返回+标题；行2=效果名；行3=费用预览——
@@ -91,7 +94,7 @@ namespace SynergyUI
                 _filterName.onValueChanged.AddListener(_ =>
                 {
                     RefreshLibrary();
-                    if (_rightMode == RightMode.Effects) RefreshEffectsList();
+                    if (_rightMode == RightMode.Effects) RefreshEffectsList(false); // 逐键筛选：走快照不强制读盘（2026-12-13）
                 });
 
             _libraryList = FindScroll("list-library"); // 2026-10-03 手改预制体重命名（原 library-list）
@@ -106,7 +109,6 @@ namespace SynergyUI
             // 描述条路由（红框闪烁已迁 shader——GuideFrame 自驱，无 C# 帧泵）
             UiKit.DescRequested += OnDescRequested;
         }
-
         /// <summary>描述条单名绑定（2026-10-07 兜底退役）：desc-strip 下 lbl-prop-desc；
         /// 缺节点 LogError 留空——不再代码补建。</summary>
         private void EnsureDescStrip()
@@ -117,9 +119,7 @@ namespace SynergyUI
             if (_descStrip == null)
                 Debug.LogError("[EffectComposer] desc-strip 缺 lbl-prop-desc 文本——检查 EffectUI.prefab");
         }
-
         private RectTransform RootParent() => Parent;
-
         public override void OnEnter()
         {
             try
@@ -132,13 +132,11 @@ namespace SynergyUI
                 UnityEngine.Debug.LogException(e);
             }
         }
-
         public override void OnExit()
         {
             UiKit.DescRequested -= OnDescRequested;
             Tips.Close(); // 在途提示弹窗清理
         }
-
         /// <summary>描述条统一写口（空串=隐藏）：控件功能描述（DescRequested）与校验错误文本共用。</summary>
         private void SetDescStrip(string text)
         {
@@ -146,9 +144,7 @@ namespace SynergyUI
             _descStrip.text = text ?? "";
             _descStripNode.gameObject.SetActive(!string.IsNullOrEmpty(_descStrip.text));
         }
-
         private void OnDescRequested(string desc) => SetDescStrip(desc);
-
         private void OnEnterInternal()
         {
             _costGateOriginalJson = null; // 代价门快照复位（每次进屏重算——SynthesizeCostGateView 写入）
@@ -229,7 +225,6 @@ namespace SynergyUI
             if (libCount == 0)
                 ShowToast("原子库为空（表加载失败或初始化异常——查 Console）");
         }
-
         // ======================================== 元信息（顶栏） ========================================
 
         private void BuildTimingDropdown()
@@ -278,14 +273,12 @@ namespace SynergyUI
                 + "其余效果无次数限制，仅同一效果每回合超过 30 次按自循环截断。点选项看各时机说明。",
                 idx => idx >= 0 && idx < _timings.Count ? TimingDescZh(_timings[idx]) : null);
         }
-
         /// <summary>触发时机下拉变更：写回时机并重算顶栏计价（时机换档改计价——合计实时重推导）。</summary>
         private void OnTimingChanged(int idx, string _)
         {
             if (idx >= 0 && idx < _timings.Count) _graph.header.TriggerTiming = (int)_timings[idx];
             RefreshName();
         }
-
         /// <summary>时机档位标签（2026-12-03）：一回合一次（生物动作族/双宿主分别标注）/
         /// 稀有 / 一回合多次（生物横置/结界耐久）。</summary>
         private static string TimingTierZh(TriggerTiming t)
@@ -298,7 +291,6 @@ namespace SynergyUI
             if (EffectEligibility.IsDualHostTiming(t)) return "一回合一次·双宿主";
             return "一回合一次";
         }
-
         private void SyncTimingDropdown()
         {
             if (_timingDropdown == null) return;
@@ -307,171 +299,5 @@ namespace SynergyUI
             // 占位显示首项、不写回（SetIndex 默认不通知——header 真值保留，改选才落值）
             _timingDropdown.SetIndex(current < 0 ? 0 : current);
         }
-
-        private void BuildActivationDropdown()
-        {
-            _activationDropdown?.SetOptions(ActivationChoices.Select(c => c.label).ToList(), ActivationIndex(_graph.header.ActivationType));
-            SyncActivationVisibility();
-            _activationDropdown?.Describe(
-                "发动方式：自动看条件弹窗询问，主动由你手动发动——点选项看各自说明。",
-                idx => idx == 0
-                    ? "自动：条件达成时游戏弹窗问你发不发动；什么时候问由「触发时机」决定，不比拼速度。"
-                    : "主动：由你手动发动——发动时才支付费用并横置这张卡。");
-            if (_activationDropdown != null)
-            {
-                // 同 OnTimingChanged：具名处理 + 先退订再挂（每次进屏执行，防处理函数累加）
-                _activationDropdown.Changed -= OnActivationChanged;
-                _activationDropdown.Changed += OnActivationChanged;
-            }
-        }
-
-        /// <summary>发动方式下拉变更：宿主形状闸/主干钉/法术主动钉的非法选择弹回不改值；合法选择写回并
-        /// 重绑动态数量档与顶栏计价。</summary>
-        private void OnActivationChanged(int idx, string _)
-        {
-            if (idx >= 0 && idx < ActivationChoices.Length)
-            {
-                // 宿主形状闸（2026-10-15 深夜改版）：法术只挂主动、结界禁主动——非法选择弹回不改值
-                var pick = ActivationChoices[idx];
-                // 主干发动方式钉（2026-11-08 规则地基）：四类主动行仅主动、其余引擎行仅自动——非法选择弹回
-                var pin = EngineActivationPin();
-                if (pin != null && pick.value != (int)pin.Value)
-                {
-                    ShowToast(pin.Value == EffectActivationType.Voluntary
-                        ? "该主干仅主动（附加诅咒/附加祝福=主动效果）"
-                        : "该引擎仅自动（评估口内生于引擎事件）");
-                    SyncActivationVisibility(); // 弹回当前合法值
-                    return;
-                }
-                if (HostForbidsVoluntary && pick.value == (int)EffectActivationType.Voluntary)
-                {
-                    ShowToast("结界只挂自动/光环——主动效果已退役（2026-12-03 用户确认）");
-                    SyncActivationVisibility();
-                    return;
-                }
-                if (HostRequiresVoluntary && pick.value != (int)EffectActivationType.Voluntary)
-                {
-                    ShowToast("法术只挂主动效果（施放时弹窗抉择其一）");
-                    SyncActivationVisibility();
-                    return;
-                }
-                _graph.header.ActivationType = pick.value;
-                NormalizeDynamicCountsForActivation(); // 切到自动：动态数量收 1（结算会再兜底）
-            }
-            SyncActivationVisibility();
-            RefreshSlots(); // 动态数量档随主动/自动切换重绑（dd-num 选项面）
-            RefreshName();
-        }
-
-        /// <summary>动态数量仅主动效果可用（2026-11-14）：发动方式切离主动时，把主干原子的
-        /// count=-3 收为 1 并提示——防 UI 显示动态但保存/装载被归一的口径分裂。</summary>
-        private void NormalizeDynamicCountsForActivation()
-        {
-            if (_graph?.header == null
-                || _graph.header.ActivationType == (int)EffectActivationType.Voluntary) return;
-            int cleared = 0;
-            foreach (var s in _graph.steps ?? new List<EffectStepData>())
-            {
-                if (s?.kind != 0 || s.atomic == null) continue;
-                if (s.atomic.count == AtomicEffectInstance.DynamicTargetCount)
-                {
-                    s.atomic.count = 1;
-                    cleared++;
-                }
-            }
-            if (cleared > 0)
-                ShowToast($"动态数量仅主动效果可用——已把 {cleared} 个原子收为 1 个目标");
-        }
-
-        /// <summary>宿主形状谓词（2026-12-03 用户确认）：结界仍禁主动（只挂自动/光环）；
-        /// 法术只挂主动（1~3 个，施放时弹窗抉择其一）。效果库模式（无宿主）两态全开。</summary>
-        private bool HostForbidsVoluntary
-            => _editingCard != null && _editingCard.Supertype == Cardtype.Enchantment;
-
-        private bool HostRequiresVoluntary
-            => _editingCard != null && _editingCard.Supertype == Cardtype.Spell;
-
-        /// <summary>宿主禁挂**当前光环形态**（2026-10-15 改版；2026-12-03 生物开放范围光环）：
-        /// 法术禁一切光环（只挂主动效果）；生物只禁连接光环——范围光环形态可挂。
-        /// 连接光环仍为结界专属（载体需箭头/条目，生物无连接位）。</summary>
-        private bool HostBlocksAura
-            => _editingCard != null
-               && (_editingCard.Supertype == Cardtype.Spell
-                   || (_editingCard.Supertype == Cardtype.Creature && _mode != ComposeMode.RangeAura));
-
-        /// <summary>发动方式/时机的可见性与档位锁定（2026-10-05 两槽定案）：
-        /// 并列=主动/自动两态全开（主动档时机钉 Activate_*、离开回落 OnPlay——2026-10-02 定案不变；
-        /// 分支钉强制档已删——分支时机由槽级 branch 载荷承载，不再锁效果头）；
-        /// 光环=无时机/方式（载体入场即生效，离场/被无效即失效）——时机钉 OnPlay、隐藏两下拉。</summary>
-        private void SyncActivationVisibility()
-        {
-            if (_timingRow == null && _activationDropdown == null) return;
-            bool aura = IsAuraMode(_mode);
-            var h = _graph.header;
-
-            // 宿主形状归一（2026-12-03 用户确认——载入旧数据/切换宿主时兜底）：
-            // 结界禁主动（钉回自动）；法术只挂主动（钉 Voluntary+Activate_*）。
-            if (!aura)
-            {
-                if (HostForbidsVoluntary && h.ActivationType == (int)EffectActivationType.Voluntary)
-                    h.ActivationType = (int)EffectActivationType.Automatic;
-                if (HostRequiresVoluntary && h.ActivationType != (int)EffectActivationType.Voluntary)
-                    h.ActivationType = (int)EffectActivationType.Voluntary;
-            }
-
-            if (aura)
-            {
-                h.ActivationType = 0; // 强制档（光环=入场生效无需发动方式）
-                _activationDropdown?.SetIndex(0);
-                h.TriggerTiming = (int)TriggerTiming.OnPlay;
-            }
-            else
-            {
-                bool voluntary = h.ActivationType == 2;
-                int t = h.TriggerTiming;
-                if (voluntary)
-                {
-                    if (t != (int)TriggerTiming.Activate_Active
-                        && t != (int)TriggerTiming.Activate_Instant
-                        && t != (int)TriggerTiming.Activate_Response)
-                        h.TriggerTiming = (int)TriggerTiming.Activate_Active;
-                }
-                else if (t == (int)TriggerTiming.Activate_Active
-                         || t == (int)TriggerTiming.Activate_Instant
-                         || t == (int)TriggerTiming.Activate_Response)
-                {
-                    h.TriggerTiming = (int)TriggerTiming.OnPlay;
-                }
-            }
-
-            _wayGroup?.gameObject.SetActive(!aura); // 方式组整体（标签+下拉）——光环无发动方式
-            _timingRow?.gameObject.SetActive(!aura && h.ActivationType != 2);
-
-            SyncSettingsRowVisibility(); // 发动行显隐联动（设置盒随最新绑定卡对齐）
-        }
-
-        /// <summary>发动行显隐（2026-10-05 定案；2026-10-09 activate-bar 迁移；速度组 2026-10-15 退役；
-        /// **生效次数组 2026-10-30 定案整删**——take-effect 常驻隐藏、不再写盘；
-        /// P5 代价行 2026-10-30 整删——本口暂无逐行显隐项，保留联动锚点）。</summary>
-        private void SyncSettingsRowVisibility()
-        {
-        }
-
-        /// <summary>activate-bar 组内下拉绑定（2026-10-09 prefab 重排：组名 → 子节点 dropdown）。</summary>
-        private UiKit.Dropdown BindActivateBarDropdown(string group, List<string> options, int index)
-        {
-            var node = UiKit.FindDeep(_activateBar, group);
-            var tmp = node != null ? node.GetComponentInChildren<TMP_Dropdown>(true) : null;
-            if (tmp == null)
-            {
-                Debug.LogError($"[EffectComposer] activate-bar/{group} 缺 dropdown——检查 EffectUI.prefab");
-                return null;
-            }
-            return new UiKit.Dropdown(tmp, options, index, null);
-        }
-
-        // 生效次数下拉已整删（2026-10-29 P9 软删；2026-10-30 定案：效果无每回合生效次数上限——
-        // 运行时无闸门、计价无次数档，唯一保留的每回合 1 次是自由分支引擎奖励〔BranchEngines 自限〕）。
-
     }
 }

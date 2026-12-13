@@ -1,11 +1,33 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace CardCore
 {
+    /// <summary>CardData 的效果定义只读缓存条目（2026-12-13，<see cref="CardEffectConverter.ConvertAllCached"/> 用）：
+    /// 记录结果由「哪个 Effects 列表实例、哪张卡 ID、第几代缓存版本」转换而来——任一不符即失效。</summary>
+    internal sealed class EffectDefsCacheEntry
+    {
+        public readonly List<CardEffectData> SourceList;
+        public readonly string SourceCardId;
+        public readonly int Version;
+        public readonly List<EffectDefinition> Definitions;
+
+        public EffectDefsCacheEntry(List<CardEffectData> sourceList, string sourceCardId, int version,
+            List<EffectDefinition> definitions)
+        {
+            SourceList = sourceList;
+            SourceCardId = sourceCardId;
+            Version = version;
+            Definitions = definitions;
+        }
+    }
+
     public static class CardEffectConverter
     {
+        /// <summary>无缓存整卡转换：每次调用都新建全部定义/原子对象。会改写定义、或把定义送入结算的调用方
+        /// 必须用本口（原因见 <see cref="ConvertAllCached"/> 的使用约定）。</summary>
         public static List<EffectDefinition> ConvertAll(List<CardEffectData> effectDataList, string sourceCardId)
         {
             var results = new List<EffectDefinition>();
@@ -17,6 +39,44 @@ namespace CardCore
                 if (def != null) results.Add(def);
             }
             return results;
+        }
+
+        /// <summary>
+        /// 整卡效果定义的只读缓存口径（2026-12-13）：按 CardData 实例缓存一次 <see cref="ConvertAll"/> 的结果，
+        /// 返回**共享实例**。无缓存的 ConvertAll 每次调用都整卡重转换，而卡表数据在一局内不变。
+        ///
+        /// 失效约定：
+        /// - 命中条件 = 条目存在，且其记录的 Effects 列表实例、卡 ID、缓存代数（CardData.CacheVersion）仍是当前值。
+        ///   变形（MorphSystem）在运行期整体换掉 CardData.Effects 的列表引用而不发通知——按列表实例比对即随之
+        ///   失效，不需要钩子。
+        /// - CardData.ResetCache 清条目并前移代数：卡组合成器/效果编辑器的全部编辑路径（就地增删改效果）都调它。
+        /// - 卡表重载产生新的 CardData 实例，旧条目随旧实例回收。
+        ///
+        /// 使用约定——返回值及其内部对象**只读**：
+        /// - 会改写定义、或把定义送入结算的调用方**不得**使用本口：执行期会改写定义对象
+        ///   （GetCardEffectDefinitions 的 BaseSpeed、结算时的 ResolvedDynamicCount / ValueStepFee），必须走无缓存的
+        ///   <see cref="ConvertAll"/>；以定义或其载荷的实例身份做键的缓存（BranchEngines 奖励、TriggerEngine 光环）
+        ///   同理需要每次新实例。
+        /// - 返回类型收窄为 IReadOnlyList：编译期挡住 Add / 索引赋值（挡不住改元素内部字段，靠本约定）。
+        ///
+        /// 线程：无头桥在后台线程跑对局，主线程 UI 可能同时读同一张卡——条目整体构造完才发布（Volatile）；
+        /// 并发时最坏多转换一次，结果等价。
+        /// </summary>
+        public static IReadOnlyList<EffectDefinition> ConvertAllCached(CardData card)
+        {
+            if (card == null || card.Effects == null) return Array.Empty<EffectDefinition>();
+            var effects = card.Effects;
+            int version = Volatile.Read(ref card.CacheVersion);
+            var entry = Volatile.Read(ref card.EffectDefsCache);
+            if (entry != null && entry.Version == version
+                && entry.SourceCardId == card.ID && ReferenceEquals(entry.SourceList, effects))
+                return entry.Definitions;
+
+            var fresh = ConvertAll(effects, card.ID);
+            // 仍落在读到的同一代才发布：期间发生过 ResetCache 就丢弃这份结果（下次调用重转换）
+            if (version == Volatile.Read(ref card.CacheVersion))
+                Volatile.Write(ref card.EffectDefsCache, new EffectDefsCacheEntry(effects, card.ID, version, fresh));
+            return fresh;
         }
 
         public static EffectDefinition ConvertOne(CardEffectData data, string sourceCardId)

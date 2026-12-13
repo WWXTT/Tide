@@ -16,6 +16,10 @@ using Tide.HotUpdate;
 
 namespace SynergyUI
 {
+    /// <summary>
+    /// BattleScreen·棋盘输入：字段指针轮询、点格/点区/点角色格分发与单位动作弹层。
+    /// 格面按钮对账住 BattleScreen.TileButtons.cs，单位效果发动住 .UnitEffects.cs，浮层（区域/信息/牌库预览）住 .Overlays.cs。类总览见 BattleScreen.cs。
+    /// </summary>
     public sealed partial class BattleScreen : UIScreen
     {
         // ======================================== 守卫窗口（2026-10-14：对手攻击时点守卫生物出箭头拦截） ========================================
@@ -53,7 +57,6 @@ namespace SynergyUI
                 RefreshField();
             });
         }
-
         // ======================================== 3D 棋盘指针（2026-10-13 悬停/点击统一入口） ========================================
 
 
@@ -149,7 +152,6 @@ namespace SynergyUI
             _hoverProv.Handle(hitName);
             if (BattlePointer.ConfirmPressed) HandleFieldClick(hitName, hasHit ? hit.point : default);
         }
-
         // ---- 悬停路由 ----
 
         // ---- 悬停信息文案 ----
@@ -157,12 +159,10 @@ namespace SynergyUI
         /// <summary>阶段显示格文字（【己方主要阶段】式——BattleHudRow.SetPhase 喂文，8 字 2.6 号贴格宽）。</summary>
         private static string PhaseTileText(BattleViewData d)
             => PhaseTileText(d.Phase, d.MyTurn);
-
         /// <summary>阶段显示格文字（相位+行方直组——2026-10-26 事件序喂数：OnPhaseAnnounced 用事件载荷组字，
         /// 与对账版同源单口）。</summary>
         private static string PhaseTileText(PhaseType phase, bool myTurn)
             => $"【{(myTurn ? "己方" : "对手")}{BattleView.PhaseZh(phase)}阶段】";
-
         // 相位播报/牌库标记/赋予粒子四钩已随二期 A 数据化退役（2026-11-11）：投影器只构造
         // BattleFxOp（PhaseAnnounce/DeckMark/KeywordBurst/CounterBurst）经 LocalFilmSource.Present
         // 路由——轮内挂帧随播/轮外即时执行；执行侧=BattleFxOpExecutor（PlaybackFx ref 口同实现）。
@@ -171,17 +171,13 @@ namespace SynergyUI
         /// 深判定（费用/每回合一次/阶段）留引擎在发动时裁决，拒绝走点击 toast。</summary>
         private bool HeroHasActivatableSkill()
             => HeroSkillSystem.SkillEffectsOf(HeroSkillSystem.ResolveSkillCard(Core, P1)).Count > 0;
-
         // ---- 悬停族转发桩（2026-10-18 拆分——单源在 BattleHoverInfoProvider，屏内调用点零改动） ----
         private static bool TryParseTile(string hitName, out int x, out int z)
             => BattleHoverInfoProvider.TryParseTile(hitName, out x, out z);
-
         private int ZoneCount(Player owner, Zone zone)
             => BattleHoverInfoProvider.ZoneCountOf(Core, owner, zone);
-
         private List<Card> ExposedDeckCards(Player owner)
             => BattleHoverInfoProvider.ExposedDeckCardsOf(Core, owner);
-
         // ---- 点击路由 ----
 
         /// <summary>左键点击路由（2026-11-23 改版：格前/弹窗/文字钮组三代入口退役——点头顶能力图标
@@ -258,7 +254,6 @@ namespace SynergyUI
             }
             CloseRegion();
         }
-
         /// <summary>特殊格点击：墓地/除外/发动区/卡组/额外区→Region 面板；角色格→技能详情+操作组。
         /// 2026-10-17 点击门槛（用户定案）：墓地/除外须有卡才开列表面（无卡=点击无反馈，信息走悬停）；
         /// 卡组是隐藏区，只有存在被展示的卡（RevealRules 信息轴）才开——列表只列被展示的卡。
@@ -290,7 +285,6 @@ namespace SynergyUI
                 case CellRole.Character: OnClickCharacterCell(owner); break;
             }
         }
-
         /// <summary>点角色格格体（2026-10-16 三键改版定案）：格体=展示信息语义（与单位格同款——
         /// 悬停出角色+技能介绍），攻击/守卫/发动技能拆到格前三键；旧【发动技能/角色攻击】
         /// 操作弹窗退役（OpenActionPopup/AddActionButton 一并拆除）。</summary>
@@ -301,7 +295,6 @@ namespace SynergyUI
                 ? "[角色格] 我方角色格——操作走格前三键（悬停可看角色与技能介绍）"
                 : "[角色格] 查看对方角色（悬停出信息）");
         }
-
         /// <summary>格前【攻击】键入口（2026-10-15 三键改版；原「点单位格直达」链路原样沿用）：
         /// 主阶段直达 3D 箭头选目标（横置/攻 0 门禁在 OnClickMyUnit 内 toast）；
         /// 结界等非生物单位无攻击宣言。教学期门禁照旧。</summary>
@@ -326,461 +319,5 @@ namespace SynergyUI
             Debug.Log($"[BattleScreen] 攻击键点击：{card.Name}（{x},{z}）→ 攻击目标选择");
             OnClickMyUnit(card);
         }
-
-        // ---- 单位可用动作位图 + 头顶 3D 动作按钮组（2026-10-26：格前/弹窗两代入口退役，位图单源喂按钮组） ----
-
-        private struct CellActions { public int X, Z; public bool Attack, Guard, Activate; }
-
-        private readonly List<CellActions> _cellActions = new List<CellActions>();
-
-        // 三键效果缓存（2026-10-18 性能）：UnitActivatedEffects/HeroHasActivatableSkill 每次跑完整效果
-        // 定义转换（ConvertAll+LINQ），改事件级重算、帧间复用；SelfUnits 每次 RefreshField 重建，
-        // 引用比对兜底 + RefreshField 尾置脏（StackEmpty 订阅兜住变形/临摹等改写效果的结算路径）
-        private readonly Dictionary<BattleCardView, bool> _unitActivateFlags = new Dictionary<BattleCardView, bool>();
-        private readonly Dictionary<BattleCardView, bool> _unitPendingFlags = new Dictionary<BattleCardView, bool>();
-        private bool _activateFlagsDirty = true;
-        private List<BattleCardView> _activateFlagsFor;
-        private bool _heroActivateFlag;
-
-        /// <summary>可用动作位图每帧对账（2026-10-26 头顶 3D 钮改版：位图落 _cellActions 单源——
-        /// 2026-11-23 改版：图标簇状态推送消费同一位图，点击弹出文字钮组退役）：编舞选目标/放格选格/
-        /// 网络局/反问在身=清空（图标全灰）；守卫窗口=守卫候选亮（窗口独占）；常态=己方单位格——
-        /// 攻击=生物未横置攻&gt;0 且我方主阶段、发动=有主动效果且我方主阶段、守卫=仅窗口内。
-        /// 角色格：攻击=有弹药且我方主阶段、发动=技能挂主动效果、守卫=窗口内且角色在候选。
-        /// 深判定（费用/横置代价/耐久/每回合一次）留引擎裁决，位图不预判，拒绝走点击 toast。</summary>
-        private void ReconcileTileButtons()
-        {
-            if (_view == null || !BattleBoardGrid.Ready
-                || (_choreo != null && _choreo.IsTargeting)
-                || (_cellPicker != null && _cellPicker.Active)
-                || NetActive || IsTargetSelecting())
-            {
-                _cellActions.Clear();
-                PushAbilityIconStates(); // 抑制期图标全灰（位图清空=无可用项；点击面随灰关闭）
-                return;
-            }
-
-            bool myMain = !_gameEnded && _view.MyTurn && _view.Phase == PhaseType.Main && !IsTargetSelecting();
-            var units = _view.SelfUnits;
-            if (!ReferenceEquals(_activateFlagsFor, units) || _activateFlagsDirty)
-            {
-                _activateFlagsFor = units;
-                _activateFlagsDirty = false;
-                _unitActivateFlags.Clear();
-                _unitPendingFlags.Clear();
-                if (units != null)
-                {
-                    foreach (var c in units)
-                    {
-                        if (c == null || c.CoreCard == null) continue;
-                        // 发动键点亮两源分记（2026-10-20 一步点击修订）：自身主动效果（发动即横置=
-                        // 每回合一发闸——点亮须未横置，镜像攻击键，横置判定在对账现场取活值）**或
-                        // 待发主动奖励**（自由分支 tactivate=2 条件达成入队——入队随引擎事件、发动
-                        // 无横置闸，点亮不吃横置）。深判定（速度门）留引擎，亮了被拒走 toast
-                        bool hasPending = PendingRewardsOf(c.CoreCard).Count > 0;
-                        _unitActivateFlags[c] = UnitActivatedEffects(c).Count > 0;
-                        _unitPendingFlags[c] = hasPending;
-                    }
-                }
-                _heroActivateFlag = P1 != null && HeroHasActivatableSkill();
-            }
-            _cellActions.Clear();
-            if (units != null)
-            {
-                foreach (var c in units)
-                {
-                    if (c == null || c.IsDead || c.CoreCard == null || c.X < 0 || c.Z < 0) continue;
-                    var e = new CellActions { X = c.X, Z = c.Z };
-                    if (_decision != null && _decision.GuardWindowOpen)
-                        e.Guard = _decision.GuardCandidates != null
-                                  && _decision.GuardCandidates.Exists(o => o != null && ReferenceEquals(o.SourceCard, c.CoreCard));
-                    else
-                    {
-                        e.Attack = myMain && IsCreatureCard(c) && c.AttackAbility && !c.IsTapped
-                                   && (c.Runtime == null || c.Runtime.Power > 0);
-                        // 发动键：主动效果须未横置（引擎 ActivateEffect 横置闸的前置显示——一步点击
-                        // 定案后发动即横置，亮死键=点两次案残留）；待发奖励不受横置影响
-                        e.Activate = myMain && ((_unitActivateFlags.TryGetValue(c, out var hasDef) && hasDef && !c.IsTapped)
-                                                || (_unitPendingFlags.TryGetValue(c, out var hasPend) && hasPend));
-                    }
-                    _cellActions.Add(e);
-                }
-            }
-
-            // 角色格位图（2026-10-16）：Attack=弹药>0、Activate=技能挂主动效果、
-            // Guard=守卫窗口内且角色在候选（ReferenceEquals 匹配 SourcePlayer——引擎侧弹药门同源）
-            if (P1 != null)
-            {
-                var hc = BoardLayout.CharacterCell(0);
-                var hero = new CellActions { X = hc.x, Z = hc.z };
-                if (_decision != null && _decision.GuardWindowOpen)
-                    hero.Guard = _decision.GuardCandidates != null
-                                 && _decision.GuardCandidates.Exists(o => o != null && ReferenceEquals(o.SourcePlayer, P1));
-                else
-                {
-                    hero.Attack = myMain && P1.GetPower() > 0;
-                    hero.Activate = myMain && _heroActivateFlag;
-                }
-                _cellActions.Add(hero);
-            }
-
-            // 头顶能力图标状态推送（2026-11-23 改版：替文字钮组随行对账——位图单源喂常驻图标）
-            PushAbilityIconStates();
-        }
-
-        /// <summary>头顶能力图标状态推送（2026-11-23 改版）：图标=常驻按钮（替退役的点击弹出文字
-        /// 钮组 BattleUnitActionButtons）——**存在=能力在身**（无攻击能力不显攻击图标；发动=有主动
-        /// 效果或待发奖励；守卫=卡面守卫资格）、**可用**=位图点亮（彩色+外圈高亮+点击面开）、
-        /// **不可用**=灰（点击穿透到格面原路由）。位图单源同旧钮组口径（主阶段/守卫窗/横置闸）。
-        /// 角色格：攻击/发动常驻存在（能力随弹药/技能在身），守卫=窗口内且角色在候选才显。</summary>
-        private void PushAbilityIconStates()
-        {
-            var units = _view != null ? _view.SelfUnits : null;
-            if (units != null)
-            {
-                foreach (var c in units)
-                {
-                    if (c == null || c.CoreCard == null || c.IsDead || c.X < 0 || c.Z < 0) continue;
-                    CellActionsOf(c.X, c.Z, out var a, out var g, out var act);
-                    bool fxPresent = (_unitActivateFlags.TryGetValue(c, out var hasDef) && hasDef)
-                                     || (_unitPendingFlags.TryGetValue(c, out var hasPend) && hasPend);
-                    _field.SetUnitIconStates(c.RuntimeId,
-                        c.AttackAbility && IsCreatureCard(c), a,
-                        fxPresent, act,
-                        c.GuardAbility, g);
-                }
-            }
-            if (P1 != null)
-            {
-                var hc = BoardLayout.CharacterCell(0);
-                CellActionsOf(hc.x, hc.z, out var a, out var g, out var act);
-                // 角色守卫图标：仅守卫窗口且角色在候选时出现（瞬态存在=点亮；其余时段无此图标）
-                _field.SetHeroIconStates(true, a, _heroActivateFlag, act, g, g);
-            }
-        }
-
-        /// <summary>位图格查询（无记录=全灭——守卫窗外/抑制期）。</summary>
-        private void CellActionsOf(int x, int z, out bool attack, out bool guard, out bool activate)
-        {
-            attack = guard = activate = false;
-            for (int i = 0; i < _cellActions.Count; i++)
-                if (_cellActions[i].X == x && _cellActions[i].Z == z)
-                {
-                    attack = _cellActions[i].Attack;
-                    guard = _cellActions[i].Guard;
-                    activate = _cellActions[i].Activate;
-                    return;
-                }
-        }
-
-        /// <summary>头顶能力图标点击路由（2026-11-23 改版替文字钮组）：命中名 unit-act-{kind}-{rid|hero}
-        /// → 位图复核（碰撞体只在可用态开=命中即可用，复核防一帧陈旧）→ OnUnitActionButton 既有处理器。
-        /// 其余=false（调用方走原格点击路由；灰图标碰撞体关=射线穿透落到格面）。</summary>
-        private bool TryUnitActionIcon(string hitName)
-        {
-            if (!BattleUnitAbilityIcons.TryParseHit(hitName, out var kind, out var rid, out var isHero)) return false;
-            if (NetActive) return false; // 网络局图标纯状态（碰撞体本就恒关——防御同旧钮组口径）
-            if (isHero)
-            {
-                var hc = BoardLayout.CharacterCell(0);
-                if (!CellBit(hc.x, hc.z, kind)) return false;
-                OnUnitActionButton(kind, true, null, hc.x, hc.z);
-                return true;
-            }
-            var unit = (_view.SelfUnits ?? new List<BattleCardView>())
-                .FirstOrDefault(c => c != null && c.RuntimeId == rid && !c.IsDead);
-            if (unit == null || unit.X < 0 || unit.Z < 0) return false;
-            if (!CellBit(unit.X, unit.Z, kind)) return false;
-            OnUnitActionButton(kind, false, unit, unit.X, unit.Z);
-            return true;
-        }
-
-        /// <summary>位图位查询（图标点击复核）。</summary>
-        private bool CellBit(int x, int z, BattleUnitAbilityIcons.Kind kind)
-        {
-            for (int i = 0; i < _cellActions.Count; i++)
-                if (_cellActions[i].X == x && _cellActions[i].Z == z)
-                    return kind == BattleUnitAbilityIcons.Kind.Attack ? _cellActions[i].Attack
-                         : kind == BattleUnitAbilityIcons.Kind.Guard ? _cellActions[i].Guard
-                         : _cellActions[i].Activate;
-            return false;
-        }
-
-        /// <summary>图标动作分流（§10.2 口径随迁：处理器全沿用三键/弹窗/钮组时代的现有入口）：
-        /// 攻击=单位 ShowUnitActions/角色 OnClickSelfHero；发动=单位主动效果/角色技能；
-        /// 守卫=守卫窗口专属（PickGuarderAt=原点格选守卫者同口）。</summary>
-        private void OnUnitActionButton(BattleUnitAbilityIcons.Kind kind, bool isHero, BattleCardView unit, int x, int z)
-        {
-            if (kind == BattleUnitAbilityIcons.Kind.Guard)
-            {
-                if (_decision != null && _decision.GuardWindowOpen) _decision.PickGuarderAt(x, z);
-                else _toast.Show("守卫在对手攻击宣言后的守卫窗口内可用");
-                return;
-            }
-            CloseRegion();
-            if (isHero)
-            {
-                if (kind == BattleUnitAbilityIcons.Kind.Attack) OnClickSelfHero();
-                else OnClickHeroZone();
-                return;
-            }
-            if (unit == null) return; // 单位已离场（对账竞态）
-            if (kind == BattleUnitAbilityIcons.Kind.Attack) ShowUnitActions(unit, x, z);
-            else OnClickUnitEffectButton(unit).Forget();
-        }
-
-        /// <summary>单位可发动效果清单（三键高亮/点击单源）：引擎效果定义中时机=主动两档
-        ///（Activate_Active/Activate_Instant——响应式 Activate_Response 归响应窗口不在此口）。
-        /// CoreCard 缺（网络模式/异常数据）=空。</summary>
-        private static List<EffectDefinition> UnitActivatedEffects(BattleCardView card)
-        {
-            if (card?.CoreCard == null) return new List<EffectDefinition>();
-            // 结界禁主动（2026-12-03 用户确认）：来源闸镜像——防御旧数据/运行时改写，不亮死按钮。
-            if (CardCore.Attribute.CounterRules.UsesDurabilityEconomy(card.CoreCard))
-                return new List<EffectDefinition>();
-            return GameActions.GetCardEffectDefinitions(card.CoreCard)
-                .Where(d => d != null
-                    && (d.TriggerTiming == TriggerTiming.Activate_Active
-                        || d.TriggerTiming == TriggerTiming.Activate_Instant))
-                .ToList();
-        }
-
-        /// <summary>格前【发动效果】键点击（2026-10-15 三键改版：单位由参数直给，原头顶按钮路由退役）：
-        /// 待发优先（2026-10-20 主动运势两段式：第一次点击=掷骰入待发，第二次点击=发动待发）——
-        /// 有待发奖励时不再与主动效果混选：单个直达发动、多个只在待发里择一；无待发才走主动效果
-        /// （掷骰后生物已横置，本回合再掷被 ActivateEffect 横置闸拒，(本回合0/1) 闭环）。
-        /// 目标不在此弹——引擎结算期反问经 TargetSelectionService（Current=RegionTargetSelector）
-        /// 弹 Region 选卡面板。门禁时点/优先权/费用/横置/耐久全在 GameActions.ActivateEffect 裁决，
-        /// 拒绝 toast。</summary>
-        private async UniTaskVoid OnClickUnitEffectButton(BattleCardView card)
-        {
-            if (card?.CoreCard == null) return;
-            if (IsTargetSelecting()) return; // 选择期点击=目标语义（两语义裁定）
-            if (!GateMyMain()) return;
-            var defs = UnitActivatedEffects(card);
-            var pendings = PendingRewardsOf(card.CoreCard); // 待发主动奖励（自由分支·2026-10-20）
-            if (pendings.Count > 0)
-            {
-                if (pendings.Count == 1)
-                {
-                    ActivatePendingReward(pendings[0]);
-                    return;
-                }
-                var popts = new List<string>(pendings.Count);
-                foreach (var pe in pendings)
-                    popts.Add((string.IsNullOrEmpty(pe.Effect?.DisplayName) ? "待发奖励" : pe.Effect.DisplayName)
-                              + "（奖励待发）");
-                int? pp = await PickRegionOptionAsync("选择待发奖励", popts);
-                if (pp == null || pp.Value < 0 || pp.Value >= pendings.Count) return;
-                ActivatePendingReward(pendings[pp.Value]);
-                return;
-            }
-            if (defs.Count == 0) return;
-            if (defs.Count == 1)
-            {
-                await ActivateUnitEffectAsync(card, defs[0]);
-                return;
-            }
-
-            var options = new List<string>(defs.Count);
-            for (int i = 0; i < defs.Count; i++)
-                options.Add(string.IsNullOrEmpty(defs[i].DisplayName) ? $"主动效果 {i + 1}" : defs[i].DisplayName);
-            int? picked = await PickRegionOptionAsync("选择效果", options);
-            if (picked == null) return;
-            if (picked.Value < 0 || picked.Value >= defs.Count) return;
-            await ActivateUnitEffectAsync(card, defs[picked.Value]);
-        }
-
-        /// <summary>该卡的待发主动奖励（BRANCH_REWARD·自由分支 tactivate=2 条件达成入队）：
-        /// 发动键点亮与点击分流共用。速度门深判定留引擎（PlayerActivateVoluntary 裁决）。</summary>
-        private List<PendingEffect> PendingRewardsOf(Card card)
-        {
-            var list = new List<PendingEffect>();
-            if (card == null || Core?.StackEngine == null || P1 == null) return list;
-            var activatable = Core.StackEngine.GetActivatableVoluntaryEffects(P1);
-            foreach (var pe in activatable)
-                if (pe != null && ReferenceEquals(pe.Source, card)) list.Add(pe);
-            return list;
-        }
-
-        /// <summary>发动待发主动奖励（2026-10-20 自由分支定案）：入栈后走响应窗泵（对手可连锁；
-        /// 无候选自动双 Pass 结算——技能发动同款）。速度门被拒回插队列不丢。</summary>
-        private void ActivatePendingReward(PendingEffect pe)
-        {
-            var name = pe?.Effect?.DisplayName ?? "待发奖励";
-            Debug.Log($"[BattleScreen] 待发奖励发动：{name}");
-            bool ok = Core != null && Core.StackEngine.PlayerActivateVoluntary(pe);
-            if (!ok) _toast.Show("发动入栈被拒（速度门/结算中）"); // 2026-11-03 失败提示细化：待发奖励唯一拒绝口=速度门
-            else _ctrl.SettleResponseWindow().Forget();
-            RefreshField();
-        }
-
-        /// <summary>发动单位主动效果（本地局）：入栈后无响应候选自动双 Pass（技能发动同款）；
-        /// 生物横置/结界耐久消耗随 RefreshField 对账刷新。
-        /// 2026-11-14 动态数量：含动态原子的效果发动前先选目标（1..候选数，可取消=不发动），
-        /// 选中数量随 ActivateEffect 落原子——结算扣费 base×N、执行按 N 消费预选。</summary>
-        private async UniTask ActivateUnitEffectAsync(BattleCardView card, EffectDefinition def)
-        {
-            List<Entity> targets = null;
-            List<int> dynamicCounts = null;
-            InteractionParams summonInteraction = null;
-            // 发动前选目标（2026-11-14 动态数量 / 2026-11-20 无域可声明原子 / v20 召唤落位）：
-            // 与英雄技能同口径——动态数量（-3）与无域牺牲/蛰伏（-1）都必须在声明期收目标，
-            // 否则结算拿到空目标 = 只扣费不生效；可取消=不发动（不扣费）。
-            if (def != null && (CardCore.CostDerivationService.HasDynamicAtom(def)
-                                || CardCore.Attribute.EffectHandlerRegistry.HasNoDomainDeclarable(def)
-                                || GameActions.MainSummonCount(def) > 0))
-            {
-                var decl = await GameActions.CollectEffectDeclarationTargetsAsync(def, card.CoreCard, P1);
-                if (decl == null || decl.Blocked)
-                {
-                    _toast.Show(decl != null ? decl.BlockReason : "已取消发动（目标选择取消）");
-                    RefreshField();
-                    return;
-                }
-                // v20 召唤落位（计划 §3.2）：效果含召唤原子（如战斗母巢主动召唤）→ 逐只点选
-                ///（取消=不发动——0 事件/0 费；确认才带 Interaction 发动发事件）
-                int summonCount = GameActions.MainSummonCount(def);
-                if (summonCount > 0)
-                {
-                    var cells = await PickSummonPlacementAsync(card.CoreCard, summonCount);
-                    if (cells == null) { _toast.Show("已取消发动（落位取消）"); RefreshField(); return; }
-                    summonInteraction = new InteractionParams { SummonCells = cells };
-                }
-                targets = decl.Targets;
-                dynamicCounts = decl.DynamicCounts;
-                CardCore.CostDerivationService.ApplyDynamicCounts(def, dynamicCounts);
-            }
-            Debug.Log($"[BattleScreen] 单位效果发动：{card.Name}（{card.CardId}）→ {def.DisplayName ?? def.Id}");
-            // v20：interaction=召唤落位计划（随发动入栈，结算期 SummonTokenHandler 逐只按序消费）
-            bool ok = GameActions.ActivateEffect(Core, P1, def, card.CoreCard, targets, dynamicCounts, 0, summonInteraction, out var activateReason);
-            if (!ok) _toast.Show(activateReason ?? "无法发动（费用/横置/耐久/阶段门禁）"); // 引擎真因（2026-11-03 失败提示细化）
-            else _ctrl.SettleResponseWindow().Forget();
-            RefreshField();
-        }
-
-        private RegionTargetSelector _regionSelector; // 结算期反问选择器（null=自动代选）
-        private BattleRegionPanel _regionPanelCtl;    // Region 浏览面板（2026-10-18 拆分·Battle/BattleRegionPanel.cs）
-        private BattleInformationPanel _infoCtl;      // Information 区域卡查阅窗（2026-11-03·Battle/BattleInformationPanel.cs）
-        private int _deckPreviewOwner = -1;           // 牌库预览条开着的属主（-1=关·2026-10-26 诅咒/祝福标记预览）
-
-        // ---- Region 面板守卫转发（2026-10-18 拆分——本体在 BattleRegionPanel；选择面占用期间
-        //      不开关面板=窗口蒸发教训 2026-10-15，守卫留在屏侧因 _regionSelector 是决策流中枢） ----
-        private void OpenRegion(RegionKind kind, Player owner)
-        {
-            if (_regionSelector != null && _regionSelector.IsOpen) return; // 目标选择进行中：Region 被选择面占用
-            CloseDeckPreview(); // 预览条与浏览面板互斥（2026-10-26）
-            CloseInformation(); // Select 浏览与 Information 同位互斥（2026-11-03）
-            _regionPanelCtl?.Open(kind, owner);
-        }
-
-        private void CloseRegion()
-        {
-            if (_regionSelector != null && _regionSelector.IsOpen) return; // 选择进行中（弃牌等反问占用选择面）
-            CloseDeckPreview(); // 2026-10-26：预览条随浏览面板同收（棋盘点击路径已在 HandleFieldClick 头收过，此处兜其他调用口）
-            _regionPanelCtl?.Close();
-        }
-
-        private void RefreshRegion()
-        {
-            if (_regionSelector != null && _regionSelector.IsOpen) return;
-            _regionPanelCtl?.Refresh();
-            _infoCtl?.Refresh(); // Information 同步对账（2026-11-03：查看期间区域变动重列）
-        }
-
-        // ---- Information 区域查阅窗（2026-11-03 战场UI改版：墓地/除外/有地牌的元素格列卡）----
-
-        /// <summary>区域点击开 Information 的闸：选择面在身且候选条未收起（btn-hide）时不开——
-        /// 收起期=玩家正在观察场面，允许查阅（需求6）；3D 接管态点击到不了这里（PollFieldPointer 让路）。</summary>
-        private bool InformationAllowed()
-            => !(_regionSelector != null && _regionSelector.IsOpen && !_regionSelector.ViewportHidden);
-
-        private void OpenInformation(Zone zone, Player owner)
-        {
-            if (!InformationAllowed()) return;
-            CloseRegion(); // Select 浏览面板与 Information 同位——先收（选择在身时本就开不了浏览）
-            _infoCtl?.OpenZone(zone, owner, owner != P1);
-        }
-
-        private void OpenInformationLands(int ownerIdx, int x, int z)
-        {
-            if (!InformationAllowed()) return;
-            CloseRegion();
-            _infoCtl?.OpenLands(ownerIdx, x, z, ownerIdx != 0);
-        }
-
-        /// <summary>Select 占窗（选择/文本/下拉/预览/btn-hide 切回显示）让位回调收口（需求4/7）。</summary>
-        private void CloseInformation() => _infoCtl?.Close();
-
-        private List<BattleCardView> LandsOfOwnerIdx(int ownerIdx)
-            => ownerIdx == 0 ? _view?.SelfLands : _view?.OppLands;
-
-        // 主动横置地牌（2026-11-15）已按用户要求回退：删除 GateTapLand/TapLandFinal/OnLandQuadClick/
-        // GenerateFromLand/FirstUntappedLandAt 两入口；地牌只在付费时由系统自动横置。
-
-        // 长条底板 OnStripClick 随 5 六边形 UI 回退一并删除；点地牌格走 HandleZoneCellClick→OpenInformationLands。
-
-        // FirstUntappedLandAt/【生成】按钮链（2026-11-15 主动产色）已按用户要求回退删除。
-
-        // ---- 牌库标记预览（2026-10-26 诅咒/祝福显示层补充——效果描述不提，纯可见性增强） ----
-
-        private List<Card> MarkedDeckCards(Player owner)
-            => BattleHoverInfoProvider.MarkedDeckCardsOf(Core, owner);
-
-        /// <summary>牌库标记常驻氛围对账（ApplyProjection 链）：牌库中存在诅咒/祝福标记卡=对应
-        /// 氛围件常亮。幂等全量——事件丢拍自愈，与 SetDeckCount 同生命周期节拍。</summary>
-        private void ReconcileDeckMarks()
-        {
-            if (Core == null) return;
-            for (int owner = 0; owner <= 1; owner++)
-            {
-                var p = owner == 0 ? P1 : P2;
-                if (p == null) continue;
-                bool curse = false, bless = false;
-                var cards = Core.ZoneManager.GetCards(p, Zone.Deck);
-                if (cards != null)
-                    foreach (var c in cards)
-                    {
-                        if (c == null) continue;
-                        if (!curse && c.GetCounterCount(CounterRules.CurseCounter) > 0) curse = true;
-                        else if (!bless && c.GetCounterCount(CounterRules.BlessingCounter) > 0) bless = true;
-                    }
-                BattleZoneProps.SetDeckMarks(owner, curse, bless);
-            }
-        }
-
-        /// <summary>打开牌库标记预览条（复用目标选中栏的非交互显示面）：列出该牌库被诅咒/祝福
-        /// 标记的卡（ACardView 全卡面+指示物芯片）。空库/无选择器静默不开。</summary>
-        private void OpenDeckPreview(int ownerIdx)
-        {
-            if (_regionSelector != null && BuildDeckPreview(ownerIdx, out var title, out var items))
-            {
-                _deckPreviewOwner = ownerIdx;
-                _regionSelector.ShowPreview(title, items);
-            }
-        }
-
-        private void CloseDeckPreview()
-        {
-            if (_deckPreviewOwner < 0) return;
-            _deckPreviewOwner = -1;
-            _regionSelector?.ClosePreview();
-        }
-
-        /// <summary>预览内容装配（标题+卡面）：诅咒在前祝福在后；false=该库无标记卡。</summary>
-        private bool BuildDeckPreview(int ownerIdx, out string title, out List<CardOverlayItem> items)
-        {
-            title = null;
-            items = null;
-            var owner = ownerIdx == 0 ? P1 : P2;
-            var marked = MarkedDeckCards(owner);
-            if (owner == null || marked.Count == 0) return false;
-            int curse = marked.Count(c => c.GetCounterCount(CounterRules.CurseCounter) > 0);
-            items = marked.Select(CardOverlayItem.FromLiveCard).ToList();
-            title = $"{(ownerIdx == 0 ? "己方" : "对方")}牌库 · 诅咒 {curse} · 祝福 {marked.Count - curse}";
-            return true;
-        }
-
-        // TempWalletLines（临时元素 Region 面板行）：2026-10-14 技能格定案随 RegionKind.Temp 一并退役
     }
 }

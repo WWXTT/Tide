@@ -19,7 +19,7 @@ namespace SynergyUI
         {
             public Transform Wrapper;
             public GameObject Model;
-            public IUnitAnimator Anim;        // 动作驱动（人形=HumanoidUnitAnimator / 非人形=MonsterRigAnimator）；占位胶囊时 null
+            public IUnitAnimator Anim;        // 动作驱动（人形=HumanoidUnitAnimator）；占位胶囊、没挂人形控制器的模型为 null
             // 格面三槽读数（2026-10-26 头顶数值迁格定案）：生物=左攻/右血两槽（旧 Attack/Defense
             // 键位）、无生命单位（结界）=中槽耐久（旧 Activate 键位）——三槽钉 tile 平贴格面，
             // 随对账数据格迁移（箭头同口径），死亡隐藏/复活恢复
@@ -306,22 +306,16 @@ namespace SynergyUI
                 model.transform.localRotation = Quaternion.Euler(0f, FacingYaw(owner), 0f); // 对敌朝向归模型层（2026-10-15）
                 model.transform.localScale = Vector3.one; // 运行时不缩放，体型以模型 prefab 为准（旧方块库的模块数分档烘入已随 2026-12-09 换库退役）
                 // 驱动分流（2026-12-09）：人形 Animator 带人形 Avatar + 战斗控制器 → 播资源包片段；
-                // 其余（未挂控制器的人形等）沿用程序骨骼动画兜底（目录条目名=prefab 名；非人形类别已取消，库内现无）
+                // 其余（未挂控制器的人形等）不挂驱动、原地静态站立（同占位胶囊）——非人形程序动画兜底已于 2026-12-13 退役
                 var unitAnimator = model.GetComponent<Animator>();
                 bool humanoid = unitAnimator != null && unitAnimator.avatar != null && unitAnimator.avatar.isHuman
                                 && unitAnimator.runtimeAnimatorController != null;
-                model.SetActive(false); // 驱动的 OnEnable 必须赶在根位姿摆好之后（程序动画捕获 rest / 人形驱动重捕获）
+                model.SetActive(false); // 驱动的 OnEnable 必须赶在根位姿摆好之后（人形驱动重捕获）
                 if (humanoid)
                     anim = model.AddComponent<HumanoidUnitAnimator>();
-                else
-                {
-                    var rig = model.AddComponent<MonsterRigAnimator>();
-                    rig.SetCatalogName(prefab.name);
-                    anim = rig;
-                }
-                model.SetActive(true);  // 此刻按正确目录条目/根位姿构建
+                model.SetActive(true);  // 此刻按正确根位姿构建
 #if UNITY_EDITOR
-                Debug.Log($"[BattleField] 单位 {card.Name}({card.CardId}) 模型={MonsterModelResolver.LastPolicy} 驱动={(humanoid ? "人形片段" : "程序动画")}");
+                Debug.Log($"[BattleField] 单位 {card.Name}({card.CardId}) 模型={MonsterModelResolver.LastPolicy} 驱动={(humanoid ? "人形片段" : "无（模型缺人形 Avatar/战斗控制器，静态站立）")}");
 #endif
             }
             else

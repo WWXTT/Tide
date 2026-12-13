@@ -193,7 +193,7 @@ namespace SynergyUI
         }
 
         /// <summary>单位身体访问（编舞器走位/动作驱动用）；wrapper 承载位移（不触发 Recapture）。
-        /// anim=该单位的动作驱动（人形片段 / 非人形程序动画，经 IUnitAnimator 统一）。</summary>
+        /// anim=该单位的动作驱动（人形片段，经 IUnitAnimator 统一；占位胶囊、没挂人形控制器的模型为 null）。</summary>
         public bool TryGetUnitBody(uint id, out Transform wrapper, out IUnitAnimator anim)
         {
             wrapper = null;
@@ -350,7 +350,8 @@ namespace SynergyUI
 
         /// <summary>模型层对敌本地偏航（公开：编舞器走位/转面补偿用）：
         /// 模型烘焙前向=本地 +Z（2026-10-15 用户定案：头朝向即 +Z 朝向，以「攻击动作是前拱」为判据
-        /// 手工校准，反向个体已删除；与 RigDriver「移动方向恒根前向 +Z」契约一致，推翻同日 −Z 二次定案）。
+        /// 手工校准，反向个体已删除；当时与程序动画的「移动方向恒根前向 +Z」契约一致〔RigDriver 已随程序动画于
+        /// 2026-12-13 退役〕，推翻同日 −Z 二次定案）。
         /// 己方(P1，低 z 半场) 0 / 对方(P2) 180 正对敌半场。
         /// wrapper 恒 identity，走位期 wrapper 转向=期望世界朝向(Atan2)−本值。</summary>
         public static float FacingYawOf(int owner) => owner == 0 ? 0f : 180f;

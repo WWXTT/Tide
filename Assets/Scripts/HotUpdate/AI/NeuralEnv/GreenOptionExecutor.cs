@@ -32,7 +32,7 @@ namespace CardCore.AI.NeuralEnv
     /// 修复后同构建 2×200 局：A 档 103/400=25.75%（脚本基线 49/200=24.5%，−5pp 门内）、
     /// option 失败 0/341、端态不符 0、M3|M2=61.5%（详见修复计划 §4）。
     ///
-    /// 2026-12-05 分步编码（docs/绿预组_分步编码实施计划.md 阶段 A）：OpenT2 升级为 **M1 决策节点**——
+    /// 2026-12-05 分步编码（docs/绿预组策略执行.md §0 / §2；原《绿预组_分步编码实施计划》阶段 A，2026-12-13 并入，旧文全文在提交 `84f17de5`）：OpenT2 升级为 **M1 决策节点**——
     /// 模型只做二元选择（点 option / 不点），本类用 `ExecuteM1Perfect` 保证执行段零失败
     /// （入口 CanStart 即 M1ShouldStart、端态 M1EndStateOk 双闸）。M1 行只在 T1/T2 自己的回合 key 齐时出现
     /// （有引导/无引导同表），不再在 T3+ 误出（E20 缺陷 1 的行侧修复）。
@@ -151,7 +151,7 @@ namespace CardCore.AI.NeuralEnv
 
         // ===================================================== 段形（对齐脚本固定段） =====
 
-        /// <summary>分步编码 M1（2026-12-05，docs/绿预组_分步编码实施计划.md 阶段 A）：
+        /// <summary>分步编码 M1（2026-12-05，docs/绿预组策略执行.md §0 / §2；原《绿预组_分步编码实施计划》阶段 A，2026-12-13 并入，旧文全文在提交 `84f17de5`）：
         /// 模型唯一的职责=在 T1/T2 判「现在能不能开」（option 行 vs EndTurn，二元）；
         /// 本方法负责把启动段**完美**执行完，失败路径全部挡在不可逆消耗之前。
         ///
@@ -1085,7 +1085,7 @@ namespace CardCore.AI.NeuralEnv
         /// 铺地被保留集卡死、池到不了 3/6），已回退。原因：绿套的地牌池本来就靠 key 卡充当
         /// （19 沃土/19 精灵/11 归根/11 阿格洛斯），保护过头 = 没有费基。真正的缺陷是
         /// 「即将要打的那张被烧掉」（`T4P2:bloom2:notfound` 8/41），修法应是**只保护指定卡实例**，
-        /// 不是按名字保护 N 张——见 docs/绿预组_执行器验收_20261207.md §3.1。</summary>
+        /// 不是按名字保护 N 张——见 docs/绿预组策略执行.md §2.3；原《绿预组_执行器验收_20261207》§3.1，2026-12-13 并入，旧文全文在提交 `84f17de5`。</summary>
         private static void LayLandsTo(GameCore core, Player me, int target, Dictionary<string, int> retain = null,
             Dictionary<ManaType, int> coverBill = null, HashSet<Card> keep = null, bool allowLastKeyBurn = false)
         {

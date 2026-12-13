@@ -46,6 +46,10 @@ namespace CardCore.Editor
             _fail = 0;
             Debug.Log("[NetVerify] 开始：网络协议回环验证（M1）");
 
+            // 网络事件流投影（2026-12-13 定案：单机局不走网络事件投影）：本验证器的整局段与各联机段都直接读
+            // 投影缓冲（Events / ErrorCount / WasTruncated），整程显式开启；联机段内通道的 Enable/Disable
+            // 与本处嵌套（计数），通道收口不会把投影关掉。跑完成对关闭，不留到编辑器里的单机局。
+            NetEventProjector.Enable();
             try
             {
                 var deck = AiBattleE2E.LoadStandardDeck();
@@ -58,6 +62,7 @@ namespace CardCore.Editor
                 RunFullGameSection(deck);
                 RunIntentSection(deck);
                 RunSelectorSection(deck);
+                RunSelectorSeatGuardSection(deck); // 2026-12-13：目标应答座位校验（错座应答忽略）的回归用例
                 RunHandshakeSection();
                 // 二期 B（v18 EventFeed）：人类座位/观战=FxOnly（演出白名单子集）——测试钩子已删，
                 // 6/7 段断言改为白名单语义 + MatchLogFull 终局全量行；隐藏过滤函数覆盖改走直调取证。
@@ -70,6 +75,10 @@ namespace CardCore.Editor
             {
                 _fail++;
                 Debug.LogError($"[NetVerify] 异常中止：{ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
+            }
+            finally
+            {
+                NetEventProjector.Disable();
             }
 
             Debug.Log($"[NetVerify] 完成：PASS {_pass} / FAIL {_fail}{(_fail == 0 ? " ✅" : " ❌")}");
@@ -692,6 +701,65 @@ namespace CardCore.Editor
                 AllowCancel = false,
             }).GetAwaiter().GetResult();
             Assert(auto.Count == 1, "headless 自动选择路径不受影响（未装 Ex 时走原分支）");
+        }
+
+        // ============================================================
+        // 第三段附：目标反问座位校验（2026-12-13 用户定案）
+        // 口径：效果目标由发动方自己选、代价目标由对手选——谁来选 = 请求的 Chooser；应答座位与之不符 = 错座应答，
+        // 忽略（在途条目保留，等该答的座位作答；超时照旧回落引擎 AutoSelect）。直调 NetworkTargetSelector。
+        // ============================================================
+
+        private static void RunSelectorSeatGuardSection(List<CardData> deck)
+        {
+            Section("3b. 目标反问座位校验（错座应答忽略）");
+            var core = GameCore.Instance;
+            core.InitGame(CardLoader.BuildDeck(deck, 1), CardLoader.BuildDeck(deck, 1));
+
+            // 两类请求各验一遍：效果目标 Chooser=发动方；代价目标 Chooser=对手
+            for (int pass = 0; pass < 2; pass++)
+            {
+                string kind = pass == 0 ? "效果" : "代价";
+                var chooser = pass == 0 ? core.Player1 : core.Player2;
+                int chooserSeat = NetEntityMapper.SeatOf(chooser);
+                int otherSeat = 1 - chooserSeat;
+                var sent = new List<MsgSelectRequest>();
+                var selector = new NetworkTargetSelector
+                {
+                    SendAsync = msg => { sent.Add(msg); return UniTask.CompletedTask; },
+                };
+                var request = new TargetSelectionRequest
+                {
+                    Chooser = chooser, IsCostTarget = pass == 1, Title = "座位校验", MinCount = 1, MaxCount = 1,
+                };
+                request.Candidates.Add(pass == 0 ? core.Player2 : core.Player1);
+                var pending = selector.SelectAsync(request, new[] { "候选" }, 30f);
+
+                Assert(sent.Count == 1 && selector.HasPending, $"{kind}目标：反问已下发且在途");
+                int requestId = sent[0].RequestId;
+                Assert(sent[0].ChooserSeat == chooserSeat,
+                    $"{kind}目标：请求 ChooserSeat={sent[0].ChooserSeat}（应={chooserSeat}）");
+
+                // 错座应答：不消费、带诊断、在途保留、await 点不动
+                bool wrong = selector.TryComplete(new MsgSelectResponse { RequestId = requestId, Indices = new[] { 0 } },
+                    otherSeat, out var reject);
+                Assert(!wrong && !string.IsNullOrEmpty(reject) && selector.HasPending && pending.Status == UniTaskStatus.Pending,
+                    $"{kind}目标：错座应答（座位 {otherSeat}）被忽略——consumed={wrong}，HasPending={selector.HasPending}，reject={reject ?? "<null>"}");
+
+                // 未知 RequestId：不消费、无诊断（会话层按原口径回执）
+                bool unknown = selector.TryComplete(new MsgSelectResponse { RequestId = requestId + 1000, Indices = new[] { 0 } },
+                    chooserSeat, out var rejectUnknown);
+                Assert(!unknown && string.IsNullOrEmpty(rejectUnknown) && selector.HasPending,
+                    $"{kind}目标：未知 RequestId 不消费在途条目");
+
+                // 本座应答：消费并唤醒 await 点
+                bool own = selector.TryComplete(new MsgSelectResponse { RequestId = requestId, Indices = new[] { 0 } },
+                    chooserSeat, out reject);
+                Assert(own && string.IsNullOrEmpty(reject) && !selector.HasPending, $"{kind}目标：本座应答消费在途条目");
+                Assert(pending.Status == UniTaskStatus.Succeeded, $"{kind}目标：本座应答后 SelectAsync 完成");
+                var picked = pending.Status == UniTaskStatus.Succeeded ? pending.GetAwaiter().GetResult() : null;
+                Assert(picked != null && picked.Count == 1 && picked[0] == 0,
+                    $"{kind}目标：本座所选生效（结果={(picked == null ? "null" : string.Join(",", picked))}）");
+            }
         }
 
         // ============================================================

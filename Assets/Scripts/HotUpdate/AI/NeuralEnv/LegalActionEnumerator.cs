@@ -449,7 +449,7 @@ namespace CardCore.AI.NeuralEnv
         /// static 字段=同 EquivalentFoldEnabled 惯例（编辑器反射可翻转）。</summary>
         public static string PicksMode = "macro";
 
-        /// <summary>P2 单步教师（2026-12-07，docs/绿预组_P2_单步教师_20261207.md §1.4）：按匹配键
+        /// <summary>P2 单步教师（2026-12-07，docs/绿预组策略执行.md §3；原《绿预组_P2_单步教师_20261207》§1.4，2026-12-13 并入，旧文全文在提交 `84f17de5`）：按匹配键
         /// 找动作行下标。匹配键：`Type`、`Card`（同引用；macro 铺地行双方均 null）、`ModeIndex`
         /// （铺地=锁色/出牌=抉择档）、`PickMode`（macro 铺地行=3 与逐张行区分）；want.Targets 非空
         /// 再比 Targets **集合**（个数一致 + 逐元素同引用，顺序无关——提交行规范化重排）。

@@ -12,6 +12,9 @@ namespace SynergyUI
     //（Replay 分支：PreOps→View→Ops→时间轴→Combat→节拍——BattlePacing 快列，缺省 350ms）；交互全关（无 Wire/无扇交互/无引擎闸）；
     // 战报面板=时间轴（全量行预铺、当前行高亮、点击行 SeekTo 续播）；认输键改「退出复盘」。
 
+    /// <summary>
+    /// BattleScreen·复盘回放：回放入场、视图应用、暂停钮与三种步进宿主（回放/实时/联机）。类总览见 BattleScreen.cs。
+    /// </summary>
     public sealed partial class BattleScreen : UIScreen
     {
         private ReplayFilmSource _replaySource; // 回放剧本源（一次性消费——OnExit 随屏清）

@@ -38,17 +38,25 @@ namespace CardCore
 
         private static readonly List<MatchLogEntry> _entries = new List<MatchLogEntry>();
         private static bool _started;
+        private static EventManager _subscribedBus; // 订阅时所在的事件总线实例（EnsureStarted 据此判断总线是否被重建）
         private static bool _truncated;
 
         /// <summary>每条事件入缓冲时触发（Editor 播报器/UI 即时行输出用；无订阅者零成本）</summary>
         public static event Action<MatchLogEntry> Appended;
 
-        /// <summary>开始记录（幂等；GameCore.Reset / 编辑器入口调用）</summary>
+        /// <summary>开始记录（幂等；GameCore.Reset / 编辑器入口调用）。
+        /// 总线换了实例就重订（2026-12-13）：关掉域重载后本类的静态标记跨 Play 存活，而 UIBootstrap 进 Play 时
+        /// <c>EventManager.ResetInstance</c> 重建总线——旧订阅随旧实例消失，只看 <c>_started</c> 会让第二局起整局零战报。
+        /// 开着域重载时每次进 Play 都是全新静态，走到的是原路径。</summary>
         public static void EnsureStarted()
         {
-            if (_started) return;
+            var bus = EventManager.Instance;
+            if (_started && ReferenceEquals(_subscribedBus, bus)) return;
+            if (_started && _subscribedBus != null)
+                _subscribedBus.AnyPublished -= OnAnyPublished; // 旧总线仍在被引用时解订，防双收
+            _subscribedBus = bus;
             _started = true;
-            EventManager.Instance.AnyPublished += OnAnyPublished;
+            bus.AnyPublished += OnAnyPublished;
         }
 
         /// <summary>清空缓冲（GameCore.Reset 调用；跨局不残留）</summary>

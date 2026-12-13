@@ -16,6 +16,9 @@ using Tide.HotUpdate;
 
 namespace SynergyUI
 {
+    /// <summary>
+    /// BattleScreen·信息栏与技能：目标选择态判定、角色区点击、技能费用文案与发动、投降、选择提示构建。类总览见 BattleScreen.cs。
+    /// </summary>
     public sealed partial class BattleScreen : UIScreen
     {
         // ======================================== 英雄区（2026-10-13 区域变化：技能与角色同区） ========================================

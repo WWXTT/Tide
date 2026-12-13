@@ -12,6 +12,9 @@ using UInputField = TMPro.TMP_InputField;
 
 namespace SynergyUI
 {
+    /// <summary>
+    /// EffectComposerScreen·光环面板：面板装配、箭头选择器、光环规则卡与条目卡。类总览见 EffectComposerScreen.cs。
+    /// </summary>
     public sealed partial class EffectComposerScreen : UIScreen
     {
         // ======================================== 光环模式（箭头+条目随效果合成，挂卡并集） ========================================
@@ -23,7 +26,10 @@ namespace SynergyUI
         /// 连接光环=光环槽（增益条目卡——aura-card 克隆、编辑走卡内 editor，恒箭头档无作用面下拉）
         /// + 槽底连接箭头盒（arrow-picker 预制体实例，必选≥1 支），条目库点击整组替换；
         /// 范围光环=范围光环槽（仪典卡+属性降低条目卡——作用面随极性钉死/属性降低恒对方）——无箭头。
-        /// 两面共用 tpl-aura-slot 模板；单槽单选——库点击即替换上一个选中。</summary>
+        /// 两面共用 tpl-aura-slot 模板；单槽单选——库点击即替换上一个选中。
+        /// 2026-12-13 结构重排（行为零漂移）：本方法只留槽骨架（克隆/标题/选中）与连接面内容校验，
+        /// 两面分区下沉——范围面=<see cref="BuildRangeAuraFace"/>、连接面条目段=
+        /// <see cref="BuildLinkAuraEntries"/>、连接箭头盒=<see cref="BuildAuraArrowBox"/>。</summary>
         private void MakeAuraPanel(RectTransform parent)
         {
             var h = _graph.header;
@@ -42,47 +48,82 @@ namespace SynergyUI
             MarkSelected(slot, SelKind.Parallel, 0);
             SelectOnClick(slot, SelKind.Parallel, 0, false);
 
-            // ---- 范围光环面（2026-10-30 属性降低入范围光环）：仪典步 + 负属性条目（无箭头） ----
             if (_mode == ComposeMode.RangeAura)
             {
-                h.ArrowDirections = 0; // 范围光环恒无箭头（仪典按作用面、属性降低按对方侧——写盘一致）
-                h.LinkAuras ??= new List<LinkAuraData>();
-                // 条目归属归一：本面只留负属性条目（增益/关键词条目属连接光环——防御旧档/旁路），
-                // scope 恒对方（3）——极性 −1 单侧口径
-                if (h.LinkAuras.Count > 0)
-                {
-                    h.LinkAuras = h.LinkAuras.Where(a => a != null
-                        && !string.IsNullOrEmpty(a.stat) && a.value < 0).ToList();
-                    foreach (var a in h.LinkAuras) a.scope = 3;
-                }
-                MakeHint(parent, "范围光环＝仪典/属性降低：载体入场即挂，离场/被无效即失效——不占连接位；"
-                    + "载体可为生物/结界（2026-12-03），卡组可带多张同名（添加仅弹窗警告），"
-                    + "场上同名光环生效时双方都无法使用带该光环的卡"
-                    + "（作用面随极性钉死：增益仅己方、减益仅对方，单侧档计价 ×1.5）；"
-                    + "属性降低仅对方生物生效，双方各挂一份可叠加");
-                int ritual = 0, foreign = 0;
-                foreach (var s in _graph.steps ?? new List<EffectStepData>())
-                {
-                    if (s?.kind != 0 || s.atomic == null) { if (s != null) foreign++; continue; }
-                    if (!IsRitualStepRow(AtomicEffectTable.GetByHashId(s.atomic.refId))) { foreign++; continue; }
-                    if (ritual == 0) MakeAuraRuleCard(slot, s.atomic); // 仪典卡=摘要+作用面（光环专用卡）
-                    ritual++;
-                }
-                for (int i = 0; i < h.LinkAuras.Count; i++)
-                    MakeAuraEntryCard(slot, i); // 属性降低条目卡（数值可调——恒负、恒对方）
-                if (ritual == 0 && h.LinkAuras.Count == 0)
-                    MakeHint(slot, "尚无内容——右侧仪典库/属性降低条目点击选择（新选即替换）");
-                else if (ritual > 1)
-                    MakeHint(slot, $"已装 {ritual} 条仪典——通常一条就够；同名光环在场时，带同 ID 光环的卡"
-                        + "无法使用（多的会用不出去，但不会被送墓）");
-                if (foreign > 0)
-                    MakeHint(slot, $"另有 {foreign} 步非仪典内容（历史数据）——本面不展示，保存时原样保留");
-                _slotZones.Add(MakeZone(slot, () => RuleAtomCount(_graph) == 0 && ValidAuraCount(h.LinkAuras) == 0
-                    ? "范围光环至少配一条仪典或属性降低条目——右侧点击选择" : null));
+                BuildRangeAuraFace(parent, slot, h);
                 return;
             }
-
-            // ---- 连接光环面（2026-10-30 只留增益）：条目+箭头（仪典/属性降低不入——切「范围光环」配） ----
+            BuildLinkAuraEntries(parent, slot, h);
+            BuildAuraArrowBox(slot, h);
+            // 校验：至少一条有效光环内容 + 关键词条目须位 5 可挂 + 效果引用须可授予（仪典唯一性属规则光环面）
+            _slotZones.Add(MakeZone(slot, () =>
+            {
+                if (ValidAuraCount(h.LinkAuras) == 0)
+                    return "无有效光环内容——至少配一条条目（空条目保存时剔除）";
+                foreach (var a in h.LinkAuras)
+                {
+                    if (a == null) continue;
+                    if (!string.IsNullOrEmpty(a.keyword)
+                        && !ComposerCatalog.IsAuraMountableKeyword(a.keyword))
+                        return $"关键词「{a.keyword}」不可作光环——表行标「不可作为连接光环」"
+                             + "（真消耗型生效后移除，与光环 live-query 持续语义冲突）；请改选下拉中的可挂关键词";
+                    // 效果引用条目（2026-11-05）：悬空/资格不符拦截（AuraGrantRejectReason 单源；
+                    // Get 不告警防校验循环刷屏，装载闸有 Warn 兜底）
+                    if (!string.IsNullOrEmpty(a.effectRef))
+                    {
+                        var dto = EffectsLibrary.Get(a.effectRef);
+                        var reject = dto == null ? "引用不在效果库（悬空——效果可能已被删除）"
+                            : EffectEligibility.AuraGrantRejectReason(EffectSlim.ToCardEffect(dto));
+                        if (reject != null)
+                            return $"效果「{a.effectRef}」{reject}——请改选效果库中的可授予效果";
+                    }
+                }
+                return null;
+            }));
+        }
+        /// <summary>范围光环面（MakeAuraPanel 的 RangeAura 分支；2026-10-30 属性降低入范围光环）：仪典步 +
+        /// 负属性条目（无箭头）。</summary>
+        private void BuildRangeAuraFace(RectTransform parent, RectTransform slot, CardEffectData h)
+        {
+            h.ArrowDirections = 0; // 范围光环恒无箭头（仪典按作用面、属性降低按对方侧——写盘一致）
+            h.LinkAuras ??= new List<LinkAuraData>();
+            // 条目归属归一：本面只留负属性条目（增益/关键词条目属连接光环——防御旧档/旁路），
+            // scope 恒对方（3）——极性 −1 单侧口径
+            if (h.LinkAuras.Count > 0)
+            {
+                h.LinkAuras = h.LinkAuras.Where(a => a != null
+                    && !string.IsNullOrEmpty(a.stat) && a.value < 0).ToList();
+                foreach (var a in h.LinkAuras) a.scope = 3;
+            }
+            MakeHint(parent, "范围光环＝仪典/属性降低：载体入场即挂，离场/被无效即失效——不占连接位；"
+                + "载体可为生物/结界（2026-12-03），卡组可带多张同名（添加仅弹窗警告），"
+                + "场上同名光环生效时双方都无法使用带该光环的卡"
+                + "（作用面随极性钉死：增益仅己方、减益仅对方，单侧档计价 ×1.5）；"
+                + "属性降低仅对方生物生效，双方各挂一份可叠加");
+            int ritual = 0, foreign = 0;
+            foreach (var s in _graph.steps ?? new List<EffectStepData>())
+            {
+                if (s?.kind != 0 || s.atomic == null) { if (s != null) foreign++; continue; }
+                if (!IsRitualStepRow(AtomicEffectTable.GetByHashId(s.atomic.refId))) { foreign++; continue; }
+                if (ritual == 0) MakeAuraRuleCard(slot, s.atomic); // 仪典卡=摘要+作用面（光环专用卡）
+                ritual++;
+            }
+            for (int i = 0; i < h.LinkAuras.Count; i++)
+                MakeAuraEntryCard(slot, i); // 属性降低条目卡（数值可调——恒负、恒对方）
+            if (ritual == 0 && h.LinkAuras.Count == 0)
+                MakeHint(slot, "尚无内容——右侧仪典库/属性降低条目点击选择（新选即替换）");
+            else if (ritual > 1)
+                MakeHint(slot, $"已装 {ritual} 条仪典——通常一条就够；同名光环在场时，带同 ID 光环的卡"
+                    + "无法使用（多的会用不出去，但不会被送墓）");
+            if (foreign > 0)
+                MakeHint(slot, $"另有 {foreign} 步非仪典内容（历史数据）——本面不展示，保存时原样保留");
+            _slotZones.Add(MakeZone(slot, () => RuleAtomCount(_graph) == 0 && ValidAuraCount(h.LinkAuras) == 0
+                ? "范围光环至少配一条仪典或属性降低条目——右侧点击选择" : null));
+        }
+        /// <summary>连接光环面条目段（MakeAuraPanel 的连接面；2026-10-30 只留增益）：增益/关键词/效果条目卡
+        ///（仪典/属性降低不入——切「范围光环」配）。</summary>
+        private void BuildLinkAuraEntries(RectTransform parent, RectTransform slot, CardEffectData h)
+        {
             MakeHint(parent, "光环＝持续增益：作用对象=箭头指向格的当前占据者（断链/离场即失效）——"
                 + "无作用面档/全体档；关键词条目恒含角色（指向角色格=投递角色），属性条目只作用于生物；"
                 + "效果条目=箭头指向的单位视为持有该触发效果（仅生物可挂的一回合一次/稀有档·无代价效果可授予，2026-11-05；"
@@ -105,9 +146,11 @@ namespace SynergyUI
                 MakeHint(slot, "尚无光环——右侧增益库点击选择（属性/关键词/效果；新选即替换旧选）");
             MakeHint(slot, "条目费=行锚×量级×目标数量档（1/1.5/2/3——2 支×1.5、3 支×2、4 支×3；"
                 + "关键词条目恒含角色=5 档按 3；效果条目=效果锚价×同档，触发不另收元素费）；光环默认持续——不收持续费");
-
-            // ---- 连接箭头（2026-10-09 迁入光环槽底部——跨级克隆 tpl-arrows 进 slot；
-            //      存在连接方向档条目才显示；作用面档条目不依赖箭头） ----
+        }
+        /// <summary>连接箭头盒（2026-10-09 迁入光环槽底部；存在连接方向档条目才显示，作用面档条目不依赖箭头）：
+        /// 跨级克隆 tpl-arrows 进 slot，含箭头计数标签、方向选择与两道校验区。</summary>
+        private void BuildAuraArrowBox(RectTransform slot, CardEffectData h)
+        {
             _arrowCountLabel = null; // 随面板重建作废（防悬挂引用写已销毁对象）
             if (AnyArrowModeEntry(h))
             {
@@ -137,31 +180,6 @@ namespace SynergyUI
                         ? $"连接箭头最多 {MaxLinkArrows} 支（一个单位相邻生物最多 {MaxLinkArrows} 个——第 5 支会自动顶掉最早选的一支）" : null));
                 }
             }
-            // 校验：至少一条有效光环内容 + 关键词条目须位 5 可挂 + 效果引用须可授予（仪典唯一性属规则光环面）
-            _slotZones.Add(MakeZone(slot, () =>
-            {
-                if (ValidAuraCount(h.LinkAuras) == 0)
-                    return "无有效光环内容——至少配一条条目（空条目保存时剔除）";
-                foreach (var a in h.LinkAuras)
-                {
-                    if (a == null) continue;
-                    if (!string.IsNullOrEmpty(a.keyword)
-                        && !ComposerCatalog.IsAuraMountableKeyword(a.keyword))
-                        return $"关键词「{a.keyword}」不可作光环——表行标「不可作为连接光环」"
-                             + "（真消耗型生效后移除，与光环 live-query 持续语义冲突）；请改选下拉中的可挂关键词";
-                    // 效果引用条目（2026-11-05）：悬空/资格不符拦截（AuraGrantRejectReason 单源；
-                    // Get 不告警防校验循环刷屏，装载闸有 Warn 兜底）
-                    if (!string.IsNullOrEmpty(a.effectRef))
-                    {
-                        var dto = EffectsLibrary.Get(a.effectRef);
-                        var reject = dto == null ? "引用不在效果库（悬空——效果可能已被删除）"
-                            : EffectEligibility.AuraGrantRejectReason(EffectSlim.ToCardEffect(dto));
-                        if (reject != null)
-                            return $"效果「{a.effectRef}」{reject}——请改选效果库中的可授予效果";
-                    }
-                }
-                return null;
-            }));
         }
 
         /// <summary>steps 中的规则光环原子数（光环槽内仪典计数——全局唯一提醒用）。</summary>

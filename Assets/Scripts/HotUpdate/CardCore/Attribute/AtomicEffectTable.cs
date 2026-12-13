@@ -349,13 +349,6 @@ namespace CardCore.Attribute
         /// <summary>别名表只读快照（体检/工具用）：旧 id → 现行 id。</summary>
         public static IReadOnlyDictionary<string, string> AliasMap => _aliasMap;
 
-        /// <summary>
-        /// 反查行 ID（EffectSlim.ToRef 用）：EffectType + 实例域 → 表 ID 列 8-hex。
-        /// 规则：实例域非空且与某行表级域**集合相等**且唯一 → 该行；否则取该类型**末次注册行**
-        /// （与 GetByType 覆写语义一致——同枚举多行时运行时读的就是末行）。无行返回 null。
-        /// </summary>
-
-
         /// <summary>通过 AtomicEffectType 获取配置</summary>
         public static AtomicEffectConfig GetByType(AtomicEffectType type)
         {

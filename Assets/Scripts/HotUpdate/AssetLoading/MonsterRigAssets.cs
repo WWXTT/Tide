@@ -238,13 +238,6 @@ namespace Tide.HotUpdate
             return best;
         }
 
-        /// <summary>模型程序动画目录配置文本（Configs 组 TextAsset，地址=文件名；
-        /// MonsterRigCatalog 在真机的数据源）。null=包缺失或未收录（json 现由 git 托管，
-        /// 见 MonsterRigCatalog.ConfigRelativePath）。</summary>
-        public static string CatalogText()
-            => HotUpdateAssets.LoadText(
-                "MonsterRigCatalog", "Configs/MonsterRigCatalog.json");
-
         /// <summary>可选模型名（=prefab 名=源目录名，Ordinal 排序）。打包侧只收 prefab+预览图齐全的目录，
         /// 名单即全部可选。返回的数组为共享实例，调用方勿改写。</summary>
         public static string[] Names()

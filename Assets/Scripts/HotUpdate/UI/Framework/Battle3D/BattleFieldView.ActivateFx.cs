@@ -66,6 +66,11 @@ namespace SynergyUI
         public static float PulsePeriodSeconds = 1.1f;
     }
 
+    /// <summary>
+    /// BattleFieldView·效果发动演出：单位浮起/放大、透明卡框（玻璃轨实例）生成/逐帧推进/销毁、卡面高亮。
+    /// 2026-12-13 文件拆分（行为零漂移，成员指纹逐一相同）：玻璃轨网格几何（BuildActivateFrameMesh 与段数常量）
+    /// 独立成 BattleFieldView.ActivateFrameMesh.cs；观感参数 UnitActivateTuning 仍住本文件上方。
+    /// </summary>
     public sealed partial class BattleFieldView
     {
         // ======================================== 效果发动：卡牌本体高亮上浮 + 透明卡框玻璃折射（2026-12-13 用户定案） ========================================
@@ -97,7 +102,6 @@ namespace SynergyUI
             public Vector3 BaseScale;  // 首次浮起前的 wrapper 本地缩放（战场常态恒 1）
             public int Version;        // 场次号：同一单位接连发动=新场接力，旧场发现易主即停手
         }
-
         /// <summary>一枚透明卡框（玻璃轨实例，挂单位 wrapper 下：随单位落回、随 wrapper 销毁）。</summary>
         private sealed class ActivateFrame
         {
@@ -110,7 +114,6 @@ namespace SynergyUI
             public float StartAt;          // 出发延迟（秒）
             public float HueOffset;        // 各层光谱错位
         }
-
         private const string GlassMatPath = "Assets/Art/Materials/BattleActivateGlass_Mat.asset";         // 正面材质（Cull Back）
         private const string GlassBackMatPath = "Assets/Art/Materials/BattleActivateGlass_Back_Mat.asset"; // 背面材质（Cull Front，先画）
         private const string CardGlowMatPath = "Assets/Art/Materials/BattleActivateGlow_Card_Mat.asset";
@@ -119,7 +122,6 @@ namespace SynergyUI
         private static Mesh s_frameMesh;                      // 玻璃轨网格（尺寸参数变了重建；退出 Play 被 Unity 销毁=假空即重建）
         private static Vector4 s_frameMeshKey;                // 建网格时的参数（卡宽/卡高/截面宽/截面高）
         private static readonly MaterialPropertyBlock s_mpb = new MaterialPropertyBlock(); // 逐实例参数写入用的暂存块（不逐帧分配）
-
         /// <summary>域重载关闭（Enter Play Mode Options）防跨 Play 残留：静态缓存清位（同 BattleVfxFx 口径）。</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetActivateStatics()
@@ -132,7 +134,6 @@ namespace SynergyUI
             s_frameMesh = null;
             s_frameMeshKey = Vector4.zero;
         }
-
         /// <summary>效果发动演出（BattleFxKind.Activate 执行口）：Target=发动来源的场上单位。单位不在
         /// 视图/已死亡/开关关=静默返回。返回时机=上浮段到位（本帧后续演出指令此刻起在浮起状态下播）；
         /// 顶部停留+落回是 fire-and-forget 尾段，但视觉门由尾段持有到落回完毕（finally 归还）——
@@ -159,7 +160,6 @@ namespace SynergyUI
                 }
             }
         }
-
         // ---------------------------------------------------------------- 素材
 
         /// <summary>材质资产就绪（首访加载；缺件告警一次，调用方降级为只做上浮）。背面玻璃材质可选：
@@ -179,7 +179,6 @@ namespace SynergyUI
             }
             return _glassMat != null && _cardGlowMat != null;
         }
-
         /// <summary>URP 是否开了 Opaque Texture（玻璃折射的采样来源）。HotUpdate 程序集不引用 URP 类型——
         /// 反射读管线资产的 supportsCameraOpaqueTexture；读不到按「有」处理（不拦演出）。</summary>
         private static bool SceneColorAvailable()
@@ -202,7 +201,6 @@ namespace SynergyUI
             }
             return ok;
         }
-
         /// <summary>卡面在单位 wrapper 空间里的尺寸（宽×高）：取脚下卡背的实际缩放折算——面片是单位 Quad，
         /// lossyScale 即世界边长；wrapper 当前带着激活缩放时一并折掉。**不读 CardPlateMetrics.Width**：
         /// 该值建件时除以预制体烘焙缩放后直接覆盖了本地缩放（UnitCardPlate.ApplyVisual），实际渲染
@@ -214,7 +212,6 @@ namespace SynergyUI
                 Mathf.Abs(ls.x) / Mathf.Max(1e-4f, Mathf.Abs(ws.x)),
                 Mathf.Abs(ls.y) / Mathf.Max(1e-4f, Mathf.Abs(ws.y)));
         }
-
         /// <summary>玻璃轨网格：按卡面实渲尺寸/截面参数取或建（参数变了重建；旧网格销毁）。</summary>
         private static Mesh ActivateFrameMesh(Vector2 cardSize)
         {
@@ -229,12 +226,10 @@ namespace SynergyUI
             s_frameMeshKey = key;
             return s_frameMesh;
         }
-
         // ---------------------------------------------------------------- 单位：上浮放大
 
         private static ActivateFloat FloatOf(UnitVisual v)
             => v.Activate ?? (v.Activate = new ActivateFloat { BaseScale = v.Wrapper.localScale });
-
         /// <summary>写当前高度/倍率（偏移记账：位置只加增量，缩放=基准×倍率）。wrapper 已销毁=无操作。</summary>
         private static void ActivateApply(UnitVisual v, ActivateFloat st, float height, float mul)
         {
@@ -245,18 +240,15 @@ namespace SynergyUI
             st.Mul = mul;
             w.localScale = Vector3.Scale(st.BaseScale, Vector3.one * mul);
         }
-
         /// <summary>瞬时归位（撤净偏移、缩放回基准）。从未浮起/wrapper 已销毁=无操作。</summary>
         private static void ActivateRestore(UnitVisual v)
         {
             if (v.Activate == null || v.Wrapper == null) return;
             ActivateApply(v, v.Activate, 0f, 1f);
         }
-
         /// <summary>卡牌本体（用户规格）的世界高度/放大：规格单位 × SpecUnitToWorld。</summary>
         private static float CardLiftWorld => Mathf.Max(0f, UnitActivateTuning.CardLiftSpec) * Mathf.Max(0f, UnitActivateTuning.SpecUnitToWorld);
         private static float FrameLiftWorld => Mathf.Max(0f, UnitActivateTuning.FrameLiftSpec) * Mathf.Max(0f, UnitActivateTuning.SpecUnitToWorld);
-
         /// <summary>上浮段：单位（模型+脚下卡）从当前高度/倍率缓出到卡牌本体规格（同一单位接连发动=从现状接力）；
         /// 脚下卡背切跟随（UnitCardPlate.SetFollow——卡随单位走）；卡面高亮起手闪到峰值再回落到持续亮度。
         /// 单位销毁/场次易主=提前返回。</summary>
@@ -283,7 +275,6 @@ namespace SynergyUI
                 await UniTask.Yield();
             }
         }
-
         /// <summary>尾段（fire-and-forget，自持视觉门到落回）：顶部停留（卡框逐层从卡的边框飞到位并呼吸）→
         /// 卡框淡出上飘 / 卡面高亮收 / 单位落回并行 → 收尾。停留时长=本帧其余演出在途期间（本演出自占
         /// 1 票，门计数&gt;1 即还有别人），不低于最短停留（另保底等卡框全部到位）、不超过上限。
@@ -348,7 +339,6 @@ namespace SynergyUI
                 EndVisual();
             }
         }
-
         // ---------------------------------------------------------------- 卡面高亮
 
         /// <summary>取/建单位的卡面高亮覆盖片（材质缺=返 null：只做上浮不高亮）。</summary>
@@ -357,7 +347,6 @@ namespace SynergyUI
             if (v.CardPlate == null || !ActivateMatsReady()) return null;
             return v.CardPlate.EnsureGlow(_cardGlowMat);
         }
-
         /// <summary>写卡面高亮的显隐与明暗（Tide/BattleActivateGlow 的 _Alpha/_Intensity，经 MPB）。</summary>
         private static void SetActivateGlow(Renderer glow, float alpha, float intensity)
         {
@@ -370,7 +359,6 @@ namespace SynergyUI
             s_mpb.SetFloat("_Intensity", Mathf.Max(0f, intensity));
             glow.SetPropertyBlock(s_mpb);
         }
-
         // ---------------------------------------------------------------- 透明卡框
 
         /// <summary>建卡框各层（玻璃轨实例，挂单位 wrapper 下）。出发位=卡面中心上方（外沿贴卡边框、贴着
@@ -421,7 +409,6 @@ namespace SynergyUI
                 });
             }
         }
-
         /// <summary>卡框逐帧推进：t=停留期已过秒数；fade=整体淡入淡出系数（0=全透明）。每层到点才显，
         /// 从卡的边框缓出飞到自己的终点（份额 × 上浮量/放大量），淡出期多飘 8% 作余韵。</summary>
         private static void UpdateActivateFrames(List<ActivateFrame> frames, float t, float fade,
@@ -452,7 +439,6 @@ namespace SynergyUI
                 f.Rend.SetPropertyBlock(f.Mpb);
             }
         }
-
         private static void DestroyActivateFrames(List<ActivateFrame> frames)
         {
             for (int i = 0; i < frames.Count; i++)
@@ -463,114 +449,6 @@ namespace SynergyUI
                 else Object.DestroyImmediate(f.T.gameObject);
             }
             frames.Clear();
-        }
-
-        // ---------------------------------------------------------------- 玻璃轨网格
-
-        private const int FrameArcSegments = 6;     // 每个圆角的弧段数
-        private const int FrameEdgeSegments = 2;    // 每条直边的段数
-        private const int FrameProfileSegments = 6; // 截面（半椭圆）段数
-
-        /// <summary>透明卡框网格：沿圆角矩形卡边框扫掠的半椭圆截面玻璃轨（XZ 平放、Y 向上，单位=世界
-        /// 单位）。外沿贴卡边框（半宽 w/2、半高 h/2、圆角 cornerR），截面宽 band、高 thick；法线=椭圆
-        /// 法线（连续，硬边不出折角）——真玻璃 shader（Tide/BattleActivateGlass）靠它算折射/菲涅耳/高光。
-        /// 底面敞开（贴着卡面看不见）；两端沿轮廓闭合无需端盖。uv.x=沿边框周向 0..1（光谱铺开用）。
-        /// 同一份三角形铺成两个子网格：材质槽 0=背面材质（Cull Front）、槽 1=正面材质（Cull Back）——
-        /// 先背后正的实心玻璃层次（绕序=Unity 正面口径：从法线一侧看顺时针，与内置 Quad 同向，2026-12-13 普查 384/384）。</summary>
-        private static Mesh BuildActivateFrameMesh(float w, float h, float band, float thick, float cornerR)
-        {
-            // ① 外轮廓采样：点 / 外法线 / 累计长度（圆角矩形：4 段圆弧 + 4 条直边）
-            float a = w * 0.5f, b = h * 0.5f;
-            float r = Mathf.Clamp(cornerR, 0f, Mathf.Min(a, b) - 1e-4f);
-            float cx = a - r, cz = b - r; // 四个圆角圆心的半距
-            var centers = new[]
-            {
-                new Vector2(cx, cz), new Vector2(-cx, cz), new Vector2(-cx, -cz), new Vector2(cx, -cz),
-            };
-            int samples = 4 * (FrameArcSegments + FrameEdgeSegments);
-            var pts = new Vector2[samples + 1];   // 末位=闭合重复首采样（uv 接缝）
-            var nrm = new Vector2[samples + 1];
-            var cum = new float[samples + 1];
-            int n = 0;
-            for (int c = 0; c < 4; c++)
-            {
-                for (int k = 0; k < FrameArcSegments; k++)
-                {
-                    float rad = (c * 90f + 90f * k / FrameArcSegments) * Mathf.Deg2Rad;
-                    var d = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
-                    pts[n] = centers[c] + d * r;
-                    nrm[n] = d;
-                    n++;
-                }
-                // 本圆角收尾处到下一圆角起点之间的直边
-                float endRad = (c + 1) * 90f * Mathf.Deg2Rad;
-                var nd = new Vector2(Mathf.Cos(endRad), Mathf.Sin(endRad));
-                Vector2 from = centers[c] + nd * r;
-                Vector2 to = centers[(c + 1) % 4] + nd * r;
-                for (int j = 0; j < FrameEdgeSegments; j++)
-                {
-                    pts[n] = Vector2.Lerp(from, to, (float)j / FrameEdgeSegments);
-                    nrm[n] = nd;
-                    n++;
-                }
-            }
-            pts[samples] = pts[0];
-            nrm[samples] = nrm[0];
-            for (int i = 1; i <= samples; i++) cum[i] = cum[i - 1] + Vector2.Distance(pts[i - 1], pts[i]);
-            float total = Mathf.Max(1e-6f, cum[samples]);
-
-            // ② 沿轮廓扫掠半椭圆截面：φ=0 外沿（法线朝外水平）→ π/2 顶（朝上）→ π 内沿（朝内水平）
-            int rows = FrameProfileSegments + 1, cols = samples + 1;
-            var verts = new Vector3[rows * cols];
-            var norms = new Vector3[verts.Length];
-            var uvs = new Vector2[verts.Length];
-            float halfBand = Mathf.Max(1e-5f, band * 0.5f);
-            float hgt = Mathf.Max(1e-5f, thick);
-            for (int i = 0; i < cols; i++)
-            {
-                Vector2 p = pts[i], d = nrm[i];
-                float u = cum[i] / total;
-                for (int k = 0; k < rows; k++)
-                {
-                    float phi = Mathf.PI * k / FrameProfileSegments;
-                    float cos = Mathf.Cos(phi), sin = Mathf.Sin(phi);
-                    float across = halfBand * cos - halfBand; // 相对外沿：0=外沿，-band=内沿
-                    int idx = i * rows + k;
-                    verts[idx] = new Vector3(p.x + d.x * across, hgt * sin, p.y + d.y * across);
-                    norms[idx] = new Vector3(d.x * cos / halfBand, sin / hgt, d.y * cos / halfBand).normalized;
-                    uvs[idx] = new Vector2(u, (float)k / FrameProfileSegments);
-                }
-            }
-
-            // ③ 三角面：绕序按「几何法向与顶点法线同向」定（Unity 正面=从法线一侧看顺时针）；退化面跳过
-            var tris = new List<int>(samples * FrameProfileSegments * 6);
-            for (int i = 0; i < samples; i++)
-                for (int k = 0; k < FrameProfileSegments; k++)
-                {
-                    int a0 = i * rows + k, b0 = a0 + 1, c0 = a0 + rows, d0 = c0 + 1; // (i,k) (i,k+1) (i+1,k) (i+1,k+1)
-                    PushFrameTri(tris, verts, norms, a0, b0, c0);
-                    PushFrameTri(tris, verts, norms, b0, d0, c0);
-                }
-
-            var mesh = new Mesh { name = "BattleActivateFrame" };
-            mesh.SetVertices(verts);
-            mesh.SetNormals(norms);
-            mesh.SetUVs(0, uvs);
-            mesh.subMeshCount = 2; // 槽 0=背面材质、槽 1=正面材质（同一份三角形，见方法注）
-            mesh.SetTriangles(tris, 0);
-            mesh.SetTriangles(tris, 1);
-            mesh.RecalculateBounds();
-            return mesh;
-        }
-
-        private static void PushFrameTri(List<int> tris, Vector3[] verts, Vector3[] norms, int v0, int v1, int v2)
-        {
-            var geo = Vector3.Cross(verts[v1] - verts[v0], verts[v2] - verts[v0]);
-            if (geo.sqrMagnitude < 1e-14f) return; // 退化（尖角处重合点）
-            bool front = Vector3.Dot(geo, norms[v0] + norms[v1] + norms[v2]) > 0f;
-            tris.Add(v0);
-            tris.Add(front ? v1 : v2);
-            tris.Add(front ? v2 : v1);
         }
     }
 }

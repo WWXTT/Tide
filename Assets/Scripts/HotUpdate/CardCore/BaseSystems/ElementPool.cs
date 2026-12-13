@@ -249,7 +249,7 @@ namespace CardCore
             // ② 主动效果锚价（效果真正需要的元素——构筑期不占卡费、运行时现付，口径同 SpellCastAnchor）：
             //    逐主动效果 ×（含抉择步时）逐模式并入
             int anchorModes = Math.Max(1, CostDerivationService.GetModeCount(data));
-            foreach (var def in CardEffectConverter.ConvertAll(data.Effects, data.ID))
+            foreach (var def in CardEffectConverter.ConvertAllCached(data))
             {
                 if (def == null || !def.IsActivatedEffect) continue;
                 for (int m = 0; m < anchorModes; m++)

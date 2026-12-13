@@ -82,14 +82,19 @@ namespace CardCore.Network
     /// <summary>
     /// 事件投影器：GameEvent → NetEvent（M1 协议下行事件流的产出端）。
     ///
-    /// - 挂载：订阅 EventManager.AnyPublished（唯一全局收口，恰一次保序；先于 handler），
-    ///   与 MatchLogService 同款（GameCore.Reset 内 EnsureStarted + ClearAll）。
+    /// - 启用（2026-12-13 定案：单机局不走网络事件投影）：默认**关闭**，由消费者成对开关——
+    ///   联机对局 `NetBattleChannel.StartMatch` → <see cref="Enable"/>、`TeardownMatch` →
+    ///   <see cref="Disable"/>（计数可重入，回环验证器整程开启时二者可嵌套）。单机/教学/脚本 AI 对局/
+    ///   无头训练没有任何消费者读事件流，不再逐事件做反射投影。
+    /// - 挂载：Enable 时订阅 EventManager.AnyPublished（唯一全局收口，恰一次保序；先于 handler）。
+    ///   `GameCore.Reset` 在已启用时调 <see cref="EnsureStarted"/> 续订（幂等）；缓冲清理
+    ///   （<see cref="ClearAll"/>）不分单机联机照做。
     /// - 投影：反射公共属性（PropertyInfo 按类型缓存一次）拆成原语 + 实体引用
     ///   （Card→RuntimeId、Player→座位）。schema-less：新增事件/字段不是协议破坏性变更。
-    /// - 性能：回合制事件量低（单局数千条、每条 ≤7 属性），反射开销可忽略；
+    /// - 性能：回合制事件量低（单局数千条、每条 ≤7 属性），联机局反射开销可忽略；
     ///   如后续 profile 超标可升级 compiled expression（留优化注记，勿过早做）。
     /// - 线程：AnyPublished 在发布线程同步触发（编辑器 TCP 桥在后台线程跑对局）——
-    ///   追加与读取均 lock；ErrorCount 用 Interlocked。
+    ///   追加与读取均 lock；ErrorCount 用 Interlocked。Enable/Disable 只在主线程成对调用。
     /// - 容错：单事件投影异常自兜（ErrorCount++），不中断对局——验证器断言 ErrorCount==0。
     /// </summary>
     public static class NetEventProjector
@@ -99,20 +104,57 @@ namespace CardCore.Network
         private static readonly object _gate = new object();
         private static readonly List<NetEvent> _events = new List<NetEvent>();
         private static bool _started;
+        private static EventManager _subscribedBus; // 订阅时所在的事件总线实例（总线被重建时据此重订）
+        private static int _enableRequests; // Enable/Disable 成对计数（联机通道、验证器可嵌套）
         private static bool _truncated;
         private static int _errorCount;
 
         private static readonly ConcurrentDictionary<Type, PropertyInfo[]> _propCache =
             new ConcurrentDictionary<Type, PropertyInfo[]>();
 
-        /// <summary>开始投影（幂等；GameCore.Reset / 验证 harness 调用）。</summary>
+        /// <summary>当前有消费者（Enable 尚未被成对的 Disable 抵消）——`GameCore.Reset` 据此决定是否续订。</summary>
+        public static bool Enabled
+        {
+            get { lock (_gate) return _enableRequests > 0; }
+        }
+
+        /// <summary>开启投影（计数可重入）：联机对局开局 / 回环验证器整程调用，须与 <see cref="Disable"/> 成对。
+        /// 顺手续订订阅（<see cref="EnsureStarted"/> 幂等）。</summary>
+        public static void Enable()
+        {
+            lock (_gate) _enableRequests++;
+            EnsureStarted();
+        }
+
+        /// <summary>关闭投影（与 <see cref="Enable"/> 成对）：计数归零即退订，此后的事件零投影成本。
+        /// 缓冲不在此清——留给下一次 `GameCore.Reset` 的 <see cref="ClearAll"/>（通道收尾时下行泵仍可读完终局事件）。</summary>
+        public static void Disable()
+        {
+            lock (_gate)
+            {
+                if (_enableRequests > 0) _enableRequests--;
+                if (_enableRequests > 0 || !_started) return;
+                _started = false;
+                if (_subscribedBus != null) // 从当初订阅的那条总线上解订（总线可能已被重建）
+                    _subscribedBus.AnyPublished -= OnAnyPublished;
+                _subscribedBus = null;
+            }
+        }
+
+        /// <summary>订阅投影（幂等）：<see cref="Enable"/> 与 `GameCore.Reset`（已启用时）调用。
+        /// 总线换了实例就重订（2026-12-13，与 MatchLogService 同款）：关掉域重载后静态标记跨 Play 存活，
+        /// 而 UIBootstrap 进 Play 时 `EventManager.ResetInstance` 重建总线——否则第二局联机起投影收不到任何事件。</summary>
         public static void EnsureStarted()
         {
             lock (_gate)
             {
-                if (_started) return;
+                var bus = EventManager.Instance;
+                if (_started && ReferenceEquals(_subscribedBus, bus)) return;
+                if (_started && _subscribedBus != null)
+                    _subscribedBus.AnyPublished -= OnAnyPublished; // 旧总线仍在被引用时解订，防双收
+                _subscribedBus = bus;
                 _started = true;
-                EventManager.Instance.AnyPublished += OnAnyPublished;
+                bus.AnyPublished += OnAnyPublished;
             }
         }
 

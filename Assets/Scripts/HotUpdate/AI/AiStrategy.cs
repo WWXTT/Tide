@@ -40,7 +40,7 @@ namespace CardCore.AI
             if (!(card is CardWrapper w)) return false;
             var data = w.GetData();
             if (data?.Effects == null) return false;
-            foreach (var def in CardEffectConverter.ConvertAll(data.Effects, data.ID))
+            foreach (var def in CardEffectConverter.ConvertAllCached(data))
             {
                 if (def == null) continue;
                 foreach (var atom in CardEffectConverter.EnumerateMainSequenceAtoms(def.Steps, 0))
@@ -544,7 +544,7 @@ namespace CardCore.AI
             if (!(card is CardWrapper wrapper)) return false;
             var data = wrapper.GetData();
             if (data?.Effects == null) return false;
-            foreach (var def in CardEffectConverter.ConvertAll(data.Effects, data.ID))
+            foreach (var def in CardEffectConverter.ConvertAllCached(data))
             {
                 if (def == null || def.IsActivatedEffect) continue;
                 foreach (var atom in CardEffectConverter.EnumerateMainSequenceAtoms(def.Steps, 0))

@@ -894,7 +894,10 @@ namespace CardCore
             if (MatchStats != null) MatchStats.ClearAll(); // 对局史计数跨局不残留
             MatchLogService.EnsureStarted();               // 对局日志全局钩子（幂等；AnyPublished 收口）
             MatchLogService.ClearAll();                    // 战报缓冲跨局不残留
-            Network.NetEventProjector.EnsureStarted();     // 网络事件流投影（M1：与日志同款 AnyPublished 收口）
+            // 网络事件流投影（2026-12-13 定案：单机局不走网络事件投影）——只有联机对局
+            // （NetBattleChannel.StartMatch→Enable）与回环验证器开启；已启用时在此续订订阅（幂等，M1：与日志
+            // 同款 AnyPublished 收口），未启用的单机/教学/脚本 AI/无头训练局不再逐事件反射投影。
+            if (Network.NetEventProjector.Enabled) Network.NetEventProjector.EnsureStarted();
             Network.NetEventProjector.ClearAll();          // 事件缓冲跨局不残留
             // RuntimeId→实体解析缓存跨局不残留（2026-12-13 修复）：静态字典此前只有验证器（M3 对拍）清，
             // 进程内钉住历局全部卡牌不回收。RuntimeId 不复用、miss 即全区域扫描重建——清空不改解析结果。

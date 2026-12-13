@@ -17,8 +17,8 @@ namespace SynergyUI
     ///
     /// 摆位形态：单位区卡（生物/结界/衍生物）→ 模型库模型站格
     /// （结构=wrapper[位姿] → 模型根[IUnitAnimator 动作驱动：人形=HumanoidUnitAnimator 播资源包片段，
-    /// 非人形=MonsterRigAnimator 程序动画，2026-12-09 分流]——wrapper 承载位移，
-    /// 不触发 Recapture）；死亡→倒地（非人形碎裂散落/人形死亡片段）、复活→Revive；横置→仅脚下光波熄灭表达
+    /// 2026-12-09 分流；非人形程序动画兜底已于 2026-12-13 退役，没挂人形控制器的模型不挂驱动]——wrapper 承载位移，
+    /// 不触发 Recapture）；死亡→倒地（人形死亡片段）、复活→Revive；横置→仅脚下光波熄灭表达
     ///（2026-10-15 定案：呼吸不随横置停止，可行动性只看 BattleTileFx 光波）。
     /// 数值读数（2026-10-26 迁格定案）：不再上头顶——格面三槽平贴数据格 tile，
     /// 槽位=旧格前三键位（生物=左攻/右血两侧、结界=中间耐久；中槽对生物暂无第三读数留着），
@@ -101,13 +101,14 @@ namespace SynergyUI
         private static readonly Color P2UnitColor = new Color(0.541f, 0.318f, 0.282f);
 
         // 死亡退场（2026-10-17 定案：砍掉滚墓与墓上自旋两段，退场不再去墓地格）——
-        // 生物=倒地后驻留 IUnitAnimator.DeathHoldSeconds 即收（非人形=碎裂散落后的沉降等待
-        // RigMotionTuning.DeathRestSeconds；人形=死亡片段播完再停一拍，2026-12-09）；
-        // 无 rig 单位（结界等）暂无碎裂，整身原地沉降入板面（深度=模型顶高+余量）
-        private const float DeathSinkSeconds = 0.5f; // 无 rig 单位整身下沉时长
+        // 生物=倒地后驻留 IUnitAnimator.DeathHoldSeconds 即收（人形=死亡片段播完再停一拍，2026-12-09；
+        // 模型没有死亡状态时驱动回落 RigMotionTuning.DeathRestSeconds）；
+        // 无驱动单位（结界等）没有倒地动作，整身原地沉降入板面（深度=模型顶高+余量）
+        private const float DeathSinkSeconds = 0.5f; // 无驱动单位整身下沉时长
 
-        /// <summary>攻击起手到命中的等待（毫秒）：驱动自报（IUnitAnimator.ImpactLeadSeconds——程序前扑=固定
-        /// 0.18s；人形=资源包攻击片段接触帧的提前量）；攻击者表现缺失（并行演出降级/无驱动）按程序动画档。
+        /// <summary>攻击起手到命中的等待（毫秒）：驱动自报（IUnitAnimator.ImpactLeadSeconds——人形=资源包攻击
+        /// 片段接触帧的提前量）；攻击者表现缺失（并行演出降级/无驱动）按兜底档 RigMotionTuning.ImpactLeadSeconds
+        /// （固定 0.18s，原程序动画前扑节拍；程序动画 2026-12-13 退役后只剩这个兜底用途）。
         /// 2026-12-09 起替代原编舞器私有常量 ImpactDelayMs=180（编舞与回放两条攻击链共用）。
         /// 持握攻击（弓/法杖，2026-12-13）放出弹体时命中节拍 = 飞行时长（BattleRangedAttackFx.FlightSeconds），
         /// 本口只作弹体放不出来（目标落点取不到/弹药认不出）时的兜底节拍。</summary>

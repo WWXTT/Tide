@@ -77,6 +77,10 @@ namespace CardCore.Network
         private BoardState _board;
         private NetworkTargetSelector _selector;
 
+        // 网络事件流投影占用（2026-12-13 定案：单机局不走网络事件投影）：StartMatch 开启、TeardownMatch 关闭
+        // （成对）。房间未开局即收口时本位为 false——不误减回环验证器等其它持有者的 Enable 计数。
+        private bool _projectorHeld;
+
         // 战报行流（2026-11-11 C 案）：服务端逐视角渲染（MatchLogLineStream 三条：seat0/seat1 观侧
         // 遮蔽 + 观战 -1 中立实名全信息），行历史按座位积累、FlushDownlink 按成员游标切片下发。
         // 订阅必须先于 core.InitGame（InstallLogStreams 注释——晚订漏首回合头行=整局零行）。
@@ -210,15 +214,26 @@ namespace CardCore.Network
             return skillCardId;
         }
 
+        /// <summary>目标反问应答：座位校验在 <see cref="NetworkTargetSelector.TryComplete(MsgSelectResponse, int, out string)"/> 内
+        ///（2026-12-13 用户定案：效果目标由发动方自己选、代价目标由对手选；错座应答**忽略**——在途条目保留，
+        /// 等该答的座位作答，超时照旧回落引擎 AutoSelect）。观战/未入座连接不得作答；迟到/未知 RequestId
+        /// 与错座应答都给可诊断回执。</summary>
         private void HandleSelectResponse(INetChannel conn, NetworkMessage msg)
         {
             if (_room.Phase != NetRoomPhase.Playing || _selector == null) return;
             var resp = NetworkSerializer.DeserializePayload<MsgSelectResponse>(msg);
             if (resp == null) return;
-            if (_selector.TryComplete(resp)) return;
+            // 观战/未入座（座位 <0）不是任何请求的 Chooser：直接回执，不进选择器（宿主内部代答走无座位重载）
+            if (conn.MatchSeat < 0)
+            {
+                _room.SendError(conn, $"观战/未入座连接不能应答目标选择（Request {resp.RequestId}）", "SelectResponse",
+                    NetworkChannel.Battle);
+                return;
+            }
+            if (_selector.TryComplete(resp, conn.MatchSeat, out var reject)) return;
 
-            // 迟到/未知 RequestId：静默忽略之外再给一次可诊断回执（引擎侧已按空应答/超时兜底）
-            _room.SendError(conn, $"反问应答未知 RequestId={resp.RequestId}（迟到或已作废）", "SelectResponse",
+            // 迟到/未知 RequestId / 错座应答：静默忽略之外再给一次可诊断回执（引擎侧已按空应答/超时兜底）
+            _room.SendError(conn, reject ?? $"反问应答未知 RequestId={resp.RequestId}（迟到或已作废）", "SelectResponse",
                 NetworkChannel.Battle);
         }
 
@@ -390,6 +405,14 @@ namespace CardCore.Network
             // 战报行流安装（2026-11-11 C 案）：必须先于 InitGame——订阅赶在 Reset→StartGame 的
             // 首发TurnStartEvent 之前，否则行流 armed 永假=整局零行（见 InstallLogStreams 注释）。
             InstallLogStreams();
+            // 网络事件流投影（2026-12-13 单机局不投影）：联机局在此开启——与行流同理必须先于 InitGame，
+            // Reset→洗牌→起手→StartGame 的事件从第一发起就要进投影缓冲；TeardownMatch 成对关闭。
+            // 重开本局（StartMatch 可重入、未经过 Teardown）时占用位仍在，不重复计数。
+            if (!_projectorHeld)
+            {
+                NetEventProjector.Enable();
+                _projectorHeld = true;
+            }
             core.InitGame(CardLoader.BuildDeck(deckFirst, 1, _deckTokenBindings[_firstSeat]),
                 CardLoader.BuildDeck(deckSecond, 1, _deckTokenBindings[1 - _firstSeat]), _matchSeed,
                 lockDeckOrder: lockDeckOrder,
@@ -544,7 +567,8 @@ namespace CardCore.Network
             }
         }
 
-        /// <summary>终局/重置收口：卸反问桥、退订终局、拆棋盘接线、清瞬态内容覆盖层（v11）。</summary>
+        /// <summary>终局/重置收口：卸反问桥、退订终局、拆棋盘接线、清瞬态内容覆盖层（v11）、
+        /// 关网络事件流投影（2026-12-13：与 StartMatch 成对，计数归零后单机局零投影）。</summary>
         private void TeardownMatch()
         {
             _turnDeadlineUtc = null; // v14 回合计时停钟
@@ -561,6 +585,11 @@ namespace CardCore.Network
             GameBoard.LinkAuraSystem.Detach();
             _board?.Dispose();
             _board = null;
+            if (_projectorHeld)
+            {
+                _projectorHeld = false;
+                NetEventProjector.Disable();
+            }
         }
 
         /// <summary>停机强制收口（NetSessionServer.Stop 调用，2026-10-03）：兑现「拆对局接线」——

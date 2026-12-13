@@ -459,7 +459,7 @@ namespace SynergyUI
         private static bool HasLandGrowth(CardData card)
         {
             if (card?.Effects == null) return false;
-            foreach (var def in CardEffectConverter.ConvertAll(card.Effects, card.ID))
+            foreach (var def in CardEffectConverter.ConvertAllCached(card))
             {
                 if (def?.Effects == null) continue;
                 foreach (var atom in def.Effects)
@@ -503,7 +503,7 @@ namespace SynergyUI
             if (card.Supertype == Cardtype.Spell)
             {
                 var actives = new List<EffectDefinition>();
-                foreach (var def in CardEffectConverter.ConvertAll(card.Effects, card.ID))
+                foreach (var def in CardEffectConverter.ConvertAllCached(card))
                     if (def != null && def.IsActivatedEffect) actives.Add(def);
                 if (actives.Count == 0) // 无主动效果（形状违规另报）——退单面卡面费
                 {

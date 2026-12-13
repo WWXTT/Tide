@@ -75,6 +75,47 @@ namespace SynergyUI
         public static void Mount(Transform root) => Root = root;
         public static void Unmount() => Root = null;
 
+        /// <summary>格名 → 逻辑格（tile-{x}-{z}，拼装命名见 BattleHexBoard；中线行认领改名 hud-tile-* 不匹配）。
+        /// 逐帧射线拾取专用（CombatChoreographer/BattleCellPicker 的 RaycastCell）的零分配解析——不走
+        /// string.Split（2026-12-13 代码优化批：旧口径每次命中分配 1 数组+3 子串）。只认拼装生成的形式：
+        /// "tile-" + 非负十进制整数 + "-" + 非负十进制整数（各至少 1 位、不溢出 int）；带空白/正负号/尾缀
+        /// 的变体一律 false。true 时 x/z 为解析值；false 时 x=z=-1（与两处调用方的前置初值一致）。</summary>
+        public static bool TryParseTileName(string name, out int x, out int z)
+        {
+            x = -1;
+            z = -1;
+            if (name == null || name.Length < 8 || !name.StartsWith("tile-", System.StringComparison.Ordinal))
+                return false; // 最短合法名 tile-0-0 = 8 字符
+            int i = 5; // 跳过 "tile-"
+            int px = 0, pz = 0;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int value = 0, start = i;
+                while (i < name.Length && name[i] >= '0' && name[i] <= '9')
+                {
+                    int digit = name[i] - '0';
+                    if (value > (int.MaxValue - digit) / 10) return false; // 溢出=解析失败（同 int.TryParse）
+                    value = value * 10 + digit;
+                    i++;
+                }
+                if (i == start) return false;                               // 该段无数字
+                if (pass == 0)
+                {
+                    if (i >= name.Length || name[i] != '-') return false;   // x 段后必须恰有一个分隔符
+                    px = value;
+                    i++;
+                }
+                else
+                {
+                    if (i != name.Length) return false;                      // 尾部多余字符=非拼装格名
+                    pz = value;
+                }
+            }
+            x = px;
+            z = pz;
+            return true;
+        }
+
         /// <summary>装台自检（数据层证据）：实例根/mesh/subMesh 数/材质数/格心公式抽样对拍，明细走日志。</summary>
         public static bool SelfCheck()
         {

@@ -31,6 +31,11 @@ namespace SynergyUI
     /// CardCore.Network 原样保留，复活走第二轮决策管线按新架构重写客户端接线，git 历史可回取。
     /// 战场=3D 棋盘（BattleFieldView 对账渲染）；手牌=扇区（HandFanView·ACard 实例只出自
     /// 扇区/Region 列卡/prefab 预览位——旧 2D 格子卡牌层挂载链 2026-10-14 晚拆除）。
+    ///
+    /// 文件布局（2026-12-13 结构重排，行为零漂移——按职责拆分部，各文件头部有职责说明）：
+    /// 本文件=字段、构建（Build/按名绑定）、生命周期（OnEnter/OnExit）与按钮绑定｜.TipPrompt 提示弹窗｜.Board 棋盘输入｜.TileButtons 格面按钮｜.UnitEffects 单位效果发动｜
+    /// .Overlays 浮层｜.Fans 出牌主流程｜.Projection 投影刷新｜.FanGate 可用性判定｜.FanActions 手牌动作｜.DragDrop 拖放｜.TutorialChrome 教学期按钮｜
+    /// .Info 信息栏与技能｜.Local 本地对局流程｜.Net 联机会话｜.NetFan 联机出牌｜.NetActions 联机单位动作｜.NetRespond 响应请求｜.NetRoom 房态/断线｜.Replay 复盘回放。
     /// </summary>
     public sealed partial class BattleScreen : UIScreen
     {
@@ -38,7 +43,6 @@ namespace SynergyUI
         private BattleViewData _view => _projector?.View; // 当前视图（转发投影器——2026-10-18 B2 所有权单点）
         private bool _running;
         private bool _gameEnded;
-
         // ---- 控件引用（Build 填充） ----
         private TMP_Text _lblMode;
         private readonly BattleToastHub _toast = new BattleToastHub(); // toast 双层横幅+error-tip（2026-10-18 拆分·Battle/BattleToastHub.cs）
@@ -61,18 +65,14 @@ namespace SynergyUI
         // ---- 手牌扇形过渡面（2026-10-03 本地对战接入：原型屏 HandFanScreen 移植为本屏本地呈现） ----
         private HandFanView _selfFan, _oppFan;          // 双方手牌扇区（对账键=引擎卡 RuntimeId）
         private bool _fanFlyArmed;                      // 抽卡飞入武装（2026-10-17）：GameStartEvent 起武装——起手抽牌不飞、首个回合自然抽即飞
-
         // ---- 战场 3D 摆位（2026-10-13 战场重做·原型）：消费 BattleViewData 幂等对账（本地/网络同轨） ----
         private BattleFieldView _field;
         private CombatChoreographer _choreo;         // 战斗编舞（2026-10-13 攻击演出：3D 寻路箭头选目标+走位/反击/死亡漩涡）
         private Tide.HotUpdate.BattleAudioBridge _audioBridge; // 战场音频桥（2026-11-22 音效系统 B2：抽牌/命中/死亡/胜负——本地/联机/回放同一事件流）
         private BattleCellPicker _cellPicker;        // 通用选格器（2026-10-14 手牌出牌接线：放地色格/永久物空格箭头选择）
-
         /// <summary>永久物出牌时玩家所选落位格（RuntimeId→格）：入场事件补钉
         ///（BoardState.Resync 尾清不在场钉——不能先钉后出牌）；回合切换清残单。</summary>
         private readonly Dictionary<uint, (int x, int z)> _pendingPins = new Dictionary<uint, (int x, int z)>();
-
-
         // ---- 棋盘指针/区域面板/日志开关（2026-10-13 基础教学三问题：悬停信息、Region 列卡、btn-log） ----
         // 悬浮完整卡面退役（2026-10-15 用户删除 BattleUI.prefab 的 ACard 节点）：场上卡（生物/结界/角色技能）
         // 悬停信息改走 hover-info 四段文本（主动/自动/关键词/状态，见 CardHoverInfo）
@@ -88,7 +88,6 @@ namespace SynergyUI
         private BattlePlayhead _director;     // 剧本播放器（2026-11-11 演出统一 S1·Battle/Playback/BattlePlayhead.cs——原步进导演能力搬迁；字段名沿用，S5 全量换口径时再正名）
         private LocalFilmSource _localSource; // 本地实时帧生产者（2026-11-11 S1·Battle/Playback/LocalFilmSource.cs——投影器三钩子→帧）
         private BattleOpeningDirector _opening;     // 五段式开局导演（2026-10-19 掷币演出挪战场·Battle/BattleOpeningDirector.cs）
-
         // ---- 网络模式（2026-10-21 P2P 复活）：本屏不建 BattleController——快照驱动渲染 + intent 上行 ----
         // 房主侧引擎也只归服务器泵（NetSessionServer.Current），UI 一律走客户端路径（座位过滤防全信息泄漏）。
         private NetGameClient _netClient;           // 网络局客户端（OnEnter 消费 BattleEntry.Client 一次性移交）
@@ -99,32 +98,27 @@ namespace SynergyUI
         private int _netTurnSecondsLeft = -1;       // v14 回合计时：快照携带的剩余秒数（<0=无计时）
         private float _netTurnClockAt;              // v14 回合计时：该快照收到时刻（realtimeSinceStartup）
         private bool NetActive => _netClient != null && !_netClient.Disconnected;
-
         /// <summary>排队全量刷扇（转发投影器置脏——冲刷在 Updater 帧首执行）。</summary>
         private void QueueRefreshFans() => _projector.QueueFans();
-
         /// <summary>排队全量对账（转发投影器置脏）。</summary>
         private void QueueRefreshField() => _projector.QueueField();
-
         private void FlushRefreshQueues() => _projector?.Flush(RefreshFans);
-
         // 信息栏动态文本（FillBar 刷新）
         private TMP_Text _oppName, _oppLife, _oppDeck, _oppHand, _oppGrave, _oppFatigue, _oppBank;
         private TMP_Text _selfName, _selfLife, _selfDeck, _selfHandCount, _selfGrave, _selfFatigue, _selfBank;
-
         private GameCore Core => _ctrl?.Core;
         private Player P1 => _ctrl?.P1;
         private Player P2 => _ctrl?.P2;
-
         // ======================================== 构建 ========================================
 
         // 2026-10-02 定案：战场改为 3D + 部分透明 UI 重做，旧 uGUI 预制体已删除（不具指导意义）。
         // 2026-10-03 过渡面预制体化：静态层级回归 Assets/Art/Prefab/BattleUI.prefab
         // （Tools/验证/对战UI/BattleUI预制体装配 幂等重建），Build=按名绑定（2026-10-07 起缺节点不补建）；
         // 原预制体绑定逻辑封存于 BindLegacyPrefabNodes、对局启动/刷新链全部保留，待 3D 层重接。
+        // 2026-12-13 结构重排（行为零漂移）：Build 只留底图与分步编排——服务对象=BuildBattleServices、
+        // 手牌扇=BuildHandFans、面板绑定=BindBattlePanels、逐帧挂接=AttachFrameTick（四段次序不变）。
         protected override string PrefabName => "BattleUI";
         protected override string RootName => "battle";
-
         protected override void Build()
         {
             // 战场=3D 棋盘可见（2026-10-03 定案：UI 不挡世界相机）——底图只留视觉透明；
@@ -151,6 +145,26 @@ namespace SynergyUI
             // 悬停信息位（2026-10-13 基础教学定案：toast 节点不要——区域/功能格说明与操作拒绝
             // 原因统一悬停就地展示）：2026-10-14 晚 prefab 化——节点与摆位归 prefab（hover-info+lbl）。
             // 2026-10-18 拆分：悬停文案族（面板+全部文案构建+源键缓存）收进 BattleHoverInfoProvider
+            BuildBattleServices();
+
+            // 悬浮完整卡面（ACard 预览）2026-10-15 退役：prefab 节点已删，场上卡详情=hover-info 四段文本
+
+            // 双方手牌扇区（配置承自原型屏：底部己方全正面拱形弧、顶部对手缩小卡背扇）
+            // 挂载层= prefab 节点（2026-10-14 晚定案：self/opp-fan-layer 烘焙进 BattleUI.prefab，
+            // 层级序=用户可调；代码只查找不补建，缺层=对应扇不渲染）
+            BuildHandFans();
+
+            // 旧版战场 UI 绑定复活（2026-10-13 补回未 3D 化部分——信息条/中栏/战报/overlay 弹层；
+            // 重绑冲突已在函数内剔除，board 六行等 3D 化部分缺失=null 静默）
+            BindBattlePanels();
+
+            AttachFrameTick();
+        }
+        /// <summary>对局服务对象构建（Build 的中段；2026-12-13 结构重排抽出，行为零漂移）：悬停信息/拖拽
+        /// 箭头/决策中枢/AI 施法舞台/连锁链/剧本播放头/演出执行器/帧生产者/HUD 节拍器/教学导演/投影器
+        /// ——构造次序不变（投影器依赖帧生产者与演出执行器先在）。</summary>
+        private void BuildBattleServices()
+        {
             _hoverProv = new BattleHoverInfoProvider(() => _view, () => Core, () => P1, () => P2,
                 () => _viewVersion, DataOf);
             _hoverProv.Bind(FindOptional("hover-info")); // 缺节点=悬停文本静默不显
@@ -187,12 +201,11 @@ namespace SynergyUI
                 OnGameOverFan, () => _pendingPins.Clear(),
                 () => _director != null && _director.Busy, // 表现在途探针（2026-10-20「真相源=行可见」；二期 A 接 BattlePlayhead.Busy——轮始即真，接替旧日志 Hold 口径）
                 _localSource); // 生命周期钩子+演出 op 单源路由（Present：轮内挂帧/轮外即时）
-
-            // 悬浮完整卡面（ACard 预览）2026-10-15 退役：prefab 节点已删，场上卡详情=hover-info 四段文本
-
-            // 双方手牌扇区（配置承自原型屏：底部己方全正面拱形弧、顶部对手缩小卡背扇）
-            // 挂载层= prefab 节点（2026-10-14 晚定案：self/opp-fan-layer 烘焙进 BattleUI.prefab，
-            // 层级序=用户可调；代码只查找不补建，缺层=对应扇不渲染）
+        }
+        /// <summary>双方手牌扇区构建（Build 的扇区段；2026-12-13 结构重排抽出，行为零漂移）：挂载层=prefab
+        /// 节点，代码只查找不补建，缺层=对应扇不渲染。</summary>
+        private void BuildHandFans()
+        {
             var selfLayer = FanLayer("self-fan-layer");
             if (selfLayer != null)
                 _selfFan = new HandFanView(selfLayer, new HandFanView.Config
@@ -215,9 +228,11 @@ namespace SynergyUI
             // 对方手牌扇点击（2026-11-03 Information 定案）：点任意卡开「对方手牌」查阅窗
             //（全卡背+被展示卡正面含状态）；己方扇不挂 OnCardClick——卡体点击留给出牌流
             _oppFan?.SetInteractions(new FanInteractions { OnCardClick = _ => OpenInformation(Zone.Hand, P2) });
-
-            // 旧版战场 UI 绑定复活（2026-10-13 补回未 3D 化部分——信息条/中栏/战报/overlay 弹层；
-            // 重绑冲突已在函数内剔除，board 六行等 3D 化部分缺失=null 静默）
+        }
+        /// <summary>面板与按钮绑定（Build 的绑定段；2026-12-13 结构重排抽出，行为零漂移）：旧版战场 UI
+        /// 复活、对局日志、不连锁键、Region 面板骨架、区域查阅窗。</summary>
+        private void BindBattlePanels()
+        {
             BindLegacyPrefabNodes();
 
             // 战斗日志开关（2026-10-13 基础教学：日志改喂 log-list——btn-log 切换高度 0↔700。
@@ -241,7 +256,11 @@ namespace SynergyUI
             // 2026-11-15 地牌改版 §15-4：【生成】按钮退役——canGenerateLand/generateLand 不再接线，
             // 主动产色唯一入口=长条面片直点，避免两入口多色选色体验不一致）
             _infoCtl.Build(FindOptional("Information"));
-
+        }
+        /// <summary>逐帧更新挂接（Build 的末段；2026-12-13 结构重排抽出，行为零漂移）：合帧冲刷、扇/日志/
+        /// 提示/回放看门狗等每帧轮询——次序不变。</summary>
+        private void AttachFrameTick()
+        {
             UiKit.Updater.Attach(Root, () =>
             {
                 FlushRefreshQueues(); // 合帧冲刷（2026-10-18 性能）：事件订阅只置脏——连锁结算同帧多事件合并为一次对账
@@ -263,7 +282,6 @@ namespace SynergyUI
                 WatchdogStalePick(); // 选择/响应窗帧驱动看门狗（2026-10-17）：孤悬窗口强制收口——不依赖 UniTask.Delay
             });
         }
-
         /// <summary>选择/响应窗口看门狗（2026-10-17 去静态定案配套·MonoBehaviour 帧驱动）：
         /// Region 选择面开超 70s（墙钟 realtime）→ 强制收口。健康窗口不受影响（面板自身
         /// 60s 超时代选先到；本口只兜在途 await 链孤悬——那时 Delay 型自超时同样不会触发，
@@ -278,7 +296,6 @@ namespace SynergyUI
             sel.ForceIdle();
             _toast.Show("响应窗口超时——已自动让过");
         }
-
         /// <summary>按钮按名绑定（2026-10-07 兜底退役）：预制体节点接线点击（含 [UI点击] 日志）并回写文案
         ///（防烘焙文案漂移）；缺节点/缺 Button 组件 LogError 返回 null——不再代码补建。</summary>
         private Button BindBattleButton(string name, string text, Action onClick)
@@ -295,18 +312,15 @@ namespace SynergyUI
             btn.onClick.AddListener(() => { Debug.Log($"[UI点击] {name}"); onClick(); });
             return btn;
         }
-
         /// <summary>扇区挂载层单名绑定：prefab 烘焙节点（全屏铺开做卡牌画布）；
         /// 缺层 LogError 返回 null——对应手牌扇不渲染（Tick/SetCards 已空引用安全）。</summary>
         private RectTransform FanLayer(string name) => Find(name);
-
         /// <summary>静默版 FindText（可选控件——极简 prefab 缺失不 LogError，null 安全）。</summary>
         private TMP_Text FindTextOptional(string name)
         {
             var rt = FindOptional(name);
             return rt != null ? rt.GetComponentInChildren<TMP_Text>(true) : null;
         }
-
         /// <summary>旧版战场 UI 深度按名绑定（2026-10-13 复活：prefab 补回未 3D 化控件——用户定案
         /// "只管加，布局自调"）。与现役 Build 共存口径：btn-end-turn 不在此重绑
         /// （现役已绑，重复 AddListener 会双触发）；board 六行/self-hand/
@@ -376,72 +390,6 @@ namespace SynergyUI
             // ---- 战报栏（右）----
             // log-list 绑定已随 2026-10-18 拆分挪至 Build 的 BattleLogController.Bind
         }
-
-
-
-
-
-        // ======================================== TipPanel 提示弹窗（2026-10-17 定案） ========================================
-        // 提示类弹窗（胜局结算/败局重试/投降确认）统一复用 TipPanel 预制体；Region 面板只留给
-        // 对局中的目标/效果/模式选择（非提示弹窗不占 Region——用户定案）。
-
-        private GameObject _tipPromptPanel; // 当前提示实例（同屏单例：新提示顶替旧提示）
-        private GameObject _tipPanelPrefab; // 惰性加载（TipPanel.prefab——教学导演侧另持一份引用，2026-10-18 拆分）
-        private System.Threading.Tasks.TaskCompletionSource<bool?> _tipPromptTcs; // true=btn-ok / false=btn-no / null=未点即清（拆屏/顶替）
-
-        /// <summary>TipPanel 提示弹窗：msg=正文，两键文案运行时填（noText=null 隐藏 btn-no 单键形态）。
-        /// 返回 true=确定键、false=第二键；拆屏/被顶替/预制体缺失=null（调用方按取消口径处理）。</summary>
-        private async UniTask<bool?> ShowTipPromptAsync(string msg, string okText, string noText)
-        {
-            if (_tipPanelPrefab == null)
-                _tipPanelPrefab = HotUpdateAssets.Load<GameObject>("TipPanel", UiKit.PrefabPath("TipPanel"));
-            if (_tipPanelPrefab == null)
-            {
-                Debug.LogWarning($"[BattleScreen] TipPanel.prefab 加载失败——提示弹窗不可用：{msg}");
-                return null;
-            }
-            CloseTipPrompt();
-            var panel = UnityEngine.Object.Instantiate(_tipPanelPrefab, Root, false);
-            panel.name = "tip-prompt";
-            var rt = panel.transform as RectTransform;
-            var msgTmp = UiKit.FindDeep(rt, "msg")?.GetComponent<TMP_Text>();
-            if (msgTmp != null) msgTmp.text = msg;
-            var tcs = new System.Threading.Tasks.TaskCompletionSource<bool?>();
-            BindTipPromptButton(rt, "btn-ok", okText, true, tcs);
-            var noBtn = UiKit.FindDeep(rt, "btn-no");
-            if (noText == null) noBtn?.gameObject.SetActive(false); // 单键形态
-            else BindTipPromptButton(rt, "btn-no", noText, false, tcs);
-            _tipPromptPanel = panel;
-            _tipPromptTcs = tcs;
-            return await tcs.Task;
-        }
-
-        /// <summary>提示键接线：文案写按钮 label（TMP 子节点），点击=记结果并关面板。</summary>
-        private void BindTipPromptButton(RectTransform panel, string btnName, string text, bool result,
-            System.Threading.Tasks.TaskCompletionSource<bool?> tcs)
-        {
-            var btnT = UiKit.FindDeep(panel, btnName);
-            if (btnT == null) return;
-            var lbl = btnT.GetComponentInChildren<TMP_Text>(true);
-            if (lbl != null) lbl.text = text;
-            var button = btnT.GetComponent<Button>();
-            if (button != null)
-                button.onClick.AddListener(() => { tcs.TrySetResult(result); CloseTipPrompt(); });
-        }
-
-        /// <summary>关提示面板（点击收尾/拆屏清理/新提示顶替共用）：未点即关=结果置 null。</summary>
-        private void CloseTipPrompt()
-        {
-            if (_tipPromptPanel != null)
-            {
-                UnityEngine.Object.Destroy(_tipPromptPanel);
-                _tipPromptPanel = null;
-            }
-            var tcs = _tipPromptTcs;
-            _tipPromptTcs = null;
-            tcs?.TrySetResult(null);
-        }
-
         // ======================================== 生命周期 ========================================
 
         public override void OnEnter()
@@ -497,7 +445,6 @@ namespace SynergyUI
                 StartLocalFan();
             }
         }
-
         public override void OnExit()
         {
             // 静态订阅先行退订+toast 双层清空（2026-10-17 僵尸订阅修复）：必须排在一切可能抛错的
@@ -566,7 +513,6 @@ namespace SynergyUI
             if (_decision != null && ResponseWindowService.HumanResponder == _decision.ShowResponseAsync)
                 ResponseWindowService.HumanResponder = null;
         }
-
         /// <summary>暂停提示层（2026-11-21 通用暂停系统·计划 §5.1 UI 层——复用 toast 宿主不新建结构；
         /// v0.4：暂停调用方只有教学——联机断线=断开就结束，不经本层）：
         /// Tutorial+showHint=步 hint 常驻横幅（解说卡外可见的暂停口径）；恢复=回落常规横幅
@@ -585,7 +531,6 @@ namespace SynergyUI
                 else _toast.SetBase(null);
             }
         }
-
         /// <summary>免弹自动取目标反馈（2026-10-22 玩家反馈 B5「单目标自动选定无感知」）：
         /// toast 报目标名 + 目标格 0.7s 阵营色描边环脉冲（单格 ClearGlow 收口不动对账态）。
         /// 仅己方为 chooser 时提示——AI 结算自动取不弹（刷屏）。</summary>
@@ -596,7 +541,6 @@ namespace SynergyUI
             _toast.Show($"已自动选定目标：{names}");
             PulseAutoTargetGlowAsync(targets).Forget();
         }
-
         /// <summary>B5 脉冲高亮：目标实体落格（角色等无格实体跳过）短亮后单格熄灭
         ///（2026-10-30 起逐格提示走描边环，波纹壳随半场面板定案退役）。</summary>
         private async UniTaskVoid PulseAutoTargetGlowAsync(List<Entity> targets)
@@ -615,6 +559,5 @@ namespace SynergyUI
             foreach (var (x, z) in cells)
                 BattleTileFx.ClearGlow(x, z);
         }
-
     }
 }

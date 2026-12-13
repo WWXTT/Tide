@@ -13,7 +13,7 @@ namespace CardCore.AI.NeuralEnv
     /// 所以档名同时是引导段的段名。</summary>
     public enum GreenM3Step { None = 0, Bloom, Lay, Sacrifice, Return, Panther, Spirit }
 
-    /// <summary>P2 单步教师（2026-12-07，docs/绿预组_P2_单步教师_20261207.md）：
+    /// <summary>P2 单步教师（2026-12-07，docs/绿预组策略执行.md §4.2；原《绿预组_P2_单步教师_20261207》，协议细节只在旧文，2026-12-13 并入，旧文全文在提交 `84f17de5`）：
     /// 把 P1 的「脚本代跑 M1/M2」换成**单步教师**——模型逐步执行，教师只给「路线下一步」的
     /// 动作表行下标（CE 标签），不代执行。基本半无教师、模型 RL。
     ///

@@ -303,7 +303,7 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 清空历史记录
+        /// 清空历史记录（GameCore.Reset 调；验证器夹具重置也用）
         /// </summary>
         public void ClearHistory()
         {
@@ -311,6 +311,10 @@ namespace CardCore
             _history.Clear();
             _stabilityCheckCount = 0;
             _proclaimedPlayers.Clear(); // 宣判标记随对局重置
+            // 区域变更检查器（2026-12-13 改走「一回合一次全量 + 变更记录增量」）：重置后的首次检查
+            // 回到全量扫描重建基线
+            foreach (var checker in _checkers)
+                if (checker is ZoneChangeChecker zoneChecker) zoneChecker.RequestFullScan();
         }
     }
 

@@ -104,7 +104,7 @@ namespace CardCore.AI.NeuralEnv
         public int RouteM1;
         /// <summary>P1 路线宏教师：本局 M2 宏执行成功（0/1；info.routeM2）。</summary>
         public int RouteM2;
-        // ---- P2 单步教师（2026-12-07，docs/绿预组_P2_单步教师_20261207.md §2.2/§2.3）----
+        // ---- P2 单步教师（2026-12-07，docs/绿预组策略执行.md §4.2；原《绿预组_P2_单步教师_20261207》§2.2/§2.3，协议细节只在旧文，2026-12-13 并入，旧文全文在提交 `84f17de5`）----
         // 2026-12-10：这套协议原样复用给 **M3 单步教师**（TIDE_M3_TEACHER=1；标签源 GreenStepTeacher.TryNextM3，
         // 见 BuildResult）。P2 的 M1/M2 段自 P1 final 起无调用方，字段语义按现行（M3）口径读：
         /// <summary>下一个 obs 决策点的教师行下标（legal.Actions 内；-1=无教师——窗口外/链已完成/
@@ -287,7 +287,7 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>M2 入口闸诊断已打印的回合号（2026-12-08）：同一回合只打第一条——
         /// 旧版每个决策点重打，M2 段献完后全是 `skill-tapped`，把首条真因（bloom-cost/key-missing）刷没了。</summary>
         private int _m2GateLoggedTurn = -1;
-        // ---- P2 单步教师（2026-12-07，docs/绿预组_P2_单步教师_20261207.md §2.2）----
+        // ---- P2 单步教师（2026-12-07，docs/绿预组策略执行.md §4.2；原《绿预组_P2_单步教师_20261207》§2.2，协议细节只在旧文，2026-12-13 并入，旧文全文在提交 `84f17de5`）----
         /// <summary>本局「路线内」模型决策步数（RouteActive ∧ 模型座 ∧ M1/M2 窗口内）——
         /// teacher 命中率的分母；info.teacherSteps 回传。</summary>
         private int _teacherSteps;
@@ -328,7 +328,7 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>M1 窗口是否已被回答（点过/放弃过）——防「点了但献前中止、窗口仍在」时
         /// 下一步再记一次 miss。窗口本身每局只会出现在刻度 1 的首决策。</summary>
         private bool _m1WindowAnswered;
-        /// <summary>M1 中间奖励（2026-12-05，docs/绿预组_分步编码实施计划.md）：识别正确 +1.0 /
+        /// <summary>M1 中间奖励（2026-12-05，docs/绿预组策略执行.md §4.2；原《绿预组_分步编码实施计划》，2026-12-13 并入，旧文全文在提交 `84f17de5`）：识别正确 +1.0 /
         /// 释放成功 +2.0。只加在模型真正选中 M1 option 的那一步（脚本前缀/执行器代跑不给模型记分）。
         /// 量级说明：λ 塑形步奖励约 0.05 量级，M1 一次 3.0 是刻意的「决策点显著化」；若训练出现
         /// 价值头被 M1 尖峰带崩（VF 爆炸/EpRet 长期偏离终局 ±1），先降这两个常数，不要改执行器。</summary>
@@ -1508,7 +1508,7 @@ namespace CardCore.AI.NeuralEnv
         }
 
         // ===================== 2026-12-07 P1 早盘生存探针（TIDE_TRACE_EVAL=1） =====================
-        /// <summary>早盘生存诊断探针（docs/绿预组_执行器缺陷清单_20261207.md §3.1 证据要求）：
+        /// <summary>早盘生存诊断探针（docs/绿预组策略执行.md §5；原《绿预组_执行器缺陷清单_20261207》§3.1 证据要求，2026-12-13 并入，旧文全文在提交 `84f17de5`）：
         /// 环境变量 TIDE_TRACE_EVAL=1 时，每个**模型方回合边界**打一行机器可读轨迹
         /// （双方生命/池地/场上生物/手牌/墓地），终局再打一行 [trace-end]（胜负/局长/终态）。
         /// 用途：200 局 green|red 评估直接用轨迹回答
@@ -1953,7 +1953,7 @@ namespace CardCore.AI.NeuralEnv
 
         private TideStepResult BuildResult(float reward)
         {
-            // P1 路线宏教师（2026-12-07，docs/绿预组_P1_路线宏教师_20261207.md §1.2/§0.3）：
+            // P1 路线宏教师（2026-12-07，docs/绿预组策略执行.md §4.1；原《绿预组_P1_路线宏教师_20261207》§1.2/§0.3，2026-12-13 并入，旧文全文在提交 `84f17de5`）：
             // 一次判 + 宏自动执行都挂在**停靠点构建处**（模型行动前）。M1 窗口（池=0/刻度1/自己回合）
             // 的任何模型动作（铺地/结束回合）都会关窗，宏必须赶在模型第一步之前代跑——计划 §1.2.2
             // 写「Step 入口」，但 Step 是模型动作的应用口，赶不上 M1 窗口的首个停靠，故一次判落位
@@ -1974,7 +1974,7 @@ namespace CardCore.AI.NeuralEnv
             // 2026-11-27 S1 迁入 BattleDecisionLoop——本方法只组装训练协议 info 键，集合不变）。
             var stop = _loop.BuildStop();
 
-            // P2 单步教师（2026-12-07，docs/绿预组_P2_单步教师_20261207.md §2.2）：
+            // P2 单步教师（2026-12-07，docs/绿预组策略执行.md §4.2；原《绿预组_P2_单步教师_20261207》§2.2，协议细节只在旧文，2026-12-13 并入，旧文全文在提交 `84f17de5`）：
             // TIDE_ROUTE_TEACHER=2 且路线激活、下一停靠点是模型座、M1/M2 窗口内 → 给「路线
             // 下一步」的 legal.Actions 行下标（CE 标签）。与 keepLabels 同口径：info 描述
             // **下一个** obs 的决策点（首个 reset 的 info 也带——第一个 obs 的标签）。

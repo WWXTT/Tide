@@ -69,8 +69,12 @@ namespace CardCore.Attribute
         public static bool ApplyForm(Card self, CardData form, Entity source)
         {
             if (self == null || form == null || self._morphSnapshot.HasValue) return false;
-            var data = (self as CardWrapper)?.GetData();
-            if (data == null || self.GetZone() != Zone.Battlefield) return false;
+            var wrapper = self as CardWrapper;
+            if (wrapper == null || wrapper.GetData() == null || self.GetZone() != Zone.Battlefield) return false;
+            // 本卡专属数据（写时复制，2026-12-13 用户定案「变形只应是场上这个单位，而不是全部的这张卡」）：
+            // 卡组里的每份副本都包着卡表里的同一个 CardData——下方改写效果/光环前先换成专属副本，
+            // 同卡其它副本、卡组编辑器、后续对局不受影响。快照取自改写前的同一份数据。
+            var data = wrapper.GetWritableData();
 
             // 深克隆目标形态（TideJson 往返——回响复制同款先例；不与目标共享任何可变引用）
             var clone = TideJson.FromJson<CardData>(TideJson.ToJson(form));
@@ -124,7 +128,7 @@ namespace CardCore.Attribute
                     self._keywordGrants.Add(new KeywordGrant { Keyword = kw, Lane = KeywordLane.Printed });
                 }
             }
-            data.Effects = FilterRuleAuras(clone.Effects); // wrapper 的 _data 只读但 Effects 属性可写——逐卡实例，不污染目录
+            data.Effects = FilterRuleAuras(clone.Effects); // 写在本卡专属副本上（GetWritableData）——只动场上这一个单位
 
             // 连接光环（箭头类，2026-10-13 定案：非规则光环全量复制——属性/关键词光环随形态走；
             // 规则光环不在 CardData.LinkAuras，而在 Effects 的 ModifyGameRule 步，已在上方被滤除）

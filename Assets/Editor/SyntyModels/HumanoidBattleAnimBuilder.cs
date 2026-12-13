@@ -33,7 +33,8 @@ namespace SyntyModels
     /// 4.6m/s 甩开，之前静止）。
     /// 【备用，运行时不播】2026-12-09 晚用户定案：弓与法杖的攻击不在动画这边处理——攻击时原地转向目标、保持
     /// 持握站立，具体攻击内容交给粒子效果（口径单源 HumanoidAnimTuning.HoldsWhenAttacking，驱动器的弓/法杖
-    /// 攻击池为空）。拼段这套生成代码与产物按用户要求整套保留（同非人形程序动画：有价值、后续可能用得上），
+    /// 攻击池为空）。拼段这套生成代码与产物按用户要求整套保留（有价值、后续可能用得上；当年一并保留的非人形程序动画
+    /// 已于 2026-12-13 退役：归档 我的程序动画.unitypackage 后从工程移除），
     /// 每次重建照常重拼、自检照常复核它的放箭帧，不让它烂掉。
     ///
     /// 输出（一对产物，不手改）：
@@ -662,9 +663,9 @@ namespace SyntyModels
         /// ⑧分流对账 / 命中提前量口径 ⑨附属程序动画（翅膀/尾巴：自动运行、不随动作变、
         /// 暂停冻结、倒地收敛、还原写回 rest）⑩定向受击/倒地（受击片段的击退方向背离状态名读出的来向——两个包的
         /// 字母含义相反，按片段实测复核；死亡片段左右挨打往对侧倒、背后挨打髋先前冲；方位换算与状态名读法的边界；
-        /// 驱动器四向选招、倒地沿用来向、来向记忆过期/复活回落整池；程序动画不分方向不抛异常）。
-        /// （原 ⑧ 的「非人形程序动画回归」已随非人形类别于 2026-12-09 取消而删除：库里没有非人形模型，
-        /// 程序动画路径只剩占位等兜底在用，没有样本可回归。）
+        /// 驱动器四向选招、倒地沿用来向、来向记忆过期/复活回落整池）。
+        /// （非人形程序动画〔目录驱动的 MonsterRigAnimator〕已于 2026-12-13 退役：归档 我的程序动画.unitypackage 后
+        /// 从工程移除，它的回归项与「定向受击不分方向」探针一并删除；人形攻击前扑仍走保留下来的根反应模块 RootIdleModule。）
         /// 预览场景里对临时实例做编辑器内播放（Animator.Update 逐帧推进 + 驱动器 Step），全部是数据断言；
         /// 改节拍常量/片段后复验用。</summary>
         public static string SelfCheck()
@@ -1137,7 +1138,7 @@ namespace SyntyModels
                 }
 
                 // ⑧ 分流对账 / 命中提前量口径
-                //   分流条件同 BattleFieldView.CreateUnit：根 Animator 带人形 Avatar + 控制器 → 片段动画，其余 → 程序动画
+                //   分流条件同 BattleFieldView.CreateUnit：根 Animator 带人形 Avatar + 控制器 → 片段动画，其余不挂驱动
                 int humanWithCtrl = 0, humanAvatar = 0, other = 0;
                 foreach (var g in AssetDatabase.FindAssets("t:prefab", new[] { LibraryRoot }))
                 {
@@ -1151,20 +1152,20 @@ namespace SyntyModels
                     if (a.runtimeAnimatorController != null) humanWithCtrl++;
                 }
                 // 两类目录（人类 Humanoid / 怪物 Monster）里的模型全部带人形骨架——须全部挂着控制器。
-                // 「非人形」类别 2026-12-09 晚已取消（样本太少）：库里的生物现在都是人形片段动画，
-                // 程序动画路径只给占位等兜底留着
+                // 「非人形」类别 2026-12-09 晚已取消（样本太少）：库里的生物现在都是人形片段动画；
+                // 非人形程序动画兜底 2026-12-13 退役，没挂控制器的模型在战场上不挂驱动（静态站立）——所以这一关必须过
                 int humanRigDirs = SyntyLibrary.ModelDirs(SyntyCategory.Human).Count + SyntyLibrary.ModelDirs(SyntyCategory.Monster).Count;
                 Check(humanAvatar == humanWithCtrl && humanWithCtrl >= humanRigDirs,
                     "⑧ 分流：带人形 Avatar 的模型 " + humanAvatar + " 个全部挂了控制器走片段动画（实测 " + humanWithCtrl
                     + " = 人类+怪物目录 " + humanRigDirs + " + 两类目录之外带人形骨架的 " + (humanWithCtrl - humanRigDirs) + "），其余 " + other
-                    + " 个走程序动画（没挂控制器的 " + (humanAvatar - humanWithCtrl) + "，先跑 2）");
+                    + " 个不挂驱动（没挂控制器的 " + (humanAvatar - humanWithCtrl) + "，先跑 2）");
 
                 var impactMi = typeof(SynergyUI.BattleFieldView).GetMethod("ImpactDelayMsOf", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
                 int msNone = impactMi != null ? (int)impactMi.Invoke(null, new object[] { null }) : -1;
                 int msHuman = impactMi != null ? (int)impactMi.Invoke(null, new object[] { drv }) : -1;
-                int msRigExpected = Mathf.RoundToInt(RigMotionTuning.ImpactLeadSeconds * 1000f); // MonsterRigAnimator.ImpactLeadSeconds 即此常量
-                Check(impactMi != null && msNone == msRigExpected && Mathf.Abs(msHuman - Mathf.RoundToInt(table.impactLead * 1000f)) == 0,
-                    "⑧ 命中提前量口径：无驱动/表现缺失 " + msNone + "ms、程序动画 " + msRigExpected + "ms（原 180ms 不变）、人形 " + msHuman
+                int msFallback = Mathf.RoundToInt(RigMotionTuning.ImpactLeadSeconds * 1000f); // 无驱动/表现缺失的兜底档（原程序动画前扑节拍常量；程序动画 2026-12-13 退役）
+                Check(impactMi != null && msNone == msFallback && Mathf.Abs(msHuman - Mathf.RoundToInt(table.impactLead * 1000f)) == 0,
+                    "⑧ 命中提前量口径：无驱动/表现缺失 " + msNone + "ms（兜底档 = RigMotionTuning.ImpactLeadSeconds，原 180ms 不变）、人形 " + msHuman
                     + "ms（=状态表 " + table.impactLead.ToString("F2") + "s）");
 
                 // ⑨ 附属程序动画（翅膀/尾巴）：自动运行、不随动作变；暂停冻结、倒地收敛、还原写回 rest
@@ -1247,7 +1248,6 @@ namespace SyntyModels
                 //   c) 方位换算与状态名读法的边界；
                 //   d) 驱动器：模型转过一个角度后给**世界系**来向点，四个方位各自只进本方位的受击片段、不连续重复、能抽全，
                 //      倒地沿用同一来向；来向记忆过期、复活之后回落整池；
-                //   e) 程序动画没有分方向的片段：PlayHitFrom 不抛异常。
                 {
                     // 实测口径（2026-12-13，样本 SM_Chr_Chief_01_Black；头/髋相对片段起点的水准位移，模型本地 +Z 正面、+X 右手侧；
                     // 每段等距采 16 个点）：受击 22 段峰值最小 0.11m、离「背离」最偏 47°；死亡 14 段里左右挨打的片尾头横向最小 0.60m、
@@ -1457,45 +1457,6 @@ namespace SyntyModels
                         + HumanoidAnimTuning.DeathBlowMemorySeconds.ToString("0.#") + "s 之前再倒地 = 整池 " + allDeaths + " 段随机（抽到 " + agedDeaths.Count
                         + " 段）；挨打后先复活再倒地也不沿用来向（抽到 " + revivedDeaths.Count + " 段）");
 
-                    // e) 程序动画：没有分方向的片段，定向受击 = 普通受击。受击反应是根缩放的压扁回弹（RootIdleModule），
-                    //    三个同构探针同拍推进：Play(Hit) 与 PlayHitFrom 的缩放逐帧相同，没挨击的对照缩放不变
-                    Func<GameObject> MakeRigProbe = () =>
-                    {
-                        var rg = new GameObject("selfcheck-rig-probe");
-                        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(rg, scene);
-                        var rc = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(rc, scene);
-                        rc.transform.SetParent(rg.transform, false);
-                        return rg;
-                    };
-                    var rigCtl = MakeRigProbe(); var rigPlay = MakeRigProbe(); var rigFrom = MakeRigProbe();
-                    bool rigThrew = false, rigOk = false; string rigRead = "";
-                    try
-                    {
-                        var rigCtlDrv = rigCtl.AddComponent<MonsterRigAnimator>();
-                        var rigPlayDrv = rigPlay.AddComponent<MonsterRigAnimator>();
-                        var rigFromDrv = rigFrom.AddComponent<MonsterRigAnimator>();
-                        rigCtlDrv.EditorTick(0f, 0f); rigPlayDrv.EditorTick(0f, 0f); rigFromDrv.EditorTick(0f, 0f); // 编辑模式懒构建
-                        rigPlayDrv.Play(MonsterAction.Hit);
-                        rigFromDrv.PlayHitFrom(rigFrom.transform.TransformPoint(new Vector3(3f, 0f, 0f)));
-                        Vector3 rigRest = rigCtl.transform.localScale;
-                        float rigPeak = 1f; bool rigSameAsPlay = true, rigControlStill = true;
-                        for (int k = 1; k <= 6; k++)
-                        {
-                            rigCtlDrv.EditorTick(k / 60f, 1f / 60f); rigPlayDrv.EditorTick(k / 60f, 1f / 60f); rigFromDrv.EditorTick(k / 60f, 1f / 60f);
-                            Vector3 sp = rigPlay.transform.localScale, sf = rigFrom.transform.localScale;
-                            if ((sp - sf).magnitude > 1e-5f) rigSameAsPlay = false;
-                            rigPeak = Mathf.Max(rigPeak, sp.x);
-                            if ((rigCtl.transform.localScale - rigRest).magnitude > 1e-6f) rigControlStill = false;
-                        }
-                        rigRead = "压扁峰值 x=" + rigPeak.ToString("F3") + "，与 Play(Hit) 逐帧相同=" + rigSameAsPlay + "，没挨击的对照不变=" + rigControlStill;
-                        rigOk = rigPeak > 1.01f && rigSameAsPlay && rigControlStill && rigCtlDrv.Built && rigFromDrv.Built;
-                    }
-                    catch (Exception ex2) { rigThrew = true; rigRead = ex2.GetType().Name; }
-                    Check(!rigThrew && rigOk, "⑩ 程序动画没有分方向的片段：PlayHitFrom 不抛异常、等同受击（" + rigRead + "）");
-                    UnityEngine.Object.DestroyImmediate(rigCtl);
-                    UnityEngine.Object.DestroyImmediate(rigPlay);
-                    UnityEngine.Object.DestroyImmediate(rigFrom);
                     if (femGo != null) UnityEngine.Object.DestroyImmediate(femGo);
                 }
             }
@@ -1527,7 +1488,7 @@ namespace SyntyModels
         /// （m_Controller / m_ApplyRootMotion），变体 prefab 只增覆盖项、不重存整份（diff 最小）。
         /// 挂不挂看骨架不看目录（判定同 BattleFieldView.CreateUnit：只认根上的 Animator）：人类、怪物两类
         /// （2026-12-09 拆库，SM_Chr_Helper_Bot_01 等机器人随怪物挪到 Monster/）都按骨架挂；库里目前没有
-        /// 无人机形骨架的模型（非人形类别已于 2026-12-09 取消），真遇到也不动——战场回落程序动画。
+        /// 无人机形骨架的模型（非人形类别已于 2026-12-09 取消），真遇到也不动——战场侧该模型不挂驱动、静态站立（非人形程序动画 2026-12-13 退役）。
         /// 幂等：已挂且已关根运动的跳过。</summary>
         public static string AssignToPrefabs()
         {

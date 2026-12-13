@@ -132,7 +132,7 @@ namespace CardCore
         {
             if (data == null) return false;
             var defs = data.Supertype == Cardtype.Spell && data.Effects != null
-                ? CardEffectConverter.ConvertAll(data.Effects, data.ID) : null;
+                ? CardEffectConverter.ConvertAllCached(data) : null;
             int modes = Math.Max(1, CostDerivationService.GetModeCount(data));
             for (int m = 0; m < modes; m++)
             {

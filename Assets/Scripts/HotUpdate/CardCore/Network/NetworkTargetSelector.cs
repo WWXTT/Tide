@@ -23,8 +23,11 @@ namespace CardCore.Network
     public sealed class NetworkTargetSelector : ITargetSelectorEx
     {
         private int _nextRequestId;
-        private readonly Dictionary<int, UniTaskCompletionSource<List<int>>> _pending =
-            new Dictionary<int, UniTaskCompletionSource<List<int>>>();
+
+        /// <summary>目标反问在途表：RequestId → (TCS, ChooserSeat)。ChooserSeat = 该谁来选（请求的 Chooser 的引擎座位），
+        /// 供 <see cref="TryComplete(MsgSelectResponse, int, out string)"/> 做服务端座位校验。</summary>
+        private readonly Dictionary<int, (UniTaskCompletionSource<List<int>> tcs, int chooserSeat)> _pending =
+            new Dictionary<int, (UniTaskCompletionSource<List<int>>, int)>();
 
         /// <summary>文本反问在途表（2026-10-31 阶段C）：RequestId → (TCS, MaxLen, ChooserSeat)——
         /// MaxLen/ChooserSeat 随表携带，供 TryCompleteText 做服务端校验（长度超限/错座应答拒绝，
@@ -48,16 +51,30 @@ namespace CardCore.Network
                 TargetSelectionService.Current = null;
         }
 
-        /// <summary>会话层收到 MsgSelectResponse 后调用：唤醒对应引擎 await 点。</summary>
-        public bool TryComplete(MsgSelectResponse response)
+        /// <summary>会话层收到 MsgSelectResponse 后调用：唤醒对应引擎 await 点。
+        /// 座位校验（2026-12-13 用户定案：效果目标由发动方自己选、代价目标由对手选——**谁来选由请求的 Chooser 决定**）：
+        /// 应答座位与请求的 ChooserSeat 都已知且不一致 = 错座应答（对手代选）——**忽略**：在途条目保留，该答的座位
+        /// 仍可作答，超时照旧回落引擎 AutoSelect（合法列表自动取）。错误应答不得替别人做决定，也不得触发自动选。
+        /// fromSeat&lt;0 = 宿主内部代答（无座位重载），不校验。
+        /// 返回是否命中并消费在途条目；未消费时 reject 带可诊断文案（未知 RequestId = null，由会话层按原口径回执）。</summary>
+        public bool TryComplete(MsgSelectResponse response, int fromSeat, out string reject)
         {
+            reject = null;
             if (response == null) return false;
-            if (!_pending.TryGetValue(response.RequestId, out var tcs)) return false;
+            if (!_pending.TryGetValue(response.RequestId, out var entry)) return false;
+            if (fromSeat >= 0 && entry.chooserSeat >= 0 && fromSeat != entry.chooserSeat)
+            {
+                reject = $"错座应答已忽略：Request {response.RequestId} 应由座位 {entry.chooserSeat} 作答（来自座位 {fromSeat}）";
+                return false; // 条目保留：等该答的座位
+            }
             _pending.Remove(response.RequestId);
             var indices = response.Indices?.ToList() ?? new List<int>();
-            tcs.TrySetResult(indices);
+            entry.tcs.TrySetResult(indices);
             return true;
         }
+
+        /// <summary>无座位信息的完成口（宿主内部代答/单测）：不校验座位。</summary>
+        public bool TryComplete(MsgSelectResponse response) => TryComplete(response, -1, out _);
 
         /// <summary>会话层收到 MsgTextResponse 后调用（2026-10-31 阶段C）：
         /// 校验应答座位与长度（fromSeat&lt;0=观战/未知座位直拒）——不合法一律按取消 null 收口。
@@ -85,7 +102,7 @@ namespace CardCore.Network
         public int AbortPending()
         {
             int count = _pending.Count + _pendingText.Count;
-            var aborted = _pending.Values.ToList();
+            var aborted = _pending.Values.Select(entry => entry.tcs).ToList();
             _pending.Clear();
             foreach (var tcs in aborted)
                 tcs.TrySetResult(new List<int>());
@@ -128,7 +145,7 @@ namespace CardCore.Network
             int[] perm = ApplyZoneGroups(msg, request);
 
             var tcs = new UniTaskCompletionSource<List<int>>();
-            _pending[msg.RequestId] = tcs;
+            _pending[msg.RequestId] = (tcs, msg.ChooserSeat);
 
             if (SendAsync == null)
             {

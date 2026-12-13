@@ -286,8 +286,9 @@ namespace MonsterRig
     }
 
     /// <summary>
-    /// 人形单位动作驱动（2026-12-09，用户定案：人形用资源包动画控制器、同义动作多备几组；非人形沿用
-    /// <see cref="MonsterRigAnimator"/> 程序动画）：Animator 播人形控制器（BattleHumanoid.controller，
+    /// 人形单位动作驱动（2026-12-09，用户定案：人形用资源包动画控制器、同义动作多备几组；非人形程序动画
+    /// 兜底 MonsterRigAnimator 已于 2026-12-13 退役——归档「我的程序动画.unitypackage」后从工程移除）：
+    /// Animator 播人形控制器（BattleHumanoid.controller，
     /// 由编辑器工具 HumanoidBattleAnimBuilder 用 Synty ANIMATION 包片段生成、烘在人形 prefab 的
     /// Animator 上）里的状态，实现 <see cref="IUnitAnimator"/>。
     ///
@@ -395,7 +396,7 @@ namespace MonsterRig
             => _paused ? MonsterAction.Pause
             : (_fallen ? MonsterAction.FallDown : _base);
 
-        /// <summary>死亡退场驻留时长：死亡片段实播时长 + DeathRestAfter；没有死亡状态回落程序动画档常量。</summary>
+        /// <summary>死亡退场驻留时长：死亡片段实播时长 + DeathRestAfter；没有死亡状态回落兜底常量 RigMotionTuning.DeathRestSeconds。</summary>
         public float DeathHoldSeconds
             => _curDeath != null ? _curDeath.RealLength + HumanoidAnimTuning.DeathRestAfter
                                  : RigMotionTuning.DeathRestSeconds;
@@ -476,7 +477,7 @@ namespace MonsterRig
             }
         }
 
-        /// <summary>按动作类别播放（语义同 <see cref="MonsterRigAnimator.Play"/>；重复的 Breath/Walk 不重启循环）。
+        /// <summary>按动作类别播放（语义见 <see cref="MonsterAction"/>；重复的 Breath/Walk 不重启循环）。
         /// 受击这里不分方向（整池随机）——要按攻击者相对位置选受击片段用 <see cref="PlayHitFrom"/>；倒地按最近一击的
         /// 来向选死亡片段（<see cref="HumanoidAnimTuning.DeathBlowMemorySeconds"/> 内挨过击才算，否则整池随机）。</summary>
         public void Play(MonsterAction action)
@@ -597,7 +598,7 @@ namespace MonsterRig
         }
 
         /// <summary>召唤现身：不做动作（2026-12-09 用户定案——召唤在战场上有完整的粒子演出，不使用动作）。
-        /// 接口保留：战场对两种驱动统一调用（<see cref="IUnitAnimator.PlaySummonPop"/>），非人形程序动画仍有根起落。</summary>
+        /// 接口保留（<see cref="IUnitAnimator.PlaySummonPop"/>；原非人形程序动画的根起落已于 2026-12-13 退役）。</summary>
         public void PlaySummonPop()
         {
         }
@@ -638,7 +639,7 @@ namespace MonsterRig
             if (_animator == null || _animator.avatar == null || !_animator.avatar.isHuman
                 || _animator.runtimeAnimatorController == null)
             {
-                Debug.LogWarning("[HumanoidAnim] " + name + " 缺 Animator/人形 Avatar/控制器——人形驱动未就绪（战场会回落占位/程序动画）");
+                Debug.LogWarning("[HumanoidAnim] " + name + " 缺 Animator/人形 Avatar/控制器——人形驱动未就绪（战场侧该模型不挂驱动、静态站立）");
                 enabled = false;
                 return;
             }

@@ -102,13 +102,30 @@ namespace CardCore
         /// 消费方（四处同源，防口径漂移）：①计价 ComputeAtomBaseAmount 召唤段（×数量成总价）；
         /// ②卡合成衍生物选卡器 cap 过滤（TokenTemplateCandidateOk）；③卡合成保存闸与装载期
         /// CheckBranchPayload 的「奖励位模板费+2 ≤ 分支奖励上限」复检；④奖励上限常量口径见
-        /// ComposerCatalog.BranchRewardCapOf。模板 null（断链）返回 2——调用方另有断链报错，此处不重复拦。</summary>
+        /// ComposerCatalog.BranchRewardCapOf。模板 null（断链）返回 2——调用方另有断链报错，此处不重复拦。
+        ///
+        /// 递归闸（2026-12-13）：模板的效果召唤自身（A→A），或几张模板互召（A→B→A），会让
+        /// Derive→原子计价召唤段→本方法无限递归到栈溢出杀进程——只有手写/直改 JSON 才造得出，装载校验不拦。
+        /// 镜像引用效果深度的 <c>CostDerivationService._refCostDepth</c> 闸：重入到第 <see cref="MaxSummonPriceDepth"/> + 1 层
+        /// 按断链口径返回 2。合法数据的模板链只有一两层，走不到闸——结果不变。</summary>
         public static float SummonUnitPrice(CardData template)
         {
-            float unit = Derive(template)?.DerivedTotal ?? 0f;
-            if (unit < 0f) unit = 0f;
-            return unit + 2f;
+            if (template == null || _summonPriceDepth >= MaxSummonPriceDepth) return 2f;
+            _summonPriceDepth++;
+            try
+            {
+                float unit = Derive(template)?.DerivedTotal ?? 0f;
+                if (unit < 0f) unit = 0f;
+                return unit + 2f;
+            }
+            finally { _summonPriceDepth--; }
         }
+
+        /// <summary>召唤模板链计价的最大重入层数（见 <see cref="SummonUnitPrice"/> 的递归闸说明）。</summary>
+        private const int MaxSummonPriceDepth = 8;
+
+        // 当前线程的召唤模板计价重入层数（无头桥在后台线程跑对局，故 ThreadStatic——同 _refCostDepth）
+        [ThreadStatic] private static int _summonPriceDepth;
 
         /// <summary>主入口：由卡内容推导完整结果（档位 Ĉ=推导总额所在档——不读存档 costList）。</summary>
         public static CardCostResult Derive(CardData card)
@@ -143,7 +160,7 @@ namespace CardCore
             // 2026-10-02 用户定案维持：效果槽是 AI 侧每卡最大原子数限制的可见性锚，不可免）。
             float effectTotal = 0f;
             var effBuckets = new Dictionary<ManaType, float>();
-            var effectDefs = CardEffectConverter.ConvertAll(card.Effects, card.ID);
+            var effectDefs = CardEffectConverter.ConvertAllCached(card);
             foreach (var def in effectDefs)
             {
                 if (def == null) continue;
@@ -349,7 +366,7 @@ namespace CardCore
             }
 
             var effBuckets = new Dictionary<ManaType, float>();
-            foreach (var def in CardEffectConverter.ConvertAll(card.Effects, card.ID))
+            foreach (var def in CardEffectConverter.ConvertAllCached(card))
             {
                 if (def == null || def.IsActivatedEffect) continue;
                 var defCost = CostDerivationService.DeriveElementCosts(def, 0);
@@ -489,7 +506,7 @@ namespace CardCore
             }
             keywordTotal += auraTotal;
 
-            var effectDefs = CardEffectConverter.ConvertAll(card.Effects, card.ID);
+            var effectDefs = CardEffectConverter.ConvertAllCached(card);
             // 2026-11-14 基础属性归灰：抉择各模式共用同一份身材单灰桶（模式无关块）；
             // 2026-11-03 底盘改版：免费属性底在桶内免除（与 Derive 同基）
             var statBuckets = StatBucketsOf(card, cc, applyFreeBase: true);

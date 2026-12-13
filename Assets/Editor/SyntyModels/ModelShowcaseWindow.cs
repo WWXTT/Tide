@@ -18,15 +18,15 @@ namespace SyntyModels
     ///
     /// 实例结构照搬战场（BattleFieldView.CreateUnit）：holder[位姿] → 模型副本[驱动]——holder 承载排布落点与用户拖动，
     /// 根反应（攻击前扑）只改模型根的相对位姿，两者不打架。「复活」「召唤冒出」对人形实例不做动作（2026-12-09 用户定案：
-    /// 战场用粒子演出；复活=立即回待机），只对走程序动画的实例有动作（库内模型都带人形骨架，这条只是兜底）。
+    /// 战场用粒子演出；复活=立即回待机）。
     /// 带翅膀/尾巴的人形实例另有附属程序动画
     /// （<see cref="AppendageSway"/>：自动运行、不参与动作变换）；大体形怪物不拿武器、攻击只播大型生物攻击包的
     /// 手/脚攻击（巨兽套，<see cref="HumanoidAnimTuning.BigMonsterNames"/>）。驱动分流同 CreateUnit：根 Animator 带人形 Avatar +
-    /// 控制器 → <see cref="HumanoidUnitAnimator"/>（资源包片段）；其余 → <see cref="MonsterRigAnimator"/>（程序动画）；
+    /// 控制器 → <see cref="HumanoidUnitAnimator"/>（资源包片段）；其余不挂驱动、只静态陈列（非人形程序动画 2026-12-13 退役）；
     /// 建筑不挂驱动。副本不连 prefab——驱动组件、Animator 属性只落在实例上，不会被「应用」写回资产；调资产请开 prefab 本身。
     ///
     /// 编辑模式驱动：Animator 在 edit mode 不自己播放，每帧由 <see cref="OnEditorUpdate"/> 先 Animator.Update 再 Step 驱动
-    /// （与 HumanoidBattleAnimBuilder.SelfCheck 同一套推进口径）；程序动画走 MonsterRigAnimator.EditorTick。
+    /// （与 HumanoidBattleAnimBuilder.SelfCheck 同一套推进口径）。
     /// 「指定状态」直接在 Animator 上播状态表里的某一个（性别专属状态只给对应性别的实例），此时驱动不介入——
     /// 一次性片段播完停在末帧，便于逐个检查全部状态。
     ///
@@ -67,16 +67,15 @@ namespace SyntyModels
             public SyntyCategory Category;
             public GameObject Holder;        // 承载位姿（=战场的 wrapper）：排布落点 + 用户拖动
             public GameObject Model;         // 模型副本（holder 的子节点，驱动挂它的根上）
-            public Animator Animator;        // 人形片段动画实例；程序动画/建筑为 null
+            public Animator Animator;        // 人形片段动画实例；建筑与没挂驱动的模型为 null
             public HumanoidUnitAnimator Driver;
-            public MonsterRigAnimator Rig;   // 程序动画实例（没有人形骨架/控制器的模型；库内目前没有，兜底）
             /// <summary>「指定状态」手动播放中：驱动不 Step（不回待机、不插小动作），只推进 Animator。</summary>
             public bool Manual;
             /// <summary>左前臂骨骼与它的绑定位姿（Animator 求值前）——自检用：播待机后手臂应离开平举。</summary>
             public Transform ArmBone;
             public Quaternion BindArm;
             public bool HasBindArm;
-            public string Kind => Driver != null ? "人形片段" : (Rig != null ? "程序动画" : "无动画");
+            public string Kind => Driver != null ? "人形片段" : "无动画";
         }
 
         readonly List<Entry> _entries = new List<Entry>();
@@ -154,7 +153,6 @@ namespace SyntyModels
                 e.Animator.Update(dt);
                 if (!e.Manual && e.Driver != null) e.Driver.Step(dt);
             }
-            else if (e.Rig != null) e.Rig.EditorTick(t, dt);
         }
 
         // ------------------------------------------------------------------ 界面
@@ -226,7 +224,7 @@ namespace SyntyModels
             if (movable == 0 && _entries.Count > 0)
                 EditorGUILayout.HelpBox("建筑没有动画——只陈列，看体型/占地/朝向/材质即可。", MessageType.Info);
             else if (_entries.Any(e => e.Driver != null))
-                EditorGUILayout.HelpBox("人形实例：「复活」= 立即回待机，「召唤冒出」不做动作（战场用粒子演出）——这两个按钮只对走程序动画的实例有动作。", MessageType.Info);
+                EditorGUILayout.HelpBox("人形实例：「复活」= 立即回待机，「召唤冒出」不做动作（战场用粒子演出）。", MessageType.Info);
 
             DrawStateSection();
 
@@ -289,7 +287,7 @@ namespace SyntyModels
             return labels;
         }
 
-        static bool IsMovable(Entry e) => e.Holder != null && (e.Driver != null || e.Rig != null);
+        static bool IsMovable(Entry e) => e.Holder != null && e.Driver != null;
 
         /// <summary>当前状态读数。指定状态期间驱动不知情（CurrentStateName 停在待机名），改读 Animator 实际所在状态。</summary>
         string Readout(Entry e)
@@ -307,7 +305,6 @@ namespace SyntyModels
                 }
                 return e.Driver.DebugSummary;
             }
-            if (e.Rig != null) return e.Rig.DebugSummary + "，动作 " + e.Rig.CurrentAction;
             return "无动画";
         }
 
@@ -386,7 +383,7 @@ namespace SyntyModels
             _perRow = Mathf.Max(1, _perRow);
             _pitch = Mathf.Max(0.5f, _pitch);
             _rowPitch = Mathf.Max(0.5f, _rowPitch);
-            int made = 0, missing = 0, humanoid = 0, rigged = 0, still = 0, row = 0;
+            int made = 0, missing = 0, humanoid = 0, still = 0, row = 0;
             var problems = new List<string>();
             var labels = new List<TextMeshPro>();
             int i = 0;
@@ -404,7 +401,6 @@ namespace SyntyModels
                     if (label != null) labels.Add(label);
                     made++;
                     if (e.Driver != null) humanoid++;
-                    else if (e.Rig != null) rigged++;
                     else still++;
                 }
                 row += (j - i + _perRow - 1) / _perRow;
@@ -413,7 +409,7 @@ namespace SyntyModels
             _rows = row;
             FitLabels(labels, _pitch);
             ApplyLookMode();
-            _status = "排布 " + made + " 个：" + humanoid + " 个走人形片段 / " + rigged + " 个走程序动画 / " + still + " 个无动画，"
+            _status = "排布 " + made + " 个：" + humanoid + " 个走人形片段 / " + still + " 个无动画，"
                       + row + " 排；prefab 缺失 " + missing + (problems.Count > 0 ? "\n" + string.Join("\n", problems.ToArray()) : "");
             if (frame) FrameLayout();
         }
@@ -444,7 +440,7 @@ namespace SyntyModels
 
             // 不动副本的本地变换：建筑变体的根上烘着归一化（底面落原点 + 统一缩放），Instantiate(prefab, parent) 原样保留
             var go = UnityEngine.Object.Instantiate(prefab, holder.transform);
-            go.name = name; // 去 (Clone)：驱动按名推断性别/待机套，程序动画按名查目录
+            go.name = name; // 去 (Clone)：驱动按名推断性别/待机套
             SyntyCategory category;
             var e = new Entry
             {
@@ -472,10 +468,7 @@ namespace SyntyModels
             }
             else
             {
-                var rig = go.AddComponent<MonsterRigAnimator>();
-                rig.SetCatalogName(name);
-                rig.EditorTick(0f, 0f); // 懒构建程序动画驱动
-                e.Rig = rig;
+                // 无人机形骨架：不挂驱动、只静态陈列（非人形程序动画 2026-12-13 退役）
             }
             if (withLabel) label = CreateLabel(holder, name, TopOf(holder) - holder.transform.position.y + LabelGap);
             _entries.Add(e);
@@ -577,9 +570,8 @@ namespace SyntyModels
             {
                 if (!IsMovable(e)) continue;
                 e.Manual = false;
-                if (action == null) { if (e.Driver != null) e.Driver.Revive(); else e.Rig.Revive(); }
-                else if (e.Driver != null) e.Driver.Play(action.Value);
-                else e.Rig.Play(action.Value);
+                if (action == null) e.Driver.Revive();
+                else e.Driver.Play(action.Value);
             }
         }
 
@@ -588,22 +580,20 @@ namespace SyntyModels
             foreach (var e in _entries)
             {
                 if (!IsMovable(e)) continue;
-                if (e.Driver != null) e.Driver.PlaySummonPop();
-                else e.Rig.PlaySummonPop();
+                e.Driver.PlaySummonPop();
             }
         }
 
         /// <summary>定向受击（2026-12-13 用户定案：按攻击者相对受击者的方位播不同方向的受击）：localFrom = 来向相对各实例
         /// 自身朝向的方向，来向点 = 该方向两米处（世界坐标，驱动自己换算到本地）。紧接着的「倒地」沿用这一来向
-        ///（来向记忆 HumanoidAnimTuning.DeathBlowMemorySeconds 内有效）。程序动画实例没有分方向的片段，等同普通受击。</summary>
+        ///（来向记忆 HumanoidAnimTuning.DeathBlowMemorySeconds 内有效）。</summary>
         void PlayAllHitFrom(Vector3 localFrom)
         {
             foreach (var e in _entries)
             {
                 if (!IsMovable(e)) continue;
                 e.Manual = false;
-                if (e.Driver != null) e.Driver.PlayHitFrom(e.Driver.transform.TransformPoint(localFrom * 2f + Vector3.up * 0.5f));
-                else e.Rig.PlayHitFrom(localFrom * 2f);
+                e.Driver.PlayHitFrom(e.Driver.transform.TransformPoint(localFrom * 2f + Vector3.up * 0.5f));
             }
         }
 
@@ -629,7 +619,7 @@ namespace SyntyModels
                 }
             }
             _status = "指定状态 " + row.name + "：" + hit + "/" + _entries.Count(x => x.Driver != null)
-                      + " 个人形实例在播（性别不符的回待机，程序动画实例不动）";
+                      + " 个人形实例在播（性别不符的回待机）";
         }
 
         void ApplyLookMode()
@@ -671,8 +661,7 @@ namespace SyntyModels
         static void SetLook(Entry e, Func<Vector3?> supplier)
         {
             if (!IsMovable(e)) return;
-            if (e.Driver != null) e.Driver.SetLookTarget(supplier);
-            else e.Rig.SetLookTarget(supplier);
+            e.Driver.SetLookTarget(supplier);
         }
 
         void Locate()
@@ -726,7 +715,7 @@ namespace SyntyModels
 
         /// <summary>数据层自检（不截图、不依赖人眼）：在当前场景里真排布、真推进，断言——
         /// ① 生物全部：实例数 = 目录数；驱动分流数 = 按骨架判定数；落点成行列无重位；专用根 DontSave；名牌朝向与缩放
-        /// ② 人形实例播待机后离开绑定姿势、停在 Idle_ 态；程序动画实例驱动已构建；holder 位姿不被驱动改写
+        /// ② 人形实例播待机后离开绑定姿势、停在 Idle_ 态；holder 位姿不被驱动改写
         /// ③ 攻击 → Attack_ 态，播完回待机（弓/法杖 = 持握站立，2026-12-09 晚用户定案：不进 Attack_ 态、停在待机）；受击 → Hit_ 态；倒地 → Death_ 态定格；复活 → 一帧后已在待机（不做复活动作）；
         ///    召唤冒出 → 人形模型根位姿 1s 内不变（不做动作）；翅膀/尾巴 → 带这类部件的实例全部识别到、待机时都在动；
         ///    定向受击/倒地 → 四个来向各打一遍，受击与紧跟的倒地都只出该来向的片段（2026-12-13）
@@ -773,12 +762,11 @@ namespace SyntyModels
                 w.ApplyLayoutDefaults();
                 w.LayoutAll(false);
                 var humans = w._entries.Where(x => x.Driver != null).ToList();
-                var rigs = w._entries.Where(x => x.Rig != null).ToList();
                 int expectHuman = creatureDirs.Count(d => SyntyLibrary.IsHumanRigged(AssetDatabase.LoadAssetAtPath<GameObject>(SyntyLibrary.PrefabPathOf(d))));
                 check(creatureDirs.Count > 0 && w._entries.Count == creatureDirs.Count,
                     "① 生物全部：实例 " + w._entries.Count + " = 目录 " + creatureDirs.Count + "，" + w._rows + " 排");
-                check(humans.Count == expectHuman && humans.Count + rigs.Count == w._entries.Count,
-                    "① 驱动分流：人形片段 " + humans.Count + "（按骨架判定 " + expectHuman + "）/ 程序动画 " + rigs.Count + "（同 CreateUnit 口径）");
+                check(humans.Count == expectHuman,
+                    "① 驱动分流：人形片段 " + humans.Count + "（按骨架判定 " + expectHuman + "）；其余 " + (w._entries.Count - humans.Count) + " 个不挂驱动（同 CreateUnit 口径）");
                 var cells = new HashSet<long>();
                 bool gridOk = true, holderIntact = true;
                 var holderPose = new Dictionary<Entry, Vector3>();
@@ -814,7 +802,6 @@ namespace SyntyModels
                 check(armed == humans.Count && leftBind == armed && atIdleCount == humans.Count,
                     "② 人形实例 " + humans.Count + " 个播待机：离开绑定姿势 " + leftBind + "，停在 Idle_ 态 " + atIdleCount
                     + (notIdle.Length > 0 ? "（例：" + notIdle + "）" : ""));
-                check(rigs.All(r => r.Rig.Built), "② 程序动画实例 " + rigs.Count + " 个驱动已构建");
 
                 // ③ 一次性动作
                 w.PlayAll(MonsterAction.Attack);
@@ -975,7 +962,7 @@ namespace SyntyModels
                 }
                 check(buildingDirs.Count > 0 && w._entries.Count == buildingDirs.Count && w._pitch == BuildingPitch,
                     "⑥ 建筑：实例 " + w._entries.Count + " = 目录 " + buildingDirs.Count + "，列距 " + w._pitch + "，" + w._rows + " 排");
-                check(keepTrs == w._entries.Count && w._entries.All(e => e.Driver == null && e.Rig == null && e.Animator == null),
+                check(keepTrs == w._entries.Count && w._entries.All(e => e.Driver == null && e.Animator == null),
                     "⑥ 建筑无驱动；变体根变换（烘好的归一化）原样保留 " + keepTrs + "/" + w._entries.Count);
             }
             catch (Exception ex)
