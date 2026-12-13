@@ -101,7 +101,7 @@ CARD_F_DEATHTOLL = 152  # 死亡计数原始层数（2026-11-20 原子属性化�
                         # 增幅开关=原子 deathToll 布尔（哈希段 dt=1），计价=基价+2 开启费）
 # 旧 CARD_F_AWAKEN = 113（苏醒已立约）已删（2026-10-29 P6）：立约决策退役，
 # 苏醒并入 PlayCard 的 awaken 变体行（动作侧），卡特征不再编码。
-# P-1（2026-11-19 C 方案稳定下标，docs/AI动作空间补全_修改计划.md §0.4）：身份下标纯派生
+# P-1（2026-11-19 C 方案稳定下标，原《AI动作空间补全_修改计划》§0.4，已删 2026-12-13）：身份下标纯派生
 # index = 1 + splitmix64(hash) % (pool-1)，hash 0 → 0——与池/生成顺序/manifest 无关，
 # main/train 跨进程同号；旧「manifest 追加式分配 + 未登记=0」语义废弃（card_identity_manifest.json
 # 仅存档不参与训练/导出）。card embedding 1024→16384（~16× 参数）、type 256→4096。
@@ -198,7 +198,7 @@ MAX_CARDS = 193 # v25（2026-12-04 战场 9→10·原场地格复用）：191→
 # branchParam/branchBudget/costTotal，删 Mana 两死维；分支身份进原子哈希→P-1 稳定下标重键）；
 # 同日晚批死亡计数原子属性化（settle=3 engine=DeathToll 分支挂载退役→原子 deathToll 布尔）
 # 再 +死亡计数维 [152]→卡特征 153（LayoutVersion 保持 19——bootcamp 副本同步由用户安排）。
-# v20（2026-11-20 召唤落位+团结观测，docs/AI召唤落位与团结观测_修改计划.md）：LayoutVersion 19→20
+# v20（2026-11-20 召唤落位+团结观测，原《AI召唤落位与团结观测_修改计划》，已删 2026-12-13）：LayoutVersion 19→20
 # ——卡特征 157 / globals 88 / 动作 20（见各常量注）；召唤落位计划行（默认+锚点≤12，
 # Interaction.SummonCells）、[17] 类型闸修复（Activate 行此前被折叠）、团结口径只数活生物。
 # 旧 checkpoint/ONNX/fixture 全部作废（按 dims 拒载回落 SimpleAI）；副本须整体刷新后再开训。

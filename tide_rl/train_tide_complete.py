@@ -73,7 +73,7 @@ loss 里的锚项循环），stats.jsonl 的 blue_anchor_* 七键与 red_anchor_
 两个锚都经共享主干起作用：蓝锚的拉力会把红带离原点，红锚只拉回一部分（run n0_s4_e2_redblueanchor25k
 seed 47/48：只开红锚时红更新前 KL 均值 0.0025，红蓝同开 0.0157 / 0.0206；红配对整行 44.8% / 60.2%）。
 按系数 20 从 N0 起跑，蓝、红都保住了，但绿的 M3 两跑都掉到无锚水平（闸内 0/200、8/200）——不建议直接采用。
-实测与读数见 docs/蓝自锚_混训_20261212.md。
+实测与读数见 docs/自锚_混训.md（原《蓝自锚_混训_20261212》，2026-12-13 合并，旧文全文在提交 `84f17de5`）。
 
 绿自锚（2026-12-13，--green-anchor-params / --green-anchor-coef / --green-anchor-theme，默认关）：
 同机制第三族，用途 = 拉蓝的同时按住绿（两段式实测「先拉蓝再教绿」只把绿教回首跑的四分之一到一半，
@@ -497,7 +497,7 @@ def load_red_bc_samples(args):
 
 # 自锚卡组族（2026-12-11 红；2026-12-12 加蓝；2026-12-13 加绿）：每族一组参数 <族>_anchor_params / _coef / _theme，
 # 掩码、参照与读数固定按此顺序出。系数 >0 才启用。绿族（2026-12-13）的用途 = 拉蓝的同时按住绿：两段式实测
-# 「先拉蓝再教绿」只能把绿教回首跑的四分之一到一半（docs/蓝自锚_混训_20261212.md §9），所以改成从绿最好的
+# 「先拉蓝再教绿」只能把绿教回首跑的四分之一到一半（docs/自锚_混训.md §8 两段式；原《蓝自锚_混训_20261212》§9，2026-12-13 合并），所以改成从绿最好的
 # 权重起步、红和绿都锚在起点、只拉蓝。绿没有「自身的 RL 最优」可锚时，参照 = 一份绿够好的混训权重。
 ANCHOR_FAMILIES = ("red", "blue", "green")
 
@@ -741,7 +741,7 @@ class Args:
     gate_aux_coef: float = 0.0
     gate_pos_weight_m1: float = 1.0
     gate_pos_weight_m2: float = 1.0
-    # 单步教师 CE（P2 2026-12-07，docs/绿预组_P2_单步教师_20261207.md §3.2；2026-12-10 标签源换成 M3 段）：
+    # 单步教师 CE（P2 2026-12-07，docs/绿预组策略执行.md §4.2；原《绿预组_P2_单步教师_20261207》§3.2，2026-12-13 并入，旧文全文在提交 `84f17de5`；2026-12-10 标签源换成 M3 段）：
     # teacherRow≥0 的步对动作 logits 的多类 CE（教师行=M3 setup 链下一步，C# 开关 TIDE_M3_TEACHER=1）；
     # 只进 loss、不改 reward/观测；0 = 关（零差）。
     # 教师行不在 key-row-ban 里（ban 只烧逐张 key 铺地行；教师的铺地行是 macro 色行、[8]=-1），CE 不受影响。
@@ -877,8 +877,9 @@ class Args:
     # model_doped 决定）/ random=每局训练池随机 30 / mixed=每局在 {随机30, 掺卡红, 掺卡绿,
     # 掺卡蓝} 四源均匀抽一。只改 reset 下发的模型卡组，不动观测/动作布局与卡表；评估每次显式
     # 下发 modelTheme（三预组），不受本项影响。与 model_theme/model_doped 互斥（启动校验）。
-    # **启用前置=三预组达到 §1.2（红/蓝 ≥ 脚本+15pp、绿 parity）/ G4；未达线不要开**——
+    # **启用前置=三预组达到 §1.2（红/蓝 ≥ 脚本+15pp、绿 parity）；未达线不要开**——
     # 预组没学会就换牌，读数不可归因。CLI --model-pool。
+    # （2026-12-13：§1.2 指 docs/AI训练_实施规划_2026-12.md；原「G4」出口随一期版计划作废，全文在提交 84f17de5。）
     model_pool: str = "theme"
     # 评估基准主题（2026-11-02 C 期起三主题口径）：空串 = red/green/blue 三主题各跑
     # eval_episodes 局、输出分主题胜率（早停/best 仍按总胜率）；"red" 单主题；
@@ -2510,7 +2511,7 @@ if __name__ == "__main__":
                         help="训练分布·模型侧卡组池（v25 2026-12-04，**延后项**；默认 theme=旧行为）："
                              "random=每局训练池随机 30；mixed=每局 25%% 纯随机 30 + 75%% 掺卡"
                              "（红/绿/蓝各 25%%）。**启用前置=三预组达到 §1.2（红/蓝 ≥ 脚本+15pp、"
-                             "绿 parity）/ G4；未达线不要开**。与 --model-theme/--model-doped/--green-prefix "
+                             "绿 parity）；未达线不要开**。与 --model-theme/--model-doped/--green-prefix "
                              "互斥；只对 --opponent simpleai；评估仍用三预组（--eval-model-theme all）")
     parser.add_argument("--shaping-lambda", type=float, default=None,
                         help="塑形 λ 显式覆盖（默认不变）：0 = 关闭塑形——非终局奖励恒 0，"
@@ -3025,7 +3026,7 @@ if __name__ == "__main__":
                   "评估仍用三预组）"))
     if args.model_pool != "theme":
         print(f"  [!] --model-pool 是预组外泛化项，前置=三预组达到 §1.2（红/蓝 ≥ 脚本+15pp、"
-              f"绿 parity）/ G4；未达线不要开——当前应先训三预组，再换牌。")
+              f"绿 parity）；未达线不要开——当前应先训三预组，再换牌。")
     print(f"  Identity dropout: {args.identity_dropout}"
           + ("（v25 去背卡默认 0.5；0 = 关，评估/导出恒关）" if args.identity_dropout > 0
              else "（关）"))

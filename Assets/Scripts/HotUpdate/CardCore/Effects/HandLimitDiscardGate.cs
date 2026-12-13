@@ -5,7 +5,7 @@ using Cysharp.Threading.Tasks;
 
 namespace CardCore
 {
-    /// <summary>手牌上限弃牌停靠门（P3 2026-11-19 §4.1 建·docs/AI动作空间补全_修改计划.md；
+    /// <summary>手牌上限弃牌停靠门（P3 2026-11-19 §4.1 建·原《AI动作空间补全_修改计划》，已删 2026-12-13；
     /// A0 2026-11-24 回到一期训练目标改**逐张弃**）：GameCore.EnforceHandLimitAsync 对
     /// **模型驱动座**走有界循环——每轮经本门挂起 1 次请求（TaskCompletionSource），RL 驱动
     ///（TideHeadlessDriver）在循环顶停靠，用 LegalActionEnumerator.EnumerateDiscardChoices 产

@@ -97,8 +97,9 @@ namespace CardCore.AI
         /// <summary>2026-11-30 用户口径（取反）：固定步骤**需要牌集**里的牌不铺地、不献祭、不被权重出牌；
         /// 需要牌集之外的牌才是补集，自由使用。需要牌集按当前回合的固定段计算：
         /// T2（t=1）2 小精灵 + 1 沃土 + 1 归根；T4（t=3）1 沃土 + 1 归根；T6（t=5）2 沃土 + 2 归根。
-        /// 只对**手牌**生效（池/场上的牌是固定步骤要献的材料，不在此列）；同名多册只保留前 need 张。</summary>
-        private static bool IsKeyNeeded(GameCore core, Player me, Card card)
+        /// 只对**手牌**生效（池/场上的牌是固定步骤要献的材料，不在此列）；同名多册只保留前 need 张。
+        /// 实例方法（2026-12-13 修绿镜像共用）：读本座进度位 `_t4LockSprites`。</summary>
+        private bool IsKeyNeeded(GameCore core, Player me, Card card)
         {
             if (card == null) return false;
             string name = NameOf(card);
@@ -159,7 +160,9 @@ namespace CardCore.AI
             return false;
         }
 
-        private static bool T3RampSacrificeReady(GameCore core, Player me)
+        /// <summary>T3 是否需要靠牺牲补费才打得出沃土。实例方法（2026-12-13 修绿镜像共用）：
+        /// 经 LandInHand → LandsAsFodder 读本座进度位。</summary>
+        private bool T3RampSacrificeReady(GameCore core, Player me)
         {
             if (HandCopies(core, me, NameBloom) == 0) return false;
             // 手里只要**有一张**沃土付得出，就先打它，别为了另一张 6 费沃土去牺牲（2026-11-15 回归：

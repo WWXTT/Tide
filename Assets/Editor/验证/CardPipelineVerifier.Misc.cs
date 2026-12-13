@@ -1921,5 +1921,101 @@ namespace CardCore.Editor
             };
         }
 
+        // ======================================== 条件目录合法性（2026-12-13 用户定案「不认识 = 不成立」） ========================================
+
+        /// <summary>条件目录合法性（2026-12-13 用户定案：两套条件系统对「代码不认识的条件」统一按不成立）：
+        /// 运行期兜底改为不成立后，写错的条件会让效果静默不触发——这里在开打前点名。
+        /// ① 全库（主+教学+训练）每张卡的激活/触发条件 Type、步骤级旧字段 condition 的 Type 都在 ConditionType 定义内；
+        /// ② 分支条件 id——步骤 conditionId、原子槽级分支 branch.gateId、原子表门槛行 GateId——都被
+        ///    BranchConditionEvaluator.IsKnownCondition 识别（原子表行的代价门哨兵 ComposerCatalog.CostGateId 豁免：
+        ///    界面占位、评估器不评估、卡数据不得落盘——首跑抓到「支付代价」行时确认是哨兵而非未知门）。
+        /// 直接读卡表数据层（不经 CardEffectConverter：转换缓存与就地改写都不参与判定）。
+        /// 离线对账脚本：.ztmp/engine_perf/scan_condition_ids.py（同口径，含哨兵豁免；键名大小写两种写法都要扫）。</summary>
+        private static void TestConditionCatalogValid(List<CardData> catalogCards)
+        {
+            var badTypes = new List<string>();
+            var badGates = new List<string>();
+
+            void VisitCondition(string where, ActivationConditionData c)
+            {
+                if (c != null && !System.Enum.IsDefined(typeof(ConditionType), c.Type))
+                    badTypes.Add($"{where} Type={c.Type}");
+            }
+
+            void VisitAtom(string where, AtomicEffectEntry a)
+            {
+                if (a?.branch == null) return;
+                var gate = a.branch.gateId;
+                if (!string.IsNullOrWhiteSpace(gate) && !BranchConditionEvaluator.IsKnownCondition(gate))
+                    badGates.Add($"{where} 原子分支 gateId={gate}");
+            }
+
+            void VisitAtoms(string where, List<AtomicEffectEntry> atoms)
+            {
+                if (atoms == null) return;
+                for (int i = 0; i < atoms.Count; i++) VisitAtom($"{where} 原子#{i}", atoms[i]);
+            }
+
+            void VisitSteps(string fxWhere, List<EffectStepData> steps)
+            {
+                if (steps == null) return;
+                for (int s = 0; s < steps.Count; s++)
+                {
+                    var step = steps[s];
+                    if (step == null) continue;
+                    string where = $"{fxWhere} 步骤#{s}";
+                    if (step.kind == 1)
+                    {
+                        VisitCondition(where, step.condition);
+                        if (!string.IsNullOrWhiteSpace(step.conditionId)
+                            && !BranchConditionEvaluator.IsKnownCondition(step.conditionId))
+                            badGates.Add($"{where} conditionId={step.conditionId}");
+                    }
+                    VisitAtom(where, step.atomic);
+                    VisitAtoms(where + " then", step.thenSteps);
+                    VisitAtoms(where + " else", step.elseSteps);
+                    if (step.choices == null) continue;
+                    for (int m = 0; m < step.choices.Count; m++)
+                        VisitSteps($"{where} 模式#{m}", step.choices[m]?.steps);
+                }
+            }
+
+            foreach (var c in catalogCards)
+            {
+                if (c?.Effects == null) continue;
+                for (int e = 0; e < c.Effects.Count; e++)
+                {
+                    var fx = c.Effects[e];
+                    if (fx == null) continue;
+                    string fxWhere = $"{c.CardName}({c.ID}) 效果#{e}";
+                    if (fx.ActivationConditions != null)
+                        for (int i = 0; i < fx.ActivationConditions.Count; i++)
+                            VisitCondition($"{fxWhere} 激活条件#{i}", fx.ActivationConditions[i]);
+                    if (fx.TriggerConditions != null)
+                        for (int i = 0; i < fx.TriggerConditions.Count; i++)
+                            VisitCondition($"{fxWhere} 触发条件#{i}", fx.TriggerConditions[i]);
+                    VisitSteps(fxWhere, fx.Steps);
+                }
+            }
+
+            foreach (var row in CardCore.Attribute.AtomicEffectTable.GetAll())
+            {
+                if (row == null || string.IsNullOrWhiteSpace(row.GateId)) continue;
+                // 代价门哨兵（ComposerCatalog.CostGateId）：效果合成器的界面占位语义 id——评估器明确不评估、
+                // 卡数据不得落盘（CardLoader 报错）。原子表「支付代价」门槛行合法携带它，不算未知门；
+                // 卡数据里出现它仍会被上面的分支扫描判红。
+                if (row.GateId == ComposerCatalog.CostGateId) continue;
+                if (!BranchConditionEvaluator.IsKnownCondition(row.GateId))
+                    badGates.Add($"原子表行 {row.DisplayName}({row.HashId}) GateId={row.GateId}");
+            }
+
+            Assert(badTypes.Count == 0,
+                   $"条件目录①：全库激活/触发条件类型均在 ConditionType 定义内（越界 {badTypes.Count}"
+                   + (badTypes.Count > 0 ? "——" + string.Join("；", badTypes.Take(20)) : "") + "）");
+            Assert(badGates.Count == 0,
+                   $"条件目录②：分支条件 id 与原子表门槛行均被评估器识别（未知 {badGates.Count}"
+                   + (badGates.Count > 0 ? "——" + string.Join("；", badGates.Take(20)) : "") + "）");
+        }
+
     }
 }

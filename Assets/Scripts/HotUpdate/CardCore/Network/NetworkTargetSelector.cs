@@ -16,7 +16,8 @@ namespace CardCore.Network
     /// - 超时：引擎侧 GraceSeconds 安全网原样生效（UI 任务 vs 引擎兜底竞速）——
     ///   网络环境下的超时代打策略即"引擎 AutoSelect 兜底"，M4 再做服务器侧主动代打。
     /// - 线程：M1/M2 定案服务器单逻辑线程驱动，无锁；跨线程化前须加同步（届时随 M2 收口）。
-    /// - 越界/超量索引：不在本类校验——RequestAsync 的 MapIndices 与兜底已按引擎口径处理。
+    /// - 越界/超量索引：不在本类校验——RequestAsync 的 MapIndices + ShapePicked 收口（去重截断；不可取消的
+    ///   请求不足 MinCount 自动补齐——选择方无法借应答取消别人的发动）。
     /// - 文本反问（2026-10-31 阶段C）：同构第二条通道 MsgTextRequest/MsgTextResponse
     ///   （_pendingText；卡名宣言等开放集输入），超时/取消=null=效果不结算。
     /// </summary>
@@ -30,8 +31,8 @@ namespace CardCore.Network
             new Dictionary<int, (UniTaskCompletionSource<List<int>>, int)>();
 
         /// <summary>文本反问在途表（2026-10-31 阶段C）：RequestId → (TCS, MaxLen, ChooserSeat)——
-        /// MaxLen/ChooserSeat 随表携带，供 TryCompleteText 做服务端校验（长度超限/错座应答拒绝，
-        /// 按取消 null 收口——效果不结算）。</summary>
+        /// MaxLen/ChooserSeat 随表携带，供 TryCompleteText 做服务端校验（观战应答回绝、长度超限/错座应答拒绝，
+        /// 后两者按取消 null 收口——效果不结算）。</summary>
         private readonly Dictionary<int, (UniTaskCompletionSource<string> tcs, int maxLen, int chooserSeat)> _pendingText =
             new Dictionary<int, (UniTaskCompletionSource<string>, int, int)>();
 
@@ -76,17 +77,31 @@ namespace CardCore.Network
         /// <summary>无座位信息的完成口（宿主内部代答/单测）：不校验座位。</summary>
         public bool TryComplete(MsgSelectResponse response) => TryComplete(response, -1, out _);
 
-        /// <summary>会话层收到 MsgTextResponse 后调用（2026-10-31 阶段C）：
-        /// 校验应答座位与长度（fromSeat&lt;0=观战/未知座位直拒）——不合法一律按取消 null 收口。
-        /// 返回是否命中在途条目（false=迟到/未知 RequestId，会话层给可诊断回执）。</summary>
-        public bool TryCompleteText(MsgTextResponse response, int fromSeat)
+        /// <summary>会话层收到 MsgTextResponse 后调用（2026-10-31 阶段C）。
+        /// 观战/未入座应答（fromSeat&lt;0）与**已入座的错座应答**：一律回绝且不消费在途条目（2026-12-13 用户定案
+        /// 「拒观战应答」「代价选取者不能取消效果发动」）——该答的宣告座位仍可作答，超时照旧按取消；reject 带可诊断文案。
+        /// 宣告座位自己的文本超长：按取消 null 收口（效果不结算、费用不退）——既有口径。
+        /// 返回是否命中并消费在途条目；false 且 reject=null 表示迟到/未知 RequestId（会话层按原口径回执）。</summary>
+        public bool TryCompleteText(MsgTextResponse response, int fromSeat, out string reject)
         {
+            reject = null;
             if (response == null) return false;
             if (!_pendingText.TryGetValue(response.RequestId, out var entry)) return false;
+            if (fromSeat < 0)
+            {
+                reject = $"观战/未入座连接不能应答文本反问（Request {response.RequestId}）";
+                return false; // 条目保留：等宣告座位
+            }
+            if (entry.chooserSeat >= 0 && fromSeat != entry.chooserSeat)
+            {
+                // 错座应答（2026-12-13 用户定案「代价选取者不能取消效果发动」的同一口径：别人的应答既不能替答、
+                // 也不能取消）——忽略，条目保留等宣告座位；超时照旧按取消（宣告座位自己的超时）。旧口径=按取消收口，
+                // 对手一条应答即可作废别人的宣言。
+                reject = $"错座应答已忽略：Request {response.RequestId} 应由座位 {entry.chooserSeat} 作答（来自座位 {fromSeat}）";
+                return false;
+            }
             _pendingText.Remove(response.RequestId);
             string text = response.Text?.Trim();
-            if (fromSeat >= 0 && entry.chooserSeat >= 0 && fromSeat != entry.chooserSeat)
-                text = null; // 错座应答：按取消（防对手代答宣言）
             if (text != null && entry.maxLen > 0 && text.Length > entry.maxLen)
                 text = null; // 超长拒绝：按取消（长度合法性服务端校验）
             entry.tcs.TrySetResult(string.IsNullOrEmpty(text) ? null : text);

@@ -186,6 +186,8 @@ namespace CardCore
 
         /// <summary>
         /// 通用目标选择。返回玩家选中的实体列表（自动选择时为候选前 MinCount 个）。
+        /// 回传结果经 <see cref="ShapePicked"/> 整形：不可取消的请求恒返回 [MinCount, MaxCount] 个合法候选
+        /// （空答/超时=代选；越界/重复/超量=去重截断补齐）——选择方无法借应答取消别人的发动（2026-12-13 定案）。
         /// </summary>
         public static async UniTask<List<Entity>> RequestAsync(TargetSelectionRequest req)
         {
@@ -296,7 +298,7 @@ namespace CardCore
                 if (indices.Count == 0)
                     return req.AllowCancel ? new List<Entity>() : AutoSelect(req.Candidates, req.MinCount);
 
-                return MapIndices(req.Candidates, indices);
+                return ShapePicked(req, MapIndices(req.Candidates, indices));
             }
             finally
             {
@@ -410,6 +412,30 @@ namespace CardCore
                 if (i >= 0 && i < candidates.Count)
                     result.Add(candidates[i]);
             return result;
+        }
+
+        /// <summary>应答整形（2026-12-13 用户定案「代价选取者不能取消效果发动」）：把选择器回传的选择收口到请求的
+        /// [MinCount, MaxCount] 内——去重（保序）、截到 MaxCount；不足 MinCount 时，**不可取消**的请求从剩余候选
+        /// 按序补齐（可取消的请求原样返回，调用方口径不变）。
+        /// 背景：此前只拦「空应答/超时」，不拦「全是越界下标」与「超量」——不可取消的代价目标反问（由对手选）
+        /// 回一个越界下标，MapIndices 后为空 → CostSystem 判「代价没有有效目标」→ 发动作废（=对手能取消别人的
+        /// 发动）；回超量下标则代价落到多个单位。合法 UI 不会产生这两类应答（选数门在客户端），整形对合法流程
+        /// 零影响；AI/无头路径在 RequestAsync 上方已早退，不经此处。</summary>
+        private static List<Entity> ShapePicked(TargetSelectionRequest req, List<Entity> picked)
+        {
+            var shaped = new List<Entity>(System.Math.Min(picked.Count, req.MaxCount));
+            foreach (var e in picked)
+            {
+                if (shaped.Count >= req.MaxCount) break;
+                if (e != null && !shaped.Contains(e)) shaped.Add(e);
+            }
+            if (req.AllowCancel || shaped.Count >= req.MinCount) return shaped;
+            foreach (var c in req.Candidates) // 候选已在发起处筛过合法性
+            {
+                if (shaped.Count >= req.MinCount) break;
+                if (c != null && !shaped.Contains(c)) shaped.Add(c);
+            }
+            return shaped;
         }
 
         /// <summary>牌库域折叠（2026-10-16 定案）：候选中的牌库卡替换为其归属角色——每侧牌库一格

@@ -237,16 +237,17 @@ namespace CardCore.Network
                 NetworkChannel.Battle);
         }
 
-        /// <summary>文本反问应答（2026-10-31 阶段C）：座位+长度校验在 TryCompleteText 内
+        /// <summary>文本反问应答（2026-10-31 阶段C）：观战/未入座应答回绝且不消费在途请求（2026-12-13 用户定案
+        /// 「拒观战应答」——宣告座位仍可作答）；已入座应答的座位+长度校验在 TryCompleteText 内
         ///（不合法按取消 null 收口——效果不结算、费用不退）；迟到/未知 RequestId 给可诊断回执。</summary>
         private void HandleTextResponse(INetChannel conn, NetworkMessage msg)
         {
             if (_room.Phase != NetRoomPhase.Playing || _selector == null) return;
             var resp = NetworkSerializer.DeserializePayload<MsgTextResponse>(msg);
             if (resp == null) return;
-            if (_selector.TryCompleteText(resp, conn.MatchSeat)) return;
+            if (_selector.TryCompleteText(resp, conn.MatchSeat, out var reject)) return;
 
-            _room.SendError(conn, $"文本反问应答未知 RequestId={resp.RequestId}（迟到或已作废）", "TextResponse",
+            _room.SendError(conn, reject ?? $"文本反问应答未知 RequestId={resp.RequestId}（迟到或已作废）", "TextResponse",
                 NetworkChannel.Battle);
         }
 

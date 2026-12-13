@@ -56,10 +56,18 @@ namespace CardCore.AI
 
         // ======================================== 工厂与选项 ========================================
 
+        /// <summary>通用策略：无对局内进度状态，进程级单例共享安全（SimpleAI 的缺省策略）。</summary>
         public static readonly AiStrategy General = new GeneralAiStrategy();
-        public static readonly AiStrategy RedAggro = new RedAggroStrategy();
-        public static readonly AiStrategy GreenRamp = new GreenRampStrategy();
-        public static readonly AiStrategy BlueControl = new BlueControlStrategy();
+
+        /// <summary>主题策略取用口（红快攻/绿慢速/蓝控制）——**每次取用都是独立实例**（2026-12-13 用户定案
+        /// 「修绿镜像共用」；此前是进程级单例）。主题策略带对局内进度状态（绿：固定线步进/牺牲/交棒段完成位等
+        /// 30 个字段；红：战后收尾计划），同一实例被两个座位（镜像局）或先后两局共用会串状态——绿镜像里后手
+        /// 继承先手的回合旗标（`_fixedTurn` 按各自回合号键控，两座同回合号撞车）。
+        /// 用法：取一次、交给一处（`new SimpleAI(...)` / `AiStrategyRegistry.Bind`）；不要把取用结果存成
+        /// 跨局长生命周期字段再复用。Create/ByMainColor/AutoMatch 三个工厂同口径。</summary>
+        public static AiStrategy RedAggro => new RedAggroStrategy();
+        public static AiStrategy GreenRamp => new GreenRampStrategy();
+        public static AiStrategy BlueControl => new BlueControlStrategy();
 
         /// <summary>窗口/菜单可选项（key 稳定存档用；label 仅展示）。</summary>
         public static readonly (string key, string label)[] Options =

@@ -13,7 +13,7 @@
 > **窥探=RevealByDimension**（训练·侦察 / 训练·侦测）已删除原子行与悬空引用；训练·抉择·干扰
 >（effectIds 含 0064968F）一并删除；训练·远窥/训练·窥探保留。
 >
-> **2026-11-19 晚状态：本规格已实施（P1，[AI动作空间补全_修改计划](AI动作空间补全_修改计划.md) §2）**：
+> **2026-11-19 晚状态：本规格已实施（P1，原《AI动作空间补全_修改计划》§2；该计划已删 2026-12-13，全文在提交 `84f17de5`）**：
 > `InteractionParams` 透传链落地（声明入栈→结算 handler 消费）、LAE 移动行=目标×合法空格（MaxMoveRows=18）
 > /宣言行=候选名（`MaxCandidates=16`；2026-11-19 原文为 MaxDeclareRows=16）、`UnsupportedForAi` 对 MoveUnit/SearchDeck/DeclareHand/DeclareDeck
 > 的裁剪删除、SimpleAI 接 `PickMoveCell`/`PickDeclaration`、动作 **14→17 维**（`[14]moveCellX/[15]moveCellZ/

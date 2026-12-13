@@ -42,16 +42,20 @@ namespace CardCore.AI
         private const string NameWorkerNest = GreenPlan.NameWorkerNest;
 
         // 2026-11-16 固定序状态：T3 只下 1 只小精灵 + 1 张沃土；T5 只打 1 张沃土再牺牲。
+        // 进度状态全部是实例字段（2026-12-13 用户定案修绿镜像共用）：主题策略每次取用都是独立实例
+        // （AiStrategy.GreenRamp 取用口），镜像局两座各持一份。下面标「曾为 static」的 6 个字段此前跨实例
+        // 共享——镜像局/先后局互相串状态。仅 _statGameSeq（进程级局序号）与 UseOptionExecutor（实验开关）
+        // 仍为 static。
         private int _loopT3Turn = -1;
         private bool _loopT3Spirit;
         private int _loopT5Turn = -1;
         private bool _loopT5Bloom;
         private bool _loopT5Sacrificed;
-        private static bool LoopT5PostSacrifice; // T5 牺牲后：允许把沃土/小精灵也铺成地，只留 1 张归根
+        private bool LoopT5PostSacrifice; // T5 牺牲后：允许把沃土/小精灵也铺成地，只留 1 张归根（曾为 static，2026-12-13 改实例）
         private bool _loopSacrificedThisTurn;
         private int _loopSacrificeTurn = -1;
         private bool _t7RefreshAgros;
-        private static bool T7PostSacrifice; // T7+ 牺牲后：允许铺地/留一张守卫
+        private bool T7PostSacrifice; // T7+ 牺牲后：允许铺地/留一张守卫（曾为 static，2026-12-13 改实例）
         private bool _t5AgrosCast;
         private bool _t1SpiritCast;
         private bool _t3SpiritCast;
@@ -65,16 +69,16 @@ namespace CardCore.AI
         private bool _t2Sacrificed;
         private bool _t4BloomCast;
         private bool _t4Sacrificed;
-        private static bool _t4LockSprites; // T4 献完 8 地后：2 小精灵锁在手牌，不铺地/不被权重打出
-        private static int _t4LandCap = 8;  // T4 地数封顶：归根后 8（等沃土#3 的 +2 凑到 10），沃土#3 结算后 10
-                                            // 2026-12-04 试：7→8（后手 T6 要 11 池才够 15 费，9 地收尾时 T6 只有 10 池）
+        private bool _t4LockSprites; // T4 献完 8 地后：2 小精灵锁在手牌，不铺地/不被权重打出（曾为 static，2026-12-13 改实例）
+        private int _t4LandCap = 8;  // T4 地数封顶：归根后 8（等沃土#3 的 +2 凑到 10），沃土#3 结算后 10
+                                    // 2026-12-04 试：7→8（后手 T6 要 11 池才够 15 费，9 地收尾时 T6 只有 10 池）
         private bool _t6KeyOk; // T6 key 在回合开始锁存（成长打掉一张沃土后不再重查）
         private int _t6Step;   // T6 固定步：0 沃土，1 小精灵×2，2 牺牲闸，3 归根，4 阿格洛斯
-        private static bool T4KeepAgros; // T4 回收后留 1 张阿格洛斯给 T5（静态，与 T7PostSacrifice 同模式）
-        private static bool _returnUsedThisTurn; // 静态：减费落点共享序（GreenPlan.OrderCostDownTargets，经 OrderTargetCandidates 传入）要读「本回合归根已打」来切落点
+        private bool T4KeepAgros; // T4 回收后留 1 张阿格洛斯给 T5（曾为 static，与 T7PostSacrifice 同模式；2026-12-13 改实例）
+        private bool _returnUsedThisTurn; // 本回合归根已打：减费落点共享序（GreenPlan.OrderCostDownTargets，经 OrderTargetCandidates 入参传入）据此切落点（曾为 static，2026-12-13 改实例）
         private int _lastRawTurn = 1; // 上一拍看到的原始回合号：新局回退到 1 时用来重置固定步
         private static int CoreTurn(GameCore core) => core?.TurnEngine?.TurnNumber ?? 0;
-        private static int _statGameSeq;
+        private static int _statGameSeq; // 进程级局序号（统计行 game=N）：保持 static。镜像局两座各见到自己的 turn=1、各自 +1——后手座行号顺延（2026-12-13 修镜像共用后才有后手的行）
 
         // ===== 2026-12-04 晚：交棒前置条件（用户口径「T1/T3 已正常完成」）的只读出口 =====
         // 前缀脚本的固定段是否真的走完——掩码不能只看「T5 手里有 key」，还要看前两段是否按线完成。

@@ -63,6 +63,8 @@ namespace CardCore.Editor
                 RunIntentSection(deck);
                 RunSelectorSection(deck);
                 RunSelectorSeatGuardSection(deck); // 2026-12-13：目标应答座位校验（错座应答忽略）的回归用例
+                RunTextSeatGuardSection(deck);     // 2026-12-13：文本反问观战/错座应答回绝的回归用例
+                RunCostAnswerShapingSection(deck); // 2026-12-13：代价目标反问——对手不能借应答取消发动
                 RunHandshakeSection();
                 // 二期 B（v18 EventFeed）：人类座位/观战=FxOnly（演出白名单子集）——测试钩子已删，
                 // 6/7 段断言改为白名单语义 + MatchLogFull 终局全量行；隐藏过滤函数覆盖改走直调取证。
@@ -759,6 +761,193 @@ namespace CardCore.Editor
                 var picked = pending.Status == UniTaskStatus.Succeeded ? pending.GetAwaiter().GetResult() : null;
                 Assert(picked != null && picked.Count == 1 && picked[0] == 0,
                     $"{kind}目标：本座所选生效（结果={(picked == null ? "null" : string.Join(",", picked))}）");
+            }
+        }
+
+        // ============================================================
+        // 第三段附二：文本反问座位校验（2026-12-13 用户定案「拒观战应答」）
+        // 口径：观战/未入座（座位<0）应答一律回绝且不消费在途条目——宣告座位仍可作答，超时照旧按取消；
+        // 已入座的错座应答/超长仍按取消收口（既有口径不回退）。直调 NetworkTargetSelector。
+        // ============================================================
+
+        private static void RunTextSeatGuardSection(List<CardData> deck)
+        {
+            Section("3c. 文本反问座位校验（观战应答回绝）");
+            var core = GameCore.Instance;
+            core.InitGame(CardLoader.BuildDeck(deck, 1), CardLoader.BuildDeck(deck, 1));
+            var chooser = core.Player1;
+            int chooserSeat = NetEntityMapper.SeatOf(chooser);
+
+            var sent = new List<MsgTextRequest>();
+            var selector = new NetworkTargetSelector
+            {
+                SendTextAsync = msg => { sent.Add(msg); return UniTask.CompletedTask; },
+            };
+            var pending = selector.SelectTextAsync(chooser, "座位校验", "默认", 16, 30f);
+
+            Assert(sent.Count == 1 && selector.HasPending, "文本反问：请求已下发且在途");
+            int requestId = sent.Count > 0 ? sent[0].RequestId : -1;
+            Assert(sent.Count > 0 && sent[0].ChooserSeat == chooserSeat,
+                $"文本反问：请求 ChooserSeat={(sent.Count > 0 ? sent[0].ChooserSeat : -2)}（应={chooserSeat}）");
+
+            // 观战应答（座位<0）：回绝、带诊断、在途保留、await 点不动
+            bool spectator = selector.TryCompleteText(
+                new MsgTextResponse { RequestId = requestId, Text = "观战代答" }, -1, out var reject);
+            Assert(!spectator && !string.IsNullOrEmpty(reject) && selector.HasPending
+                   && pending.Status == UniTaskStatus.Pending,
+                $"文本反问：观战应答被回绝——consumed={spectator}，HasPending={selector.HasPending}，reject={reject ?? "<null>"}");
+
+            // 未知 RequestId：不消费、无诊断（会话层按原口径回执）
+            bool unknown = selector.TryCompleteText(
+                new MsgTextResponse { RequestId = requestId + 1000, Text = "x" }, chooserSeat, out var rejectUnknown);
+            Assert(!unknown && string.IsNullOrEmpty(rejectUnknown) && selector.HasPending,
+                "文本反问：未知 RequestId 不消费在途条目");
+
+            // 宣告座位应答：消费并唤醒 await 点
+            bool own = selector.TryCompleteText(
+                new MsgTextResponse { RequestId = requestId, Text = " 阿格洛斯 " }, chooserSeat, out reject);
+            Assert(own && string.IsNullOrEmpty(reject) && !selector.HasPending, "文本反问：宣告座位应答消费在途条目");
+            Assert(pending.Status == UniTaskStatus.Succeeded, "文本反问：宣告座位应答后 SelectTextAsync 完成");
+            var text = pending.Status == UniTaskStatus.Succeeded ? pending.GetAwaiter().GetResult() : null;
+            Assert(text == "阿格洛斯", $"文本反问：应答文本生效（去首尾空白；结果={text ?? "<null>"}）");
+
+            // 既有口径保留：宣告座位自己的文本超长仍按取消收口（效果不结算）
+            var sent2 = new List<MsgTextRequest>();
+            var selector2 = new NetworkTargetSelector
+            {
+                SendTextAsync = msg => { sent2.Add(msg); return UniTask.CompletedTask; },
+            };
+            var pending2 = selector2.SelectTextAsync(chooser, "座位校验", "默认", 4, 30f);
+            bool tooLong = false;
+            if (sent2.Count > 0)
+                tooLong = selector2.TryCompleteText(
+                    new MsgTextResponse { RequestId = sent2[0].RequestId, Text = "超过四个字的宣言" }, chooserSeat, out var rejectTooLong);
+            string tooLongResult = tooLong && pending2.Status == UniTaskStatus.Succeeded ? pending2.GetAwaiter().GetResult() : "<未完成>";
+            Assert(tooLong && !selector2.HasPending && tooLongResult == null,
+                $"文本反问：宣告座位自己的超长文本仍按取消收口（consumed={tooLong}，结果={tooLongResult ?? "null"}）");
+
+            // 2026-12-13 用户定案「代价选取者不能取消效果发动」：已入座的错座应答同样回绝且不消费在途条目
+            //（旧口径=按取消收口，对手一条应答即可作废别人的宣言）
+            var sent3 = new List<MsgTextRequest>();
+            var selector3 = new NetworkTargetSelector
+            {
+                SendTextAsync = msg => { sent3.Add(msg); return UniTask.CompletedTask; },
+            };
+            var pending3 = selector3.SelectTextAsync(chooser, "座位校验", "默认", 16, 30f);
+            bool wrong = false;
+            string rejectWrong = null;
+            if (sent3.Count > 0)
+                wrong = selector3.TryCompleteText(
+                    new MsgTextResponse { RequestId = sent3[0].RequestId, Text = "对手代答" }, 1 - chooserSeat, out rejectWrong);
+            Assert(!wrong && !string.IsNullOrEmpty(rejectWrong) && selector3.HasPending
+                   && pending3.Status == UniTaskStatus.Pending,
+                $"文本反问：错座（座位 {1 - chooserSeat}）应答被忽略——consumed={wrong}，HasPending={selector3.HasPending}，reject={rejectWrong ?? "<null>"}");
+            bool ownAfter = sent3.Count > 0 && selector3.TryCompleteText(
+                new MsgTextResponse { RequestId = sent3[0].RequestId, Text = "宣告" }, chooserSeat, out rejectWrong);
+            string ownAfterResult = ownAfter && pending3.Status == UniTaskStatus.Succeeded ? pending3.GetAwaiter().GetResult() : "<未完成>";
+            Assert(ownAfter && ownAfterResult == "宣告",
+                $"文本反问：错座应答被忽略后宣告座位照常作答生效（consumed={ownAfter}，结果={ownAfterResult}）");
+        }
+
+        // ============================================================
+        // 第三段附三：代价目标反问——对手的应答不能取消发动（2026-12-13 用户定案「代价选取者不能取消效果发动」）
+        // 口径：代价目标由对手选、AllowCancel=false。空答/超时=引擎代选（既有）；越界下标与超量/重复下标经
+        // TargetSelectionService.ShapePicked 整形（去重截断、不足 MinCount 从剩余候选补齐）——
+        // 旧口径下「全是越界下标」映射为空 → CostSystem 判代价无有效目标 → 发动作废。
+        // 走真实引擎入口 RequestAsync（Current=NetworkTargetSelector）验证，不只验选择器。
+        // ============================================================
+
+        private static void RunCostAnswerShapingSection(List<CardData> deck)
+        {
+            Section("3d. 代价目标应答整形（对手不能借应答取消发动）");
+            var core = GameCore.Instance;
+            core.InitGame(CardLoader.BuildDeck(deck, 1), CardLoader.BuildDeck(deck, 1));
+            var hand = core.ZoneManager.GetCards(core.Player1, Zone.Hand);
+            Assert(hand.Count >= 3, "代价整形夹具：先手手牌 ≥3（取 3 张搬上战场作代价候选）");
+            if (hand.Count < 3) return;
+            var units = new List<Card> { hand[0], hand[1], hand[2] };
+            foreach (var u in units) core.ZoneManager.MoveCard(u, core.Player1, Zone.Hand, Zone.Battlefield);
+            int payerSeat = NetEntityMapper.SeatOf(core.Player1);
+            int chooserSeat = NetEntityMapper.SeatOf(core.Player2);
+
+            var sent = new List<MsgSelectRequest>();
+            var selector = new NetworkTargetSelector
+            {
+                SendAsync = msg => { sent.Add(msg); return UniTask.CompletedTask; },
+            };
+            selector.Attach();
+            try
+            {
+                Assert(TargetSelectionService.Current == selector, "代价整形：网络选择器已挂到引擎");
+
+                // 两类畸形应答各验一遍：①全越界下标（旧口径=发动作废）；②超量+重复下标（旧口径=代价落到 3 个单位）
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    string kind = pass == 0 ? "全越界下标" : "超量+重复下标";
+                    sent.Clear();
+                    var task = TargetSelectionService.RequestAsync(new TargetSelectionRequest
+                    {
+                        Candidates = units.Cast<Entity>().ToList(),
+                        MinCount = 1,
+                        MaxCount = 1,
+                        Chooser = core.Player2, // 代价候选 >1：选择权=对手（2026-11-02 定案）
+                        Title = "为对手指定代价目标",
+                        IsCostTarget = true,
+                        CostPayer = core.Player1,
+                        AllowCancel = false,
+                    });
+                    Assert(sent.Count == 1 && !sent[0].AllowCancel && sent[0].ChooserSeat == chooserSeat
+                           && sent[0].Candidates.Length == 3,
+                        $"{kind}：代价目标反问下发（不可取消·ChooserSeat={sent[0].ChooserSeat}·候选 {sent[0].Candidates.Length}）");
+                    Assert(task.Status == UniTaskStatus.Pending, $"{kind}：引擎停在反问点等应答");
+
+                    var answer = pass == 0 ? new[] { 99, -1, 3 } : new[] { 0, 1, 1, 2 };
+                    bool consumed = selector.TryComplete(new MsgSelectResponse { RequestId = sent[0].RequestId, Indices = answer },
+                        chooserSeat, out var reject);
+                    Assert(consumed && string.IsNullOrEmpty(reject), $"{kind}：对手应答被消费（consumed={consumed}，reject={reject ?? "<null>"}）");
+                    Assert(task.Status == UniTaskStatus.Succeeded, $"{kind}：RequestAsync 在应答后完成");
+                    var got = task.Status == UniTaskStatus.Succeeded ? task.GetAwaiter().GetResult() : null;
+                    Assert(got != null && got.Count == 1 && got[0] != null && units.Contains(got[0]),
+                        $"{kind}：整形后恰 1 个合法代价目标——发动未被取消（结果={(got == null ? "null" : got.Count + " 个")}）");
+                }
+
+                // 空应答：不可取消的请求照旧引擎代选（既有口径不回退）
+                sent.Clear();
+                var emptyTask = TargetSelectionService.RequestAsync(new TargetSelectionRequest
+                {
+                    Candidates = units.Cast<Entity>().ToList(),
+                    MinCount = 1,
+                    MaxCount = 1,
+                    Chooser = core.Player2,
+                    IsCostTarget = true,
+                    CostPayer = core.Player1,
+                    AllowCancel = false,
+                });
+                if (sent.Count > 0)
+                    selector.TryComplete(new MsgSelectResponse { RequestId = sent[0].RequestId, Indices = new int[0] }, chooserSeat, out _);
+                var emptyGot = emptyTask.Status == UniTaskStatus.Succeeded ? emptyTask.GetAwaiter().GetResult() : null;
+                Assert(emptyGot != null && emptyGot.Count == 1 && ReferenceEquals(emptyGot[0], units[0]),
+                    "空应答：不可取消的请求引擎代选首个候选（既有口径）");
+
+                // 可取消的请求不补齐（调用方口径不变）：选 1 个、MinCount=2 的应答原样返回
+                sent.Clear();
+                var cancelable = TargetSelectionService.RequestAsync(new TargetSelectionRequest
+                {
+                    Candidates = units.Cast<Entity>().ToList(),
+                    MinCount = 2,
+                    MaxCount = 2,
+                    Chooser = core.Player2,
+                    AllowCancel = true,
+                });
+                if (sent.Count > 0)
+                    selector.TryComplete(new MsgSelectResponse { RequestId = sent[0].RequestId, Indices = new[] { 1 } }, chooserSeat, out _);
+                var cancelableGot = cancelable.Status == UniTaskStatus.Succeeded ? cancelable.GetAwaiter().GetResult() : null;
+                Assert(cancelableGot != null && cancelableGot.Count == 1 && ReferenceEquals(cancelableGot[0], units[1]),
+                    "可取消的请求：不足 MinCount 的应答原样返回（不补齐——整形只管不可取消的请求）");
+            }
+            finally
+            {
+                selector.Detach();
             }
         }
 

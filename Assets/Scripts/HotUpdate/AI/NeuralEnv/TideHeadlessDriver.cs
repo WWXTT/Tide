@@ -189,7 +189,7 @@ namespace CardCore.AI.NeuralEnv
     /// **2026-11-27 S1（逐步驱动共享重构）**：决策点循环本体（动作应用分支 / AdvanceToDecision /
     /// 响应窗停靠 TryResolveResponseWindow / D2d 停靠泵 / L1-L3 循环收口 / 停靠四路枚举）已逐行
     /// 迁入 <see cref="BattleDecisionLoop"/>（只搬不改——同种子对拍逐位一致，见
-    /// docs/逐步驱动共享_重构计划.md）；本驱动保留训练侧职责：游戏装配（ResetCore）、
+    /// 原《逐步驱动共享_重构计划》，已删 2026-12-13）；本驱动保留训练侧职责：游戏装配（ResetCore）、
     /// 奖励（λ·ΔΦ 塑形 / S3-3 链势能 / 终局 ±1）、B4 行为仪表、S3-1 开手交棒、S3-3 链闩位、
     /// 全脚本局（RunScriptGameToEnd）、协议 info 组装。对外 reset/step 协议（请求字段与 info
     /// 键集合）逐字不变。

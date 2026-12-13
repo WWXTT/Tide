@@ -107,8 +107,9 @@ namespace CardCore.AI
             public List<Card> Lands = new List<Card>();   // 0..2 张，按放地顺序
         }
 
-        /// <summary>收尾态标志（SimpleAI 战斗后收尾循环期间为 true；回合串行 + finally 复位，
-        /// 红镜像共用单例亦安全）。主阶段恒 false=旧行为零变化。</summary>
+        /// <summary>收尾态标志（SimpleAI 战斗后收尾循环期间为 true；回合串行 + finally 复位）。主阶段恒 false=旧行为零变化。
+        /// 2026-12-13 起主题策略每次取用都是独立实例（AiStrategy.RedAggro 取用口，修绿镜像共用时一并改）——
+        /// 红镜像两座不再共用本对象；此前单例口径下靠「同回合开、同回合关」保证镜像安全，现在双保险。</summary>
         private bool _postCombatFinisher;
 
         /// <summary>本回合收尾计划（Begin 时固化；End 清空）。</summary>
