@@ -373,20 +373,18 @@ namespace SynergyUI
                 }
             }
 
-            // 连接光环归属闸（2026-10-15 改版；2026-12-03 范围光环开放生物载体）：聚合后卡面
-            // 连接光环（箭头档/scope=0 条目）只准结界携带；生物可保留 scope>0 的范围光环条目。
+            // 法术禁挂光环（2026-10-15 改版；2026-12-13 连接光环开放生物载体）：聚合后卡面带光环
+            //（箭头/scope=0 连接条目）的只有法术不准保存——生物与结界同规放行。
             bool hasConnectionAura = _card.ArrowDirections != HexDirection.None
                 || (_card.LinkAuras != null && _card.LinkAuras.Any(a => a != null && a.scope <= 0));
-            if (_kind != CardKind.Enchantment && hasConnectionAura)
+            if (_kind == CardKind.Spell && hasConnectionAura)
             {
-                ShowToast(_kind == CardKind.Creature
-                    ? "生物不可挂连接光环（箭头档/scope=0 条目，2026-10-15 改版）——范围光环条目可保留"
-                    : "法术只挂主动效果——移除光环后保存");
+                ShowToast("法术只挂主动效果——移除光环后保存");
                 return;
             }
 
-            // 槽位容量闸（2026-10-16 槽位化定案：生物 主动1/范围光环0~1/自动1/关键词3+攻守开关；
-            // 结界 光环恰好1/自动2——2026-12-03 生物开放范围光环）
+            // 槽位容量闸（2026-10-16 槽位化定案：生物 主动1/光环0~1（连接或范围）/自动1/关键词3+攻守开关；
+            // 结界 光环恰好1/自动2——2026-12-03 生物开放范围光环，2026-12-13 连接光环同开放）
             if (_kind == CardKind.Creature)
             {
                 if (ActiveEffectCount > 1)

@@ -221,9 +221,9 @@ namespace SynergyUI
                     _card.Durability = 0; // 耐久是结界专属
                     _card.SpeedBonus = 0; // 字段已退役（2026-10-15 改版：速度动态算不落字段）
                     if (_card.Illustration == "Title") _card.Illustration = null; // Title=法术/结界默认图，生物清回占位
-                    // 生物禁挂连接光环（2026-10-15 改版）：切类型即清光环与箭头（防旧数据残留）
-                    _card.LinkAuras = new List<LinkAuraData>();
-                    _card.ArrowDirections = HexDirection.None;
+                    // 生物可挂连接光环/范围光环（2026-12-13 用户定案「光环可放生物和结界上」）：
+                    // 切到生物**保留**光环与箭头（旧「生物禁挂连接光环：切类型即清光环与箭头」作废——
+                    // 结界改生物时光环不丢；法术仍整清，见下一分支）
                     break;
                 case CardKind.Spell:
                     _card.Supertype = Cardtype.Spell;

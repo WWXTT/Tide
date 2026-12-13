@@ -100,13 +100,11 @@ namespace SynergyUI
         private bool HostRequiresVoluntary
             => _editingCard != null && _editingCard.Supertype == Cardtype.Spell;
 
-        /// <summary>宿主禁挂**当前光环形态**（2026-10-15 改版；2026-12-03 生物开放范围光环）：
-        /// 法术禁一切光环（只挂主动效果）；生物只禁连接光环——范围光环形态可挂。
-        /// 连接光环仍为结界专属（载体需箭头/条目，生物无连接位）。</summary>
+        /// <summary>宿主禁挂**当前光环形态**（2026-10-15 改版；2026-12-03 生物开放范围光环；
+        /// 2026-12-13 连接光环开放生物载体——用户定案「光环可放生物和结界上」）：
+        /// 现只剩法术禁一切光环（只挂主动效果）——连接/范围两种形态生物、结界都可挂。</summary>
         private bool HostBlocksAura
-            => _editingCard != null
-               && (_editingCard.Supertype == Cardtype.Spell
-                   || (_editingCard.Supertype == Cardtype.Creature && _mode != ComposeMode.RangeAura));
+            => _editingCard != null && _editingCard.Supertype == Cardtype.Spell;
 
         /// <summary>发动方式/时机的可见性与档位锁定（2026-10-05 两槽定案）：
         /// 并列=主动/自动两态全开（主动档时机钉 Activate_*、离开回落 OnPlay——2026-10-02 定案不变；

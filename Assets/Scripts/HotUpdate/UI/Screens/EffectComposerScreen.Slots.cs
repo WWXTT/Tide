@@ -254,16 +254,15 @@ namespace SynergyUI
                        + "请改登场，或改为生物/结界宿主";
             return null;
         }
-        /// <summary>宿主×光环形态闸（2026-12-03）：法术禁一切光环；
-        /// 生物只禁连接光环（LinkAura）——范围光环（RangeAura，仪典/属性降低）可挂。
+        /// <summary>宿主×光环形态闸（2026-12-03；2026-12-13 连接光环开放生物载体）：只剩法术禁一切光环
+        /// ——连接光环（LinkAura）/范围光环（RangeAura，仪典/属性降低）生物、结界都可挂
+        ///（旧「生物只禁连接光环」分支删除）。
         /// 库入口另有 HostBlocksAura 拦截；本闸兜住「载入旧数据/直改宿主」路径，违规=保存禁用。</summary>
         private string HostAuraShapeError()
         {
             if (_editingCard == null || !IsAuraMode(_mode)) return null;
             if (_editingCard.Supertype == Cardtype.Spell)
                 return "法术不能挂光环（只挂主动效果）——切回主动形态或改为生物/结界宿主";
-            if (_editingCard.Supertype == Cardtype.Creature && _mode == ComposeMode.LinkAura)
-                return "生物只能挂范围光环，不能挂连接光环（2026-12-03）——切「范围光环」形态后再选";
             return null;
         }
         // ======================================== 槽位选中（右侧点击=替换选中槽） ========================================

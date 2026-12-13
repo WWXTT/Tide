@@ -321,8 +321,8 @@ namespace CardCore
 
         // ======================================== 衍生物内容全价（2026-10-10 无底盘定案） ========================================
 
-        /// <summary>卡面「光环条目部分」的价格合计（与 Derive/ContentPrice 同一计价链；2026-12-03 起
-        /// 也含生物宿主的 scope>0 范围光环条目前）。
+        /// <summary>卡面「光环条目部分」的价格合计（与 Derive/ContentPrice 同一计价链；2026-12-13 起
+        /// 生物宿主的全部条目——连接光环 scope<=0 与范围光环 scope>0——都与结界同链计价）。
         /// Φ 用（2026-12-01 Q5）：光环/连接源卡只把**光环部分**记 0，其价格改由受益卡按实际作用数承担。</summary>
         public static float LinkAuraPriceOf(CardData card)
         {
@@ -1163,8 +1163,9 @@ namespace CardCore
         /// <summary>
         /// 光环条目费 A（三轨制定案 2026-09-09）：卡面 linkAuras 声明按**恒持续**计价——
         /// 2026-10-12 定案：光环默认存在就是持续，不在这里收持续费（单回合折算 ×0.6 退役）。
-        /// 2026-12-03：范围光环开放生物载体——生物的 scope>0 条目（属性降低）照常计价；
-        /// scope<=0 的箭头档连接条目仍只属于结界（生物跳过）。
+        /// 2026-12-03：范围光环开放生物载体；2026-12-13：连接光环同样开放生物载体（用户定案
+        /// 「光环可放生物和结界上」）——生物的全部光环条目（箭头档 scope<=0 / 范围档 scope>0）
+        /// 与结界同链计价，旧「scope<=0 的箭头档连接条目只属于结界（生物跳过）」口径作废。
         /// stat 条目按 stat 走专用行（攻击力增/减＝红1、生命值增/减＝绿1，Both＝属性增/减 白2/黑2）
         /// ×max(1,|value|)；keyword 行经关键词目录反查 Grant 原子固定费。
         /// 箭头费（条目级作用面）累乘在条目（明细显示为 目标系数【×N】）：选择己方/对方=4 目标档（×3）、
@@ -1179,16 +1180,11 @@ namespace CardCore
             var buckets = new Dictionary<ManaType, float>();
             if (card?.LinkAuras == null || card.LinkAuras.Count == 0) return buckets;
 
-            // 生物禁挂连接光环（2026-10-15 改版：装载口已拦）；但 2026-12-03 范围光环开放生物载体——
-            // scope>0 的范围光环条目（仪典/属性降低）照常计价，只跳过 scope<=0 的箭头档连接条目。
-            bool creature = card.Supertype == Cardtype.Creature;
-
             CardLoader.LoadKeywords(); // 惰性建目录（keyword 行反查 Grant 原子）
 
             foreach (var aura in card.LinkAuras)
             {
                 if (aura == null) continue;
-                if (creature && aura.scope <= 0) continue;
 
                 AtomicEffectType rep;
                 int magnitude = 1;

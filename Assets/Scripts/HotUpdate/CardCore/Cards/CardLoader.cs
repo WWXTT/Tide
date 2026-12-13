@@ -286,7 +286,9 @@ namespace CardCore
 
         /// <summary>生物形态校验（**2026-12-03 大改**）：生物可挂全部触发时机（一回合多次也行——
         /// 每次自动触发横置，横置即限频）；主动效果仅允许速度 0（速度&gt;0 为法术专属）。
-        /// 连接光环仍由卡面 LinkAuras 闸拦；本闸不拦范围光环原子。可见不炸——坏卡点名。</summary>
+        /// 连接光环/范围光环生物都可挂（2026-12-13 用户定案「光环可放生物和结界上」——旧「连接光环
+        /// 仍由卡面 LinkAuras 闸拦」口径作废；卡面闸现只查「连接光环须有箭头」，生物/结界同规）；
+        /// 本闸不拦光环原子。可见不炸——坏卡点名。</summary>
         private static void ValidateCreatureShape(List<CardData> cards)
         {
             foreach (var card in cards)
@@ -870,16 +872,10 @@ namespace CardCore
                 }
                 // 自带关键词回响（printed）：2026-09-13 生物和法术通用——不再限制宿主类型
 
-                // 生物禁挂**连接光环**（2026-10-15 深夜三类卡改版；2026-12-03 范围光环开放生物载体）：
-                // 连接光环=箭头档/scope=0 条目（专属结界）；范围光环条目（scope>0，仪典/属性降低）
-                // 可挂生物——装载侧聚合后单点拦截=卡面直书+效果携带全覆盖。
-                if (card.Supertype == Cardtype.Creature
-                    && (card.ArrowDirections != HexDirection.None
-                        || (card.LinkAuras != null
-                            && card.LinkAuras.Any(a => a != null && a.scope <= 0))))
-                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：生物不得挂连接光环"
-                                  + "（2026-10-15 改版——箭头档/scope=0 条目专属结界）——构筑期拦截"
-                                  + "（范围光环条目 scope>0 可挂生物）");
+                // 光环载体（2026-12-13 用户定案「光环可放生物和结界上」）：连接光环（箭头档/scope=0 条目）
+                // 与范围光环（scope>0）生物、结界都可携带——旧「生物禁挂连接光环（2026-10-15 改版）」
+                // 构筑期拦截整条删除（它拦的是合法卡；装载侧聚合后卡面直书+效果携带同口径）。
+
                 // 法术不驻场：连接光环/范围光环都不允许（2026-12-03：法术的唯一特殊=速度>0 主动）。
                 if (card.Supertype == Cardtype.Spell
                     && (card.ArrowDirections != HexDirection.None
@@ -887,13 +883,14 @@ namespace CardCore
                     TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：法术不得挂光环"
                                   + "（连接/范围光环专属生物/结界）——构筑期拦截");
 
-                // 连接光环须有箭头（2026-09-13 坚韧光环定案：结界搭载连接光环必须声明箭头——
+                // 连接光环须有箭头（2026-09-13 坚韧光环定案：搭载连接光环必须声明箭头——
                 // 无箭头光环永远无受益者，属数据错误；箭头数=光环受益面与计价乘数）。
-                // 生物已在上方拦连接光环；范围光环条目（scope>0）不需要箭头。
-                if (card.Supertype == Cardtype.Enchantment
+                // 生物/结界同规（2026-12-13 连接光环开放生物载体——旧「生物已在上方拦连接光环」
+                // 拦截已删，本闸恢复覆盖生物）；范围光环条目（scope>0）不需要箭头。
+                if (card.Supertype != Cardtype.Spell
                     && card.LinkAuras != null && card.LinkAuras.Any(a => a != null && a.scope <= 0)
                     && card.ArrowDirections == HexDirection.None)
-                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：声明了连接光环但未配箭头（arrows 为空）——构筑期拦截（结界同规）");
+                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：声明了连接光环但未配箭头（arrows 为空）——构筑期拦截（生物/结界同规）");
 
                 // 光环关键词条目须可挂（2026-10-07 晚终版：关键词默认可−位 7 黑名单拉黑）：
                 // 名单在表（现值：守护/再生/绝缘体）——与光环 live-query 持续语义冲突

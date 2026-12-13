@@ -129,7 +129,8 @@ namespace SynergyUI
 
         /// <summary>类型×形状校验（2026-10-15 深夜三类卡改版，与 CardLoader.ValidateSpellShape/
         /// ValidateEnchantShape/ValidateMountHosts 同口径——装载侧已拦，此处为卡组面兜底）：
-        /// · 生物禁挂连接光环（箭头档/scope=0 条目专属结界；范围光环条目 scope>0 可挂——2026-12-03）；
+        /// · 光环（连接/范围）生物、结界都可挂（2026-12-13 用户定案「光环可放生物和结界上」——
+        ///   旧「生物禁挂连接光环」拦截随装载口 CardLoader 同步删除）；
         /// · 结界禁主动（2026-12-03 用户确认，只挂自动/光环）；
         /// · 法术=1~3 个效果且全部为主动（Active/Instant）、禁内嵌抉择分支。
         /// 返回人读错误串（空=合规）。</summary>
@@ -139,13 +140,7 @@ namespace SynergyUI
             if (card == null) return errors;
             string name = string.IsNullOrEmpty(card.CardName) ? card.ID : card.CardName;
 
-            // 生物禁**连接光环**（箭头档/scope=0 条目，2026-10-15 改版）；2026-12-03 范围光环开放
-            // 生物载体——scope>0 的范围光环条目（仪典/属性降低）不在此列。
-            if (card.Supertype == Cardtype.Creature
-                && (card.ArrowDirections != HexDirection.None
-                    || (card.LinkAuras != null && card.LinkAuras.Any(a => a != null && a.scope <= 0))))
-                errors.Add($"{name}：生物不可挂连接光环（2026-10-15 改版——箭头档/scope=0 条目专属结界；"
-                           + "范围光环条目可挂生物）");
+            // 生物连接光环拦截已删（2026-12-13 连接光环开放生物载体）：带箭头/条目的生物与结界同规放行。
 
             if (card.Supertype == Cardtype.Enchantment && card.Effects != null)
             {

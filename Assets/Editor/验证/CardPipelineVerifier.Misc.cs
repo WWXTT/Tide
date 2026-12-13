@@ -1125,8 +1125,9 @@ namespace CardCore.Editor
         /// ⑦时机系数=档位制（一回合一次/主动/一回合多次恒 1，稀有=表 Factor 概率）；
         /// ⑧全链推导同证（效果锚价=原价；生物挂载：一回合一次×1、稀有×概率）；
         /// ⑨历史次数档 limit=2/3/-1 运行时不再拦；⑩内容审计（档位口径）+35 行时机×宿主矩阵；
-        /// ⑪范围光环开放生物载体（2026-12-03）：生物过/结界过/法术拒、连接光环仍生物拒，
-        /// 且生物/结界同名范围光环在 DeckUniqueSlots 同键（构筑限 1 张与唯一门同口）。</summary>
+        /// ⑪光环开放生物载体（范围光环 2026-12-03、连接光环 2026-12-13）：生物过/结界过/法术拒，
+        /// 生物连接光环条目照常计价且与结界同价；且生物/结界同名范围光环在 DeckUniqueSlots 同键
+        /// （构筑限 1 张与唯一门同口）。</summary>
         private static void TestP9TimingTiersAndEligibility(GameCore core, Player p1)
         {
             EnsureMainPhase(core, p1);
@@ -1262,12 +1263,30 @@ namespace CardCore.Editor
                    "P9-11b 范围光环挂结界：过（原载体）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Spell, fieldAuraDef) != null,
                    "P9-11c 范围光环挂法术：拒（法术不驻场）");
-            // 连接光环仍为结界专属：auraShape=true 且无规则光环原子 → 生物拒
+            // 连接光环 2026-12-13 开放生物载体（用户定案「光环可放生物和结界上」）：auraShape=true 且无
+            // 规则光环原子 → 生物/结界都过；法术仍拒
             var linkAuraProbe = Def(TriggerTiming.OnPlay, CardCore.AtomicEffectType.DealDamage);
-            Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, linkAuraProbe, auraShape: true) != null,
-                   "P9-11d 连接光环挂生物：仍拒（连接光环专属结界——只有范围光环开放）");
+            Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, linkAuraProbe, auraShape: true) == null,
+                   "P9-11d 连接光环挂生物：过（2026-12-13 连接光环开放生物载体——旧「专属结界」口径作废）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, linkAuraProbe, auraShape: true) == null,
                    "P9-11e 对照：连接光环挂结界：过");
+            Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Spell, linkAuraProbe, auraShape: true) != null,
+                   "P9-11e2 对照：连接光环挂法术：拒（法术不驻场——光环开放只到生物/结界）");
+            // 合成器候选分区谓词（HostRejectReason）：连接光环图可进生物候选、仍挡在法术候选外
+            var linkAuraGraph = new SynergyUI.EffectGraphData("P9连接光环")
+            {
+                header = new CardEffectData
+                {
+                    Id = "VERIFY_P9_LINK_AURA",
+                    TriggerTiming = (int)TriggerTiming.OnPlay,
+                    ArrowDirections = (int)HexDirection.Down,
+                    LinkAuras = new List<LinkAuraData> { new LinkAuraData { stat = "Power", value = 2 } },
+                },
+            };
+            Assert(SynergyUI.CardComposerScreen.HostRejectReason(Cardtype.Creature, linkAuraGraph) == null,
+                   "P9-11f 合成器候选分区谓词：连接光环图可进生物候选（2026-12-13——旧口径被挡进隐藏段）");
+            Assert(SynergyUI.CardComposerScreen.HostRejectReason(Cardtype.Spell, linkAuraGraph) != null,
+                   "P9-11g 合成器候选分区谓词：连接光环图仍挡在法术候选外");
             // 卡组构筑限量：生物/结界载体同光环同键（与「唯一」门共用 DeckUniqueSlots 检测法）
             var fieldAuraFx = new CardEffectData
             {
@@ -1299,7 +1318,8 @@ namespace CardCore.Editor
                    "P9-12b 生物/结界同名范围光环同键——卡组构建用该键发添加警告（不再是硬限；与唯一门同口）");
             Assert(creatureSlots.Count == 1 && CardCore.ComposerCatalog.IsAuraSlot(creatureSlots[0].Key),
                    "P9-12c 范围光环键被 IsAuraSlot 识别——保存/联机提交按警告制放行");
-            // 范围光环属性降低条目（LinkAuras.scope>0）可挂生物；连接光环条目（scope=0）仍拒
+            // 范围光环属性降低条目（LinkAuras.scope>0）与连接光环条目（scope=0）生物都可挂
+            //（连接光环 2026-12-13 开放——旧「scope=0 仍拒」断言翻转），且都照常计价
             var fieldStatCreature = new CardData
             {
                 ID = "VERIFY_P9_AURA_STAT", CardName = "范围光环属性降低生物夹具",
@@ -1317,13 +1337,30 @@ namespace CardCore.Editor
             {
                 ID = "VERIFY_P9_LINK_STAT", CardName = "连接光环生物夹具",
                 Supertype = Cardtype.Creature,
+                ArrowDirections = HexDirection.Down,
                 LinkAuras = new List<LinkAuraData>
                 {
                     new LinkAuraData { stat = "Power", value = 2, scope = 0 },
                 },
             };
-            Assert(SynergyUI.DeckCompositionValidator.CheckShape(linkAuraCreature).Count > 0,
-                   "P9-13b 生物连接光环条目（scope=0）：形状校验仍拒（连接光环专属结界）");
+            Assert(SynergyUI.DeckCompositionValidator.CheckShape(linkAuraCreature).Count == 0,
+                   "P9-13b 生物连接光环条目（scope=0）：形状校验过（2026-12-13 连接光环开放生物载体——旧「仍拒」断言翻转）");
+            Assert(CardCore.CardCostService.LinkAuraPriceOf(linkAuraCreature) > 0f,
+                   "P9-13c 生物连接光环条目：照常计价（不因生物宿主白送——旧「生物跳过箭头档」口径作废）");
+            // 同条目生物/结界同价：计价链不看载体卡型
+            var linkAuraEnchant = new CardData
+            {
+                ID = "VERIFY_P9_LINK_STAT_ENCH", CardName = "连接光环结界夹具",
+                Supertype = Cardtype.Enchantment,
+                ArrowDirections = HexDirection.Down,
+                LinkAuras = new List<LinkAuraData>
+                {
+                    new LinkAuraData { stat = "Power", value = 2, scope = 0 },
+                },
+            };
+            Assert(System.Math.Abs(CardCore.CardCostService.LinkAuraPriceOf(linkAuraCreature)
+                                   - CardCore.CardCostService.LinkAuraPriceOf(linkAuraEnchant)) < 1e-5f,
+                   "P9-13d 生物/结界同一条连接光环条目同价（计价链不看载体卡型）");
 
             // ---- 4. 时机系数（2026-11-14 档位制）：一回合一次/主动/一回合多次恒 1；
             //      稀有档=表 Factor（触发概率）。缺行/表不可读回落 TimingFactor.Once（安全侧）。----

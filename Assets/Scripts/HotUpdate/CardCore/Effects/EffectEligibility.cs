@@ -9,7 +9,8 @@ namespace CardCore
     /// 2026-12-03 新口径：
     /// · 生物/结界都能挂**范围光环**（原场地光环）与**一回合多次**自动效果；
     ///   生物每次自动触发横置（见 StackEngine），结界每次触发扣耐久。
-    /// · 连接光环仍**结界专属**（生物只拦连接光环，范围光环放行）。
+    /// · 连接光环/范围光环**生物、结界都可挂**（2026-12-13 用户定案「光环可放生物和结界上」——
+    ///   旧「连接光环专属结界」（2026-10-15 改版）口径作废；法术仍禁一切光环）。
     /// · 法术专属能力=可挂**速度 &gt;0 的主动效果**；生物主动速度必须为 0，**结界禁主动**。
     /// · 生物主动仍横置；法术主动按施放速度门；结界只挂自动/光环。
     /// · 关键词（表行 Keyword 挂位 ∪ Grant* 域恰 {Self}）：生物✓ 结界✓ 法术✗；
@@ -183,9 +184,10 @@ namespace CardCore
         /// <summary>逐卡型拒绝原因（null=可挂载）。多特征叠加时任一命中即拒。
         /// 2026-11-14 档位制：生物=一回合一次+稀有两档（CreatureCanTakeTiming 单源）；
         /// 攻/守/横置/重置四个生物动作=只有生物可挂；引擎载荷生物/结界都可挂。
-        /// 2026-12-03：生物只拦**连接光环**（auraShape 为真、非范围光环形态，且无规则光环原子）；
-        /// 范围光环形态（rangeAuraShape=true，含仪典礼与属性降低条目）放行；法术仍禁一切光环。
-        /// OnTurnStart 已随档位制开放（一回合一次，与 OnStandbyPhase 并列，不再系统专用）。</summary>
+        /// 2026-12-13：连接光环（auraShape）对生物放行——与范围光环（rangeAuraShape，含仪典礼与
+        /// 属性降低条目）同归「光环可挂生物/结界」；法术仍禁一切光环。rangeAuraShape 自此不参与
+        /// 卡型判定（保留形参稳住调用方签名）。OnTurnStart 已随档位制开放（一回合一次，与
+        /// OnStandbyPhase 并列，不再系统专用）。</summary>
         public static string RejectReason(Cardtype host, EffectDefinition def, bool auraShape = false,
             bool rangeAuraShape = false)
         {
@@ -215,11 +217,10 @@ namespace CardCore
             }
             // 生物（及其他无耐久宿主）：2026-12-03 起一回合多次可挂——每次自动触发横置，
             // 横置即天然限频（见 StackEngine.ProcessTriggeredEffects）；主动效果速度必须为 0。
-            // 连接光环仍为结界专属；范围光环（RangeAura）放行。
+            // 连接光环（LinkAura）/范围光环（RangeAura）生物都可挂（2026-12-13 用户定案——
+            // 旧「连接光环专属结界」拒绝分支删除）。
             if (def.IsActivatedEffect && def.BaseSpeed > 0)
                 return "速度大于 0 的主动效果为法术专属（生物主动效果只能速度 0）";
-            if (auraShape && !rangeAuraShape && !HasRuleAuraAtom(def))
-                return "连接光环专属结界载体（2026-10-15 改版）——生物只能挂范围光环";
             return null;
         }
 

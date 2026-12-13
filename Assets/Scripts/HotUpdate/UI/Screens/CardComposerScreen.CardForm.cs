@@ -379,7 +379,8 @@ namespace SynergyUI
 
         /// <summary>槽容量按型（单源：add 四钮/填入闸/保存闸共用同一口径）。
         /// 结界 passives=范围光环1+自动2 合一（光环恰好 1 由保存闸拦截——填入时不强分）；
-        /// 生物 passives=范围光环0~1+自动1 合一（2026-12-03 生物开放范围光环；连接光环另拦）。
+        /// 生物 passives=光环0~1（连接/范围）+自动1 合一（2026-12-03 生物开放范围光环；
+        /// 2026-12-13 连接光环同开放——旧「连接光环另拦」作废）。
         /// 代价槽已随 2026-11-08 代价效果级化整退役（容量 0=全区隐藏）——代价编辑口=
         /// 效果合成器有限分支「支付代价」门（代价行挂 CardEffectData.Costs）。</summary>
         private int SlotCapacity(ZoneId id) => id switch
@@ -526,8 +527,9 @@ namespace SynergyUI
         //  同口径），结界禁主动（容量 0），生物照旧 ×1。）
         private int ActiveSlotCapacity => _kind == CardKind.Spell ? 3 : (_kind == CardKind.Creature ? 1 : 0);
         private int AutoSlotCapacity => _kind == CardKind.Enchantment ? 2 : (_kind == CardKind.Creature ? 1 : 0);
-        /// <summary>光环槽容量（2026-12-03：生物/结界开放放置**范围光环**，仍恒 1；连接光环由
-        /// FillSelectedSlot/HostRejectReason 单独拦，不占本容量口径）。法术 0。</summary>
+        /// <summary>光环槽容量（2026-12-03：生物/结界开放放置**范围光环**，仍恒 1；2026-12-13 连接光环
+        /// 同开放——旧「连接光环由 FillSelectedSlot/HostRejectReason 单独拦」作废，连接/范围共用这 1 个
+        /// 容量口径）。法术 0。</summary>
         private int AuraSlotCapacity => _kind == CardKind.Spell ? 0 : 1;
 
         /// <summary>关键词上限（生物专属，2026-11-06 opt-in 口径）：3 + 攻/守资格缺位各 +1（最高 5；
@@ -563,8 +565,8 @@ namespace SynergyUI
 
         /// <summary>宿主×图 适用判定的**唯一分区谓词**（效果库槽视图过滤与「隐藏计数行」共用；
         /// 验证器按此断言「反复触发图不在生物候选里出现」）。null=可挂；非空=拒绝原因。
-        /// 2026-12-03：光环形态细分——RangeAura（范围光环）生物可挂；
-        /// LinkAura（连接光环）仍为结界专属。</summary>
+        /// 2026-12-13：连接光环（LinkAura）与范围光环（RangeAura）对生物同放行
+        ///（用户定案「光环可放生物和结界上」——旧「LinkAura 仍为结界专属」口径作废）。</summary>
         public static string HostRejectReason(Cardtype host, EffectGraphData g)
         {
             var mode = EffectComposerScreen.InferMode(g);

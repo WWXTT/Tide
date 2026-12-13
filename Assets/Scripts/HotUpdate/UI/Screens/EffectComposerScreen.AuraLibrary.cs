@@ -28,13 +28,11 @@ namespace SynergyUI
         /// <see cref="ApplyAuraSelection"/> / <see cref="ApplyRuleAuraSelection"/>（原局部函数转正）。</summary>
         private void RefreshAuraLibrary()
         {
-            // 宿主光环闸（2026-10-15 改版；2026-12-03 生物开放范围光环）：法术禁一切光环；
-            // 生物只禁连接光环——切「范围光环」形态后出库。
+            // 宿主光环闸（2026-10-15 改版；2026-12-03 生物开放范围光环；2026-12-13 连接光环开放
+            // 生物载体）：现只剩法术禁一切光环——生物/结界两种形态都出库。
             if (HostBlocksAura)
             {
-                AddTableHint(_atomItems, _libraryList, _editingCard.Supertype == Cardtype.Creature
-                    ? "生物不可挂连接光环（连接光环专属结界）——切「范围光环」形态后再选（2026-12-03 范围光环可挂生物）"
-                    : "法术只挂主动效果（施放时抉择其一），不可挂光环");
+                AddTableHint(_atomItems, _libraryList, "法术只挂主动效果（施放时抉择其一），不可挂光环");
                 return;
             }
 
