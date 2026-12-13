@@ -22,10 +22,12 @@ namespace SynergyUI
             _activationDropdown?.SetOptions(ActivationChoices.Select(c => c.label).ToList(), ActivationIndex(_graph.header.ActivationType));
             SyncActivationVisibility();
             _activationDropdown?.Describe(
-                "发动方式：自动看条件弹窗询问，主动由你手动发动——点选项看各自说明。",
-                idx => idx == 0
-                    ? "自动：条件达成时游戏弹窗问你发不发动；什么时候问由「触发时机」决定，不比拼速度。"
-                    : "主动：由你手动发动——发动时才支付费用并横置这张卡。");
+                "发动方式：自动=条件满足时弹窗问你要不要发动（可以不发动）；强制=条件满足就发动，不能拒绝；主动=你手动发动。",
+                idx => idx >= 0 && idx < ActivationChoices.Length && ActivationChoices[idx].value == (int)EffectActivationType.Mandatory
+                    ? "强制：触发时机一到就自动发动，不会问你、也不能拒绝（旧「自动」的效果都是这一档）。"
+                    : idx >= 0 && idx < ActivationChoices.Length && ActivationChoices[idx].value == (int)EffectActivationType.Voluntary
+                        ? "主动：由你手动发动——发动时才支付费用并横置这张卡。"
+                        : "自动：触发时机一到，游戏弹窗问你「发不发动」；选不发动就跳过这次触发，什么时候问由「触发时机」决定，不比拼速度。");
             if (_activationDropdown != null)
             {
                 // 同 OnTimingChanged：具名处理 + 先退订再挂（每次进屏执行，防处理函数累加）
@@ -42,19 +44,20 @@ namespace SynergyUI
             {
                 // 宿主形状闸（2026-10-15 深夜改版）：法术只挂主动、结界禁主动——非法选择弹回不改值
                 var pick = ActivationChoices[idx];
-                // 主干发动方式钉（2026-11-08 规则地基）：四类主动行仅主动、其余引擎行仅自动——非法选择弹回
+                // 主干发动方式钉（2026-11-08 规则地基；2026-12-13 三值恢复后其余引擎行钉强制）：
+                // 四类主动行仅主动、其余引擎行仅强制——非法选择弹回
                 var pin = EngineActivationPin();
                 if (pin != null && pick.value != (int)pin.Value)
                 {
                     ShowToast(pin.Value == EffectActivationType.Voluntary
                         ? "该主干仅主动（附加诅咒/附加祝福=主动效果）"
-                        : "该引擎仅自动（评估口内生于引擎事件）");
+                        : "该引擎仅强制（评估口内生于引擎事件——不接受询问/拒绝）");
                     SyncActivationVisibility(); // 弹回当前合法值
                     return;
                 }
                 if (HostForbidsVoluntary && pick.value == (int)EffectActivationType.Voluntary)
                 {
-                    ShowToast("结界只挂自动/光环——主动效果已退役（2026-12-03 用户确认）");
+                    ShowToast("结界禁主动效果——只挂自动/强制/光环（2026-12-03 用户确认）");
                     SyncActivationVisibility();
                     return;
                 }
@@ -65,15 +68,15 @@ namespace SynergyUI
                     return;
                 }
                 _graph.header.ActivationType = pick.value;
-                NormalizeDynamicCountsForActivation(); // 切到自动：动态数量收 1（结算会再兜底）
+                NormalizeDynamicCountsForActivation(); // 切离主动：动态数量收 1（结算会再兜底）
             }
             SyncActivationVisibility();
             RefreshSlots(); // 动态数量档随主动/自动切换重绑（dd-num 选项面）
             RefreshName();
         }
 
-        /// <summary>动态数量仅主动效果可用（2026-11-14）：发动方式切离主动时，把主干原子的
-        /// count=-3 收为 1 并提示——防 UI 显示动态但保存/装载被归一的口径分裂。</summary>
+        /// <summary>动态数量仅主动效果可用（2026-11-14）：发动方式切离主动（自动/强制）时，
+        /// 把主干原子的 count=-3 收为 1 并提示——防 UI 显示动态但保存/装载被归一的口径分裂。</summary>
         private void NormalizeDynamicCountsForActivation()
         {
             if (_graph?.header == null
@@ -92,8 +95,9 @@ namespace SynergyUI
                 ShowToast($"动态数量仅主动效果可用——已把 {cleared} 个原子收为 1 个目标");
         }
 
-        /// <summary>宿主形状谓词（2026-12-03 用户确认）：结界仍禁主动（只挂自动/光环）；
-        /// 法术只挂主动（1~3 个，施放时弹窗抉择其一）。效果库模式（无宿主）两态全开。</summary>
+        /// <summary>宿主形状谓词（2026-12-03 用户确认；2026-12-13 三值恢复后措辞更新）：
+        /// 结界仍禁主动（只挂自动/强制/光环）；法术只挂主动（1~3 个，施放时弹窗抉择其一）。
+        /// 效果库模式（无宿主）三态全开。</summary>
         private bool HostForbidsVoluntary
             => _editingCard != null && _editingCard.Supertype == Cardtype.Enchantment;
 
@@ -108,10 +112,11 @@ namespace SynergyUI
                && (_editingCard.Supertype == Cardtype.Spell
                    || (_editingCard.Supertype == Cardtype.Creature && _mode != ComposeMode.RangeAura));
 
-        /// <summary>发动方式/时机的可见性与档位锁定（2026-10-05 两槽定案）：
-        /// 并列=主动/自动两态全开（主动档时机钉 Activate_*、离开回落 OnPlay——2026-10-02 定案不变；
-        /// 分支钉强制档已删——分支时机由槽级 branch 载荷承载，不再锁效果头）；
-        /// 光环=无时机/方式（载体入场即生效，离场/被无效即失效）——时机钉 OnPlay、隐藏两下拉。</summary>
+        /// <summary>发动方式/时机的可见性与档位锁定（2026-10-05 两槽定案；2026-12-13 三值恢复）：
+        /// 并列=自动/强制/主动三态全开（主动档时机钉 Activate_*、离开回落 OnPlay——2026-10-02 定案不变；
+        /// 分支钉档已删——分支时机由槽级 branch 载荷承载，不再锁效果头）；
+        /// 光环=无时机/方式（载体入场即生效，离场/被无效即失效）——时机钉 OnPlay、隐藏两下拉，
+        /// 发动方式记强制（0=无询问；不落盘为可选语义）。</summary>
         private void SyncActivationVisibility()
         {
             if (_timingRow == null && _activationDropdown == null) return;
@@ -119,24 +124,26 @@ namespace SynergyUI
             var h = _graph.header;
 
             // 宿主形状归一（2026-12-03 用户确认——载入旧数据/切换宿主时兜底）：
-            // 结界禁主动（钉回自动）；法术只挂主动（钉 Voluntary+Activate_*）。
+            // 结界禁主动（钉回强制）；法术只挂主动（钉 Voluntary+Activate_*）。
             if (!aura)
             {
                 if (HostForbidsVoluntary && h.ActivationType == (int)EffectActivationType.Voluntary)
-                    h.ActivationType = (int)EffectActivationType.Automatic;
+                    h.ActivationType = (int)EffectActivationType.Mandatory;
                 if (HostRequiresVoluntary && h.ActivationType != (int)EffectActivationType.Voluntary)
                     h.ActivationType = (int)EffectActivationType.Voluntary;
             }
 
             if (aura)
             {
-                h.ActivationType = 0; // 强制档（光环=入场生效无需发动方式）
+                h.ActivationType = (int)EffectActivationType.Mandatory; // 光环=入场生效，无发动方式
                 _activationDropdown?.SetIndex(0);
                 h.TriggerTiming = (int)TriggerTiming.OnPlay;
             }
             else
             {
-                bool voluntary = h.ActivationType == 2;
+                // 宿主归一/时机回落可能改了值——下拉显示同步（SetIndex 不触发 Changed，防递归）
+                _activationDropdown?.SetIndex(ActivationIndex(h.ActivationType));
+                bool voluntary = h.ActivationType == (int)EffectActivationType.Voluntary;
                 int t = h.TriggerTiming;
                 if (voluntary)
                 {
@@ -154,7 +161,7 @@ namespace SynergyUI
             }
 
             _wayGroup?.gameObject.SetActive(!aura); // 方式组整体（标签+下拉）——光环无发动方式
-            _timingRow?.gameObject.SetActive(!aura && h.ActivationType != 2);
+            _timingRow?.gameObject.SetActive(!aura && h.ActivationType != (int)EffectActivationType.Voluntary);
 
             SyncSettingsRowVisibility(); // 发动行显隐联动（设置盒随最新绑定卡对齐）
         }

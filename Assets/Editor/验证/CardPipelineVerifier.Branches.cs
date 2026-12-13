@@ -964,9 +964,9 @@ namespace CardCore.Editor
                    && uniDef.Effects[0].Branch.EngineKind == CardCore.BranchEngineKind.Unity
                    && uniDef.Effects[0].Branch.Then.Count == 1
                    && uniDef.TriggerTiming == CardCore.TriggerTiming.OnCardPlayed
-                   && uniDef.ActivationType == CardCore.EffectActivationType.Automatic
+                   && uniDef.ActivationType == CardCore.EffectActivationType.Mandatory
                    && uniDef.TriggerLimitPerTurn == -1,
-                   "团结：槽级载荷转存 Then + 引擎头钉死 使用卡牌时+自动+无限（2026-10-20 效果序位换轴口径）");
+                   "团结：槽级载荷转存 Then + 引擎头钉死 使用卡牌时+强制+无限（2026-12-13 三值恢复：引擎行钉强制；2026-10-20 效果序位换轴口径）");
             Assert((int)CardCore.CostDerivationService.DeriveElementCosts(uniDef)[CardCore.ManaType.Gray] == 0,
                    "团结计价：引擎零计价（x=所需相邻单位数判定条件非收费；Then 奖励不并入卡费）");
 

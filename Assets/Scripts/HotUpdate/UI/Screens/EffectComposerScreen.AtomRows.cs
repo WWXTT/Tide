@@ -355,7 +355,7 @@ namespace SynergyUI
                 // 动态数量=声明期选目标再计费：随机/结算期选择均冲突（转换器同口径归一）
                 atom.rand = 0;
                 atom.defer = 0;
-                // 动态数量只在主动效果成立（费用发动时现付）：自动效果选中即自动切主动
+                // 动态数量只在主动效果成立（费用发动时现付）：非主动（自动/强制）选中即自动切主动
                 if (_graph?.header != null
                     && _graph.header.ActivationType != (int)EffectActivationType.Voluntary)
                 {

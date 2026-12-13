@@ -290,14 +290,14 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 将待发触发效果放入栈。
+        /// 将待发触发效果放入栈（强制档直接入栈；只剩自动档时开询问窗——2026-12-13 三值恢复）。
         /// ⚠ 强制批拆轮（2026-09-16）仅在 FinishResolution 口径内生效（开窗/合成双 Pass）；
         /// 本路径（GameLoopController.Update 帧泵，空栈+可动阶段）推出的纯强制批仍走
         /// ProcessPriority（有动作则等）——未覆盖，口径见 StackEngine.FinishResolution。
         /// </summary>
         public void PutTriggersOnStack()
         {
-            _stackEngine.ProcessTriggeredEffects();
+            _stackEngine.ProcessPendingEffects();
         }
 
         public void OnTriggerResolved(EffectInstance effect)

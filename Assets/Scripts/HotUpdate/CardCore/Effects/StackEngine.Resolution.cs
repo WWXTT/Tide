@@ -17,6 +17,20 @@ namespace CardCore
         {
             if (player != _priorityHolder) return;
 
+            // 可选自动触发询问窗（2026-12-13 三值恢复）：询问窗在栈顶时让过=拒绝本次触发——
+            // 丢弃该控制者的全部可选自动条目（让过=不发动，事件已过去不再追补）。
+            // 只在询问窗在栈顶时丢：候选收集每轮都会把该控制者的可选条目列成选项，
+            // 让过即全部视为拒绝；若先发动了其中一条，窗口已不在栈顶（其上叠了效果条目），
+            // 剩余条目留到该效果结算完后的下一轮再问。
+            if (PeekStack() is EffectInstance topWindow
+                && topWindow.IsPhaseWindow
+                && topWindow.PhaseWindowLabel == OptionalTriggerWindowLabel)
+            {
+                int dropped = _pendingQueue.RemoveOptionalEffectsOf(player);
+                if (dropped > 0)
+                    GameActions.Crumb($"CF-optional-decline by={player?.Name} dropped={dropped}");
+            }
+
             _consecutivePassCount++;
             GameActions.Crumb($"CF-pass by={player?.Name} count={_consecutivePassCount} begin={_consecutivePassCount >= 2}");
 
@@ -40,23 +54,30 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 玩家选择发动速度效果。
-        /// PlayerChooseEffect 的实现是从待发队列移除——若调用方（如 GameActions.ActivateEffect）
-        /// 传入的是直构的 PendingEffect（从未入队），移除恒失败；此处先入队再选，统一走「出队→入栈」。
-        /// 已在队中的调用不受影响（首次移除即成功）。
+        /// 玩家选择发动待发效果（2026-12-13 三值恢复：主动自愿桶 ∪ 自动可选桶）。
+        /// 自愿效果=速度发动（TryActivateEffect：门槛/记速器）；
+        /// 自动效果=询问后发动（ActivateOptionalTrigger：不走速度、不抬记速器，侧效与强制触发同口径）。
+        /// 两个桶都支持「直构 PendingEffect 未入队」的调用方（GameActions.ActivateEffect / 网络/AI 预选）：
+        /// 先入队再出队，统一走「出队→入栈」。
         /// </summary>
         public bool PlayerActivateVoluntary(PendingEffect effect)
         {
-            if (effect == null || effect.ActivationType != EffectActivationType.Voluntary)
+            if (effect == null) return false;
+            if (effect.Consumed) return false; // 已发动/已拒绝：防同一待发重复入栈
+            if (effect.ActivationType == EffectActivationType.Automatic)
+                return ActivateOptionalTrigger(effect);
+            if (effect.ActivationType != EffectActivationType.Voluntary)
                 return false;
 
             var chosen = _pendingQueue.PlayerChooseEffect(effect);
             if (chosen == null)
             {
+                if (effect.IsOnStack) return false; // 已在栈上：防重复发动
                 _pendingQueue.AddPendingEffect(effect);
                 chosen = _pendingQueue.PlayerChooseEffect(effect);
                 if (chosen == null) return false;
             }
+            chosen.Consumed = true;
 
             if (TryActivateEffect(chosen))
             {
@@ -64,19 +85,91 @@ namespace CardCore
                 return true;
             }
 
-            // 速度计数拒绝时不丢弃，回插待发队列
+            // 速度计数拒绝时不丢弃，回插待发队列（Consumed 复位——下次还可发动）
             GameActions.Crumb($"CF-voluntary-requeue def={chosen.Effect?.Id} speed={chosen.ActivationSpeed} ctr={_speedCounter.CurrentSpeed} active={chosen.Controller == _activePlayer}");
+            chosen.Consumed = false;
             _pendingQueue.AddPendingEffect(chosen);
             return false;
         }
 
         /// <summary>
-        /// 获取可发动的速度效果列表（2026-10-18 定案：门槛=全严格大于；空栈首动免门槛——
-        /// 主阶段空栈发动 0 速可选触发靠此豁免，stackEmpty 由本引擎真值传入）
+        /// 可选自动触发「发动」分支（2026-12-13 三值恢复）：从可选桶出队 → 与强制触发同口径的
+        /// 可发动闸（横置态/自馈/过载）→ 入栈侧效（横置/过载记账/读数/耐久）+ 批末横置。
+        /// 不走速度、不抬记速器（条件发动口径）；拒绝（返回 false）=本次不发动（条目已出队丢弃）。
+        /// 空栈直构调用（网络/AI 预选）与已入桶条目同路。
+        /// </summary>
+        private bool ActivateOptionalTrigger(PendingEffect effect)
+        {
+            if (effect.Effect == null) return false;
+
+            var chosen = _pendingQueue.TakeOptionalEffect(effect);
+            if (chosen == null)
+            {
+                // 直构未入队：先入可选桶再出队（口径同自愿效果）；入桶即按 Automatic 分桶。
+                if (effect.IsOnStack) return false; // 已在栈上：防重复发动
+                _pendingQueue.AddPendingEffect(effect);
+                chosen = _pendingQueue.TakeOptionalEffect(effect);
+                if (chosen == null) return false;
+            }
+            chosen.Consumed = true; // 出队即消费：之后无论放行/丢弃都不可再被旧引用发动
+
+            // 可发动闸与强制触发同源：来源已横置（生物自挂触发式）不再发动；
+            // 自馈 30 次/回合静默丢弃；过载源丢弃。
+            if (!IsOptionalTriggerReady(chosen)) return false;
+            if (_executor.TriggerLoopGuardReached(chosen.Effect, chosen.Source))
+            {
+                TideLog.Warn($"[LoopGuard] 可选自动触发截断：effect={chosen.Effect.Id} source={chosen.Source?.RuntimeId}");
+                return false;
+            }
+            if (chosen.Source is Card budgetSrc
+                && !CardEffectBudget.Instance.CanCommit(budgetSrc, out var overloadReason))
+            {
+                TideLog.Warn($"[Overload] 可选自动触发丢弃：src={budgetSrc.ID} effect={chosen.Effect.Id} {overloadReason}");
+                return false;
+            }
+
+            var autoTapBatch = new List<Card>();
+            bool autoTapsCreature = ShouldTapForAutoTrigger(chosen, out var autoTapSource);
+            PushTriggeredInstance(chosen, autoTapBatch, autoTapsCreature ? autoTapSource : null);
+            TapAutoTriggerSources(autoTapBatch);
+
+            // 触发式入栈后由对手先响应（可选自动与强制一样不抬记速器）。
+            _priorityHolder = chosen.Controller?.Opponent;
+            _consecutivePassCount = 0;
+            _waitingForPlayer = true;
+            GameActions.Crumb($"CF-optional-activate def={chosen.Effect?.Id} src={(chosen.Source as Card)?.ID} stack={_stack.Count}");
+            return true;
+        }
+
+        /// <summary>
+        /// 获取可发动的**自愿**待发效果（引擎奖励等；2026-10-18 定案：门槛=全严格大于；
+        /// stackEmpty=空栈首动免门槛）。控制者过滤（2026-12-13 修）：待发桶双方共享，
+        /// 只返回 activator 自己的条目。
+        /// 可选自动触发不走本口——见 <see cref="GetActivatableOptionalTriggers"/>（询问窗候选/
+        /// 神经动作行专用；战斗界面「待发奖励」按钮不应越过询问窗手动发动自动效果）。
         /// </summary>
         public List<PendingEffect> GetActivatableVoluntaryEffects(Player activator)
         {
-            return _pendingQueue.GetVoluntaryEffects(_stack.Count == 0);
+            var result = new List<PendingEffect>();
+            if (activator == null) return result;
+            foreach (var e in _pendingQueue.GetVoluntaryEffects(_stack.Count == 0))
+                if (e.Controller == activator) result.Add(e);
+            return result;
+        }
+
+        /// <summary>
+        /// 获取可询问/可发动的**可选自动触发**（2026-12-13 三值恢复）：不走速度门，
+        /// 按控制者 + 来源横置态过滤（横置即限频，与强制触发同闸）。
+        /// 消费：响应窗口候选收集（CollectAvailableResponses）、LAE 动作行；SimpleAI 主线不消费
+        /// （AI 的「自动」决策走响应窗口/LAE，不越过询问窗手动发动）。
+        /// </summary>
+        public List<PendingEffect> GetActivatableOptionalTriggers(Player activator)
+        {
+            var result = new List<PendingEffect>();
+            if (activator == null) return result;
+            foreach (var e in _pendingQueue.GetOptionalEffects())
+                if (e.Controller == activator && IsOptionalTriggerReady(e)) result.Add(e);
+            return result;
         }
 
         /// <summary>
@@ -175,10 +268,10 @@ namespace CardCore
 
         /// <summary>
         /// 结算完成 — 自发连锁处理（用户定案模型）：
-        /// 单次连锁结算完成后，① 结算期间累积的条件触发先上栈，分两类批（2026-09-16 拆轮定案）：
-        /// 开窗批（批内含自动桶效果）照旧开响应窗口等双 Pass；强制批（纯强制桶）合成双方 Pass
-        /// 直接进 BeginResolution 结算——复用 PlayerPass/ResolveStack/执行器/Crumb/触发上限全套
-        /// 机器，不写第二条结算路径（AI/headless 的 DrainStack 本来就是这个行为）；
+        /// 单次连锁结算完成后，① 结算期间累积的条件触发先上栈，分两类批（2026-09-16 拆轮定案；
+        /// **2026-12-13 三值恢复后**）：可选自动（Automatic）留在可选桶、先开询问窗由控制者回答
+        ///（发动=入栈；让过=丢弃本次触发）；强制（Mandatory）直接入栈——普通强制批照旧开响应窗口
+        /// 等双 Pass，仅含胜利宣判的强制批合成双方 Pass 直接结算（宣判即终局）。
         /// ② 关键 SBA（尸体送墓/判负）作为速度1栈对象入栈、开响应窗口（2026-09-15 定案：
         /// 记速器抬到 1——回合方 ≥1、非回合方 ≥2 可连锁救场；到点重查，被救回则空转）；
         /// ③ SBA 结算产生的事件（死亡/送墓/抽卡…）经路由喂触发引擎 → 若有待发效果再开新一轮。
@@ -206,8 +299,10 @@ namespace CardCore
 
                 if (_pendingQueue.HasAutoEffects)
                 {
-                    // 批分类探针：须在排水前取——排水即清空，取晚恒 false
-                    bool opensWindow = _pendingQueue.HasAutomaticEffects;
+                    // 批分类探针：须在排水前取——排水即清空，取晚恒 false。
+                    // 2026-12-13 三值恢复：可选自动=必开窗（要询问）；纯强制批照旧开窗给对手响应，
+                    // 唯一不开窗的是含胜利宣判的强制批（OpensResponseWindow 单源）。
+                    bool opensWindow = _pendingQueue.OpensResponseWindow;
                     ProcessTriggeredEffects();
                     if (_stack.Count > 0)
                     {
@@ -216,15 +311,23 @@ namespace CardCore
                         if (opensWindow)
                         {
                             _waitingForPlayer = true;
-                            return; // 开窗批（含自动桶）：双 Pass → BeginResolution → 结算完再回到这里
+                            return; // 开窗批（可选自动/普通强制）：双 Pass → BeginResolution → 结算完再回到这里
                         }
 
-                        // 强制批（纯强制桶）：合成双方 Pass 直接结算——与 DrainStack 同路径
+                        // 纯宣判强制批：合成双方 Pass 直接结算——与 DrainStack 同路径
                         //（PlayerPass×2：事件/计数器状态与真实双 Pass 全同），全程不开响应窗口
                         //（_waitingForPlayer 恒 false，UI 天然不显示窗口）；后续轮次由嵌套链
                         //（BeginResolution→ResolveStack→FinishResolution）接管
                         await PlayerPass(_priorityHolder);
                         await PlayerPass(_priorityHolder);
+                        return;
+                    }
+
+                    // 只有可选自动触发（无强制条目）：开询问窗等控制者回答。窗口关闭后再回到本循环，
+                    // 已拒绝的条目在 PlayerPass 里被丢弃，不会反复重开。
+                    if (OpenOptionalTriggerInquiry())
+                    {
+                        _waitingForPlayer = true;
                         return;
                     }
                 }

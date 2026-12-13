@@ -216,17 +216,17 @@ namespace SynergyUI
             var trt = (RectTransform)tgo.transform;
             trt.SetAsLastSibling();
             trt.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, trt.rect.width + 50f);
-            BindTierDropdown(trt, new[] { -1, 2, 1 }, b.tactivate,
+            BindTierDropdown(trt, new[] { -1, 2, 0 }, b.tactivate,
                 v =>
                 {
                     b.tactivate = v;
                     refreshText();
                 },
-                "奖励发动：条件达成后奖励按此方式发射——主动=待发由你在响应窗发动（0 费上栈可连锁）；自动=达成即直发；未声明=随主干（旧口径）。",
-                labelOf: v => v == -1 ? "随主干" : v == 2 ? "主动" : "自动",
+                "奖励发动：条件达成后奖励按此方式发射——主动=待发由你在响应窗发动（0 费上栈可连锁）；强制=达成即直发；未声明=随主干（旧口径；2026-12-13 三值恢复后奖励不再提供「自动=询问」档，达成即直发=强制）。",
+                labelOf: v => v == -1 ? "随主干" : v == 2 ? "主动" : "强制",
                 optionDesc: v => v == -1 ? "未声明（默认）：奖励随主干的发动方式（向后兼容旧数据）。"
                     : v == 2 ? "主动：条件达成后奖励待发，由你在响应窗中发动（0 费上栈，可被连锁）。"
-                    : "自动：条件达成后奖励立即结算（不经响应窗）。");
+                    : "强制：条件达成后奖励立即结算（不经询问/响应窗）。");
         }
 
         /// <summary>奖励区 editor 参数区：非自由主干恒隐藏（2026-10-06 参数不可控定案；手控形态常显——

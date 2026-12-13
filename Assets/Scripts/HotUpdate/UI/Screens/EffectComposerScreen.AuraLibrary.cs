@@ -197,7 +197,7 @@ namespace SynergyUI
             grantableFx.RemoveAll(g => usedEffectRefs.Contains(g.id));       // 已挂效果不显示
             if (grantableFx.Count == 0)
                 AddTableHint(_atomItems, _libraryList,
-                    "效果光环：效果库暂无可授予效果（要求生物可挂的自动效果·非主动·非可选·无代价——一回合多次不可授予〔受益者不横置，次数无法限流〕，先在效果表组合）");
+                    "效果光环：效果库暂无可授予效果（要求生物可挂的**强制**触发式·非主动·非自动〔自动=询问可拒绝，授予侧无询问窗〕·无代价——一回合多次不可授予〔受益者不横置，次数无法限流〕，先在效果表组合）");
             foreach (var g in grantableFx)
             {
                 var captured = g;

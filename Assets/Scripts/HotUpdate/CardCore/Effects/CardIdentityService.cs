@@ -50,7 +50,7 @@ namespace CardCore
         // 2026-11-05 ID 冻结收口：TableFingerprint 整表盐及其缓存一并拆除——身份哈希锚定冻结 ID，
         // 原子表内容编辑（含新增无人引用的行）不再触发训练身份换血。
         //
-        // P-1（2026-11-19 C 方案，docs/AI动作空间补全_修改计划.md §0.4）：EffectType 下标改
+        // P-1（2026-11-19 C 方案，原《AI动作空间补全_修改计划》§0.4，已删 2026-12-13）：EffectType 下标改
         // **稳定 ID 派生**——index = 1 + SplitMix64(FNV1a64(枚举名)) % (N_EFFECT_TYPES - 1)。
         // 与池/生成顺序/manifest 无关，main/train 跨进程天然同号（旧追加式注册表+manifest type 行
         // 分配已废弃，card_identity_manifest.json 仅存档不参与）。0 = hash 0/无/空名；

@@ -443,7 +443,9 @@ namespace SynergyUI
                 _btnNotChain.gameObject.SetActive(true);
             }
             var picked = await Selector().SelectIndicesAsync(labels, 0, 1, "响应窗口",
-                srcText + "\n——选一张响应卡响应，或点「不连锁」让过", false, 60f);
+                Core?.StackEngine?.PeekStack()?.PhaseWindowLabel == StackEngine.OptionalTriggerWindowLabel
+                    ? srcText + "\n——选一条要发动的自动效果，或点「不连锁」=本次不发动"
+                    : srcText + "\n——选一张响应卡响应，或点「不连锁」让过", false, 60f);
             FinishResponsePickUi();
             return picked != null && picked.Count > 0 ? rest[picked[0]] : null;
             }
@@ -546,8 +548,10 @@ namespace SynergyUI
             if (top.IsGuardDeclaration) return "守卫宣言结算中——可响应或让过（不连锁）";
             if (top.IsSBA) return "系统动作结算中——可响应或让过（不连锁）";
             if (top.IsPhaseWindow)
-                return (string.IsNullOrEmpty(top.PhaseWindowLabel) ? "阶段" : top.PhaseWindowLabel)
-                       + "优先权窗口——可打出速1+的手牌/发动效果，或让过";
+                return top.PhaseWindowLabel == StackEngine.OptionalTriggerWindowLabel
+                    ? "自动效果触发——是否发动？选中「自动·可拒绝」的条目=发动，点「不连锁」=本次不发动"
+                    : (string.IsNullOrEmpty(top.PhaseWindowLabel) ? "阶段" : top.PhaseWindowLabel)
+                      + "优先权窗口——可打出速1+的手牌/发动效果，或让过";
             string src = top.Source is Card sc ? _cardName(sc)
                 : top.Source is Player sp ? (sp == P1 ? "我方角色" : "对方角色") : "?";
             string fxName = top.Definition?.DisplayName;

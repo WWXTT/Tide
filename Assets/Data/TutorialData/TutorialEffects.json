@@ -452,9 +452,9 @@
     {
       "id": "03271DDF",
       "name": "倒计时2——回合开始计数-1，归零时对对方目标造成2点伤害",
-      "hash": "29E57ECD",
+      "hash": "5F946AD5",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -479,9 +479,9 @@
     {
       "id": "6BCD785C",
       "name": "点击掷两个骰子，运势一，则【对对方单位造成1点伤害(本回合0/1)】",
-      "hash": "85967E98",
+      "hash": "689CB803",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -505,9 +505,9 @@
     {
       "id": "1BB8B2DA",
       "name": "点击掷两个骰子，运势二，则【对对方单位造成2点伤害(本回合0/1)】",
-      "hash": "B9D7B76A",
+      "hash": "ED748590",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -532,9 +532,9 @@
     {
       "id": "B3A90B8C",
       "name": "点击掷两个骰子，运势三，则【对对方单位造成3点伤害(本回合0/1)】",
-      "hash": "D42AB8F1",
+      "hash": "2AE23194",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -559,9 +559,9 @@
     {
       "id": "BC5252DD",
       "name": "点击掷两个骰子，运势四，则【对对方单位造成4点伤害(本回合0/1)】",
-      "hash": "9EC13154",
+      "hash": "EFD00203",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -586,9 +586,9 @@
     {
       "id": "179CECE8",
       "name": "点击掷两个骰子，运势五，则【对对方单位造成5点伤害(本回合0/1)】",
-      "hash": "910CF9B8",
+      "hash": "54BD6AF1",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -613,9 +613,9 @@
     {
       "id": "60011B78",
       "name": "点击掷两个骰子，运势六，则【对对方单位造成6点伤害(本回合0/1)】",
-      "hash": "609B887F",
+      "hash": "83AD4C04",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -640,9 +640,9 @@
     {
       "id": "AE2C3BF2",
       "name": "攻击宣言时双方各从手牌暗选舍弃一张卡（可拒绝视为费用0）比费用，差额≥门槛时对对方目标造成6点伤害（未弃牌/抉择法术视为费用0）",
-      "hash": "84BF0C60",
+      "hash": "19A040A7",
       "timing": 7,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -886,9 +886,9 @@
     {
       "id": "38B76368",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多1，对对方单位造成1点伤害",
-      "hash": "52060057",
+      "hash": "CF571360",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -911,9 +911,9 @@
     {
       "id": "B3EC27CE",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多2，抽1张卡",
-      "hash": "F127CD0B",
+      "hash": "8C3A48A6",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -936,9 +936,9 @@
     {
       "id": "72E637F4",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多2，对对方单位造成2点伤害",
-      "hash": "157C00B5",
+      "hash": "5F32D88C",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -962,9 +962,9 @@
     {
       "id": "3A891EB7",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多1，冻结一个对方单位",
-      "hash": "FA6DCFED",
+      "hash": "1646E884",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -1188,9 +1188,9 @@
     {
       "id": "AF36EA72",
       "name": "倒计时2：归零时抽1张卡（重挂）",
-      "hash": "F54B8100",
+      "hash": "9FE77481",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "steps": [
         {
           "kind": 0,
@@ -1281,8 +1281,8 @@
     {
       "id": "D0C61A63",
       "name": "登场时，为角色添加2点护甲",
-      "hash": "C6687316",
-      "activation": 1,
+      "hash": "A21EA746",
+      "activation": 0,
       "selection": 0,
       "count": 1,
       "cost": [
@@ -1305,9 +1305,9 @@
     {
       "id": "E404DB9B",
       "name": "倒计时1：归零时为角色回复2点生命",
-      "hash": "F43BBE87",
+      "hash": "D22EAF10",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "steps": [
         {
           "kind": 0,
@@ -1379,9 +1379,9 @@
     {
       "id": "643BFF5D",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多3，弃掉对手一张手牌",
-      "hash": "D1711FFB",
+      "hash": "2A3DE6FB",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -1404,9 +1404,9 @@
     {
       "id": "302E1C7E",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多1，为己方角色回复2点生命",
-      "hash": "EB30F883",
+      "hash": "79F2AEA8",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -1430,9 +1430,9 @@
     {
       "id": "735B2360",
       "name": "对手回合对手使用卡牌结算后，若己方剩余元素比对手多3，将一个对方单位弹回手牌",
-      "hash": "09628E6A",
+      "hash": "E1E0C71C",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -1803,9 +1803,9 @@
     {
       "id": "851A70F1",
       "name": "元素充盈：剩余元素差达到或超过门槛时，对一个对方单位造成2点伤害",
-      "hash": "438A4314",
+      "hash": "B241414D",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -1829,9 +1829,9 @@
     {
       "id": "3442A01E",
       "name": "元素充盈：剩余元素差达到或超过门槛时，召唤1个潮痕碑（4耐久衍生物）",
-      "hash": "01905DDD",
+      "hash": "85ACE3C2",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -2459,9 +2459,9 @@
     {
       "id": "A335E361",
       "name": "引擎奖励·运势·造成伤害",
-      "hash": "A138BC90",
+      "hash": "0DCAC200",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "cost": [
         0.0,
         1.0,
@@ -2481,9 +2481,9 @@
     {
       "id": "F7F2D3C3",
       "name": "引擎奖励·运势·造成伤害×2",
-      "hash": "BDFAE408",
+      "hash": "E94F3FF8",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "cost": [
         0.0,
         2.0,
@@ -2504,9 +2504,9 @@
     {
       "id": "496D84D2",
       "name": "引擎奖励·运势·造成伤害×3",
-      "hash": "EC7C858E",
+      "hash": "E9D7B2A6",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "cost": [
         0.0,
         3.0,
@@ -2527,9 +2527,9 @@
     {
       "id": "641B5EAE",
       "name": "引擎奖励·运势·造成伤害×4",
-      "hash": "9B906B6A",
+      "hash": "F3B34367",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "cost": [
         0.0,
         4.0,
@@ -2550,9 +2550,9 @@
     {
       "id": "0B6DEF6D",
       "name": "引擎奖励·运势·造成伤害×5",
-      "hash": "3ECE4CFD",
+      "hash": "1F266E2D",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "cost": [
         0.0,
         5.0,
@@ -2573,9 +2573,9 @@
     {
       "id": "9DD0AAFB",
       "name": "引擎奖励·运势·造成伤害×6",
-      "hash": "2DA0FA6C",
+      "hash": "20683FB3",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "cost": [
         0.0,
         6.0,
@@ -2596,9 +2596,9 @@
     {
       "id": "30423ED2",
       "name": "引擎奖励·拼点·造成伤害×6",
-      "hash": "FC1FC608",
+      "hash": "D0F48C2E",
       "timing": 7,
-      "activation": 1,
+      "activation": 0,
       "cost": [
         0.0,
         6.0,
@@ -2847,9 +2847,9 @@
     {
       "id": "F946B51E",
       "name": "引擎奖励·团结·造成伤害×4",
-      "hash": "A6B4FF54",
+      "hash": "7F6D37BF",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "cost": [
         0.0,
         4.0,
@@ -3408,9 +3408,9 @@
     {
       "id": "962BF790",
       "name": "全体攻击力增加2",
-      "hash": "B95A93DF",
+      "hash": "8A68A5EA",
       "timing": 6,
-      "activation": 1,
+      "activation": 0,
       "selection": 2,
       "cost": [
         0.0,
@@ -3432,9 +3432,9 @@
     {
       "id": "FD74D899",
       "name": "全体生命值增加2",
-      "hash": "D38D1035",
+      "hash": "EA32EFA8",
       "timing": 6,
-      "activation": 1,
+      "activation": 0,
       "selection": 2,
       "cost": [
         0.0,
@@ -3456,9 +3456,9 @@
     {
       "id": "D1A00011",
       "name": "团结4，回合结束时全体攻击力增加2",
-      "hash": "B757A2AD",
+      "hash": "0F32839B",
       "timing": 6,
-      "activation": 1,
+      "activation": 0,
       "limit": -1,
       "selection": 2,
       "steps": [
@@ -3485,9 +3485,9 @@
     {
       "id": "D1A00012",
       "name": "团结4，回合结束时全体生命值增加2",
-      "hash": "8E90B88C",
+      "hash": "9795C9B8",
       "timing": 6,
-      "activation": 1,
+      "activation": 0,
       "limit": -1,
       "selection": 2,
       "steps": [
@@ -3562,9 +3562,9 @@
     {
       "id": "D1A00015",
       "name": "团结4，回合结束时全体攻击力/生命值增加2",
-      "hash": "246472C7",
+      "hash": "F04997A9",
       "timing": 6,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "selection": 2,
       "steps": [
@@ -3586,9 +3586,9 @@
     {
       "id": "D1A00016",
       "name": "回合结束时，全体攻击力增加2、全体生命值增加2",
-      "hash": "BD084193",
+      "hash": "E34EACA3",
       "timing": 6,
-      "activation": 1,
+      "activation": 0,
       "selection": 2,
       "cost": [
         0.0,
@@ -3691,9 +3691,9 @@
     {
       "id": "07F57EE1",
       "name": "手中累计死亡计数；此卡在场上时，其他生物死亡→对对方造成6+计数伤害（1死亡=1伤，满6，离场清零）",
-      "hash": "10BC8C3A",
+      "hash": "7434B8BB",
       "timing": 31,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "cost": [
         0.0,
@@ -3720,9 +3720,9 @@
     {
       "id": "CC0DE005",
       "name": "手中累计死亡计数；此卡在场上时，其他生物死亡→抽1+计数张牌（1死亡=1张，满6，离场清零）",
-      "hash": "E3A60DB9",
+      "hash": "94BD5B05",
       "timing": 31,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "cost": [
         0.0,
@@ -3748,9 +3748,9 @@
     {
       "id": "29C47333",
       "name": "与此卡相邻的单位数（生物/结界/角色/非空地牌格各算一）达到4时，对目标造成4点伤害",
-      "hash": "95829DEE",
+      "hash": "0EF0F9B9",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {

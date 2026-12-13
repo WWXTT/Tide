@@ -130,7 +130,7 @@ namespace SynergyUI
         /// <summary>类型×形状校验（2026-10-15 深夜三类卡改版，与 CardLoader.ValidateSpellShape/
         /// ValidateEnchantShape/ValidateMountHosts 同口径——装载侧已拦，此处为卡组面兜底）：
         /// · 生物禁挂连接光环（箭头档/scope=0 条目专属结界；范围光环条目 scope>0 可挂——2026-12-03）；
-        /// · 结界禁主动（2026-12-03 用户确认，只挂自动/光环）；
+        /// · 结界禁主动（2026-12-03 用户确认，只挂自动/强制/光环）；
         /// · 法术=1~3 个效果且全部为主动（Active/Instant）、禁内嵌抉择分支。
         /// 返回人读错误串（空=合规）。</summary>
         public static List<string> CheckShape(CardData card)
@@ -154,7 +154,7 @@ namespace SynergyUI
                     int t = e?.TriggerTiming ?? -1;
                     if (t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
                         || t == (int)TriggerTiming.Activate_Response)
-                        errors.Add($"{name}：结界效果「{e.DisplayName ?? e.Id}」为主动效果（结界只挂自动/光环）");
+                        errors.Add($"{name}：结界效果「{e.DisplayName ?? e.Id}」为主动效果（结界只挂自动/强制/光环）");
                 }
             }
 

@@ -483,9 +483,9 @@
     {
       "id": "0AC7FD76",
       "name": "训练·夜汲",
-      "hash": "0AC7FD76",
+      "hash": "DD2BA121",
       "timing": 6,
-      "activation": 1,
+      "activation": 0,
       "cost": [
         0.0,
         0.0,
@@ -505,9 +505,9 @@
     {
       "id": "9ECB3259",
       "name": "训练·夜袭",
-      "hash": "090BAE40",
+      "hash": "44B20985",
       "timing": 6,
-      "activation": 1,
+      "activation": 0,
       "cost": [
         0.0,
         1.0,
@@ -785,9 +785,9 @@
     {
       "id": "5F98CD72",
       "name": "训练·倒计时汲牌",
-      "hash": "74DFCA9C",
+      "hash": "87D328BE",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "steps": [
         {
           "kind": 0,
@@ -811,9 +811,9 @@
     {
       "id": "EDC375CA",
       "name": "训练·倒计时圣盾",
-      "hash": "9B7C4234",
+      "hash": "FD89C0C1",
       "timing": 33,
-      "activation": 1,
+      "activation": 0,
       "steps": [
         {
           "kind": 0,
@@ -836,9 +836,9 @@
     {
       "id": "D08B6731",
       "name": "训练·运势重锤",
-      "hash": "2A01CBBA",
+      "hash": "960480FE",
       "timing": 7,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -863,9 +863,9 @@
     {
       "id": "46239714",
       "name": "训练·充盈回响",
-      "hash": "4889F5E9",
+      "hash": "DB645CEB",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -888,9 +888,9 @@
     {
       "id": "293ECF43",
       "name": "训练·同心一击",
-      "hash": "2D3D9AF4",
+      "hash": "5945ABCE",
       "timing": 35,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -1041,8 +1041,8 @@
     {
       "id": "DB92D1F5",
       "name": "训练·沉睡诅咒",
-      "hash": "51B04999",
-      "activation": 1,
+      "hash": "3E095DDE",
+      "activation": 0,
       "cost": [
         0.0,
         0.0,
@@ -1188,9 +1188,9 @@
     {
       "id": "2556CF50",
       "name": "引擎奖励·运势·造成伤害×3",
-      "hash": "0CB7BB5F",
+      "hash": "0F12788F",
       "timing": 7,
-      "activation": 1,
+      "activation": 0,
       "cost": [
         0.0,
         3.0,
@@ -1358,9 +1358,9 @@
     {
       "id": "BF6957CF",
       "name": "训练·角力士·拼抢：攻击宣言时双方各从手牌暗选舍弃一张卡（可拒绝视为费用0）比费用，差额≥门槛时对对方目标造成4点伤害（未弃牌/抉择法术视为费用0）",
-      "hash": "0227C2B6",
+      "hash": "894E6E27",
       "timing": 7,
-      "activation": 1,
+      "activation": 0,
       "limit": 1,
       "steps": [
         {
@@ -1648,8 +1648,8 @@
     {
       "id": "08A59E5D",
       "name": "训练·群狼·增育",
-      "hash": "AF4841BC",
-      "activation": 1,
+      "hash": "5DA0908E",
+      "activation": 0,
       "selection": 2,
       "cost": [
         3.0,

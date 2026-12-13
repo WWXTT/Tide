@@ -108,10 +108,23 @@ namespace CardCore
                     });
                 }
             }
-            // 待发自愿队列（触发式「可以发动」，速度门已在 GetVoluntaryEffects 内过）：
+            // 待发自愿队列（触发式「可以发动」，速度门已在 GetVoluntaryEffects 内过）+
+            // 可选自动触发（2026-12-13 三值恢复：自动=条件满足后在这里问「发不发动」，让过=拒绝）：
             // IsActivatedEffect 项跳过——主动效果统一走上方位枚举，防重复候选；
-            // 控制器过滤（2026-10-20）：待发桶双方共享——只列决策方自己的待发，对方的
-            // BRANCH_REWARD 不是本窗口可发动项
+            // 控制器过滤：待发桶双方共享——只列决策方自己的待发（两个收集口均按控制者过滤）。
+            foreach (var pe in engine.GetActivatableOptionalTriggers(p))
+            {
+                var def = pe.Effect;
+                if (def == null || def.IsActivatedEffect) continue;
+                options.Add(new ResponseOption
+                {
+                    Kind = ResponseOption.ResponseKind.VoluntaryEffect,
+                    Pending = pe,
+                    SourceCard = pe.Source as Card,
+                    Definition = def,
+                    Label = $"{(pe.Source != null ? EffectText.Name(pe.Source) + " 的 " : "")}{def.DisplayName}（自动·可拒绝）",
+                });
+            }
             foreach (var pe in engine.GetActivatableVoluntaryEffects(p))
             {
                 var def = pe.Effect;
@@ -343,7 +356,8 @@ namespace CardCore
             return choice != null && ApplyResponse(core, holder, choice);
         }
 
-        /// <summary>应用所选响应：守卫=PushGuardDeclaration；主动=ActivateEffect；自愿效果=PlayerActivateVoluntary；
+        /// <summary>应用所选响应：守卫=PushGuardDeclaration；主动=ActivateEffect；自愿/可选自动效果=
+        /// PlayerActivateVoluntary（2026-12-13 三值恢复：自动档走询问后发动分支）；
         /// 手牌卡=PlayCardInResponse（目标=声明期预选（2026-10-20 收集器下发）或 null——结算期反问单源）。
         ///（充能档已随 2026-11-05 充能系统动作化改版删除——充能=速度0系统动作，不再经响应窗。）</summary>
         private static bool ApplyResponse(GameCore core, Player p, ResponseOption opt)

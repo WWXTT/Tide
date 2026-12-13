@@ -101,8 +101,15 @@ namespace CardCore.AI
 
         /// <summary>这一回合能不能把「回收 + 成长」一起开出来（归根 4 + 沃土 6 − 2 层减费 = 8 费）。
         /// 可达费 = 未横置地 + 临时 + 可祭横置地 + 手牌可铺地（牺牲腾槽后补地的量）。
-        /// 2026-12-09 改 internal：训练驱动给模型座算减费落点时也走这一份（纯状态判据，不读策略状态机）。</summary>
+        /// 2026-12-09 改 internal：训练驱动给模型座算减费落点时也走这一份。
+        /// 2026-12-13（修绿镜像共用）：进度位改实例字段后本入口保持 static 签名（训练驱动的调用点不变）——
+        /// 按 <paramref name="me"/> 取绑定的绿策略实例（<see cref="ForSeat"/>）评估。注意「手牌可铺地」逐张走
+        /// <see cref="LandsAsFodder"/>，**读本座进度位**（旧注释「纯状态判据，不读策略状态机」不准确：旧实现读的是
+        /// 进程级 static，镜像局/训练里实际是别座或上一局留下的进度）。</summary>
         internal static bool CanCastReturnAndBloom(GameCore core, Player me)
+            => ForSeat(me).CanCastReturnAndBloomCore(core, me);
+
+        private bool CanCastReturnAndBloomCore(GameCore core, Player me)
         {
             if (HandCopies(core, me, NameReturn) == 0 || HandCopies(core, me, NameBloom) == 0) return false;
             if (ReturnHeldEarly(core, me)) return false;          // 回收留手期不抢折扣（T3/T4 只做成长）
@@ -110,6 +117,16 @@ namespace CardCore.AI
                         + Math.Min(LandInHand(core, me), 2);
             return reach >= 8;
         }
+
+        /// <summary>按座位取绿策略实例：该座已绑定绿策略（脚本座 / 前缀代打座，AiStrategyRegistry）= 用它的进度位；
+        /// 否则（非脚本座）= <see cref="_unboundProbe"/>（零进度位：T4KeepAgros 等全为初值——等于旧口径下
+        /// 进程级 static 尚未被置位时的结果；旧实现在镜像局/训练里会读到别座或上一局留下的进度）。</summary>
+        private static GreenRampStrategy ForSeat(Player me)
+            => me != null && AiStrategyRegistry.TryGet(me, out var s) && s is GreenRampStrategy g ? g : _unboundProbe;
+
+        /// <summary>未绑定绿策略的座位做只读判据用的零进度位实例（2026-12-13）：只被 CanCastReturnAndBloom 的
+        /// 只读链读到、从不驱动回合、进度位恒为初值——不是第二个单例状态源。</summary>
+        private static readonly GreenRampStrategy _unboundProbe = new GreenRampStrategy();
 
         /// <summary>暗影豹的红费缺口：它 14 费里含 **3 点红**，纯绿套的地产不出红，只能用牺牲彩元素垫付。
         /// 返回还差几彩（手里没有暗影豹 = 0）。</summary>
@@ -137,8 +154,9 @@ namespace CardCore.AI
         /// 小精灵 1 费只会横置 1 块地 → 这块正好变可祭废料（+1 彩），牺牲后腾 1 槽再补 1 块地（+1 费），
         /// 所以「可达费」= 当前可用费 + 最多补 1 块地。
         /// 【口径已过时 2026-11-30】小精灵门槛改「专一」（Devotion，恒真）——首卡条件不再是减费
-        /// 前提，本谓词保留为「固定序仍偏好先出小精灵」的顺序闸，判定语义未跟调。</summary>
-        private static bool SpiritComboReady(GameCore core, Player me)
+        /// 前提，本谓词保留为「固定序仍偏好先出小精灵」的顺序闸，判定语义未跟调。
+        /// 实例方法（2026-12-13 修绿镜像共用）：经 LandInHand → LandsAsFodder 读本座进度位。</summary>
+        private bool SpiritComboReady(GameCore core, Player me)
         {
             if (!IsFirstEffectThisTurn(core, me)) return false;
             bool hasReturn = HandCopies(core, me, NameReturn) > 0;

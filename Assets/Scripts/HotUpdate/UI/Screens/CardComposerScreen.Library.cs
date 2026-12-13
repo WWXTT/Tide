@@ -1,4 +1,4 @@
-using Cysharp.Threading.Tasks;
+﻿using Cysharp.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -72,7 +72,7 @@ namespace SynergyUI
                 Kind = 3, Graph = graph, Text = name, SummaryOverride = summary, H = LibRowH,
                 // v2 右侧标签：显式指定优先，否则按形态推导
                 Tag = tag ?? (EffectComposerScreen.IsAuraMode(EffectComposerScreen.InferMode(graph)) ? "光环"
-                    : (IsActiveGraph(graph) ? "主动" : "自动")),
+                    : (IsActiveGraph(graph) ? "主动" : "触发")),
             });
         }
 
@@ -126,7 +126,7 @@ namespace SynergyUI
             {
                 Kind = 3, Graph = graph, Text = name, SummaryOverride = summary, H = LibRowH, Preset = true,
                 Tag = (EffectComposerScreen.IsAuraMode(EffectComposerScreen.InferMode(graph)) ? "光环"
-                        : IsActiveGraph(graph) ? "主动" : "自动") + "·预设",
+                        : IsActiveGraph(graph) ? "主动" : "触发") + "·预设",
             });
         }
 
@@ -214,11 +214,11 @@ namespace SynergyUI
                 foreach (var g in aurasOk) LibEffect(g);
                 LibHiddenSection();
                 AppendPresetEffects(Aura, "预设·光环", partitionByHost: true);
-                LibHeader($"自动效果（{autosOk.Count}）——至多 2（每槽占 1 点免费预算，盈余转入场耐久）");
+                LibHeader($"自动/强制效果（{autosOk.Count}）——至多 2（每槽占 1 点免费预算，盈余转入场耐久）");
                 if (autosOk.Count == 0) LibHint("库中没有自动/触发形态的效果");
                 foreach (var g in autosOk) LibEffect(g);
                 LibHiddenSection();
-                AppendPresetEffects(g => !Aura(g) && !IsActiveGraph(g), "预设·自动效果", partitionByHost: true);
+                AppendPresetEffects(g => !Aura(g) && !IsActiveGraph(g), "预设·自动/强制效果", partitionByHost: true);
             }
             else
             {
@@ -236,11 +236,11 @@ namespace SynergyUI
                 }
                 var autos = graphs.Where(g => !Aura(g) && !IsActiveGraph(g)).ToList();
                 PartitionByHost(autos, host, out var autosOk);
-                LibHeader($"自动效果（{autosOk.Count}）——点击=填入自动槽（生物×1）");
+                LibHeader($"自动/强制效果（{autosOk.Count}）——点击=填入自动槽（生物×1）");
                 if (autosOk.Count == 0) LibHint("库中没有自动/触发形态的效果");
                 foreach (var g in autosOk) LibEffect(g);
                 LibHiddenSection();
-                AppendPresetEffects(g => !Aura(g) && !IsActiveGraph(g), "预设·自动效果", partitionByHost: true);
+                AppendPresetEffects(g => !Aura(g) && !IsActiveGraph(g), "预设·自动/强制效果", partitionByHost: true);
             }
         }
 
@@ -575,8 +575,9 @@ namespace SynergyUI
         }
 
         /// <summary>右栏效果列表点选 → 填入对应槽（2026-10-16 二次改版：按选中槽类型路由）：
-        /// 选中已填效果槽=整实例替换；选中空槽/未选=追加。形状闸（2026-12-03 用户确认）：
-        /// 生物/法术禁挂连接光环；法术只收主动；结界禁主动（只收自动/光环）。</summary>
+        /// 选中已填效果槽=整实例替换；选中空槽/未选=追加。形状闸（2026-12-03 用户确认；
+        /// 2026-12-13 三值恢复后措辞更新）：生物/法术禁挂连接光环；法术只收主动；
+        /// 结界禁主动（只收自动/强制/光环）。</summary>
         private void FillSelectedSlot(EffectGraphData graph)
         {
             // 光环形态闸（2026-10-15 改版；2026-12-03 生物开放范围光环）：法术禁一切光环；
@@ -596,7 +597,7 @@ namespace SynergyUI
                              || t == (int)TriggerTiming.Activate_Response;
             if (_kind == CardKind.Enchantment && activated)
             {
-                ShowToast("结界禁主动效果（只挂自动/光环）");
+                ShowToast("结界禁主动效果（只挂自动/强制/光环）");
                 return;
             }
             if (_kind == CardKind.Spell && !activated)

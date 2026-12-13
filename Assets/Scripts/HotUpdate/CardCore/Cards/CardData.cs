@@ -508,7 +508,9 @@ namespace CardCore
         public int engine;             // settle==3：BranchEngineKind 枚举值
         public int engineParam;        // 引擎参数 x（倒计时 0=按 then 推导费自动换算）
         public int tactivate = -1;     // 奖励发动方式（2026-10-20 定案：奖励按自身发动方式发射——
-                                       // -1=未声明随主干·向后兼容；1=自动；2=主动（条件达成入待发队列走响应窗））
+                                       // -1=未声明随主干·向后兼容；2=主动（条件达成入待发队列走响应窗）；
+                                       // 0=强制/1=自动（2026-12-13 三值恢复：奖励只开放「达成即直发」，
+                                       // 0 与遗留 1 在 LaunchReward 同走直发，合称强制——奖励无询问窗））
         public string effectId;        // 奖励效果引用（2026-11-07 分支奖励效果化）：效果库组合效果条目 id
                                        // ——三 settle 通用（附加诅咒/祝福仍走主干原子 str 旧通道）；
                                        // 与 then 原子列并存（先效果后原子），双通道至少其一非空

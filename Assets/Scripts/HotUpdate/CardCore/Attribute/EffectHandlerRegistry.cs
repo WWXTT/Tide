@@ -461,7 +461,8 @@ namespace CardCore.Attribute
         /// 信息轴联动依赖预选透传。
         /// 行为口径与组合层解析（ResolveCompositionTargetsAsync）对齐：
         /// 全隐藏区=自结算空列表（隐藏信息不进选择）；全取档/数量"全部"=候选全取不弹窗；
-        /// 强制类（Mandatory）无选择窗口=自动全取；随机=帷幕收窄池内种子抽取（潜行可命中）；
+        /// 强制档（Mandatory）与自动/主动同口径（2026-12-13 三值恢复：不再「强制类无窗口全取」）；
+        /// 随机=帷幕收窄池内种子抽取（潜行可命中）；
         /// 选一/选多=两道过滤（帷幕收窄+显示域）后候选非空一律弹选（2026-10-16 定案——
         /// 单候选也须玩家确认落点；纯 Self 域/全取档自动取，AI/无头 Service 代选同结果）。
         /// 无域原子返回空列表（调用方按单次 null 目标自结算执行）。
@@ -487,12 +488,13 @@ namespace CardCore.Attribute
                 return new List<Entity>(); // 无域且无预选：handler 自结算/自选
             }
 
-            bool noWindow = def.ActivationType == EffectActivationType.Mandatory; // 强制类无目标选择窗口
+            // 2026-12-13 三值恢复：强制档玩家可选用，目标选择与旧「自动」同口径——不再按
+            // Mandatory 一刀切「无窗口全取」（旧口径仅宣判类系统效果需要，宣判无目标原子）。
             bool randomPick = atom.EffectiveRandomTarget(def);
             int effCount = atom.EffectiveTargetCount(def); // 每原子有效数量（未声明=效果级）
 
             // 预选归属（有序消费）：仅交互原子吃队列（豁免口径见头注）
-            if (atom.DeferSelect != 1 && !randomPick && effCount != 0 && !noWindow
+            if (atom.DeferSelect != 1 && !randomPick && effCount != 0
                 && !SelectionModeRules.IsTakeAll(def.SelectionMode)
                 && preselectQueue != null && preselectQueue.Count > 0)
             {
@@ -538,10 +540,10 @@ namespace CardCore.Attribute
             bool edictExempt = TargetResolver.IsEdict(atom.Type);
             bool noneAsSingle = def.SelectionMode == SelectionMode.None; // 未声明模式=按选一（与组合层同口径）
 
-            // 全取：候选全取——潜行照常命中，不受帷幕收窄；强制类无窗口同走全取（构筑期目标明确）。
+            // 全取：候选全取——潜行照常命中，不受帷幕收窄（构筑期目标明确/全取档）。
             // 2026-12-02 用户定案：全取=全部列出的 Domain——角色/场地实体一并命中（旧 2026-11-06
             // 「角色不参与全取」退役；不希望命中的旧卡由数据拆分原子修正）。
-            if (SelectionModeRules.IsTakeAll(def.SelectionMode) || effCount == 0 || noWindow)
+            if (SelectionModeRules.IsTakeAll(def.SelectionMode) || effCount == 0)
                 return candidates;
 
             // 目标随机：不弹窗，帷幕收窄后的完整候选域按种子抽取
@@ -712,7 +714,9 @@ namespace CardCore.Attribute
         /// <summary>逐原子交互选择规格（2026-11-02 LAE 动作空间 v8 单源）：收集"结算期会弹选"的
         /// 原子清单——声明期收集器（人类弹选）、LAE（神经动作行展开）、SimpleAI（预选排序）三方共用，
         /// 跳过条件与结算路径 ResolveAtomTargetsAsync 的自动档逐条同判：引擎主干/defer/全隐藏区/
-        /// 强制类/随机/effCount=0（全取）/SelectionMode 全取档/候选空（这些原子结算期自动收口，不占选择权）。
+        /// 随机/effCount=0（全取）/SelectionMode 全取档/候选空（这些原子结算期自动收口，不占选择权）。
+        ///（2026-12-13 三值恢复：强制档玩家可选用，目标选择与自动档同口径——旧「强制类一律不产
+        /// spec、整效果自动全取」的闸删除。）
         /// 例外（P0 2026-11-19）：无域原子命中 NoDomainTargetScopes 白名单（牺牲/蛰伏·任意数量档）
         /// 时产 spec（AppendNoDomainSpec）——handler 硬编码作用域经白名单域串补进选择层，
         /// 结算路径 ResolveAtomTargetsAsync 对无域原子仍是「有预选透传/无预选空列表」不改。
@@ -723,8 +727,6 @@ namespace CardCore.Attribute
             var none = new List<AtomTargetSpec>();
             if (def == null || context == null || !def.PerAtomTargets) return none;
             if (def.Effects == null || def.Effects.Count == 0) return none;
-            bool noWindow = def.ActivationType == EffectActivationType.Mandatory;
-            if (noWindow) return none; // 强制类无选择窗口——整效果自动全取
 
             var specs = new List<AtomTargetSpec>();
             for (int atomIndex = 0; atomIndex < def.Effects.Count; atomIndex++)
@@ -844,7 +846,6 @@ namespace CardCore.Attribute
         {
             var specs = new List<AtomTargetSpec>();
             if (def == null || def.Effects == null || context == null) return specs;
-            if (def.ActivationType == EffectActivationType.Mandatory) return specs; // 强制类无选择窗口
 
             var perAtom = CollectAtomTargetSpecs(def, context);
 

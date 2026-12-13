@@ -567,8 +567,9 @@ namespace SynergyUI
         }
 
         /// <summary>发动引擎已入队的可选待发效果（触发式可选项，"把能发动的都发动"）。
-        /// 控制器过滤（2026-10-20）：待发桶双方共享且 GetActivatableVoluntaryEffects 无视激活方——
-        /// 不滤会把玩家掷骰入队的 BRANCH_REWARD 当自己的发射（目标被 AI 代选）。</summary>
+        /// 控制器过滤（2026-10-20；2026-12-13 起收集口本身也按控制者过滤）。
+        /// **自动档不在此**：自动=询问可拒绝，AI 的「发不发动」走响应窗口/AiStrategy
+        ///（CollectAvailableResponses → VoluntaryEffect 兜底），不在主阶段越过询问窗手动发动。</summary>
         private bool DrainVoluntaryQueue(GameCore core)
         {
             bool any = false;

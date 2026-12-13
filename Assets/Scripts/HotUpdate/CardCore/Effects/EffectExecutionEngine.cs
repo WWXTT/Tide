@@ -78,7 +78,7 @@ namespace CardCore
         }
 
         /// <summary>发动计数补记（2026-12-02 定案：**发动已宣言**，发动无效/效果无效都照记一次）：
-        /// 触发式在 ProcessTriggeredEffects 入栈口已记——此处只补记非触发式（主动/自动），防双记。</summary>
+        /// 触发式（强制/可选自动）在入栈口（PushTriggeredInstance）已记——此处只补记非触发式（主动），防双记。</summary>
         private void RecordActivationOnce(EffectDefinition effect, EffectInstance instance)
         {
             if (instance.TriggeringEvent == null)
@@ -423,7 +423,7 @@ namespace CardCore
 
             // 效果层无效（2026-10-04 两层无效定案，NegateEffect 标记）：发动照常——计费已付（不返还）、
             // 潜行已移除、横置不重置（声明期代价）；效果不结算，发动次数照记
-            //（触发式入栈时已记一次——此处不补，防双记）。强制桶同走此门（受效果无效管制）。
+            //（触发式入栈时已记一次——此处不补，防双记）。强制/自动触发同走此门（受效果无效管制）。
             if (instance.IsEffectNegated)
             {
                 instance.IsResolved = true;

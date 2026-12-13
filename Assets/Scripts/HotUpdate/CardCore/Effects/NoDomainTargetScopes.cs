@@ -14,7 +14,7 @@ namespace CardCore
     }
 
     /// <summary>
-    /// 无域原子作用域白名单（P0 2026-11-19，docs/AI动作空间补全_修改计划.md §1）：
+    /// 无域原子作用域白名单（P0 2026-11-19，原《AI动作空间补全_修改计划》§1，已删 2026-12-13）：
     /// 牺牲（Sacrifice）/蛰伏（Dormancy）这类原子的作用域写死在 handler（原子表行无 Domain、
     /// TargetKinds 恒空），CollectAtomTargetSpecs 原口径对无域原子直接跳过——导致 LAE 只产一条
     /// Targets=null 行（模型点牺牲=花 2 费空放；蓝蛰伏只能全取不能选张数）。

@@ -126,7 +126,15 @@ namespace SynergyUI
             return string.IsNullOrEmpty(tables) ? mode : tables + "·" + mode;
         }
         // ---- 状态 ----
-        private EffectGraphData _graph = new EffectGraphData("新效果");
+        // 新建默认发动方式=自动（2026-12-13 三值恢复：0=强制，新图显式写 1 与下拉首档一致）。
+        private EffectGraphData _graph = NewDefaultGraph();
+
+        private static EffectGraphData NewDefaultGraph()
+        {
+            var graph = new EffectGraphData("新效果");
+            graph.header.ActivationType = (int)EffectActivationType.Automatic;
+            return graph;
+        }
         private ComposeMode _mode = ComposeMode.Parallel;
         private RightMode _rightMode = RightMode.Atoms;
         // 槽内卡片选中状态（2026-12-09 起无「展开」概念——卡头展开逻辑移除、可编辑项常显；代价栏已上移卡组合层）
@@ -249,15 +257,16 @@ namespace SynergyUI
         private UIColor _colorFilter = UIColor.All;
         private readonly Dictionary<UIColor, Button> _filterChips = new Dictionary<UIColor, Button>();
         private RectTransform _poolFilter; // 颜色行容器（chip-{Color} 预制体烘焙，Build 一次接线）
-        // 发动方式（2026-10-04 定案：强制退出玩家选择——留系统自用[分支/光环/宣判锁档]，
-        // 玩家只能在 自动/主动 上选；数据层 Mandatory 照旧装载）。
-        // EffectActivationType 原值：0=强制(系统) 1=自动 2=主动——下拉显示序与枚举解耦。
+        // 发动方式（**2026-12-13 三值恢复**）：自动=条件满足开询问窗、控制者可拒绝；
+        // 强制=条件满足自动发动、不可拒绝（存量旧「自动」语义）；主动=玩家手动发动。
+        // EffectActivationType：0=强制 1=自动 2=主动——下拉显示序与枚举解耦。
         private static readonly (string label, int value)[] ActivationChoices =
         {
             ("自动", (int)EffectActivationType.Automatic),
+            ("强制", (int)EffectActivationType.Mandatory),
             ("主动", (int)EffectActivationType.Voluntary),
         };
-        /// <summary>ActivationType → 下拉显示序（系统强制档显示为"自动"占位——不写回，改选才落值）。</summary>
+        /// <summary>ActivationType → 下拉显示序（未知/缺省落首档「自动」——新建效果默认档）。</summary>
         private static int ActivationIndex(int activationType)
         {
             for (int i = 0; i < ActivationChoices.Length; i++)

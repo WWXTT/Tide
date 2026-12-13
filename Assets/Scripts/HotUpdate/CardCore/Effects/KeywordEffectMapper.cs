@@ -67,7 +67,8 @@ namespace CardCore
                 DisplayName = d.nameZh,
                 Description = d.description,
                 TriggerTiming = timing,
-                ActivationType = EffectActivationType.Automatic,
+                // 2026-12-13 三值恢复：关键词触发=机制驱动，不接受玩家询问——固定强制（旧自动语义）。
+                ActivationType = EffectActivationType.Mandatory,
                 IsOptional = false,
                 Duration = DurationType.Permanent,
                 SourceCardId = sourceCardId,

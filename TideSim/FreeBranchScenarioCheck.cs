@@ -177,7 +177,7 @@ namespace TideSim
                 Id = "FXAMP",
                 DisplayName = "增幅往返",
                 TriggerTiming = (int)TriggerTiming.OnOtherCreatureDeath,
-                ActivationType = (int)EffectActivationType.Automatic,
+                ActivationType = (int)EffectActivationType.Mandatory,
                 Steps = new List<EffectStepData>
                 {
                     new EffectStepData { kind = 0, atomic = atom },
@@ -241,7 +241,7 @@ namespace TideSim
                 var healFx = new CardEffectData
                 {
                     Id = "FXAMPHEAL", TriggerTiming = (int)TriggerTiming.OnPlay,
-                    ActivationType = (int)EffectActivationType.Automatic,
+                    ActivationType = (int)EffectActivationType.Mandatory,
                     Steps = new List<EffectStepData> { new EffectStepData { kind = 0, atomic = healAtom } },
                 };
                 var healDef = CardEffectConverter.ConvertOne(healFx, "AMP_HEAL");
@@ -975,7 +975,7 @@ namespace TideSim
                     Id = "FXGATE",
                     DisplayName = "登场抽1·门达标再奖（注入）",
                     TriggerTiming = (int)TriggerTiming.OnPlay,
-                    ActivationType = (int)EffectActivationType.Automatic,
+                    ActivationType = (int)EffectActivationType.Mandatory,
                     Steps = new List<EffectStepData>
                     {
                         new EffectStepData
@@ -1159,7 +1159,7 @@ namespace TideSim
                             Id = "FXLUCK26ENG",
                             DisplayName = "运势·非默认时机（注入）",
                             TriggerTiming = (int)TriggerTiming.OnCardPlayed, // 外层与奖励时机一致（装载闸口径）
-                            ActivationType = (int)EffectActivationType.Automatic,
+                            ActivationType = (int)EffectActivationType.Mandatory,
                             Steps = new List<EffectStepData>
                             {
                                 new EffectStepData

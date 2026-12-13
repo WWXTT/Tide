@@ -544,11 +544,18 @@ namespace CardCore
             _zoneManager = zoneManager;
         }
 
+        /// <summary>全部已定义的条件类型——<see cref="Check"/> 的未知类型闸用（查表，零装箱）。</summary>
+        private static readonly HashSet<ConditionType> DefinedTypes =
+            new HashSet<ConditionType>((ConditionType[])Enum.GetValues(typeof(ConditionType)));
+
         /// <summary>
-        /// 检查条件是否满足
+        /// 检查条件是否满足。未知条件类型（编号不在 ConditionType 定义内——卡表写错/新表配旧客户端）恒不成立，
+        /// Negate 也不翻（2026-12-13 用户定案「不认识 = 不成立」，与分支条件 BranchConditionEvaluator 同口径；
+        /// 旧口径=CheckInternal 的 default 恒真，写错的条件被静默放开）。
         /// </summary>
         public bool Check(ActivationCondition condition, ConditionCheckContext context)
         {
+            if (condition != null && !DefinedTypes.Contains(condition.Type)) return false;
             bool result = CheckInternal(condition, context);
             return condition.Negate ? !result : result;
         }
@@ -796,7 +803,9 @@ namespace CardCore
                     }
 
                 default:
-                    return true;
+                    // 未知条件类型恒不成立（2026-12-13 用户定案；Check 已先行拦截并压掉 Negate，此处兜底同口径——
+                    // 旧值 true = 写错的条件被静默放开）
+                    return false;
             }
         }
     }

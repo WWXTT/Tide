@@ -193,12 +193,13 @@ namespace CardCore
                || kind == BranchEngineKind.Unity;
 
         /// <summary>引擎主干发动方式单值钉（2026-11-08 定案，取代 2026-10-30 双选组——
-        /// EngineActivationFree 已随双选面整删）：主动行（附加诅咒/祝福） → Voluntary；其余引擎行 → Automatic；
+        /// EngineActivationFree 已随双选面整删；**2026-12-13 三值恢复后**）：主动行（附加诅咒/祝福） → Voluntary；
+        /// 其余引擎行 → **Mandatory（强制）**——引擎机械由事件自订阅，不接受玩家「发不发动」的询问；
         /// 非引擎 → null（宿主形状闸照旧管辖）。
         /// 消费：合成器 EngineActivationPin（图形态判定后委派本口）/发动方式下拉 Changed 闸/验证器。</summary>
         public static EffectActivationType? EngineActivationPinOf(AtomicEffectType type)
             => IsActiveFreeBranchRow(type) ? EffectActivationType.Voluntary
-             : IsAutomaticFreeBranchRow(type) ? (EffectActivationType?)EffectActivationType.Automatic
+             : IsAutomaticFreeBranchRow(type) ? (EffectActivationType?)EffectActivationType.Mandatory
              : null;
 
         /// <summary>引擎效果头固定档（2026-10-09 自由分支九项定案）：引擎=单原子形态效果，发动方式/时机/
@@ -229,20 +230,21 @@ namespace CardCore
         /// <summary>各引擎固定档（null=非引擎）——2026-11-08 规则地基定案分三组：
         /// ① 固定三引擎（倒计时/死亡计数/元素充盈）保持原固定时机（奖励=主动效果，发射口直发
         ///（2026-11-08 阶段3：主干触发立即生效、忽略 tactivate），
-        ///    主干表头时机=真实系统时点）：倒计时=自动·准备阶段·无限（2026-10-20 固定触发定案）；
-        ///    死亡计数=自动·其他生物死亡·无限；元素充盈=自动·效果结算后·无限（2026-11-06 判据七：
+        ///    主干表头时机=真实系统时点）：倒计时=强制·准备阶段·无限（2026-10-20 固定触发定案）；
+        ///    死亡计数=强制·其他生物死亡·无限；元素充盈=强制·效果结算后·无限（2026-11-06 判据七：
         ///    真实评估口=连锁终点 FlushCardCastSettled，时机列=真实时点）。
         /// ② 自然缺省组（运势/拼抢/团结，2026-11-08 起不再给固定时机——奖励=自动效果自带真实触发
         ///    时机，主干表头时机只是**无奖励时的占位缺省**，可改）：运势缺省准备阶段（掷骰随声明时机）、
-        ///    拼抢缺省攻击宣言、团结缺省使用卡牌时——发动方式恒钉自动（EngineActivationPinOf）。
+        ///    拼抢缺省攻击宣言、团结缺省使用卡牌时——发动方式恒钉**强制**（EngineActivationPinOf；
+        ///    2026-12-13 三值恢复后由自动改钉强制——引擎评估不接受玩家询问）。
         /// ③ 附加诅咒/祝福=主动·主动钉档·速度 0（部署点=施放结算，主动打出即生效）。</summary>
         public static EngineHeaderPreset? EngineHeaderPresetOf(BranchEngineKind kind) => kind switch
         {
-            BranchEngineKind.Countdown => new EngineHeaderPreset(EffectActivationType.Automatic, TriggerTiming.OnStandbyPhase, 0, -1),
-            BranchEngineKind.LuckRoll => new EngineHeaderPreset(EffectActivationType.Automatic, TriggerTiming.OnStandbyPhase, 0, -1, freeTiming: true),
-            BranchEngineKind.Clash => new EngineHeaderPreset(EffectActivationType.Automatic, TriggerTiming.OnAttack, 0, -1, freeTiming: true),
-            BranchEngineKind.ManaSurplus => new EngineHeaderPreset(EffectActivationType.Automatic, TriggerTiming.OnCardCastSettled, 0, -1),
-            BranchEngineKind.Unity => new EngineHeaderPreset(EffectActivationType.Automatic, TriggerTiming.OnCardPlayed, 0, -1, freeTiming: true),
+            BranchEngineKind.Countdown => new EngineHeaderPreset(EffectActivationType.Mandatory, TriggerTiming.OnStandbyPhase, 0, -1),
+            BranchEngineKind.LuckRoll => new EngineHeaderPreset(EffectActivationType.Mandatory, TriggerTiming.OnStandbyPhase, 0, -1, freeTiming: true),
+            BranchEngineKind.Clash => new EngineHeaderPreset(EffectActivationType.Mandatory, TriggerTiming.OnAttack, 0, -1, freeTiming: true),
+            BranchEngineKind.ManaSurplus => new EngineHeaderPreset(EffectActivationType.Mandatory, TriggerTiming.OnCardCastSettled, 0, -1),
+            BranchEngineKind.Unity => new EngineHeaderPreset(EffectActivationType.Mandatory, TriggerTiming.OnCardPlayed, 0, -1, freeTiming: true),
             BranchEngineKind.CurseOnDraw => new EngineHeaderPreset(EffectActivationType.Voluntary, TriggerTiming.Activate_Active, 0, 1),
             BranchEngineKind.BlessingOnDraw => new EngineHeaderPreset(EffectActivationType.Voluntary, TriggerTiming.Activate_Active, 0, 1),
             _ => (EngineHeaderPreset?)null,

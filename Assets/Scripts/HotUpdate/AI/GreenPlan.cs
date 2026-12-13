@@ -119,8 +119,8 @@ namespace CardCore.AI
         // ===== 小精灵「专一」减费落点共享序（2026-12-09 原样迁自 GreenRampStrategy） =====
 
         /// <summary>该玩家本回合是否已从手牌打出归根（读驱动维护的 <see cref="ReturnCastPlayer"/>/
-        /// <see cref="ReturnCastTurn"/>）。训练模型座的减费落点用它代替脚本策略的静态标记
-        /// <c>_returnUsedThisTurn</c>（2026-12-09）。</summary>
+        /// <see cref="ReturnCastTurn"/>）。训练模型座的减费落点用它代替脚本策略的进度标记
+        /// <c>_returnUsedThisTurn</c>（2026-12-09；该标记 2026-12-13 起是策略的实例字段、按座位独立，不再是 static）。</summary>
         public static bool ReturnCastThisTurn(GameCore core, Player me)
             => core?.TurnEngine != null && ReferenceEquals(ReturnCastPlayer, me)
                && ReturnCastTurn == core.TurnEngine.TurnNumber;

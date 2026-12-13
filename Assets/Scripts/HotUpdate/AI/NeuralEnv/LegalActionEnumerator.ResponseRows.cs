@@ -119,9 +119,18 @@ namespace CardCore.AI.NeuralEnv
 
         /// <summary>自愿桶待发效果行（v2）：栈机器待发队列中可发动的自愿效果（触发式可选项——
         /// 「响应期自愿触发」决策点）。主动不在此（走 EnumerateActivate 的卡面扫描口径）。
-        /// Apply → StackEngine.PlayerActivateVoluntary（速度门在栈机器内）。</summary>
+        /// 2026-12-13 三值恢复：另枚举**可选自动触发**（自动=询问可拒绝，模型可选「发动」；
+        /// 不选/让过=拒绝本次触发——拒绝丢弃在 PlayerPass 的询问窗口）。
+        /// Apply → StackEngine.PlayerActivateVoluntary（自愿走速度门/自动走询问后发动分支）。</summary>
         private void EnumerateVoluntaryTriggers(GameCore core, Player me)
         {
+            foreach (var pe in core.StackEngine.GetActivatableOptionalTriggers(me))
+            {
+                if (pe?.Effect == null) continue;
+                if (pe.Effect.IsActivatedEffect) continue;
+                if (UnsupportedForAi(pe.Effect)) continue;
+                Actions.Add(BuildVoluntaryAction(core, me, pe));
+            }
             foreach (var pe in core.StackEngine.GetActivatableVoluntaryEffects(me))
             {
                 if (pe?.Effect == null) continue;

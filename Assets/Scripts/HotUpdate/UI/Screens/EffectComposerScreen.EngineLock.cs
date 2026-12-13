@@ -65,9 +65,10 @@ namespace SynergyUI
             return null;
         }
 
-        /// <summary>自由分支主干发动方式单值钉（2026-11-08 规则地基定案，取代 2026-10-30 双选组）：
-        /// 主动行（附加诅咒/附加祝福）=仅主动；其余引擎行（倒计时/运势/拼抢/
-        /// 死亡计数/元素充盈/团结）=仅自动；非引擎主干（并列/有限分支/光环）=null（宿主形状闸照旧管辖）。
+        /// <summary>自由分支主干发动方式单值钉（2026-11-08 规则地基定案，取代 2026-10-30 双选组；
+        /// 2026-12-13 三值恢复后其余引擎行由自动改钉强制）：主动行（附加诅咒/附加祝福）=仅主动；
+        /// 其余引擎行（倒计时/运势/拼抢/死亡计数/元素充盈/团结）=仅强制（引擎由事件自订阅，
+        /// 不接受「发不发动」的询问）；非引擎主干（并列/有限分支/光环）=null（宿主形状闸照旧管辖）。
         ///（模拟/变形 2026-11-08 退役出组合——不再经此口。）
         /// 钉值表单源=ComposerCatalog.EngineActivationPinOf（与验证器共用，图形态判定在调用侧）。
         /// 消费：ApplyEngineHeaderLock（钉值+锁下拉）、发动方式下拉 Changed 闸（非法选择弹回）。</summary>
@@ -83,9 +84,10 @@ namespace SynergyUI
         }
 
         /// <summary>引擎效果头锁定（2026-10-09 自由分支九项定案；2026-11-08 规则地基定案修订；
-        /// **2026-11-10 R4 修订**）：首槽引擎在案 → 速度/生效次数按 ComposerCatalog.EngineHeaderPresetOf
-        /// 归一；发动方式按 EngineActivationPinOf 单值钉（四类主动行=仅主动、其余引擎行=仅自动——下拉锁定）；
-        /// 时机——主动钉 Activate_*；自动固定组（倒计时/死亡计数/元素充盈）钉预设时机；
+        /// **2026-11-10 R4 / 2026-12-13 三值恢复修订**）：首槽引擎在案 → 速度/生效次数按
+        /// ComposerCatalog.EngineHeaderPresetOf 归一；发动方式按 EngineActivationPinOf 单值钉
+        ///（四类主动行=仅主动、其余引擎行=仅强制——下拉锁定）；
+        /// 时机——主动钉 Activate_*；固定组（倒计时/死亡计数/元素充盈）钉预设时机；
         /// 自然缺省组（运势/拼抢/团结，FreeTiming）时机可改：外层时机=引擎评估窗口由玩家选
         ///（2026-11-08 阶段4「时机随奖励效果钉」随 R4 退役——主动效果作奖励时引用时机反钉会令
         /// 事件类型永不匹配；预设 Timing 仅作落槽瞬间且图值缺省 OnPlay(0) 时的占位缺省），
@@ -129,7 +131,8 @@ namespace SynergyUI
                 else
                 {
                     // 未知引擎行兜底（表新增未登记行）：预设 Activation 仅落槽缺省——合法声明值保留
-                    if (justLanded || (h.ActivationType != (int)EffectActivationType.Automatic
+                    if (justLanded || (h.ActivationType != (int)EffectActivationType.Mandatory
+                                     && h.ActivationType != (int)EffectActivationType.Automatic
                                      && h.ActivationType != (int)EffectActivationType.Voluntary))
                         h.ActivationType = (int)preset.Value.Activation;
                     bool vol = h.ActivationType == (int)EffectActivationType.Voluntary;

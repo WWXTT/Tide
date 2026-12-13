@@ -426,7 +426,7 @@
       "effectIds": [
         "DB92D1F5"
       ],
-      "hash": "201A4ABC"
+      "hash": "01EDE6B2"
     },
     {
       "id": "C_25099780",
@@ -837,7 +837,7 @@
         "0AC7FD76"
       ],
       "durability": 3,
-      "hash": "BF8FE23D"
+      "hash": "1B24C73D"
     },
     {
       "id": "C_CEDB4CBA",
@@ -856,7 +856,7 @@
         "9ECB3259"
       ],
       "durability": 3,
-      "hash": "12B1118D"
+      "hash": "00911B65"
     },
     {
       "id": "C_6A673EDB",
@@ -878,7 +878,7 @@
       "effectIds": [
         "5F98CD72"
       ],
-      "hash": "919B4687"
+      "hash": "D31608D8"
     },
     {
       "id": "C_AF392E7C",
@@ -900,7 +900,7 @@
       "effectIds": [
         "EDC375CA"
       ],
-      "hash": "AA3B6666"
+      "hash": "B9FB6C9A"
     },
     {
       "id": "C_B07879C9",
@@ -922,7 +922,7 @@
         0.0,
         0.0
       ],
-      "hash": "EB181CAD"
+      "hash": "F74C45D8"
     },
     {
       "id": "C_C2E5E44D",
@@ -941,7 +941,7 @@
         "46239714"
       ],
       "durability": 3,
-      "hash": "EA244D01"
+      "hash": "0BE12309"
     },
     {
       "id": "C_E5EBDFE5",
@@ -1380,7 +1380,7 @@
       "effectIds": [
         "293ECF43"
       ],
-      "hash": "8871651B"
+      "hash": "9C137F83"
     },
     {
       "id": "C_38BEA1AD",
@@ -1402,7 +1402,7 @@
       "effectIds": [
         "BF6957CF"
       ],
-      "hash": "4340AC77"
+      "hash": "33DEDBCB"
     },
     {
       "id": "C_23EB280A",
@@ -1642,7 +1642,7 @@
       "effectIds": [
         "08A59E5D"
       ],
-      "hash": "F3A54587"
+      "hash": "E1205165"
     }
   ],
   "deckConfig": {

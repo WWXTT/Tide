@@ -181,9 +181,21 @@ namespace CardCore
             return true;
         }
 
+        /// <summary>可选自动触发当前能否询问（2026-12-13 三值恢复）：来源=生物自己卡面挂的触发式
+        /// 且已横置 → 不再询问（横置即限频，与强制触发同闸；重置后重新可询问）；其余照常询问。
+        /// 关键词/光环授予不横置，恒可询问。</summary>
+        private static bool IsOptionalTriggerReady(PendingEffect next)
+        {
+            if (next?.Effect == null) return false;
+            if (!ShouldTapForAutoTrigger(next, out var source)) return true;
+            return source != null && !source.IsTapped();
+        }
+
         /// <summary>
-        /// 处理条件发动效果（强制/自动，不走速度，自动入栈）
-        /// 每轮轮询前调用；2026-09-13 定案：条件发动不参与速度比较、不抬升记速器
+        /// 处理条件发动效果中的**强制档**（不走速度，自动入栈）。
+        /// 2026-12-13 三值恢复后：自动（Automatic）不再经本口直接入栈——留在可选桶等询问窗
+        ///（见 <see cref="OpenOptionalTriggerInquiry"/> / <see cref="PlayerActivateVoluntary"/>）。
+        /// 每轮轮询前调用；2026-09-13 定案：条件发动不参与速度比较、不抬升记速器。
         /// </summary>
         public void ProcessTriggeredEffects()
         {
@@ -224,52 +236,69 @@ namespace CardCore
 
                 // 触发式无每回合生效次数上限（2026-10-30 定案）：满足时点的每次触发都入栈。
                 // 自由分支引擎奖励 2026-11-13 起无每回合上限（频率由结界耐久/生物横置/挂载价付费），不在此闸。
-                var instance = EffectInstance.FromPendingEffect(next);
-                PushWithResponse(instance);
-                next.IsOnStack = true;
-
-                // 2026-12-03：记入批末横置集（同一来源一批只横置一次；先入栈后横置，见方法头注）。
-                if (autoTapsCreature && !autoTapBatch.Contains(autoTapSource))
-                    autoTapBatch.Add(autoTapSource);
-
-                // §11.3：触发式在入栈口计数（本次结算不受自己刚挂的过载影响——第 30 次照常结算）
-                if (next.Source is Card committedSrc)
-                    CardEffectBudget.Instance.Commit(committedSrc, CardEffectCommitKind.Triggered, out _);
-
-                // 入栈即记账（2026-09-13 修复；2026-10-30 起仅作读数——条件计数/卡面统计，无闸门）：
-                // 同批多个触发出队时，结算期记账会让读数滞后。
-                _executor.RecordQueuedActivation(next.Effect, next.Source);
-
-                // 结界被动触发消耗（2026-11-14 档位制「结界用耐久买次数」；2026-11-20 简化为表值固定整数）：
-                // **每次触发扣 AutoEffectDurabilityCost 点耐久**（ValueSystemConfig
-                // GameRules.AutoEffectDurabilityCost，默认 1；时机系数 f 只用于生物挂载价，不进耐久）——
-                // 结界耐久即该档的次数池；生物改由「批末横置」限频（见 ShouldTapForAutoTrigger）。
-                // 豁免：登场族（OnPlay/OnSummon/OnReturnFromGraveyard——入场结算属出牌/入场流程，
-                // 仪典载体不受影响）；光环条目=存在经济常驻，不经触发路径；离场族触发时源卡已离场
-                //（下方战场判定不过）→ 自然不消耗，兼防"耗尽→销毁→亡语→再耗"递归。
-                if (next.Effect != null
-                    && next.Source is Card trigCard
-                    && Attribute.CounterRules.UsesDurabilityEconomy(trigCard)
-                    && trigCard.GetZone() == Zone.Battlefield
-                    && !IsEntranceTiming(next.Effect.TriggerTiming))
-                {
-                    int durCost = Attribute.CounterRules.AutoEffectDurabilityCost;
-                    Attribute.CounterRules.ConsumeTriggerDurability(
-                        GameCore.Instance, trigCard, $"被动触发（耐久−{durCost}/次）");
-                }
-
-                EventManager.Instance.Publish(new StackAddEvent
-                {
-                    AddedObject = instance,
-                    AddingPlayer = next.Controller
-                });
+                PushTriggeredInstance(next, autoTapBatch, autoTapsCreature ? autoTapSource : null);
             }
 
             // 2026-12-03：批末统一横置（同一来源本批只横置一次）。不是「每回合 1 次」——
             // 横置只挡后续事件；激励/重置解横置后，新事件可继续触发（用户定案）。
+            TapAutoTriggerSources(autoTapBatch);
+        }
+
+        /// <summary>触发式入栈共通落点（强制批与可选自动发动共用，2026-12-13 抽取）：
+        /// 上栈 + 横置登记 + §11 过载记账 + 发动读数 + 结界耐久 + StackAddEvent。
+        /// 调用方负责此前的可发动闸（横置态/自馈/过载）与批末横置。</summary>
+        private EffectInstance PushTriggeredInstance(PendingEffect next, List<Card> autoTapBatch, Card tapSource)
+        {
+            var instance = EffectInstance.FromPendingEffect(next);
+            PushWithResponse(instance);
+            next.IsOnStack = true;
+
+            // 2026-12-03：记入批末横置集（同一来源一批只横置一次；先入栈后横置，见方法头注）。
+            if (tapSource != null && autoTapBatch != null && !autoTapBatch.Contains(tapSource))
+                autoTapBatch.Add(tapSource);
+
+            // §11.3：触发式在入栈口计数（本次结算不受自己刚挂的过载影响——第 30 次照常结算）
+            if (next.Source is Card committedSrc)
+                CardEffectBudget.Instance.Commit(committedSrc, CardEffectCommitKind.Triggered, out _);
+
+            // 入栈即记账（2026-09-13 修复；2026-10-30 起仅作读数——条件计数/卡面统计，无闸门）：
+            // 同批多个触发出队时，结算期记账会让读数滞后。
+            _executor.RecordQueuedActivation(next.Effect, next.Source);
+
+            // 结界被动触发消耗（2026-11-14 档位制「结界用耐久买次数」；2026-11-20 简化为表值固定整数）：
+            // **每次触发扣 AutoEffectDurabilityCost 点耐久**（ValueSystemConfig
+            // GameRules.AutoEffectDurabilityCost，默认 1；时机系数 f 只用于生物挂载价，不进耐久）——
+            // 结界耐久即该档的次数池；生物改由「批末横置」限频（见 ShouldTapForAutoTrigger）。
+            // 豁免：登场族（OnPlay/OnSummon/OnReturnFromGraveyard——入场结算属出牌/入场流程，
+            // 仪典载体不受影响）；光环条目=存在经济常驻，不经触发路径；离场族触发时源卡已离场
+            //（下方战场判定不过）→ 自然不消耗，兼防"耗尽→销毁→亡语→再耗"递归。
+            if (next.Effect != null
+                && next.Source is Card trigCard
+                && Attribute.CounterRules.UsesDurabilityEconomy(trigCard)
+                && trigCard.GetZone() == Zone.Battlefield
+                && !IsEntranceTiming(next.Effect.TriggerTiming))
+            {
+                int durCost = Attribute.CounterRules.AutoEffectDurabilityCost;
+                Attribute.CounterRules.ConsumeTriggerDurability(
+                    GameCore.Instance, trigCard, $"被动触发（耐久−{durCost}/次）");
+            }
+
+            EventManager.Instance.Publish(new StackAddEvent
+            {
+                AddedObject = instance,
+                AddingPlayer = next.Controller
+            });
+            return instance;
+        }
+
+        /// <summary>批末横置（强制批/可选自动共用）：同一来源本批只横置一次；横置只挡后续事件，
+        /// 激励/重置解横置后新事件可继续触发（2026-12-03 用户定案）。</summary>
+        private static void TapAutoTriggerSources(List<Card> autoTapBatch)
+        {
+            if (autoTapBatch == null) return;
             foreach (var tapped in autoTapBatch)
             {
-                if (tapped.IsTapped()) continue;
+                if (tapped == null || tapped.IsTapped()) continue;
                 tapped.Tap();
                 EventManager.Instance.Publish(new KeywordAppliedEvent
                 {
@@ -280,6 +309,24 @@ namespace CardCore
                 });
             }
         }
+
+        /// <summary>开可选自动触发的询问窗（2026-12-13 三值恢复）：把最早一条可选自动触发的控制者
+        /// 设为优先权起点，复用 0 速阶段窗伪对象承载窗口（双方 Pass 即关闭，不结算）。
+        /// 询问由响应窗口的候选收集完成（CollectAvailableResponses 把可选桶条目列为
+        /// VoluntaryEffect 选项）——玩家可选「发动」，或让过（不连锁）=本次触发不发动
+        ///（让过丢弃在 PlayerPass 的窗口口）。
+        /// 调用前提：栈空（强制批已上栈则窗口由该批自然打开，不再插入）。</summary>
+        public bool OpenOptionalTriggerInquiry()
+        {
+            if (!_pendingQueue.HasOptionalEffects) return false;
+            if (_stack.Count > 0) return false; // 栈上已有待响应对象：候选收集会带上可选条目
+            var first = _pendingQueue.PeekOptionalEffect();
+            if (first?.Controller == null) return false;
+            return PushPhaseWindow(first.Controller, OptionalTriggerWindowLabel);
+        }
+
+        /// <summary>可选自动触发询问窗的时点名（PlayerPass 据此识别「让过=拒绝本次触发」）。</summary>
+        public const string OptionalTriggerWindowLabel = "自动效果发动";
 
         /// <summary>
         /// 尝试发动效果（速度发动入口）
@@ -643,16 +690,18 @@ namespace CardCore
             _pendingQueue.AddPendingEffect(effect);
         }
 
-        /// <summary>待发队列是否有自动（触发式）效果——真实对局由 GameLoopController 帧循环泵上栈；
-        /// 空栈上的待发在无游戏循环场景（编辑器验证/headless）需由排干口处理。</summary>
+        /// <summary>待发队列是否有待自动处理的触发式（强制/可选自动）——真实对局由 GameLoopController
+        /// 帧循环泵上栈；空栈上的待发在无游戏循环场景（编辑器验证/headless）需由排干口处理。</summary>
         public bool HasPendingEffects => _pendingQueue.HasAutoEffects;
 
         /// <summary>
-        /// 处理待发效果（条件发动自动入栈）
+        /// 处理待发效果（2026-12-13 三值恢复）：强制档直接入栈；只剩自动档时开询问窗
+        /// （候选收集口把可选桶列为可发动项）。
         /// </summary>
         public void ProcessPendingEffects()
         {
             ProcessTriggeredEffects();
+            OpenOptionalTriggerInquiry();
         }
 
     }

@@ -451,7 +451,8 @@ namespace CardCore
                             PromptValue = atom.Value, // 对手视角排序：判「能否打死」（2026-11-02）
                             IsCostTarget = true, // AI 排序按标记判代价语义（不依赖中文标题）
                             CostPayer = ctx.Payer, // AI 排序视角锚：支付方（对手选择=最大化支付方损失）
-                            AllowCancel = false, // 强制效果口径：必须选
+                            AllowCancel = false, // 强制效果口径：必须选（空答/超时=引擎代选；越界/重复/超量=RequestAsync.ShapePicked
+                                                 // 整形——对手无法借应答取消发动，2026-12-13 用户定案「代价选取者不能取消效果发动」）
                         });
                     if (targets == null || targets.Count == 0) return false;
                 }

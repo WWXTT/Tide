@@ -208,7 +208,8 @@ namespace SynergyUI
         // ①效果发动的目标选择——介绍完整效果（说明选目标来干嘛）；②响应时——说明响应的是对方的
         // 什么发动。两类全文由 RegionTargetSelector 直写 label-num（+（x/y）计数），不再走顶层 toast。
         // 取消口成对不变：主动效果（生物/法术）可「取消不发动」（AllowCancel→空目标落空）；
-        // 可连锁响应可「不连锁」；自动/强制发动不可拒——不选=超时默认代选（Service AutoPick 既有口径）。
+        // 可连锁响应可「不连锁」；自动（2026-12-13 起=询问可拒绝，让过=本次不发动）/
+        // 强制发动不可拒——目标选择不选=超时默认代选（Service AutoPick 既有口径）。
         // 场面信息（地牌/单位/格子介绍）不走提示——hover-info 单源（LandCellInfo/CardHoverInfo）。
 
         /// <summary>选择窗 label-num 提示文案：PromptSource（宿主卡）+PromptEffectId 查卡表

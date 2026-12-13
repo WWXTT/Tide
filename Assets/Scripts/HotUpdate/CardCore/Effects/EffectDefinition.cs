@@ -65,6 +65,9 @@ namespace CardCore
         #endregion
 
         #region 元数据
+        /// <summary>历史字段（2026-09-10 上移；**2026-12-13 起为死字段**）：旧两值时期「可选触发」标记。
+        /// 三值恢复后「可拒绝」由 <see cref="ActivationType"/>=Automatic 表达，运行时不再读本字段；
+        /// 保留仅为存档/内容哈希稳定（EffectSlim 往返与效果 ID 都含本列）。</summary>
         public bool IsOptional = false;
         // 未声明持续回退 Once（2026-09-10 上移定案：与 CardEffectData 哨兵口径一致——
         // 旧默认 Permanent 是「法术宿主永久档」旧口径残留，会让裸构造 def 意外走永久层/×2 计价）
@@ -126,7 +129,7 @@ namespace CardCore
         // 两槽定案载荷化退役——引擎条件与 Then 奖励挂槽级原子 Branch 载荷（见 AtomicEffectInstance.Branch）。
         /// <summary>逐原子目标制（2026-10-09 定案）：无效果级作用范围声明（2.5b kinds 退场——header 声明已删，恒逐原子）时置位——
         /// 结算期主序列每个原子从自身有效域（极性过滤后）独立解析目标，数量档/随机档对各原子各自生效，
-        /// 弹窗全部落结算期连续等待（AI/无头由 TargetSelectionService 自动代选）；强制类无窗口自动全取。
+        /// 弹窗全部落结算期连续等待（AI/无头由 TargetSelectionService 自动代选）；强制档同样逐原子解析。
         /// header 声明链已随 2026-11-30 2.5b TargetKinds 字段删除退役——恒逐原子。</summary>
         public bool PerAtomTargets;
         /// <summary>组合域内属性过滤（成员带域原子的 Filter token 之 AND；converter 预计算）。</summary>
@@ -164,6 +167,49 @@ namespace CardCore
             TriggerTiming == TriggerTiming.Activate_Instant ||
             TriggerTiming == TriggerTiming.Activate_Response;
 
+        /// <summary>是否含指定原子（主序列 ∪ 节点步骤 ∪ 槽级 Branch.Then 递归）——**系统特权判定单源**
+        /// （2026-12-13 三值恢复）：强制档不再等于「系统专用」，原先按 Mandatory 给的特权
+        ///（宣判批不开响应窗/不可被发动无效）收窄为「效果含胜利宣判」。
+        /// 数据侧转换期另有 CardEffectConverter.ContainsAtom(CardEffectData)；本口为运行时定义侧。</summary>
+        public bool ContainsAtom(AtomicEffectType type)
+        {
+            if (Effects != null)
+                foreach (var a in Effects)
+                    if (AtomTreeContains(a, type)) return true;
+            if (Steps != null)
+                foreach (var s in Steps)
+                    if (StepContains(s, type)) return true;
+            return false;
+        }
+
+        private static bool AtomTreeContains(AtomicEffectInstance a, AtomicEffectType type)
+        {
+            if (a == null) return false;
+            if (a.Type == type) return true;
+            if (a.Branch?.Then != null)
+                foreach (var r in a.Branch.Then)
+                    if (AtomTreeContains(r, type)) return true;
+            return false;
+        }
+
+        private static bool StepContains(RuntimeEffectStep s, AtomicEffectType type)
+        {
+            if (s == null) return false;
+            if (AtomTreeContains(s.Atomic, type)) return true;
+            if (s.Then != null)
+                foreach (var r in s.Then)
+                    if (AtomTreeContains(r, type)) return true;
+            if (s.Else != null)
+                foreach (var r in s.Else)
+                    if (AtomTreeContains(r, type)) return true;
+            if (s.Choices != null)
+                foreach (var mode in s.Choices)
+                    if (mode != null)
+                        foreach (var cs in mode)
+                            if (StepContains(cs, type)) return true;
+            return false;
+        }
+
         #endregion
     }
 
@@ -193,6 +239,10 @@ namespace CardCore
 
         public int PaidSpeedBoost { get; set; }
         public bool IsOnStack { get; set; }
+
+        /// <summary>已消费（发动/拒绝后置位）——防同一待发被重复发动（网络重复 intent、询问窗残留、
+        /// 让过后仍留在调用方手里的旧引用）。瞬态字段，不入存档/哈希。</summary>
+        public bool Consumed { get; set; }
 
         /// <summary>来源=关键词触发生成（KW_*，2026-12-03）：不参与「自动效果触发横置」。
         /// 关键词的触发不横置、横置也能发动。</summary>
@@ -243,13 +293,16 @@ namespace CardCore
     #region 待发效果队列
 
     /// <summary>
-    /// 待发效果队列
-    /// 管理等待入栈的效果
+    /// 待发效果队列（2026-12-13 三值恢复后的三桶）：
+    /// · 强制桶（Mandatory）——条件满足即自动入栈，不可拒绝；
+    /// · 可选桶（Automatic）——条件满足后**不直接入栈**，等询问窗由控制者决定：发动=出队入栈，
+    ///   让过=出队丢弃（本次触发不发动）；
+    /// · 自愿桶（Voluntary）——手动发动（引擎奖励等），受记速器门槛。
     /// </summary>
     public class PendingEffectQueue
     {
         private List<PendingEffect> _mandatoryEffects = new List<PendingEffect>();
-        private List<PendingEffect> _automaticEffects = new List<PendingEffect>();
+        private List<PendingEffect> _optionalEffects = new List<PendingEffect>();
         private List<PendingEffect> _voluntaryEffects = new List<PendingEffect>();
         private SpeedCounter _speedCounter;
 
@@ -270,7 +323,7 @@ namespace CardCore
                     _mandatoryEffects.Add(effect);
                     break;
                 case EffectActivationType.Automatic:
-                    _automaticEffects.Add(effect);
+                    _optionalEffects.Add(effect); // 2026-12-13：自动=询问后可拒绝，进可选桶等询问窗
                     break;
                 case EffectActivationType.Voluntary:
                     _voluntaryEffects.Add(effect);
@@ -279,14 +332,10 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 获取下一个要入栈的条件发动效果（仅强制/自动）。
-        /// 桶序（2026-09-16 对调定案）：自动桶先清——自动池最高优先（先入栈居链底）；
-        /// 强制桶后清——居栈顶，混合批中先结算（宣判优先）。旧序（强制先清）与描述口径相反。
+        /// 获取下一个要自动入栈的强制效果（2026-12-13：自动档不再直接入栈——走询问窗）。
         /// </summary>
         public PendingEffect GetNextEffect()
         {
-            if (_automaticEffects.Count > 0)
-                return PopHighestSpeed(_automaticEffects);
             if (_mandatoryEffects.Count > 0)
                 return PopHighestSpeed(_mandatoryEffects);
             return null;
@@ -305,8 +354,51 @@ namespace CardCore
                 .ToList();
         }
 
+        /// <summary>可选桶快照（2026-12-13）：条件已满足、等待控制者回答「发不发动」的自动效果。
+        /// 不走速度门（automatic 的 ActivationSpeed 恒 MaxValue，且询问发生在连锁窗内），
+        /// 按触发序号稳定排序；过滤（控制者/横置态/过载等）由 StackEngine 与候选收集方做。</summary>
+        public List<PendingEffect> GetOptionalEffects()
+        {
+            return _optionalEffects
+                .OrderBy(e => e.SequenceNumber)
+                .ToList();
+        }
+
+        /// <summary>最早一条可选自动触发（决定询问窗优先权起点；空=null）。</summary>
+        public PendingEffect PeekOptionalEffect()
+            => _optionalEffects
+                .OrderBy(e => e.SequenceNumber)
+                .FirstOrDefault();
+
+        public bool HasOptionalEffects => _optionalEffects.Count > 0;
+
+        /// <summary>可选桶取出（发动=出队）；不在桶内返回 null。</summary>
+        public PendingEffect TakeOptionalEffect(PendingEffect effect)
+        {
+            if (effect != null && _optionalEffects.Remove(effect))
+                return effect;
+            return null;
+        }
+
+        /// <summary>丢弃某控制者的全部可选自动触发（询问让过=本次触发不发动，2026-12-13 定案）。
+        /// 丢弃条目标 Consumed（旧引用不能再发动）。返回丢弃条数（供探针/日志读数）。</summary>
+        public int RemoveOptionalEffectsOf(Player controller)
+        {
+            if (controller == null) return 0;
+            int removed = 0;
+            for (int i = _optionalEffects.Count - 1; i >= 0; i--)
+            {
+                var e = _optionalEffects[i];
+                if (e == null || e.Controller != controller) continue;
+                e.Consumed = true;
+                _optionalEffects.RemoveAt(i);
+                removed++;
+            }
+            return removed;
+        }
+
         /// <summary>
-        /// 玩家选择发动效果
+        /// 玩家选择发动效果（自愿桶）
         /// </summary>
         public PendingEffect PlayerChooseEffect(PendingEffect effect)
         {
@@ -318,29 +410,42 @@ namespace CardCore
         public void RemoveEffect(PendingEffect effect)
         {
             _mandatoryEffects.Remove(effect);
-            _automaticEffects.Remove(effect);
+            _optionalEffects.Remove(effect);
             _voluntaryEffects.Remove(effect);
         }
 
         public void Clear()
         {
             _mandatoryEffects.Clear();
-            _automaticEffects.Clear();
+            _optionalEffects.Clear();
             _voluntaryEffects.Clear();
         }
 
         public bool HasPendingEffects =>
             _mandatoryEffects.Count > 0 ||
-            _automaticEffects.Count > 0 ||
+            _optionalEffects.Count > 0 ||
             _voluntaryEffects.Count > 0;
 
+        /// <summary>是否有待自动处理的条件发动（强制桶或可选桶非空）——触发轮泵的入口判据。</summary>
         public bool HasAutoEffects =>
             _mandatoryEffects.Count > 0 ||
-            _automaticEffects.Count > 0;
+            _optionalEffects.Count > 0;
 
-        /// <summary>自动桶非空——批分类探针（2026-09-16 拆轮定案）：批内含自动效果 → 开窗批（等双 Pass）；
-        /// 纯强制批 → 合成双 Pass 直接结算（无响应窗口，见 StackEngine.FinishResolution）。</summary>
-        public bool HasAutomaticEffects => _automaticEffects.Count > 0;
+        /// <summary>本批是否要开响应窗口（2026-12-13 修订）：有可选桶=必开（要询问）；
+        /// 纯强制批——玩家可选的强制效果与旧「自动」同口径，照旧开窗给对手响应机会；
+        /// 唯一例外是**含胜利宣判**的强制批（宣判即终局，不可响应），合成双 Pass 直接结算。
+        /// 见 StackEngine.FinishResolution。</summary>
+        public bool OpensResponseWindow
+        {
+            get
+            {
+                if (_optionalEffects.Count > 0) return true;
+                foreach (var e in _mandatoryEffects)
+                    if (e?.Effect == null || !e.Effect.ContainsAtom(AtomicEffectType.DeclareVictory))
+                        return true;
+                return false;
+            }
+        }
 
         private PendingEffect PopHighestSpeed(List<PendingEffect> list)
         {
@@ -366,6 +471,9 @@ namespace CardCore
     /// </summary>
     public static class TriggerTimingDefaults
     {
+        /// <summary>数据未声明发动方式（ActivationType=0）时的缺省：主动时机=主动；其余触发时机=**强制**
+        ///（2026-12-13 三值恢复：缺省/0 一律按强制——存量卡与旧「自动=无条件发动」行为对齐；
+        /// 自动=询问可拒绝，必须显式写 1，不再作为缺省）。</summary>
         public static EffectActivationType GetDefaultActivationType(TriggerTiming timing)
         {
             return timing switch
@@ -373,7 +481,7 @@ namespace CardCore
                 TriggerTiming.Activate_Active => EffectActivationType.Voluntary,
                 TriggerTiming.Activate_Instant => EffectActivationType.Voluntary,
                 TriggerTiming.Activate_Response => EffectActivationType.Voluntary,
-                _ => EffectActivationType.Automatic
+                _ => EffectActivationType.Mandatory
             };
         }
 

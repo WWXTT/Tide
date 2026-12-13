@@ -100,19 +100,23 @@ namespace CardCore
             // 与「准备阶段」并列（先后不同：回合开始=系统处理前的起点，准备阶段=系统处理后）——
             // 旧 2026-10-20「归一为 OnStandbyPhase」的兜底删除。
 
-            // 确定 ActivationType：未指定(0) 时根据 TriggerTiming 取默认值
-            EffectActivationType activationType = data.ActivationType > 0
+            // 确定 ActivationType：未声明(0) 时根据 TriggerTiming 取默认值。
+            //（2026-12-13 三值恢复：0=强制，数据缺列/写 0 一律按强制装载——存量旧「自动」语义；
+            //  自动=1 必须显式声明，缺省不再落自动。）
+            EffectActivationType activationType = data.ActivationType > 1
                 ? (EffectActivationType)data.ActivationType
-                : TriggerTimingDefaults.GetDefaultActivationType(timing);
+                : data.ActivationType == 1
+                    ? EffectActivationType.Automatic
+                    : TriggerTimingDefaults.GetDefaultActivationType(timing);
 
-            // 主动⇔Activate_* 时机双向钉死（2026-10-02 定案；2026-10-16 称谓统一：效果只分**主动/自动**
-            // 两种——旧「启动式/激活式」称谓全部统一为「主动」，其承载时机=Activate_* 三档）：
+            // 主动⇔Activate_* 时机双向钉死（2026-10-02 定案；2026-12-13 恢复三值）：
             // 主动=玩家轮询发动（横置+现付锚价，时机恒 Activate_* 主阶段/瞬间/响应）、
-            // 自动=事件触发（条件达成弹窗询问）；强制=系统内部无条件触发（不开放、不动）。
+            // 自动=事件触发且**开询问窗**（控制者可选发动/拒绝）、
+            // 强制=事件触发即自动入栈（不可拒绝）。
             // 主动声明带真实触发时机（合成器旧 bug 只写 ActivationType 不写 Activate 时机/手写 JSON）
             // → 告警并钉时机 Activate_Active（主阶段主动档；反向"Activate_* 非主动"由下方对称校验收口）。
             //（2026-10-16 解绑曾对倒计时载荷豁免——主动+真实时机保留；2026-10-20 倒计时固定触发定案
-            //  收回：倒计时声明值一律被下方引擎归一覆写为 自动+回合开始。）
+            //  收回：倒计时声明值一律被下方引擎归一覆写为 强制+回合开始。）
             if (activationType == EffectActivationType.Voluntary
                 && timing != TriggerTiming.Activate_Active
                 && timing != TriggerTiming.Activate_Instant
@@ -228,8 +232,8 @@ namespace CardCore
             // 组合 filter=成员轴 filter 并集；候选解析逐原子走自身轴。
             PrecomputeDomains(def);
 
-            // 胜利宣判闸（2026-09-16 定案）：含 DeclareVictory 原子的效果一律强制——纯强制批
-            // 合成双 Pass 直接结算（宣判即终局，见 StackEngine.FinishResolution 拆轮）。
+            // 胜利宣判闸（2026-09-16 定案；2026-12-13 三值恢复后保留）：含 DeclareVictory 原子的效果一律强制
+            //（不可拒绝；其批量结算不开响应窗——见 PendingEffectQueue.OpensResponseWindow）。
             // 主动（玩家主动发动）与此语义互斥：主动声明 DeclareVictory 属数据错误，
             // 告警跳闸（上方守卫已按主动处理——玩家自发宣胜利的卡不该存在）。
             if (ContainsAtom(def, AtomicEffectType.DeclareVictory))
@@ -260,19 +264,10 @@ namespace CardCore
             // 选择模式推导（2026-11-30 2.5b）：header 声明链随 TargetKinds 字段删除退役——
             // 未声明存储值原样保留（主动/自动效果不写模式），逐原子解析口径不变。
 
-            // 强制类目标闸（2026-09-16 三类弹窗口径定案）：强制类（Mandatory）自动入栈自动执行、
-            // **无目标选择窗口**——目标必须构筑期明确。声明选一/选多（执行期弹选）属数据错误：
-            // 告警并强制 WholeUnion（域内全取，与固有全域原子同口径）。
-            // 构筑期可解析的例外放行：域={Self} 的 Single（解析=源卡自身）、RandomTarget（种子自动抽取）、全取档。
-            if (activationType == EffectActivationType.Mandatory
-                && (SelectionModeRules.IsPickOne(def.SelectionMode) || SelectionModeRules.IsPickMany(def.SelectionMode))
-                && !def.RandomTarget
-                && !def.RandomTarget)
-            {
-                TideLog.Warn($"[CardEffectConverter] 卡 {sourceCardId} 效果 {def.Id} 为强制类但声明选一/选多" +
-                                 "（强制类无目标选择窗口，目标须构筑期明确）——已覆写为 WholeUnion");
-                def.SelectionMode = SelectionMode.WholeUnion;
-            }
+            // 强制类目标闸（2026-09-16 三类弹窗口径定案；**2026-12-13 三值恢复后删除**）：
+            // 旧口径「Mandatory=系统自用、无目标选择窗口」已废——玩家可选强制后，强制档与旧「自动」
+            // 同口径：目标在结算期逐原子询问、可取消口径按非主动处理（见 EffectHandlerRegistry）。
+            // 存量含选一/选多的强制效果不再被覆写为 WholeUnion。
 
             // 固有全域原子特判已删（2026-09-21 退役）——全域语义由组合期 TargetKinds+全取档表达；
             // 普通原子挂全取档照常计价（期望 4）。
@@ -357,15 +352,17 @@ namespace CardCore
             // 发动方式/时机/速度/生效次数按 ComposerCatalog.EngineHeaderPresetOf 归一——合成器已锁定，
             // 此处收口旧数据/手写数据（引擎运行时本就无视效果头，自订阅事件；归一保证显示/计价/数据三面一致）。
             // 2026-11-08 规则地基定案：双选组随 EngineActivationFree 整删——发动方式按
-            // EngineActivationPinOf 单值钉（主动行=主动、其余引擎行=自动）；
-            // 2026-11-08 阶段3：固定三（钉死组）声明值一律预设归一；自动三（自然缺省组）一律自动
+            // EngineActivationPinOf 单值钉（主动行=主动、其余引擎行=**强制**——引擎机械不接受
+            // 「问不问」的玩家决策，2026-12-13 三值恢复后由自动改钉强制）；
+            // 2026-11-08 阶段3：固定三（钉死组）声明值一律预设归一；自动三（自然缺省组）一律强制
             // +时机=奖励效果时机（解析失败回落自然缺省并告警）——「声明主动运势」旧路径退役。
             var engineKind = EngineKindOfDefinition(def);
             if (ComposerCatalog.EngineHeaderPresetOf(engineKind) is { } ehp)
             {
                 if (ehp.FreeTiming)
                 {
-                    // 自然缺省组（运势/拼抢/团结·2026-11-10 R4 双通道修订）：一律自动；时机=效果头
+                    // 自然缺省组（运势/拼抢/团结·2026-11-10 R4 双通道修订）：一律强制（引擎评估由事件
+                    // 驱动，不存在玩家「发不发动」的询问）；时机=效果头
                     // **声明值**（2026-11-14 档位制起 OnTurnStart 不再归一，按声明值走）——外层时机=
                     // 引擎评估窗口由玩家在合成器选（BranchEngines.RewardTimingOf 运行时同源读此值）。
                     // 不再随奖励效果时机反钉（2026-11-08 阶段3 旧口径）：R4 允许主动效果作奖励——
@@ -373,7 +370,7 @@ namespace CardCore
                     // 主动三档声明值收口（R4 配套）：评估须有事件锚——Activate_* 无事件=死档，
                     // 声明值回落自然缺省（同旧 RewardTimingOfEngine 解析失败路径）并告警可见
                     //（合成器时机下拉不含主动档，此口收直改 JSON/旧夹具数据）。
-                    def.ActivationType = EffectActivationType.Automatic;
+                    def.ActivationType = EffectActivationType.Mandatory;
                     if (def.TriggerTiming == TriggerTiming.Activate_Active
                         || def.TriggerTiming == TriggerTiming.Activate_Instant
                         || def.TriggerTiming == TriggerTiming.Activate_Response)
@@ -386,7 +383,7 @@ namespace CardCore
                 }
                 else
                 {
-                    // 钉死组：倒计时/死亡计数/元素充盈=自动+固定时机；附加诅咒/祝福=主动+主动钉档
+                    // 钉死组：倒计时/死亡计数/元素充盈=强制+固定时机；附加诅咒/祝福=主动+主动钉档
                     //（2026-11-08 起声明值不再放行——旧双选声明一律预设归一）。
                     def.ActivationType = ehp.Activation;
                     def.TriggerTiming = ehp.Activation == EffectActivationType.Voluntary

@@ -1135,8 +1135,9 @@ namespace CardCore.Editor
                 Id = "VERIFY_NULLIFY_TRIG",
                 TriggerTiming = TriggerTiming.OnTakeDamage,
                 // 裸构造必补：ActivationType 默认 Voluntary 会进「玩家自愿」待发队列，
-                // DrainStack 只自动泵 Automatic（converter 按时点补的正是它）；触发式费用已含卡价
-                ActivationType = EffectActivationType.Automatic,
+                // DrainStack 只自动泵强制档（2026-12-13 三值恢复：自动=可选须询问，裸构造夹具用强制；
+                // converter 缺省也落强制）；触发式费用已含卡价
+                ActivationType = EffectActivationType.Mandatory,
                 ElementCostPrepaid = true,
                 Effects = new List<AtomicEffectInstance> { new AtomicEffectInstance { Type = AtomicEffectType.DrawCard, Value = 1 } },
             };

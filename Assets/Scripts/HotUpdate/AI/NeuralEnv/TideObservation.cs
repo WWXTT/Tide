@@ -97,7 +97,7 @@ namespace CardCore.AI.NeuralEnv
         // 删恒 0 的 Mana 两死维并修掉 dim=6/写 7 值的错位；分支身份进原子哈希）；同日晚批
         //死亡计数原子属性化（分支挂载退役）再补死亡计数维 [152]→卡特征 **153**。
         // 旧 checkpoint/ONNX/fixture 全部作废（v18 模型按 dims 拒载→回落 SimpleAI，重训后恢复）。
-        // v20（2026-11-20 AI 召唤落位+团结观测，docs/AI召唤落位与团结观测_修改计划.md §3.3/§3.4/§5）：
+        // v20（2026-11-20 AI 召唤落位+团结观测，原《AI召唤落位与团结观测_修改计划》§3.3/§3.4/§5，已删 2026-12-13）：
         // 动作 18→**20**——[17]placementCell 扩义「召唤计划行=计划首格（含 Activate 行——类型闸
         // 修复，此前 9 个锚点行被 FoldEquivalentRows 误并）」；+[18]summonPlan（0=默认/1..9=锚点/-1）、
         // +[19]summonUnityHits（该计划落位后团结达标数 0..6/-1，PredictUnityHits 单源；拍板保留）。
@@ -457,7 +457,7 @@ namespace CardCore.AI.NeuralEnv
     }
 
     /// <summary>
-    /// 内容身份 → 稳定下标（P-1 2026-11-19 C 方案，docs/AI动作空间补全_修改计划.md §0.4）：
+    /// 内容身份 → 稳定下标（P-1 2026-11-19 C 方案，原《AI动作空间补全_修改计划》§0.4，已删 2026-12-13）：
     /// index = 1 + SplitMix64(hash) % (N_CARD_POOL - 1)；hash 0 → 0。**纯函数派生**——
     /// 与池/生成顺序/manifest 无关，main/train 跨进程同号；未登记 hash 不再返回 0（直接落稳定桶），
     /// 0 只表示 hash=0（无该成分/token）。派生原语单源在 CardIdentityService（SplitMix64/

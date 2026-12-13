@@ -41,7 +41,8 @@ namespace CardCore
         /// <summary>
         /// 可否被连接光环 effectRef 条目引用（2026-11-05 效果光环定案·资格谓词单源——
         /// 组合器光环效果库筛选 / 装载校验闸 / 触发引擎授予缓存三处共用）：
-        /// 非主动 ∧ 生物臂可挂（受益者=生物）∧ 非可选触发（Voluntary 需玩家选择窗口）∧
+        /// 非主动 ∧ 生物臂可挂（受益者=生物）∧ **强制触发式**（2026-12-13 三值恢复：光环授予=
+        /// 无询问的持续效果——自动=询问可拒绝、主动=手动，二者都不可被授予）∧
         /// 无代价行（授予=免费自动效果，2026-11-05 拍板）∧ 非引擎主干（引擎效果不入触发管线，
         /// 合成条目会成孤儿栈项）∧ 非范围光环原子（2026-12-03：范围光环=载体自带的驻场全局唯一语义，
         /// 不能经连接光环转授）∧ 非一回合多次（2026-12-03：受益者不因光环授予横置，次数无法限流）。
@@ -63,7 +64,9 @@ namespace CardCore
                 return "该时机没有真实事件锚，不可被光环授予（只授予自动触发效果）";
             var creatureArm = RejectReason(Cardtype.Creature, def);
             if (creatureArm != null) return creatureArm; // 范围光环原子/主动档等
-            if (def.ActivationType == EffectActivationType.Voluntary) return "可选触发不可被光环授予（授予=自动效果）";
+            if (def.ActivationType == EffectActivationType.Voluntary) return "主动（手动发动）不可被光环授予（授予=持续自动效果）";
+            if (def.ActivationType == EffectActivationType.Automatic)
+                return "自动（询问可拒绝）不可被光环授予（授予=无条件持续效果，无询问窗）";
             if (data.Costs != null && data.Costs.Count > 0) return "带代价行的效果不可被光环授予（免费自动效果）";
             if (CardEffectConverter.EngineKindOfDefinition(def) != BranchEngineKind.None)
                 return "引擎主干不入触发管线";

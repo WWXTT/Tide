@@ -7,7 +7,7 @@ using CardCore.Attribute;
 namespace CardCore.AI
 {
         // D4 拆分（2026-12-02）：连锁与墓地/手牌状态探针 + KeyStateDump/小工具；类本体、字段与枚举入口仍在 GreenRampStrategy.cs。
-    public sealed partial class GreenRampStrategy : AiStrategy
+    public sealed partial class GreenRampStrategy : AiStrategy
     {
         /// <summary>弃牌时的保留分（越低越先丢）。2026-11-30 用户口径：**T4 起手里第一优先保留 1 张归根**
         /// ——有归根=有回收/循环，阿格洛斯/地/小精灵都能捞回来；其次核心件。</summary>
@@ -92,8 +92,9 @@ namespace CardCore.AI
             return ShortBy(core, me, NameBloom, 4);
         }
 
-        /// <summary>「回收 + 牺牲 + 生物」整链能不能打（用户口径：费够时穿插回收是纯收益）。</summary>
-        private static bool CanChainReturnBeast(GameCore core, Player me)
+        /// <summary>「回收 + 牺牲 + 生物」整链能不能打（用户口径：费够时穿插回收是纯收益）。
+        /// 实例方法（2026-12-13 修绿镜像共用）：经 ChainReach 读本座进度位。</summary>
+        private bool CanChainReturnBeast(GameCore core, Player me)
         {
             if (HandCopies(core, me, NameReturn) == 0) return false;
             if (!HasBeastInHand(core, me)) return false;
@@ -101,15 +102,17 @@ namespace CardCore.AI
             return reach >= 9;      // 小精灵1 + 归根4 + 生物8，扣掉 −2 层 + 牺牲彩 ≈ 9
         }
 
-        /// <summary>「小精灵 + 牺牲 + 生物」链能不能打（没有回收时的降级线）。</summary>
-        private static bool CanChainBeast(GameCore core, Player me)
+        /// <summary>「小精灵 + 牺牲 + 生物」链能不能打（没有回收时的降级线）。
+        /// 实例方法（2026-12-13 修绿镜像共用）：经 ChainReach 读本座进度位。</summary>
+        private bool CanChainBeast(GameCore core, Player me)
         {
             if (!HasBeastInHand(core, me)) return false;
             return ChainReach(core, me) >= 7;
         }
 
-        /// <summary>可达费 = 未横置地 + 可祭张数 + 最多补 2 块地。</summary>
-        private static int ChainReach(GameCore core, Player me)
+        /// <summary>可达费 = 未横置地 + 可祭张数 + 最多补 2 块地。
+        /// 实例方法（2026-12-13 修绿镜像共用）：经 LandInHand → LandsAsFodder 读本座进度位。</summary>
+        private int ChainReach(GameCore core, Player me)
             => AvailableMana(core, me) + FodderCount(core, me) + Math.Min(LandInHand(core, me), 2);
 
         private static bool HasBeastInHand(GameCore core, Player me)

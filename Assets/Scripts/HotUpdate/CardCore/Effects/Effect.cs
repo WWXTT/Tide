@@ -176,7 +176,8 @@ namespace CardCore
         /// <summary>发动层无效（NegateActivation 原子标记；2026-12-02 定案：**发动已宣言，只跳过付费与结算**）：
         /// 主动不扣费（横置为声明期代价不重置）、不结算原子；潜行属效果侧消耗随效果跳过；
         /// 发动次数照记（首效门/OncePerTurn 读数不退还——触发式入栈已记一次）。
-        /// 强制桶（Mandatory）不可被标记（不受发动无效管制）。</summary>
+        /// 唯一 no-op 面=含**胜利宣判**的效果（系统特权，2026-12-13 三值恢复后不再按 Mandatory 一刀切——
+        /// 玩家可选的强制效果照常可被发动无效）。</summary>
         public bool IsActivationNegated { get; set; }
 
         /// <summary>并列免疫（2026-12-02 用户定案）：本条目来自含「效果的发动不会被无效」原子的组合——
@@ -188,11 +189,11 @@ namespace CardCore
         public bool ImmuneToEffectNegate { get; set; }
 
         /// <summary>效果层无效（NegateEffect 原子标记）：发动照常（计费/计次/潜行移除照走），效果不结算。
-        /// 强制桶同样可被标记（受效果无效管制）。</summary>
+        /// 强制/自动同受效果无效管制（与发动无效的管制面不同）。</summary>
         public bool IsEffectNegated { get; set; }
 
-        /// <summary>发动方式（FromPendingEffect 透传）：两层无效的管制面判定——
-        /// 强制桶不受发动无效管制、受效果无效管制。</summary>
+        /// <summary>发动方式（FromPendingEffect 透传；2026-12-13 三值恢复）：描述层/兼容读数用。
+        /// 两层无效的管制面**不再按本字段判定**——发动无效只对「含胜利宣判」的效果 no-op。</summary>
         public EffectActivationType ActivationType { get; set; }
 
         /// <summary>

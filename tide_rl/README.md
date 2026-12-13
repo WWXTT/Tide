@@ -5,9 +5,9 @@
 > 勿按它改代码。** 现行权威 = [docs/AI训练说明.md](../docs/AI训练说明.md) §4（契约 **v25 / 卡槽 193 /
 > 卡特征 160 / global 110 / 动作 26 维 / MaxActions 512**——v25 2026-12-04：卡槽 191→193、globals 108→110（战场 9→10）
 >（+8 绿计划量 g[100..107]）、动作 [8] 改义 key 烧牌严重度、[20]pickMode 扩 3=铺地 macro、
-> GreenCycle 扩 modeIndex 0..3；AI训练说明 §4 的 v24 条目待 DSH 落笔，改面清单=
-> [docs/AI训练_P2_改代码单_2026-12.md](../docs/AI训练_P2_改代码单_2026-12.md)）+ §1（网络），架构来源见
-> [docs/二期训练架构_实施计划.md](../docs/二期训练架构_实施计划.md)（已收口）；卡身份池 16384 / EffectType 池 4096
+> GreenCycle 扩 modeIndex 0..3；AI训练说明 §4 的 v24 条目待 DSH 落笔，改面清单原在《AI训练_P2_改代码单_2026-12》〔已删
+> 2026-12-07，全文在提交 `9722426b5`〕）+ §1（网络），架构来源见《二期训练架构_实施计划》〔已收口并删除，
+> 全文在提交 `9722426b5`〕；卡身份池 16384 / EffectType 池 4096
 > （P-1 稳定派生下标，manifest 已退役）、TCP 桥接（`tide_env.py` 头注）、训练副本
 > `C:\UnityProject\Tide_train`（`start_training_traincopy.ps1`）、入口参数与六格评估口径。
 
@@ -398,8 +398,8 @@ cd tide_rl
 | `Assets/Scripts/HotUpdate/AI/NeuralAI/NeuralAiDriver.cs` | 热更侧驱动：三级加载（YooAsset → AssetDatabase → Resources）+ 拒载响亮回落 SimpleAI |
 | `Assets/Editor/验证/AI对战/OnnxFixtureSelfCheck.cs`、`OnnxBatchBattle.cs` | 上面两个验证菜单（另有 `NeuralDeployGuard` 做部署对账） |
 
-活体对局接入走 `BattleDecisionLoop` 逐步驱动（与训练同一份驱动，见
-[docs/逐步驱动共享_重构计划.md](../docs/逐步驱动共享_重构计划.md)）；`NeuralAI` 整回合入口保留，
+活体对局接入走 `BattleDecisionLoop` 逐步驱动（与训练同一份驱动，契约与验收见
+[docs/AI训练说明.md](../docs/AI训练说明.md) §4.7；原《逐步驱动共享_重构计划》已删 2026-12-13，全文在提交 `84f17de5`）；`NeuralAI` 整回合入口保留，
 供批量对局/回放路径使用。
 
 ### 部署约束（P-1 后：加载闸 = 维度 + 池尺寸自证，无 manifest 对账）

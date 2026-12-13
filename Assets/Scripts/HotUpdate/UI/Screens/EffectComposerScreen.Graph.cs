@@ -25,7 +25,14 @@ namespace SynergyUI
         private static EffectGraphData CardEffectToGraph(CardEffectData effect, out string note)
         {
             note = null;
-            if (effect == null) return new EffectGraphData("新效果");
+            if (effect == null)
+            {
+                // 新建效果默认发动方式=自动（2026-12-13 三值恢复：数据 0=强制，新图必须显式写 1，
+                // 否则下拉显示「自动」而存盘落 0=强制）。
+                var fresh = new EffectGraphData("新效果");
+                fresh.header.ActivationType = (int)EffectActivationType.Automatic;
+                return fresh;
+            }
             var header = JsonUtility.FromJson<CardEffectData>(JsonUtility.ToJson(effect));
             // AnchorCost 回拷（2026-11-06 合计-0 修复·上游）：ElementCost.v 是 public readonly float[]——
             // JsonUtility 不序列化 readonly 字段，往返即丢（BuildCardEffect 同修）；钉死/非钉死都回拷

@@ -264,7 +264,7 @@ namespace CardCore.Attribute.Handlers
     /// 无效化**发动**——「发动已宣言，只跳过付费与结算」：不付费、不结算原子；横置=声明期代价不退、
     /// 发动次数照记（首效门不退还）。无目标选择器——读 context.RespondedEntry（本条目入栈时绑定的当时栈顶）：
     /// **跟谁发动就反制谁**。RespondedEntry 为空 / 系统条目（SBA/阶段窗/攻击·守卫宣言）/ 已标
-    /// IsActivationNegated / 场上强制桶（Mandatory，cast 条目豁免——整卡施放永远是玩家行为）/
+    /// IsActivationNegated / **胜利宣判效果**（系统特权，2026-12-13 三值恢复后不再按 Mandatory 一刀切）/
     /// 并列免疫原子（条目旗标 ImmuneToActivationNegate，2026-12-02）→ no-op。cast 条目由消费点
     /// ResolveCardCastAsync 早退收口（不付费+入墓+Failed）；非 cast 条目由 EffectExecutor 跳过。
     /// NegateEvent.Target=条目源卡。
@@ -279,7 +279,8 @@ namespace CardCore.Attribute.Handlers
             if (entry == null || entry.IsSBA || entry.IsPhaseWindow
                 || entry.IsAttackDeclaration || entry.IsGuardDeclaration) return; // 无响应对象/系统条目
             if (entry.IsActivationNegated) return;                                // 不可双重无效
-            if (!entry.IsCardCast && entry.ActivationType == EffectActivationType.Mandatory) return; // 强制桶不受管制
+            if (!entry.IsCardCast && entry.Definition != null
+                && entry.Definition.ContainsAtom(AtomicEffectType.DeclareVictory)) return; // 胜利宣判不可被发动无效
             if (NegateImmunity.BlocksActivation(entry)) return;                     // 并列免疫原子（2026-12-02）：发动不会被无效
             entry.IsActivationNegated = true;
             PublishEvent(new NegateEvent { Target = entry.Source as Card, IsActivation = true, Source = context.Source });
@@ -290,7 +291,8 @@ namespace CardCore.Attribute.Handlers
 
     /// <summary>
     /// 效果无效（2026-10-04 两层无效定案；E1-1 2026-11-04 定案·**响应绑定**）：发动照常、效果不结算。
-    /// 与发动无效同构读 context.RespondedEntry——差别仅：**强制桶同样受管制**（可标记）；
+    /// 与发动无效同构读 context.RespondedEntry——差别仅：**强制/自动触发同样受管制**（可标记；
+    /// 2026-12-13 三值恢复后强制不再豁免）；
     /// cast 条目消费点付费后入墓、费用不退。RespondedEntry 为空/系统条目/已标/并列免疫 → no-op。
     /// </summary>
     public class NegateEffectHandler : AtomicEffectHandlerBase

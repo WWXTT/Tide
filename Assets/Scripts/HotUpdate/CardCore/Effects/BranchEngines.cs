@@ -895,8 +895,9 @@ namespace CardCore
         /// 固定三引擎（倒计时/死亡计数/元素充盈，ComposerCatalog.IsActiveRewardEngine）主干触发立即生效——
         /// **忽略 tactivate**（payload.ThenActivation 与 def 发动方式均不看），奖励虽为主动效果
         ///（资格闸 EngineRewardRejectReason 钉主动档）也**不入待发队列**——直发 FireRewards，
-        /// 目标仍走结算期弹选。自动三（运势/拼抢/团结）奖励=自动效果：launch 分流恒落直发分支
-        ///（入队段仅剩对手写 tactivate=2 数据的防御位）；附加诅咒/祝福不经此口（CurseSystem）。
+        /// 目标仍走结算期弹选。自动三（运势/拼抢/团结）奖励=强制触发式：launch 分流恒落直发分支
+        ///（入队段仅剩对手写 tactivate=2 数据的防御位；2026-12-13 三值恢复后引擎行统一强制，
+        /// 奖励不再默认落「自动=可询问」档）；附加诅咒/祝福不经此口（CurseSystem）。
         /// 2026-11-07 分支奖励效果化：双通道（EffectId 效果引用+Then 原子）——入队段引用效果
         /// 单独入队（Steps 保真· prepaid），直发段两通道一并结算。</summary>
         private static void LaunchReward(BranchPayload payload, EffectDefinition def, Card source,
@@ -918,7 +919,7 @@ namespace CardCore
             }
             var launch = payload.ThenActivation >= 0
                 ? (EffectActivationType)payload.ThenActivation
-                : (def?.ActivationType ?? EffectActivationType.Automatic);
+                : (def?.ActivationType ?? EffectActivationType.Mandatory);
             if (launch == EffectActivationType.Voluntary && core?.StackEngine != null)
             {
                 // 奖励效果引用（2026-11-07）：引用效果单独入队（定义保真——Steps/时机/编排原样，

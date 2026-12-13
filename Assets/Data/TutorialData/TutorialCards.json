@@ -551,7 +551,7 @@
       "effectIds": [
         "03271DDF"
       ],
-      "hash": "8ECC1499"
+      "hash": "87FD45F2"
     },
     {
       "id": "C_2E00FB6A",
@@ -574,7 +574,7 @@
       "effectIds": [
         "6BCD785C"
       ],
-      "hash": "69EEB6B2"
+      "hash": "6526C480"
     },
     {
       "id": "C_052EB2FB",
@@ -597,7 +597,7 @@
       "effectIds": [
         "1BB8B2DA"
       ],
-      "hash": "142B9D54"
+      "hash": "C6C5DDDB"
     },
     {
       "id": "C_2D6E5BFB",
@@ -620,7 +620,7 @@
       "effectIds": [
         "B3A90B8C"
       ],
-      "hash": "FE763604"
+      "hash": "06408F90"
     },
     {
       "id": "C_B5C0296B",
@@ -643,7 +643,7 @@
       "effectIds": [
         "BC5252DD"
       ],
-      "hash": "52CDD428"
+      "hash": "C7A51766"
     },
     {
       "id": "C_D04CC69F",
@@ -666,7 +666,7 @@
       "effectIds": [
         "179CECE8"
       ],
-      "hash": "23463FF6"
+      "hash": "71FAD287"
     },
     {
       "id": "C_E2122348",
@@ -689,7 +689,7 @@
       "effectIds": [
         "60011B78"
       ],
-      "hash": "8B2E21A0"
+      "hash": "DCB5CA59"
     },
     {
       "id": "C_CD77F233",
@@ -712,7 +712,7 @@
       "effectIds": [
         "AE2C3BF2"
       ],
-      "hash": "95FDDAEA"
+      "hash": "220F15DB"
     },
     {
       "id": "C_BD0822E9",
@@ -732,7 +732,7 @@
       "effectIds": [
         "29C47333"
       ],
-      "hash": "79D7F95B"
+      "hash": "FE1119F0"
     },
     {
       "id": "C_CC0DE003",
@@ -752,7 +752,7 @@
       "effectIds": [
         "CC0DE005"
       ],
-      "hash": "76795F30"
+      "hash": "0F47A639"
     },
     {
       "id": "C_E84B9F8A",
@@ -772,7 +772,7 @@
       "effectIds": [
         "07F57EE1"
       ],
-      "hash": "93E85B23"
+      "hash": "593E2BE8"
     },
     {
       "id": "C_95187C1C",
@@ -914,7 +914,7 @@
       ],
       "durability": 2,
       "illustration": "SM_Prop_Antenna_02",
-      "hash": "13ED558F"
+      "hash": "36FF9CE2"
     },
     {
       "id": "C_339E9C1F",
@@ -935,7 +935,7 @@
       ],
       "durability": 2,
       "illustration": "SM_Prop_Robot_Charger_01",
-      "hash": "76A8072B"
+      "hash": "E2CD20E6"
     },
     {
       "id": "C_EF25C2FD",
@@ -956,7 +956,7 @@
       ],
       "durability": 2,
       "illustration": "SM_Prop_Antenna_05",
-      "hash": "F1DB1F80"
+      "hash": "A8032158"
     },
     {
       "id": "C_4B282868",
@@ -977,7 +977,7 @@
       ],
       "durability": 2,
       "illustration": "SM_Prop_Antenna_04",
-      "hash": "40A05034"
+      "hash": "1CD4F396"
     },
     {
       "id": "C_D0AF2ABB",
@@ -1184,7 +1184,7 @@
       "illustration": "SM_Chr_Alien_01",
       "power": 5,
       "life": 5,
-      "hash": "C07ADE9A"
+      "hash": "B29C8702"
     },
     {
       "id": "C_97E1A674",
@@ -1316,7 +1316,7 @@
         0.0,
         0.0
       ],
-      "hash": "AA68BFD3"
+      "hash": "B51EE2BF"
     },
     {
       "id": "C_0C3A881F",
@@ -1360,7 +1360,7 @@
         0.0,
         1.0
       ],
-      "hash": "66EDE4AB"
+      "hash": "D6D4939D"
     },
     {
       "id": "C_DA012D06",
@@ -1383,7 +1383,7 @@
         0.0,
         0.0
       ],
-      "hash": "950727D6"
+      "hash": "8FDB6F04"
     },
     {
       "id": "C_DDB09243",
@@ -1480,7 +1480,7 @@
       ],
       "durability": 4,
       "illustration": "SM_Prop_Satellite_02",
-      "hash": "388DDD43"
+      "hash": "0CC8348C"
     },
     {
       "id": "C_8B12838C",
@@ -1501,7 +1501,7 @@
       ],
       "durability": 4,
       "illustration": "SM_Prop_Charge_Station_01",
-      "hash": "B65AE29B"
+      "hash": "0D54D955"
     },
     {
       "id": "C_5E135B65",
@@ -1522,7 +1522,7 @@
       ],
       "durability": 4,
       "illustration": "SM_Prop_Server_01",
-      "hash": "063231E0"
+      "hash": "04C2EF98"
     },
     {
       "id": "C_7B43F386",
@@ -1543,7 +1543,7 @@
       ],
       "durability": 4,
       "illustration": "SM_Veh_Beacon_01",
-      "hash": "20AD043D"
+      "hash": "A378974B"
     },
     {
       "id": "C_40F826F1",
@@ -1564,7 +1564,7 @@
       ],
       "durability": 4,
       "illustration": "SM_Prop_Powerpole_01",
-      "hash": "F28E7372"
+      "hash": "9CCC361B"
     },
     {
       "id": "C_F65A8F31",
@@ -1743,7 +1743,7 @@
       ],
       "durability": 4,
       "illustration": "SM_Prop_Turret_Base_Single_07",
-      "hash": "5F80C764"
+      "hash": "761CA0D5"
     },
     {
       "id": "C_2BD6EDE2",
@@ -1764,7 +1764,7 @@
       ],
       "durability": 4,
       "illustration": "SM_Ship_Station_06",
-      "hash": "1A188F03"
+      "hash": "0BA4A643"
     },
     {
       "id": "C_AAA266D0",
@@ -2912,7 +2912,7 @@
       "effectIds": [
         "D1A00011"
       ],
-      "hash": "95CB9F99"
+      "hash": "A14D655D"
     },
     {
       "id": "C_D1A00004",
@@ -2986,7 +2986,7 @@
       "effectIds": [
         "D1A00012"
       ],
-      "hash": "CFDD6C69"
+      "hash": "F6E1EA8F"
     },
     {
       "cardName": "火苗",

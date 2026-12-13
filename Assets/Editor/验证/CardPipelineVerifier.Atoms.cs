@@ -22,7 +22,7 @@ namespace CardCore.Editor
         /// ③行为端到端：域不交的 DealDamage（对方侧）+永久属性增加（己方侧）同卡并列——
         ///   旧交集口径下不可构筑的组合，现各自独立解析结算（无头连弹自动代选不挂起）；
         /// ④无域原子（DrawCard）与有域原子并列自结算共存；
-        /// ⑤强制类无窗口=逐原子自动全取；
+        /// ⑤强制档照常结算期解析目标（2026-12-13 三值恢复：不再「强制类无窗口自动全取」）；
         /// ⑥并集 >4 装载兜底拦截（合成器加入门的 backstop）。
         /// </summary>
         private static void TestPerAtomTargeting(GameCore core, Player p1, Player p2)
@@ -125,9 +125,9 @@ namespace CardCore.Editor
                        && core.ZoneManager.GetCards(p1, Zone.Deck).Count == p1Deck - 1,
                     "无域原子自结算共存：DrawCard 抽 1（牌库 -1）、永久+1 照常落己方生物（a 攻 4）");
 
-                // ---- 5. 强制类无窗口：逐原子自动全取（不弹选，全域命中）——
-                //      直构 def（CardData.ActivationType=0 会被转换器当未声明回落默认桶，
-                //      V9.o ④ 强制桶同款先例）；PerAtomTargets 手动置位（绕过 converter） ----
+                // ---- 5. 强制档照常结算期解析目标（2026-12-13 三值恢复：强制≠系统无窗口）——
+                //      直构 def（ActivationType 显式 Mandatory）；PerAtomTargets 手动置位。
+                //      无预选/无人工应答时由 TargetSelectionService 代选（取首个候选） ----
                 var mandDef = new CardCore.EffectDefinition
                 {
                     Id = "VERIFY_PA_MAND",
@@ -157,8 +157,8 @@ namespace CardCore.Editor
                     Targets = new List<Entity>(),
                 }).GetAwaiter().GetResult();
                 Assert(b.GetLife() == ubLife0 - 1 && p2.Life == p2Life0,
-                    $"强制类自动全取：对方生物受 1（{ubLife0}→{b.GetLife()}）、角色不动（{p2Life0}→{p2.Life}）"
-                    + "——不弹选全域命中；域=对方战场:生物（不含角色 selector，角色自然不动）");
+                    $"强制档结算期选目标（无预选=Service 代选首个）：对方生物受 1（{ubLife0}→{b.GetLife()}）、角色不动（{p2Life0}→{p2.Life}）"
+                    + "——域=对方战场:生物（不含角色 selector，角色自然不动）");
             }
             finally
             {

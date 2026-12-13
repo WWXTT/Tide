@@ -213,7 +213,7 @@ TransferEquipment（装备退役）；DrainStack（driver 自动）。
 > 组合行 / 子集行 / prefix-k / `MaxTargetCombos` / `MaxSubsetRows` / `MaxPrefixRows` / `MaxExpansionRows`
 > 退役（AI 逐目标单选，玩家/脚本侧仍一次提交——SimpleAI 与人类 UI 不走 LAE）。
 > 动作维仍 20、`LAYOUT_VERSION` 不变（v21 无权重），但属语义变更：旧 ONNX / checkpoint / 夹具不得复用。（v22 起动作 26 维、LAYOUT_VERSION=22——见顶部 v22 修订。）
-> 见 `docs/回到一期训练目标.md` A6。
+> 见《回到一期训练目标》A6（该文档已删 2026-11-26；v21 史实见 `docs/AI训练说明.md` §4.3）。
 
 > v5 苏醒变体行的区分信号：同 (source,target,mode) 下 actionCost 更低的那行=苏醒施放
 >（特征无独立 awaken 位；C# 侧按行序普通行在前、苏醒变体在后）。

@@ -168,6 +168,10 @@ namespace CardCore.Editor
             // 数据回归（如预组又混进「只有名字不同」的第二张卡）在开打前就点名。
             Crumb("→TestCardLibraryDedupe");
             TestCardLibraryDedupe(cardsData.Take(catalogCount).ToList());
+            // 条件目录合法性（2026-12-13 用户定案「不认识 = 不成立」）：运行期未知条件恒不成立，
+            // 写错的条件=效果静默不触发——同样不依赖对局，开打前点名。
+            Crumb("→TestConditionCatalogValid");
+            TestConditionCatalogValid(cardsData.Take(catalogCount).ToList());
 
             var core = GameCore.Instance;
             // 构筑规则（2026-10-11 定案：30-60 张、卡可重复）：夹具组卡仍各取一册（便于断言口径）。
@@ -557,7 +561,7 @@ namespace CardCore.Editor
                         {
                             Id = "VERIFY_LAND_ONEFEE_EFF",
                             TriggerTiming = (int)TriggerTiming.OnPlay,
-                            ActivationType = (int)EffectActivationType.Automatic,
+                            ActivationType = (int)EffectActivationType.Mandatory,
                             AtomicEffects = new List<AtomicEffectEntry>
                             {
                                 new AtomicEffectEntry {

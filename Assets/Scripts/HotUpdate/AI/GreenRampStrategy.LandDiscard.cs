@@ -91,8 +91,10 @@ namespace CardCore.AI
         /// <summary>这张牌能不能当土地打（ShouldLand/WantLand/LandInHand 共用单口径）：
         /// 12 地封顶；核心件（枯竭/虚化/暗影豹）与虚化永不当土地；带了「费用降低（绿）」指示物的牌也不当；
         /// 小精灵/沃土/归根 各留一张，多册才铺——**手里实在没有别的可铺的牌**时允许拿归根兜底
-        /// （14 张、还能被自己回收），否则地数会卡在 1~2 不动，成长永远开不出来。</summary>
-        private static bool LandsAsFodder(GameCore core, Player me, Card card, string name)
+        /// （14 张、还能被自己回收），否则地数会卡在 1~2 不动，成长永远开不出来。
+        /// 实例方法（2026-12-13 修绿镜像共用）：读本座进度位 `_t4LandCap`/`T4KeepAgros`/`LoopT5PostSacrifice`/
+        /// `T7PostSacrifice`。</summary>
+        private bool LandsAsFodder(GameCore core, Player me, Card card, string name)
         {
             if (name == null) return false;
             // ===== 2026-12-01「两种标记」：脚本回合（自方第 1/2/3 次行动）的唯一判定源 =====
@@ -317,7 +319,7 @@ namespace CardCore.AI
         }
 
         /// <summary>手里还能当土地打的张数（轮转补费时 PlayLands 立刻能用上的额度）。</summary>
-        private static int LandInHand(GameCore core, Player me)
+        private int LandInHand(GameCore core, Player me) // 实例方法（2026-12-13）：逐张走 LandsAsFodder（读本座进度位）
         {
             int n = 0;
             foreach (var c in core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
