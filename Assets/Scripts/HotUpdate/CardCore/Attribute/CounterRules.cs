@@ -143,8 +143,14 @@ namespace CardCore.Attribute
     ///   坚韧/易损/角色攻击/诅咒/祝福跨区存活——诅咒活过牌库→手牌正依赖此档；
     ///   坚韧/易损 2026-10-09 自 Resident/Decay 迁入：生效=受伤拦减/放大——坚韧生效后减半 floor，
     ///   易损 2026-11-09 改全部移除）。
-    /// - 清除口收敛为四：换区 ClearAll（清非 Exception）｜净化 PurgeAll（全清）｜
-    ///   解减益 ClearNegative（极性口径）｜Decay 自然归零。
+    /// - 清除口收敛为四：换区 ClearAll（清非 Exception）｜驱散 PurgeAll（除系统指示物外全清）｜
+    ///   净化 ClearNegative（负面极性，除系统指示物外）｜Decay 自然归零。
+    ///   ※ 术语按原子表行名：驱散=Purify→PurgeAll（全剥临时关键词与指示物）；净化=RemoveDebuffs→
+    ///   ClearNegative（只剥负面）。本文件旧注释把 Purify 也叫「净化」，以原子表为准。
+    /// - 系统指示物（CounterClass.System：倒计时/死亡计数/触发计数/过载）**不受净化与驱散影响**，
+    ///   按各自定义的衰减方式自行清除（用户 2026-12-13 定案）：PurgeAll 自 2026-12-07 起豁免；
+    ///   ClearNegative 自 2026-12-13 起豁免（此前负面极性的过载会被净化剥掉，违反其「不可净化」）。
+    ///   换区清口径不变（过载例外：换区也不清，见 ClearCounters）。
     /// - 消耗型（Exception 全员 + Resident 的技能计数/耐久）由各自事件消耗（TickPolicy=External 标注归属）。
     /// - 重置拦截经 RuleHooks.IUntapBlockRule 接入（BlocksUntap 标记：冻结/沉睡持有期间无法重置），
     ///   其余指示物不改回合规则（回合开始横置重置照常）。
@@ -235,7 +241,8 @@ namespace CardCore.Attribute
         public const string DurabilityTriggerCounter = "DurabilityTrigger";
         /// <summary>过载（2026-11-09 §11 裁定；2026-11-10 实现）：每卡效果预算（CardEffectBudget）
         /// 一回合累计 30 次发动/触发/高危关键词后挂载——主动/自动/自动触发型关键词失效、攻守拒绝宣言。
-        /// System 类：不可净化、不可换区清除（ClearCounters 例外），只在下回合开始移除；
+        /// System 类：不可净化/驱散（PurgeAll 2026-12-07、ClearNegative 2026-12-13 两口均豁免）、
+        /// 不可换区清除（ClearCounters 例外），只在下回合开始移除；
         /// 不受绝缘体豁免（读取走裸计数）。</summary>
         public const string OverloadCounter = "Overload";
         /// <summary>
@@ -824,7 +831,8 @@ namespace CardCore.Attribute
 
         /// <summary>
         /// 清除核心（分类驱动）：purgeAll=false 为换区口径（保留 Exception）；
-        /// purgeAll=true 为净化口径（全清——效果级移除是跨区类的唯一强清口）。
+        /// purgeAll=true 为驱散口径（除系统指示物外全清——效果级移除是跨区类的唯一强清口；
+        /// 系统指示物不受驱散影响，2026-12-07 起豁免）。
         /// 被清的属性层先反向回写。
         /// </summary>
         private static void ClearCounters(Card card, bool purgeAll, Zone? from = null, Zone? to = null)
@@ -836,7 +844,7 @@ namespace CardCore.Attribute
             foreach (var kv in card._counters)
             {
                 if (kv.Key == OverloadCounter)
-                    continue; // 过载=系统冻结（§11.4）：换区/净化都不清，只由 CardEffectBudget.OnNewTurn 移除
+                    continue; // 过载=系统冻结（§11.4）：换区/净化/驱散都不清，只由 CardEffectBudget.OnNewTurn 移除
                 // 2026-11-10 死亡计数改版：手牌→战场保留计数增幅（从战场离开才清，见 ClearAll 重载）。
                 if (!purgeAll && kv.Key == DeathTollCounter
                     && from == Zone.Hand && to == Zone.Battlefield)
@@ -845,7 +853,8 @@ namespace CardCore.Attribute
                 if (!purgeAll && spec.Class == CounterClass.Exception)
                     continue; // 生效自减类跨区存活
                 if (purgeAll && spec.Class == CounterClass.System)
-                    continue; // 系统指示物：净化/驱散都不清除
+                    continue; // 系统指示物不受驱散影响（2026-12-07 实现；口径见类注释「系统指示物」条）：
+                              // 按各自定义的衰减方式自行清除。仅驱散口径豁免——换区清（purgeAll=false）照常清 System。
                 RevertStat(card, kv.Key, spec.StatKind);
                 removed.Add(kv.Key);
                 removedLayers.Add(kv.Value);
@@ -886,8 +895,10 @@ namespace CardCore.Attribute
         }
 
         /// <summary>
-        /// 净化口径：清除目标全部指示物（属性先反向回写，含 Decay/System——效果级移除是
-        /// 跨区类的唯一强清口，这正是统一指示物的交互点）。与清空关键词配套，由 PurifyHandler 调用。
+        /// 驱散口径（原子 Purify；历史注释称「净化」）：卡=清除全部非系统指示物（属性先反向回写，含 Decay 与
+        /// Exception；系统指示物不受驱散影响——用户 2026-12-13 定案，2026-12-07 起实现。效果级移除是跨区类的
+        /// 唯一强清口，这正是统一指示物的交互点）；角色=无属性回写直接全清（不分系统类——当前无落在角色上的
+        /// 系统指示物，Purify 表行域=生物）。与清空关键词配套，由 PurifyHandler 调用。
         /// </summary>
         public static void PurgeAll(Entity entity)
         {
@@ -1150,12 +1161,15 @@ namespace CardCore.Attribute
             return snapshot;
         }
 
-        /// <summary>清空目标全部负面指示物（解减益类效果的统一口径；横置状态不在此恢复）。</summary>
+        /// <summary>清空目标全部负面指示物（解减益类效果的统一口径；横置状态不在此恢复）。
+        /// 系统指示物不清（用户 2026-12-13 定案：系统指示物不受净化与驱散影响，按各自定义的衰减方式自行清除）
+        /// ——过载是负面极性 + System 类，只由 CardEffectBudget.OnNewTurn 移除；2026-12-13 前本口会把它一并剥掉。</summary>
         public static void ClearNegative(Card card)
         {
             if (card == null) return;
             var negatives = card._counters
-                .Where(kv => kv.Value > 0 && IsNegative(kv.Key))
+                .Where(kv => kv.Value > 0 && IsNegative(kv.Key)
+                             && Find(kv.Key).Class != CounterClass.System)
                 .Select(kv => kv.Key)
                 .ToList();
             foreach (var id in negatives)
@@ -1191,8 +1205,3 @@ namespace CardCore.Attribute
         }
     }
 }
-
-/// <summary>
-/// 2026-12-07 新增：系统指示物（CounterClass.System）在净化（PurgeAll）和驱散（ClearAll）时都不清除，
-/// 只能通过特定引擎事件或游戏结束来移除。
-/// </summary>

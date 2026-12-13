@@ -354,7 +354,8 @@ namespace CardCore
         GrantMorph,
 
         /// <summary>减益解除（2026-10-13 新增，白2=净化−1，表行）：移除{target}全部**负面**指示物
-        ///（CounterRules.ClearNegative 极性口径；正面/中性指示物保留——与净化全清的分野），
+        ///（CounterRules.ClearNegative 极性口径；正面/中性指示物保留——与驱散全清的分野；
+        /// 系统指示物不清，2026-12-13——如负面极性的过载），
         /// 横置状态不在此恢复。消费口=RemoveDebuffsHandler（EntityEffectExtensions.RemoveAllDebuffs）。</summary>
         RemoveDebuffs,
 

@@ -180,6 +180,7 @@ namespace SynergyUI
                         ? (string.IsNullOrEmpty(item.PhaseWindowLabel) ? "阶段窗口" : item.PhaseWindowLabel + "窗口")
                         : "效果",
                 IsAttack = item != null && item.IsAttackDeclaration,
+                Step = StepKindOf(item), // 步类型（2026-12-13：播放的线上 / 并行查表键——与上面 Label 的分支同口径）
                 Remaining = e != null ? e.StackSize : 0,
             };
             // 轮内捕获的演出指令随帧入剧本（先冲刷再入队——帧归属唯一）
@@ -193,6 +194,26 @@ namespace SynergyUI
                 frame.Combat = _choreo().CaptureShot(SeatOf); // 攻击步战斗演出（编舞器捕获态——出栈时伤害已齐）
             Film?.Frames.Add(frame);
             _playhead?.Enqueue(frame);
+        }
+
+        /// <summary>步类型判定（2026-12-13 播放「固定的线 / 并行」配置）：伪栈对象按标记（阶段窗 / 攻击宣言 /
+        /// 守卫宣言 / 状态动作）→ 整卡施放 → 触发效果按触发事件分「阶段·回合开始结束时触发」与「其它触发」
+        ///（准备阶段结算的效果 = 触发事件 PhaseStartEvent(Standby)，归前者）→ 起动式异能 → 其它。
+        /// 只读出栈对象自身的字段，不查引擎。</summary>
+        private static BattleStepKind StepKindOf(EffectInstance item)
+        {
+            if (item == null) return BattleStepKind.Other;
+            if (item.IsPhaseWindow) return BattleStepKind.PhaseWindow;
+            if (item.IsAttackDeclaration) return BattleStepKind.AttackDeclaration;
+            if (item.IsGuardDeclaration) return BattleStepKind.GuardDeclaration;
+            if (item.IsSBA) return BattleStepKind.StateAction;
+            if (item.IsCardCast) return BattleStepKind.CardCast;
+            if (item.TriggeringEvent is PhaseStartEvent || item.TriggeringEvent is PhaseEndEvent
+                || item.TriggeringEvent is TurnStartEvent || item.TriggeringEvent is TurnEndEvent)
+                return BattleStepKind.PhaseTriggered;
+            if (item.Type == StackObjectType.TriggeredAbility) return BattleStepKind.Triggered;
+            if (item.Type == StackObjectType.ActivatedAbility) return BattleStepKind.ActivatedAbility;
+            return BattleStepKind.Other;
         }
 
         /// <summary>逆结算轮末（栈排干）：未归帧行转播放器作轮末尾行（有会话=随收尾放出/空轮=即时入列）；

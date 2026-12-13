@@ -596,13 +596,9 @@ namespace SynergyUI
             Action onClick = null, Color? bg = null, Color? fg = null, float? width = null) =>
             Button(name, parent, text, onClick, bg, fg, width, UiStyle.MiniBtnHeight, UiStyle.SmallSize);
 
-        /// <summary>绑定/克隆/新建三段式按钮（2026-10-03 手改预制体约定）：
-        /// ① parent 子树深度按名找烘焙节点（不要求直接子级——嵌套包装层免疫）——接线点击+更新文本/态色，
-        /// 尺寸样式以节点为准；② 隐藏模板 tpl-&lt;name&gt;（parent 直属）克隆后同上；③ 都无走 Button 工厂
-        /// （建在 fallbackParent ?? parent，并 LogWarning 暴露断线）。
-        /// 刷新重入安全：先清运行时监听再挂（烘焙按钮勿带序列化 onClick，会被覆盖语义）。</summary>
         /// <summary>烘焙按钮单名精确绑定（2026-10-07 兜底退役）：按名深找节点→绑 UButton/回写文案与配色；
-        /// 缺节点 LogError 返回 null——不再克隆 tpl- 模板、不再代码补建。</summary>
+        /// 缺节点 LogError 返回 null——不再克隆 tpl- 模板、不再代码补建。
+        /// 刷新重入安全：先清运行时监听再挂（烘焙按钮勿带序列化 onClick，会被覆盖语义）。</summary>
         public static UButton BindableButton(string name, RectTransform parent, string text,
             Action onClick = null, Color? bg = null, Color? fg = null)
         {

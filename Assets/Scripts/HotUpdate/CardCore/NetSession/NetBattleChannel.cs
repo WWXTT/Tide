@@ -681,7 +681,9 @@ namespace CardCore.Network
         /// 断线判负语义按认输收口，GameOverReason 不另设值防序列化面扩张），走引擎正规终局链
         ///（EndGame→GameOverEvent→OnGameOver：摘要双发/胜负落档/阶段 Finished），房主端自然弹
         /// 终局结算（胜）——「中性提示+回大厅」由终局画面承担。未决反问先作废（断开方的选格/
-        /// 反问悬着会卡泵）。引擎非 Running（已在终局）时回落作废口径（胜负已定不重复结算）。</summary>
+        /// 反问悬着会卡泵）。引擎非 Running（已在终局）时回落作废口径（胜负已定不重复结算）。
+        /// <paramref name="seat"/> = **引擎座位**（Player1=0，即连接的 MatchSeat），非椅子号——椅子号与
+        /// 引擎座位只在「0 号椅先手」的局里相同（StartMatch：先手椅位→引擎座位 0）。</summary>
         internal void EndByDisconnect(int seat, string nickname)
         {
             var core = GameCore.Instance;
@@ -833,14 +835,23 @@ namespace CardCore.Network
             // 二期 B（v18 EventFeed）：AI 填位=Full（NetClientBrain 观察，隐藏过滤照旧）；
             // 人类座位/观战=FxOnly（演出白名单子集——NetFxEventWhitelist 单源，逐条过滤）；
             // None 不发。日志与终局文本由行流/MatchLogFull 承担。----
-            var events = NetEventProjector.Events;
-            int total = events.Count;
-            var hiddenBySeat = new Dictionary<int, HashSet<uint>>();
+            // 每帧零无效分配（2026-12-13）：本方法由泵逐帧调用——不再读 NetEventProjector.Events（整表拷贝，
+            // 成本随本局事件总数增长），改取 Count 当本拍上界 + CopySince 按游标切片；字典/列表懒建，
+            // 本拍没有任何成员待收新事件时这一段什么都不分配。分批口径不变（原始下标每 64 条一批）。
+            int total = NetEventProjector.Count;
             bool sentAny = false;
+            Dictionary<int, HashSet<uint>> hiddenBySeat = null; // 懒建（首个待收成员出现时）
+            List<NetEvent> slice = null, batch = null;          // 懒建；拍内复用，每次使用前 Clear
             foreach (var member in _room.AllMembers())
             {
                 if (member.EventFeed == EventFeed.None) continue;
                 if (member.EventCursor >= total) continue;
+                if (hiddenBySeat == null)
+                {
+                    hiddenBySeat = new Dictionary<int, HashSet<uint>>();
+                    slice = new List<NetEvent>(64);
+                    batch = new List<NetEvent>(64);
+                }
                 var fxOnly = member.EventFeed == EventFeed.FxOnly;
                 HashSet<uint> hidden = null;
                 if (!fxOnly && member.MatchSeat >= 0)
@@ -852,18 +863,19 @@ namespace CardCore.Network
                     }
                 }
 
-                var chunk = new List<NetEvent>(64);
-                for (int offset = member.EventCursor; offset < total; offset += 64)
+                slice.Clear();
+                NetEventProjector.CopySince(member.EventCursor, total, slice); // [cursor, total)——与本拍开头的上界同一份快照
+                for (int offset = 0; offset < slice.Count; offset += 64)
                 {
-                    chunk.Clear();
-                    for (int i = 0; i < 64 && offset + i < total; i++)
+                    batch.Clear();
+                    for (int i = 0; i < 64 && offset + i < slice.Count; i++)
                     {
-                        var e = events[offset + i];
+                        var e = slice[offset + i];
                         if (fxOnly && !NetFxEventWhitelist.Allows(e.EventType)) continue; // 演出白名单
-                        chunk.Add(!fxOnly ? NetEventSeatFilter.Filter(e, hidden) : e);
+                        batch.Add(!fxOnly ? NetEventSeatFilter.Filter(e, hidden) : e);
                     }
-                    if (chunk.Count > 0)
-                        member.SendPayload(NetworkMessageType.NetEventBatch, new MsgNetEventBatch { Events = chunk.ToArray() });
+                    if (batch.Count > 0)
+                        member.SendPayload(NetworkMessageType.NetEventBatch, new MsgNetEventBatch { Events = batch.ToArray() });
                 }
                 member.EventCursor = total;
                 sentAny = true;
@@ -914,11 +926,13 @@ namespace CardCore.Network
                     && (_selector == null || !_selector.HasPending));
             if (!stable) return;
 
-            var snapshotCache = new Dictionary<(int seat, bool full), MsgGameStateSync>();
+            // 快照缓存懒建（2026-12-13）：本拍没有任何成员待发快照时不分配（此前稳定帧每帧 new 一个字典）
+            Dictionary<(int seat, bool full), MsgGameStateSync> snapshotCache = null;
             int turnLeft = TurnSecondsLeft; // v14：同一拍所有座位共用同一剩余秒数
             foreach (var member in _room.AllMembers())
             {
                 if (!member.SnapshotDirty) continue;
+                if (snapshotCache == null) snapshotCache = new Dictionary<(int seat, bool full), MsgGameStateSync>();
                 bool full = member.MatchSeat < 0;
                 var key = (member.MatchSeat, full);
                 if (!snapshotCache.TryGetValue(key, out var snapshot))

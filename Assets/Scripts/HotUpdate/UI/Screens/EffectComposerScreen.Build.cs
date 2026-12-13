@@ -258,11 +258,10 @@ namespace SynergyUI
                 .ToList();
             _timingDropdown.SetOptions(labels, 0);
             SyncTimingDropdown();
-            _timingDropdown.Changed += (idx, _) =>
-            {
-                if (idx >= 0 && idx < _timings.Count) _graph.header.TriggerTiming = (int)_timings[idx];
-                RefreshName(); // 时机换档改计价——顶栏合计实时重推导
-            };
+            // 具名处理 + 先退订再挂（2026-12-13 修复）：下拉包装器在 Build 只建一次、界面实例按类型缓存，
+            // 而本方法每次进屏都执行——旧写法（匿名函数 +=）无法退订，进 N 次屏后一次选择会执行 N 遍。
+            _timingDropdown.Changed -= OnTimingChanged;
+            _timingDropdown.Changed += OnTimingChanged;
             float perTurnF = CostDerivationService.TimingCostFactorOf(TriggerTiming.OnAttack);
             float rareF = CostDerivationService.TimingCostFactorOf(TriggerTiming.OnDestroy);
             float multiF = CostDerivationService.TimingCostFactorOf(TriggerTiming.OnDraw);
@@ -278,6 +277,13 @@ namespace SynergyUI
                 + "系数单源=Configs/TimingWeights.json（Bucket 档位 + Factor 系数），改表即同步这里与计价。"
                 + "其余效果无次数限制，仅同一效果每回合超过 30 次按自循环截断。点选项看各时机说明。",
                 idx => idx >= 0 && idx < _timings.Count ? TimingDescZh(_timings[idx]) : null);
+        }
+
+        /// <summary>触发时机下拉变更：写回时机并重算顶栏计价（时机换档改计价——合计实时重推导）。</summary>
+        private void OnTimingChanged(int idx, string _)
+        {
+            if (idx >= 0 && idx < _timings.Count) _graph.header.TriggerTiming = (int)_timings[idx];
+            RefreshName();
         }
 
         /// <summary>时机档位标签（2026-12-03）：一回合一次（生物动作族/双宿主分别标注）/
@@ -312,41 +318,49 @@ namespace SynergyUI
                     ? "自动：条件达成时游戏弹窗问你发不发动；什么时候问由「触发时机」决定，不比拼速度。"
                     : "主动：由你手动发动——发动时才支付费用并横置这张卡。");
             if (_activationDropdown != null)
-                _activationDropdown.Changed += (idx, _) =>
+            {
+                // 同 OnTimingChanged：具名处理 + 先退订再挂（每次进屏执行，防处理函数累加）
+                _activationDropdown.Changed -= OnActivationChanged;
+                _activationDropdown.Changed += OnActivationChanged;
+            }
+        }
+
+        /// <summary>发动方式下拉变更：宿主形状闸/主干钉/法术主动钉的非法选择弹回不改值；合法选择写回并
+        /// 重绑动态数量档与顶栏计价。</summary>
+        private void OnActivationChanged(int idx, string _)
+        {
+            if (idx >= 0 && idx < ActivationChoices.Length)
+            {
+                // 宿主形状闸（2026-10-15 深夜改版）：法术只挂主动、结界禁主动——非法选择弹回不改值
+                var pick = ActivationChoices[idx];
+                // 主干发动方式钉（2026-11-08 规则地基）：四类主动行仅主动、其余引擎行仅自动——非法选择弹回
+                var pin = EngineActivationPin();
+                if (pin != null && pick.value != (int)pin.Value)
                 {
-                    if (idx >= 0 && idx < ActivationChoices.Length)
-                    {
-                        // 宿主形状闸（2026-10-15 深夜改版）：法术只挂主动、结界禁主动——非法选择弹回不改值
-                        var pick = ActivationChoices[idx];
-                        // 主干发动方式钉（2026-11-08 规则地基）：四类主动行仅主动、其余引擎行仅自动——非法选择弹回
-                        var pin = EngineActivationPin();
-                        if (pin != null && pick.value != (int)pin.Value)
-                        {
-                            ShowToast(pin.Value == EffectActivationType.Voluntary
-                                ? "该主干仅主动（附加诅咒/附加祝福=主动效果）"
-                                : "该引擎仅自动（评估口内生于引擎事件）");
-                            SyncActivationVisibility(); // 弹回当前合法值
-                            return;
-                        }
-                        if (HostForbidsVoluntary && pick.value == (int)EffectActivationType.Voluntary)
-                        {
-                            ShowToast("结界只挂自动/光环——主动效果已退役（2026-12-03 用户确认）");
-                            SyncActivationVisibility();
-                            return;
-                        }
-                        if (HostRequiresVoluntary && pick.value != (int)EffectActivationType.Voluntary)
-                        {
-                            ShowToast("法术只挂主动效果（施放时弹窗抉择其一）");
-                            SyncActivationVisibility();
-                            return;
-                        }
-                        _graph.header.ActivationType = pick.value;
-                        NormalizeDynamicCountsForActivation(); // 切到自动：动态数量收 1（结算会再兜底）
-                    }
+                    ShowToast(pin.Value == EffectActivationType.Voluntary
+                        ? "该主干仅主动（附加诅咒/附加祝福=主动效果）"
+                        : "该引擎仅自动（评估口内生于引擎事件）");
+                    SyncActivationVisibility(); // 弹回当前合法值
+                    return;
+                }
+                if (HostForbidsVoluntary && pick.value == (int)EffectActivationType.Voluntary)
+                {
+                    ShowToast("结界只挂自动/光环——主动效果已退役（2026-12-03 用户确认）");
                     SyncActivationVisibility();
-                    RefreshSlots(); // 动态数量档随主动/自动切换重绑（dd-num 选项面）
-                    RefreshName();
-                };
+                    return;
+                }
+                if (HostRequiresVoluntary && pick.value != (int)EffectActivationType.Voluntary)
+                {
+                    ShowToast("法术只挂主动效果（施放时弹窗抉择其一）");
+                    SyncActivationVisibility();
+                    return;
+                }
+                _graph.header.ActivationType = pick.value;
+                NormalizeDynamicCountsForActivation(); // 切到自动：动态数量收 1（结算会再兜底）
+            }
+            SyncActivationVisibility();
+            RefreshSlots(); // 动态数量档随主动/自动切换重绑（dd-num 选项面）
+            RefreshName();
         }
 
         /// <summary>动态数量仅主动效果可用（2026-11-14）：发动方式切离主动时，把主干原子的

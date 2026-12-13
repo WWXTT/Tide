@@ -3,7 +3,7 @@
     {
       "id": "creation",
       "name": "第五课·做卡与卡组",
-      "_说明": "第五课·做卡与卡组（2026-12-13 建；用户定案：教学四=自动效果预留编号位、毕业连战挪教学六、聚光灯强引导、卡组环节=复制预组再改）。无战斗剧本——本条目只带 creationGuide 步骤表，由 TutorialCreationFlow（步骤机+宏检查点差集检测）与 CreationGuide（聚光灯覆盖层）消费；主菜单教学按钮在 NextTutorialId=creation 时分流到 CreationGuide.Start。stages=三个合成界面按序：effect 效果合成器（检查点①效果已保存）→ card 卡牌编辑器（检查点②含新效果的卡已保存）→ deck 卡组构筑（检查点③含新卡的卡组已保存），三检查点走完=本课完成。每段步骤=解说块（intro，点确定推进）在前 + 操作链（do=轮询 until 判据达成才推进，其后可再穿插 intro）在后；段末步必须是 intro（转场/收尾）。target=界面根下节点名或 a/b 作用域路径（a 根下深找、b 在 a 下深找——同名节点并存时限定，如 CardPreView/fields/name），空=全屏压暗无洞；@slotAdd=动态目标（按玩家效果的主动/自动形态取 addeffect/addpassives，文案 {槽型} 同步替换）；fallback=目标不可见时的回落目标（回落期间不压暗不拦截，气泡换 fallbackText）。until 判据单源=CreationGuideOverlay.Probe：effect.atomFilled/effect.saved、card.statsFilled/card.slotAdded/card.effectAttached/card.saved、deck.copied/deck.hasNewCard/deck.saved。断点续课：Creation.guideStep 只记解说块步号，操作链重进从链首重来且已满足的 do 步自动跳过。audio=可选配音文件名（TutorialAudio/{audio}.mp3），现全部留空=纯文字。文案叫法对齐界面：主菜单按钮=效果合成器/卡牌编辑器/卡组构筑。改课只改本文件，验证=Tools/验证/创作课（教学五）。",
+      "_说明": "第五课·做卡与卡组（2026-12-13 建；用户定案：教学四=自动效果预留编号位、毕业连战挪教学六、聚光灯强引导、卡组环节=复制预组再改）。无战斗剧本——本条目只带 creationGuide 步骤表，由 TutorialCreationFlow（步骤机+宏检查点差集检测）与 CreationGuide（聚光灯覆盖层）消费；主菜单教学按钮在 NextTutorialId=creation 时分流到 CreationGuide.Start。stages=三个合成界面按序：effect 效果合成器（检查点①效果已保存）→ card 卡牌编辑器（检查点②含新效果的卡已保存）→ deck 卡组构筑（检查点③含新卡的卡组已保存），三检查点走完=本课完成。每段步骤=解说块（intro，点确定推进）在前 + 操作链（do=轮询 until 判据达成才推进，其后可再穿插 intro）在后；段末步必须是 intro（转场/收尾）。target=界面根下节点名或 a/b 作用域路径（a 根下深找、b 在 a 下深找——同名节点并存时限定，如 CardPreView/fields/name），空=全屏压暗无洞；@slotAdd=动态目标（按玩家效果的主动/自动形态取 addeffect/addpassives，文案 {槽型} 同步替换）；fallback=目标不可见时的回落目标（回落期间不压暗不拦截，气泡换 fallbackText）。until 判据单源=CreationGuideOverlay.Probe：effect.atomFilled/effect.saved、card.statsFilled/card.slotAdded/card.effectAttached/card.saved、deck.copied/deck.hasNewCard/deck.saved。断点续课：Creation.guideStep 只记解说块步号，操作链重进从链首重来且已满足的 do 步自动跳过。audio=可选配音文件名（TutorialAudio/{audio}.mp3），现全部留空=纯文字。文案叫法对齐界面：主菜单按钮=效果合成器/卡牌编辑器/卡组构筑。改课只改本文件，验证=Tools/验证/创作课（教学五）（编辑态：步骤表结构/目标节点/字形/状态机）+ Tools/验证/创作课（教学五）Play走查（Play 态真点击走完全课，会写真实数据须还原）——改 target/until/文案后两道都跑。",
       "creationGuide": {
         "stages": [
           {
@@ -86,13 +86,13 @@
               {
                 "type": "intro",
                 "target": "CardPreView/fields/name",
-                "text": "这里给卡起名字。\n留空也能保存，系统会用卡的 ID 当名字。"
+                "text": "这里给卡起名字。默认叫「新建·1」，可以改成你想要的；留空也能保存，系统会用卡的 ID 当名字。"
               },
               {
                 "type": "do",
                 "target": "CardPreView/fields/attribute",
                 "until": "card.statsFilled",
-                "text": "生物必须填攻击和生命。\n在两个输入框里各填一个数字（费用会跟着自动变化）。"
+                "text": "生物要有攻击和生命。\n在两个输入框里各填一个大于 0 的数字——费用会跟着自动变化。"
               },
               {
                 "type": "intro",

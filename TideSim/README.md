@@ -65,6 +65,7 @@ dotnet run --project TideSim -- --blue-winter-ab    # 新旧蓝策略 A/B（2026
 dotnet run --project TideSim -- --chain-cast        # 连锁直伤：两张法术各付一次代价（1 生物时第二张效果无效）+ 参照快照
 dotnet run --project TideSim -- --deck-rule         # 卡组校验：代价×门奖励互斥（含改版前活体炸弹负例）
 dotnet run --project TideSim -- --keyword-scenario  # 教学二关键词课常驻回归口
+dotnet run --project TideSim -- --aura-scenario    # 教学四光环课常驻回归口（2026-12-13：结构 + 数据对账 + 三段引擎断言）
 dotnet run --project TideSim -- --hunt-reset        # 狩猎击杀重置探针
 dotnet run --project TideSim -- --freeze-land-probe # 冻结扩地牌探针
 ```

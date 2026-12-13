@@ -13,7 +13,10 @@ namespace CardCore.Editor
         [MenuItem("Tools/一键刷新配置")]
         public static void RefreshConfig()
         {
-            string batpath = "E:\\UnityProject\\Tide\\Config";
+            // 配置目录=工程根/Config（2026-12-13 修复）：原硬编码 "E:\UnityProject\Tide\Config" 是旧盘符路径，
+            // 工程挪到桌面后该路径已不存在（菜单一点即报「找不到配置生成脚本」）；改由 Application.dataPath
+            //（编辑器下=<工程根>/Assets）回推工程根，换盘/换机不再失效。
+            string batpath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Config"));
             string genBatPath = Path.Combine(batpath, "export_attribute.bat");
 
             if (!File.Exists(genBatPath))

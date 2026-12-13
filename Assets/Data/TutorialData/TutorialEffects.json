@@ -3846,6 +3846,29 @@
           }
         }
       ]
+    },
+    {
+      "id": "192F85E9",
+      "name": "离散仪典",
+      "hash": "192F85E9",
+      "timing": 0,
+      "activation": 0,
+      "cost": [
+        6.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "steps": [
+        {
+          "kind": 0,
+          "atom": {
+            "refId": "c752bd98",
+            "str": "DamageCap"
+          }
+        }
+      ]
     }
   ]
 }

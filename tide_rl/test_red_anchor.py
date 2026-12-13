@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""自锚离线单测（2026-12-11 红单锚；2026-12-12 扩红/蓝双卡组）——纯 jax 合成批，不连 Unity。
+"""自锚离线单测（2026-12-11 红单锚；2026-12-12 扩红/蓝双卡组；2026-12-13 加绿族）——纯 jax 合成批，不连 Unity。
 
 合成批工具（synth_obs / _FakeEnv 等）从 test_encoder_shapes.py 借用；本文件自成一套
 （那套 14 段里 test_layout / test_ppo_update 仍是旧口径，已与现行布局/签名对不上，另案处理）。
-文件名沿用红锚时期的历史名；[8] 起是扩蓝时补的双卡组口径。
+文件名沿用红锚时期的历史名；[8] 起是扩蓝时补的双卡组口径，[11] 是加绿族时补的三族口径。
 
 覆盖：
   [1] 默认关 = 零行为差：同一批数据、同一份初始参数下，新代码（锚关闭）与加自锚之前的实现
@@ -26,6 +26,12 @@
       下标对齐；加蓝锚不改红锚那三项；只开蓝锚时元组只剩蓝的 3 项。
   [10] 训练侧入批 anchor_batch（掩码与入批行对齐、关闭的族不占位、更新前读数）+ 参数校验
       validate_anchor_args（两族同卡组拒 / 缺参照拒 / 模型侧卡组不含锚定卡组拒）+ stats 字段。
+  [11] 三族（绿）：族顺序 red、blue、green 固定，关着的族不占位；诊断 17+3K、下标对齐；各锚只在
+      自己的锚行上平均、loss 线性；按所在局卡组分掩码（红 / 绿 / 蓝互不重叠）；stats 绿七键同形；
+      校验：不同族同卡组拒、关着的族不参与查重。
+  [12] 红蓝双锚零差：红、蓝同开（各 coef 20）时，加绿族之后与之前（.ztmp/anchor_preedit3/ 改前快照；
+      缺文件则跳过并说明）同批同步，loss、诊断 23 项、更新后全部参数逐位相同；入批读数与 stats 的
+      红蓝 14 键逐值相同。
 
 运行（tide_rl 目录下）：python test_red_anchor.py
 """
@@ -51,6 +57,8 @@ from test_encoder_shapes import _FakeEnv, flat, synth_obs, to_batch
 _PREEDIT = Path(__file__).resolve().parent.parent / ".ztmp" / "anchor_preedit" / "train_tide_complete.py"
 # 扩双卡组之前的单红锚实现（2026-12-12 改前快照）→ [8] 逐位对拍；训练副本里没有 → [8] 跳过
 _PREEDIT2 = Path(__file__).resolve().parent.parent / ".ztmp" / "anchor_preedit2" / "train_tide_complete.py"
+# 加绿族之前的红蓝双锚实现（2026-12-13 改前快照）→ [12] 逐位对拍；训练副本里没有 → [12] 跳过
+_PREEDIT3 = Path(__file__).resolve().parent.parent / ".ztmp" / "anchor_preedit3" / "train_tide_complete.py"
 
 
 def make_batch(seed_env=17, seed_key=3, n=16, ep_lens=(8,), id_drop=0.5):
@@ -86,7 +94,7 @@ def perturb_actor(params, rng, std):
 def batch_args(ttc_mod, data, adv, ret, anchors=()):
     """按 ppo_update 的位置参数顺序拼批（标签类全零 = 各辅助头分母护栏 → 不计）。
 
-    anchors = [(锚行掩码 (N,), 参照 log-prob (N, MAX_ACTIONS)), ...]，顺序 red、blue。
+    anchors = [(锚行掩码 (N,), 参照 log-prob (N, MAX_ACTIONS)), ...]，顺序 = 模块的 ANCHOR_FAMILIES 中启用者。
     按模块年代适配三种签名：加自锚之前（无锚参）/ 单红锚（末尾两个数组）/ 现（两个元组）——
     靠模块属性辨认：现有 ANCHOR_FAMILIES；单红锚期有 red_anchor_mask；再往前两者皆无。"""
     n = len(data["actions"])
@@ -459,6 +467,57 @@ def test_single_red_matches_premark():
           f"{len(g_o)} 叶参数最大差 {diff:.1e}")
 
 
+def test_dual_matches_pregreen():
+    """[12] 红蓝双锚同开（各 coef 20，与两段式实验口径同）：加绿族之后 vs 之前，一步 PPO 逐位相同。"""
+    if not _PREEDIT3.exists():
+        print(f"[12] 红蓝双锚零差对拍 SKIPPED：找不到改前快照 {_PREEDIT3}（在训练副本里跑属正常）")
+        return
+    agent, params, data, adv, ret = make_batch()
+    n = len(data["actions"])
+    student = perturb_actor(params, np.random.default_rng(17), 0.3)
+    b_obs, b_rs = ttc.stack_obs(data["obs"]), ttc.stack_rstates(data["rstates"])
+    idk, ban = jnp.asarray(data["id_keep"]), jnp.zeros((n, MAX_ACTIONS), jnp.bool_)
+    ref_logp = ttc.make_ref_logp(agent)
+    ref_lp = ref_logp(params, b_rs, b_obs, idk, ban)
+    ref_bp = ref_logp(perturb_actor(params, np.random.default_rng(23), 0.2), b_rs, b_obs, idk, ban)
+    m_r = np.array([i % 3 == 0 for i in range(n)], np.float32)       # 锚行是批的子集（对齐真实批）
+    m_b = np.array([i % 3 == 1 for i in range(n)], np.float32)
+    spec = importlib.util.spec_from_file_location("ttc_pregreen", _PREEDIT3)
+    old = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(old)
+    a_old = old.Args()
+    a_old.red_anchor_coef, a_old.red_anchor_params = 20.0, "x"
+    a_old.blue_anchor_coef, a_old.blue_anchor_params = 20.0, "y"
+    a_new = ttc.Args()
+    a_new.red_anchor_coef, a_new.red_anchor_params = 20.0, "x"
+    a_new.blue_anchor_coef, a_new.blue_anchor_params = 20.0, "y"
+    assert old.ANCHOR_FAMILIES == ("red", "blue") and ttc.ANCHOR_FAMILIES == ("red", "blue", "green")
+    assert ttc.anchor_coefs_of(a_new) == (20.0, 20.0)
+    ts = TrainState.create(apply_fn=agent.apply, params=student, tx=train_like_tx())
+    both = [(m_r, ref_lp), (m_b, ref_bp)]
+    ts_o, loss_o, d_o = old.make_ppo_update(a_old)(ts, *batch_args(old, data, adv, ret, both))
+    ts_n, loss_n, d_n = ttc.make_ppo_update(a_new)(ts, *batch_args(ttc, data, adv, ret, both))
+    assert len(d_o) == 23 and len(d_n) == 23, (len(d_o), len(d_n))
+    assert loss_o == loss_n, (float(loss_o), float(loss_n))
+    assert all(float(x) == float(y) for x, y in zip(d_o, d_n)), [
+        (i, float(x), float(y)) for i, (x, y) in enumerate(zip(d_o, d_n)) if float(x) != float(y)]
+    g_o, g_n = flat(ts_o.params), flat(ts_n.params)
+    diff = max(float(jnp.max(jnp.abs(g_o[k] - g_n[k]))) for k in g_o)
+    assert diff == 0.0, f"红蓝双锚新旧实现一步更新后参数应逐位相同，最大差 {diff:.3e}"
+    # 训练侧读数（anchor_batch + stats 七键）：红蓝两族的 14 键逐值相同，新代码多出绿的 7 键（全 0）
+    pre_o = old.anchor_batch({"red": params, "blue": params}, a_old, [data], ref_logp, params, b_rs, b_obs, idk, ban)
+    pre_n = ttc.anchor_batch({"red": params, "blue": params}, a_new, [data], ref_logp, params, b_rs, b_obs, idk, ban)
+    assert pre_o[2]["red"] == pre_n[2]["red"] and pre_o[2]["blue"] == pre_n[2]["blue"]
+    assert len(pre_o[0]) == len(pre_n[0]) == 2 and pre_n[2]["green"] == {"rows": 0, "kl_pre": 0.0, "hit_pre": 0.0}
+    st_o = old.anchor_stat_default(a_old, {"red": params, "blue": params})
+    st_n = ttc.anchor_stat_default(a_new, {"red": params, "blue": params})
+    for fam in ("red", "blue"):
+        assert old.anchor_stats_fields(st_o, fam) == ttc.anchor_stats_fields(st_n, fam), fam
+    assert ttc.anchor_stats_fields(st_n, "green")["green_anchor_kl"] == 0.0
+    print(f"[12] 红蓝双锚零差 OK: 与加绿前快照同批同步 → loss {float(loss_n):.6f} 相同、诊断 23 项逐位相同、"
+          f"{len(g_o)} 叶参数最大差 {diff:.1e}；入批读数与 stats 红蓝 14 键逐值相同，绿 7 键全 0")
+
+
 def test_dual_anchor():
     agent, params, data, adv, ret = make_batch()
     n = len(data["actions"])
@@ -612,6 +671,113 @@ def test_anchor_batch_and_validation():
           f"只开蓝 / 全关的元组长度 {len(m1)} / {len(m0)} | stats 七键同形 | 校验 4 类拒绝全中")
 
 
+def test_triple_anchor():
+    """[11] 三族（2026-12-13 加绿）：族顺序 red、blue、green 固定，与开了哪些族无关——关着的族不占位，
+    ppo_update 的锚项循环按 anchor_coefs_of 的顺序取用，诊断元组 = 17 + 3K。"""
+    # — loss 侧：三锚同开（合成掩码按行号三等分；参照三份互不相同的策略）—
+    agent, params, data, adv, ret = make_batch()
+    n = len(data["actions"])
+    student = perturb_actor(params, np.random.default_rng(31), 0.3)
+    b_obs, b_rs = ttc.stack_obs(data["obs"]), ttc.stack_rstates(data["rstates"])
+    idk, ban = jnp.asarray(data["id_keep"]), jnp.zeros((n, MAX_ACTIONS), jnp.bool_)
+    ref_logp = ttc.make_ref_logp(agent)
+    refs = [ref_logp(params, b_rs, b_obs, idk, ban),                                     # 红
+            ref_logp(perturb_actor(params, np.random.default_rng(23), 0.2), b_rs, b_obs, idk, ban),   # 蓝
+            ref_logp(perturb_actor(params, np.random.default_rng(37), 0.15), b_rs, b_obs, idk, ban)]  # 绿
+    idx = np.arange(n)
+    ms = [np.float32(idx % 3 == k) for k in range(3)]
+    assert sum(int(m.sum()) for m in ms) == n
+    a = ttc.Args()
+    a.red_anchor_coef, a.red_anchor_params = 20.0, "x"
+    a.blue_anchor_coef, a.blue_anchor_params = 7.0, "y"
+    a.green_anchor_coef, a.green_anchor_params = 3.0, "z"
+    assert ttc.anchor_coefs_of(a) == (20.0, 7.0, 3.0), "顺序须为 ANCHOR_FAMILIES：red、blue、green"
+    ts = TrainState.create(apply_fn=agent.apply, params=student, tx=optax.adam(0.0))
+    _, loss, d = ttc.make_ppo_update(a)(ts, *batch_args(ttc, data, adv, ret, list(zip(ms, refs))))
+    assert len(d) == 26, len(d)
+    cur = ref_logp(student, b_rs, b_obs, idk, ban)
+    rows = [row_kl(r, cur) for r in refs]
+    kls, hits, cnts = [], [], []
+    for k in range(3):
+        kl_k, hit_k, cnt_k = (float(x) for x in d[17 + 3 * k: 20 + 3 * k])
+        want_k = (rows[k] * ms[k]).sum() / ms[k].sum()
+        assert abs(kl_k - want_k) < 1e-5, (k, kl_k, want_k)        # 各锚只在自己的锚行上平均
+        assert cnt_k == float(ms[k].sum())
+        kls.append(kl_k), hits.append(hit_k), cnts.append(cnt_k)
+    want = (float(d[0]) + a.vf_coef * float(d[1]) - a.ent_coef * float(d[2])
+            + a.aux_coef * float(d[5]) + a.mask_aux_coef * float(d[6])
+            + a.keep_aux_coef * float(d[7]) + a.belief_aux_coef * float(d[8])
+            + a.gate_aux_coef * float(d[10]) + a.teacher_bc_coef * float(d[12])
+            + 20.0 * kls[0] + 7.0 * kls[1] + 3.0 * kls[2])
+    assert abs(float(loss) - want) < 1e-4, (float(loss), want)
+    # 蓝关着：元组里只剩红、绿两份且顺序仍是 red、green（蓝不占位）；三项读数与三锚同开时逐位相同
+    a2 = ttc.Args()
+    a2.red_anchor_coef, a2.red_anchor_params = 20.0, "x"
+    a2.green_anchor_coef, a2.green_anchor_params = 3.0, "z"
+    assert ttc.anchor_coefs_of(a2) == (20.0, 3.0)
+    _, loss2, d2 = ttc.make_ppo_update(a2)(ts, *batch_args(ttc, data, adv, ret, [(ms[0], refs[0]), (ms[2], refs[2])]))
+    assert len(d2) == 23, len(d2)
+    assert [float(x) for x in d2[17:20]] == [kls[0], hits[0], cnts[0]]
+    assert [float(x) for x in d2[20:23]] == [kls[2], hits[2], cnts[2]]
+    assert abs(float(loss2) - (want - 7.0 * kls[1])) < 1e-4, "去掉蓝锚后 loss 应恰好多出 −7·KL_蓝"
+    # 只开绿：元组只有绿的 3 项
+    a3 = ttc.Args()
+    a3.green_anchor_coef, a3.green_anchor_params = 3.0, "z"
+    assert ttc.anchor_coefs_of(a3) == (3.0,)
+    _, loss3, d3 = ttc.make_ppo_update(a3)(ts, *batch_args(ttc, data, adv, ret, [(ms[2], refs[2])]))
+    assert len(d3) == 20 and abs(float(d3[17]) - kls[2]) < 1e-6
+    assert abs(float(loss3) - (want - 20.0 * kls[0] - 7.0 * kls[1])) < 1e-4
+
+    # — 训练侧入批：锚行按所在局的模型卡组分（学习者 7 行 = 红 2 / 绿 2 / 蓝 3），红、绿参照 = 当前策略 —
+    agent_t, params_t, data_t = themed_rollout()
+    learner = np.asarray([bool(x) for x in data_t["learner"]])
+    n_t = int(learner.sum())
+    b_obs_t = ttc.stack_obs([o for o, m in zip(data_t["obs"], learner) if m])
+    b_rs_t = ttc.stack_rstates([r for r, m in zip(data_t["rstates"], learner) if m])
+    idk_t = jnp.asarray(data_t["id_keep"][learner])
+    ban_t = jnp.zeros((n_t, MAX_ACTIONS), jnp.bool_)
+    rl = ttc.make_ref_logp(agent_t)
+    args = ttc.Args()
+    args.red_anchor_coef = args.blue_anchor_coef = args.green_anchor_coef = 20.0
+    masks, mrefs, pre = ttc.anchor_batch(
+        {"red": params_t, "blue": perturb_actor(params_t, np.random.default_rng(41), 0.1), "green": params_t},
+        args, [data_t], rl, params_t, b_rs_t, b_obs_t, idk_t, ban_t)
+    got = [[bool(x) for x in np.asarray(m)] for m in masks]
+    assert got == [[1, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 1, 1], [0, 0, 1, 1, 0, 0, 0]], got    # 顺序 red、blue、green
+    assert len(mrefs) == 3 and all(r.shape == (n_t, MAX_ACTIONS) for r in mrefs)
+    assert pre["green"]["rows"] == 2 and pre["green"]["kl_pre"] == 0.0 and pre["green"]["hit_pre"] == 1.0, \
+        "绿参照=当前 → 弹簧在原点"
+    assert pre["blue"]["kl_pre"] > 0.0
+    # stats：绿七键同形；默认全关时三族全 0、顺序 red、blue、green
+    keys = ("kl_pre", "hit_pre", "kl", "hit_rate", "rows", "coef", "theme")
+    st = ttc.anchor_stat_default(ttc.Args(), {})
+    fg = ttc.anchor_stats_fields(st, "green")
+    assert list(st) == ["red", "blue", "green"]
+    assert set(fg) == {f"green_anchor_{k}" for k in keys}
+    assert fg["green_anchor_theme"] == "" and fg["green_anchor_coef"] == 0.0 and fg["green_anchor_rows"] == 0
+    assert ttc.load_green_anchor_params(ttc.Args(), {}) is None, "绿族同式：coef=0 应恒 None"
+    # 校验：三族各锚各的放行；绿锚到蓝的卡组 → 拒（查重不分先后）；关着的族不参与查重
+    v = ttc.Args()
+    v.model_theme = "all"
+    for fam in ("red", "blue", "green"):
+        setattr(v, f"{fam}_anchor_coef", 20.0)
+        setattr(v, f"{fam}_anchor_params", fam)
+    ttc.validate_anchor_args(v)
+    v.green_anchor_theme = "blue"
+    try:
+        ttc.validate_anchor_args(v)
+        raise AssertionError("三族里两族锚同一卡组应拒")
+    except SystemExit as exc:
+        assert "同时被 blue_anchor 与 green_anchor 锚定" in str(exc)
+    v.green_anchor_coef = 0.0
+    ttc.validate_anchor_args(v)                                       # 绿关着 → 卡组重复不算
+    print(f"[11] 三族 OK: 顺序 red、blue、green | 诊断 {len(d)} 项 = 17+3×3 | "
+          f"KL {kls[0]:.4f} / {kls[1]:.4f} / {kls[2]:.4f} 各在自己的锚行上平均 | "
+          f"loss = Σ分项 + 20×红 + 7×蓝 + 3×绿 | 蓝关 → 23 项、红绿读数逐位不变；只开绿 → 20 项 | "
+          f"入批锚行 红 {pre['red']['rows']} / 蓝 {pre['blue']['rows']} / 绿 {pre['green']['rows']} 不重叠且铺满 | "
+          f"绿参照=当前：KL {pre['green']['kl_pre']:.1e} | 校验：绿锚到蓝的卡组拒")
+
+
 if __name__ == "__main__":
     test_off_is_zero_diff()
     test_anchor_at_reference()
@@ -621,6 +787,8 @@ if __name__ == "__main__":
     test_load_validation()
     test_loss_linear()
     test_single_red_matches_premark()
+    test_dual_matches_pregreen()
     test_dual_anchor()
     test_anchor_batch_and_validation()
-    print("\n自锚单测（红 + 蓝）全部通过 ✔")
+    test_triple_anchor()
+    print("\n自锚单测（红 + 蓝 + 绿）全部通过 ✔")

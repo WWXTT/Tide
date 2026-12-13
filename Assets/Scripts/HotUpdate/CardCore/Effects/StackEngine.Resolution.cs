@@ -84,7 +84,10 @@ namespace CardCore
         /// </summary>
         private async UniTask BeginResolution()
         {
-            GameActions.Crumb($"CF-res-begin stack={_stack.Count} items={string.Join(",", _stack.Select(DescribeStackObject))}");
+            // 取证面包屑默认关闭（CrumbEnabled 仅验证器置位）：栈对象描述串（LINQ Select + string.Join）
+            // 只在开启时拼——每次结算开始的零分配（2026-12-13）。DescribeStackObject 纯读无副作用。
+            if (GameActions.CrumbEnabled)
+                GameActions.Crumb($"CF-res-begin stack={_stack.Count} items={string.Join(",", _stack.Select(DescribeStackObject))}");
             _speedCounter.BeginResolution();
             _waitingForPlayer = false;
 

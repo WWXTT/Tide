@@ -77,6 +77,8 @@ namespace CardCore.Network
     /// miss 时全区域扫描重建（双方 Hand/Battlefield/Graveyard/Exile/Deck/ElementPool/Activation/
     /// FieldZone，≤200 张，O(n) 可忽略）。
     /// 卡在发动区（cast 上栈期间）也在 Zone 扫描覆盖内——MoveCard 先进 Activation 再 PushCardCast。
+    /// 生命周期：纯记忆缓存，GameCore.Reset 每局清空（2026-12-13；此前只有验证器 M3 对拍清，
+    /// 静态字典钉住历局全部卡牌不回收）。清空与既有登记/查找同在引擎线程（本类全程无锁，沿用该串行前提）。
     /// </summary>
     public static class NetEntityDirectory
     {

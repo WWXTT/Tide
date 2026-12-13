@@ -110,7 +110,9 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>步帧构造（StackResolutionEnd）：挂轮内 op/攻击演出/可归帧行，投播放器+录剧本。</summary>
+        /// <summary>步帧构造（StackResolutionEnd）：挂轮内 op/攻击演出/可归帧行，投播放器+录剧本。
+        /// 步类型只认得出攻击宣言（见了 AttackDeclarationEvent）——下行事件流不带结算项类型，其余帧
+        /// 记 Unknown=按线上处理（全串行；2026-12-13 播放「固定的线 / 并行」配置的联机缺口）。</summary>
         private void BuildStepFrame(NetEvent endEvent)
         {
             var frame = new BattleFrame
@@ -119,6 +121,7 @@ namespace SynergyUI
                 LastEventId = endEvent.EventId,
                 Remaining = MapInt(endEvent, "StackSize"),
                 IsAttack = _stepAttack,
+                Step = _stepAttack ? BattleStepKind.AttackDeclaration : BattleStepKind.Unknown,
                 Combat = _stepCombat,
                 Label = _stepAttack ? "攻击宣言" : "结算",
             };

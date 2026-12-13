@@ -22,9 +22,6 @@ namespace CardCore.Attribute
             if (handler == null) return;
 
             _handlers[handler.EffectType] = handler;
-
-            var config = AtomicEffectTable.GetByType(handler.EffectType);
-       
         }
 
         /// <summary>
@@ -1099,11 +1096,6 @@ namespace CardCore.Attribute
                 Build(Math.Min(need, candidates.Count), need, title));
             return pickedN != null && pickedN.Count > 0 ? pickedN : null;
         }
-
-        /// <summary>按域+filter 解析候选（域模型统一口径；TargetDomainService 预检复用）。
-        /// 2026-11-30 2.5b：旧 (kinds,filter,ctx,axis) 签名与 TargetResolver kinds 回落路径随
-        /// kinds 退场删除——候选唯一来源=TargetAxis。</summary>
-
 
         /// <summary>
         /// 获取所有已注册的效果类型

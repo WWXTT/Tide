@@ -224,10 +224,11 @@ namespace CardCore.Attribute.Handlers
     // ======================= 净化 =======================
 
     /// <summary>
-    /// 净化（2026-09-09 语义重定义：变回生物原有状态）：
+    /// 净化（原子表行名「驱散」；2026-09-09 语义重定义：变回生物原有状态）：
     /// 保留卡面本体关键词（Printed）与设置类（Setting——设置后即「原本属性效果」）；
     /// 清除战中附加关键词（Temp 等其余轨），
-    /// 以及全部指示物（CounterRules.PurgeAll——含 Exception 生效自减层，属性层先反向回写）。
+    /// 以及除系统指示物外的全部指示物（CounterRules.PurgeAll——含 Exception 生效自减层，属性层先反向回写；
+    /// 系统指示物不受净化与驱散影响，用户 2026-12-13 定案，PurgeAll 自 2026-12-07 起豁免）。
     /// 神佑净化抗性已随 2026-10-13 神佑删除退役（PurgeProtectedKeywords 豁免名单同步删除）。
     /// 事件：CleanseEvent。
     /// </summary>
@@ -242,7 +243,7 @@ namespace CardCore.Attribute.Handlers
                 if (target == null) continue;
 
                 KeywordRules.PurifyKeywords(target); // 关键词按轨别清（保留 Printed/Setting）
-                CounterRules.PurgeAll(target);       // 指示物全清（含生效自减层，属性层先反向回写）
+                CounterRules.PurgeAll(target);       // 指示物清除（含生效自减层，属性层先反向回写；系统指示物不清）
 
                 // 净化总是播报（即使目标本就干净，也确认净化时点）
                 PublishEvent(new CleanseEvent
@@ -256,9 +257,10 @@ namespace CardCore.Attribute.Handlers
         protected override string DescribeTemplate(AtomicEffectInstance effect) => "净化目标：变回原有状态（清临时赋予与指示物，保留本体与设置）";
     }
 
-    /// <summary>减益解除（2026-10-13，白2=净化−1）：移除目标全部**负面**指示物
-    ///（ClearNegative 极性口径——正面/中性保留，与净化全清分野）；横置不在此恢复。
-    /// 中性变形指示物不受影响（临摹状态在）。</summary>
+    /// <summary>减益解除（2026-10-13，白2=净化−1；原子表行名「净化」）：移除目标全部**负面**指示物
+    ///（ClearNegative 极性口径——正面/中性保留，与驱散全清分野）；横置不在此恢复。
+    /// 中性变形指示物不受影响（临摹状态在）。系统指示物不清（用户 2026-12-13 定案：系统指示物不受净化与
+    /// 驱散影响——负面极性的过载只由 CardEffectBudget.OnNewTurn 移除，此前会被本原子剥掉）。</summary>
     public class RemoveDebuffsHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.RemoveDebuffs;

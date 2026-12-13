@@ -210,7 +210,7 @@ namespace CardCore.Network
                 conn.Nickname = string.IsNullOrEmpty(join.Nickname) ? $"观战者{_spectators.Count + 1}" : join.Nickname;
                 conn.OpenId = join.OpenId ?? "";
                 // 中途观战从当前时点看起（历史事件/快照不回放——M2 简化，回放属 M4 重连范畴）
-                conn.EventCursor = NetEventProjector.Events.Count;
+                conn.EventCursor = NetEventProjector.Count;
                 conn.SnapshotDirty = _phase == NetRoomPhase.Playing;
                 _spectators.Add(conn);
                 if (conn.IsHost) _host = conn;
@@ -239,7 +239,7 @@ namespace CardCore.Network
                     conn.MatchSeat = -1;
                     conn.Nickname = string.IsNullOrEmpty(join.Nickname) ? $"观战者{_spectators.Count + 1}" : join.Nickname;
                     conn.OpenId = join.OpenId ?? "";
-                    conn.EventCursor = NetEventProjector.Events.Count; // 与 AsSpectator 同口径（从当前时点看）
+                    conn.EventCursor = NetEventProjector.Count; // 与 AsSpectator 同口径（从当前时点看）
                     conn.SnapshotDirty = _phase == NetRoomPhase.Playing;
                     _spectators.Add(conn);
                     if (conn.IsHost) _host = conn;
@@ -376,7 +376,7 @@ namespace CardCore.Network
                 _rankedAck[seat] = null;
                 conn.ChairSeat = -1;
                 conn.MatchSeat = -1;
-                conn.EventCursor = NetEventProjector.Events.Count; // Waiting 期恒 0，与观战同口径
+                conn.EventCursor = NetEventProjector.Count; // Waiting 期恒 0，与观战同口径
                 conn.SnapshotDirty = false;
                 _spectators.Add(conn);
                 _roomStateDirty = true;
@@ -462,7 +462,10 @@ namespace CardCore.Network
                     // 断开方判负走引擎正规终局（摘要/胜负落档），房主端弹终局结算=「中性提示+回大厅」；
                     // 引擎非 Running（已在终局）回落作废口径。重连/托管/判定增强=权威服务器部署后再议
                     //（2026-12-04 清理：原引用 docs/拓展方向.md §10 作废——该 memo 已删，且从无 §10 这一节）。
-                    _battle.EndByDisconnect(seat, conn.Nickname);
+                    // 传引擎座位（conn.MatchSeat）而非椅子号（2026-12-13 修复）：EndByDisconnect 按引擎座位
+                    //（Player1=0）找断开方；引擎座位=椅子号是否本局先手（StartMatch 映射），先手椅位掷币决定——
+                    // 此前传椅子号，1 号椅先手的局里断线判负落在还连着的对家身上。
+                    _battle.EndByDisconnect(conn.MatchSeat, conn.Nickname);
                     break;
 
                 case NetRoomPhase.Finished:

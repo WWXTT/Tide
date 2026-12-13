@@ -440,7 +440,9 @@ namespace CardCore.AI
         /// <summary>
         /// 连锁响应（2026-11-13 削弱版收缩）：**我的攻击被守卫拦下时**（对手宣告阻拦 → 攻方响应窗），
         /// 3 红只够一张血偿——用它把守卫打死，守卫结算失效 → 攻击回到原目标。
-        /// 抉择：开路后本回合剩余伤害够斩 → 打；否则只是打死一个守卫也不亏（5 伤换守卫）。
+        /// 抉择（2026-12-13 死分支收口）：血偿打不死守卫 → 让过；打得死就打。原写法分「够斩→打 /
+        /// 不够斩→换守卫也不亏」两臂，但两臂返回值相同，斩杀预估（CanFinishAfterOpen）不参与决策，
+        /// 已连同其纯读计算一并删除——行为逐局不变。
         /// 连击已于 2026-11-13 除组；活体炸弹已随 2026-11-30 出组整删，响应窗只剩血偿一条线。
         /// 其余响应面（防守方守卫决策等）一律交回内置启发（返回 null）。
         /// </summary>
@@ -468,9 +470,6 @@ namespace CardCore.AI
             }
             if (dmgOpt == null) return null;
 
-            int myPow = PowerOf(core, attacker);
-            int oppLife = me.Opponent?.Life ?? 0;
-
             // 守卫者是生物才能算「打死」；角色守卫（无生命值概念）不在此口径内 → 让过交内置
             var guarder = guard.Source as Card;
             if (guarder == null || !guarder.IsAlive) return null;
@@ -478,13 +477,7 @@ namespace CardCore.AI
 
             bool dmgKills = DirectDamageValue(dmgOpt.SourceCard) >= gLife;
             if (!dmgKills) return null; // 打不死守卫 → 让过（正常战斗）
-
-            bool faceLethal = myPow >= oppLife;                  // 这一击回到脸就赢
-            // 若直伤开路后攻击回到脸，本回合剩余伤害够不够斩杀（不含已用的这张直伤）
-            bool lethalAfterOpen = CanFinishAfterOpen(core, me, myPow, dmgOpt.SourceCard);
-            if (faceLethal || lethalAfterOpen)
-                return WithTargets(dmgOpt, guarder);             // ① 血偿开路且够斩
-            return WithTargets(dmgOpt, guarder);                 // ② 5 伤换掉守卫本身也不亏（开路让这一击回到原目标）
+            return WithTargets(dmgOpt, guarder);                // 打得死就打：5 伤换掉守卫，开路让这一击回到原目标
         }
 
         /// <summary>血偿的目标口径（2026-11-04 用户定案）：只处理生命 &gt;4 的敌方单位
@@ -536,33 +529,6 @@ namespace CardCore.AI
             opt.Targets = new List<Entity> { target };
             return opt;
         }
-
-        /// <summary>直伤开路（守卫死亡、攻击回到原目标）后，本回合剩余伤害是否足以斩杀：
-        /// 这一击的打脸值 + 其它未横置攻击手的有效伤害 + 手里其它可付直伤（排除刚用的这张）。
-        /// 活体炸弹已随 2026-11-30 出组整删，不再计入。</summary>
-        private static bool CanFinishAfterOpen(GameCore core, Player me, int thisHit, Card exclude)
-        {
-            var opp = me?.Opponent;
-            if (opp == null) return false;
-            var stack = core.StackEngine.SnapshotStack();
-            int burst = thisHit;
-            foreach (var c in OwnLivingUnits(core, me))
-            {
-                if (c == null || !c.HasAttackAbility()) continue;
-                if (stack.Any(e => e != null && e.IsAttackDeclaration && ReferenceEquals(e.Source, c)))
-                    continue; // 已在栈上的这次攻击已计入 thisHit
-                if (!c.IsTapped() && core.CombatSystem.CanDeclareAttack(c, me))
-                    burst += EffectiveDamage(core, c);
-            }
-            foreach (var c in HandCards(core, me))
-            {
-                if (ReferenceEquals(c, exclude)) continue;
-                if (IsDirectDamageSpell(c) && GameActions.CanAffordCast(core, me, c, 0))
-                    burst += DirectDamageValue(c);
-            }
-            return burst >= opp.Life;
-        }
-
 
         /// <summary>
         /// 地牌投放优先级（2026-11-03 v6）：铺地总量由 <see cref="ShouldLand"/> 钳在 3 块；

@@ -48,7 +48,7 @@ namespace Tide.Editor.Mcp
             [ToolParameter("Flat parameter bag: per-action parameters (e.g. {name, element_type, parent, text, anchors, colors, ...}) merged into the command root before dispatch", Required = false)]
             public object @params { get; }
 
-            [ToolParameter("Prefab asset mode: operate on this prefab path (load contents, dispatch, save back) instead of the scene", Required = false)]
+            [ToolParameter("Prefab asset mode: operate on this prefab path (load contents, dispatch, save back after a mutating action succeeds — read-only actions and errors are never saved back) instead of the scene", Required = false)]
             public string prefab_path { get; }
         }
 
@@ -81,8 +81,9 @@ namespace Tide.Editor.Mcp
                 return Dispatch(action, p);
 
             // Prefab mode: load the asset's contents, run the action against the
-            // isolated hierarchy, then save back. Path lookups fall through to the
-            // prefab root (see FindByPath).
+            // isolated hierarchy, then save back — only when the action actually
+            // changes something (see PrefabActionMutates). Path lookups fall
+            // through to the prefab root (see FindByPath).
             if (!System.IO.File.Exists(prefabPath))
                 return new ErrorResponse($"prefab_path '{prefabPath}' does not exist.");
             if (action == "capture")
@@ -93,7 +94,12 @@ namespace Tide.Editor.Mcp
             try
             {
                 object result = Dispatch(action, p);
-                PrefabUtility.SaveAsPrefabAsset(_prefabRoot, prefabPath);
+                // 回存闸（2026-12-13 修复）：此前无条件 SaveAsPrefabAsset——ping / get_hierarchy 这类只读查询、
+                // 以及路径找不到等 ErrorResponse，也会把预制体文件整个重写一遍（资产被无谓重导）。
+                // 现在：只读动作或失败不回存。连带口径：改动类动作中途报错时，已做的一半改动随 Unload
+                // 丢弃（失败=整次不落盘，调用方修参数后重发）。
+                if (PrefabActionMutates(action) && !(result is ErrorResponse))
+                    PrefabUtility.SaveAsPrefabAsset(_prefabRoot, prefabPath);
                 return result;
             }
             finally
@@ -102,6 +108,11 @@ namespace Tide.Editor.Mcp
                 _prefabRoot = null;
             }
         }
+
+        /// <summary>该动作在 prefab 模式下是否需要回存：只读动作（名单与 Dispatch 的只读 case 同步：
+        /// ping、get_hierarchy）返回 false；其余动作都会改层级。capture 在 prefab 模式入口即被拒，不在此列。</summary>
+        private static bool PrefabActionMutates(string action)
+            => action != "ping" && action != "get_hierarchy";
 
         private static object Dispatch(string action, JObject p)
         {

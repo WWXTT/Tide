@@ -434,8 +434,10 @@ namespace SynergyUI
             return (cell.x, cell.z);
         }
 
-        /// <summary>结束己方回合并让 AI 跑完对手回合（手牌变化经事件链刷新扇区）。</summary>
-        private async void OnEndTurnFan()
+        /// <summary>结束己方回合并让 AI 跑完对手回合（手牌变化经事件链刷新扇区）。
+        /// UniTaskVoid + 调用方 Forget（2026-12-13）：本屏其余异步口同款——await 之后的异常经 UniTask
+        /// 记录，不再是无人接的 async void；等待期间本屏已退（OnExit 置 _ctrl=null）则不驱动 AI 回合。</summary>
+        private async UniTaskVoid OnEndTurnFan()
         {
             if (NetActive) { NetEndTurn(); return; } // 网络局：intent 上行（对手回合由真人对手驱动）
             if (_gameEnded || Core == null || _ctrl.TurnPlayer != P1) return;
@@ -468,8 +470,9 @@ namespace SynergyUI
             // 期间回合切换不可能推进——这种「演出在途」与反问同权不烧预算；预算也从 60 帧
             // （1 秒）放宽到 600 帧（10 秒）。预算耗尽即 AI 回合孤儿（再无人驱动=整局冻结），
             // 必须大声告警留证，不再静默吞。
+            // 等待期间本屏已退（OnExit 置 _ctrl=null）即静默收束——不驱动 AI 回合、不抛空引用。
             int idle = 0;
-            while (!_gameEnded && Core != null
+            while (!_gameEnded && Core != null && _ctrl != null
                    && (_ctrl.TurnPlayer != P2
                        || (Core.StackEngine != null && !Core.StackEngine.IsEmpty)))
             {
@@ -487,7 +490,8 @@ namespace SynergyUI
                 }
                 await Cysharp.Threading.Tasks.UniTask.Yield();
             }
-            if (!_gameEnded && _ctrl.TurnPlayer == P2)
+            // 等待期间本屏已退（OnExit 置 _ctrl=null）：不再驱动 AI 回合
+            if (!_gameEnded && _ctrl != null && _ctrl.TurnPlayer == P2)
                 await _ctrl.RunAiTurnAsync();
         }
 

@@ -159,7 +159,9 @@ namespace Tide.RenderFX
                         {
                             var rend = data.Renderers[r];
                             if (rend == null) continue; // Unity fake-null（死亡换区/拆台）
-                            int subCount = rend.materials.Length; // 多材质=多 submesh 全涂（轮廓完整）
+                            // 2026-12-13 修复：原 rend.materials.Length 每帧每渲染器实例化一整套材质副本并分配数组
+                            //（只为读个数），改读 sharedMaterials（只数不实例化；TutorialMaskFeature 同口径）
+                            int subCount = rend.sharedMaterials.Length; // 多材质=多 submesh 全涂（轮廓完整；sharedMaterials 免逐帧实例化）
                             for (int sub = 0; sub < subCount; sub++)
                                 ctx.cmd.DrawRenderer(rend, data.MaskMaterial, sub, 0);
                         }

@@ -42,15 +42,14 @@ namespace CardCore.Attribute.Handlers
         }
     }
 
-    // 固有全域原子（SweepDamage/SweepHeal）2026-09-21 退役——全域改由组合期 domain+全取档表达
-    //（原「TargetKinds+全取档」表述随 2026-11-30 kinds 退场作废）；
-    // Handler、注册与枚举位均已删（2026-10-05 墓碑清理）。
-    // 2026-10-09 复归改道：全体对象不再走「全取档」（选取歧义），改独立原子——见 DealDamageAllEnemiesHandler。
-
-    /// <summary>
-    /// 敌方全体伤害（2026-10-09 全体对象独立原子定案，红3基准）：对敌方全体生物各造成 {value} 点伤害。
-    // 全体伤害 DealDamageAllEnemiesHandler 已随 2026-11-05 硬切 B2 删除（用户定案：删除全体原子——
-    // 由单体效果选全域（count=0 全取）生成；枚举墓碑保留于 AtomicEffects）。
+    // 【墓碑】全体对象原子两度退役，合并留档（2026-12-13：原为两段重叠注释，后一段 summary 未闭合）：
+    // ① 固有全域原子（SweepDamage/SweepHeal）2026-09-21 退役——Handler、注册与枚举位均已删
+    //    （2026-10-05 墓碑清理）；全域改由组合期 domain+全取档表达（原「TargetKinds+全取档」表述随
+    //    2026-11-30 kinds 退场作废）。
+    // ② 2026-10-09 复归改道：全体对象不再走「全取档」（选取歧义），改独立原子 DealDamageAllEnemiesHandler
+    //   （敌方全体伤害，红3基准：对敌方全体生物各造成 {value} 点伤害）——该 handler 又随 2026-11-05
+    //    硬切 B2 删除（用户定案：删除全体原子——由单体效果选全域（count=0 全取）生成；枚举墓碑保留于
+    //    AtomicEffects）。
 
     /// <summary>
     /// 宣告胜利（2026-09-15 终局原子，黑）：效果控制者的对手获得游戏胜利——

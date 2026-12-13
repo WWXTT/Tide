@@ -12,10 +12,11 @@ namespace SynergyUI
     /// （2026-10-20 定案：非 0=钉同局重放；0/缺省=每局新抽——效果随机换局不同，卡序/剧本仍确定）。
     /// 数据：Assets/Configs/ 按课拆档（2026-11-11 起四课制·2026-12-13 扩六课制）：TutorialConfig.json=教学一（basics 攻防）、
     /// TutorialConfig4.json=教学二（basics_plus 关键词，2026-11-09 入库）、TutorialConfig2.json=教学三
-    /// （advanced 主动效果）、TutorialConfig5.json=教学五（creation 做卡与卡组，2026-12-13 建——
+    /// （advanced 主动效果）、TutorialConfigAutoEffects.json=教学四（auto_effects 自动效果·连接光环与
+    /// 全局光环，2026-12-13 建）、TutorialConfig5.json=教学五（creation 做卡与卡组，2026-12-13 建——
     /// 条目只带 creationGuide 步骤表，无战斗剧本）、TutorialConfig3.json=教学六（lunzhuan 毕业连战
-    /// ——2026-11-02 改版：预组三连战，条目仅存 id/name，引导/剧本/boss 链全删；2026-12-13 自教学四挪为教学六）；
-    /// 教学四（自动效果）为预留编号位尚未建课、无配置档。TutorialLibrary 五档合并装载（TidePaths 寻址：
+    /// ——2026-11-02 改版：预组三连战，条目仅存 id/name，引导/剧本/boss 链全删；2026-12-13 自教学四挪为教学六）。
+    /// TutorialLibrary 六档合并装载（TidePaths 寻址：
     /// 编辑器直读、直改 JSON 后 Reload 免重启，真机由宿主装配进热更包——同 AtomicEffectTable 惯例）。
     /// </summary>
     [Serializable]
@@ -131,10 +132,11 @@ namespace SynergyUI
 
     /// <summary>
     /// 教学配置库（仿 AtomicEffectTable 惯例：静态表 + TidePaths.ReadConfigText + Reload 免重启）。
-    /// 按课拆档（2026-11-11 课程重编号：basics_plus 升格教学二；2026-12-13 六课制：教学五创作课入档、
-    /// 毕业连战挪教学六）：
+    /// 按课拆档（2026-11-11 课程重编号：basics_plus 升格教学二；2026-12-13 六课制：教学四光环课与
+    /// 教学五创作课入档、毕业连战挪教学六）：
     /// 教学一 TutorialConfig.json + 教学二 TutorialConfig4.json + 教学三 TutorialConfig2.json +
-    /// 教学五 TutorialConfig5.json + 教学六 TutorialConfig3.json，五档合并装载进同一 id 表——消费方
+    /// 教学四 TutorialConfigAutoEffects.json + 教学五 TutorialConfig5.json + 教学六 TutorialConfig3.json，
+    /// 六档合并装载进同一 id 表——消费方
     ///（BattleScreen/TutorialFlow/CreationGuide 按 id Get）零改动；跨档重复 id 保先装档并 Warn
     ///（与 EffectsLibrary 教学副表合并同口径）。
     /// Get 按 id 取条目；BuildDeck 把卡 id 序列解析为 CardData 卡组（缺失 id 记警告跳过，不炸局）。
@@ -145,6 +147,7 @@ namespace SynergyUI
         {
             "Configs/TutorialConfig.json",  // 教学一（basics 攻防）
             "Configs/TutorialConfig2.json", // 教学三（advanced 主动效果·2026-11-11 重编号）
+            "Configs/TutorialConfigAutoEffects.json", // 教学四（auto_effects 自动效果·连接光环与全局光环·2026-12-13 建）
             "Configs/TutorialConfig5.json", // 教学五（creation 做卡与卡组·2026-12-13 建）
             "Configs/TutorialConfig3.json", // 教学六（lunzhuan 毕业连战·2026-12-13 自教学四挪位）
             "Configs/TutorialConfig4.json", // 教学二（basics_plus 关键词课·2026-11-11 升格）

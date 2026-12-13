@@ -176,7 +176,7 @@ namespace SynergyUI
                 line => _log?.AppendLines(new[] { line }));
             _hudTicker = new BattleHudTicker(() => _view, NetTurnClockText);
             _tutorial = new BattleTutorialDirector(() => Root, () => Core, () => _ctrl, () => _field, _toast,
-                ShowTipPromptAsync, () => Manager.Back(), RefreshField, RefreshFans, OnEndTurnFan,
+                ShowTipPromptAsync, () => Manager.Back(), RefreshField, RefreshFans, () => OnEndTurnFan().Forget(),
                 () => _gameEnded, v => _gameEnded = v,
                 () => Manager.Replace<BattleScreen>(), // 教学三重开战场（2026-10-19）：弹栈重入=五段开场重放
                 () => _director != null && _director.Busy, // 表现在途探针（2026-10-20 运势段被截修复）：回放导演 Busy

@@ -9,9 +9,9 @@ namespace SynergyUI
     /// 教学局的开局参数与结果上报。UI 层接线只调本类与
     /// TutorialProgressManager/TutorialCreationFlow，不自持流程状态。
     /// 流程（2026-11-11 起四课制·2026-12-13 扩六课制）：教学按钮纯进度路由，无任何询问/跳过——按 CourseOrder
-    /// 逐课推进（basics 攻防 → basics_plus 关键词 → advanced 主动效果 → creation 做卡与卡组〔教学五，
-    /// 非战斗局，分流口在 CreationGuide.Start〕→ lunzhuan 毕业连战〔教学六〕）；教学四 auto_effects 自动效果
-    /// 为预留编号位尚未建课。CourseOrder 全完成=教学整体完成
+    /// 逐课推进（basics 攻防 → basics_plus 关键词 → advanced 主动效果 → auto_effects 自动效果〔教学四，
+    /// 连接光环与全局光环，脚本化教学局，2026-12-13 建〕→ creation 做卡与卡组〔教学五，
+    /// 非战斗局，分流口在 CreationGuide.Start〕→ lunzhuan 毕业连战〔教学六〕）。CourseOrder 全完成=教学整体完成
     /// （2026-10-25 起主菜单教学按钮隐藏，战斗入口=联机+木桩测试；本地对战按钮当日退役）。
     /// （旧「最后一课镜像局」环节 2026-10-19 随三课制整删——StartFinalChallenge/
     ///   FinalChallengeActive/裁决枚举全链退役；测试一律走 btn-teststart/TestStartFlow。）
@@ -36,7 +36,7 @@ namespace SynergyUI
             }
             BattleEntry.Mode = BattleMode.Tutorial;
             BattleEntry.TutorialId = id;
-            BattleEntry.StagedOpening = false; // 教学一至三=立即启动（2026-10-19 防普通局五段开场旗标残留串模式）
+            BattleEntry.StagedOpening = false; // 脚本化教学局（教学一至四）=立即启动（2026-10-19 防普通局五段开场旗标残留串模式）
         }
 
         /// <summary>第二段注入（midTransition，2026-10-16 教学一两段式·逻辑层单源）：ApplyRuntime

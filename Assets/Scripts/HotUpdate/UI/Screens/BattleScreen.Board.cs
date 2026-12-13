@@ -205,14 +205,14 @@ namespace SynergyUI
                     BattleTilePress.PlayHud(BattleHudRow.EndTurnTile);
                     CloseRegion();
                     if (IsTargetSelecting()) return; // Region 抉择/反问在身：先完成选择再推进（非模态须自防重入）
-                    if (NetActive) { OnEndTurnFan(); return; } // 网络局：视图闸在 NetEndTurn（Core 侧门不适用）
+                    if (NetActive) { OnEndTurnFan().Forget(); return; } // 网络局：视图闸在 NetEndTurn（Core 侧门不适用）
                     // 仅己方回合可点（2026-10-14 定案）：对手回合就地提示，不再静默吞（引擎闸仍在 OnEndTurnFan 兜底）
                 if (Core == null || _ctrl == null || _ctrl.TurnPlayer != P1)
                 {
                     _toast.Show("对手回合进行中，暂不可结束回合");
                     return;
                 }
-                OnEndTurnFan();
+                OnEndTurnFan().Forget();
                 return;
             }
 
@@ -368,7 +368,6 @@ namespace SynergyUI
                 _activateFlagsDirty = false;
                 _unitActivateFlags.Clear();
                 _unitPendingFlags.Clear();
-                int withPending = 0; // TEMP 诊断（定位后删）
                 if (units != null)
                 {
                     foreach (var c in units)
@@ -379,12 +378,10 @@ namespace SynergyUI
                         // 待发主动奖励**（自由分支 tactivate=2 条件达成入队——入队随引擎事件、发动
                         // 无横置闸，点亮不吃横置）。深判定（速度门）留引擎，亮了被拒走 toast
                         bool hasPending = PendingRewardsOf(c.CoreCard).Count > 0;
-                        if (hasPending) withPending++;
                         _unitActivateFlags[c] = UnitActivatedEffects(c).Count > 0;
                         _unitPendingFlags[c] = hasPending;
                     }
                 }
-                Debug.Log($"[BR-Flags] 三键旗重算：单位数={units?.Count ?? 0} 含待发奖励={withPending} myTurn={_view?.MyTurn} phase={_view?.Phase}"); // TEMP 诊断（定位后删）
                 _heroActivateFlag = P1 != null && HeroHasActivatableSkill();
             }
             _cellActions.Clear();
@@ -599,19 +596,10 @@ namespace SynergyUI
         private List<PendingEffect> PendingRewardsOf(Card card)
         {
             var list = new List<PendingEffect>();
-            if (card == null || Core?.StackEngine == null || P1 == null)
-            {
-                Debug.Log($"[BR-Pending] 查询跳过：card={(card as CardCore.IHasName)?.CardName} coreNull={Core?.StackEngine == null} p1Null={P1 == null}"); // TEMP 诊断（定位后删）
-                return list;
-            }
+            if (card == null || Core?.StackEngine == null || P1 == null) return list;
             var activatable = Core.StackEngine.GetActivatableVoluntaryEffects(P1);
             foreach (var pe in activatable)
                 if (pe != null && ReferenceEquals(pe.Source, card)) list.Add(pe);
-            // TEMP 诊断日志（2026-10-20 倒计时按钮不亮排查——定位后删）：只在有队列项或匹配时刷
-            if (activatable.Count > 0 || list.Count > 0)
-                Debug.Log($"[BR-Pending] 卡={(card as CardCore.IHasName)?.CardName} 队列可发动={activatable.Count}"
-                    + $"（各源：{string.Join("|", activatable.Where(pe => pe != null).Select(pe => (pe.Source as CardCore.IHasName)?.CardName ?? pe.Source?.ToString()))}）"
-                    + $" 本卡匹配={list.Count} 栈大小={Core.StackEngine.StackSize}");
             return list;
         }
 

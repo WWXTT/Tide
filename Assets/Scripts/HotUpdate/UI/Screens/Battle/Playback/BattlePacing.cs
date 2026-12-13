@@ -8,12 +8,24 @@ namespace SynergyUI
     /// <summary>
     /// 播放时间配置表（2026-12-13 用户定案：动画表现基本做完，播放等待时间改由一张表统一控制）。
     /// 战斗播放器 <see cref="BattlePlayhead"/> 的全部节拍数值只在本表：帧后节拍按「本帧出了什么事件」查行，
-    /// 首帧导拍 / 轮末链消散延迟 / 联机积压阈值 / 全局倍率同表。
+    /// 首帧导拍 / 轮末链消散延迟 / 联机积压阈值 / 全局倍率同表；哪些步在固定的线上（串行）、哪些并行，
+    /// 也由本表的线 / 并行小表按步类型配置。
     ///
     /// **只管播放器等多久**，不含三类时间：
     /// ① 演出自身的动画/粒子时长（各 Fx 实现内，如 UnitActivateTuning、编舞器攻击节拍）；
     /// ② AI 节奏（SimpleAI 动作间最小间隔 / 出牌舞台——规则层程序集，且在方案文档「明确不动」范围内）；
     /// ③ 教学导演自己的等待。看门狗（15s 无进展强收）是安全闸，不进表、不乘倍率。
+    ///
+    /// **固定的线 / 并行**（2026-12-13 用户提出：阶段这样的固定线必须串行，别的表现可以和线上的某一步并行）——
+    /// 哪些步在线上由下方「线 / 并行小表」按步类型（BattleFrame.Step）配置，缺省全在线上 = 全串行：
+    /// ① 线上的步：串行、独占。播到它时先等之前所有在途演出收束（汇合），再演自己，自己的演出收束后停一拍。
+    ///    攻击 / 守卫宣言恒在线上（战斗演出必须独占）；View / End 等非步帧恒按线上处理；
+    /// ② 并行的步：启动后不等演出收束、不加节拍，紧跟前面的帧起播，后面帧的局面刷新直接接上；到下一个线上的步、
+    ///    队列排干（等输入）或轮末时统一汇合。并行帧没有节拍——帧后节拍只对线上的步起作用；
+    /// ③ 写死的部分：一帧内的演出指令按顺序启动、之后同时跑——目标在不同单位上的互相并行，落在同一单位上的
+    ///    排队串行（单位串行链，按指令顺序）；法术来源的伤害 / 飞行 / 死亡还要先等扣费粒子到位；Activate 例外，
+    ///    排在它后面的指令要等它浮到位才启动；不占视觉门的演出（值浮字、赋予爆发、牌库标记、阶段播报、
+    ///    抽卡飞入、放地短闪、入场、扣费粒子）谁都不等——一类演出占不占门由它的 Fx 实现决定，不由本表决定。
     ///
     /// 热调口径（同 UnitActivateTuning）：static 字段，Play 中 execute_code 直改即时生效——播放器每次用值时读表，
     /// 在途的对局下一帧就按新值走。例：SynergyUI.BattlePacing.Empty.LiveMs = 200; / SynergyUI.BattlePacing.Scale = 0.5f;
@@ -55,6 +67,61 @@ namespace SynergyUI
 
         /// <summary>轮末链消散延迟：结算轮收尾后连锁链高亮再留这么久才消散（期间新轮激活则取消消散）。</summary>
         public static int DissolveLingerMs = 350;
+
+        // ======================================== 固定的线 / 并行 ========================================
+
+        /// <summary>步在播放里的走法。</summary>
+        public enum Track
+        {
+            /// <summary>线上：串行、独占。之前所有在途演出先收束，自己演完收束后停一拍。</summary>
+            Spine,
+            /// <summary>并行：启动后不等、不停；到下一个线上的步 / 队列排干 / 轮末统一汇合。</summary>
+            Parallel,
+        }
+
+        // 按步类型（BattleFrame.Step）配置。缺省全在线上 = 全串行（= 建此小表之前的播放）。
+        // 攻击宣言 / 守卫宣言恒在线上，不设开关；Unknown（联机步帧 / 旧剧本）按线上。
+
+        /// <summary>阶段窗（准备 / 主 / 结束等「…阶段开始窗口」）——固定线的主体。</summary>
+        public static Track PhaseWindow = Track.Spine;
+
+        /// <summary>整卡施放（打进栈的牌）。</summary>
+        public static Track CardCast = Track.Spine;
+
+        /// <summary>起动式异能（场上单位的主动效果）。</summary>
+        public static Track ActivatedAbility = Track.Spine;
+
+        /// <summary>状态动作（SBA：尸体送墓 / 判负）。</summary>
+        public static Track StateAction = Track.Spine;
+
+        /// <summary>阶段 / 回合开始·结束时触发的效果——准备阶段结算的效果属此类。</summary>
+        public static Track PhaseTriggered = Track.Spine;
+
+        /// <summary>其它触发效果（入场、受伤、死亡等引发）。</summary>
+        public static Track Triggered = Track.Spine;
+
+        /// <summary>其它栈对象。</summary>
+        public static Track Other = Track.Spine;
+
+        /// <summary>这一帧是否在线上（串行、独占）。只看 Step 帧：View / End 等非步帧恒按线上处理；
+        /// 攻击 / 守卫宣言恒线上；Unknown（联机步帧 / 旧剧本）按线上。</summary>
+        public static bool IsSpine(BattleFrame f)
+        {
+            if (f == null || f.Kind != BattleFrameKind.Step) return true;
+            switch (f.Step)
+            {
+                case BattleStepKind.PhaseWindow: return PhaseWindow == Track.Spine;
+                case BattleStepKind.CardCast: return CardCast == Track.Spine;
+                case BattleStepKind.ActivatedAbility: return ActivatedAbility == Track.Spine;
+                case BattleStepKind.StateAction: return StateAction == Track.Spine;
+                case BattleStepKind.PhaseTriggered: return PhaseTriggered == Track.Spine;
+                case BattleStepKind.Triggered: return Triggered == Track.Spine;
+                case BattleStepKind.Other: return Other == Track.Spine;
+                default: return true; // AttackDeclaration / GuardDeclaration（恒线上）/ Unknown（按线上）
+            }
+        }
+
+        private static string TrackZh(Track t) => t == Track.Spine ? "线上" : "并行";
 
         // ======================================== 帧后节拍行 ========================================
         // 一帧「等演出收束」之后再停多久 = 本帧事件行的值。帧级两行 + 演出指令逐项一行（行名 = BattleFxKind 成员名）。
@@ -213,6 +280,15 @@ namespace SynergyUI
               .Append("｜导拍 本地 ").Append(ScaleMs(LeadMs)).Append("ms / 联机 ").Append(ScaleMs(NetLeadMs)).Append("ms")
               .Append("｜联机积压阈值 ").Append(NetBacklogSkip)
               .Append("｜链消散 ").Append(ScaleMs(DissolveLingerMs)).Append("ms");
+            sb.AppendLine();
+            sb.Append("线/并行：阶段窗 ").Append(TrackZh(PhaseWindow))
+              .Append("｜出牌 ").Append(TrackZh(CardCast))
+              .Append("｜起动式异能 ").Append(TrackZh(ActivatedAbility))
+              .Append("｜状态动作 ").Append(TrackZh(StateAction))
+              .Append("｜阶段触发效果 ").Append(TrackZh(PhaseTriggered))
+              .Append("｜其它触发效果 ").Append(TrackZh(Triggered))
+              .Append("｜其它 ").Append(TrackZh(Other))
+              .Append("（攻击/守卫宣言、联机步帧、旧剧本恒线上）");
             sb.AppendLine();
             sb.AppendLine("行             本地实时        快列");
             AppendRow(sb, "Empty", Empty);

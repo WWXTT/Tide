@@ -38,6 +38,10 @@ namespace SynergyUI
     /// 节拍数值 2026-12-13 起统一在 <see cref="BattlePacing"/> 配置表：帧后节拍按本帧事件行查表
     ///（BattlePacing.BeatMsOf），导拍 / 链消散延迟 / 联机积压阈值 / 全局倍率同表——本类每次用值时读表，
     /// 不持有节拍常量（Play 中改表即时生效）。
+    /// 固定的线 / 并行（2026-12-13）：每帧按 BattlePacing.IsSpine（步类型查线 / 并行小表）分两种走法——
+    /// 线上的步=栅栏：先汇合（之前并行步留在途的演出全部收束），再走完整帧体（等视觉→节拍）；
+    /// 并行的步：帧体走到 Combat 为止就返回（不等演出收束、不加节拍，后面帧的局面刷新直接接上），
+    /// 到下一个线上的步 / 队列排干 / 轮末再汇合。缺省全在线上（= 全串行：_joined 恒 true，不产生任何额外等待）。
     /// LiveData（本地实时）：引擎侧结算一口气完成（数据真值瞬达、无头/验证零改动），表现层按帧回放；
     /// 期间引用计数 PresentationHold 冻结引擎泵、投影器抑制自动对账（防终态直出）；
     /// 轮外事件不产帧（行由帧生产者即时入列、演出 op 即时执行）；队列空且回合未完=WaitingForInput。
@@ -74,12 +78,15 @@ namespace SynergyUI
         private BattleFilm _film;      // 回放剧本（null=LiveData）
         private IBattleStageSink _sink; // 舞台（LiveData/Replay 各自注入——SetLiveSink/Load）
         private readonly List<BattleLogLine> _tailLines = new List<BattleLogLine>(); // 轮末尾行（步帧之后到栈空前产出的行——随收尾放出，接替旧日志 ReleaseAll 时序）
+        private bool _joined = true; // 并行步汇合态：true=没有并行步留在途的演出（下一步不必先汇合）；并行帧启动后置 false，汇合后回 true
+        private readonly List<uint> _pendingResolved = new List<uint>(); // 并行步暂存的链位（MarkResolved 推到汇合——链位高亮撑到这一组演完）
 
         /// <summary>表现在途（含结算轮已开始未出帧——二期 A 起接替旧「日志缓冲探针」口径：
         /// 轮始（StackResolutionStart）即真，正是拦住步内 HP 读数中间态的那一拍）。</summary>
         public bool Busy => _active || _roundArmed;
 
-        /// <summary>等待输入（LiveData：队列空且回合未收尾；回放恒 false）。</summary>
+        /// <summary>等待输入（LiveData：队列空且回合未收尾；回放恒 false）。队列排干后若还有并行步的演出在途，
+        /// 播放器会先把它们等完（汇合）再续等——这期间本口已为 true（等输入期间表现层空闲，口径同全线上）。</summary>
         public bool WaitingForInput => _film == null && _active && _queue.Count == 0 && !_sawRoundEmpty;
 
         /// <summary>已开播帧号（单调计数；回放=剧本帧序号——时间轴游标对齐）。</summary>
@@ -247,9 +254,23 @@ namespace SynergyUI
                     }
                     if (_queue.Count == 0)
                     {
+                        if (!_joined)
+                        {
+                            // 队列排干：并行步留在途的演出先等收束，再等输入 / 收尾（全线上时不会走到这里）
+                            await _sink.WaitVisualsIdleAsync();
+                            if (epoch != _epoch) return;
+                            MarkJoined();
+                        }
                         if (_sawRoundEmpty) break; // 队列干+轮末已至——收尾（回放恒真=剧本播完即收）
                         await _yield();            // 同帧嵌套轮事件未到齐——续等（WaitingForInput）
                         continue;
+                    }
+                    if (!_joined && BattlePacing.IsSpine(_queue[0]))
+                    {
+                        // 线上的步=栅栏：先汇合——之前并行步留在途的演出全部收束（全线上时 _joined 恒 true，零开销）
+                        await _sink.WaitVisualsIdleAsync();
+                        if (epoch != _epoch) return;
+                        MarkJoined();
                     }
                     var f = _queue[0];
                     _queue.RemoveAt(0);
@@ -270,7 +291,8 @@ namespace SynergyUI
         }
 
         /// <summary>统一帧体（二期方案 §A.1：抽自回放帧体，LiveData/Replay 共用）：
-        /// PreOps（死亡预持）→View→Ops→Lines/时间轴→Combat→等视觉→节拍。</summary>
+        /// PreOps（死亡预持）→View→Ops→Lines/时间轴→Combat→等视觉→节拍。
+        /// 并行的步（BattlePacing.IsSpine=false）只走到 Combat 为止。</summary>
         private async UniTask RunFrameAsync(int epoch, BattleFrame f)
         {
             bool live = _film == null;
@@ -298,6 +320,14 @@ namespace SynergyUI
                 if (epoch != _epoch) return;
             }
             else if (live && f.IsAttack) _choreo()?.PerformCapturedNow(); // 攻击步无 shot 兜底开演（严格结算序）
+            if (!BattlePacing.IsSpine(f))
+            {
+                // 并行的步（BattlePacing 线 / 并行小表）：到此为止——不等演出收束、不加节拍，后面帧的局面刷新直接接上；
+                // 链位高亮留到汇合才放行。汇合点=下一个线上的步 / 队列排干 / 轮末（RunPlaybackAsync）
+                if (f.CardRid != 0) _pendingResolved.Add(f.CardRid);
+                _joined = false;
+                return;
+            }
             await _sink.WaitVisualsIdleAsync();
             if (epoch != _epoch) return;
             if (f.IsAttack) _field()?.ReleaseAllHeldStats(); // 攻击帧兜底：演出中止/未开演的冻结放行（幂等）
@@ -311,6 +341,15 @@ namespace SynergyUI
                 if (epoch != _epoch) return;
             }
             _chain()?.MarkResolved(f.CardRid);
+        }
+
+        /// <summary>汇合完成（调用方已等完在途演出）：并行步暂存的链位放行——高亮撑到这一组演完；
+        /// 恢复「没有并行步留在途」态。</summary>
+        private void MarkJoined()
+        {
+            for (int i = 0; i < _pendingResolved.Count; i++) _chain()?.MarkResolved(_pendingResolved[i]);
+            _pendingResolved.Clear();
+            _joined = true;
         }
 
         /// <summary>轮末收尾：闸即刻归位（尾行入列+hold 解除+强终态对账——泵/窗口可续），
@@ -330,6 +369,8 @@ namespace SynergyUI
             _active = false;
             _roundArmed = false;
             _queue.Clear();
+            _pendingResolved.Clear(); // 并行步暂存的链位随收卷丢弃（链舞台随后消散 / SeekTo 已 Dissolve）
+            _joined = true;
             if (_film != null) ReplayFinished = true; // 回放收卷（2026-11-12 阶段2·播完=重播；Load 末尾复位）
             _core()?.ReleasePresentationHold();
             _field()?.ReleaseAllHeldStats(); // 数值节拍兜底：看门狗/退屏强收口防冻结读数卡死在旧值

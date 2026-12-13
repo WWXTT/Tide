@@ -126,9 +126,14 @@ namespace SynergyUI
             ShowRightView(true);
         }
 
-        /// <summary>判据 card.statsFilled：攻击/生命两框都非空——与保存闸「生物必填项：攻击/生命（留空=未填）」同口径。</summary>
+        /// <summary>判据 card.statsFilled：攻击/生命两框都已是 ≥1 的整数。输入框默认带「0」——只判非空的话
+        /// 一进屏判据就成立，玩家还没动这一步就被跳走（2026-12-13 Play 走查实测）；解析口径与
+        /// BindIntInput 的 onValueChanged（int.TryParse）一致。</summary>
         internal bool GuideStatsFilled()
-            => !string.IsNullOrWhiteSpace(_attackInput?.text) && !string.IsNullOrWhiteSpace(_lifeInput?.text);
+            => PositiveInt(_attackInput?.text) && PositiveInt(_lifeInput?.text);
+
+        private static bool PositiveInt(string s)
+            => int.TryParse(s?.Trim(), out var v) && v > 0;
 
         /// <summary>判据 card.slotAdded：卡上存在对应类型的空槽（active=主动槽，否则=自动槽）。</summary>
         internal bool GuideHasEmptySlot(bool active)

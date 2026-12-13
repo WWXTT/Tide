@@ -113,6 +113,12 @@ namespace SynergyUI
         private string _kindFilterZh; // null = 全部（技能=可标记英雄技能的法术，独立第四档）
         private static readonly string[] KindFilterChoices = { "生物", "法术", "结界", "技能" };
 
+        // 搜索语料缓存（2026-12-13，照 CardComposerScreen.CorpusCache 先例）：SearchQuery.BuildCorpus 对每张卡
+        // 逐效果跑 AtomText.RenderEffectSummary（全池重算偏贵），而搜索框每敲一键就 RefreshCatalog 一次。
+        // 按卡 ID 缓存（内容寻址）；进屏 OnEnter 清空——卡池/卡内容可能已在卡牌编辑界面变化
+        //（编辑走 CardComposerScreen，返回本屏必经 OnEnter）。
+        private static readonly Dictionary<string, string> CorpusCache = new Dictionary<string, string>();
+
         // ---- 绑定节点 ----
         private UiKit.Scroll _catalogList;
         private UiKit.Scroll _deckList;
@@ -220,6 +226,7 @@ namespace SynergyUI
             // 跳卡牌编辑返回（或首次进屏）：恢复卡组名 + 全量刷新（卡池/卡组可能已在编辑界面变化）
             if (_nameField != null)
                 _nameField.SetTextWithoutNotify(_currentDeckName ?? "");
+            CorpusCache.Clear(); // 语料整体重建（卡内容可能已在编辑界面变化；仅进屏清）
             RefreshDecksList();
             RefreshAll();
         }
@@ -387,8 +394,9 @@ namespace SynergyUI
                 cards = cards.Where(c => KindMatch(c, _kindFilterZh));
             string query = _searchField != null ? _searchField.text : null;
             // 语料并集（名∪id∪卡型∪关键词∪Tags∪效果全文）多词 AND——搜「守护」命中带守护关键词的卡
+            //（语料走 CorpusOf 按卡 ID 缓存，逐键刷新不重算效果全文）
             if (SearchQuery.IsActive(query))
-                cards = cards.Where(c => SearchQuery.Match(SearchQuery.BuildCorpus(c), query));
+                cards = cards.Where(c => SearchQuery.Match(CorpusOf(c), query));
 
             var sorted = CardSorter.Sort(cards).ToList();
             if (SearchQuery.IsActive(query))
@@ -410,6 +418,19 @@ namespace SynergyUI
             }
             foreach (var card in sorted)
                 MakeCatalogRow(card);
+        }
+
+        /// <summary>卡级搜索语料：SearchQuery.BuildCorpus 的按卡 ID 缓存包装（null 卡=空串，不入缓存）。</summary>
+        private static string CorpusOf(CardData card)
+        {
+            if (card == null) return "";
+            var id = card.ID ?? "";
+            if (!CorpusCache.TryGetValue(id, out var corpus))
+            {
+                corpus = SearchQuery.BuildCorpus(card);
+                CorpusCache[id] = corpus;
+            }
+            return corpus;
         }
 
         /// <summary>卡型谓词：技能=HeroSkillSystem.CanBeSkillCard（法术且恰好 1 个主动效果）——

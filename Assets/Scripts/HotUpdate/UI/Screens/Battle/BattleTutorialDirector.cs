@@ -142,14 +142,22 @@ namespace SynergyUI
                 return;
             }
             if (!win)
-                PromptTutorialRetryAsync().Forget(); // 教学一/二/三败局：考验原地重开（终局撤销+重铺）
+                PromptTutorialRetryAsync().Forget(); // 教学一/二/三/四败局：考验原地重开（终局撤销+重铺）
             else if (BattleEntry.TutorialId == TutorialProgressManager.BasicsId)
                 PromptTutorialCompleteAsync().Forget(); // 教学第一阶段（basics）通关：结算弹窗，确定回主菜单
             else if (BattleEntry.TutorialId == TutorialProgressManager.BasicsPlusId)
                 PromptTutorialCompleteAsync("你已完成第二课的教学").Forget(); // 关键词课通关（2026-11-09 建·2026-11-11 升格教学二）：落档在 ReportBattleResult win 路径已统一处理
             else if (BattleEntry.TutorialId == TutorialProgressManager.AdvancedId)
                 PromptTutorialCompleteAsync("你已完成第三课的教学").Forget(); // 第三课（主动效果，2026-11-11 重编号）通关：同 basics 结算口径
+            else if (BattleEntry.TutorialId == TutorialProgressManager.AutoEffectsId)
+                PromptTutorialCompleteAsync("你已完成第四课的教学").Forget(); // 第四课（自动效果：连接光环与全局光环，2026-12-13 建）打到终局的结算口；常规收尾走引导链 completeOnConfirm（OnGuideStepAdvanced）
         }
+
+        /// <summary>连续讲解型多段课（2026-12-13 教学四入序时自 basics_plus 推广）：关键词课 basics_plus、
+        /// 光环课 auto_effects——换场无「考验」语义（toast 用「下一段」），败局重开按段回退不整课重铺。</summary>
+        private static bool ContinuousLesson(string tutorialId)
+            => tutorialId == TutorialProgressManager.BasicsPlusId
+               || tutorialId == TutorialProgressManager.AutoEffectsId;
 
         /// <summary>引导/守卫提示接线（教学步骤事件驱动，幂等——重入只补绑防重复订阅）。
         /// 2026-10-16 用户定案：横幅提示合并 lbl-toast——guide-banner 节点退役（找到即隐藏
@@ -294,11 +302,11 @@ namespace SynergyUI
                 if (doneStep != null && doneStep.type == "victory" && !string.IsNullOrEmpty(doneStep.audio))
                     PlayTutorialVoiceAsync(doneStep.audio).Forget();
                 // completeOnConfirm 收尾步（2026-11-09 basics_plus）：确认即整课完成——落档+结算弹窗
-                //（无需打到终局；胜利落档口 ReportBattleResult 不经过，此处显式 MarkTutorialCompleted）
+                //（无需打到终局；胜利落档口 ReportBattleResult 不经过，此处显式 MarkTutorialCompleted）。
                 if (doneStep != null && doneStep.completeOnConfirm)
                 {
                     TutorialProgressManager.Instance.MarkTutorialCompleted(BattleEntry.TutorialId);
-                    PromptTutorialCompleteAsync("你已完成第二课的教学").Forget();
+                    PromptTutorialCompleteAsync(CompleteTitleOf()).Forget();
                 }
             }
 
@@ -320,6 +328,12 @@ namespace SynergyUI
                 && TutorialGuide.Steps[stepIndex - 1].aiTurnOnConfirm)
                 _endTurnFan();
         }
+
+        /// <summary>引导链收尾（completeOnConfirm）结算弹窗标题按课取（2026-12-13 教学四入序：原写死
+        /// 第二课文案）——带该收尾步的现役课=basics_plus（教学二）、auto_effects（教学四）。</summary>
+        private string CompleteTitleOf()
+            => BattleEntry.TutorialId == TutorialProgressManager.AutoEffectsId
+                ? "你已完成第四课的教学" : "你已完成第二课的教学";
 
         /// <summary>换场续接（2026-10-19 教学二多段化）·异步壳：等一帧+栈收口（play 步在宣言即推进，
         /// 击杀/结算在其后——重铺必须等全部结算落地）+ 表现播毕（人机节奏同口），随后走同步换场核心。
@@ -394,8 +408,9 @@ namespace SynergyUI
             Ctrl.Board?.Resync();
             _refreshField();
             _refreshFans();
-            // 过渡 toast 按课分流（2026-11-09 basics_plus）：关键词课 11 段是连续讲解，无「考验」语义
-            _toast.Show(BattleEntry.TutorialId == TutorialProgressManager.BasicsPlusId ? "下一段" : "新考验开始！");
+            // 过渡 toast 按课分流（2026-11-09 basics_plus；2026-12-13 auto_effects 同类）：连续讲解型课程
+            //（关键词课/光环课）无「考验」语义
+            _toast.Show(ContinuousLesson(BattleEntry.TutorialId) ? "下一段" : "新考验开始！");
             if (TutorialGuide.Steps[stepIndex] != null)
                 ShowIntroPanel(TutorialGuide.Steps[stepIndex]); // 段首解说卡在换场后弹出
         }
@@ -1017,7 +1032,7 @@ namespace SynergyUI
             // 场面铺回早期考验段。死亡时刻通常在 AI 考验回合（必杀直伤）——重铺后驱动 AI 收完回合，
             // 玩家新考验回合自然准备抽牌=命运之牌（不手动补抽，否则双抽）；己方回合死才交回合。
             if ((BattleEntry.TutorialId == TutorialProgressManager.AdvancedId
-                 || BattleEntry.TutorialId == TutorialProgressManager.BasicsPlusId) // 多段课同款分段回退（2026-11-09 basics_plus）
+                 || ContinuousLesson(BattleEntry.TutorialId)) // 多段课同款分段回退（2026-11-09 basics_plus；2026-12-13 auto_effects）
                 && _phaseIndex > 0 && _phaseStarts.Count > _phaseIndex
                 && TutorialGuide.Steps.Count > _phaseStarts[_phaseIndex]
                 && TutorialGuide.Steps[_phaseStarts[_phaseIndex]] != null

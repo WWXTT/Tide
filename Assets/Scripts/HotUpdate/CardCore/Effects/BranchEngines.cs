@@ -233,6 +233,21 @@ namespace CardCore
             }
         }
 
+        /// <summary>引擎评估可能命中的事件类型全集 = 全部 <see cref="TriggerTiming"/> 经
+        /// <see cref="TriggerTimingDefaults.GetEventType"/> 的映射值（纯 switch；default 返回的 null 已滤）。</summary>
+        private static readonly HashSet<Type> EngineEventTypes = BuildEngineEventTypes();
+
+        private static HashSet<Type> BuildEngineEventTypes()
+        {
+            var set = new HashSet<Type>();
+            foreach (TriggerTiming timing in Enum.GetValues(typeof(TriggerTiming)))
+            {
+                var mapped = TriggerTimingDefaults.GetEventType(timing);
+                if (mapped != null) set.Add(mapped);
+            }
+            return set;
+        }
+
         /// <summary>自动三引擎（运势/拼抢/团结）的统一事件评估口（2026-11-08 阶段3·奖励效果时机判定；
         /// 2026-11-10 R4：时机=外层效果头声明值，不再读引用效果时机）：
         /// GameCore.PublishEventRouted 在总线分发之后逐事件调用。时机=<see cref="RewardTimingOf"/>
@@ -240,17 +255,21 @@ namespace CardCore
         /// 映射的事件类型 == 当前事件类型才评估。归属过滤（<see cref="ExcludedByOwnership"/>）：
         /// 拼抢仅攻击方、团结仅施放者；运势沿用双方各评估；事件无法归属时双方各评估一次。
         /// 不走 TriggerPayloadFilter——载荷过滤是「来源卡自身参战」语义（伤害源==自己等），
-        /// 引擎卡非战斗参与方会被误杀。</summary>
+        /// 引擎卡非战斗参与方会被误杀。
+        /// 提前退出（2026-12-13）：事件类型不在 <see cref="EngineEventTypes"/>（任何声明时机的映射值域）内
+        /// 即直接返回——下方循环对这类事件的每张卡都会在时机类型比较处跳过，但效果重转换
+        ///（<see cref="DefsOf"/>→ConvertAll）先付钱；本钩子除该循环外无其他逻辑，提前返回等价。</summary>
         public static void OnRoutedEvent(IGameEvent e)
         {
             if (e == null) return;
             // 准备阶段时点（2026-10-20 定案）：GetEventType 只有类型级映射（PhaseStartEvent）——
             // Main/End 相位开始不评估（否则每回合掷三次骰）。
             if (e is PhaseStartEvent phaseEvt && phaseEvt.Phase != PhaseType.Standby) return;
+            var eventType = e.GetType();
+            if (!EngineEventTypes.Contains(eventType)) return;
             var core = GameCore.Instance;
             var zm = core?.ZoneManager;
             if (zm == null || core?.StackEngine == null) return;
-            var eventType = e.GetType();
 
             foreach (var player in new[] { core.Player1, core.Player2 })
             {

@@ -126,6 +126,34 @@ namespace CardCore.Network
             }
         }
 
+        /// <summary>缓冲内当前事件数（锁内直读，不拷贝）。</summary>
+        public static int Count
+        {
+            get { lock (_gate) return _events.Count; }
+        }
+
+        /// <summary>按游标切片拷贝（2026-12-13）：把缓冲下标 [cursor, min(upto, Count)) 追加进 buffer，
+        /// 返回追加条数；不清理 buffer，调用方每次使用前自行 Clear。锁内一次完成，切片不会被并发追加打断。
+        /// 上界 upto 由调用方在一段处理的开头取 <see cref="Count"/> 得到，保证同一拍的各成员看到同一份快照。
+        /// 缓冲触顶（MaxEvents）后新事件顶掉最旧一条、整体下标前移，游标随之失准——与旧的全量拷贝口径相同。</summary>
+        public static int CopySince(int cursor, int upto, List<NetEvent> buffer)
+        {
+            if (buffer == null) return 0;
+            int added = 0;
+            lock (_gate)
+            {
+                int end = Math.Min(upto, _events.Count);
+                for (int i = Math.Max(0, cursor); i < end; i++)
+                {
+                    buffer.Add(_events[i]);
+                    added++;
+                }
+            }
+            return added;
+        }
+
+        /// <summary>缓冲全量快照——每次读取都拷贝整个列表（O(Count) 分配）。仅冷路径/验证器用；
+        /// 每帧路径（FlushDownlink）走 <see cref="Count"/> + <see cref="CopySince"/> 按游标切片。</summary>
         public static IReadOnlyList<NetEvent> Events
         {
             get { lock (_gate) return _events.ToArray(); }

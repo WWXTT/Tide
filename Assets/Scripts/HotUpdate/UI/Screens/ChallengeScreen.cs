@@ -52,7 +52,10 @@ namespace SynergyUI
             // ---- 难度选择 ----
             var diffHead = UiKit.Row("diff-header", Root, spacing: 8f);
             UiKit.Label("diff-title", diffHead, "难度", UiStyle.BodySize, UiStyle.TextBody);
-            UiKit.Label("diff-note", diffHead, "电脑：地牌槽上限 10+N · 起手 7+N（N=难度）",
+            // 数值取引擎单源（2026-12-13）：地牌槽封顶=ResourceCurve.StandardCurveCap（表 GameRules.LandCurveCap）、
+            // 起手基值=GameCore.OpeningHandSize（表 GameRules.OpeningHandSize）——与 RefreshPreview 同源，改表即同步。
+            UiKit.Label("diff-note", diffHead,
+                $"电脑：地牌槽上限 {ResourceCurve.StandardCurveCap}+N · 起手 {GameCore.OpeningHandSize}+N（N=难度）",
                 UiStyle.SmallSize, UiStyle.TextFaint);
             var diffRow = UiKit.Row("diff-row", Root, spacing: 6f);
             for (int d = 1; d <= ChallengeProgressManager.MaxDifficulty; d++)
@@ -157,7 +160,10 @@ namespace SynergyUI
         {
             var progress = ChallengeProgressManager.Instance;
             string deckText = _selectedDeckName ?? RandomDeckLabel;
-            _preview.text = $"卡组：{deckText}　难度 {_difficulty}：电脑地牌槽上限 {7 + _difficulty}、起手 {6 + _difficulty} 张"
+            // 2026-12-13 修正：此前这里写死 7+N / 6+N（2026-11-15 之前的旧基值，与上方说明行自相矛盾）
+            // ——改取引擎单源：电脑地牌槽封顶=ResourceCurve.StandardCurveCap+N（ChallengeLandCurve），
+            // 起手=GameCore.OpeningHandSize+N（InitGame 的 p2ExtraOpeningDraws）。
+            _preview.text = $"卡组：{deckText}　难度 {_difficulty}：电脑地牌槽上限 {ResourceCurve.StandardCurveCap + _difficulty}、起手 {GameCore.OpeningHandSize + _difficulty} 张"
                 + $"（战绩 {progress.RecordText(_difficulty)}）";
         }
 

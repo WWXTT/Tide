@@ -9,10 +9,28 @@ namespace SynergyUI
     /// RoundEnd=结算轮收尾；End=终局。</summary>
     public enum BattleFrameKind { Step, View, Input, RoundEnd, End }
 
+    /// <summary>步的类型（2026-12-13 播放「固定的线 / 并行」配置）：Step 帧代表的是哪一种栈对象——
+    /// 播放器据此和 BattlePacing 的线 / 并行小表决定这一帧在线上（串行、独占）还是并行。建帧时记
+    ///（LocalFilmSource.OnStepResolved，与 Label 同一处判定）；联机事件流不带结算项类型、旧剧本没有
+    /// 这个字段 = Unknown（按线上处理 = 全串行，与建此字段之前的播放一致）。</summary>
+    public enum BattleStepKind
+    {
+        Unknown = 0,       // 未知（联机步帧 / 旧剧本）——按线上处理
+        PhaseWindow,       // 阶段窗（准备 / 主 / 结束等「…阶段开始窗口」：0 速伪栈对象，只开优先权窗）
+        CardCast,          // 整卡施放（打进栈的牌）
+        ActivatedAbility,  // 起动式异能（场上单位的主动效果）
+        StateAction,       // 状态动作（SBA 伪对象：尸体送墓 / 判负）
+        AttackDeclaration, // 攻击宣言（恒线上——战斗演出必须独占）
+        GuardDeclaration,  // 守卫宣言（恒线上——同上）
+        PhaseTriggered,    // 阶段 / 回合开始·结束时触发的效果（触发事件是 PhaseStart / PhaseEnd / TurnStart / TurnEnd）
+        Triggered,         // 其它触发效果（入场、受伤、死亡等引发）
+        Other,             // 其它栈对象
+    }
+
     /// <summary>剧本帧：局面快照 + 战报行 + 演出指令（纯数据，可录制可跨端回放）。
     /// 三种生产者（LocalFilmSource/NetFilmSource/ReplayFilmSource）产出同一种帧，
     /// 由唯一播放器 BattlePlayhead 按帧解释（方案 §2）。
-    /// Step 帧填 Kind/Label/CardRid/IsAttack/Remaining/View/LastEventId；
+    /// Step 帧填 Kind/Step/Label/CardRid/IsAttack/Remaining/View/LastEventId；
     /// Lines/PreOps/Ops/Combat 自 S2 演出指令数据化起填（二期 A 起本地实时同填）；Input/End 自 S2/S4 起用。</summary>
     public sealed class BattleFrame
     {
@@ -20,6 +38,7 @@ namespace SynergyUI
         public string Label;          // 步标签：卡名 / 攻击宣言 / 守卫宣言 / 状态动作 / 阶段窗口
         public uint CardRid;          // 卡牌步的 RuntimeId（0=非卡步）
         public bool IsAttack;         // 攻击步（战斗演出驱动位）
+        public BattleStepKind Step;   // 步类型（2026-12-13：线上 / 并行的查表键；Unknown=按线上）
         public int Remaining;         // 步后余栈（日志证据链用）
         public BattleViewData View;   // 本帧要应用的局面（可空：联机事件帧常常没有快照）
         public uint LastEventId;      // 建帧时最后一条日志事件的 EventId（S2 行→帧映射：第一个 LastEventId >= line.EventId 的帧）

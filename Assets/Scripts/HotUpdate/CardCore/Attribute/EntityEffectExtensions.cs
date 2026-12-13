@@ -597,6 +597,7 @@ namespace CardCore
         }
 
         /// <summary>移除所有减益：清空全部负面指示物（CounterRules 极性口径；横置不在此恢复）。
+        /// 系统指示物不清（2026-12-13：系统指示物不受净化与驱散影响，如负面极性的过载）。
         /// 旧 Silenced/Weakened 减益关键词死行已删（2026-10-08）——负面状态统一走指示物（沉默=SilenceCounter）。</summary>
         public static void RemoveAllDebuffs(this Entity entity)
         {

@@ -3214,6 +3214,116 @@
         "教学"
       ],
       "hash": "E921D48D"
+    },
+    {
+      "id": "C_26857410",
+      "cardName": "教学·号令手",
+      "supertype": "Creature",
+      "attackAbility": false,
+      "illustration": "SM_Chr_Chief_01_Black",
+      "power": 1,
+      "life": 1,
+      "arrows": "Down",
+      "linkAuras": [
+        {
+          "stat": "Power",
+          "value": 2
+        }
+      ],
+      "costList": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "hash": "26857410"
+    },
+    {
+      "id": "C_D9F27342",
+      "cardName": "教学·号令旗手",
+      "supertype": "Creature",
+      "attackAbility": false,
+      "illustration": "SM_Chr_Warrior_02_Black",
+      "power": 1,
+      "life": 1,
+      "arrows": "Down,LowerRight",
+      "linkAuras": [
+        {
+          "stat": "Power",
+          "value": 2
+        }
+      ],
+      "costList": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "hash": "D9F27342"
+    },
+    {
+      "id": "C_1D08219A",
+      "cardName": "教学·木桩",
+      "supertype": "Creature",
+      "attackAbility": false,
+      "illustration": "SM_Chr_Grunt_02_Black",
+      "power": 0,
+      "life": 4,
+      "costList": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "hash": "1D08219A"
+    },
+    {
+      "id": "C_FA74FB85",
+      "cardName": "教学·离散仪典台",
+      "supertype": "Enchantment",
+      "durability": 5,
+      "illustration": "SM_Prop_Shrine_01_Samurai",
+      "effectIds": [
+        "192F85E9"
+      ],
+      "costList": [
+        7.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "hash": "FA74FB85"
+    },
+    {
+      "id": "C_131ABF48",
+      "cardName": "教学·白板2/2",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "illustration": "SM_Chr_Warrior_01_Black",
+      "power": 2,
+      "life": 2,
+      "costList": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "hash": "131ABF48"
     }
   ]
 }

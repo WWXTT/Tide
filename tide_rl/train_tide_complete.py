@@ -74,6 +74,15 @@ loss 里的锚项循环），stats.jsonl 的 blue_anchor_* 七键与 red_anchor_
 seed 47/48：只开红锚时红更新前 KL 均值 0.0025，红蓝同开 0.0157 / 0.0206；红配对整行 44.8% / 60.2%）。
 按系数 20 从 N0 起跑，蓝、红都保住了，但绿的 M3 两跑都掉到无锚水平（闸内 0/200、8/200）——不建议直接采用。
 实测与读数见 docs/蓝自锚_混训_20261212.md。
+
+绿自锚（2026-12-13，--green-anchor-params / --green-anchor-coef / --green-anchor-theme，默认关）：
+同机制第三族，用途 = 拉蓝的同时按住绿（两段式实测「先拉蓝再教绿」只把绿教回首跑的四分之一到一半，
+见上文档 §9）：从绿最好的权重起步，红、绿都锚在起点自身，只让蓝向参照移动。实测（run
+n0_s6_e2_ganchor25k seed 47，系数 20）：红 60.3%、蓝 38.5%（参照 42.8%）、绿闸内 96/200（双锚拉蓝时 0–8/200，
+起点 135）——绿不塌，但也没完全按住；原样续跑后蓝到 42.5% 而红掉到 48.3%，多跑是在三套之间挪、不是收敛。
+这份 25.6k 的权重按用户 12-13 定案导出为一期结果（上文档 §10、§11）。
+族清单 = ANCHOR_FAMILIES
+（red、blue、green），掩码 / 参照 / 读数固定按此顺序；stats.jsonl 的 green_anchor_* 七键同形。
 ppo_update 的诊断元组 = 前 17 项 + 每个启用的锚 3 项（KL / argmax 一致率 / 锚行数）；单红锚时仍是
 20 元组。
 
@@ -274,8 +283,8 @@ def make_ppo_update(args, red_bc=None):
       mask/target/h_actions），非 None 时每个更新额外算一个 BC 批的策略头 CE，与绿 M3 教师 CE
       同 loss 一起生效；红/绿/蓝混训靠它保住红族的通用场面处理。
       b_anchor tuple[K] of (N,) float32 / b_ref_logp tuple[K] of (N, MAX_ACTIONS) float32：自锚
-        （2026-12-11 红单锚；2026-12-12 扩成按启用顺序各一份，红、蓝可同开）。第 k 份对应
-        anchor_coefs_of(args) 的第 k 个锚（顺序 red、blue，coef>0 才在列）：
+        （2026-12-11 红单锚；2026-12-12 扩成按启用顺序各一份，红、蓝可同开；2026-12-13 加绿族）。第 k 份对应
+        anchor_coefs_of(args) 的第 k 个锚（顺序 ANCHOR_FAMILIES = red、blue、green，coef>0 才在列）：
         b_anchor[k]=1 的行是「模型执该锚锚定卡组（args.<族>_anchor_theme，默认同族）的学习者步」；
         b_ref_logp[k] = 该锚的冻结参照策略（args.<族>_anchor_params）在**同一份 incoming rstate、
         身份 dropout 乘子、key 行禁矩阵**上的对数概率（调用方每 update 用 make_ref_logp 算一次——
@@ -284,7 +293,9 @@ def make_ppo_update(args, red_bc=None):
         是把红策略往脚本拉（混训 run 实测红镜像 64.6%→20.8%，红专项的中后期偏离脚本选择被抹掉），
         而红专项的优势恰恰来自那些偏离，所以红锚的对象是 RL 策略自身，不是脚本。蓝没有 RL 专项，
         蓝锚的参照是从脚本蓝造的策略（脚本蓝局 → 行为克隆 → 蓝专精 RL；蓝整行原本无参照可依）。
-        参照的非法行（log-prob≈−1e9）不计（两侧合法集同源）。K=0（两族系数都 ≤0）时整项不进
+        绿族（2026-12-13）的用途是「拉蓝的同时按住绿」：参照 = 一份绿够好的混训权重，与红锚同指起点
+        （动机见 ANCHOR_FAMILIES 注释）。
+        参照的非法行（log-prob≈−1e9）不计（两侧合法集同源）。K=0（所有族系数都 ≤0）时整项不进
         loss（loss 表达式与加自锚之前逐字相同）；只开红锚时循环体与加蓝锚之前的单锚实现同式。
       诊断元组 = (pg_loss, v_loss, entropy, approx_kl, clipfrac, aux_loss, mask_loss,
                 keep_loss, belief_loss, belief_type_acc, gate_loss, gate_acc,
@@ -293,8 +304,8 @@ def make_ppo_update(args, red_bc=None):
       各锚三项 = 锚行上的 KL / argmax 与参照的一致率 / 锚行数（与 train 侧 anchor_batch 同序）。
     """
 
-    # 自锚是否进 loss：Python 级静态开关——两族都关时 loss_fn 里根本不出现该项，
-    # 编译出的计算与加自锚之前逐字相同（默认口径零行为差）。启用的锚按 red、blue 固定顺序各一份系数。
+    # 自锚是否进 loss：Python 级静态开关——所有族都关时 loss_fn 里根本不出现该项，
+    # 编译出的计算与加自锚之前逐字相同（默认口径零行为差）。启用的锚按 ANCHOR_FAMILIES 固定顺序各一份系数。
     anchor_coefs = anchor_coefs_of(args)
 
     @jax.jit
@@ -484,24 +495,26 @@ def load_red_bc_samples(args):
     }
 
 
-# 自锚卡组族（2026-12-11 红；2026-12-12 加蓝）：每族一组参数 <族>_anchor_params / _coef / _theme，
-# 掩码、参照与读数固定按此顺序出。系数 >0 才启用。
-ANCHOR_FAMILIES = ("red", "blue")
+# 自锚卡组族（2026-12-11 红；2026-12-12 加蓝；2026-12-13 加绿）：每族一组参数 <族>_anchor_params / _coef / _theme，
+# 掩码、参照与读数固定按此顺序出。系数 >0 才启用。绿族（2026-12-13）的用途 = 拉蓝的同时按住绿：两段式实测
+# 「先拉蓝再教绿」只能把绿教回首跑的四分之一到一半（docs/蓝自锚_混训_20261212.md §9），所以改成从绿最好的
+# 权重起步、红和绿都锚在起点、只拉蓝。绿没有「自身的 RL 最优」可锚时，参照 = 一份绿够好的混训权重。
+ANCHOR_FAMILIES = ("red", "blue", "green")
 
 
 def anchor_coefs_of(args):
-    """启用中的自锚系数 → tuple（固定顺序 red、blue；coef>0 才在列）。make_ppo_update 据此在工厂期
+    """启用中的自锚系数 → tuple（固定顺序 ANCHOR_FAMILIES；coef>0 才在列）。make_ppo_update 据此在工厂期
     定下锚项循环的长度（Python 级静态值），入批的 b_anchor / b_ref_logp（anchor_batch）与此同序同长。"""
     coefs = [float(getattr(args, f"{fam}_anchor_coef", 0.0) or 0.0) for fam in ANCHOR_FAMILIES]
     return tuple(c for c in coefs if c > 0.0)
 
 
 def validate_anchor_args(args):
-    """自锚参数校验（2026-12-11 红单锚；2026-12-12 两族同式）：命令行合并之后、起跑之前调用。
+    """自锚参数校验（2026-12-11 红单锚；2026-12-12 两族同式；2026-12-13 加绿族）：命令行合并之后、起跑之前调用。
 
     每族：系数须 ≥0（0=关）；>0 须给参照路径（存在性与逐叶结构在 _load_anchor_ref 里再校验）；
     锚定卡组须为合法主题，且模型侧卡组要含它（否则没有锚行，锚恒空转——整个 run 白跑错口径，
-    在此响亮失败）。两族不可锚同一卡组：锚行重叠 = 同一批行重复计 KL，系数含义失效。"""
+    在此响亮失败）。不同的族不可锚同一卡组：锚行重叠 = 同一批行重复计 KL，系数含义失效。"""
     mt_spec = str(getattr(args, "model_theme", "") or "")
     model_themes = [t.strip() for t in mt_spec.split(",") if t.strip()]
     seen = {}
@@ -584,6 +597,11 @@ def load_blue_anchor_params(args, like_params):
     return _load_anchor_ref(args, "blue", like_params)
 
 
+def load_green_anchor_params(args, like_params):
+    """绿自锚参照（2026-12-13）：见 _load_anchor_ref（family="green"）。"""
+    return _load_anchor_ref(args, "green", like_params)
+
+
 def make_ref_logp(agent):
     """自锚（2026-12-11 红；2026-12-12 扩蓝）：一份策略在整批上的对数概率（jit；只取 logits，不进梯度）。
 
@@ -602,10 +620,10 @@ def make_ref_logp(agent):
 
 def anchor_batch(anchor_refs, args, rollout_data, ref_logp, cur_params,
                  b_rstates, b_obs, b_id_keep, b_key_row_ban):
-    """训练侧自锚入批（2026-12-11 红单锚；2026-12-12 扩双卡组）→ (b_anchor, b_ref_logp, pre)。
+    """训练侧自锚入批（2026-12-11 红单锚；2026-12-12 扩双卡组；2026-12-13 加绿族）→ (b_anchor, b_ref_logp, pre)。
 
     anchor_refs = {族: 参照参数树 或 None}（train 启动时每族各载一份，_load_anchor_ref；关闭=None）。
-    只为**启用中的族**出一份掩码/参照，顺序同 anchor_coefs_of(args)（red、blue），ppo_update 的
+    只为**启用中的族**出一份掩码/参照，顺序同 anchor_coefs_of(args)（ANCHOR_FAMILIES 顺序），ppo_update 的
     锚项循环按同序取用：
       b_anchor   tuple[K] of (N,) float32：锚行掩码（anchor_mask：模型执该族锚定卡组的学习者步）
       b_ref_logp tuple[K] of (N, MAX_ACTIONS) float32：该族参照在整批上的对数概率——每 update 算一次，
@@ -762,19 +780,22 @@ class Args:
     red_bc_dir: str = ""
     red_bc_coef: float = 0.0
     red_bc_samples: int = 1024
-    # 自锚（2026-12-11 红；2026-12-12 加蓝）：把「模型执锚定卡组的学习者步」的策略锚到一份**冻结的
-    # 参照策略**（<族>_anchor_params，须与当前网络逐叶同形状；红现用于红 50k best，蓝用于「脚本蓝 →
-    # 行为克隆 → 蓝专精 RL」的 best——纯 BC 的 blue_bc_model 配对实战不够，见模块说明）。loss 项 =
-    # <族>_anchor_coef · KL(π_ref ‖ π_θ)，在 rollout 记录的真实 incoming rstate / 身份 dropout 乘子上算
-    # （见 make_ppo_update 的 b_anchor 注释）。
+    # 自锚（2026-12-11 红；2026-12-12 加蓝；2026-12-13 加绿）：把「模型执锚定卡组的学习者步」的策略锚到一份
+    # **冻结的参照策略**（<族>_anchor_params，须与当前网络逐叶同形状；红现用于红 50k best 或起点自身，蓝用于
+    # 「脚本蓝 → 行为克隆 → 蓝专精 RL」的 best——纯 BC 的 blue_bc_model 配对实战不够，见模块说明；绿现用于
+    # 起点自身 = 「只开红锚那跑」的权重）。loss 项 = <族>_anchor_coef · KL(π_ref ‖ π_θ)，在 rollout 记录的
+    # 真实 incoming rstate / 身份 dropout 乘子上算（见 make_ppo_update 的 b_anchor 注释）。
     # 系数 >0 才启用（默认 0=关，旧行为零差）；<族>_anchor_theme = 被锚的模型卡组主题（默认同族）。
-    # 红、蓝两族可同时开（各一份参照、锚行按所在局的模型卡组分开）；不可锚同一卡组。
+    # 三族可同时开（各一份参照、锚行按所在局的模型卡组分开）；不可锚同一卡组。族清单 = ANCHOR_FAMILIES。
     red_anchor_params: str = ""
     red_anchor_coef: float = 0.0
     red_anchor_theme: str = "red"
     blue_anchor_params: str = ""
     blue_anchor_coef: float = 0.0
     blue_anchor_theme: str = "blue"
+    green_anchor_params: str = ""
+    green_anchor_coef: float = 0.0
+    green_anchor_theme: str = "green"
     # 每 2 万步保存（2026-11-18 循环治理 §6：run 1794909970 一次崩溃丢 88k 步 ≈2.6h——
     # 10 万间隔过大；2 万=崩溃损失上限 ~35min，保存开销占比可忽略）
     save_interval: int = 20_000
@@ -1912,7 +1933,7 @@ def train(args: Args):
                 # epoch 间不变）。再算一次**当前策略**的同口径 log-prob（各锚共用），得到更新前的漂移读数
                 # <族>_anchor_kl_pre / <族>_anchor_hit_pre（= 采样时该卡组策略离参照多远；
                 # 与 [A] 行的「第 4 次调用前」值不同口径）。
-                # 关闭的锚不占位：两族都关时两个元组为空，loss 不含锚项，jitted 计算与加自锚之前逐字相同。
+                # 关闭的锚不占位：所有族都关时两个元组为空，loss 不含锚项，jitted 计算与加自锚之前逐字相同。
                 b_anchor, b_ref_logp, anchor_pre = anchor_batch(
                     anchor_refs, args, rollout_data, ref_logp, train_state.params,
                     b_rstates, b_obs, b_id_keep, b_key_row_ban)
@@ -1969,6 +1990,10 @@ def train(args: Args):
             mean_length = float(np.mean(episode_lengths)) if episode_lengths else 0.0
             elapsed = time.time() - start_time
             sps = global_step / max(elapsed, 1e-8)
+            # 自锚七键按 ANCHOR_FAMILIES 顺序展开（关闭的族全 0）：族清单只有这一处事实源，加族不改下面的大字典
+            anchor_fields = {}
+            for _fam in ANCHOR_FAMILIES:
+                anchor_fields.update(anchor_stats_fields(anchor_stat, _fam))
 
             stats = {
                 "update": update,
@@ -2026,12 +2051,11 @@ def train(args: Args):
                 "red_bc_hit_rate": round(float(red_bc_hit), 4),
                 "red_bc_samples": (int(red_bc["target"].shape[0]) if red_bc is not None else 0),
                 "red_bc_coef": args.red_bc_coef,
-                # 自锚（2026-12-11 红口径原样；2026-12-12 扩蓝，blue_anchor_* 七键同形）：更新前的漂移读数
-                # （采样时锚行上 KL(π_ref‖π_当前) / argmax 一致率）与「第 4 次 ppo_update 调用前」的 loss 侧
+                # 自锚（2026-12-11 红口径原样；2026-12-12 扩蓝；2026-12-13 扩绿，<族>_anchor_* 七键同形）：更新前的
+                # 漂移读数（采样时锚行上 KL(π_ref‖π_当前) / argmax 一致率）与「第 4 次 ppo_update 调用前」的 loss 侧
                 # 读数（口径同 [T]/[R]：已走 3 步梯度）；锚行数 / 系数 / 锚定卡组。关闭的族全 0
                 # （对照跑可直接对账）。
-                **anchor_stats_fields(anchor_stat, "red"),
-                **anchor_stats_fields(anchor_stat, "blue"),
+                **anchor_fields,
                 "key_mask_banned_frac": round(key_mask_banned_frac, 4),
                 "identity_dropout": args.identity_dropout,
                 "alpha": [round(w, 4) for w in pathway_weights(train_state.params)],
@@ -2578,7 +2602,7 @@ if __name__ == "__main__":
                         help="蓝自锚的冻结参照策略（2026-12-12；run 目录或 params.msgpack，须与当前"
                              "网络逐叶同形状——不符直接拒跑）。机制同 --red-anchor-*；参照来源不同：蓝没有"
                              " RL 专项，用「脚本蓝局 → 行为克隆 → 蓝专精 RL」得到的策略。可与红锚同时开，"
-                             "两族不可锚同一卡组。优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+                             "不同族不可锚同一卡组。优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
     parser.add_argument("--blue-anchor-coef", type=float, default=None,
                         help="蓝自锚权重（默认 0=关）：模型执 --blue-anchor-theme 卡组的学习者步上"
                              "前向 KL(π_ref‖π_θ)·coef 进 loss（带 rollout 的真实 incoming rstate 与身份"
@@ -2586,6 +2610,19 @@ if __name__ == "__main__":
                              "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
     parser.add_argument("--blue-anchor-theme", default=None,
                         help="蓝自锚锚定的模型卡组主题（默认 blue；可选 red/green/blue）。"
+                             "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--green-anchor-params", default=None,
+                        help="绿自锚的冻结参照策略（2026-12-13；run 目录或 params.msgpack，须与当前"
+                             "网络逐叶同形状——不符直接拒跑）。机制同 --red-anchor-*；用途 = 拉蓝的同时按住绿"
+                             "（参照 = 一份绿够好的混训权重，通常与红锚同指起点）。可与红、蓝锚同时开，"
+                             "三族不可锚同一卡组。优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--green-anchor-coef", type=float, default=None,
+                        help="绿自锚权重（默认 0=关）：模型执 --green-anchor-theme 卡组的学习者步上"
+                             "前向 KL(π_ref‖π_θ)·coef 进 loss（带 rollout 的真实 incoming rstate 与身份"
+                             " dropout 乘子）。>0 须同时给 --green-anchor-params。"
+                             "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
+    parser.add_argument("--green-anchor-theme", default=None,
+                        help="绿自锚锚定的模型卡组主题（默认 green；可选 red/green/blue）。"
                              "优先于 TIDE_TRAIN_OVERRIDE 的同名字段")
     parser.add_argument("--key-mask-expand", type=int, default=None,
                         help="key 铺地行退火·窄禁段长（v24 P2，默认 50000）：step<该值只禁"
@@ -2787,9 +2824,9 @@ if __name__ == "__main__":
         args.teacher_bc_coef = cli.teacher_bc_coef
     if args.teacher_bc_coef < 0.0:
         raise SystemExit(f"[!] teacher_bc_coef 须 ≥0，得到 {args.teacher_bc_coef}")
-    # 自锚（2026-12-11 红；2026-12-12 扩蓝，两族同式）：命令行优先；随后统一校验（coef 须 ≥0、0=关，
-    # >0 须给参照；锚定卡组须为合法主题且模型侧卡组要含它——否则没有锚行，锚恒空转，整个 run 白跑
-    # 错口径；两族不可锚同一卡组）
+    # 自锚（2026-12-11 红；2026-12-12 扩蓝；2026-12-13 扩绿，各族同式）：命令行优先；随后统一校验（coef 须 ≥0、
+    # 0=关，>0 须给参照；锚定卡组须为合法主题且模型侧卡组要含它——否则没有锚行，锚恒空转，整个 run 白跑
+    # 错口径；不同族不可锚同一卡组）
     for _fam in ANCHOR_FAMILIES:
         if getattr(cli, f"{_fam}_anchor_coef") is not None:
             setattr(args, f"{_fam}_anchor_coef", getattr(cli, f"{_fam}_anchor_coef"))

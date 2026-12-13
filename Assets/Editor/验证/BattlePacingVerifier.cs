@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using CardCore;
 using Cysharp.Threading.Tasks;
 using SynergyUI;
 using UnityEditor;
@@ -22,6 +23,10 @@ namespace CardCore.Editor
     ///    「播放器每次请求等待的毫秒序列」与旧模型（建表前播放器内写死常量的那版算法）完全相同
     ///    ——证明建表当刻播放行为零变化。**不锚缺省值**：④ 自己把表设回旧值，日后调表缺省不会让本验证器变红。
     /// ⑤ 热调生效：播放器在途（挂在等输入）时改表，后续帧立即按新值等；联机列 / 积压阈值同样读表。
+    /// ⑥ 固定的线 / 并行（BattlePacing 线 / 并行小表 + BattleFrame.Step）：缺省全在线上（全串行=现状）；逐项切并行
+    ///    只影响自己的步类型；攻击 / 守卫宣言、未知步、非步帧恒线上。真播放器上验走法：线上的步先汇合再演、
+    ///    演完停一拍；并行的步只启动不停；汇合确实拦得住后面的线上的步（挂门验）；队列排干（等输入）与轮末
+    ///    都先汇合；回放模式同；反例=全线上时每帧都等都停。
     ///
     /// 入口：菜单 验证/播放时间配置表；<see cref="Run"/> 返回报告文本（全过=「全过」行）；
     /// 批处理：-executeMethod CardCore.Editor.BattlePacingVerifier.RunBatch（报告落 Logs/BattlePacingVerify.txt，
@@ -78,6 +83,7 @@ namespace CardCore.Editor
                     ("③ 全局倍率", () => S3Scale()),
                     ("④ 与旧逻辑逐位等价", () => S4OldEquivalence()),
                     ("⑤ 热调生效", () => S5HotTune()),
+                    ("⑥ 固定的线 / 并行", () => S6Tracks()),
                 };
                 foreach (var (name, body) in scenarios)
                 {
@@ -147,6 +153,22 @@ namespace CardCore.Editor
             SetRow("Attack", live, fast);
             foreach (BattleFxKind kind in Enum.GetValues(typeof(BattleFxKind)))
                 if (kind != BattleFxKind.DeathHold) SetRow(kind.ToString(), live, fast);
+            ResetTracks();
+        }
+
+        private static readonly string[] TrackFields =
+            { "PhaseWindow", "CardCast", "ActivatedAbility", "StateAction", "PhaseTriggered", "Triggered", "Other" };
+
+        private static void SetTrack(string field, BattlePacing.Track track)
+        {
+            var f = typeof(BattlePacing).GetField(field, BindingFlags.Public | BindingFlags.Static);
+            if (f != null) f.SetValue(null, track);
+        }
+
+        /// <summary>线 / 并行小表复位：全部线上（= 全串行，建此小表之前的播放）。</summary>
+        private static void ResetTracks()
+        {
+            foreach (var name in TrackFields) SetTrack(name, BattlePacing.Track.Spine);
         }
 
         private static BattleFrame Fx(params BattleFxKind[] kinds)
@@ -328,12 +350,14 @@ namespace CardCore.Editor
         {
             public readonly List<int> Delays = new List<int>();
             public readonly List<UniTaskCompletionSource> Yields = new List<UniTaskCompletionSource>();
+            public Action<int> OnDelay;
             private UniTaskCompletionSource _held;
             private bool _released;
 
             public UniTask Delay(int ms)
             {
                 Delays.Add(ms);
+                if (OnDelay != null) OnDelay(ms); // 请求等待的时点回调（与舞台轨迹排同一条时间线用）
                 if (_released) return UniTask.CompletedTask;
                 _released = true;
                 _held = new UniTaskCompletionSource();
@@ -507,6 +531,211 @@ namespace CardCore.Editor
             Assert(netClock.Yields.Count == 0 && !net.Busy, "联机会话应播完收尾");
             Assert(netClock.Delays.SequenceEqual(new[] { 100, 350, 350, 350, 175 }),
                 $"联机：导拍 200→100 / 其后 >2 帧的帧压缩不加节拍 / 快列伤害 700×0.5=350 / 链消散 175：{Join(netClock.Delays)}");
+        }
+
+        // ======================================== ⑥ 固定的线 / 并行 ========================================
+
+        /// <summary>带轨迹的舞台桩：记下每次演出指令 / 等视觉门的先后，与节拍请求排同一条时间线；
+        /// 第 n 次等视觉门（0 起）的返回由测试给——挂住不放 = 模拟「在途演出还没演完」。</summary>
+        private sealed class TraceSink : IBattleStageSink
+        {
+            public readonly List<string> Trace = new List<string>();
+            public Func<int, UniTask> OnWait;
+            private int _waits;
+
+            public void ApplyView(BattleViewData view) { Trace.Add("view"); }
+            public UniTask ExecuteFxAsync(BattleFxOp op) { if (op != null) Trace.Add("fx:" + op.Kind); return UniTask.CompletedTask; }
+            public void AppendLines(IReadOnlyList<BattleLogLine> lines) { }
+            public void AdvanceTimeline(int frameIndex) { }
+            public UniTask PlayCombatAsync(CombatShot shot) => UniTask.CompletedTask;
+            public UniTask WaitVisualsIdleAsync()
+            {
+                int n = _waits++;
+                Trace.Add("wait" + n);
+                return OnWait != null ? OnWait(n) : UniTask.CompletedTask;
+            }
+        }
+
+        private static BattleFrame StepFrame(BattleStepKind step, uint rid, params BattleFxKind[] ops)
+        {
+            var f = new BattleFrame { Kind = BattleFrameKind.Step, Step = step, CardRid = rid, Label = step.ToString() };
+            foreach (var k in ops) f.Ops.Add(new BattleFxOp { Kind = k });
+            return f;
+        }
+
+        /// <summary>LocalFilmSource.StepKindOf（私有静态）反射调用。</summary>
+        private static BattleStepKind KindOf(object item)
+        {
+            var m = typeof(LocalFilmSource).GetMethod("StepKindOf", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert(m != null, "LocalFilmSource 应有 StepKindOf（栈对象 → 步类型）");
+            return m == null ? BattleStepKind.Unknown : (BattleStepKind)m.Invoke(null, new[] { item });
+        }
+
+        private const string TrackFull =
+            "beat600,fx:Damage,wait0,beat900,fx:ValueFloat,fx:ValueFloat,wait1,wait2,beat900,fx:ValueFloat,wait3,beat350";
+
+        private static void S6Tracks()
+        {
+            Section("⑥ 固定的线 / 并行");
+            // ---- 建帧侧映射（LocalFilmSource.StepKindOf，私有静态——反射调）：出栈的栈对象 → 步类型 ----
+            Assert(KindOf(new EffectInstance { IsPhaseWindow = true }) == BattleStepKind.PhaseWindow, "阶段窗伪对象 → PhaseWindow");
+            Assert(KindOf(new EffectInstance { IsAttackDeclaration = true }) == BattleStepKind.AttackDeclaration, "攻击宣言 → AttackDeclaration");
+            Assert(KindOf(new EffectInstance { IsGuardDeclaration = true }) == BattleStepKind.GuardDeclaration, "守卫宣言 → GuardDeclaration");
+            Assert(KindOf(new EffectInstance { IsSBA = true }) == BattleStepKind.StateAction, "状态动作 → StateAction");
+            Assert(KindOf(new EffectInstance { IsCardCast = true }) == BattleStepKind.CardCast, "整卡施放 → CardCast");
+            Assert(KindOf(new EffectInstance { TriggeringEvent = new PhaseStartEvent { Phase = PhaseType.Standby } }) == BattleStepKind.PhaseTriggered,
+                "准备阶段触发的效果 → PhaseTriggered");
+            Assert(KindOf(new EffectInstance { TriggeringEvent = new TurnStartEvent() }) == BattleStepKind.PhaseTriggered,
+                "回合开始触发的效果 → PhaseTriggered");
+            Assert(KindOf(new EffectInstance { Definition = new EffectDefinition(), TriggeringEvent = new CardPutToBattlefieldEvent() }) == BattleStepKind.Triggered,
+                "入场触发的效果 → Triggered");
+            Assert(KindOf(new EffectInstance { Definition = new EffectDefinition { TriggerTiming = TriggerTiming.Activate_Active } }) == BattleStepKind.ActivatedAbility,
+                "起动式异能 → ActivatedAbility");
+            Assert(KindOf(new EffectInstance()) == BattleStepKind.Other && KindOf(null) == BattleStepKind.Other, "其它栈对象 / null → Other");
+
+            // ---- 查表：缺省全线上；逐项切并行只影响自己的步类型；攻击 / 守卫宣言、未知步、非步帧恒线上 ----
+            var kinds = new[] { BattleStepKind.PhaseWindow, BattleStepKind.CardCast, BattleStepKind.ActivatedAbility,
+                BattleStepKind.StateAction, BattleStepKind.PhaseTriggered, BattleStepKind.Triggered, BattleStepKind.Other };
+            Assert(kinds.Length == TrackFields.Length, "线 / 并行小表的行数应与可配置的步类型数一致");
+            foreach (var k in kinds)
+                Assert(BattlePacing.IsSpine(StepFrame(k, 0)), $"缺省：步类型 {k} 应在线上（全串行=现状）");
+            Assert(BattlePacing.IsSpine(new BattleFrame { Kind = BattleFrameKind.View })
+                && BattlePacing.IsSpine(new BattleFrame { Kind = BattleFrameKind.End }),
+                "非步帧（View / End）恒按线上处理");
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                ResetTracks();
+                SetTrack(TrackFields[i], BattlePacing.Track.Parallel);
+                for (int j = 0; j < kinds.Length; j++)
+                    Assert(BattlePacing.IsSpine(StepFrame(kinds[j], 0)) == (i != j),
+                        $"只把 {TrackFields[i]} 切并行：{kinds[j]} 应{(i == j ? "并行" : "仍在线上")}");
+            }
+            foreach (var k in new[] { BattleStepKind.AttackDeclaration, BattleStepKind.GuardDeclaration, BattleStepKind.Unknown })
+                Assert(BattlePacing.IsSpine(StepFrame(k, 0)), $"全部切并行后 {k} 仍应在线上（攻击 / 守卫宣言恒线上；未知按线上）");
+
+            // ---- 真播放器：出牌(线上) → 效果×2(并行) → 阶段窗(线上) → 效果(并行，轮末) ----
+            var frames = new[]
+            {
+                StepFrame(BattleStepKind.CardCast, 11, BattleFxKind.Damage),
+                StepFrame(BattleStepKind.Triggered, 0, BattleFxKind.ValueFloat),
+                StepFrame(BattleStepKind.Triggered, 12, BattleFxKind.ValueFloat),
+                StepFrame(BattleStepKind.PhaseWindow, 0),
+                StepFrame(BattleStepKind.Triggered, 0, BattleFxKind.ValueFloat),
+            };
+
+            // 反例 / 基线：全线上（现状）= 每帧都等自己的演出、每帧停一拍
+            ResetTracks();
+            string serial = RunTrace(false, frames, null).Trace;
+            Assert(serial == "beat600,fx:Damage,wait0,beat900,fx:ValueFloat,wait1,beat900,fx:ValueFloat,wait2,beat900,wait3,beat900,fx:ValueFloat,wait4,beat900,beat350",
+                $"全线上（现状）每帧都等都停：{serial}");
+
+            SetTrack("Triggered", BattlePacing.Track.Parallel);
+            var live = RunTrace(false, frames, null);
+            Assert(live.Trace == TrackFull,
+                $"并行走法（线上的步：汇合→演出→等自己的演出→节拍；并行的步：只启动不停）：{live.Trace}");
+            Assert(!live.Busy, "播完收尾（Busy=false）");
+            Assert(live.Trace != serial, "反例：切并行后的轨迹必须与全线上不同");
+
+            // 回放模式（快列）同一走法
+            var replay = RunTrace(true, frames, null);
+            Assert(replay.Trace == "fx:Damage,wait0,beat350,fx:ValueFloat,fx:ValueFloat,wait1,wait2,beat350,fx:ValueFloat,wait3,beat350",
+                $"回放模式并行走法（快列 350、无导拍）：{replay.Trace}");
+
+            // 汇合拦得住：阶段窗前的汇合（wait1）挂住不放 = 并行效果步的演出没演完 → 阶段窗不得启动，会话不收尾
+            var held = RunTrace(false, frames, 1);
+            Assert(held.Trace == "beat600,fx:Damage,wait0,beat900,fx:ValueFloat,fx:ValueFloat,wait1",
+                $"汇合挂住期间线上的步不得启动：{held.Trace}");
+            Assert(held.Busy, "汇合挂住期间会话不收尾（Busy=true）");
+            held.Gate.TrySetResult();
+            Assert(held.Trace == TrackFull && !held.Busy, $"放行后接着播完：{held.Trace}");
+
+            // 轮末汇合：最后一个并行步的演出没演完 → 不收尾；演完才收尾
+            var tail = new[] { frames[0], frames[1] };
+            var endHeld = RunTrace(false, tail, 1);
+            Assert(endHeld.Trace == "beat600,fx:Damage,wait0,beat900,fx:ValueFloat,wait1" && endHeld.Busy,
+                $"轮末：先汇合再收尾：{endHeld.Trace}");
+            endHeld.Gate.TrySetResult();
+            Assert(endHeld.Trace == "beat600,fx:Damage,wait0,beat900,fx:ValueFloat,wait1,beat350" && !endHeld.Busy,
+                $"轮末汇合放行后收尾（链消散 350）：{endHeld.Trace}");
+
+            // 队列排干、轮未完（等输入）：先汇合再等输入；新帧到达后照常续播
+            var idle = RunTraceWaitInput(frames);
+            Assert(idle.Trace == "beat600,fx:Damage,wait0,beat900,fx:ValueFloat,fx:ValueFloat,wait1,wait2,beat900,fx:ValueFloat,wait3",
+                $"等输入前先汇合（队列排干时最后一个并行步的演出已等完）：{idle.Trace}");
+            Assert(idle.Busy, "等输入期间会话在途（Busy=true）");
+            idle.FinishRound();
+            Assert(idle.Trace == TrackFull && !idle.Busy, $"轮末通知后续播收尾：{idle.Trace}");
+        }
+
+        /// <summary>跑一段带轨迹的会话：预填全部帧后放行，同步播到底并返回轨迹（挂门版返回时停在挂点）。</summary>
+        private static TraceRun RunTrace(bool replay, BattleFrame[] frames, int? holdWait)
+        {
+            var (playhead, clock) = NewHarness();
+            var sink = new TraceSink();
+            clock.OnDelay = ms => sink.Trace.Add("beat" + ms);
+            var gate = new UniTaskCompletionSource[] { null };
+            if (holdWait.HasValue)
+                sink.OnWait = n =>
+                {
+                    if (n != holdWait.Value) return UniTask.CompletedTask;
+                    gate[0] = new UniTaskCompletionSource();
+                    return gate[0].Task;
+                };
+            if (replay)
+            {
+                clock.ReleaseLead();
+                var film = new BattleFilm { Header = new BattleFilmHeader { MatchId = "pacing-trace" } };
+                film.Frames.AddRange(frames);
+                playhead.Load(film, sink);
+            }
+            else
+            {
+                playhead.SetLiveSink(sink);
+                playhead.BeginRound();
+                foreach (var f in frames) playhead.Enqueue(f);
+                playhead.NotifyRoundEmpty();
+                clock.ReleaseLead();
+            }
+            return new TraceRun(playhead, clock, sink, gate[0]);
+        }
+
+        /// <summary>等输入版：帧预填后不放轮末通知——播到队列排干停在等输入；FinishRound 再通知轮末续播到底。</summary>
+        private static TraceRun RunTraceWaitInput(BattleFrame[] frames)
+        {
+            var (playhead, clock) = NewHarness();
+            var sink = new TraceSink();
+            clock.OnDelay = ms => sink.Trace.Add("beat" + ms);
+            playhead.SetLiveSink(sink);
+            playhead.BeginRound();
+            foreach (var f in frames) playhead.Enqueue(f);
+            clock.ReleaseLead();
+            return new TraceRun(playhead, clock, sink, null);
+        }
+
+        private sealed class TraceRun
+        {
+            private readonly BattlePlayhead _playhead;
+            private readonly Clock _clock;
+            private readonly TraceSink _sink;
+            public readonly UniTaskCompletionSource Gate;
+
+            public TraceRun(BattlePlayhead playhead, Clock clock, TraceSink sink, UniTaskCompletionSource gate)
+            {
+                _playhead = playhead;
+                _clock = clock;
+                _sink = sink;
+                Gate = gate;
+            }
+
+            public string Trace => string.Join(",", _sink.Trace);
+            public bool Busy => _playhead.Busy;
+
+            /// <summary>轮末通知 + 放行等输入 → 续播到底。</summary>
+            public void FinishRound()
+            {
+                _playhead.NotifyRoundEmpty();
+                for (int i = 0; i < _clock.Yields.Count; i++) _clock.Yields[i].TrySetResult();
+            }
         }
     }
 }

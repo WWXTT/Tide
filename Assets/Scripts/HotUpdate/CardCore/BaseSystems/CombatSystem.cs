@@ -289,7 +289,10 @@ namespace CardCore
         {
             var attacker = attack?.Source;
             var target = attack?.Targets != null && attack.Targets.Count > 0 ? attack.Targets[0] : null;
-            GameActions.Crumb($"CF-attack-resolve atk={(attacker as Card)?.ID ?? (attacker as Player)?.Name} power={GetPower(attacker)} tgt={(target as Card)?.ID ?? (target as Player)?.Name} alive={attacker?.IsAlive} tapped={attacker?.IsTapped()} stackLeft={GameCore.Instance?.StackEngine?.StackSize}");
+            // 取证面包屑默认关闭（CrumbEnabled 仅验证器置位）：GetPower 等实参只在开启时求值——
+            // CalculatePower 仅读（带缓存，缓存何时填充不影响读数），跳过不改任何对局状态。
+            if (GameActions.CrumbEnabled)
+                GameActions.Crumb($"CF-attack-resolve atk={(attacker as Card)?.ID ?? (attacker as Player)?.Name} power={GetPower(attacker)} tgt={(target as Card)?.ID ?? (target as Player)?.Name} alive={attacker?.IsAlive} tapped={attacker?.IsTapped()} stackLeft={GameCore.Instance?.StackEngine?.StackSize}");
 
             // ① 重检（此时已含守卫改写后的目标）
             if (attacker == null || !attacker.IsAlive || attacker.IsTapped()
@@ -436,8 +439,9 @@ namespace CardCore
                 if (target == null) continue;
                 if (Environment.GetEnvironmentVariable("TIDE_DEBUG_HUNT") == "1")
                     Console.WriteLine($"[dbg-hunt] {hunter.ID} -> {(target as Player)?.Name ?? (target as Card)?.ID} (pool={pool.Count})");
-                GameActions.Crumb($"CF-hunt atk={hunter.ID} power={GetPower(hunter)}"
-                                  + $" tgt={(target as Card)?.ID ?? (target as Player)?.Name}");
+                if (GameActions.CrumbEnabled) // 取证面包屑默认关闭：GetPower 仅开启时求值（纯读，见 ResolveAttackDeclaration）
+                    GameActions.Crumb($"CF-hunt atk={hunter.ID} power={GetPower(hunter)}"
+                                      + $" tgt={(target as Card)?.ID ?? (target as Player)?.Name}");
                 ResolveAttackResolution(hunter, target, target, turnPlayer, payTap: false, guardBlocker: null);
                 CardCore.CardEffectBudget.CommitKeyword(hunter);
             }
@@ -505,9 +509,11 @@ namespace CardCore
                                     || (target is Card vc && vc.HasKeyword(KeywordRules.Vigilance));
 
             // 取证（2026-10-17 守卫无反击排查）：配对结算入口全变量快照——区分 0 力/已横置/资格否三条路径
-            GameActions.Crumb($"CF-pair atk={(attacker as Card)?.ID ?? (attacker as Player)?.Name} atkP={attackerPower}"
-                              + $" tgt={(target as Card)?.ID ?? (target as Player)?.Name} tgtP={targetPower}"
-                              + $" tgtTapped={target.IsTapped()} tgtAlive={target.IsAlive} counter={targetCanCounter} disarm={disarmed}");
+            //（2026-12-13：面包屑默认关闭，整串只在 CrumbEnabled 时拼；实参均为上方已算好的局部变量/纯读）
+            if (GameActions.CrumbEnabled)
+                GameActions.Crumb($"CF-pair atk={(attacker as Card)?.ID ?? (attacker as Player)?.Name} atkP={attackerPower}"
+                                  + $" tgt={(target as Card)?.ID ?? (target as Player)?.Name} tgtP={targetPower}"
+                                  + $" tgtTapped={target.IsTapped()} tgtAlive={target.IsAlive} counter={targetCanCounter} disarm={disarmed}");
 
             // ---- 先攻步 ----
             if (attackerFirst)

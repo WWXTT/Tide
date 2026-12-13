@@ -896,6 +896,9 @@ namespace CardCore
             MatchLogService.ClearAll();                    // 战报缓冲跨局不残留
             Network.NetEventProjector.EnsureStarted();     // 网络事件流投影（M1：与日志同款 AnyPublished 收口）
             Network.NetEventProjector.ClearAll();          // 事件缓冲跨局不残留
+            // RuntimeId→实体解析缓存跨局不残留（2026-12-13 修复）：静态字典此前只有验证器（M3 对拍）清，
+            // 进程内钉住历局全部卡牌不回收。RuntimeId 不复用、miss 即全区域扫描重建——清空不改解析结果。
+            Network.NetEntityDirectory.Clear();
             ControlChangeLayer.ClearAll();
             TextChangeLayer.ClearAll();
             CopyEffectsEngine.ClearAll();

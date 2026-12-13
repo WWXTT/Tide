@@ -55,6 +55,19 @@ namespace SynergyUI
         private Color _headColor = ValidSkin.Head; // 当前头色（皮肤可换；FadeOut 从当前色渐隐）
         private Color _tailColor = ValidSkin.Tail; // 当前尾色（虚线起点淡色，皮肤可换）
 
+        // 逐帧重建的复用缓冲（2026-12-13）：Show 在瞄准循环里被逐帧调用，此前每次 BuildRibbon 都新分配
+        // 采样数组和三个顶点列表、AddDash 每段虚线再分配两个列表和一个数组。改为实例级缓冲：列表每次
+        // 使用前 Clear，数组只增不减（有效长度另由 n / poly.Count 记，不读 Length）。
+        // SetVertices/SetColors/SetTriangles 把数据拷进网格，之后不留引用。BuildRibbon 全程同步无让出，无重入。
+        private Vector3[] _pts = new Vector3[8];   // 弧采样点（容量 ≥ 采样数 n）
+        private float[] _cum = new float[8];       // 累计弧长（与 _pts 同步扩容）
+        private readonly List<Vector3> _verts = new List<Vector3>(256);
+        private readonly List<Color> _cols = new List<Color>(256);
+        private readonly List<int> _tris = new List<int>(512);
+        private readonly List<Vector3> _poly = new List<Vector3>(16); // 单段 dash 的折线点
+        private readonly List<float> _polyS = new List<float>(16);    // 对应弧长
+        private Vector3[] _sides = new Vector3[16];                   // 折线点侧向（容量 ≥ poly.Count）
+
         public void Dispose()
         {
             if (_root != null) { Object.Destroy(_root.gameObject); _root = null; }
@@ -102,7 +115,8 @@ namespace SynergyUI
 
         private static Vector3 Lift(Vector3 p) => new Vector3(p.x, p.y + HeightY, p.z);
 
-        /// <summary>抛物线弧采样 + 沿弧长布 dash（含边界精确插值）；尾 dash 吃到终点防箭头悬空。</summary>
+        /// <summary>抛物线弧采样 + 沿弧长布 dash（含边界精确插值）；尾 dash 吃到终点防箭头悬空。
+        /// 几何缓冲全部复用（见字段注释）：有效采样数=n，n 可小于缓冲容量。</summary>
         private void BuildRibbon(Vector3 a, Vector3 b)
         {
             Vector3 flat = b - a;
@@ -111,8 +125,13 @@ namespace SynergyUI
             float arcH = dist < 0.5f ? 0.04f : Mathf.Clamp(dist * 0.2f, 0.10f, 0.65f);
 
             int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(dist, 0.5f) / SampleStep) + 1, 8, 160);
-            var pts = new Vector3[n];
-            var cum = new float[n];
+            if (_pts.Length < n)
+            {
+                _pts = new Vector3[n];
+                _cum = new float[n];
+            }
+            var pts = _pts;
+            var cum = _cum;
             for (int i = 0; i < n; i++)
             {
                 float t = (float)i / (n - 1);
@@ -121,9 +140,12 @@ namespace SynergyUI
             }
             float len = cum[n - 1];
 
-            var verts = new List<Vector3>();
-            var cols = new List<Color>();
-            var tris = new List<int>();
+            var verts = _verts;
+            var cols = _cols;
+            var tris = _tris;
+            verts.Clear();
+            cols.Clear();
+            tris.Clear();
             var cam = BattleStageDirector.WorldCam;
 
             float s = 0f;
@@ -131,7 +153,7 @@ namespace SynergyUI
             {
                 float s1 = Mathf.Min(s + DashLen, len);
                 if (s + DashLen + DashGap >= len) s1 = len; // 最后一段 dash 落到终点
-                AddDash(verts, cols, tris, pts, cum, s, s1, len, cam, _headColor, _tailColor);
+                AddDash(pts, cum, n, s, s1, len, cam);
                 s = s1 + DashGap;
             }
 
@@ -153,21 +175,24 @@ namespace SynergyUI
         }
 
         /// <summary>一段 dash：弧上 [s0,s1] 折线 → 各点按切线×视线求侧向 → 展宽成窄带三角面。
-        /// 顶点色沿弧长 tail→head 插值（间隔不建面即虚线）。</summary>
-        private static void AddDash(List<Vector3> verts, List<Color> cols, List<int> tris,
-            Vector3[] pts, float[] cum, float s0, float s1, float len, Camera cam,
-            Color headColor, Color tailColor)
+        /// 顶点色沿弧长 tail→head 插值（间隔不建面即虚线）。折线点/侧向缓冲每次进入先清或按 Count 覆写。</summary>
+        private void AddDash(Vector3[] pts, float[] cum, int n, float s0, float s1, float len, Camera cam)
         {
-            var poly = new List<Vector3> { PointAt(pts, cum, s0) };
-            var polyS = new List<float> { s0 };
-            for (int i = 0; i < pts.Length; i++)
+            var poly = _poly;
+            var polyS = _polyS;
+            poly.Clear();
+            polyS.Clear();
+            poly.Add(PointAt(pts, cum, n, s0));
+            polyS.Add(s0);
+            for (int i = 0; i < n; i++)
                 if (cum[i] > s0 + 0.001f && cum[i] < s1 - 0.001f) { poly.Add(pts[i]); polyS.Add(cum[i]); }
-            poly.Add(PointAt(pts, cum, s1));
+            poly.Add(PointAt(pts, cum, n, s1));
             polyS.Add(s1);
             if (poly.Count < 2) return;
 
             // 各折线点侧向（中央差分切线；共顶点复用防裂缝；视线平行切线时上向兜底）
-            var sides = new Vector3[poly.Count];
+            if (_sides.Length < poly.Count) _sides = new Vector3[poly.Count];
+            var sides = _sides;
             for (int i = 0; i < poly.Count; i++)
             {
                 Vector3 tangent = poly[Mathf.Min(i + 1, poly.Count - 1)] - poly[Mathf.Max(i - 1, 0)];
@@ -177,10 +202,13 @@ namespace SynergyUI
                 sides[i] = side.normalized * (Width * 0.5f);
             }
 
+            var verts = _verts;
+            var cols = _cols;
+            var tris = _tris;
             int baseIdx = verts.Count;
             for (int i = 0; i < poly.Count; i++)
             {
-                Color c = Color.Lerp(tailColor, headColor, Mathf.Clamp01(polyS[i] / len));
+                Color c = Color.Lerp(_tailColor, _headColor, Mathf.Clamp01(polyS[i] / len));
                 verts.Add(poly[i] + sides[i]);
                 cols.Add(c);
                 verts.Add(poly[i] - sides[i]);
@@ -194,18 +222,19 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>弧长 s → 弧上点（线性扫段插值；弧点数 ≤160 无需二分）。</summary>
-        private static Vector3 PointAt(Vector3[] pts, float[] cum, float s)
+        /// <summary>弧长 s → 弧上点（线性扫段插值；弧点数 ≤160 无需二分）。count=有效采样数
+        /// （采样缓冲为复用缓冲，容量可大于 count——按下标 &lt; count 读，不读 Length）。</summary>
+        private static Vector3 PointAt(Vector3[] pts, float[] cum, int count, float s)
         {
             if (s <= 0f) return pts[0];
-            for (int i = 1; i < cum.Length; i++)
+            for (int i = 1; i < count; i++)
                 if (cum[i] >= s)
                 {
                     float seg = cum[i] - cum[i - 1];
                     float t = seg > 1e-6f ? (s - cum[i - 1]) / seg : 0f;
                     return Vector3.Lerp(pts[i - 1], pts[i], t);
                 }
-            return pts[pts.Length - 1];
+            return pts[count - 1];
         }
 
         private bool EnsureBuilt()

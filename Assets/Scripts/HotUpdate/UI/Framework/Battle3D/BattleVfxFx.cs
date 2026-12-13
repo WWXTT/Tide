@@ -133,17 +133,24 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>一发即忘类节点（Cast/Hit/Area/Heal 共用）：占槽→生成→按 entry.life 定时销毁。</summary>
+        /// <summary>一发即忘类节点（Cast/Hit/Area/Heal 共用）：占槽→生成→按 entry.life 定时销毁。
+        /// 占槽后出异常（Spawn/Tune 抛）时销毁半成品并归还槽位（2026-12-13 修复，口径同
+        /// TryPlayProjectileAsync）：此前异常路径不还槽，累计漏满 MaxConcurrent 后整链本进程永久
+        /// 返回 false（降级特效）。</summary>
         private static bool PlayOneShot(ManaType color, VfxRole role, Vector3 at, float scale)
         {
             if (!Enabled || !Ready) return false;
+            GameObject go = null;
+            bool slotTaken = false;
             try
             {
                 var e = _catalog.Find(color, role);
                 if (e == null || !TryTakeSlot()) return false;
-                var go = Spawn(e, at, scale, Quaternion.identity);
+                slotTaken = true;
+                go = Spawn(e, at, scale, Quaternion.identity);
                 Tune(go, DensityFor(color));
                 UnityEngine.Object.Destroy(go, e.life);
+                go = null; // 已交给定时销毁；finally 只收拾异常路径的半成品
                 ReleaseSlotAfter(e.life).Forget();
                 return true;
             }
@@ -151,6 +158,14 @@ namespace SynergyUI
             {
                 LogFailureOnce(ex);
                 return false;
+            }
+            finally
+            {
+                if (go != null)
+                {
+                    UnityEngine.Object.Destroy(go);
+                    if (slotTaken && _active > 0) _active--; // 成功路径的槽由 ReleaseSlotAfter 到点归还
+                }
             }
         }
 

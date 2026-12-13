@@ -10,12 +10,11 @@ namespace CardCore
     /// ElementUnlockManager 范式：惰性单例 + TideJson + 每次变更即写、缺档回落默认并落盘），
     /// 记录已完成教学关卡。UI 层（主菜单按钮显隐）后续只读本类，不再自持进度状态。
     /// 状态机（2026-10-19 定三课制 · 2026-11-09 加 basics_plus · 2026-11-11 重编号为四课制 ·
-    /// 2026-12-13 扩为六课制）：建档零进度 → 按 CourseOrder 逐课推进（basics 攻防 → basics_plus 关键词 →
-    /// advanced 主动效果 → creation 做卡与卡组〔教学五，2026-12-13 建〕→ lunzhuan 毕业连战〔教学六，
-    /// 2026-12-13 自教学四挪位；Boss 战 2026-11-02 退役改预组三连战〕）→ CourseOrder 全部完成=教学整体完成
+    /// 2026-12-13 扩为六课制·同日教学四建课入序）：建档零进度 → 按 CourseOrder 逐课推进（basics 攻防 →
+    /// basics_plus 关键词 → advanced 主动效果 → auto_effects 自动效果〔教学四·连接光环与全局光环〕→
+    /// creation 做卡与卡组〔教学五，2026-12-13 建〕→ lunzhuan 毕业连战〔教学六，2026-12-13 自教学四
+    /// 挪位；Boss 战 2026-11-02 退役改预组三连战〕）→ CourseOrder 全部完成=教学整体完成
     ///（IsTutorialDone，主菜单教学按钮隐藏/联机入口外露——2026-10-25 本地对战按钮退役）。
-    /// 教学四=自动效果为**预留编号位**（2026-12-13 用户定案）：尚未建课，不在 CourseOrder——建好后在
-    /// advanced 与 creation 之间插入一行即可（主菜单文案映射 TeachingLabelOf 已备好该位）。
     /// 无任何跳过/免教学路径——教学按钮纯进度路由。
     /// （旧「结业镜像局」环节 2026-10-19 随三课制整删：finalChallengeDone 字段/MarkFinalChallengeDone/
     ///   ShouldShowFinalChallenge 全链退役，旧档多余键反序列化自动忽略，天然兼容。）
@@ -34,8 +33,12 @@ namespace CardCore
         /// 补完本课即恢复，设计使然。</summary>
         public const string BasicsPlusId = "basics_plus";
 
-        /// <summary>第四课·自动效果**预留编号位**（2026-12-13 用户定案）：尚未建课——不在 CourseOrder，
-        /// 只供主菜单文案映射与将来插入；建课时把它插到 AdvancedId 与 CreationLessonId 之间。</summary>
+        /// <summary>第四课·自动效果关卡 id（2026-12-13 建·连接光环与全局光环）：脚本化教学局教两种不用发动的
+        /// 自动效果——连接光环（箭头指着谁谁受益、没指着的不受益、来源离场即失效）与全局光环（合成界面写作
+        /// 「范围光环」：改写规则的仪典 + 压低对面全体属性；同名全场只能有一个、载体离场即失效）
+        /// （TutorialConfigAutoEffects.json 条目，教学卡在 TutorialData）。2026-12-13 建课前为六课制的预留
+        /// 编号位；入 CourseOrder 后已通关老档 IsTutorialDone 翻回 false（教学按钮重现/联机重新门禁）——
+        /// 补完本课即恢复，与 2026-11-09 加教学二同口径。</summary>
         public const string AutoEffectsId = "auto_effects";
 
         /// <summary>第五课·做卡与卡组关卡 id（2026-12-13 建）：教学五——聚光灯强引导带玩家走通三个合成界面
@@ -46,9 +49,10 @@ namespace CardCore
         /// 旧取消版创作课 id「chuangzuo」（2026-10-17 退出序列）随本课建立作废：旧档 completed 残留惰性不认。</summary>
         public const string CreationLessonId = "creation";
 
-        /// <summary>第三课·主动效果关卡 id（2026-10-19 建·2026-11-11 重编号教学二→教学三）：脚本化教学局教四大进阶机制——
-        /// 代价生成黑白元素资源、全时点卡的自动效果、不同速度主动效果连锁、规则光环唯一性
-        /// （TutorialConfig2.json 条目，教学卡在 TutorialData）。2026-10-21 进度标识由拼音 jinjie
+        /// <summary>第三课·主动效果关卡 id（2026-10-19 建·2026-11-11 重编号教学二→教学三）：脚本化教学局教
+        /// 主动效果——消灭/封被动类法术、倒计时、运势、拼点、死亡计数、元素充盈、团结、诅咒/祝福、
+        /// 有限分支（金框提示）（TutorialConfig2.json 条目，教学卡在 TutorialData；光环/规则光环内容
+        /// 自 2026-12-13 起归教学四 auto_effects，本课配置不含）。2026-10-21 进度标识由拼音 jinjie
         /// 改英文 advanced——旧档 completed 残留 jinjie 失效（需重上第二课）；教学卡组/语音资产
         /// 仍按 jinjie 文件名寻址，与本 id 无耦合。</summary>
         public const string AdvancedId = "advanced";
@@ -60,16 +64,15 @@ namespace CardCore
         /// 2026-10-21 随判据退役，反序列化自动忽略）。</summary>
         public const string LunzhuanId = "lunzhuan";
 
-        /// <summary>新手课程序列（2026-11-11 重编号：basics_plus 升格教学二；2026-12-13 六课制：创作课
-        /// 以 creation 重建为教学五、毕业连战顺延教学六）：
-        /// basics 攻防 → basics_plus 关键词 → advanced 主动效果 → creation 做卡与卡组 → lunzhuan 毕业连战，
+        /// <summary>新手课程序列（2026-11-11 重编号：basics_plus 升格教学二；2026-12-13 六课制：教学四
+        /// auto_effects 建课入序、创作课以 creation 重建为教学五、毕业连战顺延教学六）：
+        /// basics 攻防 → basics_plus 关键词 → advanced 主动效果 → auto_effects 自动效果〔连接光环与
+        /// 全局光环〕→ creation 做卡与卡组 → lunzhuan 毕业连战，
         /// 全部完成=教学整体完成（IsTutorialDone）。
-        /// **教学四插入位**=AdvancedId 与 CreationLessonId 之间：AutoEffectsId（自动效果，预留编号位）
-        /// 建好课后在该位置插入一项即完成挂课（其余口径——文案映射/进度门禁——按 CourseOrder 自动跟上）。
         /// 旧取消版创作课 id「chuangzuo」（2026-10-17 取消，2026-12-13 以 creation 重建）：旧档 completed
         /// 残留惰性、currentTutorial=chuangzuo 序列外自动作废（NextTutorialId 现行口径）。</summary>
         public static readonly string[] CourseOrder =
-            { BasicsId, BasicsPlusId, AdvancedId, CreationLessonId, LunzhuanId };
+            { BasicsId, BasicsPlusId, AdvancedId, AutoEffectsId, CreationLessonId, LunzhuanId };
 
         private const string SAVE_FILE = "TutorialProgress.json";
 
@@ -108,8 +111,8 @@ namespace CardCore
         /// <summary>进行中的教学关卡 id（null=未开始/已完成）。</summary>
         public string CurrentTutorial => _data.currentTutorial;
 
-        /// <summary>新手课程序列（CourseOrder）是否全部完成（六课制现役五课全胜=教学整体完成；教学四
-        /// 预留位建课入序后，已通关老档按加课先例翻回未完成，补完即恢复——与 2026-11-09 加教学二同口径）。</summary>
+        /// <summary>新手课程序列（CourseOrder）是否全部完成（六课制现役六课全部完成=教学整体完成；教学四
+        /// auto_effects 入序后，已通关老档按加课先例翻回未完成，补完即恢复——与 2026-11-09 加教学二同口径）。</summary>
         public bool IsCourseCompleted
             => CourseOrder.All(id => _data.completedTutorials.Contains(id));
 
