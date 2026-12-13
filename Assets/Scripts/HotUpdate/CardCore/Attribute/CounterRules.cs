@@ -185,7 +185,8 @@ namespace CardCore.Attribute
         /// 实际拦到伤害即生效——生效后层数减半（向下取整；易损的正面镜像——2026-11-09 起易损改全部
         /// 移除，镜像仅余拦减/放大向）；可叠加。
         /// Entity 级（角色可持有——旧关键词形态 is Card 死线随之消解）；换区不清（生效自减档）、净化可清。
-        /// 施加口=GrantToughnessHandler；拦减+减半口=KeywordRules.ApplyPreventionLayers 第 3 层。
+        /// 施加口=GrantToughnessHandler；拦减+减半口=KeywordRules.ApplyPreventionLayers 第 4 层
+        ///（ReduceByToughness；2026-12-03 临时护甲插入为第 2 层后坚韧顺延为第 4 层）。
         /// </summary>
         public const string ToughnessCounter = "Toughness";
         /// <summary>
@@ -400,7 +401,7 @@ namespace CardCore.Attribute
             //（消耗口=ConsumeSpellShields 效果执行前置过滤）；关键词族消耗型成员就此清零
             Register(new CounterSpec { Id = SpellShieldCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Exception, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "法术护盾" });
             // 坚韧（2026-10-09 生效自减改版，自 Resident 迁入）：受伤每层 −1——实际拦到伤害即生效，
-            // 生效后层数减半（floor）；拦减口=KeywordRules.ApplyPreventionLayers 第 3 层；换区不清、净化可清
+            // 生效后层数减半（floor）；拦减口=KeywordRules.ApplyPreventionLayers 第 4 层；换区不清、净化可清
             Register(new CounterSpec { Id = ToughnessCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Exception, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "坚韧" });
             // 荆棘（2026-10-16 新增，红1/层；2026-11-09 改名，原「报复」）：受伤反噬——实际受到伤害时
             // 对来源造成=层数的伤害，先减半再反击（互带几何衰减防互弹）；触发口=KeywordRules.ApplyDamage 管线尾段

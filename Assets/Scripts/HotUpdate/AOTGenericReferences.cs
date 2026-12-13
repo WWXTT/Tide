@@ -983,8 +983,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Action<CardCore.MatchLogLine>
 	// System.Action<Cysharp.Threading.Tasks.UniTask>
 	// System.Action<MemoryPack.Internal.BufferSegment>
-	// System.Action<MonsterRig.ScatterSim.Piece>
-	// System.Action<MonsterRig.WingBreathModule.Wing>
 	// System.Action<SynergyUI.BattleCellPicker.CellOption>
 	// System.Action<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Action<SynergyUI.BattleScreen.CellActions>
@@ -1069,8 +1067,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Collections.Generic.ArraySortHelper<CardCore.MatchLogLine>
 	// System.Collections.Generic.ArraySortHelper<Cysharp.Threading.Tasks.UniTask>
 	// System.Collections.Generic.ArraySortHelper<MemoryPack.Internal.BufferSegment>
-	// System.Collections.Generic.ArraySortHelper<MonsterRig.ScatterSim.Piece>
-	// System.Collections.Generic.ArraySortHelper<MonsterRig.WingBreathModule.Wing>
 	// System.Collections.Generic.ArraySortHelper<SynergyUI.BattleCellPicker.CellOption>
 	// System.Collections.Generic.ArraySortHelper<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Collections.Generic.ArraySortHelper<SynergyUI.BattleScreen.CellActions>
@@ -1113,8 +1109,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Collections.Generic.Comparer<CardCore.MatchLogLine>
 	// System.Collections.Generic.Comparer<Cysharp.Threading.Tasks.UniTask>
 	// System.Collections.Generic.Comparer<MemoryPack.Internal.BufferSegment>
-	// System.Collections.Generic.Comparer<MonsterRig.ScatterSim.Piece>
-	// System.Collections.Generic.Comparer<MonsterRig.WingBreathModule.Wing>
 	// System.Collections.Generic.Comparer<SynergyUI.BattleCellPicker.CellOption>
 	// System.Collections.Generic.Comparer<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Collections.Generic.Comparer<SynergyUI.BattleScreen.CellActions>
@@ -1227,8 +1221,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Collections.Generic.ComparisonComparer<CardCore.MatchLogLine>
 	// System.Collections.Generic.ComparisonComparer<Cysharp.Threading.Tasks.UniTask>
 	// System.Collections.Generic.ComparisonComparer<MemoryPack.Internal.BufferSegment>
-	// System.Collections.Generic.ComparisonComparer<MonsterRig.ScatterSim.Piece>
-	// System.Collections.Generic.ComparisonComparer<MonsterRig.WingBreathModule.Wing>
 	// System.Collections.Generic.ComparisonComparer<SynergyUI.BattleCellPicker.CellOption>
 	// System.Collections.Generic.ComparisonComparer<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Collections.Generic.ComparisonComparer<SynergyUI.BattleScreen.CellActions>
@@ -1581,8 +1573,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Collections.Generic.ICollection<CardCore.MatchLogLine>
 	// System.Collections.Generic.ICollection<Cysharp.Threading.Tasks.UniTask>
 	// System.Collections.Generic.ICollection<MemoryPack.Internal.BufferSegment>
-	// System.Collections.Generic.ICollection<MonsterRig.ScatterSim.Piece>
-	// System.Collections.Generic.ICollection<MonsterRig.WingBreathModule.Wing>
 	// System.Collections.Generic.ICollection<SynergyUI.BattleCellPicker.CellOption>
 	// System.Collections.Generic.ICollection<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Collections.Generic.ICollection<SynergyUI.BattleScreen.CellActions>
@@ -1647,8 +1637,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Collections.Generic.IComparer<CardCore.MatchLogLine>
 	// System.Collections.Generic.IComparer<Cysharp.Threading.Tasks.UniTask>
 	// System.Collections.Generic.IComparer<MemoryPack.Internal.BufferSegment>
-	// System.Collections.Generic.IComparer<MonsterRig.ScatterSim.Piece>
-	// System.Collections.Generic.IComparer<MonsterRig.WingBreathModule.Wing>
 	// System.Collections.Generic.IComparer<SynergyUI.BattleCellPicker.CellOption>
 	// System.Collections.Generic.IComparer<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Collections.Generic.IComparer<SynergyUI.BattleScreen.CellActions>
@@ -1695,8 +1683,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Collections.Generic.IEnumerable<CardCore.MatchLogLine>
 	// System.Collections.Generic.IEnumerable<Cysharp.Threading.Tasks.UniTask>
 	// System.Collections.Generic.IEnumerable<MemoryPack.Internal.BufferSegment>
-	// System.Collections.Generic.IEnumerable<MonsterRig.ScatterSim.Piece>
-	// System.Collections.Generic.IEnumerable<MonsterRig.WingBreathModule.Wing>
 	// System.Collections.Generic.IEnumerable<SynergyUI.BattleCellPicker.CellOption>
 	// System.Collections.Generic.IEnumerable<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Collections.Generic.IEnumerable<SynergyUI.BattleScreen.CellActions>
@@ -1763,8 +1749,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Collections.Generic.IEnumerator<CardCore.MatchLogLine>
 	// System.Collections.Generic.IEnumerator<Cysharp.Threading.Tasks.UniTask>
 	// System.Collections.Generic.IEnumerator<MemoryPack.Internal.BufferSegment>
-	// System.Collections.Generic.IEnumerator<MonsterRig.ScatterSim.Piece>
-	// System.Collections.Generic.IEnumerator<MonsterRig.WingBreathModule.Wing>
 	// System.Collections.Generic.IEnumerator<SynergyUI.BattleCellPicker.CellOption>
 	// System.Collections.Generic.IEnumerator<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Collections.Generic.IEnumerator<SynergyUI.BattleScreen.CellActions>
@@ -1842,8 +1826,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Collections.Generic.IList<CardCore.MatchLogLine>
 	// System.Collections.Generic.IList<Cysharp.Threading.Tasks.UniTask>
 	// System.Collections.Generic.IList<MemoryPack.Internal.BufferSegment>
-	// System.Collections.Generic.IList<MonsterRig.ScatterSim.Piece>
-	// System.Collections.Generic.IList<MonsterRig.WingBreathModule.Wing>
 	// System.Collections.Generic.IList<SynergyUI.BattleCellPicker.CellOption>
 	// System.Collections.Generic.IList<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Collections.Generic.IList<SynergyUI.BattleScreen.CellActions>
@@ -1927,8 +1909,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Collections.Generic.List.Enumerator<CardCore.MatchLogLine>
 	// System.Collections.Generic.List.Enumerator<Cysharp.Threading.Tasks.UniTask>
 	// System.Collections.Generic.List.Enumerator<MemoryPack.Internal.BufferSegment>
-	// System.Collections.Generic.List.Enumerator<MonsterRig.ScatterSim.Piece>
-	// System.Collections.Generic.List.Enumerator<MonsterRig.WingBreathModule.Wing>
 	// System.Collections.Generic.List.Enumerator<SynergyUI.BattleCellPicker.CellOption>
 	// System.Collections.Generic.List.Enumerator<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Collections.Generic.List.Enumerator<SynergyUI.BattleScreen.CellActions>
@@ -1971,8 +1951,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Collections.Generic.List<CardCore.MatchLogLine>
 	// System.Collections.Generic.List<Cysharp.Threading.Tasks.UniTask>
 	// System.Collections.Generic.List<MemoryPack.Internal.BufferSegment>
-	// System.Collections.Generic.List<MonsterRig.ScatterSim.Piece>
-	// System.Collections.Generic.List<MonsterRig.WingBreathModule.Wing>
 	// System.Collections.Generic.List<SynergyUI.BattleCellPicker.CellOption>
 	// System.Collections.Generic.List<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Collections.Generic.List<SynergyUI.BattleScreen.CellActions>
@@ -2015,8 +1993,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Collections.Generic.ObjectComparer<CardCore.MatchLogLine>
 	// System.Collections.Generic.ObjectComparer<Cysharp.Threading.Tasks.UniTask>
 	// System.Collections.Generic.ObjectComparer<MemoryPack.Internal.BufferSegment>
-	// System.Collections.Generic.ObjectComparer<MonsterRig.ScatterSim.Piece>
-	// System.Collections.Generic.ObjectComparer<MonsterRig.WingBreathModule.Wing>
 	// System.Collections.Generic.ObjectComparer<SynergyUI.BattleCellPicker.CellOption>
 	// System.Collections.Generic.ObjectComparer<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Collections.Generic.ObjectComparer<SynergyUI.BattleScreen.CellActions>
@@ -2227,8 +2203,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Collections.ObjectModel.ReadOnlyCollection<CardCore.MatchLogLine>
 	// System.Collections.ObjectModel.ReadOnlyCollection<Cysharp.Threading.Tasks.UniTask>
 	// System.Collections.ObjectModel.ReadOnlyCollection<MemoryPack.Internal.BufferSegment>
-	// System.Collections.ObjectModel.ReadOnlyCollection<MonsterRig.ScatterSim.Piece>
-	// System.Collections.ObjectModel.ReadOnlyCollection<MonsterRig.WingBreathModule.Wing>
 	// System.Collections.ObjectModel.ReadOnlyCollection<SynergyUI.BattleCellPicker.CellOption>
 	// System.Collections.ObjectModel.ReadOnlyCollection<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Collections.ObjectModel.ReadOnlyCollection<SynergyUI.BattleScreen.CellActions>
@@ -2271,8 +2245,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Comparison<CardCore.MatchLogLine>
 	// System.Comparison<Cysharp.Threading.Tasks.UniTask>
 	// System.Comparison<MemoryPack.Internal.BufferSegment>
-	// System.Comparison<MonsterRig.ScatterSim.Piece>
-	// System.Comparison<MonsterRig.WingBreathModule.Wing>
 	// System.Comparison<SynergyUI.BattleCellPicker.CellOption>
 	// System.Comparison<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Comparison<SynergyUI.BattleScreen.CellActions>
@@ -2839,8 +2811,6 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
 	// System.Predicate<CardCore.MatchLogLine>
 	// System.Predicate<Cysharp.Threading.Tasks.UniTask>
 	// System.Predicate<MemoryPack.Internal.BufferSegment>
-	// System.Predicate<MonsterRig.ScatterSim.Piece>
-	// System.Predicate<MonsterRig.WingBreathModule.Wing>
 	// System.Predicate<SynergyUI.BattleCellPicker.CellOption>
 	// System.Predicate<SynergyUI.BattleDeckPickStage.Entry>
 	// System.Predicate<SynergyUI.BattleScreen.CellActions>
