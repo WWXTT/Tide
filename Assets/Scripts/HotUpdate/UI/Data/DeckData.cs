@@ -18,10 +18,13 @@ namespace SynergyUI
         public string name;
         public List<string> cardIds = new List<string>();
 
-        /// <summary>英雄技能标记卡 ID（2026-10-07 卡牌化改版）：须为 cardIds 内一张
-        /// 「恰好一个主动效果的结界」（HeroSkillSystem.CanBeSkillCard 资格）；开局从牌库
-        /// 抽出落技能栏。null/空 = 对局无英雄技能。旧档缺省 null 天然兼容。</summary>
+        /// <summary>英雄技能引用卡 ID（2026-12-15 改版：任意带主动效果的整卡可作技能，不再占卡组
+        /// 张数/不进牌库）；null/空 = 对局无英雄技能。旧档缺省 null 天然兼容。</summary>
         public string skillCardId;
+
+        /// <summary>英雄技能预选主动效果序号（2026-12-15）：0 基准，序=引用卡主动效果序
+        /// （HeroSkillSystem.SkillActiveEffects）；战斗只允许发动该条。0=旧档/首条兼容。</summary>
+        public int skillEffectIndex;
 
         /// <summary>衍生物区（P9b 2026-10-29；2026-11-13 自动引用改版）：一组模板卡 ID=
         /// DeckTokenSupport.CollectReferencedTemplateIds(cardIds) ∪ str 空槽旧档绑定目标

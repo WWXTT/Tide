@@ -250,7 +250,7 @@ namespace SynergyUI
         private static float CardLiftWorld => Mathf.Max(0f, UnitActivateTuning.CardLiftSpec) * Mathf.Max(0f, UnitActivateTuning.SpecUnitToWorld);
         private static float FrameLiftWorld => Mathf.Max(0f, UnitActivateTuning.FrameLiftSpec) * Mathf.Max(0f, UnitActivateTuning.SpecUnitToWorld);
         /// <summary>上浮段：单位（模型+脚下卡）从当前高度/倍率缓出到卡牌本体规格（同一单位接连发动=从现状接力）；
-        /// 脚下卡背切跟随（UnitCardPlate.SetFollow——卡随单位走）；卡面高亮起手闪到峰值再回落到持续亮度。
+        /// 脚下卡背切跟随（UnitCardPlate.SetFollow——手动跟随单位 wrapper 的位姿/缩放，不改父子层级）；卡面高亮起手闪到峰值再回落到持续亮度。
         /// 单位销毁/场次易主=提前返回。</summary>
         private async UniTask ActivateRiseAsync(UnitVisual v)
         {

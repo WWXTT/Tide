@@ -252,19 +252,21 @@ namespace CardCore
             set => _linkAuras = value;
         }
 
-        // ---- 战斗底盘（2026-09-10 攻/守效果化；2026-11-06 opt-in 改版）----
-        // 攻/守 = 两系统动作的资格位：**默认不带，卡面声明才有**（组合界面 basicability
-        // ac/dc 开关，正向绑定）。旧 NoAttack/NoGuard opt-out 模型同日翻转退役。
-        // 计价：攻/守仍占底盘结构项（CardCompositionCost——数学与旧口径同构翻转，底盘分配不动）。
+        // ---- 战斗底盘（2026-09-10 攻/守效果化；2026-12-14 固有化）----
+        // 攻/守 = 生物**固有**的两系统动作资格：装载端按卡型强制 true（CardLoader），
+        // 组合界面不再提供开关（basicability ac/dc 已退役）。字段保留 = 序列化兼容 +
+        // 引擎资格闸（EntityEffectExtensions）仍按标志判定，非生物恒 false。
+        // 计价：攻守合占 **1 点**底盘结构项（CardCompositionCost.CreatureCombatChassisItems）。
         // 资格见 EntityEffectExtensions / CombatSystem / EffectExecutionEngine。
         [TideSerialized]
         private bool _attackAbility;
-        /// <summary>攻击资格：速度0主动效果（结算期横置支付）。仅生物有意义（装载端非生物记 Error 降级）。</summary>
+        /// <summary>攻击资格：速度0主动效果（结算期横置支付）。2026-12-14 起生物固有（装载端强制 true），
+        /// 非生物恒 false；保留 setter 供只读夹具/验算还原。</summary>
         public bool AttackAbility { get => _attackAbility; set => _attackAbility = value; }
 
         [TideSerialized]
         private bool _guardAbility;
-        /// <summary>守卫资格：速度1响应拦截。仅生物有意义（装载端非生物记 Error 降级）。</summary>
+        /// <summary>守卫资格：速度1响应拦截。2026-12-14 起生物固有（装载端强制 true），非生物恒 false。</summary>
         public bool GuardAbility { get => _guardAbility; set => _guardAbility = value; }
 
         // ===== 装备系统（2026-09-13 第二十一批：万智神器×炉石武器——箭头佩带+驱动）=====

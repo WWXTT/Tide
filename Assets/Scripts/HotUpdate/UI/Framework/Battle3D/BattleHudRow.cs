@@ -9,8 +9,10 @@ namespace SynergyUI
     /// <summary>
     /// 中线状态行（2026-10-29 P11 盘面重塑：5 格居中 x1..x5）——
     /// 画面左→右（画面左=x0，镜像修正后口径）：
-    /// 阶段显示(x1) / 可用时间(x2·当前操作方合一格) / 连锁速度(x3) / 空(x4·不认领) /
+    /// 阶段显示(x1) / 可用时间(x2·当前操作方合一格) / 空(x3·不认领) / 连锁速度(x4) /
     /// 回合结束(x5，贴己方右手边)；x0/x6 槽=缺口（BoardLayout.NoTileAt，无实体格）。
+    /// 2026-12-14 对称重排：原正中 x3 连锁速度与空闲 x4 对调——x2↔x4 内层、x1↔x5 外层镜像，
+    /// 正中 x3 留空。
     /// 可用时间一格（P11 合并定案）：旧己方/对手两时间格合一——显示**当前正在操作玩家**的
     /// 剩余时间，文案随优先权/回合方切换翻转（SetTimePriority 对账驱动）。
     /// 认领 BattleHexBoard 拼好的 tile-{col}-3 改名 hud-tile-{key} + 原位换 tint 材质实例（不增删格，
@@ -29,10 +31,10 @@ namespace SynergyUI
         // 中线状态行落位（P11：5 格居中 x1..x5）
         public const int PhaseCol = 1;      // 阶段显示格：tile-1-3（画面左端——平贴当前阶段文字，SetPhase 喂文）
         public const int TimeCol = 2;       // 可用时间格：tile-2-3（当前操作方合一格——文案随 SetTimePriority 翻转）
-                                            // x3=连锁速度（见 ChainSpeedCol）
-        public const int ChainSpeedCol = 3; // 连锁速度格：tile-3-3（掷币落点，世界位与旧版重合）
+        public const int CenterCol = 3;     // 中线正中格：tile-3-3（不认领·留空；掷币落点固定在此，不随连锁速度格迁移）
+        // x3=空（不认领——2026-12-14 与链速对调，正中留空；掷币仍落此格）
+        public const int ChainSpeedCol = 4; // 连锁速度格：tile-4-3（2026-12-14 由正中 x3 对调到 x4）
         public const int EndTurnCol = 5;    // 结束回合格：tile-5-3（画面右端，贴己方右手边）
-        // x4=空（不认领——P11 备用位取消，纯空格）
 
         // v6（2026-10-23 §11.2）+ 21:35 DSH 修订：**长驻格面不再满格实心亮黄**——回合结束格
         // 常驻=中立暖灰 #3A3630 + 暗金角标（#6B5930 小方标）。平贴文字=米白 #E6E0D4 a=0.92
@@ -85,13 +87,18 @@ namespace SynergyUI
         /// <summary>结束回合地块（null=未装台/缺件）。</summary>
         public static Transform EndTurnTile { get; private set; }
 
-        /// <summary>连锁速度格（中线正中 tile-3-3；null=未装台/缺格）——掷币落点等外部取位用
-        ///（2026-10-26：掷币「准确落到中央连锁速度那一格」）。</summary>
+        /// <summary>连锁速度格（中线 x4，tile-4-3；null=未装台/缺格）——状态显示/外部取位用；
+        /// 2026-12-14 对称重排：由正中 x3 对调到 x4（掷币落点不随迁，固定走 CenterTile 正中 x3）。</summary>
         public static Transform ChainSpeedTile => TileOf("hud-tile-chain-speed");
 
+        /// <summary>中线正中格（x3，tile-3-3，不认领/留空）——掷币落点固定用（2026-12-14 用户定案：
+        /// 连锁速度格移到 x4 后，硬币仍在中间格投掷）。未装台/未找到返回 null，调用方回落板心。</summary>
+        public static Transform CenterTile => FindTile(BattleBoardGrid.Root, $"tile-{CenterCol}-{BoardLayout.MiddleZ}");
+
         /// <summary>阶段显示格（2026-11-23 教学验收：basics 步 10 遮罩只显回合地块——
-        /// TutorialTargetResolver "hud:phase" 词消费）。</summary>
-        public static Transform PhaseTile => TileOf("hud-tile-phase");
+        /// TutorialTargetResolver "hud:phase" 词消费；2026-12-14 教学一删阶段讲解步后该词/遮罩表现退役，
+        /// 阶段格本身仍由 HUD 正常播报）。</summary>
+        // public static Transform PhaseTile => TileOf("hud-tile-phase"); // 2026-12-14 退役：hud:phase 遮罩词删除
 
         /// <summary>装台幂等（BattleStageDirector.MountBoardAndDawnAsync 在 BattleZoneProps.Mount 后调）：
         /// 须在 BattleHexBoard.Build + BattleBoardGrid.Mount 之后（认领已拼好的中线行格）。</summary>
@@ -138,7 +145,7 @@ namespace SynergyUI
                       + "（贴己方右手·平贴【回合结束】）+ 阶段显示@" + PhaseCol
                       + " + 可用时间@" + TimeCol + "（当前操作方合一格·文案随切换翻转）"
                       + "/连锁速度@" + ChainSpeedCol
-                      + "（P11 五格居中：x4=空·备用位取消；x0/x6 槽=缺口）");
+                      + "（2026-12-14 对称重排：x3=空、x4=连锁速度；x0/x6 槽=缺口）");
         }
 
         /// <summary>可用时间格随操作方切换（BattleFieldView.Apply 对账调用，PrioritySeatOf 单源；

@@ -46,6 +46,8 @@ namespace CardCore.Network
         // 英雄技能标记卡（2026-10-07 卡牌化）：按椅位随卡组提交存；开局前宽松校验
         //（须 ∈ CardIds 且 HeroSkillSystem.CanBeSkillCard——否则置 null 按无技能开局，不拒握手）
         private readonly string[] _skillIds = new string[2];
+        // 英雄技能预选主动效果序号（2026-12-15）：与 _skillIds 成对提交/校验/开局注入
+        private readonly int[] _skillEffectIndexes = new int[2];
 
         // 衍生物区/槽绑定（P9b 2026-10-29 协议 v5）：按椅位随卡组提交存；开局组卡时模板随组入局
         //（落额外区）+ 绑定盖到卡实例（DeckTokenSupport.Apply）。随机预组代提=两块空（模板在
@@ -187,7 +189,9 @@ namespace CardCore.Network
             }
 
             _deckIds[conn.ChairSeat] = submit.CardIds;
-            _skillIds[conn.ChairSeat] = SanitizeSkillCardId(submit.SkillCardId, submit.CardIds, conn.ChairSeat);
+            _skillIds[conn.ChairSeat] = SanitizeSkillCardId(submit.SkillCardId, submit.SkillEffectIndex,
+                submit.CardIds, conn.ChairSeat, out var skillEffectIndex);
+            _skillEffectIndexes[conn.ChairSeat] = skillEffectIndex;
             _deckTokens[conn.ChairSeat] = submit.TokenCardIds ?? Array.Empty<string>();
             _deckTokenBindings[conn.ChairSeat] = NetMatchHandshake.FromWireBindings(submit.TokenBindings);
             _submits[conn.ChairSeat] = submit;
@@ -200,17 +204,20 @@ namespace CardCore.Network
         }
 
         /// <summary>技能标记宽松校验（2026-10-15 改版：技能=任选一张法术，**不要求在卡组内**）：
-        /// 非空须为卡池内合格技能法术（恰好 1 主动效果；2026-11-29 起技能不能抉择）；不合格置 null 按无技能开局
-        ///（摘要口径不含技能标记，不构成拒握手理由）。</summary>
-        private string SanitizeSkillCardId(string skillCardId, string[] cardIds, int seat)
+        /// 非空须为卡池内合格技能引用卡且预选效果合法（2026-12-15：任意带主动效果整卡 +
+        /// skillEffectIndex 指定效果）；不合格置 null 按无技能开局（摘要口径不含技能标记，不构成拒握手理由）。</summary>
+        private string SanitizeSkillCardId(string skillCardId, int skillEffectIndex, string[] cardIds, int seat,
+            out int validEffectIndex)
         {
+            validEffectIndex = 0;
             if (string.IsNullOrEmpty(skillCardId)) return null;
             var data = CardCatalog.GetById(skillCardId);
-            if (data == null || !HeroSkillSystem.CanBeSkillCard(data))
+            if (data == null || HeroSkillSystem.SkillIneligibleReason(data, skillEffectIndex) != null)
             {
-                TideLog.Warn($"[NetRoom] 座位 {seat} 技能标记 {skillCardId} 资格不符（非法术或效果非恰好 1 主动）——按无技能开局");
+                TideLog.Warn($"[NetRoom] 座位 {seat} 技能引用 {skillCardId} 效果#{skillEffectIndex} 资格不符——按无技能开局");
                 return null;
             }
+            validEffectIndex = skillEffectIndex;
             return skillCardId;
         }
 
@@ -417,7 +424,8 @@ namespace CardCore.Network
             core.InitGame(CardLoader.BuildDeck(deckFirst, 1, _deckTokenBindings[_firstSeat]),
                 CardLoader.BuildDeck(deckSecond, 1, _deckTokenBindings[1 - _firstSeat]), _matchSeed,
                 lockDeckOrder: lockDeckOrder,
-                skillCardId1: _skillIds[_firstSeat], skillCardId2: _skillIds[1 - _firstSeat]);
+                skillCardId1: _skillIds[_firstSeat], skillCardId2: _skillIds[1 - _firstSeat],
+                skillEffectIndex1: _skillEffectIndexes[_firstSeat], skillEffectIndex2: _skillEffectIndexes[1 - _firstSeat]);
             core.Player1.IsAI = false; // 人类在环：反问走 NetworkTargetSelector
             core.Player2.IsAI = false;
 
@@ -556,6 +564,7 @@ namespace CardCore.Network
                     OpponentDeckName = _deckNames[opp] ?? "",
                     OpponentCardIds = _deckIds[opp] ?? Array.Empty<string>(),
                     OpponentSkillCardId = _skillIds[opp],
+                    OpponentSkillEffectIndex = _skillEffectIndexes[opp],
                     OpponentTokenCardIds = _deckTokens[opp] ?? Array.Empty<string>(),
                     OpponentTokenBindings = oppSubmit?.TokenBindings,
                     Cards = oppSubmit?.AddedCards,
@@ -682,6 +691,7 @@ namespace CardCore.Network
         {
             _deckIds[seat] = null;
             _skillIds[seat] = null;
+            _skillEffectIndexes[seat] = 0;
             _deckTokens[seat] = null;
             _deckTokenBindings[seat] = null;
             _submits[seat] = null;
@@ -1028,7 +1038,7 @@ namespace CardCore.Network
             {
                 var conn = _room.Chairs[seat];
                 if (conn == null || _deckIds[seat] != null) continue;
-                var ids = NetPresetDecks.RandomPreset(out var skill);
+                var ids = NetPresetDecks.RandomPreset(out var skill, out var presetSkillEffect);
                 if (ids == null)
                 {
                     // 预组全缺（数据异常）：不开局，广播错误等手动提交兜底
@@ -1038,7 +1048,8 @@ namespace CardCore.Network
                     return;
                 }
                 _deckIds[seat] = ids;
-                _skillIds[seat] = SanitizeSkillCardId(skill, ids, seat);
+                _skillIds[seat] = SanitizeSkillCardId(skill, presetSkillEffect, ids, seat, out var validEffectIndex);
+                _skillEffectIndexes[seat] = validEffectIndex;
                 TideLog.Info($"[NetRoom] 座位 {seat}（{conn.Nickname}）选卡组超时——已替落随机预组");
             }
             _room.MarkRoomStateDirty();

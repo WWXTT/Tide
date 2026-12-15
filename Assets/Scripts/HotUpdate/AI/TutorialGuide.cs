@@ -9,7 +9,7 @@ namespace SynergyUI
     /// 引导步骤规格（TutorialConfig.guide 条目）：
     /// intro——纯讲解步（2026-10-16 教学一两段式）：闸住玩家一切操作，UI 点击引导横幅确认推进
     ///   （NotifyIntroConfirmed）；带 audio 字段（2026-10-17 配音改版）=介绍段配音卡片——
-    ///   暂停画面+大字文案+播放 Assets/Data/TutorialData/TutorialAudio/{audio}.mp3+【确定】钮（无 audio=文字卡片）；
+    ///   暂停画面+大字文案+播放 Assets/Audio/Voice/Teaching{N}/{audio}.mp3+【确定】钮（无 audio=文字卡片）；
     ///   reveal=演出指令串（语音联动地块显隐：BattleRevealDirector.Solo 独占显示语音描述的区块；
     ///   midTransition=第二段注入）；
     /// attack——玩家须用 attacker 宣言攻击 target（"hero"=对方角色 / 卡 id=场上单位）；
@@ -61,7 +61,7 @@ namespace SynergyUI
         public string color;  // tap 的产出颜色（"Gray"/"Red"/"Blue"/"Green"/"White"/"Black"）
         public string reveal; // intro 的演出指令（语音联动显隐 zone:*/board/all/hand/units；逗号分隔多令牌
                               // 逐个消费（2026-10-19 教学二段一：units,hand/all）；midTransition=换场注入）
-        public string audio;  // intro 的配音文件名（Assets/Data/TutorialData/TutorialAudio/{audio}.mp3；空=文字卡片不播语音）
+        public string audio;  // intro 的配音文件名（Assets/Audio/Voice/Teaching{N}/{audio}.mp3；空=文字卡片不播语音）
         public bool aiGuard;  // attack 步标记（2026-10-17 守卫演示）：此攻击的响应窗 AI 选守卫（目标改写演出）；
                               // 宣言不推进——结算/取消探针才算完成（UI 侧等战斗表现收尾再弹解说卡）
         public bool aiTurnOnConfirm; // intro 步标记（2026-10-17 考验改版）：确定后把回合交给对手——
@@ -75,8 +75,16 @@ namespace SynergyUI
                               //（蓝=我方先手钉死，无快进）——basics 步 9「投掷硬币」文本时序=步 8 确认
                               // 后先演出再弹卡；旧「开局先掷」口径作废（演出早于讲解=玩家不知掷币何意）。
         public bool dealOpening;     // intro 步标记（2026-11-23 验收定案）：本步解说卡弹出前先播**起手发牌**
-                              //——玩家 7 张一张一张实抽（deck 序=摸牌序，scenario 手牌清空由本口发满）+
-                              // AI 静默同铺 7 张 + 末尾第 8 张=「准备阶段又抽 1 张」；basics 步 11 消费。
+                              //——双方各 7 张一张一张实抽（deck 序=摸牌序，scenario 手牌清空由本口发满；
+                              // 2026-12-14 起准备阶段第 8 张改由 holdStandby 确认后补抽，发牌口只发 7）；basics 步 11 消费。
+        public bool holdStandby;     // intro 步标记（2026-12-14 教学一起手/准备阶段改版）：解说卡在位期间
+                              // 引擎停在准备阶段（TurnEngine.HoldStandbyAdvance）；确认时补抽 1 张（准备阶段
+                              // 回合抽）再 AdvanceFromStandby→主阶段。basics 步 11 消费。
+        public bool holdStandbyNoDraw; // intro 步标记（2026-12-14 basics_18 准备阶段停住）：与 holdStandby 合用——
+                              // 后续回合的准备阶段自动化已抽过 1 张，确认时只解除挂起/AdvanceFromStandby，不再补抽。
+        public bool actionPopup;    // 操作步标记（2026-12-14）：element/play/attack/guard/end 步进弹解说卡；
+                              // 确认后**不推进步骤**，只解锁操作，等待对应放地/召唤/攻击/守卫/结束实际发生
+                              // 才由探针推进。
         public TutorialFocusMaskSpec mask;       // 战场遮罩（2026-11-21 遮罩/高亮/暂停计划 v0.3）：非 null
                               // 且 target 非空=本步开单窗遮罩（相机 RT→全屏遮罩图挖洞，窗外连 UI 一起
                               // 盖掉）；旧档缺字段=null 不启用，行为与今一致。
@@ -197,6 +205,19 @@ namespace SynergyUI
         /// 宣言帧推进会先切下步文案再弹选择窗（顺序错位）。消费即清 + Begin/JumpTo 清零。</summary>
         private static bool _activateDeclared;
 
+        /// <summary>end 步「结算前必须先打出的卡」已打出（2026-12-14 教学一 basics_19：召唤教学生物3 + 结束回合
+        /// 同一文本步）：GateEndTurn 在未打前拒绝结束，NotifyCardPlayed 置位；步进/跳步/重开清零。</summary>
+        private static bool _endCardPlayed;
+
+        /// <summary>操作步弹窗未确认闸（2026-12-14）：操作步的解说卡在位时为 true，
+        /// 对应操作闸与完成探针全部静默拒绝；确认后清位，步骤仍留在原地等待真实操作。</summary>
+        private static bool _actionPopupHold;
+
+        /// <summary>操作步弹窗确认闸（BattleTutorialDirector 的弹窗确认/关闭调用；清位=放行操作）。</summary>
+        public static void SetActionPopupHold(bool hold) => _actionPopupHold = hold;
+
+        /// <summary>操作步弹窗在位（true=所有玩家操作闸/守卫点选都应拒绝，等玩家点【确定】）。</summary>
+        public static bool ActionPopupHold => _actionPopupHold;
         /// <summary>引导步骤是否仍在进行（全部完成后=false，钩子留存到 End）。</summary>
         public static bool Active { get; private set; }
 
@@ -244,6 +265,8 @@ namespace SynergyUI
             _deathTollSixFired = false;
             _engineRewardFired = false;
             _activateDeclared = false;
+            _endCardPlayed = false;
+            _actionPopupHold = false;
             _luckKillFired = false;
             _luckRolledEngineCards.Clear();
             foreach (var s in guideOverride ?? tutorial?.guide ?? new List<TutorialGuideStepSpec>())
@@ -257,7 +280,6 @@ namespace SynergyUI
             RuleHooks.TutorialAttackGate = GateAttack;
             RuleHooks.TutorialEndTurnGate = GateEndTurn;
             RuleHooks.TutorialGuardFilter = FilterGuards;
-            RuleHooks.TutorialInquiryOptions = InjectInquiryOptions;
             RuleHooks.TutorialElementGate = GateElement;
             RuleHooks.TutorialTapGate = GateTap;
             RuleHooks.TutorialTapCreatureGate = GateTapCreature;
@@ -292,6 +314,8 @@ namespace SynergyUI
         {
             if (_steps.Count == 0) return;
             _index = System.Math.Max(0, System.Math.Min(index, _steps.Count - 1));
+            _endCardPlayed = false; // 换步：end 步前置卡打出闩复位
+            _actionPopupHold = false; // 换步/跳段：操作步弹窗闸复位
             _deathTollSixFired = false; // 段重置重入：清陈旧闩锁（重铺后计数归零，触发须重新挣得）
             _engineRewardFired = false; // 同上：重铺后引擎状态归零，触发须重新挣得
             _luckKillFired = false; // 同上：段重置后击杀须重新达成
@@ -311,6 +335,8 @@ namespace SynergyUI
             Active = false;
             _index = -1;
             _endWaitNextTurn = false;
+            _endCardPlayed = false;
+            _actionPopupHold = false;
             _deathTollSixFired = false;
             _engineRewardFired = false;
             _luckKillFired = false;
@@ -321,7 +347,6 @@ namespace SynergyUI
             RuleHooks.TutorialAttackGate = null;
             RuleHooks.TutorialEndTurnGate = null;
             RuleHooks.TutorialGuardFilter = null;
-            RuleHooks.TutorialInquiryOptions = null;
             RuleHooks.TutorialElementGate = null;
             RuleHooks.TutorialTapGate = null;
             RuleHooks.TutorialTapCreatureGate = null;
@@ -350,6 +375,7 @@ namespace SynergyUI
             if (!Active) return null; // 步骤全部完成=自由对局
             var step = Current;
             if (step == null) return null;
+            if (_actionPopupHold) return "先确认教学提示——点弹窗【确定】后再操作";
             if (IsFreeStep(step)) return null; // 自由步：攻击全放行（探针收尾）
             if (step.type == "intro")
                 return "引导讲解中——先读完提示（点击横幅继续）";
@@ -361,11 +387,11 @@ namespace SynergyUI
             if (step.type != "attack") // 资源步骤拦攻击（2026-10-23 收紧：预铺生物在场后步骤期乱攻击
                 return "引导未完成——按提示完成当前步骤后再攻击"; // 会横置掉后续步骤要用的单位=软锁；自由步已在上方放行）
             // attack 步：attacker 空=宽松（任意己方生物）；target 精确匹配（错误目标/其余生物一律拒绝）
-            var attackerId = (attacker as Card)?.ID;
-            if (!string.IsNullOrEmpty(step.attacker) && attackerId != step.attacker)
-                return $"引导要求用 {NameOf(step.attacker)} 攻击（{NameOf(attackerId)} 现在不可操作）";
+            var attackerCard = attacker as Card;
+            if (!string.IsNullOrEmpty(step.attacker) && !MatchesCard(attackerCard, step.attacker))
+                return $"引导要求用 {NameOf(step.attacker)} 攻击（{NameOf(attackerCard?.ID)} 现在不可操作）";
             var targetOk = (target is Player && step.target == "hero")
-                           || (target as Card)?.ID == step.target;
+                           || (target is Card targetCard && MatchesCard(targetCard, step.target));
             if (!targetOk)
                 return $"引导要求攻击目标：{(step.target == "hero" ? "对方角色" : NameOf(step.target))}";
             return null; // 精确匹配放行（宣言成功后探针完成步骤）
@@ -376,7 +402,14 @@ namespace SynergyUI
             if (!Active || player == null || player != GameCore.Instance?.Player1) return null;
             var step = Current;
             if (step == null) return null;                      // 步骤全部完成=自由
-            if (step.type == "end") return null;                // end 本身即引导动作
+            if (_actionPopupHold) return "先确认教学提示——点弹窗【确定】后再操作";
+            if (step.type == "end")
+            {
+                // 2026-12-14：end 步可带 card（同文本先召唤再结束）——未打出该卡前拒绝结束
+                if (!string.IsNullOrEmpty(step.card) && !_endCardPlayed)
+                    return $"引导要求先召唤 {NameOf(step.card)} 再结束回合——{step.hint ?? Describe(step)}";
+                return null; // end 本身即引导动作
+            }
             if (step.type == "guard") return null;              // 守卫发生在对手回合，不挡
             if (step.type == "respond") return null;            // 响应步发生在对手回合宣动后，放行（回合交接是它的前置）
             if (IsFreeStep(step)) return null; // 自由步：回合流转放行
@@ -390,30 +423,10 @@ namespace SynergyUI
             if (step == null || step.type != "guard") return options; // 非守卫步骤=自由守卫
             // 收紧：守卫步骤中，非引导攻击者的守卫窗口置空=自动放行——
             // 防止玩家把指定守卫者浪费在错误的攻击上（该攻击按剧本落身，如打已横置生物的演示）
-            var attackerId = (options.FirstOrDefault(o => o.AttackInstance?.Source != null)
-                ?.AttackInstance.Source as Card)?.ID;
-            if (attackerId != step.attacker) return new List<ResponseOption>();
-            return options.Where(o => o.SourceCard != null && o.SourceCard.ID == step.guarder).ToList();
-        }
-
-        /// <summary>教学询问窗候选注入（2026-12-01 教学一「准备→主停顿解说」定案）：栈顶为教学
-        /// 准备阶段询问窗（标签单源 RuleHooks.TutorialStandbyInquiryLabel——只有延迟起跳局压过）
-        /// 时给决策方追加「继续」候选——保证响应窗泵有候选可问（人类窗弹出停住=与响应反问同款
-        /// 停顿逻辑），玩家选它或让过都走 Pass→窗排干→帧泵补推进主阶段。教学局外该窗不存在=
-        /// 钩子空转零变化。</summary>
-        private static List<ResponseOption> InjectInquiryOptions(Player holder, List<ResponseOption> options)
-        {
-            if (!Active || holder == null) return options;
-            var top = GameCore.Instance?.StackEngine?.PeekStack();
-            if (top == null || !top.IsPhaseWindow
-                || top.PhaseWindowLabel != RuleHooks.TutorialStandbyInquiryLabel)
-                return options;
-            options.Add(new ResponseOption
-            {
-                Kind = ResponseOption.ResponseKind.TutorialContinue,
-                Label = "了解了，继续（进入主要阶段）",
-            });
-            return options;
+            var attacker = options.FirstOrDefault(o => o.AttackInstance?.Source != null)
+                ?.AttackInstance.Source as Card;
+            if (!MatchesCard(attacker, step.attacker)) return new List<ResponseOption>();
+            return options.Where(o => MatchesCard(o.SourceCard, step.guarder)).ToList();
         }
 
         private static string GateElement(Player player, Card card)
@@ -421,9 +434,10 @@ namespace SynergyUI
             if (!Active || player != GameCore.Instance?.Player1) return null;
             var step = Current;
             if (step == null) return null;
+            if (_actionPopupHold) return "先确认教学提示——点弹窗【确定】后再操作";
             if (IsFreeStep(step)) return null; // 自由步：放行
             if (step.type == "element")
-                return string.IsNullOrEmpty(step.card) || card?.ID == step.card
+                return string.IsNullOrEmpty(step.card) || MatchesCard(card, step.card)
                     ? null // 宽松（card 空=任意）或精确匹配
                     : $"引导要求把 {NameOf(step.card)} 放入元素池当土地（{NameOf(card?.ID)} 现在不可操作）";
             return "引导进行中——暂不可放地";
@@ -434,10 +448,11 @@ namespace SynergyUI
             if (!Active || player != GameCore.Instance?.Player1) return null;
             var step = Current;
             if (step == null) return null;
+            if (_actionPopupHold) return "先确认教学提示——点弹窗【确定】后再操作";
             if (IsFreeStep(step)) return null; // 自由步：放行
             if (step.type == "tap")
             {
-                if (land?.SourceCard?.ID != step.land)
+                if (!MatchesCard(land?.SourceCard, step.land))
                     return $"引导要求横置 {NameOf(step.land)} 产出元素";
                 if (!string.IsNullOrEmpty(step.color) && type.ToString() != step.color)
                     return $"引导要求 {NameOf(step.land)} 产出 {ZhColor(type)} 元素";
@@ -451,9 +466,10 @@ namespace SynergyUI
             if (!Active || player != GameCore.Instance?.Player1) return null;
             var step = Current;
             if (step == null) return null;
+            if (_actionPopupHold) return "先确认教学提示——点弹窗【确定】后再操作";
             if (IsFreeStep(step)) return null; // 自由步：放行
             if (step.type == "tapcreature")
-                return creature?.ID == step.card
+                return MatchesCard(creature, step.card)
                     ? null
                     : $"引导要求横置 {NameOf(step.card)} 产出元素（{NameOf(creature?.ID)} 现在不可操作）";
             return "引导进行中——暂不可横置生物产元素";
@@ -464,11 +480,15 @@ namespace SynergyUI
             if (!Active || player != GameCore.Instance?.Player1) return null;
             var step = Current;
             if (step == null) return null;
+            if (_actionPopupHold) return "先确认教学提示——点弹窗【确定】后再操作";
             if (IsFreeStep(step)) return null; // 自由步：放行
             if (step.type == "play")
-                return string.IsNullOrEmpty(step.card) || card?.ID == step.card
+                return string.IsNullOrEmpty(step.card) || MatchesCard(card, step.card)
                     ? null // 宽松（card 空=任意——引擎费用闸自然逼玩家挑付得起的）或精确匹配
                     : $"引导要求打出 {NameOf(step.card)}（{NameOf(card?.ID)} 现在不可打出）";
+            // 2026-12-14：end 步带 card=先召唤再结束（basics_15）——放行该卡（一次），其余仍拦
+            if (step.type == "end" && !string.IsNullOrEmpty(step.card) && !_endCardPlayed
+                && MatchesCard(card, step.card)) return null;
             return "引导进行中——暂不可出牌";
         }
 
@@ -479,9 +499,10 @@ namespace SynergyUI
             if (!Active || player != GameCore.Instance?.Player1) return null;
             var step = Current;
             if (step == null) return null;
+            if (_actionPopupHold) return "先确认教学提示——点弹窗【确定】后再操作";
             if (IsFreeStep(step)) return null; // 自由步：放行
             if (step.type == "activate")
-                return string.IsNullOrEmpty(step.card) || card?.ID == step.card
+                return string.IsNullOrEmpty(step.card) || MatchesCard(card, step.card)
                     ? null // 宽松（card 空=任意主动效果）或精确匹配
                     : $"引导要求发动 {NameOf(step.card)} 的主动效果（{NameOf(card?.ID)} 现在不可发动）";
             return "引导进行中——暂不可发动主动效果";
@@ -494,7 +515,7 @@ namespace SynergyUI
             var step = Current;
             if (step == null || step.type != "attack"
                 || player != GameCore.Instance?.Player1
-                || (!string.IsNullOrEmpty(step.attacker) && (attacker as Card)?.ID != step.attacker))
+                || (!string.IsNullOrEmpty(step.attacker) && !MatchesCard(attacker as Card, step.attacker)))
                 return; // attacker 空=宽松（任意己方生物宣言成功即推进）
             if (step.aiGuard) return; // 守卫演示步（2026-10-17 考验改版）：宣言帧不推进——等结算探针（战斗先演完）
             Advance(missed: false);
@@ -504,8 +525,8 @@ namespace SynergyUI
         {
             var step = Current;
             if (step == null || step.type != "guard"
-                || guarder?.ID != step.guarder
-                || (attack?.Source as Card)?.ID != step.attacker)
+                || !MatchesCard(guarder, step.guarder)
+                || !MatchesCard(attack?.Source as Card, step.attacker))
                 return;
             Advance(missed: false);
         }
@@ -519,11 +540,11 @@ namespace SynergyUI
             if (step == null) return;
             if (step.type == "guard")
             {
-                if ((attacker as Card)?.ID == step.attacker) Advance(missed: true);
+                if (MatchesCard(attacker as Card, step.attacker)) Advance(missed: true);
                 return;
             }
             if (step.type == "attack" && step.aiGuard
-                && (string.IsNullOrEmpty(step.attacker) || (attacker as Card)?.ID == step.attacker))
+                && (string.IsNullOrEmpty(step.attacker) || MatchesCard(attacker as Card, step.attacker)))
                 Advance(missed: false);
         }
 
@@ -538,6 +559,7 @@ namespace SynergyUI
             if (step == null) return;
             if (step.type == "end" && player == GameCore.Instance?.Player1)
             {
+                if (!string.IsNullOrEmpty(step.card) && !_endCardPlayed) return; // 前置卡未打出=不推进（闸同口径）
                 if (step.waitTurnStart)
                 {
                     _endWaitNextTurn = true; // 幂等：双发 EndTurn 只置一次
@@ -565,8 +587,9 @@ namespace SynergyUI
         {
             var step = Current;
             if (step == null || step.type != "element"
+                || _actionPopupHold
                 || player != GameCore.Instance?.Player1
-                || (!string.IsNullOrEmpty(step.card) && card?.ID != step.card)) return; // card 空=宽松任意
+                || (!string.IsNullOrEmpty(step.card) && !MatchesCard(card, step.card))) return; // card 空=宽松任意
             Advance(missed: false);
         }
 
@@ -574,7 +597,7 @@ namespace SynergyUI
         {
             var step = Current;
             if (step == null || step.type != "tap"
-                || player != GameCore.Instance?.Player1 || landCard?.ID != step.land) return;
+                || player != GameCore.Instance?.Player1 || !MatchesCard(landCard, step.land)) return;
             if (!string.IsNullOrEmpty(step.color) && type.ToString() != step.color) return;
             Advance(missed: false);
         }
@@ -583,16 +606,24 @@ namespace SynergyUI
         {
             var step = Current;
             if (step == null || step.type != "tapcreature"
-                || player != GameCore.Instance?.Player1 || creature?.ID != step.card) return;
+                || player != GameCore.Instance?.Player1 || !MatchesCard(creature, step.card)) return;
             Advance(missed: false);
         }
 
         private static void NotifyCardPlayed(Player player, Card card)
         {
             var step = Current;
-            if (step == null || step.type != "play"
-                || player != GameCore.Instance?.Player1
-                || (!string.IsNullOrEmpty(step.card) && card?.ID != step.card)) return; // card 空=宽松任意
+            if (step == null || player != GameCore.Instance?.Player1) return;
+            if (_actionPopupHold) return; // 操作步弹窗未确认：探针不推进（步骤仍停在本步）
+            // 2026-12-14：end 步带 card=先召唤再结束（basics_19）——打出即置闩，不推进步骤
+            if (step.type == "end")
+            {
+                if (!string.IsNullOrEmpty(step.card) && MatchesCard(card, step.card))
+                    _endCardPlayed = true;
+                return;
+            }
+            if (step.type != "play"
+                || (!string.IsNullOrEmpty(step.card) && !MatchesCard(card, step.card))) return; // card 空=宽松任意
             Advance(missed: false);
         }
 
@@ -606,7 +637,7 @@ namespace SynergyUI
             var step = Current;
             if (step == null || step.type != "activate"
                 || player == null || player != GameCore.Instance?.Player1) return;
-            if (!string.IsNullOrEmpty(step.card) && source?.ID != step.card) return; // card 空=宽松任意
+            if (!string.IsNullOrEmpty(step.card) && !MatchesCard(source, step.card)) return; // card 空=宽松任意
             _activateDeclared = true;
         }
 
@@ -788,6 +819,8 @@ namespace SynergyUI
         {
             if (missed && _index >= 0 && _index < _missed.Count) _missed[_index] = true;
             _index++;
+            _endCardPlayed = false; // 换步：end 步前置卡打出闩复位
+            _actionPopupHold = false; // 换步：操作步弹窗闸复位
             // 胜利先到步后到（多段尾段）：击杀发生时在位的是 intro 步——进入 victory 步时补结算
             if (Active && _victorySeen && _index >= 0 && _index < _steps.Count
                 && _steps[_index] != null && _steps[_index].type == "victory")
@@ -803,6 +836,16 @@ namespace SynergyUI
         }
 
         // ======================================== 小件 ========================================
+
+        /// <summary>教学配置卡 id 匹配（2026-12-14）：同时认实例 ID 与模板 ID——衍生物实例
+        /// （C_xxx#N）与同模板多张唯一化副本（id#N）在 guide 里仍按模板 id 配置；旧精确比较
+        /// 会把「用衍生物攻击/守卫」判成错误目标（新文本 basics_17/20 依赖）。</summary>
+        private static bool MatchesCard(Card card, string id)
+        {
+            if (card == null || string.IsNullOrEmpty(id)) return false;
+            if (card.ID == id) return true;
+            return card is CardWrapper wrapper && wrapper.GetData()?.ID == id;
+        }
 
         private static string Describe(TutorialGuideStepSpec s)
         {

@@ -84,6 +84,8 @@ namespace SynergyUI
         /// <summary>测试镜像局技能标记卡 ID：与 MirrorDeck 成对一次性消费——双方同用（镜像口径）；
         /// null=镜像局无技能。</summary>
         public static string MirrorSkillCardId;
+        /// <summary>测试镜像局技能预选效果序号（与 MirrorSkillCardId 成对一次性消费；0=首条）。</summary>
+        public static int MirrorSkillEffectIndex;
 
         /// <summary>测试开局预设（2026-10-16）：非空=镜像局改走教学注入管线（InitGame 跳起手 +
         /// TutorialScenarioSeeder 静默铺场 + StartGame 起跳回合，StartNewGame scenario 分支）。
@@ -102,6 +104,8 @@ namespace SynergyUI
         /// <summary>挑战模式玩家技能标记卡 ID（2026-10-07 卡牌化）：与 ChallengeDeck 成对
         /// 一次性消费；null=无技能。AI 侧随机卡组在 StartLocalFan 自动挑合格结界。</summary>
         public static string ChallengeSkillCardId;
+        /// <summary>挑战模式玩家技能预选效果序号（与 ChallengeSkillCardId 成对一次性消费）。</summary>
+        public static int ChallengeSkillEffectIndex;
 
         /// <summary>挑战模式玩家卡组的衍生物槽绑定（P9b 2026-10-29）：与 ChallengeDeck 成对
         /// 一次性消费（StartLocalFan 开局即置空）；null/空=无绑定（固定绑定走原子 str）。</summary>

@@ -31,6 +31,12 @@ namespace CardCore
         /// <summary>是否携带召唤落位计划。</summary>
         public bool HasSummonCells => SummonCells != null && SummonCells.Count > 0;
 
+        /// <summary>召唤直接进墓地（2026-12-14 用户定案）：战场无空格时按规则「还尝试入场的生物
+        /// 直接进入墓地」，或玩家在落位窗主动选「直接进墓地（不选格）」——不弹/跳过选格、
+        /// 不取消召唤/发动，结算期把本次召唤的衍生物直接放墓地。与 SummonCells 互斥：true 时
+        /// handler 忽略落位计划。</summary>
+        public bool SummonToGrave;
+
         /// <summary>宣言候选序号（动作特征 [16]，P1 v0.3）：DeclaredName 在该效果候选表的下标
         ///（0..15 钳位；-1=未设置）。由 LAE 展开时写入，仅随行特征消费（引擎不读）。</summary>
         public int DeclaredIndex = -1;
@@ -44,6 +50,18 @@ namespace CardCore
         /// <summary>预言行分组（同一次 InteractionVariants 展开的行同组；0=非预言行）。
         /// 当前只产 1 行，保留分组字段供防御/未来多行扩展。</summary>
         public int ProphecyGroup;
+    }
+
+    /// <summary>声明期召唤落位选择结果（2026-12-14）：UI 落位窗返回——Cells=逐只落位下标
+    ///（BoardLayout.UnitCells 己方序）；ToGrave=true=直接进墓地（战场已满的规则路径，或玩家在
+    /// 落位窗里主动选「直接进墓地（不选格）」）。null=玩家取消（声明期=撤销发动；触发式=回落默认/自动）。</summary>
+    public sealed class SummonPlacementPlan
+    {
+        public List<int> Cells;
+        public bool ToGrave;
+
+        /// <summary>战场已满：不选格，直接进墓地。</summary>
+        public static SummonPlacementPlan Grave() => new SummonPlacementPlan { ToGrave = true };
     }
 
     /// <summary>AI/训练可用的宣言候选名单（2026-12-04 用户定案：只按「见过的对手展示名」）：

@@ -12,32 +12,25 @@ namespace SynergyUI
     /// （同 CardOverlayCard 的挂载模式——prefab 本体不带脚本）。承担四件事：
     /// ① IPointerEnter/Exit 悬停上报，转发给所属 HandFanView 重排目标；
     /// ② 布局 tween 状态（当前值/目标值），由 HandFanView.Tick 统一推进；
-    /// ③ btn 悬浮层（放置/使用+费用方格；2026-11-01 SpUse 退役——事件全走 Use 钮）：
-    ///    2026-11-12 点选制改版——主人扇（OwnerSide）
-    ///    费用栏（CostSquares）常驻，Use/Place 只在「本卡被点击选中」且条件达成时亮
-    ///    （悬停不再显钮；条件评估走 FanInteractions 钩子；点选入口曾随 2026-11-15 全拖拽
-    ///    改版退役、2026-11-20 回退恢复——按钮与拖拽双出牌入口并存）；指针从卡面移到按钮上
-    ///    （子孙物体）不收悬停态——Exit 事件按射线落点是否本卡子孙判留；
+    /// ③ btn 层（放置/使用+费用方格；2026-11-01 SpUse 退役——事件全走 Use 钮）：
+    ///    2026-12-14 用户定案：主人扇（OwnerSide）费用栏常显、手牌收拢（无悬停）只显费用；展开
+    ///    （悬停任一卡）才显 CanUse/CanPlaceLand 达成的 Use/Place，不再点击显示/再点隐藏；
+    ///    条件随宿主屏对账刷新，不满足的按钮直接隐藏。
+    ///    指针从卡面移到按钮上（子孙物体）不收悬停态——Exit 事件按射线落点是否本卡子孙判留；
     /// ④ 可发动边缘光（AHandCard/Glow + SynergyUI/HandCardGlow，2026-12-13 炉石式重做——替代
     ///    2026-10-15 雾光：雾光挂靠的 Flowing 节点自 2026-11-01 起已不在预制体内，整段静默失效）：
     ///    Glow 是预制体烘焙的加法光层（卡面之上、btn 之下；材质 SynergyUI_HandCardGlow 可调），
     ///    运行时换挂逐卡实例材质（_Seed 随机——火苗/呼吸逐卡错相）。亮边线/外晕/内缘光/呼吸/
     ///    金圈游光全在 shader 内 _Time 自驱，C# 只按可用性缓动 _Fade 淡入淡出、按武装写 _Armed。
-    /// ⑤ 拖拽出牌（2026-11-15 全拖拽改版）：IBeginDrag/IDrag/IEndDrag 三接口——起手 12px 位移门
-    ///    （防点选/点效果行误触），逻辑下沉 HandFanView（扇区状态机），落点裁决归宿主屏钩子
-    ///    OnDragEnd（战场=发动/地牌长条=放地/边缘=取消，见 BattleScreen.HandleFanDragEnd）。
-    /// ⑥ 离场演出（2026-12-13 炉石三段取前两段）：手牌主体渐消 → 卡型透明高光框在内容消失后
+    /// ⑤ 离场演出（2026-12-13 炉石三段取前两段）：手牌主体渐消 → 卡型透明高光框在内容消失后
     ///    残留一下再消失（Frame_Creature 三角 / Frame_Enchantment 圆 / Frame_Spell 方——预制体
     ///    烘焙的三张 2D 透明框 CardFrame2D_*，各带独立 CanvasGroup）；第三段（框飞向战场/落地）不做。
+    /// 2026-12-14：拖拽出牌入口整链删除（拖拽接口/HandFanView 拖拽状态机/宿主屏 DragDrop 全退役），
+    /// 出牌只剩按钮入口。
     /// </summary>
     public sealed class HandFanCard : MonoBehaviour,
-        IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler,
-        IBeginDragHandler, IDragHandler, IEndDragHandler
+        IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
     {
-        // ---- 拖拽起手门（2026-11-15）：位移 > 12px 才真起拖（平方比较免开方；UGUI 自带
-        // dragThreshold 更小——10~12px 间只吞点击不误起拖，松手无行为=安全死区） ----
-        private const float DragBeginSq = 12f * 12f;
-        private Vector2 _dragPressPos;
         /// <summary>对账键（引擎卡实例运行时 id）。</summary>
         public uint RuntimeId;
 
@@ -131,7 +124,7 @@ namespace SynergyUI
             // 指针移到本卡子孙（放置/发动按钮）上=仍是本卡悬停态：不收按钮、不退悬停布局
             var over = eventData.pointerCurrentRaycast.gameObject;
             if (over != null && over.transform.IsChildOf(transform)) return;
-            // 主人扇按钮跟点选走（2026-11-12 点选制）：悬停退出不收钮——选中卡在不在指针下都保持亮；
+            // 主人扇：展开时显示按钮，收拢时只留费用——由 NotifyHover 全扇刷新统一处理；
             // 其余扇（对手卡背查阅等）维持悬停显隐旧口径
             if (Fan?.Hooks?.OwnerSide != true) HideActionButtons();
             Fan?.NotifyHover(this, false);
@@ -140,33 +133,6 @@ namespace SynergyUI
         public void OnPointerClick(PointerEventData eventData)
         {
             Fan?.NotifyCardClicked(this); // 卡体点击（2026-11-03 Information）：转发扇→宿主 OnCardClick；未挂=无操作
-        }
-
-        // ---- 拖拽三接口（2026-11-15 全拖拽改版）：转发扇区状态机（HandFanView.Begin/Move/EndDrag） ----
-
-        public void OnBeginDrag(PointerEventData eventData)
-        {
-            _dragPressPos = eventData.position; // 起手门基准（OnDrag 逐帧比对）
-        }
-
-        public void OnDrag(PointerEventData eventData)
-        {
-            if (Fan == null) return;
-            if (!Fan.Dragging)
-            {
-                if ((eventData.position - _dragPressPos).sqrMagnitude < DragBeginSq) return; // 12px 位移门
-                Fan.BeginDrag(this, eventData.position);
-            }
-            if (Fan.DraggingCard == this) Fan.MoveDrag(eventData.position);
-        }
-
-        public void OnEndDrag(PointerEventData eventData)
-        {
-            if (Fan == null || !Fan.Dragging || Fan.DraggingCard != this) return;
-            // 分端操作逻辑（2026-11-15 用户实测③）：触摸=按住拖动、抬起即按区域确定/取消；
-            // PC 鼠标=点击起拖后**保持选择态**（松开左键不结束）——屏侧循环里左键=确认、右键/ESC=取消。
-            if (eventData.pointerId >= 0) // 触摸（UGUI 口径：鼠标恒 -1）
-                Fan.EndDrag(eventData.position);
         }
 
         public void SetTarget(Vector2 pos, float rot, float scale)
@@ -254,9 +220,9 @@ namespace SynergyUI
 
         // ---- 按钮层（放置/发动） ----
 
-        /// <summary>刷新按钮层显隐（悬停进入/点选变更/扇区对账后触发；无钩子=对手扇常态隐藏）。
-        /// 2026-11-12 点选制：主人扇（OwnerSide）btn 层常开（费用栏 CostSquares 常驻），
-        /// Use/Place 只在本卡被点选（Fan.SelectedCard）且钩子条件达成时亮——未选中/条件不达一律不亮；
+        /// <summary>刷新按钮层显隐（悬停进入/扇区对账/可用性变化后触发；无钩子=对手扇常态隐藏）。
+        /// 2026-12-14 用户定案：主人扇（OwnerSide）btn 层常开（费用栏 CostSquares 常驻），
+        /// 手牌收拢（无悬停）只显费用，展开（IsExpanded）才显 CanUse/CanPlaceLand 达成的 Use/Place；
         /// 其余扇维持旧口径（悬停+条件达成整层显隐）。SpUse 钮退役（2026-11-01）：
         /// 此处只剩放置/使用两钮。</summary>
         public void RefreshActionButtons()
@@ -271,10 +237,10 @@ namespace SynergyUI
             bool canUse, canPlace;
             if (hooks.OwnerSide)
             {
-                Face.SetActionLayerVisible(true); // 费用栏常驻：btn 层（透明底板）恒开，显隐下沉到两钮
-                bool selected = Fan.SelectedCard == this;
-                canUse = selected && hooks.CanUse != null && hooks.CanUse(this);
-                canPlace = selected && hooks.CanPlaceLand != null && hooks.CanPlaceLand(this);
+                Face.SetActionLayerVisible(true); // 收拢/展开都保留费用栏：btn 层恒开，显隐下沉到两钮
+                bool expanded = Fan.IsExpanded; // 2026-12-14：收拢（无悬停）只显费用；展开才显可用按钮
+                canUse = expanded && hooks.CanUse != null && hooks.CanUse(this);
+                canPlace = expanded && hooks.CanPlaceLand != null && hooks.CanPlaceLand(this);
             }
             else
             {
@@ -304,7 +270,7 @@ namespace SynergyUI
             if (CostSquares == null) CostSquares = squares;
         }
 
-        /// <summary>收起按钮（出扇/复用/发起流程时）。主人扇（2026-11-12 点选制）只收
+        /// <summary>收起按钮（出扇/复用/发起流程时）。主人扇（2026-12-14）只收
         /// Use/Place 两钮——btn 层保持开（CostSquares 费用栏常驻），费用数据由
         /// SetHandChrome→UpdateEffectCost 对账刷新；其余扇整层收（旧口径）。</summary>
         public void HideActionButtons()
@@ -381,12 +347,9 @@ namespace SynergyUI
         }
 
         /// <summary>切换选中效果行（模式行点击入口）：边框/费用/使用钮文案联动（费用=该模式现付费）。
-        /// 纯 UI 态，不设回合/阶段闸（出牌闸在拖拽/使用链上）。
-        /// 行点击=点选本卡（2026-11-12 点选制；2026-11-20 回退恢复——11-15 全拖拽改版当日曾退役）：
-        /// 按钮随选中亮（条件达成时）；拖拽出牌按当前选中行直入。</summary>
+        /// 纯 UI 态，不设回合/阶段闸（出牌闸在使用按钮链上）。</summary>
         public void SelectEffectMode(int index)
         {
-            Fan?.SetSelected(this);
             var rows = Face != null ? Face.ActiveEffectRows : null;
             int n = rows != null && rows.Count > 0 ? rows.Count
                 : (_chromeItem?.ActiveEffectCosts?.Count ?? 0);
@@ -439,8 +402,8 @@ namespace SynergyUI
             if (lbl != null) lbl.text = text;
         }
 
-        /// <summary>按钮点击（Button.onClick 接线）：主人扇保持点选态（2026-11-12——被拒可原地
-        /// 重试；出牌/选格流程由宿主隐藏手牌扇=SetVisible(false) 清选），其余扇先收按钮再交宿主接管。</summary>
+        /// <summary>按钮点击（Button.onClick 接线）：主人扇按钮常显、不保持点选态（2026-12-14）；
+        /// 被拒可原地重试，出牌/选格流程由宿主隐藏手牌扇=SetVisible(false)；其余扇先收按钮再交宿主接管。</summary>
         public void OnUseClicked()
         {
             if (Fan?.Hooks?.OwnerSide != true) HideActionButtons();
@@ -549,7 +512,7 @@ namespace SynergyUI
         }
 
         /// <summary>卡面几何写入光层材质：卡面真值=嵌套 ACard 实例（缺=卡根）的 rect×本级缩放
-        ///（2026-10-30：嵌套 ACard 带 0.6 缩放——须取「卡根系内视觉尺寸」，否则按 360×648 原尺寸
+        ///（嵌套 ACard 设计 200×360、实例缩放 1（200×360）——须取「卡根系内视觉尺寸」，否则按设计原尺寸
         /// 铺画布=卡四周大片溢出）；_QuadSize=光层自身画布在卡根系内的尺寸（预制体摆位实值，
         /// 用户改节点尺寸/缩放即改外扩边距；画布比卡面还小=异常摆位，回落外扩 30px）。</summary>
         private void ApplyFaceGeometry(Material mat, RectTransform layer)
@@ -567,8 +530,8 @@ namespace SynergyUI
 
         /// <summary>离场演出起势（HandFanView 对账移除时调用＝引擎开始结算移卡的瞬间；确认使用/选格
         /// 阶段不经过对账移除，天然不触发）。按钮/边缘光同拍收起（悬停中的卡离场不残留交互件）、
-        /// 指针射线关闭、渲染置顶（邻卡合拢期透明框盖在其上）。起势时卡处于隐藏（法术声明期藏卡/
-        /// 拖拽期藏卡后直接离场）＝复现后只演框段——主体不回闪（旧版演出跑在隐藏对象上=完全不可见）。
+        /// 指针射线关闭、渲染置顶（邻卡合拢期透明框盖在其上）。起势时卡处于隐藏（法术声明期藏卡）
+        /// ＝复现后只演框段——主体不回闪（旧版演出跑在隐藏对象上=完全不可见）。
         /// 卡型透明框节点缺失（预制体未烘焙/非三型卡）＝只演主体渐消。</summary>
         public void BeginDissolve()
         {

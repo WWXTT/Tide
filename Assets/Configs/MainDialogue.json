@@ -7,8 +7,8 @@
       "text": "怎么了？",
       "voice": "amy_root",
       "choices": [
-        { "label": "我是谁？", "next": "who", "requires": "loggedOut" },
-        { "label": "你是谁？", "next": "you" },
+        { "label": "我是谁？", "next": "who", "requires": "loggedOut", "once": true },
+        { "label": "你是谁？", "next": "you", "once": true },
         { "label": "我应该做什么？", "next": "todo_start", "progress": [
             { "when": "neuralBeaten", "nexts": ["todo_model", "todo_done"] },
             { "when": "tutorialDone", "next": "todo_done" },
@@ -24,9 +24,9 @@
       "text": "你没有登录，我看不到你的个人信息。",
       "voice": "amy_who",
       "choices": [
-        { "label": "什么是登录？", "next": "login" },
-        { "label": "怎么登录？", "next": "who_login" },
-        { "label": "先不登录。", "next": "who_skip" }
+        { "label": "什么是登录？", "next": "login", "once": true },
+        { "label": "怎么登录？", "next": "who_login", "once": true },
+        { "label": "先不登录。", "next": "who_skip", "once": true }
       ]
     },
     {
@@ -47,10 +47,10 @@
       "text": "我是Amy，0791星门计划的AI。",
       "voice": "amy_you",
       "choices": [
-        { "label": "什么是星门？", "next": "stargate_what" },
-        { "label": "什么是星门计划？", "next": "stargate" },
-        { "label": "0791是什么？", "next": "world_0791" },
-        { "label": "我还有很多别的问题", "next": "qq" }
+        { "label": "什么是星门？", "next": "stargate_what", "once": true },
+        { "label": "什么是星门计划？", "next": "stargate", "once": true },
+        { "label": "0791是什么？", "next": "world_0791", "once": true },
+        { "label": "我还有很多别的问题", "next": "qq", "once": true }
       ]
     },
     {
@@ -130,7 +130,7 @@
     {
       "id": "world_0791_meaning",
       "speaker": "Amy",
-      "text": "就像过去，探索宇宙。探索世界，改变世界。",
+      "text": "就像过去，探索新大陆，探索宇宙。观测新的物理规则，当然是为了掌控它，改变世界。",
       "voice": "amy_0791_meaning",
       "choicesFrom": "world_0791"
     },

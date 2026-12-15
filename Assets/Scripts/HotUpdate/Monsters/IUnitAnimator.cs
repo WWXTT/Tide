@@ -35,6 +35,14 @@ namespace MonsterRig
         /// <summary>注视目标供应器（返回 null=不控头）。</summary>
         void SetLookTarget(Func<Vector3?> supplier);
 
+        /// <summary>横置态（2026-12-14）：横置时停掉随机待机小动作，只维持基础呼吸待机；
+        /// 解横置/重置后恢复随机待机。不改变当前攻击/受击/死亡等一次性动作。</summary>
+        void SetTapped(bool tapped);
+
+        /// <summary>对象池复用前复位（2026-12-14）：清死亡/倒地/一次性动作/横置态与随机序列，
+        /// 下次 OnEnable 重新按新实例掷随机种子——每个生物拥有独立的待机相位与攻击动作。</summary>
+        void ResetForReuse();
+
         /// <summary>当前生效动作（暂停 &gt; 倒地 &gt; 基础态）。</summary>
         MonsterAction CurrentAction { get; }
 

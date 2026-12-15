@@ -220,15 +220,15 @@ namespace CardCore
                 result.Breakdown.Add(new CostBreakdownLine("C",
                     $"结构项 {CardCompositionCost.ChassisItems(card)} − 预算3 → +{surcharge} 入灰",
                     surcharge, ManaType.Gray));
-            // 生物：免费属性点数池（FreeAttrBaseOf×2——预算 3−攻守−首槽；不受旧 surplus 口径守门，
-            // 攻/守资格缺位（2026-11-06 opt-in）时底抬升同口径——旧 NoGuard+2槽 surplus=0 而新底=1 也要出明细行）
+            // 生物：免费属性点数池（FreeAttrBaseOf×2——预算 3 − 攻守底盘 1 − 效果槽；2026-12-14 攻守固有化后
+            // 固定占 1 点，不再随资格开关浮动；不受旧 surplus 口径守门——旧 NoGuard+2槽 surplus=0 而新底=1 也要出明细行）
             if (card.Supertype == Cardtype.Creature)
             {
                 int freeBase = CardCompositionCost.FreeAttrBaseOf(card);
                 if (freeBase > 0)
                     result.Breakdown.Add(new CostBreakdownLine("C",
                         $"免费属性点 {CardCompositionCost.FreeAttrPointsOf(card)}（底盘剩余 {freeBase} 点×2）"
-                        + $"{(!card.AttackAbility || !card.GuardAbility ? "（攻/守资格缺位释放预算点）" : "")}"
+                        + "（2026-12-14 攻/守固有，固定占 1 点底盘）"
                         + "——攻/血自由分配，合并点数一次免计（2026-11-14 自由分配定案）", 0f));
             }
             else

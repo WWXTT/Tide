@@ -216,25 +216,6 @@
     ]
   },
   {
-    "ID": "46607eb2",
-    "TextHash": "57ce68bc",
-    "Domain": "双方手牌:卡",
-    "EnumName": "锁定",
-    "DisplayName": "对{value}张卡附加一层锁定指示物，可作为地牌放置，无法使用",
-    "EffectType": "LockCard",
-    "TargetFilter": null,
-    "Polarity": -1,
-    "MountKinds": null,
-    "Tags": "衰退型",
-    "ManaList": [
-      0,
-      0,
-      1,
-      0
-    ],
-    "特殊裁定": "对手有手牌被展示时，可以选择锁定被展示的卡，没有时改为随机，不可指定"
-  },
-  {
     "ID": "473d915e",
     "TextHash": "b79a3b11",
     "Domain": "双方战场:生物",
@@ -507,7 +488,7 @@
     "EffectType": "MillCard",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": "不可随机",
+    "MountKinds": "",
     "Tags": null,
     "ManaList": [
       0,
@@ -867,7 +848,7 @@
     "EffectType": "AddDurabilityUp",
     "TargetFilter": null,
     "Polarity": 1,
-    "MountKinds": "不可随机",
+    "MountKinds": "",
     "Tags": null,
     "ManaList": [
       0.5,

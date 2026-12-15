@@ -38,11 +38,12 @@ namespace SynergyUI
 
         // ======================================== 飞行 ========================================
 
-        /// <summary>快速直线飞行（2026-10-21 定案：走动退役，移动方式唯一=飞行）：起点→终点
+        /// <summary>快速直线飞行（2026-12-15 加 durationOverride：守卫赴挡用显式时长控先后）：起点→终点
         /// sin 半弧（拔起-掠行-落定，弧高 FlyArcHeight）；模型前向朝飞行方向（wrapper 转向=
         /// 世界朝向−modelYaw 补偿——朝向常驻模型层，2026-10-15）；动作不迈步（保持呼吸）。
+        /// durationOverride&gt;0=按该时长飞（守卫/攻击者同帧起飞时用来保证守卫先到）。
         /// 返回 false=中止（Dispose/销毁），调用方应放弃后续步骤。</summary>
-        private async UniTask<bool> FlyAsync(Transform wrapper, Vector3 to, int epoch, float modelYaw = 0f)
+        private async UniTask<bool> FlyAsync(Transform wrapper, Vector3 to, int epoch, float modelYaw = 0f, float durationOverride = -1f)
         {
             Vector3 start = wrapper.position;
             Vector3 flat = to - start;
@@ -55,7 +56,9 @@ namespace SynergyUI
             }
 
             float flown = 0f; // 累计计时（2026-10-17 连锁冻结）：冻结帧不计飞行时长
-            float duration = Mathf.Max(dist / FlySpeed, 0.08f); // 近距保底时长：贴脸攻击不闪帧
+            float duration = durationOverride > 0f
+                ? Mathf.Max(durationOverride, 0.02f)
+                : Mathf.Max(dist / FlySpeed, 0.08f); // 普通飞行默认固定速度；守卫赴挡由调用方传显式时长
             float yaw = wrapper.rotation.eulerAngles.y;
             float targetYaw = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg - modelYaw; // 前向 +Z（2026-10-15 定案）：世界朝向=Atan2，wrapper 补 modelYaw
             while (true)
@@ -123,9 +126,9 @@ namespace SynergyUI
         private static Vector3 ToWorldAnchor((int x, int z) c)
             => BattleBoardGrid.WorldPositionOf(c.x, c.z) + new Vector3(0f, 0.05f, 0f);
 
-        /// <summary>守卫挡位终点（闪现即到·2026-10-21 飞行/闪现改版）：原目标格心向攻击者
+        /// <summary>守卫挡位终点（2026-10-21 飞行改版；2026-12-15 去瞬移）：原目标格心向攻击者
         /// 终点方向偏移 GuardCoverOffset——挡在被保护者身前，与其模型错开不重合。
-        /// 2026-10-30 定案：闪现点再向盘心（=屏幕中心投影）提 GuardCoverCenterPull——两边
+        /// 2026-10-30 定案：挡位点再向盘心（=屏幕中心投影）提 GuardCoverCenterPull——两边
         /// 守卫赴挡对称收拢居中。攻击者无飞段（已相邻/路径空）=取其当前位定偏移向。</summary>
         private static Vector3 GuardCoverPoint((int x, int z) victim, Vector3 attFinal)
         {

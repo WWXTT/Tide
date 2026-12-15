@@ -17,40 +17,32 @@ using Tide.HotUpdate;
 namespace SynergyUI
 {
     /// <summary>
-    /// BattleScreen·浮层：区域选择面板、信息面板（含地牌页）与牌库预览的开关与刷新。类总览见 BattleScreen.cs。
+    /// BattleScreen·浮层：区域信息面板（含地牌页/发动中）与牌库预览的开关与刷新（2026-12-15 Select
+    /// 区域浏览面板删除，区域查阅统一走 Information）。类总览见 BattleScreen.cs。
     /// </summary>
     public sealed partial class BattleScreen : UIScreen
     {
         private RegionTargetSelector _regionSelector; // 结算期反问选择器（null=自动代选）
 
-        private BattleRegionPanel _regionPanelCtl;    // Region 浏览面板（2026-10-18 拆分·Battle/BattleRegionPanel.cs）
+        private RectTransform _selectNode;            // Select 目标选择窗根（2026-12-15 Region 浏览面板删除后只作选择器宿主）
 
         private BattleInformationPanel _infoCtl;      // Information 区域卡查阅窗（2026-11-03·Battle/BattleInformationPanel.cs）
 
         private int _deckPreviewOwner = -1;           // 牌库预览条开着的属主（-1=关·2026-10-26 诅咒/祝福标记预览）
 
-        // ---- Region 面板守卫转发（2026-10-18 拆分——本体在 BattleRegionPanel；选择面占用期间
-        //      不开关面板=窗口蒸发教训 2026-10-15，守卫留在屏侧因 _regionSelector 是决策流中枢） ----
-        private void OpenRegion(RegionKind kind, Player owner)
-        {
-            if (_regionSelector != null && _regionSelector.IsOpen) return; // 目标选择进行中：Region 被选择面占用
-            CloseDeckPreview(); // 预览条与浏览面板互斥（2026-10-26）
-            CloseInformation(); // Select 浏览与 Information 同位互斥（2026-11-03）
-            _regionPanelCtl?.Open(kind, owner);
-        }
-
+        // ---- 区域查阅窗收口守卫（2026-12-15：原 Region 浏览面板删除，收口对象=Information；
+        //      选择面占用期间不关=窗口蒸发教训 2026-10-15，守卫留在屏侧因 _regionSelector 是决策流中枢） ----
         private void CloseRegion()
         {
             if (_regionSelector != null && _regionSelector.IsOpen) return; // 选择进行中（弃牌等反问占用选择面）
-            CloseDeckPreview(); // 2026-10-26：预览条随浏览面板同收（棋盘点击路径已在 HandleFieldClick 头收过，此处兜其他调用口）
-            _regionPanelCtl?.Close();
+            CloseDeckPreview(); // 2026-10-26：预览条随查阅窗同收（棋盘点击路径已在 HandleFieldClick 头收过，此处兜其他调用口）
+            CloseInformation();
         }
 
-        private void RefreshRegion()
+        private void RefreshInformation()
         {
             if (_regionSelector != null && _regionSelector.IsOpen) return;
-            _regionPanelCtl?.Refresh();
-            _infoCtl?.Refresh(); // Information 同步对账（2026-11-03：查看期间区域变动重列）
+            _infoCtl?.Refresh(); // Information 同步对账（查看期间区域变动重列）
         }
 
         // ---- Information 区域查阅窗（2026-11-03 战场UI改版：墓地/除外/有地牌的元素格列卡）----
@@ -63,8 +55,16 @@ namespace SynergyUI
         private void OpenInformation(Zone zone, Player owner)
         {
             if (!InformationAllowed()) return;
-            CloseRegion(); // Select 浏览面板与 Information 同位——先收（选择在身时本就开不了浏览）
+            CloseRegion(); // 查阅窗同位——先收
             _infoCtl?.OpenZone(zone, owner, owner != P1);
+        }
+
+        /// <summary>开「发动中」查阅（原 Select 浏览面板的发动中分支，2026-12-15 迁入 Information）。</summary>
+        private void OpenInformationActivation(Player owner)
+        {
+            if (!InformationAllowed()) return;
+            CloseRegion();
+            _infoCtl?.OpenActivation(owner, owner != P1);
         }
 
         private void OpenInformationLands(int ownerIdx, int x, int z)

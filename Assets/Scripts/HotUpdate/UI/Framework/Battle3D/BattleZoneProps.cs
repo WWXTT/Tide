@@ -38,7 +38,7 @@ namespace SynergyUI
         private static readonly Transform[,] _markAuras = new Transform[2, 2]; // 牌库标记常驻氛围 [owner, 0=诅咒/1=祝福]（2026-10-26）
         private static readonly Dictionary<long, Transform> _vortexes = new Dictionary<long, Transform>();
         private static Mesh _stackMesh;
-        private static Material _sideMat, _topMat, _graveMat, _exileMat, _litTemplate;
+        private static Material _sideMat, _topMat, _graveMat, _exileMat;
         private static bool _depsLogged;
 
         /// <summary>装台（棋盘拼装后调，幂等）：双方卡堆 + 四格漩涡惰性建齐；返回实建道具数。</summary>
@@ -190,7 +190,6 @@ namespace SynergyUI
             _topMat = null;
             _graveMat = null;
             _exileMat = null;
-            _litTemplate = null;
             _depsLogged = false;
             _propsHidden = false; // 入场拆层闸跨 Play 复位（2026-11-21）
         }
@@ -274,18 +273,9 @@ namespace SynergyUI
             return true;
         }
 
-        /// <summary>URP Lit 纯色材质模板（2026-10-19 开场件公用）：硬币面盘/选堆色环的着色克隆源
-        ///（HeroPillarMaterial 同源模板）。返回资产原件——调用方须 new Material 克隆后改色，勿直改。</summary>
-        public static Material LitTemplate
-        {
-            get
-            {
-                if (_litTemplate == null)
-                    _litTemplate = HotUpdateAssets.Load<Material>(
-                        "BattleTile_Zone02", "Assets/Art/Materials/BattleTile_Zone02_P1Unit.mat");
-                return _litTemplate;
-            }
-        }
+        // URP Lit 纯色材质模板 LitTemplate 已删（2026-12-13）：唯一使用方是开场件（硬币面盘/选堆色环）的
+        // 运行时克隆着色，随常驻开场件预制体化改为各自带材质资产（Assets/Art/Materials/BattleCoin_* /
+        // BattlePickRing_*），不再经代码克隆改色。
 
         private static void EnsureVortex(int x, int z, string kind, Material mat)
         {

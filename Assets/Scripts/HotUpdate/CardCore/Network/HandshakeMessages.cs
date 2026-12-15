@@ -125,6 +125,10 @@ namespace CardCore.Network
         [MemoryPackOrder(TagTable.MDS_SkillCardId)]
         public string SkillCardId;
 
+        /// <summary>英雄技能预选主动效果序号（0 基准，序=引用卡的主动效果序；Out of range 按无技能）。</summary>
+        [MemoryPackOrder(TagTable.MDS_SkillEffectIndex)]
+        public int SkillEffectIndex;
+
         [MemoryPackOrder(TagTable.MDS_TokenCardIds)]
         public string[] TokenCardIds;
 
@@ -211,6 +215,10 @@ namespace CardCore.Network
 
         [MemoryPackOrder(TagTable.MMS_OpponentSkillCardId)]
         public string OpponentSkillCardId;
+
+        /// <summary>对手英雄技能预选主动效果序号（0 基准；2026-12-15）。</summary>
+        [MemoryPackOrder(TagTable.MMS_OpponentSkillEffectIndex)]
+        public int OpponentSkillEffectIndex;
 
         [MemoryPackOrder(TagTable.MMS_OpponentTokenCardIds)]
         public string[] OpponentTokenCardIds;

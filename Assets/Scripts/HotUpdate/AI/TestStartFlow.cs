@@ -78,13 +78,15 @@ namespace SynergyUI
                 BattleEntry.DummyTest = false;     // 同上口径：本入口非木桩
                 BattleEntry.MirrorDeck = shuffled;
                 BattleEntry.MirrorSkillCardId = null;
+                BattleEntry.MirrorSkillEffectIndex = 0;
                 return;
             }
             BattleEntry.Mode = BattleMode.LocalAI;
             BattleEntry.StagedOpening = false; // 测试路径=立即启动（2026-10-19 防五段开场旗标残留）
             BattleEntry.DummyTest = false;     // 同上口径：本入口非木桩（防上次木桩局残留串模式）
             BattleEntry.MirrorDeck = BuildTestDeck(shuffled, material);
-            BattleEntry.MirrorSkillCardId = HeroSkillSystem.AutoPickSkillCard(deck);
+            BattleEntry.MirrorSkillCardId = HeroSkillSystem.AutoPickSkillCard(deck, out var mirrorSkillEffect);
+            BattleEntry.MirrorSkillEffectIndex = mirrorSkillEffect;
             BattleEntry.Scenario = BuildFullLandsScenario(shuffled);
         }
 

@@ -13,14 +13,15 @@ using TMPro;
 namespace SynergyUI
 {
     /// <summary>
-    /// Information 区域卡查阅窗（2026-11-03 战场UI改版）：BattleUI.prefab 的 Information 节点
+    /// Information 区域卡查阅窗（2026-11-03 战场UI改版；2026-12-15 Select 浏览面板删除后统一承接
+    /// 全部区域查阅——墓地/除外/牌组/手牌、地牌格与发动中栈源）：BattleUI.prefab 的 Information 节点
     /// （btn-hide + viewport/content/ACard 模板——用户烘焙，与 Select 同位同尺寸）。点墓地/除外/
     /// 有地牌的元素格列出该区域卡（非交互全卡面，BattleFaceScale 战场尺寸）：
     /// - btn-hide=整窗关闭（区别于 Select 的 btn-hide 收 viewport 不关窗）；
     /// - 与 Select 的互斥由屏侧收口（BattleScreen）：Select 被选择/文本/下拉/预览占用或
     ///   btn-hide 切回显示时关本窗（onWindowNeedsSpace）；选择面开着且 viewport 未收起时
     ///   区域点击不开本窗；3D 接管态（守卫/选格/攻击箭头）本窗让位。
-    /// 实例池化（同 BattleRegionPanel 性能口径）：查看期间赶上 AI 回合 Refresh 重拉不整池销毁重建。
+    /// 实例池化：查看期间赶上 AI 回合 Refresh 重拉不整池销毁重建。
     /// </summary>
     internal sealed class BattleInformationPanel
     {
@@ -38,12 +39,14 @@ namespace SynergyUI
         private RectTransform _content;
         private RectTransform _template;
         private TMP_Text _labelTitle; // Information/label-title：区域名+张数（2026-11-03 用户补建）
-        private GameObject _cardPrefab; // 模板缺失时的 ACard.prefab 直载回落（BattleRegionPanel 同款）
+        private GameObject _cardPrefab; // 模板缺失时的 ACard.prefab 直载回落
 
         // 当前展示来源（Refresh 对账重拉用；两来源互斥）
         private Zone? _zone;
         private Player _zoneOwner;
         private int _landOwnerIdx = -1, _landX, _landZ;
+        private Player _activationOwner; // 发动中（栈上待结算条目的源卡）
+        private bool _activationActive;
         private bool _ownerIsOpp;
 
         public bool IsOpen => _node != null && _node.gameObject.activeSelf;
@@ -98,6 +101,7 @@ namespace SynergyUI
         {
             if (_node == null || _content == null) return;
             _zone = zone; _zoneOwner = owner; _ownerIsOpp = ownerIsOpp; _landOwnerIdx = -1;
+            _activationActive = false; _activationOwner = null;
             _node.gameObject.SetActive(true);
             ResetScroll();
             Refresh();
@@ -109,6 +113,19 @@ namespace SynergyUI
         {
             if (_node == null || _content == null) return;
             _zone = null; _zoneOwner = null; _landOwnerIdx = ownerIdx; _landX = x; _landZ = z; _ownerIsOpp = ownerIsOpp;
+            _activationActive = false; _activationOwner = null;
+            _node.gameObject.SetActive(true);
+            ResetScroll();
+            Refresh();
+            RefreshGenerateButton();
+        }
+
+        /// <summary>开「发动中」（2026-12-15 Select 浏览面板删除后迁移）：列出该方栈上待结算条目的源卡。</summary>
+        public void OpenActivation(Player owner, bool ownerIsOpp)
+        {
+            if (_node == null || _content == null || owner == null) return;
+            _zone = null; _zoneOwner = null; _landOwnerIdx = -1;
+            _activationOwner = owner; _activationActive = true; _ownerIsOpp = ownerIsOpp;
             _node.gameObject.SetActive(true);
             ResetScroll();
             Refresh();
@@ -121,10 +138,11 @@ namespace SynergyUI
             if (_node == null || !_node.gameObject.activeSelf) return;
             _node.gameObject.SetActive(false);
             _zone = null; _zoneOwner = null; _landOwnerIdx = -1;
+            _activationActive = false; _activationOwner = null;
             RefreshGenerateButton(); // _node 已关=IsOpen false 必隐藏（显式置隐防下次开残留）
         }
 
-        /// <summary>按来源重拉重列（屏侧 RefreshRegion 联动——查看期间区域变动对账；未开零开销）。
+        /// <summary>按来源重拉重列（屏侧 RefreshInformation 联动——查看期间区域变动对账；未开零开销）。
         /// 正背面规则（2026-11-03 定案）：墓地/除外/己方手牌=正面；牌组（双方）与对方手牌=隐藏区，
         /// 卡背展示——被展示卡（RevealRules.Exposed）翻正面含状态（指示物芯片随 ACardView 全卡面）。</summary>
         public void Refresh()
@@ -132,7 +150,22 @@ namespace SynergyUI
             if (!IsOpen || _content == null) return;
             var items = new List<(CardOverlayItem item, bool faceUp)>();
             string what;
-            if (_zone.HasValue)
+            if (_activationActive)
+            {
+                // 发动中=栈上待结算条目的源卡（原 Select 区域浏览面板的「发动中」分支，
+                // 2026-12-15 迁入 Information；引擎 StackEngine.GetEngagedCards 单源不变）。
+                var core = _core != null ? _core() : null;
+                var engaged = core != null && core.StackEngine != null
+                    ? core.StackEngine.GetEngagedCards(_activationOwner) : null;
+                what = (_ownerIsOpp ? "对方" : "己方") + "发动中";
+                foreach (var c in engaged ?? new List<Card>())
+                {
+                    if (c == null) continue;
+                    var view = BattleView.FromRuntime(SerializableRuntimeCardState.FromCard(c), c, _ownerIsOpp);
+                    items.Add((CardOverlayItem.FromHand(view), true));
+                }
+            }
+            else if (_zone.HasValue)
             {
                 List<Card> cards = null;
                 if (_core != null)
@@ -176,7 +209,7 @@ namespace SynergyUI
         {
             if (_btnGenerate == null) return;
             bool show = IsOpen && _canGenerateLand != null && _canGenerateLand()
-                        && !_zone.HasValue && _landOwnerIdx == 0;
+                        && !_zone.HasValue && !_activationActive && _landOwnerIdx == 0;
             if (_btnGenerate.gameObject.activeSelf != show) _btnGenerate.gameObject.SetActive(show);
         }
 

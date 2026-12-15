@@ -8,7 +8,7 @@ namespace SynergyUI
     /// 预组卡组复制服务（2026-10-22 预组只读配套）：把只读预组（TutorialData）复制成玩家自有副本。
     ///
     /// 引用复制口径（2026-10-27 卡零写入定案，承接 10-26 效果零写入）：
-    /// - 复制只新建 DeckData 并**同 id 直引**预组的全部 cardIds 与 skillCardId——不克隆卡、
+    /// - 复制只新建 DeckData 并**同 id 直引**预组的全部 cardIds、skillCardId 与 skillEffectIndex——不克隆卡、
     ///   不写玩家主表 Cards.json、不写 Effects.json。卡与效果本体始终是教学表原件（主∪教学
     ///   合并视图按 id 解析；预组本身即此形态，联机提交同构预组直提）。
     /// - 旧深拷贝方案退役（10-22 逐卡克隆+「·副本」名分叉新 id+剥「教学」tag+逐张落主表）：
@@ -57,6 +57,7 @@ namespace SynergyUI
             var copy = new DeckData(newName)
             {
                 skillCardId = deck.skillCardId,
+                skillEffectIndex = deck.skillEffectIndex,
             };
             copy.cardIds.AddRange(deck.cardIds);
             // 衍生物区/槽绑定随组引用复制（P9b 2026-10-29）：预组是固定绑定（原子 str 直书），

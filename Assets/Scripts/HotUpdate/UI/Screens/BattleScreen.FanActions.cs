@@ -218,42 +218,110 @@ namespace SynergyUI
             return await done.Task;
         }
 
-        /// <summary>召唤落位多选窗（v20 2026-11-20 计划 §3.2，拍板 §10-3 四语义）：
-        /// 入口 Region 三选——**逐只点选 / 自动填充 / 取消**（自动填充=BuildAnchorPlan 确定性规则
-        /// 与 LAE 锚点行同源；取消=撤销发动 0 事件 0 费）。逐只模式：BattleCellPicker 逐只续开
-        ///（复用 PickMoveDestinationAsync 的 TCS 模式）；右键/ESC=**回退上一只**（首只=取消整窗）；
-        /// 选满/空格用尽自动确认=确认；空格不足按可选格数确认（toast 提示，不静默改默认）；
-        /// 无空格=null 不发动（与 LAE 候选空 0 行同口径）。
-        /// 「窗内常驻按钮条」留 prefab 烘焙后续（计划 §9 本批不建新 UI——Region 三选 + 右键回退
-        /// 已覆盖 取消/回退/自动填充/确认 四语义，交互原语全部复用既有件）。
-        /// 返回 UnitCells(己方) 下标序列（null=取消）；候选/占用=SummonPlacementRules.FreeCells 单源。</summary>
-        private async UniTask<List<int>> PickSummonPlacementAsync(Card source, int count)
+        /// <summary>召唤落位多选窗（v20 2026-11-20 计划 §3.2，拍板 §10-3 四语义；2026-12-14 满场改墓地）：
+        /// 预检（无棋盘=null 默认计划路径不弹窗；**无空格=Grave 计划**——按规则直进墓地、不取消
+        /// 召唤/发动；空格不足按可选格数确认，剩余结算期自动补位）→ 入口 Region 三选（逐只点选 /
+        /// 自动填充 / **直接进墓地**——2026-12-14 用户定案：不选格、衍生物不占场；取消=null）→
+        /// 逐只点选循环（见 PickSummonCellsManuallyAsync）。返回
+        /// SummonPlacementPlan（Cells 或 ToGrave）；null=声明期取消（触发式/效果处理中不会返回 null：
+        /// 不选/超时=自动落位，不可回退取消——2026-12-14 用户定案）。
+        /// 候选/占用=SummonPlacementRules.FreeCells 单源。「窗内常驻按钮条」留 prefab 烘焙后续
+        ///（计划 §9 本批不建新 UI——Region 三选 + 右键回退已覆盖 取消/回退/自动填充/墓地/确认 五语义，
+        /// 交互原语全部复用既有件）。2026-12-13 超长方法拆分：逐只点选循环拆为
+        /// PickSummonCellsManuallyAsync，行为不变。</summary>
+        private async UniTask<SummonPlacementPlan> PickSummonPlacementAsync(Card source, int count)
         {
             var board = _ctrl?.Board;
             if (board == null) return null; // 无棋盘（纯核心/降级）=默认计划路径不弹窗
             var free = GameBoard.SummonPlacementRules.FreeCells(board, P1);
             if (free.Count == 0)
             {
-                _toast.Show("战场无空格——召唤无法落位（不发动）");
-                return null;
+                // 战场已满（2026-12-14 用户定案）：规则=还尝试入场的生物直接进墓地——不选格、
+                // 不取消召唤/发动。声明期与触发式共用本口，结算期 SummonToGrave 落墓。
+                _toast.Show("战场已满——召唤衍生物直接进入墓地");
+                return SummonPlacementPlan.Grave();
             }
             if (free.Count < count)
                 _toast.Show($"空格不足（{free.Count}/{count}）——按可选格数确认，剩余只结算期自动补位");
             var layout = BoardLayout.UnitCells(board.PlayerIndex(P1));
 
-            // 入口三选（2026-11-20 拍板 §10-3 语义补齐）：0=逐只点选 / 1=自动填充 / null=取消
+            // 入口三选（2026-11-20 拍板 §10-3 + 2026-12-14 墓地选项）：0=逐只点选 / 1=自动填充 /
+            // 2=直接进墓地（不选格——衍生物不占场，按规则/玩家选择落墓）/ null=取消（声明期）
             int? mode = await PickRegionOptionAsync("召唤落位", new List<string>
             {
                 "逐只点选（右键可回退上一只）",
                 $"自动填充（按聚集规则落 {Math.Min(count, free.Count)} 只）",
+                "直接进墓地（不选格，衍生物不占场）",
             });
-            if (mode == null) return null; // 取消=撤销发动
+            if (mode == null) return null; // 声明期=撤销发动
+            if (mode.Value == 2) return SummonPlacementPlan.Grave(); // 2026-12-14：玩家选择直接进墓地
             if (mode.Value == 1)
             {
                 var auto = GameBoard.SummonPlacementRules.BuildAnchorPlan(board, P1, free[0], count);
-                return auto; // 确定性填充（首空格为锚）——与 LAE 锚点计划同源
+                return new SummonPlacementPlan { Cells = auto }; // 确定性填充（首空格为锚）——与 LAE 锚点计划同源
             }
 
+            // 逐只点选：循环选满（右键/ESC=回退上一只，首只取消=整窗取消）——语义见 PickSummonCellsManuallyAsync
+            var cells = await PickSummonCellsManuallyAsync(source, board, layout, free, count);
+            return cells == null ? null : new SummonPlacementPlan { Cells = cells };
+        }
+        /// <summary>效果处理中的召唤落位（2026-12-14 用户定案）：等同从手卡召唤生物的选格交互——
+        /// **直接开 BattleCellPicker 点空格**（无入口菜单、无「逐只点选/自动填充/墓地」选项），
+        /// **不可取消/回退**：右键/ESC=自动落位（返回 null，调用方回落 BuildAnchorPlan），不中止
+        /// 效果结算。战场已满=不弹窗直接进墓地（Grave 计划）。多只=逐只点选（中途右键=剩余全部自动）。
+        /// 与声明期 PickSummonPlacementAsync 的分工：声明期可取消发动，本口不可取消。</summary>
+        private async UniTask<SummonPlacementPlan> PickSummonCellForEffectAsync(Card source, int count)
+        {
+            var board = _ctrl?.Board;
+            if (board == null) return null;
+            var free = GameBoard.SummonPlacementRules.FreeCells(board, P1);
+            if (free.Count == 0)
+            {
+                _toast.Show("战场已满——召唤衍生物直接进入墓地");
+                return SummonPlacementPlan.Grave();
+            }
+            var layout = BoardLayout.UnitCells(board.PlayerIndex(P1));
+            var picked = new List<int>();
+            int need = Math.Min(count, free.Count);
+            while (picked.Count < need)
+            {
+                var options = new List<BattleCellPicker.CellOption>();
+                foreach (var idx in free)
+                    if (!picked.Contains(idx))
+                        options.Add(new BattleCellPicker.CellOption
+                            { X = layout[idx].x, Z = layout[idx].z, ColorIndex = -1 });
+                if (options.Count == 0) break; // 防御（need 已钳）
+
+                _toast.Show($"召唤落位：第 {picked.Count + 1}/{need} 只——点空格确认；右键/ESC=自动落位（不可取消）");
+                var origin = BoardLayout.CharacterCell(0);
+                if (source != null && board.TryGetCell(source, out int sx, out int sz)) origin = (sx, sz);
+                var done = new UniTaskCompletionSource<int>();
+                _choreo?.CancelTargeting();
+                _selfFan?.SetVisible(false);
+                _cellPicker.Begin(BattleBoardGrid.WorldPositionOf(origin.x, origin.z), options, opt =>
+                {
+                    RestoreFan();
+                    int hit = -1;
+                    for (int i = 0; i < layout.Count; i++)
+                        if (layout[i].x == opt.X && layout[i].z == opt.Z) { hit = i; break; }
+                    done.TrySetResult(hit);
+                }, () => { RestoreFan(); done.TrySetResult(-1); });
+
+                int cellIdx = await done.Task;
+                if (cellIdx < 0) return null; // 不选/右键=自动落位（效果已进入结算，不可取消）
+                picked.Add(cellIdx);
+            }
+            return new SummonPlacementPlan { Cells = picked };
+        }
+
+        /// <summary>召唤落位·逐只点选循环（声明期；复用 PickMoveDestinationAsync 的 TCS 模式）：BattleCellPicker
+        /// 逐只续开；右键/ESC=**回退上一只**（首只=取消整窗返回 null）；选满/空格用尽自动确认=确认。
+        /// 返回 UnitCells(己方) 下标序列（null=取消）。触发式/效果处理中的落位走
+        /// PickSummonCellForEffectAsync（直接选格、不可取消）。
+        /// 2026-12-13 超长方法拆分：原 PickSummonPlacementAsync 的「逐只点选循环」段。</summary>
+        private async UniTask<List<int>> PickSummonCellsManuallyAsync(Card source, BoardState board,
+            IReadOnlyList<(int x, int z)> layout, List<int> free, int count)
+        {
             var picked = new List<int>();
             int need = Math.Min(count, free.Count);
             while (picked.Count < need)

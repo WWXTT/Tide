@@ -58,17 +58,27 @@ namespace SynergyUI
 
         // ======================================== 战斗目标箭头（2026-10-15 攻击红/守卫蓝） ========================================
 
-        /// <summary>演出期箭头逐帧跟踪：走位/挡位移动中红箭恒指攻击目标、蓝箭（守卫拦截局）恒指
-        /// 攻击者；_arrowLive=false（命中节拍/中止/清理）退出并渐隐，Dispose/代际失效只藏
+        /// <summary>演出期箭头逐帧跟踪（2026-12-15 用户定案：红箭=宣言意图，不随守卫改写）：红箭恒指
+        /// 宣言期原目标（_declaredTargetId，守卫拦截也不改指守卫者）、蓝箭（守卫拦截局）恒指
+        /// 当前守卫者→攻击者；_arrowLive=false（命中节拍/中止/清理）退出并渐隐，Dispose/代际失效只藏
         /// （实例随 Dispose 销毁，渐隐无意义）。宣言→栈清空等待期箭头为静态（参战者被 hold 不动）。</summary>
         private async UniTaskVoid TrackArrowsAsync(CombatPlan plan, Transform attW, Transform tgtW, int epoch)
         {
             while (_arrowLive && !_disposed && epoch == _epoch)
             {
                 Vector3 from = attW != null ? attW.position : HeroPosOf(plan.AttackerOwner);
-                Vector3 to = tgtW != null ? tgtW.position : HeroPosOf(1 - plan.AttackerOwner);
-                _arrow.Show(from, to, BattleAttackArrow.AttackSkin);
-                if (plan.Blocked) _guardArrow.Show(to, from, BattleAttackArrow.GuardSkin);
+                // 红箭指向宣言期意图目标；守卫拦截改写 plan.Target 后也不能跟着转向守卫者
+                if (!CombatPosOf(_declaredTargetId, _declaredTargetId == 0, 1 - plan.AttackerOwner, out var intentTo))
+                    intentTo = _originalTargetCell.HasValue
+                        ? ToWorldAnchor(_originalTargetCell.Value)
+                        : (tgtW != null ? tgtW.position : HeroPosOf(1 - plan.AttackerOwner));
+                _arrow.Show(from, intentTo, BattleAttackArrow.AttackSkin);
+                if (plan.Blocked)
+                {
+                    // 蓝箭=当前守卫者→攻击者（守卫者位置随赴挡移动追踪）
+                    Vector3 guardPos = tgtW != null ? tgtW.position : HeroPosOf(1 - plan.AttackerOwner);
+                    _guardArrow.Show(guardPos, from, BattleAttackArrow.GuardSkin);
+                }
                 await UniTask.Yield();
             }
             if (!_arrowLive)

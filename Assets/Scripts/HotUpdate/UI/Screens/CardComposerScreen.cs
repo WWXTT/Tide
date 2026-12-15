@@ -53,7 +53,7 @@ namespace SynergyUI
     /// · 右栏类别 chips 退役——颜色多选+模糊串搜索两列表通用。
     ///
     /// 2026-10-23 v2 三栏重排（对齐卡组 v2 观感）：左 520=图库（3 列 160 格+搜索+金框选中）/
-    /// 中 800=卡面 360×648 只读预览+表单两列网格（名称/类别/费用｜攻/血/耐久 带图标输入）+
+    /// 中 800=卡面 280×504 只读预览（ACard 200×360×实例 1.4）+表单两列网格（名称/类别/费用｜攻/血/耐久 带图标输入）+
     /// 追加四钮 88×32/右 568=行模板（44 高·26 圆片费标·f14 名称·右侧 meta 标签·操作钮）；
     /// chips 选中=ChipActive 底+描边。（本段「行描述全部走 desc-strip 悬停」已于 2026-12-10 废止：
     /// 右栏行不在讲解范围、悬浮不上条，见文末「2026-12-10 改版配套」；行内仍不塞全文。）
@@ -76,7 +76,7 @@ namespace SynergyUI
         /// 2026-11-06 二次四改：
         /// · 卡池行缩略写法统一到 CardRowText（2026-11-13 定案「费用｜名称｜类别｜基础属性参数」：
         ///   费用=消耗+代价；生物 属性x/x、结界 耐久x、法术 速度x——与卡组构筑界面同源）；
-        /// · 中栏卡面单击=全屏放大（DeckBuilder OpenZoom 同款：遮罩+360×648 槽×5/3 缩放，
+        /// · 中栏卡面单击=全屏放大（DeckBuilder OpenZoom 同款：遮罩+放大至 600×1080，
         ///   点遮罩还原；原「遮罩运行时建」已废弃——2026-12-09 换肤起烘焙在 overlay/zoom-overlay，
         ///   代码按名绑定）；
         /// · 图库占位项退役（画廊只列真实可选图；未选立绘=无高亮格，卡面回落烘焙占位图）；
@@ -141,6 +141,8 @@ namespace SynergyUI
             Supertype = Cardtype.Creature,
             Power = 0,
             Life = 0,
+            AttackAbility = true,   // 2026-12-14 攻/守是生物固有属性：恒带、不可配置
+            GuardAbility = true,
         };
 
         /// <summary>覆盖替换（2026-09-24 定案）：正在编辑的旧卡 ID；null=新建。效果合成器往返期间保留。</summary>
@@ -196,9 +198,9 @@ namespace SynergyUI
         private RectTransform _zoomOverlay;  // 全屏遮罩（半透明底+点按还原），烘焙节点、首次放大时绑定
         private RectTransform _zoomSlot;     // 居中 360×648 放大槽（ACard 实例由 CardOverlayController 池化挂入）
         private readonly List<CardOverlayBinding> _zoomBindings = new List<CardOverlayBinding>();
-        /// <summary>放大卡整体同比缩放（DeckBuilder 同款：设计矩形 360×648 ×1080/648——文字随 localScale
+        /// <summary>放大卡整体同比缩放（DeckBuilder 同款：ACard 设计矩形 200×360 ×1080/360——文字随 localScale
         /// 同比渲染，字号三档恒定）。</summary>
-        private const float ZoomCardScale = 1080f / 648f;
+        private const float ZoomCardScale = 1080f / 360f;
 
         // ---- 左栏画廊（2026-10-21 回收式虚拟化：~103 贴片只保留可见格，滚动/换类型零重建） ----
         private RectTransform _galleryContent;

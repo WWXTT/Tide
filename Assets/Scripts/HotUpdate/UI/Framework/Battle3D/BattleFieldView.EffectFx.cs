@@ -406,6 +406,8 @@ namespace SynergyUI
         ///（castCell 事件期抓拍，回放期卡已入墓查不到；null=技能/触发等照旧角色锚点）→弹体飞到
         /// 目标→紫火花涌起；④碎裂退场——预持接管时开演（DeathExitStarted 置位让受击判据让位）
         /// 并弃预持票。伤害击杀（非消灭族）只有④——排在链上的伤害演出之后=受击后碎裂。
+        /// 2026-12-13 超长方法拆分：链内 if (fly)/else if（段③飞行体+补位爆点）与段④碎裂退场两块
+        /// 整段迁入下方 PlayDestroyFlyFxAsync / PlayHeldDeathExitAsync——await 次序与 try/finally 边界不变。
         /// 地牌在池内无视图单位——静默返回。</summary>
         public async UniTask PresentEffectDeathAsync(Entity source, Card card, DestroyReason reason,
             Func<Player, int> ownerOf, (int x, int z)? castCell = null, ManaType? effectTint = null)
@@ -427,69 +429,87 @@ namespace SynergyUI
                 await RunUnitFxAsync(rid, async () =>
                 {
                     // 段③：消灭族飞行体（效果弹体——先等扣费粒子到位于法术位再起飞）
-                    if (fly)
-                    {
-                        if (castCell != null)
-                            await WaitCastPayArrived(ownerOf(source as Player));
-                        var src = castCell != null
-                            ? CastingAnchor(castCell.Value.x, castCell.Value.z) + Vector3.up * 0.35f // 法术位起飞（同伤害弹体口径）
-                            : ResolveEffectSourceAnchor(source, ownerOf); // 技能/触发等无发动位=施法者角色
-                        var mana = effectTint ?? DominantCostMana(source); // 路由色（2026-10-23 VFX 接入，同伤害链口径）
-                        var tint = BattleCastArrival.ManaColor(mana);
-                        // 范围节点优先（Phase 1）：消灭族目标点 AOE 爆；未路由走原弹体+爆点链。紫火花=消灭印记恒保留
-                        bool areaRouted = false;
-                        if (BattleVfxFx.Enabled)
-                        {
-                            try { areaRouted = BattleVfxFx.TryPlayArea(mana, et.ImpactAnchor, 1f); }
-                            catch (Exception ex) { BattleVfxFx.NoteFailure(ex); }
-                        }
-                        if (!areaRouted)
-                        {
-                            if (src != null)
-                                await BattleEffectFx.PlayOrbAsync(src.Value, et.ImpactAnchor, tint);
-                            BattleEffectFx.PlayImpact(et.ImpactAnchor, tint); // 命中爆点（2026-10-20 补齐）：同伤害/飞行链口径——锚=弹体落点、色=效果色
-                        }
-                        BattleEffectFx.PlaySpark(et.Unit.Wrapper.position + Vector3.up * SparkLift, DestroySparkColor, 16000f);
-#if UNITY_EDITOR
-                        Debug.Log($"[EffectFx] 消灭演出 目标=单位{rid % 10000} 路由={(areaRouted ? "AOE" : "旧链")} 弹体={(src != null ? 1 : 0)}"
-                                  + $"{(castCell != null ? $" 法术位({castCell.Value.x},{castCell.Value.z})" : "")}");
-#endif
-                    }
-                    else if (et != null)
-                    {
-                        // 补位（L3-5·2026-11-13）：非消灭族死因补一记短爆——PixPlays Blast 四色
-                        // （此前从未入表）。缺条目/并发满=回落紫 Spark（消灭印记同色）。
-                        var mana = effectTint ?? DominantCostMana(source);
-                        bool burst = false;
-                        if (BattleVfxFx.Enabled)
-                        {
-                            try { burst = BattleVfxFx.TryPlayDeath(mana, et.ImpactAnchor, 1f); }
-                            catch (Exception ex) { BattleVfxFx.NoteFailure(ex); }
-                        }
-                        if (!burst)
-                            BattleEffectFx.PlaySpark(et.Unit?.Wrapper != null
-                                ? et.Unit.Wrapper.position + Vector3.up * SparkLift
-                                : et.ImpactAnchor, DestroySparkColor);
-#if UNITY_EDITOR
-                        Debug.Log($"[EffectFx] 死亡爆点 目标=单位{rid % 10000} reason={reason} 色={mana} 路由={(burst ? "DeathVFX" : "Spark兜底")}");
-#endif
-                    }
+                    await PlayDestroyFlyFxAsync(fly, source, ownerOf, castCell, et, rid, reason, effectTint);
                     // 段④：碎裂退场（预持接管时）
-                    if (heldTaken)
-                    {
-                        if (_units.TryGetValue(rid, out var v) && v.Wrapper != null)
-                        {
-                            v.DeathExitStarted = true; // 链内开演置位（受击判据让位）
-                            await PlayDeathExitAsync(rid, v.Owner); // 链内 await（不再 Forget——串行收尾）
-                        }
-                        ReleaseUnit(rid); // 弃预持票（退场已自持/收尾已 Retire 幂等）
-#if UNITY_EDITOR
-                        Debug.Log($"[EffectFx] 死亡碎裂 目标=单位{rid % 10000} reason={reason}（链尾开演）");
-#endif
-                    }
+                    await PlayHeldDeathExitAsync(heldTaken, rid, reason);
                 });
             }
             finally { EndVisual(); }
+        }
+
+        /// <summary>段③：消灭/摧毁族飞行体+非消灭族补位爆点（2026-12-13 超长方法拆分：原
+        /// PresentEffectDeathAsync 链内 if (fly)/else if 两段整段迁入，fly 由调用链传参，await 次序不变）：
+        /// fly=等扣费粒子到位于法术位（castCell 事件期抓拍；null=照旧角色锚点）→范围节点 AOE 路由优先
+        /// →未路由走原弹体+爆点→紫火花（消灭印记）；非消灭族=Blast 四色短爆，缺条目/并发满回落紫 Spark。</summary>
+        private async UniTask PlayDestroyFlyFxAsync(bool fly, Entity source, Func<Player, int> ownerOf,
+            (int x, int z)? castCell, EffectTarget et, uint rid, DestroyReason reason, ManaType? effectTint)
+        {
+            if (fly)
+            {
+                if (castCell != null)
+                    await WaitCastPayArrived(ownerOf(source as Player));
+                var src = castCell != null
+                    ? CastingAnchor(castCell.Value.x, castCell.Value.z) + Vector3.up * 0.35f // 法术位起飞（同伤害弹体口径）
+                    : ResolveEffectSourceAnchor(source, ownerOf); // 技能/触发等无发动位=施法者角色
+                var mana = effectTint ?? DominantCostMana(source); // 路由色（2026-10-23 VFX 接入，同伤害链口径）
+                var tint = BattleCastArrival.ManaColor(mana);
+                // 范围节点优先（Phase 1）：消灭族目标点 AOE 爆；未路由走原弹体+爆点链。紫火花=消灭印记恒保留
+                bool areaRouted = false;
+                if (BattleVfxFx.Enabled)
+                {
+                    try { areaRouted = BattleVfxFx.TryPlayArea(mana, et.ImpactAnchor, 1f); }
+                    catch (Exception ex) { BattleVfxFx.NoteFailure(ex); }
+                }
+                if (!areaRouted)
+                {
+                    if (src != null)
+                        await BattleEffectFx.PlayOrbAsync(src.Value, et.ImpactAnchor, tint);
+                    BattleEffectFx.PlayImpact(et.ImpactAnchor, tint); // 命中爆点（2026-10-20 补齐）：同伤害/飞行链口径——锚=弹体落点、色=效果色
+                }
+                BattleEffectFx.PlaySpark(et.Unit.Wrapper.position + Vector3.up * SparkLift, DestroySparkColor, 16000f);
+#if UNITY_EDITOR
+                Debug.Log($"[EffectFx] 消灭演出 目标=单位{rid % 10000} 路由={(areaRouted ? "AOE" : "旧链")} 弹体={(src != null ? 1 : 0)}"
+                          + $"{(castCell != null ? $" 法术位({castCell.Value.x},{castCell.Value.z})" : "")}");
+#endif
+            }
+            else if (et != null)
+            {
+                // 补位（L3-5·2026-11-13）：非消灭族死因补一记短爆——PixPlays Blast 四色
+                // （此前从未入表）。缺条目/并发满=回落紫 Spark（消灭印记同色）。
+                var mana = effectTint ?? DominantCostMana(source);
+                bool burst = false;
+                if (BattleVfxFx.Enabled)
+                {
+                    try { burst = BattleVfxFx.TryPlayDeath(mana, et.ImpactAnchor, 1f); }
+                    catch (Exception ex) { BattleVfxFx.NoteFailure(ex); }
+                }
+                if (!burst)
+                    BattleEffectFx.PlaySpark(et.Unit?.Wrapper != null
+                        ? et.Unit.Wrapper.position + Vector3.up * SparkLift
+                        : et.ImpactAnchor, DestroySparkColor);
+#if UNITY_EDITOR
+                Debug.Log($"[EffectFx] 死亡爆点 目标=单位{rid % 10000} reason={reason} 色={mana} 路由={(burst ? "DeathVFX" : "Spark兜底")}");
+#endif
+            }
+        }
+
+        /// <summary>段④：碎裂退场（2026-12-13 超长方法拆分：原 PresentEffectDeathAsync 链内
+        /// if (heldTaken) 块整段迁入，heldTaken 由调用链传参）：链内开演置位 DeathExitStarted
+        ///（受击判据让位）→链内 await 退场演出（不再 Forget——串行收尾）→弃预持票（幂等）。</summary>
+        private async UniTask PlayHeldDeathExitAsync(bool heldTaken, uint rid, DestroyReason reason)
+        {
+            if (heldTaken)
+            {
+                if (_units.TryGetValue(rid, out var v) && v.Wrapper != null)
+                {
+                    v.DeathExitStarted = true; // 链内开演置位（受击判据让位）
+                    await PlayDeathExitAsync(rid, v.Owner); // 链内 await（不再 Forget——串行收尾）
+                }
+                ReleaseUnit(rid); // 弃预持票（退场已自持/收尾已 Retire 幂等）
+#if UNITY_EDITOR
+                Debug.Log($"[EffectFx] 死亡碎裂 目标=单位{rid % 10000} reason={reason}（链尾开演）");
+#endif
+            }
         }
 
         /// <summary>效果飞行演出（EffectFlightEvent·2026-10-20 定案：**效果无效或对目标不适用≠

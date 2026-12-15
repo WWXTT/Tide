@@ -26,6 +26,12 @@ namespace SynergyUI.Dialogue
     /// actionValue 指定的配音，形态按笑声节奏晃动；配音由立绘自己播，所以对话可以先关（next 留空 =
     /// 点完即自动结束对话），笑完由 AOT 侧自动换回本体，见 <see cref="Live2DTalkBridge.TransformForm"/>。
     ///
+    /// 分支回退（2026-12-14 用户定案，对应 docs/Amy台词.md）：选项带 once 的问过一次就从列表消失，
+    /// 答案行继续弹同一列表里剩下的选项；这一层除「结束」类选项（next 为空，如「没事了」「叽里咕噜的
+    /// 说啥呢」）外都问完时，自动回到**父级提问分支**的剩余选项；树顶也问完才补「（结束）」。
+    /// 回退靠 <see cref="_frames"/> 栈（见 <see cref="RefreshChoices"/>），选项里的 choicesFrom 仍可显式
+    /// 指定沿用哪一行，省略时由栈自动回退。
+    ///
     /// 选项上限 = 面板烘焙的按钮槽位数 <see cref="MaxChoices"/>（当前 4）；配置超出会截断并报错，
     /// 想加槽位就改 panel-dialogue.prefab（加 btn-choice-N / lbl-choice-N）再把 MaxChoices 调大。
     /// </summary>
@@ -49,7 +55,11 @@ namespace SynergyUI.Dialogue
         /// <summary>本次对话框会话内已选过的 once 选项（key=来源行 id + 文案；Open 时清空）。</summary>
         private readonly HashSet<string> _usedChoices = new HashSet<string>(StringComparer.Ordinal);
 
-        /// <summary>当前显示的选项属于哪一行（choicesFrom 时=被沿用的提问行 id，用于记 once 状态）。</summary>
+        /// <summary>打开中的提问层（根→当前的顺序，只收还有「非结束」分支没问的提问行 id）。
+        /// 答案行按它逐级回退：本层问完就弹回上一层的剩余选项（2026-12-14 分支回退）。</summary>
+        private readonly List<string> _frames = new List<string>(MaxChoices);
+
+        /// <summary>当前显示的选项属于哪一行（choicesFrom 或父级回退时=被沿用的提问行 id，用于记 once 状态）。</summary>
         private string _choiceOwnerId = "";
 
         /// <summary>id → 行（每次读配置重建）。</summary>
@@ -104,6 +114,7 @@ namespace SynergyUI.Dialogue
             }
 
             _usedChoices.Clear(); // 每次重新打开=新会话：once 选项重新出现
+            _frames.Clear();      // 回退栈同样从根重开
             _panel.gameObject.SetActive(true);
             _panel.SetAsLastSibling(); // 压在主菜单/全局设置层之上（对话面板是 UI 根下的晚期兄弟节点；开设置时会先关对话）
             OpenStateChanged?.Invoke(true);
@@ -115,6 +126,7 @@ namespace SynergyUI.Dialogue
         {
             bool wasOpen = IsOpen;
             _current = null;
+            _frames.Clear();
             if (_voice != null) _voice.Stop();
             Live2DTalkBridge.SetMouth(0f);
             HideChoices();
@@ -194,35 +206,126 @@ namespace SynergyUI.Dialogue
             }
         }
 
-        /// <summary>按当前行刷新选项按钮（超出 MaxChoices 截断；无选项补「（结束）」）。
-        /// choicesFrom 非空时改用来源行的选项（答完一条后把剩下的问题选项重新弹出来）；
-        /// once/requires 在这里过滤，已选过的选项和登录态不满足的选项不出现。</summary>
+        /// <summary>
+        /// 刷新选项（2026-12-14 分支回退）：
+        /// ① 本行（或 choicesFrom 指向的提问行）还有可选项 → 显示；这一层还有「非结束」分支就压栈；
+        /// ② 答案行（没有自己的选项）或本行选项已问完 → 从栈顶往下找第一个还有「非结束」分支的提问层，
+        ///    把它的剩余选项弹出来（中间问完的层直接收掉）；
+        /// ③ 树顶也没有分支 → 补一个「（结束）」。
+        /// 「结束」类选项 = 没有 progress 分支且 next 为空（点击即关闭），不参与"还有分支"计数：
+        /// 只剩它时算问完、回到父级；玩家自己点它才是结束整段对话。
+        /// </summary>
         private void RefreshChoices()
         {
-            _visibleChoices.Clear();
-
-            string ownerId = _current?.id ?? "";
-            var src = _current?.choices;
-            if (_current != null && !string.IsNullOrEmpty(_current.choicesFrom)
-                && _lines.TryGetValue(_current.choicesFrom, out var sourceLine))
+            if (_current == null)
             {
-                ownerId = _current.choicesFrom;
-                src = sourceLine.choices;
+                HideChoices();
+                return;
             }
-            _choiceOwnerId = ownerId;
 
-            if (src != null)
+            // ① 本行自己的选项（含 once/requires 过滤）。带 choicesFrom 的答案行只在来源提问行
+            // 还有分支时借用它的选项；来源问完了就交给下面的逐级回退（否则会只剩结束按钮）。
+            if (TryResolveChoices(_current, out string ownerId, out var src))
             {
-                foreach (var c in src)
+                bool ownsChoices = _current.choices != null && _current.choices.Length > 0;
+                var available = CollectAvailable(ownerId, src);
+                if (available.Count > 0 && (ownsChoices || HasOpenBranches(ownerId, src)))
                 {
-                    if (c == null || string.IsNullOrEmpty(c.label)) continue;
-                    if (!IsChoiceAvailable(ownerId, c)) continue;
-                    _visibleChoices.Add(c);
+                    if (HasOpenBranches(ownerId, src)) PushFrame(ownerId);
+                    RenderChoices(ownerId, available);
+                    return;
                 }
             }
 
-            if (_visibleChoices.Count == 0)
-                _visibleChoices.Add(new MainDialogueChoice { label = "（结束）", next = "" });
+            // ② 答案行 / 本行已问完：逐级回退到父级提问分支
+            while (_frames.Count > 0)
+            {
+                string topId = _frames[_frames.Count - 1];
+                if (_lines.TryGetValue(topId, out var topLine)
+                    && TryResolveChoices(topLine, out string topOwner, out var topSrc)
+                    && HasOpenBranches(topOwner, topSrc))
+                {
+                    RenderChoices(topOwner, CollectAvailable(topOwner, topSrc));
+                    return;
+                }
+                _frames.RemoveAt(_frames.Count - 1); // 这一层问完了，收掉
+            }
+
+            // ③ 树顶也没有剩下的分支
+            RenderChoices("", new List<MainDialogueChoice>(1)
+            {
+                new MainDialogueChoice { label = "（结束）", next = "" }
+            });
+        }
+
+        /// <summary>本行要显示的选项来源：本行有 choices 就用本行的（ownerId=本行 id）；否则 choicesFrom 非空
+        /// 且指向有选项的行时沿用那一行（ownerId=被沿用的提问行 id）。返回 false = 本行没有选项（答案行）。</summary>
+        private bool TryResolveChoices(MainDialogueLine line, out string ownerId, out MainDialogueChoice[] src)
+        {
+            ownerId = line != null ? line.id : "";
+            src = line != null ? line.choices : null;
+            if (src != null && src.Length > 0) return true;
+
+            if (line != null && !string.IsNullOrEmpty(line.choicesFrom)
+                && _lines.TryGetValue(line.choicesFrom, out var from) && from.choices != null && from.choices.Length > 0)
+            {
+                ownerId = from.id;
+                src = from.choices;
+            }
+            return src != null && src.Length > 0;
+        }
+
+        /// <summary>按 once/requires 过滤出这一层的可选项（保持配置顺序；空文案跳过）。</summary>
+        private List<MainDialogueChoice> CollectAvailable(string ownerId, MainDialogueChoice[] src)
+        {
+            var list = new List<MainDialogueChoice>(src != null ? src.Length : 0);
+            if (src == null) return list;
+            foreach (var c in src)
+            {
+                if (c == null || string.IsNullOrEmpty(c.label)) continue;
+                if (!IsChoiceAvailable(ownerId, c)) continue;
+                list.Add(c);
+            }
+            return list;
+        }
+
+        /// <summary>这一层还有没问过的「真分支」（非结束类）→ true；只剩 next 为空的结束项时算问完。</summary>
+        private bool HasOpenBranches(string ownerId, MainDialogueChoice[] src)
+        {
+            if (src == null) return false;
+            foreach (var c in src)
+            {
+                if (c == null || string.IsNullOrEmpty(c.label)) continue;
+                if (IsEndingChoice(c)) continue;
+                if (IsChoiceAvailable(ownerId, c)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>结束类选项：没有 progress 分支且 next 为空 → 点击即关闭对话框
+        /// （「没事了。」「叽里咕噜的说啥呢」「复制QQ群号」）。它不算"还有分支"，问完其它选项就回父级。</summary>
+        private static bool IsEndingChoice(MainDialogueChoice c)
+            => (c.progress == null || c.progress.Length == 0) && string.IsNullOrEmpty(c.next);
+
+        /// <summary>把一提问层压进回退栈；同一行重复出现时把栈截到它，避免同一层叠多份。</summary>
+        private void PushFrame(string ownerId)
+        {
+            if (string.IsNullOrEmpty(ownerId)) return;
+            int at = _frames.IndexOf(ownerId);
+            if (at >= 0)
+            {
+                if (at < _frames.Count - 1) _frames.RemoveRange(at + 1, _frames.Count - at - 1);
+                return;
+            }
+            _frames.Add(ownerId);
+        }
+
+        /// <summary>把选项写进面板槽位（超出 MaxChoices 截断并报错）。</summary>
+        private void RenderChoices(string ownerId, List<MainDialogueChoice> available)
+        {
+            _choiceOwnerId = ownerId;
+            _visibleChoices.Clear();
+            _visibleChoices.AddRange(available);
 
             if (_visibleChoices.Count > MaxChoices)
             {

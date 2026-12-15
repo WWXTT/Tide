@@ -136,12 +136,14 @@ namespace SynergyUI
         /// <summary>一发即忘类节点（Cast/Hit/Area/Heal 共用）：占槽→生成→按 entry.life 定时销毁。
         /// 占槽后出异常（Spawn/Tune 抛）时销毁半成品并归还槽位（2026-12-13 修复，口径同
         /// TryPlayProjectileAsync）：此前异常路径不还槽，累计漏满 MaxConcurrent 后整链本进程永久
-        /// 返回 false（降级特效）。</summary>
+        /// 返回 false（降级特效）。归还判定只看「槽已占且未移交」不看 go——Spawn 内抛时 go 仍是 null，
+        /// 槽同样要还（同日晚复查补：初版把归还写在 go != null 里，Spawn 抛的路径漏还）；成功路径的槽
+        /// 在 ReleaseSlotAfter 起跑前即算移交，finally 不再动它。</summary>
         private static bool PlayOneShot(ManaType color, VfxRole role, Vector3 at, float scale)
         {
             if (!Enabled || !Ready) return false;
             GameObject go = null;
-            bool slotTaken = false;
+            bool slotTaken = false, handedOff = false;
             try
             {
                 var e = _catalog.Find(color, role);
@@ -151,6 +153,7 @@ namespace SynergyUI
                 Tune(go, DensityFor(color));
                 UnityEngine.Object.Destroy(go, e.life);
                 go = null; // 已交给定时销毁；finally 只收拾异常路径的半成品
+                handedOff = true; // 槽自此归 ReleaseSlotAfter 到点归还
                 ReleaseSlotAfter(e.life).Forget();
                 return true;
             }
@@ -161,11 +164,8 @@ namespace SynergyUI
             }
             finally
             {
-                if (go != null)
-                {
-                    UnityEngine.Object.Destroy(go);
-                    if (slotTaken && _active > 0) _active--; // 成功路径的槽由 ReleaseSlotAfter 到点归还
-                }
+                if (go != null) UnityEngine.Object.Destroy(go);
+                if (slotTaken && !handedOff && _active > 0) _active--; // 异常路径归还（含 Spawn 抛、go 为 null）
             }
         }
 

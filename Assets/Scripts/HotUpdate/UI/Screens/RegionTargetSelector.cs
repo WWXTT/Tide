@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using CardCore;
+using Tide.HotUpdate;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -10,8 +11,10 @@ namespace SynergyUI
 {
     /// <summary>
     /// Region 面板目标选择器（2026-10-15 用户定案，取代本地局 UiTargetSelector 列表弹窗）：
-    /// BattleUI.prefab 的 Region 节点（ScrollRect 横滑）= 选择面——viewport/content/ACard 模板
-    /// 逐候选实例化卡面（实例隐藏 cost 费用行与 btn 层；模板已无卡费方格）、label-num 写
+    /// BattleUI.prefab 的 Select 节点（ScrollRect 横滑）= 目标选择面——候选区按名绑定
+    /// Select/viewport 或 Select/cards/viewport（2026-12-15 换肤后候选条挪入 cards 下，两代摆位兼容），
+    /// 其 content 逐候选实例化 ACard 模板卡面（模板缺失时回落 ACard.prefab；实例隐藏 cost 费用行与
+    /// btn 层；模板已无卡费方格）、label-num 写
     /// 「{选择提示全文}（x/y）」（2026-10-17 lbl-toast 退役并入：原 toast 面板挪入 Region 更名
     /// label-num——Image 底板+子节点 label(TMP)，开窗写选择目的/响应说明全文+计数同面板；
     /// 提示空回落标题——标题即"在为什么选目标"，如回合末弃牌的「回合结束，手牌超出7张，
@@ -19,9 +22,9 @@ namespace SynergyUI
     /// 后显示，点击即确认收口。
     /// 实现 ITargetSelectorEx：SelectAsync 拿 Candidates 实体渲染 ACard 全卡面（FromLiveCard），
     /// 非卡实体/纯选项回落最小卡面（仅卡名）；超时自持（Ex 契约）——到点取当前有效选择，
-    /// 不足 min 则 AutoPick 前 min 个。与 Region 浏览态（墓/除外/发动区列卡）互斥：
-    /// 打开时压掉浏览三件（title/lines/cards）并复位 Region 活跃态；IsOpen 供
-    /// BattleScreen.RefreshRegion/OpenRegion 闭流防串台。
+    /// 不足 min 则 AutoPick 前 min 个。2026-12-15 起区域浏览面板删除（区域查阅统一走 Information），
+    /// Select 只承载目标选择/文本输入/下拉/预览——开窗只记/还原本节点活跃态，不再压文件浏览节点；
+    /// IsOpen 供 BattleScreen 闭流防串台。
     /// 红瞄准面片（2026-10-16 晚定案·选中才上盘）：开窗不铺候选面片，选中/取消选中在候选
     /// 地块 Show/Hide 红瞄准（与卡面 Outline 选中高亮同拍·全尺寸单档）。单位/施放立牌经注入的
     /// boardCellOf（BattleScreen→BattleFieldView.TryGetOnBoardCell）定位；角色候选经
@@ -49,7 +52,7 @@ namespace SynergyUI
         public bool PreviewOpen => _previewActive;
 
         /// <summary>候选条（viewport）被 btn-hide 收起中（2026-11-03 需求5/6）：收起期区域点击可开
-        /// Information 查阅。仅选择进行中（IsOpen）有意义——浏览态 viewport 本就藏。</summary>
+        /// Information 查阅。仅选择进行中（IsOpen）有意义——非选择态由各开窗口自管显隐。</summary>
         public bool ViewportHidden => IsOpen && _viewport != null && !_viewport.gameObject.activeSelf;
 
         private readonly RectTransform _region;
@@ -57,9 +60,10 @@ namespace SynergyUI
         private readonly TMP_Text _labelNum;
         private readonly Button _btnSelect;
         private readonly RectTransform _content;
-        private readonly RectTransform _template;
+        private readonly RectTransform _template; // 候选卡模板：content/ACard，缺失回落 ACard.prefab（2026-12-15）
         private readonly RectTransform _isolationTemplate; // 区域隔断模板（content/Isolation·2026-11-15 分组规格；缺失=null→不分组静默退化）
         private readonly RectTransform _viewport;
+        private readonly ScrollRect _scroll; // 候选条 ScrollRect（viewport 在祖先上：cards 或 Select 根——2026-12-15）
         private readonly Func<Card, (int x, int z)?> _boardCellOf; // 实体→场上格（null=宿主未注入，无面片）
         private readonly Func<Player, bool> _isLocalPlayer;        // 角色→己方/对方判别（null=一律按对方侧文案）
         private readonly Func<Player, (int x, int z)?> _roleCellOf; // 角色→角色格（null=宿主未注入，选中无面片）
@@ -90,7 +94,6 @@ namespace SynergyUI
         // ==== 牌库标记预览态（2026-10-26 诅咒/祝福显示层）：复用选择条的非交互显示面 ====
         private bool _previewActive;                                  // 预览进行中（与 _busy 选择态互斥）
         private bool _previewRegionWasActive;                         // 进预览前 Region 节点活跃态（关时还原）
-        private List<KeyValuePair<GameObject, bool>> _previewHidden;  // 预览压掉的浏览三件（title/lines/cards 原显隐）
 
         /// <summary>外部收口在途选择（2026-10-16 响应窗口让过/守卫先定）：空表完成——
         /// Run 侧空表≠null 不触发超时代选，调用方按「未选」语义消费（响应窗=让过）。
@@ -123,14 +126,33 @@ namespace SynergyUI
             Action onWindowNeedsSpace = null)
         {
             _region = region;
-            var labelNum = region.Find("label-num") ?? UiKit.FindDeep(region, "label-num"); // 2026-11-03 prefab 改版：label-num 挪入 viewport 下——深找兼容两种摆位
+            var labelNum = region.Find("label-num") ?? UiKit.FindDeep(region, "label-num"); // 兼容直接子级/深层摆位（2026-11-03 曾挪入 viewport 下）
             _labelNumNode = labelNum?.gameObject;
             _labelNum = labelNum?.GetComponentInChildren<TMP_Text>();
             _btnSelect = region.Find("btn-select")?.GetComponent<Button>();
-            _viewport = region.Find("viewport") as RectTransform;
-            _content = region.Find("viewport/content") as RectTransform;
-            _template = region.Find("viewport/content/ACard") as RectTransform;
-            _isolationTemplate = region.Find("viewport/content/Isolation") as RectTransform; // 2026-11-15 分组隔断：只按名绑定，缺失不报错（平铺退化）
+            // 候选条：2026-12-15 换肤把 viewport/content 挪到 Select/cards 下（旧摆位 Select/viewport 仍兼容）。
+            var cardsNode = region.Find("cards") as RectTransform;
+            _viewport = (region.Find("viewport") ?? (cardsNode != null ? cardsNode.Find("viewport") : null)) as RectTransform;
+            _content = _viewport != null ? _viewport.Find("content") as RectTransform : null;
+            // 候选条 ScrollRect：新摆位在 cards 上、旧摆位在 Select 根（两代各取自己的宿主）。
+            bool underCards = _viewport != null && cardsNode != null && _viewport.IsChildOf(cardsNode);
+            _scroll = underCards
+                ? cardsNode.GetComponent<ScrollRect>()
+                : (region.GetComponent<ScrollRect>() ?? (cardsNode != null ? cardsNode.GetComponent<ScrollRect>() : null));
+            // 2026-12-15 换肤：候选条挪到 cards 后 Select 根的 ScrollRect 仍留着已删子节点的空引用——
+            // 停用防拖动/复位空引用，候选滚动只走 _scroll（旧摆位根 ScrollRect 有引用则保留）。
+            var rootScroll = region.GetComponent<ScrollRect>();
+            if (rootScroll != null && (rootScroll.viewport == null || rootScroll.content == null))
+                rootScroll.enabled = false;
+            var templateNode = _content != null ? _content.Find("ACard") as RectTransform : null;
+            if (templateNode == null)
+            {
+                // 模板节点缺失回落 ACard.prefab（与 BattleInformationPanel 同款）；UI 只绑定不生成。
+                var prefab = HotUpdateAssets.Load<GameObject>("ACard", UiKit.PrefabPath("ACard"));
+                templateNode = prefab != null ? prefab.transform as RectTransform : null;
+            }
+            _template = templateNode;
+            _isolationTemplate = _content != null ? _content.Find("Isolation") as RectTransform : null; // 2026-11-15 分组隔断：只按名绑定，缺失不报错（平铺退化）
             var btnHide = region.Find("btn-hide");
             _btnHide = btnHide != null ? btnHide.GetComponent<Button>() : null;
             _btnHideLabel = btnHide != null ? btnHide.GetComponentInChildren<TMP_Text>(true) : null;
@@ -138,31 +160,39 @@ namespace SynergyUI
             {
                 _btnHide.onClick.RemoveAllListeners();
                 _btnHide.onClick.AddListener(OnBtnHideClicked);
-                _btnHide.gameObject.SetActive(false); // 仅候选卡模式（Run）可见——浏览/预览/输入态由各开窗口自管
+                _btnHide.gameObject.SetActive(false); // 仅候选卡模式（Run）可见——预览/输入/下拉态由各开窗口自管
             }
             var labelStr = region.Find("label-str") ?? UiKit.FindDeep(region, "label-str");
             _inputStr = labelStr != null ? labelStr.GetComponentInChildren<TMP_InputField>(true) : null;
-            var dropdownNode = region.Find("Dropdown") ?? UiKit.FindDeep(region, "Dropdown");
+            // 2026-12-15 换肤：Dropdown 更名 label-kind（两代名字兼容）。
+            var dropdownNode = region.Find("label-kind") ?? region.Find("Dropdown")
+                ?? UiKit.FindDeep(region, "label-kind") ?? UiKit.FindDeep(region, "Dropdown");
             _dropdown = dropdownNode != null ? dropdownNode.GetComponentInChildren<TMP_Dropdown>(true) : null;
+            // 当前 prefab 全子节点默认激活（旧 prefab 由烘焙默认关）：输入/下拉/确认均按开窗状态显式开关，
+            // 构造时先钉回隐藏，防选择窗一开就带出输入框/下拉。
+            if (_inputStr != null) _inputStr.gameObject.SetActive(false);
+            if (_dropdown != null) _dropdown.gameObject.SetActive(false);
+            if (_btnSelect != null) _btnSelect.gameObject.SetActive(false);
             _boardCellOf = boardCellOf;
             _isLocalPlayer = isLocalPlayer;
             _roleCellOf = roleCellOf;
             _buildPrompt = buildPrompt;
             _onCancelAvailable = onCancelAvailable;
             _onWindowNeedsSpace = onWindowNeedsSpace;
-            if (_labelNum == null || _btnSelect == null || _viewport == null || _template == null)
-                Debug.LogError("[RegionTargetSelector] Region 缺节点（label-num/btn-select/viewport/content/ACard）——目标选择将退化自动选");
+            if (_labelNum == null || _btnSelect == null || _viewport == null || _content == null || _template == null)
+                Debug.LogError("[RegionTargetSelector] Select 缺节点（label-num/btn-select/viewport/cards 或 content/ACard）——目标选择将退化自动选");
             if (_inputStr == null || _dropdown == null)
-                Debug.LogWarning("[RegionTargetSelector] Select 缺 label-str/Dropdown——卡名输入退回弹窗、维度反问退回卡列表（prefab 2026-11-03 改版节点）");
+                Debug.LogWarning("[RegionTargetSelector] Select 缺 label-str/label-kind（或 Dropdown）——卡名输入退回弹窗、维度反问退回卡列表");
         }
 
         /// <summary>btn-hide（2026-11-03 需求5/7）：收起=藏 viewport 让玩家观察场上信息（窗不关，
         /// label-num/计数随 viewport 一并藏）；再点显示=viewport 复原并让屏侧收 Information（同位互斥）。</summary>
         private void OnBtnHideClicked()
         {
-            if (_viewport == null || !IsOpen) return; // 仅候选卡模式在身时有效（浏览/预览/输入态本按钮已藏）
+            if (_viewport == null || !IsOpen) return; // 仅候选卡模式在身时有效（预览/输入态本按钮已藏）
             bool hide = _viewport.gameObject.activeSelf;
             _viewport.gameObject.SetActive(!hide);
+            if (_labelNumNode != null) _labelNumNode.SetActive(!hide); // 提示/计数随候选条一并藏（2026-12-15 label-num 与 cards 平级）
             if (_btnHideLabel != null) _btnHideLabel.text = hide ? "显示" : "隐藏";
             if (!hide) _onWindowNeedsSpace?.Invoke(); // 切回显示：Select 需要完整窗位——Information 让位（需求7）
         }
@@ -252,7 +282,8 @@ namespace SynergyUI
             // 下拉识别（2026-11-03 用户定案）：单选纯选项且全部标签带白名单前缀（类别：/颜色：/费用：/维度：
             // ——与 ProphecyHandlerUtil 维度目录单源对应）→ 不列卡，改 Select/Dropdown 下拉+确认；
             // 其余（响应窗卡名/自由文案抉择）照旧卡列表。候选卡走 SelectAsync 不经此径。
-            if (min == 1 && max == 1 && _dropdown != null && _labelNum != null && IsChoiceDropdown(labels))
+            if (min == 1 && max == 1 && _dropdown != null && _labelNum != null && _labelNumNode != null
+                && _viewport != null && _btnSelect != null && IsChoiceDropdown(labels))
                 return await RunChoice(labels, title, hint, timeoutSeconds);
             var items = new List<CardOverlayItem>(labels.Count);
             for (int i = 0; i < labels.Count; i++)
@@ -318,13 +349,12 @@ namespace SynergyUI
         {
             _onWindowNeedsSpace?.Invoke(); // Select 窗被下拉占用——Information 让位（需求4 同族）
             bool regionWasActive = _region.gameObject.activeSelf;
-            var hidden = HideBrowseNodes();
             if (_inputStr != null && _inputStr.gameObject.activeSelf) _inputStr.gameObject.SetActive(false);
             if (_btnHide != null) _btnHide.gameObject.SetActive(false); // 下拉模式无候选条可收起
 
             _region.gameObject.SetActive(true);
             _labelNumNode.SetActive(true);
-            _viewport.gameObject.SetActive(true); // label-num 在 viewport 下——提示可见须带 viewport
+            _viewport.gameObject.SetActive(true); // 候选条区域显隐归各开窗口（2026-12-15 label-num 与 cards 平级）
             _dropdown.gameObject.SetActive(true);
             _dropdown.ClearOptions();
             var opts = new List<string>(labels.Count);
@@ -354,7 +384,6 @@ namespace SynergyUI
             _btnSelect.onClick.RemoveAllListeners();
             _activeTcs = null;
             _dropdown.gameObject.SetActive(false);
-            RestoreBrowseNodes(hidden);
             _region.gameObject.SetActive(regionWasActive);
             IsOpen = false;
             OpenSinceRealtime = 0f;
@@ -390,26 +419,26 @@ namespace SynergyUI
         public async UniTask<string> PromptTextAsync(string title, string defaultValue, int maxLen, float timeoutSeconds)
         {
             if (_region == null) return null; // 无宿主（极端：屏已拆）：按取消收口
-            if (_busy || _inputStr == null || _labelNumNode == null || _labelNum == null || _btnSelect == null)
+            if (_busy || _inputStr == null || _labelNumNode == null || _labelNum == null || _btnSelect == null
+                || _viewport == null)
                 return await PromptTextModalAsync(title, defaultValue, maxLen, timeoutSeconds); // 选择条共存口径保留——独立弹窗不抢窗面
             return await RunTextInputAsync(title, defaultValue, maxLen, timeoutSeconds);
         }
 
-        /// <summary>窗口内文本输入（Select/label-str）：激活 Select 节点+压浏览三件+label-num 写
+        /// <summary>窗口内文本输入（Select/label-str）：激活 Select 节点+label-num 写
         /// 提示；btn-select=确认（此路径无 _busy，btn-select 无在途监听可安全接管）；空输入确认=
         /// 取消（口径沿用：取消/超时=效果不结算、费用不退）。收尾全量还原。</summary>
         private async UniTask<string> RunTextInputAsync(string title, string defaultValue, int maxLen, float timeoutSeconds)
         {
             _onWindowNeedsSpace?.Invoke(); // Select 窗被文本输入占用——Information 让位（需求4 同族）
             bool regionWasActive = _region.gameObject.activeSelf;
-            var hidden = HideBrowseNodes();
             bool dropdownWas = _dropdown != null && _dropdown.gameObject.activeSelf;
             if (_dropdown != null) _dropdown.gameObject.SetActive(false);
             if (_btnHide != null) _btnHide.gameObject.SetActive(false); // 文本模式无候选条可收起
 
             _region.gameObject.SetActive(true);
             _labelNumNode.SetActive(true);
-            _viewport.gameObject.SetActive(true); // label-num 在 viewport 下——提示可见须带 viewport
+            _viewport.gameObject.SetActive(true); // 候选条区域显隐归各开窗口（2026-12-15 label-num 与 cards 平级）
             _inputStr.gameObject.SetActive(true);
             _inputStr.text = defaultValue ?? "";
             if (maxLen > 0) _inputStr.characterLimit = maxLen;
@@ -439,7 +468,6 @@ namespace SynergyUI
             _btnSelect.onClick.RemoveAllListeners();
             _btnSelect.gameObject.SetActive(false);
             if (dropdownWas && _dropdown != null) _dropdown.gameObject.SetActive(true);
-            RestoreBrowseNodes(hidden);
             _region.gameObject.SetActive(regionWasActive);
             return win == 0 ? uiResult : null; // 超时=取消（TargetSelectionService 口径）
         }
@@ -563,9 +591,6 @@ namespace SynergyUI
             _picked.Clear();
             bool regionWasActive = _region.gameObject.activeSelf;
 
-            // 压掉浏览态三件（BuildRegionPanel 的代码子物体；名字单源在 BattleScreen）
-            var hidden = HideBrowseNodes();
-
             _labelNumNode.SetActive(true); // 面板本体（TMP 在子节点上——须控面板而非文本节点）
             _viewport.gameObject.SetActive(true);
             if (_btnHide != null) // 收起口复位（2026-11-03 需求5）：开窗从显示态起，label 回「隐藏」
@@ -577,8 +602,8 @@ namespace SynergyUI
             _region.gameObject.SetActive(true);
             _prompt = string.IsNullOrWhiteSpace(prompt) ? null : prompt;
             _onCancelAvailable?.Invoke(allowCancel); // 主动效果可取消=宿主亮「取消」键（提示已并入 label-num）
-            if (_region.GetComponent<ScrollRect>() is { } scroll)
-                scroll.horizontalNormalizedPosition = 0f; // 新一轮从最左起
+            if (_scroll != null)
+                _scroll.horizontalNormalizedPosition = 0f; // 新一轮从最左起（ScrollRect 在 cards 或 Select 根——2026-12-15）
             _btnSelect.onClick.RemoveAllListeners();
 
             ClearInstances();
@@ -628,7 +653,7 @@ namespace SynergyUI
                 result = _picked.Count >= _min && _picked.Count <= _max
                     ? Sorted() : AutoPick(candidateCount, _min);
 
-            // 收尾：清实例+清面片+清候选波+还原浏览三件+Region 复位进入前活跃态
+            // 收尾：清实例+清面片+清候选波+Select 复位进入前活跃态
             _btnSelect.onClick.RemoveAllListeners();
             ClearInstances();
             _frames.Clear();
@@ -640,7 +665,6 @@ namespace SynergyUI
                         BattleTileFx.ClearUnitGlow(_reticles[i].Value.x, _reticles[i].Value.z); // 撤候选波（2026-11-01）——真可行动单位随下个对账自动复原
                     }
             _reticles = null;
-            RestoreBrowseNodes(hidden);
             _region.gameObject.SetActive(regionWasActive);
             IsOpen = false;
             OpenSinceRealtime = 0f;
@@ -657,7 +681,7 @@ namespace SynergyUI
 
         /// <summary>开牌库预览条（宿主=BattleScreen.OpenDeckPreview）：label-num 写标题（无 (x/y)
         /// 计数）、viewport 列全卡面、btn-select 恒藏——非交互展示，即用户口径的「渲染目标选择」。
-        /// 与真实选择互斥：_busy 选择在身时静默不开；重复开=先清旧再装配。压浏览三件/Region
+        /// 与真实选择互斥：_busy 选择在身时静默不开；重复开=先清旧再装配。Select
         /// 活跃态记忆还原与 Run 同款；真实选择 Run() 开窗时自动让位收起。</summary>
         public void ShowPreview(string title, IReadOnlyList<CardOverlayItem> items)
         {
@@ -669,27 +693,24 @@ namespace SynergyUI
 
             _previewActive = true;
             _previewRegionWasActive = _region.gameObject.activeSelf;
-            _previewHidden = HideBrowseNodes();
             _labelNumNode.SetActive(true);
             _labelNum.text = string.IsNullOrWhiteSpace(title) ? "牌库 · 被标记的卡" : title;
             _viewport.gameObject.SetActive(true);
             _btnSelect.gameObject.SetActive(false); // 预览无确认语义——确定键恒藏
             if (_btnHide != null) _btnHide.gameObject.SetActive(false); // 预览非交互——收起口同藏
             _region.gameObject.SetActive(true);
-            if (_region.GetComponent<ScrollRect>() is { } scroll)
-                scroll.horizontalNormalizedPosition = 0f; // 与 Run 同拍从最左起
+            if (_scroll != null)
+                _scroll.horizontalNormalizedPosition = 0f; // 与 Run 同拍从最左起
             ClearInstances();
             for (int i = 0; i < items.Count; i++) BuildPreviewCard(i, items[i]);
         }
 
-        /// <summary>收预览条：清实例+还原浏览三件与 Region 活跃态。未开=无操作（幂等）。</summary>
+        /// <summary>收预览条：清实例+还原 Select 活跃态。未开=无操作（幂等）。</summary>
         public void ClosePreview()
         {
             if (!_previewActive) return;
             _previewActive = false;
             ClearInstances();
-            RestoreBrowseNodes(_previewHidden);
-            _previewHidden = null;
             _region.gameObject.SetActive(_previewRegionWasActive);
         }
 
@@ -854,8 +875,8 @@ namespace SynergyUI
             return r;
         }
 
-        /// <summary>清 content 下全部实例（ACard/Isolation 两个模板本体保留——收窗后 content
-        /// 只允许剩这两个，规格 §3）。</summary>
+        /// <summary>清 content 下全部实例（烘焙在 content 内的 ACard/Isolation 模板本体保留；
+        /// 2026-12-15 起 ACard 模板可回落 ACard.prefab 资产，此时 content 下清空）。</summary>
         private void ClearInstances()
         {
             for (int i = _content.childCount - 1; i >= 0; i--)
@@ -865,30 +886,6 @@ namespace SynergyUI
                 if (_isolationTemplate != null && ReferenceEquals(t, _isolationTemplate)) continue;
                 Destroy(t.gameObject);
             }
-        }
-
-        /// <summary>压掉浏览态三件（title/lines/cards——2026-12-09 起为 BattleUI.prefab 烘焙节点、由
-        /// BattleRegionPanel 按名绑定，不再代码现搭；名字与本处清单单源）。返回原显隐清单供
-        /// RestoreBrowseNodes 还原（Run/预览/文本/下拉共用）。</summary>
-        private List<KeyValuePair<GameObject, bool>> HideBrowseNodes()
-        {
-            var hidden = new List<KeyValuePair<GameObject, bool>>();
-            foreach (var kid in new[] { "title", "lines", "cards" })
-            {
-                var t = _region.Find(kid);
-                if (t != null)
-                {
-                    hidden.Add(new KeyValuePair<GameObject, bool>(t.gameObject, t.gameObject.activeSelf));
-                    t.gameObject.SetActive(false);
-                }
-            }
-            return hidden;
-        }
-
-        private static void RestoreBrowseNodes(List<KeyValuePair<GameObject, bool>> hidden)
-        {
-            if (hidden == null) return;
-            foreach (var kv in hidden) kv.Key.SetActive(kv.Value);
         }
 
         private static void Destroy(GameObject go)

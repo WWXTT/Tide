@@ -31,13 +31,13 @@ namespace SynergyUI
             public IUnitAnimator AttAnim, TgtAnim;  // 参战动作驱动
             public bool AttBody, TgtBody;           // 该侧场上实体在位（并行演出降级后为 false）
             public bool AttHold;                    // 攻击者持握（弓/法杖）：不飞临、原地转向放弹体
-            public bool GuardCovered;               // 守卫闪现赴挡已规划且双方实体在位
+            public bool GuardCovered;               // 守卫赴挡已规划且守卫实体在位
             public Vector3 HomePos, BlkHomePos;     // 归位起点：攻击者原位 / 守卫者原位（挡位后归位）
         }
 
         /// <summary>
         /// 战斗演出序列：开演快照 → ① 死亡遮蔽 → ② 飞行赴位（<see cref="ApproachAsync"/>，守卫拦截局含
-        /// <see cref="GuardCoverFlashAsync"/>）→ 对准目标（<see cref="FaceTargetAsync"/>）→ ③ 攻击
+        /// <see cref="GuardCoverMoveAsync"/>）→ 对准目标（<see cref="FaceTargetAsync"/>）→ ③ 攻击
         /// （<see cref="StrikeAsync"/>）→ ④ 反击（<see cref="CounterAsync"/>）→ ⑤⑥⑦ 收尾
         /// （<see cref="FinishAsync"/>）。各段返回 false=中止（Dispose/代际失效/参战实体被销毁），提前
         /// return 走同一 finally 收场；异常同样落到 finally（不阻塞对账终态）。
@@ -67,7 +67,7 @@ namespace SynergyUI
                 if (plan.TargetDead && st.TgtBody && st.TgtAnim != null) { st.TgtAnim.Revive(); st.TgtAnim.Play(MonsterAction.Breath); }
                 if (plan.AttackerDead && st.AttBody && st.AttAnim != null) { st.AttAnim.Revive(); st.AttAnim.Play(MonsterAction.Breath); }
 
-                if (!await ApproachAsync(st)) return; // ② 飞行赴位（守卫拦截局=闪现赴挡，并行飞行）
+                if (!await ApproachAsync(st)) return; // ② 飞行赴位（守卫拦截局=双方同飞，守卫先到）
                 if (!await FaceTargetAsync(st)) return; // 对准目标（持握=原地转向；近战=闪切面向）
                 if (!await StrikeAsync(st)) return; // ③ 攻击：前扑→命中
                 if (!await CounterAsync(st)) return; // ④ 反击
@@ -94,8 +94,8 @@ namespace SynergyUI
         }
 
         /// <summary>② 飞行赴位（2026-10-21 定案：走动退役，移动方式唯一=快速飞行）：攻击者直线飞到
-        /// 接近格（sin 半弧拔起-掠行-落定，不迈步保持呼吸）；守卫拦截局走 <see cref="GuardCoverFlashAsync"/>
-        /// （守卫者瞬移赴挡，与攻击者飞行并行）。持握攻击（弓/法杖）的攻击者不飞——<see cref="CombatStage.AttHold"/>。
+        /// 接近格（sin 半弧拔起-掠行-落定，不迈步保持呼吸）；守卫拦截局走 <see cref="GuardCoverMoveAsync"/>
+        /// （守卫与攻击者同帧飞行、守卫高速先到、攻击者慢速后到）。持握攻击（弓/法杖）的攻击者不飞——<see cref="CombatStage.AttHold"/>。
         /// 飞完重估参战者存活。返回 false=中止（Dispose/代际失效/参战实体被销毁），调用方应放弃后续步骤。</summary>
         private async UniTask<bool> ApproachAsync(CombatStage st)
         {
@@ -105,10 +105,10 @@ namespace SynergyUI
             Vector3? attEnd = plan.Path != null && plan.Path.Count > 0
                 ? (Vector3?)ToWorldAnchor(plan.Path[plan.Path.Count - 1]) // 战斗站位=接近格格心
                 : null; // 原地（已相邻/路径空）
-            st.GuardCovered = plan.GuardCover && st.AttBody && st.TgtBody;
+            st.GuardCovered = plan.Blocked && st.TgtBody && (plan.GuardVictimCell ?? GuardVictimCellOrDefault(plan)).HasValue;
             if (st.GuardCovered)
             {
-                if (!await GuardCoverFlashAsync(st, attEnd)) return false;
+                if (!await GuardCoverMoveAsync(st, attEnd)) return false;
             }
             else if (st.AttBody && attEnd.HasValue && !st.AttHold)
             {
@@ -132,35 +132,70 @@ namespace SynergyUI
             return false;
         }
 
-        /// <summary>守卫闪现赴挡段：守卫者瞬移到挡位点，随即起防御动作（2026-12-13 用户定案「守卫赴挡改播防御动画」：
-        /// <see cref="IUnitAnimator.Play"/>(Guard)——大型生物攻击包的格挡片段，抬手 → 保持 → 收手；此前这里是「非人形
-        /// 召唤起落、人形不做动作」，程序动画 2026-12-13 退役后人形等于干等一个窗口），与攻击者飞行并行，等就位窗口
-        /// 走完、守卫者转面攻击者。命中落在防御片段的保持段里，由受击片段打断它（StrikeAsync）。闪现即到，避免守卫
-        /// 后到达。返回 false=中止，调用方放弃后续步骤。</summary>
-        private async UniTask<bool> GuardCoverFlashAsync(CombatStage st, Vector3? attEnd)
+        /// <summary>守卫赴挡段（2026-12-15 用户定案：取消瞬移，守卫与攻击者都快速飞向被攻击目标附近，
+        /// 守卫先到、攻击者慢一点）：守卫从原位飞到挡位点，攻击者按既定接近格路径同帧起飞但更慢；守卫
+        /// 到位先起防御片段（<see cref="IUnitAnimator.Play"/>(Guard)），攻击者至少晚 GuardCoverReadySeconds
+        /// 到达，命中落在防御保持段。返回 false=中止，调用方放弃后续步骤。</summary>
+        private async UniTask<bool> GuardCoverMoveAsync(CombatStage st, Vector3? attEnd)
         {
             var plan = st.Plan;
             Transform attW = st.AttW, tgtW = st.TgtW;
-            Vector3 blkPoint = GuardCoverPoint(plan.GuardVictimCell.GetValueOrDefault(),
-                attEnd ?? attW.position); // 攻击者无飞段=以其当前位定偏移向
-            tgtW.position = blkPoint; // 瞬移挡位（原目标格心向攻击侧偏移错身）
+            if (tgtW == null) return true; // 守卫目标已不在视图：无挡位演出可做
+            Vector3 guardHome = tgtW.position;
+            Vector3 attackerNow = attW != null ? attW.position : HeroPosOf(plan.AttackerOwner);
+            var victim = plan.GuardVictimCell ?? GuardVictimCellOrDefault(plan)
+                ?? CellOf(plan.TargetId) ?? BoardLayout.CharacterCell(1 - plan.AttackerOwner);
+            Vector3 blkPoint = GuardCoverPoint(victim, attEnd ?? attackerNow);
+            float guardDur = Mathf.Max(FlatDistance(guardHome, blkPoint) / GuardFlySpeed, 0.10f);
+            bool moveAttacker = attEnd.HasValue && attW != null && !st.AttHold;
+            float attackerDur = guardDur + GuardCoverReadySeconds;
+            if (moveAttacker)
+                attackerDur = Mathf.Max(FlatDistance(attW.position, attEnd.Value) / GuardAttackerSlowSpeed, attackerDur);
+
             st.TgtAnim?.Revive();
             st.TgtAnim?.Play(MonsterAction.Breath);
-            st.TgtAnim?.Play(MonsterAction.Guard); // 赴挡即起防御：抬手 0.6s 到位、保持到 2.7s（与飞行并行）；命中时正在保持段，受击片段打断它
-            float coverDeadline = Time.realtimeSinceStartup + GuardCoverReadySeconds; // 就位窗口：与飞行并行——防御抬手到位加余量，与攻击者飞行取长者
-            if (attEnd.HasValue && !st.AttHold && !await FlyAttackerAsync(st, attEnd.Value)) return false;
-            while (Time.realtimeSinceStartup < coverDeadline)
+            // 两侧同帧起飞：守卫高速先到；攻击者显式时长=至少比守卫晚 GuardCoverReadySeconds
+            var guardTask = FlyAsync(tgtW, blkPoint, st.Epoch,
+                BattleFieldView.FacingYawOf(st.TargetOwner), guardDur);
+            Cysharp.Threading.Tasks.UniTask<bool> attTask = default;
+            if (moveAttacker)
+                attTask = FlyAsync(attW, attEnd.Value, st.Epoch,
+                    BattleFieldView.FacingYawOf(plan.AttackerOwner), attackerDur);
+
+            if (!await guardTask)
             {
-                if (Stopped(st.Epoch, attW, tgtW)) break; // 中止/销毁不再干等
-                await UniTask.Yield();
+                Debug.Log($"[CombatChoreo] 演出中止@守卫赴挡：{plan.Summary}");
+                return false;
+            }
+            st.TgtAnim?.Play(MonsterAction.Guard); // 守卫到位即起防御：抬手约 0.6s，攻击者至少晚 0.65s 到
+            if (moveAttacker)
+            {
+                if (!await attTask)
+                {
+                    Debug.Log($"[CombatChoreo] 演出中止@攻击者赴挡：{plan.Summary}");
+                    return false;
+                }
+            }
+            else
+            {
+                // 攻击者已相邻/持握不出招：仍需等守卫防御抬手，命中不能抢在 Guard 之前
+                await DelayChainAware(Mathf.RoundToInt(GuardCoverReadySeconds * 1000f));
             }
             if (Stopped(st.Epoch, attW, tgtW))
             {
                 Debug.Log($"[CombatChoreo] 演出中止@挡位就位（disposed={_disposed} epochEq={st.Epoch == _epoch} attNull={attW == null} tgtNull={tgtW == null}）：{plan.Summary}");
                 return false;
             }
-            Face2D(tgtW, attW.position, BattleFieldView.FacingYawOf(st.TargetOwner)); // 守卫者转面攻击者（挡位迎敌）
+            Face2D(tgtW, attW != null ? attW.position : HeroPosOf(plan.AttackerOwner),
+                BattleFieldView.FacingYawOf(st.TargetOwner)); // 守卫者转面攻击者（挡位迎敌）
             return true;
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            a.y = 0f;
+            b.y = 0f;
+            return Vector3.Distance(a, b);
         }
 
         /// <summary>攻击者对准目标：持握=原地匀速转向（不闪切）；近战=闪切面向。目标单位已不在视图时
@@ -295,7 +330,7 @@ namespace SynergyUI
         /// 墓地相关效果照常；fire-and-forget 与一切并行）。
         /// ⑥ 幸存者飞行归位（2026-10-21 移动唯一=飞行；2026-10-15 晚裁定：横置不再停呼吸，归位恒播
         /// 呼吸，可行动性只看脚下光波）；回程解除对视（攻击已结束）。
-        /// ⑦ 守卫者归位（挡位演出收尾）：幸存守卫者飞行返回自格（闪现赴挡的对称回收；横置不停
+        /// ⑦ 守卫者归位（挡位演出收尾）：幸存守卫者飞行返回自格（双飞赴挡的对称回收；横置不停
         /// 呼吸，同⑥）；回程同解除对视。</summary>
         private async UniTask FinishAsync(CombatStage st)
         {

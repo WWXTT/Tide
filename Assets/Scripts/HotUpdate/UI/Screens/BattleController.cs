@@ -62,7 +62,8 @@ namespace SynergyUI
             string mySkillCardId = null, string aiSkillCardId = null,
             bool? playerFirst = null, int secondTempArmorBonus = 0,
             List<DeckTokenBinding> myTokenBindings = null, List<DeckTokenBinding> aiTokenBindings = null,
-            bool deferScenarioStart = false)
+            bool deferScenarioStart = false,
+            int mySkillEffectIndex = 0, int aiSkillEffectIndex = 0)
         {
             var catalog = CardCatalog.LoadAll();
             // 变形目标形态解析器：组合根注入（CardCore 不依赖 UI 层）
@@ -84,14 +85,21 @@ namespace SynergyUI
 
             // 英雄技能标记（2026-10-07 卡牌化）：显式卡组未带标记=无技能；
             // 随机兜底卡组自动挑一张合格结界（与挑战 AI/RL 环境同口径）
-            string mySkill = mySkillCardId ?? (myRandom ? HeroSkillSystem.AutoPickSkillCard(myDeck) : null);
-            string aiSkill = aiSkillCardId ?? (aiRandom ? HeroSkillSystem.AutoPickSkillCard(aiDeck) : null);
+            string mySkill = mySkillCardId;
+            string aiSkill = aiSkillCardId;
+            int mySkillEffect = mySkillEffectIndex;
+            int aiSkillEffect = aiSkillEffectIndex;
+            if (mySkill == null && myRandom)
+                mySkill = HeroSkillSystem.AutoPickSkillCard(myDeck, out mySkillEffect);
+            if (aiSkill == null && aiRandom)
+                aiSkill = HeroSkillSystem.AutoPickSkillCard(aiDeck, out aiSkillEffect);
 
             if (scenario != null)
             {
                 GameCore.Instance.InitGame(myDeck, aiDeck, rngSeed: seed, lockDeckOrder: true,
                     skipOpeningDraw: true, deferStart: true,
                     skillCardId1: mySkill, skillCardId2: aiSkill,
+                    skillEffectIndex1: mySkillEffect, skillEffectIndex2: aiSkillEffect,
                     tokenBindings1: myTokenBindings, tokenBindings2: aiTokenBindings,
                     ai2: true);
                 // 标记 P2 为 AI：目标选择器对 AI 跳过弹窗、即时自动选择。
@@ -119,6 +127,7 @@ namespace SynergyUI
             GameCore.Instance.InitGame(myDeck, aiDeck, rngSeed: seed, lockDeckOrder: lockDeckOrder,
                 p2LandCapBonus: aiLandCapBonus, p2ExtraOpeningDraws: aiExtraOpeningDraws,
                 skillCardId1: mySkill, skillCardId2: aiSkill, startingPlayer: first,
+                skillEffectIndex1: mySkillEffect, skillEffectIndex2: aiSkillEffect,
                 tokenBindings1: myTokenBindings, tokenBindings2: aiTokenBindings,
                 ai2: true);
             // 标记 P2 为 AI：目标选择器对 AI 跳过弹窗、即时自动选择。
@@ -167,24 +176,16 @@ namespace SynergyUI
         /// 回合派生量随起跳才出现；起跳的跳过闸拦掉 RunStandbyAutomation、ElementPool.OnTurnStart
         /// 不跑，须在此显式对齐〔SeedTurnLedger 单源、max 语义幂等〕）。幂等——挂账为空=已起跳/
         /// 未延迟，直接空转（段 0 重置复用 Core 的路径安全）。返回 true=本次执行了起跳。
-        /// standbyInquiry=true=起跳前压「教学·准备阶段」询问窗（2026-12-01 准备→主停顿解说定案）：
-        /// StartNewTurn 尾段的 AdvanceFromStandby 见窗迟延——起跳后停在准备阶段，响应窗泵弹人类
-        /// 询问（TutorialGuide 注入「继续」候选）停住，确认让过后帧泵补推进主阶段。压窗须在
-        /// StartGame 前（调用点栈必空契约+TurnStartEvent 的 OnTurnStart 只重置优先权不清窗）；
-        /// 压窗失败（非空栈/结算中）=不停顿照常起跳（防炸降级，日志留证）。</summary>
-        public bool BeginDeferredScenarioStart(bool standbyInquiry = false)
+        /// 2026-12-14 起不再压「教学·准备阶段」询问窗（standbyInquiry 参数与压窗链整链退役）——
+        /// 本口只负责起跳；准备阶段是否挂起由调用方（教学 holdStandby）经 TurnEngine.HoldStandbyAdvance
+        /// 控制，默认起跳后按 SkipNextTurnFor 直接推进到主阶段。</summary>
+        public bool BeginDeferredScenarioStart()
         {
             if (_pendingScenarioStart == null) return false;
             var scenario = _pendingScenarioStart;
             int armor = _pendingSecondTempArmor;
             _pendingScenarioStart = null;
             _pendingSecondTempArmor = 0;
-            bool windowPushed = false;
-            if (standbyInquiry)
-                windowPushed = GameCore.Instance.StackEngine.PushPhaseWindow(
-                    GameCore.Instance.TurnEngine.TurnPlayer, RuleHooks.TutorialStandbyInquiryLabel);
-            if (standbyInquiry && !windowPushed)
-                TideLog.Warn("[Battle] 教学准备阶段询问窗压入失败（栈非空/结算中）——不停顿直接起跳");
             FinishScenarioStart(scenario, armor);
             TutorialScenarioSeeder.SeedTurnLedger(GameCore.Instance, scenario.startTurn);
             return true;
@@ -241,7 +242,14 @@ namespace SynergyUI
         /// （预组为固定绑定，无绑定条目）。</summary>
         public static List<CardData> RandomDeck(out string skillCardId)
         {
+            return RandomDeck(out skillCardId, out _);
+        }
+
+        /// <summary>同上并同时回传预组技能预选效果序号（随机预组/随机兜底同口径）。</summary>
+        public static List<CardData> RandomDeck(out string skillCardId, out int skillEffectIndex)
+        {
             skillCardId = null;
+            skillEffectIndex = 0;
             var presets = DeckCatalog.LoadPresets();
             if (presets.Count > 0)
             {
@@ -251,6 +259,7 @@ namespace SynergyUI
                 if (deck.Count > 0)
                 {
                     skillCardId = preset.skillCardId;
+                    skillEffectIndex = preset.skillEffectIndex;
                     return deck;
                 }
             }

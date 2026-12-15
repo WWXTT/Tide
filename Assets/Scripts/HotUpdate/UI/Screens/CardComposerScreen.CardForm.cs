@@ -447,42 +447,15 @@ namespace SynergyUI
             if (_selType != null && SlotCapacity(_selType.Value) == 0) DeselectSlot();
         }
 
-        // ---- basicability（2026-11-06 opt-in 改版：ac/dc 两开关正向绑 AttackAbility/GuardAbility，
-        //      默认关=不带——「添加了才有」；ac/dc 生物专属） ----
+        // ---- basicability（2026-12-14 用户定案：攻/守是生物固有能力，**不再可配置**） ----
+        // ac/dc 两个开关整区退役：节点留在 prefab 里但不绑 Toggle、整区隐藏；生物的攻/守恒 true，
+        // 计价侧固定占 1 点底盘（CardCompositionCost.CreatureCombatChassisItems）。
 
         private void BindBasicAbility()
         {
             _basicAbilityZone = UiKit.FindDeep(_fields, "basicability");
-            _attackToggle = BindAbilityToggle("ac", "具备攻击",
-                on => _card.AttackAbility = on,
-                "具备攻击能力（basicability，2026-11-06 opt-in）：默认不带；开启占 1 点底盘预算，关闭释放（关键词槽 +1、免费属性点 +2）",
-                affectsKeywordSlots: true);
-            _guardToggle = BindAbilityToggle("dc", "具备守卫",
-                on => _card.GuardAbility = on,
-                "具备守卫能力（basicability，2026-11-06 opt-in）：默认不带；开启占 1 点底盘预算，关闭释放（关键词槽 +1、免费属性点 +2）",
-                affectsKeywordSlots: true);
+            if (_basicAbilityZone != null) _basicAbilityZone.gameObject.SetActive(false);
             SyncBasicAbility();
-        }
-
-        private Toggle BindAbilityToggle(string node, string label, Action<bool> apply, string desc, bool affectsKeywordSlots)
-        {
-            var rt = _basicAbilityZone != null ? UiKit.FindDeep(_basicAbilityZone, node) : null;
-            var toggle = rt != null ? rt.GetComponent<Toggle>() : null;
-            if (toggle == null) return null;
-            ConvertLegacyLabelToTmp(rt, label); // prefab 手加的 legacy Text → TMP（全量 TMP 约定）
-            toggle.onValueChanged.RemoveAllListeners();
-            toggle.onValueChanged.AddListener(on =>
-            {
-                apply(on);
-                _card.ResetCache();
-                if (affectsKeywordSlots) RefreshSlots(); // 关键词槽容量随攻/守开关变化（add 按钮态同步）
-                Recalculate();
-                ShowToast(on ? $"已具备：{label}" : affectsKeywordSlots
-                    ? $"已关闭：{label}——关键词槽 +1（现上限 {KeywordCapacity}）"
-                    : $"已关闭：{label}");
-            });
-            Describe(toggle, desc);
-            return toggle;
         }
 
         /// <summary>legacy Text 标签运行时换装 TMP（cardtype 换装先例）：沿用原 rect，只换文本组件。</summary>
@@ -502,22 +475,17 @@ namespace SynergyUI
             rt.anchoredPosition = anchors.Item5;
         }
 
-        /// <summary>两开关回显与行可见性（2026-11-06 opt-in）：攻/守行仅生物可见（资格清空归
-        /// ApplyKindToCard 切型口，与关键词「切型即清」同口径）——非生物整区收起。</summary>
+        /// <summary>攻/守固有化（2026-12-14）后不再有开关回显：这里只负责把标志位钉成
+        /// 「生物 true / 非生物 false」并把退役的 basicability 区收起。</summary>
         private void SyncBasicAbility()
         {
-            if (_basicAbilityZone != null)
-                _basicAbilityZone.gameObject.SetActive(_kind == CardKind.Creature);
-            if (_attackToggle != null)
-            {
-                _attackToggle.SetIsOnWithoutNotify(_card.AttackAbility);
-                _attackToggle.gameObject.SetActive(_kind == CardKind.Creature);
-            }
-            if (_guardToggle != null)
-            {
-                _guardToggle.SetIsOnWithoutNotify(_card.GuardAbility);
-                _guardToggle.gameObject.SetActive(_kind == CardKind.Creature);
-            }
+            if (_basicAbilityZone != null) _basicAbilityZone.gameObject.SetActive(false);
+            if (_attackToggle != null) _attackToggle.gameObject.SetActive(false);
+            if (_guardToggle != null) _guardToggle.gameObject.SetActive(false);
+            if (_kind == CardKind.Creature)
+                _card.AttackAbility = _card.GuardAbility = true;
+            else
+                _card.AttackAbility = _card.GuardAbility = false;
         }
 
         // ---- 容量与效果分型（单源：保存闸/槽行/右栏过滤共用） ----
@@ -532,11 +500,9 @@ namespace SynergyUI
         /// 容量口径）。法术 0。</summary>
         private int AuraSlotCapacity => _kind == CardKind.Spell ? 0 : 1;
 
-        /// <summary>关键词上限（生物专属，2026-11-06 opt-in 口径）：3 + 攻/守资格缺位各 +1（最高 5；
-        /// 充能资格不占底盘——不影响关键词槽）。</summary>
-        private int KeywordCapacity => _kind == CardKind.Creature
-            ? 3 + (_card.AttackAbility ? 0 : 1) + (_card.GuardAbility ? 0 : 1)
-            : 0;
+        /// <summary>关键词上限（生物专属）：攻/守 2026-12-14 起固有、合占 1 点底盘，
+        /// 不再有「资格缺位各 +1 槽」的浮动——生物恒 3。</summary>
+        private int KeywordCapacity => _kind == CardKind.Creature ? 3 : 0;
 
         /// <summary>光环形态判据（与效果合成器 InferMode 同源）：连接/规则光环都走光环形态效果图（IsAuraMode）。</summary>
         private static bool IsAuraEffect(CardEffectData fx)

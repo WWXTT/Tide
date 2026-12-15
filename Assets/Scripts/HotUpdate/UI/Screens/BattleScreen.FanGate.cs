@@ -26,6 +26,7 @@ namespace SynergyUI
         private bool FanGateQuiet()
         {
             if (BattlePauseBus.Paused) return false;
+            if (TutorialGuide.ActionPopupHold) return false; // 操作步弹窗未确认：手牌按钮全熄（费用栏照旧）
             if (_gameEnded || _ctrl == null || Core == null || P1 == null) return false;
             var phase = Core.TurnEngine?.CurrentPhase;
             return _ctrl.TurnPlayer == P1 && phase != null && phase.Phase == PhaseType.Main;
@@ -92,6 +93,9 @@ namespace SynergyUI
                 bool castable = gate && CardCastableNow(deckTop);
                 _selfFan.SetPlayable(deckTop.RuntimeId, castable, castable && GateArmedNow(deckTop));
             }
+
+            // 费用常显/展开显示可用按钮（2026-12-14）：随对账同步重评全部手牌（不靠点选触发）。
+            _selfFan.RefreshActionButtons();
         }
 
         /// <summary>卡上有限分支（settle=1 局面门）当前是否达成（金圈判据，2026-10-19 教学二）：

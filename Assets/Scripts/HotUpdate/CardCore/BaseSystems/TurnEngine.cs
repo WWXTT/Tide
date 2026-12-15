@@ -104,6 +104,12 @@ namespace CardCore
         /// </summary>
         public PhaseInfo CurrentPhase => _currentPhase;
 
+        /// <summary>准备阶段推进挂起（2026-12-14 教学一起手/准备阶段改版）：true=AdvanceFromStandby
+        /// 早退，帧泵逐帧重试；教学导演在 basics_11 解说卡确认时清位、补抽 1 张再调 AdvanceFromStandby。
+        /// 与「栈上有阶段窗」的迟延同语义，但不需要压窗/响应 UI。默认 false——普通局零变化；
+        /// Initialize 复位防跨局残留。</summary>
+        public bool HoldStandbyAdvance { get; set; }
+
         /// <summary>
         /// 当前回合玩家
         /// </summary>
@@ -124,6 +130,7 @@ namespace CardCore
             // 与地牌槽曲线「先手首回合上限 1」对齐；曾误置 1 导致全局回合数整体 off-by-one）
             _turnNumber = 0;
             _currentPhase = null;
+            HoldStandbyAdvance = false; // 跨局复位（教程 holdStandby 未确认就重开/切局的残留）
         }
 
         /// <summary>
@@ -274,6 +281,10 @@ namespace CardCore
         public void AdvanceFromStandby()
         {
             if (_currentPhase?.Phase != PhaseType.Standby)
+                return;
+            // 准备阶段推进挂起（2026-12-14 教学一起手/准备阶段改版）：解说卡在位时停在准备阶段，
+            // 帧泵逐帧重试；教学导演确认时清位→补抽→再调本口。普通局恒 false=零变化。
+            if (HoldStandbyAdvance)
                 return;
             // 准备阶段窗（2026-11-18）：窗在栈上（UI/联机泵可能挂起等人）时迟延推进——排干后由
             // 驱动口（帧泵 GameLoopController/联机泵）重调本口补推进；同步环境（AI 对局/无头）

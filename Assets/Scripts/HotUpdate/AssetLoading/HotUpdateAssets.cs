@@ -29,7 +29,7 @@ namespace Tide.HotUpdate
         /// tryBareAddress=第二发裸名试载开关（2026-10-21 撞名事故）：裸名地址与 rig 组 prefab
         /// 的可寻址地址同名时（如立绘图名 'SM_Chr_Alien_01'=rig prefab 地址），按错误类型加载会触发
         /// Yoo 内部 LogError——真机仅噪音（回落 #preview 恢复），编辑器离线包（虚拟句柄）直接
-        /// 卡死刷新链。裸名组消费方（TutorialAudio 等）保持缺省 true；按路径寻址的消费方
+        /// 卡死刷新链。裸名组消费方（教学语音 Assets/Audio/Voice 等）保持缺省 true；按路径寻址的消费方
         /// （CardArtLibrary 图标）传 false——裸名对其本就永不合法命中。</summary>
         public static T Load<T>(string address, string editorAssetPath, bool tryBareAddress = true) where T : Object
         {
@@ -74,7 +74,7 @@ namespace Tide.HotUpdate
 
         /// <summary>单址试载：地址不在包内先静默返回 null（IsLocationValid 不落日志；直接
         /// LoadAssetAsync 会对无效地址打内部 LogError——双址试载第一发 miss 属常态，如
-        /// TutorialAudio 的文件名寻址组试相对路径）；失败返回 null 并释放句柄；
+        /// 教学语音（Assets/Audio/Voice）的文件名寻址组试相对路径）；失败返回 null 并释放句柄；
         /// 成功句柄进 _keepAlive（生命周期=进程）。</summary>
         private static T LoadViaYoo<T>(YooAsset.ResourcePackage package, string location) where T : Object
         {

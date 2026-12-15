@@ -70,6 +70,7 @@ namespace Tide.HotUpdateTools
             AddGroup(package, "Configs", "Assets/Configs");
             AddGroup(package, "CardData", "Assets/Data/CardData");
             AddGroup(package, "TutorialData", "Assets/Data/TutorialData");
+            AddGroup(package, "Audio", "Assets/Audio"); // 2026-12-14 教学语音迁 Assets/Audio/Voice：Audio 组必须常驻（此前仅存于收集器资产，重跑本菜单会被 Clear 掉）
             AddGroup(package, "AIModel", "Assets/Art/AIModels");
             // Assets/Art 运行时资产（prefab/贴图/材质/shader/vfx）：白名单过滤，模型库与 AIModels 子树出局（各有专组）；
             // 相对路径寻址（去 Assets/ 前缀）——BattleHex 网格/预制体等同名异扩展在文件名寻址下撞址（2026-10-18 审计）
@@ -83,7 +84,7 @@ namespace Tide.HotUpdateTools
             BundleCollectorSettingData.SaveFile();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[热更配置] YooAsset 收集器：DefaultPackage（Addressable）← HotUpdateDll/AotDll/Scene/Configs/CardData/TutorialData/AIModel/ArtRuntime/MonsterRig 九组（2026-10-18 热更恢复+数据迁移；规则见 YooCollectRules，ArtRuntime=完整路径寻址防同名撞址）");
+            Debug.Log("[热更配置] YooAsset 收集器：DefaultPackage（Addressable）← HotUpdateDll/AotDll/Scene/Configs/CardData/TutorialData/Audio/AIModel/ArtRuntime/MonsterRig 十组（2026-12-14 增 Audio 组：教学语音迁 Assets/Audio/Voice；规则见 YooCollectRules，ArtRuntime=完整路径寻址防同名撞址）");
         }
 
         [MenuItem("Tools/热更/3. 生成 Launch 场景")]

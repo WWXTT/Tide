@@ -23,6 +23,7 @@ namespace CardCore.Network
         private readonly string _nickname;
         private readonly string[] _deckIds;
         private readonly string _skillCardId;
+        private readonly int _skillEffectIndex;
         private readonly int _turnCap;
         // 2026-11-11「AI 默认用玩家同一套卡组」：衍生物区/槽绑定随卡组一起提交（否则 TokenSig
         // 与玩家侧卡组摘要口径分叉）；null/空=无衍生物（既有调用零改动）。
@@ -51,11 +52,12 @@ namespace CardCore.Network
         /// 房主「加 AI」默认直接用玩家选中的那套卡组，按同口径提交）。</summary>
         public NetAiFiller(string nickname, string[] deckIds, string skillCardId = null, int turnCap = 60,
             string[] tokenCardIds = null, List<SynergyUI.DeckTokenBinding> tokenBindings = null,
-            string deckName = null)
+            string deckName = null, int skillEffectIndex = 0)
         {
             _nickname = nickname;
             _deckIds = deckIds;
             _skillCardId = skillCardId;
+            _skillEffectIndex = skillEffectIndex;
             _turnCap = turnCap;
             _tokenCardIds = tokenCardIds;
             _tokenBindings = tokenBindings;
@@ -70,15 +72,16 @@ namespace CardCore.Network
         /// 预组全缺回落全池前 30 + 自动挑技能卡（LoadAll 教学卡已并入全池，闭包校验可过）。</summary>
         public static NetAiFiller FromPlayPool(string nickname)
         {
-            var deckIds = NetPresetDecks.RandomPreset(out var skill);
+            var deckIds = NetPresetDecks.RandomPreset(out var skill, out var skillEffectIndex);
             if (deckIds != null)
-                return new NetAiFiller(nickname, deckIds, skill);
+                return new NetAiFiller(nickname, deckIds, skill, skillEffectIndex: skillEffectIndex);
             // 2026-10-22 三套主题卡组迁教学：本类在 TideServer 共享编译（CardCore 目录），
             // 不能引用 UI 层 DeckCatalog——统一用 CardCatalog.LoadAll（教学卡已并入全池）。
             var pool = SynergyUI.CardCatalog.LoadAll();
             var fallback = pool.Select(c => c.ID).Distinct().Take(30).ToArray();
             if (fallback.Length == 0) return null;
-            return new NetAiFiller(nickname, fallback, HeroSkillSystem.AutoPickSkillCard(pool));
+            var skillCard = HeroSkillSystem.AutoPickSkillCard(pool, out var effectIndex);
+            return new NetAiFiller(nickname, fallback, skillCard, skillEffectIndex: effectIndex);
         }
 
         public void Start(int port)
@@ -117,6 +120,7 @@ namespace CardCore.Network
                     CardIds = _deckIds,
                     Digest = _digest,
                     SkillCardId = _skillCardId,
+                    SkillEffectIndex = _skillEffectIndex,
                     TokenCardIds = _tokenCardIds ?? Array.Empty<string>(),
                     TokenBindings = NetMatchHandshake.ToWireBindings(_tokenBindings),
                 };

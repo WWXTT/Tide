@@ -47,6 +47,7 @@ namespace Tide.HotUpdateTools
             "Assets/Data/CardData",
             "Assets/Configs",
             "Assets/Data/TutorialData",
+            "Assets/Audio",
             "Assets/Scenes",
             "Assets/BundleCollectorSetting.asset",
             "Packages/manifest.json",

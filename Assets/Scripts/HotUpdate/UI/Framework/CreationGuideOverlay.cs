@@ -548,7 +548,7 @@ namespace SynergyUI
         {
             StopVoice();
             if (string.IsNullOrEmpty(audio) || _voice == null) return;
-            var clip = HotUpdateAssets.Load<AudioClip>(audio, "Assets/Data/TutorialData/TutorialAudio/" + audio + ".mp3");
+            var clip = HotUpdateAssets.Load<AudioClip>(audio, TutorialAudioPaths.EditorPath(BattleEntry.TutorialId, audio));
             if (clip == null)
             {
                 Debug.Log($"[CreationGuide] 教学语音未找到（文字照常）：{audio}");

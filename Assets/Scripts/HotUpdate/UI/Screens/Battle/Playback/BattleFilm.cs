@@ -181,6 +181,9 @@ namespace SynergyUI
     public sealed class CombatShot
     {
         public FxRef Attacker, Target, Blocker;   // Blocker=守卫拦截者（拦截时=Target 同人；旧剧本 null=未拦截）
+        /// <summary>本地实时捕获代次（2026-12-15）：LiveStageSink 用它核对延迟开演的帧是否仍是当前捕获；
+        /// 旧帧不得消费下一场攻击的捕获（否则守卫事件会落在 capture=false 上、守卫原地死）。回放不消费此字段。</summary>
+        public int CaptureSerial;
         /// <summary>攻击者主色（ManaType 下标；捕获时取来源卡费用主色——同 BattleFxOp.Tint 的口径）：持握攻击的
         /// 法杖元素按它认（红=火/蓝=冰/绿=闪电/灰=秘法，BattleRangedAttackFx.AmmoOf）；弓的箭矢风格看模型名，不用它。
         /// -1 = 未知（旧剧本、联机剧本 NetFilmSource 没带）→ 回放按灰 = 秘法弹。</summary>

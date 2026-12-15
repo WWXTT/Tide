@@ -21,7 +21,7 @@ namespace SynergyUI
     /// </summary>
     public sealed partial class BattleScreen : UIScreen
     {
-        // ---- 单位可用动作位图 + 头顶 3D 动作按钮组（2026-10-26：格前/弹窗两代入口退役，位图单源喂按钮组） ----
+        // ---- 单位可用动作位图 + 头顶世界跟随 UI 动作按钮组（2026-10-26：格前/弹窗两代入口退役，位图单源喂按钮组；2026-12-14 UGUI 跟随+池化） ----
 
         private struct CellActions { public int X, Z; public bool Attack, Guard, Activate; }
 
@@ -40,12 +40,13 @@ namespace SynergyUI
 
         private bool _heroActivateFlag;
 
-        /// <summary>可用动作位图每帧对账（2026-10-26 头顶 3D 钮改版：位图落 _cellActions 单源——
-        /// 2026-11-23 改版：图标簇状态推送消费同一位图，点击弹出文字钮组退役）：编舞选目标/放格选格/
-        /// 网络局/反问在身=清空（图标全灰）；守卫窗口=守卫候选亮（窗口独占）；常态=己方单位格——
-        /// 攻击=生物未横置攻&gt;0 且我方主阶段、发动=有主动效果且我方主阶段、守卫=仅窗口内。
-        /// 角色格：攻击=有弹药且我方主阶段、发动=技能挂主动效果、守卫=窗口内且角色在候选。
-        /// 深判定（费用/横置代价/耐久/每回合一次）留引擎裁决，位图不预判，拒绝走点击 toast。</summary>
+        /// <summary>可用动作位图每帧对账（2026-10-26 头顶按钮改版：位图落 _cellActions 单源——
+        /// 2026-11-23 改版：图标簇状态推送消费同一位图，点击弹出文字钮组退役；2026-12-14 按钮改 UGUI 跟随+池化）：编排四步——
+        /// 抑制期（编舞选目标/放格选格/网络局/反问在身）清空位图+图标全部隐藏直接返回 →
+        /// 三键效果缓存失配/脏时重算（EnsureActivateFlagCaches）→ 重建单位格位图
+        ///（RebuildUnitCellActions）→ 追加角色格位图（AppendHeroCellAction）→ 推送头顶能力图标状态。
+        /// 深判定（费用/横置代价/耐久/每回合一次）留引擎裁决，位图不预判，拒绝走点击 toast。
+        /// 2026-12-13 超长方法拆分：位图点亮细规则随段移入辅助方法注释，行为不变。</summary>
         private void ReconcileTileButtons()
         {
             if (_view == null || !BattleBoardGrid.Ready
@@ -54,12 +55,27 @@ namespace SynergyUI
                 || NetActive || IsTargetSelecting())
             {
                 _cellActions.Clear();
-                PushAbilityIconStates(); // 抑制期图标全灰（位图清空=无可用项；点击面随灰关闭）
+                PushAbilityIconStates(); // 抑制期图标全部隐藏（位图清空=无可用项；点击面随隐藏关闭）
                 return;
             }
 
             bool myMain = !_gameEnded && _view.MyTurn && _view.Phase == PhaseType.Main && !IsTargetSelecting();
             var units = _view.SelfUnits;
+            EnsureActivateFlagCaches(units);
+            RebuildUnitCellActions(units, myMain);
+            AppendHeroCellAction(myMain);
+
+            // 头顶能力图标状态推送（2026-11-23 改版：替文字钮组随行对账——位图单源喂常驻图标）
+            PushAbilityIconStates();
+        }
+        /// <summary>三键效果缓存失配/脏时重算（机制口径见 _unitActivateFlags 字段注释）：单位=发动键
+        /// 两源分记（2026-10-20 一步点击修订）——自身主动效果（发动即横置=每回合一发闸——点亮须未横置，
+        /// 镜像攻击键，横置判定在对账现场取活值）**或待发主动奖励**（自由分支 tactivate=2 条件达成入队
+        /// ——入队随引擎事件、发动无横置闸，点亮不吃横置）；角色=HeroHasActivatableSkill。
+        /// 深判定（速度门）留引擎，亮了被拒走 toast。2026-12-13 超长方法拆分：原 ReconcileTileButtons
+        /// 的「效果缓存重算」段。</summary>
+        private void EnsureActivateFlagCaches(List<BattleCardView> units)
+        {
             if (!ReferenceEquals(_activateFlagsFor, units) || _activateFlagsDirty)
             {
                 _activateFlagsFor = units;
@@ -82,6 +98,13 @@ namespace SynergyUI
                 }
                 _heroActivateFlag = P1 != null && HeroHasActivatableSkill();
             }
+        }
+        /// <summary>清空位图并重建己方单位格条目：守卫窗口=守卫候选亮（窗口独占）；常态=己方单位格
+        /// ——攻击=生物未横置攻&gt;0 且我方主阶段、发动=有主动效果且我方主阶段（横置/待发两源分记见
+        /// EnsureActivateFlagCaches）、守卫=仅窗口内。2026-12-13 超长方法拆分：原 ReconcileTileButtons
+        /// 的「单位格位图重建」段。</summary>
+        private void RebuildUnitCellActions(List<BattleCardView> units, bool myMain)
+        {
             _cellActions.Clear();
             if (units != null)
             {
@@ -104,7 +127,12 @@ namespace SynergyUI
                     _cellActions.Add(e);
                 }
             }
-
+        }
+        /// <summary>追加角色格位图（2026-10-16）：攻击=有弹药且我方主阶段、发动=技能挂主动效果、
+        /// 守卫=守卫窗口内且角色在候选（ReferenceEquals 匹配 SourcePlayer——引擎侧弹药门同源）。
+        /// 2026-12-13 超长方法拆分：原 ReconcileTileButtons 的「角色格位图」段。</summary>
+        private void AppendHeroCellAction(bool myMain)
+        {
             // 角色格位图（2026-10-16）：Attack=弹药>0、Activate=技能挂主动效果、
             // Guard=守卫窗口内且角色在候选（ReferenceEquals 匹配 SourcePlayer——引擎侧弹药门同源）
             if (P1 != null)
@@ -121,16 +149,11 @@ namespace SynergyUI
                 }
                 _cellActions.Add(hero);
             }
-
-            // 头顶能力图标状态推送（2026-11-23 改版：替文字钮组随行对账——位图单源喂常驻图标）
-            PushAbilityIconStates();
         }
 
-        /// <summary>头顶能力图标状态推送（2026-11-23 改版）：图标=常驻按钮（替退役的点击弹出文字
-        /// 钮组 BattleUnitActionButtons）——**存在=能力在身**（无攻击能力不显攻击图标；发动=有主动
-        /// 效果或待发奖励；守卫=卡面守卫资格）、**可用**=位图点亮（彩色+外圈高亮+点击面开）、
-        /// **不可用**=灰（点击穿透到格面原路由）。位图单源同旧钮组口径（主阶段/守卫窗/横置闸）。
-        /// 角色格：攻击/发动常驻存在（能力随弹药/技能在身），守卫=窗口内且角色在候选才显。</summary>
+        /// <summary>头顶能力图标状态推送（2026-11-23 改版；2026-12-14 生物显示规则）：未横置生物仅
+        /// 显示可用按钮（没有效果/当前不能发动=隐藏，横置=整簇隐藏）；非生物沿用旧「存在=能力在身」口径。
+        /// 位图单源同旧钮组口径（主阶段/守卫窗/横置闸）。</summary>
         private void PushAbilityIconStates()
         {
             var units = _view != null ? _view.SelfUnits : null;
@@ -142,10 +165,16 @@ namespace SynergyUI
                     CellActionsOf(c.X, c.Z, out var a, out var g, out var act);
                     bool fxPresent = (_unitActivateFlags.TryGetValue(c, out var hasDef) && hasDef)
                                      || (_unitPendingFlags.TryGetValue(c, out var hasPend) && hasPend);
-                    _field.SetUnitIconStates(c.RuntimeId,
-                        c.AttackAbility && IsCreatureCard(c), a,
-                        fxPresent, act,
-                        c.GuardAbility, g);
+                    if (IsCreatureCard(c))
+                    {
+                        bool show = !c.IsTapped;
+                        _field.SetUnitIconStates(c.RuntimeId, show, a, show, act, show, g);
+                    }
+                    else
+                    {
+                        _field.SetUnitIconStates(c.RuntimeId,
+                            c.AttackAbility, a, fxPresent, act, c.GuardAbility, g);
+                    }
                 }
             }
             if (P1 != null)
@@ -177,6 +206,7 @@ namespace SynergyUI
         private bool TryUnitActionIcon(string hitName)
         {
             if (!BattleUnitAbilityIcons.TryParseHit(hitName, out var kind, out var rid, out var isHero)) return false;
+            if (TutorialGuide.ActionPopupHold) return true; // 操作步弹窗未确认：吞掉图标点击，等【确定】后再操作
             if (NetActive) return false; // 网络局图标纯状态（碰撞体本就恒关——防御同旧钮组口径）
             if (isHero)
             {

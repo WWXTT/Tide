@@ -112,6 +112,8 @@ namespace TideSim
                 Deck2 = d2.Cards,
                 SkillCardId1 = d1.SkillCardId,
                 SkillCardId2 = d2.SkillCardId,
+                SkillEffectIndex1 = d1.SkillEffectIndex,
+                SkillEffectIndex2 = d2.SkillEffectIndex,
                 Strategy1 = d1.Strategy,
                 Strategy2 = d2.Strategy,
                 Seed = seed,

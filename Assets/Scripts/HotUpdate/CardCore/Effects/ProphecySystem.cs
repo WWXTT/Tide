@@ -38,12 +38,16 @@ namespace CardCore
     /// - 验证时机 = 对手下回合的**首张**出牌（TurnStart 武装、首张 CardPlay 触发）；
     /// - 对手整回合未出牌 → 到期作未命中，走 else 分支；
     /// - 多条预言同时在场：同一次首张出牌逐条验证（各自独立评估同一张卡）。
-    /// GameCore.Reset 时清空（跨局不残留）。
+    /// GameCore.Reset 时清空（跨局不残留）；事件订阅按**总线实例**记（2026-12-13，仿
+    /// MatchLogService._subscribedBus）——工程关了域重载时静态闩跨 Play 存活，而 UIBootstrap 进 Play 会
+    /// EventManager.ResetInstance 重建总线、旧订阅随旧实例消失；旧口径的布尔闩会让第二次进 Play 起
+    /// 已登记的预言不再武装、不再验证。
     /// </summary>
     public static class ProphecySystem
     {
         private static readonly List<PendingProphecy> _pending = new List<PendingProphecy>();
-        private static bool _subscribed;
+        // 已登记订阅所在的事件总线实例（见类注释末段）：同一条总线只登记一次，总线换新即重订
+        private static EventManager _subscribedBus;
 
         /// <summary>当前待验证预言（UI/调试用）</summary>
         public static IReadOnlyList<PendingProphecy> Pending => _pending;
@@ -77,11 +81,12 @@ namespace CardCore
 
         private static void EnsureSubscribed()
         {
-            if (_subscribed) return;
-            _subscribed = true;
-            EventManager.Instance.Subscribe<TurnStartEvent>(OnTurnStart);
-            EventManager.Instance.Subscribe<CardPlayEvent>(OnCardPlayed);
-            EventManager.Instance.Subscribe<TurnEndEvent>(OnTurnEnd);
+            var bus = EventManager.Instance;
+            if (ReferenceEquals(_subscribedBus, bus)) return;
+            _subscribedBus = bus;
+            bus.Subscribe<TurnStartEvent>(OnTurnStart);
+            bus.Subscribe<CardPlayEvent>(OnCardPlayed);
+            bus.Subscribe<TurnEndEvent>(OnTurnEnd);
         }
 
         private static void OnTurnStart(TurnStartEvent e)

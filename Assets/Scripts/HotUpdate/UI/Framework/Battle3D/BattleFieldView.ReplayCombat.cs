@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using CardCore;
 using Cysharp.Threading.Tasks;
@@ -9,7 +9,7 @@ using UnityEngine;
 namespace SynergyUI
 {
     /// <summary>
-    /// BattleFieldView·战斗演出回放（CombatShotPlayer 侧）：攻击者飞临/转向、持握攻击弹体、逐笔命中、守卫闪现赴挡、
+    /// BattleFieldView·战斗演出回放（CombatShotPlayer 侧）：攻击者飞临/转向、持握攻击弹体、逐笔命中、守卫飞赴挡位、
     /// 受击退让与 sin 半弧位移——只消费剧本 CombatShot 捕获好的数据，不查引擎。ref 版效果演出（伤害/回复/飞行/值浮字等）
     /// 留在 BattleFieldView.PlaybackFx.cs；单位受击选招 PlayUnitHit 亦在该文件。
     /// </summary>
@@ -18,7 +18,7 @@ namespace SynergyUI
         // ======================================== 战斗演出回放（CombatShotPlayer） ========================================
 
         /// <summary>守卫挡位偏移（镜像 CombatChoreographer.GuardCoverOffset=0.7）：原目标格心向
-        /// 攻击侧挪——与被保护者错开身位（L3-1 闪现赴挡落点）。</summary>
+        /// 攻击侧挪——与被保护者错开身位（L3-1 飞赴挡位落点）。</summary>
         private const float ReplayGuardCoverOffset = 0.7f;
 
         /// <summary>持握攻击命中后的缓冲下限（毫秒）：弹体飞行吃掉大半节拍时，受击至少露面这么久
@@ -67,10 +67,10 @@ namespace SynergyUI
         /// 受击按来向选招——主击来自攻击者、反击笔来自原目标，2026-12-13，倒地按同一来向）
         /// →幸存者飞回。持握攻击（弓/法杖，2026-12-09 晚用户定案）的攻击者不飞临、不出招：原地转向目标、
         /// 保持持握站立，攻击内容 = 弹体飞向目标 + 命中件（BattleRangedAttackFx，2026-12-13 接线）——飞到即
-        /// 进入逐笔命中，命中节拍 = 飞行时长；打完恢复朝向。守卫闪现赴挡（Blocker+Original 格：现身→挡位→归位）；角色攻击者立柱前扑脉冲
+        /// 进入逐笔命中，命中节拍 = 飞行时长；打完恢复朝向。守卫飞赴挡位（Blocker+Original 格：现身→挡位→归位）；角色攻击者立柱前扑脉冲
         ///（L3-3）。死亡退场归 Death 指令（PreOps/Ops）。旧剧本缺字段容错（Blocker null/Lethal false/
         /// Original=-1 / AttackerTint=-1 → 退化 v1 行为 / 法杖按秘法弹）。占视觉门。
-        /// 2026-12-13 结构重排（行为零漂移）：守卫赴挡=<see cref="TryFlashGuardToCover"/>、持握弹体=
+        /// 2026-12-13 结构重排（行为零漂移）：守卫赴挡=<see cref="TryPrepareGuardCover"/>、持握弹体=
         /// <see cref="FireRangedShotAsync"/>（返回命中提前量，未放弹体=-1）、逐笔命中=
         /// <see cref="PlayShotHits"/>；本方法只留飞行/转向、命中节拍与收尾归位，时序不变。</summary>
         public async UniTask PlayCombatShotAsync(CombatShot shot)
@@ -83,11 +83,16 @@ namespace SynergyUI
             BeginVisual();
             try
             {
-                // 守卫闪现赴挡（L3-1）：拦截者瞬移到原目标格向攻击侧偏移的挡位（Aura 现身件），
+                // 守卫赴挡（L3-1）：拦截者飞向原目标格向攻击侧偏移的挡位（Aura 现身件），
                 // 战后归位。守卫不在视图/旧剧本无载荷=静默跳过（退化为 v1 目标侧演出）。
-                Vector3 guardHome = Vector3.zero;
-                Transform guardWrapper = TryFlashGuardToCover(shot, attEt, out guardHome);
-                // 闪现后重解析目标锚（拦截者已在挡位——飞行临格按新位算）
+                Vector3 guardHome = Vector3.zero, guardCover = Vector3.zero;
+                Transform guardWrapper = TryPrepareGuardCover(shot, attEt, out guardHome, out guardCover);
+                if (guardWrapper != null)
+                {
+                    await ArcMoveAsync(guardWrapper, guardWrapper.position, guardCover, 0.2f, 26f); // 2026-12-15：回放同去瞬移，守卫先飞到挡位
+                    BattleVfxFx.TryPlaySummon(ManaType.Gray, guardCover + Vector3.up * SparkLift, 1f); // 现身汇聚（缺件静默）
+                }
+                // 赴挡后重解析目标锚（拦截者已在挡位——飞行临格按新位算）
                 var tgtEt = ResolveFxTarget(shot.Target);
                 Vector3 tgtAnchor = tgtEt?.ImpactAnchor
                     ?? (shot.TargetX >= 0 ? CastingAnchor(shot.TargetX, shot.TargetZ) + Vector3.up * 0.8f : Vector3.zero);
@@ -153,13 +158,14 @@ namespace SynergyUI
             finally { EndVisual(); }
         }
 
-        /// <summary>守卫闪现赴挡（PlayCombatShotAsync 的 L3-1 段；2026-12-13 结构重排抽出，行为零漂移）：
-        /// 拦截者瞬移到原目标格向攻击侧偏移的挡位（Aura 现身件），随即起防御动作（2026-12-13 同编舞赴挡改播防御片段：
-        /// <see cref="IUnitAnimator.Play"/>(Guard)；回放是快进演出、没有就位窗口，抬手段没走完就进逐笔命中，由受击片段
+        /// <summary>守卫赴挡准备（PlayCombatShotAsync 的 L3-1 段；2026-12-15 去瞬移）：计算原目标格向攻击侧
+        /// 偏移的挡位并返回拦截者（由调用方 ArcMoveAsync 快速飞过去），随即起防御动作（同编舞守卫赴挡：
+        /// <see cref="IUnitAnimator.Play"/>(Guard)；回放是快进演出，抬手段没走完就进逐笔命中，由受击片段
         /// 打断），战后由调用方归位到 guardHome。守卫不在视图/旧剧本无载荷=返回 null（静默跳过，退化为 v1 目标侧演出）。</summary>
-        private Transform TryFlashGuardToCover(CombatShot shot, EffectTarget attEt, out Vector3 guardHome)
+        private Transform TryPrepareGuardCover(CombatShot shot, EffectTarget attEt, out Vector3 guardHome, out Vector3 guardCover)
         {
             guardHome = Vector3.zero;
+            guardCover = Vector3.zero;
             Transform guardWrapper = null;
             if (shot.Blocker != null && shot.OriginalX >= 0)
             {
@@ -179,10 +185,9 @@ namespace SynergyUI
                         : origAnchor;
                     guardWrapper = guardUnit.Wrapper;
                     guardHome = guardWrapper.position;
-                    guardWrapper.position = cover;
-                    guardUnit.Anim?.Play(MonsterAction.Guard); // 赴挡即起防御（同编舞 GuardCoverFlashAsync；没挂驱动的单位跳过）
-                    BattleVfxFx.TryPlaySummon(ManaType.Gray, cover + Vector3.up * SparkLift, 1f); // 现身汇聚（缺件静默）
-                    Debug.Log($"[PlaybackFx] 守卫闪现赴挡：rid={shot.Blocker.Rid} → ({shot.OriginalX},{shot.OriginalZ}) 偏移 {ReplayGuardCoverOffset}");
+                    guardCover = cover;
+                    guardUnit.Anim?.Play(MonsterAction.Guard); // 赴挡即起防御（同编舞守卫赴挡；没挂驱动的单位跳过）
+                    Debug.Log($"[PlaybackFx] 守卫飞赴挡位：rid={shot.Blocker.Rid} → ({shot.OriginalX},{shot.OriginalZ}) 偏移 {ReplayGuardCoverOffset}");
                 }
             }
             return guardWrapper;
@@ -302,3 +307,4 @@ namespace SynergyUI
         }
     }
 }
+

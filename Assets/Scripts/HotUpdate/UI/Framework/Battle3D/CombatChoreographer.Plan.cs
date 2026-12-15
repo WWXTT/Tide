@@ -29,10 +29,10 @@ namespace SynergyUI
             public string AttackerName = "?", TargetName = "?";
             public string Summary => $"{AttackerName}→{TargetName}";
 
-            // 守卫拦截挡位（2026-10-15 改版·2026-10-21 飞行/闪现）：守卫者闪现赴挡、打完飞回归位
+            // 守卫拦截挡位（2026-10-15 改版；2026-12-15 取消瞬移）：守卫者飞赴挡位、打完飞回归位
             public bool Blocked;                        // 本次攻击被守卫拦截（Target=守卫者）
             public bool TargetTapped;                   // 守卫者横置（战斗后支付——仅演出日志记录，2026-10-15 不再停呼吸）
-            public bool GuardCover;                     // 守卫闪现赴挡已规划（false=规划失败回落：攻击者单方飞守卫临格）
+            public bool GuardCover;                     // 守卫赴挡已规划（false=规划失败回落：攻击者单方飞守卫临格）
             public (int x, int z)? GuardVictimCell;     // 挡位参照格=宣言期原目标格（挡位点=其格心向攻击侧偏移）
             public uint ReticleSubjectId;               // 瞄准贴片主体=宣言期原目标（0=角色格；守卫改写不覆盖——收尾对账用）
             // 持握攻击（弓/法杖，2026-12-13）弹药选型用：攻击者 / 守方（反击时）的来源卡费用主色——法杖元素按它认。
@@ -48,7 +48,7 @@ namespace SynergyUI
             ResolvePlanPath(plan);
 
             Debug.Log($"[CombatChoreo] 演出计划：{plan.Summary} 飞行[{(plan.Path != null ? plan.Path.Count.ToString() : "无")}]格"
-                      + (plan.Blocked ? (plan.GuardCover ? " 守卫闪现赴挡" : " 守卫规划失败回落") : "")
+                      + (plan.Blocked ? (plan.GuardCover ? " 守卫赴挡" : " 守卫规划失败回落") : "")
                       + $" 反击={plan.Counter} 攻死={plan.AttackerDead} 守死={plan.TargetDead} 溅射={plan.SplashIds.Count}"
                       + $" 攻横置={plan.AttackerTapped} 守横置={plan.TargetTapped}");
             PerformAsync(plan, _epoch).Forget();
@@ -103,9 +103,9 @@ namespace SynergyUI
             {
                 plan.Path = null; // 角色攻击：原地，目标侧受击（裁定②）
             }
-            else if (plan.Blocked && !plan.HeroTarget && TryPlanGuardApproach(plan))
+            else if (plan.Blocked && TryPlanGuardApproach(plan))
             {
-                // plan.Path/GuardCover/GuardVictimCell 已由守卫分支填（守卫闪现赴挡不规划路径）
+                // plan.Path/GuardCover/GuardVictimCell 已由守卫分支填（守卫赴原始目标格附近挡位）
             }
             else if (_pickedPath != null && _pathAttackerId == plan.AttackerId && _pathTargetId == plan.TargetId)
             {
@@ -125,27 +125,38 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>守卫挡位规划（2026-10-15 挡位定案·2026-10-21 飞行/闪现改版）：攻击者飞行
-        /// 终点=原目标格的空闲邻格（FindApproach 末格）；守卫者=瞬移闪现赴挡（挡位点=
-        /// GuardVictimCell 格心向攻击侧偏移，见 GuardCoverPoint——不规划路径）。视图数据/
-        /// 参战格缺失=失败（调用方回落：攻击者单方飞到守卫者临格开打，守卫原地挨打）。</summary>
+        /// <summary>守卫挡位规划（2026-10-15 挡位定案；2026-12-15 去瞬移）：攻击者飞行
+        /// 终点=原目标格的空闲邻格（FindApproach 末格）；守卫者飞向挡位点（GuardVictimCell 格心向攻击侧
+        /// 偏移，见 GuardCoverPoint）。视图数据/参战格缺失=失败（调用方回落：攻击者单方飞到守卫者临
+        /// 格开打，守卫原地挨打）。</summary>
         private bool TryPlanGuardApproach(CombatPlan plan)
         {
-            if (!_originalTargetCell.HasValue) return false;
+            var victim = _originalTargetCell ?? GuardVictimCellOrDefault(plan);
+            if (!victim.HasValue) return false;
+            _originalTargetCell = victim;
             var d = _view?.Invoke();
             if (d == null || !BattleBoardGrid.Ready) return false;
             var fromAtt = CellOf(plan.AttackerId);
             if (!fromAtt.HasValue) return false;
 
-            var victim = _originalTargetCell.Value;
-            plan.Path = BattlePathfinder.FindApproach(fromAtt.Value.x, fromAtt.Value.z, victim.x, victim.z,
+            plan.Path = BattlePathfinder.FindApproach(fromAtt.Value.x, fromAtt.Value.z, victim.Value.x, victim.Value.z,
                 BattlePathfinder.BlockedSetOf(d, plan.AttackerId));
-            plan.GuardVictimCell = victim;
+            plan.GuardVictimCell = victim.Value;
             plan.GuardCover = true;
-            string attEnd = plan.Path.Count > 0
+            string attEnd = plan.Path != null && plan.Path.Count > 0
                 ? $"({plan.Path[plan.Path.Count - 1].x},{plan.Path[plan.Path.Count - 1].z})" : "原地";
-            Debug.Log($"[CombatChoreo] 守卫挡位：攻击者飞往{attEnd} 守卫者闪现→({victim.x},{victim.z})原目标格挡伤害");
+            Debug.Log($"[CombatChoreo] 守卫挡位：攻击者飞往{attEnd} 守卫者飞向({victim.Value.x},{victim.Value.z})原目标格附近挡位");
             return true;
+        }
+
+        /// <summary>守卫挡位参照格兜底（2026-12-15）：拦截事件没记原目标格时，用宣言期原目标
+        /// （_declaredTargetId，0=角色）反推——避免守卫分支因缺参照格整体跳过（表现为守卫原地死、无演出）。</summary>
+        private (int x, int z)? GuardVictimCellOrDefault(CombatPlan plan)
+        {
+            if (plan.GuardVictimCell.HasValue) return plan.GuardVictimCell;
+            if (_declaredTargetId == 0)
+                return BoardLayout.CharacterCell(1 - plan.AttackerOwner);
+            return CellOf(_declaredTargetId);
         }
     }
 }

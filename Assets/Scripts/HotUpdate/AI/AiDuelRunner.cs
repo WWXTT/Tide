@@ -17,6 +17,8 @@ namespace CardCore.AI
         public List<CardData> Deck2;
         public string SkillCardId1;
         public string SkillCardId2;
+        public int SkillEffectIndex1;
+        public int SkillEffectIndex2;
         public List<DeckTokenBinding> TokenBindings1;
         public List<DeckTokenBinding> TokenBindings2;
         public AiStrategy Strategy1;
@@ -117,6 +119,7 @@ namespace CardCore.AI
                 CardCore.Attribute.Handlers.SummonTokenHandler.ResolveTemplate = CardCatalog.GetById;
                 core.InitGame(cfg.Deck1, cfg.Deck2, copiesPerCard: 1, rngSeed: cfg.Seed,
                     skillCardId1: cfg.SkillCardId1, skillCardId2: cfg.SkillCardId2,
+                    skillEffectIndex1: cfg.SkillEffectIndex1, skillEffectIndex2: cfg.SkillEffectIndex2,
                     tokenBindings1: cfg.TokenBindings1, tokenBindings2: cfg.TokenBindings2,
                     lockDeckOrder: cfg.LockDeckOrder,
                     ai1: true, ai2: true);

@@ -1483,13 +1483,18 @@ namespace CardCore
             //（与卡面直书值并集——兼容旧数据）；须在 EnsureCost 前完成（光环费/箭头累乘进计价）
             cardData.AggregateEffectAuras(false);
 
-            // 系统动作资格位（2026-11-06 opt-in 改版）：攻/守默认不带，正向列声明才有。
-            // 攻/守仅生物有意义——非生物带列记 Error 并降级（可见不炸，坏卡点名）。
-            cardData.AttackAbility = entry.attackAbility;
-            cardData.GuardAbility = entry.guardAbility;
-            if (cardData.Supertype != Cardtype.Creature && (cardData.AttackAbility || cardData.GuardAbility))
+            // 系统动作资格位（2026-12-14 用户定案：攻/守是生物**固有**能力，不再可配置）：
+            // 生物恒 true（两份存档里的 false 一律就地纠正，不再是「声明才有」）；
+            // 非生物恒 false——旧档残留 true 静默剥离（不再记 Error，这是数据口径的既定收敛）。
+            if (cardData.Supertype == Cardtype.Creature)
             {
-                TideLog.Error($"[CardLoader] {entry.id}：attackAbility/guardAbility 只属生物（当前 {cardData.Supertype}）——已降级剥离");
+                cardData.AttackAbility = true;
+                cardData.GuardAbility = true;
+            }
+            else
+            {
+                if (entry.attackAbility || entry.guardAbility)
+                    TideLog.Warn($"[CardLoader] {entry.id}：attackAbility/guardAbility 已收敛为生物固有（{cardData.Supertype} 上忽略）");
                 cardData.AttackAbility = cardData.GuardAbility = false;
             }
             // speedBonus 字段退役只读不消费（法术速度=3−槽数动态算，KindSpeedBonusOf 单源）

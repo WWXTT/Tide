@@ -1296,7 +1296,7 @@ namespace SynergyUI
             var filler = deck != null && deck.cardIds != null && deck.cardIds.Count > 0
                 ? new NetAiFiller(aiNick, deck.cardIds.ToArray(), deck.skillCardId, 60,
                     deck.tokenCardIds != null && deck.tokenCardIds.Count > 0 ? deck.tokenCardIds.ToArray() : null,
-                    deck.tokenBindings, deck.name)
+                    deck.tokenBindings, deck.name, deck.skillEffectIndex)
                 : NetAiFiller.FromPlayPool(aiNick);
             if (filler == null)
             {

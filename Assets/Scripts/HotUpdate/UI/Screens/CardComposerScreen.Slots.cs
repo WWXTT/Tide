@@ -218,6 +218,7 @@ namespace SynergyUI
             {
                 case CardKind.Creature:
                     _card.Supertype = Cardtype.Creature;
+                    _card.AttackAbility = _card.GuardAbility = true; // 2026-12-14 攻/守固有（计价固定占 1 点底盘）
                     _card.Durability = 0; // 耐久是结界专属
                     _card.SpeedBonus = 0; // 字段已退役（2026-10-15 改版：速度动态算不落字段）
                     if (_card.Illustration == "Title") _card.Illustration = null; // Title=法术/结界默认图，生物清回占位
@@ -230,7 +231,7 @@ namespace SynergyUI
                     _card.Power = null;
                     _card.Life = null;
                     _card.Durability = 0;
-                    _card.AttackAbility = _card.GuardAbility = false; // 攻/守=生物专属（2026-11-06 opt-in，切型即清）
+                    _card.AttackAbility = _card.GuardAbility = false; // 攻/守=生物固有（2026-12-14），非生物恒关
                     _card.SpeedBonus = 0;
                     _card.Illustration = "Title"; // 2026-11-06 默认图定案：法术自动选 Title（占位项可清空）
                     _card.LinkAuras = new List<LinkAuraData>(); // 法术只挂主动效果
@@ -241,7 +242,7 @@ namespace SynergyUI
                     _card.Supertype = Cardtype.Enchantment;
                     _card.Power = null;
                     _card.Life = null; // 结界=耐久体（2026-09-24 定案），不用攻/血
-                    _card.AttackAbility = _card.GuardAbility = false; // 攻/守=生物专属（2026-11-06 opt-in，切型即清）
+                    _card.AttackAbility = _card.GuardAbility = false; // 攻/守=生物固有（2026-12-14），非生物恒关
                     _card.SpeedBonus = 0; // 速度通道退役（2026-10-15 改版：结界禁主动，免费点全投耐久）
                     _card.Illustration = "Title"; // 2026-11-06 默认图定案：结界自动选 Title（占位项可清空）
                     _card.Keywords = new List<string>(); // 关键词=生物专属（2026-10-16 槽位化）

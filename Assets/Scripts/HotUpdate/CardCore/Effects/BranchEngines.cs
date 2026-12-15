@@ -50,11 +50,16 @@ namespace CardCore
         ///   x∈[1,3]=附加张数，延迟与不确定性即代价，预算不设上限）。
         /// - **附加祝福**（2026-10-08）：同附加诅咒，作用面=自己牌库、指示物=「祝福」。两引擎用到的
         ///   指示物归系统（无玩家表行），投放/触发/消耗全在本类与 CurseSystem 内部。
-    /// 组合根 EnsureRegistered（GameCore.Reset，幂等）；Then 奖励目标=合法范围内弹选（EffectExecutor.ExecuteThenRewardsAsync，2026-10-07 晚定案：AI/无头自动选首）。
+    /// 组合根 EnsureRegistered（GameCore.Reset，幂等）：事件订阅按**总线实例**记一次（2026-12-13，仿
+    /// MatchLogService._subscribedBus）——工程关了域重载时静态闩跨 Play 存活，而 UIBootstrap 进 Play 会
+    /// EventManager.ResetInstance 重建总线、旧订阅随旧实例消失；旧口径的布尔闩会让第二次进 Play 起
+    /// 引擎卡入场不再挂倒计时、生物死亡事件不再触发死亡相关评估。
+    /// Then 奖励目标=合法范围内弹选（EffectExecutor.ExecuteThenRewardsAsync，2026-10-07 晚定案：AI/无头自动选首）。
     /// </summary>
     public static class BranchEngines
     {
-        private static bool _registered;
+        // 已登记订阅所在的事件总线实例（见类注释末段）：同一条总线只登记一次，总线换新即重订
+        private static EventManager _subscribedBus;
 
         /// <summary>团结邻接计数注入（宿主接线 BoardState.AdjacentOccupantCount——核心不绑棋盘，
         /// CombatSystem.AdjacentResolver 同惯例；BattleController/TideHeadlessDriver 成对设置/清空）。
@@ -105,10 +110,11 @@ namespace CardCore
 
         public static void EnsureRegistered()
         {
-            if (_registered) return;
-            _registered = true;
-            EventManager.Instance.Subscribe<CardPutToBattlefieldEvent>(OnEnterBattlefield);
-            EventManager.Instance.Subscribe<CardDestroyEvent>(OnCreatureDestroyed);
+            var bus = EventManager.Instance;
+            if (ReferenceEquals(_subscribedBus, bus)) return;
+            _subscribedBus = bus;
+            bus.Subscribe<CardPutToBattlefieldEvent>(OnEnterBattlefield);
+            bus.Subscribe<CardDestroyEvent>(OnCreatureDestroyed);
             // 拼抢/团结已随 2026-11-08 阶段3 迁 OnRoutedEvent（时机=奖励效果时机）——
             // AttackDeclarationEvent 订阅与 OnCardCastSettled 直调均退役。
             // 倒计时 tick 已随 2026-10-26 精准切分迁 GameCore.RunStandbyAutomation 显式调用（原 TurnStartEvent 订阅退役）

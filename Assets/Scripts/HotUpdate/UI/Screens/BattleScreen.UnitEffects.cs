@@ -21,6 +21,10 @@ namespace SynergyUI
     /// </summary>
     public sealed partial class BattleScreen : UIScreen
     {
+        /// <summary>结算期召唤落位窗在途（2026-12-14）：同一时刻只开一个；嵌套触发=回落默认计划，
+        /// 避免两个落位窗互相抢 CellPicker/Region。</summary>
+        private bool _summonPlacementInFlight;
+
         /// <summary>单位可发动效果清单（三键高亮/点击单源）：引擎效果定义中时机=主动两档
         ///（Activate_Active/Activate_Instant——响应式 Activate_Response 归响应窗口不在此口）。
         /// CoreCard 缺（网络模式/异常数据）=空。</summary>
@@ -107,6 +111,35 @@ namespace SynergyUI
             RefreshField();
         }
 
+        /// <summary>结算期召唤落位（2026-12-14 用户定案）：SummonTokenHandler.ExecuteAsync 在触发式/
+        /// 奖励式召唤（无声明期计划）时回调——**等同手卡召唤生物的选格**：直接开 BattleCellPicker，
+        /// 无入口菜单、不可取消/回退（右键/ESC=自动落位），战场满=直接进墓地。返回 SummonPlacementPlan；
+        /// null=取消/无棋盘（引擎回落默认计划）。非己方控制者=null（对手/AI 召唤照默认）。</summary>
+        private async UniTask<SummonPlacementPlan> PickSummonPlacementForEffectAsync(EffectExecutionContext context, int count)
+        {
+            if (context?.Controller == null || context.Controller != P1) return null;
+            if (_summonPlacementInFlight) return null; // 嵌套触发：不叠窗，回落默认计划
+            _summonPlacementInFlight = true;
+            try
+            {
+                var source = context.Source as Card ?? context.CastCard;
+                var plan = await PickSummonCellForEffectAsync(source, count);
+                if (plan != null) return plan; // 玩家点了格，或满场=Grave 计划
+                var board = _ctrl?.Board;
+                if (board == null) return null;
+                var free = GameBoard.SummonPlacementRules.FreeCells(board, P1);
+                if (free.Count == 0) return SummonPlacementPlan.Grave(); // 满场：触发式召唤也直进墓地
+                return new SummonPlacementPlan
+                {
+                    Cells = GameBoard.SummonPlacementRules.BuildAnchorPlan(board, P1, free[0], count),
+                }; // 不选/右键=自动落位（不可取消）
+            }
+            finally
+            {
+                _summonPlacementInFlight = false;
+            }
+        }
+
         /// <summary>发动单位主动效果（本地局）：入栈后无响应候选自动双 Pass（技能发动同款）；
         /// 生物横置/结界耐久消耗随 RefreshField 对账刷新。
         /// 2026-11-14 动态数量：含动态原子的效果发动前先选目标（1..候选数，可取消=不发动），
@@ -135,9 +168,13 @@ namespace SynergyUI
                 int summonCount = GameActions.MainSummonCount(def);
                 if (summonCount > 0)
                 {
-                    var cells = await PickSummonPlacementAsync(card.CoreCard, summonCount);
-                    if (cells == null) { _toast.Show("已取消发动（落位取消）"); RefreshField(); return; }
-                    summonInteraction = new InteractionParams { SummonCells = cells };
+                    var plan = await PickSummonPlacementAsync(card.CoreCard, summonCount);
+                    if (plan == null) { _toast.Show("已取消发动（落位取消）"); RefreshField(); return; }
+                    summonInteraction = new InteractionParams
+                    {
+                        SummonCells = plan.ToGrave ? null : plan.Cells,
+                        SummonToGrave = plan.ToGrave,
+                    };
                 }
                 targets = decl.Targets;
                 dynamicCounts = decl.DynamicCounts;

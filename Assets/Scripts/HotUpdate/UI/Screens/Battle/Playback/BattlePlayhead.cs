@@ -382,7 +382,10 @@ namespace SynergyUI
                 p.RefreshField();             // 强制全量对账（终态=末帧快照，兜底口径一致）
             }
             _refreshFans?.Invoke();
-            _choreo()?.PerformCapturedNow();      // 演出兜底：捕获未开演的战斗立即演（防静默丢演出）
+            // 2026-12-15：不再在收尾 Core 里补演捕获。轮末收尾时下一轮攻击可能已宣言、帧尚未投递，
+            // 此刻捕获属于下一轮（且可能已带守卫）——从这里调 PerformCapturedNow 会提前吞掉它（且吞在
+            // 守卫事件之前），导致下一帧 CombatShot=null、守卫原地死亡无演出。实时攻击帧本身已在
+            // RunFrameAsync/LiveStageSink 调 PerformCapturedNow（Combat=null+IsAttack 也兜底），无需此处抢。
         }
 
         /// <summary>轮末尾行入列并清账（空轮即时路径与收尾共用——播放器是行序的最后关口）。</summary>

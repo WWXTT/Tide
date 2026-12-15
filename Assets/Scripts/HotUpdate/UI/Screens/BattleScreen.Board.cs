@@ -63,28 +63,30 @@ namespace SynergyUI
 
         /// <summary>3D 棋盘指针轮询（UiKit.Updater.Tick）：每帧一次共享射线——
         /// 悬停路由（单位格=四段卡信息/特殊格与功能地块=hover-info 文本），左键点击路由
-        /// （功能地块/特殊格 Region 面板/角色格角色与技能详情/地牌信息）。
+        /// （功能地块/特殊格 Information 查阅/角色格角色与技能详情/地牌信息）。
         /// UI 命中让路且不收钮（销毁按钮会吞掉 onClick，原口径）；单位模型 collider 已拆，
         /// 打格反查是既定通路。2026-11-23 图标改版：头顶能力图标常驻（BattleUnitAbilityIcons，
         /// 可用态开点击面；命中名 unit-act-* 前置路由=TryUnitActionIcon，位图=ReconcileTileButtons）。
         /// 2026-10-18 安卓滑动输入：鼠标/触摸统一走 BattlePointer（触摸点击=抬起裁决、
         /// 落点=手指原始点位；PC 口径零变化）。</summary>
+        /// <remarks>2026-12-13 超长方法拆分：让路/闸门/射线各段拆为下方私有步骤方法，编排按原语句序调用（早退 return 闸改 bool 返回）。</remarks>
         private void PollFieldPointer()
         {
             BattlePointer.Sample(); // 鼠标/触摸统一采样（同帧幂等）——本屏与选择循环共源
+            // 守卫窗口：暂时关闭己方手牌扇射线（按钮条件本就全灭；透明底板/悬停卡会盖住
+            // 棋盘上的守卫格，导致 overUI 拦掉守卫点击）。窗口结束立即恢复。
+            _selfFan?.SetRaycastsEnabled(!(_decision != null && _decision.GuardWindowOpen));
             _decision?.PollProbe(); // 取证心跳（2026-10-17 口径，2026-10-18 B3 收口进决策中枢；快照供数在装配处）
 
-            // 拖拽让路（2026-11-15 全拖拽改版）：手牌拖卡期间棋盘悬停/点击全让——落点由
-            // IEndDrag 裁决（HandleFanDragEnd 内 ConsumeConfirm 吞同帧抬起，防漏当棋盘点击）
-            if (_selfFan != null && _selfFan.Dragging)
-            {
-                _hoverProv.Clear();
-                PollDragConfirmOrCancel(); // PC 左键确认/右键取消+失权自动取消（2026-11-15 拖拽释放）
-                UpdateDragVisual(); // 3D 箭头+可放置波标（阶段H：卡不跟手，箭头接管引导）
-                return;
-            }
-            HideDragVisual();
-
+            if (TryPollPointerGiveWays()) return; // 牌库预览收口（恒 false）
+            if (TryPollPointerOverlayGates()) return; // Information 让路+五段式开场闸（开场接管=true）
+            if (TryPollPointerActionGates()) return; // 动作位图对账+编舞目标/选格/UI 三闸（让路=true）
+            PollPointerBoardRay(); // 射线裁决+守卫窗/悬停/点击路由（收尾段）
+        }
+        /// <summary>牌库预览收口：真实目标选择触发时自动关闭渲染目标选择。恒返回 false
+        ///（2026-12-14 起手牌拖拽让路整段删除，方法名保留调用序）。</summary>
+        private bool TryPollPointerGiveWays()
+        {
             // 牌库预览条让路（2026-10-26 定案：真实的目标选择触发时自动关闭渲染目标选择）：
             // 列表型（Region 选择）+棋盘型（守卫窗/选格/攻击选目标）任一在身即收
             if (_deckPreviewOwner >= 0 && ((_regionSelector != null && _regionSelector.IsOpen)
@@ -92,7 +94,13 @@ namespace SynergyUI
                 || (_choreo != null && _choreo.IsTargeting)
                 || (_decision != null && _decision.GuardWindowOpen)))
                 CloseDeckPreview();
-
+            return false;
+        }
+        /// <summary>Information 让路与五段式开场闸：3D 接管态（守卫窗/选格/攻击箭头）Information 关闭让位
+        ///（Region 选择在身不关）；开场段指针交开场导演、悬停层清空防残文案。返回 true=指针已被开场导演消费。
+        /// 2026-12-13 超长方法拆分：原 PollFieldPointer 的「Information 让路+开场闸」段（块内 return 改 return true）。</summary>
+        private bool TryPollPointerOverlayGates()
+        {
             // Information 让路（2026-11-03 需求4）：3D 接管态（守卫窗/选格/攻击箭头）Information
             // 关闭让位；Region 选择在身不关——候选条收起（btn-hide）时允许查阅（需求6，与预览条口径相反）
             if (_infoCtl != null && _infoCtl.IsOpen && ((_cellPicker != null && _cellPicker.Active)
@@ -106,27 +114,40 @@ namespace SynergyUI
                 // 指针交开场导演（deckpick- 选卡组分发/其余点击=演出段快进），悬停层清空防残文案。
                 _hoverProv.Clear();
                 _opening.PollPointer();
-                return;
+                return true;
             }
-
+            return false;
+        }
+        /// <summary>可用动作位图对账与三道让路闸：先 ReconcileTileButtons（3D 动作钮单源每帧对账），
+        /// 再依次编舞目标选择/选格器/UI 命中三闸——命中任一即清悬停层并让路。返回 true=指针已被某闸消费。
+        /// 2026-12-13 超长方法拆分：原 PollFieldPointer 的「动作位图+三闸」段（块内 return 改 return true）。</summary>
+        private bool TryPollPointerActionGates()
+        {
             ReconcileTileButtons(); // 可用动作位图每帧对账先行（3D 动作钮触发/内容/关闭单源；让路路径同样收钮）
             if (_choreo != null && _choreo.IsTargeting)
             {
                 _hoverProv.Clear(); // 攻击目标选择中：悬停/点击由编舞器消费（寻路箭头跟随），本屏路由让路
-                return;
+                return true;
             }
             if (_cellPicker != null && _cellPicker.Active)
             {
                 _hoverProv.Clear(); // 放地/出牌选格中：点击由选格器消费（箭头跟随+候选格高亮），本屏路由让路
-                return;
+                return true;
             }
             if (BattlePointer.OverUI) // UI 让路口径统一（2026-10-22 B2）：无参 IsPointerOverGameObject
                 // 触摸下基本恒 false（不采手指位），与选择循环（BattlePointer）口径分裂——曾致触摸经
                 // UGUI 区漏判为棋盘点击；OverUI 在本方法开头 Sample() 已刷新（鼠标/触摸同源）。
             {
                 _hoverProv.Clear();
-                return;
+                return true;
             }
+            return false;
+        }
+        /// <summary>射线裁决与路由（收尾段）：相机/视图缺失守卫 → 共享射线取格名 → 守卫窗归决策中枢
+        ///（守卫图标前置路由）→ 悬停路由 + 左键确认点击路由 HandleFieldClick。
+        /// 2026-12-13 超长方法拆分：原 PollFieldPointer 的「射线+路由」段（段内 return 保持原样）。</summary>
+        private void PollPointerBoardRay()
+        {
             var cam = BattleStageDirector.WorldCam;
             if (cam == null || _view == null)
             {
@@ -184,6 +205,7 @@ namespace SynergyUI
         /// （常驻，可用态才开点击面）执行动作，处理器经 OnUnitActionButton 沿用既有入口；其余落点走
         /// 原信息展示语义）。功能地块/特殊格/地牌/施放图标路由不变。
         /// 2026-11-15 地牌 UI 回退：恢复 5 个六边形格（4 色地牌格 + Any），点地牌格开该格 Information。</summary>
+        /// <remarks>2026-12-13 超长方法拆分：功能地块/命中格处理拆为下方私有步骤方法，编排按原语句序调用。</remarks>
         private void HandleFieldClick(string hitName, Vector3 hitPoint = default)
         {
             CloseDeckPreview(); // 旧牌库预览条随 2026-11-03 牌组进 Information 退役——留收口兜底（恒空转）
@@ -191,39 +213,56 @@ namespace SynergyUI
             // 头顶能力图标命中前置（2026-11-23）：可用态才开点击面——命中即可用，执行动作
             if (TryUnitActionIcon(hitName)) return;
 
-            // 功能地块（BattleHudRow 中线状态行：结束回合格可点；两时间/连锁速度格纯展示——
-            // 未认领名走 TryParseTile 失败分支收弹窗，无需另接点击）
-                if (hitName == "hud-tile-end-turn")
-                {
-                    Debug.Log("[HUD地块] 点击：结束回合");
-                    // 按压反馈同棋盘格（2026-11-12）：改名认领格走 PlayHud 直喂 Transform——
-                    // 纯视觉先于各闸（对手回合被拦也照压=点击有响应），不改路由不进结算链
-                    BattleTilePress.PlayHud(BattleHudRow.EndTurnTile);
-                    CloseRegion();
-                    if (IsTargetSelecting()) return; // Region 抉择/反问在身：先完成选择再推进（非模态须自防重入）
-                    if (NetActive) { OnEndTurnFan().Forget(); return; } // 网络局：视图闸在 NetEndTurn（Core 侧门不适用）
-                    // 仅己方回合可点（2026-10-14 定案）：对手回合就地提示，不再静默吞（引擎闸仍在 OnEndTurnFan 兜底）
-                if (Core == null || _ctrl == null || _ctrl.TurnPlayer != P1)
-                {
-                    _toast.Show("对手回合进行中，暂不可结束回合");
-                    return;
-                }
-                OnEndTurnFan().Forget();
-                return;
-            }
+            if (TryHandleHudTileClick(hitName)) return; // 功能地块（结束回合格）——2026-12-13 超长方法拆分
 
-            // 施放占格类型图标（2026-10-15 发动格拆除）：点击=该方发动区列卡（Region 面板——反制指向/查看入口，
-            // 原发动格点击入口随格拆除迁移至此）
+            // 施放占格类型图标（2026-10-15 发动格拆除）：点击=该方发动区列卡（2026-12-15 起走 Information
+            // 「发动中」查阅——原 Select 浏览面板删除；反制指向/查看入口，原发动格点击入口随格拆除迁移至此）
             var casting = _hoverProv.CastingCardAt(hitName);
             if (casting != null)
             {
-                OpenRegion(RegionKind.Activation, BoardLayout.OwnerOf(casting.X, casting.Z) == 0 ? P1 : P2);
+                OpenInformationActivation(BoardLayout.OwnerOf(casting.X, casting.Z) == 0 ? P1 : P2);
                 return;
             }
 
             int x, z;
             if (!TryParseTile(hitName, out x, out z)) { CloseRegion(); return; }
 
+            HandleBoardCellClick(x, z); // 格按压反馈/特殊格/单位格/地牌格/收口——2026-12-13 超长方法拆分
+        }
+        /// <summary>功能地块点击（BattleHudRow 中线状态行：结束回合格可点；两时间/连锁速度格纯展示——
+        /// 未认领名走 TryParseTile 失败分支收弹窗）。返回 true=点击已被结束回合格分支消费
+        ///（块内各路径均以 return true 收口）。
+        /// 2026-12-13 超长方法拆分：原 HandleFieldClick 的「hud-tile-end-turn 功能地块」段
+        ///（块内 return 改 return true，缩进随新宿主规整）。</summary>
+        private bool TryHandleHudTileClick(string hitName)
+        {
+            // 功能地块（BattleHudRow 中线状态行：结束回合格可点；两时间/连锁速度格纯展示——
+            // 未认领名走 TryParseTile 失败分支收弹窗，无需另接点击）
+            if (hitName == "hud-tile-end-turn")
+            {
+                Debug.Log("[HUD地块] 点击：结束回合");
+                // 按压反馈同棋盘格（2026-11-12）：改名认领格走 PlayHud 直喂 Transform——
+                // 纯视觉先于各闸（对手回合被拦也照压=点击有响应），不改路由不进结算链
+                BattleTilePress.PlayHud(BattleHudRow.EndTurnTile);
+                CloseRegion();
+                if (IsTargetSelecting()) return true; // Region 抉择/反问在身：先完成选择再推进（非模态须自防重入）
+                if (NetActive) { OnEndTurnFan().Forget(); return true; } // 网络局：视图闸在 NetEndTurn（Core 侧门不适用）
+                // 仅己方回合可点（2026-10-14 定案）：对手回合就地提示，不再静默吞（引擎闸仍在 OnEndTurnFan 兜底）
+                if (Core == null || _ctrl == null || _ctrl.TurnPlayer != P1)
+                {
+                    _toast.Show("对手回合进行中，暂不可结束回合");
+                    return true;
+                }
+                OnEndTurnFan().Forget();
+                return true;
+            }
+            return false;
+        }
+        /// <summary>命中棋盘格后的格内处理：整格按压反馈（纯视觉 fire-and-forget）→ 特殊格分流
+        /// HandleZoneCellClick → 无动作单位格收面板 → 地牌格 Information/旧取证日志 → 收口 CloseRegion。
+        /// 2026-12-13 超长方法拆分：原 HandleFieldClick 的「命中格处理」段（x/z 由编排方法解析后传入）。</summary>
+        private void HandleBoardCellClick(int x, int z)
+        {
             // 格子按压反馈（2026-11-11 木桩测试需求）：命中任意格（单位/地牌/特殊/角色/空格）
             // 整格按下-回弹、挂件随格同动——纯视觉 fire-and-forget，在 role 分发前触发，
             // 不改任何路由分支、不进结算链
@@ -254,7 +293,7 @@ namespace SynergyUI
             }
             CloseRegion();
         }
-        /// <summary>特殊格点击：墓地/除外/发动区/卡组/额外区→Region 面板；角色格→技能详情+操作组。
+        /// <summary>特殊格点击：墓地/除外/发动区/卡组/额外区→Information 查阅窗；角色格→技能详情+操作组。
         /// 2026-10-17 点击门槛（用户定案）：墓地/除外须有卡才开列表面（无卡=点击无反馈，信息走悬停）；
         /// 卡组是隐藏区，只有存在被展示的卡（RevealRules 信息轴）才开——列表只列被展示的卡。
         /// 额外区（2026-10-22 衍生物模板区·原技能格位）：有模板卡才开（同墓地/除外门槛）。
@@ -306,8 +345,11 @@ namespace SynergyUI
             var step = TutorialGuide.Active ? TutorialGuide.Current : null;
             if (step != null)
             {
-                // attacker 空=宽松步（2026-10-17 教学两段式：任意己方生物可攻击——与引擎闸 GateAttack 同口径）
-                if (step.type == "attack" && !string.IsNullOrEmpty(step.attacker) && step.attacker != card.CardId)
+                // attacker 空=宽松步（2026-10-17 教学两段式：任意己方生物可攻击——与引擎闸 GateAttack 同口径）。
+                // 2026-12-14：行内实例 id 带 #N（衍生物如 C_7EC71003#4），配置写模板 id——必须同时认模板 id，
+                // 否则 UI 预检会把合法衍生物误判成“暂不可操作”（引擎 TutorialGuide.MatchesCard 已认模板）。
+                if (step.type == "attack" && !string.IsNullOrEmpty(step.attacker)
+                    && step.attacker != card.CardId && step.attacker != DataOf(card)?.ID)
                 {
                     _toast.Show($"引导要求用 {TutorialGuide.NameOf(step.attacker)} 攻击（{card.Name} 暂不可操作）");
                     return;

@@ -20,7 +20,9 @@ namespace CardCore.Editor
     /// ① 事件投影（NetEventProjector）产出完整无损；② 快照（NetSnapshotBuilder）与活体对账；
     /// ③ intent 通道（NetworkIntentApplier）与直调 GameActions 等价；④ 反问回环（ITargetSelectorEx）；
     /// ⑤ 开局握手（NetMatchHandshake：卡组引用闭包校验——缺卡/唯一键超额/原子行摘要漂移/回显篡改拒绝；
-    ///   同名卡重复=2026-10-11 构筑规则③合法，2026-10-26 对齐后须通过）。
+    ///   同名卡重复=2026-10-11 构筑规则③合法，2026-10-26 对齐后须通过）；
+    /// ⑥ 对局中客人断线判负（2026-12-13 补：NetRoom.OnDisconnect 传引擎座位——两种落座下都是断开方判负、
+    ///   留守方胜；见 RunDisconnectSection）。
     /// 全部走真实序列化路径：MemoryPack DTO → NetworkSerializer 信封 → FrameCodec 4B 前缀帧 →
     /// 流式解码（半包/粘包切分）→ 反序列化 → 逐字段深度比较。
     /// 菜单：Tools/网络协议回环验证。
@@ -69,6 +71,7 @@ namespace CardCore.Editor
                 // 二期 B（v18 EventFeed）：人类座位/观战=FxOnly（演出白名单子集）——测试钩子已删，
                 // 6/7 段断言改为白名单语义 + MatchLogFull 终局全量行；隐藏过滤函数覆盖改走直调取证。
                 RunSocketSection();
+                RunDisconnectSection(deck); // 2026-12-13：对局中客人断线判负（引擎座位口径）的回归用例
                 RunNetFilmSection(); // 二期 C：FxOnly 流 → NetFilmSource 帧生产/行归帧/录制回填（数据层）
                 RunPasswordSection();
                 RunM3Section();
@@ -1401,6 +1404,123 @@ namespace CardCore.Editor
             finally
             {
                 server.Stop();
+            }
+        }
+
+        // ============================================================
+        // 第六a段（2026-12-13）：对局中客人断线判负——引擎座位口径的回归用例
+        // 背景：NetRoom.OnDisconnect 把「椅子号」传给 NetBattleChannel.EndByDisconnect，而后者按「引擎座位」
+        // （Player1=0）找断开方；引擎座位=椅子号是否本局先手（StartMatch 映射），先手随先手方式/掷币变化——
+        // 修复（改传 conn.MatchSeat）前，1 号椅先手的局里断线判负落在还连着的对家身上。本段两种落座各跑一局，
+        // 两局里「客人椅子号 ≠ 客人引擎座位」都成立（修复前必判反）：
+        //   ① 房主=椅0、客人=椅1，先手方式=2（椅 1 先手→客人=引擎座位 0）→ 客人断开，胜者=引擎座位 1（房主）；
+        //   ② 房主=椅1、客人=椅0，先手方式=2（椅 1 先手→客人=引擎座位 1）→ 客人断开，胜者=引擎座位 0（房主）。
+        // 先手方式按椅子号定（NetBattleChannel.BeginDeckPickPhase：1=椅 0 先手 2=椅 1 先手 0=掷币），不看房主身份——
+        // v17 起房主可落任意椅，所以「房主坐椅 1 + 方式 1」其实是客人先手（椅子号=引擎座位，对旧写法无判别力）。
+        // 夹具口径：房主进房必须自报 IsHost（v17 房主身份不跟座位走；未自报时服务器回落「椅 0 现占者」——
+        // 用例②里坐椅 0 的是客人，不自报就会把客人当房主，房主发先手设置被拒）。
+        // 判据：引擎终局事件（GameOverEvent 的 Winner/Loser 引擎座位 + Reason=Concede）、房间相位 Finished、
+        // 留守方仍在线并看到断开座位离线。房主断开=解散整房（不判胜负），不在本段。
+        // ============================================================
+        private static void RunDisconnectSection(List<CardData> deck)
+        {
+            Section("6a. 对局中客人断线判负（引擎座位口径）");
+            var deckIds = deck.Select(c => c.ID).Distinct().Take(30).ToArray();
+            var submit = new MsgDeckSubmit
+            {
+                DeckName = "断线判负验证",
+                CardIds = deckIds,
+                Digest = NetMatchHandshake.ComputeDeckDigest(deckIds),
+            };
+            // { 房主椅, 客人椅, 先手方式（1=椅 0 先手 2=椅 1 先手）, 期望胜者引擎座位 }
+            int[][] cases = { new[] { 0, 1, 2, 1 }, new[] { 1, 0, 2, 0 } };
+            foreach (var c in cases)
+            {
+                int hostChair = c[0], guestChair = c[1], firstMove = c[2], expectWinnerSeat = c[3];
+                string tag = $"断线判负〔房主椅{hostChair}/客人椅{guestChair}/先手方式{firstMove}〕";
+                var server = new NetSessionServer("verify-disc", null);
+                server.Start(0); // OS 分配空闲口
+                SocketTestClient host = null, guest = null;
+                int overCount = 0, winSeat = -1, loseSeat = -1;
+                GameOverReason overReason = default;
+                Action<GameOverEvent> onGameOver = e =>
+                {
+                    overCount++;
+                    winSeat = NetEntityMapper.SeatOf(e.Winner);
+                    loseSeat = NetEntityMapper.SeatOf(e.Loser);
+                    overReason = e.Reason;
+                };
+                EventManager.Instance.Subscribe<GameOverEvent>(onGameOver);
+                try
+                {
+                    host = new SocketTestClient(); host.Connect(server.Port);
+                    guest = new SocketTestClient(); guest.Connect(server.Port);
+                    host.Send(NetworkMessageType.JoinRoom, new MsgJoinRoom { RoomId = "verify-disc", WantSeat = hostChair, Nickname = "H", IsHost = true });
+                    PumpAndReceive(server, 300, host);
+                    guest.Send(NetworkMessageType.JoinRoom, new MsgJoinRoom { RoomId = "verify-disc", WantSeat = guestChair, Nickname = "G" });
+                    host.Send(NetworkMessageType.RoomSettings, new MsgRoomSettings { FirstMoveMode = firstMove, ShuffleMode = 0, Seed = 1 });
+                    PumpAndReceive(server, 300, host, guest);
+                    var hostSeat = host.LastRoomState?.Players?.FirstOrDefault(p => p != null && p.Seat == hostChair);
+                    var guestSeat = host.LastRoomState?.Players?.FirstOrDefault(p => p != null && p.Seat == guestChair);
+                    Assert(hostSeat != null && guestSeat != null && hostSeat.IsHost && !guestSeat.IsHost,
+                        $"{tag}：房主身份在房主椅 {hostChair}（进房自报，不回落椅 0）");
+                    Assert(host.LastRoomState != null && host.LastRoomState.Phase == (int)NetRoomPhase.Waiting
+                        && host.LastRoomState.FirstMoveMode == firstMove,
+                        $"{tag}：房间 Waiting、先手方式已设为 {firstMove}");
+                    guest.Send(NetworkMessageType.RoomReady, new MsgRoomReady { Ready = true });
+                    for (int i = 0; i < 100 && host.LastRoomState?.GuestReady != true; i++)
+                        PumpAndReceive(server, 30, host, guest);
+                    Assert(host.LastRoomState?.GuestReady == true, $"{tag}：客人就绪落定");
+                    // 空载荷传 (object)null（同 6a：new object() 会走 MemoryPack 序列化抛异常被静默吞掉）
+                    host.Send<object>(NetworkMessageType.RoomStart, null);
+                    for (int i = 0; i < 100 && (host.LastRoomState == null || host.LastRoomState.Phase != (int)NetRoomPhase.DeckSubmit); i++)
+                        PumpAndReceive(server, 30, host, guest);
+                    Assert(host.LastRoomState?.Phase == (int)NetRoomPhase.DeckSubmit, $"{tag}：进入选卡组相位");
+                    if (host.LastRoomState?.Phase != (int)NetRoomPhase.DeckSubmit) continue;
+
+                    host.Send(NetworkMessageType.DeckSubmit, submit);
+                    guest.Send(NetworkMessageType.DeckSubmit, submit);
+                    for (int i = 0; i < 100 && (host.Manifest == null || guest.Manifest == null || host.LastSnapshot == null); i++)
+                        PumpAndReceive(server, 30, host, guest);
+                    host.MyEngineSeat = host.Manifest?.OwnSeat ?? -1;
+                    guest.MyEngineSeat = guest.Manifest?.OwnSeat ?? -1;
+                    Assert(host.Manifest != null && guest.Manifest != null && host.LastSnapshot != null
+                        && server.Room.Phase == NetRoomPhase.Playing,
+                        $"{tag}：对局进行中（双方收到清单、房主已收首快照）");
+                    if (host.Manifest == null || guest.Manifest == null || server.Room.Phase != NetRoomPhase.Playing) continue;
+
+                    int guestEngineSeat = guest.MyEngineSeat;
+                    int firstChair = firstMove == 1 ? 0 : 1; // 先手按椅子号定（方式 1=椅 0、2=椅 1）
+                    Assert(guestEngineSeat == (guestChair == firstChair ? 0 : 1) && guestEngineSeat != guestChair,
+                        $"{tag}：客人椅子号 {guestChair} ≠ 客人引擎座位 {guestEngineSeat}（本用例对「按椅子号找断开方」的旧写法有判别力）");
+                    Assert(GameCore.Instance != null && GameCore.Instance.StateManager.CurrentState == GameState.Running,
+                        $"{tag}：断开前引擎处于 Running");
+
+                    guest.Close(); // 客人对局中断开
+                    for (int i = 0; i < 200 && server.Room.Phase != NetRoomPhase.Finished; i++)
+                        PumpAndReceive(server, 30, host);
+                    Assert(server.Room.Phase == NetRoomPhase.Finished, $"{tag}：断开后房间收口到 Finished");
+                    Assert(overCount == 1 && loseSeat == guestEngineSeat && winSeat == expectWinnerSeat
+                        && overReason == GameOverReason.Concede,
+                        $"{tag}：断开方（引擎座位 {guestEngineSeat}）判负、留守方（引擎座位 {expectWinnerSeat}）胜"
+                        + $"（实际 终局事件×{overCount} 胜={winSeat} 负={loseSeat} reason={overReason}）");
+                    var guestSeatInfo = host.LastRoomState?.Players?.FirstOrDefault(p => p != null && p.Seat == guestChair);
+                    Assert(!host.Disconnected && host.LastRoomState != null
+                        && host.LastRoomState.Phase == (int)NetRoomPhase.Finished
+                        && (guestSeatInfo == null || !guestSeatInfo.Connected),
+                        $"{tag}：留守方仍在线、房态 Finished、断开座位显示离线");
+                }
+                catch (Exception ex)
+                {
+                    Assert(false, $"{tag}：异常 {ex.GetType().Name}: {ex.Message}");
+                }
+                finally
+                {
+                    EventManager.Instance.Unsubscribe<GameOverEvent>(onGameOver);
+                    host?.Close();
+                    guest?.Close();
+                    server.Stop();
+                }
             }
         }
 

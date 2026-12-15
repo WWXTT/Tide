@@ -138,39 +138,19 @@ namespace SynergyUI
             if (skill == null) { _toast.Show("本局无英雄技能"); return; }
             if (skill.IsTapped) { _toast.Show("技能本回合已发动"); return; }
 
-            // 主动效果计数（CardData 口径——与 HeroSkillSystem.SkillEffectsOf 同谓词）；
-            // 转换后 def 同序对齐，供抉择文案显示各效果锚价（与引擎现付同源）
+            // 2026-12-15：技能只允许发动编辑期预选的那条主动效果（服务端 Player.HeroSkillEffectIndex
+            // 在 InitGame 注入；SkillEffectsOf 运行期已收敛为单条），客户端不再弹多效果选择；
+            // 只做效果存在性守卫，intent 固定 EffectIndex=0（对预选后的单条列表）。
             var data = DataOf(skill);
-            var defs = data != null ? CardEffectConverter.ConvertAll(data.Effects, data.ID) : null;
-            int count = 0;
-            var names = new List<string>();
-            var fees = new List<string>();
-            if (data?.Effects != null)
-                foreach (var e in data.Effects)
-                {
-                    int timing = e?.TriggerTiming ?? -1;
-                    if (timing != (int)TriggerTiming.Activate_Active
-                        && timing != (int)TriggerTiming.Activate_Instant) continue;
-                    string name = string.IsNullOrEmpty(e.DisplayName) ? $"效果 {count + 1}" : e.DisplayName;
-                    var def = defs != null && count < defs.Count ? defs[count] : null;
-                    names.Add(name);
-                    fees.Add(def != null ? SkillFeeZh(def) : "付费");
-                    count++;
-                }
-            if (count == 0) { _toast.Show("技能无可发动效果"); return; }
-
-            int effectIndex = 0;
-            if (count > 1)
+            var active = HeroSkillSystem.SkillActiveEffects(data);
+            int preselect = d.Self?.HeroSkillEffectIndex ?? 0;
+            if (active.Count == 0 || preselect < 0 || preselect >= active.Count)
             {
-                var options = new List<string>();
-                for (int i = 0; i < names.Count; i++)
-                    options.Add($"{names[i]}（{fees[i]}·速度0）");
-                int? picked = await PickRegionOptionAsync("选择要发动的效果", options);
-                if (picked == null) return;
-                effectIndex = picked.Value;
+                _toast.Show("技能无可发动效果");
+                return;
             }
             _netClient.Send(NetworkMessageType.IntentActivateHeroSkill,
-                new MsgIntentActivateHeroSkill { EffectIndex = effectIndex });
+                new MsgIntentActivateHeroSkill { EffectIndex = 0 });
         }
 
         /// <summary>网络局结束回合（hud 结束格）。</summary>

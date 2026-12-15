@@ -173,6 +173,7 @@ namespace SynergyUI
         {
             List<CardData> deck = null;
             string skillCardId = null; // 玩家卡组的英雄技能标记（2026-10-07 卡牌化；随机兜底=null）
+            int skillEffectIndex = 0;
             List<DeckTokenBinding> tokenBindings = null; // P9b 衍生物槽绑定（随机兜底=null）
             if (_selectedDeckName != null)
             {
@@ -190,6 +191,7 @@ namespace SynergyUI
                 else
                 {
                     skillCardId = data.skillCardId;
+                    skillEffectIndex = data.skillEffectIndex;
                     if (data.tokenBindings != null && data.tokenBindings.Count > 0)
                         tokenBindings = data.tokenBindings;
                 }
@@ -201,6 +203,7 @@ namespace SynergyUI
             BattleEntry.ChallengeDifficulty = _difficulty;
             BattleEntry.ChallengeDeck = deck; // null=StartLocalFan 兜底随机
             BattleEntry.ChallengeSkillCardId = skillCardId;
+            BattleEntry.ChallengeSkillEffectIndex = skillEffectIndex;
             BattleEntry.ChallengeTokenBindings = tokenBindings; // P9b：与 ChallengeDeck 成对消费
             BattleStageDirector.EnterBattleAsync(() => Manager.Show<BattleScreen>()).Forget();
         }

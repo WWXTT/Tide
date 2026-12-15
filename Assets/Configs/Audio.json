@@ -125,8 +125,11 @@
   "preload": [
     "Draw",
     "HitLight",
+    "HitHeavy",
     "DeathUnit",
+    "DeathHero",
     "Win",
+    "Lose",
     "UiClick",
     "UiConfirm",
     "UiCancel",

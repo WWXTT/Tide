@@ -41,6 +41,11 @@ namespace SynergyUI
     {
         private readonly Transform _root;
         private readonly Dictionary<uint, UnitVisual> _units = new Dictionary<uint, UnitVisual>();
+        // 生物模型（含 Animator/人形状态机）对象池（2026-12-14）：单位离场不再 Destroy/Instantiate 模型，
+        // 归还到按 prefab 分组的池，复用前由 HumanoidUnitAnimator.ResetForReuse 清死亡/横置/随机序列。
+        private const int UnitModelPoolCap = 8;
+        private Transform _modelPoolRoot;
+        private readonly Dictionary<GameObject, Stack<GameObject>> _modelPools = new Dictionary<GameObject, Stack<GameObject>>();
         private readonly Dictionary<int, HeroVisual> _heroes = new Dictionary<int, HeroVisual>(); // key=归属 0/1
         private readonly Material[] _heroMats = new Material[2]; // 每方着色克隆唯一实例（建柱即上色+对账收养共用，随 Dispose 销毁）
         private readonly HashSet<int> _fatigueBusy = new HashSet<int>(); // 疲劳演出在途 owner（重入只补浮字，2026-10-17）
@@ -60,7 +65,7 @@ namespace SynergyUI
             public int X, Z, Dirs, Owner;
         }
 
-        private readonly Dictionary<uint, ArrowEntry> _creatureArrows = new Dictionary<uint, ArrowEntry>(); // 生物箭头地面件（钉 tile，按单位 id 差量对账）
+        private readonly Dictionary<uint, ArrowEntry> _creatureArrows = new Dictionary<uint, ArrowEntry>(); // 连接箭头地格件（生物/结界，钉 tile，按单位 id 差量对账）
         private readonly HashSet<uint> _arrowSeen = new HashSet<uint>();   // 本轮对账在场集合（stale 判定）
         private readonly List<uint> _arrowStale = new List<uint>();        // 离场单位回收清单（复用缓冲）
         private int _lastSkipLogFrame = -1;
@@ -68,7 +73,7 @@ namespace SynergyUI
         // 动作入口沿革：格前 →（2026-10-23 点单位弹 BattleUnitActionPopup）→（2026-10-26）
         // BattleUnitActionButtons 点击弹出文字钮组 →（2026-11-23 用户定案）**文字钮组退役**，
         // 攻/发动/守卫三图标常驻头顶（BattleUnitAbilityIcons——本类持有：生物挂 wrapper、
-        // 角色经 SetHeroIconStates 外挂 Map 总根钉 HeroStatsAnchor 位，状态由 BattleScreen 推）。
+        // 角色经 SetHeroIconStates 走 BattleWorldUi 跟随按钮（锚=HeroStatsAnchor），状态由 BattleScreen 推）。
 
         // 施放占格类型图标（2026-10-15 发动格拆除：整个 2×6 兼任发动区；2026-10-17 两改：
         // 立绘立牌→程序描边边框→Element 预制体平贴图标）：Element.prefab 面朝上平躺贴格面，
@@ -131,6 +136,9 @@ namespace SynergyUI
         private const float ClashFontSize = 2.25f;
         private const float LuckRollFontSize = 3f;
 
+        /// <summary>战场数字统一配色（2026-12-14 用户定案）：等同原值=白、高于=绿、低于=红——
+        /// 红绿沿用既有 StatDownColor/StatUpColor（与伤害/回复浮字同源，不另造色）；baseValue=null 恒白。
+        /// 生物攻/血/结界耐久传 BasePower/BaseLife，角色 HP 传 GameCore.InitialLife（初始生命原值）。</summary>
         private static string StatSpan(int value, int? baseValue)
         {
             if (!baseValue.HasValue) return value.ToString();
@@ -168,7 +176,7 @@ namespace SynergyUI
                     else Object.DestroyImmediate(a.Inst);
                 }
             _creatureArrows.Clear(); // 钉在 tile 上不随 _root 销毁，须自清
-            foreach (var v in _units.Values) v.DestroyStatLabels(); // 格面读数三槽钉 tile，同口径自清（2026-10-26 迁格）
+            foreach (var v in _units.Values) { v.DestroyCardPlate(); v.DestroyStatLabels(); } // UI 读数/按钮归还 BattleWorldUi 池（显式清兜 fake-null）；卡背挂战场根须显式销毁
             _units.Clear();
             foreach (var h in _heroes.Values)
                 if (h != null && h.Mat != null)
@@ -206,6 +214,8 @@ namespace SynergyUI
                 if (Application.isPlaying) Object.Destroy(_root.gameObject);
                 else Object.DestroyImmediate(_root.gameObject);
             }
+            _modelPools.Clear(); // 池根随 _root 销毁，清引用防跨局（2026-12-14 模型对象池）
+            _modelPoolRoot = null;
         }
 
         /// <summary>幂等全量对账；返回是否实际应用（数据空/棋盘未就绪=false）。</summary>
@@ -278,7 +288,7 @@ namespace SynergyUI
             Debug.Log($"[BattleField] 对账：单位 己{d.SelfUnits.Count}/敌{d.OppUnits.Count}"
                       + $"（新建{createdU} 移动{movedU} 销毁{removedU}{(createdU > 0 ? " 最近模型=" + lastModel : "")}）"
                       + $" 地牌 己{d.SelfLands.Count}/敌{d.OppLands.Count}"
-                      + $" 地块高亮{BattleTileFx.GlowOn} 元素图标{BattleTileFx.IconCount} 生物箭头{_creatureArrows.Count}"
+                      + $" 地块高亮{BattleTileFx.GlowOn} 元素图标{BattleTileFx.IconCount} 连接箭头{_creatureArrows.Count}"
                       + $" 施放类型图标{d.CastingCards.Count}"
                       + $" 牌库 己{d.Self.DeckCount}/敌{d.Opp.DeckCount}"
                       + $" 生命 己{d.Self.Life}/敌{d.Opp.Life}"
@@ -351,7 +361,8 @@ namespace SynergyUI
             return _tmpFontOk;
         }
 
-        /// <summary>头顶 world-space TMP（默认字体缺失时禁用并告警一次——数字/ASCII 文案）。</summary>
+        /// <summary>头顶 world-space TMP（默认字体缺失时禁用并告警一次——数字/ASCII 文案）。
+        /// 现建件只剩浮字（FloatTextAsync）；带烘焙节点的 world 文字走 <see cref="BindWorldLabel"/>。</summary>
         private static TextMeshPro CreateStatsText(Transform parent, float height)
         {
             if (!EnsureTmpFont()) return null;
@@ -359,20 +370,38 @@ namespace SynergyUI
             var go = new GameObject("stats");
             go.transform.SetParent(parent, false);
             go.transform.localPosition = new Vector3(0f, height, 0f);
-            // 朝向归 stats 自己（2026-10-15 定案）与父层旋转解耦；2026-10-26 用户定案改竖直：
-            // 不再俯仰对相机（45° 俯拍机位下 billboard 文字斜躺），只按相机方位角定 yaw——
-            // 竖直面直立可读；初始朝向仅作相机未就绪时的兜底。
-            var cam = BattleStageDirector.WorldCam;
-            if (cam != null)
-                go.transform.rotation = StatsBillboard.UprightFacing(go.transform.position, cam.transform.position);
-            else
-                go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            go.AddComponent<StatsBillboard>();
+            FaceWorldText(go.transform);
             var tmp = go.AddComponent<TextMeshPro>();
             tmp.fontSize = 5f;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.color = Color.white;
             return tmp;
+        }
+
+        /// <summary>烘焙 world 文字节点接线（2026-12-13 常驻开场件预制体化）：BattleMode.prefab/Opening 下
+        /// 带 <see cref="TextMeshPro"/> 的节点（选卡组提示签 prompt、卡堆名签 label）——字号/对齐/颜色由
+        /// 预制体携带，本口只补挂朝向组件并钉初始朝向，返回其 TextMeshPro（节点无文字组件/默认字体
+        /// 缺失=null，调用方降级为无名签）。朝向组件走运行时挂载（prefab 保持零热更脚本引用）。</summary>
+        public static TextMeshPro BindWorldLabel(Transform node)
+        {
+            if (node == null || !EnsureTmpFont()) return null;
+            var tmp = node.GetComponent<TextMeshPro>();
+            if (tmp == null) return null;
+            FaceWorldText(node);
+            return tmp;
+        }
+
+        /// <summary>world 文字朝向归自己（2026-10-15 定案）与父层旋转解耦；2026-10-26 用户定案改竖直：
+        /// 不再俯仰对相机（45° 俯拍机位下 billboard 文字斜躺），只按相机方位角定 yaw——竖直面直立
+        /// 可读；初始朝向仅作相机未就绪时的兜底（180°=可读面朝 -Z）。现建件与烘焙件共用。</summary>
+        private static void FaceWorldText(Transform t)
+        {
+            var cam = BattleStageDirector.WorldCam;
+            if (cam != null)
+                t.rotation = StatsBillboard.UprightFacing(t.position, cam.transform.position);
+            else
+                t.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            if (t.GetComponent<StatsBillboard>() == null) t.gameObject.AddComponent<StatsBillboard>();
         }
 
         /// <summary>头顶文本竖直朝向（2026-10-15 billboard 定案 → 2026-10-26 用户改竖直·不朝向

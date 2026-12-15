@@ -11,7 +11,7 @@ namespace SynergyUI
     /// 教学表现层目标解析器（2026-11-21 遮罩/高亮/暂停计划 v0.3 §2.1/§3）：3D token →
     /// 世界包围盒（遮罩窗）/ renderer 集合（选择描边）/ 格集合（格环叠加）。
     /// 词表（只收 3D）：
-    /// · hero / oppHero——角色柱（模型+读数 TMP 都在 bounds 内）；
+    /// · hero / oppHero——角色柱+脚下六边形（模型/读数 TMP/站立格 tile；2026-12-14 起连带站立格）；
     /// · unit:{卡id或实例id}——场上生物（wrapper 下全部 renderer 包围盒；模板 id 命中多实例=多张联包）；
     /// · tmp:{宿主}——宿主身上的 3D TMP 文字（unit 三槽读数 / 角色柱读数）；找不到时回落宿主包围盒；
     /// · cell:{x}:{z} / zone:role|activation|right|mid|p1-land / board / units——（p1-field 已随 2026-12-03 场地概念移除）
@@ -31,19 +31,16 @@ namespace SynergyUI
             error = null;
             if (string.IsNullOrEmpty(token)) { error = "空 token"; Warn(verbose, error); return false; }
 
-            if (token == "hud:phase")
+            if (token == "hero" || token == "oppHero")
             {
-                // 中线 HUD 阶段显示格（2026-11-23 验收：basics 步 10 讲解回合阶段只显该地块）——
-                // HUD 行=世界空间 3D tile（MeshRenderer 在场），剪影/包围盒与棋盘格同机制
-                var tile = BattleHudRow.PhaseTile;
-                var r = tile != null ? tile.GetComponentInChildren<Renderer>() : null;
-                if (r == null) { error = "阶段显示格未建"; Warn(verbose, error); return false; }
-                bounds = r.bounds;
+                // 角色窗=角色柱+脚下六边形（2026-12-14 用户定案：剪影/交互 AABB 都连带站立格——
+                // 柱 renderer 不含棋盘 tile，旧版只框柱身=遮罩开洞露出悬空角色、脚下格仍糊）
+                int owner = token == "hero" ? 0 : 1;
+                if (!HeroBounds(owner, out bounds, out error, verbose)) return false;
+                var baseTile = HeroBaseRenderer(owner);
+                if (baseTile != null) bounds.Encapsulate(baseTile.bounds);
                 return true;
             }
-
-            if (token == "hero" || token == "oppHero")
-                return HeroBounds(token == "hero" ? 0 : 1, out bounds, out error, verbose);
 
             if (token.StartsWith("tmp:"))
             {
@@ -77,14 +74,6 @@ namespace SynergyUI
             renderers = null;
             error = null;
             if (string.IsNullOrEmpty(token)) { error = "空 token"; Warn(verbose, error); return false; }
-
-            if (token == "hud:phase")
-            {
-                var tile = BattleHudRow.PhaseTile;
-                if (tile == null) { error = "阶段显示格未建"; Warn(verbose, error); return false; }
-                renderers = tile.GetComponentsInChildren<Renderer>().Where(r => r != null).ToList();
-                return renderers.Count > 0;
-            }
 
             if (token == "hero" || token == "oppHero")
             {
@@ -137,6 +126,21 @@ namespace SynergyUI
             error = $"未知 token：{token}";
             Warn(verbose, error);
             return false;
+        }
+
+        /// <summary>遮罩剪影 renderer 集合（2026-12-14 用户定案）：在 <see cref="TryResolveRenderers"/> 的
+        /// 通用集合上，hero/oppHero 追加**脚下六边形**（角色站立格 tile 的 renderer）——遮罩开洞从
+        /// 只露柱身改为「角色+站立格」一起清晰；高亮仍走通用集合（描边只框角色本体）。
+        /// 其余 token 与通用集合完全一致。</summary>
+        public static bool TryResolveMaskRenderers(string token, out List<Renderer> renderers, out string error, bool verbose = true)
+        {
+            if (!TryResolveRenderers(token, out renderers, out error, verbose)) return false;
+            if (token == "hero" || token == "oppHero")
+            {
+                var baseTile = HeroBaseRenderer(token == "hero" ? 0 : 1);
+                if (baseTile != null && !renderers.Contains(baseTile)) renderers.Add(baseTile);
+            }
+            return renderers.Count > 0;
         }
 
         // ======================================== 格集合（zone/cell 词 → 格） ========================================
@@ -255,6 +259,16 @@ namespace SynergyUI
             if (!view.TryGetHeroVisual(owner, out var root, out _))
             { error = $"英雄柱未建（owner={owner}）"; Warn(verbose, error); return false; }
             return Encapsulate(root.GetComponentsInChildren<Renderer>(), out bounds);
+        }
+
+        /// <summary>角色站立格（脚下六边形）的 tile renderer——2026-12-14 用户定案：角色遮罩/交互窗
+        /// 连带站立格。格由 BoardLayout.CharacterCell 定位；棋盘点在役且 tile 已建时返回，否则 null
+        /// （未装台/格被藏：调用方按「只有柱身」降级，不因缺格失败）。</summary>
+        private static Renderer HeroBaseRenderer(int owner)
+        {
+            var cell = BoardLayout.CharacterCell(owner);
+            var tile = BattleTileFx.TileOf(cell.x, cell.z);
+            return tile != null ? tile.GetComponent<Renderer>() : null;
         }
 
         private static bool UnitBounds(string id, out Bounds bounds, out string error, bool verbose)

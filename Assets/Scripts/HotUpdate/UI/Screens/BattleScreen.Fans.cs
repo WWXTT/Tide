@@ -19,7 +19,7 @@ namespace SynergyUI
     /// <summary>
     /// BattleScreen·出牌主流程：我方主操作闸、出牌收尾、法术宣言与自动落位、地牌选色与落定。
     /// 投影刷新住 BattleScreen.Projection.cs，可用性判定住 .FanGate.cs，手牌动作住 .FanActions.cs，
-    /// 拖放住 .DragDrop.cs，教学期按钮轮询住 .TutorialChrome.cs。类总览见 BattleScreen.cs。
+    /// 教学期按钮轮询住 .TutorialChrome.cs。类总览见 BattleScreen.cs。
     /// </summary>
     public sealed partial class BattleScreen : UIScreen
     {
@@ -145,13 +145,14 @@ namespace SynergyUI
             _toast.Show("已自动落位发动区");
             SpellDeclarationFlow(view, modeIndex, pickedX: picked.x, pickedZ: picked.z).Forget();
         }
-        /// <summary>法术发动声明流：发动位/模式/费用已过 → 预览态（贴片预览——手牌路径=玩家所选格，
-        /// 墓地路径自动 first-free + 手牌扇藏卡=「卡已放发动区」观感）→ 声明期目标收集（逐原子问选，
-        /// 可取消）→ 取消=撤销发动（PlayCard 未调：使用宣言触发等声明副作用零，选格单一并
+        /// <summary>法术发动声明流：发动位/模式/费用已过 → 教学闸预检 → 预览态（贴片预览——手牌路径=
+        /// 玩家所选格，墓地路径自动 first-free + 手牌扇藏卡=「卡已放发动区」观感）→ 声明期目标收集
+        ///（逐原子问选，可取消）→ 取消=撤销发动（PlayCard 未调：使用宣言触发等声明副作用零，选格单一并
         /// 作废，回退绝对干净）→ 确认=预览贴片无缝转正 + PlayCardFinal（真声明：进发动区+上栈+PinCard
         /// 钉所选格）→ SettleResponseWindow（连锁检测=引擎现状；无连锁结算期扣费+粒子+效果表现）。
         /// 无交互原子（全取/随机/全 defer）：收集器同步完成空表——预览同帧转正零可见闪烁
-        ///（UniTask 同步前缀保证）。</summary>
+        ///（UniTask 同步前缀保证）。2026-12-13 超长方法拆分：教学闸/召唤落位/确认转正拆为
+        /// 私有辅助方法（落格预览三行留编排体内），await 次序与取消/异常清理路径不变。</summary>
         private async UniTaskVoid SpellDeclarationFlow(BattleCardView view, int modeIndex,
             int pickedX = -1, int pickedZ = -1)
         {
@@ -160,12 +161,7 @@ namespace SynergyUI
             if (core == null || P1 == null || card == null) return;
 
             // 教学闸预检（声明期先验——防选完目标才被引擎拒；PlayCard 内终审保留同口径）
-            if (RuleHooks.TutorialPlayGate?.Invoke(P1, card) is string gateReject)
-            {
-                _pendingPins.Remove(card.RuntimeId); // 选位单作废（手选发动位路径）
-                _toast.Show($"教学引导：{gateReject}");
-                return;
-            }
+            if (TutorialGateRejectsSpell(card)) return;
 
             // 落格：手牌路径=玩家所选格（选格单已登记）；无选格单自动 first-free 落位
             var (cellX, cellZ) = pickedX >= 0 ? (pickedX, pickedZ) : PreviewCastingCell();
@@ -186,36 +182,9 @@ namespace SynergyUI
                     return;
                 }
 
-                // v20 召唤落位（2026-11-20 计划 §3.2）：主序列含召唤原子 → 逐只点选落格；
-                // 取消=撤销发动（同 decl==null 清理——0 事件/0 费）；确认才带 Interaction 进
-                // PlayCardFinal（事件在引擎内照常发）。无空格=不发动（与 LAE 候选空 0 行同口径）。
-                int summonCount = GameActions.SpellMainSummonCount(card, modeIndex);
-                if (summonCount > 0)
-                {
-                    var summonCells = await PickSummonPlacementAsync(card, summonCount);
-                    if (summonCells == null)
-                    {
-                        _field?.HideCastingPreview();
-                        _selfFan?.SetCardActive(card.RuntimeId, true);
-                        _pendingPins.Remove(card.RuntimeId);
-                        RefreshLocal();
-                        return;
-                    }
-                    decl.Interaction = new InteractionParams { SummonCells = summonCells };
-                }
+                if (await ResolveSummonInteractionAsync(card, modeIndex, decl)) return; // 召唤落位取消=撤销发动（清理已在召唤步骤按取消路径完成）
 
-                // 确认：预览贴片转正（选格单经 PlayCardFinal 声明成功 PinCard——PlaceCasting 钉优先落同格）
-                _field?.PromoteCastingPreview(card, cellX, cellZ);
-                if (!PlayCardFinal(view, decl.Targets, modeIndex, decl.DynamicCounts, decl.Interaction))
-                {
-                    // 声明被引擎终审拒（如弃牌代价·手牌无目标）：镜像取消路径清理。转正件已进
-                    // _castings 正片表，HideCastingPreview 够不着——走 InterruptCasting 即清口
-                    // （CardActivationFailedEvent 同款）；拒绝零引擎事件，贴片/藏卡不会随后续
-                    // 对账自愈（2026-10-26 bug：失败后手牌空+发动标识滞留）。
-                    _field?.InterruptCasting(card.RuntimeId);
-                    _selfFan?.SetCardActive(card.RuntimeId, true);
-                    RefreshLocal();
-                }
+                ConfirmSpellDeclaration(view, card, modeIndex, decl, cellX, cellZ);
             }
             catch (Exception ex)
             {
@@ -224,6 +193,69 @@ namespace SynergyUI
                 _field?.HideCastingPreview();
                 _selfFan?.SetCardActive(card.RuntimeId, true);
                 _pendingPins.Remove(card.RuntimeId);
+                RefreshLocal();
+            }
+        }
+        /// <summary>教学闸预检（声明期先验——防选完目标才被引擎拒；PlayCard 内终审保留同口径）：
+        /// 被拒=选位单作废（手选发动位路径）+提示。2026-12-13 超长方法拆分：原 SpellDeclarationFlow
+        /// 的「教学闸预检」段。</summary>
+        private bool TutorialGateRejectsSpell(Card card)
+        {
+            if (RuleHooks.TutorialPlayGate?.Invoke(P1, card) is string gateReject)
+            {
+                _pendingPins.Remove(card.RuntimeId); // 选位单作废（手选发动位路径）
+                _toast.Show($"教学引导：{gateReject}");
+                return true;
+            }
+            return false;
+        }
+        /// <summary>v20 召唤落位（2026-11-20 计划 §3.2；2026-12-14 满场直进墓地）：主序列含召唤原子 →
+        /// 逐只点选落格（PickSummonPlacementAsync）；取消=撤销发动（同 decl==null 清理——0 事件/0 费）→
+        /// 返回 true 由调用方中止；确认才把 Interaction 写入 decl（随声明入栈、结算期 SummonTokenHandler
+        /// 逐只按序落位；战场已满=SummonToGrave，不选格直接落墓）。2026-12-13 超长方法拆分：原
+        /// SpellDeclarationFlow 的「召唤落位」段。</summary>
+        private async UniTask<bool> ResolveSummonInteractionAsync(Card card, int modeIndex,
+            DeclarationTargets decl)
+        {
+            int summonCount = GameActions.SpellMainSummonCount(card, modeIndex);
+            if (summonCount > 0)
+            {
+                var plan = await PickSummonPlacementAsync(card, summonCount);
+                if (plan == null)
+                {
+                    _field?.HideCastingPreview();
+                    _selfFan?.SetCardActive(card.RuntimeId, true);
+                    _pendingPins.Remove(card.RuntimeId);
+                    RefreshLocal();
+                    return true;
+                }
+                decl.Interaction = new InteractionParams
+                {
+                    SummonCells = plan.ToGrave ? null : plan.Cells,
+                    SummonToGrave = plan.ToGrave,
+                };
+            }
+            return false;
+        }
+        /// <summary>确认：预览贴片转正（选格单经 PlayCardFinal 声明成功 PinCard——PlaceCasting 钉
+        /// 优先落同格）+ PlayCardFinal 真声明（进发动区+上栈+PinCard 钉所选格）；被引擎终审拒
+        ///（如弃牌代价·手牌无目标）=镜像取消路径清理——转正件已进 _castings 正片表，HideCastingPreview
+        /// 够不着，走 InterruptCasting 即清口（CardActivationFailedEvent 同款）；拒绝零引擎事件，
+        /// 贴片/藏卡不会随后续对账自愈（2026-10-26 bug：失败后手牌空+发动标识滞留）。
+        /// 2026-12-13 超长方法拆分：原 SpellDeclarationFlow 的「确认转正+声明」段。</summary>
+        private void ConfirmSpellDeclaration(BattleCardView view, Card card, int modeIndex,
+            DeclarationTargets decl, int cellX, int cellZ)
+        {
+            // 确认：预览贴片转正（选格单经 PlayCardFinal 声明成功 PinCard——PlaceCasting 钉优先落同格）
+            _field?.PromoteCastingPreview(card, cellX, cellZ);
+            if (!PlayCardFinal(view, decl.Targets, modeIndex, decl.DynamicCounts, decl.Interaction))
+            {
+                // 声明被引擎终审拒（如弃牌代价·手牌无目标）：镜像取消路径清理。转正件已进
+                // _castings 正片表，HideCastingPreview 够不着——走 InterruptCasting 即清口
+                // （CardActivationFailedEvent 同款）；拒绝零引擎事件，贴片/藏卡不会随后续
+                // 对账自愈（2026-10-26 bug：失败后手牌空+发动标识滞留）。
+                _field?.InterruptCasting(card.RuntimeId);
+                _selfFan?.SetCardActive(card.RuntimeId, true);
                 RefreshLocal();
             }
         }

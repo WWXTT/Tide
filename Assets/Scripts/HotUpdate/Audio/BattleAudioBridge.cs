@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using CardCore;
 using SynergyUI;
@@ -62,6 +62,17 @@ namespace Tide.HotUpdate
 
             // 进战斗固定从平静起（重开/换局同样复位）；激昂由 OnView 单向切。战斗曲播放权归本桥，
             // ScreenMusic 只负责教学压音量——防从设置/暂停返回触发屏激活时把激昂顶回平静。
+            AudioService.PlayMusic(BgmId.BattleCalm);
+        }
+
+        /// <summary>教学败局重开（2026-12-14）：终局 OnGameOver 已 PlayOutro 淡出并清空当前曲；失败重进
+        /// 考验时必须复位终局/激昂闩并重新播战斗曲，否则 BGM 永久缺失且激昂判定也不再触发。</summary>
+        public void RestartForRetry()
+        {
+            if (_disposed) return;
+            _gameOver = false;
+            _fierce = false;
+            _heroDeathFrame = -1;
             AudioService.PlayMusic(BgmId.BattleCalm);
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CardCore.Attribute;
+using Cysharp.Threading.Tasks;
 
 namespace CardCore.Attribute.Handlers
 {
@@ -8,9 +9,11 @@ namespace CardCore.Attribute.Handlers
     /// 召唤衍生物（SummonToken）——时点接线配套原子（原 PutToBattlefield 枚举位收编）。
     ///
     /// 设计定案：
-    /// - 落位口径（2026-11-20 计划 §3.1）：**声明期计划** Interaction.SummonCells（人类落位窗/LAE
-    ///   计划行写入）逐只按序钉格，竞态被占取最近空格兜底；**无计划**（触发式/奖励/旧路径/AI 默认）
-    ///   走 SummonPlacementRules.DefaultCell（旧 2×3 母巢块/贪心聚集算法原样搬入——行为不变）。
+    /// - 落位口径（2026-11-20 计划 §3.1；2026-12-14 结算期落位/墓地选项）：**声明期计划**
+    ///   Interaction.SummonCells（人类落位窗/LAE 计划行写入）逐只按序钉格，竞态被占取最近空格兜底；
+    ///   **触发式/奖励式**（无计划）在本地人类局由 ExecuteAsync 弹结算期落位窗（PickPlacementAsync），
+    ///   可逐只点选/自动填充/直接进墓地；AI/无头/网络/回放=无计划走 SummonPlacementRules.DefaultCell
+    ///   （旧 2×3 母巢块/贪心聚集算法原样搬入——行为不变）。战场已满=不弹窗，直接进墓地（规则）。
     /// - 数量/计价口径（2026-11-20）：**并列位**数量任意正整数；**奖励位**（branch.then 奖励/附加
     ///   祝福载荷）数量恒 1（UI 锁定+保存/装载双闸；本 handler 按 Max(1,Value) 同口径兜底），
     ///   模板单只计价=推导费+2（CardCostService.SummonUnitPrice 单源）须 ≤ 分支奖励上限
@@ -38,6 +41,12 @@ namespace CardCore.Attribute.Handlers
     {
         /// <summary>token 模板解析器：StringValue（模板卡 ID）→ CardData。由组合根注入；null 时静默跳过。</summary>
         public static Func<string, CardData> ResolveTemplate;
+
+        /// <summary>结算期落位选择口（2026-12-14 用户定案：触发式召唤也要给玩家选落位）：
+        /// UI 注入（本地人类局）；null=默认计划（AI/无头/网络/回放）。参数=(执行上下文, 召唤只数)，
+        /// 返回 SummonPlacementPlan（Cells=落位 / ToGrave=满场直进墓地）；null=不可选/取消→回落默认。
+        /// 只在「无声明期计划 + 控制者非 AI + 非代价载荷」时调用（见 ExecuteAsync）。</summary>
+        public static Func<EffectExecutionContext, int, UniTask<SummonPlacementPlan>> PickPlacementAsync;
 
         /// <summary>引用卡槽的生效模板 ID（P9b 2026-10-29 卡组期绑定，召唤/变形两 handler 共用）。
         /// 解析序：① 卡实例绑定——来源卡（Source，法术归因时退 CastCard）持绑定表且绑定所属卡 ID
@@ -77,6 +86,69 @@ namespace CardCore.Attribute.Handlers
 
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.SummonToken;
 
+        /// <summary>异步执行（2026-12-14）：**触发式/奖励式**召唤没有声明期计划（Context.Interaction 无
+        /// SummonCells）时，向 UI 询问逐只落位，再带着计划走同步 Execute——修复「召唤衍生物效果发动时
+        /// 玩家没有落位选择窗」（此前只有法术/主动/技能的声明期 PickSummonPlacementAsync，登场/攻击等
+        /// 触发式一路走 DefaultCell 自动聚集）。AI/无头/网络/回放/代价载荷=PickPlacementAsync 未装或
+        /// 控制者 IsAI，直接同步 Execute（默认计划，行为与旧版逐字节一致）。取消/异常=回落默认计划，
+        /// 不吞效果（触发式已付费用、不可撤销）。</summary>
+        public override async UniTask ExecuteAsync(AtomicEffectInstance effect, EffectExecutionContext context)
+        {
+            if (!NeedsRuntimePlacement(context))
+            {
+                Execute(effect, context);
+                return;
+            }
+
+            int count = effect.Value <= 0 ? 1 : effect.Value;
+            SummonPlacementPlan plan = null;
+            try
+            {
+                plan = await PickPlacementAsync(context, count);
+            }
+            catch (Exception ex)
+            {
+                TideLog.Warn($"[SummonTokenHandler] 结算期落位选择异常（来源 {NameOf(context)}）——回落默认计划：{ex.Message}");
+            }
+            if (plan == null)
+            {
+                Execute(effect, context); // 取消/不可用/异常：默认计划（满场由 TryAddToBattlefield 入墓）
+                return;
+            }
+
+            // 临时挂到 context.Interaction 供同步 Execute 消费，执行完还原（不污染外层效果上下文）。
+            // ToGrave=战场已满（规则）或玩家在落位窗主动选「直接进墓地」：不选格、不取消，结算期落墓。
+            var previous = context.Interaction;
+            context.Interaction = new InteractionParams
+            {
+                SummonToGrave = plan.ToGrave,
+                SummonCells = plan.ToGrave ? null : plan.Cells,
+            };
+            try
+            {
+                Execute(effect, context);
+            }
+            finally
+            {
+                context.Interaction = previous;
+            }
+        }
+
+        /// <summary>是否需要结算期人工落位：有 UI 口 + 人类控制者 + 非代价载荷 + 战场在役 +
+        /// 尚无声明期计划。</summary>
+        private static bool NeedsRuntimePlacement(EffectExecutionContext context)
+        {
+            return PickPlacementAsync != null
+                   && context != null
+                   && context.ZoneManager != null
+                   && context.Controller != null
+                   && !context.Controller.IsAI
+                   && !context.IsCostPayload
+                   && (context.Interaction == null
+                       || (!context.Interaction.HasSummonCells && !context.Interaction.SummonToGrave))
+                   && GameBoard.MoveUnitRules.Current != null;
+        }
+
         public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
         {
             if (context.ZoneManager == null || context.Controller == null) return;
@@ -113,8 +185,11 @@ namespace CardCore.Attribute.Handlers
 
             int count = effect.Value <= 0 ? 1 : effect.Value;
             // 2026-10-05 落区写死定案：衍生物恒落战场（组合层 SummonDropZone 三档退役——
-            // 临时卡类落手牌、毁灭/除外/弹回/洗回去向原生固定，均不经组合层落区）
-            var dropZone = Zone.Battlefield;
+            // 临时卡类落手牌、毁灭/除外/弹回/洗回去向原生固定，均不经组合层落区）。
+            // 2026-12-14：声明期/触发式落位窗判定「战场已满」时 SummonToGrave=true——按规则
+            // 「还尝试入场的生物直接进入墓地」，不弹选格、不取消召唤。
+            bool summonToGrave = context.Interaction != null && context.Interaction.SummonToGrave;
+            var dropZone = summonToGrave ? Zone.Graveyard : Zone.Battlefield;
 
             var pinnedThisCast = new HashSet<(int x, int z)>(); // 本次召唤已钉格（计划模式竞态兜底排除集）
             for (int i = 0; i < count; i++)
@@ -155,6 +230,19 @@ namespace CardCore.Attribute.Handlers
                     case Zone.Deck:
                         context.ZoneManager.GetZoneContainer(context.Controller)?.Add(token, Zone.Deck);
                         context.ZoneManager.ShuffleDeck(context.Controller);
+                        break;
+
+                    case Zone.Graveyard:
+                        // 战场已满直进墓地（2026-12-14）：与 TryAddToBattlefield 满场分支同口径——
+                        // 入墓 + 失败事件；不过入场/触发式注册（从未在场）。
+                        context.ZoneManager.GetZoneContainer(context.Controller)?.Add(token, Zone.Graveyard);
+                        PublishEvent(new CardActivationFailedEvent
+                        {
+                            Card = token,
+                            Controller = context.Controller,
+                            FromZone = Zone.None,
+                            Reason = "直接进入墓地",
+                        });
                         break;
 
                     default:
@@ -242,7 +330,7 @@ namespace CardCore.Attribute.Handlers
                     Source = context.Source,
                     Tapped = token._isTapped,
                     Card = token,
-                    DropZone = dropZone == Zone.Hand || dropZone == Zone.Deck ? dropZone : Zone.Battlefield
+                    DropZone = dropZone
                 });
 
                 context.LastOutcome.AffectedTargets.Add(token);

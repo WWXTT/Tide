@@ -50,7 +50,6 @@ namespace CardCore
 
         private static readonly System.Collections.Generic.Dictionary<string, ActiveRuleAura> _active
             = new System.Collections.Generic.Dictionary<string, ActiveRuleAura>();
-        private static bool _registered;
 
         /// <summary>当前激活的规则光环（查询口：验证夹具/战报展示；每条仪典各一槽——异名共存）。</summary>
         public static System.Collections.Generic.IReadOnlyList<ActiveRuleAura> ActiveRules
@@ -181,13 +180,11 @@ namespace CardCore
             return a.str;
         }
 
-        /// <summary>组合根登记（GameCore.Reset 调，幂等）：规则组件一次性挂各自钩子（进程 lifetime）。</summary>
+        /// <summary>组合根登记（GameCore.Reset 调，幂等）：转给规则组件——幂等由组件层保证（钩子按进程、
+        /// 事件订阅按总线实例各记一次）。2026-12-13 前这里另有一道布尔闩：域重载关闭时它跨 Play 存活，
+        /// 会挡住总线重建后的重订，已删。</summary>
         public static void EnsureRegistered()
-        {
-            if (_registered) return;
-            _registered = true;
-            RuleAuraComponents.EnsureRegistered();
-        }
+            => RuleAuraComponents.EnsureRegistered();
 
         /// <summary>局重置（GameCore.Reset 调）：槽位与各规则状态跨局不残留。</summary>
         public static void Reset()
@@ -368,7 +365,13 @@ namespace CardCore
         // 固定双方名单 IsFixedBothRule 已删（2026-11-06 定案）：极性 0 行恒双方改由表行
         // Polarity 驱动（converter 矫正 value / handler 兜底 / 合成器锁选项），±1 行方向可选。
 
-        private static bool _registered;
+        // 登记态分两半（2026-12-13，仿 MatchLogService._subscribedBus）：
+        // ① RuleHooks 钩子=进程一次——钩子表是静态列表、不随总线，跨局复用（重复登记会追加重复实例）；
+        // ② 事件订阅按**总线实例**记——工程关了域重载时本静态引用跨 Play 存活，而 UIBootstrap 进 Play 会
+        //    EventManager.ResetInstance 重建总线、旧订阅随旧实例消失；旧口径单布尔闩会让第二次进 Play 起
+        //    三相消耗计数与灵视惩罚不再触发。
+        private static bool _hooksRegistered;
+        private static EventManager _subscribedBus;
 
         // 三相：各玩家各纯色的累计消耗（满 3 兑换；Player 键随局重置回收）
         private static readonly Dictionary<Player, Dictionary<ManaType, int>> _spendCounters
@@ -403,33 +406,40 @@ namespace CardCore
 
         public static void EnsureRegistered()
         {
-            if (_registered) return;
-            _registered = true;
+            if (!_hooksRegistered)
+            {
+                _hooksRegistered = true;
+
+                // 牌库顶当手牌（2026-10-29 阶段3b）：牌库作为出牌来源（不限额——牌库顶是流动窗口）
+                RuleHooks.RegisterPlaySource(new TopDeckPlaySource());
+                // 锁定：经出牌限制钩子接入 PlayCard/PlayCardInResponse（锁定原子投放）
+                RuleHooks.RegisterPlayRestriction(new LockedCardRestriction());
+                // 禁魔/禁召令（2026-10-29 1b）：出牌类型闸（同批注册——PlayCard/PlayCardInResponse 同门；
+                // 禁召 2026-11-07 改版=攻击>己方红地牌数或生命>己方绿地牌数的生物禁放，闸体见 NoCreaturePlayRestriction）
+                RuleHooks.RegisterPlayRestriction(new NoSpellPlayRestriction());
+                RuleHooks.RegisterPlayRestriction(new NoCreaturePlayRestriction());
+                // 语料原生禁令（2026-10-29 阶段2）：低费/高费 两道出牌闸
+                //（禁非生物令 2026-10-30 表行删除，闸门同批退役）
+                RuleHooks.RegisterPlayRestriction(new NoLowCostPlayRestriction());
+                RuleHooks.RegisterPlayRestriction(new NoHighCostPlayRestriction());
+                // 纳川：手牌上限 +自己蓝色地牌数（修改链，实时查询；2026-10-30 改版前=固定 15）
+                RuleHooks.RegisterHandLimitModifier(new HandLimitModifier());
+            }
+
+            var bus = EventManager.Instance;
+            if (ReferenceEquals(_subscribedBus, bus)) return;
+            _subscribedBus = bus;
 
             // 三相：己方消耗累计（出牌支付与效果元素费两路发布的 ElementPoolPayEvent 都算）
-            EventManager.Instance.Subscribe<ElementPoolPayEvent>(OnElementPaid);
+            bus.Subscribe<ElementPoolPayEvent>(OnElementPaid);
             // 归土复活不经事件订阅——由 GameCore.OnTurnEnded 在指示物倒数后显式调
             //（订阅序相对 GameCore.OnTurnEnded 随局数漂移，先后无保证）
-            // 牌库顶当手牌（2026-10-29 阶段3b）：牌库作为出牌来源（不限额——牌库顶是流动窗口）
-            RuleHooks.RegisterPlaySource(new TopDeckPlaySource());
-            // 锁定：经出牌限制钩子接入 PlayCard/PlayCardInResponse（锁定原子投放）
-            RuleHooks.RegisterPlayRestriction(new LockedCardRestriction());
-            // 禁魔/禁召令（2026-10-29 1b）：出牌类型闸（同批注册——PlayCard/PlayCardInResponse 同门；
-            // 禁召 2026-11-07 改版=攻击>己方红地牌数或生命>己方绿地牌数的生物禁放，闸体见 NoCreaturePlayRestriction）
-            RuleHooks.RegisterPlayRestriction(new NoSpellPlayRestriction());
-            RuleHooks.RegisterPlayRestriction(new NoCreaturePlayRestriction());
-            // 语料原生禁令（2026-10-29 阶段2）：低费/高费 两道出牌闸
-            //（禁非生物令 2026-10-30 表行删除，闸门同批退役）
-            RuleHooks.RegisterPlayRestriction(new NoLowCostPlayRestriction());
-            RuleHooks.RegisterPlayRestriction(new NoHighCostPlayRestriction());
-            // 纳川：手牌上限 +自己蓝色地牌数（修改链，实时查询；2026-10-30 改版前=固定 15）
-            RuleHooks.RegisterHandLimitModifier(new HandLimitModifier());
             // 负面光环两钩（毒蚀 DamageEvent 分流/霜蚀 AttackResolvedEvent）已随
             // 2026-11-02 负面仪典族整族退役删除
             // 灵视（2026-10-29 阶段3c 信息轴）：使用已展示手牌时惩罚——锚 CardPlayEvent
             //（使用宣言时点、付费前，卡仍在手牌=ExposedCounter 尚未因换区清除，
             // 恰是「使用已展示的手牌」的判定窗口；离开手牌后不追溯）
-            EventManager.Instance.Subscribe<CardPlayEvent>(OnCardPlayedForRevealedPunish);
+            bus.Subscribe<CardPlayEvent>(OnCardPlayedForRevealedPunish);
         }
 
         // ============ 灵视仪典（2026-10-29 阶段3c 信息轴）：使用已展示的手牌 → 使用者受2伤、其对手回2 ============

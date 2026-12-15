@@ -589,16 +589,20 @@ namespace CardCore
         /// <param name="p2ExtraOpeningDraws">P2 起手额外抽牌数（挑战模式）：对称起手填完后追加，
         /// 手牌无上限截断（HAND_SIZE_LIMIT 无强制点，已核实）。缺省 0 行为不变。</param>
         /// <param name="skillCardId1">P1 英雄技能卡 ID（2026-10-15 改版：任选一张法术，卡池生成落
-        /// FieldZone——不占卡组张数、不进牌库）；未标记/查无此卡/不合格（非法术或效果非恰好 1 主动）
+        /// FieldZone——不占卡组张数、不进牌库）；2026-12-15 起任意带主动效果的整卡可作技能，
+        /// 由 skillEffectIndex1 指定预选主动效果。未标记/查无此卡/预选效果不合格
         /// = 本局无技能。缺省 null。</param>
         /// <param name="skillCardId2">P2 英雄技能卡 ID，同上。</param>
+        /// <param name="skillEffectIndex1">P1 技能预选主动效果序号（0 基准；0=首条，旧卡组兼容）。</param>
+        /// <param name="skillEffectIndex2">P2 技能预选主动效果序号，同上。</param>
         /// <param name="startingPlayer">本局先手（对局准备流程硬币注入，2026-10-17）：null=Player1 历史现状；
         /// 仅在非 deferStart 分支经内部 StartGame 消费（教学预设场面走 PrepareScenarioStart 自带先手）。</param>
         public void InitGame(List<Card> deck1, List<Card> deck2, int? rngSeed = null, bool lockDeckOrder = false,
             bool skipOpeningDraw = false, bool deferStart = false,
             int p2LandCapBonus = 0, int p2ExtraOpeningDraws = 0,
             string skillCardId1 = null, string skillCardId2 = null,
-            Player startingPlayer = null, bool ai1 = false, bool ai2 = false)
+            Player startingPlayer = null, bool ai1 = false, bool ai2 = false,
+            int skillEffectIndex1 = 0, int skillEffectIndex2 = 0)
         {
             if (deck1 == null || deck2 == null)
                 throw new ArgumentNullException("卡组不能为null");
@@ -640,8 +644,8 @@ namespace CardCore
 
             // 英雄技能（2026-10-15 改版：技能=任选一张法术，卡池生成不占卡组张数/不进牌库；
             // 合成卡组兜底回落牌库抽取；未标记/查无此卡/不合格=无技能）
-            var skill1 = HeroSkillSystem.CreateSkillCard(deck1, skillCardId1);
-            var skill2 = HeroSkillSystem.CreateSkillCard(deck2, skillCardId2);
+            var skill1 = HeroSkillSystem.CreateSkillCard(deck1, skillCardId1, skillEffectIndex1);
+            var skill2 = HeroSkillSystem.CreateSkillCard(deck2, skillCardId2, skillEffectIndex2);
 
 
             // 将卡牌加入牌库区域，设置控制者（2026-10-22 额外区配套：tags 含「衍生物」的模板卡
@@ -668,8 +672,8 @@ namespace CardCore
             }
 
             // 技能卡落 FieldZone（英雄技能栏）——落位不触发入场事件、不初始化耐久
-            HeroSkillSystem.AssignSkill(this, _player1, skill1);
-            HeroSkillSystem.AssignSkill(this, _player2, skill2);
+            HeroSkillSystem.AssignSkill(this, _player1, skill1, skillEffectIndex1);
+            HeroSkillSystem.AssignSkill(this, _player2, skill2, skillEffectIndex2);
 
             // 洗牌（教学固定局 lockDeckOrder：跳过洗牌——牌库顺序=传入列表顺序，摸牌恒取牌库顶，
             // 列表前 OpeningHandSize 张即起手、之后即逐回合摸牌序列）
@@ -717,12 +721,14 @@ namespace CardCore
             List<SynergyUI.DeckTokenBinding> tokenBindings1 = null,
             List<SynergyUI.DeckTokenBinding> tokenBindings2 = null,
             bool ai1 = false, bool ai2 = false,
-            int landCap1 = 0, int landCap2 = 0)
+            int landCap1 = 0, int landCap2 = 0,
+            int skillEffectIndex1 = 0, int skillEffectIndex2 = 0)
         {
             var deck1 = CardLoader.BuildDeck(deck1Data, copiesPerCard, tokenBindings1);
             var deck2 = CardLoader.BuildDeck(deck2Data, copiesPerCard, tokenBindings2);
             InitGame(deck1, deck2, rngSeed, lockDeckOrder, skipOpeningDraw, deferStart,
-                p2LandCapBonus, p2ExtraOpeningDraws, skillCardId1, skillCardId2, startingPlayer, ai1, ai2);
+                p2LandCapBonus, p2ExtraOpeningDraws, skillCardId1, skillCardId2, startingPlayer, ai1, ai2,
+                skillEffectIndex1, skillEffectIndex2);
         }
 
         /// <summary>
@@ -876,6 +882,7 @@ namespace CardCore
                 // 英雄技能跨局不残留（2026-10-07 卡牌化）：技能卡已随上方区域 Clear 消失，
                 // 只复位运行时引用（旧 HEROSKILL_ 前缀清理随三色硬编码技能退役删除）
                 player.HeroSkillCard = null;
+                player.HeroSkillEffectIndex = 0;
             }
 
             TurnEngine.Initialize(_player1);

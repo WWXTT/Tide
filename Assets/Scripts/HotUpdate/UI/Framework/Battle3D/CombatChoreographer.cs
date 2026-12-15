@@ -32,11 +32,9 @@ namespace SynergyUI
         /// （IUnitAnimator.HoldsWhenAttacking），不出招；攻击内容交给粒子 = 弹体飞向目标 + 命中件
         /// （BattleRangedAttackFx，2026-12-13 接线：转向后从胸口前放弹体，飞到即播命中件并结算受击/数值，
         /// 命中节拍 = 飞行时长）；打完把朝向恢复成对敌默认，没有归位飞行。守方的持握反击同款（原地转向放弹体）。
-        /// 守卫拦截（2026-10-15 挡位定案·2026-10-21 闪现保留）：守卫者瞬移闪现到被攻击者
-        /// 那一格挡伤害（闪现即到，避免守卫后到达；挡位点向攻击侧偏移与被保护者错开身位——赴挡即起防御动作
-        /// IUnitAnimator.Play(Guard)，2026-12-13 用户定案：大型生物攻击包的格挡片段，抬手→保持，命中由受击片段打断；
-        /// 此前是「非人形程序动画的召唤起落、人形不做动作」，程序动画 2026-12-13 退役后人形等于干等），攻击者飞行接近
-        /// 原目标格邻格开打，战后各自飞回归位；规划失败
+        /// 守卫拦截（2026-10-15 挡位定案；2026-12-15 用户定案取消瞬移改双飞）：守卫者与攻击者同帧快速飞向
+        /// 被攻击者附近，守卫先到（守卫高速、攻击者慢速）；守卫到挡位即起防御动作 Guard，攻击者至少晚
+        /// GuardCoverReadySeconds 到达；挡位点向攻击侧偏移与被保护者错开身位，战后各自飞回归位。规划失败
         /// 回落（攻击者单方飞到守卫者临格开打）。
     ///
     /// 边界：宣攻被取消/响应窗内目标被移走→释放 hold 防幽灵；模型缺失占位胶囊=只动位姿不播
@@ -63,12 +61,13 @@ namespace SynergyUI
         /// 改一处须两处一起改）。</summary>
         private const int RangedTailFloorMs = 140;
         private const float GuardCoverOffset = 0.7f; // 守卫挡位偏移：原目标格心向攻击侧挪——与被保护者错开身位
-        private const float GuardCoverCenterPull = 0.5f; // 2026-10-30：闪现点再向盘心（屏幕中心）提半格——两侧对称收拢
-        /// <summary>守卫赴挡的就位窗口（秒）：守卫瞬移到挡位、起防御动作后，至少等到这时点才转面开打——防御片段抬手
-        /// 0.6s 到位加余量，与攻击者飞行并行、取长者。原值来自非人形召唤起落时长（RigMotionTuning.PopDuration = 0.9s）；
-        /// 程序动画 2026-12-13 退役、赴挡改播防御片段后窗口落到这里，值不变（节拍零漂移）。「窗口 + 命中提前量」须落在
-        /// 防御片段的保持段里——HumanoidBattleAnimBuilder.SelfCheck 按片段实测复核，改这个值前先看那一条。</summary>
-        private const float GuardCoverReadySeconds = 0.9f;
+        private const float GuardCoverCenterPull = 0.5f; // 2026-10-30：挡位点再向盘心（屏幕中心）提半格——两侧对称收拢
+        /// <summary>守卫赴挡就位提前量（秒，2026-12-15 取消瞬移改双飞）：守卫先以更快速度到达挡位并起
+        /// Guard 防御片段，攻击者至少晚这么久到达/命中；防御抬手约 0.6s，0.65s 留余量。旧 0.9s 是
+        /// 瞬移时代等待窗口，瞬移取消后改由守卫飞行+该提前量表达。</summary>
+        private const float GuardCoverReadySeconds = 0.65f;
+        private const float GuardFlySpeed = 26f;       // 守卫赴挡飞行速度（比普通 FlySpeed 13 快，先到）
+        private const float GuardAttackerSlowSpeed = 8f; // 守卫局攻击者速度（比普通慢，后到）
         // 24° 横置侧倾（TiltTapped）2026-10-15 退役：wrapper 恒零；横置当晚再裁=呼吸也不停，只由光波熄表达
 
         private readonly BattleFieldView _field;
@@ -92,6 +91,7 @@ namespace SynergyUI
         private uint _pathAttackerId, _pathTargetId;
         // ---- 战斗捕获态 ----
         private bool _capturing;
+        private int _captureSerial;                       // 捕获代次（2026-12-15：防旧帧迟到开演偷走下一场）
         private bool _resolved;                           // 攻击已结算（伤害已发）：参战离场=预期死亡
         private Entity _attackerEntity, _targetEntity;
         private uint _attackerId, _targetId;               // 0=角色
@@ -101,7 +101,7 @@ namespace SynergyUI
         private bool _blocked;                             // 攻击被守卫拦截（目标已改写为守卫者）
         private (int x, int z)? _originalTargetCell;       // 原攻击目标格：守卫者挡位终点（踏此格挡伤害）
         // ---- 攻击瞄准贴片（2026-10-18 晚定案：只挂攻击——放置/发动美术已够）----
-        // 守卫不改写贴片（用户定案：守卫者已瞬移赴原目标格，贴片原地即=守卫者脚下，转移=画蛇添足）
+        // 守卫不改写贴片（用户定案：守卫飞抵原目标格附近挡位，贴片仍在原目标格）
         private const uint ReticleId = 0x40000000u; // 伪键：真键=RuntimeId 小整数·角色伪键=MaxValue-i，中段不撞
         private bool _reticleUp;          // 贴片在盘
         private uint _reticleSubjectId;   // 贴片主体（0=角色格口径）——并行演出 finally 对账防代拆

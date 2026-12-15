@@ -216,6 +216,9 @@ namespace CardCore
         /// 资格/抽取/落位见 HeroSkillSystem（CanBeSkillCard/ExtractSkillCard/AssignSkill）。
         /// 运行时引用，每局 InitGame 重建；快照恢复后由 ResolveSkillCard 惰性回填。</summary>
         public Card HeroSkillCard;
+        /// <summary>英雄技能预选主动效果序号（0 基准，序=CardData 主动效果序；AssignSkill 写入，
+        /// 运行期 SkillEffectsOf 只暴露该条；0=旧档/首条兼容）。无技能卡时=0。</summary>
+        public int HeroSkillEffectIndex;
         // 玩家级 HeroSkill id 字段已删（卡牌化后无枚举可指）；发动计数=技能卡 SkillUse 指示物。
 
         /// <summary>重置疲劳计数（新对局开始时调用）。</summary>

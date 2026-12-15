@@ -65,6 +65,7 @@ namespace CardCore
             public List<KeywordGrant> KeywordGrants = new List<KeywordGrant>(); // 台账条目实例复用（capture-only）
             public uint? HeroSkillCardRuntimeId;
             public bool HeroSkillTapped;
+            public int HeroSkillEffectIndex; // 预选主动效果序号（与 Player 同口径）
 
             // 全区域（有序；牌库序即牌库列表序）
             public Dictionary<Zone, List<uint>> ZoneRuntimeIds = new Dictionary<Zone, List<uint>>();
@@ -148,6 +149,7 @@ namespace CardCore
                 ps.HeroSkillCardRuntimeId = player.HeroSkillCard.RuntimeId;
                 ps.HeroSkillTapped = player.HeroSkillCard.IsTapped();
             }
+            ps.HeroSkillEffectIndex = player.HeroSkillEffectIndex;
 
             var container = core.ZoneManager.GetZoneContainer(player);
             if (container != null)

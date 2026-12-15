@@ -138,27 +138,46 @@ namespace SynergyUI
             // 有限分支·门槛选中态：右栏=11 条门槛（表驱动——颜色筛选不适用，门槛无费用色；搜索照旧可筛）
             if (_mode == ComposeMode.LimitedBranch && _selSlot == SelKind.Gate)
             {
-                AddTableHint(_atomItems, _libraryList, "当前：填入门槛——点一条即填入（达标发奖，不达标不奖不惩）");
-                foreach (var g in ComposerCatalog.SituationGates)
-                {
-                    var captured = g;
-                    // 支付代价门 2026-11-08 效果级化放开：库独立模式也可选——代价随效果落库（EffectSlim costs）
-                    if (!SearchQuery.Match(captured.DisplayName ?? "", _filterName.text)) continue;
-                    _atomItems.Add(new TableRowData
-                    {
-                        Meta = ComposerCatalog.GateLabel(captured),
-                        Dot = DotColor(UIColor.All),
-                        Costs = null, // 门槛行无费用方格
-                        OnClick = () => ApplySituationGate(captured),
-                        H = TableRowH,
-                    });
-                }
-                if (_atomItems.Count == 1) // 只剩提示行=门槛目录为空
-                    AddTableHint(_atomItems, _libraryList, "门槛目录为空——原子表未装载门槛行（查 Console）");
+                AddGateLibraryRows();
                 Apply();
                 return;
             }
 
+            AddTrunkLibraryRows();
+            AddCompositeLibraryRows();
+            if (keepScroll) _atomRows.SetItemsKeepScroll(_atomItems.Count, i => _atomItems[i].H);
+            else Apply();
+        }
+
+        /// <summary>有限分支·门槛选中态的右栏候选行：11 条门槛逐条过搜索过滤后铺行（表驱动——颜色筛选
+        /// 不适用，门槛无费用色；门槛行无费用方格，点击即填入），目录为空补提示行。
+        /// 2026-12-13 超长方法拆分：原 RefreshLibrary 的「门槛选中态铺行」段。</summary>
+        private void AddGateLibraryRows()
+        {
+            AddTableHint(_atomItems, _libraryList, "当前：填入门槛——点一条即填入（达标发奖，不达标不奖不惩）");
+            foreach (var g in ComposerCatalog.SituationGates)
+            {
+                var captured = g;
+                // 支付代价门 2026-11-08 效果级化放开：库独立模式也可选——代价随效果落库（EffectSlim costs）
+                if (!SearchQuery.Match(captured.DisplayName ?? "", _filterName.text)) continue;
+                _atomItems.Add(new TableRowData
+                {
+                    Meta = ComposerCatalog.GateLabel(captured),
+                    Dot = DotColor(UIColor.All),
+                    Costs = null, // 门槛行无费用方格
+                    OnClick = () => ApplySituationGate(captured),
+                    H = TableRowH,
+                });
+            }
+            if (_atomItems.Count == 1) // 只剩提示行=门槛目录为空
+                AddTableHint(_atomItems, _libraryList, "门槛目录为空——原子表未装载门槛行（查 Console）");
+        }
+
+        /// <summary>主干/奖励候选行：取当前槽谓词并铺顶部上下文提示行，原子表行按锁定关键词/限重复/
+        /// 颜色/搜索过滤、与槽位可用性取交集后费用升序铺行。
+        /// 2026-12-13 超长方法拆分：原 RefreshLibrary 的「谓词+过滤+铺行」段。</summary>
+        private void AddTrunkLibraryRows()
+        {
             var pred = CurrentSlotPredicate(out var contextZh);
             if (!string.IsNullOrEmpty(contextZh)) // 顶部上下文提示行（2026-10-23 五分类：告知右栏当前填什么）
                 AddTableHint(_atomItems, _libraryList, $"当前：{contextZh}");
@@ -198,7 +217,13 @@ namespace SynergyUI
                     OnClick = () => QuickAdd(payload),
                     H = TableRowH,
                 });
+        }
 
+        /// <summary>「我的词条」分区（G5 合成器投影）：内置行后追加虚拟词条行——元数据从展开体派生、
+        /// 搜索同筛（词条跨色，v1 不参与色筛）。
+        /// 2026-12-13 超长方法拆分：原 RefreshLibrary 的「我的词条分区」段。</summary>
+        private void AddCompositeLibraryRows()
+        {
             // —— 我的词条分区（G5 合成器投影 2026-11-08 · 地基计划 §8）：内置行后追加，不新开界面。
             //    元数据从**展开体**派生（CompositeAtomProjection——价=Σ展开行单价·占槽数=展开原子数·
             //    描述=词条名+展开体行文案），不从词条自述读；搜索同筛（词条跨色，v1 不参与色筛）。
@@ -223,9 +248,6 @@ namespace SynergyUI
                     });
                 }
             }
-
-            if (keepScroll) _atomRows.SetItemsKeepScroll(_atomItems.Count, i => _atomItems[i].H);
-            else Apply();
         }
 
         /// <summary>词条落槽（G5）：v1 只作并列主干——写入 @ 引用步（value=Value 参缺省绑定）；

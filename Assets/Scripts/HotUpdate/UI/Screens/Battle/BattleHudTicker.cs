@@ -35,7 +35,7 @@ namespace SynergyUI
             BattleHudRow.SetStatusValue(BattleHudRow.TimeCol, _timeText != null ? _timeText() : "∞");
         }
 
-        /// <summary>连锁速度格（中线 x3）喂文（2026-10-15 接线）：本地引擎记速器实值——
+        /// <summary>连锁速度格（中线 x4）喂文（2026-10-15 接线；2026-12-14 对称重排后由 x3 迁 x4）：本地引擎记速器实值——
         /// 0=无连锁、N=本连锁已发动的最高速度、结算中附「·结算」标记。
         /// 未装台/缺格静默（SetStatusValue 幂等——RefreshBars/RefreshView/4Hz 三路同喂）。</summary>
         public void RefreshChainSpeed()

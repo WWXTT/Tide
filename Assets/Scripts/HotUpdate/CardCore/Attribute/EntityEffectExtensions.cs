@@ -28,17 +28,17 @@ namespace CardCore
             return 0;
         }
 
-        // ---- 战斗底盘能力（2026-09-10 攻/守效果化；2026-11-06 opt-in 改版）：资格经卡数据声明，缺省不带 ----
+        // ---- 战斗底盘能力（2026-09-10 攻/守效果化；2026-12-14 攻/守固有能力）：生物恒定具备 ----
         // 扩展方法口径（与 IsTapped 同款）：CombatSystem/AI 拿到的是 Card 基类引用。
         // 裸 Card（衍生物/临时卡，无卡数据）从严 = 无攻无守。
 
-        /// <summary>攻击资格（速度0主动效果，2026-09-16 战斗接入栈机器）：卡面声明才有（2026-11-06
-        /// opt-in 改版——生物不再默认自带）；仅生物。无资格卡不能宣言攻击。</summary>
+        /// <summary>攻击资格（速度0主动效果，2026-09-16 战斗接入栈机器）：2026-12-14 起为生物固有，
+        /// 装载端恒 true；这里仍读标志位（夹具/降级卡可造 false）。无资格卡不能宣言攻击。</summary>
         public static bool HasAttackAbility(this Card card)
             => card is CardWrapper w && w.GetData() is CardData d
                && d.Supertype == Cardtype.Creature && d.AttackAbility;
 
-        /// <summary>守卫资格（速度1响应拦截，2026-09-16）：卡面声明才有（2026-11-06 opt-in 改版）；
+        /// <summary>守卫资格（速度1响应拦截，2026-09-16）：2026-12-14 起生物固有；
         /// 守卫拦截入口按此过滤。
         /// 2026-10-29 禁守令：受禁守光环影响的控制者一侧，其生物守卫能力一并失效。</summary>
         public static bool HasGuardAbility(this Card card)

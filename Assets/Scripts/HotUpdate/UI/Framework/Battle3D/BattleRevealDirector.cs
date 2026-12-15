@@ -90,7 +90,7 @@ namespace SynergyUI
         /// zone:mid=中线信息条；zone:role=仅己方角色格（对手柱照常建、建后按 HideOpponentHero 隐藏）；
         /// zone:activation=己方单位区 12 格（发动区）；zone:right=仅己方卡组/墓/除外三格；
         /// zone:p1-land=己方地牌行**含行首彩元素格**（2026-11-09：AnyElementCell 随元素池亮——讲彩元素）；
-        /// zone:p1-field=仅己方场地格（2026-11-09 basics_07 讲场地）；hand=解手牌闸（调用方随后
+        /// zone:p1-field=仅己方场地格（2026-11-09 basics_07 讲场地；2026-12-03 场地概念移除后退役）；hand=解手牌闸（调用方随后
         /// RefreshFans）；units=解单位闸（2026-10-19 教学二「生物出场」——调用方随后 RefreshField 建单位）。
         /// 解闸类 token（zone:role/hand/units）不改变盘面保持。
         /// 独占段 token（activation/right/mid/p1-land/p1-field·2026-11-09）不含角色格——置

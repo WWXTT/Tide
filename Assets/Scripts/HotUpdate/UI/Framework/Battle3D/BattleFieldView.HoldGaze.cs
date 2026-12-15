@@ -14,7 +14,7 @@ namespace SynergyUI
     public sealed partial class BattleFieldView
     {
 
-        private static int RemoveStale(Dictionary<uint, UnitVisual> map, HashSet<uint> seen, Dictionary<uint, int> held)
+        private int RemoveStale(Dictionary<uint, UnitVisual> map, HashSet<uint> seen, Dictionary<uint, int> held)
         {
             List<uint> stale = null;
             foreach (var kv in map)
@@ -27,11 +27,15 @@ namespace SynergyUI
                 if (held.TryGetValue(id, out var n) && n > 0)
                     continue; // 演出持有（引用计数>0）：销毁时机归编舞器/吸走演出（下次对账再试）
                 var v = map[id];
+                // 模型（含 Animator/状态机）先归还对象池，再销毁 wrapper（2026-12-14）；池满/占位胶囊
+                // 不走池，ReturnUnitModel 直返，模型随 wrapper 一起销毁。
+                ReturnUnitModel(v);
                 // 2026-10-17：wrapper 可能已被外部销毁（重看介绍复现——MissingReferenceException
                 // 中断整次对账）：fake-null 视为已退场，只清字典并留痕（owner/模型名供定位来源）。
                 if (v.Wrapper != null) Object.Destroy(v.Wrapper.gameObject);
                 else Debug.LogWarning($"[BattleField] 对账发现单位 {id % 10000}（owner={v.Owner} model={v.Model?.name}）的 wrapper 已被外部销毁——仅移出字典");
-                v.DestroyStatLabels(); // 格面读数钉 tile 不随 wrapper 销毁，须自清（2026-10-26 迁格）
+                v.DestroyCardPlate(); // 卡背挂战场根（不随 wrapper 销毁），显式清
+                v.DestroyStatLabels(); // UI 读数/按钮归还池（显式清兜 fake-null）
                 map.Remove(id);
                 removed++;
             }
@@ -45,7 +49,10 @@ namespace SynergyUI
         /// 对应 Release 各弃一票（并行演出共享单位互不偷票）；RetireUnit/Dispose 全量清。
         /// hold 泄漏兜底：Dispose 点名日志。</summary>
         public void HoldUnit(uint id)
-            => _heldUnits[id] = _heldUnits.TryGetValue(id, out var n) ? n + 1 : 1;
+        {
+            _heldUnits[id] = _heldUnits.TryGetValue(id, out var n) ? n + 1 : 1;
+            if (_units.TryGetValue(id, out var v)) v.CardPlate?.SetTappedHold(true); // 演出期间冻结横置转向
+        }
 
         /// <summary>弃一票持有；计满归零移除。未知 id（已被 RetireUnit 全清/从未持有）静默无操作。</summary>
         public void ReleaseUnit(uint id)
@@ -53,22 +60,25 @@ namespace SynergyUI
             if (!_heldUnits.TryGetValue(id, out var n)) return;
             if (n <= 1) _heldUnits.Remove(id);
             else _heldUnits[id] = n - 1;
+            if (!IsHeld(id) && _units.TryGetValue(id, out var v))
+                v.CardPlate?.SetTappedHold(false); // 最后一张票释放：按已记录目标平滑转向（行动后横置）
         }
 
         /// <summary>是否仍被任一持有方 hold（引用计数&gt;0）。</summary>
         private bool IsHeld(uint id) => _heldUnits.TryGetValue(id, out var n) && n > 0;
 
-        /// <summary>单位头顶锚点世界位（2026-10-26 读数迁格后=模型头顶高+0.25：单位动作 3D 按钮组
+        /// <summary>单位头顶锚点世界位（2026-10-26 读数迁格后=模型头顶高+0.25：单位动作 UI 按钮组
         /// 取位——按钮落旧读数正上方）。未建/已退场/拆件=null（调用方自行回落）。</summary>
         public Vector3? StatsAnchorOf(uint runtimeId)
             => _units.TryGetValue(runtimeId, out var v) && v.Wrapper != null
                 ? v.Wrapper.position + Vector3.up * (v.StatsHeightY + 0.25f)
                 : (Vector3?)null;
 
-        /// <summary>角色柱头顶数值锚点世界位（同 StatsAnchorOf 口径；未建柱/拆件=null）。</summary>
+        /// <summary>角色柱头顶数值锚点世界位（同 StatsAnchorOf 口径；2026-12-14 角色生命改 UI 后按柱位
+        /// 1.3 + 0.25 计算；未建柱/拆件/柱隐藏=null，UI 标签与能力按钮随锚点自动收）。</summary>
         public Vector3? HeroStatsAnchor(int owner)
-            => _heroes.TryGetValue(owner, out var h) && h.Stats != null
-                ? h.Stats.transform.position + Vector3.up * 0.25f
+            => _heroes.TryGetValue(owner, out var h) && h.Root != null && h.Root.gameObject.activeInHierarchy
+                ? h.Root.TransformPoint(new Vector3(0f, 1.3f, 0f)) + Vector3.up * 0.25f
                 : (Vector3?)null;
 
         // ======================================== 头注视（2026-10-15 战场接线） ========================================
@@ -211,13 +221,15 @@ namespace SynergyUI
             return _heroes.TryGetValue(owner, out var v) && v.Root != null && (root = v.Root) != null;
         }
 
-        /// <summary>单位退场（吸走演出收尾）：销毁 wrapper+格面读数件+出字典+清 hold（幂等）。</summary>
+        /// <summary>单位退场（吸走演出收尾）：销毁 wrapper+归还 UI 读数组件+出字典+清 hold（幂等）。</summary>
         public void RetireUnit(uint id)
         {
             _heldUnits.Remove(id);
             if (_units.TryGetValue(id, out var v))
             {
+                ReturnUnitModel(v);
                 if (v.Wrapper != null) Object.Destroy(v.Wrapper.gameObject);
+                v.DestroyCardPlate(); // 卡背挂战场根，不随 wrapper 销毁
                 v.DestroyStatLabels();
                 _units.Remove(id);
             }
@@ -282,12 +294,12 @@ namespace SynergyUI
             return _heroes.TryGetValue(owner, out var v) && (life = v.ShownLife) != int.MinValue;
         }
 
-        // ======================================== 生物箭头（钉地） ========================================
+        // ======================================== 连接箭头（钉地，正三角面片） ========================================
 
-        /// <summary>生物卡面箭头对账（2026-10-15 用户定案）：ArrowDirs≠0 的生物（链接生物）在
-        /// 数据格 tile 上铺六向三角（复用结界 prefab 的 arrows 件；锥隐藏、环恒灭）——挂 tile 不挂
-        /// wrapper，攻击/守卫拦截跑动不跟走，移动/终局随全量对账重建。镜像口径同结界：根旋转复刻
-        /// 旧 wrapper 半场朝向（己方 180/对方 0）+ Apply 的对手 Opposite 镜像。</summary>
+        /// <summary>连接箭头对账（2026-12-14 用户定案：BattleEnchant.prefab 删除，箭头改由六边形地格上的
+        /// 正三角面片预制体表达；生物与结界同套）：ArrowDirs≠0 的单位在数据格 tile 上铺 BattleTileArrows
+        /// （六个等边三角面片，按卡面 HexDirection 亮灭），挂 tile 不挂 wrapper——攻击/守卫拦截跑动不跟走，
+        /// 移动/终局随全量对账重建。方向由组件内 ownerIsOpponent 取 Opposite，根不旋转（避免半场镜像叠乘）。</summary>
         private void ReconcileCreatureArrows(BattleViewData d)
         {
             _arrowSeen.Clear();
@@ -314,11 +326,11 @@ namespace SynergyUI
 
         private void ReconcileCreatureArrowSet(List<BattleCardView> units, int owner)
         {
-            var prefab = BattleEnchantModel.Load();
-            if (prefab == null) return; // 缺失告警由 Load 落（与结界路径同源一次）
+            var prefab = BattleTileArrowSet.LoadPrefab();
+            if (prefab == null) return; // 缺失告警由 Load 落
             foreach (var card in units)
             {
-                if (card.ArrowDirs == 0 || card.Type == Cardtype.Enchantment) continue; // 结界三件自带
+                if (card.ArrowDirs == 0) continue; // 生物/结界都走地格正三角
                 if (card.IsDead || card.X < 0 || card.Z < 0) continue;
                 _arrowSeen.Add(card.RuntimeId);
                 if (_creatureArrows.TryGetValue(card.RuntimeId, out var entry) && entry.Inst != null)
@@ -329,8 +341,8 @@ namespace SynergyUI
                     if (movedTile == null) continue;
                     entry.Inst.transform.SetParent(movedTile, false);
                     entry.Inst.transform.localPosition = new Vector3(0f, 0.006f, 0f);
-                    entry.Inst.transform.localRotation = owner == 0 ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
-                    entry.Inst.GetComponent<BattleEnchantFx>()?.Apply((HexDirection)card.ArrowDirs, owner == 1, false);
+                    entry.Inst.transform.localRotation = Quaternion.identity;
+                    entry.Inst.GetComponent<BattleTileArrowSet>()?.Apply((HexDirection)card.ArrowDirs, owner == 1);
                     entry.X = card.X; entry.Z = card.Z; entry.Dirs = card.ArrowDirs; entry.Owner = owner;
                     continue;
                 }
@@ -338,12 +350,10 @@ namespace SynergyUI
                 var tile = BattleTileFx.TileOf(card.X, card.Z);
                 if (tile == null) continue;
                 var inst = Object.Instantiate(prefab, tile, false);
-                inst.name = "fx-creature-arrows";
+                inst.name = "fx-tile-arrows";
                 inst.transform.localPosition = new Vector3(0f, 0.006f, 0f);
-                inst.transform.localRotation = owner == 0 ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
-                inst.GetComponent<BattleEnchantFx>()?.Apply((HexDirection)card.ArrowDirs, owner == 1, false);
-                var cone = inst.transform.Find("cone");
-                if (cone != null) cone.gameObject.SetActive(false);
+                inst.transform.localRotation = Quaternion.identity;
+                inst.GetComponent<BattleTileArrowSet>()?.Apply((HexDirection)card.ArrowDirs, owner == 1);
                 _creatureArrows[card.RuntimeId] = new ArrowEntry { Inst = inst, X = card.X, Z = card.Z, Dirs = card.ArrowDirs, Owner = owner };
             }
         }

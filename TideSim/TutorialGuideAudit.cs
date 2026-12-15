@@ -34,7 +34,7 @@ namespace TideSim
         {
             "type", "attacker", "target", "guarder", "hint", "card", "land", "color",
             "reveal", "audio", "aiGuard", "aiTurnOnConfirm", "waitTurnStart", "completeOnConfirm",
-            "coinToss", "dealOpening", "mask", "highlight", "pause"
+            "coinToss", "dealOpening", "holdStandby", "mask", "highlight", "pause"
         };
 
         private static readonly HashSet<string> MaskKeys = new HashSet<string> { "target", "pad", "radius", "feather", "strength" };
@@ -43,7 +43,7 @@ namespace TideSim
 
         // zone 词表（沿用 BattleRevealDirector.Solo 认识的 3D 格群 token；all/hand 非窗口目标）
         private static readonly HashSet<string> ZoneTokens = new HashSet<string>
-        { "zone:role", "zone:activation", "zone:right", "zone:mid", "zone:p1-land", "zone:p1-field" };
+        { "zone:role", "zone:activation", "zone:right", "zone:mid", "zone:p1-land" };
 
         private static readonly HashSet<string> PulseValues = new HashSet<string> { "none", "slow", "fast" };
         private static readonly HashSet<string> ResumeByValues = new HashSet<string> { "confirm", "window", "windowOrConfirm" };
@@ -217,13 +217,12 @@ namespace TideSim
         {
             why = null;
             if (token == "hero" || token == "oppHero" || token == "board" || token == "units") return true;
-            if (token == "hud:phase") return true; // 中线 HUD 阶段格（2026-11-23：3D tile 剪影同机制）
             if (token == "hand") return true; // 2026-11-23 特例：无剪影全屏模糊+手牌层抬升（「只显手牌」）
             if (token == "all" || token.StartsWith("ui:") || token.StartsWith("card:"))
-            { why = "是 UI/全局词（词表只收 3D 与 hud:phase/hand 两个特例）"; return false; }
+            { why = "是 UI/全局词（词表只收 3D 与 hand 特例）"; return false; }
             if (token.StartsWith("zone:"))
             {
-                if (!ZoneTokens.Contains(token)) why = "未知 zone 词（词表=role/activation/right/mid/p1-land/p1-field）";
+                if (!ZoneTokens.Contains(token)) why = "未知 zone 词（词表=role/activation/right/mid/p1-land）";
                 return why == null;
             }
             if (token.StartsWith("tmp:"))

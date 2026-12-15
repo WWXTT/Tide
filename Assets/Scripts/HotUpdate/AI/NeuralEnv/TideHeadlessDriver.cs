@@ -575,9 +575,11 @@ namespace CardCore.AI.NeuralEnv
         /// skillCardId1/2（2026-11-22 阶段 D2a）：显式英雄技能卡（主题卡组正牌技能——与
         /// TideSim/挑战/联机同源 DeckData.skillCardId）；null = AutoPickSkillCard 旧径。</summary>
         public TideStepResult Reset(List<CardData> deck1, List<CardData> deck2, int? rngSeed = null,
-            string skillCardId1 = null, string skillCardId2 = null)
+            string skillCardId1 = null, string skillCardId2 = null,
+            int skillEffectIndex1 = 0, int skillEffectIndex2 = 0)
             => ResetCore(deck1, deck2, null, rngSeed: rngSeed,
-                skillCardId1: skillCardId1, skillCardId2: skillCardId2);
+                skillCardId1: skillCardId1, skillCardId2: skillCardId2,
+                skillEffectIndex1: skillEffectIndex1, skillEffectIndex2: skillEffectIndex2);
 
         /// <summary>
         /// 初始化一局 vs 脚本对手：modelIsP1 指定模型座次，另一座位整回合由 SimpleAI 自动打
@@ -596,10 +598,11 @@ namespace CardCore.AI.NeuralEnv
         public TideStepResult Reset(List<CardData> deck1, List<CardData> deck2, bool modelIsP1,
             AiStrategy opponentStrategy = null, int? rngSeed = null,
             string skillCardId1 = null, string skillCardId2 = null, int greenPrefix = 0,
-            int greenPrefixMode = 0)
+            int greenPrefixMode = 0, int skillEffectIndex1 = 0, int skillEffectIndex2 = 0)
             => ResetCore(deck1, deck2, modelIsP1, opponentStrategy, rngSeed: rngSeed,
                 skillCardId1: skillCardId1, skillCardId2: skillCardId2,
-                greenPrefix: greenPrefix, greenPrefixMode: greenPrefixMode);
+                greenPrefix: greenPrefix, greenPrefixMode: greenPrefixMode,
+                skillEffectIndex1: skillEffectIndex1, skillEffectIndex2: skillEffectIndex2);
 
         /// <summary>
         /// 初始化一局全脚本对局（协议 opponent="script"，2026-11-22 「绿打红 0%」归因取证）：
@@ -617,14 +620,16 @@ namespace CardCore.AI.NeuralEnv
         /// rngSeed 同 vs 模式 Reset（2026-11-22 评估协议 v2）：非 null 重播双随机流，脚本局同样可钉。
         /// </summary>
         public TideStepResult ResetScriptGame(List<CardData> deck1, List<CardData> deck2, bool modelSideIsP1,
-            int? rngSeed = null, string skillCardId1 = null, string skillCardId2 = null)
+            int? rngSeed = null, string skillCardId1 = null, string skillCardId2 = null,
+            int skillEffectIndex1 = 0, int skillEffectIndex2 = 0)
             => ResetCore(deck1, deck2, modelSideIsP1, null, scriptVsScript: true, rngSeed: rngSeed,
-                skillCardId1: skillCardId1, skillCardId2: skillCardId2);
+                skillCardId1: skillCardId1, skillCardId2: skillCardId2,
+                skillEffectIndex1: skillEffectIndex1, skillEffectIndex2: skillEffectIndex2);
 
         private TideStepResult ResetCore(List<CardData> deck1, List<CardData> deck2, bool? modelIsP1,
             AiStrategy opponentStrategy = null, bool scriptVsScript = false, int? rngSeed = null,
             string skillCardId1 = null, string skillCardId2 = null, int greenPrefix = 0,
-            int greenPrefixMode = 0)
+            int greenPrefixMode = 0, int skillEffectIndex1 = 0, int skillEffectIndex2 = 0)
         {
             // 变形目标形态解析器：组合根注入（镜像 AiBattleDriver / BattleController）
             CardCore.Attribute.Handlers.SummonTokenHandler.ResolveTemplate = CardCatalog.GetById;
@@ -644,10 +649,16 @@ namespace CardCore.AI.NeuralEnv
             // 首要嫌疑（红绿0胜归因计划 D2a/§3 阶段 D）。
             // rngSeed（2026-11-22 评估协议 v2）：透传 InitGame 重播双随机流（效果+洗牌），
             // null = 不重播（训练热路径旧行为）
+            string skill1 = skillCardId1;
+            string skill2 = skillCardId2;
+            int skillEffect1 = skillEffectIndex1;
+            int skillEffect2 = skillEffectIndex2;
+            if (skill1 == null) skill1 = HeroSkillSystem.AutoPickSkillCard(deck1, out skillEffect1);
+            if (skill2 == null) skill2 = HeroSkillSystem.AutoPickSkillCard(deck2, out skillEffect2);
             _core.InitGame(CardLoader.BuildDeck(deck1, 1), CardLoader.BuildDeck(deck2, 1),
                 rngSeed: rngSeed,
-                skillCardId1: skillCardId1 ?? HeroSkillSystem.AutoPickSkillCard(deck1),
-                skillCardId2: skillCardId2 ?? HeroSkillSystem.AutoPickSkillCard(deck2));
+                skillCardId1: skill1, skillCardId2: skill2,
+                skillEffectIndex1: skillEffect1, skillEffectIndex2: skillEffect2);
             // 规则对齐（2026-11-20，AI训练说明 §4.6；2026-12-03 改版：护甲→临时护甲；2026-12-04：
             // 移除时机改「生效消耗 + 对手回合末整清」）：后手（P2）开局 +SecondPlayerTempArmorBonus 层
             // 临时护甲——与 AiDuelRunner（TideSim/窗口批量）/联机/本地对局同口径。此前 headless 缺失导致训练分布 ≠ 实战，

@@ -9,10 +9,10 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// 教学一延迟起跳回归（2026-12-01「掷币前无回合」定案）：验证 scenario 局的 deferStart 契约——
-    /// InitGame(deferStart) → 注入 → **不 StartGame**（引擎 NotStarted：无回合/无 GameStartEvent）→
-    /// 延迟期发牌（DealOpeningAsync 等价——NotStarted 态直抽，与引擎自身起手抽同先例）→
-    /// 补跳 StartGame（BattleController.BeginDeferredScenarioStart 的引擎等价）→ 回合 1/P1/Main。
+    /// 教学一延迟起跳回归（2026-12-01「掷币前无回合」定案；2026-12-14 起手/准备阶段改版）：验证 scenario 局的
+    /// deferStart 契约——InitGame(deferStart) → 注入 → **不 StartGame**（引擎 NotStarted：无回合/无 GameStartEvent）→
+    /// 延迟期发牌（DealOpeningAsync 等价——NotStarted 态直抽，双方各 7 张，第 8 张留待确认补抽）→ 补跳 StartGame（BattleController.
+    /// BeginDeferredScenarioStart 的引擎等价）→ 回合 1/P1/准备阶段（holdStandby 挂起）→ 确认补抽 1 张 → Main。
     ///
     /// 断言只认外部证据：状态机/回合引擎读数、区牌数、GameStartEvent 到达时序（起跳瞬间、
     /// FirstPlayer=P1）。夹具=真配置（TutorialConfig.json basics.scenario）——顺带守护
@@ -40,7 +40,7 @@ namespace TideSim
             string configPath = Path.Combine(repo, "Assets", "Configs", "TutorialConfig.json");
             if (!File.Exists(configPath)) { Console.WriteLine($"✗ 教学配置缺档：{configPath}"); return 1; }
 
-            Console.WriteLine("【教学一·延迟起跳回归】掷币/发牌演出期引擎 NotStarted → 补跳回合 1（2026-12-01 定案）");
+            Console.WriteLine("【教学一·延迟起跳回归】掷币/发牌（各 7 张）期引擎 NotStarted → 起跳停在准备阶段 → 补抽第 8 张 → Main");
 
             // ---- A. 配置守护：basics.scenario 真值 ----
             TutorialScenario scenario;
@@ -69,6 +69,8 @@ namespace TideSim
             bool hasDealOpening = guide.OfType<JObject>()
                 .Any(s => s["dealOpening"]?.Value<bool?>() == true);
             Assert(hasDealOpening, "guide 含 dealOpening 步（延迟起跳判定条件）");
+            Assert(guide.OfType<JObject>().Any(s => s["holdStandby"]?.Value<bool?>() == true),
+                "guide 含 holdStandby 步（basics_11 准备阶段挂起/补抽）");
 
             // ---- B. 引擎 defer 契约（BattleController.StartNewGame(deferScenarioStart) 同序） ----
             var deck1 = BuildDeck(TutorialScenario.DeckIdsOf(scenario.player), "basics.player");
@@ -106,19 +108,19 @@ namespace TideSim
             EventManager.Instance.Subscribe(onGameStart);
             try
             {
-                // 延迟期发牌（DealOpeningAsync 等价）：P1 七张一张一张 + P2 七张静默 + P1 第 8 张
+                // 延迟期发牌（DealOpeningAsync 等价）：P1 七张一张一张 + P2 七张静默（7+1 的第 8 张留待确认后补抽）
                 for (int i = 0; i < 7; i++) ZoneContainerDraw(core, core.Player1);
                 for (int i = 0; i < 7; i++) ZoneContainerDraw(core, core.Player2);
-                ZoneContainerDraw(core, core.Player1);
                 int p1Deck = core.ZoneManager.GetCards(core.Player1, Zone.Deck).Count;
                 int p2Deck = core.ZoneManager.GetCards(core.Player2, Zone.Deck).Count;
-                Assert(core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count == 8, "发牌后 P1 手牌=8（7+1）");
+                Assert(core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count == 7, "发牌后 P1 手牌=7");
                 Assert(core.ZoneManager.GetCards(core.Player2, Zone.Hand).Count == 7, "发牌后 P2 手牌=7");
                 Assert(gameStartAtTurn == -1, "发牌全程未发 GameStartEvent（战报起手快照冻结点=发完后）");
                 Assert(turnStarts == 0, "发牌全程零 TurnStartEvent（掷币/发牌期无回合）");
 
-                Console.WriteLine("—— C. 补跳（BeginDeferredScenarioStart 引擎等价：StartGame→台账→护甲）");
-                core.StartGame(); // TurnEngine 已预置起跳回合 → StartNewTurn 落到 startTurn/Main
+                Console.WriteLine("—— C. 补跳 + 准备阶段挂起（holdStandby → 补抽第 8 张 → Main）");
+                core.TurnEngine.HoldStandbyAdvance = true; // basics_11 holdStandby：起跳即挂住准备阶段
+                core.StartGame(); // TurnEngine 已预置起跳回合 → StartNewTurn 落到 startTurn/Standby（推进被挂起）
                 TutorialScenarioSeeder.SeedTurnLedger(core, scenario.startTurn); // 起跳点台账对齐（跳过闸拦掉自动化）
                 Assert(turnStarts == 1, "补跳恰发一次 TurnStartEvent");
                 Assert(gameStartAtTurn == 0 && ReferenceEquals(gameStartFirst, core.Player1),
@@ -126,14 +128,24 @@ namespace TideSim
                 Assert(core.StateManager.CurrentState == GameState.Running, "状态机=Running");
                 Assert(core.TurnEngine.TurnNumber == 1, "TurnNumber=1（startTurn=1 起跳）");
                 Assert(ReferenceEquals(core.TurnEngine.TurnPlayer, core.Player1), "TurnPlayer=P1（掷币蓝=我方先手）");
-                Assert(core.TurnEngine.CurrentPhase?.Phase == PhaseType.Main,
-                    "CurrentPhase=Main（PrepareScenarioStart 跳首回合准备阶段自动化）");
-                Assert(core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count == 8,
-                    "起跳不再抽牌（SkipNextTurnFor(P1,Standby)——第 8 张=发牌期叙事替身）");
+                Assert(core.TurnEngine.CurrentPhase?.Phase == PhaseType.Standby,
+                    "CurrentPhase=Standby（holdStandby 挂住准备阶段——解说卡在位）");
+                Assert(core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count == 7,
+                    "挂起期不抽牌（起手=7；准备阶段第 8 张等解说确认）");
                 var pool1 = core.ElementPool.GetPool(core.Player1);
                 Assert(pool1.GlobalTurnIndex == 1, "P1 地牌上限曲线=1（SeedTurnLedger 起跳点抬升——玩家 T1 放 1 块地）");
                 var pool2 = core.ElementPool.GetPool(core.Player2);
                 Assert(pool2.GlobalTurnIndex == 1, "P2 地牌上限曲线=1（双方同步对齐，AI 首回合开始时抬到 2）");
+
+                // 解说确认（ResumeStandbyAfterHoldAsync 引擎等价）：补抽 1 张（准备阶段回合抽）→ 解挂 → 推进
+                core.ZoneManager.DrawCard(core.Player1, firstDrawOfTurn: true);
+                core.TurnEngine.HoldStandbyAdvance = false;
+                core.TurnEngine.AdvanceFromStandby();
+                Assert(core.TurnEngine.CurrentPhase?.Phase == PhaseType.Main,
+                    "确认后补抽 1 张 → Main（准备阶段→主要）");
+                Assert(core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count == 8, "确认后 P1 手牌=8（7+准备抽 1）");
+                Assert(core.ZoneManager.GetCards(core.Player2, Zone.Hand).Count == 7,
+                    "P2 仍是 7（准备抽牌只归回合玩家；AI 自己的准备阶段再抽）");
 
                 // 后手临时护甲（FinishScenarioStart 同序：StartGame 后注入）——读口=EnumerateCounters（滤 0）
                 // 2026-12-03 改版：5 永久护甲→10 临时护甲（TempArmorCounter，持有者回合末整清）
@@ -150,75 +162,31 @@ namespace TideSim
                 Assert(core.TurnEngine.TurnNumber == 1 && core.StateManager.CurrentState == GameState.Running,
                     "二次 StartGame 被状态机拒（回合状态不变）");
 
-                // ---- E. 教学准备阶段询问窗（2026-12-01 准备→主停顿解说定案） ----
-                // E1：压窗起跳 → 停在 Standby；无头（未装钩子/无 responder）泵自动放行 → 补推进 Main
-                //（AI/无头局不卡死口径——PushPhaseWindow 契约；教学停顿依赖注入钩子见 E2）。
+                // ---- E. 准备阶段挂起不依赖询问窗（2026-12-14 定案：假暂停窗退役） ----
+                // 旧版在 StartGame 前 PushPhaseWindow(教学·准备阶段)，把回合停在准备阶段并弹人类
+                // 询问窗（进场景即见的「假暂停窗口」）；新口径=不压窗，用 TurnEngine.HoldStandbyAdvance
+                // 挂住准备阶段，解挂后由 AdvanceFromStandby 推进。
                 core.InitGame(deck1, deck2, copiesPerCard: 1, rngSeed: 20261201, lockDeckOrder: true,
                     skipOpeningDraw: true, deferStart: true, ai2: true);
                 core.Player2.IsAI = true;
                 AttachBoard(core);
                 TutorialScenarioSeeder.Apply(core, scenario, _board, deferTurnLedger: true);
-                Assert(core.StackEngine.PushPhaseWindow(core.TurnEngine.TurnPlayer,
-                        RuleHooks.TutorialStandbyInquiryLabel),
-                    "E1 询问窗压入（StartGame 前——栈空契约满足）");
+                Assert(!core.StackEngine.HasPhaseWindowOnStack(), "E1 起跳前栈上无教学询问窗");
+                core.TurnEngine.HoldStandbyAdvance = true;
                 core.StartGame();
                 TutorialScenarioSeeder.SeedTurnLedger(core, scenario.startTurn);
                 Assert(core.TurnEngine.CurrentPhase?.Phase == PhaseType.Standby,
-                    "E1 起跳停在准备阶段（AdvanceFromStandby 见窗迟延）");
-                Assert(core.StackEngine.HasPhaseWindowOnStack(), "E1 栈上有教学询问窗");
-                Assert(GameActions.CollectAvailableResponses(core, core.Player1).Count == 0,
-                    "E1 未注入时人类 0 候选（教学手牌 0 速被速度门滤尽——停顿必须靠注入）");
-                GameActions.SettleResponseWindowAsync(core).GetAwaiter().GetResult();
-                Assert(core.StackEngine.IsEmpty, "E1 无头泵自动双 Pass 放行窗（零漂移口径）");
-                core.TurnEngine.AdvanceFromStandby(); // 帧泵 GameLoopController.Standby 分支等价
+                    "E1 holdStandby 挂在准备阶段（无询问窗/无响应窗口）");
+                Assert(!core.StackEngine.HasPhaseWindowOnStack(), "E1 起跳后栈上无教学询问窗");
+                core.TurnEngine.HoldStandbyAdvance = false;
+                core.TurnEngine.AdvanceFromStandby();
                 Assert(core.TurnEngine.CurrentPhase?.Phase == PhaseType.Main,
-                    "E1 窗排干后补推进 → 主阶段（无头不卡死）");
-
-                // E2：注入钩子（TutorialGuide.InjectInquiryOptions 引擎等价——标签判定+追加「继续」）
-                // + 假人类 responder（选「继续」）→ 确认让过 → 窗排干 → 补推进 Main。
-                core.InitGame(deck1, deck2, copiesPerCard: 1, rngSeed: 20261201, lockDeckOrder: true,
-                    skipOpeningDraw: true, deferStart: true, ai2: true);
-                core.Player2.IsAI = true;
-                AttachBoard(core);
-                TutorialScenarioSeeder.Apply(core, scenario, _board, deferTurnLedger: true);
-                Assert(core.StackEngine.PushPhaseWindow(core.TurnEngine.TurnPlayer,
-                        RuleHooks.TutorialStandbyInquiryLabel), "E2 询问窗压入");
-                core.StartGame();
-                TutorialScenarioSeeder.SeedTurnLedger(core, scenario.startTurn);
-                Assert(core.TurnEngine.CurrentPhase?.Phase == PhaseType.Standby, "E2 停在准备阶段");
-                RuleHooks.TutorialInquiryOptions = (p, opts) =>
-                {
-                    var top = core.StackEngine.PeekStack();
-                    if (top == null || !top.IsPhaseWindow
-                        || top.PhaseWindowLabel != RuleHooks.TutorialStandbyInquiryLabel) return opts;
-                    opts.Add(new ResponseOption
-                    {
-                        Kind = ResponseOption.ResponseKind.TutorialContinue,
-                        Label = "了解了，继续（进入主要阶段）",
-                    });
-                    return opts;
-                };
-                var collected = GameActions.CollectAvailableResponses(core, core.Player1);
-                Assert(collected.Any(o => o.Kind == ResponseOption.ResponseKind.TutorialContinue),
-                    "E2 注入后候选含「继续」（人类窗弹出的停住条件）");
-                ResponseWindowService.HumanResponder = (holder, opts)
-                    => Cysharp.Threading.Tasks.UniTask.FromResult(
-                        opts.FirstOrDefault(o => o.Kind == ResponseOption.ResponseKind.TutorialContinue));
-                GameActions.SettleResponseWindowAsync(core).GetAwaiter().GetResult();
-                Assert(core.StackEngine.IsEmpty,
-                    "E2 玩家点「继续」→Pass→对手 Pass→双 Pass→窗结算（ApplyResponse(TutorialContinue)=false 走让过路）");
-                Assert(core.TurnEngine.CurrentPhase?.Phase == PhaseType.Standby,
-                    "E2 窗排干后仍停准备阶段（补推进未发生——等待帧泵）");
-                core.TurnEngine.AdvanceFromStandby(); // 帧泵等价
-                Assert(core.TurnEngine.CurrentPhase?.Phase == PhaseType.Main,
-                    "E2 补推进 → 主阶段（教学停顿收口全链）");
+                    "E1 解挂后推进到主阶段");
             }
             finally
             {
                 EventManager.Instance.Unsubscribe(onGameStart);
                 EventManager.Instance.Unsubscribe(onTurnStart);
-                RuleHooks.TutorialInquiryOptions = null; // E2 夹具还原（真实局由 TutorialGuide.Begin/End 装卸）
-                ResponseWindowService.HumanResponder = null;
                 DetachBoard();
             }
 

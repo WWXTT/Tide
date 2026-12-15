@@ -19,7 +19,8 @@ namespace SynergyUI
 
     /// <summary>
     /// UGUI 卡牌层（2026-10-01 预制体化定案）：卡实例直接挂进屏内槽位 RectTransform
-    /// （stretch 填满），同 Canvas 兄弟序天然正确，RectMask2D 自动裁剪滚动区。
+    /// （2026-12-15 起根固定 ACard 设计矩形 200×360、按槽等比缩放填满；旧槽仍 360×648），
+    /// 同 Canvas 兄弟序天然正确，RectMask2D 自动裁剪滚动区。
     /// prefab=Assets/Art/Prefab/ACard.prefab（子物体命名与 ACardView.Bind 一一对应），
     /// 池化复用 + Apply 填卡 + 点击/移除接线。生命周期：界面 OnExit 调 ClearActive 回收。
     /// 2026-10-13：卡面 View=ACardView（Full=手牌全信息；Compact/Land 保底显示，正式卡面另案）。
@@ -27,6 +28,8 @@ namespace SynergyUI
     public sealed class CardOverlayController : MonoBehaviour
     {
         private const string PrefabName = "ACard"; // 地址=文件名；路径由 UiKit.PrefabPath 派生
+        private const float CardDesignWidth = 200f;  // ACard 设计矩形（2026-12-15 与 ACardBack 统一 200×360）
+        private const float CardDesignHeight = 360f;
 
         private sealed class LiveCard
         {
@@ -67,7 +70,7 @@ namespace SynergyUI
             if (_instance == this) _instance = null;
         }
 
-        /// <summary>全量重绑（按 Item.Key 增量复用池）；卡实例挂进各 binding.Slot 并 stretch 填满。</summary>
+        /// <summary>全量重绑（按 Item.Key 增量复用池）；卡实例挂进各 binding.Slot 并按槽等比缩放填满。</summary>
         public void Bind(IReadOnlyList<CardOverlayBinding> bindings)
         {
             // 先全部回池（槽位每次全量重建，简单归还再按需取用）
@@ -89,10 +92,17 @@ namespace SynergyUI
                 var live = _pool.Count > 0 ? _pool.Pop() : Create();
                 var rt = (RectTransform)live.Go.transform;
                 rt.SetParent(b.Slot, false);
-                UiKit.Stretch(rt);
-                rt.localScale = Vector3.one; // 归位池化残缩放（2026-11-30）：上一槽位施加的 localScale
-                // （如 DeckBuilder 放大卡 ×ZoomCardScale）随实例进池——槽级缩放是槽自己的事，
-                // 实例恒 1；不归位则 zoom 实例换进 token-expansion/slot 后卡面放大回不去。
+                // 2026-12-15：ACard 设计矩形改为 200×360（与 ACardBack 同尺寸）。根固定设计尺寸、按槽
+                // 等比缩放填满槽（槽仍按 360×648 设计）——旧实现 Stretch 会把根 rect 撑成槽尺寸而
+                // 内部 200×360 卡面只占一角。同时归位池化残缩放（上一槽位/放大态施加的 localScale）。
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = Vector2.zero;
+                rt.sizeDelta = new Vector2(CardDesignWidth, CardDesignHeight);
+                float slotWidth = b.Slot.rect.width > 0f ? b.Slot.rect.width : b.Slot.sizeDelta.x;
+                float slotHeight = b.Slot.rect.height > 0f ? b.Slot.rect.height : b.Slot.sizeDelta.y;
+                float fit = Mathf.Min(slotWidth / CardDesignWidth, slotHeight / CardDesignHeight);
+                rt.localScale = Vector3.one * (fit > 0f ? fit : 1f);
                 live.Go.SetActive(true);
                 live.Binding = b;
                 live.View.Apply(b.Item, b.Layout);

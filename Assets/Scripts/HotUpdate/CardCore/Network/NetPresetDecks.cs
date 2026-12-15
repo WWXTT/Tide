@@ -19,25 +19,27 @@ namespace CardCore.Network
         private static readonly object RngLock = new object();
 
         /// <summary>随机抽一套预组（坏文件轮空重抽）。返回 null=全部不可读（预组缺失——上层自行兜底提示）。</summary>
-        public static string[] RandomPreset(out string skillCardId)
+        public static string[] RandomPreset(out string skillCardId, out int skillEffectIndex)
         {
             skillCardId = null;
+            skillEffectIndex = 0;
             var names = CardDataPaths.PresetDeckNames;
             if (names == null || names.Length == 0) return null;
             int start;
             lock (RngLock) { start = Rng.Next(names.Length); }
             for (int i = 0; i < names.Length; i++)
             {
-                var ids = TryLoad(names[(start + i) % names.Length], out skillCardId);
+                var ids = TryLoad(names[(start + i) % names.Length], out skillCardId, out skillEffectIndex);
                 if (ids != null && ids.Length > 0) return ids;
             }
             return null;
         }
 
         /// <summary>按名读取一套预组（文件缺失/损坏返回 null——不抛）。</summary>
-        public static string[] TryLoad(string deckName, out string skillCardId)
+        public static string[] TryLoad(string deckName, out string skillCardId, out int skillEffectIndex)
         {
             skillCardId = null;
+            skillEffectIndex = 0;
             try
             {
                 string path = CardDataPaths.TutorialFileIn(deckName + ".json");
@@ -53,6 +55,8 @@ namespace CardCore.Network
                 }
                 var skill = (string)j["skillCardId"];
                 if (!string.IsNullOrEmpty(skill)) skillCardId = skill;
+                var effectIndex = j["skillEffectIndex"];
+                if (effectIndex != null) skillEffectIndex = (int)effectIndex;
                 return ids.ToArray();
             }
             catch (Exception)

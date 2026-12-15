@@ -19,7 +19,7 @@ namespace SynergyUI
     /// 弹窗/下拉、动态表单控件；卡面 ACard.prefab 由 CardOverlayController 加载。
     ///
     /// 约定：
-    ///   · 字体统一 SC-Heavy SDF（静态图集，TMP Resources 直取——详见 TmpFont）；
+    ///   · 字体统一 PZD（庞门正道标题体，动态图集，TMP Resources 直取——详见 TmpFontResourcePath）；
     ///   · 文本 raycastTarget=false（不挡点击），装饰背景不拦截、交互件才拦截；
     ///   · LayoutElement 只允许出现在滚动区 content 子树内（Size 自动判定）——非滚动节点
     ///     由预制体锚点/固定尺寸接管，运行时不再注入布局属性；
@@ -193,9 +193,10 @@ namespace SynergyUI
 
         // ================= 字体 =================
 
-        /// <summary>全局 TMP 字体资源路径（SC-Heavy SDF=思源宋体 Heavy 静态图集，3844 常用字形，
-        /// 位于 TMP Resources 下可直取；源 otf 已移除——图集为静态模式，图集外字符渲染为空，
-        /// 新增生僻文案需重烘焙图集）。</summary>
+        /// <summary>全局 TMP 字体资源路径（PZD=庞门正道标题体，动态图集——图集外字符运行时按需光栅；
+        /// 位于 TMP Resources 下可直取）。已废弃口径（2026-10-16 字体换成 PZD 起失效，2026-12-13 按资产
+        /// m_AtlasPopulationMode=Dynamic 更正本注释）：SC-Heavy SDF / 思源宋体 Heavy 静态图集 3844 字形、
+        /// 源 otf 已移除、新增生僻文案需重烘焙图集。</summary>
         public const string TmpFontResourcePath = "Fonts & Materials/PZD";
 
         private static TMP_FontAsset _tmpFont;
@@ -210,7 +211,7 @@ namespace SynergyUI
                     _tmpFont = Resources.Load<TMP_FontAsset>(TmpFontResourcePath);
                     if (_tmpFont == null)
                     {
-                        Debug.LogError($"[UiKit] SC-Heavy SDF 缺失：Resources[{TmpFontResourcePath}]，回落 LiberationSans SDF");
+                        Debug.LogError($"[UiKit] 字体 PZD 缺失：Resources[{TmpFontResourcePath}]，回落 LiberationSans SDF");
                         _tmpFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
                     }
                 }

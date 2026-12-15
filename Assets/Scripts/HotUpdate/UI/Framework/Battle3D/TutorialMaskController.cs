@@ -231,12 +231,14 @@ namespace SynergyUI
         }
 
         /// <summary>剪影喂料：本步目标的可见 renderer → 复用缓冲 → 交 feature（同帧的相机 pass 读取）。
-        /// 隐藏物体过滤（reveal 藏住的格/单位不挖洞，防幽灵洞；与高亮同口径）。</summary>
+        /// 遮罩剪影走 TryResolveMaskRenderers（2026-12-14：hero/oppHero 追加脚下六边形——只框柱身时
+        /// 开洞露出悬空角色、站立格仍在糊里）。隐藏物体过滤（reveal 藏住的格/单位不挖洞，防幽灵洞；
+        /// 与高亮同口径）。</summary>
         private static void FillSilhouette()
         {
             _silBuffer.Clear();
             if (_handMode) { TutorialMaskSceneCache.SilhouetteRenderers = _silBuffer; return; } // 无洞全糊
-            if (TutorialTargetResolver.TryResolveRenderers(_spec.target, out var renderers, out _, verbose: false)
+            if (TutorialTargetResolver.TryResolveMaskRenderers(_spec.target, out var renderers, out _, verbose: false)
                 && renderers != null)
             {
                 for (int i = 0; i < renderers.Count; i++)

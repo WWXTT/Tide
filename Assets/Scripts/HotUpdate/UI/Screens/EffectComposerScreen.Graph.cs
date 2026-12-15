@@ -115,12 +115,29 @@ namespace SynergyUI
         /// （旧「⑤并列/分支互斥归一——并列两槽齐时拆槽级载荷」已随 2026-11-10「有限分支第一槽
         ///  可 1~2 原子」定案删除，见函数尾注；真分支（Gate/Outcome/Engine）载荷含 branch.then
         ///  奖励原子（如召唤衍生物）原样往返，不拆不改。）
+        ///（2026-12-13 超长方法拆分：各步拆为紧随其后的私有辅助——ExpandFlatAtomicEffects、
+        /// StripStepPhantomBranches、MigrateHeaderAuraScope、FoldLegacyGateSteps、TruncateOverflowTrunks。）
         /// header.AtomicEffects 恒清（扁平/奖励通道退役——防夹带）。返回提示文本（null=无变动）。</summary>
         private static string NormalizeLoadedGraph(EffectGraphData g)
         {
             var notes = new List<string>();
             var steps = g.steps ??= new List<EffectStepData>();
 
+            ExpandFlatAtomicEffects(g, steps, notes);
+            StripStepPhantomBranches(steps);
+            MigrateHeaderAuraScope(g, notes);
+            FoldLegacyGateSteps(steps, notes);
+            TruncateOverflowTrunks(g, steps, notes);
+
+            // 2026-11-10 用户定案：有限分支第一槽可 1~2 原子，门/奖励挂最后一个原子——
+            // 两原子 + 分支是合法形态，不再执行"并列两槽拆分支"归一（旧口径已废）。
+            return notes.Count > 0 ? string.Join("；", notes) : null;
+        }
+
+        /// <summary>①扁平 AtomicEffects（Steps 空）展开为槽位；header.AtomicEffects 恒清（扁平/奖励通道
+        /// 退役——防夹带）。2026-12-13 超长方法拆分：原 NormalizeLoadedGraph 的「扁平原子展开」段。</summary>
+        private static void ExpandFlatAtomicEffects(EffectGraphData g, List<EffectStepData> steps, List<string> notes)
+        {
             if (steps.Count == 0 && g.header.AtomicEffects != null && g.header.AtomicEffects.Count > 0)
             {
                 foreach (var a in g.header.AtomicEffects)
@@ -128,7 +145,13 @@ namespace SynergyUI
                 notes.Add("扁平原子已展开为槽位");
             }
             g.header.AtomicEffects = null;
+        }
 
+        /// <summary>步骤原子/遗留门奖励原子的幽灵分支递归剥离（与效果库读档 EffectSlim.ToEntry 同口径——
+        /// 此处收卡编辑深拷贝与夹带数据；branch.then 奖励原子顺带剥）。
+        /// 2026-12-13 超长方法拆分：原 NormalizeLoadedGraph 的「幽灵分支剥离」段。</summary>
+        private static void StripStepPhantomBranches(List<EffectStepData> steps)
+        {
             // 幽灵分支剥离（2026-10-09）：与效果库读档 EffectSlim.ToEntry 同口径——此处收卡编辑深拷贝
             // 与夹带数据；步骤原子/遗留门奖励原子递归清（branch.then 奖励原子顺带剥）
             foreach (var s in steps)
@@ -138,7 +161,13 @@ namespace SynergyUI
                 if (s.thenSteps != null) foreach (var r in s.thenSteps) if (r != null) StripPhantomBranch(r);
                 if (s.elseSteps != null) foreach (var r in s.elseSteps) if (r != null) StripPhantomBranch(r);
             }
+        }
 
+        /// <summary>旧→新迁移（2026-10-08 条目级作用面）：效果级 AuraScope 盖戳到 scope==0 的条目，
+        /// header 恒清零（作用面编辑在条目卡 actuating-range——保存侧不再写非零）。
+        /// 2026-12-13 超长方法拆分：原 NormalizeLoadedGraph 的「AuraScope 迁移」段。</summary>
+        private static void MigrateHeaderAuraScope(EffectGraphData g, List<string> notes)
+        {
             // 旧→新迁移（2026-10-08 条目级作用面）：效果级 AuraScope 盖戳到 scope==0 的条目，
             // header 恒清零（作用面编辑在条目卡 actuating-range——保存侧不再写非零）
             if (g.header.AuraScope != 0)
@@ -149,7 +178,13 @@ namespace SynergyUI
                 g.header.AuraScope = 0;
                 if (stamped > 0) notes.Add($"光环作用面已迁至条目卡（{stamped} 条盖戳）");
             }
+        }
 
+        /// <summary>遗留 kind=1 门步骤折叠（同 converter FoldBranchSteps 口径）：产出条件归 Outcome；
+        /// 非产出条件剔除并记数，无前置主干的门步与 else 奖励丢弃分别记 notes。
+        /// 2026-12-13 超长方法拆分：原 NormalizeLoadedGraph 的「遗留门步骤折叠」段。</summary>
+        private static void FoldLegacyGateSteps(List<EffectStepData> steps, List<string> notes)
+        {
             // 遗留 kind=1 门步骤折叠（同 converter FoldBranchSteps 口径）：产出条件归 Outcome；
             // 非产出条件——剔除并记数
             var folded = new List<EffectStepData>();
@@ -181,7 +216,13 @@ namespace SynergyUI
             if (orphanGates > 0) notes.Add($"{orphanGates} 个无前置主干的门步骤已剔除");
             if (droppedElse > 0) notes.Add($"{droppedElse} 个分支的 else 奖励已丢弃（条件不达成不发奖励）");
             if (droppedForeign > 0) notes.Add($"{droppedForeign} 个非产出条件分支已剔除");
+        }
 
+        /// <summary>主干>2 截断（两槽定案：截断显示前 2 + 告警）——仅并列形态；光环图（箭头/条目/规则
+        /// 光环步）不占两槽，规则仪典原子可多行，不截断。
+        /// 2026-12-13 超长方法拆分：原 NormalizeLoadedGraph 的「主干截断」段。</summary>
+        private static void TruncateOverflowTrunks(EffectGraphData g, List<EffectStepData> steps, List<string> notes)
+        {
             // 主干>2 截断（两槽定案：截断显示前 2 + 告警）——仅并列形态；
             // 光环图（箭头/条目/规则光环步）不占两槽，规则仪典原子可多行，不截断
             bool auraGraph = g.header.ArrowDirections != 0
@@ -205,10 +246,6 @@ namespace SynergyUI
                 steps.AddRange(kept);
                 notes.Add($"主干超两槽——已截断保留前 {ParallelSlotCount}（丢弃 {trunks - ParallelSlotCount} 个）");
             }
-
-            // 2026-11-10 用户定案：有限分支第一槽可 1~2 原子，门/奖励挂最后一个原子——
-            // 两原子 + 分支是合法形态，不再执行"并列两槽拆分支"归一（旧口径已废）。
-            return notes.Count > 0 ? string.Join("；", notes) : null;
         }
 
         /// <summary>编辑图 → 卡内效果（编排字段全量拷贝）。两槽定案：保存只写 kind=0（含 branch 载荷）

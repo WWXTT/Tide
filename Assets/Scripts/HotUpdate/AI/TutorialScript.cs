@@ -27,6 +27,11 @@ namespace SynergyUI
         /// <summary>效果随机种子（一局一枚、双方共用、换局重抽）：非 0=复现钉子重放同局；
         /// 0/缺省=开局新抽（导演器记日志留种子号，回填即可复现）。</summary>
         public int rngSeed;
+
+        /// <summary>后手临时护甲补偿覆盖（2026-12-14 文本修订配套）：-1/缺省=用全局
+        /// GameCore.SecondPlayerTempArmorBonus；0=本课不给后手护甲（教学一 2026-12-14 文本删掉
+        /// 护甲讲解后设为 0，避免出现未解说的护甲表现）；其余非负值=直接指定层数。</summary>
+        public int secondTempArmorBonus = -1;
         /// <summary>玩家卡组引用文件名（2026-10-17 卡组文件化：读 StreamingAssets/Tutorial/{x}.json
         /// ——{name, cardIds} 红·快攻同款格式；id 引用即是卡组，同 id 出现多次即多张，可重复入组）。</summary>
         public string playerDeckFile;
@@ -290,7 +295,7 @@ namespace SynergyUI
     ///        @ 开头=动态目标（表现层解析，现仅 @slotAdd=按玩家效果的主动/自动形态取 addeffect/addpassives）；
     /// fallback——target 不可见（未激活）时的回落目标；回落期间不压暗不拦截（气泡换 fallbackText）；
     /// until——do 步判据 id（CreationGuideOverlay.Probe 单源）；text=气泡文案（{槽型} 占位=主动/自动）；
-    /// okText——intro 步确定钮文案（空=确定）；audio=配音文件名（Assets/Data/TutorialData/TutorialAudio/
+    /// okText——intro 步确定钮文案（空=确定）；audio=配音文件名（Assets/Audio/Voice/Teaching{N}/
     /// {audio}.mp3，空=纯文字）。
     /// </summary>
     [Serializable]

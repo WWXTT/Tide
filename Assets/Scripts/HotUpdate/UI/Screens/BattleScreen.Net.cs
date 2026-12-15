@@ -26,7 +26,7 @@ namespace SynergyUI
         // 本屏无 BattleController/本地引擎（房主侧引擎也只归服务器泵——UI 一律客户端路径）：
         // 快照 → BuildNet → 投影器 ApplySnapshot（复用全套 3D 对账/信息栏/连锁链渲染）；
         // 交互收口 intent 上行（目标不预收——结算期 SelectRequest 反问回弹，服务器权威候选集）；
-        // 反问 = Region 选项列表（实体候选按 CardId 查表渲染卡名）；
+        // 反问 = Select 选项列表（实体候选按 CardId 查表渲染卡名）；
         // 表现 MVP = 战报轻日志+浮字级演出（伤害/治疗粒度的 3D 演出接 NetEvent 载荷属后续里程碑）。
 
         // ---- S7b 卡组摘要窗（2026-11-11 改版：btn-abstract 挪入 log-list content 常驻）----
@@ -42,6 +42,7 @@ namespace SynergyUI
         private NetFilmSource _netSource; // 联机帧生产者（二期 C：事件/行/快照 → 帧投播放器，玩家座位兼录制）
         /// <summary>网络对局接入（LobbyScreen 移交的连接一次性消费）。观战（NetSpectator）同屏
         /// 走同一路径（viewerSeat=-1 不录制；交互被 MyTurn=false 天然关闭）。</summary>
+        /// <remarks>2026-12-13 超长方法拆分：交互接线/帧源接线/事件订阅/五段式开局各拆为下方私有步骤方法，编排按原语句序调用。</remarks>
         private void StartNetFan()
         {
             _netClient = BattleEntry.Client;
@@ -53,11 +54,30 @@ namespace SynergyUI
                 return;
             }
 
-            // 反问选择器（Region 选项列表）。不挂 TargetSelectionService/ResponseWindowService：
+            // 2026-12-13 超长方法拆分：四段步骤见下方私有方法（原语句与注释原样随迁，调用序=原语句序）。
+            SetupNetInteractions(); // 反问选择器 + 手牌扇交互 + 联机战报开局复位
+            SetupNetFilmSource(); // 联机帧生产者+播放器接线（二期 C；须先于五段式段——spectate 与行标题在此先读）
+            SubscribeNetClientEvents(); // NetGameClient 下行事件订阅（订阅序=到达处理序）
+            SetupNetStagedOpening(); // 网络五段式开局（S7b 行标题消费+摘要窗+提前提交转正+开场导演）
+            // 2026-11-11 交接窗口补投：服务器「卡组到齐即开局」，manifest+首帧快照常在大厅已摘事件、
+            // 本屏还没挂事件的过场里到达（事件订阅为空=静默丢弃，本屏此后永等不到开局数据）。
+            // 末态缓存（NetGameClient.Last*）在此补投一次；随后等装台完成补刷 3D 字段
+            //（首帧对账在棋盘未就绪时会被 Apply 自跳过，且服务器快照只在事件后才重发=不会自愈）。
+            ReplayCachedDownlink();
+            NetEnsureFieldAppliedAsync().Forget();
+
+            Debug.Log($"[BattleScreen] 网络对局已接入（{_netClient.Remote}）——{(StagedOpeningActive() ? "五段式开局（掷币+选卡组）" : "等待首快照")}");
+        }
+        /// <summary>接入后交互接线：反问选择器（Select 选项列表，不挂 TargetSelectionService/ResponseWindowService）、
+        /// 手牌扇交互（点选制 OwnerSide）、联机战报开局复位。
+        /// 2026-12-13 超长方法拆分：原 StartNetFan 的「反问选择器+手牌扇+战报复位」段，语句原样随迁。</summary>
+        private void SetupNetInteractions()
+        {
+            // 反问选择器（Select 选项列表）。不挂 TargetSelectionService/ResponseWindowService：
             // 网络局本端无引擎请求在途；房主侧更不得覆盖 NetRoom 已挂的 NetworkTargetSelector
             //（覆盖=引擎反问改走本地 Region 选择器→读全信息引擎→泄漏+流程错乱）。
-            _regionSelector = _regionPanelCtl != null
-                ? new RegionTargetSelector(_regionPanelCtl.PanelNode, BoardCellOf, p => false, RoleCellOf,
+            _regionSelector = _selectNode != null
+                ? new RegionTargetSelector(_selectNode, BoardCellOf, p => false, RoleCellOf,
                     BuildSelectPrompt, _decision.OnSelectCancel, CloseInformation)
                 : null;
 
@@ -74,7 +94,13 @@ namespace SynergyUI
             });
 
             _log?.ResetForNetMatch(); // 联机战报开局复位（2026-11-11 C 案：时序态/连锁开合标记——须先于行流到达）
-
+        }
+        /// <summary>联机帧生产者+播放器接线（二期 C）：FxOnly 事件+行流+快照 → 帧投 BattlePlayhead，
+        /// 玩家座位兼录制剧本（观战 NetSpectator 不录制）。须先于 SetupNetStagedOpening 调用——
+        /// spectate 与 _netMyDeckName/_netOppDeckName 在此先行读取（行标题随后在五段式段被一次性消费清空）。
+        /// 2026-12-13 超长方法拆分：原 StartNetFan 的「帧生产者+播放器接线」段。</summary>
+        private void SetupNetFilmSource()
+        {
             // 联机帧生产者+播放器接线（二期 C）：FxOnly 事件+行流+快照 → 帧投 BattlePlayhead（LiveData
             // 与本地实时同播放器/同舞台协议）；节拍取 BattlePacing 快列（回放同列，缺省 350ms/步）+ 联机
             // 积压阈值压缩追帧（缺省 >6）。玩家座位兼录制剧本（观战 NetSpectator 不录制）。
@@ -83,7 +109,11 @@ namespace SynergyUI
                 spectate ? "" : _netMyDeckName, spectate ? "" : _netOppDeckName, record: !spectate);
             _director.SetLiveSink(new NetStageSink(this));
             _director.SetLivePacing(true); // 联机节拍列：快列 + 零导拍 + 积压压缩（数值在 BattlePacing，低延迟）
-
+        }
+        /// <summary>NetGameClient 下行事件订阅（订阅次序保持原样=事件到达处理序）。
+        /// 2026-12-13 超长方法拆分：原 StartNetFan 的「事件订阅」段。</summary>
+        private void SubscribeNetClientEvents()
+        {
             _netClient.OnSnapshot += NetOnSnapshot;
             _netClient.OnLogBatch += NetOnLogLines; // v15 C 案：服务端渲染行流（帧生产者归帧/空闲放出）
             _netClient.OnEventBatch += NetOnEvents; // 二期 B/C：FxOnly 演出事件（帧生产者切步帧）
@@ -95,7 +125,12 @@ namespace SynergyUI
             _netClient.OnMatchSummary += NetOnMatchSummary; // v11 终局摘要 → 对局记录
             _netClient.OnError += NetOnError;
             _netClient.OnDisconnected += NetOnDisconnected;
-
+        }
+        /// <summary>网络五段式开局段（2026-10-28 开局流程改版）：S7b 摘要窗行标题一次性消费、摘要窗接线、
+        /// S7a 提前提交转正、开场导演启动（StagedOpeningActive 不满足则只做消费、等首快照）。
+        /// 2026-12-13 超长方法拆分：原 StartNetFan 的「五段式开局」段。</summary>
+        private void SetupNetStagedOpening()
+        {
             // 网络五段式（2026-10-28 开局流程改版）：就绪开局（DeckSubmit 相位）即战场演出——
             // 地块/角色就位→掷币（服务器权威结果注入/固定模式快进）→网络选卡组面板（30s 服务器
             // 权威倒计时）→确认发 DeckSubmit 握手；对局开始=manifest 校验通过+首快照（既有链路）。
@@ -126,15 +161,6 @@ namespace SynergyUI
                     netDeckSubmitted: deckSubmitted);
                 _opening.RunAsync().Forget();
             }
-
-            // 2026-11-11 交接窗口补投：服务器「卡组到齐即开局」，manifest+首帧快照常在大厅已摘事件、
-            // 本屏还没挂事件的过场里到达（事件订阅为空=静默丢弃，本屏此后永等不到开局数据）。
-            // 末态缓存（NetGameClient.Last*）在此补投一次；随后等装台完成补刷 3D 字段
-            //（首帧对账在棋盘未就绪时会被 Apply 自跳过，且服务器快照只在事件后才重发=不会自愈）。
-            ReplayCachedDownlink();
-            NetEnsureFieldAppliedAsync().Forget();
-
-            Debug.Log($"[BattleScreen] 网络对局已接入（{_netClient.Remote}）——{(StagedOpeningActive() ? "五段式开局（掷币+选卡组）" : "等待首快照")}");
         }
         /// <summary>交接窗口补投（2026-11-11）：把 NetGameClient 缓存的 RoomState/Manifest/首快照
         /// 按序喂给本屏已挂的处理器（顺序：房态→清单→快照；清单先到=摘要窗对手行与覆盖层就位）。
@@ -169,11 +195,11 @@ namespace SynergyUI
         }
         /// <summary>网络五段式段五（确认出战；S7a 后仅兜底路径可达——提前提交已跳过段四）：
         /// 发送逻辑已平移 NetDeckSubmit.SendRaw（两处共用单源），此处只留提交快照转正+提示。</summary>
-        private void NetEngageStaged(string deckName, string[] cardIds, string skillCardId,
+        private void NetEngageStaged(string deckName, string[] cardIds, string skillCardId, int skillEffectIndex,
             string[] tokenCardIds, List<DeckTokenBinding> tokenBindings)
         {
             if (_netClient == null || cardIds == null || cardIds.Length == 0) return;
-            if (!NetDeckSubmit.SendRaw(_netClient, deckName, cardIds, skillCardId, tokenCardIds, tokenBindings))
+            if (!NetDeckSubmit.SendRaw(_netClient, deckName, cardIds, skillCardId, skillEffectIndex, tokenCardIds, tokenBindings))
                 return;
             _netSubmittedDeckIds = cardIds;
             _netSubmittedTokenIds = tokenCardIds;
@@ -290,6 +316,7 @@ namespace SynergyUI
                 opponentDeckName = summary.OpponentDeckName ?? "",
                 opponentCardIds = summary.OpponentCardIds ?? Array.Empty<string>(),
                 opponentSkillCardId = summary.OpponentSkillCardId,
+                opponentSkillEffectIndex = summary.OpponentSkillEffectIndex,
                 opponentTokenCardIds = summary.OpponentTokenCardIds ?? Array.Empty<string>(),
                 opponentTokenBindings = summary.OpponentTokenBindings,
                 cards = summary.Cards,

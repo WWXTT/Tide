@@ -185,6 +185,7 @@ namespace CardCore.Serialization
         public const int PS_GraveyardCount = 1652629631;
         public const int PS_ExileCount = 1217138263;
         public const int PS_Counters = 497079627;
+        public const int PS_HeroSkillEffectIndex = 1493460208; // 2026-12-15 技能预选主动效果序号（Murmur32 新算）
 
         // ---- NetworkMessage ----
         public const int NM_ProtocolVersion = 965419062;
@@ -328,6 +329,7 @@ namespace CardCore.Serialization
         public const int MDS_CardIds = 339936047;
         public const int MDS_Digest = 216745245;
         public const int MDS_SkillCardId = 1834786867;
+        public const int MDS_SkillEffectIndex = 1633069641; // 2026-12-15 技能预选主动效果序号（Murmur32 新算）
         public const int MDS_TokenCardIds = 1248031784;
         public const int MDS_TokenBindings = 1711324094;
         public const int MDS_AddedCards = 1607500155;
@@ -371,6 +373,7 @@ namespace CardCore.Serialization
         public const int MMS_OpponentDeckName = 1253992418;
         public const int MMS_OpponentCardIds = -444598832;
         public const int MMS_OpponentSkillCardId = 892439674;
+        public const int MMS_OpponentSkillEffectIndex = 1311209142; // 2026-12-15 对手技能预选效果序号（Murmur32 新算）
         public const int MMS_OpponentTokenCardIds = -548054461;
         public const int MMS_OpponentTokenBindings = -1463178445;
         public const int MMS_Cards = 1544258080;

@@ -22,6 +22,7 @@ namespace SynergyUI
         {
             ClearCapture(); // 上一捕获收尾（已交接开演的捕获属常态——并行演出，见 ClearCapture 释放守卫）
             _capturing = true;
+            _captureSerial++;
             _attackerEntity = e.Attacker;
             _targetEntity = e.Target;
             _attackerId = IdOf(e.Attacker);
@@ -41,7 +42,7 @@ namespace SynergyUI
             _field.HoldAllUnitStats();
 
             // 攻击目标箭头（2026-10-15 用户定案：攻击=红）：宣言即显（含对手/AI 攻击——此前只有
-            // 我方选择期有箭头，对手攻击全盲）；守卫拦截时 OnBlockDeclared 改指拦截者+补蓝箭；
+            // 我方选择期有箭头，对手攻击全盲）；守卫拦截时红箭仍指宣言期意图目标、另补蓝箭（2026-12-15 用户定案）；
             // 演出走位期 TrackArrowsAsync 逐帧跟踪、命中节拍渐隐
             if (CombatPosOf(_attackerId, _heroAttacker, _attackingIsSelf ? 0 : 1, out var declFrom)
                 && CombatPosOf(_targetId, _heroTarget, _attackingIsSelf ? 1 : 0, out var declTo))
@@ -52,12 +53,13 @@ namespace SynergyUI
             // _targetId 已改写为拦截者，供应器动态解析即自动转看拦截者）；守方看攻击者
             if (!_heroAttacker) SetGaze(_attackerId, () => CombatGazeOf(true));
             if (!_heroTarget) SetGaze(_targetId, () => CombatGazeOf(false));
-            ShowReticleAtTarget(); // 瞄准贴片钉在受击者脚下（含对手/AI 攻击）——守卫拦截不转移（守卫者瞬移赴原目标格）
+            ShowReticleAtTarget(); // 瞄准贴片钉在受击者脚下（含对手/AI 攻击）——守卫拦截不转移（守卫者飞抵原目标格附近）
             Debug.Log($"[CombatChoreo] 攻击宣言捕获：{NameOf(e.Attacker)} → {NameOf(e.Target)}"
                       + $"（{(_attackingIsSelf ? "我方" : "对方")}发起，hold 位姿对账）");
         }
 
-        /// <summary>守卫拦截事件：记原目标格（首次拦截时）、把目标改写为守卫者、改画拦截双箭。</summary>
+        /// <summary>守卫拦截事件：记原目标格（首次拦截时）、把目标改写为守卫者、补蓝箭；红箭头保持
+        /// 宣言期意图目标不转移（2026-12-15 用户定案：箭头指向=意图表现，守卫不改攻击者箭头）。</summary>
         private void OnBlockDeclared(BlockDeclarationEvent e)
         {
             if (!_capturing)
@@ -79,16 +81,16 @@ namespace SynergyUI
             }
             RetargetToBlocker(e.Blocker);
 
-            // 守卫拦截双箭（2026-10-15 定案：守卫=蓝）：红箭改指拦截者、蓝箭=守卫者→攻击者
-            //（瞄准贴片不转移：守卫者瞬移赴原目标格挡打，贴片原地即=守卫者脚下）
+            // 守卫拦截双箭：蓝=守卫者→攻击者；红箭头保持宣言期意图目标（不改成守卫者）
             if (CombatPosOf(_attackerId, _heroAttacker, _attackingIsSelf ? 0 : 1, out var gFrom)
                 && CombatPosOf(_targetId, _heroTarget, _attackingIsSelf ? 1 : 0, out var gTo))
             {
-                _arrow.Show(gFrom, gTo, BattleAttackArrow.AttackSkin);
+                if (CombatPosOf(_declaredTargetId, _declaredTargetId == 0, _attackingIsSelf ? 1 : 0, out var intentTo))
+                    _arrow.Show(gFrom, intentTo, BattleAttackArrow.AttackSkin);
                 _guardArrow.Show(gTo, gFrom, BattleAttackArrow.GuardSkin);
             }
             Debug.Log($"[CombatChoreo] 守卫拦截：目标改写为 {NameOf(e.Blocker)}"
-                      + $"（挡位=赴原目标({_originalTargetCell?.x},{_originalTargetCell?.z})格）");
+                      + $"（挡位=赴原目标({_originalTargetCell?.x},{_originalTargetCell?.z})格；红箭保持原意图目标）");
         }
 
         /// <summary>守卫拦截：目标改写为守卫者（hold/战斗注视随之换人）——原目标（含前序拦截者）解除
@@ -163,9 +165,12 @@ namespace SynergyUI
 
         /// <summary>回放驱动口（2026-10-19）：回放到攻击步时由导演调——把已捕获的战斗按演出计划
         /// 开演（占用视觉门，导演随后等 WaitVisualsIdle）。无捕获=空操作。</summary>
-        public void PerformCapturedNow()
+        public void PerformCapturedNow(CombatShot expected = null)
         {
             if (!_capturing) return;
+            // 2026-12-15 防迟到开演偷走下一场：帧携带捕获代次；当前捕获已换成别的攻击时，
+            // 这个迟到的旧帧开演请求必须空转（否则新攻击的守卫事件会落在 capture=false 上）。
+            if (expected != null && expected.CaptureSerial != _captureSerial) return;
             _capturing = false;
             AssembleAndPerform();
         }
@@ -173,7 +178,7 @@ namespace SynergyUI
         /// <summary>战斗演出数据捕获（2026-11-11 演出统一 S2·方案 §2.2 CombatShot）：攻击步出栈时
         /// LocalFilmSource 调——把当前捕获态（攻击者/目标/伤害缓冲）转成可录制数据挂帧；不消费捕获
         /// （开演仍归 PerformCapturedNow）。无捕获返回 null；守卫拦截下 Target 已被改写为守卫者
-        /// ——Blocker/Original 格/Lethal（2026-11-13 阶段3）随 shot 携带，回放据此还原闪现赴挡与致死特写。
+        /// ——Blocker/Original 格/Lethal（2026-11-13 阶段3）随 shot 携带，回放据此还原守卫赴挡与致死特写。
         /// AttackerTint（2026-12-13）= 攻击者来源卡费用主色：回放持握攻击（弓/法杖）的法杖元素按它认——
         /// 回放期没有引擎实体可查，必须在捕获时取好带进剧本。</summary>
         public CombatShot CaptureShot(Func<Player, int> seatOf)
@@ -184,6 +189,7 @@ namespace SynergyUI
                 Attacker = FxRef.Of(_attackerEntity, seatOf),
                 Target = FxRef.Of(_targetEntity, seatOf),
                 AttackerTint = (int)BattleFieldView.DominantCostMana(_attackerEntity),
+                CaptureSerial = _captureSerial,
             };
             // 目标格（回放飞行参照）：角色目标=防守方角色格；单位目标=当前视图格
             if (_heroTarget)
@@ -217,7 +223,7 @@ namespace SynergyUI
         }
 
         /// <summary>守卫拦截载荷（2026-11-13 阶段3·L3-1）：Target 已改写为拦截者（=Blocker 同人），
-        /// Original 格=最初目标格——回放按「闪现赴挡：现身→原目标格向攻击侧偏移挡位→战后归位」还原。</summary>
+        /// Original 格=最初目标格——回放按「守卫赴挡：原目标格向攻击侧偏移挡位→战后归位」还原。</summary>
         private void AppendShotGuardPayload(CombatShot shot)
         {
             if (!(_blocked && _originalTargetCell.HasValue)) return;

@@ -130,6 +130,7 @@ namespace CardCore.Network
                     GraveyardCount = core.ZoneManager.GetCards(player, Zone.Graveyard)?.Count ?? 0,
                     ExileCount = core.ZoneManager.GetCards(player, Zone.Exile)?.Count ?? 0,
                     Counters = ToSortedCounters(player),
+                    HeroSkillEffectIndex = player.HeroSkillEffectIndex,
                 });
             }
             return players.ToArray();

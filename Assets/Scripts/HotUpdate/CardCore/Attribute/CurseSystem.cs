@@ -26,7 +26,10 @@ namespace CardCore
     ///   亦防载荷再抽牌的重入双触发。诅咒/祝福各自独立消耗（同一卡可同时持两类载荷，互不代扣）。
     /// - 净化（PurgeAll 清指示物）后残留的载荷注册为死重：抽到时计数=0 直接空转，局重置统一回收；
     ///   同卡再挂新载荷时 AddPayload 按层数修剪死载荷（防其登记在先顶包新载荷）。
-    /// - 组合根 EnsureRegistered/Reset（GameCore.Reset，幂等；跨局不残留）。
+    /// - 组合根 EnsureRegistered/Reset（GameCore.Reset，幂等；跨局不残留）：登记按**事件总线实例**判
+    ///   （2026-12-13，仿 MatchLogService._subscribedBus）——工程关了域重载时静态闩跨 Play 存活，而
+    ///   UIBootstrap 进 Play 会 EventManager.ResetInstance 重建总线、旧订阅随旧实例消失；旧口径的布尔闩
+    ///   会让第二次进 Play 起抽到被诅咒/祝福的卡不再结算载荷。
     /// </summary>
     public static class CurseSystem
     {
@@ -40,7 +43,8 @@ namespace CardCore
             public Card SourceCard;   // 来源卡（可 null——归因用，卡可能已离场）
         }
 
-        private static bool _registered;
+        // 已登记订阅所在的事件总线实例（见类注释末条）：同一条总线只登记一次，总线换新即重订
+        private static EventManager _subscribedBus;
         private static readonly Dictionary<Card, List<CursePayload>> _payloads =
             new Dictionary<Card, List<CursePayload>>();
         // 载荷效果定义缓存（含负缓存——缺失告警一次）
@@ -49,9 +53,10 @@ namespace CardCore
 
         public static void EnsureRegistered()
         {
-            if (_registered) return;
-            _registered = true;
-            EventManager.Instance.Subscribe<CardDrawEvent>(OnCardDrawn);
+            var bus = EventManager.Instance;
+            if (ReferenceEquals(_subscribedBus, bus)) return;
+            _subscribedBus = bus;
+            bus.Subscribe<CardDrawEvent>(OnCardDrawn);
         }
 
         /// <summary>登记一条诅咒（legacy AddCurseHandler 调用，表行已退役——手写数据兼容）：

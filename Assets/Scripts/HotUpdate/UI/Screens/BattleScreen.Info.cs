@@ -74,10 +74,10 @@ namespace SynergyUI
         // 墓地使用入口（OnGraveyardPlay）已随 2026-10-30 归土改版整删：墓地视手牌使用退役，
         // 归土=回合末自动复活（引擎 RuleAuraSystem.ReviveAtTurnEnd，无 UI 交互）。
 
-        // 技能=一回合一次重复用的法术（2026-11-01 锚价现付定案）：与同名法术**不同速**——
-        // 发动速度恒 0（不吃法术槽位盈余）；费用=所选效果锚价现付（引擎 DeriveElementCosts 同源，
+        // 技能=一回合一次重复用的整卡（2026-11-01 锚价现付定案）：与同名卡**不同速**——
+        // 发动速度恒 0（不吃类别槽位盈余）；费用=预选效果锚价现付（引擎 DeriveElementCosts 同源，
         // 技能栏费用显示同为锚价口径——两端口径合流，推翻 2026-10-18「免锚价+抉择另收1灰」）。
-        // 2026-11-29 起技能恰好 1 效果、不能抉择（effectIndex 恒 0）；法术多模式仍走 Region 面板抉择。
+        // 2026-12-15 起技能=引用卡预选的单条主动效果（SkillEffectsOf 运行期收敛，effectIndex 恒 0）。
 
         /// <summary>技能发动费文案（与引擎锚价现付同源：逐色 ceil——支付终点 NormalizeBill 同口径）。</summary>
         private static string SkillFeeZh(EffectDefinition fx)
@@ -130,9 +130,13 @@ namespace SynergyUI
                 int summonCount = GameActions.MainSummonCount(fx);
                 if (summonCount > 0)
                 {
-                    var cells = await PickSummonPlacementAsync(skill, summonCount);
-                    if (cells == null) { _toast.Show("已取消发动（落位取消）"); RefreshField(); return; }
-                    summonInteraction = new InteractionParams { SummonCells = cells };
+                    var plan = await PickSummonPlacementAsync(skill, summonCount);
+                    if (plan == null) { _toast.Show("已取消发动（落位取消）"); RefreshField(); return; }
+                    summonInteraction = new InteractionParams
+                    {
+                        SummonCells = plan.ToGrave ? null : plan.Cells,
+                        SummonToGrave = plan.ToGrave,
+                    };
                 }
                 targets = decl.Targets;
                 dynamicCounts = decl.DynamicCounts;

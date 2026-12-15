@@ -186,7 +186,10 @@ namespace SynergyUI
             string atkName = GuardAttackerName();
             string tgtName = EntityDisplay(AttackTargetOf(guards[0]));
             bool heroCanGuard = HasHeroGuardOption();
-            _banner($"对手的 {atkName} 攻击 {tgtName}！点我方守卫生物{(heroCanGuard ? "/角色" : "")}，再点攻击者确认"
+            // 2026-12-14 便利化：单攻击者=点守卫者即自动拦截，不再提示「再点攻击者」
+            bool autoTarget = SingleGuardAttacker(); // 先由 _guardOptions=guards 赋值后再判
+            _banner($"对手的 {atkName} 攻击 {tgtName}！点我方守卫生物{(heroCanGuard ? "/角色" : "")}"
+                + (autoTarget ? "自动拦截" : "，再点攻击者确认")
                 + (moreTiers ? "（右键/ESC 让过——让过后还可发动速度2响应）" : "（右键/ESC 让过）"));
             if (_btnNotChain != null)
             {
@@ -213,6 +216,7 @@ namespace SynergyUI
         public void HandlePointer(string hitName, Camera cam)
         {
             _hoverRouter(hitName); // 悬停卡面/信息保留（选守卫者时也要能看牌）
+            if (TutorialGuide.ActionPopupHold) return; // 教学操作弹窗未确认：守卫选人/确认/让过全部暂锁
 
             int x, z;
             bool hasCell = BattleHoverInfoProvider.TryParseTile(hitName, out x, out z);
@@ -281,6 +285,7 @@ namespace SynergyUI
         /// 完全同口（角色格=角色守卫；候选外单位=提示；窗口未开由调用方提示）。</summary>
         public void PickGuarderAt(int x, int z)
         {
+            if (TutorialGuide.ActionPopupHold) return; // 教学守卫弹窗未确认
             if (_guardTcs == null) return; // 窗口已关（弹窗残留点击竞态）
             var myChar = BoardLayout.CharacterCell(0);
             if (x == myChar.x && z == myChar.z && HasHeroGuardOption())
@@ -318,8 +323,43 @@ namespace SynergyUI
             if (_guarder == v && _guarderIsHero == isHero) return;
             _guarder = v;
             _guarderIsHero = isHero;
-            if (v == null && !isHero) _guardArrow.Hide();
-            else Debug.Log($"[守卫窗口] 选守卫者 {(isHero ? "角色" : v.Name)}——点攻击者确认，右键让过");
+            if (v == null && !isHero)
+            {
+                _guardArrow.Hide();
+                return;
+            }
+            string name = isHero ? "角色" : v.Name;
+            // 2026-12-14 便利化：本次守卫窗口只有一个攻击者（连锁里只有一个生物发起攻击）时，
+            // 选中守卫者即自动对应拦截目标——不再要求第二次点攻击者；多攻击者仍走手动确认。
+            if (SingleGuardAttacker())
+            {
+                var opt = isHero
+                    ? _guardOptions.FirstOrDefault(o => ReferenceEquals(o.SourcePlayer, P1))
+                    : _guardOptions.FirstOrDefault(o => ReferenceEquals(o.SourceCard, v.CoreCard));
+                if (opt != null)
+                {
+                    ResolveGuardPrompt(opt, $"守卫确认（单攻击者自动对应）：{name} 拦截 {GuardAttackerName()}");
+                    return;
+                }
+            }
+            Debug.Log($"[守卫窗口] 选守卫者 {name}——点攻击者确认，右键让过");
+        }
+
+        /// <summary>本次守卫窗口是否只有一个攻击者（2026-12-14 便利化判定）：候选里的
+        /// AttackInstance.Source 全部指向同一实体=是。是→选完守卫者直接自动拦截，省掉第二次点攻击者。
+        /// 引擎 CollectAvailableResponses 当前只展开首个攻击宣言，此判定为未来多攻击链保留安全边界。</summary>
+        private bool SingleGuardAttacker()
+        {
+            if (_guardOptions == null || _guardOptions.Count == 0) return false;
+            Entity attacker = null;
+            foreach (var o in _guardOptions)
+            {
+                var a = o?.AttackInstance?.Source;
+                if (a == null) continue;
+                if (attacker == null) attacker = a;
+                else if (!ReferenceEquals(attacker, a)) return false;
+            }
+            return attacker != null;
         }
 
         private void ResolveGuardPrompt(ResponseOption opt, string reason)
@@ -343,6 +383,7 @@ namespace SynergyUI
         /// 分档询问期=整窗两档同拒（_responsePassAll 防「速度1让过→速度2又被问」）。</summary>
         public void OnNotChainClick()
         {
+            if (TutorialGuide.ActionPopupHold) return; // 教学操作弹窗未确认：不许让过/取消
             bool guardOpen = _guardTcs != null;
             bool regionPick = Selector() != null && Selector().IsOpen;
             if (!guardOpen && !regionPick)

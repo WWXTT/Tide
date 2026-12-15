@@ -30,7 +30,7 @@ namespace SynergyUI
         private readonly BattleFieldView _field;
         private readonly bool _lunzhuan;      // 教学六毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六）：段四单轮选我方（后续场沿用）、段五对手=预组序列
         private readonly bool _dummy;          // 木桩测试局（2026-10-23；2026-11-20 改序）：卡组与对手开局前已定（见 _dummyMyDeck/_dummyAiDeck），段四跳过
-        private readonly Action<List<CardData>, string, List<CardData>, string, bool?,
+        private readonly Action<List<CardData>, string, int, List<CardData>, string, int, bool?,
             List<DeckTokenBinding>, List<DeckTokenBinding>> _engage;
         private readonly bool? _fixedPlayerFirst; // 木桩测试固定先后手（null=照常掷币）
         private readonly string _dummyMyDeck;     // 木桩局卡组（2026-11-20 改序：开局前 StartDummyOpeningAsync 弹窗选定；null=随机）
@@ -46,7 +46,7 @@ namespace SynergyUI
         private readonly bool _network;
         private readonly bool _netPlayerFirst;       // 服务器先手结果（FirstSeatThisMatch 对 own seat）
         private readonly bool _netCoinAnimation;     // true=掷币模式（演出）；false=固定先后手（快进）
-        private readonly Action<string, string[], string, string[], List<DeckTokenBinding>> _netEngage;
+        private readonly Action<string, string[], string, int, string[], List<DeckTokenBinding>> _netEngage;
         private readonly bool _netDeckSubmitted; // S7a：LobbyScreen 已提前提交 DeckSubmit——段四整段跳过
 
         private BattleDeckPickStage _pickStage;
@@ -61,13 +61,13 @@ namespace SynergyUI
         public bool Active { get; private set; }
 
         public BattleOpeningDirector(Func<bool> running, BattleFieldView field, bool lunzhuan,
-            Action<List<CardData>, string, List<CardData>, string, bool?,
+            Action<List<CardData>, string, int, List<CardData>, string, int, bool?,
                 List<DeckTokenBinding>, List<DeckTokenBinding>> engage,
             bool? fixedPlayerFirst = null, bool dummy = false,
             string dummyMyDeck = null, string dummyAiDeck = null,
             RectTransform overlayParent = null,
             bool network = false, bool netPlayerFirst = false, bool netCoinAnimation = true,
-            Action<string, string[], string, string[], List<DeckTokenBinding>> netEngage = null,
+            Action<string, string[], string, int, string[], List<DeckTokenBinding>> netEngage = null,
             bool netDeckSubmitted = false)
         {
             _running = running;
@@ -153,6 +153,8 @@ namespace SynergyUI
                 var aiDeck = BuildDeckOf(aiDeckName, "对方");
                 var mySkill = myDeck != null ? SkillOf(myName) : null;
                 var aiSkill = aiDeck != null ? SkillOf(aiDeckName) : null;
+                int mySkillEffect = myDeck != null ? SkillEffectIndexOf(myName) : 0;
+                int aiSkillEffect = aiDeck != null ? SkillEffectIndexOf(aiDeckName) : 0;
                 // P9b 衍生物槽绑定随组交班（随机/预组=固定绑定 → null）
                 var myTokens = myDeck != null ? TokenBindingsOf(myName) : null;
                 var aiTokens = aiDeck != null ? TokenBindingsOf(aiDeckName) : null;
@@ -161,7 +163,7 @@ namespace SynergyUI
                     + (_lunzhuan
                         ? $"（连战第 {LunzhuanGauntlet.Wins + 1} 场·已胜 {LunzhuanGauntlet.Wins}）"
                         : ""));
-                _engage(myDeck, mySkill, aiDeck, aiSkill, playerFirst, myTokens, aiTokens);
+                _engage(myDeck, mySkill, mySkillEffect, aiDeck, aiSkill, aiSkillEffect, playerFirst, myTokens, aiTokens);
             }
             catch (Exception ex)
             {
@@ -215,12 +217,12 @@ namespace SynergyUI
 
         /// <summary>段三：BattleCoinToss 掷币（结果即 startingPlayer）。2026-10-23 13:00 v3：
         /// 推近板心与还原机位两段 Tween 整删——机位全程保持定档 (7,8,-2)/(60,0,0)。
-        /// 2026-10-26：落点改中央连锁速度格（hud-tile-chain-speed=中线正中 tile-3-3 正上方）——
-        /// 用户定案「旋转最后准确落到那一格上」（原=棋盘几何中心，与中线行格心有错位）。
-        /// 中线行未装台回落板心。</summary>
+        /// 2026-10-26：落点改连锁速度格（hud-tile-chain-speed 正上方）；2026-12-14 对称重排把连锁速度格
+        /// 由正中 tile-3-3 对调到 tile-4-3，但用户定案硬币仍落正中格 → 改读 BattleHudRow.CenterTile（tile-3-3），
+        /// 不再跟随 ChainSpeedTile。中线行未装台回落板心。</summary>
         private async UniTask<bool> CoinStageAsync()
         {
-            var tile = BattleHudRow.ChainSpeedTile;
+            var tile = BattleHudRow.CenterTile;
             var rest = tile != null ? tile.position : BoardCenterWorld();
             var playerFirst = await BattleCoinToss.PlayAsync(rest, () => _skip);
             return playerFirst;
@@ -229,7 +231,7 @@ namespace SynergyUI
         /// <summary>段三（网络）：服务器权威结果注入掷币演出；animate=false（固定先后手）=快进直出浮字。</summary>
         private async UniTask<bool> CoinStageForcedAsync(bool playerFirst, bool animate)
         {
-            var tile = BattleHudRow.ChainSpeedTile;
+            var tile = BattleHudRow.CenterTile;
             var rest = tile != null ? tile.position : BoardCenterWorld();
             return await BattleCoinToss.PlayAsync(rest, animate ? (Func<bool>)(() => _skip) : () => true, playerFirst);
         }
@@ -251,11 +253,12 @@ namespace SynergyUI
 
             string[] cardIds;
             string skill;
+            int skillEffectIndex = 0;
             string[] tokenIds = null;                  // P9b 衍生物区（随机预组=null——模板仍在 cardIds 内）
             List<DeckTokenBinding> tokenBindings = null; // P9b 槽绑定（预组固定绑定=null）
             if (pick.DeckName == null)
             {
-                cardIds = NetPresetDecks.RandomPreset(out skill);
+                cardIds = NetPresetDecks.RandomPreset(out skill, out skillEffectIndex);
                 if (cardIds == null)
                 {
                     Debug.LogError("[BattleOpening]（网络）随机预组不可读——等待服务器超时代提");
@@ -272,13 +275,14 @@ namespace SynergyUI
                 }
                 cardIds = data.cardIds.ToArray();
                 skill = data.skillCardId;
+                skillEffectIndex = data.skillEffectIndex;
                 if (data.tokenCardIds != null && data.tokenCardIds.Count > 0)
                     tokenIds = data.tokenCardIds.ToArray();
                 if (data.tokenBindings != null && data.tokenBindings.Count > 0)
                     tokenBindings = data.tokenBindings;
             }
             Debug.Log($"[BattleOpening] 段五（网络）确认卡组「{pick.DeckName ?? "随机预组"}」（{cardIds.Length}张）——提交握手");
-            _netEngage?.Invoke(pick.DeckName, cardIds, skill, tokenIds, tokenBindings);
+            _netEngage?.Invoke(pick.DeckName, cardIds, skill, skillEffectIndex, tokenIds, tokenBindings);
         }
 
         /// <summary>段四：候选卡组建堆 → 双选两轮/教学六连战单轮；返回卡组名（null=随机）。
@@ -389,6 +393,9 @@ namespace SynergyUI
             var data = deckName != null ? DeckCatalog.Load(deckName) : null;
             return data?.skillCardId;
         }
+
+        private static int SkillEffectIndexOf(string deckName)
+            => (deckName != null ? DeckCatalog.Load(deckName) : null)?.skillEffectIndex ?? 0;
 
         /// <summary>卡组名→衍生物槽绑定（P9b）：无绑定条目返回 null（固定绑定/预组/随机）。</summary>
         private static List<DeckTokenBinding> TokenBindingsOf(string deckName)
@@ -811,7 +818,11 @@ namespace SynergyUI
     }
 
     /// <summary>
-    /// 联机选卡组面板（2026-10-28 开局流程改版·五段式段四网络版）：纯代码构建（美术换皮后置）。
+    /// 联机选卡组面板（2026-10-28 开局流程改版·五段式段四网络版）：预制体
+    /// Assets/Art/Prefab/net-deck-panel.prefab（2026-12-13 预制体化——原为 UiKit 纯代码构建「美术换皮后置」；
+    /// 同日用户定案常驻界面件一律烘进预制体）。界面正本在预制体：模态遮罩 / 面板盒 / 标题 / 倒计时 / 提示 /
+    /// 选卡行 / 确认钮，主布局=固定锚点坐标（无布局组，可在编辑器里排版）；代码只按名绑定与填数，文案正本仍在代码。
+    /// 预制体不引用热更脚本——点击音 UiClickSfx 由本类运行时挂。
     /// 30s 倒计时=服务器权威（RoomState.DeckPickSecondsLeft 整秒推送校准 + 本地每秒走字平滑显示）
     /// + 卡组循环选（随机预组/玩家档/预组）+「确认出战」。超时未确认=服务器替落随机预组
     /// （manifest 到达强制收口，客户端不再发本地提交——Pick.ServerClosed 口径）。
@@ -842,46 +853,92 @@ namespace SynergyUI
 
         public NetworkDeckPanel(RectTransform parent)
         {
-            _root = UiKit.Overlay("net-deck-panel", parent);
-            var dim = _root.gameObject.AddComponent<UnityEngine.UI.Image>();
-            dim.color = new Color(0f, 0f, 0f, 0.72f); // 模态遮罩：拦棋盘点击
-            dim.raycastTarget = true;
+            // 界面取自预制体（2026-12-13）：缺预制体=面板弹不出——按「服务器已代提」口径收场
+            //（WaitAsync 立即返回 ServerClosed，不发本地提交），等服务器超时代提，不悬死。
+            var prefab = Tide.HotUpdate.HotUpdateAssets.Load<GameObject>(
+                "net-deck-panel", UiKit.PrefabPath("net-deck-panel")); // 屏预制体同口（Yoo 地址+编辑器兜底）
+            if (prefab == null)
+            {
+                Debug.LogError("[BattleOpening] net-deck-panel 预制体缺失（Assets/Art/Prefab/net-deck-panel.prefab）"
+                    + "——联机选卡面板弹不出，等待服务器超时代提");
+                _result = new Pick(null, true);
+                return;
+            }
+            var inst = UnityEngine.Object.Instantiate(prefab, parent, false);
+            inst.name = "net-deck-panel";
+            _root = (RectTransform)inst.transform;
+            _root.SetAsLastSibling(); // 全屏弹层置顶（同 UiKit.Overlay 口径）
 
-            var box = UiKit.Panel("net-deck-box", _root, pad: 18, spacing: 12);
-            var brt = box;
-            brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 0.5f);
-            brt.pivot = new Vector2(0.5f, 0.5f);
-            brt.anchoredPosition = Vector2.zero;
-            brt.sizeDelta = new Vector2(660f, 430f);
+            // 文案正本在代码；版式（锚点/字号/字重/配色）=预制体值，代码不碰
+            SetText("lbl-title", "选卡组出战");
+            _countText = TextOf("lbl-count");
+            if (_countText != null) _countText.text = "30s";
+            SetText("lbl-hint", "倒计时结束未确认将随机出战一套预组。确认后等待对手与开局。");
+            SetText("lbl-pick-title", "我的卡组：");
 
-            UiKit.Label("lbl-title", box, "选卡组出战", 26, align: TextAnchor.MiddleCenter, style: FontStyle.Bold);
-            _countText = UiKit.Label("lbl-count", box, "30s", 30, new Color(0.95f, 0.76f, 0.30f),
-                TextAnchor.MiddleCenter, FontStyle.Bold);
-            UiKit.Label("lbl-hint", box,
-                "倒计时结束未确认将随机出战一套预组。确认后等待对手与开局。", 14, wrap: true);
+            LoadDeckCandidates();
+            RefreshPickLabel();
 
-            var pickRow = UiKit.Row("row-pick", box);
-            UiKit.Label("lbl-pick-title", pickRow, "我的卡组：");
-            var pickBtn = UiKit.Button("btn-pick", pickRow, "卡组：随机", null);
+            var pickBtn = ButtonOf("btn-pick");
             _pickLabel = pickBtn != null ? pickBtn.GetComponentInChildren<TMPro.TMP_Text>(true) : null;
             if (pickBtn != null)
+            {
+                UiClickSfx.Attach(pickBtn); // 预制体不引用热更脚本：点击音运行时挂（原 UiKit.Button 同款）
+                pickBtn.onClick.RemoveAllListeners(); // 烘焙按钮勿带序列化 onClick（会被这里的管理语义覆盖）
                 pickBtn.onClick.AddListener(() =>
                 {
                     Debug.Log("[UI点击] btn-pick");
                     _idx = _idx + 1 >= _deckNames.Count ? -1 : _idx + 1; // -1=随机 ↔ 0..N-1 循环
                     RefreshPickLabel();
                 });
+            }
 
-            LoadDeckCandidates();
-            RefreshPickLabel();
-
-            var fight = UiKit.Button("btn-confirm", box, "确认出战", null, UiStyle.BtnPrimary);
+            var fight = ButtonOf("btn-confirm");
             if (fight != null)
+            {
+                UiClickSfx.Attach(fight);
+                var fightLabel = fight.GetComponentInChildren<TMPro.TMP_Text>(true);
+                if (fightLabel != null) fightLabel.text = "确认出战";
+                fight.onClick.RemoveAllListeners();
                 fight.onClick.AddListener(() =>
                 {
                     Debug.Log("[UI点击] btn-confirm");
                     _result = new Pick(_idx < 0 ? null : _deckNames[_idx], false);
                 });
+            }
+        }
+
+        /// <summary>按名深找节点（预制体缺节点=null；_root 为空时恒 null）。</summary>
+        private RectTransform NodeOf(string name)
+            => _root != null ? UiKit.FindDeep(_root, name) : null;
+
+        /// <summary>按名深找 TMP（缺节点/缺文本组件=null）。</summary>
+        private TMPro.TMP_Text TextOf(string name)
+        {
+            var node = NodeOf(name);
+            return node != null ? node.GetComponentInChildren<TMPro.TMP_Text>(true) : null;
+        }
+
+        /// <summary>按名深找 TMP 回写文案（字号/字重/配色=预制体值，代码只写内容；缺节点告警不阻断）。</summary>
+        private void SetText(string name, string text)
+        {
+            var t = TextOf(name);
+            if (t == null)
+            {
+                Debug.LogWarning("[BattleOpening] net-deck-panel 预制体缺文本节点：" + name);
+                return;
+            }
+            t.text = text;
+        }
+
+        /// <summary>按名深找按钮（预制体缺按钮=null——缺「确认出战」时玩家无法本地提交，等服务器超时代提）。</summary>
+        private UnityEngine.UI.Button ButtonOf(string name)
+        {
+            var node = NodeOf(name);
+            var btn = node != null ? node.GetComponentInChildren<UnityEngine.UI.Button>(true) : null;
+            if (btn == null)
+                Debug.LogWarning("[BattleOpening] net-deck-panel 预制体缺按钮：" + name);
+            return btn;
         }
 
         /// <summary>候选=玩家存档+只读预组（DeckCatalog 合并口，同 DummyDeckPanel 口径）。</summary>

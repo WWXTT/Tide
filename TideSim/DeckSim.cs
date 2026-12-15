@@ -16,6 +16,7 @@ namespace TideSim
     {
         public string Name;
         public string SkillCardId;
+        public int SkillEffectIndex;
         public string SkillName;
         public List<CardData> Cards = new List<CardData>();
         public AiStrategy Strategy;
@@ -162,11 +163,13 @@ namespace TideSim
                 return null;
             }
             string skillId = (string)root["skillCardId"];
+            var effectIndex = root["skillEffectIndex"];
             var skill = string.IsNullOrEmpty(skillId) ? null : CardCatalog.GetById(skillId);
             return new DeckSpec
             {
                 Name = name,
                 SkillCardId = skillId,
+                SkillEffectIndex = effectIndex != null ? (int)effectIndex : 0,
                 SkillName = skill?.CardName,
                 Cards = cards,
                 Strategy = StrategyFor(name, cards),
@@ -252,6 +255,8 @@ namespace TideSim
                 Deck2 = d2.Cards,
                 SkillCardId1 = d1.SkillCardId,
                 SkillCardId2 = d2.SkillCardId,
+                SkillEffectIndex1 = d1.SkillEffectIndex,
+                SkillEffectIndex2 = d2.SkillEffectIndex,
                 Strategy1 = d1.Strategy,
                 Strategy2 = d2.Strategy,
                 Seed = seed,

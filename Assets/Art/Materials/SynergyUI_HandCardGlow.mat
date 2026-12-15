@@ -36,7 +36,7 @@ Material:
     - _Armed: 0
     - _CornerRadius: 18
     - _Fade: 1
-    - _Falloff: 9
+    - _Falloff: 4
     - _FlameAmount: 0.7
     - _FlameScale: 110
     - _FlameSpeed: 26

@@ -145,7 +145,7 @@ namespace SynergyUI
             public void AdvanceTimeline(int frameIndex) { } // 实时无时间轴（行随帧直入列）
             public UniTask PlayCombatAsync(CombatShot shot)
             {
-                _s._choreo?.PerformCapturedNow(); // 攻击步开演（严格结算序；shot 留剧本——回放用）
+                _s._choreo?.PerformCapturedNow(shot); // 攻击步开演（严格结算序；shot 留剧本——回放用；代次核对防迟到旧帧偷捕获）
                 return UniTask.CompletedTask;
             }
 

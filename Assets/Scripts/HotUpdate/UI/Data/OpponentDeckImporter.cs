@@ -135,6 +135,7 @@ namespace SynergyUI
             {
                 cardIds = record.opponentCardIds.ToList(),
                 skillCardId = string.IsNullOrEmpty(record.opponentSkillCardId) ? null : record.opponentSkillCardId,
+                skillEffectIndex = record.opponentSkillEffectIndex,
                 tokenCardIds = record.opponentTokenCardIds != null && record.opponentTokenCardIds.Length > 0
                     ? record.opponentTokenCardIds.ToList() : null,
                 tokenBindings = NetMatchHandshake.FromWireBindings(record.opponentTokenBindings),

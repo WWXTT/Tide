@@ -56,6 +56,7 @@ namespace SynergyUI
         // 离场主体渐消的共用件改由 HandFanCard 惰性自建（原兜底转正），连锁台本就自建一份不再叠乘。
         private Transform _faceRoot; // 六区卡面宿主（AHandCard 嵌套时=子实例 ACard；独立 ACard=卡根）
         private bool _bound, _faceUp = true;
+        private bool _backFlipped; // 对手手牌卡背翻转 180°（2026-12-14：顶部扇区卡背朝向对手，UI 需上下颠倒）
 
         // ---- 运行态刷新 ----
         private Card _runtimeCard;
@@ -101,6 +102,7 @@ namespace SynergyUI
             _barrierHea = DeepText(_barrierBlock, "Hea");
             // name 直挂 TMP；四行区嵌在 form-scroll/viewport/content 下（text=烘焙标题、des=内容）
             _nameText = FindText("name/text") ?? FindText("name");
+            // effect 行：标题不再消费（2026-12-14），正文=行内 des（缺 des 的旧图回落 text）
             _effectBlock = ZoneBlock("effect", out _, out _effectText);
             _passivesBlock = ZoneBlock("passives", out _, out _passivesText);
             _keysBlock = ZoneBlock("keys", out _, out _keysText);
@@ -145,10 +147,11 @@ namespace SynergyUI
             {
                 SetText(_bioAtc, (item.AttrPower ?? 0).ToString());
                 SetText(_bioHea, (item.AttrLife ?? 0).ToString());
-                // Ac/Dc 能力图标（2026-11-06 opt-in 攻/守资格位）：开=显示、关=隐藏（非生物 biology
-                // 整块已关，图标随块不可见；旧 prefab 未铺节点=DeepChild null 静默空转）
-                SetActive(_bioAc, item.AttackAbility);
-                SetActive(_bioDc, item.GuardAbility);
+                // Ac/Dc 数值盘（2026-12-14 攻/守固有化）：生物恒显示两盘——攻打 Atc、血打 Hea，
+                // 徽章底图（StatPlate_atk / StatPlate_life）由 prefab 烘死，代码只管亮灯与填数字。
+                // 非生物 biology 整块已关，随块不可见；旧 prefab 未铺节点=DeepChild null 静默空转。
+                SetActive(_bioAc, true);
+                SetActive(_bioDc, true);
             }
             else if (isBarrier)
                 SetText(_barrierHea, (item.AttrDurability ?? 0).ToString());
@@ -168,7 +171,11 @@ namespace SynergyUI
                 ClearEffectRows();
                 bool hasActive = full && !string.IsNullOrEmpty(item.ActiveEffectText);
                 SetActive(_effectBlock, hasActive);
-                if (hasActive) SetText(_effectText, item.ActiveEffectText);
+                if (hasActive)
+                {
+                    HideRowTitle(_effectBlock); // 单主动口径同样不显示「主动效果」标题
+                    SetText(_effectText, item.ActiveEffectText);
+                }
             }
 
             // effect 行速度标签（2026-11-06 速度显示改版）：速度归卡类别（EffectSpeed 单源——
@@ -231,6 +238,15 @@ namespace SynergyUI
             UpdateBack();
         }
 
+        /// <summary>卡背是否上下颠倒（2026-12-14）：顶部（对手）手牌扇的卡背按对手视角朝上，UI 中需要
+        /// 旋转 180°；正面/被展示卡不受影响。SetCards 每次对账传入扇区 TopSide。</summary>
+        public void SetBackFlipped(bool flipped)
+        {
+            if (_backFlipped == flipped) return;
+            _backFlipped = flipped;
+            ApplyBackFlip();
+        }
+
         /// <summary>放置/发动按钮层显隐（null 安全幂等）：仅手牌扇宿主调用；逐钮显隐由宿主对子 Button 控制。</summary>
         public void SetActionLayerVisible(bool visible)
         {
@@ -241,8 +257,20 @@ namespace SynergyUI
         private void UpdateBack()
         {
             if (!_faceUp && _back == null) EnsureBackPrefab(); // 伏面首次落位（惰性建卡背实例）
-            if (_back != null && _back.activeSelf == _faceUp)
-                _back.SetActive(!_faceUp);
+            if (_back != null)
+            {
+                ApplyBackFlip();
+                if (_back.activeSelf == _faceUp)
+                    _back.SetActive(!_faceUp);
+            }
+        }
+
+        /// <summary>卡背 Image 上下颠倒（只转背面子件，正面/被展示卡不受影响；见 SetBackFlipped）。</summary>
+        private void ApplyBackFlip()
+        {
+            if (_back == null) return;
+            if (_back.transform is RectTransform rt)
+                rt.localRotation = _backFlipped ? Quaternion.Euler(0f, 0f, 180f) : Quaternion.identity;
         }
 
         /// <summary>伏面=ACardBack.prefab 实例（2026-10-14 晚恢复：ACard 内 back 节点已随卡面改版退役，
@@ -267,7 +295,7 @@ namespace SynergyUI
             var rt = (RectTransform)_back.transform;
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;
-            rt.offsetMin = rt.offsetMax = Vector2.zero; // 拉伸盖满卡根（132×288）
+            rt.offsetMin = rt.offsetMax = Vector2.zero; // 拉伸盖满卡根（ACard 设计 200×360，2026-12-15）
             // 卡根挂竖排布局（VLG）：未逃逸的子节点会被当排版项挪位（btn 悬浮层同坑）——
             // 卡背要整格盖面必须 ignoreLayout（2026-10-14 修：对手手牌伏面被排到卡外=显示成正面）
             var le = _back.AddComponent<LayoutElement>();
@@ -360,10 +388,21 @@ namespace SynergyUI
                 var row = i == 0 ? _effectBlock : _effectRowClones[i - 1];
                 if (row == null) continue; // 极端缺件（模板被美术改名等）：跳行不断链，宿主按行序对位
                 SetActive(row, true);
-                SetText(TextOf(row, "text"), i < item.ActiveEffectLabels.Count ? item.ActiveEffectLabels[i] : null);
+                // 2026-12-14 用户定案：效果行不再显示「主动效果」标题——行首只有
+                // 发动速度 + 发动费用（lbl-skill-speed / lbl-skill-cost 挂件），正文全进 des。
+                HideRowTitle(row);
                 SetText(TextOf(row, "des"), item.ActiveEffectLines[i]);
                 ActiveEffectRows.Add(row);
             }
+        }
+
+        /// <summary>效果行标题节点隐藏（2026-12-14）：「主动效果」四个字不再上卡面，
+        /// 行首只留发动速度/发动费用挂件，正文写 des。缺节点=空转。</summary>
+        private static void HideRowTitle(RectTransform row)
+        {
+            if (row == null) return;
+            var title = row.Find("text");
+            if (title != null && title.gameObject.activeSelf) title.gameObject.SetActive(false);
         }
 
         /// <summary>效果行收起（单行/非 Full 口径）：模式克隆全回收、对外行列表清空
@@ -380,10 +419,13 @@ namespace SynergyUI
 
         // ==================== 类型块解析助手 ====================
 
-        /// <summary>块内立绘节点（block/mask/art；缺块/缺 art=null 空转）。</summary>
+        /// <summary>块内立绘节点：优先 block/mask/art（生物=三角遮罩内），
+        /// 回退 block/art（2026-12-14 新布局：结界/法术立绘直接挂在块下，没有 mask 层）；
+        /// 缺块/缺 art=null 空转。</summary>
         private static Image ArtOf(RectTransform block)
         {
-            var t = block != null ? block.Find("mask/art") : null;
+            if (block == null) return null;
+            var t = block.Find("mask/art") ?? block.Find("art");
             return t != null ? t.GetComponent<Image>() : null;
         }
 
@@ -533,4 +575,3 @@ namespace SynergyUI
         }
     }
 }
-

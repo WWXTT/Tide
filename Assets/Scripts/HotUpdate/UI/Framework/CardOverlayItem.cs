@@ -46,8 +46,8 @@ namespace SynergyUI
                                                           // null=非生物）
         public int? AttrDurability;                      // 上半徽章数字：结界耐久（Hea 徽章；TotalDurabilityOf 派生
                                                           // 单源，与 AttributeText 同口径；null=非结界）
-        /// <summary>生物攻/守资格位（2026-11-06 opt-in 三开关）→ 卡面能力图标：AttackAbility=Ac
-        ///（Atc 徽章旁）、GuardAbility=Dc（Hea 徽章旁）——开=显示、关=隐藏；默认 false。
+        /// <summary>生物攻/守资格位 → 卡面数值盘：AttackAbility=Ac（Atc 盘）、GuardAbility=Dc（Hea 盘）。
+        /// 2026-12-14 起攻/守是生物固有（装载恒 true），两盘对生物恒显示。
         /// FromHand/FromCardDataFull 生物分支填充（与 AttrPower 同点）。</summary>
         public bool AttackAbility, GuardAbility;
         public string PayloadText = "";                  // cost 区：代价行（PayloadCost 产黑白元素等；空=藏区）

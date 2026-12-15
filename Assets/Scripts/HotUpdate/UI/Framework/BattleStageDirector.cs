@@ -40,6 +40,9 @@ namespace SynergyUI
         private const string BattleCameraName = "Camera";
         private const string EnvName = "Env";        // 战场环境节点（降落平台=AD 消融负责，退场不沉底）
 
+        /// <summary>开场演出件容器节点名（BattleMode.prefab 根下，容器常开——见 <see cref="OpeningRoot"/>）。</summary>
+        public const string OpeningName = "Opening";
+
         private static readonly int HorizonId = Shader.PropertyToID("_HorizonScale");
 
         private static Renderer _blackHole;          // 相机下的黑洞球体（MeshRenderer）
@@ -186,7 +189,7 @@ namespace SynergyUI
 
         /// <summary>退场第一拍（2026-12-09 用户定案）：非消融内容先沉底隐藏——六边形棋格（独立 shader，
         /// 不参与 AD 消融）逐格沉入台面后 Board 整根隐藏。同拍下沉后隐藏的挂件根只认**每场重建**的件：
-        /// 战场根下除 Board/Env 外的子节点（如被挪出 Board 的 hud-tile-*，随战场根销毁）+ Map 下的
+        /// 战场根下除 Board/Env/Opening 外的子节点（如被挪出 Board 的 hud-tile-*，随战场根销毁）+ Map 下的
         /// <see cref="SinkableMapRoots"/>（拆台时销毁）。不动：Map/Camera（过渡链静态引用）、战场 Env
         /// （降落平台=消融负责）、battle-post-volume 等常驻件与自管理生命周期的特效/单位根——
         /// 隐藏它们会跨场残留（后处理 Volume 靠静态引用常驻，不会重建）。
@@ -208,6 +211,7 @@ namespace SynergyUI
                 {
                     if (child == board) continue;        // 棋格逐格沉（BattleBoardAssemble 负责）
                     if (child.name == EnvName) continue;  // 降落平台=消融负责
+                    if (child.name == OpeningName) continue; // 开场演出件容器=预制体常驻部分（演出结束即已隐藏，随根销毁）
                     extras.Add(child);
                 }
 
@@ -241,6 +245,17 @@ namespace SynergyUI
 
         /// <summary>战斗根「Map」（含 Camera/Battlemodel；null=未装台/已关闭）——运行时临时对象收进本根。</summary>
         public static Transform MapRoot => _mapRoot;
+
+        /// <summary>开场演出件容器（BattleMode.prefab 根下的 <see cref="OpeningName"/>；容器常开，显隐由内部各件
+        /// 自己的激活位决定）：掷币硬币 coin-toss、结果浮字挂点 coin-result-text、选卡组根 deckpick-root 都烘在这里
+        ///（2026-12-13 用户定案：常驻界面件烘进原预制体，代码只按名取用——激活/定位/实例化卡堆模板，
+        /// 不再运行时拼装；消费方 BattleCoinToss / BattleDeckPickStage；硬币与选卡组根默认隐藏）。
+        /// null=回落装台没有 BattleMode 实例或预制体被改——开场演出降级（掷币不演直接出结果、
+        /// 选卡组随机兜底，由消费方各报一次错）。
+        /// 容器是战场根的一部分：随 BattleMode 每场重建（状态自然复位），退场不参与沉底（见
+        /// <see cref="SinkStageContentAsync"/>）。</summary>
+        public static Transform OpeningRoot
+            => SceneModeDirector.BattleMode != null ? SceneModeDirector.BattleMode.transform.Find(OpeningName) : null;
 
         // ======================================== 内部 ========================================
 

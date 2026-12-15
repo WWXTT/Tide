@@ -17,7 +17,7 @@ namespace SynergyUI
     /// DeckUI.prefab 携带，改版式改预制体不改代码）：
     /// 左 648=当前卡组（名称行：48 高输入框 + 新建/保存 116×48 / 汇总 / 「当前卡组」标题 / 卡表滚动 444 /
     /// 统计区 368——容器本身**不滚动**：曲线+颜色统计块（整体 1.25 倍缩放）在上，构成检测提示区 tip 在下）；
-    /// 中 392=只读卡面（preview-stage 368×712 底板，烘焙 ACard 360×648·实例缩放 0.8 居中 + 顶部费用条）+ 英雄技能栏
+    /// 中 392=只读卡面（preview-stage 368×712 底板，烘焙 ACard 200×360·实例缩放 1.5=300×540 居中 + 顶部费用条）+ 英雄技能栏
     /// skill-slot（标题自动换行 + effect 行实例，按内容撑高）；
         /// 右 824=卡池（色 chips 80×44 / 卡型 chips 88×44 固定面板内不滚动 + 48 高搜索框 + 列表滚动填充至
         /// 卡组库标题上方、高 450）+ 卡组库（预组 3 只读可复制 + 我的卡组，固定 260 贴底）。
@@ -27,9 +27,13 @@ namespace SynergyUI
     /// UiKit.CloneTemplateFrom）：行/chip/统计块/分区标题/空态一律克隆模板 + 绑文本/显隐/onClick，
     /// 代码不再现搭视觉节点。色 chips 预制体烘焙（带色），卡型 chips 由 tpl-chip 克隆进 facet-kind
     /// 一次、刷新只切选中态（Outline 烘焙 disabled，只切 enabled）。
+    /// 衍生物展开区 preview-stage/token-expansion（右下角半尺寸叠卡槽 slot + 明细行 head/rows +
+    /// 「设置衍生物…」入口 btn-bind）与放大态第二张卡槽 zoom-overlay/zoom-token-card 同为烘焙节点，
+    /// 默认隐藏、代码按名绑定后只切显隐/填文案（2026-12-13 用户定案：常驻界面件烘进原预制体——
+    /// 旧口径「展开区运行时建、放大卡槽懒建」已废弃，本屏不再运行时生成界面节点）。
     ///
-        /// 构筑规则（2026-10-11 定案；2026-12-03 光环改警告）：① 必须标记英雄技能
-        /// （资格=HeroSkillSystem.CanBeSkillCard——法术且恰好 1 个主动效果；2026-11-29 起技能不能抉择），
+        /// 构筑规则（2026-10-11 定案；2026-12-03 光环改警告）：① 必须设置英雄技能
+        /// （2026-12-15 改版：任意带主动效果整卡 + 编辑期预选一条主动效果，战斗只发动该条），
         /// 技能栏空=构成约束不过、不可保存；② 唯一门仍每卡组限 1 张（添加/保存双拦）；
         /// **同名范围光环改为警告制**——允许添加，弹窗提示「场上光环生效时，带同ID光环的卡无法使用」，
         /// 保存/联机提交不再按每卡组 1 张拦；③ 卡组 30-60 张、卡可重复任意张。
@@ -78,6 +82,10 @@ namespace SynergyUI
 
         // 英雄技能标记卡 ID（技能栏常显；null=未设置——保存口必选拦截；资格自愈同旧版）。
         private string _skillCardId;
+        private int _skillEffectIndex; // 预选主动效果序号（0 基准，序=引用卡主动效果序）
+        // 2026-12-15：setderivant 选出的临时引用卡（待从它的主动效果中选一条设技能）
+        private string _skillRefCardId;
+        private TMP_Text _skillRefLabel; // skill-slot/setderivant/label 按钮文案
 
         // 卡组名缓存：屏实例按类型缓存，但预制体层级每进屏重建——跳卡牌编辑返回时由此恢复输入框。
         private string _currentDeckName;
@@ -85,8 +93,8 @@ namespace SynergyUI
         // 右栏卡组列表选中名（null=新建态）；保存成功后指向保存名（行高亮对账）。
         private string _selectedDeckName;
 
-        // 中栏预览（2026-10-28 preview-panel 重构）：烘焙 ACard（preview-stage/ACard 360×648 预制体原尺寸，
-        // 实例缩放 0.8=显示 288×518，2026-12-09 核对预制体）
+        // 中栏预览（2026-10-28 preview-panel 重构）：烘焙 ACard（preview-stage/ACard 200×360 预制体原尺寸，
+        // 实例缩放 1.5=显示 300×540，2026-12-15 与 ACardBack 统一 200×360）
         // 直挂 ACardView——不再经 CardOverlayController 填 card-slot；费用=烘焙 CostSquares 直填。
         private CardData _previewCard;      // 当前预览卡（数据源；null=空态藏卡）
         private ACardView _previewView;     // 烘焙卡面 View（Build 挂一次，幂等）
@@ -98,12 +106,14 @@ namespace SynergyUI
         private RectTransform _zoomSlot;
         private CostSquaresView _previewCost;  // 烘焙费用条（preview-stage/CostSquares）
 
-        // ---- P4 §2（2026-10-29）衍生物选中才展开：预览区右下角展开宿主 + 第二张卡绑定 ----
-        private RectTransform _previewStage;      // Build 期捕获（=烘焙 ACard 的父；null=缺宿主降级）
-        private RectTransform _tokenExpansion;    // 展开区根（preview-stage 内运行时建；隐藏=无槽卡）
-        private RectTransform _tokenSlot;         // 第二张卡槽（360×648·localScale 0.5 → 180×324）
+        // ---- P4 §2（2026-10-29）衍生物选中才展开：预览区右下角展开区 + 第二张卡绑定 ----
+        // 展开区与放大态第二卡槽都是 DeckUI.prefab 烘焙节点（2026-12-13）：Build 按名绑定一次，
+        // 此后只切显隐/填文案——锚点、半尺寸叠卡槽、按钮尺寸全由预制体携带。
+        private RectTransform _previewStage;      // Build 期捕获（=烘焙 ACard 的父；展开区在它的子树下）
+        private RectTransform _tokenExpansion;    // 展开区根（preview-stage/token-expansion；隐藏=无槽卡）
+        private RectTransform _tokenSlot;         // 第二张卡槽（token-expansion/slot，360×648·localScale 0.52 → 约 187×337）
         private CardOverlayBinding _tokenBinding; // 第二张卡绑定（卡面层池化；null=未绑定/失效）
-        private RectTransform _zoomTokenSlot;     // 放大态第二张卡槽（zoom-overlay 内运行时建·懒建）
+        private RectTransform _zoomTokenSlot;     // 放大态第二张卡槽（zoom-overlay/zoom-token-card）
 
         // 两套过滤（2026-10-23 v2）：色 chips（预制体烘焙 facet-color）+ 卡型 chips（tpl-chip 克隆进
         // facet-kind 一次，固定面板内不随列表滚动；刷新只切选中态）。
@@ -134,9 +144,9 @@ namespace SynergyUI
         private RectTransform _catTemplates;  // catalog-panel/templates
         private TMP_Text _summary;
         private TMP_Text _toast;
-        // 2026-11-13 技能栏 effect 行改版：skill-slot = label（卡名标题）+ effect 行实例
-        //（第 1 行 + 克隆源，多主动技能克隆 effect2/3…）——label/effect 均 scoped 于 skill-slot
-        //（防与 tpl-empty/label、预览 ACard/effect 串名）。
+        // 2026-12-15 技能栏改版：skill-slot = label（引用/技能标题）+ setderivant（选引用卡）
+        // + effect 行实例（主动效果行，点击设为技能/切换预选效果；多主动克隆 effect2/3…）
+        // ——label/effect 均 scoped 于 skill-slot（防与 tpl-empty/label、预览 ACard/effect 串名）。
         private RectTransform _skillSlot;
         private TMP_Text _skillLabel;
         private RectTransform _skillTemplate;
@@ -169,12 +179,18 @@ namespace SynergyUI
             BindTipLinePool();               // 2026-11-13 去富文本：tip 行池（每行独立 TMP 独立颜色）
             _deckCount = FindUnder(Find("hdr-deck"), "count")?.GetComponentInChildren<TMP_Text>(true);
 
-            // ---- 中栏：只读卡面 + 英雄技能栏（2026-10-28 preview-panel 重构：烘焙 ACard 360×648
-            // 预制体原尺寸（实例缩放 0.8）直挂 ACardView，点卡面放大=运行时补 Button；费用=preview-stage/CostSquares 直填） ----
+            // ---- 中栏：只读卡面 + 英雄技能栏（2026-10-28 preview-panel 重构：烘焙 ACard 200×360
+            // 预制体原尺寸（实例缩放 1.5=300×540）直挂 ACardView，点卡面放大=运行时补 Button；费用=preview-stage/CostSquares 直填） ----
             var bakedCard = Find("ACard") as RectTransform;
             if (bakedCard != null)
             {
-                _previewStage = bakedCard.parent as RectTransform; // P4 §2：衍生物展开宿主（缺=降级不展开）
+                _previewStage = bakedCard.parent as RectTransform; // P4 §2：展开区/放大卡槽的烘焙宿主（缺=降级不展开）
+                // 衍生物展开区（2026-12-13 预制体化）：烘焙 token-expansion 整棵（slot/head/rows/btn-bind）
+                // 按名绑定；入口按钮跳卡牌合成界面直写衍生物槽（同日之前由本屏运行时现拼）。
+                _tokenExpansion = FindUnder(_previewStage, "token-expansion");
+                _tokenSlot = _tokenExpansion != null ? UiKit.FindDeep(_tokenExpansion, "slot") : null;
+                if (_tokenExpansion != null)
+                    BindButtonUnder(_tokenExpansion, "btn-bind", () => { if (_previewCard != null) EditCard(_previewCard); });
                 _previewView = bakedCard.GetComponent<ACardView>() ?? bakedCard.gameObject.AddComponent<ACardView>();
                 _previewView.Bind();
                 var previewBtn = bakedCard.GetComponent<UButton>();
@@ -195,10 +211,18 @@ namespace SynergyUI
             _skillSlot = Find("skill-slot");
             _skillLabel = UiKit.FindDeep(_skillSlot, "label")?.GetComponentInChildren<TMP_Text>(true);
             _skillTemplate = UiKit.FindDeep(_skillSlot, "effect") as RectTransform;
+            if (_skillSlot != null)
+            {
+                BindButtonUnder(_skillSlot, "setderivant", OnSkillRefButtonClick);
+                _skillRefLabel = UiKit.FindDeep(_skillSlot, "setderivant")
+                    ?.GetComponentInChildren<TMP_Text>(true);
+            }
+            UpdateSkillRefButtonLabel();
 
             // 放大态遮罩接线（验收2）：点遮罩=还原（放大卡本体无 OnClick，点卡面不关闭）
             _zoomOverlay = Find("zoom-overlay");
             _zoomSlot = Find("zoom-card");
+            _zoomTokenSlot = FindUnder(_zoomOverlay, "zoom-token-card"); // 放大态第二张卡槽（烘焙，默认隐藏）
             var zoomMask = UiKit.FindDeep(_zoomOverlay, "zoom-mask");
             var zoomMaskBtn = zoomMask != null ? zoomMask.GetComponentInChildren<UButton>(true) : null;
             if (zoomMaskBtn != null)
@@ -223,6 +247,8 @@ namespace SynergyUI
 
         public override void OnEnter()
         {
+            _skillRefCardId = null;
+            UpdateSkillRefButtonLabel();
             // 跳卡牌编辑返回（或首次进屏）：恢复卡组名 + 全量刷新（卡池/卡组可能已在编辑界面变化）
             if (_nameField != null)
                 _nameField.SetTextWithoutNotify(_currentDeckName ?? "");
@@ -433,8 +459,8 @@ namespace SynergyUI
             return corpus;
         }
 
-        /// <summary>卡型谓词：技能=HeroSkillSystem.CanBeSkillCard（法术且恰好 1 个主动效果）——
-        /// 独立第四档；「法术」档含技能资格卡（技能卡本就是法术）。</summary>
+        /// <summary>卡型谓词：技能=HeroSkillSystem.CanBeSkillCard（任意卡型至少 1 条合格主动效果）——
+        /// 独立第四档；「法术」档含技能资格卡。</summary>
         private static bool KindMatch(CardData c, string kindZh)
         {
             switch (kindZh)
@@ -471,8 +497,8 @@ namespace SynergyUI
         }
 
         /// <summary>卡池行（tpl-row-card 克隆）：费用徽标+卡名+类型身材，行点击=中栏预览；
-        /// 行尾「编辑/添加」——编辑=跳卡牌编辑界面。英雄技能设置改版（2026-11-13）：行尾「技能」
-        /// 钮退役——选中卡后点中栏预览的主动效果行即切换英雄技能（WirePreviewEffectRows）。</summary>
+        /// 行尾「编辑/添加」——编辑=跳卡牌编辑界面。英雄技能设置（2026-12-15 新流）：点卡池行
+        /// 预览卡后，点 skill-slot「设置技能引用卡」把预览卡设为引用卡；再从引用卡的主动效果行选技能。</summary>
         private void MakeCatalogRow(CardData card)
         {
             var captured = card;
@@ -811,8 +837,8 @@ namespace SynergyUI
         }
 
         /// <summary>中栏卡面（2026-10-28 preview-panel 重构）：烘焙 ACard 直挂 View——
-        /// FromCardDataFull 六区静态快照（与手牌/合成器同族，去运行态），预制体原尺寸 360×648
-        /// （显示缩放随 preview-stage 的实例烘焙值，现 0.8=288×518；代码不改缩放）；
+        /// FromCardDataFull 六区静态快照（与手牌/合成器同族，去运行态），预制体原尺寸 200×360
+        /// （显示缩放随 preview-stage 的实例烘焙值，现 1.5=300×540；代码不改缩放）；
         /// 空卡=藏卡；点卡面放大全屏（Button 在 Build 接线）。
         /// P4 §2（2026-10-29）：选中带槽卡 → 预览区右下展开衍生物（BuildTokenExpansion）。</summary>
         private void BuildPreview()
@@ -830,45 +856,11 @@ namespace SynergyUI
             {
                 _previewView.gameObject.SetActive(true);
                 _previewView.Apply(item, CardOverlayLayout.Full);
-                WirePreviewEffectRows(item); // 2026-11-13 技能设置改版：主动效果行点击=弹窗确认后切换英雄技能
             }
             RefreshPreviewCost(item);
             BuildTokenExpansion(card);
             // 形状校验提示行（preview-note）已随 2026-10-28 preview-panel 重构退役——
             // 违规明细仍由构成块/保存拦截展示（DeckCompositionValidator.CheckShape 单源不变）
-        }
-
-        /// <summary>预览主动效果行点击接线（2026-11-13 技能设置改版）：点行=弹窗确认后切换英雄技能
-        ///（2026-11-13 补确认：确认前置在 ConfirmSetSkill，SetSkill 内仍留资格闸兜底）。
-        /// 多主动=ActiveEffectRows 序（ACardView 克隆行）、
-        /// 单主动=模板行（ActiveEffectText 非空才可见）；effect 行无 Button（prefab 只烘 Outline）
-        /// ——运行时补挂属「补挂非视觉组件」。ACardView.Apply 复用/重建行对象，每次全量重接
-        ///（RemoveAllListeners 防叠加）。行点击会拦截卡面根点击（放大）——UGUI 射线命中最深
-        /// 处理器即本行，符合「点行设技能、点卡面放大」语义。</summary>
-        private void WirePreviewEffectRows(CardOverlayItem item)
-        {
-            if (_previewView == null || _previewCard == null) return;
-            var rows = new List<RectTransform>();
-            if (_previewView.ActiveEffectRows.Count > 0)
-                rows.AddRange(_previewView.ActiveEffectRows);
-            else if (!string.IsNullOrEmpty(item?.ActiveEffectText) && _previewView.EffectTemplateRow != null)
-                rows.Add(_previewView.EffectTemplateRow);
-            foreach (var row in rows)
-            {
-                if (row == null || !row.gameObject.activeSelf) continue;
-                var btn = row.GetComponent<UButton>();
-                if (btn == null)
-                {
-                    btn = row.gameObject.AddComponent<UButton>();
-                    btn.transition = UButton.Transition.None;
-                }
-                btn.onClick.RemoveAllListeners();
-                btn.onClick.AddListener(() =>
-                {
-                    Debug.Log("[UI点击] preview-effect-row");
-                    ConfirmSetSkill(_previewCard); // 2026-11-13：先弹窗确认，防误触直接换掉角色技能
-                });
-            }
         }
 
         /// <summary>预览卡费条（2026-10-28 preview-panel 重构）：preview-stage/CostSquares 烘焙
@@ -928,7 +920,7 @@ namespace SynergyUI
         ///（有可解析模板时）第二张卡挂 token-expansion/slot（半尺寸叠卡右下）。</summary>
         private void SetTokenExpansion(List<string> rows, CardData boundCard)
         {
-            var host = EnsureTokenExpansionHost();
+            var host = _tokenExpansion;
             if (host == null) { _tokenBinding = null; return; }
             if (rows == null || rows.Count == 0)
             {
@@ -952,45 +944,10 @@ namespace SynergyUI
             RebindCardLayer();
         }
 
-        /// <summary>展开区宿主（preview-stage 内运行时建，一次）：右下角叠卡位 + 明细行 + 绑定入口。
-        /// 缺 preview-stage（烘焙 ACard 缺父）→ null 降级（数据仍走校验行，不崩）。</summary>
-        private RectTransform EnsureTokenExpansionHost()
-        {
-            if (_tokenExpansion != null) return _tokenExpansion;
-            if (_previewStage == null) return null;
-
-            var host = new GameObject("token-expansion", typeof(RectTransform)).transform as RectTransform;
-            host.SetParent(_previewStage, false);
-            host.anchorMin = host.anchorMax = new Vector2(1f, 0f);
-            host.pivot = new Vector2(1f, 0f);
-            host.anchoredPosition = new Vector2(-2f, 2f);
-            host.sizeDelta = new Vector2(200f, 350f);
-
-            // 第二张卡槽：设计矩形 360×648 · 半尺寸呈现（卡面层子实例 Stretch 铺满槽）
-            var slotGo = new GameObject("slot", typeof(RectTransform));
-            _tokenSlot = (RectTransform)slotGo.transform;
-            _tokenSlot.SetParent(host, false);
-            _tokenSlot.anchorMin = _tokenSlot.anchorMax = new Vector2(0.5f, 0.5f);
-            _tokenSlot.pivot = new Vector2(0.5f, 0.5f);
-            _tokenSlot.sizeDelta = new Vector2(360f, 648f);
-            _tokenSlot.localScale = Vector2.one * 0.52f; // → 约 187×337，叠在预览卡右下角
-
-            // 标题 + 明细行（占位行/绑定去向都在此，不静默消失）
-            UiKit.Label("head", host, "衍生物", 13, UiStyle.TextSecondary);
-            UiKit.Label("rows", host, "", 12, UiStyle.TextHint);
-
-            // 设置入口（2026-11-13 改版：绑定面板退役——跳卡组合界面「设置衍生物」直写 str）
-            UiKit.Button("btn-bind", host, "设置衍生物…", () =>
-            {
-                if (_previewCard != null) EditCard(_previewCard);
-            }, height: 24f, fontSize: 12);
-            return _tokenExpansion = host;
-        }
-
         /// <summary>放大预览卡（验收2）：全屏遮罩 + 600×1080 放大卡居中（仍走卡面层池化——
         /// 2026-10-28 重构后中栏预览=烘焙 ACard 直挂，控制器只剩放大卡一职）；放大卡本体不接
-        /// OnClick——点遮罩/空白还原。尺寸口径（2026-10-28 新卡 360×648 分数锚替换）：zoom-card
-        /// 槽位尺寸直接驱动（见 RebindCardLayer），不再实例 localScale ×3。
+        /// OnClick——点遮罩/空白还原。尺寸口径：zoom-card 槽 360×648，卡根 200×360 由控制器按槽宽缩放 1.8，
+        /// 本屏再覆写实例 localScale=ZoomCardScale(3) → 600×1080（见 RebindCardLayer）。
         /// P4 §2（2026-10-29）：带绑定槽卡放大=主卡右侧并排第二张衍生物卡。</summary>
         private void OpenZoom(CardData card)
         {
@@ -1002,7 +959,7 @@ namespace SynergyUI
                 Item = CardOverlayItem.FromCardDataFull(card, "Zoom"),
                 Layout = CardOverlayLayout.Full,
             });
-            // 第二张衍生物卡（首个可解析绑定；槽懒建一次，CloseZoom 隐藏）
+            // 第二张衍生物卡（首个可解析绑定；槽=烘焙 zoom-token-card，缺槽只放主卡；CloseZoom 隐藏）
             var slots = DeckTokenSupport.EnumerateSlots(card);
             CardData boundToken = null;
             foreach (var g in slots.GroupBy(s => s.EffectIndex).OrderBy(g => g.Key))
@@ -1012,18 +969,8 @@ namespace SynergyUI
                 var tpl = string.IsNullOrEmpty(templateId) ? null : CardCatalog.GetById(templateId);
                 if (tpl != null) { boundToken = tpl; break; }
             }
-            if (boundToken != null)
+            if (boundToken != null && _zoomTokenSlot != null)
             {
-                if (_zoomTokenSlot == null)
-                {
-                    var go = new GameObject("zoom-token-card", typeof(RectTransform));
-                    _zoomTokenSlot = (RectTransform)go.transform;
-                    _zoomTokenSlot.SetParent(_zoomOverlay, false);
-                    _zoomTokenSlot.anchorMin = _zoomTokenSlot.anchorMax = new Vector2(0.5f, 0.5f);
-                    _zoomTokenSlot.pivot = new Vector2(0.5f, 0.5f);
-                    _zoomTokenSlot.anchoredPosition = new Vector2(640f, 0f);
-                    _zoomTokenSlot.sizeDelta = new Vector2(360f, 648f);
-                }
                 _zoomTokenSlot.gameObject.SetActive(true);
                 _zoomBindings.Add(new CardOverlayBinding
                 {
@@ -1048,15 +995,15 @@ namespace SynergyUI
         }
 
         /// <summary>放大卡缩放（2026-10-28 晚用户定案回退：整体一起放大——文字随 localScale
-        /// 同比渲染，版式恒同比；600×1080 视觉=设计矩形 360×648 × 5/3）。字号三档烘在 prefab：
+        /// 同比渲染，版式恒同比；600×1080 视觉=ACard 设计矩形 200×360 × 3）。字号三档烘在 prefab：
         /// 名称 25（18-25 自动缩号）/关键词行 18/效果文本 16——缩放不改字号。</summary>
-        private const float ZoomCardScale = 1080f / 648f;
+        private const float ZoomCardScale = 1080f / 360f;
 
         /// <summary>放大卡槽=设计矩形（每次重绑前归位；prefab 内 zoom-card 旧值不作数）。</summary>
         private static readonly Vector2 ZoomCardDesignSize = new Vector2(360f, 648f);
 
         /// <summary>UGUI 卡面层重绑（preview-panel 重构后=放大卡+衍生物第二卡；中栏预览=烘焙 ACard
-        /// 直挂不经控制器）。放大=设计矩形槽 + 实例 localScale×ZoomCardScale（整体同比放大，
+        /// 直挂不经控制器）。放大=360×648 槽 + 卡实例 localScale×ZoomCardScale（200×360 卡面 ×3，
         /// 2026-10-28 晚回退定案——文字随变换缩放，字号三档恒定不动态改）；
         /// 预览区第二卡=token-expansion/slot 自带 localScale 0.52（槽级缩放，子实例随之）。</summary>
         private void RebindCardLayer()
@@ -1077,30 +1024,72 @@ namespace SynergyUI
                 ((RectTransform)_zoomTokenSlot.GetChild(0)).localScale = Vector2.one * ZoomCardScale;
         }
 
-        /// <summary>技能栏刷新（2026-11-13 effect 行改版）：skill-slot = label（卡名标题）+
-        /// effect 行（烘焙实例=第 1 行；多主动技能克隆 effect2/3…，Instantiate 共用预制体）。
-        /// 行数据与法术主动效果行同源（CardOverlayItem：标题/全文/费用方格双组）——所见即
-        /// 预览卡面同款；速度徽章固定「发动速度0」（技能恒速 0，不走 EffectSpeedOf 类别底盘）。
-        /// 未设置=空态提示、行全隐。</summary>
+        /// <summary>2026-12-15 新技能流：先在中栏预览一张卡，再点 setderivant 把该预览卡设为
+        /// 技能引用卡；随后从该引用卡的主动效果行里选一条作为英雄技能（只允许发动预选那条）。</summary>
+        private void OnSkillRefButtonClick()
+        {
+            if (DeckCatalog.IsPreset(_selectedDeckName))
+            {
+                ShowToast("预组只读——点「复制」生成自己的副本后修改");
+                return;
+            }
+            if (_previewCard == null)
+            {
+                ShowToast("请先在右侧卡池点击一张含主动效果的卡作为预览，再设置技能引用卡");
+                return;
+            }
+            if (HeroSkillSystem.SkillActiveEffects(_previewCard).Count == 0)
+            {
+                ShowToast($"「{NameOf(_previewCard)}」没有可设为技能的主动效果——请换一张含主动效果的卡");
+                return;
+            }
+            _skillRefCardId = _previewCard.ID;
+            UpdateSkillRefButtonLabel();
+            RefreshSkillSlot();
+            ShowToast($"技能引用卡：{NameOf(_previewCard)}——从下方选一条主动效果作为英雄技能");
+        }
+
+        private void UpdateSkillRefButtonLabel()
+        {
+            if (_skillRefLabel == null) return;
+            _skillRefLabel.text = string.IsNullOrEmpty(_skillRefCardId) ? "设置技能引用卡" : "重新选择引用卡";
+        }
+
+        /// <summary>技能栏刷新（2026-12-15 新流）：显示引用卡（或已设技能卡）的主动效果行；
+        /// 每行可点=把该效果设为英雄技能。行数据与卡面主动效果行同源（标题/全文/费用方格双组），
+        /// 速度徽章固定「发动速度0」；未设置/引用卡为空=空态提示、行全隐。</summary>
         private void RefreshSkillSlot()
         {
             if (_skillLabel == null) return;
-            var marked = string.IsNullOrEmpty(_skillCardId) ? null : CardCatalog.GetById(_skillCardId);
-            if (marked == null)
+            var displayId = !string.IsNullOrEmpty(_skillRefCardId) ? _skillRefCardId : _skillCardId;
+            var display = string.IsNullOrEmpty(displayId) ? null : CardCatalog.GetById(displayId);
+            if (display == null)
             {
-                _skillLabel.text = "英雄技能：未设置——选一张法术，点其预览的主动效果切换（保存前必须设置）";
+                _skillLabel.text = "英雄技能：点击「设置技能引用卡」，再从引用卡选一条主动效果（保存前必须设置）";
+                HideSkillRows();
+                return;
+            }
+            bool showingRef = !string.IsNullOrEmpty(_skillRefCardId);
+            var active = HeroSkillSystem.SkillActiveEffects(display);
+            if (showingRef)
+            {
+                _skillLabel.text = $"技能引用卡：{NameOf(display)}——点击下方主动效果设为英雄技能";
+            }
+            else
+            {
+                var chosen = _skillEffectIndex >= 0 && _skillEffectIndex < active.Count ? active[_skillEffectIndex] : null;
+                string chosenName = chosen == null
+                    ? "未选择"
+                    : (string.IsNullOrEmpty(chosen.DisplayName) ? $"作用 {_skillEffectIndex + 1}" : chosen.DisplayName);
+                _skillLabel.text = $"英雄技能：{NameOf(display)}（{chosenName}）——点击下方其他主动效果可切换";
+            }
+            if (active.Count == 0 || _skillTemplate == null)
+            {
                 HideSkillRows();
                 return;
             }
 
-            _skillLabel.text = "英雄技能：" + NameOf(marked);
-            if (_skillTemplate == null) return; // prefab 缺烘焙 effect 行——标题仍可用
-
-            var item = CardOverlayItem.FromCardDataFull(marked, "SkillSlot");
-            bool multi = item.ActiveEffectLines != null && item.ActiveEffectLines.Count > 1;
-            if (multi) _skillLabel.text += $"（{item.ActiveEffectLines.Count} 个作用择一发动，每回合一次）";
-
-            // 行集=模板行(+克隆)：旧克隆先清场（换技能/行数收敛），克隆源清费用方格防拷入
+            // 行集=模板行(+克隆)：旧克隆先清场（换卡/行数收敛），克隆源清费用方格防拷入
             // 未对账色块（ACardView 双块坑）、克隆后剥幽灵块（双保险）
             for (int i = _skillRowClones.Count - 1; i >= 0; i--)
             {
@@ -1108,46 +1097,50 @@ namespace SynergyUI
                 _skillRowClones.RemoveAt(i);
             }
             var rows = new List<RectTransform> { _skillTemplate };
-            if (multi)
+            var tplCost = _skillTemplate.Find("text/lbl-skill-cost")?.GetComponent<CostSquaresView>();
+            if (tplCost != null) tplCost.Clear();
+            for (int i = 1; i < active.Count; i++)
             {
-                var tplCost = _skillTemplate.Find("text/lbl-skill-cost")?.GetComponent<CostSquaresView>();
-                if (tplCost != null) tplCost.Clear();
-                for (int i = 0; i < item.ActiveEffectLines.Count - 1; i++)
-                {
-                    var clone = UnityEngine.Object.Instantiate(_skillTemplate.gameObject, _skillSlot, false).transform as RectTransform;
-                    ACardView.StripGhostSquares(clone);
-                    clone.name = "effect" + (_skillRowClones.Count + 2); // effect2、effect3…
-                    clone.SetSiblingIndex(_skillTemplate.GetSiblingIndex() + _skillRowClones.Count);
-                    _skillRowClones.Add(clone);
-                    rows.Add(clone);
-                }
+                var clone = UnityEngine.Object.Instantiate(_skillTemplate.gameObject, _skillSlot, false).transform as RectTransform;
+                ACardView.StripGhostSquares(clone);
+                clone.name = "effect" + (i + 1); // effect2、effect3…
+                clone.SetSiblingIndex(_skillTemplate.GetSiblingIndex() + _skillRowClones.Count);
+                _skillRowClones.Add(clone);
+                rows.Add(clone);
             }
 
             for (int i = 0; i < rows.Count; i++)
             {
                 var row = rows[i];
                 row.gameObject.SetActive(true);
-                if (multi)
-                {
-                    SetText(row, "text",
-                        i < (item.ActiveEffectLabels?.Count ?? 0) ? item.ActiveEffectLabels[i] : null);
-                    SetText(row, "des", item.ActiveEffectLines[i]);
-                    ACardView.SetRowCost(row,
-                        i < (item.ActiveEffectCosts?.Count ?? 0) ? item.ActiveEffectCosts[i] : null,
-                        i < (item.ActiveEffectPayloadCosts?.Count ?? 0) ? item.ActiveEffectPayloadCosts[i] : null);
-                }
-                else
-                {
-                    SetText(row, "des", item.ActiveEffectText); // 标题留烘焙默认「主动效果」
-                    ACardView.SetRowCost(row, item.ActiveEffectCost, item.ActiveEffectPayloadCost);
-                }
-                // 富文本保险（2026-11-30 着色定案）：des 全文来自 FromCardDataFull（条件黄/奖励绿/代价红标签），
+                var fx = active[i];
+                string label = string.IsNullOrEmpty(fx.DisplayName) ? $"作用 {i + 1}" : fx.DisplayName;
+                bool isChosen = !showingRef && _skillCardId == display.ID && _skillEffectIndex == i;
+                SetText(row, "text", isChosen ? "◆ " + label : label);
+                string text = AtomText.RenderEffectSummary(
+                    new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps },
+                    display, AtomTextColor.On);
+                SetText(row, "des", text);
+                ACardView.SetRowCost(row,
+                    ElementPaymentValidator.CeilBill(CardComposerScreen.ActiveEffectNetCost(fx) ?? fx.AnchorCost),
+                    CardComposerScreen.EffectPayloadCostOf(fx));
+                // 富文本保险（2026-11-30 着色定案）：des 全文来自 AtomText（条件黄/奖励绿/代价红标签），
                 // 写前确保 TMP 开富文本——关着会裸显 <color> 标签（UiKit.Label 默认关先例）
                 var desTmp = UiKit.FindDeep(row, "des")?.GetComponentInChildren<TMP_Text>(true);
                 if (desTmp != null) desTmp.richText = true;
                 // 速度徽章：技能恒速 0（HeroSkillSystem 口径），与法术行的类别推导无关
                 SetVisible(row, "lbl-skill-speed", true);
                 SetText(row, "lbl-skill-speed", "发动速度0");
+                var btn = row.GetComponent<UButton>();
+                if (btn == null)
+                {
+                    btn = row.gameObject.AddComponent<UButton>();
+                    btn.transition = UButton.Transition.None;
+                }
+                btn.onClick.RemoveAllListeners();
+                int capturedIndex = i;
+                var capturedCard = display;
+                btn.onClick.AddListener(() => ConfirmSetSkill(capturedCard, capturedIndex));
             }
         }
 
@@ -1162,53 +1155,58 @@ namespace SynergyUI
             if (_skillTemplate != null) _skillTemplate.gameObject.SetActive(false);
         }
 
-        /// <summary>切换英雄技能（2026-11-13 入口改版：点中栏预览的主动效果行；旧卡池行「技能」
-        /// 钮退役）：资格=法术且恰好 1 个主动（2026-11-29 起技能不能抉择）——不合格 toast 原因；选新即替换，无取消钮。
-        /// 调用口只有确认弹窗后的 ConfirmSetSkill（2026-11-13 用户定案：点效果行不再直换技能）。</summary>
-        private void SetSkill(CardData card)
+        /// <summary>切换英雄技能（2026-12-15：引用卡整卡 + 预选一条主动效果）：资格校验=该效果
+        /// 无分支载荷/value=1；选新即替换。调用口只有确认弹窗后的 ConfirmSetSkill。</summary>
+        private void SetSkill(CardData card, int effectIndex)
         {
-            var reason = HeroSkillSystem.SkillIneligibleReason(card);
+            var reason = HeroSkillSystem.SkillIneligibleReason(card, effectIndex);
             if (reason != null)
             {
                 ShowToast("不可标记：" + reason);
                 return;
             }
             _skillCardId = card.ID;
+            _skillEffectIndex = effectIndex;
+            _skillRefCardId = null;
+            UpdateSkillRefButtonLabel();
             ShowPreview(card); // 所见即所标：顺带展示该卡
             RefreshAll();
             ShowToast($"英雄技能已切换：{NameOf(card)}——开局落技能栏（不占卡组张数），每回合一次");
         }
 
-        /// <summary>设英雄技能确认前置（2026-11-13 用户定案）：预览主动效果行点击=先弹窗确认
-        /// 再换技能——旧口径直换，误触即丢原技能。前置拦截：同一张卡已是技能=只 toast；
-        /// 资格不合格（生物/无主动/主动数超限）=只 toast（不为必失败的操作弹确认框）。</summary>
-        private void ConfirmSetSkill(CardData card)
+        /// <summary>设英雄技能确认前置（2026-12-15 沿用确认弹窗）：skill-slot 主动效果行点击=
+        /// 先弹窗确认再换技能；同卡同效果已是技能=只 toast；预选效果资格不合格=只 toast。</summary>
+        private void ConfirmSetSkill(CardData card, int effectIndex)
         {
             if (card == null) return;
-            if (_skillCardId == card.ID)
+            if (_skillCardId == card.ID && _skillEffectIndex == effectIndex)
             {
                 ShowToast($"「{NameOf(card)}」已是当前英雄技能");
                 return;
             }
-            var reason = HeroSkillSystem.SkillIneligibleReason(card);
+            var reason = HeroSkillSystem.SkillIneligibleReason(card, effectIndex);
             if (reason != null)
             {
                 ShowToast("不可标记：" + reason);
                 return;
             }
-            ConfirmSetSkillAsync(card).Forget();
+            ConfirmSetSkillAsync(card, effectIndex).Forget();
         }
 
         /// <summary>设技能确认弹窗（TipPanel 双键，2026-10-18 弹窗统一口径）：文案区分「首次设置」
         /// 与「替换既有技能」（替换带原技能名）；确认后才走 SetSkill（资格闸仍在其内兜底）。</summary>
-        private async UniTaskVoid ConfirmSetSkillAsync(CardData card)
+        private async UniTaskVoid ConfirmSetSkillAsync(CardData card, int effectIndex)
         {
             var current = string.IsNullOrEmpty(_skillCardId) ? null : CardCatalog.GetById(_skillCardId);
+            var active = HeroSkillSystem.SkillActiveEffects(card);
+            var chosen = effectIndex >= 0 && effectIndex < active.Count ? active[effectIndex] : null;
+            string chosenName = chosen == null ? $"作用 {effectIndex + 1}"
+                : (string.IsNullOrEmpty(chosen.DisplayName) ? $"作用 {effectIndex + 1}" : chosen.DisplayName);
             string msg = current == null
-                ? $"把「{NameOf(card)}」设为英雄技能？\n英雄技能开局落技能栏（不占卡组张数），每回合一次。"
-                : $"英雄技能将从「{NameOf(current)}」换成「{NameOf(card)}」——确定切换？";
+                ? $"把「{NameOf(card)}·{chosenName}」设为英雄技能？\n英雄技能开局落技能栏（不占卡组张数），每回合一次，只可发动该效果。"
+                : $"英雄技能将从「{NameOf(current)}」换成「{NameOf(card)}·{chosenName}」——确定切换？";
             if (await Tips.ShowAsync(msg, "设为技能", "取消") != true) return;
-            SetSkill(card);
+            SetSkill(card, effectIndex);
         }
 
         // ======================================== 统计区（左栏底部·容器不滚动，提示区 tip 自身可纵向滚动） ========================================
@@ -1246,7 +1244,9 @@ namespace SynergyUI
             var costCap = DeckCompositionValidator.CheckCostOverNaturalCap(_deckCardIds);
             var bwGaps = DeckCompositionValidator.CheckBWCostCoverage(_deckCardIds);
             var tokenErrors = DeckTokenSupport.ValidateDeck(_deckCardIds, _tokenCardIds, _tokenBindings);
-            bool skillOk = !string.IsNullOrEmpty(_skillCardId);
+            var markedSkill = string.IsNullOrEmpty(_skillCardId) ? null : CardCatalog.GetById(_skillCardId);
+            bool skillOk = markedSkill != null
+                && HeroSkillSystem.SkillIneligibleReason(markedSkill, _skillEffectIndex) == null;
 
             RenderTipLines(BuildStatsTipLines(report, landShort, costCap, bwGaps, tokenErrors, skillOk));
         }
@@ -1274,7 +1274,7 @@ namespace SynergyUI
             foreach (var err in report.ShapeErrors)
                 lines.Add(($"× {err}", UiStyle.DotRed));
             if (!skillOk)
-                lines.Add(("× 未设置英雄技能（选一张法术，点其预览的主动效果切换）——无法保存",
+                lines.Add(("× 未设置英雄技能（点「设置技能引用卡」，再从引用卡选一条主动效果）——无法保存",
                     UiStyle.DotRed));
             foreach (var gap in bwGaps)
                 lines.Add(($"× {gap.CardName} 等卡施放需{DeckCompositionValidator.ColorZh(gap.Color)}元素，"
@@ -1566,12 +1566,16 @@ namespace SynergyUI
             if (preset.cardIds != null)
                 _deckCardIds.AddRange(preset.cardIds);
             _skillCardId = null;
+            _skillEffectIndex = 0;
+            _skillRefCardId = null;
             if (!string.IsNullOrEmpty(preset.skillCardId)
                 && CardCatalog.GetById(preset.skillCardId) is { } skill
-                && HeroSkillSystem.CanBeSkillCard(skill))
+                && HeroSkillSystem.SkillIneligibleReason(skill, preset.skillEffectIndex) == null)
             {
                 _skillCardId = preset.skillCardId;
+                _skillEffectIndex = preset.skillEffectIndex;
             }
+            UpdateSkillRefButtonLabel();
             _tokenCardIds.Clear();
             if (preset.tokenCardIds != null)
                 _tokenCardIds.AddRange(preset.tokenCardIds.Where(id => !string.IsNullOrEmpty(id)));
@@ -1644,6 +1648,9 @@ namespace SynergyUI
                 _selectedDeckName = null;
                 _deckCardIds.Clear();
                 _skillCardId = null;
+                _skillEffectIndex = 0;
+                _skillRefCardId = null;
+                UpdateSkillRefButtonLabel();
                 _tokenCardIds.Clear();
                 _tokenBindings.Clear();
                 _previewCard = null;
@@ -1668,12 +1675,16 @@ namespace SynergyUI
             if (deck.cardIds != null)
                 _deckCardIds.AddRange(deck.cardIds);
             _skillCardId = null;
+            _skillEffectIndex = 0;
+            _skillRefCardId = null;
             if (!string.IsNullOrEmpty(deck.skillCardId)
                 && CardCatalog.GetById(deck.skillCardId) is { } skill
-                && HeroSkillSystem.CanBeSkillCard(skill))
+                && HeroSkillSystem.SkillIneligibleReason(skill, deck.skillEffectIndex) == null)
             {
                 _skillCardId = deck.skillCardId;
+                _skillEffectIndex = deck.skillEffectIndex;
             }
+            UpdateSkillRefButtonLabel();
             _tokenCardIds.Clear();
             if (deck.tokenCardIds != null)
                 _tokenCardIds.AddRange(deck.tokenCardIds.Where(id => !string.IsNullOrEmpty(id)));
@@ -1695,6 +1706,9 @@ namespace SynergyUI
         {
             _deckCardIds.Clear();
             _skillCardId = null;
+            _skillEffectIndex = 0;
+            _skillRefCardId = null;
+            UpdateSkillRefButtonLabel();
             _tokenCardIds.Clear();
             _tokenBindings.Clear();
             _selectedDeckName = null;
@@ -1846,15 +1860,16 @@ namespace SynergyUI
             if (!string.IsNullOrEmpty(_skillCardId))
             {
                 var markedCard = CardCatalog.GetById(_skillCardId);
-                if (markedCard == null || !HeroSkillSystem.CanBeSkillCard(markedCard))
+                if (markedCard == null || HeroSkillSystem.SkillIneligibleReason(markedCard, _skillEffectIndex) != null)
                 {
                     _skillCardId = null;
+                    _skillEffectIndex = 0;
                     ShowToast("技能标记已清除（卡池无此卡或资格失效）——请重新设置英雄技能");
                 }
             }
             if (string.IsNullOrEmpty(_skillCardId))
             {
-                ShowToast("必须设置英雄技能（选一张法术，点其预览的主动效果切换；不占卡组张数）");
+                ShowToast("必须设置英雄技能（先点「设置技能引用卡」，再从引用卡选一条主动效果；不占卡组张数）");
                 return;
             }
 
@@ -1862,6 +1877,7 @@ namespace SynergyUI
             {
                 cardIds = new List<string>(_deckCardIds),
                 skillCardId = _skillCardId,
+                skillEffectIndex = _skillEffectIndex,
                 tokenCardIds = new List<string>(_tokenCardIds), // P9b 衍生物区随组落盘
                 tokenBindings = _tokenBindings
                     .Where(b => b != null && _deckCardIds.Contains(b.cardId)) // P9b 绑定（剔卡组外陈旧条目）

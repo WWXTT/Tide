@@ -22,6 +22,8 @@ namespace SynergyUI
         /// 总数=该色已放入地牌张数（含横置）；彩元素格另走「余额/地牌上限」口径（见本文件 Any 段）。
         /// 可用&gt;0 点亮顶面锁色描边环（2026-10-17 定案：整块菲涅尔壳颜色压住格面文字/图标退役，
             /// 见 BattleTileFx；黑白格与中线产量双格已随 2026-10-28 元素缩编退役）。
+        /// 2026-12-13 超长方法拆分：按色聚合/四格循环/万能元素格拆为下方 AggregateLandsByColor /
+        /// ReconcileLandCells / ReconcileAnyElementCell 三个私有辅助（行为与调用次序不变）。
             /// 计数条=格面平铺 TMP（不看向相机——平贴地块，见 EnsureFlatCellLabel）。</summary>
         private void ReconcileLands(List<BattleCardView> lands, BattlePlayerView pv, int owner)
         {
@@ -35,6 +37,17 @@ namespace SynergyUI
                         kv.Value.gameObject.SetActive(false);
                 return;
             }
+
+            ReconcileLandCells(AggregateLandsByColor(lands), pv, owner);
+
+            ReconcileAnyElementCell(pv, owner);
+        }
+
+        /// <summary>按色聚合地牌张数（2026-12-13 超长方法拆分：原 ReconcileLands 的「按色聚合段」）：
+        /// 引擎固定元素格保证同色同格，无锁色异常卡按灰聚拢=同引擎口径；总数=该色已放入张数
+        ///（含横置），可用=未横置张数（该色临时元素余额在格循环时另加）。</summary>
+        private static Dictionary<int, LandGroup> AggregateLandsByColor(List<BattleCardView> lands)
+        {
             // 按色聚合（引擎固定元素格保证同色同格；无锁色异常卡按灰聚拢=同引擎口径）
             var byColor = new Dictionary<int, LandGroup>();
             foreach (var card in lands ?? new List<BattleCardView>())
@@ -50,7 +63,15 @@ namespace SynergyUI
                 g.Total++;
                 if (!card.IsTapped) g.Untapped++;
             }
+            return byColor;
+        }
 
+        /// <summary>四色固定元素格对账（2026-12-13 超长方法拆分：原 ReconcileLands 的「四格循环段」）：
+        /// 元素标识常驻（空格也亮身份；己/对手侧图标数字 z 偏移 2026-10-21 调换·2026-10-30 ×1.2）+
+        ///「可用/总数」计数条（可用=该色未横置+该色临时元素余额）+ 可用&gt;0 点亮顶面锁色描边环与
+        /// fx-ring 常驻池环（2026-11-23 验收定案：亮灰与读数同源同拍，双方同规则）。</summary>
+        private void ReconcileLandCells(Dictionary<int, LandGroup> byColor, BattlePlayerView pv, int owner)
+        {
             var cells = BoardLayout.LandCells(owner);
             int n = Mathf.Min(cells.Count, BoardLayout.LandCellElementOrder.Length);
             for (int i = 0; i < n; i++)
@@ -84,7 +105,13 @@ namespace SynergyUI
                     label.text = $"{remaining}/{(g != null ? g.Total : 0)}";
                 }
             }
+        }
 
+        /// <summary>万能元素格对账（2026-12-13 超长方法拆分：原 ReconcileLands 的「万能元素格段」含段前注释；
+        /// 2026-10-29 对座镜像迁位·Any 角色只做展示）：图标常驻+「余额/地牌上限」计数（2026-11-21 持有钳，
+        /// 分母=地牌上限而非该色地牌数）+ 余额&gt;0 描边环/米白池环；无点击行为。</summary>
+        private void ReconcileAnyElementCell(BattlePlayerView pv, int owner)
+        {
             // 万能元素格（2026-10-29 对座镜像迁位 (1,0)/(6,6)·Any 角色只做展示）：图标常驻+
             // 「余额/地牌上限」计数（2026-11-21 持有钳定案——与四色格「可用/上限」同构；分母=
             // 地牌上限而非该色地牌数：Any 不由地牌产出永不叠地牌卡，引擎 CreditTempWallet
@@ -119,7 +146,7 @@ namespace SynergyUI
         private sealed class HeroVisual
         {
             public Transform Root;
-            public TextMeshPro Stats;
+            public BattleWorldStatLabel StatsUi;
             public string LastStats;
             public Material Mat; // 2026-10-18 着色克隆实例：非资产件随 Dispose 销毁（跨域 fake-null 防口）
 
@@ -140,13 +167,18 @@ namespace SynergyUI
                 ShownLife = PendingLife;
                 if (LastStats == txt) return;
                 LastStats = txt;
-                if (Stats != null) Stats.text = txt;
+                if (StatsUi != null) StatsUi.SetText(txt);
             }
         }
 
         private void ReconcileHero(BattlePlayerView p, int owner)
         {
-            if (BattleRevealDirector.SuppressHeroes) return; // 教学介绍段闸（2026-10-17 语音联动显隐）：介绍到角色格前不建柱
+            if (BattleRevealDirector.SuppressHeroes)
+            {
+                if (_heroes.TryGetValue(owner, out var hidden) && hidden != null)
+                    hidden.StatsUi?.SetVisible(false);
+                return; // 教学介绍段闸（2026-10-17 语音联动显隐）：介绍到角色格前不建柱
+            }
             HeroVisual v;
             if (!_heroes.TryGetValue(owner, out v))
             {
@@ -160,10 +192,16 @@ namespace SynergyUI
                     pillar.transform.position = BattleBoardGrid.WorldPositionOf(cell.x, cell.z) + new Vector3(0f, 0.6f, 0f);
                     pillar.transform.localScale = new Vector3(0.55f, 0.6f, 0.55f);
                 }
+                var pillarRoot = pillar.transform;
                 v = new HeroVisual
                 {
-                    Root = pillar.transform,
-                    Stats = CreateStatsText(pillar.transform, 1.3f),
+                    Root = pillarRoot,
+                    // 2026-12-14：角色生命由 3D TMP 改 UGUI 世界跟随（BattleWorldUi 池化标签），锚点沿用
+                    // 原读数的柱位 1.3 + 0.25；柱隐藏/教学生命周期闸时锚点返回 null，标签自动收起。
+                    StatsUi = BattleWorldUi.AcquireStat(() =>
+                        pillarRoot != null && pillarRoot.gameObject.activeInHierarchy
+                            ? (Vector3?)(pillarRoot.TransformPoint(new Vector3(0f, 1.3f, 0f)) + Vector3.up * 0.25f)
+                            : null),
                     Mat = HeroPillarMaterial(owner),
                 };
                 if (v.Mat != null) pillar.GetComponent<Renderer>().sharedMaterial = v.Mat;
@@ -177,12 +215,14 @@ namespace SynergyUI
             v.Root.gameObject.SetActive(owner == 1
                 ? !BattleRevealDirector.HideOpponentHero
                 : !BattleRevealDirector.HideSelfHero);
+            v.StatsUi?.SetVisible(v.Root.gameObject.activeSelf);
             // 立柱数值（2026-10-16）：常态只显 HP；护甲>0 缀「(+x)」；获得攻击力（HeroAttack 弹药>0）
             // 追加「Ac:x」——无攻击力不占位，弹药打空自动回落纯 HP。
             // 2026-10-17 角色状态展示：非读数层指示物续拼「名×n」摘要（读数层 Ac/护甲已表达）——
             // 与生物悬停状态段同滤法（滤 0 层与 LayerRole==Reading）。
-            if (v.Stats == null) return;
-            string txt = "HP " + p.Life + ArmorSuffix(p.Armor);
+            if (v.StatsUi == null) return;
+            // 2026-12-14：角色 HP 与生物读数同一配色规则——等同初始生命白色、高于绿、低于红。
+            string txt = "HP " + StatSpan(p.Life, GameCore.InitialLife) + ArmorSuffix(p.Armor);
             if (p.HeroAttack > 0) txt += " Ac:" + p.HeroAttack;
             if (p.Counters != null)
             {
@@ -205,7 +245,7 @@ namespace SynergyUI
             if (v.LastStats != txt)
             {
                 v.LastStats = txt;
-                v.Stats.text = txt;
+                v.StatsUi.SetText(txt);
             }
         }
 
@@ -265,12 +305,9 @@ namespace SynergyUI
             return pillar.transform;
         }
 
-        /// <summary>world 空间 billboard 文本（2026-10-19 开场件公用）：CreateStatsText 公开转发——
-        /// 开场卡组名签/提示签与常规头顶数值同源同规格。</summary>
-        public static TextMeshPro CreateWorldLabel(Transform parent, float height)
-            => CreateStatsText(parent, height);
-
-        /// <summary>world 浮字公开转发（2026-10-19 开场硬币落定提示）：上浮渐隐 0.9s 一次性建毁。</summary>
+        /// <summary>world 浮字公开转发（2026-10-19 开场硬币落定提示）：上浮渐隐 0.9s 一次性建毁。
+        /// 旧 CreateWorldLabel 现建口已随 2026-12-13 常驻开场件预制体化退役——开场卡组名签/提示签改为
+        /// BattleMode.prefab 烘焙节点，接线走 <see cref="BindWorldLabel"/>（排版同常规头顶数值规格）。</summary>
         public static void ShowFloatText(Transform parent, float height, string text, Color color)
             => FloatTextAsync(parent, height, text, color).Forget();
 

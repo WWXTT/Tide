@@ -314,9 +314,9 @@ namespace MonsterRig
     /// 全部攻击（宁可错招，不能不攻击）。
     ///
     /// 防御（2026-12-13 用户定案「守卫赴挡改播防御动画」）：Guard_* 是大型生物攻击包的防御片段（左手/右手单臂
-    /// 格挡两段，不分套、不分武器，人人可播）。编舞器在守卫瞬移赴挡的那一刻播它（CombatChoreographer.GuardCoverFlashAsync），
-    /// 原速整段播：起手 0.6s 抬手 → 保持到 2.7s → 收手；命中落在赴挡 0.9s 窗口加攻击者的命中提前量之后（人形攻击者
-    /// 1.15s），正在保持段里，由受击片段打断；没人打断（演出中止等）就播完自己回待机（3.6s）。
+    /// 格挡两段，不分套、不分武器，人人可播）。编舞器在守卫飞抵挡位后播它（CombatChoreographer.GuardCoverMoveAsync），
+    /// 原速整段播：起手 0.6s 抬手 → 保持到 2.7s → 收手；守卫先到起防、攻击者至少晚 0.65s 到达后再接命中提前量
+    ///（人形攻击者约 1.15s），命中落在保持段里，由受击片段打断；没人打断（演出中止等）就播完自己回待机（3.6s）。
     ///
     /// 根运动：片段全是原地版（applyRootMotion 关），只有攻击前扑沿用程序动画的根反应
     /// （<see cref="RootIdleModule"/>，关掉根浮动）；召唤现身与复活**不做动作**（2026-12-09 用户定案：这两个在
@@ -385,6 +385,7 @@ namespace MonsterRig
         ClipState _baseIdle, _curDeath, _oneShot;
         MonsterAction _base = MonsterAction.Breath;
         bool _paused, _fallen, _ready;
+        bool _tapped; // 横置：停随机待机小动作（fidget），只留基础呼吸待机；SetTapped 推入
         int _lastAttack = -1, _lastGuard = -1, _lastHit = -1, _lastDeath = -1;
         float _nextFidget;
         HitSide _blowSide;  // 最后一击的来向（PlayHitFrom 记下；紧接着的倒地按它选片段，用过/过期/复活即清）
@@ -469,7 +470,7 @@ namespace MonsterRig
                 _oneShot = null;
                 if (!_fallen && !IsCurrent(_baseIdle)) Enter(_baseIdle, IdleFade, IdlePhase(_baseIdle)); // 攻击/受击/小动作播完回待机
             }
-            if (!_paused && !_fallen && _oneShot == null && _base == MonsterAction.Breath
+            if (!_paused && !_fallen && !_tapped && _oneShot == null && _base == MonsterAction.Breath
                 && _fidget.Count > 0 && Time.time >= _nextFidget)
             {
                 _oneShot = _fidget[_rng.Next(_fidget.Count)];
@@ -623,6 +624,50 @@ namespace MonsterRig
         }
 
         public void SetLookTarget(Func<Vector3?> supplier) => _lookTarget = supplier;
+
+        /// <summary>横置态（2026-12-14）：横置只停随机待机小动作，基础呼吸待机继续循环；正在演的
+        /// 随机小动作立刻切回呼吸，攻击/受击等一次性动作照常演完。解横置时重排下一次小动作。</summary>
+        public void SetTapped(bool tapped)
+        {
+            if (_tapped == tapped) return;
+            _tapped = tapped;
+            if (!_ready) return;
+            if (tapped)
+            {
+                if (_oneShot != null && _fidget.Contains(_oneShot))
+                {
+                    _oneShot = null;
+                    Enter(_baseIdle, IdleFade, IdlePhase(_baseIdle));
+                }
+            }
+            else
+            {
+                ScheduleFidget();
+            }
+        }
+
+        /// <summary>对象池复用前复位：清倒地/死亡/一次性动作/横置态，丢弃旧随机序列，使下次
+        /// OnEnable 的 EnsureReady 按新的实例序号重播随机种子——每个生物得到独立待机相位与攻击动作。</summary>
+        public void ResetForReuse()
+        {
+            _paused = false;
+            _fallen = false;
+            _oneShot = null;
+            _curDeath = null;
+            _base = MonsterAction.Breath;
+            _tapped = false;
+            _blowSide = HitSide.None;
+            _blowTime = 0f;
+            _lastAttack = _lastGuard = _lastHit = _lastDeath = -1;
+            _rng = null;
+            _ready = false;
+            _baseIdle = null;
+            _lookTarget = null;
+            _lookEngaged = false;
+            _lookYaw = 0f;
+            _lookPitch = 0f;
+            CurrentStateName = "";
+        }
 
         /// <summary>宿主移动/旋转模型根之后调用：重捕获根 rest（根反应的基准位姿）。</summary>
         public void Recapture()

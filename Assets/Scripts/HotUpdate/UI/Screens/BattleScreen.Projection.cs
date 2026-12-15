@@ -26,7 +26,7 @@ namespace SynergyUI
         /// <summary>摆位刷新（转发投影器——构建/扇出/版本所有权单点在 BattleProjector）。</summary>
         private void RefreshField() => _projector.RefreshField();
 
-        /// <summary>渲染扇出（投影器 onApplied 钩子）：3D 对账+连锁链+2D 信息栏+Region+三键缓存置脏。</summary>
+        /// <summary>渲染扇出（投影器 onApplied 钩子）：3D 对账+连锁链+2D 信息栏+Information+三键缓存置脏。</summary>
         private void ApplyProjection(BattleViewData d)
         {
             _field?.Apply(d);
@@ -35,7 +35,7 @@ namespace SynergyUI
             _chainStage?.Refresh(d); // 连锁链克隆对账（2026-10-19：结算期只增不删——保持到逆结算完成；
                                      // 施放卡面呈现归链，左上角 cast-stage 已退役）
             RefreshBars(); // 2D 信息栏随 3D 对账同频刷新
-            RefreshRegion(); // Region 区域面板开着则同频重列（区域变化走本刷新链）
+            RefreshInformation(); // Information 查阅窗开着则同频重列（区域变化走本刷新链）
             _activateFlagsDirty = true; // 三键效果缓存置脏：单位清单/效果定义可能已变（2026-10-18 性能）
         }
 
@@ -50,7 +50,7 @@ namespace SynergyUI
             if (_lblPhase != null) _lblPhase.text = d.PhaseText;
             if (NetActive) BattleHudRow.SetPhase(PhaseTileText(d), d.MyTurn); // 网络局维持快照喂数（联机时序另立任务）
             else BattleHudRow.ReconcilePhase(PhaseTileText(d), d.MyTurn); // 本地局正源=相位事件序（OnPhaseAnnounced 入队）；对账仅队列空闲时直写兜底（开局种子/教学换场自愈）
-            _hudTicker.RefreshChainSpeed();                 // 连锁速度格（中线 x3）=引擎记速器实值（2026-10-15 接线）
+            _hudTicker.RefreshChainSpeed();                 // 连锁速度格（中线 x4；2026-12-14 由 x3 对调）=引擎记速器实值（2026-10-15 接线）
             if (_lblStack != null) _lblStack.text = string.Join(" ｜ ", d.StackLines);
             if (_lblPriority != null)
                 _lblPriority.text = d.StackNotEmpty && d.MyPriority ? "◇ 优先权在我（可响应/让行）" : "";
@@ -106,7 +106,7 @@ namespace SynergyUI
             if (_lblPhase != null) _lblPhase.text = d.PhaseText;
             if (NetActive) BattleHudRow.SetPhase(PhaseTileText(d), d.MyTurn); // 网络局维持快照喂数（联机时序另立任务）
             else BattleHudRow.ReconcilePhase(PhaseTileText(d), d.MyTurn); // 本地局正源=相位事件序（OnPhaseAnnounced 入队）；对账仅队列空闲时直写兜底（开局种子/教学换场自愈）
-            _hudTicker.RefreshChainSpeed();                 // 连锁速度格（中线 x3）=引擎记速器实值（2026-10-15 接线）
+            _hudTicker.RefreshChainSpeed();                 // 连锁速度格（中线 x4；2026-12-14 由 x3 对调）=引擎记速器实值（2026-10-15 接线）
             if (_lblStack != null) _lblStack.text = string.Join(" ｜ ", d.StackLines);
             if (_lblPriority != null)
                 _lblPriority.text = d.StackNotEmpty && d.MyPriority ? "◇ 优先权在我（可响应/让行）" : "";

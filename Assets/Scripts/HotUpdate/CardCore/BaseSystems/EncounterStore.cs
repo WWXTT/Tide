@@ -23,6 +23,7 @@ namespace CardCore
         public string opponentDeckName;  // 对手卡组名
         public string[] opponentCardIds; // 对手卡组主列表
         public string opponentSkillCardId;
+        public int opponentSkillEffectIndex; // 对手技能预选主动效果序号（2026-12-15）
         public string[] opponentTokenCardIds;
         public Network.MsgDeckTokenBinding[] opponentTokenBindings;
         public Network.MsgCardPayload[] cards;     // 对手自建卡 payload（导入时逐张拷入 Cards.json）

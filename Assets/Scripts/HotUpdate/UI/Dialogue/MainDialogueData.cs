@@ -13,6 +13,9 @@ namespace SynergyUI.Dialogue
     ///   once=选项选过一次后隐藏；requires=登录态条件；action=点击时执行的非跳转动作（复制群号）；
     ///   progress=按玩家进度选跳转目标（「我应该做什么」分支；分支可写 nexts 数组轮转多条回复）。
     ///   2026-12-09 增补：action=transform（变身形态 + 配音，播完换回本体），见 MainDialogueChoice.action。
+    ///   2026-12-14 增补（分支回退，对应 docs/Amy台词.md）：once 选项问过即隐藏，答案行自动弹同一列表
+    ///   剩下的选项；这一层只剩「结束」类选项（next 为空）时自动回到父级提问分支的剩余选项。
+    ///   choicesFrom 不再是必需——栈自动回退已覆盖，只在要显式指定沿用哪一行时保留。
     ///
     /// 序列化走 TideJson（public 字段 + 数组，JsonUtility 同口径）；
     /// TideJson 对缺失字段回落字段默认值，所以旧配置加新字段不用迁移。
@@ -52,11 +55,12 @@ namespace SynergyUI.Dialogue
         /// <summary>表情名（对应 CubismExpressionController 的表达式；空 = 不改表情）。</summary>
         public string expression;
 
-        /// <summary>选项列表；空数组 = 只显示自动补的「（结束）」（点击即关闭）。</summary>
+        /// <summary>选项列表；空 = 本行是答案行，选项按父级提问分支的剩余项自动回退，
+        /// 树顶也问完时才补「（结束）」（点击即关闭）。</summary>
         public MainDialogueChoice[] choices;
 
-        /// <summary>沿用哪一行的选项（空 = 用本行 choices）。用于「答完一条后把剩下的问题选项重新弹出来」：
-        /// 答案行只写正文，本字段指向提问行 id；once 选项的已选状态记在提问行上。</summary>
+        /// <summary>显式沿用哪一行的选项（空 = 用本行 choices 或由父级栈自动回退）。
+        /// 2026-12-14 起分支回退是默认行为，本字段只在需要指定具体提问行时写；once 已选状态记在提问行上。</summary>
         public string choicesFrom;
     }
 
@@ -67,10 +71,12 @@ namespace SynergyUI.Dialogue
         /// <summary>按钮文案。</summary>
         public string label;
 
-        /// <summary>跳转行 id；空 = 关闭对话框。</summary>
+        /// <summary>跳转行 id；空 = 关闭对话框（「结束」类选项，不参与"这一层还有没有分支"的计数——
+        /// 其它选项都问完时自动回父级，玩家点它才结束整段对话）。</summary>
         public string next;
 
-        /// <summary>本次对话会话内选过一次后隐藏（同一行再次出现时不再显示；重新打开对话重置）。</summary>
+        /// <summary>本次对话会话内选过一次后隐藏（同一行再次出现时不再显示；重新打开对话重置）。
+        /// 想让一层问题按顺序问完回父级，就给这些选项加 once；可重复问的（如「我应该做什么」轮转回复）不加。</summary>
         public bool once;
 
         /// <summary>显示条件：空=总是显示；"loggedOut"=仅未登录；"loggedIn"=仅已登录（大小写不敏感）。</summary>

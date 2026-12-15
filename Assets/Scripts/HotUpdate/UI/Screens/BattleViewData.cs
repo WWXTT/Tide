@@ -72,6 +72,7 @@ namespace SynergyUI
         public int[] WalletByColor = new int[ElementCost.Length]; // 临时钱包逐色余额（2026-10-14 上盘：
                                                                   // 地牌格「剩余」并入钱包该色、技能格黑白数字源）
         public BattleCardView Skill; // 英雄技能卡（FieldZone）
+        public int HeroSkillEffectIndex; // 预选主动效果序号（0 基准；网络=PlayerState 同源）
         public bool IsAI;
         public int HeroAttack; // 角色攻击力=HeroAttackCounter 弹药层数（2026-10-10 角色参战收口：0=无攻击资格，3D HUD 消费）
         public int Armor;      // 角色护甲层数（ArmorCounter 指示物；2026-10-16 立柱生命「(+x)」后缀显示）
@@ -352,6 +353,7 @@ namespace SynergyUI
             v.Armor = Math.Max(0, p.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter));
             v.Counters = p.EnumerateCounters() // 角色层全量指示物（滤 0 层——展示口径与卡快照一致）
                 .Select(kvp => new CounterEntryDTO { Key = kvp.Key, Value = kvp.Value }).ToArray();
+            v.HeroSkillEffectIndex = p.HeroSkillEffectIndex;
 
             var skill = HeroSkillSystem.ResolveSkillCard(core, p);
             if (skill != null)
@@ -544,6 +546,7 @@ namespace SynergyUI
             v.HeroAttack = Math.Max(0, ps.Counters?.FirstOrDefault(c => c.Key == CardCore.Attribute.CounterRules.HeroAttackCounter)?.Value ?? 0);
             v.Armor = Math.Max(0, ps.Counters?.FirstOrDefault(c => c.Key == CardCore.Attribute.KeywordRules.ArmorCounter)?.Value ?? 0);
             v.Counters = ps.Counters; // 角色层全量指示物（协议已携带，直接回填视图模型）
+            v.HeroSkillEffectIndex = ps.HeroSkillEffectIndex;
             v.BankText = ps.ElementBank == null || ps.ElementBank.Length == 0 ? "—"
                 : string.Join(" ", ps.ElementBank
                     .Where(e => e.Value > 0)

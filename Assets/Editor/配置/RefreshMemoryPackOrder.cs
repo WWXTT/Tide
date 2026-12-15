@@ -248,6 +248,7 @@ namespace CardCore.Tools
                 ("PlayerState", "GraveyardCount"), ("PlayerState", "ExileCount"),
                 // 角色指示物（2026-10-10 角色参战遗留收口：角色攻击弹药等 Player 层指示物同步）
                 ("PlayerState", "Counters"),
+                ("PlayerState", "HeroSkillEffectIndex"), // 2026-12-15 技能预选主动效果序号（错数=按首条兼容）
 
                 // ---- M1 网络协议（2026-09-10，详见 根目录 网络协议.md）----
 
@@ -335,6 +336,7 @@ namespace CardCore.Tools
                 ("NetDeckDigest", "ContentSig"), // 2026-11-05 ID 冻结收口：卡/效果层内容指纹摘要（协议 v8）
                 ("MsgDeckSubmit", "DeckName"), ("MsgDeckSubmit", "CardIds"), ("MsgDeckSubmit", "Digest"),
                 ("MsgDeckSubmit", "SkillCardId"), // 英雄技能标记卡（2026-10-31 阶段D：手工定值退役并入哈希；不参与 Digest）
+                ("MsgDeckSubmit", "SkillEffectIndex"), // 2026-12-15 技能预选主动效果序号
                 ("MsgDeckSubmit", "TokenCardIds"), ("MsgDeckSubmit", "TokenBindings"), // P9b 两块（协议 v5）
                 ("MsgDeckSubmit", "AddedCards"), ("MsgDeckSubmit", "AddedEffects"),
                 ("MsgDeckSubmit", "AddedRows"), // v11 自建内容三载荷（当时手加未登记——S5 补登）
@@ -357,6 +359,7 @@ namespace CardCore.Tools
                 ("MsgMatchSummary", "Win"), ("MsgMatchSummary", "OwnDeckName"),
                 ("MsgMatchSummary", "OpponentDeckName"), ("MsgMatchSummary", "OpponentCardIds"),
                 ("MsgMatchSummary", "OpponentSkillCardId"), ("MsgMatchSummary", "OpponentTokenCardIds"),
+                ("MsgMatchSummary", "OpponentSkillEffectIndex"), // 2026-12-15 对手技能预选效果序号（导入卡组同口径）
                 ("MsgMatchSummary", "OpponentTokenBindings"), ("MsgMatchSummary", "Cards"),
                 ("MsgMatchSummary", "Effects"), ("MsgMatchSummary", "AtomRows"),
                 ("MsgMatchSummary", "Log"),

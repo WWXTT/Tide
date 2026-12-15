@@ -35,6 +35,7 @@ namespace SynergyUI
         private readonly Action<bool> _setGameEnded;
         private readonly Action _armFanFlyIn; // 抽牌飞入武装（2026-12-01 延迟起跳局：发牌先于 GameStartEvent——
                                               // 见 DealOpeningAsync 注释）；null=未注入（普通路径不需要）
+        private readonly Action _restartBattleMusic; // 失败重开庭内重播战斗曲（2026-12-14 修 BGM 缺失）；null=未注入
 
         private RectTransform Root => _root();
         private GameCore Core => _core();
@@ -52,6 +53,10 @@ namespace SynergyUI
         /// TryBeginDeferredStart 补跳（BattleController.BeginDeferredScenarioStart）。StartGame 开头
         /// 复位防跨局残留；段 0 重置路径（引擎已 Running、挂账已空）二次触发=幂等空转。</summary>
         private bool _deferredStart;
+
+        /// <summary>holdStandby 确认序列在途（2026-12-14）：解说卡【确定】与顶部横幅都可确认，
+        /// 双击/两路同帧点击只允许跑一次「补抽→推进主阶段」——否则重复抽牌。</summary>
+        private bool _resumingStandby;
 
         /// <summary>脚本化续接（2026-10-19）：终局发生但引导链上仍有换场步（当前步起向后任一
         /// reveal=midTransition）——上段考验的预设击杀（教学二段二最后一发），由换场步异步续接
@@ -88,7 +93,7 @@ namespace SynergyUI
             Func<string, string, string, UniTask<bool?>> showTip, Action back,
             Action refreshField, Action refreshFans, Action endTurnFan,
             Func<bool> gameEnded, Action<bool> setGameEnded, Action replayOpening = null,
-            Func<bool> presentationBusy = null, Action armFanFlyIn = null)
+            Func<bool> presentationBusy = null, Action armFanFlyIn = null, Action restartBattleMusic = null)
         {
             _root = root;
             _core = core;
@@ -105,6 +110,7 @@ namespace SynergyUI
             _replayOpening = replayOpening;
             _presentationBusy = presentationBusy;
             _armFanFlyIn = armFanFlyIn;
+            _restartBattleMusic = restartBattleMusic;
         }
 
         /// <summary>表现在途探针（2026-10-20 运势段被截修复）：回放导演 Busy——步间停顿/
@@ -287,10 +293,14 @@ namespace SynergyUI
             else
             {
                 CloseIntroPanel();
+                // 操作步弹窗（2026-12-14）：放地/召唤/攻击/守卫/结束步先弹讲解卡；确认只解锁操作、
+                // 不推进步骤，由后续真实操作探针推进（弹窗期间 TutorialGuide 的操作闸关闭）。
+                if (step != null && step.actionPopup)
+                    ShowIntroPanel(step, advanceOnConfirm: false, actionPopup: true);
                 // 操作步配音（2026-10-23 v5 全程配音定案）：非 intro 步带 audio 同样播音——
                 // 步进即起声（元素合成/召唤/攻击/守卫解说随操作落点播）；**victory 步例外**
                 //（2026-10-24）：进入=自由挑战开始，胜利解说须等真赢（见下方完成时播放）
-                if (step != null && !string.IsNullOrEmpty(step.audio) && step.type != "victory")
+                else if (step != null && !string.IsNullOrEmpty(step.audio) && step.type != "victory")
                     PlayTutorialVoiceAsync(step.audio).Forget();
             }
 
@@ -323,10 +333,33 @@ namespace SynergyUI
 
             // 考验开局（2026-10-17）：过场卡（basics_12·aiTurnOnConfirm）确定即把回合交给对手——
             // 援军全清重铺后=对手进攻回合（OnEndTurnFan 现成序列：EndTurn→等翻 P2→驱动剧本 AI）。
+            // 先武装下一准备阶段挂起（basics_18 的 holdStandbyNoDraw），防 AI 结束回合后直接滑进主阶段。
+            ArmStandbyHoldIfNeeded(stepIndex);
             if (stepIndex > 0 && stepIndex <= TutorialGuide.Steps.Count
                 && TutorialGuide.Steps[stepIndex - 1] != null
                 && TutorialGuide.Steps[stepIndex - 1].aiTurnOnConfirm)
                 _endTurnFan();
+        }
+
+        /// <summary>准备阶段挂起预武装（2026-12-14 basics_18）：当前步或下一步带 holdStandby 时，
+        /// 在对手结束回合/下个回合开始前置 TurnEngine.HoldStandbyAdvance——AI 回合结束后的
+        /// 准备阶段自动化照跑（重置+抽牌），但停在 Standby 等解说卡确认，不会直接滑进主阶段。
+        /// basics_08 的起手 holdStandby 走 TryBeginDeferredStart 自己再置一次（幂等）。</summary>
+        private void ArmStandbyHoldIfNeeded(int stepIndex)
+        {
+            if (Core?.TurnEngine == null || TutorialGuide.Steps == null) return;
+            bool arm = false;
+            if (stepIndex >= 0 && stepIndex < TutorialGuide.Steps.Count)
+            {
+                var cur = TutorialGuide.Steps[stepIndex];
+                arm |= cur != null && cur.holdStandby;
+            }
+            if (stepIndex + 1 >= 0 && stepIndex + 1 < TutorialGuide.Steps.Count)
+            {
+                var next = TutorialGuide.Steps[stepIndex + 1];
+                arm |= next != null && next.holdStandby;
+            }
+            if (arm) Core.TurnEngine.HoldStandbyAdvance = true;
         }
 
         /// <summary>引导链收尾（completeOnConfirm）结算弹窗标题按课取（2026-12-13 教学四入序：原写死
@@ -447,24 +480,33 @@ namespace SynergyUI
                 if (TutorialGuide.StepIndex != stepIndex) return; // 演出期间步骤被推进（横幅点击）=放弃本次弹卡
             }
             // 起手发牌（2026-11-23 验收定案）：dealOpening 步——解说卡弹出前把起手实抽出来
-            //（玩家 7 张一张一张+准备阶段第 8 张；AI 静默同铺），播完才弹卡讲「抽7张/又抽1张」。
+            //（双方各 7 张；AI 静默同铺），播完才弹卡讲「各抽7张/准备阶段再抽1张」。
             if (step.dealOpening)
             {
                 await DealOpeningAsync();
                 if (TutorialGuide.StepIndex != stepIndex) return; // 发牌期间步骤被推进=放弃本次弹卡
+                // 延迟起跳补跳（2026-12-01 掷币前无回合定案；2026-12-14 修正落点）：只在发牌收口后
+                // 起跳——旧版把此调用放在 if 外，第一张 intro 卡弹出前就起跳（进场景即进回合并弹准备
+                // 阶段假暂停窗）；holdStandby 步（basics_08）起跳后停在准备阶段，等解说卡确认再抽牌进主。
+                TryBeginDeferredStart(step.holdStandby);
             }
-            // 延迟起跳补跳（2026-12-01 掷币前无回合定案）：发牌动画收口、解说卡弹出前——
-            // 文本时序=「对局开始：各抽7张→推进到准备阶段→又抽1张→进入主要阶段」，起跳的
-            // 阶段播报（准备→主要）恰好随解说卡演示这句；之后引擎照常回合 1 驱动操作步。
-            TryBeginDeferredStart();
+            // basics_18 准备阶段解说（holdStandbyNoDraw）：对手回合可能还在收尾——先等回合真正翻到
+            // 我方（准备阶段已挂起），再弹重置状态讲解，避免把“你的回合”卡弹在对手回合/主阶段。
+            if (step.holdStandbyNoDraw && Core?.TurnEngine != null)
+            {
+                while (TutorialGuide.StepIndex == stepIndex
+                       && Core.TurnEngine.TurnPlayer == Core.Player2)
+                    await Cysharp.Threading.Tasks.UniTask.Yield();
+                if (TutorialGuide.StepIndex != stepIndex) return;
+            }
             ShowIntroPanel(step);
         }
 
         /// <summary>起手发牌序列（dealOpening 步专用，2026-11-23 验收定案）：scenario 手牌清空、
         /// deck 序=摸牌序（锁牌库序不洗）——玩家 7 张一张一张实抽（引擎 DrawCard→DrawFlyIn 表现，
-        /// 每张等表现收口），AI 静默同铺 7 张，末尾第 8 张=「准备阶段又抽 1 张」（basics_11 文案
-        /// 「又抽1张」全覆盖；真准备阶段的自动化在场景起跳时被跳过，此张即其叙事替身）。
-        /// 空库防线：scenario.deck 携 10 张（发 8+回合 3 抽 1+备用 1）。</summary>
+        /// 每张等表现收口），AI 静默同铺 7 张；准备阶段第 8 张不在此发——
+        /// basics_08 解说卡确认后由 ResumeStandbyAfterHoldAsync 补抽（文案「准备阶段再抽1张」）。
+        /// 空库防线：scenario.deck 携 10 张（发 7+准备抽 1+回合 3 抽 1+备用 1）。</summary>
         private async Cysharp.Threading.Tasks.UniTask DealOpeningAsync()
         {
             // 抽牌飞入武装前移（2026-12-01 延迟起跳局）：正常路径 GameStartEvent（起跳时）置
@@ -481,19 +523,17 @@ namespace SynergyUI
             for (int i = 0; i < 7; i++)
                 core.ZoneManager.DrawCard(core.Player2); // AI 手牌不可见=静默同铺（「双方各抽7张」）
             if (Field != null) await Field.WaitVisualsIdleAsync();
-            core.ZoneManager.DrawCard(core.Player1); // 第 8 张=「准备阶段又抽 1 张」（文案时序对齐）
-            if (Field != null) await Field.WaitVisualsIdleAsync();
-            Debug.Log("[Tutorial] 起手发牌完成：玩家 7+1、AI 7");
+            Debug.Log("[Tutorial] 起手发牌完成：双方各 7 张（准备阶段第 8 张待解说确认）");
         }
 
         /// <summary>教学掷币演出（coinToss 步专用，2026-11-23 验收定案）：BattleCoinToss 与五段式段三
-        /// 同款（rest=HUD 链速格/板心兜底），结果钉蓝=我方先手（教学剧本按 P1 先手编排；后手 +10 临时护甲
+        /// 同款（rest=中线正中格 CenterTile/板心兜底；2026-12-14 链速格迁 x4 后硬币仍落正中 x3），结果钉蓝=我方先手（教学剧本按 P1 先手编排；后手 +10 临时护甲
         /// 补偿仍归 GameCore.SecondPlayerTempArmorBonus 单源〔2026-12-03 改版；2026-12-04 起=对手回合结束整清〕，
         /// scenario firstPlayer=P1）。**无快进**
         ///（skipRequested 恒 false——教学不需要点击快进功能）。纯演出——不触碰引擎先后手。</summary>
         private async Cysharp.Threading.Tasks.UniTask PlayCoinTossAsync()
         {
-            var tile = BattleHudRow.ChainSpeedTile;
+            var tile = BattleHudRow.CenterTile;
             var rest = tile != null ? tile.position
                 : BattleBoardGrid.Root != null
                     ? BattleBoardGrid.Root.TransformPoint(BattleBoardGrid.LocalBounds().center)
@@ -519,7 +559,7 @@ namespace SynergyUI
                 BattleRevealDirector.Solo(token);
                 // 解闸/藏柱类 token 须随后对账：zone:role/heroes 解柱闸建柱（对手柱建后隐藏），all=操作
                 // 预告段解除双方柱隐藏，RefreshField 让柱当场显隐（2026-10-18；2026-11-09 己方柱
-                // 同口——独占段 activation/right/mid/p1-land/p1-field 藏柱也靠这次对账消费；
+                // 同口——独占段 activation/right/mid/p1-land 藏柱也靠这次对账消费；
                 // 2026-11-21 heroes=basics_02 确定后角色浮现，只解柱闸不 Solo 藏格；lands=地牌行
                 // 浮现须对账重建图标/计数/glow）；
                 // hand 解手牌闸填手牌；units 解单位闸（RefreshField 建单位=生物出场）；
@@ -527,7 +567,7 @@ namespace SynergyUI
                 if (token == "zone:role" || token == "heroes" || token == "all" || token == "units"
                     || token == "lands"
                     || token == "zone:activation" || token == "zone:right" || token == "zone:mid"
-                    || token == "zone:p1-land" || token == "zone:p1-field") _refreshField();
+                    || token == "zone:p1-land") _refreshField();
                 else if (token == "hand") _refreshFans();
             }
         }
@@ -552,21 +592,30 @@ namespace SynergyUI
             _toast.Show("双方援军登场！");
         }
 
-        /// <summary>intro 讲解步推进口：横幅被点击且当前步为 intro 才推进（其余步骤误点无害）。</summary>
+        /// <summary>intro 讲解步推进口：横幅被点击且当前步为 intro 才推进（其余步骤误点无害）。
+        /// holdStandby 步（basics_08 起手 / basics_18 后续准备）必须走确认序列（该补抽才补抽→推进
+        /// 主阶段），不能直接 Notify——否则引擎留在准备阶段、挂起永不清=教学卡死。</summary>
         private void OnToastIntroClicked()
         {
-            if (TutorialGuide.Active && TutorialGuide.Current?.type == "intro")
-                TutorialGuide.NotifyIntroConfirmed();
+            if (!TutorialGuide.Active || TutorialGuide.Current?.type != "intro") return;
+            if (TutorialGuide.Current.holdStandby)
+            {
+                ResumeStandbyAfterHoldAsync(TutorialGuide.StepIndex).Forget();
+                return;
+            }
+            TutorialGuide.NotifyIntroConfirmed();
         }
 
-        /// <summary>介绍段卡片（2026-10-17 用户定案）：TipPanel 预制体（msg=大字文案；预制体已改
-        /// 双按钮+label 运行时赋文——介绍段=btn-ok 赋「确定」、btn-no 隐藏的单键形态）+播放配音。
+        /// <summary>介绍/操作步卡片（2026-10-17；2026-12-14 扩 actionPopup）：TipPanel 预制体（msg=大字
+        /// 文案；btn-ok=「确定」、btn-no 隐藏）+播放配音。advanceOnConfirm=false 时确定只收卡/解锁操作，
+        /// 不推进步骤（放地/召唤等待真实操作）；actionPopup=true 同时压 TutorialGuide 操作闸防提前推进。
         /// 弃全屏模态遮罩——黑屏拦射线导致盘面悬停全不可用；TipPanel 只占自身矩形，
         /// 期间玩家可自由悬停棋盘查看点位信息（引导闸在逻辑层锁操作，不靠遮罩）。
         /// 语音文件缺失静默继续（文字照常显示，点确定推进）。</summary>
-        private void ShowIntroPanel(TutorialGuideStepSpec step)
+        private void ShowIntroPanel(TutorialGuideStepSpec step, bool advanceOnConfirm = true, bool actionPopup = false)
         {
             CloseIntroPanel();
+            int stepIndex = TutorialGuide.StepIndex; // holdStandby 确认后核对步骤（异步收口防重复推进）
             // 教学表现层（2026-11-21 遮罩/高亮/暂停计划 §6）：解说摆出来→遮罩/高亮/暂停同拍挂
             //（intro 步的唯一应用点——步进期只清残窗）；配音随暂停继续播（ignoreListenerPause）。
             TutorialFocusController.ApplyStep(Root, step);
@@ -598,14 +647,69 @@ namespace SynergyUI
                 button.onClick.AddListener(() =>
                 {
                     BattlePauseBus.ResumeByConfirm(); // 教学暂停恢复（2026-11-21）：确定=恢复口之一（未暂停=no-op）
+                    if (step.holdStandby)
+                    {
+                        // 准备阶段解说确认（2026-12-14）：先收卡→补抽 1 张（准备阶段回合抽）→
+                        // 等飞入表现收口→解除挂起并推进主阶段→再推进到下一步（basics_12）。
+                        ResumeStandbyAfterHoldAsync(stepIndex).Forget();
+                        return;
+                    }
                     CloseIntroPanel();
-                    TutorialGuide.NotifyIntroConfirmed();
+                    if (advanceOnConfirm) TutorialGuide.NotifyIntroConfirmed();
+                    else _refreshFans(); // 操作步弹窗确认：解锁手牌/场地按钮显示
                 });
             }
             var noBtn = UiKit.FindDeep(rt, "btn-no");
             if (noBtn != null) noBtn.gameObject.SetActive(false); // 介绍段单键形态：只留确定
             _introPanel = panel;
+            // 操作步弹窗：面板在位时不放行放地/出牌（TutorialGuide 操作闸）；确认/关闭即解锁，
+            // 步骤仍停在本步，等真实操作探针推进。
+            if (actionPopup && button != null)
+            {
+                TutorialGuide.SetActionPopupHold(true);
+                _refreshFans(); // 弹窗一摆出即熄手牌按钮（费用栏保留）
+            }
             PlayTutorialVoiceAsync(step.audio).Forget();
+        }
+
+        /// <summary>准备阶段解说确认（holdStandby 步，2026-12-14）：收卡→起手/后续两种口径——
+        /// basics_08 起跳跳过准备自动化时补抽 1 张（FirstDrawOfTurn=true 同 RunStandbyAutomation）；
+        /// basics_18（holdStandbyNoDraw）自动化已抽，确认只等表现收口→解除挂起并
+        /// AdvanceFromStandby 进主阶段→推进下一步。抽牌与阶段推进都发生在解说卡关闭之后，
+        /// 玩家能看见「准备阶段抽 1 张→进入主要阶段」或重置后的状态。</summary>
+        private async Cysharp.Threading.Tasks.UniTaskVoid ResumeStandbyAfterHoldAsync(int stepIndex)
+        {
+            if (_resumingStandby) return; // 双入口防重入（卡【确定】+顶部横幅）
+            _resumingStandby = true;
+            CloseIntroPanel();
+            var core = Core;
+            bool noDraw = stepIndex >= 0 && stepIndex < TutorialGuide.Steps.Count
+                          && TutorialGuide.Steps[stepIndex] != null
+                          && TutorialGuide.Steps[stepIndex].holdStandbyNoDraw;
+            if (core?.TurnEngine != null)
+            {
+                if (core.TurnEngine.CurrentPhase?.Phase == PhaseType.Standby)
+                {
+                    // 起手第一阶段：起跳跳过了准备自动化，确认时补抽 1 张；basics_18 的后续回合
+                    // 自动化已抽过（holdStandbyNoDraw），这里只等表现收口后放行，绝不重复抽。
+                    if (!noDraw)
+                        core.ZoneManager.DrawCard(core.TurnEngine.TurnPlayer, firstDrawOfTurn: true);
+                    if (Field != null) await Field.WaitVisualsIdleAsync();
+                    core.TurnEngine.HoldStandbyAdvance = false;
+                    core.TurnEngine.AdvanceFromStandby();
+                }
+                else
+                {
+                    core.TurnEngine.HoldStandbyAdvance = false; // 非 Standby（配置漂移）：只清挂起，防泄漏
+                }
+            }
+            if (TutorialGuide.StepIndex != stepIndex)
+            {
+                _resumingStandby = false; // 等表现期间步骤被推进（重置/跳步）=不重复推进
+                return;
+            }
+            TutorialGuide.NotifyIntroConfirmed();
+            _resumingStandby = false;
         }
 
         /// <summary>解说卡动态摆位（2026-11-23 验收：避免盖住遮罩开洞展示的目标）——遮罩窗在
@@ -629,6 +733,7 @@ namespace SynergyUI
 
         public void CloseIntroPanel()
         {
+            TutorialGuide.SetActionPopupHold(false); // 弹窗关闭/换步即解锁操作步
             StopTutorialVoice();
             if (_introPanel != null)
             {
@@ -649,7 +754,7 @@ namespace SynergyUI
             {
                 if (serial != _voiceSerial) return; // 段已切换：丢弃本次加载
                 var clip = Tide.HotUpdate.HotUpdateAssets.Load<AudioClip>(
-                    audio, "Assets/Data/TutorialData/TutorialAudio/" + audio + ".mp3");
+                    audio, TutorialAudioPaths.EditorPath(BattleEntry.TutorialId, audio));
                 if (clip == null)
                 {
                     Debug.Log($"[BattleScreen] 教学语音未找到（文字照常）：{audio}");
@@ -707,6 +812,8 @@ namespace SynergyUI
         public bool StartGame(BattleController ctrl)
         {
             _deferredStart = false; // 跨局残留复位（延迟标志只在本局 StartGame 的 scenario 分支置位）
+            _resumingStandby = false; // 准备阶段确认在途跨局复位（上局退出时若未走完）
+            if (Core?.TurnEngine != null) Core.TurnEngine.HoldStandbyAdvance = false; // 准备阶段挂起跨局复位
             var tutorial = TutorialLibrary.Get(BattleEntry.TutorialId);
             if (tutorial == null)
             {
@@ -754,7 +861,7 @@ namespace SynergyUI
                 {
                     _deferredStart = true;
                     // 3D 阶段格占位（跨局残留防线）：延迟期无相位事件喂格——上局残留的「结束阶段」
-                    // 会在 basics_10 遮罩开窗时露馅；盖成短占位（SetPhase 拒空串，占位走播报队列，
+                    // 会在后续阶段播报时露馅；盖成短占位（SetPhase 拒空串，占位走播报队列，
                     // 介绍段全藏期间播完落字，起跳时被正式播报顶替）。
                     BattleHudRow.SetPhase("待开局", false);
                     Debug.Log("[Tutorial] 延迟起跳局：掷币/发牌演出期间引擎 NotStarted（StartGame 挂账）");
@@ -769,7 +876,9 @@ namespace SynergyUI
                 MakePacedScriptedAi(tutorial);
                 ctrl.StartNewGame(playerCards, aiCards, _scriptedAi,
                     rngSeed: matchSeed, scenario: tutorial.scenario,
-                    secondTempArmorBonus: GameCore.SecondPlayerTempArmorBonus, // 后手临时护甲补偿（2026-11-23 验收修复；2026-12-03 改版=10 层临时护甲，对手回合结束整清）
+                    secondTempArmorBonus: tutorial.secondTempArmorBonus >= 0
+                        ? tutorial.secondTempArmorBonus
+                        : GameCore.SecondPlayerTempArmorBonus, // 后手临时护甲补偿（2026-12-14 可按课覆盖：教学一文本删护甲讲解=0）
                     deferScenarioStart: deferStart);
                 ctrl.EnablePassiveAiResponder();
                 // 语音联动显隐（2026-10-19 建；2026-11-21 时序修复）：guide 以 intro 开头=介绍段
@@ -806,21 +915,27 @@ namespace SynergyUI
 
         /// <summary>延迟起跳补跳（2026-12-01 掷币前无回合定案）：消费 BattleController 挂账的
         /// StartGame 尾段（起跳回合+后手临时护甲+首铺 Resync）。幂等——非延迟局/已起跳=空转；
-        /// 两处触发：正规=ShowIntroPanelAfterCombatAsync（dealOpening 发牌收口后）、兜底=
-        /// OnGuideStepAdvanced 非 intro 步（配置漂移防操作步卡死在 NotStarted）。</summary>
-        private void TryBeginDeferredStart()
+        /// 两处触发：正规=ShowIntroPanelAfterCombatAsync 的 dealOpening 发牌收口后、兜底=
+        /// OnGuideStepAdvanced 非 intro 步（配置漂移防操作步卡死在 NotStarted）。
+        /// 2026-12-14 起不再压「教学·准备阶段」询问窗（旧版停住回合开始的假暂停窗已退役）；
+        /// holdStandby=true（basics_08 起手）=起跳后停在准备阶段（TurnEngine.HoldStandbyAdvance），
+        /// 解说卡确认时由 ResumeStandbyAfterHoldAsync 补抽 1 张再推进主阶段；basics_18 的后续准备
+        /// 由 ArmStandbyHoldIfNeeded 提前武装、holdStandbyNoDraw 跳过补抽。</summary>
+        private void TryBeginDeferredStart(bool holdStandby = false)
         {
             if (!_deferredStart) return;
             _deferredStart = false;
             var ctrl = Ctrl;
-            // standbyInquiry=true（2026-12-01 准备→主停顿解说定案）：起跳前压教学询问窗——起跳后
-            // 停在「回合 1 · 我方的准备阶段」，帧泵开响应窗泵弹人类询问（TutorialGuide 注入「继续」
-            // 候选），玩家确认/让过后窗排干、帧泵补推进主阶段。basics_11 解说卡（讲「推进到准备
-            // 阶段→又抽1张→进入主要阶段」）恰在此停顿窗口弹出——读卡时看着准备阶段、确认后亲见
-            // 推进，文案与画面同拍。
-            if (ctrl == null || !ctrl.BeginDeferredScenarioStart(standbyInquiry: true)) return;
+            if (holdStandby && Core?.TurnEngine != null)
+                Core.TurnEngine.HoldStandbyAdvance = true; // 起跳即挂住准备阶段（StartNewTurn 末尾的推进被拦）
+            if (ctrl == null || !ctrl.BeginDeferredScenarioStart())
+            {
+                if (Core?.TurnEngine != null) Core.TurnEngine.HoldStandbyAdvance = false; // 防挂起泄漏
+                return;
+            }
             _refreshFans(); // 顶栏 lbl-phase 翻新（「对局尚未开始」→「回合 1 · 我方」）
-            Debug.Log("[Tutorial] 延迟起跳完成——引擎进入回合 1（GameStartEvent 此刻发布）");
+            Debug.Log("[Tutorial] 延迟起跳完成——引擎进入回合 1（GameStartEvent 此刻发布）"
+                      + (holdStandby ? "；准备阶段挂起等解说确认" : ""));
         }
 
         // 教学局 AI 响应器（2026-10-17 剧本·守卫演示）——2026-11-02 随教学三连战改版退役：
@@ -1028,6 +1143,9 @@ namespace SynergyUI
                 return;
             }
             _setGameEnded(false);
+            // 终局 OnGameOver 已 PlayOutro 淡出并清空当前曲：失败重开必须复位桥的终局/激昂闩并重播战斗曲，
+            // 否则重进考验后 BGM 永久缺失（2026-12-14 用户反馈）。
+            _restartBattleMusic?.Invoke();
             // 教学二败局重开（2026-10-21 用户定案「绑右上重置同款」）：旧 ApplyMidTransition 会把
             // 场面铺回早期考验段。死亡时刻通常在 AI 考验回合（必杀直伤）——重铺后驱动 AI 收完回合，
             // 玩家新考验回合自然准备抽牌=命运之牌（不手动补抽，否则双抽）；己方回合死才交回合。

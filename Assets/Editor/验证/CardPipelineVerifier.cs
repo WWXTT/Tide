@@ -379,6 +379,11 @@ namespace CardCore.Editor
             var verifyLog = MatchLogService.ExportMarkdown($"Logs/VerifyLog_{System.DateTime.Now:yyyyMMdd_HHmmss}.md");
             Debug.Log($"[Verify] 对局日志导出：{verifyLog ?? "无条目未导出"}");
 
+            // 事件总线重建后的重新登记（2026-12-13 域重载关闭防护回归）——放在所有对局段之后：
+            // 本段会丢弃进程当前的总线（各静态系统按总线实例重订，不依赖旧总线）。
+            Crumb("→TestBusRebindAfterReset");
+            TestBusRebindAfterReset();
+
             Debug.Log($"[Verify] 完成 — PASS={_pass} FAIL={_fail}");
             // 统计行落盘（2026-09-26）：控制台桥/批处理下可靠读取（Logs/VerifyStats.txt 追加）
             try { File.AppendAllText(Path.Combine("Logs", "VerifyStats.txt"),
@@ -388,6 +393,72 @@ namespace CardCore.Editor
                 Debug.Log("[Verify] ✅ 整条链路贯通：读配置→组卡→对局结算");
             else
                 Debug.LogError($"[Verify] ❌ 存在 {_fail} 项失败");
+        }
+
+        /// <summary>总线重建后重新登记（2026-12-13）：CurseSystem / BranchEngines / RuleAuraComponents 的
+        /// 静态登记闩按**总线实例**记——工程关了域重载时静态跨 Play 存活，UIBootstrap 进 Play 会
+        /// EventManager.ResetInstance 换新总线，组合根再调 EnsureRegistered 必须把订阅挂到新总线上
+        ///（旧口径布尔闩早退，第二次进 Play 起这些系统收不到事件）。
+        /// 断言：① 同一条总线重复登记幂等（观察者类型数不变）；② 只丢总线不丢核心时，核心的回合开始/
+        /// 结束处理留在旧总线（GameCore.ResetInstance 注释记录的回归根因＝UIBootstrap 成对重置的依据）；
+        /// ③ 新总线上静态系统登记后恰好 5 类事件（诅咒抽牌 / 引擎入场 / 引擎生物死亡 / 三相付费 /
+        /// 灵视出牌）；④ RuleHooks 钩子不随总线重挂（出牌限制条数不变——钩子是进程一次）；⑤ 与进 Play
+        /// 同序成对重置（核心→总线）后，新核心构造期把回合开始/回合结束/相位结束/相位开始 4 类事件挂到
+        /// 新总线。
+        /// 收尾停在「新核心已挂当前总线」的一致态——本段**不得只丢总线收尾**：同一编辑器域里后续跑的
+        /// 验证器复用核心单例，只丢总线＝它们的新对局没人消费回合事件（2026-12-13 实测：绿循环 M2 入口
+        /// 报 skill-tapped、回环手牌上限弃牌不触发）。</summary>
+        private static void TestBusRebindAfterReset()
+        {
+            var handlersField = typeof(EventManager).GetField("_broadcastHandlers",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var hooksField = typeof(RuleHooks).GetField("_playRestrictions",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            // 当前总线上某类事件是否已有订阅者
+            System.Func<System.Type, bool> hasSubscribers = t =>
+                (handlersField.GetValue(EventManager.Instance) as System.Collections.IDictionary)?.Contains(t) == true;
+
+            var busA = EventManager.Instance;
+            CurseSystem.EnsureRegistered();
+            BranchEngines.EnsureRegistered();
+            RuleAuraSystem.EnsureRegistered();
+            int typesA = busA.ObserverCount;
+            int restrictionsA = hooksField != null ? (hooksField.GetValue(null) as System.Collections.IList)?.Count ?? -1 : -1;
+
+            CurseSystem.EnsureRegistered();
+            BranchEngines.EnsureRegistered();
+            RuleAuraSystem.EnsureRegistered();
+            Assert(ReferenceEquals(EventManager.Instance, busA) && busA.ObserverCount == typesA,
+                "总线未换：重复登记幂等（观察者类型数不变）");
+
+            // 只丢总线（反例留证）：核心单例仍在，但它的回合事件处理挂在被丢弃的旧总线上
+            var coreBefore = GameCore.Instance;
+            EventManager.ResetInstance();
+            var busB = EventManager.Instance;
+            Assert(!ReferenceEquals(busA, busB) && busB.ObserverCount == 0, "ResetInstance 换出空总线");
+            Assert(ReferenceEquals(GameCore.Instance, coreBefore)
+                   && !hasSubscribers(typeof(TurnStartEvent)) && !hasSubscribers(typeof(TurnEndEvent)),
+                "只丢总线不丢核心：核心的回合开始/结束处理留在旧总线（新总线无人消费）");
+
+            CurseSystem.EnsureRegistered();
+            BranchEngines.EnsureRegistered();
+            RuleAuraSystem.EnsureRegistered();
+            Assert(ReferenceEquals(EventManager.Instance, busB) && busB.ObserverCount == 5,
+                "换总线后重新登记：5 类事件订阅落到新总线（旧口径布尔闩此处为 0）");
+            int restrictionsB = hooksField != null ? (hooksField.GetValue(null) as System.Collections.IList)?.Count ?? -2 : -2;
+            Assert(restrictionsA < 0 || restrictionsB == restrictionsA,
+                $"换总线重登记不重复挂钩子（出牌限制条数 {restrictionsA} → {restrictionsB}）");
+
+            // 收尾：与 UIBootstrap.ResetPlayStatics 同序成对重置（核心→总线），再让新核心构造期订阅落到新总线
+            GameCore.ResetInstance();
+            EventManager.ResetInstance();
+            var busC = EventManager.Instance;
+            Assert(!ReferenceEquals(busB, busC) && busC.ObserverCount == 0, "成对重置换出空总线");
+            var coreC = GameCore.Instance;
+            Assert(!ReferenceEquals(coreC, coreBefore)
+                   && hasSubscribers(typeof(TurnStartEvent)) && hasSubscribers(typeof(TurnEndEvent))
+                   && hasSubscribers(typeof(PhaseEndEvent)) && hasSubscribers(typeof(PhaseStartEvent)),
+                "成对重置后：新核心把回合开始/回合结束/相位结束/相位开始 4 类事件挂到新总线");
         }
 
         /// <summary>

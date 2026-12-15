@@ -110,6 +110,10 @@ namespace CardCore.Network
         /// 键排序后序列化（字节稳定，同卡侧 ToSortedCardState 口径）。</summary>
         [MemoryPackOrder(TagTable.PS_Counters)]
         public CounterEntryDTO[] Counters;
+
+        /// <summary>英雄技能预选主动效果序号（0 基准，序=主动效果序；2026-12-15）。</summary>
+        [MemoryPackOrder(TagTable.PS_HeroSkillEffectIndex)]
+        public int HeroSkillEffectIndex;
     }
 
     /// <summary>栈条目：栈上是 EffectInstance（源卡+目标+modeIndex），不是效果定义。
