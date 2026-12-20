@@ -10,12 +10,11 @@ namespace SynergyUI
     /// 双方卡组的**顺序即摸牌序列**（InitGame lockDeckOrder 锁牌库序：前 OpeningHandSize 张为起手、
     /// 之后逐回合摸牌恒取牌库顶）；机器人逐回合动作脚本由 ScriptedAi 按条执行；rngSeed=复现钉子
     /// （2026-10-20 定案：非 0=钉同局重放；0/缺省=每局新抽——效果随机换局不同，卡序/剧本仍确定）。
-    /// 数据：Assets/Configs/ 按课拆档（2026-11-11 起四课制·2026-12-13 扩六课制）：TutorialConfig.json=教学一（basics 攻防）、
-    /// TutorialConfig4.json=教学二（basics_plus 关键词，2026-11-09 入库）、TutorialConfig2.json=教学三
-    /// （advanced 主动效果）、TutorialConfigAutoEffects.json=教学四（auto_effects 自动效果·连接光环与
-    /// 全局光环，2026-12-13 建）、TutorialConfig5.json=教学五（creation 做卡与卡组，2026-12-13 建——
-    /// 条目只带 creationGuide 步骤表，无战斗剧本）、TutorialConfig3.json=教学六（lunzhuan 毕业连战
-    /// ——2026-11-02 改版：预组三连战，条目仅存 id/name，引导/剧本/boss 链全删；2026-12-13 自教学四挪为教学六）。
+    /// 数据：Assets/Configs/ 按课拆档（2026-12-15 新五课制）：TutorialConfig1.json=教学一（basics 基础战斗）、
+    /// TutorialConfig2.json=教学二（effect_category 效果分类）、TutorialConfig3.json=教学三（conditional_branching 条件分支）、
+    /// TutorialConfig4.json=教学四（creation 自研卡组，2026-12-13 建——条目只带 creationGuide 步骤表，无战斗剧本）、
+    /// TutorialConfig5.json=教学五（graduation 毕业连战——2026-11-02 改版：预组三连战，条目仅存 id/name）。
+    /// TutorialConfigAutoEffects.json=auto_effects 自动效果（原教学四，2026-12-15 移出五课序列，配置保留装载）。
     /// TutorialLibrary 六档合并装载（TidePaths 寻址：
     /// 编辑器直读、直改 JSON 后 Reload 免重启，真机由宿主装配进热更包——同 AtomicEffectTable 惯例）。
     /// </summary>
@@ -63,7 +62,7 @@ namespace SynergyUI
         /// 空/缺=课程两段以内，多出的换场步会被跳过（场面空守卫）。</summary>
         public List<TutorialScenario> phaseScenarios;
 
-        /// <summary>教学五·做卡与卡组步骤表（2026-12-13 建）：非 null=本条目是创作课（聚光灯走查，
+        /// <summary>教学四·自研卡组步骤表（2026-12-13 建）：非 null=本条目是创作课（聚光灯走查，
         /// 无战斗剧本——scenario/aiScript/guide 等战斗字段全不适用）。三段各对应一个合成界面
         ///（effect 效果合成器 → card 卡牌编辑器 → deck 卡组构筑），步骤/文案/聚光灯目标/判据全在表里，
         /// 改课只改 JSON。步骤机=TutorialCreationFlow，表现层=CreationGuide。</summary>
@@ -108,7 +107,9 @@ namespace SynergyUI
     ///           地牌不耗竭，付费时系统按账单自动横置）；
     /// tap——已删（2026-10-11 现取现用：无回合初横置动作）；
     /// play——出 card（mode=抉择模式序号；targets=逗号分隔目标串，"hero"=对方英雄/卡 id=场上单位，
-    ///           缺省或 "auto"=引擎自动解析；**动态数量法术的目标张数=本次选的 N**——按 N 计费/执行）；
+    ///           缺省或 "auto"=引擎自动解析；**动态数量法术的目标张数=本次选的 N**——按 N 计费/执行；
+    ///           awaitResponse=true=宣言后开响应窗给人类（教学二法术速度演示：对手 2 速卡连锁寒冬），
+    ///           缺省 false=旧口径直接排干栈结算）；
     /// attack——attacker（场上卡 id）宣言攻击 target（"hero"=对方英雄/卡 id=场上单位）；
     /// fallback=attack 首选目标不可解析（已死/已离场）时的回落目标（2026-10-17 考验：四小只打
     ///           6/6 主将、主将死后转攻角色）；skill——英雄技能（targets=预选目标集，与人类结算期
@@ -133,14 +134,17 @@ namespace SynergyUI
         public string targets;
         public string fallback;
         public string side;
+        /// <summary>play 动作：宣言后 await SettleResponseWindowAsync 开窗（2026-12-15 教学二
+        /// 法术速度演示）——缺省 false 保留旧的 DrainStack 直接结算口径。</summary>
+        public bool awaitResponse;
     }
 
     /// <summary>
     /// 教学配置库（仿 AtomicEffectTable 惯例：静态表 + TidePaths.ReadConfigText + Reload 免重启）。
-    /// 按课拆档（2026-11-11 课程重编号：basics_plus 升格教学二；2026-12-13 六课制：教学四光环课与
-    /// 教学五创作课入档、毕业连战挪教学六）：
-    /// 教学一 TutorialConfig.json + 教学二 TutorialConfig4.json + 教学三 TutorialConfig2.json +
-    /// 教学四 TutorialConfigAutoEffects.json + 教学五 TutorialConfig5.json + 教学六 TutorialConfig3.json，
+    /// 按课拆档（2026-12-15 新五课制：基础战斗→效果分类→条件分支→自研卡组→毕业连战；自动效果课移出序列
+    /// 但配置保留装载）：
+    /// 教学一 TutorialConfig1.json + 教学二 TutorialConfig2.json + 教学三 TutorialConfig3.json +
+    /// 教学四 TutorialConfig4.json + 教学五 TutorialConfig5.json（+ auto_effects 旧配置保留），
     /// 六档合并装载进同一 id 表——消费方
     ///（BattleScreen/TutorialFlow/CreationGuide 按 id Get）零改动；跨档重复 id 保先装档并 Warn
     ///（与 EffectsLibrary 教学副表合并同口径）。
@@ -150,12 +154,12 @@ namespace SynergyUI
     {
         private static readonly string[] ConfigRelativePaths =
         {
-            "Configs/TutorialConfig.json",  // 教学一（basics 攻防）
-            "Configs/TutorialConfig2.json", // 教学三（advanced 主动效果·2026-11-11 重编号）
-            "Configs/TutorialConfigAutoEffects.json", // 教学四（auto_effects 自动效果·连接光环与全局光环·2026-12-13 建）
-            "Configs/TutorialConfig5.json", // 教学五（creation 做卡与卡组·2026-12-13 建）
-            "Configs/TutorialConfig3.json", // 教学六（lunzhuan 毕业连战·2026-12-13 自教学四挪位）
-            "Configs/TutorialConfig4.json", // 教学二（basics_plus 关键词课·2026-11-11 升格）
+            "Configs/TutorialConfig1.json", // 教学一（basics 攻防）
+            "Configs/TutorialConfig2.json", // 教学二（effect_category 效果分类·2026-12-15）
+            "Configs/TutorialConfig3.json", // 教学三（conditional_branching 条件分支·2026-12-15）
+            "Configs/TutorialConfig4.json", // 教学四（creation 自研卡组·2026-12-15 由第五课提前）
+            "Configs/TutorialConfig5.json", // 教学五（graduation 毕业连战·2026-12-15 顺延）
+            "Configs/TutorialConfigAutoEffects.json", // auto_effects 自动效果（2026-12-15 移出五课序列，配置保留）
         };
 
         private static Dictionary<string, TutorialConfig> _byId;
@@ -266,9 +270,9 @@ namespace SynergyUI
         public List<TutorialConfig> tutorials;
     }
 
-    // ======================================== 教学五·做卡与卡组步骤规格（TutorialConfig.creationGuide） ========================================
+    // ======================================== 教学四·自研卡组步骤规格（TutorialConfig.creationGuide） ========================================
 
-    /// <summary>教学五步骤表根（2026-12-13）：stages 按界面顺序排列，段号即宏检查点段
+    /// <summary>教学四步骤表根（2026-12-13）：stages 按界面顺序排列，段号即宏检查点段
     ///（0=效果合成器→检查点①效果已存；1=卡牌编辑器→检查点②卡已存；2=卡组构筑→检查点③卡组已存）。</summary>
     [Serializable]
     public class CreationGuideSpec
@@ -276,7 +280,7 @@ namespace SynergyUI
         public List<CreationGuideStageSpec> stages;
     }
 
-    /// <summary>教学五的一段=一个合成界面。screen=界面 id（effect/card/deck，CreationGuide 据此切换界面与
+    /// <summary>教学四的一段=一个合成界面。screen=界面 id（effect/card/deck，CreationGuide 据此切换界面与
     /// 解析目标节点）；name=界面名（步数标签「界面名 n/m」）；steps=本段步骤（解说块在前、操作链在后）。</summary>
     [Serializable]
     public class CreationGuideStageSpec
@@ -287,7 +291,7 @@ namespace SynergyUI
     }
 
     /// <summary>
-    /// 教学五单步规格：
+    /// 教学四单步规格：
     /// type——intro=解说步（聚光灯只展示目标、洞内不可点，点「确定」推进）；
     ///        do=操作步（洞内可操作，轮询 until 判据达成才推进，无确定钮）；
     /// target——聚光灯目标：界面根下的节点名，或「a/b」作用域路径（a 在根下深找，b 在 a 下深找——

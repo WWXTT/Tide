@@ -85,7 +85,7 @@ namespace SynergyUI
             return n;
         }
 
-        /// <summary>教学五探针（2026-12-13，CreationGuideOverlay.Probe 判据 effect.atomFilled 的只读口）：
+        /// <summary>教学四探针（2026-12-13，CreationGuideOverlay.Probe 判据 effect.atomFilled 的只读口）：
         /// 当前编辑图里的主干原子数（与 <see cref="TrunkAtomCount"/> 同口径，读的是正在组合的图）——
         /// 填进第一颗原子即成立，不等校验全过（校验未过时保存钮不出现，由步骤表的回落目标接手）。</summary>
         internal int GuideTrunkAtomCount

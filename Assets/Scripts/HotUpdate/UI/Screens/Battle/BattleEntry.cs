@@ -119,7 +119,7 @@ namespace SynergyUI
         /// 发生（1 地块就位→2 角色就位→3 硬币先后手→4 战场选卡组→5 开始回合一），卡组/硬币结果由
         /// BattleOpeningDirector 段五喂给 EngageLocalBattle；false=立即启动（教学一二/挑战/测试镜像路径）。
         /// 持久旗标（非一次性·ChallengeDifficulty 同口径）：每个对局入口显式置位——普通对战与教学三
-        /// （lunzhuan）=true，教学一二/挑战/测试入口=false，防跨局残留串模式；教学三败局重挑 Replace
+        /// （graduation）=true，教学一二/挑战/测试入口=false，防跨局残留串模式；教学三败局重挑 Replace
         /// 重入沿用现值（重掷硬币+重选卡组=换卡组新局的教学语义保持）。</summary>
         public static bool StagedOpening;
 

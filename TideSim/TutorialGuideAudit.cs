@@ -11,8 +11,9 @@ namespace TideSim
 {
     /// <summary>
     /// 教学表现层配置审计（2026-11-21 战场遮罩/高亮/暂停计划 v0.3 §7 静态验收）：
-    /// 五档战斗剧本配置 TutorialConfig{,2,3,4,AutoEffects}.json 的 guide/guideSkip 逐步扫描新三块——
-    /// （2026-12-13 教学四建课时纳入 AutoEffects 档；教学五 TutorialConfig5.json 走 creationGuide、无 guide 数组，不在本审计范围）——
+    /// 五档战斗剧本配置 TutorialConfig{1,2,3,4,AutoEffects}.json 的 guide/guideSkip 逐步扫描新三块——
+    /// （2026-12-15 新五课制：教学四 TutorialConfig4.json 走 creationGuide、无 guide 数组，不在本审计范围；
+    /// 已移出课序的 auto_effects 配置保留，仍纳入本审计）——
     /// · 字段白名单：step 与 mask/highlight/pause 子对象的多余键=非法字段报红（配置手写防拼错）；
     /// · 目标词表（§2.1·只收 3D）：hero/oppHero/board/units/zone:role|activation|right|mid|p1-land|p1-field/
     ///   cell:{x}:{z}/unit:{卡id}/tmp:{宿主token}；ui:*/card:*/hand/all 报红（UI 不参与遮罩高亮）；
@@ -34,7 +35,8 @@ namespace TideSim
         {
             "type", "attacker", "target", "guarder", "hint", "card", "land", "color",
             "reveal", "audio", "aiGuard", "aiTurnOnConfirm", "waitTurnStart", "completeOnConfirm",
-            "coinToss", "dealOpening", "holdStandby", "mask", "highlight", "pause"
+            "coinToss", "dealOpening", "holdStandby", "holdStandbyNoDraw", "actionPopup",
+            "mask", "highlight", "pause"
         };
 
         private static readonly HashSet<string> MaskKeys = new HashSet<string> { "target", "pad", "radius", "feather", "strength" };
@@ -65,7 +67,7 @@ namespace TideSim
 
             string[] files =
             {
-                Path.Combine(repo, "Assets", "Configs", "TutorialConfig.json"),
+                Path.Combine(repo, "Assets", "Configs", "TutorialConfig1.json"),
                 Path.Combine(repo, "Assets", "Configs", "TutorialConfig2.json"),
                 Path.Combine(repo, "Assets", "Configs", "TutorialConfig3.json"),
                 Path.Combine(repo, "Assets", "Configs", "TutorialConfig4.json"),

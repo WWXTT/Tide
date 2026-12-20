@@ -14,23 +14,23 @@ namespace TideSim
     /// 「己方战场:生物; 己方战场:结界;己方元素池:卡」——落点由解析层选定（结算期弹窗 /
     /// AI 与无头代选 / 超时兜底），handler 只做规则送墓 + 逐卡 +1 临时彩元素。
     ///
-    /// 盘面 = 教学一 basics_10 时点：教学·2（C_95DC98E5）在场 + 教学生物1（C_7EC71001）地牌在池
-    /// （原教学·1 C_3D10E1A5 已并入教学生物1——2026-11-30 查重去重），
+    /// 盘面 = 教学一 basics_10 时点：教学生物·2（C_95DC98E5）在场 + 【教学生物·1】（C_7EC71001）地牌在池
+    /// （原教学·1 C_3D10E1A5 已并入【教学生物·1】——2026-11-30 查重去重），
     /// 注入走 TutorialScenarioSeeder（教学同口径）。断言只认外部证据：区移动 / 临时钱包
     /// TempElements[Any] / 元素池 PooledCards，不读 handler 内部状态。
     ///
     /// 场景：
-    /// · A 双候选（生物+地牌）：无头代选取首=战场生物 → 教学·2 入墓、+1 彩、地牌留池；
-    /// · B 同盘面 AiOrder 地牌排首：代选取地牌 → 地牌出池入墓、+1 彩、教学·2 留场存活；
+    /// · A 双候选（生物+地牌）：无头代选取首=战场生物 → 教学生物·2 入墓、+1 彩、地牌留池；
+    /// · B 同盘面 AiOrder 地牌排首：代选取地牌 → 地牌出池入墓、+1 彩、教学生物·2 留场存活；
     ///   （B 即人类弹窗里选地牌的结算路径——域含「己方元素池:卡」段的直接证据）
-    /// · 附带：发动后教学·2 横置（生物主动效果横置代价）。
+    /// · 附带：发动后教学生物·2 横置（生物主动效果横置代价）。
     /// 用法：dotnet run --project TideSim -- --sacrifice-probe
     /// </summary>
     internal static class SacrificeProbe
     {
         private const int RngSeed = 20261114;
-        private const string UnitId = "C_95DC98E5";  // 教学·2（效果宿主=牺牲原子唯一引用者）
-        private const string LandId = "C_7EC71001";  // 教学生物1（basics_09 放置的地牌；原教学·1 已并入）
+        private const string UnitId = "C_95DC98E5";  // 教学生物·2（效果宿主=牺牲原子唯一引用者）
+        private const string LandId = "C_7EC71001";  // 【教学生物·1】（basics_09 放置的地牌；原教学·1 已并入）
 
         private static int _fail;
         private static GameBoard.BoardState _board;
@@ -45,7 +45,7 @@ namespace TideSim
         {
             CardCatalog.LoadAll();
 
-            Console.WriteLine("【牺牲探针】basics_10 盘面：教学·2 在场 + 教学·1 地牌在池 → 发动『元素合成』");
+            Console.WriteLine("【牺牲探针】basics_10 盘面：教学生物·2 在场 + 教学·1 地牌在池 → 发动『元素合成』");
             ScenarioA();
             ScenarioB();
             ScenarioC();
@@ -89,7 +89,7 @@ namespace TideSim
                     Assert(GameActions.AddToElementPool(core, p1, deckLand), "C 第 2 块地入池（T3 上限放行）");
 
                 var unit = OnField(core, p1, UnitId);
-                Assert(unit != null, "C 教学·2 在场");
+                Assert(unit != null, "C 教学生物·2 在场");
                 var pool = core.ElementPool.GetPooledCards(p1).Where(pc => pc?.SourceCard != null).ToList();
                 Assert(pool.Count == 2, $"C 池内 2 张地（实际 {pool.Count}）");
 
@@ -131,14 +131,14 @@ namespace TideSim
 
         private static void ScenarioA()
         {
-            Console.WriteLine("  —— A 双候选：代选取首=战场生物（教学·2 自身）");
+            Console.WriteLine("  —— A 双候选：代选取首=战场生物（教学生物·2 自身）");
             TargetSelectionService.AiOrder = null;
             var core = Setup();
             try
             {
                 var p1 = core.Player1;
                 var unit = OnField(core, p1, UnitId);
-                Assert(unit != null, "A 教学·2 在场");
+                Assert(unit != null, "A 教学生物·2 在场");
                 Assert(PooledOf(core, p1, LandId) != null, "A 教学·1 地牌在池");
 
                 var ok = Activate(core, p1, out var reason, out var def);
@@ -146,8 +146,8 @@ namespace TideSim
                 Assert(def != null && def.Effects != null && def.Effects.Any(a => a.Type == AtomicEffectType.Sacrifice),
                     "A 效果定义含牺牲原子（装载零回落）");
 
-                Assert(OnField(core, p1, UnitId) == null, "A 教学·2 送墓（代选取首=战场生物）");
-                Assert(InGrave(core, p1, UnitId) != null, "A 教学·2 在墓地（非效果死亡，规则送墓）");
+                Assert(OnField(core, p1, UnitId) == null, "A 教学生物·2 送墓（代选取首=战场生物）");
+                Assert(InGrave(core, p1, UnitId) != null, "A 教学生物·2 在墓地（非效果死亡，规则送墓）");
                 Assert(TempAny(core, p1) == 1, $"A +1 临时彩元素（实际 {TempAny(core, p1)}）");
                 Assert(PooledOf(core, p1, LandId) != null, "A 地牌留池（未被殃及）");
             }
@@ -175,8 +175,8 @@ namespace TideSim
                 Assert(InGrave(core, p1, LandId) != null, "B 地牌入墓（余量写回后规则送墓）");
                 Assert(TempAny(core, p1) == 1, $"B +1 临时彩元素（实际 {TempAny(core, p1)}）");
                 var unit = OnField(core, p1, UnitId);
-                Assert(unit != null && unit.IsAlive, "B 教学·2 留场存活");
-                Assert(unit != null && unit.IsTapped(), "B 教学·2 发动后横置（主动效果代价）");
+                Assert(unit != null && unit.IsAlive, "B 教学生物·2 留场存活");
+                Assert(unit != null && unit.IsTapped(), "B 教学生物·2 发动后横置（主动效果代价）");
             }
             finally
             {
@@ -247,10 +247,10 @@ namespace TideSim
                 var poolD = core.ElementPool.GetPooledCards(p1).Where(pc => pc?.SourceCard != null).ToList();
                 Assert(poolD.Count == 2, $"D 池内 2 张地（实际 {poolD.Count}）");
                 var unit = OnField(core, p1, UnitId);
-                Assert(unit != null, "D 教学·2 在场");
+                Assert(unit != null, "D 教学生物·2 在场");
                 var def = GameActions.GetCardEffectDefinitions(unit).FirstOrDefault(
                     d => d?.Effects != null && d.Effects.Any(a => a != null && a.Type == AtomicEffectType.Sacrifice));
-                Assert(def != null, "D 教学·2 效果含牺牲原子（候选含池+场两段）");
+                Assert(def != null, "D 教学生物·2 效果含牺牲原子（候选含池+场两段）");
 
                 // legacy 口径镜像 ScriptedAi.ResolveEntity（hero=对方角色；其余=两侧场上找卡）
                 Entity Legacy(string t)
@@ -330,7 +330,7 @@ namespace TideSim
             CombatSystem.RoleAdjacentResolver = null;
         }
 
-        /// <summary>场景 C 夹具（§9.3）：教学·2 在场 + 教学·1 地牌 ×2 在池（同 Setup 骨架、双地）。 </summary>
+        /// <summary>场景 C 夹具（§9.3）：教学生物·2 在场 + 教学·1 地牌 ×2 在池（同 Setup 骨架、双地）。 </summary>
         private static GameCore SetupC()
         {
             var core = GameCore.Instance;
@@ -372,7 +372,7 @@ namespace TideSim
             reason = null;
             def = null;
             var unit = OnField(core, p, UnitId);
-            if (unit == null) { reason = "教学·2 不在场"; return false; }
+            if (unit == null) { reason = "教学生物·2 不在场"; return false; }
             def = GameActions.GetCastableEffectDefinitions(unit)
                 .FirstOrDefault(d => d.Effects != null && d.Effects.Any(a => a.Type == AtomicEffectType.Sacrifice));
             if (def == null) { reason = "效果定义缺失（装载回落？）"; return false; }

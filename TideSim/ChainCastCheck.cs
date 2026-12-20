@@ -29,8 +29,8 @@ namespace TideSim
         private const string BombId = "C_5705F9FE";    // 活体炸弹：锚红3−代价红3 = 净 0；参照己方生物当前攻
         private const string KindlingId = "C_138CE290";// 火苗 2/2 0 费（参照/牺牲位）
         private const string BigId = "C_FFF2FD83";     // 预组·28 4/5 0 费（更高价值 → 对手代价优先杀它）
-        private const string LandId = "C_11B82155";    // 教学·35 地牌载体（tokenType=Red）
-        private const string FillerId = "C_DA499FAE";  // 教学·3 1/1（牌库填充 / 对手场面）
+        private const string LandId = "C_11B82155";    // 教学生物·35 地牌载体（tokenType=Red）
+        private const string FillerId = "C_DA499FAE";  // 【教学生物·3】 1/1（牌库填充 / 对手场面）
 
         private static int _fail;
         private static GameBoard.BoardState _board;

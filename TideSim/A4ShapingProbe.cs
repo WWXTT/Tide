@@ -37,7 +37,7 @@ namespace TideSim
         {
             Console.WriteLine("【A4 塑形单价探针：手牌 3 / 地牌 2 / 地横置净 +1 / 生物横置 −0.5】");
             var catalog = CardCatalog.LoadAll().ToList();
-            var unit = catalog.First(c => c.CardName == "教学·2");
+            var unit = catalog.First(c => c.CardName == "教学生物·2");
             var core = GameCore.Instance;
             var deck1 = new List<CardData>();
             for (int i = 0; i < 12; i++) deck1.Add(unit);
@@ -130,8 +130,8 @@ namespace TideSim
 
             // ── ⑦ 结界/装备（2026-12-01 用户定案）：值 = Σ自动效果值 + 当前耐久 × 0.5，
             //      自动效果值：分支减费 → 奖励x×0.5；未减费 → 效果原费用；代价 → 效果原费用 ──
-            // 取一张「未减费」的结界（教学·52：效果原费用 2、耐久 2 → 满 3、1/2 → 2.5）
-            var enchData = catalog.First(c => c.CardName == "教学·52");
+            // 取一张「未减费」的结界（教学结界·52：效果原费用 2、耐久 2 → 满 3、1/2 → 2.5）
+            var enchData = catalog.First(c => c.CardName == "教学结界·52");
             var ench = new CardWrapper(enchData);
             ench.AddCounters(CardCore.Attribute.CounterRules.DurabilityCounter, enchData.Durability);
             float enchFull = FieldValueReward.CardDynamicValue(core, ench);
@@ -155,7 +155,7 @@ namespace TideSim
                 + "（期望 2 = 奖励 1 + 耐久 2×0.5）");
 
             // ── ⑧ 易损 = 0.5/层（2026-12-01 收口：此前每卡只扣一次） ──
-            var vulnData = catalog.First(c => c.CardName == "教学·7");
+            var vulnData = catalog.First(c => c.CardName == "教学生物·7");
             var plainUnit = new CardWrapper(vulnData);
             var brittleUnit = new CardWrapper(vulnData);
             brittleUnit.AddCounters(CardCore.Attribute.CounterRules.VulnerableCounter, 2);

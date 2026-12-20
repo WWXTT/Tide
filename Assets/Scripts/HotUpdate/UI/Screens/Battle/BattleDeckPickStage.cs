@@ -52,7 +52,7 @@ namespace SynergyUI
 
         private static readonly Color HoverNameColor = new Color(1f, 0.9f, 0.4f);
 
-        private readonly bool _lunzhuan;
+        private readonly bool _graduation;
         private readonly List<Entry> _entries;
         private readonly List<Transform> _piles = new List<Transform>();
         private readonly List<TMPro.TextMeshPro> _labels = new List<TMPro.TextMeshPro>();
@@ -66,9 +66,9 @@ namespace SynergyUI
         private bool _done;
         private int _hoverIdx = -1;
 
-        public BattleDeckPickStage(bool lunzhuan, List<Entry> entries)
+        public BattleDeckPickStage(bool graduation, List<Entry> entries)
         {
-            _lunzhuan = lunzhuan;
+            _graduation = graduation;
             _entries = entries ?? new List<Entry>();
         }
 
@@ -143,7 +143,7 @@ namespace SynergyUI
         public async UniTask<(string myName, string aiName)> PickAsync(Func<bool> dead)
         {
             _pickingSelf = true;
-            SetPrompt(_lunzhuan ? "毕业连战·选定你的卡组（点击卡堆）——将依次挑战三套预组" : "为我方选择卡组（点击卡堆）");
+            SetPrompt(_graduation ? "毕业连战·选定你的卡组（点击卡堆）——将依次挑战三套预组" : "为我方选择卡组（点击卡堆）");
 
             if (_piles.Count == 0)
             {
@@ -200,7 +200,7 @@ namespace SynergyUI
             {
                 _myName = deckName;
                 Debug.Log("[BattleDeckPick] 我方卡组=" + (deckName ?? "随机卡组"));
-                if (_lunzhuan)
+                if (_graduation)
                 {
                     Complete();
                     return;
@@ -234,8 +234,8 @@ namespace SynergyUI
         {
             _done = true;
             if (_ring != null) _ring.gameObject.SetActive(false);
-            SetPrompt(_lunzhuan
-                ? $"已选 {_myName ?? "随机卡组"}——首战 {LunzhuanGauntlet.OpponentName}！"
+            SetPrompt(_graduation
+                ? $"已选 {_myName ?? "随机卡组"}——首战 {GraduationGauntlet.OpponentName}！"
                 : $"我方 {_myName ?? "随机卡组"} · 对方 {_aiName ?? "随机卡组"}——开战！");
         }
 

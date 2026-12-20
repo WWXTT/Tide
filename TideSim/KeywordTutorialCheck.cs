@@ -11,8 +11,9 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// 教学二·关键词课（basics_plus，2026-11-09 建·2026-11-11 升格教学二）配置与引擎回归：
-    /// · 结构校验：TutorialConfig4.json 装载（本地 DTO 镜像——不引 UI 侧 TutorialScript/TutorialGuide）、
+    /// 旧关键词课（keyword_legacy，2026-11-09 建·2026-12-15 从教学二归档、不随 TutorialLibrary 装载）
+    /// 配置与引擎回归：
+    /// · 结构校验：TideSim/Fixtures/TutorialConfigKeywordLegacy.json 装载（本地 DTO 镜像——不引 UI 侧 TutorialScript/TutorialGuide）、
     ///   43 步 / 10 换场 / 11 段盘面 / completeOnConfirm 收尾、全部引用卡 id 在教学卡表、
     ///   guide 攻击步 attacker/target 落在所属段盘面、aiScript 5 回合的 attacker/target 可解析。
     /// · 引擎断言：11 段逐段重开（TutorialScenarioSeeder 静默注入同口径），按引导步/aiScript 直驱
@@ -27,7 +28,7 @@ namespace TideSim
     internal static class KeywordTutorialCheck
     {
         private const int RngSeed = 20261109;
-        private const string CourseId = "basics_plus";
+        private const string CourseId = "keyword_legacy";
 
         private static int _fail;
         private static GameBoard.BoardState _board;
@@ -72,10 +73,10 @@ namespace TideSim
         public static int Run()
         {
             CardCatalog.LoadAll();
-            string path = FindRepoFile(Path.Combine("Assets", "Configs", "TutorialConfig4.json"));
+            string path = FindRepoFile(Path.Combine("TideSim", "Fixtures", "TutorialConfigKeywordLegacy.json"));
             if (path == null)
             {
-                Console.WriteLine("✗ 找不到 Assets/Configs/TutorialConfig4.json（从运行目录向上回溯无命中）");
+                Console.WriteLine("✗ 找不到 TideSim/Fixtures/TutorialConfigKeywordLegacy.json（从运行目录向上回溯无命中）");
                 return 1;
             }
             CourseDto course;
@@ -86,16 +87,16 @@ namespace TideSim
             }
             catch (Exception e)
             {
-                Console.WriteLine($"✗ TutorialConfig4.json 解析失败：{e.Message}");
+                Console.WriteLine($"✗ TutorialConfigKeywordLegacy.json 解析失败：{e.Message}");
                 return 1;
             }
             if (course == null)
             {
-                Console.WriteLine("✗ TutorialConfig4.json 没有 basics_plus 条目");
+                Console.WriteLine("✗ TutorialConfigKeywordLegacy.json 没有 keyword_legacy 条目");
                 return 1;
             }
 
-            Console.WriteLine("【关键词课回归】教学二：结构校验 + 11 段引擎断言（basics_plus）");
+            Console.WriteLine("【旧关键词课归档回归】keyword_legacy：结构校验 + 11 段引擎断言（不随教学二装载）");
             ValidateStructure(course);
 
             var segments = BuildSegments(course);
@@ -114,7 +115,7 @@ namespace TideSim
             RunSeg10(segments[10]);
 
             Console.WriteLine();
-            Console.WriteLine(_fail == 0 ? "关键词课回归：通过" : $"关键词课回归：失败 {_fail} 项");
+            Console.WriteLine(_fail == 0 ? "旧关键词课归档回归：通过" : $"旧关键词课归档回归：失败 {_fail} 项");
             return _fail == 0 ? 0 : 1;
         }
 
@@ -426,7 +427,7 @@ namespace TideSim
                 var filtered = TargetResolver.ApplyTauntRestriction(TargetResolver.ExcludeUnselectable(pool, p1), ctx);
                 Assert(filtered.Count == 1 && ReferenceEquals(filtered[0], taunt), "第一发候选=仅帷幕（隐密不可选+帷幕收窄全场）");
 
-                Assert(Cast(core, p1, "C_C635DB5D", new List<Entity> { taunt }), "教学·14 消灭帷幕 成功");
+                Assert(Cast(core, p1, "C_C635DB5D", new List<Entity> { taunt }), "教学法术·14 消灭帷幕 成功");
                 Assert(OnField(core, p2, "C_98135A73") == null, "帷幕替 8/8 挡刀死");
 
                 var pool2 = new List<Entity> { hidden, big };

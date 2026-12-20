@@ -114,9 +114,9 @@ namespace SynergyUI
             RefreshPool();
         }
 
-        // ======================================== 教学五探针（2026-12-13，CreationGuideOverlay.Probe 的只读口） ========================================
+        // ======================================== 教学四探针（2026-12-13，CreationGuideOverlay.Probe 的只读口） ========================================
 
-        /// <summary>教学五开课强制回到空白新卡（CreationGuide.EnterStage 调）：屏实例按类型缓存——玩家此前
+        /// <summary>教学四开课强制回到空白新卡（CreationGuide.EnterStage 调）：屏实例按类型缓存——玩家此前
         /// 手动编辑过的卡会留在实例里，不复位就会被当成「正在做的卡」。右栏复位到卡池视图（默认入口同款；
         /// 随后的加槽步会自动切到效果库）。</summary>
         internal void GuideBeginNewCard()
@@ -189,7 +189,7 @@ namespace SynergyUI
             }
             CardCatalog.Invalidate();
             CorpusCache.Clear();
-            TutorialCreationFlow.NotifyCardsChanged(); // 教学五走查检查点检测（未开课零行为）
+            TutorialCreationFlow.NotifyCardsChanged(); // 教学四走查检查点检测（未开课零行为）
             var deleted = _card.CardName;
             OnNewCard();
             RefreshLibrary();

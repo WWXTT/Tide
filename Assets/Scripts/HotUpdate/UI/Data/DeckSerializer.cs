@@ -116,7 +116,7 @@ namespace SynergyUI
         }
 
         /// <summary>读取预组卡组（TutorialData/&lt;name&gt;.json），缺文件返回 null。
-        /// 不限于 PresetDeckNames——教学课卡组引用（basics/jinjie 等）也可读。</summary>
+        /// 不限于 PresetDeckNames——教学课卡组引用（basics/conditional_branching 等）也可读。</summary>
         public static DeckData LoadTutorial(string deckName)
         {
             if (string.IsNullOrEmpty(deckName)) return null;

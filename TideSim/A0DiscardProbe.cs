@@ -30,7 +30,7 @@ namespace TideSim
         {
             Console.WriteLine("【A0 逐张弃探针：模型座回合末 9/上限7 → 恰 2 个连续弃牌步】");
             var catalog = CardCatalog.LoadAll().ToList();
-            var unit = catalog.First(c => c.CardName == "教学·2");
+            var unit = catalog.First(c => c.CardName == "教学生物·2");
             var core = GameCore.Instance;
             var deck1 = new List<CardData>();
             for (int i = 0; i < 12; i++) deck1.Add(unit);

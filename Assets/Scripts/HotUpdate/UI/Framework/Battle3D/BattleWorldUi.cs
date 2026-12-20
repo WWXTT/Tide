@@ -113,7 +113,9 @@ namespace SynergyUI
     /// <summary>
     /// 战场世界跟随 UI（2026-12-14）：把原先平铺/头顶的 3D 显示（角色 HP、生物攻血、结界耐久、
     /// 攻/发动/守卫三按钮）改成 BattleUI 内的 uGUI 跟随层。所有标签与按钮走对象池：
-    /// 单位/角色离场归还，复用不 Destroy/Instantiate；每帧把世界锚点投到 world-ui-layer 局部坐标。
+    /// 单位/角色离场归还，复用不 Destroy/Instantiate；每帧把世界锚点投到对应层局部坐标。
+    /// 2026-12-15 分层：属性读数在 world-ui-layer，功能按钮在独立的 world-action-layer
+    ///（BattleUI 根下紧跟 world-ui-layer 的兄弟层，烘焙保证绘制在属性值上方；缺层回落旧层兼容）。
     /// 世界锚点由 BattleFieldView 提供（单位 wrapper / 角色柱 / 头顶高度），界面件只读。
     /// 2026-12-14 追加：生物攻血/结界耐久改用 WorldStatBadge（StatPlate_* 底图 + 数字），
     /// 角色生命仍用 WorldStatLabel（长文本）。两类共用 _statActive 投影队列、各回各的池。
@@ -122,6 +124,7 @@ namespace SynergyUI
     public static class BattleWorldUi
     {
         private static RectTransform _layer;
+        private static RectTransform _actionLayer; // 功能按钮专用层（world-action-layer；缺层回落 _layer）
         private static GameObject _labelPrefab, _badgePrefab, _barPrefab;
         private static Sprite _plateAttack, _plateLife, _plateBarrier;
 
@@ -145,6 +148,13 @@ namespace SynergyUI
                 Debug.LogWarning("[BattleWorldUi] BattleUI 缺 world-ui-layer（烘焙层）——世界跟随 UI 停用");
                 return;
             }
+            _actionLayer = root.Find("world-action-layer") as RectTransform;
+            if (_actionLayer == null) _actionLayer = UiKit.FindDeep(root as RectTransform, "world-action-layer");
+            if (_actionLayer == null)
+            {
+                _actionLayer = _layer; // 旧 prefab 兼容：按钮与属性同层（不保证按钮在上）
+                Debug.LogWarning("[BattleWorldUi] BattleUI 缺 world-action-layer（烘焙层）——功能按钮回退到 world-ui-layer");
+            }
             _labelPrefab = Tide.HotUpdate.HotUpdateAssets.Load<GameObject>("WorldStatLabel", UiKit.PrefabPath("WorldStatLabel"));
             _badgePrefab = Tide.HotUpdate.HotUpdateAssets.Load<GameObject>("WorldStatBadge", UiKit.PrefabPath("WorldStatBadge"));
             _barPrefab = Tide.HotUpdate.HotUpdateAssets.Load<GameObject>("WorldAbilityBar", UiKit.PrefabPath("WorldAbilityBar"));
@@ -165,7 +175,8 @@ namespace SynergyUI
             foreach (var b in _barPool) if (b?.Root != null) Destroy(b.Root);
             _statActive.Clear(); _statPool.Clear(); _badgePool.Clear();
             _barActive.Clear(); _barPool.Clear();
-            _layer = null; _labelPrefab = null; _badgePrefab = null; _barPrefab = null;
+            _layer = null; _actionLayer = null;
+            _labelPrefab = null; _badgePrefab = null; _barPrefab = null;
             _plateAttack = null; _plateLife = null; _plateBarrier = null;
         }
 
@@ -179,7 +190,7 @@ namespace SynergyUI
                 var s = _statActive[i];
                 if (s == null || s.Root == null) continue;
                 Vector3? world = s.RequestedVisible && s.Anchor != null ? s.Anchor() : null;
-                if (!world.HasValue || !WorldToLayer(cam, world.Value, out var local))
+                if (!world.HasValue || !WorldToLayer(_layer, cam, world.Value, out var local))
                 {
                     if (s.Root.activeSelf) s.Root.SetActive(false);
                     continue;
@@ -192,7 +203,7 @@ namespace SynergyUI
                 var b = _barActive[i];
                 if (b == null || b.Root == null) continue;
                 Vector3? world = b.RequestedVisible && b.Anchor != null ? b.Anchor() : null;
-                if (!world.HasValue || !WorldToLayer(cam, world.Value, out var local))
+                if (!world.HasValue || !WorldToLayer(_actionLayer ?? _layer, cam, world.Value, out var local))
                 {
                     if (b.Root.activeSelf) b.Root.SetActive(false);
                     continue;
@@ -202,14 +213,15 @@ namespace SynergyUI
             }
         }
 
-        private static bool WorldToLayer(Camera cam, Vector3 world, out Vector2 local)
+        private static bool WorldToLayer(RectTransform targetLayer, Camera cam, Vector3 world, out Vector2 local)
         {
             local = default;
+            if (targetLayer == null) return false;
             Vector3 sp = cam.WorldToScreenPoint(world);
             if (sp.z <= 0f || sp.x < 0f || sp.x > Screen.width || sp.y < 0f || sp.y > Screen.height) return false;
-            var canvas = _layer.GetComponentInParent<Canvas>();
+            var canvas = targetLayer.GetComponentInParent<Canvas>();
             var uiCam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
-            return RectTransformUtility.ScreenPointToLocalPointInRectangle(_layer, (Vector2)sp, uiCam, out local);
+            return RectTransformUtility.ScreenPointToLocalPointInRectangle(targetLayer, (Vector2)sp, uiCam, out local);
         }
 
         /// <summary>角色生命等长文本标签（WorldStatLabel 池；文本型，无徽章底图）。</summary>
@@ -310,7 +322,8 @@ namespace SynergyUI
         public static BattleWorldAbilityBar AcquireAbilityBar(Func<Vector3?> anchor, bool clickable,
             Action<BattleUnitAbilityIcons.Kind> onClick)
         {
-            if (_layer == null || _barPrefab == null) return null;
+            var barLayer = _actionLayer ?? _layer;
+            if (barLayer == null || _barPrefab == null) return null;
             BattleWorldAbilityBar b;
             if (_barPool.Count > 0)
             {
@@ -325,7 +338,7 @@ namespace SynergyUI
                 _barActive.Add(b);
                 return b;
             }
-            var go = UnityEngine.Object.Instantiate(_barPrefab, _layer, false);
+            var go = UnityEngine.Object.Instantiate(_barPrefab, barLayer, false);
             b = new BattleWorldAbilityBar
             {
                 Root = go,

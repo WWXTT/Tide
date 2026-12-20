@@ -13,14 +13,13 @@ namespace SynergyUI
     /// <summary>
     /// 主菜单 —— 子界面入口（2026-10-01 预制体化：层级来自 Assets/Art/Prefab/MainUI.prefab，
     /// Build 只做按名绑定+闭包接线；title/subtitle 等静态文本由预制体烘焙）。
-    /// 教学接线（2026-11-11 起四课制·2026-12-13 扩六课制）：btn-teaching=纯进度路由（basics→basics_plus→
-    /// advanced→auto_effects→creation→lunzhuan 逐课推进；教学四 auto_effects=自动效果〔连接光环与全局光环〕，
-    /// 2026-12-13 建课入序）。
-    /// 教学五 creation（做卡与卡组）不是战斗局：下一课=creation 时分流到 CreationGuide.Start（聚光灯走查
+    /// 教学接线（2026-12-15 新五课制）：btn-teaching=纯进度路由（basics→effect_category→conditional_branching→
+    /// creation→graduation 逐课推进：基础战斗→效果分类→条件分支→自研卡组→毕业连战；自动效果课移出课序）。
+    /// 教学四 creation（自研卡组）不是战斗局：下一课=creation 时分流到 CreationGuide.Start（聚光灯走查
     /// 三个合成界面），其余课走战斗入口。
     /// 2026-10-25 本地对战入口退役（打 AI 归木桩测试难度档承接）——IsTutorialDone 后教学按钮
     /// 隐藏，战斗入口=btn-match 联机 + btn-teststart 木桩测试。
-    /// 2026-12-01 木桩测试入门闸：教学进度 0（教学三 advanced 未完成）隐藏 btn-teststart——与
+    /// 2026-12-01 木桩测试入门闸：教学进度 0（教学三 conditional_branching 未完成）隐藏 btn-teststart——与
     /// 卡组/卡面/效果合成三入口同门解封（RefreshTutorialGates 单源），防新玩家绕过教学直入战场。
     /// 2026-12-09 设置全局化（用户定案）：设置按钮与设置面板不再属于本屏——右上角图标钮 + 面板
     /// 住在全局设置层（SettingUI.prefab，SynergyUI.SettingsLayer，UIManager 持有），本屏只剩
@@ -40,7 +39,7 @@ namespace SynergyUI
         private TMP_Text _teachingLabel;
         private RectTransform _matchNode;
         private readonly RectTransform[] _comboNodes = new RectTransform[3]; // 卡组/卡面/效果三入口（对局记录 2026-11-10 移联机屏）
-        private RectTransform _testStartNode; // 木桩测试入口（2026-12-01 起=组合界面同门：advanced 完成才解封）
+        private RectTransform _testStartNode; // 木桩测试入口（2026-12-01 起=组合界面同门：conditional_branching〔教学三〕完成才解封）
 
         // ---- 站长对话（2026-12-07 起；2026-12-08 面板预制体化·点击立绘后实例化）：文本在 Configs/MainDialogue.json ----
         // panel-dialogue 是独立预制体 Assets/Art/Prefab/panel-dialogue.prefab（含 lbl-speaker/lbl-text
@@ -254,12 +253,12 @@ namespace SynergyUI
         /// <summary>教学门禁（2026-10-19 三课制·2026-10-25 本地对战退役改版）：教学未整体完成=
         /// btn-teaching 在、btn-match 藏；IsTutorialDone（CourseOrder 全完成）反转——教学按钮隐藏、联机入口
         /// 外露（考验未胜不换装=依旧不给用；本地对战按钮已退役，打 AI 走木桩测试难度档）。
-        /// 三个组合界面按钮（2026-10-21 提前）：教学三（advanced）完成即显示——供自组卡组备战
-        /// （教学六毕业连战的卡组来源；教学五开课前也已解封），此前隐藏。btn-teststart 木桩测试同门
+        /// 三个组合界面按钮（2026-10-21 提前）：教学三（conditional_branching/条件分支）完成即显示——供自组卡组备战
+        /// （教学五毕业连战的卡组来源；教学四开课前也已解封），此前隐藏。btn-teststart 木桩测试同门
         ///（2026-12-01 用户定案：教学进度 0 不显示，与效果合成界面一起解封）。
-        /// btn-teaching 文案按下一课显示：基础教学一/二/三/四/五/六（单源 <see cref="TeachingLabelOf"/>——
+        /// btn-teaching 文案按下一课显示：基础教学一/二/三/四/五（单源 <see cref="TeachingLabelOf"/>——
         /// 2026-11-02 教学三连战改版上线——原「内容尚未完成」置灰闸退役；2026-11-11 课程重编号：
-        /// basics_plus 关键词课升格教学二；2026-12-13 六课制：教学五=做卡与卡组、教学六=毕业连战）。
+        /// 2026-12-15 新五课制：基础战斗→效果分类→条件分支→自研卡组→毕业连战，自动效果课移出课序）。
         /// public=全局设置层跨程序集转发重订调用（Tide.TapTap → SettingsLayer.AfterCloudRestore → 本口）。</summary>
         public void RefreshTutorialGates()
         {
@@ -267,7 +266,7 @@ namespace SynergyUI
             bool done = p.IsTutorialDone;
             if (_teachingNode != null) _teachingNode.gameObject.SetActive(!done);
             if (_matchNode != null) _matchNode.gameObject.SetActive(done); // 联机入口（2026-10-21 P2P 复活；2026-10-25 起 done 态唯一对战主入口）
-            bool comboUnlocked = p.CompletedTutorials.Contains(TutorialProgressManager.AdvancedId); // 教学三（advanced）完成（教学全完成时必含 advanced，无需再兜底）
+            bool comboUnlocked = p.CompletedTutorials.Contains(TutorialProgressManager.ConditionalBranchingId); // 教学三（conditional_branching）完成（教学全完成时必含 conditional_branching，无需再兜底）
             foreach (var node in _comboNodes)
                 if (node != null) node.gameObject.SetActive(comboUnlocked);
             if (_testStartNode != null) _testStartNode.gameObject.SetActive(comboUnlocked); // 木桩测试=组合界面同门（2026-12-01）
@@ -277,32 +276,33 @@ namespace SynergyUI
                 _teachingLabel.text = TeachingLabelOf(p.NextTutorialId);
         }
 
-        /// <summary>下一课 id → 教学按钮文案（纯静态函数，验证器可断言）：一 basics 攻防 / 二 basics_plus 关键词 /
-        /// 三 advanced 主动效果 / 四 auto_effects 自动效果〔连接光环与全局光环，2026-12-13 建课入序〕/
-        /// 五 creation 做卡与卡组 / 六 lunzhuan 毕业连战（三套预组三场全胜过课）；其余/空（课程全完成，按钮已隐藏）=一。</summary>
+        /// <summary>下一课 id → 教学按钮文案（纯静态函数，验证器可断言）：一 basics 基础战斗 / 二 effect_category 效果分类 /
+        /// 三 conditional_branching 条件分支 / 四 creation 自研卡组 / 五 graduation 毕业连战（三套预组三场全胜过课）；
+        /// 其余/空（课程全完成，按钮已隐藏）=一。auto_effects 已移出五课序，不再映射。</summary>
         public static string TeachingLabelOf(string nextTutorialId)
         {
-            if (nextTutorialId == TutorialProgressManager.BasicsPlusId) return "基础教学二";
-            if (nextTutorialId == TutorialProgressManager.AdvancedId) return "基础教学三";
-            if (nextTutorialId == TutorialProgressManager.AutoEffectsId) return "基础教学四";
-            if (nextTutorialId == TutorialProgressManager.CreationLessonId) return "基础教学五";
-            if (nextTutorialId == TutorialProgressManager.LunzhuanId) return "基础教学六";
+            if (nextTutorialId == TutorialProgressManager.EffectCategoryId) return "基础教学二";
+            if (nextTutorialId == TutorialProgressManager.ConditionalBranchingId) return "基础教学三";
+            if (nextTutorialId == TutorialProgressManager.CreationLessonId) return "基础教学四";
+            if (nextTutorialId == TutorialProgressManager.GraduationId) return "基础教学五";
             return "基础教学一";
         }
 
         /// <summary>「基础教学」入口（纯进度路由，无任何询问/跳过路径）：
-        /// 按 CourseOrder 推进——basics 攻防 → basics_plus 关键词（2026-11-11 升格教学二）→
-        /// advanced 主动效果 → auto_effects 自动效果（教学四，2026-12-13）→ creation 做卡与卡组（教学五，2026-12-13）
-        /// → lunzhuan 毕业连战（预组三连战，教学六）；CourseOrder 全完成=教学整体完成（教学按钮隐藏，本口不可达）。</summary>
+        /// 按 CourseOrder 推进——basics 基础战斗 → effect_category 效果分类（教学二）→
+        /// conditional_branching 条件分支（教学三）→ creation 自研卡组（教学四，2026-12-13 建）→
+        /// graduation 毕业连战（预组三连战，教学五）；CourseOrder 全完成=教学整体完成
+        ///（教学按钮隐藏，本口不可达）。</summary>
         private void EnterTutorialFlow()
         {
             if (TutorialProgressManager.Instance.IsTutorialDone) return; // 换装漏网兜底
             StartTutorialBattleWithSplit();
         }
 
-        /// <summary>开教学课（序列=basics→basics_plus→advanced→auto_effects→creation→lunzhuan）。
-        /// 教学五 creation 做卡与卡组（2026-12-13）：CreationGuide.Start——聚光灯走查三个合成界面，不是战斗局，
-        /// 不经战场入口。教学六 lunzhuan 毕业连战（2026-11-02 改版）：LunzhuanGauntlet.Begin() 开新一轮
+        /// <summary>开教学课（序列=basics→effect_category→conditional_branching→creation→graduation）。
+        /// 教学四 creation 自研卡组（2026-12-13 建·2026-12-15 由教学五提前到教学四）：CreationGuide.Start——
+        /// 聚光灯走查三个合成界面，不是战斗局，不经战场入口。教学五 graduation 毕业连战（2026-11-02 改版）：
+        /// GraduationGauntlet.Begin() 开新一轮
         ///（每次入口从头计胜场），走战场五段式开局（段四首场单轮选我方卡组、后续场沿用；对手=预组序列），
         /// 三场全胜过课。</summary>
         private void StartTutorialBattleWithSplit()
@@ -313,17 +313,17 @@ namespace SynergyUI
                 CreationGuide.Start(Manager);
                 return;
             }
-            if (id == TutorialProgressManager.LunzhuanId)
+            if (id == TutorialProgressManager.GraduationId)
             {
-                LunzhuanGauntlet.Begin(); // 每次入口=全新一轮连战（中途退屏的残留状态就此作废）
+                GraduationGauntlet.Begin(); // 每次入口=全新一轮连战（中途退屏的残留状态就此作废）
                 BattleEntry.Mode = BattleMode.Tutorial;
-                BattleEntry.TutorialId = TutorialProgressManager.LunzhuanId;
+                BattleEntry.TutorialId = TutorialProgressManager.GraduationId;
                 BattleEntry.StagedOpening = true; // 连战开场变体（场间 Replace 重入沿用现值——胜场/卡组在 Gauntlet 态）
                 BattleEntry.DummyTest = false;    // 同 StagedOpening 清残留口径
                 EnterBattleViaStage();
                 return;
             }
-            BattleEntry.StagedOpening = false; // 脚本化教学局（教学一至四）=立即启动（防上次普通局残留串模式）
+            BattleEntry.StagedOpening = false; // 脚本化教学局（教学一至三）=立即启动（防上次普通局残留串模式）
             BattleEntry.DummyTest = false;     // 同上清残留
             TutorialFlow.StartTutorialBattle(id);
             EnterBattleViaStage();

@@ -330,9 +330,9 @@ namespace TideSim
              : 1;
 
         /// <summary>场景 id → 受测引擎卡名列表（诅咒/祝福宿主是法术：开局在手，施放后入墓；
-        /// ⑨⑩⑰=2026-11-06 载荷效果化新形态卡 教学·50/51——原子 str=组合效果引用主通道；
-        /// ⑱=响应链双引擎：潮痕碑(充盈·连锁终点拍) + 教学·37(团结·施放直调拍)；
-        /// ⑲⑳=2026-11-07 分支奖励效果化注入卡：教学·53(死亡计数·branch.effectId 引用+Then 原子双通道)、
+        /// ⑨⑩⑰=2026-11-06 载荷效果化新形态卡 教学法术·50/51——原子 str=组合效果引用主通道；
+        /// ⑱=响应链双引擎：潮痕碑(充盈·连锁终点拍) + 教学结界·37(团结·施放直调拍)；
+        /// ⑲⑳=2026-11-07 分支奖励效果化注入卡：教学生物·53(死亡计数·branch.effectId 引用+Then 原子双通道)、
         /// 教学·54(登场门 DeckAboveOpp·branch.effectId 引用+Then 原子双通道)——奖励引用既有教学组合效果
         /// 540FB6C9「对目标造成1点伤害」（资格单源 BranchRewardRejectReason 放行）。</summary>
         private static string[] EngineNamesOf(string id)
@@ -341,26 +341,26 @@ namespace TideSim
             {
                 case "countdown-fire":
                 case "countdown-wait":
-                case "countdown-sleep": return new[] { "教学·20" };
-                case "luck-fire": return new[] { "教学·21" };
-                case "luck-miss": return new[] { "教学·26" };
+                case "countdown-sleep": return new[] { "教学生物·20" };
+                case "luck-fire": return new[] { "教学生物·21" };
+                case "luck-miss": return new[] { "教学生物·26" };
                 case "clash-fire":
                 case "clash-miss":
                 case "clash-choice-zero":
-                case "clash-twice": return new[] { "教学·10" };
-                case "deathtoll-fire": return new[] { "教学·27" };
-                case "deathtoll-repeat": return new[] { "教学·52" };
-                case "deathtoll-effectref": return new[] { "教学·53" };
+                case "clash-twice": return new[] { "教学生物·10" };
+                case "deathtoll-fire": return new[] { "教学结界·27" };
+                case "deathtoll-repeat": return new[] { "教学结界·52" };
+                case "deathtoll-effectref": return new[] { "教学生物·53" };
                 case "gate-effectref": return new[] { "教学·54" };
-                case "deathtoll-hand-exclude": return new[] { "教学·27", "教学·52" }; // ㉑ 手牌不计数 + 场上对照
+                case "deathtoll-hand-exclude": return new[] { "教学结界·27", "教学结界·52" }; // ㉑ 手牌不计数 + 场上对照
                 case "luck-onplayed": return new[] { "教学·55" }; // ㉓ 注入卡（奖励时机=26 注入条目）
                 case "unity-fire":
                 case "unity-miss":
-                case "unity-mixed-cells": return new[] { "教学·37" };
+                case "unity-mixed-cells": return new[] { "教学结界·37" };
                                 case "curse-fire":
-                case "curse-empty-deck": return new[] { "教学·50" };
-                case "blessing-fire": return new[] { "教学·51" };
-                case "fullness-response-chain": return new[] { "潮痕碑", "教学·37" };
+                case "curse-empty-deck": return new[] { "教学法术·50" };
+                case "blessing-fire": return new[] { "教学法术·51" };
+                case "fullness-response-chain": return new[] { "潮痕碑", "教学结界·37" };
                 default: return new string[0];
             }
         }
@@ -503,11 +503,11 @@ namespace TideSim
                                                   $" 门槛x（双通道=Then锚价+引用效果费；纯Then对照 {CostDerivationService.RewardThreshold(a.Branch.Then)}）" +
                                                   $"={CostDerivationService.RewardThresholdOf(a.Branch.Then, a.Branch.EffectId)}");
                     if (entry.id.StartsWith("countdown"))
-                        Console.WriteLine($"    读数：教学·20 预置 Countdown 层数={_engine.GetCounterCount(CounterRules.CountdownCounter)}（seeder counters 注入）");
+                        Console.WriteLine($"    读数：教学生物·20 预置 Countdown 层数={_engine.GetCounterCount(CounterRules.CountdownCounter)}（seeder counters 注入）");
                     if (entry.id.StartsWith("unity"))
-                        Console.WriteLine($"    读数：教学·37 邻接占用={BranchEngines.UnityAdjacentCountOf?.Invoke(_engine) ?? -1}（UnityAdjacentCountOf 注入口，x=4）");
+                        Console.WriteLine($"    读数：教学结界·37 邻接占用={BranchEngines.UnityAdjacentCountOf?.Invoke(_engine) ?? -1}（UnityAdjacentCountOf 注入口，x=4）");
                     if (entry.id == "deathtoll-fire")
-                        Console.WriteLine($"    读数：教学·27 预置 DeathToll 层数={_engine.GetCounterCount(CounterRules.DeathTollCounter)}");
+                        Console.WriteLine($"    读数：教学结界·27 预置 DeathToll 层数={_engine.GetCounterCount(CounterRules.DeathTollCounter)}");
                 }
 
                 _allDamage.Clear();
@@ -520,7 +520,7 @@ namespace TideSim
                             ? (opts ?? new List<ResponseOption>()).FirstOrDefault(o => o.Kind == ResponseOption.ResponseKind.HandCard)
                             : null;
                 // 拼抢四场景（2026-11-18 改版）：**直接路由攻击宣言**，不经 SimpleAI 完整回合——
-                // 手牌里的比费弃子（教学·8）是普通生物，AI 会在自己回合先把它铺成地，导致手牌空、
+                // 手牌里的比费弃子（教学生物·8）是普通生物，AI 会在自己回合先把它铺成地，导致手牌空、
                 // 拼抢永远走「空手拒绝」分支（实测 0vs0）。本组只验拼抢引擎，攻击本体不结算
                 // （终态=30−引擎伤；真实攻击宣言路径由 Unity CardPipelineVerifier.Branches 覆盖）。
                 if (entry.id == "clash-fire" || entry.id == "clash-miss"
@@ -544,7 +544,7 @@ namespace TideSim
                             $"{_keywords.FirstOrDefault(k => k.keyword == "倒计时").turn}）");
                         Assert(_engineDamage.Count == 1 && _engineDamage[0].dmg == 2 && _engineDamage[0].target == p1.Name,
                             $"① 奖励=2 伤落蓝角色（实际 {DescribeDamage()}）");
-                        Assert(p1.Life == 26, $"① 蓝终态 26（30−引擎2伤−教学·20攻击2：t12 回合开始解横置后引擎参战）——实际 {p1.Life}");
+                        Assert(p1.Life == 26, $"① 蓝终态 26（30−引擎2伤−教学生物·20攻击2：t12 回合开始解横置后引擎参战）——实际 {p1.Life}");
                         Assert(_engine != null && _engine.GetCounterCount(CounterRules.CountdownCounter) == 2,
                             "① 归零后重挂=2 回合（param=2）");
                         break;
@@ -554,7 +554,7 @@ namespace TideSim
                         var fireTurn = _keywords.FirstOrDefault(k => k.keyword == "倒计时").turn;
                         Assert(fireTurn == 14, $"② 触发时点=第 3 个红回合（全局回合14=起跳10+4：t12 tick 2→1、t14 tick 1→0；实际 {fireTurn}）——蓝回合 tick 不动红方引擎");
                         Assert(_engineDamage.Count == 1 && _engineDamage[0].dmg == 2, $"② 奖励 2 伤恰一次（实际 {DescribeDamage()}）");
-                        Assert(p1.Life == 24, $"② 蓝终态 24（30−引擎2伤−教学·20攻击2×2：t12/t14 解横置各攻一次）——实际 {p1.Life}");
+                        Assert(p1.Life == 24, $"② 蓝终态 24（30−引擎2伤−教学生物·20攻击2×2：t12/t14 解横置各攻一次）——实际 {p1.Life}");
                         Assert(_engine != null && _engine.GetCounterCount(CounterRules.CountdownCounter) == 2, "② 重挂=2");
                         break;
 
@@ -564,48 +564,48 @@ namespace TideSim
                         Assert(Kw("运势") == 2, $"③ 运势播报 2 次（起跳回合@10+对手回合@11 各一次——准备阶段 Standby 事件照发、每卡每回合封顶翻章；实际 {Kw("运势")}）");
                         Assert(_allDamage.Count(s => s.Contains(p1.Name) && s.Contains("−1") && !s.Contains("(战)")) == 1,
                             $"③ 奖励=非战斗 1 伤原子事件（起跳@10 的奖励伤先于计账清点=_allDamage.Clear，由终态联合证明；实际 {string.Join("；", _allDamage)}）");
-                        Assert(p1.Life == 27, $"③ 蓝终态 27（30−教学·21攻击1−引擎1伤×2：奖励效果化后主干钉自动=掷骰不横置宿主，起跳回合参战攻击+两个准备阶段各掷一次必中直发）——实际 {p1.Life}");
+                        Assert(p1.Life == 27, $"③ 蓝终态 27（30−教学生物·21攻击1−引擎1伤×2：奖励效果化后主干钉自动=掷骰不横置宿主，起跳回合参战攻击+两个准备阶段各掷一次必中直发）——实际 {p1.Life}");
                         break;
 
                     case "clash-fire":
                         Assert(_redAttacks >= 1, "④ 红确实宣言攻击（攻击宣言=拼抢触发口）");
                         Assert(_clashes.Count >= 1 && _clashes[0].ok && _clashes[0].my >= 6 && _clashes[0].their == 0 && _clashes[0].x == 6,
-                            $"④ 拼抢评估：红舍教学·8(单效果生物费6) vs 蓝空手拒绝(0费)，差额封顶6 ≥ 门槛6（实际 {string.Join("/", _clashes.Select(c => $"{c.my}vs{c.their}≥{c.x}:{c.ok}"))}）");
+                            $"④ 拼抢评估：红舍教学生物·8(单效果生物费6) vs 蓝空手拒绝(0费)，差额封顶6 ≥ 门槛6（实际 {string.Join("/", _clashes.Select(c => $"{c.my}vs{c.their}≥{c.x}:{c.ok}"))}）");
                         Assert(Kw("拼抢") == 1, $"④ 拼抢播报恰 1 次（实际 {Kw("拼抢")}）");
                         Assert(_engineDamage.Count == 1 && _engineDamage[0].dmg == 6 && _engineDamage[0].target == p1.Name,
                             $"④ 奖励=6 伤落蓝角色（实际 {DescribeDamage()}）");
                         Assert(p1.Life == 24, $"④ 蓝终态 24（30−引擎6伤；本场景直发攻击宣言、攻击本体不结算）——实际 {p1.Life}");
-                        Assert(In(core, p2, Zone.Graveyard, "教学·8") != null,
-                            "④ 红方舍弃的教学·8 落墓（手牌暗舍弃=真实弃牌，非只读展示）");
+                        Assert(In(core, p2, Zone.Graveyard, "教学生物·8") != null,
+                            "④ 红方舍弃的教学生物·8 落墓（手牌暗舍弃=真实弃牌，非只读展示）");
                         break;
 
                     case "clash-miss":
                         Assert(_redAttacks >= 1, "⑤ 红确实宣言攻击（评估必发）");
                         Assert(_clashes.Count >= 1 && !_clashes[0].ok && _clashes[0].my >= 6 && _clashes[0].their == 6,
-                            $"⑤ 拒截：红舍教学·8(费6) vs 蓝舍教学·8(费6) 拦截，差<6 → Success=false（实际 {string.Join("/", _clashes.Select(c => $"{c.my}vs{c.their}≥{c.x}:{c.ok}"))}）");
+                            $"⑤ 拒截：红舍教学生物·8(费6) vs 蓝舍教学生物·8(费6) 拦截，差<6 → Success=false（实际 {string.Join("/", _clashes.Select(c => $"{c.my}vs{c.their}≥{c.x}:{c.ok}"))}）");
                         Assert(Kw("拼抢") == 0 && _engineDamage.Count == 0,
                             $"⑤ 不达标零播报零奖励（播报 {Kw("拼抢")} 伤 {DescribeDamage()}）");
                         Assert(p1.Life == 30, $"⑤ 蓝终态 30（直发攻击宣言、攻击本体不结算；零奖励）——实际 {p1.Life}");
-                        Assert(In(core, p1, Zone.Graveyard, "教学·8") != null
+                        Assert(In(core, p1, Zone.Graveyard, "教学生物·8") != null
                                && core.ZoneManager.GetCards(p1, Zone.Hand).Count == 0,
                             "⑤ 蓝方拦截弃牌入墓且手牌清空（应对方代选=恒弃最高费拦截）");
                         break;
 
                     case "deathtoll-fire":
                         Assert(Kw("死亡计数") == 1, $"⑥ 计数满 6=门槛→恰 1 次触发（实际 {Kw("死亡计数")}，明细：{KwDetail("死亡计数")}）");
-                        Assert(_engineDamage.Count == 1 && _engineDamage[0].dmg == 6 && _engineDamage[0].target == "教学·3",
+                        Assert(_engineDamage.Count == 1 && _engineDamage[0].dmg == 6 && _engineDamage[0].target == "【教学生物·3】",
                             $"⑥ 奖励=6 伤恰一次（实际 {DescribeDamage()}）");
                         Assert(_engine != null && _engine.GetCounterCount(CounterRules.DeathTollCounter) == 6,
                             "⑥ 终态计数=6（满值封顶不再计）");
-                        Assert(CountIn(core, p1, Zone.Graveyard, "教学·3") == 6 && CountAlive(core, p1, "教学·3") == 0,
-                            $"⑥ 蓝 6 只 1/1 全灭（墓 {CountIn(core, p1, Zone.Graveyard, "教学·3")} / 场存活 {CountAlive(core, p1, "教学·3")}）");
+                        Assert(CountIn(core, p1, Zone.Graveyard, "【教学生物·3】") == 6 && CountAlive(core, p1, "【教学生物·3】") == 0,
+                            $"⑥ 蓝 6 只 1/1 全灭（墓 {CountIn(core, p1, Zone.Graveyard, "【教学生物·3】")} / 场存活 {CountAlive(core, p1, "【教学生物·3】")}）");
                         Assert(p1.Life == 30, $"⑥ 蓝零战损生命（无头自动选首=第 6 杀的尸体仍在候选首位，6 伤落尸体不落角色——角色兜底只发生在完全无单位时，充盈⑥同源口径）——实际 {p1.Life}");
                         // ㉒ 固定三主动奖励同帧结算（2026-11-08 阶段3）：死亡计数奖励=主动效果（timing19）
                         // 但 LaunchReward 直发——第 6 杀触发播报与奖励 6 伤在事件序上紧邻（seq+1），
                         // 中间无栈收敛/响应窗事件（入待发队列则隔着 StackAdd/处理轮）。
                         {
                             var seqToll = _order.Where(o => o.tag == "[死亡计数]").Select(o => o.seq).DefaultIfEmpty(-1).First();
-                            var seqDmg = _order.Where(o => o.tag.StartsWith("伤:教学·27") && o.tag.Contains("−6")).Select(o => o.seq).DefaultIfEmpty(-2).First();
+                            var seqDmg = _order.Where(o => o.tag.StartsWith("伤:教学结界·27") && o.tag.Contains("−6")).Select(o => o.seq).DefaultIfEmpty(-2).First();
                             Assert(seqToll > 0 && seqDmg == seqToll + 1,
                                 $"㉒ 固定三主动奖励同帧直发：播报({seqToll})→奖励6伤({seqDmg}) 序号紧邻无栈事件——实际序：{string.Join(" < ", _order.Select(o => o.tag))}");
                         }
@@ -638,7 +638,7 @@ namespace TideSim
                             $"⑳ 主原子抽1=共 1（实际 [{string.Join(",", _redDraws)}]）");
                         Assert(_allDamage.Any(x => x.Contains("教学·54") && x.Contains("−1")),
                             $"⑳ 奖励单原子=1 伤来自教学·54（实际 {string.Join("；", _allDamage)}）");
-                        Assert(Unit(core, p1, "教学·3") == null,
+                        Assert(Unit(core, p1, "【教学生物·3】") == null,
                             "⑳ 蓝受害者被奖励 1 伤击杀（不在场）");
                         break;
                     }
@@ -662,7 +662,7 @@ namespace TideSim
                         break;
 
                     case "curse-fire":
-                        Assert(_redPlays >= 1, "⑨ 红确实施放教学·50（施放=部署口）");
+                        Assert(_redPlays >= 1, "⑨ 红确实施放教学法术·50（施放=部署口）");
                         Assert(EngineEffectIdOf(_engine, BranchEngineKind.CurseOnDraw) == "CC0DE001",
                             $"⑨ 载荷通道=组合效果引用 CC0DE001（converter 原子str→EffectId 主通道；Then 兼容通道未用）——实际 " +
                             $"{EngineEffectIdOf(_engine, BranchEngineKind.CurseOnDraw) ?? "null"}");
@@ -673,7 +673,7 @@ namespace TideSim
                         Assert(_counters.Any(c => c.type == CounterRules.CurseCounter && c.amount >= 1),
                             "⑨ 诅咒指示物挂载事件（+1 层）");
                         Card FindCursed(Zone z) => (core.ZoneManager.GetCards(p1, z) ?? new List<Card>())
-                            .FirstOrDefault(c => c is IHasName n && n.CardName == "教学·3");
+                            .FirstOrDefault(c => c is IHasName n && n.CardName == "【教学生物·3】");
                         Card cursed = null;
                         Zone cursedZone = Zone.None;
                         foreach (var z in new[] { Zone.Hand, Zone.ElementPool, Zone.Battlefield })
@@ -689,11 +689,11 @@ namespace TideSim
                             : FindCursed(Zone.Graveyard) != null ? "墓地"
                             : FindCursed(Zone.Exile) != null ? "除外区"
                             : FindCursed(Zone.Deck) != null ? "仍在牌库（未抽到）" : "未找到";
-                        // 2026-11-14 夹具修正：教学·3 现为 0 费生物——旧「付不起 1 灰→铺为地」路径已不存在；
+                        // 2026-11-14 夹具修正：【教学生物·3】 现为 0 费生物——旧「付不起 1 灰→铺为地」路径已不存在；
                         // 被诅咒卡抽到后可能留在手牌，也可能被 AI 直接打出（战场）。语义只要求「正常入手且消层」。
                         Assert(cursed != null && cursed.GetCounterCount(CounterRules.CurseCounter) == 0,
                             $"⑨ 被诅咒卡已正常入手（手牌/元素池/战场任一）并消层（先消层再结算·一次性；实际 {cursedWhere}）");
-                        Assert(_blueDraws.Count == 1 && _blueDraws[0] == "教学·3",
+                        Assert(_blueDraws.Count == 1 && _blueDraws[0] == "【教学生物·3】",
                             $"⑨ 蓝本回合恰抽 1 张=被诅咒卡（实际 [{string.Join(",", _blueDraws)}]）");
                         Assert(_engineDamage.Count == 2 && _engineDamage.All(d => d.dmg == 3 && d.target == p1.Name),
                             $"⑨ 组合载荷两段各 3 伤落蓝角色（按效果定义 Steps 遍历·免编排·原子各自解析目标；实际 {DescribeDamage()}）");
@@ -701,7 +701,7 @@ namespace TideSim
                         break;
 
                     case "blessing-fire":
-                        Assert(_redPlays >= 1, "⑩ 红确实施放教学·51（施放=部署口）");
+                        Assert(_redPlays >= 1, "⑩ 红确实施放教学法术·51（施放=部署口）");
                         Assert(EngineEffectIdOf(_engine, BranchEngineKind.BlessingOnDraw) == "CC0DE002",
                             $"⑩ 载荷通道=组合效果引用 CC0DE002（converter 原子str→EffectId 主通道；Then 兼容通道未用）——实际 " +
                             $"{EngineEffectIdOf(_engine, BranchEngineKind.BlessingOnDraw) ?? "null"}");
@@ -715,7 +715,7 @@ namespace TideSim
                             $"⑩ 发作=组合载荷回 12 落红角色（实际 {string.Join("/", _heals.Select(h => $"{h.target}+{h.amount}"))}）");
                         Assert(p2.Life == 24, $"⑩ 红终态 24（12+回12）——实际 {p2.Life}");
                         var blessedInHand = (core.ZoneManager.GetCards(p2, Zone.Hand) ?? new List<Card>())
-                            .FirstOrDefault(c => c is IHasName bn && bn.CardName == "教学·3");
+                            .FirstOrDefault(c => c is IHasName bn && bn.CardName == "【教学生物·3】");
                         Assert(blessedInHand == null || blessedInHand.GetCounterCount(CounterRules.BlessingCounter) == 0,
                             "⑩ 被祝福卡抽到后指示物消层");
                         break;
@@ -736,13 +736,13 @@ namespace TideSim
                         Assert(Kw("运势") == 2 && KwDetail("运势").Contains("未达标"),
                             $"⑫ 两回合各播报一次未达标（成败两态口径——负例带评估证据；实际 {Kw("运势")} 次，明细：{KwDetail("运势")}）");
                         Assert(_engineDamage.Count == 0, $"⑫ 零奖励伤害（实际 {DescribeDamage()}）");
-                        Assert(p1.Life == 29, $"⑫ 蓝终态 29（仅吃教学·26攻击1：主干钉自动=掷骰不横置宿主，起跳回合参战攻击；x=6 掷骰未达标零奖励）——实际 {p1.Life}");
+                        Assert(p1.Life == 29, $"⑫ 蓝终态 29（仅吃教学生物·26攻击1：主干钉自动=掷骰不横置宿主，起跳回合参战攻击；x=6 掷骰未达标零奖励）——实际 {p1.Life}");
                         break;
 
                     case "clash-twice":
                         Assert(_redAttacks == 2, $"⑬ 两次攻击宣言（实际 {_redAttacks}）");
                         Assert(_clashes.Count == 2 && _clashes.All(c => c.ok && c.my >= 6 && c.their == 0),
-                            $"⑬ 每宣必评估且均命中（两次各弃一张教学·8 费6 vs 蓝空手0）——评估无每回合上限（实际 {string.Join("/", _clashes.Select(c => $"{c.my}vs{c.their}:{c.ok}"))}）");
+                            $"⑬ 每宣必评估且均命中（两次各弃一张教学生物·8 费6 vs 蓝空手0）——评估无每回合上限（实际 {string.Join("/", _clashes.Select(c => $"{c.my}vs{c.their}:{c.ok}"))}）");
                         Assert(Kw("拼抢") == 2 && _engineDamage.Count == 2 && _engineDamage.All(d => d.dmg == 6),
                             $"⑬ 两次宣言各发一发（2026-11-13 起无每回合上限；播报 {Kw("拼抢")} 伤 {DescribeDamage()}）");
                         Assert(p1.Life == 18, $"⑬ 蓝终态 18（30−引擎6×2；直发攻击宣言、攻击本体不结算）——实际 {p1.Life}");
@@ -770,9 +770,9 @@ namespace TideSim
                             $"⑭ 红总抽牌=5准备阶段(t12起)+5奖励=10（实际 {_redDraws.Count}）——抽牌奖励逐次触发的直接读数");
                         Assert(_engine != null && _engine.GetCounterCount(CounterRules.DeathTollCounter) == 6,
                             "⑭ 终态计数=6（触发不清零·满值封顶不再计）");
-                        Assert(CountIn(core, p1, Zone.Graveyard, "教学·3") == 6 && CountAlive(core, p1, "教学·3") == 0,
-                            $"⑭ 蓝 6 只 1/1 全灭（墓 {CountIn(core, p1, Zone.Graveyard, "教学·3")} 场 {CountAlive(core, p1, "教学·3")}）");
-                        Assert(Unit(core, p2, "教学·36")?.IsAlive ?? false, "⑭ 逐杀器教学·36 存活（1/2 满血——蓝 1/1 打不动它）");
+                        Assert(CountIn(core, p1, Zone.Graveyard, "【教学生物·3】") == 6 && CountAlive(core, p1, "【教学生物·3】") == 0,
+                            $"⑭ 蓝 6 只 1/1 全灭（墓 {CountIn(core, p1, Zone.Graveyard, "【教学生物·3】")} 场 {CountAlive(core, p1, "【教学生物·3】")}）");
+                        Assert(Unit(core, p2, "教学生物·36")?.IsAlive ?? false, "⑭ 逐杀器教学生物·36 存活（1/2 满血——蓝 1/1 打不动它）");
                         break;
 
                     case "unity-mixed-cells":
@@ -785,7 +785,7 @@ namespace TideSim
                         break;
 
                     case "curse-empty-deck":
-                        Assert(_redPlays == 1, $"⑰ 红确实施放教学·50（实际 {_redPlays}）——部署口确被进入，负例不是引擎没跑");
+                        Assert(_redPlays == 1, $"⑰ 红确实施放教学法术·50（实际 {_redPlays}）——部署口确被进入，负例不是引擎没跑");
                         Assert(Kw("诅咒") == 0 && !_counters.Any(c => c.type == CounterRules.CurseCounter),
                             $"⑰ 空库空转：零附加播报零挂载事件（播报 {Kw("诅咒")}）");
                         Assert(p1.Life == 30 && p2.Life == 30, $"⑰ 双方满血零副作用（蓝 {p1.Life} 红 {p2.Life}）");
@@ -793,7 +793,7 @@ namespace TideSim
 
                     case "fullness-response-chain":
                         Assert(_blueAttacks >= 1, $"⑱ 蓝确实宣言攻击（实际 {_blueAttacks}）——响应窗的锚点");
-                        Assert(_redResponseCasts == 1, $"⑱ 红在响应窗打出教学·50（实际 {_redResponseCasts}——响应出牌=第二栈对象）");
+                        Assert(_redResponseCasts == 1, $"⑱ 红在响应窗打出教学法术·50（实际 {_redResponseCasts}——响应出牌=第二栈对象）");
                         Console.WriteLine($"    [读数] 连锁后剩余元素：红={core.ElementPool.GetRemainingElementTotal(p2)} 蓝={core.ElementPool.GetRemainingElementTotal(p1)}"
                                           + $"（充盈门槛x=2，差须恰==2）");
                         int SeqOf(string tag) => _order.Where(o => o.tag.Contains(tag)).Select(o => o.seq).FirstOrDefault();
@@ -808,8 +808,8 @@ namespace TideSim
                         Assert(Kw("元素充盈") == 1 && KwDetail("元素充盈").Contains("≥ 2"),
                             $"⑱ 充盈触发一次（红付费后剩余 3 ≥ 2；明细：{KwDetail("元素充盈")}）");
                         Assert(_keywords.Any(k => k.keyword == "诅咒" && k.detail.Contains("附加")), "⑱ 响应出牌的诅咒部署照常（部署口与施放路径无关）");
-                        Assert(Life(Unit(core, p1, "教学·8")) == 1,
-                            $"⑱ 双引擎奖励均落蓝7/7（团结4伤+充盈2伤：7→1；实际生命 {Life(Unit(core, p1, "教学·8"))}）——蓝宣攻单位存活=攻击结算真实发生");
+                        Assert(Life(Unit(core, p1, "教学生物·8")) == 1,
+                            $"⑱ 双引擎奖励均落蓝7/7（团结4伤+充盈2伤：7→1；实际生命 {Life(Unit(core, p1, "教学生物·8"))}）——蓝宣攻单位存活=攻击结算真实发生");
                         Assert(p1.Life == 30, $"⑱ 蓝满血（奖励落单位不落脸）——实际 {p1.Life}");
                         Assert(p2.Life == 29, $"⑱ 红终态 29（吃蓝1/1攻击1）——实际 {p2.Life}");
                         break;
@@ -817,22 +817,22 @@ namespace TideSim
                     case "deathtoll-hand-exclude":
                     {
                         // ㉑ 死亡计数手牌不计数（2026-11-08 阶段3：EvaluateDeathTollEngines 只扫战场）：
-                        // 单回合设计——教学·27 挂蓝(P1)手，t10 红杀 1 只蓝 1/1 即读数（蓝不行动：
+                        // 单回合设计——教学结界·27 挂蓝(P1)手，t10 红杀 1 只蓝 1/1 即读数（蓝不行动：
                         // 一行动就把手中卡铺为地牌/打出，引擎卡离手毁读数）。杀 1 只的区分度 1>0
-                        // 恰分新旧口径；场上教学·52 对照：照常计 1（<门槛2 不触发——观察面=仅场上仍计）。
-                        var handToll = In(core, p1, Zone.Hand, "教学·27");
-                        var boardToll = Unit(core, p2, "教学·52");
-                        Assert(handToll != null, "㉑ 教学·27 留在蓝手（蓝未行动）——手牌载体读数成立");
-                        Assert(CountIn(core, p1, Zone.Graveyard, "教学·3") == 1,
-                            $"㉑ 蓝确实死 1 只（墓 {CountIn(core, p1, Zone.Graveyard, "教学·3")}）——死亡事件真实发生");
+                        // 恰分新旧口径；场上教学结界·52 对照：照常计 1（<门槛2 不触发——观察面=仅场上仍计）。
+                        var handToll = In(core, p1, Zone.Hand, "教学结界·27");
+                        var boardToll = Unit(core, p2, "教学结界·52");
+                        Assert(handToll != null, "㉑ 教学结界·27 留在蓝手（蓝未行动）——手牌载体读数成立");
+                        Assert(CountIn(core, p1, Zone.Graveyard, "【教学生物·3】") == 1,
+                            $"㉑ 蓝确实死 1 只（墓 {CountIn(core, p1, Zone.Graveyard, "【教学生物·3】")}）——死亡事件真实发生");
                         Assert(handToll != null && handToll.GetCounterCount(CounterRules.DeathTollCounter) == 0,
                             $"㉑ 手牌引擎卡计数恒 0（实际 {handToll?.GetCounterCount(CounterRules.DeathTollCounter)}；旧口径手牌同计=1）");
                         Assert(boardToll != null && boardToll.GetCounterCount(CounterRules.DeathTollCounter) == 1,
-                            $"㉑ 对照：场上教学·52 计数=1 照常（实际 {boardToll?.GetCounterCount(CounterRules.DeathTollCounter)}）——只扫战场≠不计数");
+                            $"㉑ 对照：场上教学结界·52 计数=1 照常（实际 {boardToll?.GetCounterCount(CounterRules.DeathTollCounter)}）——只扫战场≠不计数");
                         Assert(Kw("死亡计数") == 0 && !_redDraws.Any(),
                             $"㉑ 计数 1<门槛 2 双双未触发（播报 {Kw("死亡计数")}）——触发面读数干净");
                         Assert(!_engineDamage.Any(d => d.dmg == 6),
-                            "㉑ 手牌教学·27 零奖励（6 伤=教学·27 专属奖励面，未发射）");
+                            "㉑ 手牌教学结界·27 零奖励（6 伤=教学结界·27 专属奖励面，未发射）");
                         break;
                     }
 
@@ -954,7 +954,7 @@ namespace TideSim
         private const string RewardFxRefId = "540FB6C9";
 
         /// <summary>注入两张夹具卡（反射注 CardCatalog._byId/_cache——库无公开注入口，同 FixtureCards 惯例）：
-        /// 教学·53=死亡计数引擎（branch.effectId 引用+Then 抽1 双通道）/ 教学·54=登场抽1+DeckAboveOpp 门
+        /// 教学生物·53=死亡计数引擎（branch.effectId 引用+Then 抽1 双通道）/ 教学·54=登场抽1+DeckAboveOpp 门
         /// （branch.effectId 引用+Then 抽1）。行 id 运行时反查（EngineDeathToll/DrawCard），不硬编码。</summary>
         private static void InjectRewardFxCards()
         {
@@ -1034,7 +1034,7 @@ namespace TideSim
         /// <summary>抉择法术 0 费夹具（2026-11-18 用户定案：抉择法术在拼抢比费中**视为费用 0**）：
         /// 注入 C_CLASHSAC（双主动模式·各 8 红锚价，名义 8 费）——ClashCostOf 对抉择法术直接归零，
         /// ⑬b 场景里发起方（红）最高费 0&lt;门槛 6 → 拒绝不弃牌（卡留手）；同时付不起/不可铺地
-        /// 保证它恒驻手牌。④⑤⑬ 正/负场景改用真实卡 教学·8（6 费，非抉择）。</summary>
+        /// 保证它恒驻手牌。④⑤⑬ 正/负场景改用真实卡 教学生物·8（6 费，非抉择）。</summary>
         private static void InjectClashSacCard()
         {
             try

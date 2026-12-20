@@ -404,8 +404,8 @@ namespace SynergyUI.Dialogue
             return nexts[n % nexts.Length];
         }
 
-        /// <summary>进度条件（2026-12-08「我应该做什么」；2026-12-13 六课制后口径不变——教学五创作课归 tutorialEarly）：
-        /// tutorialEarly=未完成教学且未到毕业连战；tutorialLunzhuan=当前该打毕业连战（教学六）；
+        /// <summary>进度条件（2026-12-08「我应该做什么」；2026-12-15 新五课制后口径不变——教学四自研卡组归 tutorialEarly）：
+        /// tutorialEarly=未完成教学且未到毕业连战；tutorialGraduation=当前该打毕业连战（教学五）；
         /// tutorialDone=课程全部完成；neuralBeaten=课程全完成且木桩 AI 档（DummyDifficulty=2）赢过。</summary>
         private static bool MatchesProgressCondition(string when)
         {
@@ -413,9 +413,9 @@ namespace SynergyUI.Dialogue
             {
                 case "tutorialearly":
                     return !TutorialProgressManager.Instance.IsTutorialDone
-                        && TutorialProgressManager.Instance.NextTutorialId != TutorialProgressManager.LunzhuanId;
-                case "tutoriallunzhuan":
-                    return TutorialProgressManager.Instance.NextTutorialId == TutorialProgressManager.LunzhuanId;
+                        && TutorialProgressManager.Instance.NextTutorialId != TutorialProgressManager.GraduationId;
+                case "tutorialgraduation":
+                    return TutorialProgressManager.Instance.NextTutorialId == TutorialProgressManager.GraduationId;
                 case "tutorialdone":
                     return TutorialProgressManager.Instance.IsTutorialDone;
                 case "neuralbeaten":

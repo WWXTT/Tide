@@ -403,7 +403,7 @@ namespace CardCore
 
             // 手牌上限：规则扩展点（OCP）修改链（基值 7；自己回合中无上限）。2026-11-18 定案：满员入手
             // 已在 ZoneContainer.Move/Add 即时改投除外区，本口仅剩「上限缩水」兜底——
-            // 纳川结界离场/蓝地减少把上限压到已持张数之下时，回合末仍强制选弃。
+            // 修改器把上限压到已持张数之下时（2026-12-15 删纳川后无现役修改器），回合末仍强制选弃。
             int limit = RuleHooks.GetHandLimit(player);
             int over = hand.Count - limit;
             if (over <= 0) return;

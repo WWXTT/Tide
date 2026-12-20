@@ -253,7 +253,7 @@ namespace SynergyUI
 
             var path = EffectLibrarySerializer.Save(_graph); // Save 内计算/回填 graph.id
             string replacedId = ReplaceLegacyEffect();
-            if (path != null) TutorialCreationFlow.NotifyEffectsChanged(); // 教学五走查检查点检测（未开课零行为）
+            if (path != null) TutorialCreationFlow.NotifyEffectsChanged(); // 教学四走查检查点检测（未开课零行为）
             if (fromPreset && path != null)
             {
                 // 首次另存成功：预设只读态闭链——已落玩家库的新条目转为常规库条目（后续可改可删）

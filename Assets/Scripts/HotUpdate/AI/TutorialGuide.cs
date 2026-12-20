@@ -23,13 +23,14 @@ namespace SynergyUI
     /// tapcreature——玩家须横置 card（带 LandTrait 的生物）产色（临时元素）；
     /// play——玩家须从手牌打出 card；card 可空（宽松）：任意生物召唤成功即推进（引擎费用闸
     ///   自然逼玩家挑付得起的——「看费用」本身是教学点）；
-    /// activate——玩家须发动 card（场上单位/角色）的主动效果（2026-10-23 元素合成步：
-    ///   发动入栈成功即推进=RuleHooks.OnTutorialEffectActivated 探针，GameActions.ActivateEffect
-    ///   主路径尾部发射）；card 可空（宽松）：任意主动效果发动即推进；其余引导步期间主动效果
+    /// activate——玩家须发动 card（场上单位/角色）的主动效果（2026-12-15 教学二主动效果课：
+    ///   发动入栈只记闩，等整条连锁结算收口 StackEmptyEvent 才推进——见 NotifyStackEmpty）；
+    ///   card 可空（宽松）：任意主动效果发动即推进；其余引导步期间主动效果
     ///   发动被闸（TutorialActivateGate——防提前横置烧掉步骤资源）；
-    /// respond——玩家须完成一次响应窗口决策（2026-10-19 第二课连锁教学）：AI 宣动后响应窗交给
-    ///   玩家（连锁打出/发动或点「不连锁」让过）即推进——探针=OnTutorialHumanResponded；
-    ///   窗口未开（玩家无可连锁项被自动让过）时由「对手回合结束」兜底记 Missed 推进（防死锁）；
+    /// respond——玩家须完成一次响应窗口决策（2026-10-19 第二课连锁教学）：card 为空时由
+    ///   OnTutorialHumanResponded 推进（连锁或让过都算）；card 非空时（2026-12-15 教学二
+    ///   法术速度演示）把响应候选过滤为该卡、不显示「不连锁」，并由 OnTutorialCardResponded
+    ///   精确探测该响应卡成功上栈后推进；窗口未开时仍由对手回合结束兜底记 Missed（防死锁）；
     /// fieldclear——自由清场步（2026-10-19 教学二段一改版）：闸全放行（玩家自由操作，用卡顺序
     ///   不再钉死——打错了靠「重置考验」重来），对手场上存活生物清零即完成；探针=PollFieldClear
     ///   （UI 侧逐帧轮询，栈收口后调用）；
@@ -56,7 +57,7 @@ namespace SynergyUI
         public string target;
         public string guarder;
         public string hint;
-        public string card;   // element/tapcreature/play 的卡 id（空=宽松任意）
+        public string card;   // element/tapcreature/play/activate 的卡 id；respond 非空=要求用该卡响应（空=宽松任意）
         public string land;   // tap 的地牌源卡 id
         public string color;  // tap 的产出颜色（"Gray"/"Red"/"Blue"/"Green"/"White"/"Black"）
         public string reveal; // intro 的演出指令（语音联动显隐 zone:*/board/all/hand/units；逗号分隔多令牌
@@ -170,7 +171,7 @@ namespace SynergyUI
         private static readonly List<bool> _missed = new List<bool>();
         private static int _index = -1;
         // 课规 heroLockCard（锁卡存活期间禁攻对方角色）2026-11-02 随教学三连战改版整链退役——
-        // 唯一配置引用=lunzhuan 旧 boss 战（heroLockCard 字段/TutorialConfig 同批删除）。
+        // 唯一配置引用=graduation 旧 boss 战（heroLockCard 字段/TutorialConfig 同批删除）。
         /// <summary>玩家胜利已发生（多段尾段追赶：击杀先于 victory 步到达时由 Advance 补结算）。</summary>
         private static bool _victorySeen;
         /// <summary>end 步等待中（waitTurnStart，2026-10-20 倒计时段）：已点结束回合，
@@ -199,13 +200,13 @@ namespace SynergyUI
         /// 消费即清 + Begin/JumpTo 清零。</summary>
         private static bool _luckKillFired;
 
-        /// <summary>activate 步宣言闩锁（2026-11-14 牺牲域改版）：完成判据从「宣言入栈」改为
-        ///「结算事实」——玩家侧主动效果发动入栈只置闩（NotifyEffectActivated），彩元素入账
-        ///（ElementPoolGainEvent Any·P1，NotifySacrificeManaGained）才推进。双候选弹窗在结算帧：
-        /// 宣言帧推进会先切下步文案再弹选择窗（顺序错位）。消费即清 + Begin/JumpTo 清零。</summary>
+        /// <summary>activate 步宣言闩锁（2026-12-15 主动效果通用化）：玩家侧主动效果发动入栈只置闩
+        ///（NotifyEffectActivated），整条连锁结算收口才推进（NotifyStackEmpty·StackEmptyEvent）——
+        /// 保证扣费/横置/目标结算都走完再切下一步。牺牲域旧口径（彩元素入账）随该步耗尽退役。
+        /// 消费即清 + Begin/JumpTo 清零。</summary>
         private static bool _activateDeclared;
 
-        /// <summary>end 步「结算前必须先打出的卡」已打出（2026-12-14 教学一 basics_19：召唤教学生物3 + 结束回合
+        /// <summary>end 步「结算前必须先打出的卡」已打出（2026-12-14 教学一 basics_19：召唤【教学生物·3】 + 结束回合
         /// 同一文本步）：GateEndTurn 在未打前拒绝结束，NotifyCardPlayed 置位；步进/跳步/重开清零。</summary>
         private static bool _endCardPlayed;
 
@@ -228,6 +229,12 @@ namespace SynergyUI
         public static TutorialGuideStepSpec Current
             => _index >= 0 && _index < _steps.Count ? _steps[_index] : null;
 
+        /// <summary>当前响应步是否要求指定响应卡（respond 且 card 非空）：UI 隐藏「不连锁」并
+        /// 让响应窗口只留下该卡候选；非教学/非精确响应步恒 false。</summary>
+        public static bool ResponseRequiresCard
+            => Active && Current != null && Current.type == "respond"
+               && !string.IsNullOrEmpty(Current.card);
+
         /// <summary>引导步骤全集（UI 侧步骤条后续接）。</summary>
         public static IReadOnlyList<TutorialGuideStepSpec> Steps => _steps;
 
@@ -242,7 +249,7 @@ namespace SynergyUI
             || step.type == "luckuse" || step.type == "deathtoll";
 
         /// <summary>当前是否玩家自由操作阶段（2026-12-01 教学复用战场 UI 定案）：引导未装/已全部
-        /// 完成（=自由对局；lunzhuan 真实对局课无 guide 恒真）或当前步为自由步=true。战场屏据此
+        /// 完成（=自由对局；graduation 真实对局课无 guide 恒真）或当前步为自由步=true。战场屏据此
         /// 门控顶栏——非自由操作期对局日志隐藏、认输键改「退出教学」（步型粒度判定，逐帧稳态）。</summary>
         public static bool FreeOperationPhase
             => !Active || Current == null || IsFreeStep(Current);
@@ -280,6 +287,7 @@ namespace SynergyUI
             RuleHooks.TutorialAttackGate = GateAttack;
             RuleHooks.TutorialEndTurnGate = GateEndTurn;
             RuleHooks.TutorialGuardFilter = FilterGuards;
+            RuleHooks.TutorialResponseFilter = FilterResponses;
             RuleHooks.TutorialElementGate = GateElement;
             RuleHooks.TutorialTapGate = GateTap;
             RuleHooks.TutorialTapCreatureGate = GateTapCreature;
@@ -294,9 +302,11 @@ namespace SynergyUI
             RuleHooks.OnTutorialManaGained = NotifyManaGained;
             RuleHooks.OnTutorialCreatureTapped = NotifyCreatureTapped;
             RuleHooks.OnTutorialCardPlayed = NotifyCardPlayed;
+            RuleHooks.OnTutorialCardResponded = NotifyCardResponded;
             RuleHooks.OnTutorialGameOver = NotifyGameOver;
             RuleHooks.OnTutorialHumanResponded = NotifyHumanResponded;
             EventManager.Instance.Subscribe<TurnStartEvent>(NotifyTurnStarted); // end 步 waitTurnStart 推进口（2026-10-20）
+            EventManager.Instance.Subscribe<StackEmptyEvent>(NotifyStackEmpty); // activate 步结算收口（2026-12-15）
             EventManager.Instance.Subscribe<KeywordAppliedEvent>(OnKeywordApplied); // deathtoll 步触发捕获（2026-10-20）
             EventManager.Instance.Subscribe<LuckRolledEvent>(OnLuckRolled); // luckuse 步运势掷骰记账（2026-11-08 运势奖励效果化）
 
@@ -314,6 +324,7 @@ namespace SynergyUI
         {
             if (_steps.Count == 0) return;
             _index = System.Math.Max(0, System.Math.Min(index, _steps.Count - 1));
+            _activateDeclared = false; // 换步重入：上一笔未收口的主动效果不得误推下一步
             _endCardPlayed = false; // 换步：end 步前置卡打出闩复位
             _actionPopupHold = false; // 换步/跳段：操作步弹窗闸复位
             _deathTollSixFired = false; // 段重置重入：清陈旧闩锁（重铺后计数归零，触发须重新挣得）
@@ -334,6 +345,7 @@ namespace SynergyUI
                 return; // 从未安装
             Active = false;
             _index = -1;
+            _activateDeclared = false;
             _endWaitNextTurn = false;
             _endCardPlayed = false;
             _actionPopupHold = false;
@@ -342,11 +354,13 @@ namespace SynergyUI
             _luckKillFired = false;
             _luckRolledEngineCards.Clear();
             EventManager.Instance.Unsubscribe<TurnStartEvent>(NotifyTurnStarted);
+            EventManager.Instance.Unsubscribe<StackEmptyEvent>(NotifyStackEmpty);
             EventManager.Instance.Unsubscribe<KeywordAppliedEvent>(OnKeywordApplied);
             EventManager.Instance.Unsubscribe<LuckRolledEvent>(OnLuckRolled);
             RuleHooks.TutorialAttackGate = null;
             RuleHooks.TutorialEndTurnGate = null;
             RuleHooks.TutorialGuardFilter = null;
+            RuleHooks.TutorialResponseFilter = null;
             RuleHooks.TutorialElementGate = null;
             RuleHooks.TutorialTapGate = null;
             RuleHooks.TutorialTapCreatureGate = null;
@@ -361,6 +375,7 @@ namespace SynergyUI
             RuleHooks.OnTutorialManaGained = null;
             RuleHooks.OnTutorialCreatureTapped = null;
             RuleHooks.OnTutorialCardPlayed = null;
+            RuleHooks.OnTutorialCardResponded = null;
             RuleHooks.OnTutorialGameOver = null;
             RuleHooks.OnTutorialHumanResponded = null;
             TideLog.Info("[TutorialGuide] 引导退场");
@@ -492,8 +507,9 @@ namespace SynergyUI
             return "引导进行中——暂不可出牌";
         }
 
-        /// <summary>主动效果发动闸（2026-10-23 元素合成步）：activate 步精确放行本卡、其余引导步拦截
-        ///（防提前烧掉步骤资源：发动即横置，横置后 activate 步软锁）。GameActions.ActivateEffect 主路径消费。</summary>
+        /// <summary>主动效果发动闸（2026-10-23 元素合成步；2026-12-15 通用激活步）：activate 步精确
+        /// 放行本卡、其余引导步拦截（防提前烧掉步骤资源：发动即横置，横置后 activate 步软锁）。
+        /// GameActions.ActivateEffect 主路径消费。</summary>
         private static string GateActivate(Player player, Card card, EffectDefinition effect)
         {
             if (!Active || player != GameCore.Instance?.Player1) return null;
@@ -550,7 +566,8 @@ namespace SynergyUI
 
         /// <summary>end 步骤完成：玩家成功结束回合（GateEndTurn 已放行，此探针推进步骤）；
         /// respond 步骤兜底（2026-10-19 连锁教学）：对手回合结束=响应窗已不可能再开（玩家无可
-        /// 连锁项被自动让过等）——记 Missed 完成推进，防死锁。
+        /// 连锁项被自动让过等）——记 Missed 完成推进，防死锁；带 card 的精确响应步同样兜底
+        ///（未在窗内打出指定卡时按漏做推进，避免整课停住）。
         /// waitTurnStart（2026-10-20 倒计时段）：不在此推进——挂起等玩家下个回合开始
         ///（NotifyTurnStarted），保证段切换重铺前回合翻转完整走完、倒计时报酬落地。</summary>
         private static void NotifyTurnEnded(Player player)
@@ -627,11 +644,10 @@ namespace SynergyUI
             Advance(missed: false);
         }
 
-        /// <summary>activate 步探针（2026-11-14 牺牲域改版）：玩家侧主动效果发动入栈成功
+        /// <summary>activate 步探针（2026-12-15 主动效果通用化）：玩家侧主动效果发动入栈成功
         ///（GameActions.ActivateEffect 主路径尾部 RuleHooks 发射）只置宣言闩锁——完成判据挪到
-        /// 结算事实（NotifySacrificeManaGained：彩元素入账）。旧「宣言即完成」口径（2026-10-23
-        /// 元素合成步=无目标原子，无弹窗）随牺牲域改版作废：basics_10 双候选弹窗在结算帧，
-        /// 宣言帧推进会先切下步文案再弹选择窗（顺序错位）。</summary>
+        /// 整条连锁结算收口（NotifyStackEmpty·StackEmptyEvent）。这样扣费、横置、目标结算都走完
+        /// 再切下一步；无目标原子和有目标（含结算帧选目标）的主动效果共用同一口径。</summary>
         private static void NotifyEffectActivated(Player player, Card source)
         {
             var step = Current;
@@ -641,15 +657,13 @@ namespace SynergyUI
             _activateDeclared = true;
         }
 
-        /// <summary>activate 步结算完成探针（2026-11-14 牺牲域改版）：宣言闩锁在位 +
-        /// P1 彩元素入账（ElementPoolGainEvent——牺牲原子 AddMana 官方口，弹窗选毕送墓后发布）
-        /// =教学事实完成，推进。结算帧晚于宣言帧：弹窗选择期间 basics_10 步保持在位，
-        /// 选毕入账才切 basics_11（召唤教学·3 的元素此时恰好可用）。</summary>
-        private static void NotifySacrificeManaGained(ElementPoolGainEvent e)
+        /// <summary>activate 步结算完成探针（2026-12-15）：宣言闩锁在位 + 整条连锁收口
+        ///（StackEmptyEvent）即推进。连锁内的触发式/奖励结算都已在栈空之前完成，下一步不会抢
+        /// 在费用/目标结算之前切文案；Begin/JumpTo/End 清闩防跨步误推。</summary>
+        private static void NotifyStackEmpty(StackEmptyEvent e)
         {
             var step = Current;
             if (step == null || step.type != "activate" || !_activateDeclared) return;
-            if (e?.Player == null || e.Player != GameCore.Instance?.Player1 || e.GainedType != ManaType.Any) return;
             _activateDeclared = false;
             Advance(missed: false);
         }
@@ -682,14 +696,39 @@ namespace SynergyUI
             Advance(missed: false);
         }
 
-        /// <summary>respond 步探针（2026-10-19 第二课连锁教学）：人类玩家的响应窗口决策完成
-        /// （连锁或让过都算——窗口被交到玩家手上即为本课的体验点）。</summary>
+        /// <summary>respond 步探针（2026-10-19 第二课连锁教学）：card 为空时，人类玩家的响应
+        /// 窗口决策完成（连锁或让过都算）；card 非空时由 NotifyCardResponded 精确探测指定响应卡。</summary>
         private static void NotifyHumanResponded(Player player)
         {
             var step = Current;
             if (step == null || step.type != "respond"
                 || player == null || player != GameCore.Instance?.Player1) return;
+            if (!string.IsNullOrEmpty(step.card)) return; // 精确响应步：必须等到指定卡真正上栈
             Advance(missed: false);
+        }
+
+        /// <summary>respond 步指定响应卡探针（2026-12-15 教学二法术速度演示）：PlayCardInResponse
+        /// 成功上栈后发射，卡片匹配即完成。让「对手 2 速卡 → 玩家连锁寒冬」成为确定性操作，
+        /// 而不是玩家点让过也算完成。</summary>
+        private static void NotifyCardResponded(Player player, Card card)
+        {
+            var step = Current;
+            if (step == null || step.type != "respond"
+                || player == null || player != GameCore.Instance?.Player1) return;
+            if (string.IsNullOrEmpty(step.card) || !MatchesCard(card, step.card)) return;
+            Advance(missed: false);
+        }
+
+        /// <summary>响应候选过滤（2026-12-15 教学二）：respond 步带 card 时，只留该卡的响应选项
+        /// （配合 UI 隐藏「不连锁」）；普通响应步原样放行。</summary>
+        private static List<ResponseOption> FilterResponses(Player holder, List<ResponseOption> options)
+        {
+            if (!Active || holder == null || holder != GameCore.Instance?.Player1) return options;
+            var step = Current;
+            if (step == null || step.type != "respond" || string.IsNullOrEmpty(step.card)) return options;
+            return (options ?? new List<ResponseOption>())
+                .Where(o => o != null && MatchesCard(o.SourceCard, step.card))
+                .ToList();
         }
 
         /// <summary>fieldclear 步探针（2026-10-19 教学二段一自由操作）：对手场上存活生物清零即完成

@@ -28,7 +28,7 @@ Material:
     m_Floats:
     - _BinaryPeriod: 120
     - _BinaryPhase: 0
-    - _BinarySeparation: 10
+    - _BinarySeparation: 10.81
     - _BudgetCut: 1
     - _DiskBrightness: 7.9
     - _DiskDetail: 1

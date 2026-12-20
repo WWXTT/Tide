@@ -3,9 +3,10 @@ using System;
 namespace SynergyUI
 {
     /// <summary>
-    /// 教学六·毕业连战状态机（2026-11-02 改版：末日降临 Boss 战整链退役，本课=预组三连战——
+    /// 教学五·毕业连战状态机（2026-11-02 改版：末日降临 Boss 战整链退役，本课=预组三连战——
     /// 玩家用自组卡组（或直接用预组）依次击败三套预组；2026-11-11 课程重编号：原教学三→教学四；
-    /// 2026-12-13 六课制：教学五「做卡与卡组」插到本课之前，本课挪为教学六——教学五做好的卡组即可在这里用）。
+    /// 2026-12-13 六课制：教学五「做卡与卡组」插到本课之前，本课挪为教学六·2026-12-15 自动效果课
+    /// 移出五课序列后顺延教学五——教学四自研卡组做好的卡组即可在这里用）。
     /// 口径（2026-11-02 用户定案）：对手=AI 正式对手（MakePacedAi+AutoMatch 主题策略，
     /// 与木桩难度 2 同款）；连战顺序=CardDataPaths.PresetDeckNames 原序（红·快攻→蓝·控制→
     /// 绿·慢速）；三场全胜=MarkTutorialCompleted 过课；**败局不清胜场**——保留胜场+沿用
@@ -16,7 +17,7 @@ namespace SynergyUI
     /// 隐藏镜像局（2026-11-02 三战全胜后的加时赛）2026-11-11 按用户要求整链删除——
     /// BeginMirror/HiddenMirrorEligible/PresetCardTypesReferenced/Mirror/OpponentDeckName 退役。
     /// </summary>
-    public static class LunzhuanGauntlet
+    public static class GraduationGauntlet
     {
         /// <summary>连战通关所需胜场数（=预组套数）。</summary>
         public const int RequiredWins = 3;

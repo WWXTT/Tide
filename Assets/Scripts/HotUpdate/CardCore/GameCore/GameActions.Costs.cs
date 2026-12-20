@@ -164,7 +164,7 @@ namespace CardCore
         }
 
         /// <summary>元素池内指定色地牌数（LockedColor 计数，横置与否不计=持有口径，非可用口径；
-        /// 同禁召灰地/纳川蓝地/归土绿地）。代价地牌门槛（EvaluatePayloadGate ③）消费。</summary>
+        /// 同禁召灰地/归土绿地）。代价地牌门槛（EvaluatePayloadGate ③）消费。</summary>
         public static int CountLands(GameCore core, Player player, ManaType color)
             => core?.ElementPool?.GetPool(player)?.PooledCards?.Count(pc => pc != null && pc.LockedColor == color) ?? 0;
 

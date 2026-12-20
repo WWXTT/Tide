@@ -42,8 +42,8 @@ namespace CardCore
         bool ShouldSkipTurnStartAutomation(Player player);
     }
 
-    /// <summary>手牌上限修改链：逐个套用，基值 RuleHooks.DefaultHandLimit（7，2026-11-18 定案：7 + 纳川仪典额外）
-    /// ——修改链增量=结界给的额外上限（现役=纳川仪典结界 +自己蓝色地牌数）。</summary>
+    /// <summary>手牌上限修改链：逐个套用，基值 RuleHooks.DefaultHandLimit（7，2026-11-18 定案）。
+    /// 修改链增量=额外上限扩展点——2026-12-15 删纳川仪典后无现役修改器（测试夹具仍可注册使用）。</summary>
     public interface IHandLimitModifier
     {
         int Modify(Player player, int currentLimit);
@@ -161,7 +161,8 @@ namespace CardCore
             => _handLimitModifiers.Remove(modifier);
 
         /// <summary>玩家当前手牌上限（基值 7——2026-11-18 定案：自己回合中无上限；
-        /// 自己回合末超 7 弃墓，对手回合中超 7 入除外区；逐个套用修改链=仪典给的额外上限）。
+        /// 自己回合末超 7 弃墓，对手回合中超 7 入除外区；逐个套用修改链=额外上限扩展点，
+        /// 2026-12-15 删纳川仪典后无现役修改器）。
         /// 消费口：ZoneContainer 入手闸与 GameCore.EnforceHandLimitAsync（回合末兜底）。</summary>
         public static int GetHandLimit(Player player)
         {
@@ -221,6 +222,11 @@ namespace CardCore
         /// 调用时候选列表只含守卫项（效果项在其后追加）。</summary>
         public static Func<Player, List<ResponseOption>, List<ResponseOption>> TutorialGuardFilter;
 
+        /// <summary>响应候选过滤（2026-12-15 教学二主动效果课）：(holder, 该窗全部响应候选)
+        /// → 过滤后的候选（null=原样）。在教学响应步骤（respond 带 card）要求指定响应卡时，
+        /// 由 TutorialGuide 在候选收集完毕后裁剪，避免错点其他响应卡。</summary>
+        public static Func<Player, List<ResponseOption>, List<ResponseOption>> TutorialResponseFilter;
+
         /// <summary>攻击宣言成功探针（引导步骤完成的信号；非教学局攻击也会经过——订阅方自行过滤）。</summary>
         public static Action<Player, Entity, Entity> OnTutorialAttackDeclared;
 
@@ -252,7 +258,8 @@ namespace CardCore
         /// 拦 GameActions.ActivateEffect 主路径（玩家点单位/角色【发动】）——资源步期间防提前烧掉步骤资源。</summary>
         public static Func<Player, Card, EffectDefinition, string> TutorialActivateGate;
 
-        /// <summary>主动效果发动成功探针（2026-10-23 activate 步骤完成信号）：入栈成功即报（源卡可空）。</summary>
+        /// <summary>主动效果发动成功探针（2026-10-23 activate 步骤；2026-12-15 起只置宣言闩锁）：
+        /// 入栈成功即报（源卡可空），TutorialGuide 等 StackEmptyEvent 再完成步骤。</summary>
         public static Action<Player, Card> OnTutorialEffectActivated;
 
         /// <summary>放地成功探针（element 引导步骤完成信号）。</summary>
@@ -266,6 +273,10 @@ namespace CardCore
 
         /// <summary>出牌宣言成功探针（play 步骤完成信号）。</summary>
         public static Action<Player, Card> OnTutorialCardPlayed;
+
+        /// <summary>响应出牌成功探针（2026-12-15 教学二主动效果课）：玩家通过
+        /// PlayCardInResponse 成功把卡放上栈后发射——respond 步骤可精确要求某张响应卡。</summary>
+        public static Action<Player, Card> OnTutorialCardResponded;
 
         /// <summary>终局发布探针（2026-10-16 教学一两段式）：winner → victory 引导步骤的完成信号。
         /// GameCore.PublishGameOverOnce 处发射（每局至多一次；非教学局也经过——订阅方自行过滤）。</summary>

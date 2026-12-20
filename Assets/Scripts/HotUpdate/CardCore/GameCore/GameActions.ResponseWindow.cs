@@ -185,6 +185,11 @@ namespace CardCore
             //  只能己方主阶段空栈首动宣入——0 速本就无法在对手回合响应窗口接链，旧速≥1 法术
             //  充能响应（2026-11-02 档）随「充能不再是卡上效果」一并退役。）
 
+            // 教学精确响应过滤（2026-12-15 教学二主动效果课）：候选全部收集完后统一裁剪；
+            // 只有 respond 步带 card 时 TutorialGuide 才返回非原样列表。
+            if (options.Count > 0 && RuleHooks.TutorialResponseFilter != null)
+                options = RuleHooks.TutorialResponseFilter(p, options) ?? options;
+
             return options;
         }
 

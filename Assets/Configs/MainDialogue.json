@@ -12,7 +12,7 @@
         { "label": "我应该做什么？", "next": "todo_start", "progress": [
             { "when": "neuralBeaten", "nexts": ["todo_model", "todo_done"] },
             { "when": "tutorialDone", "next": "todo_done" },
-            { "when": "tutorialLunzhuan", "next": "todo_stuck" },
+            { "when": "tutorialGraduation", "next": "todo_stuck" },
             { "when": "tutorialEarly", "next": "todo_start" }
           ] },
         { "label": "没事了。", "next": "" }

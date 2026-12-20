@@ -118,7 +118,7 @@ namespace SynergyUI
         /// null=未注入（防御：只等视觉门）。</summary>
         private readonly Func<bool> _presentationBusy;
 
-        /// <summary>教学三重开战场（2026-10-19 掷币演出挪战场）：Manager.Replace&lt;BattleScreen&gt;——
+        /// <summary>第二课（主动效果）重开战场（2026-10-19 掷币演出挪战场）：Manager.Replace&lt;BattleScreen&gt;——
         /// 弹栈重入战屏，五段式开场整体重放（重掷硬币+重选卡组=「换卡组新局」教学语义保持；
         /// 旧口径 Back 回对局准备屏随 PreMatchScreen 整删退役）。null=未注入（防御：回落 Back）。</summary>
         private readonly Action _replayOpening;
@@ -141,29 +141,26 @@ namespace SynergyUI
         public void PromptBattleOver(bool win)
         {
             if (BattleEntry.Mode != BattleMode.Tutorial) return;
-            // 教学六毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六）：胜场记账+场间/再战/通关弹窗链全归连战口
-            if (BattleEntry.TutorialId == TutorialProgressManager.LunzhuanId)
+            // 教学五毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六·2026-12-15 顺延教学五）：胜场记账+场间/再战/通关弹窗链全归连战口
+            if (BattleEntry.TutorialId == TutorialProgressManager.GraduationId)
             {
                 PromptGauntletOverAsync(win).Forget();
                 return;
             }
             if (!win)
-                PromptTutorialRetryAsync().Forget(); // 教学一/二/三/四败局：考验原地重开（终局撤销+重铺）
+                PromptTutorialRetryAsync().Forget(); // 教学一/二/三败局：考验原地重开（终局撤销+重铺）
             else if (BattleEntry.TutorialId == TutorialProgressManager.BasicsId)
                 PromptTutorialCompleteAsync().Forget(); // 教学第一阶段（basics）通关：结算弹窗，确定回主菜单
-            else if (BattleEntry.TutorialId == TutorialProgressManager.BasicsPlusId)
-                PromptTutorialCompleteAsync("你已完成第二课的教学").Forget(); // 关键词课通关（2026-11-09 建·2026-11-11 升格教学二）：落档在 ReportBattleResult win 路径已统一处理
-            else if (BattleEntry.TutorialId == TutorialProgressManager.AdvancedId)
-                PromptTutorialCompleteAsync("你已完成第三课的教学").Forget(); // 第三课（主动效果，2026-11-11 重编号）通关：同 basics 结算口径
-            else if (BattleEntry.TutorialId == TutorialProgressManager.AutoEffectsId)
-                PromptTutorialCompleteAsync("你已完成第四课的教学").Forget(); // 第四课（自动效果：连接光环与全局光环，2026-12-13 建）打到终局的结算口；常规收尾走引导链 completeOnConfirm（OnGuideStepAdvanced）
+            else if (BattleEntry.TutorialId == TutorialProgressManager.EffectCategoryId)
+                PromptTutorialCompleteAsync("你已完成第二课的教学").Forget(); // 效果分类课通关（2026-12-15 重做为主动效果分类课；原关键词课归档）：落档在 ReportBattleResult win 路径已统一处理
+            else if (BattleEntry.TutorialId == TutorialProgressManager.ConditionalBranchingId)
+                PromptTutorialCompleteAsync("你已完成第三课的教学").Forget(); // 第三课（条件分支/conditional_branching，2026-12-15 顺延）通关：同 basics 结算口径
         }
 
-        /// <summary>连续讲解型多段课（2026-12-13 教学四入序时自 basics_plus 推广）：关键词课 basics_plus、
-        /// 光环课 auto_effects——换场无「考验」语义（toast 用「下一段」），败局重开按段回退不整课重铺。</summary>
+        /// <summary>连续讲解型多段课（效果分类课 effect_category；2026-12-13 起自原关键词课推广）——
+        /// 换场无「考验」语义（toast 用「下一段」），败局重开按段回退不整课重铺。</summary>
         private static bool ContinuousLesson(string tutorialId)
-            => tutorialId == TutorialProgressManager.BasicsPlusId
-               || tutorialId == TutorialProgressManager.AutoEffectsId;
+            => tutorialId == TutorialProgressManager.EffectCategoryId;
 
         /// <summary>引导/守卫提示接线（教学步骤事件驱动，幂等——重入只补绑防重复订阅）。
         /// 2026-10-16 用户定案：横幅提示合并 lbl-toast——guide-banner 节点退役（找到即隐藏
@@ -216,7 +213,7 @@ namespace SynergyUI
         {
             if (_activeDirector != null && _activeDirector != this) return;
             if (Core == null) return;
-            if (BattleEntry.TutorialId != TutorialProgressManager.AdvancedId) return; // advanced 段七专属（2026-11-09：basics_plus 段5 系命回血同型事件不可误触发）
+            if (BattleEntry.TutorialId != TutorialProgressManager.ConditionalBranchingId) return; // conditional_branching 段七专属（2026-11-09：effect_category 段5 系命回血同型事件不可误触发）
             if (_phaseIndex != 7) return; // 段七（诅5红+祝5绿）在账
             if (e?.Target != Core.Player1 || e.Amount - e.Overfill <= 0) return;
             if (!TutorialGuide.Active || TutorialGuide.Current == null
@@ -311,7 +308,7 @@ namespace SynergyUI
                 var doneStep = TutorialGuide.Steps[TutorialGuide.Steps.Count - 1];
                 if (doneStep != null && doneStep.type == "victory" && !string.IsNullOrEmpty(doneStep.audio))
                     PlayTutorialVoiceAsync(doneStep.audio).Forget();
-                // completeOnConfirm 收尾步（2026-11-09 basics_plus）：确认即整课完成——落档+结算弹窗
+                // completeOnConfirm 收尾步（2026-11-09 basics_plus → 2026-12-15 effect_category）：确认即整课完成——落档+结算弹窗
                 //（无需打到终局；胜利落档口 ReportBattleResult 不经过，此处显式 MarkTutorialCompleted）。
                 if (doneStep != null && doneStep.completeOnConfirm)
                 {
@@ -362,11 +359,10 @@ namespace SynergyUI
             if (arm) Core.TurnEngine.HoldStandbyAdvance = true;
         }
 
-        /// <summary>引导链收尾（completeOnConfirm）结算弹窗标题按课取（2026-12-13 教学四入序：原写死
-        /// 第二课文案）——带该收尾步的现役课=basics_plus（教学二）、auto_effects（教学四）。</summary>
+        /// <summary>引导链收尾（completeOnConfirm）结算弹窗标题：新五课序中带该收尾步的现役课=effect_category
+        ///（教学二·效果分类）。auto_effects 自动效果已移出五课序。</summary>
         private string CompleteTitleOf()
-            => BattleEntry.TutorialId == TutorialProgressManager.AutoEffectsId
-                ? "你已完成第四课的教学" : "你已完成第二课的教学";
+            => "你已完成第二课的教学";
 
         /// <summary>换场续接（2026-10-19 教学二多段化）·异步壳：等一帧+栈收口（play 步在宣言即推进，
         /// 击杀/结算在其后——重铺必须等全部结算落地）+ 表现播毕（人机节奏同口），随后走同步换场核心。
@@ -441,8 +437,8 @@ namespace SynergyUI
             Ctrl.Board?.Resync();
             _refreshField();
             _refreshFans();
-            // 过渡 toast 按课分流（2026-11-09 basics_plus；2026-12-13 auto_effects 同类）：连续讲解型课程
-            //（关键词课/光环课）无「考验」语义
+            // 过渡 toast 按课分流（效果分类课 effect_category）：连续讲解型课程
+            //（效果分类课/自动效果课）无「考验」语义
             _toast.Show(ContinuousLesson(BattleEntry.TutorialId) ? "下一段" : "新考验开始！");
             if (TutorialGuide.Steps[stepIndex] != null)
                 ShowIntroPanel(TutorialGuide.Steps[stepIndex]); // 段首解说卡在换场后弹出
@@ -807,7 +803,7 @@ namespace SynergyUI
         /// 预设场面（2026-10-06 教学直入）：scenario 非 null=组卡取双方场面并集、
         /// 不走起手/摸牌序列断言，TutorialScenarioSeeder 直入起跳回合。
         /// 2026-11-02 教学三连战改版：真实对局注入分支（entry deck 注入/镜像/锁牌库/rngSeed 钉子）
-        /// 随 boss 战退役整删——lunzhuan 不再走本口（BattleScreen.EngageLocalBattle 分流为普通
+        /// 随 boss 战退役整删——graduation 不再走本口（BattleScreen.EngageLocalBattle 分流为普通
         /// AI 对手开局），教学一二均为 scenario 直入（basics 另有 skipIntro 两段式跳段）。</summary>
         public bool StartGame(BattleController ctrl)
         {
@@ -895,8 +891,8 @@ namespace SynergyUI
                 _phaseStarts.Add(0);
                 return true;
             }
-            // 旧第三分支（scenario==null 真实对局注入：entry deck/镜像/锁牌库）=lunzhuan 专属，
-            // 2026-11-02 连战改版随 boss 战退役整删（lunzhuan 在 BattleScreen.EngageLocalBattle
+            // 旧第三分支（scenario==null 真实对局注入：entry deck/镜像/锁牌库）=graduation 专属，
+            // 2026-11-02 连战改版随 boss 战退役整删（graduation 在 BattleScreen.EngageLocalBattle
             // 分流，不经本口）；basics/advanced 均有 scenario 恒走上方直入分支。
             return false; // 配置无预设场面也无跳段=不可开课（回落普通局由调用方处理）
         }
@@ -939,7 +935,7 @@ namespace SynergyUI
         }
 
         // 教学局 AI 响应器（2026-10-17 剧本·守卫演示）——2026-11-02 随教学三连战改版退役：
-        // 唯一接线点=StartGame 旧第三分支（scenario==null 真实对局注入，lunzhuan 专属），boss 战
+        // 唯一接线点=StartGame 旧第三分支（scenario==null 真实对局注入，graduation 专属），boss 战
         // 退役后零到达整删；_tutorialResponder/UninstallResponder 链同批拆除（aiGuard 步标记保留
         // ——TutorialGuide 推进语义仍在用，教学一守卫演示步）。教学一二的 AI 响应=scenario 直入
         // 分支的 EnablePassiveAiResponder（全让过）。
@@ -1071,7 +1067,7 @@ namespace SynergyUI
                 trialStep = i;
                 targetPhase++; // 换场步序号=段号（与 RunMidTransition 步序推导同口径）
             }
-            if (trialStep < 0 || PhaseScenarioOf(tutorial, targetPhase) == null) return; // 无换场步/无对应场面（lunzhuan 真实对局课）
+            if (trialStep < 0 || PhaseScenarioOf(tutorial, targetPhase) == null) return; // 无换场步/无对应场面（graduation 真实对局课）
             _phaseIndex = targetPhase - 1; // 退段账到目标段之下——JumpTo 重入走正片换场（不触发「重入只补卡」短路）
             if (_phaseStarts.Count > targetPhase)
                 _phaseStarts.RemoveRange(targetPhase, _phaseStarts.Count - targetPhase);
@@ -1079,7 +1075,7 @@ namespace SynergyUI
             // 教学二末段补账（同 TryResetTrial）：跳段落点仍在原回合（段首卡无 aiTurnOnConfirm 不交
             // 回合）——本回合已无准备抽牌，清本回合统计+按首抽口径补抽牌库顶（命运一抽，金圈随
             // CardDrawEvent 补刷）。其余课走 aiTurnOnConfirm 交回合链自带回合翻转+自然首抽，不补。
-            if (BattleEntry.TutorialId == TutorialProgressManager.AdvancedId
+            if (BattleEntry.TutorialId == TutorialProgressManager.ConditionalBranchingId
                 && PhaseScenarioOf(tutorial, targetPhase + 1) == null)
             {
                 MatchStatsService.Instance?.ClearTurnScope();
@@ -1102,7 +1098,7 @@ namespace SynergyUI
             if (_phaseStarts.Count > target)
                 _phaseStarts.RemoveRange(target, _phaseStarts.Count - target);
             TutorialGuide.JumpTo(startStep);
-            if (compensateDraw && BattleEntry.TutorialId == TutorialProgressManager.AdvancedId
+            if (compensateDraw && BattleEntry.TutorialId == TutorialProgressManager.ConditionalBranchingId
                 && PhaseScenarioOf(tutorial, target + 1) == null)
             {
                 MatchStatsService.Instance?.ClearTurnScope();
@@ -1149,8 +1145,8 @@ namespace SynergyUI
             // 教学二败局重开（2026-10-21 用户定案「绑右上重置同款」）：旧 ApplyMidTransition 会把
             // 场面铺回早期考验段。死亡时刻通常在 AI 考验回合（必杀直伤）——重铺后驱动 AI 收完回合，
             // 玩家新考验回合自然准备抽牌=命运之牌（不手动补抽，否则双抽）；己方回合死才交回合。
-            if ((BattleEntry.TutorialId == TutorialProgressManager.AdvancedId
-                 || ContinuousLesson(BattleEntry.TutorialId)) // 多段课同款分段回退（2026-11-09 basics_plus；2026-12-13 auto_effects）
+            if ((BattleEntry.TutorialId == TutorialProgressManager.ConditionalBranchingId
+                 || ContinuousLesson(BattleEntry.TutorialId)) // 多段课同款分段回退（效果分类课 effect_category）
                 && _phaseIndex > 0 && _phaseStarts.Count > _phaseIndex
                 && TutorialGuide.Steps.Count > _phaseStarts[_phaseIndex]
                 && TutorialGuide.Steps[_phaseStarts[_phaseIndex]] != null
@@ -1174,38 +1170,39 @@ namespace SynergyUI
 
         /// <summary>教学第一阶段（basics）通关结算（2026-10-17）：TipPanel 单键弹窗「你已完成第一阶段
         /// 的教学」，确定=回主菜单（Manager.Back，终局口径同认输键直回）。拆屏/缺预制体=null：留在
-        /// 终局画面（返回主菜单键仍可用，不自动退）。title 可覆写（2026-10-19 时 advanced 曾为第二课；2026-11-11 重编号后 advanced=教学三）。</summary>
+        /// 终局画面（返回主菜单键仍可用，不自动退）。title 可覆写（2026-10-19 时主动效果课曾为第二课；
+        /// 2026-11-11 重编号为教学三；2026-12-15 改回教学二、进度标识 advanced→conditional_branching）。</summary>
         private async UniTaskVoid PromptTutorialCompleteAsync(string title = "你已完成第一阶段的教学")
         {
             if (await _showTip(title, "确定", null) == true)
                 _back();
         }
 
-        /// <summary>教学六毕业连战终局（2026-11-02 改版：Boss 战退役——胜场记账+弹窗链；2026-11-11 编为教学四，
-        /// 2026-12-13 挪为教学六）：
-        /// 胜=LunzhuanGauntlet.ReportWin——满 3 场=MarkTutorialCompleted 过课+通关弹窗（确定回主菜单，
+        /// <summary>教学五毕业连战终局（2026-11-02 改版：Boss 战退役——胜场记账+弹窗链；2026-11-11 编为教学四，
+        /// 2026-12-13 挪为教学六·2026-12-15 顺延教学五）：
+        /// 胜=GraduationGauntlet.ReportWin——满 3 场=MarkTutorialCompleted 过课+通关弹窗（确定回主菜单，
         /// CourseOrder 全完成=教学按钮隐藏/联机外露）；未满=场间弹窗（继续挑战=Replace 重入战屏重放开场：
         /// 重掷币+沿用已选卡组、对手=预组序列下一场）。败=**胜场保留**（用户定案）——「再战当前
         /// 对手」（同卡组同预组重掷币：Wins/Picked 均不变）或返回。取消/拆屏=留在终局画面
         ///（「返回主菜单」键直回，连战态由下次主菜单入口 Begin 作废）。
         /// 隐藏镜像局（2026-11-02 用户需求）已于 2026-11-11 按用户要求整链删除——三战全胜
-        /// 直接进通关弹窗，不再有「镜像对决」加时赛（LunzhuanGauntlet 镜像成员同批退役）。
+        /// 直接进通关弹窗，不再有「镜像对决」加时赛（GraduationGauntlet 镜像成员同批退役）。
         /// ReportBattleResult 已对连战拦截——过课落档只发生在本口。</summary>
         private async UniTaskVoid PromptGauntletOverAsync(bool win)
         {
             if (win)
             {
-                if (LunzhuanGauntlet.ReportWin())
+                if (GraduationGauntlet.ReportWin())
                 {
-                    TutorialProgressManager.Instance.MarkTutorialCompleted(TutorialProgressManager.LunzhuanId);
-                    LunzhuanGauntlet.End(); // 连战收口（完成态不再进任何分支）
-                    if (await _showTip("你已完成第六课的教学——毕业连战三战全胜！", "确定", null) == true)
+                    TutorialProgressManager.Instance.MarkTutorialCompleted(TutorialProgressManager.GraduationId);
+                    GraduationGauntlet.End(); // 连战收口（完成态不再进任何分支）
+                    if (await _showTip("你已完成第五课的教学——毕业连战三战全胜！", "确定", null) == true)
                         _back(); // 战场→主菜单
                     return;
                 }
-                int next = LunzhuanGauntlet.Wins + 1;
+                int next = GraduationGauntlet.Wins + 1;
                 var picked = await _showTip(
-                    $"第 {LunzhuanGauntlet.Wins} 胜！下一场（第 {next} 场）对手：{LunzhuanGauntlet.OpponentName}·预组",
+                    $"第 {GraduationGauntlet.Wins} 胜！下一场（第 {next} 场）对手：{GraduationGauntlet.OpponentName}·预组",
                     "继续挑战", "返回主菜单");
                 if (picked != true || !GameEnded) return; // 取消/拆屏回落（终局画面「返回主菜单」键仍可用）
                 if (_replayOpening != null) _replayOpening(); // 重开战场=五段开场重放（重掷币+沿用卡组）
@@ -1213,7 +1210,7 @@ namespace SynergyUI
                 return;
             }
             var retry = await _showTip(
-                $"连战失败（当前 {LunzhuanGauntlet.Wins} 胜）——胜场保留，重整旗鼓再战 {LunzhuanGauntlet.OpponentName}？",
+                $"连战失败（当前 {GraduationGauntlet.Wins} 胜）——胜场保留，重整旗鼓再战 {GraduationGauntlet.OpponentName}？",
                 "再战当前对手", "返回主菜单");
             if (retry != true || !GameEnded) return; // 取消/拆屏回落
             if (_replayOpening != null) _replayOpening(); // 同对手再战（Wins/Picked 不变=段四跳过+同预组）

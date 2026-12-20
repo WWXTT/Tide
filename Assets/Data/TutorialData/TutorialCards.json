@@ -29,7 +29,7 @@
     },
     {
       "id": "C_DA499FAE",
-      "cardName": "教学生物3",
+      "cardName": "【教学生物·3】",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -45,37 +45,16 @@
       "tags": [
         "教学"
       ],
-      "hash": "DA499FAE"
+      "hash": "12B4EDE1"
     },
     {
       "id": "C_C279F399",
-      "cardName": "教学·5",
+      "cardName": "教学生物·5",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
       "illustration": "SM_Chr_Warrior_01_Black",
       "power": 3,
-      "life": 2,
-      "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学",
-        "训练池"
-      ],
-      "hash": "C279F399"
-    },
-    {
-      "id": "C_E98E60F2",
-      "cardName": "教学·7",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "illustration": "SM_Chr_AncientWarrior_01",
-      "power": 2,
       "life": 2,
       "costList": [
         1.0,
@@ -84,19 +63,60 @@
         0.0
       ],
       "tags": [
+        "教学",
+        "训练池"
+      ],
+      "hash": "DA1C6626"
+    },
+    {
+      "id": "C_E98E60F2",
+      "cardName": "教学生物·7",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "guardAbility": true,
+      "illustration": "SM_Chr_AncientWarrior_01",
+      "power": 2,
+      "life": 2,
+      "costList": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
         "教学"
       ],
-      "hash": "E98E60F2"
+      "hash": "98EC158A"
     },
     {
       "id": "C_03E4B181",
-      "cardName": "教学·8",
+      "cardName": "教学生物·8",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
       "illustration": "SM_Chr_Soldier_02_Black",
       "power": 7,
       "life": 7,
+      "costList": [
+        5.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "hash": "61CCF52E"
+    },
+    {
+      "id": "C_8C47525E",
+      "cardName": "教学生物·9",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "guardAbility": true,
+      "illustration": "SM_Chr_Soldier_01_Black",
+      "power": 8,
+      "life": 8,
       "costList": [
         6.0,
         0.0,
@@ -106,31 +126,11 @@
       "tags": [
         "教学"
       ],
-      "hash": "03E4B181"
-    },
-    {
-      "id": "C_8C47525E",
-      "cardName": "教学·9",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "illustration": "SM_Chr_Soldier_01_Black",
-      "power": 8,
-      "life": 8,
-      "costList": [
-        7.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学"
-      ],
-      "hash": "8C47525E"
+      "hash": "1DE7F431"
     },
     {
       "id": "C_C3D7138E",
-      "cardName": "教学·6",
+      "cardName": "教学生物·6",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -138,7 +138,7 @@
       "power": 6,
       "life": 1,
       "costList": [
-        3.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -146,29 +146,31 @@
       "tags": [
         "教学"
       ],
-      "hash": "C3D7138E"
+      "hash": "C0B66771"
     },
     {
       "id": "C_C635DB5D",
-      "cardName": "教学·14",
+      "cardName": "教学法术·14",
       "supertype": "Spell",
       "tags": [
         "教学"
       ],
       "effectIds": [
-        "23E6AFE9"
+        "23E6AFE9",
+        "E58E7758",
+        "6178B429"
       ],
       "costList": [
         0.0,
-        3.0,
+        0.0,
         0.0,
         0.0
       ],
-      "hash": "EC043BD0"
+      "hash": "FE542A30"
     },
     {
       "id": "C_36A84A34",
-      "cardName": "教学·15",
+      "cardName": "教学法术·15",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -182,11 +184,11 @@
         0.0,
         0.0
       ],
-      "hash": "E8F5E349"
+      "hash": "F6C932CA"
     },
     {
       "id": "C_AC7E32A2",
-      "cardName": "教学·16",
+      "cardName": "教学法术·16",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -200,11 +202,11 @@
         2.0,
         0.0
       ],
-      "hash": "B914CE5E"
+      "hash": "C70AB951"
     },
     {
       "id": "C_EA311EB8",
-      "cardName": "教学·17",
+      "cardName": "教学生物·17",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -212,7 +214,7 @@
       "power": 8,
       "life": 9,
       "costList": [
-        8.0,
+        7.0,
         0.0,
         0.0,
         0.0
@@ -220,11 +222,11 @@
       "tags": [
         "教学"
       ],
-      "hash": "EA311EB8"
+      "hash": "4D2612D3"
     },
     {
       "id": "C_925E315C",
-      "cardName": "教学·18",
+      "cardName": "教学生物·18",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -232,7 +234,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        3.0,
+        2.0,
         0.0,
         0.0,
         2.0
@@ -243,11 +245,11 @@
       "tags": [
         "教学"
       ],
-      "hash": "925E315C"
+      "hash": "B2CE05F3"
     },
     {
       "id": "C_6AB9B73A",
-      "cardName": "教学·19",
+      "cardName": "教学生物·19",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -255,7 +257,7 @@
       "power": 2,
       "life": 2,
       "costList": [
-        2.0,
+        1.0,
         0.0,
         0.0,
         0.0
@@ -266,11 +268,11 @@
       "tags": [
         "教学"
       ],
-      "hash": "6AB9B73A"
+      "hash": "85F4EB69"
     },
     {
       "id": "C_655C063A",
-      "cardName": "教学·39",
+      "cardName": "教学法术·39",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -284,11 +286,11 @@
         0.0,
         0.0
       ],
-      "hash": "AD02F185"
+      "hash": "63ED6684"
     },
     {
       "id": "C_86771FC7",
-      "cardName": "教学·40",
+      "cardName": "教学法术·40",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -302,11 +304,11 @@
         0.0,
         0.0
       ],
-      "hash": "023578B8"
+      "hash": "CD0EE1EB"
     },
     {
       "id": "C_E1256CFE",
-      "cardName": "教学·41",
+      "cardName": "教学法术·41",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -320,11 +322,11 @@
         0.0,
         0.0
       ],
-      "hash": "7674439D"
+      "hash": "C0ACA794"
     },
     {
       "id": "C_A1AE2226",
-      "cardName": "教学·42",
+      "cardName": "教学法术·42",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -338,11 +340,11 @@
         0.0,
         0.0
       ],
-      "hash": "9F5B2ACB"
+      "hash": "D3B2B655"
     },
     {
       "id": "C_B3F95B21",
-      "cardName": "教学·13",
+      "cardName": "教学法术·13",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -356,11 +358,11 @@
         0.0,
         0.0
       ],
-      "hash": "9CEB6BB7"
+      "hash": "5103D8F0"
     },
     {
       "id": "C_0A0BAC14",
-      "cardName": "教学·43",
+      "cardName": "教学法术·43",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -374,11 +376,11 @@
         0.0,
         0.0
       ],
-      "hash": "0768132F"
+      "hash": "CC6E6475"
     },
     {
       "id": "C_CA42AAF8",
-      "cardName": "教学·46",
+      "cardName": "教学法术·46",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -392,11 +394,11 @@
         0.0,
         0.0
       ],
-      "hash": "9AAFE826"
+      "hash": "942EE734"
     },
     {
       "id": "C_1F9D64E0",
-      "cardName": "教学·44",
+      "cardName": "教学法术·44",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -410,11 +412,11 @@
         0.0,
         0.0
       ],
-      "hash": "84ADC68D"
+      "hash": "15F9C701"
     },
     {
       "id": "C_D824053B",
-      "cardName": "教学·45",
+      "cardName": "教学法术·45",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -428,11 +430,11 @@
         0.0,
         0.0
       ],
-      "hash": "5F2E54C1"
+      "hash": "CD1D0EEC"
     },
     {
       "id": "C_D78B3E37",
-      "cardName": "教学·38",
+      "cardName": "教学法术·38",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -446,11 +448,11 @@
         0.0,
         0.0
       ],
-      "hash": "DD110137"
+      "hash": "41A18AE8"
     },
     {
       "id": "C_3B8E79AB",
-      "cardName": "教学·47",
+      "cardName": "教学法术·47",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -464,11 +466,11 @@
         0.0,
         0.0
       ],
-      "hash": "B5EF3642"
+      "hash": "A4CDAEF6"
     },
     {
       "id": "C_260F2CCE",
-      "cardName": "教学·48",
+      "cardName": "教学法术·48",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -482,11 +484,11 @@
         0.0,
         0.0
       ],
-      "hash": "B10E190B"
+      "hash": "6635B9F2"
     },
     {
       "id": "C_CD92D2A2",
-      "cardName": "教学·49",
+      "cardName": "教学生物·49",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -494,7 +496,7 @@
       "power": 2,
       "life": 7,
       "costList": [
-        5.0,
+        4.0,
         0.0,
         0.0,
         1.0
@@ -505,201 +507,17 @@
       "effectIds": [
         "91535cec"
       ],
-      "hash": "CD92D2A2"
+      "hash": "F1AB9065"
     },
     {
       "id": "C_95DC98E5",
-      "cardName": "教学·2",
+      "cardName": "教学生物·2",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
       "illustration": "SM_Chr_Chief_01_Black",
       "power": 1,
       "life": 2,
-      "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学"
-      ],
-      "effectIds": [
-        "61D64777"
-      ],
-      "hash": "E06599BD"
-    },
-    {
-      "id": "C_FFDF953C",
-      "cardName": "教学·20",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "illustration": "SM_Chr_Samurai_Male_01",
-      "power": 2,
-      "life": 3,
-      "costList": [
-        3.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学"
-      ],
-      "effectIds": [
-        "03271DDF"
-      ],
-      "hash": "8ECC1499"
-    },
-    {
-      "id": "C_2E00FB6A",
-      "cardName": "教学·21",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "illustration": "SM_Chr_Chief_01_Black",
-      "power": 1,
-      "life": 2,
-      "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学"
-      ],
-      "effectIds": [
-        "6BCD785C"
-      ],
-      "hash": "69EEB6B2"
-    },
-    {
-      "id": "C_052EB2FB",
-      "cardName": "教学·22",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "illustration": "SM_Chr_Shieldmadien_Black",
-      "power": 1,
-      "life": 2,
-      "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学"
-      ],
-      "effectIds": [
-        "1BB8B2DA"
-      ],
-      "hash": "142B9D54"
-    },
-    {
-      "id": "C_2D6E5BFB",
-      "cardName": "教学·23",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "illustration": "SM_Chr_Grunt_02_Black",
-      "power": 1,
-      "life": 2,
-      "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学"
-      ],
-      "effectIds": [
-        "B3A90B8C"
-      ],
-      "hash": "FE763604"
-    },
-    {
-      "id": "C_B5C0296B",
-      "cardName": "教学·24",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "illustration": "SM_Chr_Shieldmadien_Black",
-      "power": 1,
-      "life": 2,
-      "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学"
-      ],
-      "effectIds": [
-        "BC5252DD"
-      ],
-      "hash": "52CDD428"
-    },
-    {
-      "id": "C_D04CC69F",
-      "cardName": "教学·25",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "illustration": "SM_Chr_Warrior_01_Black",
-      "power": 1,
-      "life": 2,
-      "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学"
-      ],
-      "effectIds": [
-        "179CECE8"
-      ],
-      "hash": "23463FF6"
-    },
-    {
-      "id": "C_E2122348",
-      "cardName": "教学·26",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "illustration": "SM_Chr_Warrior_01_Black",
-      "power": 1,
-      "life": 2,
-      "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学"
-      ],
-      "effectIds": [
-        "60011B78"
-      ],
-      "hash": "8B2E21A0"
-    },
-    {
-      "id": "C_CD77F233",
-      "cardName": "教学·10",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "illustration": "SM_Chr_Shieldmadien_Black",
-      "power": 1,
-      "life": 1,
       "costList": [
         1.0,
         0.0,
@@ -710,13 +528,197 @@
         "教学"
       ],
       "effectIds": [
+        "61D64777"
+      ],
+      "hash": "F22C4D17"
+    },
+    {
+      "id": "C_FFDF953C",
+      "cardName": "教学生物·20",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "guardAbility": true,
+      "illustration": "SM_Chr_Samurai_Male_01",
+      "power": 2,
+      "life": 3,
+      "costList": [
+        2.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "effectIds": [
+        "03271DDF"
+      ],
+      "hash": "610EEFF3"
+    },
+    {
+      "id": "C_2E00FB6A",
+      "cardName": "教学生物·21",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "guardAbility": true,
+      "illustration": "SM_Chr_Chief_01_Black",
+      "power": 1,
+      "life": 2,
+      "costList": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "effectIds": [
+        "6BCD785C"
+      ],
+      "hash": "775FFA0B"
+    },
+    {
+      "id": "C_052EB2FB",
+      "cardName": "教学生物·22",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "guardAbility": true,
+      "illustration": "SM_Chr_Shieldmadien_Black",
+      "power": 1,
+      "life": 2,
+      "costList": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "effectIds": [
+        "1BB8B2DA"
+      ],
+      "hash": "21932227"
+    },
+    {
+      "id": "C_2D6E5BFB",
+      "cardName": "教学生物·23",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "guardAbility": true,
+      "illustration": "SM_Chr_Grunt_02_Black",
+      "power": 1,
+      "life": 2,
+      "costList": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "effectIds": [
+        "B3A90B8C"
+      ],
+      "hash": "FCC0A823"
+    },
+    {
+      "id": "C_B5C0296B",
+      "cardName": "教学生物·24",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "guardAbility": true,
+      "illustration": "SM_Chr_Shieldmadien_Black",
+      "power": 1,
+      "life": 2,
+      "costList": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "effectIds": [
+        "BC5252DD"
+      ],
+      "hash": "CEB683F7"
+    },
+    {
+      "id": "C_D04CC69F",
+      "cardName": "教学生物·25",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "guardAbility": true,
+      "illustration": "SM_Chr_Warrior_01_Black",
+      "power": 1,
+      "life": 2,
+      "costList": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "effectIds": [
+        "179CECE8"
+      ],
+      "hash": "FC904E10"
+    },
+    {
+      "id": "C_E2122348",
+      "cardName": "教学生物·26",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "guardAbility": true,
+      "illustration": "SM_Chr_Warrior_01_Black",
+      "power": 1,
+      "life": 2,
+      "costList": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "effectIds": [
+        "60011B78"
+      ],
+      "hash": "01C1A03F"
+    },
+    {
+      "id": "C_CD77F233",
+      "cardName": "教学生物·10",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "guardAbility": true,
+      "illustration": "SM_Chr_Shieldmadien_Black",
+      "power": 1,
+      "life": 1,
+      "costList": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "effectIds": [
         "AE2C3BF2"
       ],
-      "hash": "95FDDAEA"
+      "hash": "8EA61D17"
     },
     {
       "id": "C_BD0822E9",
-      "cardName": "教学·37",
+      "cardName": "教学结界·37",
       "supertype": "Enchantment",
       "durability": 2,
       "illustration": "SM_Prop_Statue_01_Knights",
@@ -732,11 +734,11 @@
       "effectIds": [
         "29C47333"
       ],
-      "hash": "79D7F95B"
+      "hash": "FF87731C"
     },
     {
       "id": "C_CC0DE003",
-      "cardName": "教学·52",
+      "cardName": "教学结界·52",
       "supertype": "Enchantment",
       "durability": 2,
       "illustration": "SM_Bld_Shrine_02",
@@ -752,11 +754,11 @@
       "effectIds": [
         "CC0DE005"
       ],
-      "hash": "76795F30"
+      "hash": "984887AE"
     },
     {
       "id": "C_E84B9F8A",
-      "cardName": "教学·27",
+      "cardName": "教学结界·27",
       "supertype": "Enchantment",
       "durability": 2,
       "illustration": "SM_Prop_Statue_Angel_01",
@@ -772,11 +774,11 @@
       "effectIds": [
         "07F57EE1"
       ],
-      "hash": "93E85B23"
+      "hash": "CC834194"
     },
     {
       "id": "C_95187C1C",
-      "cardName": "教学·11",
+      "cardName": "教学法术·11",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -790,11 +792,11 @@
         0.0,
         0.0
       ],
-      "hash": "97868E21"
+      "hash": "BD854BA0"
     },
     {
       "id": "C_AA96F206",
-      "cardName": "教学·12",
+      "cardName": "教学法术·12",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -808,11 +810,11 @@
         0.0,
         3.0
       ],
-      "hash": "9C82FA44"
+      "hash": "2A5CCC4A"
     },
     {
       "id": "C_CC0DE001",
-      "cardName": "教学·50",
+      "cardName": "教学法术·50",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -826,11 +828,11 @@
         0.0,
         0.0
       ],
-      "hash": "F0DA96D1"
+      "hash": "681CE5C9"
     },
     {
       "id": "C_CC0DE002",
-      "cardName": "教学·51",
+      "cardName": "教学法术·51",
       "supertype": "Spell",
       "tags": [
         "教学"
@@ -844,11 +846,11 @@
         0.0,
         3.0
       ],
-      "hash": "11FF0B88"
+      "hash": "00C3DF06"
     },
     {
       "id": "C_6E58021B",
-      "cardName": "教学·36",
+      "cardName": "教学生物·36",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -856,7 +858,7 @@
       "power": 1,
       "life": 2,
       "costList": [
-        2.0,
+        1.0,
         0.0,
         0.0,
         0.0
@@ -867,11 +869,11 @@
       "effectIds": [
         "540FB6C9"
       ],
-      "hash": "5F9A8248"
+      "hash": "3ACEDC55"
     },
     {
       "id": "C_11B82155",
-      "cardName": "教学·35",
+      "cardName": "教学生物·35",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -879,7 +881,7 @@
       "power": 1,
       "life": 1,
       "costList": [
-        2.0,
+        1.0,
         1.0,
         4.0,
         0.0
@@ -893,7 +895,7 @@
       "effectIds": [
         "4E21BFCF"
       ],
-      "hash": "59A2A57D"
+      "hash": "E2DECF57"
     },
     {
       "id": "C_6A87E23A",
@@ -1090,7 +1092,7 @@
       "illustration": "SM_Chr_Robot_Mercenary_01",
       "life": 5,
       "costList": [
-        2.0,
+        1.0,
         0.0,
         0.0,
         0.0
@@ -1111,7 +1113,7 @@
       "power": 2,
       "life": 4,
       "costList": [
-        2.0,
+        1.0,
         0.0,
         0.0,
         0.0
@@ -1132,7 +1134,7 @@
       "power": 4,
       "life": 5,
       "costList": [
-        4.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -1170,7 +1172,7 @@
       "attackAbility": true,
       "guardAbility": true,
       "costList": [
-        5.0,
+        4.0,
         0.0,
         0.0,
         0.0
@@ -1194,7 +1196,7 @@
       "attackAbility": true,
       "guardAbility": true,
       "costList": [
-        2.0,
+        1.0,
         0.0,
         0.0,
         1.0
@@ -1218,7 +1220,7 @@
       "attackAbility": true,
       "guardAbility": true,
       "costList": [
-        6.0,
+        5.0,
         0.0,
         0.0,
         6.0
@@ -1292,7 +1294,7 @@
         "教学"
       ],
       "costList": [
-        4.0,
+        3.0,
         0.0,
         0.0,
         1.0
@@ -1316,7 +1318,7 @@
         "AF36EA72"
       ],
       "costList": [
-        2.0,
+        1.0,
         0.0,
         0.0,
         0.0
@@ -1360,7 +1362,7 @@
         "D0C61A63"
       ],
       "costList": [
-        1.0,
+        0.0,
         0.0,
         0.0,
         1.0
@@ -1384,7 +1386,7 @@
         "E404DB9B"
       ],
       "costList": [
-        3.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -1658,7 +1660,7 @@
       "power": 0,
       "life": 6,
       "costList": [
-        3.0,
+        2.0,
         0.0,
         0.0,
         1.0
@@ -1837,7 +1839,7 @@
       "guardAbility": true,
       "illustration": "SM_Chr_BR_BigAlien_02",
       "costList": [
-        1.0,
+        0.0,
         1.0,
         0.0,
         0.0
@@ -1861,7 +1863,7 @@
       "guardAbility": true,
       "illustration": "SM_Chr_BR_BigAlien_01",
       "costList": [
-        1.0,
+        0.0,
         1.0,
         0.0,
         0.0
@@ -1892,7 +1894,7 @@
       "power": 2,
       "life": 2,
       "costList": [
-        1.0,
+        0.0,
         0.0,
         0.0,
         0.0
@@ -1985,7 +1987,7 @@
       "power": 4,
       "life": 2,
       "costList": [
-        3.0,
+        2.0,
         2.0,
         0.0,
         0.0
@@ -2008,7 +2010,7 @@
       "power": 4,
       "life": 2,
       "costList": [
-        3.0,
+        2.0,
         6.0,
         0.0,
         0.0
@@ -2031,7 +2033,7 @@
       "power": 2,
       "life": 8,
       "costList": [
-        4.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -2051,7 +2053,7 @@
       "power": 6,
       "life": 2,
       "costList": [
-        4.0,
+        3.0,
         5.0,
         0.0,
         0.0
@@ -2074,7 +2076,7 @@
       "power": 6,
       "life": 3,
       "costList": [
-        5.0,
+        4.0,
         5.0,
         0.0,
         0.0
@@ -2097,7 +2099,7 @@
       "power": 2,
       "life": 6,
       "costList": [
-        3.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -2134,7 +2136,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        3.0,
+        2.0,
         0.0,
         6.0,
         0.0
@@ -2157,7 +2159,7 @@
       "power": 4,
       "life": 4,
       "costList": [
-        4.0,
+        3.0,
         0.0,
         3.0,
         0.0
@@ -2180,7 +2182,7 @@
       "power": 4,
       "life": 8,
       "costList": [
-        6.0,
+        5.0,
         2.0,
         0.0,
         0.0
@@ -2203,7 +2205,7 @@
       "power": 2,
       "life": 8,
       "costList": [
-        5.0,
+        4.0,
         6.0,
         0.0,
         0.0
@@ -2226,7 +2228,7 @@
       "power": 2,
       "life": 2,
       "costList": [
-        2.0,
+        1.0,
         0.0,
         5.0,
         0.0
@@ -2249,7 +2251,7 @@
       "power": 2,
       "life": 7,
       "costList": [
-        5.0,
+        4.0,
         0.0,
         3.0,
         0.0
@@ -2272,7 +2274,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        3.0,
+        2.0,
         0.0,
         0.0,
         3.0
@@ -2295,7 +2297,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        3.0,
+        2.0,
         0.0,
         0.0,
         3.0
@@ -2318,7 +2320,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        2.0,
+        1.0,
         0.0,
         0.0,
         0.0
@@ -2338,7 +2340,7 @@
       "power": 2,
       "life": 2,
       "costList": [
-        2.0,
+        1.0,
         3.0,
         0.0,
         0.0
@@ -2361,7 +2363,7 @@
       "power": 8,
       "life": 8,
       "costList": [
-        8.0,
+        7.0,
         0.0,
         0.0,
         2.0
@@ -2384,7 +2386,7 @@
       "power": 3,
       "life": 5,
       "costList": [
-        4.0,
+        3.0,
         0.0,
         0.0,
         5.0
@@ -2407,7 +2409,7 @@
       "power": 2,
       "life": 7,
       "costList": [
-        5.0,
+        4.0,
         0.0,
         0.0,
         1.0
@@ -2430,7 +2432,7 @@
       "power": 4,
       "life": 2,
       "costList": [
-        3.0,
+        2.0,
         2.0,
         0.0,
         0.0
@@ -2453,7 +2455,7 @@
       "power": 4,
       "life": 2,
       "costList": [
-        4.0,
+        3.0,
         2.0,
         0.0,
         3.0
@@ -2477,7 +2479,7 @@
       "power": 2,
       "life": 4,
       "costList": [
-        3.0,
+        2.0,
         3.0,
         0.0,
         0.0
@@ -2500,7 +2502,7 @@
       "power": 1,
       "life": 3,
       "costList": [
-        2.0,
+        1.0,
         6.0,
         0.0,
         0.0
@@ -2541,7 +2543,7 @@
       "power": 4,
       "life": 4,
       "costList": [
-        10.0,
+        9.0,
         0.0,
         0.0,
         0.0
@@ -2803,7 +2805,7 @@
       ],
       "effectIds": [],
       "costList": [
-        6.0,
+        5.0,
         0.0,
         3.0,
         1.0
@@ -2829,7 +2831,7 @@
       ],
       "effectIds": [],
       "costList": [
-        11.0,
+        10.0,
         2.0,
         0.0,
         3.0
@@ -2872,7 +2874,7 @@
         "FXGREEN09"
       ],
       "costList": [
-        2.0,
+        1.0,
         0.0,
         0.0,
         1.0
@@ -2889,7 +2891,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        3.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -2913,7 +2915,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        3.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -2937,7 +2939,7 @@
       "power": 1,
       "life": 1,
       "costList": [
-        1.0,
+        0.0,
         0.0,
         0.0,
         0.0
@@ -2962,7 +2964,7 @@
       "power": 1,
       "life": 1,
       "costList": [
-        1.0,
+        0.0,
         0.0,
         0.0,
         3.0
@@ -2987,7 +2989,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        3.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -3011,7 +3013,7 @@
       "power": 1,
       "life": 1,
       "costList": [
-        1.0,
+        0.0,
         0.0,
         0.0,
         0.0
@@ -3041,7 +3043,7 @@
       ],
       "effectIds": [],
       "costList": [
-        1.0,
+        0.0,
         0.0,
         0.0,
         0.0
@@ -3063,7 +3065,7 @@
       ],
       "effectIds": [],
       "costList": [
-        1.0,
+        0.0,
         0.0,
         0.0,
         0.0
@@ -3127,7 +3129,7 @@
       ],
       "effectIds": [],
       "costList": [
-        6.0,
+        5.0,
         0.0,
         3.0,
         1.0
@@ -3174,7 +3176,7 @@
     },
     {
       "id": "C_7EC71001",
-      "cardName": "教学生物1",
+      "cardName": "【教学生物·1】",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -3190,11 +3192,11 @@
       "tags": [
         "教学"
       ],
-      "hash": "34B022FC"
+      "hash": "E5C1176B"
     },
     {
       "id": "C_7EC71002",
-      "cardName": "教学生物2",
+      "cardName": "【教学生物·2】",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -3213,11 +3215,11 @@
       "effectIds": [
         "99725E71"
       ],
-      "hash": "545BE970"
+      "hash": "CE7D8DAE"
     },
     {
       "id": "C_7EC71003",
-      "cardName": "教学生物2衍生物",
+      "cardName": "【教学生物·2·衍生物】",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -3225,7 +3227,7 @@
       "power": 1,
       "life": 3,
       "costList": [
-        1.0,
+        0.0,
         0.0,
         0.0,
         0.0
@@ -3234,11 +3236,11 @@
         "教学",
         "衍生物"
       ],
-      "hash": "42B6BACA"
+      "hash": "B3416B5F"
     },
     {
       "id": "C_7EC71004",
-      "cardName": "教学·53",
+      "cardName": "教学生物·53",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -3246,7 +3248,7 @@
       "power": 2,
       "life": 4,
       "costList": [
-        2.0,
+        1.0,
         0.0,
         0.0,
         0.0
@@ -3254,7 +3256,7 @@
       "tags": [
         "教学"
       ],
-      "hash": "E921D48D"
+      "hash": "8C410706"
     },
     {
       "id": "C_26857410",
@@ -3320,7 +3322,7 @@
       "power": 0,
       "life": 4,
       "costList": [
-        1.0,
+        0.0,
         0.0,
         0.0,
         0.0
@@ -3352,7 +3354,7 @@
     },
     {
       "id": "C_7EC71005",
-      "cardName": "教学·6",
+      "cardName": "教学生物·6",
       "supertype": "Creature",
       "attackAbility": true,
       "guardAbility": true,
@@ -3360,7 +3362,7 @@
       "power": 4,
       "life": 4,
       "costList": [
-        3.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -3368,7 +3370,53 @@
       "tags": [
         "教学"
       ],
-      "hash": "7EC71005"
+      "hash": "9F8FD225"
+    },
+    {
+      "id": "C_09C2A4E4",
+      "cardName": "教学生物·54",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "guardAbility": true,
+      "illustration": "SM_Chr_Grunt_02_Black",
+      "power": 1,
+      "life": 2,
+      "costList": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "effectIds": [
+        "31CE6ACE"
+      ],
+      "hash": "09C2A4E4"
+    },
+    {
+      "id": "C_7E89F206",
+      "cardName": "教学生物·55",
+      "supertype": "Creature",
+      "attackAbility": true,
+      "guardAbility": true,
+      "illustration": "SM_Chr_Grunt_02_Black",
+      "power": 1,
+      "life": 2,
+      "costList": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tags": [
+        "教学"
+      ],
+      "effectIds": [
+        "1A9D9DE4"
+      ],
+      "hash": "7E89F206"
     }
   ]
 }

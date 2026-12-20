@@ -27,7 +27,7 @@ namespace SynergyUI
         {
             if (_tutorialReset == null) return;
             bool visible = BattleEntry.Mode == BattleMode.Tutorial
-                && BattleEntry.TutorialId != TutorialProgressManager.LunzhuanId
+                && BattleEntry.TutorialId != TutorialProgressManager.GraduationId
                 && !_gameEnded;
             if (_tutorialReset.gameObject.activeSelf != visible)
                 _tutorialReset.gameObject.SetActive(visible);
@@ -71,7 +71,8 @@ namespace SynergyUI
         }
 
         /// <summary>T 键测试跳段（2026-10-21 用户要求·临时调试口）：教学局按 T=直接跳到最终
-        /// 考验段（命运一抽考验——2026-11-11 重编号后属教学三 advanced 的段 8；曾称「教学二」为旧编号）。门控=重置按钮口径（玩家主阶段+无选择在身+无介绍
+        /// 考验段（命运一抽考验——主动效果/条件分支课，2026-12-15 新五课制为教学三、id=conditional_branching；
+        /// 段 8）。门控=重置按钮口径（玩家主阶段+无选择在身+无介绍
         /// 卡在屏）另加栈收口+回放导演闲——防结算/回放中途强跳撕裂换场重铺；非教学局零开销直返。</summary>
         private void PollTutorialJumpKey()
         {

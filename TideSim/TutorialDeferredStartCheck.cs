@@ -15,7 +15,7 @@ namespace TideSim
     /// BeginDeferredScenarioStart 的引擎等价）→ 回合 1/P1/准备阶段（holdStandby 挂起）→ 确认补抽 1 张 → Main。
     ///
     /// 断言只认外部证据：状态机/回合引擎读数、区牌数、GameStartEvent 到达时序（起跳瞬间、
-    /// FirstPlayer=P1）。夹具=真配置（TutorialConfig.json basics.scenario）——顺带守护
+    /// FirstPlayer=P1）。夹具=真配置（TutorialConfig1.json basics.scenario）——顺带守护
     /// startTurn=1（2026-12-01 修复：v4 中途局面遗留的 2 已废）与 firstPlayer=P1（掷币钉蓝叙事）。
     /// BattleController 的挂账封装（deferScenarioStart 参数/幂等）不属 TideSim 编译集——
     /// 其引擎侧契约由本探针覆盖，UI 侧触发点（dealOpening 演出后）走 Play 走查。
@@ -37,7 +37,7 @@ namespace TideSim
             CardCatalog.LoadAll();
             string repo = FindRepoRoot(Directory.GetCurrentDirectory());
             if (repo == null) { Console.WriteLine("✗ 找不到仓库根（向上回溯无 .git）"); return 1; }
-            string configPath = Path.Combine(repo, "Assets", "Configs", "TutorialConfig.json");
+            string configPath = Path.Combine(repo, "Assets", "Configs", "TutorialConfig1.json");
             if (!File.Exists(configPath)) { Console.WriteLine($"✗ 教学配置缺档：{configPath}"); return 1; }
 
             Console.WriteLine("【教学一·延迟起跳回归】掷币/发牌（各 7 张）期引擎 NotStarted → 起跳停在准备阶段 → 补抽第 8 张 → Main");
@@ -54,7 +54,7 @@ namespace TideSim
             }
             catch (Exception e)
             {
-                Console.WriteLine($"✗ TutorialConfig.json 解析失败：{e.Message}");
+                Console.WriteLine($"✗ TutorialConfig1.json 解析失败：{e.Message}");
                 return 1;
             }
             if (scenario == null || guide == null)

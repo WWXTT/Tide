@@ -10,7 +10,7 @@ using TMPro;
 namespace SynergyUI
 {
     /// <summary>
-    /// 教学五聚光灯覆盖层（2026-12-13 建；预制体 Assets/Art/Prefab/GuideSpotlight.prefab，根名 guide-overlay；
+    /// 教学四聚光灯覆盖层（2026-12-13 建；预制体 Assets/Art/Prefab/GuideSpotlight.prefab，根名 guide-overlay；
     /// 协调与界面切换在 <see cref="CreationGuide"/>）。
     /// 层级全烘焙、按名绑定，运行时只做几何贴合（与 EffectComposerScreen.FocusGuideFrame 的拉伸同一类做法，
     /// 不拼装 UI）：
@@ -121,7 +121,7 @@ namespace SynergyUI
             if (!ok)
             {
                 Debug.LogError("[CreationGuide] GuideSpotlight.prefab 节点不全（dim-*/hole-block/frame/bubble/"
-                               + "tip-panel(msg,btn-ok,btn-no)/lbl-feedback/lbl-step/btn-exit）——教学五覆盖层不可用");
+                               + "tip-panel(msg,btn-ok,btn-no)/lbl-feedback/lbl-step/btn-exit）——教学四覆盖层不可用");
                 return false;
             }
 

@@ -85,23 +85,6 @@
     ]
   },
   {
-    "ID": "0df10778",
-    "TextHash": "0df10778",
-    "EnumName": "纳川仪典",
-    "DisplayName": "手牌上限增加自己蓝色地牌的数量",
-    "EffectType": "ModifyGameRule",
-    "TargetFilter": null,
-    "Polarity": 0,
-    "MountKinds": "范围光环",
-    "Tags": null,
-    "ManaList": [
-      2,
-      0,
-      0,
-      0
-    ]
-  },
-  {
     "ID": "79ef61f3",
     "TextHash": "79ef61f3",
     "EnumName": "放血仪典",

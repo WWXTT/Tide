@@ -10,7 +10,7 @@ using TMPro;
 namespace SynergyUI
 {
     /// <summary>
-    /// 教学五·做卡与卡组·表现层协调（2026-12-13 建）。逻辑在 TutorialCreationFlow（步骤机+宏检查点），
+    /// 教学四·做卡与卡组·表现层协调（2026-12-13 建）。逻辑在 TutorialCreationFlow（步骤机+宏检查点），
     /// 本类只管三件事：①主菜单入口起步（Start——教学按钮在 NextTutorialId=creation 时分流到本口）；
     /// ②按段切换三个合成界面（首段 Manager.Show 压栈——主菜单留在栈底；段间 Manager.Replace 换栈顶、深度不变；
     /// 于是栈恒为「主菜单→当前界面」，界面自带的「返回」天然回主菜单，不改三个界面的返回语义）；
@@ -29,7 +29,7 @@ namespace SynergyUI
         private static int _mountedStage = -1; // 覆盖层所在段号（-1=未挂载）
         private static bool _hooked;
 
-        /// <summary>教学五会话在役（步骤机会话开且覆盖层已挂载）。</summary>
+        /// <summary>教学四会话在役（步骤机会话开且覆盖层已挂载）。</summary>
         public static bool Active => TutorialCreationFlow.SessionActive && _overlay != null;
 
         /// <summary>域重载关闭防跨 Play 残留：清协调态（步骤机侧由 TutorialCreationFlow.ResetStatics 清）。</summary>
@@ -52,8 +52,8 @@ namespace SynergyUI
             TutorialCreationFlow.BeginLesson();
             if (!TutorialCreationFlow.BeginSession())
             {
-                Debug.LogError("[CreationGuide] 教学五无法开课：步骤表缺失或存档已到终态"
-                               + "（检查 Assets/Configs/TutorialConfig5.json 与 TutorialProgress.json 的 creation 字段）");
+                Debug.LogError("[CreationGuide] 教学四无法开课：步骤表缺失或存档已到终态"
+                               + "（检查 Assets/Configs/TutorialConfig4.json 与 TutorialProgress.json 的 creation 字段）");
                 _manager = null;
                 return false;
             }
@@ -154,12 +154,12 @@ namespace SynergyUI
                     screen = firstStage ? _manager.Show<DeckBuilderScreen>() : _manager.Replace<DeckBuilderScreen>();
                     break;
                 default:
-                    Debug.LogError($"[CreationGuide] 教学五步骤表：未知界面 id「{screenId}」（检查 TutorialConfig5.json 的 screen）");
+                    Debug.LogError($"[CreationGuide] 教学四步骤表：未知界面 id「{screenId}」（检查 TutorialConfig4.json 的 screen）");
                     return false;
             }
             if (screen == null || screen.Root == null)
             {
-                Debug.LogError($"[CreationGuide] 界面 {screenId} 进屏失败（预制体缺失）——教学五中断");
+                Debug.LogError($"[CreationGuide] 界面 {screenId} 进屏失败（预制体缺失）——教学四中断");
                 ExitSession();
                 return false;
             }
@@ -171,7 +171,7 @@ namespace SynergyUI
             _overlay = CreationGuideOverlay.Mount(screen.Root, screenId, screen);
             if (_overlay == null)
             {
-                Debug.LogError("[CreationGuide] 聚光灯覆盖层挂载失败（GuideSpotlight.prefab 缺失或节点不全）——教学五中断");
+                Debug.LogError("[CreationGuide] 聚光灯覆盖层挂载失败（GuideSpotlight.prefab 缺失或节点不全）——教学四中断");
                 ExitSession();
                 return false;
             }

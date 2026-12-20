@@ -29,8 +29,8 @@ namespace TideSim
         // 卡 id（教学卡表）
         private const string HiveId = "C_D1A00001";     // 战斗母巢：主动「召唤5个战斗衍生物」（D1A00013）
         private const string TokenName = "战斗衍生物";   // 衍生物模板（C_D1A00003）
-        private const string FillerId = "C_DA499FAE";   // 教学·3 1/1（占格/填充）
-        private const string LandId = "C_11B82155";     // 教学·35 地牌载体
+        private const string FillerId = "C_DA499FAE";   // 【教学生物·3】 1/1（占格/填充）
+        private const string LandId = "C_11B82155";     // 教学生物·35 地牌载体
         private const string SteleId = "C_2BD6EDE2";    // 深潭碑（元素充盈→then 召唤潮痕碑：奖励摘要用例）
 
         private static int _fail;
@@ -77,7 +77,7 @@ namespace TideSim
             summonRows = en.Actions.Where(a => a.Effect != null && GameActions.MainSummonCount(a.Effect) > 0).ToList();
             var free2 = GameBoard.SummonPlacementRules.FreeCells(_board, core.Player1);
             Assert(summonRows.Count == 1 + free2.Count,
-                $"行数 {summonRows.Count} = 默认 1 + 空格 {free2.Count}（空格不足 N 不产生超额行；盘面=母巢+7 教学·3）");
+                $"行数 {summonRows.Count} = 默认 1 + 空格 {free2.Count}（空格不足 N 不产生超额行；盘面=母巢+7 【教学生物·3】）");
 
             Console.WriteLine("—— B Apply 锚点计划：首格=最后空格的计划 → 逐只按序落位");
             core = Build(fillerUnits: 0);

@@ -39,8 +39,8 @@ namespace TideSim
             Assert(dup.Count == 0, $"① 全库功能重复组 = {dup.Count}" + (dup.Count > 0 ? "——" + string.Join("；", dup) : ""));
             Assert(catalog.All(c => c.ID != "C_3D10E1A5"), "① 教学·1 C_3D10E1A5 已删");
             Assert(catalog.All(c => c.ID != "C_FC5BC585"), "① 教学·白板2/4甲 C_FC5BC585 已删");
-            Assert(catalog.Any(c => c.ID == "C_7EC71001"), "① 教学生物1 在库");
-            Assert(catalog.Any(c => c.ID == "C_7EC71004"), "① 教学·53 在库");
+            Assert(catalog.Any(c => c.ID == "C_7EC71001"), "① 【教学生物·1】 在库");
+            Assert(catalog.Any(c => c.ID == "C_7EC71004"), "① 教学生物·53 在库");
 
             // ---- ② 门预算三面同源（抽四门）----
             var premium = CostDerivationService.BuildGatePremium();

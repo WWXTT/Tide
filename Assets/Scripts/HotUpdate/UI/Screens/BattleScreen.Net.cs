@@ -154,7 +154,7 @@ namespace SynergyUI
                     _netSubmittedTokenBindings = bindings;
                     BindAbstractSelfRow(ids); // S7b 摘要窗我方行（提前提交路径——ids 已在案）
                 }
-                _opening = new BattleOpeningDirector(() => _running, _field, lunzhuan: false,
+                _opening = new BattleOpeningDirector(() => _running, _field, graduation: false,
                     engage: null, overlayParent: Root,
                     network: true, netPlayerFirst: playerFirst, netCoinAnimation: coinAnim,
                     netEngage: NetEngageStaged,

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using CardCore;
@@ -36,7 +36,7 @@ namespace TideSim
                 + $" 槽=[{TideObservation.UnmetMaskSlot}]/[{TideObservation.FixableSlot}]"
                 + $" NGlobal={TideObservation.NGlobal} NAction={TideObservation.NAction}"
                 + $" MaxCardsTotal={TideObservation.MaxCardsTotal}");
-            var unit = catalog.First(c => c.CardName == "教学·2");
+            var unit = catalog.First(c => c.CardName == "教学生物·2");
             var core = GameCore.Instance;
             var deck1 = Enumerable.Repeat(unit, 12).ToList();
             var deck2 = Enumerable.Repeat(unit, 8).ToList();
@@ -190,7 +190,7 @@ namespace TideSim
 
             // H) S2 观测回填（FillPlayability）：写入范围=己方手牌+战场，其余区/对方恒 0；空池 → 手牌 mask=1
             {
-                var dimCard = catalog.First(c => c.CardName == "教学·2");
+                var dimCard = catalog.First(c => c.CardName == "教学生物·2");
                 core.InitGame(CardLoader.BuildDeck(Enumerable.Repeat(dimCard, 12).ToList(), 1),
                               CardLoader.BuildDeck(Enumerable.Repeat(dimCard, 8).ToList(), 1));
                 var me5 = core.TurnEngine.TurnPlayer;

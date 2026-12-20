@@ -500,7 +500,8 @@ namespace CardCore
         // 窥渊仪典（AuraPeekLock/LockRevealed）2026-11-02 整链删除
         AuraGraveRevive,       // 归土仪典（GraveyardPlay）
         // 疾风仪典（AuraSpeed/CastSpeedUp）2026-10-31 整链删除
-        AuraHandLimit,         // 纳川仪典（HandLimitNoFatigue）
+        // 纳川仪典（AuraHandLimit/HandLimitNoFatigue，手牌上限+己方蓝色地牌数）2026-12-15 整链删除——
+        // 原子表行 0df10778/常量/枚举位/类型映射/修改链注册/合成器映射/训练卡「训练·纳川水门」同批退役
         // 毒蚀仪典（AuraToxin/CombatToxin）与霜蚀仪典（AuraFreeze/CombatFreeze）
         // 2026-11-02 随负面仪典族整链删除
         // 眠蚀仪典（AuraSleep/CombatSleep）2026-10-31 整链删除

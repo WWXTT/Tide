@@ -1,9 +1,991 @@
 {
   "tutorials": [
     {
-      "id": "lunzhuan",
-      "name": "毕业连战·三套预组",
-      "_说明": "第六课·毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 随教学五「做卡与卡组」插入挪为教学六：末日降临 Boss 战整链退役——heroLockCard/引导 7 步/aiScript 幻卡清算/rngSeed 全删）。新语义=预组三连战：主菜单教学按钮入口 LunzhuanGauntlet.Begin()，战前规则弹窗→五段式开场（段二角色就位恢复播放）→段四单轮选我方卡组（玩家档+预组+随机，无倒计时；第 2/3 场与败局再战沿用已选卡组跳过重选）→段五对手=LunzhuanGauntlet.OpponentName（CardDataPaths.PresetDeckNames 原序：红·快攻→蓝·控制→绿·慢速）→AI 正式对手开打（MakePacedAi+AutoMatch 主题策略，不锁牌库、不钉种子、不装被动响应器，走 BattleScreen.EngageLocalBattle lunzhuan 分流——不经 BattleTutorialDirector.StartGame）。三场全胜=MarkTutorialCompleted 过课（CourseOrder 全完成=教学整体完成，主菜单教学按钮隐藏/联机外露）；败局不清胜场——弹窗「再战当前对手」（保留胜场+沿用卡组重掷币）或「返回主菜单」（进度作废）。胜场记账=LunzhuanGauntlet.ReportWin（终局弹窗链唯一记账口）；TutorialFlow.ReportBattleResult 对本课连战拦截不落档（防第一胜即过课）。本条目仅存 id/name：id 不变保旧档 completed 兼容；无 guide/aiScript/scenario=引导不激活、剧本 AI 不装配。语音资产原 TutorialAudio/lunzhuan_01..05.mp3 随引导步退役闲置（旧路径 2026-12-14 已删除）。"
+      "id": "conditional_branching",
+      "name": "第三课·条件分支",
+      "scenario": {
+        "startTurn": 10,
+        "firstPlayer": "P1",
+        "_s3a": "段三a·倒计时（2026-10-19 自由分支第1种）：倒计时龟入场（静默播种不触发入场事件——计数由首次己方回合开始兜底初始化2并减1）：两次结束回合后（第2次己方回合开始）归零自动发奖2伤（timing5自动档，AI无生物=目标唯一对方角色）。",
+        "player": {
+          "life": 30,
+          "fatigue": 0,
+          "bank": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "lands": [],
+          "units": [
+            {
+              "card": "C_FFDF953C",
+              "x": 1,
+              "z": 2
+            }
+          ],
+          "hand": [],
+          "deck": [
+            "C_E98E60F2",
+            "C_E98E60F2",
+            "C_E98E60F2",
+            "C_E98E60F2",
+            "C_E98E60F2",
+            "C_E98E60F2"
+          ],
+          "grave": []
+        },
+        "ai": {
+          "life": 30,
+          "fatigue": 0,
+          "bank": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "lands": [],
+          "units": [],
+          "hand": [],
+          "deck": [
+            "C_DA499FAE",
+            "C_DA499FAE",
+            "C_DA499FAE",
+            "C_DA499FAE",
+            "C_DA499FAE",
+            "C_DA499FAE"
+          ],
+          "grave": []
+        }
+      },
+      "skipScenario": {
+        "startTurn": 10,
+        "firstPlayer": "P1",
+        "_s3b": "段三b·运势：六只运势生物 x=1..6，AI 30 血（无击杀——奖励使用即推进，城之内文案）；掷骰在下次己方回合开始自动判定。",
+        "player": {
+          "life": 30,
+          "fatigue": 0,
+          "bank": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "lands": [],
+          "units": [
+            {
+              "card": "C_2E00FB6A",
+              "x": 1,
+              "z": 2
+            },
+            {
+              "card": "C_052EB2FB",
+              "x": 2,
+              "z": 2
+            },
+            {
+              "card": "C_2D6E5BFB",
+              "x": 3,
+              "z": 2
+            },
+            {
+              "card": "C_B5C0296B",
+              "x": 4,
+              "z": 2
+            },
+            {
+              "card": "C_D04CC69F",
+              "x": 1,
+              "z": 1
+            },
+            {
+              "card": "C_E2122348",
+              "x": 2,
+              "z": 1
+            }
+          ],
+          "hand": [],
+          "deck": [
+            "C_E98E60F2",
+            "C_E98E60F2",
+            "C_E98E60F2",
+            "C_E98E60F2",
+            "C_E98E60F2",
+            "C_E98E60F2"
+          ],
+          "grave": []
+        },
+        "ai": {
+          "life": 30,
+          "fatigue": 0,
+          "bank": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "lands": [],
+          "units": [],
+          "hand": [],
+          "deck": [
+            "C_DA499FAE",
+            "C_DA499FAE",
+            "C_DA499FAE",
+            "C_DA499FAE"
+          ],
+          "grave": []
+        }
+      },
+      "guide": [
+        {
+          "type": "intro",
+          "audio": "conditional_branching04",
+          "hint": "新的生物【教学生物·20】登场。它的效果是「倒计时 2」：每到你回合开始时计数减 1，归零时自动对对方目标造成 2 点伤害。现在点击结束回合，让倒计时走起来。"
+        },
+        {
+          "type": "end",
+          "hint": "点击结束回合"
+        },
+        {
+          "type": "intro",
+          "hint": "倒计时走到 1 了。再结束一次回合——到你下个回合开始时归零，自动造成 2 点伤害。",
+          "audio": "conditional_branching04b"
+        },
+        {
+          "type": "end",
+          "hint": "点击结束回合",
+          "waitTurnStart": true
+        },
+        {
+          "type": "intro",
+          "hint": "2 点伤害自动打在对方角色身上——对方发动区没有别的目标时，效果会自动选中对方角色。倒计时不花费用，等待就是它的代价。",
+          "audio": "conditional_branching04c"
+        },
+        {
+          "type": "intro",
+          "reveal": "midTransition",
+          "audio": "conditional_branching05",
+          "hint": "第二种效果【运势】：每到准备阶段，它自动掷两个骰子——两个点数都不低于它的档位，奖励就自动发动。你场上有档位 1 到 6 的六只运势生物。现在点击结束回合，下个准备阶段六只全部自动掷骰。"
+        },
+        {
+          "type": "luckuse",
+          "hint": "点击结束回合——下个准备阶段六只运势生物自动掷骰"
+        },
+        {
+          "type": "intro",
+          "reveal": "midTransition",
+          "audio": "conditional_branching06",
+          "hint": "第三种效果【拼点】：生物攻击的瞬间，双方各亮出手牌中攻击力最高的生物，比出攻击力差值——差值达到门槛，奖励发动。你的【教学生物·10】门槛是 6——手牌里 6 攻对上对方空手的 0 攻，差值正好 6，奖励是 6 点伤害。用它攻击对方角色。"
+        },
+        {
+          "type": "attack",
+          "attacker": "C_CD77F233",
+          "target": "hero",
+          "hint": "用【教学生物·10】攻击对方角色——宣言的瞬间，拼点结算"
+        },
+        {
+          "type": "intro",
+          "reveal": "midTransition",
+          "audio": "conditional_branching07",
+          "hint": "第四种效果【死亡计数】：这张卡在手牌或发动区时，替你数双方死掉的生物——数到 6，自动对对方目标造成 6 点伤害。现在让发动区的生物互相攻击，凑满 6 个死亡。"
+        },
+        {
+          "type": "deathtoll",
+          "hint": "自由攻击——攻击者和目标随你分配，死亡数到 6 即可"
+        },
+        {
+          "type": "intro",
+          "reveal": "midTransition",
+          "audio": "conditional_branching08",
+          "hint": "第五种效果【元素充盈】：自动发动。任意一方使用卡牌、整条连锁结算完成后，就比较双方剩下的元素：差值恰好等于档位时触发——差 6 时只有档位 6 的那只触发，差 5 时只有档位 5 的触发。你发动区有档位 1 到 6 的六只充盈兽，档位是几，就打几点伤害。"
+        },
+        {
+          "type": "intro",
+          "audio": "conditional_branching09",
+          "hint": "结束回合看它们开火：对手会连出六张牌，元素差值依次变成 1、2、3、4、5、6，六只充盈兽各在差值恰好等于自己档位的那一下触发。每次触发后，为它选一个目标。"
+        },
+        {
+          "type": "end",
+          "waitTurnStart": true,
+          "hint": "点击结束回合，然后为每次触发的充盈选择目标"
+        },
+        {
+          "type": "intro",
+          "reveal": "midTransition",
+          "audio": "conditional_branching09c",
+          "hint": "第六种效果【团结】：数这张卡相邻的单位——友方生物、双方角色、结界、铺了地牌的格子，各算一个。相邻单位达到 4 个，就对目标造成 4 点伤害。"
+        },
+        {
+          "type": "intro",
+          "audio": "conditional_branching09b",
+          "hint": "把【教学结界·37】打到发动区，位置是关键：它周围六格里的友方生物、角色、结界、地牌格，凑满 4 个才触发；凑不满，效果不出。想好再放。"
+        },
+        {
+          "type": "luckuse",
+          "hint": "召唤【教学结界·37】，放在相邻单位能凑满 4 的格子"
+        },
+        {
+          "type": "intro",
+          "reveal": "midTransition",
+          "audio": "conditional_branching10",
+          "hint": "最后是一对效果：【教学法术·11】（5 红）——给对手牌库随机一张牌挂上诅咒，对手抽到它时受 10 点伤害；【教学法术·12】（5 绿）——给自己牌库随机一张牌挂上祝福，你抽到它时回复 20 点生命。元素池里的地正好够付两张。"
+        },
+        {
+          "type": "intro",
+          "audio": "conditional_branching10b",
+          "hint": "先打【教学法术·11】，再打【教学法术·12】，然后结束回合。双方牌库现在都只剩一张牌——接下来谁抽牌，谁就会抽到被挂了指示物的那张。"
+        },
+        {
+          "type": "play",
+          "card": "C_95187C1C",
+          "hint": "发动【教学法术·11】（费用 5 红）"
+        },
+        {
+          "type": "play",
+          "card": "C_AA96F206",
+          "hint": "发动【教学法术·12】（费用 5 绿）"
+        },
+        {
+          "type": "end",
+          "hint": "点击结束回合——对手将抽到那张诅咒牌，吃 10 点伤害"
+        },
+        {
+          "type": "end",
+          "hint": "下回合开始时你会抽到祝福牌，回复 20 点生命。回血结束后自动进入下一段，无需操作。"
+        },
+        {
+          "type": "intro",
+          "reveal": "midTransition",
+          "hint": "有限分支，就是卡上写着「若…」的条件。条件满足时，手牌里的卡框会变成金色。看你手上这两张牌。"
+        },
+        {
+          "type": "play",
+          "card": "C_B3F95B21",
+          "hint": "发动亮着金框的【教学法术·13】——你 8 血、对手 18 血，「生命低于对手」成立：1 点伤害变成 2 点。"
+        },
+        {
+          "type": "intro",
+          "hint": "再看【教学法术·38】：它要「生命高于对手」——8 对 18 不成立，没有金框，发动出去只有 1 点。记住：金框亮，就是条件已满足。"
+        },
+        {
+          "type": "intro",
+          "reveal": "midTransition",
+          "audio": "conditional_branching11",
+          "hint": "最终考验：手上的 9 张法术都是有限分支——条件写在卡上，达成就有额外奖励。先看金框：金框亮着的牌条件已成立，优先打它们。把对手的 18 点生命打空，通过考验。"
+        },
+        {
+          "type": "intro",
+          "hint": "条件各式各样：比发动区生物数量、比地牌数量、比牌库厚薄，全写在卡面上。拿不准就认金框——亮的先打，不亮的留着。击杀对手，完成第三课。",
+          "audio": "conditional_branching11b"
+        },
+        {
+          "type": "luckuse",
+          "hint": "击杀对手"
+        }
+      ],
+      "aiScript": [
+        {
+          "turn": 1,
+          "actions": [
+            {
+              "type": "end"
+            }
+          ]
+        },
+        {
+          "turn": 2,
+          "actions": [
+            {
+              "type": "end"
+            }
+          ]
+        },
+        {
+          "turn": 3,
+          "actions": [
+            {
+              "type": "wallet",
+              "side": "player",
+              "target": "Green",
+              "mode": 6
+            },
+            {
+              "type": "wallet",
+              "side": "ai",
+              "target": "Green",
+              "mode": 6
+            },
+            {
+              "type": "play",
+              "card": "C_DA499FAE"
+            },
+            {
+              "type": "play",
+              "card": "C_DA499FAE#2"
+            },
+            {
+              "type": "play",
+              "card": "C_DA499FAE#3"
+            },
+            {
+              "type": "play",
+              "card": "C_DA499FAE#4"
+            },
+            {
+              "type": "play",
+              "card": "C_DA499FAE#5"
+            },
+            {
+              "type": "play",
+              "card": "C_DA499FAE#6"
+            }
+          ]
+        },
+        {
+          "turn": 4,
+          "actions": [
+            {
+              "type": "end"
+            }
+          ]
+        },
+        {
+          "turn": 5,
+          "actions": [
+            {
+              "type": "end"
+            }
+          ]
+        },
+        {
+          "turn": 6,
+          "actions": [
+            {
+              "type": "end"
+            }
+          ]
+        },
+        {
+          "turn": 7,
+          "actions": [
+            {
+              "type": "end"
+            }
+          ]
+        },
+        {
+          "turn": 8,
+          "actions": [
+            {
+              "type": "end"
+            }
+          ]
+        }
+      ],
+      "phaseScenarios": [
+        {
+          "startTurn": 10,
+          "firstPlayer": "P1",
+          "_s3b": "段三b·运势：六只运势生物 x=1..6，AI 30 血（无击杀——奖励使用即推进，城之内文案）；掷骰在下次己方回合开始自动判定。",
+          "player": {
+            "life": 30,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [
+              {
+                "card": "C_2E00FB6A",
+                "x": 1,
+                "z": 2
+              },
+              {
+                "card": "C_052EB2FB",
+                "x": 2,
+                "z": 2
+              },
+              {
+                "card": "C_2D6E5BFB",
+                "x": 3,
+                "z": 2
+              },
+              {
+                "card": "C_B5C0296B",
+                "x": 4,
+                "z": 2
+              },
+              {
+                "card": "C_D04CC69F",
+                "x": 1,
+                "z": 1
+              },
+              {
+                "card": "C_E2122348",
+                "x": 2,
+                "z": 1
+              }
+            ],
+            "hand": [],
+            "deck": [
+              "C_E98E60F2",
+              "C_E98E60F2",
+              "C_E98E60F2",
+              "C_E98E60F2",
+              "C_E98E60F2",
+              "C_E98E60F2"
+            ],
+            "grave": []
+          },
+          "ai": {
+            "life": 30,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [],
+            "hand": [],
+            "deck": [
+              "C_DA499FAE",
+              "C_DA499FAE",
+              "C_DA499FAE",
+              "C_DA499FAE"
+            ],
+            "grave": []
+          }
+        },
+        {
+          "startTurn": 10,
+          "firstPlayer": "P1",
+          "_s4": "段四·拼点（第3种）：武者(1/1)场上；手牌=教学生物15(6/1)唯一生物（拼点取样=手牌最高攻击力）；AI 手牌/牌库非生物（展示0）；攻击宣言触发评估：6-0≥门槛（6伤锚价，价表1红/点时=6）→奖励6伤（对手场上空=目标唯一对方角色）。",
+          "player": {
+            "life": 30,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [
+              {
+                "card": "C_CD77F233",
+                "x": 1,
+                "z": 2
+              }
+            ],
+            "hand": [
+              "C_C3D7138E"
+            ],
+            "deck": [
+              "C_E98E60F2",
+              "C_E98E60F2",
+              "C_E98E60F2"
+            ],
+            "grave": []
+          },
+          "ai": {
+            "life": 30,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [],
+            "hand": [],
+            "deck": [
+              "C_C635DB5D",
+              "C_C635DB5D"
+            ],
+            "grave": []
+          }
+        },
+        {
+          "startTurn": 10,
+          "firstPlayer": "P1",
+          "_s5": "段五·死亡计数（第4种）：3v3 的 2/2（教学生物11）+计数官；deathtoll 自由步（2026-10-20 改案：谁攻击谁不钉死）——任意凑满 6 死（双向结算、双方计数）→计数 6≥门槛（6伤锚价）→奖励6伤；计数=手牌/场上累计制、满值6、触发不清零。",
+          "player": {
+            "life": 30,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [
+              {
+                "card": "C_E84B9F8A",
+                "x": 1,
+                "z": 2
+              },
+              {
+                "card": "C_E98E60F2",
+                "x": 2,
+                "z": 2
+              },
+              {
+                "card": "C_E98E60F2",
+                "x": 3,
+                "z": 2
+              },
+              {
+                "card": "C_E98E60F2",
+                "x": 4,
+                "z": 2
+              }
+            ],
+            "hand": [],
+            "deck": [
+              "C_E98E60F2",
+              "C_E98E60F2"
+            ],
+            "grave": []
+          },
+          "ai": {
+            "life": 30,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [
+              {
+                "card": "C_E98E60F2",
+                "x": 5,
+                "z": 4
+              },
+              {
+                "card": "C_E98E60F2",
+                "x": 4,
+                "z": 4
+              },
+              {
+                "card": "C_E98E60F2",
+                "x": 3,
+                "z": 4
+              }
+            ],
+            "hand": [],
+            "deck": [
+              "C_C635DB5D",
+              "C_C635DB5D"
+            ],
+            "grave": []
+          }
+        },
+        {
+          "startTurn": 10,
+          "firstPlayer": "P1",
+          "_s6": "段六·元素充盈（第5种，2026-11-06 判据七：仅自动——任一方使用卡牌、整条连锁结算完成后，双方剩余元素差恰==x 触发，封顶6）：全场无地牌纯钱包口径（同验证器夹具）。场景播种双方钱包6绿（玩家回合读数展示用）；钱包任一回合结束清空——玩家点结束后即被清，aiScript turn3 开局用 wallet 动作重灌双方6绿再连打6只1费幼兽（每只自钱包扣1绿，对手剩余6→0、差1..6依次踩中六档各恰一次）；奖励结算期玩家弹选目标（对方角色/幼兽均候选）=自动效果目标选择教学点（PacingWait 等弹选收口）；AI30血承21伤不死保课程链。",
+          "player": {
+            "life": 30,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              6,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [],
+            "hand": [],
+            "deck": [
+              "C_E98E60F2",
+              "C_E98E60F2"
+            ],
+            "grave": []
+          },
+          "ai": {
+            "life": 30,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              6,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [],
+            "hand": [
+              "C_DA499FAE",
+              "C_DA499FAE",
+              "C_DA499FAE",
+              "C_DA499FAE",
+              "C_DA499FAE",
+              "C_DA499FAE"
+            ],
+            "deck": [
+              "C_C635DB5D",
+              "C_C635DB5D"
+            ],
+            "grave": []
+          }
+        },
+        {
+          "startTurn": 10,
+          "firstPlayer": "P1",
+          "_s6b": "段六b·团结（第6种，2026-10-20 效果序位换轴·空间轴）：与此卡相邻的单位数（生物/结界占格、角色格、非空地牌格各算一；施放占位卡不计）≥x 触发（OnCardCastSettled 己方出牌结算后评估，每次达标都触发；x=engineParam手填钳1..6；邻接计数=BoardState.AdjacentOccupantCount 注入）。场面=灰地1(占(1,0)格)+红地2(垫1费出团结兽)+直伤兽C_6E58021B@(2,1)+@(1,2)；团结兽C_BD0822E9(团结4→对目标6伤)在手牌，玩家手选出牌位——唯一解(1,1)=角色格(0,1)+灰格(1,0)+两直伤=4；摆错可出C_E98E60F2(2红)贴邻补数自愈。hint 已按团结场景重写（2026-10-20 排演修复）；conditional_branching09/09b 语音仍为旧序位文案待重录。",
+          "player": {
+            "life": 30,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [
+              {
+                "card": "C_11B82155",
+                "tokenType": "Gray"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              }
+            ],
+            "units": [
+              {
+                "card": "C_6E58021B",
+                "x": 2,
+                "z": 1
+              },
+              {
+                "card": "C_6E58021B",
+                "x": 1,
+                "z": 2
+              }
+            ],
+            "hand": [
+              "C_BD0822E9"
+            ],
+            "deck": [
+              "C_E98E60F2",
+              "C_E98E60F2"
+            ],
+            "grave": []
+          },
+          "ai": {
+            "life": 30,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [],
+            "hand": [],
+            "deck": [
+              "C_C635DB5D",
+              "C_C635DB5D"
+            ],
+            "grave": []
+          }
+        },
+        {
+          "startTurn": 10,
+          "firstPlayer": "P1",
+          "_s7": "段七·附加诅咒/祝福（第7/8种，本质同构）：两卡按通用规则「费用只减免一半」施放——诅咒5红、祝福5绿（2026-10-20 用户定案撤销 0 费钉死；Then 全价 10红/10绿 减半）。地 5红5绿=恰够付费。手牌=诅咒(对手牌库唯一1张挂诅咒,抽到受10伤)+祝福(自己牌库唯一1张挂祝福,抽到回20)；双方牌库各只剩1张=随机挂载确定性命中下回合抽到的卡。排演=intro 阅读→play 步逐卡闸（诅咒→祝福，play 步外出牌被引导拒绝）→双 end 步（第2个 waitTurnStart）：第1次 end 让 AI 抽到诅咒炸 10，第2次 end 后自己回合开局抽到祝福回 20、随后考验换场落本回合开始；玩家 10 血。",
+          "player": {
+            "life": 10,
+            "maxLife": 30,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Green"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Green"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Green"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Green"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Green"
+              }
+            ],
+            "units": [],
+            "hand": [
+              "C_95187C1C",
+              "C_AA96F206"
+            ],
+            "deck": [
+              "C_E98E60F2"
+            ],
+            "grave": []
+          },
+          "ai": {
+            "life": 20,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [],
+            "hand": [],
+            "deck": [
+              "C_DA499FAE"
+            ],
+            "grave": []
+          }
+        },
+        {
+          "startTurn": 10,
+          "firstPlayer": "P1",
+          "_s7b": "段七b·有限分支实操（2026-10-23 v2）：金圈 20 秒实操段。玩家 8 血/AI 18 血/空场；手牌=以弱搏强 C_B3F95B21（1红·1伤+LifeBelowOpp 再1）+居高临下 C_D78B3E37（1红·1伤+LifeAboveOpp 再1）；bank 2 红=打完金卡后第二张仍付得起（绿圈对比不被「付不起」污染）；牌库双方各 2 张填充（教学生物11/12）防换场后回合开始空库疲劳——HP 须保持 8/18 与 hint 数字一致（spec 写「无牌库」会两边各吃 1 点疲劳）。段内不翻回合：end#2 换场落回合翻转前，AI 剧本回合照走（script 全 end，行为同构），玩家段内回合连过 intro/play/intro 后由考验过场卡直接换场段 9（回合中段重铺，无 aiTurnOnConfirm——正片路径玩家考验回合无准备抽牌，命运之牌留牌库；JumpTo/补偿逻辑零改动，重置与 T 键路径语义与改前一致）。",
+          "player": {
+            "life": 8,
+            "fatigue": 0,
+            "bank": [
+              0,
+              2,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [],
+            "hand": [
+              "C_B3F95B21",
+              "C_D78B3E37"
+            ],
+            "deck": [
+              "C_E98E60F2",
+              "C_E98E60F2"
+            ],
+            "grave": []
+          },
+          "ai": {
+            "life": 18,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [],
+            "hand": [],
+            "deck": [
+              "C_DA499FAE",
+              "C_DA499FAE"
+            ],
+            "grave": []
+          }
+        },
+        {
+          "startTurn": 10,
+          "firstPlayer": "P1",
+          "_说明2": "段二换场=考验（末段）：换场落 end#2 点击时（回合翻转前，新牌库赶在 AI 回合与己方考验回合抽牌前就位——准备阶段首抽=命运之牌→手牌10/牌库剩2；命运一抽（旧键 DrawnInStandbyThisTurn；2026-11-29 起玩家卡池改「唯一」无条件版，本教学数据仍用旧键=准备阶段自然抽到）全回合有效）。玩家 8 血 12 红地 手 9+牌库 3（12张）；守墓巨像 2/7 登场获得守护（2026-11-05 简化定案：守护=固定保护己方角色，无弹选——打角色被改写为巨像承受）+游离小妖 1/2；AI 18 血 牌库 1 张（2026-10-21 定案：幽灵交回合已修后 AI 首个考验回合在重铺前抽旧空库，这张牌整个玩家考验回合都留得住——防疲劳+弹尽粮绝 DeckBelowOpp 借玩家 0<1 达成；简单线总伤 19＞18 留 1 点容错、进阶线 22）。必杀武装=玩家考验回合结束（当前步=击杀 luckuse）时挂——下个 AI 回合开场直伤；换场重铺一律先解除。",
+          "player": {
+            "life": 8,
+            "fatigue": 0,
+            "landCapBonus": 2,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              },
+              {
+                "card": "C_11B82155",
+                "tokenType": "Red"
+              }
+            ],
+            "units": [],
+            "hand": [
+              "C_655C063A",
+              "C_86771FC7",
+              "C_E1256CFE",
+              "C_A1AE2226",
+              "C_B3F95B21",
+              "C_0A0BAC14",
+              "C_1F9D64E0",
+              "C_D824053B",
+              "C_D78B3E37",
+              "C_DA499FAE"
+            ],
+            "deck": [
+              "C_CA42AAF8",
+              "C_3B8E79AB",
+              "C_260F2CCE"
+            ],
+            "grave": []
+          },
+          "ai": {
+            "life": 18,
+            "fatigue": 0,
+            "bank": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lands": [],
+            "units": [
+              {
+                "card": "C_CD92D2A2",
+                "x": 5,
+                "z": 4
+              },
+              {
+                "card": "C_95DC98E5",
+                "x": 4,
+                "z": 4
+              }
+            ],
+            "hand": [],
+            "deck": [
+              "C_DA499FAE"
+            ],
+            "grave": []
+          }
+        }
+      ]
     }
   ]
 }

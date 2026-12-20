@@ -15,7 +15,7 @@ using TMPro;
 namespace CardCore.Editor
 {
     /// <summary>
-    /// 教学五 Play 态走查驱动（2026-12-13 建）。CreationLessonVerifier 钉的是不依赖运行时界面的部分；本驱动在
+    /// 教学四 Play 态走查驱动（2026-12-13 建）。CreationLessonVerifier 钉的是不依赖运行时界面的部分；本驱动在
     /// Play 态用真界面把整课走一遍，证据全在数据层（不靠截图）：
     /// ① 开课与续课：主菜单教学按钮开课 → 全屏解说步 → 点「确定」到步 1 → 点「退出教学」回主菜单（进度保留）→
     ///    再点教学按钮落在步 1；
@@ -26,7 +26,7 @@ namespace CardCore.Editor
     /// ④ 操作步真点击（射线校验后派发 pointerClick）：原子库行→填槽；攻击/生命输入框；加槽钮；效果库行→填槽；
     ///    三次保存；预组「复制」→确认弹窗→副本载入；卡池搜索→「添加」；每步等判据达成后步进；
     /// ⑤ 产物：Effects.json / Cards.json / 卡组目录出现新效果 / 新卡 / 含新卡的卡组；存档 creation.step=3 且
-    ///    creation 标记完成；开课前教学六未通关=下一课 lunzhuan、教学按钮文案「基础教学六」，已通关=教学整体完成、
+    ///    creation 标记完成；开课前教学五未通关=下一课 graduation、教学按钮文案「基础教学五」，已通关=教学整体完成、
     ///    教学按钮隐藏。
     ///
     /// **会写真实数据**（效果库 / 卡表 / 卡组目录 / 教学存档）——跑前备份、跑完还原。
@@ -178,7 +178,7 @@ namespace CardCore.Editor
         private static bool _ticking;
         private static int _w0, _h0; // 启动时的屏幕尺寸（Settle 的稳定性基准）
 
-        [MenuItem("Tools/验证/创作课（教学五）Play走查")]
+        [MenuItem("Tools/验证/创作课（教学四）Play走查")]
         public static void RunFromMenu()
         {
             Debug.Log(Start());
@@ -237,8 +237,8 @@ namespace CardCore.Editor
                 return "主界面根矩形 " + F(ScreenRectOf(root)) + " ≠ 屏幕 " + _w0 + "x" + _h0 + "（画布缩放≠1）——本驱动的屏幕坐标换算只覆盖缩放=1";
             var p = TutorialProgressManager.Instance;
             if (p.NextTutorialId != TutorialProgressManager.CreationLessonId)
-                return "下一课不是教学五（NextTutorialId=" + p.NextTutorialId + "）——存档需为「前四课已完成（2026-12-13 起含教学四 auto_effects）、creation 未完成」";
-            if (TutorialCreationFlow.SessionActive) return "教学五会话已在役——先退出教学";
+                return "下一课不是教学四（NextTutorialId=" + p.NextTutorialId + "）——存档需为「前三课已完成（basics/effect_category/conditional_branching）、creation 未完成」";
+            if (TutorialCreationFlow.SessionActive) return "教学四会话已在役——先退出教学";
             return null;
         }
 
@@ -311,7 +311,7 @@ namespace CardCore.Editor
                 ? $"CreationLessonWalkthrough 全过（{_walk.Pass} 项断言）"
                 : $"CreationLessonWalkthrough 未通过（失败 {_walk.Fail} / {_walk.Pass + _walk.Fail} 项）";
             var sb = new StringBuilder();
-            sb.Append("==== 教学五 Play 走查 ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")).Append(" ====\n");
+            sb.Append("==== 教学四 Play 走查 ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")).Append(" ====\n");
             foreach (var l in _walk.Log) sb.Append(l).Append('\n');
             sb.Append(_headline).Append('\n');
             try
@@ -332,7 +332,7 @@ namespace CardCore.Editor
         {
             var mgr = UIBootstrap.ActiveManager;
             var p = TutorialProgressManager.Instance;
-            bool gauntletDoneBefore = p.CompletedTutorials.Contains(TutorialProgressManager.LunzhuanId); // 结课预期按开课前的存档分叉
+            bool gauntletDoneBefore = p.CompletedTutorials.Contains(TutorialProgressManager.GraduationId); // 结课预期按开课前的存档分叉
 
             // ======== A. 开课 / 全屏解说步 ========
             w.Note("A. 主菜单教学按钮开课");
@@ -457,7 +457,7 @@ namespace CardCore.Editor
             yield return new Seconds(0.3f); // 主菜单没有覆盖层——不能用 Settle；给主菜单重进一点时间
             w.Check(!TutorialCreationFlow.SessionActive && !CreationGuide.Active && mgr.Current is MainMenuScreen,
                 "D1 结课回主菜单、会话结束（" + NavState() + "）");
-            w.Check(NavDepth() == 1, "D1b 结课后导航栈深度=1（教学五进屏压的那一层已弹出；实测 " + NavDepth() + "）");
+            w.Check(NavDepth() == 1, "D1b 结课后导航栈深度=1（教学四进屏压的那一层已弹出；实测 " + NavDepth() + "）");
             var c = p.Creation;
             w.Check(c != null && c.step == 3 && p.CompletedTutorials.Contains(TutorialProgressManager.CreationLessonId),
                 "D2 存档：creation.step=3 且 creation 标记完成");
@@ -465,17 +465,17 @@ namespace CardCore.Editor
             var label = teaching != null ? FindDeep(teaching, "label")?.GetComponent<TMP_Text>() : null;
             if (gauntletDoneBefore)
             {
-                // 老档（四课全通）补完教学五=教学整体完成：教学按钮隐藏、无下一课
+                // 旧档（连战已完成）补完教学四=教学整体完成：教学按钮隐藏、无下一课
                 w.Check(p.CurrentTutorial == null && p.IsTutorialDone && p.NextTutorialId == null,
-                    "D3 开课前教学六已通关：教学五完成=教学整体完成（NextTutorialId=null）");
+                    "D3 开课前教学五已通关：教学四完成=教学整体完成（NextTutorialId=null）");
                 w.Check(teaching != null && !teaching.gameObject.activeSelf, "D4 教学整体完成：主菜单教学按钮隐藏");
             }
             else
             {
-                w.Check(p.CurrentTutorial == null && p.NextTutorialId == TutorialProgressManager.LunzhuanId && !p.IsTutorialDone,
-                    "D3 下一课=教学六（lunzhuan），教学整体未完成");
-                w.Check(teaching != null && teaching.gameObject.activeSelf && label != null && label.text == "基础教学六",
-                    "D4 主菜单教学按钮显示且文案=基础教学六（实际=" + (label == null ? "（缺节点）" : label.text) + "）");
+                w.Check(p.CurrentTutorial == null && p.NextTutorialId == TutorialProgressManager.GraduationId && !p.IsTutorialDone,
+                    "D3 下一课=教学五（graduation），教学整体未完成");
+                w.Check(teaching != null && teaching.gameObject.activeSelf && label != null && label.text == "基础教学五",
+                    "D4 主菜单教学按钮显示且文案=基础教学五（实际=" + (label == null ? "（缺节点）" : label.text) + "）");
             }
             if (c != null)
                 w.Note("产物：效果 " + c.effectId + "「" + NewEffectName() + "」｜卡 " + c.cardId + "「" + NewCardName() + "」｜卡组「"
@@ -925,7 +925,7 @@ namespace CardCore.Editor
         private static RectTransform CurrentOverlay()
             => FindDeep(UIBootstrap.ActiveManager.Current.Root, "guide-overlay") as RectTransform;
 
-        /// <summary>UIManager 导航栈深度（私有 _stack 反射）：教学五在役时恒为 2（主菜单→当前合成界面）。</summary>
+        /// <summary>UIManager 导航栈深度（私有 _stack 反射）：教学四在役时恒为 2（主菜单→当前合成界面）。</summary>
         private static int NavDepth()
             => (MemberOf(UIBootstrap.ActiveManager, "_stack") as IEnumerable<UIScreen>)?.Count() ?? -1;
 

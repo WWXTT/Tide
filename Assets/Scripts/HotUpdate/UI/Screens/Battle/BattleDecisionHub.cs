@@ -455,6 +455,11 @@ namespace SynergyUI
                                             && (o.SourceCard != null || o.SourcePlayer != null)).ToList();
             var rest = options.Where(o => !guards.Contains(o)).ToList();
             _responsePassAll = false;
+            // 教学精确响应步（2026-12-15 教学二）：指定了响应卡时不给「不连锁」/倒计时让过口，
+            // 只留 TutorialGuide 过滤后的指定卡候选（候选本身由 CollectAvailableResponses 裁剪）。
+            bool responseRequiresCard = TutorialGuide.ResponseRequiresCard;
+            if (responseRequiresCard && _btnNotChain != null)
+                _btnNotChain.gameObject.SetActive(false);
             // 响应窗提示（2026-10-17 label-num 并入后）：①档（守卫·Region 关）无面板——srcText 回落
             // Console（守卫指令另走 UpdatePromptBanner 同落日志）；②档 Region 面板 label-num 会以
             // 同源文本+择卡指引渲染（SelectIndicesAsync 的 hint），关窗/整窗收尾 finally 清空
@@ -476,15 +481,17 @@ namespace SynergyUI
             // ② 速度2+档：Region 卡牌列表（缺 Region=无交互让过；守卫档已在此之前保住棋盘）
             if (Selector() == null) return null;
             var labels = new List<string>(rest.Select(o => o.Label));
-            if (holder == P1 && (View == null || !View.MyTurn)) // 仅对手回合计时（超时=拒绝连锁）
+            if (!responseRequiresCard && holder == P1 && (View == null || !View.MyTurn)) // 仅对手回合计时（超时=拒绝连锁）
                 NotChainCountdownAsync(++_notChainSerial).Forget();
-            else if (_btnNotChain != null) // 我方回合：无倒计时，不连锁按钮=显式让过口（守卫档收口已隐藏）
+            else if (!responseRequiresCard && _btnNotChain != null) // 我方回合：无倒计时，不连锁按钮=显式让过口（守卫档收口已隐藏）
             {
                 SetNotChainLabel("不连锁");
                 _btnNotChain.gameObject.SetActive(true);
             }
             var picked = await Selector().SelectIndicesAsync(labels, 0, 1, "响应窗口",
-                srcText + "\n——选一张响应卡响应，或点「不连锁」让过", false, 60f);
+                srcText + (responseRequiresCard
+                    ? "\n——选出教学指定的响应卡"
+                    : "\n——选一张响应卡响应，或点「不连锁」让过"), false, 60f);
             FinishResponsePickUi();
             return picked != null && picked.Count > 0 ? rest[picked[0]] : null;
             }

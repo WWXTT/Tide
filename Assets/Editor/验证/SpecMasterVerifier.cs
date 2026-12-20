@@ -43,7 +43,7 @@ namespace CardCore.Editor.Tests
         private const string LureName = "诱敌";
         private const string FreezeTwoName = "预组·22"; // C_B19375C1 冻结两个对方单位（蓝3·selection=Multiple·count=2）
         private const string EnemyAName = "火灵";       // 1 血（同名双型，ByName 解析到首型=仅攻）
-        private const string EnemyBName = "教学·3";   // 1/1 白板（原火种·锐已改 2/2，移出 1 血夹具）
+        private const string EnemyBName = "【教学生物·3】";   // 1/1 白板（原火种·锐已改 2/2，移出 1 血夹具）
         private const string EnemyCName = "教学·灰源"; // 1/1 白板 0 费（原火灵·守同名不可按名分辨，替以唯一名白板）
 
         private static readonly List<Item> Items = new List<Item>();

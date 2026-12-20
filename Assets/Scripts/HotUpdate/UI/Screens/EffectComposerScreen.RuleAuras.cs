@@ -34,7 +34,8 @@ namespace SynergyUI
             { "离散仪典", RuleAuraComponents.DamageCap },
             { "归土仪典", RuleAuraComponents.GraveyardPlay },
             // 疾风仪典已删（2026-10-31 整链退役——常量/枚举位/算速口同批）
-            { "纳川仪典", RuleAuraComponents.HandLimitNoFatigue },
+            // 纳川仪典（HandLimitNoFatigue）2026-12-15 整链删除——表行 0df10778/常量/枚举位/
+            // 类型映射/修改链注册/合成器映射/训练卡同批退役
             // 涌泉仪典（疲劳免疫）2026-10-30 表行删除——常量代码侧保留专供教学直挂，不在合成器投放
             // 毒蚀/霜蚀仪典 2026-11-02 随负面仪典族整链删除
             // 舍身仪典已删（2026-10-16 关键词化：舍身改关键词族投放（GrantBattleMage——2026-10-30 战斗法师改版），不在仪典目录）

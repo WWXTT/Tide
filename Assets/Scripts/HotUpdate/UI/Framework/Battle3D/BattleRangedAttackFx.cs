@@ -39,7 +39,8 @@ namespace SynergyUI
     /// 资产（Assets/Art/SpellActions/&lt;名&gt;/&lt;名&gt;.prefab，YooAsset ArtRuntime 组按相对路径寻址——同
     /// BattleVfxCatalog 的取件口）：弹体原点 = 视觉中心、本地 +Z = 飞行方向；命中件原点 = 地面点（爆点在约
     /// 1 m 高，播在目标脚下）。按 prefab 原样播放——不走 BattleVfxFx.Tune 的密度调校（那是对「演出档」粒子件
-    /// 的性能预算，这批动作件是按成品调好的）；件内 AudioSource 在 prefab 里是关着的，不动。
+    /// 的性能预算，这批动作件是按成品调好的）；件内无 AudioSource（2026-12-19 核查：SpellActions 各 prefab
+    /// 本就不挂音源，Epic Toon FX 粒子包的自带音效也已全部摘除，演出出声只走 AudioService）。
     ///
     /// 降级纪律（同 BattleVfxFx）：缺件/未启用/异常——弹体返回 false、命中件返回 false，由调用方回退
     /// BattleEffectFx 的 MagicOrb + Impact（染攻击者卡费用主色），绝不悬挂演出态、不空引用、不双系统同播。

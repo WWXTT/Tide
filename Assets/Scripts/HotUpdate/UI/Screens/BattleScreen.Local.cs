@@ -29,7 +29,7 @@ namespace SynergyUI
         // ======================================== 本地对局（扇形手牌过渡面，2026-10-03 接入） ========================================
 
         /// <summary>本局是否五段式开局（2026-10-19 掷币演出挪战场）：BattleEntry.StagedOpening 限定
-        /// 普通对战（LocalAI）与教学三变体（Tutorial·lunzhuan，均主菜单注入）；2026-10-28 联机
+        /// 普通对战（LocalAI）与教学三变体（Tutorial·graduation，均主菜单注入）；2026-10-28 联机
         /// 开局流程改版并入（Network·DeckSubmit 相位进战场即五段式：掷币+网络选卡组面板）——
         /// 教学一二/挑战/测试镜像入口恒 false，立即启动路径零变化。</summary>
         private bool StagedOpeningActive()
@@ -37,7 +37,7 @@ namespace SynergyUI
                && (BattleEntry.Mode == BattleMode.LocalAI
                    || BattleEntry.Mode == BattleMode.Network
                    || (BattleEntry.Mode == BattleMode.Tutorial
-                       && BattleEntry.TutorialId == TutorialProgressManager.LunzhuanId));
+                       && BattleEntry.TutorialId == TutorialProgressManager.GraduationId));
 
         /// <summary>本地对局启动（原型屏 HandFanScreen 移植接入）：开局即建双扇手牌，引擎手牌事件
         /// 幂等对账刷新。战场 3D 重做前的最小对战面——出牌交互暂缺，回合由「结束回合」推进。
@@ -78,9 +78,9 @@ namespace SynergyUI
                     return;
                 }
                 if (BattleEntry.Mode == BattleMode.Tutorial
-                    && BattleEntry.TutorialId == TutorialProgressManager.LunzhuanId)
+                    && BattleEntry.TutorialId == TutorialProgressManager.GraduationId)
                 {
-                    // 教学六毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六）：首场战前规则说明弹窗后走五段式开场
+                    // 教学五毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六·2026-12-15 顺延教学五）：首场战前规则说明弹窗后走五段式开场
                     StartGauntletOpeningAsync().Forget();
                     return;
                 }
@@ -96,17 +96,17 @@ namespace SynergyUI
                 mirrorSkillEffect: mirrorSkillEffect, challengeSkillEffect: challengeSkillEffect);
         }
 
-        /// <summary>教学六毕业连战开局（2026-11-02 改版：末日降临 Boss 战退役）：首场（未选过
+        /// <summary>教学五毕业连战开局（2026-11-02 改版：末日降临 Boss 战退役）：首场（未选过
         /// 卡组）先弹规则说明（TipPanel 双键：开始连战/返回主菜单）；确认或后续场次（Picked=true
         /// ——场间弹窗「继续挑战」与败局「再战」均经 Manager.Replace 重入，不再打扰）直接走五段式
-        /// 开场（段四首场单轮选我方卡组、后续沿用已选；段五对手=LunzhuanGauntlet.OpponentName
+        /// 开场（段四首场单轮选我方卡组、后续沿用已选；段五对手=GraduationGauntlet.OpponentName
         /// 预组序列）。取消/拆屏=退回主菜单（连战态由下次主菜单入口 Begin 作废）。</summary>
         private async UniTaskVoid StartGauntletOpeningAsync()
         {
-            if (!LunzhuanGauntlet.Picked)
+            if (!GraduationGauntlet.Picked)
             {
                 var ok = await ShowTipPromptAsync(
-                    "教学六·毕业连战：用你在教学五做的卡组（或直接选一套预组）依次击败三套预组——红·快攻、蓝·控制、绿·慢速。\n"
+                    "教学五·毕业连战：用你在教学四做的卡组（或直接选一套预组）依次击败三套预组——红·快攻、蓝·控制、绿·慢速。\n"
                     + "三场全胜即完成教学；任一场失败可保留胜场，重整旗鼓再战当前对手。",
                     "开始连战", "返回主菜单");
                 if (!_running) return; // 拆屏（面板随 Root 销毁自清）
@@ -252,7 +252,7 @@ namespace SynergyUI
             Debug.Log("[BattleScreen] 本地对局已启动（扇形手牌过渡面；战场 3D 重做中）");
         }
         /// <summary>本地对局启动的模式分支（EngageLocalBattle 中段；2026-12-13 结构重排抽出，行为零漂移）：
-        /// 按入口状态选 StartNewGame 形态——教学六连战 → 教学局（装配失败同拍降级回落普通局）→
+        /// 按入口状态选 StartNewGame 形态——教学五连战 → 教学局（装配失败同拍降级回落普通局）→
         /// 木桩测试局（<see cref="StartDummyTestGame"/>）→ 对局准备/staged → 测试镜像 → 挑战
         ///（<see cref="StartChallengeGame"/>）→ 普通本地局兜底；分支次序即优先级，不可调换。</summary>
         private void StartLocalGameByMode(List<CardData> mirrorDeck, string mirrorSkill,
@@ -263,12 +263,12 @@ namespace SynergyUI
             int mirrorSkillEffect, int challengeSkillEffect, int matchSkillEffect, int aiSkillEffect)
         {
             if (BattleEntry.Mode == BattleMode.Tutorial
-                && BattleEntry.TutorialId == TutorialProgressManager.LunzhuanId)
-                // 教学六毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六）：不走教学装配（引导/课规/
+                && BattleEntry.TutorialId == TutorialProgressManager.GraduationId)
+                // 教学五毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六·2026-12-15 顺延教学五）：不走教学装配（引导/课规/
                 // 剧本 AI/被动响应器全不装）——AI 正式对手（MakePacedAi+AutoMatch 按预组 Theme
                 // 标签映主题策略，木桩难度 2 同款；响应行为归驱动自身内置启发），常规洗牌常规
                 // 开局（不钉种子——同对手重战不复现同局）。胜负不直接落档：TutorialFlow 连战
-                // 拦截 + 终局弹窗链（LunzhuanGauntlet.ReportWin，三场全胜才 MarkTutorialCompleted）。
+                // 拦截 + 终局弹窗链（GraduationGauntlet.ReportWin，三场全胜才 MarkTutorialCompleted）。
             {
                 _ctrl.StartNewGame(matchDeck, aiDeck,
                     MakePacedAi(aiDeck != null ? AiStrategy.AutoMatch(aiDeck) : null),

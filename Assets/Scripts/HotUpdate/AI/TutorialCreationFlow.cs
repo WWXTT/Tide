@@ -6,8 +6,8 @@ using CardCore;
 namespace SynergyUI
 {
     /// <summary>
-    /// 教学五·做卡与卡组（2026-10-06 初建纯逻辑走查 · 2026-10-17 随创作课取消休眠 · 2026-12-13 以 creation
-    /// 重建为教学五）：引导玩家走一遍创作链——新建一个效果 → 新建一张含该效果的卡 → 保存一套含该卡的卡组。
+    /// 教学四·做卡与卡组（2026-10-06 初建纯逻辑走查 · 2026-10-17 随创作课取消休眠 · 2026-12-13 以 creation
+    /// 重建为教学四）：引导玩家走一遍创作链——新建一个效果 → 新建一张含该效果的卡 → 保存一套含该卡的卡组。
     /// 本类=纯逻辑两层，表现层（聚光灯覆盖层、界面切换、判据轮询）在 CreationGuide：
     ///
     /// ① 宏检查点（差集检测）：效果/卡没有创建标记字段，「新建」=以开课快照的 id 基线做差集（内容哈希 id——
@@ -64,7 +64,7 @@ namespace SynergyUI
         private static HashSet<string> _newEffectsCache = new HashSet<string>();
         private static HashSet<string> _qualifyingCardsCache = new HashSet<string>();
 
-        /// <summary>教学五会话在役（BeginSession 起，完成/退出止）。false 时步骤机各口零行为。</summary>
+        /// <summary>教学四会话在役（BeginSession 起，完成/退出止）。false 时步骤机各口零行为。</summary>
         public static bool SessionActive => _sessionActive;
 
         /// <summary>当前段号（0 起=效果合成器 / 1=卡牌编辑器 / 2=卡组构筑；未开会话=-1）。</summary>
@@ -73,7 +73,7 @@ namespace SynergyUI
         /// <summary>当前段内步号（0 起；未开会话=-1）。</summary>
         public static int StepIndex => _sessionActive ? _stepIndex : -1;
 
-        /// <summary>步骤表（TutorialConfig5.json 条目 creation 的 creationGuide；配置缺失=null）。</summary>
+        /// <summary>步骤表（TutorialConfig4.json 条目 creation 的 creationGuide；配置缺失=null）。</summary>
         public static CreationGuideSpec GuideSpec
             => TutorialLibrary.Get(TutorialProgressManager.CreationLessonId)?.creationGuide;
 
@@ -311,7 +311,7 @@ namespace SynergyUI
                 int nextStage = _stageIndex + 1;
                 if (StageAt(nextStage) == null)
                 {
-                    UnityEngine.Debug.LogError("[CreationGuide] 教学五步骤表：下一段无有效步骤——停在当前段末（检查 TutorialConfig5.json）");
+                    UnityEngine.Debug.LogError("[CreationGuide] 教学四步骤表：下一段无有效步骤——停在当前段末（检查 TutorialConfig4.json）");
                     return;
                 }
                 _stageIndex = nextStage;
@@ -334,7 +334,7 @@ namespace SynergyUI
             int next = _stepIndex + 1;
             if (next >= stage.steps.Count)
             {
-                UnityEngine.Debug.LogError("[CreationGuide] 教学五步骤表：段末步是操作步（应为 intro 转场步）——检查 TutorialConfig5.json");
+                UnityEngine.Debug.LogError("[CreationGuide] 教学四步骤表：段末步是操作步（应为 intro 转场步）——检查 TutorialConfig4.json");
                 return;
             }
             SetStep(next);

@@ -249,6 +249,10 @@ namespace CardCore
                 IsResponseCast = true // 响应窗出牌（2026-11-03 连锁日志）：渲染为「连锁了」
             });
 
+            // 教学精确响应步探针（2026-12-15 教学二法术速度演示）：与主阶段 OnTutorialCardPlayed
+            // 分开挂，避免旧 play 引导步被响应路径误导；只在成功上栈后发射。
+            RuleHooks.OnTutorialCardResponded?.Invoke(player, card);
+
             return true;
         }
 

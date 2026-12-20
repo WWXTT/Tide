@@ -19,12 +19,12 @@ namespace TideSim
     internal static class BlueWinterStrategyCheck
     {
         private const int RngSeed = 20261130;
-        private const string LandCarrier = "C_11B82155";   // 教学·35：地牌载体，tokenType 锁色
+        private const string LandCarrier = "C_11B82155";   // 教学生物·35：地牌载体，tokenType 锁色
         private const string Winter = "C_7A11E001";        // 寒冬（净费蓝3+弃1）
         private const string ChaoQi = "C_DDB09243";        // 潮起（0费抽1）
         private const string ChaoLuo = "C_F604F751";       // 潮落（2蓝抽1+首效回收）
         private const string Stele = "C_2BD6EDE2";         // 深潭碑（充盈召唤潮痕碑）
-        private const string Filler = "C_DA499FAE";        // 教学·3（1灰填充/弃牌料）
+        private const string Filler = "C_DA499FAE";        // 【教学生物·3】（1灰填充/弃牌料）
         private const string SkillDormancy = "C_23EE2486"; // 蛰伏（英雄技能）
 
         private static int _fail;

@@ -192,7 +192,7 @@ namespace SynergyUI
             _tutorial = new BattleTutorialDirector(() => Root, () => Core, () => _ctrl, () => _field, _toast,
                 ShowTipPromptAsync, () => Manager.Back(), RefreshField, RefreshFans, () => OnEndTurnFan().Forget(),
                 () => _gameEnded, v => _gameEnded = v,
-                () => Manager.Replace<BattleScreen>(), // 教学三重开战场（2026-10-19）：弹栈重入=五段开场重放
+                () => Manager.Replace<BattleScreen>(), // 教学三（条件分支/conditional_branching）重开战场（2026-10-19）：弹栈重入=五段开场重放
                 () => (_director != null && _director.Busy) || _summonPlacementInFlight, // 表现在途探针（2026-10-20 运势段被截修复）：回放导演 Busy + 结算期召唤落位窗在途（2026-12-14）
                 () => _fanFlyArmed = true, // 抽牌飞入手动武装（2026-12-01 延迟起跳局：发牌先于 GameStartEvent）
                 () => _audioBridge?.RestartForRetry()); // 失败重开庭内重播战斗曲（2026-12-14 修 BGM 缺失）

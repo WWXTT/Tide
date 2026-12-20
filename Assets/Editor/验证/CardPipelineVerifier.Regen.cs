@@ -692,7 +692,7 @@ namespace CardCore.Editor
         /// 教学副表原子引用跟换（2026-10-20 定案）：原子表换号后 TutorialEffects.json 的 refId 与
         /// TutorialEffects/TutorialCards 的 effectIds 原子段同步重映射——**只换原子 id**：教学效果 id
         ///（EffectsLibrary.MergeTutorialEffects 原样读入不换号）、卡 id 与费用一律不动（教学卡按
-        /// 剧本钉死，允许不符计价标准）；教学卡组文件（basics/jinjie 等）只引卡 id，无需跟换。
+        /// 剧本钉死，允许不符计价标准）；教学卡组文件（basics/conditional_branching 等）只引卡 id，无需跟换。
         /// 悬空引用仅告警不中止——教学表人工维护，与正式池推导解耦（正式池悬空中止见
         /// RemapAndRefreshEffectLibrary）。
         /// </summary>
@@ -905,7 +905,7 @@ namespace CardCore.Editor
                 // 三预组 skillCardId/cardIds 曾被静默跳过不跟换）
                 var deckFiles = new List<string>(
                     SynergyUI.CardDataPaths.PresetDeckNames.Select(n => n + ".json"));
-                deckFiles.AddRange(new[] { "basics.json", "basics_ai.json", "jinjie.json", "jinjie_ai.json", "测试卡组.json" });
+                deckFiles.AddRange(new[] { "basics.json", "basics_ai.json", "conditional_branching.json", "conditional_branching_ai.json", "测试卡组.json" });
                 // 教学效果表 str 段的卡 id 引用（召唤衍生物模板指向模板卡——值=卡 id，RemapDeckCardRefs
                 // 的全字符串字段扫描天然覆盖）也须跟换，防模板悬空
                 RemapDeckCardRefs(fxPath, cardRenames);
@@ -926,8 +926,7 @@ namespace CardCore.Editor
                 catch (System.Exception ex) { Debug.LogWarning($"[Regen] 玩家卡组档扫描失败（跳过）：{ex.Message}"); }
                 for (int ci = 1; ci <= 3; ci++)
                 {
-                    string cfgPath = Path.Combine(Application.dataPath, "Configs",
-                        ci == 1 ? "TutorialConfig.json" : $"TutorialConfig{ci}.json");
+                    string cfgPath = Path.Combine(Application.dataPath, "Configs", $"TutorialConfig{ci}.json");
                     if (!File.Exists(cfgPath)) continue;
                     string text = File.ReadAllText(cfgPath);
                     string orig = text;

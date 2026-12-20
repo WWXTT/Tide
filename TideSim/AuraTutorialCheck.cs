@@ -12,7 +12,7 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// 教学四·光环课（auto_effects，2026-12-13 建）配置与引擎回归：
+    /// 原教学四·光环课（auto_effects，2026-12-13 建；2026-12-15 新五课制移出课序，配置保留）配置与引擎回归：
     /// · 结构校验：TutorialConfigAutoEffects.json 装载（本地 DTO 镜像——不引 UI 侧 TutorialScript/TutorialGuide）、
     ///   16 步 / 2 换场 / 3 段盘面 / completeOnConfirm 收尾、全部引用卡 id 在卡表、
     ///   guide 攻击步 attacker/target 与出牌步 card 落在所属段、aiScript 2 回合的 attacker/target 可解析。
@@ -48,13 +48,13 @@ namespace TideSim
         private const string RitualFxId = "192F85E9";   // 效果·离散仪典（原子 c752bd98，规则短名 DamageCap）
         // 玩家侧白板 2/2（TutorialCards 表行）——2026-12-13 起用预组红套的【火苗】：原为课内新增的
         // 「教学·白板2/2」，与火苗功能完全重复（E2E 牌库查重① 红），用户定案删白板卡、留预组那一张。
-        // **必须不带守卫**（2026-12-13 Play 走查实测）：最初复用「教学·7」（guardAbility=true）——对手 3/3 攻击
+        // **必须不带守卫**（2026-12-13 Play 走查实测）：最初复用「教学生物·7」（guardAbility=true）——对手 3/3 攻击
         // 号令手时游戏照常给玩家开守卫响应窗（BattleDecisionHub 速度 1 档、无倒计时）：不点「不连锁」就一直停，
         // 玩家若守卫则号令手不死、后续文案全部失真。本探针直驱引擎不经人类响应窗测不出，故钉在数据层。
         private const string White22Id = "C_138CE290";  // 火苗：2/2，无守卫，无效果（纯白板）
         // 复用的既有教学卡
         private const string White33Id = "C_BA6BE8EC";  // 教学·白板3/3甲
-        private const string White88Id = "C_8C47525E";  // 教学·9：8/8
+        private const string White88Id = "C_8C47525E";  // 教学生物·9：8/8
 
         private static int _fail;
         private static GameBoard.BoardState _board;
@@ -135,7 +135,7 @@ namespace TideSim
                 return 1;
             }
 
-            Console.WriteLine("【光环课回归】教学四：结构校验 + 数据对账 + 3 段引擎断言（auto_effects）");
+            Console.WriteLine("【光环课回归】auto_effects（已移出五课序，配置保留）：结构校验 + 数据对账 + 3 段引擎断言");
             ValidateStructure(course);
             ValidateNewRows(course);
 
@@ -215,7 +215,7 @@ namespace TideSim
             // 攻击步 attacker 可空（宽松=任意己方生物）或 ∈所属段 P1 units；target=hero 或 ∈所属段 P2 units。
             // 出牌步 card 可空（宽松=任意，引擎费用闸兜底）或 ∈所属段 P1 手牌。
             // 防呆：同模板多实例在场/在手时步规格必须留空——精确 id 只认首张，玩家点另一张会被闸拒，
-            // 且拒因文案里两个名字相同（「引导要求用【教学·7】攻击（【教学·7】现在不可操作）」）。
+            // 且拒因文案里两个名字相同（「引导要求用【教学生物·7】攻击（【教学生物·7】现在不可操作）」）。
             int bad = 0, twin = 0;
             for (int i = 0; i < course.guide.Count; i++)
             {
@@ -238,7 +238,7 @@ namespace TideSim
             Assert(twin == 0, $"多实例同名卡的步规格一律留空走宽松（违例 {twin} 处——精确 id 会被另一张卡住）");
 
             // aiScript（ScriptedAi 口径：attacker/target/fallback 均按实例 id 精确匹配，首选目标解析不到才用 fallback）：
-            // 回合→段映射（turn1→段0 白板3/3甲→号令手〔玩家本段刚打出的卡〕；turn2→段2 教学·9→离散仪典台）。
+            // 回合→段映射（turn1→段0 白板3/3甲→号令手〔玩家本段刚打出的卡〕；turn2→段2 教学生物·9→离散仪典台）。
             // 目标若指向玩家手牌里将被打出的卡：该模板在手几张，{target,fallback} 就得盖住几张——
             // 玩家先出哪张实例（首张裸 id / 第 2 张 #2）剧本都得打得到。
             var turnSeg = new Dictionary<int, int> { { 1, 0 }, { 2, 2 } };
@@ -381,7 +381,7 @@ namespace TideSim
             // 玩家单位不带守卫（走查教训）：三段里玩家场上的每一只都得 GuardAbility=false——对手在 AI 回合攻击
             // 玩家单位（turn1 打号令手、turn2 打仪典台），场上只要有一只能守卫，游戏就会给玩家开守卫响应窗
             //（速度 1 档、无倒计时）：不点「不连锁」就一直停，玩家若守卫则后续文案全部失真。
-            // 带守卫的卡不得当本课的玩家单位（「教学·7」guardAbility=true 即反例）。
+            // 带守卫的卡不得当本课的玩家单位（「教学生物·7」guardAbility=true 即反例）。
             int guarders = 0;
             foreach (var sc in BuildSegments(course))
                 foreach (var u in sc.player.units ?? new List<TutorialUnitSpec>())

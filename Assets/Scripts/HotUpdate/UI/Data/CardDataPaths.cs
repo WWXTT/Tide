@@ -26,7 +26,7 @@ namespace SynergyUI
         private static readonly string[] TutorialSeedFiles =
         {
             "TutorialCards.json", "TutorialEffects.json", "basics.json", "basics_ai.json",
-            "jinjie.json", "jinjie_ai.json", "测试卡组.json",
+            "conditional_branching.json", "conditional_branching_ai.json", "测试卡组.json",
             "红·快攻.json", "蓝·控制.json", "绿·慢速.json",
         };
 

@@ -284,8 +284,8 @@ N_ACTION_FEATURES = 26
 #   显式可见，此前只有对方有）；+g[96] deckTruncated（己方牌库唯一卡 >30 种、牌库块被截断=1，否则 0）。
 # v21 定稿（2026-11-24 回到一期训练目标 B0.3）97→100 → 2026-11-26 v22（二期 S2a：
 # LAYOUT_VERSION 21→22、动作特征 20→26；globals 不变）：
-#   +g[97] 己方手牌上限 / g[98] 对方手牌上限（RuleHooks.GetHandLimit 单源线性计数——修改链如
-#   纳川仪典的额外上限直接可见）；+g[99] 己方超上限剩余待弃张数（弃牌进行中=HandLimitDiscardGate
+#   +g[97] 己方手牌上限 / g[98] 对方手牌上限（RuleHooks.GetHandLimit 单源线性计数——修改链
+#   叠加后的上限直接可见）；+g[99] 己方超上限剩余待弃张数（弃牌进行中=HandLimitDiscardGate
 #   快照剩余；否则己方回合 max(0, 有效手牌−上限)；对手回合恒 0——对手回合超限走入手闸改投除外区）。
 #   A0 逐张弃配套：弃到几时停、要不要打牌腾手可算。
 # v24（2026-12-01 P2 结构段）100→108：+g[100..103] 计划相位 one-hot（0=T2〔tScale1〕/1=T4〔tScale3〕/
@@ -443,5 +443,4 @@ def pad_or_truncate_actions(actions, max_actions=MAX_ACTIONS):
         padded = np.zeros((max_actions, N_ACTION_FEATURES), dtype=np.float32)
         padded[:n] = actions
         return padded
-
 

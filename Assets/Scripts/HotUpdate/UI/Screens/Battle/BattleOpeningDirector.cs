@@ -14,7 +14,7 @@ namespace SynergyUI
     /// 战场五段式开局编排器（2026-10-19 掷币演出挪战场定案）：
     /// 1 地块就位（等 BattleBoardAssemble 浮起落位）→ 2 角色就位（立柱自板下升起）→
     /// 3 硬币先后手（镜头推近板心+BattleCoinToss）→
-    /// 4 战场选卡组（BattleDeckPickStage·双选两轮/教学六连战单轮·后续场沿用已选；木桩局跳过——
+    /// 4 战场选卡组（BattleDeckPickStage·双选两轮/教学五连战单轮·后续场沿用已选；木桩局跳过——
     /// 卡组与对手开局前已定，2026-11-20 改序：先选卡组→再定先后手→掷币后直接开战）→ 5 交班段五：
     /// 组装卡组喂 BattleScreen.EngageLocalBattle（StartNewGame/教学装配/AI 先手 kickoff 全在段五）。
     ///
@@ -28,7 +28,7 @@ namespace SynergyUI
     {
         private readonly Func<bool> _running;
         private readonly BattleFieldView _field;
-        private readonly bool _lunzhuan;      // 教学六毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六）：段四单轮选我方（后续场沿用）、段五对手=预组序列
+        private readonly bool _graduation;      // 教学五毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六·2026-12-15 顺延教学五）：段四单轮选我方（后续场沿用）、段五对手=预组序列
         private readonly bool _dummy;          // 木桩测试局（2026-10-23；2026-11-20 改序）：卡组与对手开局前已定（见 _dummyMyDeck/_dummyAiDeck），段四跳过
         private readonly Action<List<CardData>, string, int, List<CardData>, string, int, bool?,
             List<DeckTokenBinding>, List<DeckTokenBinding>> _engage;
@@ -60,7 +60,7 @@ namespace SynergyUI
         /// <summary>开场在途（BattleScreen.PollFieldPointer 顶部闸——开场期点击不进游戏分支）。</summary>
         public bool Active { get; private set; }
 
-        public BattleOpeningDirector(Func<bool> running, BattleFieldView field, bool lunzhuan,
+        public BattleOpeningDirector(Func<bool> running, BattleFieldView field, bool graduation,
             Action<List<CardData>, string, int, List<CardData>, string, int, bool?,
                 List<DeckTokenBinding>, List<DeckTokenBinding>> engage,
             bool? fixedPlayerFirst = null, bool dummy = false,
@@ -72,7 +72,7 @@ namespace SynergyUI
         {
             _running = running;
             _field = field;
-            _lunzhuan = lunzhuan;
+            _graduation = graduation;
             _engage = engage;
             _fixedPlayerFirst = fixedPlayerFirst;
             _dummy = dummy;
@@ -146,9 +146,9 @@ namespace SynergyUI
                 if (Dead) return;
 
                 // ---- 段五交班：组装卡组（旧 PreMatchScreen.OnStart 门槛口径平移）→ Engage ----
-                // 教学六毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六）：对手=连战当前场预组
-                //（LunzhuanGauntlet.OpponentName 按胜场索引：红·快攻→蓝·控制→绿·慢速）。
-                var aiDeckName = _lunzhuan ? LunzhuanGauntlet.OpponentName : aiName;
+                // 教学五毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六·2026-12-15 顺延教学五）：对手=连战当前场预组
+                //（GraduationGauntlet.OpponentName 按胜场索引：红·快攻→蓝·控制→绿·慢速）。
+                var aiDeckName = _graduation ? GraduationGauntlet.OpponentName : aiName;
                 var myDeck = BuildDeckOf(myName, "我方");
                 var aiDeck = BuildDeckOf(aiDeckName, "对方");
                 var mySkill = myDeck != null ? SkillOf(myName) : null;
@@ -160,8 +160,8 @@ namespace SynergyUI
                 var aiTokens = aiDeck != null ? TokenBindingsOf(aiDeckName) : null;
                 Debug.Log($"[BattleOpening] 段五 交班开战：我方={myName ?? "随机"}({myDeck?.Count ?? 0}张) "
                     + $"对方={aiDeckName ?? "随机"}({aiDeck?.Count ?? 0}张) playerFirst={playerFirst}"
-                    + (_lunzhuan
-                        ? $"（连战第 {LunzhuanGauntlet.Wins + 1} 场·已胜 {LunzhuanGauntlet.Wins}）"
+                    + (_graduation
+                        ? $"（连战第 {GraduationGauntlet.Wins + 1} 场·已胜 {GraduationGauntlet.Wins}）"
                         : ""));
                 _engage(myDeck, mySkill, mySkillEffect, aiDeck, aiSkill, aiSkillEffect, playerFirst, myTokens, aiTokens);
             }
@@ -285,19 +285,19 @@ namespace SynergyUI
             _netEngage?.Invoke(pick.DeckName, cardIds, skill, skillEffectIndex, tokenIds, tokenBindings);
         }
 
-        /// <summary>段四：候选卡组建堆 → 双选两轮/教学六连战单轮；返回卡组名（null=随机）。
-        /// 连战后续场次（2026-11-02 改版）：LunzhuanGauntlet.Picked=沿用已选卡组跳过重选
+        /// <summary>段四：候选卡组建堆 → 双选两轮/教学五连战单轮；返回卡组名（null=随机）。
+        /// 连战后续场次（2026-11-02 改版）：GraduationGauntlet.Picked=沿用已选卡组跳过重选
         ///（MyDeckName=null=首轮选了随机，同样沿用）。
         /// 木桩局（2026-10-23 弹窗选卡；2026-11-20 改序提前）不走 3D 卡堆也不在本段弹窗——卡组与
         /// 对手难度已在开局前由 BattleScreen.StartDummyOpeningAsync 第一步弹窗选定（DummyDeckPanel），
         /// 本段直接返回已选名（null=随机），掷币落定即段五交班。</summary>
         private async UniTask<(string myName, string aiName)> DeckPickStageAsync()
         {
-            if (_lunzhuan && LunzhuanGauntlet.Picked)
+            if (_graduation && GraduationGauntlet.Picked)
             {
-                Debug.Log($"[BattleOpening] 段四（连战第 {LunzhuanGauntlet.Wins + 1} 场）沿用卡组 "
-                    + $"{LunzhuanGauntlet.MyDeckName ?? "随机"}——对手={LunzhuanGauntlet.OpponentName}");
-                return (LunzhuanGauntlet.MyDeckName, null); // 对手名段五按预组序列自取（不消费本返回值）
+                Debug.Log($"[BattleOpening] 段四（连战第 {GraduationGauntlet.Wins + 1} 场）沿用卡组 "
+                    + $"{GraduationGauntlet.MyDeckName ?? "随机"}——对手={GraduationGauntlet.OpponentName}");
+                return (GraduationGauntlet.MyDeckName, null); // 对手名段五按预组序列自取（不消费本返回值）
             }
             if (_dummy)
             {
@@ -324,13 +324,13 @@ namespace SynergyUI
                 .ToList();
             decks.Add(new BattleDeckPickStage.Entry("随机卡组", null)); // 末位兜底堆（恒在）
 
-            _pickStage = new BattleDeckPickStage(_lunzhuan, decks);
+            _pickStage = new BattleDeckPickStage(_graduation, decks);
             _pickStage.Mount();
             _deckPicking = true;
             var picked = await _pickStage.PickAsync(() => Dead);
             _deckPicking = false;
             if (!Dead) _pickStage.Dispose(); // 拆堆收尾（飞堆已在 PickAsync 内演完）
-            if (_lunzhuan && !Dead) LunzhuanGauntlet.OnDeckPicked(picked.myName); // 连战首场选完记档（后续场沿用）
+            if (_graduation && !Dead) GraduationGauntlet.OnDeckPicked(picked.myName); // 连战首场选完记档（后续场沿用）
             return picked;
         }
 

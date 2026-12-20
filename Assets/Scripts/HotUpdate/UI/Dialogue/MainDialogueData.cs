@@ -96,7 +96,7 @@ namespace SynergyUI.Dialogue
         public MainDialogueProgressCase[] progress;
     }
 
-    /// <summary>按进度分支：when=条件名（tutorialEarly/tutorialLunzhuan/tutorialDone/neuralBeaten/always，
+    /// <summary>按进度分支：when=条件名（tutorialEarly/tutorialGraduation/tutorialDone/neuralBeaten/always，
     /// 大小写不敏感），next=满足时跳转的行 id；nexts=轮转目标数组（非空时忽略 next，同一分支每命中
     /// 一次换下一个 id，循环取用——2026-12-08「全部通过」两条回复轮流用）。</summary>
     [Serializable]

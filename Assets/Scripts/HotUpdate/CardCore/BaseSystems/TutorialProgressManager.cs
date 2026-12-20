@@ -10,10 +10,11 @@ namespace CardCore
     /// ElementUnlockManager 范式：惰性单例 + TideJson + 每次变更即写、缺档回落默认并落盘），
     /// 记录已完成教学关卡。UI 层（主菜单按钮显隐）后续只读本类，不再自持进度状态。
     /// 状态机（2026-10-19 定三课制 · 2026-11-09 加 basics_plus · 2026-11-11 重编号为四课制 ·
-    /// 2026-12-13 扩为六课制·同日教学四建课入序）：建档零进度 → 按 CourseOrder 逐课推进（basics 攻防 →
-    /// basics_plus 关键词 → advanced 主动效果 → auto_effects 自动效果〔教学四·连接光环与全局光环〕→
-    /// creation 做卡与卡组〔教学五，2026-12-13 建〕→ lunzhuan 毕业连战〔教学六，2026-12-13 自教学四
-    /// 挪位；Boss 战 2026-11-02 退役改预组三连战〕）→ CourseOrder 全部完成=教学整体完成
+    /// 2026-12-13 扩为六课制·同日教学四建课入序 · 2026-12-15 新五课制：基础战斗 → 效果分类 → 条件分支 →
+    /// 自研卡组 → 毕业连战；自动效果课移出序列）：
+    /// 建档零进度 → 按 CourseOrder 逐课推进（basics 基础战斗 → effect_category 效果分类 →
+    /// conditional_branching 条件分支 → creation 自研卡组〔2026-12-13 建，2026-12-15 由教学五提前到教学四〕→
+    /// graduation 毕业连战〔教学五；Boss 战 2026-11-02 退役改预组三连战〕）→ CourseOrder 全部完成=教学整体完成
     ///（IsTutorialDone，主菜单教学按钮隐藏/联机入口外露——2026-10-25 本地对战按钮退役）。
     /// 无任何跳过/免教学路径——教学按钮纯进度路由。
     /// （旧「结业镜像局」环节 2026-10-19 随三课制整删：finalChallengeDone 字段/MarkFinalChallengeDone/
@@ -21,58 +22,66 @@ namespace CardCore
     /// </summary>
     public sealed class TutorialProgressManager
     {
-        /// <summary>基础教学关卡 id（与教学配置档 TutorialConfig.json 条目、BattleEntry.TutorialId 缺省一致）。
+        /// <summary>基础教学关卡 id（与教学配置档 TutorialConfig1.json 条目、BattleEntry.TutorialId 缺省一致）。
         /// 2026-10-16 教学一改版：两段式基础教学回炉重造（介绍段+攻防段），重新进序列第一位；
         /// 旧长教学的「不进序列」口径随之退役。</summary>
         public const string BasicsId = "basics";
 
-        /// <summary>第二课·关键词课关卡 id（2026-11-09 建·2026-11-11 升格教学二）：basics 之后、advanced 之前的
-        /// 脚本化教学局——17 个关键词（先攻/连击/碾压/溅射/缴械/警戒/隐密/帷幕/吸血/系命/再生/
-        /// 守护/剧毒/病原体/绝缘体/不灭/狩猎）11 段对照演示（TutorialConfig4.json 条目）。
+        /// <summary>第二课·效果分类关卡 id（2026-11-09 建·2026-11-11 升格教学二·2026-12-15
+        /// 教学二重做为主动效果分类课）：basics 之后、conditional_branching 之前的脚本化教学局
+        /// （TutorialConfig2.json 条目）——四段：①生物主动效果（扣费/横置/激励重置后再次发动）
+        /// ②法术速度（对手 2 速卡 → 寒冬连锁 → 冻结地导致支付失败）③法术抉择（教学法术·14
+        /// 三模式）④总结（completeOnConfirm 收尾）。原 17 关键词课已归档至
+        /// TideSim/Fixtures/TutorialConfigKeywordLegacy.json（不随 TutorialLibrary 装载，仅回归）。
         /// 进 CourseOrder 后已通关老档 IsTutorialDone 翻回 false（教学按钮重现/联机重新门禁）——
-        /// 补完本课即恢复，设计使然。</summary>
-        public const string BasicsPlusId = "basics_plus";
+        /// 补完本课即恢复，设计使然。2026-12-15 进度标识由 basics_plus 改为 effect_category，旧档残留
+        /// basics_plus 失效（需重上本课）。</summary>
+        public const string EffectCategoryId = "effect_category";
 
-        /// <summary>第四课·自动效果关卡 id（2026-12-13 建·连接光环与全局光环）：脚本化教学局教两种不用发动的
+        /// <summary>原教学四·自动效果关卡 id（2026-12-13 建·连接光环与全局光环）：脚本化教学局教两种不用发动的
         /// 自动效果——连接光环（箭头指着谁谁受益、没指着的不受益、来源离场即失效）与全局光环（合成界面写作
         /// 「范围光环」：改写规则的仪典 + 压低对面全体属性；同名全场只能有一个、载体离场即失效）
         /// （TutorialConfigAutoEffects.json 条目，教学卡在 TutorialData）。2026-12-13 建课前为六课制的预留
         /// 编号位；入 CourseOrder 后已通关老档 IsTutorialDone 翻回 false（教学按钮重现/联机重新门禁）——
-        /// 补完本课即恢复，与 2026-11-09 加教学二同口径。</summary>
+        /// 补完本课即恢复，与 2026-11-09 加教学二同口径。2026-12-15 新五课制移出 CourseOrder（配置与
+        /// 常量保留，不计入 IsTutorialDone，也不在主菜单进度按钮出现）。</summary>
         public const string AutoEffectsId = "auto_effects";
 
-        /// <summary>第五课·做卡与卡组关卡 id（2026-12-13 建）：教学五——聚光灯强引导带玩家走通三个合成界面
+        /// <summary>第四课·自研卡组关卡 id（2026-12-13 建·2026-12-15 由第五课提前到第四课）：
+        /// 聚光灯强引导带玩家走通三个合成界面
         ///（效果合成器 → 卡牌编辑器 → 卡组构筑），新建一个效果 → 新建一张含该效果的卡 → 保存一套含该卡的卡组。
-        /// 无战斗剧本、不是 TutorialConfig 战斗条目——步骤表在 TutorialConfig5.json 的 creationGuide 字段，
+        /// 无战斗剧本、不是 TutorialConfig 战斗条目——步骤表在 TutorialConfig4.json 的 creationGuide 字段，
         /// 走查机制=TutorialCreationFlow（差集检查点+步骤机）+ CreationGuide（聚光灯覆盖层）；
         /// 主菜单教学按钮对下一课=本 id 分流到 CreationGuide.Start（不经 StartTutorialBattle）。
         /// 旧取消版创作课 id「chuangzuo」（2026-10-17 退出序列）随本课建立作废：旧档 completed 残留惰性不认。</summary>
         public const string CreationLessonId = "creation";
 
-        /// <summary>第三课·主动效果关卡 id（2026-10-19 建·2026-11-11 重编号教学二→教学三）：脚本化教学局教
+        /// <summary>第三课·条件分支关卡 id（2026-10-19 建·2026-11-11 重编号教学二→教学三·2026-12-15
+        /// 新五课制中位于效果分类之后，主标题改条件分支）：脚本化教学局教
         /// 主动效果——消灭/封被动类法术、倒计时、运势、拼点、死亡计数、元素充盈、团结、诅咒/祝福、
-        /// 有限分支（金框提示）（TutorialConfig2.json 条目，教学卡在 TutorialData；光环/规则光环内容
-        /// 自 2026-12-13 起归教学四 auto_effects，本课配置不含）。2026-10-21 进度标识由拼音 jinjie
-        /// 改英文 advanced——旧档 completed 残留 jinjie 失效（需重上第二课）；教学卡组/语音资产
-        /// 仍按 jinjie 文件名寻址，与本 id 无耦合。</summary>
-        public const string AdvancedId = "advanced";
+        /// 有限分支（金框提示）（TutorialConfig3.json 条目，教学卡在 TutorialData；光环/规则光环内容
+        /// 已移出五课序列，本课配置不含）。进度/语音标识 2026-12-15 改为 conditional_branching——旧档
+        /// completed 残留旧标识失效（需重上本课）。</summary>
+        public const string ConditionalBranchingId = "conditional_branching";
 
-        /// <summary>第六课·毕业连战关卡 id（2026-10-18 建·2026-11-02 改版为预组三连战
-        /// LunzhuanGauntlet（Boss 战退役）·2026-11-11 重编号教学三→教学四·2026-12-13 随教学五插入与
-        /// 教学四预留位再挪为教学六）：走战场五段式开局（掷币+战场选卡组·BattleOpeningDirector），
-        /// 三场全胜过课。课序挪位不改 id——旧档 completed 天然兼容（旧档残留 lunzhuanAttempted 键
-        /// 2026-10-21 随判据退役，反序列化自动忽略）。</summary>
-        public const string LunzhuanId = "lunzhuan";
+        /// <summary>第五课·毕业连战关卡 id（2026-10-18 建·2026-11-02 改版为预组三连战
+        /// GraduationGauntlet（Boss 战退役）·2026-11-11 重编号教学三→教学四·2026-12-13 随教学五插入与
+        /// 教学四预留位再挪为教学六·2026-12-15 自动效果课移出五课序列后顺延为教学五，进度标识改为
+        /// graduation）：走战场五段式开局
+        ///（掷币+战场选卡组·BattleOpeningDirector），
+        /// 三场全胜过课。2026-12-15 id 改为 graduation——旧档 completed 残留旧标识失效（需重上本课；
+        /// 旧档残留的连战进行中键 2026-10-21 随判据退役，反序列化自动忽略）。</summary>
+        public const string GraduationId = "graduation";
 
-        /// <summary>新手课程序列（2026-11-11 重编号：basics_plus 升格教学二；2026-12-13 六课制：教学四
-        /// auto_effects 建课入序、创作课以 creation 重建为教学五、毕业连战顺延教学六）：
-        /// basics 攻防 → basics_plus 关键词 → advanced 主动效果 → auto_effects 自动效果〔连接光环与
-        /// 全局光环〕→ creation 做卡与卡组 → lunzhuan 毕业连战，
+        /// <summary>新手课程序列（2026-12-15 新五课制：基础战斗 → 效果分类 → 条件分支 → 自研卡组 → 毕业连战；
+        /// 自动效果课由课序移出）：
+        /// basics 基础战斗 → effect_category 效果分类 → conditional_branching 条件分支 →
+        /// creation 自研卡组 → graduation 毕业连战，
         /// 全部完成=教学整体完成（IsTutorialDone）。
         /// 旧取消版创作课 id「chuangzuo」（2026-10-17 取消，2026-12-13 以 creation 重建）：旧档 completed
         /// 残留惰性、currentTutorial=chuangzuo 序列外自动作废（NextTutorialId 现行口径）。</summary>
         public static readonly string[] CourseOrder =
-            { BasicsId, BasicsPlusId, AdvancedId, AutoEffectsId, CreationLessonId, LunzhuanId };
+            { BasicsId, EffectCategoryId, ConditionalBranchingId, CreationLessonId, GraduationId };
 
         private const string SAVE_FILE = "TutorialProgress.json";
 
@@ -111,19 +120,20 @@ namespace CardCore
         /// <summary>进行中的教学关卡 id（null=未开始/已完成）。</summary>
         public string CurrentTutorial => _data.currentTutorial;
 
-        /// <summary>新手课程序列（CourseOrder）是否全部完成（六课制现役六课全部完成=教学整体完成；教学四
-        /// auto_effects 入序后，已通关老档按加课先例翻回未完成，补完即恢复——与 2026-11-09 加教学二同口径）。</summary>
+        /// <summary>新手课程序列（CourseOrder）是否全部完成（2026-12-15 起五课制：现役五课全部完成=教学整体完成；
+        /// 换序/换标识后的旧档按序列首个未完成课续上）。</summary>
         public bool IsCourseCompleted
             => CourseOrder.All(id => _data.completedTutorials.Contains(id));
 
-        /// <summary>教学整体完成（2026-12-13 起六课制：CourseOrder 全完成即完成——结业镜像局环节早已退役）——
+        /// <summary>教学整体完成（2026-12-15 起五课制：CourseOrder 全完成即完成——结业镜像局环节早已退役）——
         /// 主菜单解除门禁（教学按钮隐藏、联机入口外露）的判据。</summary>
         public bool IsTutorialDone => IsCourseCompleted;
 
         /// <summary>主菜单是否门禁（true=只显示教学按钮；教学未完成期间）。</summary>
         public bool ShouldGateMainMenu => !IsTutorialDone;
 
-        /// <summary>教学五·做卡与卡组走查状态（2026-12-13 以 creation 重建；曾为旧创作课 chuangzuo 的休眠机制）。
+        /// <summary>教学四·自研卡组走查状态（2026-12-13 以 creation 重建；2026-12-15 由教学五提前到教学四；
+        /// 曾为旧创作课 chuangzuo 的休眠机制）。
         /// null=未开课；差集判定「新建」的开课基线 + 宏检查点进度 + 解说段续课步。</summary>
         public CreationLessonData Creation => _data.creation;
 
@@ -158,7 +168,7 @@ namespace CardCore
             SaveAndNotify();
         }
 
-        /// <summary>教学五走查状态写入（TutorialCreationFlow 专用：宏检查点推进/解说段续课步变化时整组替换落档）。</summary>
+        /// <summary>教学四走查状态写入（TutorialCreationFlow 专用：宏检查点推进/解说段续课步变化时整组替换落档）。</summary>
         public void WriteCreationState(CreationLessonData creation)
         {
             _data.creation = creation;
@@ -233,11 +243,12 @@ namespace CardCore
         {
             public List<string> completedTutorials = new List<string>();
             public string currentTutorial;
-            public CreationLessonData creation; // 教学五走查状态（null=未开课；旧档缺列兼容）
+            public CreationLessonData creation; // 教学四走查状态（null=未开课；旧档缺列兼容）
         }
     }
 
-    /// <summary>教学五·做卡与卡组走查状态（2026-12-13 以 creation 重建；旧创作课 chuangzuo 2026-10-17 取消后
+    /// <summary>教学四·自研卡组走查状态（2026-12-13 以 creation 重建·2026-12-15 由教学五提前到教学四；
+    /// 旧创作课 chuangzuo 2026-10-17 取消后
     /// 休眠至今）：差集判定「新建」的开课基线 + 宏检查点进度（单调推进）+ 解说段续课步。
     /// 属主=TutorialProgressManager（单存档单源）；读写逻辑在 TutorialCreationFlow。</summary>
     [Serializable]

@@ -234,11 +234,11 @@ namespace CardCore
         // OnBoardActiveSpeedBonus 算速口（PendingEffect.Create 与 PushAttackDeclaration 两消费点）同批退役。
         // 轮回/时光仪典（DoubleTurn：双人连两回合）已删（2026-10-29 阶段3a）——额外回合改走
         // TakeExtraTurn 原子行（7da143c9 彼时可叠加；现行行 2026-11-02 定案不可叠加），表行/常量/映射/OnTurnEnd 结算块同批退役。
-        // 纳川仪典 2026-10-30 改版：手牌上限不再固定 15，改 +自己蓝色地牌数（动态）。
-        // 短名承袭不动（存量卡数据 str 兼容）。涌泉仪典（疲劳免疫）同日晚表行删除——常量与替代件
+        // 纳川仪典（HandLimitNoFatigue，2026-10-30 改版为手牌上限+自己蓝色地牌数）2026-12-15 整链删除——
+        // 表行 0df10778/常量/枚举位/类型映射/修改链注册/合成器映射/训练卡同批退役。
+        // 涌泉仪典（疲劳免疫）同日晚表行删除——常量与替代件
         // 曾按 AdditionalEnergy 先例代码侧保留（教学三课 Boss 直挂专用），2026-11-02 随教学三
         // 连战改版（boss 战退役）零引用整链删除（常量/重挂注册/FatigueImmunityReplacement）。
-        public const string HandLimitNoFatigue = "HandLimitNoFatigue"; // 纳川仪典（手牌上限+自己蓝色地牌数）
 
         // ---- 负面光环仪典族已整族退役：毒蚀（CombatToxin 受伤叠毒素）/霜蚀（CombatFreeze
         // 攻击后横置）2026-11-02 用户定案删除（无特色）——常量/枚举位/类型映射/
@@ -327,7 +327,6 @@ namespace CardCore
             { AtomicEffectType.AuraOverflowLife, HealOverflow },
             { AtomicEffectType.AuraDamageClamp, DamageCap },
             { AtomicEffectType.AuraGraveRevive, GraveyardPlay },
-            { AtomicEffectType.AuraHandLimit, HandLimitNoFatigue },
             { AtomicEffectType.AuraBleed, HealInversion },
             { AtomicEffectType.AuraNoAttack, NoAttackAura },
             { AtomicEffectType.AuraNoGuard, NoGuardAura },
@@ -422,8 +421,8 @@ namespace CardCore
                 //（禁非生物令 2026-10-30 表行删除，闸门同批退役）
                 RuleHooks.RegisterPlayRestriction(new NoLowCostPlayRestriction());
                 RuleHooks.RegisterPlayRestriction(new NoHighCostPlayRestriction());
-                // 纳川：手牌上限 +自己蓝色地牌数（修改链，实时查询；2026-10-30 改版前=固定 15）
-                RuleHooks.RegisterHandLimitModifier(new HandLimitModifier());
+                // 手牌上限修改链：纳川仪典（HandLimitModifier）2026-12-15 整链删除——
+                // 现无现役修改器；RuleHooks.IHandLimitModifier 扩展点保留（测试夹具用）
             }
 
             var bus = EventManager.Instance;
@@ -627,7 +626,7 @@ namespace CardCore
             var zm = core?.ZoneManager;
             if (zm == null) return;
 
-            // 己方绿色地牌数（元素池内锁色=绿的地牌——同纳川蓝色地牌计数口径）
+            // 己方绿色地牌数（元素池内锁色=绿的地牌——持有口径，横置与否不计）
             int greenLands = core.ElementPool.GetPool(turnPlayer)?.PooledCards
                 ?.Count(pc => pc != null && pc.LockedColor == ManaType.Green) ?? 0;
 
@@ -699,7 +698,7 @@ namespace CardCore
             // 2026-11-07 改版（2026-10-31 旧版=攻击/生命共用灰色地牌单阈值）：攻击>己方红色地牌数
             // 或生命>己方绿色地牌数的生物禁放（印刷值），等于放行（同归土"费用≤绿地数含等号"口径；
             // 双色各 0 时仅剩 0 攻 0 血生物可放）。地牌计数=元素池内 LockedColor 对应色的地牌
-            //（同纳川蓝地/归土绿地口径）。
+            //（同归土绿地计数口径）。
             public bool CanPlay(GameCore core, Player player, Card card, Zone fromZone)
             {
                 if (!RuleAuraSystem.ScopeHits(NoCreatureAura, player)) return true;
@@ -750,19 +749,8 @@ namespace CardCore
             public string RejectText => "禁高费令生效——原始费用超过对手地牌数（不含临时元素）的牌不可打出";
         }
 
-        // ============ 纳川仪典（2026-10-30 改版）：手牌上限 + 自己蓝色地牌数（动态实时查询）。
-        // 固定双方规则——双方光环各自按各自蓝色地牌数提升（疲劳免疫已随涌泉表行删除退役）。 ============
-
-        private sealed class HandLimitModifier : IHandLimitModifier
-        {
-            public int Modify(Player player, int currentLimit)
-            {
-                if (!RuleAuraSystem.ScopeHits(HandLimitNoFatigue, player)) return currentLimit;
-                var pool = GameCore.Instance?.ElementPool?.GetPool(player);
-                int blueLands = pool?.PooledCards?.Count(pc => pc != null && pc.LockedColor == ManaType.Blue) ?? 0;
-                return currentLimit + blueLands;
-            }
-        }
+        // ============ 纳川仪典（HandLimitModifier：手牌上限 + 自己蓝色地牌数）2026-12-15 整链删除。
+        // 手牌上限规则本体（基值 7 / 自己回合无上限）未动。 ============
 
         // ============ 离散仪典（原蚕褪，2026-10-04 改版）：单次伤害二值离散——
         // 超过 5 改为 5、低于 5 改为 3（恰为 3/5 不动；生物与角色同门） ============

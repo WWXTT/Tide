@@ -294,7 +294,7 @@ namespace TideSim
                         Assert(p1.Life < 30, $"④ 攻击真实结算（蓝脸被打开：{p1.Life} < 30）");
                         Assert(_fullness.Count == 0, $"④ 零充盈播报——差恰=2 也不评估：非施放动作无评估口（实际 {_fullness.Count}）");
                         Assert(_monumentDamage.Count == 0, $"④ 零碑伤（实际 {DescribeDamage()}）");
-                        Assert(Life(Unit(core, p2, "教学·8")) == 7, "④ 教学·8 无伤存活（蓝无单位无反伤）");
+                        Assert(Life(Unit(core, p2, "教学生物·8")) == 7, "④ 教学生物·8 无伤存活（蓝无单位无反伤）");
                         break;
 
                     case "once-per-turn":
@@ -343,7 +343,7 @@ namespace TideSim
                             $"⑦ 红生命 30（深潭碑=召唤不产碑伤；实际 {p2.Life}）");
                         Assert(CountIn(core, p1, Zone.Graveyard, "寒冬") == 1
                                && (core.ZoneManager.GetCards(p1, Zone.Hand) ?? new List<Card>()).Count == 0,
-                            "⑦ 寒冬进墓、蓝手牌 0（弃牌代价吃掉教学·3——剔除施放中本卡的口径）");
+                            "⑦ 寒冬进墓、蓝手牌 0（弃牌代价吃掉【教学生物·3】——剔除施放中本卡的口径）");
                         break;
 
                     case "winter-four-mana-no-trigger":

@@ -192,7 +192,7 @@ namespace TideSim
 
                     case "blood-hit-7hp":
                         Assert(In(core, p1, Zone.Graveyard, "血偿") != null, "② 血偿对 7 血目标：出手（已进墓地）");
-                        Assert(Life(Unit(core, p2, "教学·8")) == 2, "② 5 伤砸在 7 血单位身上（7→2）");
+                        Assert(Life(Unit(core, p2, "教学生物·8")) == 2, "② 5 伤砸在 7 血单位身上（7→2）");
                         break;
 
                     case "post-combat-blood-finisher":
@@ -229,7 +229,7 @@ namespace TideSim
                     case "blood-face-no-cards":
                         Assert(In(core, p1, Zone.Hand, "血偿") == null, "⑥ 血偿：无牌可出 → 主阶段打出（不在手）");
                         Assert(p2.Life == 25, $"⑥ 5 伤打脸（30→25，实际 {p2.Life}）");
-                        Assert(Life(Unit(core, p2, "教学·3")) == 1, "⑥ 小怪没吃伤害（仍 1 血）");
+                        Assert(Life(Unit(core, p2, "【教学生物·3】")) == 1, "⑥ 小怪没吃伤害（仍 1 血）");
                         break;
 
                     case "wave-split-guard":

@@ -188,14 +188,16 @@ namespace TideSim
                 return red == 0 && blue == 0 && free == 0 ? 0 : 1;
             }
 
-            // 教学二关键词课回归（2026-11-09 建·2026-11-11 升格教学二）：basics_plus 配置结构 + 11 段引擎断言。
+            // 旧关键词课归档回归（2026-11-09 建·2026-12-15 原教学二关键词课归档为 keyword_legacy）：
+            // TutorialConfigKeywordLegacy.json 配置结构 + 11 段引擎断言（不随教学二装载）。
             // 独立参数（不并入 --tutorial-scenario 聚合）——段2 碾压「结界主目标直毁→
             // 邻格溅射落空」为已知引擎×文本不符（见 docs/教学一进阶·引擎不符清单.md），两条红
             // 待引擎补齐后转绿再并入聚合口。
             if (args.Length > 0 && args[0] == "--keyword-scenario")
                 return KeywordTutorialCheck.Run();
 
-            // 教学四光环课回归（2026-12-13 建）：auto_effects 配置结构 + 光环引擎断言（连接光环/全局光环）。
+            // 光环课回归（2026-12-13 建）：auto_effects 配置结构 + 光环引擎断言（连接光环/全局光环；2026-12-15
+            // 自动效果课移出五课序列，配置与回归入口保留）。
             // 独立参数（不并入 --tutorial-scenario 聚合）——与 --keyword-scenario 同口径。
             if (args.Length > 0 && args[0] == "--aura-scenario")
                 return AuraTutorialCheck.Run();
@@ -243,8 +245,8 @@ namespace TideSim
             Console.WriteLine("  TideSim --blue-winter-check   蓝策略闸（2026-11-30 v4：5 地/5 费硬门槛 8 项判定断言）");
             Console.WriteLine("  TideSim --blue-winter-ab      新旧蓝策略 A/B（同卡组，先后手各 100；--games 200）");
             Console.WriteLine("  TideSim --tutorial-scenario   教学式固定盘面回归（红快攻7场景 + 蓝充盈9场景 + 自由分支10场景）");
-            Console.WriteLine("  TideSim --keyword-scenario    教学二关键词课回归（basics_plus 结构 + 11 段引擎断言）");
-            Console.WriteLine("  TideSim --aura-scenario       教学四光环课回归（auto_effects 结构 + 连接光环/全局光环引擎断言）");
+            Console.WriteLine("  TideSim --keyword-scenario    旧关键词课归档回归（keyword_legacy 结构 + 11 段引擎断言）");
+            Console.WriteLine("  TideSim --aura-scenario       光环课回归（auto_effects 结构 + 连接光环/全局光环引擎断言；配置保留）");
             Console.WriteLine("  TideSim --tutorial-guide-audit 教学表现层审计（四档 guide mask/highlight/pause 静态校验）");
             Console.WriteLine("  TideSim --tutorial-deferred-start 教学一延迟起跳回归（掷币前无回合·deferStart 契约+配置守护）");
             Console.WriteLine("  TideSim --hunt-reset          狩猎探针（生物∪角色比生命择敌 + 横置强击 + 击杀重置 + 幂等）");

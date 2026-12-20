@@ -1,9 +1,10 @@
 {
   "completedTutorials": [
     "basics",
-    "basics_plus",
-    "advanced",
-    "lunzhuan"
+    "effect_category",
+    "conditional_branching",
+    "creation",
+    "graduation"
   ],
   "currentTutorial": null
 }

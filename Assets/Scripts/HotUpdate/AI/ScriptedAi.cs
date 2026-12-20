@@ -20,8 +20,9 @@ namespace SynergyUI
     /// <summary>
     /// 教学固定策略驱动器（2026-10-02 教学模式）：按 TutorialConfig.aiScript 逐回合精确执行机器人动作——
     /// 与 SimpleAI 的动作耗尽相反：剧本说什么做什么，多余动作一概不做（教学节奏完全可控）。
-    /// 时序镜像 SimpleAI.TakeTurnAsync：跳产元素阶段 → 逐条执行剧本（出牌前横置全部元素、出牌后排干栈
-    /// 结算付费；攻击后 await SettleResponseWindowAsync——人类玩家可弹窗响应）→ 排干栈 → 结束回合。
+    /// 时序镜像 SimpleAI.TakeTurnAsync：跳产元素阶段 → 逐条执行剧本（出牌前横置全部元素；出牌默认
+    /// DrainStack 直接结算，action.awaitResponse=true 时改 await SettleResponseWindowAsync 给人类
+    /// 响应窗——2026-12-15 教学二法术速度演示；攻击后 await SettleResponseWindowAsync）→ 排干栈 → 结束回合。
     /// 找牌口径：按 Card.ID 定位（实例 ID 唯一——教学同 id 多张经 Seeder 摆场唯一化
     /// 为衍生物式 `模板#N`，2026-10-17 用户定案）；动作失败记日志继续
     /// （引擎契约：不付费、卡留手）；该回合无剧本=直接结束回合（教学局不卡死）。
@@ -167,8 +168,12 @@ namespace SynergyUI
                     bool ok = GameActions.PlayCard(core, me, card, targets,
                         Zone.Hand, action.mode, null, counts, out var reason);
                     if (!ok) return LogResult(action, false, $"出牌被拒：{reason}");
-                    GameActions.DrainStack(core); // cast 已上栈：双 Pass 结算付费（AI 无响应；
-                                                   // 付费步系统自动横置地牌——2026-10-11 现取现用）
+                    if (action.awaitResponse)
+                        await GameActions.SettleResponseWindowAsync(core); // 教学二：对手 2 速卡
+                                            // 解放响应窗给人类连锁；结算付费仍延后到响应窗收口
+                    else
+                        GameActions.DrainStack(core); // 旧口径：cast 已上栈，双 Pass 直接结算付费
+                                                       //（AI 无响应；付费步系统自动横置地牌）
                     return true;
                 }
                 case "attack":
@@ -353,4 +358,3 @@ namespace SynergyUI
         }
     }
 }
-
