@@ -296,7 +296,7 @@ namespace CardCore.AI.NeuralEnv
             Features = Array.Empty<float>();
             if (core == null || me == null || core.IsGameOver) return;
             var engine = core.StackEngine;
-            if (engine == null || engine.IsEmpty || engine.IsResolving) return;
+            if (engine == null || engine.IsEmpty || (engine.IsResolving && !engine.NestedWindowActive)) return; // 结算窗在途（2026-12-23 P3）=合法响应窗（候选由收集口按窗模式过滤）
             if (engine.CurrentPriorityHolder != me) return;
             _core = core;
             _me = me;

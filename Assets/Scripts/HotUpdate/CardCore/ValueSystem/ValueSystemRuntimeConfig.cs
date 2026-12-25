@@ -176,10 +176,13 @@ namespace CardCore
     {
         public float InitialLife = 30f;                  // 初始生命（Reset 跨局复位同用）
         public float OpeningHandSize = 6f;               // 起手手牌数（双方对称抽满；引擎不补抽）
-        public float DefaultHandLimit = 7f;             // 手牌上限基值（2026-11-18 定案：7；自己回合中无上限，自己回合末超 7 弃墓、对手回合中超 7 入除外区；2026-12-15 删纳川仪典后无现役修改器）
+        public float DefaultHandLimit = 7f;             // 手牌上限基值（2026-11-18 定案 7；**2026-12-23 D3 改版**：任意回合中均无上限，自己回合结束超 7 弃墓——旧「对手回合中超 7 入除外区」退役；2026-12-15 删纳川仪典后无现役修改器）
         public float BattlefieldCapacityPerPlayer = 10f;  // 每玩家战场单位容量（=单位区 5+5；2026-12-04 原场地格 (1,2)/(6,4) 复用为第 10 格；BoardLayout.UnitCellsPerPlayer 单源引用）
         public float LandCurveCap = 10f;                 // 标准地牌槽曲线自然封顶 [1..cap]（2026-10-15：7→10，每次回合开始双方同步 +1；成长等效果增加在此之外无限制）
-        public float SecondPlayerTempArmorBonus = 10f;   // 后手开局临时护甲补偿（2026-12-03 改版：原 SecondPlayerArmorBonus=5 永久护甲退役——改挂 TempArmorCounter 10 层；**2026-12-04 改版：生效消耗 + 对手回合结束整清**，不再持有者自己回合末；本地木桩/联机/教学/headless 开局注入共用 GameCore.SecondPlayerTempArmorBonus 单口）
+        public float SecondPlayerArmorBonus = 5f;        // 后手开局**永久护甲**补偿层数（ArmorCounter；2026-12-23 D2 回迁：2026-12-03 的「10 层临时护甲、对手回合末整清」
+                                                        // 退役——10 层让先手 T1 攻击恒零推进（红 T1 可用伤害 ≤9 打不穿），逼出脚本硬编码「先手 T1 不进攻」，
+                                                        // 是伪选择；改回 +5 永久护甲，T1 攻击有真实推进。本地木桩/联机/教学/headless 开局注入共用
+                                                        // GameCore.SecondPlayerArmorBonus 单口；临时护甲原子（AddTempArmor/TempArmorCounter）本身保留供卡牌投放）
         /// <summary>自馈闸门（2026-10-30 用户定案）：同一来源实例+效果 Id 每回合最多触发次数——
         /// 效果已无「一回合一次」限制，本值只用于截断自循环（抽牌时抽牌/受伤时造成伤害等）。
         /// 常规触发远低于 30；引擎载荷与结界耐久经济不叠闸（各自天然上限）。</summary>

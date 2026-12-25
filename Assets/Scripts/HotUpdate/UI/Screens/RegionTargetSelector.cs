@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using CardCore;
+using GameBoard;
 using Tide.HotUpdate;
 using UnityEngine;
 using UnityEngine.UI;
@@ -33,8 +34,20 @@ namespace SynergyUI
     /// 候选扩散波（2026-11-01 用户定案）：开窗期对候选地块逐帧补点亮生物可行动同款扩散波
     ///（SetUnitGlow 己方蓝口径——对账 ClearAll 会清波故逐帧回补，同 BattleCellPicker 先例）；
     /// 关窗随面片一并逐格 ClearUnitGlow。候选提示=波、选中标记=红面片，两层各管各。
-    /// 角色候选（2026-10-16）：Player 实体→卡名【己方/对方角色】的 Hero 型占位卡（注入
-    /// isLocalPlayer 判侧；ACardView 对 Hero 藏 type 区=不带生物立绘槽）。
+    /// 候选路由拆分（2026-12-20 用户定案）：战场候选（场上单位/施放立牌/角色——牌库折叠的区域格
+    /// 同为角色实体，引擎口径「角色格即区域格」）走战场格点选（BoardSelectionActive，BattleScreen
+    /// 在普通格路由前喂 TryPickBoardTarget，非候选格吞掉）；**压缩区域**（墓地/元素池/手牌/除外等
+    /// 多卡叠一格的区域，宿主 BoardCellOf 按 Zone.Battlefield 闸——元素池地牌在 BoardState 也有格但
+    /// 同色叠一格不可点选分辨）仍走 ACard 列表行，行为不变。
+    /// 战场目标箭头（2026-12-20 补充定案）：盘面候选窗=召唤选格同款交互——箭头自**效果发出者**
+    ///（PromptSource：场上单位=其格、角色=角色格、手牌施放=选择方角色格）拉向指针，悬停候选格变绿；
+    /// **只有单个作用目标（MaxCount=1）点格即确认**；多目标点格=切换选中、点「确定」收口（选数交互
+    /// 不变）；AllowCancel 请求右键/ESC=取消。放地/出牌选格（BattleCellPicker）、压缩区域单选多选、
+    /// 不可见区域自动取——全部不在此径、行为不变。分段原子两段问选（护盾猛击：参照→受体）=两次独立
+    /// 请求，横幅随各请求各弹一次。
+    /// 混合请求=同一窗双入口（棋盘候选亮波+格点选，区域候选列卡面行），全程按原候选下标
+    /// Toggle/回传（引擎 MapIndices 语义不变，联机协议候选索引不动）。角色不再伪装成 Hero 卡面
+    ///——列表兜底行只写文字（无 Hero 型占位卡）。
     /// </summary>
     public sealed class RegionTargetSelector : ITargetSelectorEx
     {
@@ -87,6 +100,14 @@ namespace SynergyUI
         private string _title;
         private string _prompt; // 选择/响应提示全文（Run 写入·RefreshLabel 与计数合并渲染）
         private bool _busy;
+        private bool _boardSelectionActive;
+        private readonly List<(int candidateIndex, int x, int z)> _boardCandidates = new List<(int, int, int)>();
+        // ==== 战场目标箭头（2026-12-20 补充：盘面候选窗同召唤选格交互，BattleAttackArrow 独占实例） ====
+        private readonly BattleAttackArrow _aimArrow = new BattleAttackArrow();
+        private (int x, int z)? _aimOriginCell;    // 箭头起点格（效果发出者所在格；null=本窗无盘面候选不画）
+        private Vector3 _aimOriginWorld;           // 起点世界锚（开窗算一次；BattleBoardGrid.WorldPositionOf）
+        private bool _aimAllowCancel;              // 箭头期右键/ESC=取消（仅 AllowCancel 请求；强制选择误触不代选）
+        private int _boardOpenFrame = -1;          // 开窗帧号（同帧的确认点击不当作选择——开启点击漏入防）
         private UniTaskCompletionSource<List<int>> _activeTcs; // 在途选择收口口（Cancel 用）
         private UniTaskCompletionSource<string> _activeTextTcs; // 在途文本输入窗收口口（ForceIdle 清算用）
         private UiKit.Modal _activeTextModal;                   // 在途文本输入窗本体（同上）
@@ -100,10 +121,68 @@ namespace SynergyUI
         /// 未在途=无操作。</summary>
         public void Cancel() => _activeTcs?.TrySetResult(new List<int>());
 
+        /// <summary>当前目标请求由战场格接管，BattleScreen 在普通格点击路由前消费输入。</summary>
+        public bool BoardSelectionActive => _boardSelectionActive;
+
+        /// <summary>切换战场候选格选择（点格即选——召唤选格同款）：**单目标请求（MaxCount=1）点格即确认
+        /// 收口**（2026-12-20 用户定案：只有单个作用目标一点即定）；多目标请求点格=切换选中、由「确定」键
+        /// 收口（选数交互不变——多选不自动确认，玩家可换选）。非候选格点击也由调用方吞掉，避免选择期间
+        /// 触发其它棋盘操作。开窗同帧的点击不当作选择（开启点击若漏入棋盘路由会被当成首轮点选）。</summary>
+        public bool TryPickBoardTarget(int x, int z)
+        {
+            if (!_boardSelectionActive) return false;
+            if (Time.frameCount == _boardOpenFrame) return true;
+            for (int i = 0; i < _boardCandidates.Count; i++)
+            {
+                var c = _boardCandidates[i];
+                if (c.x != x || c.z != z) continue;
+                int before = _picked.Count;
+                Toggle(c.candidateIndex);
+                RefreshLabel();
+                if (_max == 1 && _picked.Count > before)
+                    _activeTcs?.TrySetResult(Sorted()); // 单目标=点格即定（多目标不自动确认，走「确定」键）
+                break;
+            }
+            return true;
+        }
+
+        /// <summary>实体候选选择入口（联机反问用；本地 SelectAsync 组装后直走核心）。labels 与
+        /// reticles 按原候选下标对齐：reticles[x] 有值=战场候选（单位/施放立牌/角色格）走棋盘点选，
+        /// 空=区域候选走 labels 文字行（网络路径无实体，最小卡面）。混合候选同窗双入口，
+        /// 回传下标=原候选下标（协议语义不动）。aimOrigin=箭头起点格（效果发出者格；网络请求不带
+        /// PromptSource，调用方按本端角色格给；null=回落本地己方角色格）。</summary>
+        public async UniTask<List<int>> SelectEntityIndicesAsync(IReadOnlyList<string> labels,
+            IReadOnlyList<(uint id, int x, int z)?> reticles, int min, int max,
+            string title, string hint, bool allowCancel, float timeoutSeconds, (int x, int z)? aimOrigin = null)
+        {
+            if (labels == null || labels.Count == 0 || reticles == null
+                || reticles.Count != labels.Count || max <= 0)
+                return new List<int>();
+            int n = labels.Count;
+            var items = new List<CardOverlayItem>(n);
+            bool anyBoard = false;
+            for (int i = 0; i < n; i++)
+            {
+                if (reticles[i].HasValue) { anyBoard = true; items.Add(null); continue; }
+                items.Add(new CardOverlayItem { Key = "L" + i, Name = labels[i] });
+            }
+            var entries = new List<PickEntry>(n);
+            for (int i = 0; i < n; i++) entries.Add(new PickEntry { CandidateIndex = i, Item = items[i] });
+            string prompt = string.IsNullOrWhiteSpace(hint) ? title : hint;
+            if (!anyBoard)
+                return await Run(entries, null, min, max, title, timeoutSeconds, prompt, allowCancel); // 纯区域候选=既有最小卡面路径
+            var boardReticles = new (uint id, int x, int z)?[n]; // IReadOnlyList 无 Linq——手工定长拷贝
+            for (int i = 0; i < n; i++) boardReticles[i] = reticles[i];
+            return await RunEntitySelection(entries, boardReticles, n, min, max, title, prompt, allowCancel, timeoutSeconds,
+                aimOrigin ?? BoardLayout.CharacterCell(0));
+        }
+
         /// <summary>跨局强制收口（2026-10-17 卡死根因修复）：退出/进屏时清算在途状态——
         /// Cancel 只解 tcs，若 Run 的收尾链因屏体拆除而孤悬，busy 与静态 IsOpen 会残留：
         /// IsOpen=true 把新局点击路由闭死（一切按「选择期」拦截）、busy=true 让后续窗口
-        /// 静默 AutoPick。此处不等收尾链，直接把三态钉回空闲（幂等，正常路径无操作）。</summary>
+        /// 静默 AutoPick。此处不等收尾链，直接把三态钉回空闲（幂等，正常路径无操作）。
+        /// 2026-12-20：盘面候选的红面片/候选波/目标箭头在此**先按登记逐项撤再置空**——收尾链孤悬时
+        /// 没人再撤，直接置空 _reticles 会把面片与波漏在盘上。</summary>
         public void ForceIdle()
         {
             ClosePreview(); // 预览态一并钉回（2026-10-26）
@@ -118,6 +197,17 @@ namespace SynergyUI
             _busy = false;
             IsOpen = false;
             OpenSinceRealtime = 0f;
+            HideBoardMarks(); // 红面片/候选波/箭头按登记撤（收尾链可能孤悬，不等它）
+            _boardSelectionActive = false; // 战场格点选态一并钉回（2026-12-20 拆分：残留会吞掉全部棋盘点击）
+            _boardCandidates.Clear();
+        }
+
+        /// <summary>屏体销毁时释放目标箭头网格/材质（BattleAttackArrow 独占实例；BattleScreen 退屏调，
+        /// 同 BattleCellPicker.Dispose 先例）。在途选择先按 ForceIdle 钉回。</summary>
+        public void Dispose()
+        {
+            ForceIdle();
+            _aimArrow.Dispose();
         }
 
         public RegionTargetSelector(RectTransform region, Func<Card, (int x, int z)?> boardCellOf = null,
@@ -202,53 +292,196 @@ namespace SynergyUI
         public async UniTask<List<int>> SelectAsync(TargetSelectionRequest request,
             IReadOnlyList<string> labels, float timeoutSeconds)
         {
-            var items = new List<CardOverlayItem>(labels.Count);
-            var reticles = new (uint id, int x, int z)?[labels.Count]; // 场上候选→面片登记（索引对齐）
-            for (int i = 0; i < labels.Count; i++)
-            {
-                var e = request.Candidates != null && i < request.Candidates.Count ? request.Candidates[i] : null;
-                if (e is Player p)
-                {
-                    // 角色候选（2026-10-16 定案）：非卡实体——卡名只写【己方/对方角色】，
-                    // Hero 型占位卡不带生物立绘槽（ACardView 藏 type 区）。
-                    // 2026-10-17 角色状态展示：stats 芯片带指示物（与 CardOverlayItem.FromHand 同滤法）
-                    //——选目标时可见角色当前状态（法术护盾/耐久类层）。
-                    var role = new CardOverlayItem
-                    {
-                        Key = "P" + i,
-                        Name = _isLocalPlayer != null && _isLocalPlayer(p) ? "【己方角色】" : "【对方角色】",
-                        Supertype = Cardtype.Hero,
-                    };
-                    foreach (var c in p.EnumerateCounters())
-                    {
-                        var spec = CardCore.Attribute.CounterRules.Find(c.Key);
-                        if (spec != null && spec.LayerRole == CardCore.Attribute.CounterLayerRole.Reading) continue;
-                        // 极性随规格（2026-11-30 states 染色：Positive 绿/Negative 红/Neutral 白）
-                        (role.CounterChips ??= new List<(string, int, CardCore.Attribute.CounterPolarity)>())
-                            .Add((string.IsNullOrEmpty(spec?.DisplayName) ? c.Key : spec.DisplayName, c.Value,
-                                spec?.Polarity ?? CardCore.Attribute.CounterPolarity.Neutral));
-                    }
-                    items.Add(role);
-                    if (_roleCellOf?.Invoke(p) is { } roleCell) // 选中角色→角色格出面片（2026-10-16 晚定案）
-                        reticles[i] = (RoleAimIdBase - (uint)i, roleCell.x, roleCell.z);
-                    continue;
-                }
-                var card = e as Card;
-                var it = card != null ? CardOverlayItem.FromLiveCard(card) : null;
-                // 墓地归属徽标（2026-11-02 洗回改版）：跨双方墓地的选择面按归属冠
-                // 【己方墓地】/【对方墓地】前缀——卡面本身无归属信息，混合候选须可辨别
-                //（【己方角色】前缀同款文案口径；非墓地卡不动）
-                if (it != null) PrefixGraveyardBadge(card, it, request.Chooser);
-                items.Add(it ?? new CardOverlayItem { Key = "L" + i, Name = labels[i] });
-                if (card != null && _boardCellOf?.Invoke(card) is { } cell) // 在场上（单位/施放立牌）
-                    reticles[i] = (card.RuntimeId, cell.x, cell.z);
-            }
-            // 提示并入 label-num（2026-10-17 定案）：效果发动的目标选择——buildPrompt 按 PromptSource/
-            // EffectId 渲染完整效果文直写面板；取消口=AllowCancel（主动效果「取消不发动」）
             string prompt = _buildPrompt != null ? _buildPrompt(request) : request.Title;
-            var entries = BuildPickEntries(request, items); // 归属×区域分组+隔断条目（2026-11-15 规格）
-            return await Run(entries, reticles, request.MinCount, request.MaxCount, request.Title, timeoutSeconds,
-                prompt, request.AllowCancel);
+            // 候选路由拆分（2026-12-20 用户定案）：战场候选（场上单位/施放立牌/角色格）整组切到
+            // 战场格点选；墓地/手牌等区域卡牌仍走 ACard 列表行；混合请求=同窗双入口（下标保序）。
+            if (request?.Candidates != null && request.Candidates.Count > 0 && labels != null
+                && request.Candidates.Count == labels.Count)
+            {
+                int n = labels.Count;
+                var items = new List<CardOverlayItem>(n);
+                var reticles = new (uint id, int x, int z)?[n];
+                bool anyBoard = false;
+                for (int i = 0; i < n; i++)
+                {
+                    var e = request.Candidates[i];
+                    if (e is Player player)
+                    {
+                        // 角色候选走战场角色格点选，不再伪装成 Hero 卡面（2026-12-20 拆分定案）；
+                        // 牌库折叠的区域格同为角色实体（引擎「角色格即区域格」口径，CollapseDeckZoneCells）。
+                        var rcell = _roleCellOf?.Invoke(player);
+                        if (rcell.HasValue)
+                        {
+                            reticles[i] = (RoleAimIdBase - (uint)i, rcell.Value.x, rcell.Value.z);
+                            anyBoard = true;
+                            items.Add(null);
+                            continue;
+                        }
+                        items.Add(new CardOverlayItem { Key = "L" + i, Name = (_isLocalPlayer != null && _isLocalPlayer(player) ? "【己方】" : "【对方】") + labels[i] }); // 未注入定位=文字行兜底（无 Hero 型占位卡）
+                        continue;
+                    }
+                    var card = e as Card;
+                    if (card != null && _boardCellOf?.Invoke(card) is { } cell)
+                    {
+                        reticles[i] = (card.RuntimeId, cell.x, cell.z);
+                        anyBoard = true;
+                        items.Add(null);
+                        continue;
+                    }
+                    var it = card != null ? CardOverlayItem.FromLiveCard(card) : null;
+                    // 墓地归属徽标（2026-11-02 洗回改版）：跨双方墓地的选择面按归属冠前缀（非墓地卡不动）
+                    if (it != null) PrefixGraveyardBadge(card, it, request.Chooser);
+                    items.Add(it ?? new CardOverlayItem { Key = "L" + i, Name = labels[i] });
+                }
+                var entries = BuildPickEntries(request, items); // Item=null 的战场候选不进列表行（下标保留）
+                if (anyBoard)
+                    return await RunEntitySelection(entries, reticles, n, request.MinCount,
+                        request.MaxCount, request.Title, prompt, request.AllowCancel, timeoutSeconds,
+                        ResolveAimOrigin(request.PromptSource, request.Chooser)); // 箭头自效果发出者格拉出
+                return await Run(entries, null, request.MinCount, request.MaxCount, request.Title,
+                    timeoutSeconds, prompt, request.AllowCancel);
+            }
+
+            // 实体信息缺失（候选/标签错位——理论不可达，兜底）：纯文字行最小卡面列表（无 Hero 占位卡）
+            var fbItems = new List<CardOverlayItem>(labels.Count);
+            for (int i = 0; i < labels.Count; i++)
+                fbItems.Add(new CardOverlayItem { Key = "L" + i, Name = labels[i] });
+            List<PickEntry> fbEntries;
+            if (request != null) fbEntries = BuildPickEntries(request, fbItems);
+            else
+            {
+                fbEntries = new List<PickEntry>(fbItems.Count);
+                for (int i = 0; i < fbItems.Count; i++)
+                    fbEntries.Add(new PickEntry { CandidateIndex = i, Item = fbItems[i] });
+            }
+            return await Run(fbEntries, null, request?.MinCount ?? 1, request?.MaxCount ?? 1,
+                request?.Title, timeoutSeconds, prompt, request?.AllowCancel ?? false);
+        }
+
+        /// <summary>实体候选选择核心（2026-12-20 路由拆分）：战场候选（reticles 有值）走棋盘点选
+        ///（BoardSelectionActive=true，BattleScreen 在普通格路由前喂 TryPickBoardTarget，非候选格吞掉）；
+        /// 区域候选（entries 中 Item!=null 的下标）走既有 ACard 列表行（BuildCard 模板克隆）。
+        /// 全战场候选=收起候选条（纯棋盘模式，视口隐藏）；混合=同窗双入口。全程按原候选下标
+        /// Toggle/回传（引擎 MapIndices 语义不变）。2026-12-20 补充：盘面候选窗画**效果来源→指针**
+        /// 目标箭头（aimOrigin 起点；召唤选格同款：悬停候选变绿、点格即选——单目标点格即定，多目标
+        /// 切换选中走「确定」；AllowCancel 请求右键/ESC=取消空表）。超时/外部取消语义与 Run 一致
+        ///（到点取当前有效选择，不足 min 代选前 min 个）。</summary>
+        private async UniTask<List<int>> RunEntitySelection(List<PickEntry> entries,
+            (uint id, int x, int z)?[] reticles, int candidateCount, int min, int max,
+            string title, string prompt, bool allowCancel, float timeoutSeconds, (int x, int z)? aimOrigin)
+        {
+            bool usable = _region != null && _labelNum != null && _btnSelect != null
+                && _viewport != null && candidateCount > 0 && max > 0;
+            if (!usable || _busy) return AutoPick(candidateCount, min); // 缺节点/重入：退化自动选
+
+            if (_previewActive) ClosePreview(); // 真实目标选择开窗——「渲染目标选择」自动让位（2026-10-26 用户定案）
+            _onWindowNeedsSpace?.Invoke(); // Select 窗被选择占用——Information 让位（2026-11-03 需求4 同族）
+            bool regionWasActive = _region.gameObject.activeSelf;
+            bool anyBoard = false;
+            int boardCount = 0;
+            for (int i = 0; i < reticles.Length; i++) if (reticles[i].HasValue) { anyBoard = true; boardCount++; }
+            int listRows = 0;
+            for (int i = 0; i < entries.Count; i++)
+                if (!entries[i].IsIsolation && entries[i].Item != null) listRows++;
+            bool listMode = listRows > 0;
+            if (!anyBoard || !aimOrigin.HasValue) aimOrigin = null; // 纯列表窗/无起点=不画箭头
+            Debug.Log($"[RegionTarget] 实体选择窗开：候选{candidateCount}（上盘{boardCount}+列表{listRows}）"
+                      + $"——路由拆分 2026-12-20（上盘=Zone.Battlefield 真值优先，压缩区域恒列表；效果来源箭头+点格即选）");
+
+            _busy = true;
+            _boardSelectionActive = anyBoard;
+            _boardOpenFrame = Time.frameCount;
+            IsOpen = true;
+            OpenSinceRealtime = Time.realtimeSinceStartup;
+            _min = min;
+            _max = max;
+            _title = string.IsNullOrWhiteSpace(title) ? null : title;
+            _picked.Clear();
+            // 目标箭头起点（效果发出者格→世界锚）与取消口径
+            _aimOriginCell = aimOrigin;
+            _aimOriginWorld = aimOrigin.HasValue
+                ? BattleBoardGrid.WorldPositionOf(aimOrigin.Value.x, aimOrigin.Value.z) : Vector3.zero;
+            _aimAllowCancel = allowCancel && anyBoard;
+            // 提示=选择目的全文 + 按路由补操作指引（单目标点格即定 / 多目标切换选中+确定 / 双入口——玩家一眼知道怎么选）
+            string head = string.IsNullOrWhiteSpace(prompt) ? (string.IsNullOrWhiteSpace(title) ? null : title) : prompt;
+            _prompt = head == null ? null
+                : anyBoard ? (listMode ? head + "\n点击战场上的目标，或从下方卡牌选择"
+                                        : head + "\n点击战场上的目标" + (max > 1 ? "（点格切换选中，点「确定」结束）" : ""))
+                : head;
+            _boardCandidates.Clear();
+            for (int i = 0; i < reticles.Length; i++)
+                if (reticles[i].HasValue) _boardCandidates.Add((i, reticles[i].Value.x, reticles[i].Value.z));
+            _reticles = CopyReticles(reticles, candidateCount);
+            _frames.Clear();
+            for (int i = 0; i < candidateCount; i++) _frames.Add(null); // 按候选下标预填（战场候选无框=Outline 由面片替）
+
+            _labelNumNode.SetActive(true);
+            _viewport.gameObject.SetActive(listMode); // 全战场候选=收起候选条（纯棋盘模式）
+            if (_btnHide != null) _btnHide.gameObject.SetActive(listMode);
+            _region.gameObject.SetActive(true);
+            _btnSelect.gameObject.SetActive(false);
+            _onCancelAvailable?.Invoke(allowCancel); // 主动效果可取消=宿主亮「取消」键
+            if (_scroll != null && listMode)
+                _scroll.horizontalNormalizedPosition = 0f; // 新一轮从最左起
+            _btnSelect.onClick.RemoveAllListeners();
+
+            ClearInstances();
+            var tcs = new UniTaskCompletionSource<List<int>>();
+            _activeTcs = tcs; // Cancel 外部收口挂点
+            int isolationSeq = 0;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var e = entries[i];
+                if (e.IsIsolation) BuildIsolation(e, isolationSeq++);
+                else if (e.Item != null) BuildCard(e.CandidateIndex, e.Item, tcs); // 战场候选（Item=null）不建列表行
+            }
+            RefreshLabel();
+            _btnSelect.onClick.AddListener(() =>
+            {
+                if (_picked.Count >= _min && _picked.Count <= _max) tcs.TrySetResult(Sorted());
+            });
+
+            // 超时自持（Ex 契约）：到点取当前有效选择，不足 min 则代选前 min 个
+            float seconds = timeoutSeconds > 0f ? timeoutSeconds : 60f;
+            var timeoutTask = UniTask.Delay(TimeSpan.FromSeconds(seconds))
+                .ContinueWith(() => (List<int>)null);
+            // 候选波逐帧补点亮（2026-11-01 口径沿用）：战场候选地块持续回补（对账 ClearAll 会清波）
+            while (!tcs.Task.Status.IsCompleted() && !timeoutTask.Status.IsCompleted())
+            {
+                PaintAimArrow(); // 效果来源→指针目标箭头（悬停候选变绿；召唤选格同款）
+                if (_aimAllowCancel && (Input.GetMouseButtonDown(1) || Input.GetKeyDown(KeyCode.Escape)))
+                {
+                    Debug.Log("[RegionTarget] 战场目标选择取消（右键/ESC——AllowCancel 请求，空表=效果不发动）");
+                    tcs.TrySetResult(new List<int>());
+                    break;
+                }
+                PaintCandidateWaves();
+                await UniTask.Yield();
+            }
+            var (win, uiResult, timeoutResult) = await UniTask.WhenAny(tcs.Task, timeoutTask);
+            List<int> result = win == 0 ? uiResult : null;
+            if (result == null)
+                result = _picked.Count >= _min && _picked.Count <= _max
+                    ? Sorted() : AutoPick(candidateCount, _min);
+
+            // 收尾：清实例+清面片+清候选波+目标箭头+棋盘点选态/Select 复位进入前活跃态
+            _btnSelect.onClick.RemoveAllListeners();
+            _btnSelect.gameObject.SetActive(false); // 确定键随窗收（面板常驻态下不外泄无监听的确定键）
+            ClearInstances();
+            _frames.Clear();
+            HideBoardMarks(); // 红面片/候选波按登记逐项撤 + 箭头收（ClearAll 会连坐攻击链瞄准贴片——旧口径保留）
+            _boardCandidates.Clear();
+            _boardSelectionActive = false;
+            _region.gameObject.SetActive(regionWasActive);
+            if (_btnHide != null) _btnHide.gameObject.SetActive(false);
+            _viewport.gameObject.SetActive(true); // 收起态不外泄——下次开窗/预览从显示态起
+            IsOpen = false;
+            OpenSinceRealtime = 0f;
+            _busy = false;
+            _activeTcs = null;
+            _prompt = null;
+            _onCancelAvailable?.Invoke(false);
+            return result;
         }
 
         // ==================== 基接口（纯选项/网络兜底路径：仅卡名最小卡面） ====================
@@ -838,6 +1071,63 @@ namespace SynergyUI
             for (int i = 0; i < _reticles.Length; i++)
                 if (_reticles[i].HasValue)
                     BattleTileFx.SetUnitGlow(_reticles[i].Value.x, _reticles[i].Value.z);
+        }
+
+        // ==================== 战场目标箭头（2026-12-20 补充：效果来源→指针，召唤选格同款交互） ====================
+
+        /// <summary>关窗/强制收口的盘面标记清理：按 _reticles 登记逐 id 撤红面片、逐格熄候选波，再收目标箭头
+        /// 并置空登记。逐 id 撤而非 ClearAll——后者会连坐攻击链瞄准贴片（2026-10-18 口径保留）。
+        /// 幂等：RunEntitySelection 正常收尾与 ForceIdle 孤悬清算都走本口，重复调用无副作用。</summary>
+        private void HideBoardMarks()
+        {
+            if (_reticles != null)
+                for (int i = 0; i < _reticles.Length; i++)
+                    if (_reticles[i].HasValue)
+                    {
+                        BattleTargetReticle.Hide(_reticles[i].Value.id);
+                        BattleTileFx.ClearUnitGlow(_reticles[i].Value.x, _reticles[i].Value.z);
+                    }
+            _reticles = null;
+            _aimArrow.Hide();
+            _aimOriginCell = null;
+            _aimAllowCancel = false;
+        }
+
+        /// <summary>格是否为本轮盘面候选（BattleScreen 路由与箭头悬停合法性同源判据）。</summary>
+        private bool IsBoardCandidate(int x, int z)
+        {
+            for (int i = 0; i < _boardCandidates.Count; i++)
+                if (_boardCandidates[i].x == x && _boardCandidates[i].z == z) return true;
+            return false;
+        }
+
+        /// <summary>箭头起点格=效果发出者（PromptSource）所在格：角色→角色格（roleCellOf）、场上卡→
+        /// 所在格（boardCellOf，宿主按 Zone.Battlefield 闸）；无格（手牌施放/未定位）回落**选择方**
+        /// 角色格（法术从施放者拉出）；再缺（联机无角色格注入）回落本地己方角色格布局常量。</summary>
+        private (int x, int z) ResolveAimOrigin(Entity source, Player chooser)
+        {
+            if (source is Player sp && _roleCellOf != null && _roleCellOf(sp) is { } spCell) return spCell;
+            if (source is Card sc && _boardCellOf != null && _boardCellOf(sc) is { } scCell) return scCell;
+            if (chooser != null && _roleCellOf != null && _roleCellOf(chooser) is { } chCell) return chCell;
+            return BoardLayout.CharacterCell(0);
+        }
+
+        /// <summary>本帧瞄准表现：箭头自效果来源格拉向指针地面投影；指针所在格是候选=绿（可确认），
+        /// 否则黄（放地/入场同皮肤，BattleCellPicker 口径）。指针压 UI 或触摸未进入滑动时隐藏
+        ///（触摸无悬停——滑动探索期才显箭身）。格射线与编舞器/选格器同源（CombatChoreographer.RaycastCell）。</summary>
+        private void PaintAimArrow()
+        {
+            if (!_aimOriginCell.HasValue || !_boardSelectionActive) return;
+            if (!BattleBoardGrid.Ready) { _aimArrow.Hide(); return; }
+            var cam = BattleStageDirector.WorldCam;
+            if (cam == null) { _aimArrow.Hide(); return; }
+            BattlePointer.Sample(); // 同帧幂等（BattleScreen 轮询已采则复用）
+            bool touch = BattlePointer.TouchTracked;
+            if (BattlePointer.OverUI || (touch && !BattlePointer.SlideActive)) { _aimArrow.Hide(); return; }
+            var aim = BattlePointer.AimPoint;
+            bool valid = CombatChoreographer.RaycastCell(cam, aim, out int x, out int z) && IsBoardCandidate(x, z);
+            if (!CombatChoreographer.MouseGroundPoint(cam, aim, out Vector3 aimPt)) { _aimArrow.Hide(); return; }
+            _aimArrow.Show(_aimOriginWorld, aimPt, valid ? BattleAttackArrow.ValidSkin : BattleAttackArrow.PlaceSkin);
         }
 
         /// <summary>按候选数定长拷贝（防外部数组复用跨窗串号；越界截断）。</summary>

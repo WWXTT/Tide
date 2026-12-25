@@ -437,6 +437,9 @@ namespace CardCore
                 case StackEmptyEvent:
                     return Empty; // 高频低信息
                 case GameOverEvent over:
+                    if (over.IsDraw) // 平局（2026-12-23 P4：双杀）
+                        return new Line($"★ 平局——双方同时倒下（{GameOverReasonZh(over.Reason)}）· 共 {over.TotalTurns} 回合",
+                            "log-line--system");
                     return isSelf != null
                         ? new Line($"★ {(over.Winner != null && isSelf(over.Winner) ? "我方" : "对手")}获胜（{GameOverReasonZh(over.Reason)}）· 共 {over.TotalTurns} 回合",
                             "log-line--system")
@@ -573,6 +576,7 @@ namespace CardCore
             GameOverReason.Concede => "认输",
             GameOverReason.TimeOut => "超时",
             GameOverReason.EffectVictory => "效果宣告胜利",
+            GameOverReason.Draw => "双杀平局",
             _ => reason.ToString(),
         };
 

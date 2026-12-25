@@ -312,6 +312,7 @@ namespace SynergyUI
                 opponentName = string.IsNullOrEmpty(summary.OpponentName) ? "对手" : summary.OpponentName,
                 opponentOpenId = summary.OpponentOpenId ?? "",
                 win = summary.Win,
+                draw = summary.Draw, // 双杀平局（2026-12-23 P4）
                 ownDeckName = summary.OwnDeckName ?? "",
                 opponentDeckName = summary.OpponentDeckName ?? "",
                 opponentCardIds = summary.OpponentCardIds ?? Array.Empty<string>(),
@@ -332,12 +333,13 @@ namespace SynergyUI
                     record.opponentCardIds);
             // S8 排位记账：只对 ranked 终局按卡组内容指纹 +1（改卡=指纹变=旧战绩不命中）；
             // 指纹=开局排位时 RankedMatchmaking 定格（普通局/无指纹不记）
-            if (summary.Ranked && !string.IsNullOrEmpty(RankedMatchmaking.Fingerprint))
+            // 平局不记胜负（2026-12-23 P4：双杀=平局，排位表只记胜/负）
+            if (summary.Ranked && !summary.Draw && !string.IsNullOrEmpty(RankedMatchmaking.Fingerprint))
             {
                 DeckRatingStore.Record(RankedMatchmaking.Fingerprint, summary.Win);
                 Debug.Log($"[BattleScreen] 排位战绩已记账（{(summary.Win ? "胜" : "负")}）：{RankedMatchmaking.Fingerprint}");
             }
-            Debug.Log($"[BattleScreen] 对局记录已入账：vs {record.opponentName}（{record.opponentDeckName}）——{(record.win ? "胜" : "负")}");
+            Debug.Log($"[BattleScreen] 对局记录已入账：vs {record.opponentName}（{record.opponentDeckName}）——{(record.draw ? "平局" : record.win ? "胜" : "负")}");
         }
         /// <summary>快照到达：交互数据即时更新（反问候选/计时），渲染投帧生产者
         ///（首帧定格视角；播放期暂存待空闲落地——二期 C）。</summary>

@@ -202,7 +202,7 @@ namespace SynergyUI
 
         /// <summary>activate 步宣言闩锁（2026-12-15 主动效果通用化）：玩家侧主动效果发动入栈只置闩
         ///（NotifyEffectActivated），整条连锁结算收口才推进（NotifyStackEmpty·StackEmptyEvent）——
-        /// 保证扣费/横置/目标结算都走完再切下一步。牺牲域旧口径（彩元素入账）随该步耗尽退役。
+        /// 保证扣费/横置/目标结算都走完再切下一步。牺牲域旧口径（临时元素入账）随该步耗尽退役。
         /// 消费即清 + Begin/JumpTo 清零。</summary>
         private static bool _activateDeclared;
 

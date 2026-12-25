@@ -10,10 +10,10 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// 场景回归（2026-11-04 用户口径；2026-11-30 红预组改版；2026-12-04 先手 T1 战斗闸）——
-    /// 红快攻的准入闸 + 拆波闸 + 战后收尾资源闸 + 先手 T1 不进攻闸：
-    /// · 先手 T1 不进攻（2026-12-04）：全局回合 1=先手首回合 → WantCombat=false（对手 10 层后手
-    ///   临时护甲在**我方回合末**整清，T1 伤害打不到生命）；回合 2 恢复 WantCombat=true。
+    /// 场景回归（2026-11-04 用户口径；2026-11-30 红预组改版；2026-12-04 先手 T1 战斗闸——
+    /// **2026-12-23 D2 撤销**）——红快攻的准入闸 + 拆波闸 + 战后收尾资源闸：
+    /// · 先手 T1 照常进攻（2026-12-23）：后手补偿改回 +5 永久护甲，T1 攻击有真实推进——
+    ///   WantCombat 全回合恒 true（旧「回合 1 WantCombat=false」口径作废）。
     /// · 血偿：只处理生命 &gt;4 的目标；没有就留着；手里没别的牌可出才打脸。
     /// · 拆波：仅当有 ≥2 个可攻击且**同攻**的单位、且对手留费 ≥4 时，交错召唤与攻击。
     /// · 战后收尾（2026-11-30 新增）：对手有效生命 ≤5 + 有代价生物 + 手里有血偿 → 资源反问
@@ -34,7 +34,7 @@ namespace TideSim
 
         public static int Run()
         {
-            Console.WriteLine("【场景回归】红快攻：先手 T1 战斗闸 + 血偿准入 + 拆波闸 + 战后收尾资源闸（2026-12-04）");
+            Console.WriteLine("【场景回归】红快攻：先手 T1 照常进攻 + 血偿准入 + 拆波闸 + 战后收尾资源闸（2026-12-23）");
             Console.OutputEncoding = System.Text.Encoding.UTF8;
 
             var core = GameCore.Instance;
@@ -50,11 +50,11 @@ namespace TideSim
             core.ElementPool.GetPool(p1).TempElements[ManaType.Gray] += 1;
             var strategy = AiStrategy.RedAggro;
 
-            // ---- ⓪ 先手 T1 不进攻（2026-12-04）：全局回合 1 = 先手首回合 ----
-            // 对手持后手补偿 10 层临时护甲（我方回合末整清）→ T1 全部伤害都落在即将消失的护甲上，
-            // 故整段跳过战斗（只铺场）。本场景 InitGame 未传 startingPlayer → P1 恒先手、TurnNumber=1。
+            // ---- ⓪ 先手 T1 照常进攻（2026-12-23 D2）：全局回合 1 = 先手首回合 ----
+            // 后手补偿=+5 永久护甲，T1 攻击有真实推进 → WantCombat=true（2026-12-04~12-22 的「不进攻」闸已撤销）。
+            // 本场景 InitGame 未传 startingPlayer → P1 恒先手、TurnNumber=1。
             Assert(core.TurnEngine.TurnNumber == 1, $"⓪ 夹具：本局处于先手首回合（TurnNumber={core.TurnEngine.TurnNumber}）");
-            Assert(!strategy.WantCombat(core, p1), "⓪ 先手 T1 → WantCombat=false（铺场后跳过战斗）");
+            Assert(strategy.WantCombat(core, p1), "⓪ 先手 T1 → WantCombat=true（照常进入战斗）");
 
             // ---- 盘面：P1 一只 2/2 火苗（可攻击）；P2 一只 2 血小怪 ----
             var fireSeed = TakeFrom(core, p1, "火苗", Zone.Hand) ?? TakeFrom(core, p1, "火苗", Zone.Deck);
@@ -175,7 +175,7 @@ namespace TideSim
             p2.Life = 4;
             Assert(!strategy.WantsPostCombatFinisher(core, p1), "⑨ 己方无生物（没代价）→ 收尾不成立");
 
-            // ---- ⑩ 回合 2 照常战斗（护甲已在我方回合末整清；后手局我方首回合=全局回合 2） ----
+            // ---- ⑩ 回合 2 照常战斗 ----
             core.TurnEngine.StartNewTurn(p2);
             Assert(core.TurnEngine.TurnNumber == 2, $"⑩ 进入回合 2（实际 {core.TurnEngine.TurnNumber}）");
             Assert(strategy.WantCombat(core, p2), "⑩ 回合 2 → WantCombat=true（照常开打）");

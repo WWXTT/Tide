@@ -568,22 +568,27 @@ namespace CardCore.Editor
                    && dual.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 1,
                    "双甲并存：先耗尽 2 层临时护甲，再消耗 1 层永久护甲（生命未动）");
 
-            // 后手补偿口径 + 对手回合末整清（2026-12-04 用户定案；本断言 2026-12-09 跟进——此前仍是 12-03 的
-            // 「持有者自己回合末整清」旧口径，12-04 之后一直红）：后手的临时护甲在**自己回合结束不动**，
-            // 在对手（先手）回合结束时全部移除。
-            p2.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter,
-                GameCore.SecondPlayerTempArmorBonus, p2); // 后手补偿注入镜像（BattleController/NetRoom 同口）
-            Assert(p2.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter)
-                   == GameCore.SecondPlayerTempArmorBonus,
-                   $"后手临时护甲注入（P2 +{GameCore.SecondPlayerTempArmorBonus} 层）");
+            // 后手补偿口径（2026-12-23 D2 回迁：+N 永久护甲 ArmorCounter——2026-12-03~12-22 的「+10 临时护甲」
+            // 改版退役）+ 临时护甲「对手回合末整清」机制覆盖（2026-12-04 定案仍有效，但不再与后手补偿绑定——
+            // 改用显式层验证）：临时护甲在**自己回合结束不动**，在对手（先手）回合结束时全部移除。
+            p2.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter,
+                GameCore.SecondPlayerArmorBonus, p2); // 后手补偿注入镜像（BattleController/NetRoom 同口）
+            Assert(p2.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter)
+                   == GameCore.SecondPlayerArmorBonus,
+                   $"后手永久护甲注入（P2 +{GameCore.SecondPlayerArmorBonus} 层，2026-12-23 起）");
+            Assert(p2.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter) == 0,
+                "后手补偿不再挂临时护甲（10 层临时护甲改版退役）");
+            p2.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter, GameCore.SecondPlayerArmorBonus);
             CardCore.Attribute.CounterRules.OnTurnEnd(p2, core.ZoneManager, p1); // P2（后手）自己的回合结束
             Assert(p2.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter)
-                   == GameCore.SecondPlayerTempArmorBonus,
+                   == GameCore.SecondPlayerArmorBonus,
                    "后手自己回合结束：临时护甲不动（2026-12-04 起改为对手回合末整清）");
             CardCore.Attribute.CounterRules.OnTurnEnd(p1, core.ZoneManager, p2); // 对手（先手 P1）回合结束
             Assert(p2.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter) == 0,
                    "对手（先手）回合结束：后手临时护甲全部移除（对手回合末整清）");
-            // 整清只动临时护甲：P2 的永久护甲不受影响；P1 回合末只清非回合方（P2）的临时护甲，P1 侧不受影响
+            // 整清只动临时护甲：P2 的永久护甲（含后手补偿）不受影响；P1 回合末只清非回合方（P2）的临时护甲，P1 侧不受影响
+            Assert(p2.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == GameCore.SecondPlayerArmorBonus,
+                "对手回合末整清不动后手补偿的永久护甲");
             Assert(dual.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 1
                    && dual.GetLife() == 5,
                    "对照：对手回合末整清只清临时护甲（永久护甲/生命不动）");

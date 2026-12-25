@@ -82,7 +82,14 @@ namespace SynergyUI
             // 卡面六区宿主解析（2026-10-15 AHandCard 手牌改版）：手牌扇预制体 AHandCard 把
             // ACard 整卡嵌为名为 "ACard" 的子实例（btn/Glow/Frame_* 等外层件是它的兄弟）；
             // 独立 ACard prefab（选目标 Region 面板/合成器预览/悬停卡）六区直挂卡根。
+            // 2026-12-20 连锁链重做补深找回落：链环模板把 ACard 实例嵌在 link/face 包装层下
+            //（包装层携带缩放，嵌套实例序落包装内）——直接子级 miss 时按名深找（含未激活）。
             _faceRoot = transform.Find("ACard");
+            if (_faceRoot == null)
+            {
+                foreach (var t in GetComponentsInChildren<Transform>(true))
+                    if (t != transform && t.name == "ACard") { _faceRoot = t; break; }
+            }
             if (_faceRoot == null) _faceRoot = transform;
             // 类型整块（2026-10-30 美术定档）：bg/mask/徽章底全烘死——代码只点亮对应块+填数；
             // 立绘占位按块缓存（Illustration 未命中时回落，防卡池复用串上一张的图）

@@ -248,7 +248,7 @@ namespace SynergyUI
         }
         /// <summary>最终费用不可知分项（2026-11-29 用户定案）：主序列原子含
         /// ① 动态数量（<see cref="AtomicEffectInstance.DynamicTargetCount"/>——发动时按实际目标数计费）；
-        /// ② 模拟/变形（Morph/GrantMorph——表行锚价 0，运行时按变形前后费差以彩元素补价）；
+        /// ② 模拟/变形（Morph/GrantMorph——表行锚价 0，运行时按变形前后费差以灰色元素补价（任意颜色可垫付））；
         /// ③ 召唤衍生物（SummonToken——模板在卡牌合成界面绑定，本屏解析不到最终单价；旧档直绑
         ///    str 且解析成功的例外，按已知价）。</summary>
         private static (bool dynamic, bool morph, bool summon) UnknownCostKinds(EffectDefinition def)

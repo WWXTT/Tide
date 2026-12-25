@@ -108,6 +108,10 @@
     {
       "id": "Enter",
       "clip": "sfx_battle_enter"
+    },
+    {
+      "id": "ChainLink",
+      "clip": "sfx_ef_Chain"
     }
   ],
   "preload": [
@@ -122,7 +126,8 @@
     "AttackClash",
     "EffectActivate",
     "EffectFail",
-    "Enter"
+    "Enter",
+    "ChainLink"
   ],
   "hitHeavyThreshold": 3.0,
   "tutorialDuckDb": -6.0

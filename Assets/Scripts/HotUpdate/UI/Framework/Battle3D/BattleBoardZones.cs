@@ -40,9 +40,9 @@ namespace SynergyUI
 
         // 2026-10-22 衍生物额外区追加（分区号只增不改）：23/24=额外区格（原技能格位回收——
         // 衍生物模板卡开局落 Zone.Extra，点击格子弹区域面板识别）。
-        // 2026-10-29 P11：CellRole.Extra 随额外区格整删——23/24 改挂**万能展示格**（CellRole.Any·
-        // 只做展示）：分区号/材质资产沿用不回收（FileLabel 仍 P1Extra/P2Extra——与已落盘
-        // BattleTile_Zone23/24_*.mat 文件名对应），中文语义已随迁万能格。
+        // 2026-10-29 P11：CellRole.Extra 随额外区格整删——23/24 改挂**万能展示格**（CellRole.Any）；
+        // **2026-12-23 D1 万能格整删**：23/24 不再被任何格子消费（编号/材质资产留盘不回收，
+        // FileLabel 仍 P1Extra/P2Extra——与已落盘 BattleTile_Zone23/24_*.mat 文件名对应）。
         public const byte P1Extra = 23;
         public const byte P2Extra = 24;
 
@@ -57,7 +57,7 @@ namespace SynergyUI
             "对方单位区", "对方地牌行", "对方卡组", "对方墓地", "对方除外", "对方角色", "对方发动",
             "己方临时元素", "对方临时元素",
             "己方技能格", "对方技能格", "中线行", "己方地牌上限", "对方地牌上限",
-            "己方万能格", "对方万能格",
+            "己方万能格(已删)", "对方万能格(已删)",
         };
 
         private static readonly string[] FileLabels =
@@ -109,14 +109,14 @@ namespace SynergyUI
         /// LandCap 分支已退役（2026-10-14 晚缩盘：地牌上限格不再存在，角色成墓碑永不命中）；
         /// Activation 分支同口径退役（2026-10-15 发动格拆除，角色成墓碑永不命中）；
         /// Skill 分支同口径退役（2026-10-16 技能格撤销，角色成墓碑永不命中）；
-        /// Extra 分支已随 CellRole.Extra 整删（2026-10-29 P11）——23/24 改挂万能展示格（Any）；
+        /// Extra 分支已随 CellRole.Extra 整删（2026-10-29 P11）——23/24 曾挂万能展示格（Any），
+        /// 2026-12-23 D1 万能格整删后 23/24 无消费者；
         /// 场地格（Field）角色已随 2026-12-03 场地概念移除；2026-12-04 原 (1,2)/(6,4) 复用为单位格，
         /// 走 CellRole.Unit → Zone02/Zone09 映射（25/26 编号留空不回收）。</summary>
         public static byte ZoneOf(CellRole role, int owner)
         {
             if (role == CellRole.Edge) return EdgeRing;
             if (role == CellRole.Middle) return MiddleRow;
-            if (role == CellRole.Any) return owner == 0 ? P1Extra : P2Extra; // 万能格（沿用 23/24 材质资产）
             int slot;
             switch (role)
             {

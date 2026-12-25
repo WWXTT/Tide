@@ -85,7 +85,7 @@ namespace SynergyUI
         private Button _tutorialReset;                // 常驻考验重置（btn-tretry·2026-10-19 教学局专用）
         private BattleProjector _projector;        // 唯一投影器（2026-10-18 B2 拆分·Battle/BattleProjector.cs）
         private BattleDecisionHub _decision;       // 决策中枢：守卫窗/响应窗/不连锁三义键（2026-10-18 B3 拆分·Battle/BattleDecisionHub.cs）
-        private BattleChainStage _chainStage;      // 连锁链舞台：chain 节点克隆卡面（2026-10-19·Battle/BattleChainStage.cs）
+        private BattleChainStage _chainStage;      // 连锁链舞台：chain 展示条克隆链环（2026-12-20 重做·Battle/BattleChainStage.cs——真实 ACard 链面+链号/来源标记/连接件，节点已烘焙进 prefab）
         private BattlePlayhead _director;     // 剧本播放器（2026-11-11 演出统一 S1·Battle/Playback/BattlePlayhead.cs——原步进导演能力搬迁；字段名沿用，S5 全量换口径时再正名）
         private LocalFilmSource _localSource; // 本地实时帧生产者（2026-11-11 S1·Battle/Playback/LocalFilmSource.cs——投影器三钩子→帧）
         private BattleOpeningDirector _opening;     // 五段式开局导演（2026-10-19 掷币演出挪战场·Battle/BattleOpeningDirector.cs）
@@ -175,7 +175,7 @@ namespace SynergyUI
                 () => _regionSelector, CardDisplayName,
                 () => $"targeting={(_choreo != null && _choreo.IsTargeting)} picker={(_cellPicker != null && _cellPicker.Active)} overUI={BattlePointer.OverUI} view={_view != null} cam={BattleStageDirector.WorldCam != null}");
             _castStage = new BattleAiCastStage(() => Root, () => _view, () => _field, () => P1, _decision.UnitAnchorOf);
-            _chainStage = new BattleChainStage(); // 连锁链（2026-10-19）：chain 节点+模板已在 prefab，Bind 只定位隐藏
+            _chainStage = new BattleChainStage(); // 连锁链（2026-12-20 重做）：chain 展示条+link 共用链环模板已烘焙进 prefab，Bind 只定位隐藏模板
             _chainStage.Bind(Root);
             // 剧本播放器（2026-11-11 演出统一 S1；二期 A 起 LiveData/Replay 同帧体）：先于投影器构造
             //——投影器钩子经 LocalFilmSource 产帧投它；依赖全走 Func 惰性取（_choreo 等构建期可能未就绪）
@@ -271,6 +271,7 @@ namespace SynergyUI
                 _log.Tick();         // 日志面板高度动画（BattleLogController·2026-10-18 拆分）
                 _toast.Tick();      // error-tip 滑入/到时收（BattleToastHub·2026-10-18 拆分）
                 _director?.Tick();  // 步进回放看门狗（2026-10-19：超时无进展强制收口）
+                _chainStage?.Tick(); // 连锁链逐帧动画（2026-12-20 重做：滑入/长链收缩/辉光呼吸/消散收拢）
                 UpdateReplayPauseLabel(); // 回放暂停钮文案（2026-11-12 阶段2：暂停/播放/重播——只在变化时写）
                 _netSource?.Tick(); // 联机帧生产者（二期 C：空闲期放行积压行+落地暂存快照）
                 TickTutorialResetButton(); // 常驻考验重置门控（2026-10-19）：显隐+可点性逐帧评估
@@ -433,6 +434,7 @@ namespace SynergyUI
             else
                 CardCore.Attribute.Handlers.SummonTokenHandler.PickPlacementAsync = null;
             if (netMode || replayMode) NetCellPins.ClearAll(); // 跨局钉格清（RuntimeId 每局重起，防串号）
+            if (netMode || replayMode) NetChainSpeedTracker.ClearAll(); // 跨局记速器峰值清（2026-12-23 P1：上局连锁峰值不带进新局）
             _choreo = new CombatChoreographer(_field, () => _view, RefreshField, listenEvents: !netMode && !replayMode, selfPlayer: () => P1);
             _choreo.ReplayDriven = true; // 战斗演出改由步进回放导演驱动（2026-10-19 严格结算序：攻击步到位才开演）
             _audioBridge?.Dispose();
@@ -523,6 +525,7 @@ namespace SynergyUI
             if (TargetSelectionService.Current is RegionTargetSelector)
                 TargetSelectionService.Current = null;
             CellSelectionService.Current = null; // 移动选格反问桥同卸（静态残留口径同上——2026-10-31 场面轴3c）
+            _regionSelector?.Dispose(); // 在途选择钉回 + 目标箭头网格/材质释放（2026-12-20；同 _cellPicker.Dispose 先例）
             _regionSelector = null;
             if (_decision != null && ResponseWindowService.HumanResponder == _decision.ShowResponseAsync)
                 ResponseWindowService.HumanResponder = null;

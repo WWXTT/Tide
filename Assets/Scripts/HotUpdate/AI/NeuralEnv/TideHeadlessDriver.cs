@@ -610,7 +610,7 @@ namespace CardCore.AI.NeuralEnv
         /// 返回恒为终态（done=true；reward=0 占位，胜负由 Python 按 info.winner×info.modelSeat 判，
         /// 不发 step）。modelSideIsP1 只决定 info.modelSeat 回显（modelTheme 卡组侧座次——胜率统计
         /// 口径同 vs 模式，可与 0/96 模型矩阵同表对比）。
-        /// 环境语义与 vs 模式逐项对齐（归因实验的立身之本）：卡组装载/InitGame/后手临时护甲/棋盘接线
+        /// 环境语义与 vs 模式逐项对齐（归因实验的立身之本）：卡组装载/InitGame/后手护甲补偿/棋盘接线
         /// 同 ResetCore；手牌上限弃牌双座自动代选（无模型座停靠）。
         /// **阶段 D 修复（2026-11-22）后与 vs 模式的语义差异**：D2c 起 vs 模式脚本座同样经
         /// AiStrategyRegistry+AiResponder 走策略响应（同一装配，见 ResetCore vs 分支）——脚本局与
@@ -659,13 +659,14 @@ namespace CardCore.AI.NeuralEnv
                 rngSeed: rngSeed,
                 skillCardId1: skill1, skillCardId2: skill2,
                 skillEffectIndex1: skillEffect1, skillEffectIndex2: skillEffect2);
-            // 规则对齐（2026-11-20，AI训练说明 §4.6；2026-12-03 改版：护甲→临时护甲；2026-12-04：
-            // 移除时机改「生效消耗 + 对手回合末整清」）：后手（P2）开局 +SecondPlayerTempArmorBonus 层
-            // 临时护甲——与 AiDuelRunner（TideSim/窗口批量）/联机/本地对局同口径。此前 headless 缺失导致训练分布 ≠ 实战，
+            // 规则对齐（2026-11-20，AI训练说明 §4.6；2026-12-03 改版：护甲→临时护甲；**2026-12-23 D2 回迁：
+            // 后手补偿改回 +SecondPlayerArmorBonus 层永久护甲 ArmorCounter**——10 层临时护甲让先手 T1 攻击恒零推进）：
+            // 后手（P2）开局 +SecondPlayerArmorBonus 层护甲——与 AiDuelRunner（TideSim/窗口批量）/联机/本地对局同口径。
+            // 此前 headless 缺失导致训练分布 ≠ 实战，
             // 且六格 P1 虚高（脚本 P2 少甲）/P2 虚低（模型 P2 少甲）——补偿改版后同口径续保。
-            if (GameCore.SecondPlayerTempArmorBonus > 0)
-                _core.Player2.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter,
-                    GameCore.SecondPlayerTempArmorBonus, _core.Player2);
+            if (GameCore.SecondPlayerArmorBonus > 0)
+                _core.Player2.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter,
+                    GameCore.SecondPlayerArmorBonus, _core.Player2);
             _core.Player1.IsAI = true; // 目标/范围选择自动应答（不弹窗，异步同步完成）
             _core.Player2.IsAI = true;
             _modelPlayer = modelIsP1.HasValue ? (modelIsP1.Value ? _core.Player1 : _core.Player2) : null;
@@ -1363,7 +1364,7 @@ namespace CardCore.AI.NeuralEnv
                             foreach (var pc in _core.ElementPool.GetPooledCards(e.Player))
                                 if (pc != null && !pc.IsTapped) untapped++;
                             var wal = _core.ElementPool.GetPool(e.Player)?.TempElements;
-                            int wild = wal != null && wal.TryGetValue(ManaType.Any, out var wn) ? wn : 0;
+                            int wild = wal != null && wal.TryGetValue(ManaType.Gray, out var wn) ? wn : 0; // 2026-12-23 D1：牺牲改发临时灰
                             Console.WriteLine($"[green-return] seat={seat} model={(ReferenceEquals(e.Player, _modelPlayer) ? 1 : 0)}"
                                 + $" t={GreenPlan.TurnScale(_core, e.Player)} layers={EntityEffectExtensions.GetCounterCount(card, CardCore.Attribute.CounterRules.CostDownGreenCounter)}"
                                 + $" cost={GameActions.GetCardCost(card, 0)?.Total} wild={wild} untapped={untapped} pool={GreenPlan.TotalLands(_core, e.Player)}");

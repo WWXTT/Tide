@@ -864,7 +864,7 @@ class Args:
     # 训练对手主题（2026-12-02 G2-a 判定）：""=三主题随机（旧行为）；red/green/blue=每局钉死
     # 该主题（经 reset 协议 theme 下发，仅 vs 脚本口径生效）——绿×红课程跑用 "red"。
     opponent_theme: str = ""
-    # 模型侧卡组主题（2026-10-30 起红·快攻镜像训练口径；2026-11-17 一期课程扩为三套）：
+    # 模型侧卡组主题（2026-10-30 起赤红镜像训练口径；2026-11-17 一期课程扩为三套）：
     # vs 脚本口径下模型侧固定该主题整组（red/green/blue）；**"all"=每局从三预组随机抽一套**
     # （一期目标：AI 执三套都比脚本强）；空 = Cards 随机 30（旧行为）。
     # CLI --model-theme，评估 options 同步下发。
@@ -941,7 +941,7 @@ def evaluate_greedy(agent_apply, params, env, args, num_episodes=20, opponent=No
     opponent=None 时用 args.opponent（训练口径）；自对弈训练中途可传 "simpleai"
     切换评估对手（reset 协议按次传 opponent，无需另开 env）。
     theme 可钉死 vs 脚本口径的对手主题（args.eval_theme，2026-09-22 临时只评红）。
-    model_theme 可按次覆盖模型侧卡组主题（缺省回落 args.model_theme——红·快攻镜像
+    model_theme 可按次覆盖模型侧卡组主题（缺省回落 args.model_theme——赤红镜像
     口径评估与训练同卡组；仅 vs 脚本口径下发，自对弈 reset 不带该字段）。
     seat/seed_base（评估协议 v2，2026-11-22 配对终版）：seat=0/1 钉模型座次（仅 vs 脚本
     口径——自对弈 modelSeat=-1 无座可钉；座位 24/24 均分由调用方拆两半实现）；
@@ -990,7 +990,7 @@ def evaluate_greedy(agent_apply, params, env, args, num_episodes=20, opponent=No
         # self.opponent=selfplay——自对弈训练期间"vs SimpleAI"评估实际在跑自对弈，
         # modelSeat=-1 落进 winner=="0" 分支，统计的是 P1 座次胜率而非模型棋力，
         # best/早停全程选在幻影指标上）；theme 钉死对手主题（临时只评红）；
-        # modelTheme 钉死模型侧卡组主题（红·快攻镜像口径，与训练同卡组）
+        # modelTheme 钉死模型侧卡组主题（赤红镜像口径，与训练同卡组）
         options = {"opponent": opponent or args.opponent}
         if theme:
             options["theme"] = theme
@@ -2495,7 +2495,7 @@ def train(args: Args):
 if __name__ == "__main__":
     args = Args()
 
-    # CLI（2026-10-30 新增 --model-theme：红·快攻镜像训练口径；2026-11-02 新增
+    # CLI（2026-10-30 新增 --model-theme：赤红镜像训练口径；2026-11-02 新增
     # --shaping-lambda：λ=0 基线开关 + C 期对手池/评估三主题四参数；
     # 其余超参仍走 TIDE_TRAIN_OVERRIDE 环境变量 JSON，见下）
     import argparse

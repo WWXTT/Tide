@@ -228,6 +228,12 @@ namespace Tide.HotUpdate
             if (e == null) return;
             _gameOver = true; // 终局后视图仍会刷新：锁住激昂判定，避免盖掉 outro
             var self = _self?.Invoke();
+            if (e.IsDraw)
+            {
+                // 平局（2026-12-23 P4：双杀）——不播胜负音，只走终局 outro
+                AudioService.PlayOutro(1.5f);
+                return;
+            }
             bool win = self != null && e.Winner == self;
             AudioService.PlaySfx(win ? SfxId.Win : SfxId.Lose);
             AudioService.PlayOutro(1.5f); // 终局淡出/outro（§4.4；回菜单由场景表接 menu 曲）
@@ -282,7 +288,6 @@ namespace Tide.HotUpdate
         }
     }
 }
-
 
 
 

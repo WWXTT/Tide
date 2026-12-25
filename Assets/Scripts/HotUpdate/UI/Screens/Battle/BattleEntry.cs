@@ -145,8 +145,8 @@ namespace SynergyUI
         /// 充满元素池路径由 DummyTestFlow 注入前自洗（场景管线恒锁序），两侧独立同开关。</summary>
         public static bool DummyShuffle = true;
 
-        /// <summary>木桩局元素池充满（2026-11-15 改版）：true=双方各 40 锁色地牌（灰红蓝绿各 10，
-        /// 黑白临时元素预置已退役——SeedBank 全零）+起跳回合 10（TestStartFlow 预设按所选卡组版）；
+        /// <summary>木桩局元素池充满（2026-11-15 改版；2026-12-23 D1 缩三色）：true=双方各 30 锁色地牌（红蓝绿各 10——
+        /// 灰不可锁地，黑白临时元素预置已退役——SeedBank 全零）+起跳回合 10（TestStartFlow 预设按所选卡组版）；
         /// false=常规开局。</summary>
         public static bool DummyFullPool;
 

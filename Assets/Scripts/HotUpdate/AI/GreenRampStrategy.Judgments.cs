@@ -206,12 +206,14 @@ namespace CardCore.AI
         }
 
 
-        /// <summary>暗影豹这一拍打不打得出去（操控地 + 临时彩 ≥ 12）——「缓一回合」的判据：
+        /// <summary>暗影豹这一拍打不打得出去（操控地 + 临时元素 ≥ 12）——「缓一回合」的判据：
+        /// 2026-12-23 D1：牺牲改发临时**灰**（彩退役）——灰不能垫 3 红费，本判据只算总量；
+        /// 豹线实际付不出红费，预组待用户重排（「卡组问题后面再说」）。
         /// 不 ready 就让虚化循环继续长地（每回合 +1~2），**不为了 T7 硬凑 12 费去祭 4 张**（省手牌）。</summary>
         private static bool PantherReady(GameCore core, Player me)
         {
             var pool = core.ElementPool.GetPool(me);
-            int temp = pool?.TempElements != null ? pool.TempElements[ManaType.Any] : 0;
+            int temp = pool?.TempElements != null ? pool.TempElements[ManaType.Gray] : 0;
             return TotalLands(core, me) + temp >= PantherCost;
         }
 
@@ -265,7 +267,8 @@ namespace CardCore.AI
 
         /// <summary>绿预组全局硬闸：没有归根就不允许牺牲（固定序/评分逻辑都必须遵守）。</summary>
         /// <summary>2026-11-18 用户定案：T7+ 只献到「够打 归根 + 阿格洛斯」为止，
-        /// 不再把地/小精灵全烧光（否则回收时手牌超上限、核心被除外）。</summary>
+        /// 不再把地/小精灵全烧光（否则回收时手牌超上限、回合末选弃会丢核心——2026-12-23 D3 起超限不再除外，
+        /// 改为自己回合末选弃入墓，但弃掉核心仍断循环）。</summary>
         public override int HeroSkillTargetCap(GameCore core, Player me)
             // v24（2026-12-01 P2）：张数规则下沉 GreenPlan.SacrificeCap（GreenOptionExecutor 共用单源）。
             // 2026-11-30 启动项：T2 只献 2 小精灵；T4 全献 8 地；先手 T1 只献 1 只；tScale≥7 按费用缺口算。

@@ -20,7 +20,7 @@ namespace CardCore.Editor.Tests
     /// · 局数=1 单局战报；N 批量换边循环并写 Logs/ThemeBattle_Report.md（原 ArchetypeBattle 职责并入）。
     /// 复用双卡组+双大脑+双策略的 AiBattleDriver.RunFullGame。
     /// 2026-11-04 修（与木桩/联机开局对齐）：此前只取 cardIds、不传 skillCardId 与 tokenBindings——
-    /// 双方都没有英雄技能卡（红·快攻 40:0 横扫蓝·控制，与木桩 5%:95% 完全相反）。现改为
+    /// 双方都没有英雄技能卡（赤红 40:0 横扫深蓝，与木桩 5%:95% 完全相反）。现改为
     /// DeckTokenSupport.BuildCardList（含衍生物区模板）+ DeckData.skillCardId + tokenBindings，
     /// 策略默认「自动匹配卡组」（木桩同口径）；拖入的卡组 JSON 同样解出 skillCardId/tokenBindings。
     /// </summary>
@@ -346,7 +346,7 @@ namespace CardCore.Editor.Tests
             {
                 var pool = ThemeColorPools().SelectMany(p => p).ToList();
                 if (pool.Count == 0)
-                    throw new Exception("主题卡池为空——检查 TutorialData 的 红·快攻/绿·慢速/蓝·控制.json 与卡表（预组手工维护，无生成入口）。");
+                    throw new Exception("主题卡池为空——检查 TutorialData 的 赤红/翠绿/深蓝.json 与卡表（预组手工维护，无生成入口）。");
                 var rng = new System.Random(); // 单实例双采样（两个新实例可能同刻同种子）
                 var sampled = SampleDeck(rng, pool);
                 skillCardId = CardCore.HeroSkillSystem.AutoPickSkillCard(sampled); // 随机卡组口径
@@ -389,9 +389,9 @@ namespace CardCore.Editor.Tests
         {
             var key = AiStrategy.Options[Mathf.Clamp(index, 0, AiStrategy.Options.Length - 1)].key;
             if (key != "auto") return AiStrategy.Create(key);
-            if (deckName == "红·快攻") return AiStrategy.RedAggro;
-            if (deckName == "绿·慢速") return AiStrategy.GreenRamp;
-            if (deckName == "蓝·控制") return AiStrategy.BlueControl;
+            if (deckName == "赤红") return AiStrategy.RedAggro;
+            if (deckName == "翠绿") return AiStrategy.GreenRamp;
+            if (deckName == "深蓝") return AiStrategy.BlueControl;
             return AiStrategy.AutoMatch(deck);
         }
 

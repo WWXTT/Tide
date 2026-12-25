@@ -8,10 +8,10 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// 手牌上限 / 溢出进除外区 探针（2026-11-18 规则改版验收；同日 27f7c2f6 后按「7/回合方」定案改口径）：
+    /// 手牌上限 / 回合末选弃 探针（2026-11-18 建probe验「7/回合方」口径；**2026-12-23 D3 改版重写**）：
     /// 规则口径 = 手牌上限基值 7（RuleHooks.DefaultHandLimit / ValueSystemConfig GameRules.DefaultHandLimit），
-    /// **自己回合可溢出**（HandAtLimit 对回合方恒 false）；只有**非回合方**到达上限后
-    /// 「新加入手牌的卡不进手牌、改投除外区」（ZoneContainer.Add/Move 同口）。
+    /// **任意回合中无上限、无入手闸**（旧「非回合方到达上限后新卡改投除外区」已从 ZoneContainer.Add/Move 删除）；
+    /// 只在该玩家**自己回合结束**时超出部分由玩家选弃入墓地（GameCore.EnforceHandLimitAsync，AI 座自动弃先头）。
     /// 用法：dotnet run --project TideSim -- --hand-overflow-probe
     /// </summary>
     internal static class HandOverflowProbe
@@ -30,7 +30,7 @@ namespace TideSim
         public static int Run()
         {
             CardCatalog.LoadAll();
-            Console.WriteLine("【手牌上限 7 / 回合方溢出豁免·非回合方改投除外区 探针】");
+            Console.WriteLine("【手牌上限 7 / 任意回合可超限·仅自己回合末选弃 探针（2026-12-23 D3）】");
             var core = Setup();
             try
             {
@@ -46,9 +46,10 @@ namespace TideSim
                 Assert(limit == 7, $"手牌上限基值 = 7（实际 {limit}）");
                 int foeHand0 = zm.GetCards(foe, Zone.Hand).Count;
                 int foeExile0 = zm.GetCards(foe, Zone.Exile).Count;
+                int foeGrave0 = zm.GetCards(foe, Zone.Graveyard).Count;
                 Console.WriteLine($"    · 非回合方开局手牌 {foeHand0} 张，除外区 {foeExile0} 张");
 
-                // ① 回合方溢出豁免：自己回合不限，连抽超上限全留手牌、零除外
+                // ① 回合方溢出：自己回合不限，连抽超上限全留手牌、零除外
                 int ownHand0 = zm.GetCards(turnPlayer, Zone.Hand).Count;
                 int ownOver = limit - ownHand0 + 3;
                 int ownDrawn = 0;
@@ -56,41 +57,43 @@ namespace TideSim
                     if (zm.DrawCard(turnPlayer) != null) ownDrawn++;
                 Assert(ownDrawn == ownOver, $"回合方连抽 {ownOver} 张全成功（实际 {ownDrawn}）");
                 Assert(zm.GetCards(turnPlayer, Zone.Hand).Count == ownHand0 + ownOver,
-                    $"回合方手牌 {ownHand0}+{ownOver} 全留手牌（实际 {zm.GetCards(turnPlayer, Zone.Hand).Count}）——超上限 {limit} 不投");
-                Assert(zm.GetCards(turnPlayer, Zone.Exile).Count == 0, "回合方除外区 0（自己回合可溢出）");
+                    $"回合方手牌 {ownHand0}+{ownOver} 全留手牌（实际 {zm.GetCards(turnPlayer, Zone.Hand).Count}）");
+                Assert(zm.GetCards(turnPlayer, Zone.Exile).Count == 0, "回合方除外区 0");
 
-                // ② 非回合方抽到正好上限：到上限未超，不投
-                int need = limit - foeHand0;
+                // ② 非回合方抽到上限再超 2 张：全部入手（旧口径此处改投除外区——已退役）
+                int need = limit - foeHand0 + 2;
                 int drawnOk = 0;
+                Card lastDrawn = null;
                 for (int i = 0; i < need; i++)
-                    if (zm.DrawCard(foe) != null) drawnOk++;
-                Assert(drawnOk == need, $"非回合方抽 {need} 张即可到上限 {limit}（实际成功 {drawnOk}）");
-                Assert(zm.GetCards(foe, Zone.Hand).Count == limit, $"非回合方手牌 = {limit}");
-                Assert(zm.GetCards(foe, Zone.Exile).Count == foeExile0, $"此阶段除外区不增加（{foeExile0}）");
+                {
+                    lastDrawn = zm.DrawCard(foe);
+                    if (lastDrawn != null) drawnOk++;
+                }
+                Assert(drawnOk == need, $"非回合方连抽 {need} 张全成功（实际成功 {drawnOk}）");
+                Assert(zm.GetCards(foe, Zone.Hand).Count == limit + 2,
+                    $"非回合方手牌 = {limit}+2（实际 {zm.GetCards(foe, Zone.Hand).Count}）——对手回合超限照常入手");
+                Assert(zm.GetCards(foe, Zone.Exile).Count == foeExile0, $"除外区不增加（{foeExile0}）——无入手闸");
+                Assert(lastDrawn != null && lastDrawn.GetZone() == Zone.Hand, $"超限抽牌落点 = 手牌（实际 {lastDrawn?.GetZone()}）");
 
-                // ③ 再抽一张：应进除外区
-                var extra = zm.DrawCard(foe);
-                Assert(extra != null, "满手后仍能抽牌（返回卡对象）");
-                Assert(zm.GetCards(foe, Zone.Hand).Count == limit, $"手牌仍为 {limit}（实际 {zm.GetCards(foe, Zone.Hand).Count}）");
-                Assert(zm.GetCards(foe, Zone.Exile).Count == foeExile0 + 1, $"除外区 +1（{foeExile0} → {zm.GetCards(foe, Zone.Exile).Count}）");
-                Assert(extra != null && extra.GetZone() == Zone.Exile, $"溢出卡落点 = 除外区（实际 {extra?.GetZone()}）");
-
-                // ④ 腾出一格后再抽：回手牌，除外区不变
-                var outCard = zm.GetCards(foe, Zone.Hand).Last();
-                foeContainer.Move(outCard, Zone.Hand, Zone.Graveyard);
-                var back = zm.DrawCard(foe);
-                Assert(back != null && back.GetZone() == Zone.Hand, $"腾格后抽牌回手牌（落点 {back?.GetZone()}）");
-                Assert(zm.GetCards(foe, Zone.Hand).Count == limit, $"手牌回到 {limit}");
-                Assert(zm.GetCards(foe, Zone.Exile).Count == foeExile0 + 1, "除外区不再增加");
-
-                // ⑤ Add 路径（无源区新落位：衍生物/临时复制/偷取）同样受闸
+                // ③ Add 路径（无源区新落位：衍生物/临时复制/偷取）同样无闸
                 var fromDeck = (zm.GetCards(foe, Zone.Deck) ?? new List<Card>()).FirstOrDefault();
                 Assert(fromDeck != null, "牌库还有卡可用于 Add 路径测试");
                 if (fromDeck != null)
                 {
                     foeContainer.Add(fromDeck, Zone.Hand);
-                    Assert(fromDeck.GetZone() == Zone.Exile, $"Add 路径满手同样改投除外区（落点 {fromDeck.GetZone()}）");
+                    Assert(fromDeck.GetZone() == Zone.Hand, $"Add 路径超限同样入手（落点 {fromDeck.GetZone()}）");
+                    Assert(zm.GetCards(foe, Zone.Hand).Count == limit + 3, $"手牌 {limit}+3");
                 }
+
+                // ④ 自己回合结束选弃：非回合方轮到并结束自己的回合 → 超出部分弃入墓地（AI 座自动弃先头），除外区不动
+                int foeHandBefore = zm.GetCards(foe, Zone.Hand).Count;
+                core.TurnEngine.StartNewTurn(foe);  // 回合交给非回合方（其回合末才由它选弃；StartNewTurn=跳过档不发 TurnEndEvent）
+                Assert(core.TurnEngine.EndTurn(), "非回合方主动结束回合（Main→End 阶段，发 TurnEndEvent → EnforceHandLimitAsync）");
+                Assert(zm.GetCards(foe, Zone.Hand).Count == limit,
+                    $"非回合方自己回合结束后手牌回到 {limit}（实际 {zm.GetCards(foe, Zone.Hand).Count}）");
+                Assert(zm.GetCards(foe, Zone.Graveyard).Count == foeGrave0 + (foeHandBefore - limit),
+                    $"超出 {foeHandBefore - limit} 张全部弃入墓地（可回收）");
+                Assert(zm.GetCards(foe, Zone.Exile).Count == foeExile0, "全程除外区不增加（改投除外区口径已退役）");
             }
             finally { Teardown(); }
 
@@ -104,7 +107,7 @@ namespace TideSim
             var core = GameCore.Instance;
             var deck1 = new List<CardData>();
             var deck2 = new List<CardData>();
-            // 双方各 30：回合方连抽 10 / 非回合方抽 9+Add 1，都得够抽不疲劳
+            // 双方各 30：回合方连抽 10 / 非回合方抽 10+Add 1，都得够抽不疲劳
             for (int i = 0; i < 30; i++) deck1.Add(CardCatalog.GetById(CardId));
             for (int i = 0; i < 30; i++) deck2.Add(CardCatalog.GetById(CardId));
 

@@ -176,7 +176,14 @@ namespace CardCore
         /// <summary>
         /// 效果宣告胜利（终局原子：效果控制者的对手获胜）
         /// </summary>
-        EffectVictory
+        EffectVictory,
+
+        /// <summary>
+        /// 平局（2026-12-23 P4 定案：双杀=双方同时归零且无人救回 → 平局，取代旧「按检查顺序先判 Player1 负」
+        /// 隐式裁决）。GameOverEvent.Winner/Loser 均为 null。触发点：SBA 双 ZeroLife 同批到点、
+        /// CheckLifeGameOver/TurnEngine.CheckGameOver 兜底双亡、亡语宣告胜利时被宣告方也已倒下。
+        /// </summary>
+        Draw
     }
 
     /// <summary>
@@ -517,16 +524,10 @@ namespace CardCore
         /// </summary>
         public void Move(Card card, Zone from, Zone to)
         {
-            // 手牌满员改投（2026-11-18 规则改版）：手牌到达上限后，继续加入手牌的卡不进手牌，
-            // 改落除外区（CardExileEvent 通告——OnExile 触发/战报/UI 同源可见）。
-            // 除外区捞回遇满=移动落空（卡本就在除外区，无净变化）。
-            bool overflowExiled = false;
-            if (to == Zone.Hand && HandAtLimit())
-            {
-                if (from == Zone.Exile) return;
-                to = Zone.Exile;
-                overflowExiled = true;
-            }
+            // 手牌无入手闸（2026-12-23 D3 改版）：任意回合中手牌均可超上限（抽牌/回收/入手一律入手），
+            // 超出部分只在该玩家**自己回合结束**由 GameCore.EnforceHandLimitAsync 选弃入墓地。
+            // 旧「满员改投除外区」入手闸（2026-11-18~12-22：对手回合中超 7 的新卡进除外区）整链退役——
+            // 对手回合无感知地丢卡是无效设计（Tide_无效设计检查 D3）。
             bool removed = zones[from].Remove(card);
             bool added = false;
             if (!zones[to].Contains(card))
@@ -537,8 +538,6 @@ namespace CardCore
             card._zone = to; // 区域真源维护：_zone 随容器移动同步（见类尾注释）
             if (removed || added) _touched.Add(card); // 成员确有变化才登记（卡不在来源区且已在目标区的空移动不算）
             OnCardMoved(card, from, to);
-            if (overflowExiled)
-                PublishHandOverflowExile(card, from);
         }
 
         /// <summary>
@@ -641,21 +640,14 @@ namespace CardCore
         /// </summary>
         public void Add(Card card, Zone zone)
         {
-            // 手牌满员改投除外区（同 Move 口径；Add 路径=衍生物/临时复制/偷取等无源区新落位）
-            bool overflowExiled = false;
-            if (zone == Zone.Hand && HandAtLimit())
-            {
-                zone = Zone.Exile;
-                overflowExiled = true;
-            }
+            // 手牌无入手闸（2026-12-23 D3 改版，与 Move 同口径）：Add 路径（衍生物/临时复制/偷取等无源区新落位）
+            // 落手牌一律入手，超上限只在自己回合末选弃；旧「满员改投除外区」退役。
             if (!zones[zone].Contains(card))
             {
                 zones[zone].Add(card);
                 _touched.Add(card);
             }
             card._zone = zone;
-            if (overflowExiled)
-                PublishHandOverflowExile(card, Zone.None);
         }
 
         /// <summary>
@@ -678,31 +670,8 @@ namespace CardCore
             card._zone = Zone.None;
         }
 
-        /// <summary>
-        /// 手牌满员判定（2026-11-18 定案）：有效手牌张数 ≥ 当前上限（RuleHooks.GetHandLimit
-        /// =基值 7 + 仪典额外；**自己回合中不判满员**，见下）。施放中的卡留手牌但不占上限（同回合末口径）。
-        /// </summary>
-        private bool HandAtLimit()
-        {
-            // 2026-11-18 用户定案：**自己回合可以溢出**（不限）；只有对手回合中超过 7 张才送除外区。
-            if (ReferenceEquals(GameCore.Instance?.TurnEngine?.TurnPlayer, Owner)) return false;
-            var hand = zones[Zone.Hand];
-            int effective = hand.Count;
-            var stack = GameCore.Instance != null ? GameCore.Instance.StackEngine : null;
-            if (stack != null)
-                for (int i = 0; i < hand.Count; i++)
-                    if (hand[i] is Card hc && stack.IsPendingCast(hc))
-                        effective--;
-            return effective >= RuleHooks.GetHandLimit(Owner);
-        }
-
-        /// <summary>满员改投通告：除外事件（处理器版同款）经 GameCore 统一路由发布。</summary>
-        private void PublishHandOverflowExile(Card card, Zone from)
-        {
-            var e = new CardCore.Attribute.CardExileEvent { Card = card, Source = null, FromZone = from };
-            if (GameCore.Instance != null) GameCore.Instance.PublishEvent(e);
-            else EventManager.Instance.Publish(e);
-        }
+        // HandAtLimit / PublishHandOverflowExile 已删（2026-12-23 D3）：手牌入手闸「满员改投除外区」整链退役——
+        // 任意回合中手牌无上限，超限只在该玩家自己回合结束由 GameCore.EnforceHandLimitAsync 选弃入墓地。
 
         /// <summary>
         /// 获取区域中的所有卡牌（按区域顺序，index 0 = 牌库顶）

@@ -160,10 +160,10 @@ namespace CardCore
         public static void UnregisterHandLimitModifier(IHandLimitModifier modifier)
             => _handLimitModifiers.Remove(modifier);
 
-        /// <summary>玩家当前手牌上限（基值 7——2026-11-18 定案：自己回合中无上限；
-        /// 自己回合末超 7 弃墓，对手回合中超 7 入除外区；逐个套用修改链=额外上限扩展点，
+        /// <summary>玩家当前手牌上限（基值 7——2026-11-18 定案；**2026-12-23 D3 改版**：任意回合中均无上限，
+        /// 只在该玩家自己回合结束超 7 选弃入墓地——旧「对手回合中超 7 入除外区」入手闸退役；逐个套用修改链=额外上限扩展点，
         /// 2026-12-15 删纳川仪典后无现役修改器）。
-        /// 消费口：ZoneContainer 入手闸与 GameCore.EnforceHandLimitAsync（回合末兜底）。</summary>
+        /// 消费口：GameCore.EnforceHandLimitAsync（自己回合末选弃）与观测 g[99]/g[100]。</summary>
         public static int GetHandLimit(Player player)
         {
             var limit = DefaultHandLimit;

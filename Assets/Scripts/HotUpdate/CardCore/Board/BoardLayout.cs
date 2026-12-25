@@ -11,7 +11,8 @@ namespace GameBoard
         /// <summary>单位区（随从/衍生物/结界共用，每方近中线行 5 + 近己方行 5 = 10；与核心战场容量 10 对应，2026-12-04 原场地格并入）</summary>
         Unit,
 
-        /// <summary>地牌行（每方 1×4；灰红蓝绿四色一元素一格，万能展示格见 AnyElementCell）。</summary>
+        /// <summary>地牌行（每方 1×3：红蓝绿三色一元素一格——2026-12-23 D1：灰地格与万能展示格整删，
+        /// 地牌不可锁灰、彩元素不再由地牌/万能格承载；见 LandCellElementOrder）。</summary>
         Land,
 
         /// <summary>卡组格</summary>
@@ -40,11 +41,9 @@ namespace GameBoard
         /// 正中 x3 留空，中线五格功能布局左右镜像。</summary>
         Middle,
 
-        /// <summary>万能元素展示格（2026-10-29 P11 改独立角色·只做展示；当晚对座镜像修订迁 (1,0)）：
-        /// P1 (1,0)／P2=镜像像 (6,6)。彩元素余额的图标/数字/描边环展示位（BattleFieldView.ReconcileLands）——
-        /// 旧 CellRole.Extra（额外区格·点击开额外区面板）已随 P11 定案整删：额外区无盘面入口，
-        /// 衍生物模板区 Zone.Extra 本身保留（P9b 域，无嵌套校验亦不在本包）。</summary>
-        Any,
+        // 万能元素展示格（CellRole.Any，2026-10-29 P11 立）已于 2026-12-23 D1 整删：彩元素改产临时灰、
+        // 不再有盘面展示位；原 (1,0)/(6,6) 列入 NoTileAt 缺口（用户定案「删除，后续重新排布」）。
+        // 旧 CellRole.Extra（额外区格）更早随 P11 定案整删——Zone.Extra 区域本身保留。
     }
 
     /// <summary>
@@ -52,11 +51,11 @@ namespace GameBoard
     /// → 2026-10-28 元素缩编 7876787 → 2026-10-29 P11 盘面重塑 6-7-6 → 当晚对座镜像修订：
     /// 双方六格行同列带（x1..x6），P2 由 180° 旋转像改上下镜像像 MirrorSeat）。
     ///
-    /// 43 = 中线 5 + 单位区 20（每方 5+5=10）+ 地牌 8（每方 4）+ 特殊格 6（每方 3：
+    /// 39 = 中线 5 + 单位区 20（每方 5+5=10）+ 地牌 6（每方 3——2026-12-23 D1 灰格/万能格整删）+ 特殊格 8（每方 4：
     /// 角色 (0,1)/(6,5)、除外 (6,2)/(1,4)、墓地 (6,1)/(0,5)、卡组 (6,0)/(1,6)）+
-    /// 万能展示格 2（(1,0)/(6,6)）；
-    /// 缺口 6（7×7=49 格位数 − 43 实格）：x0 列四格（z0/z2/z4/z6 六格行行首）
-    /// + 中线两端 (0,3)/(6,3)；（原场地格 (1,2)/(6,4) 2026-12-04 复用为第 10 个单位格）；
+    /// 缺口 10（7×7=49 格位数 − 39 实格）：x0 列四格（z0/z2/z4/z6 六格行行首）
+    /// + 中线两端 (0,3)/(6,3) + 地牌行两端各 1（P1 (1,0)/(5,0)、P2 镜像 (6,6)/(2,6)——
+    /// 原 万能格/灰地格 位，2026-12-23 D1 删除，后续重新排布）；（原场地格 (1,2)/(6,4) 2026-12-04 复用为第 10 个单位格）；
     /// 对称=对座镜像（MirrorSeat：z→6−z；六格行 x→7−x、七格行/中线 x→6−x）——
     /// 双方半场画面上同形同列带对齐（旧 180° 旋转在 odd-r 奇行 +0.5 偏移下会使
     /// 两半场六格行错开一列，2026-10-29 用户定案废弃），中线 5 格自对称
@@ -70,7 +69,7 @@ namespace GameBoard
     ///        x0        x1        x2 …… x5      x6
     ///  z2   （缺口）  单位(1,2)  单位 单位 单位 除外(6,2)
     ///  z1   角色(0,1)  单位 单位 单位 单位 单位  墓地(6,1)
-    ///  z0   （缺口）   万能(1,0)  灰(2,0)…绿(5,0) 卡组(6,0)
+    ///  z0   （缺口）   （缺口）   红(2,0) 蓝(3,0) 绿(4,0) （缺口）  卡组(6,0)
     /// </code>
     /// 中线行 z3 共 5 格（x1..x5，归属 -1）：lx1=阶段显示、lx2=可用时间（当前操作方合一格）、
     /// lx3=空（不认领；掷币落点仍固定在此）、lx4=连锁速度、lx5=回合结束（贴己方右手边）；
@@ -85,7 +84,7 @@ namespace GameBoard
         // ---- P1 半场行（下半场=z0..z2 贴玩家；P2 = 对座镜像=上半场）----
         public const int P1UnitFarZ = 2;   // P1 单位区·近中线行（5 格 x1..x5——x1=原场地格复用、x6=除外格）
         public const int P1UnitNearZ = 1;  // P1 单位区·近己方行（5 格 x1..x5——x0=角色格、x6=墓地格）
-        public const int P1LandZ = 0;      // P1 地牌行（贴己方边缘；6 格 x1..x6——x1=万能、x2..x5=四色、x6=卡组、x0=缺口）
+        public const int P1LandZ = 0;      // P1 地牌行（贴己方边缘；2026-12-23 D1：x2..x4=红蓝绿三色、x6=卡组；x0/x1/x5=缺口〔原万能/灰地位〕）
         public const int P2UnitFarZ = 4;   // P2 单位区·近中线行（P1 视角下；镜像像 4 格 x2..x5）
         public const int P2UnitNearZ = 5;  // P2 单位区·近己方行（镜像像 5 格 x1..x5）
         public const int P2LandZ = 6;
@@ -94,11 +93,25 @@ namespace GameBoard
         public const int MiddleCellCount = 5;  // 中线行格数（x0/x6 槽=缺口）
 
         /// <summary>无实体格缺口（2026-10-29 对座镜像盘形）：x0 列四格（z0/z2/z4/z6 六格行行首）
-        /// + 中线两端 (0,3)/(6,3)：BattleHexBoard 不拼 tile、BattlePathfinder 视作占用
+    /// + 中线两端 (0,3)/(6,3) + 地牌行两端（2026-12-23 D1：P1 (1,0)/(5,0)、P2 镜像 (6,6)/(2,6)
+    /// ——原万能展示格 (1,0) 与原绿格 (5,0) 位；色带左移一格后原灰格 (2,0) 复用为红格；删除待重新排布）：
+    /// BattleHexBoard 不拼 tile、BattlePathfinder 视作占用
         ///（演出不可借道驻留）。原场地格 (1,2)/(6,4) 已于 2026-12-04 复用为单位格（不再缺口）。</summary>
         public static bool NoTileAt(int x, int z)
             => (z == MiddleZ && (x < MiddleStartX || x >= MiddleStartX + MiddleCellCount))
-            || (x == 0 && (z == P1LandZ || z == P1UnitFarZ || z == P2LandZ || z == P2UnitFarZ));
+            || (x == 0 && (z == P1LandZ || z == P1UnitFarZ || z == P2LandZ || z == P2UnitFarZ))
+            || IsLandRowGap(x, z);
+
+        /// <summary>地牌行缺口判定（2026-12-23 D1）：P1 行 (z0) 的 x1/x5 与 P2 镜像行 (z6) 的 x6/x2——
+        /// 原万能展示格 (1,0)/(6,6) 与原绿格 (5,0)/(2,6) 位（原灰格 (2,0)/(5,6) 复用为红格——色带左移一格）；
+        /// 地牌行缩为 x2..x4 红蓝绿三格后两端留空，
+        /// 用户定案「删除，后续重新排布」（BattleStage.prefab 回落路径里的 tile-1-0/tile-2-0 需随重烘焙清理）。</summary>
+        private static bool IsLandRowGap(int x, int z)
+        {
+            if (z == P1LandZ) return x == 1 || x == 5;
+            if (z == P2LandZ) return x == 6 || x == 2;
+            return false;
+        }
 
         // ---- P1 特殊格（P2 = MirrorSeat 后逐一对应。
         // 地牌上限格 2026-10-14 晚退役；发动格 2026-10-15 拆除；技能格 2026-10-16 撤销；
@@ -109,34 +122,30 @@ namespace GameBoard
         public const int P1ExileX = 6,  P1ExileZ = 2; // 除外格：六格行尾（近中线行 x6——墓地 (6,1) 正上邻）
         public const int P1GraveX = 6,  P1GraveZ = 1; // 墓地格：七格行尾（近己方行 x6）
         public const int P1DeckX = 6,   P1DeckZ = 0;  // 卡组格：地盘行尾（x6）
-        public const int P1AnyX = 1,    P1AnyZ = 0;   // 万能元素展示格：地盘行首格（Any 角色·只做展示，
-                                                      // 余额图标/数字/描边环，BattleFieldView.ReconcileLands）
+        // P1AnyX/P1AnyZ（万能元素展示格）已于 2026-12-23 D1 整删——见 CellRole 尾注与 NoTileAt。
         // 角色格邻接（2026-10-29 对座镜像重推导；2026-12-04 原场地格归位后口径）：奇行 (0,1)
-        // 六邻圈内带 tile 的邻格=单位 (1,1) + 单位 (1,2)（原场地格复用）+ 万能 (1,0)
-        //（(0,0)/(0,2) 已收边缺口）——「至少一个邻接单位格」约束成立（两格），
+        // 六邻圈内带 tile 的邻格=单位 (1,1) + 单位 (1,2)（原场地格复用）
+        //（(0,0)/(1,0)/(0,2) 已收边缺口——(1,0) 2026-12-23 起为地牌行缺口）——「至少一个邻接单位格」约束成立（两格），
         // 几何扫描锚随本表。
 
         // 容量单源（2026-10-13）：单位格数直接引用 ZoneManager 的表驱动容量，消灭手工双写
         public static int UnitCellsPerPlayer => CardCore.ZoneManager.BattlefieldCapacityPerPlayer;
-        public const int LandCellsPerPlayer = 4;  // 1×4 —— 灰红蓝绿四色一元素一格（x2..x5）
-        public const int LandBandStartX = 2;      // 地牌色带起点（P1 半场；万能 (1,0) 占行首、卡组 (6,0) 占行尾）
+        public const int LandCellsPerPlayer = 3;  // 1×3 —— 红蓝绿三色一元素一格（x2..x4；2026-12-23 D1 灰格删除）
+        public const int LandBandStartX = 2;      // 地牌色带起点（P1 半场；行首 x1/行尾 x5 为缺口、卡组 (6,0) 占行尾）
 
-        /// <summary>地牌行固定元素序（玩家自身视角左→右）：灰红蓝绿——
+        /// <summary>地牌行固定元素序（玩家自身视角左→右）：红蓝绿（2026-12-23 D1：灰退出地牌锁色——
+        /// 灰地被有色地严格支配，`ElementPool.GetLandColorChoices` 同步排除 Gray）——
         /// LandCells(player)[i] 的元素身份恒为本序第 i 位（引擎落格/UI 图标/悬停文案共用单源）。
-        /// 彩元素（Any）→ 万能展示格（AnyElementCell——视觉叠加展示，不入四色序/不占 Land 格角色）。</summary>
+        /// 彩元素（Any）不再有盘面位（万能展示格已删，Any 退役为无生产者）。</summary>
         public static readonly CardCore.ManaType[] LandCellElementOrder =
         {
-            CardCore.ManaType.Gray, CardCore.ManaType.Red,
-            CardCore.ManaType.Blue, CardCore.ManaType.Green,
+            CardCore.ManaType.Red, CardCore.ManaType.Blue, CardCore.ManaType.Green,
         };
 
         /// <summary>固定元素格映射：元素 → 该玩家地牌行格（LandCellElementOrder 序）。
-        /// 未知色回落序首（灰格——防御口径）；
-        /// 彩元素（Any）→ 万能展示格（AnyElementCell——视觉叠加展示，不入 LandCellElementOrder
-        /// 四色序/不占 Land 格角色）。</summary>
+        /// 未知色/灰/彩回落序首（红格——防御口径；2026-12-23 起灰与彩都不是地牌锁色，正常不可达）。</summary>
         public static (int x, int z) LandCellOfElement(int player, CardCore.ManaType element)
         {
-            if (element == CardCore.ManaType.Any) return AnyElementCell(player);
             var cells = LandCells(player);
             if (cells.Count == 0) return (-1, -1);
             int i = System.Array.IndexOf(LandCellElementOrder, element);
@@ -144,12 +153,7 @@ namespace GameBoard
             return cells[i];
         }
 
-        /// <summary>万能元素展示格：地盘行 (1,0)／P2=镜像像 (6,6)。彩元素不由地牌产出、
-        /// 永不叠地牌卡：该格只作视觉叠加（图标+钱包余额数字+余额&gt;0 描边环，
-        /// BattleFieldView.ReconcileLands）；格角色=Any（只做展示，无点击行为——
-        /// 旧「点击开额外区面板」口径已随 P11 额外区格整删退役）。</summary>
-        public static (int x, int z) AnyElementCell(int player)
-            => player == 0 ? (P1AnyX, P1AnyZ) : MirrorSeat(P1AnyX, P1AnyZ);
+        // AnyElementCell（万能元素展示格）已于 2026-12-23 D1 整删：彩元素改产临时灰、Any 退役为无生产者。
 
         // 场地格 FieldCell 已删（2026-12-03 场地概念移除）；原 (1,2)/(6,4) 2026-12-04 复用为单位格。
 
@@ -171,7 +175,6 @@ namespace GameBoard
             SetSpecial(CellRole.Exile, P1ExileX, P1ExileZ);
             SetSpecial(CellRole.Graveyard, P1GraveX, P1GraveZ);
             SetSpecial(CellRole.Deck, P1DeckX, P1DeckZ);
-            SetSpecial(CellRole.Any, P1AnyX, P1AnyZ);         // 万能展示格（Any 角色·只做展示）
             for (int x = UnitFarXStart; x <= UnitFarXEnd; x++)
                 Set(CellRole.Unit, x, P1UnitFarZ, 0);
             for (int x = UnitNearXStart; x <= UnitNearXEnd; x++)
@@ -267,8 +270,8 @@ namespace GameBoard
             return cells;
         }
 
-        /// <summary>P1 地牌格序列：玩家自身视角左→右（x 递增）x2..x5 共 4 格（一元素一格，
-        /// 万能 (1,0) 占行首、卡组 (6,0) 占行尾）。</summary>
+        /// <summary>P1 地牌格序列：玩家自身视角左→右（x 递增）x2..x4 共 3 格（一元素一格红蓝绿；
+        /// 2026-12-23 D1 起行首 x1/行尾 x5 为缺口、卡组 (6,0) 占行尾）。</summary>
         private static (int x, int z)[] BuildLandCells()
         {
             var cells = new (int x, int z)[LandCellsPerPlayer];

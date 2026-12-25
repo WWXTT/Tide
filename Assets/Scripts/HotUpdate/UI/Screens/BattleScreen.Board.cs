@@ -210,6 +210,19 @@ namespace SynergyUI
         {
             CloseDeckPreview(); // 旧牌库预览条随 2026-11-03 牌组进 Information 退役——留收口兜底（恒空转）
 
+            // 目标请求的盘面候选（场上单位/角色格——RegionTargetSelector 路由拆分·2026-12-20；压缩区域
+            // 候选（墓地/元素池等）仍走列表不经此）由棋盘点选接管：先于普通格路由消费点击，并经请求
+            // 候选表校验被点格（TryPickBoardTarget 只认候选格——非法格无效不选中）；单目标点格即确认，
+            // 多目标点格=切换选中、走「确定」；选择期其余棋盘点击一律吞掉，避免误触普通操作。箭头（效果
+            // 来源→指针）与候选波由选择器自身逐帧绘制，不经本路由。放地/出牌选格走 BattleCellPicker，
+            // 与本路由无关、行为不变。
+            if (_regionSelector != null && _regionSelector.BoardSelectionActive)
+            {
+                if (TryParseTile(hitName, out int targetX, out int targetZ))
+                    _regionSelector.TryPickBoardTarget(targetX, targetZ);
+                return;
+            }
+
             // 头顶能力图标命中前置（2026-11-23）：可用态才开点击面——命中即可用，执行动作
             if (TryUnitActionIcon(hitName)) return;
 
@@ -320,7 +333,7 @@ namespace SynergyUI
                 // CellRole.Skill 已随技能格撤销（2026-10-16）退役：技能发动入口=角色格【发动】键
                 //（HandleFieldClick btnKind 路由——OnClickHeroZone 链路），介绍=角色格悬停。
                 // CellRole.Extra 已随额外区格整删（2026-10-29 P11）：额外区无盘面入口
-                //（Zone.Extra 本体保留——衍生物模板区，P9b 域）；万能格 Any 只做展示无点击。
+                //（Zone.Extra 本体保留——衍生物模板区，P9b 域）；万能格 Any 已于 2026-12-23 D1 整删（缺口）。
                 case CellRole.Character: OnClickCharacterCell(owner); break;
             }
         }

@@ -201,10 +201,12 @@ namespace CardCore.Network
     /// 布局变更，新旧端互拒（无兼容层）。
     /// v20（2026-11-15 目标候选·区域信息共享规格 v0.2 §7）：MsgSelectRequest 新增 ZoneGroups
     ///（MsgSelectZoneGroup{Label,Start,Count}——服务端把引擎 TargetZoneGrouping 分组投影成连续段
-    /// 下发，客户端选择窗同款分组渲染；null/空=不分组旧行为）。布局变更，新旧端互拒（无兼容层）。</summary>
+    /// 下发，客户端选择窗同款分组渲染；null/空=不分组旧行为）。布局变更，新旧端互拒（无兼容层）。
+    /// v21（2026-12-23 P4 双杀=平局）：MsgMatchSummary 新增 Draw（平局时 Win 恒 false——对局记录显示「平」、
+    /// 排位不记胜负）。布局变更，新旧端互拒（无兼容层）。</summary>
     public static class NetworkProtocol
     {
-        public const ushort Version = 20;
+        public const ushort Version = 21;
 
         /// <summary>接收侧版本闸（v8 起）：信封版本与本端不符 = 新旧端互拒（无兼容层）。
         /// 0=legacy 草稿期数据，同样失配。</summary>

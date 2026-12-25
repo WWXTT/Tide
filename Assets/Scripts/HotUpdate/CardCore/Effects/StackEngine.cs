@@ -30,6 +30,23 @@ namespace CardCore
         private PhaseType _currentPhase;
         private bool _isResolving = false;
 
+        // ---- 结算窗（2026-12-23 P3 效果无效=结算时连锁）----
+        /// <summary>结算中嵌套响应窗在途（结算前给「效果无效」开的窗口，含窗口内新入栈条目的普通发动窗）：
+        /// 期间速度发动入栈闸（_isResolving / SpeedCounter.IsResolving）对本窗放行——这是「结算过程中入栈」
+        /// 的唯一合法通道；窗关（双方让过）即恢复「结算中禁止速度发动」。由 GameActions.SettleNegateWindowAsync 开/关。</summary>
+        private bool _nestedWindowActive;
+        /// <summary>结算窗「结算模式」=候选只收「效果无效」（NegateEffect 原子）——窗口内一旦有人入栈，
+        /// 切换为普通发动窗模式（全候选，可被「发动无效」反制那一入栈），见 SwitchNestedWindowToActivationMode。</summary>
+        private bool _resolutionMode;
+        private EffectInstance _resolutionTarget;
+
+        /// <summary>结算窗在途（含窗口内新入栈条目的普通发动窗）——速度发动入栈闸放行、候选收集走窗模式过滤。</summary>
+        public bool NestedWindowActive => _nestedWindowActive;
+        /// <summary>结算窗「结算模式」：当前栈顶即将结算、候选只收「效果无效」。</summary>
+        public bool ResolutionMode => _resolutionMode;
+        /// <summary>结算窗当前目标（即将结算的条目）。</summary>
+        public EffectInstance ResolutionTarget => _resolutionTarget;
+
         public SpeedCounter SpeedCounter => _speedCounter;
         public PendingEffectQueue PendingQueue => _pendingQueue;
         public int StackSize => _stack.Count;
@@ -145,6 +162,9 @@ namespace CardCore
             _consecutivePassCount = 0;
             _isResolving = false; // 跨局残留清算（2026-10-17）：上局结算中被重开打断时，finally 不会跑——
                                   // 残留 true 会闭死帧循环驱动与窗口收集（同族病灶：跨Play单例成对重置）
+            _nestedWindowActive = false; // 结算窗跨局残留清算（2026-12-23 P3）
+            _resolutionMode = false;
+            _resolutionTarget = null;
         }
 
         /// <summary>
@@ -295,6 +315,8 @@ namespace CardCore
             bool gate;
             if (pending.ActivationType != EffectActivationType.Voluntary)
                 gate = true; // 条件发动：不参与速度比较（原 CanActivate 首位口径，含结算中——触发批有自己的排水口）
+            else if (_nestedWindowActive)
+                gate = pending.ActivationSpeed >= 1 && pending.ActivationSpeed >= _speedCounter.CurrentSpeed; // 结算窗内（2026-12-23 P3）：同速可接口径，结算中闸放行
             else if (_speedCounter.IsResolving)
                 gate = false; // 结算中不允许速度发动入栈
             else if (_stack.Count == 0)
@@ -338,7 +360,7 @@ namespace CardCore
             InteractionParams interaction = null)
         {
             if (card == null || controller == null) return false;
-            if (_isResolving) return false; // 结算中不可声明（与 SpeedCounter.CanActivate 同口径）
+            if (_isResolving && !_nestedWindowActive) return false; // 结算中不可声明（与 SpeedCounter.CanActivate 同口径；结算窗内放行——2026-12-23 P3）
             SyncActivePlayerFromTurn();
             int castSpeed = SpeedCalculator.GetCardCastSpeed(card);
             // 2026-11-01 用户定案：整卡施放的门槛=①空栈首动免门槛（主阶段出牌照旧）
@@ -470,6 +492,62 @@ namespace CardCore
             GameActions.Crumb($"CF-phase-window-push({label ?? "?"}) by={firstResponder.Name} stack={_stack.Count}");
 
             return true;
+        }
+
+        // ======================================== 结算窗（2026-12-23 P3：效果无效=结算时连锁） ========================================
+
+        /// <summary>开结算窗：栈顶 <paramref name="target"/> 即将结算前调用——结算模式（候选只收效果无效），
+        /// 优先权先给目标控制者的对手（天然的反制方），双方让过即关窗。调用方须在双方 Pass 后 CloseNestedWindow。</summary>
+        public void OpenResolutionWindow(EffectInstance target)
+        {
+            if (target == null) return;
+            _nestedWindowActive = true;
+            _resolutionMode = true;
+            _resolutionTarget = target;
+            _priorityHolder = target.Controller != null ? target.Controller.Opponent : _activePlayer;
+            _consecutivePassCount = 0;
+            _waitingForPlayer = true;
+        }
+
+        /// <summary>结算窗内有人入栈（效果无效本身被宣言）→ 切普通发动窗模式：后续候选全量
+        /// （对手可对那一入栈打「发动无效」等），直到双方让过关窗。</summary>
+        public void SwitchNestedWindowToActivationMode()
+        {
+            _resolutionMode = false;
+        }
+
+        /// <summary>窗内让过（与 PlayerPass 同事件/同翻转，但**不触发 BeginResolution**——本窗本就在结算中，
+        /// 双方让过只负责关窗，由调用方回到 ResolveStack 主循环继续弹栈）。返回 true=双方已让过（窗该关了）。</summary>
+        public bool RegisterNestedWindowPass(Player player)
+        {
+            if (player == null || player != _priorityHolder) return _consecutivePassCount >= 2;
+            _consecutivePassCount++;
+            GameActions.Crumb($"CF-nested-pass by={player.Name} count={_consecutivePassCount}");
+            EventManager.Instance.Publish(new PriorityPassEvent
+            {
+                PassingPlayer = player,
+                BothPassed = _consecutivePassCount >= 2
+            });
+            if (_consecutivePassCount >= 2)
+            {
+                _waitingForPlayer = false;
+                return true;
+            }
+            _priorityHolder = player.Opponent;
+            EventManager.Instance.Publish(new PriorityGainEvent { GainingPlayer = _priorityHolder });
+            return false;
+        }
+
+        /// <summary>关结算窗：恢复「结算中禁止速度发动」；优先权回到回合方（ResolveStack 继续弹栈，
+        /// 收尾 FinishResolution 的自发轮会重设优先权）。</summary>
+        public void CloseNestedWindow()
+        {
+            _nestedWindowActive = false;
+            _resolutionMode = false;
+            _resolutionTarget = null;
+            _waitingForPlayer = false;
+            _consecutivePassCount = 0;
+            _priorityHolder = _activePlayer;
         }
 
         /// <summary>栈上是否有阶段窗伪对象（帧泵自愈补发判据 / 准备阶段迟延推进判据，2026-11-18

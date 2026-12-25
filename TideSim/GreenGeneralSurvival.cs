@@ -31,13 +31,13 @@ namespace TideSim
     /// </summary>
     internal static class GreenGeneralSurvival
     {
-        private const string DeckGreen = "绿·慢速";
-        private const string DeckRed = "红·快攻";
+        private const string DeckGreen = "翠绿";
+        private const string DeckRed = "赤红";
 
-        /// <summary>`[turn] T7 绿·慢速 地3 血24/30 手[...]`（AiDuelRunner.LogTurnStart）。</summary>
+        /// <summary>`[turn] T7 翠绿 地3 血24/30 手[...]`（AiDuelRunner.LogTurnStart）。</summary>
         private static readonly Regex TurnLine =
             new Regex(@"^\[turn\] T(\d+) (.+?) 地(-?\d+) 血(-?\d+)/(-?\d+) ", RegexOptions.Compiled);
-        /// <summary>`[play] T2 绿·慢速 火苗` / `[skill] T1 绿·慢速 发动技能 牺牲（第 1 次）`。</summary>
+        /// <summary>`[play] T2 翠绿 火苗` / `[skill] T1 翠绿 发动技能 牺牲（第 1 次）`。</summary>
         private static readonly Regex PlayLine =
             new Regex(@"^\[play\] T(\d+) (.+?) ", RegexOptions.Compiled);
         private static readonly Regex SkillLine =
@@ -83,7 +83,7 @@ namespace TideSim
             int perSide = o.Games; // --games = 每一边的局数（先手 N + 后手 N）
             Console.WriteLine($"[green-general] 绿策略={greenStrategy.Key}（{arm}，无 GreenRamp）｜" +
                               $"红策略={red.Strategy.Key}｜每边 {perSide} 局，seed 基 {o.Seed}｜" +
-                              $"后手临时护甲={GameCore.SecondPlayerTempArmorBonus}");
+                              $"后手临时护甲={GameCore.SecondPlayerArmorBonus}");
 
             var rows = new List<GameRow>();
             for (int s = 0; s < perSide; s++)
@@ -249,7 +249,7 @@ namespace TideSim
                           $"绿方活到了 T(Tx−1)、在 Tx 被打死。**k 定义**：死亡前完整走完的绿方己方回合数。");
             md.AppendLine();
             md.AppendLine($"样本：seed {o.Seed}…{o.Seed + perSide - 1}，每 seed 两局（绿先手/绿后手），" +
-                          $"共 {rows.Count} 局；后手临时护甲 {GameCore.SecondPlayerTempArmorBonus}；" +
+                          $"共 {rows.Count} 局；后手临时护甲 {GameCore.SecondPlayerArmorBonus}；" +
                           $"每局回合上限 {o.MaxTurns}。");
             md.AppendLine();
 

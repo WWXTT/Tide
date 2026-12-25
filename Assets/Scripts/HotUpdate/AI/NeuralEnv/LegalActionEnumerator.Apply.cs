@@ -95,7 +95,7 @@ namespace CardCore.AI.NeuralEnv
         {
             var engine = core?.StackEngine;
             var zm = core?.ZoneManager;
-            if (engine == null || zm == null || p == null || engine.IsEmpty || engine.IsResolving) return false;
+            if (engine == null || zm == null || p == null || engine.IsEmpty || (engine.IsResolving && !engine.NestedWindowActive)) return false;
             if (engine.CurrentPriorityHolder != p) return false;
 
             var hand = zm.GetCards(p, Zone.Hand) ?? new List<Card>();

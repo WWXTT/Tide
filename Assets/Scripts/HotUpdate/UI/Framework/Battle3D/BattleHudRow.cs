@@ -19,7 +19,8 @@ namespace SynergyUI
     /// 43 格口径不变，浮起拼装动画随行同走）；中线行文字**全部平贴格面**（同地牌计数条口径不朝相机：
     /// LookRotation(down, forward) 字向正）；阶段格=当前阶段【己方主要阶段】式动态文字（SetPhase 喂文）、
     /// 结束回合格=【回合结束】；状态格第二行数值由 BattleScreen 经 SetStatusValue 喂文（操作计时：
-    /// 真人对战 MatchClock 掉秒 / 人机 ∞；连锁速度：引擎记速器实值，网络快照未承载时占位「—」）。
+    /// 真人对战 MatchClock 掉秒 / 人机 ∞；连锁速度：引擎记速器实值——网络局自 2026-12-23 起由快照
+    /// StackV2 条目速度推导（BattleViewData.BuildNet / NetChainSpeedTracker），未收到快照前占位「—」）。
     ///
     /// 纯表现层：引擎 BoardLayout/BoardState 不感知本行归属（中线行角色=Middle）。
     /// 地块名 hud-tile-{key}（前缀区别于 tile-{x}-{z} 棋盘格），点击/悬停由 BattleScreen.PollFieldPointer

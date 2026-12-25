@@ -650,8 +650,8 @@ namespace SynergyUI
             _historyRecords.Add(record);
             _historyRowBgs.Add(row.GetComponent<UnityEngine.UI.Image>()); // 行底烘焙在根——选中换色
             SetRowText(row, "lbl-result",
-                $"{(record.win ? "胜" : "负")} · {record.opponentName}",
-                record.win ? UiStyle.ToastGreen : UiStyle.ErrorRed);
+                $"{(record.draw ? "平" : record.win ? "胜" : "负")} · {record.opponentName}", // 平局（2026-12-23 P4）灰字
+                record.draw ? UiStyle.DotGray : record.win ? UiStyle.ToastGreen : UiStyle.ErrorRed);
             SetRowText(row, "lbl-decks",
                 $"「{record.ownDeckName}」 vs 「{record.opponentDeckName}」");
             var time = DateTimeOffset.FromUnixTimeSeconds(record.finishedAtUnix).LocalDateTime;

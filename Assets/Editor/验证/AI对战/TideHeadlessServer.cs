@@ -29,7 +29,7 @@ namespace CardCore.Editor.TideHeadless
         ///                                                  Unity 侧由 SimpleAI+AutoMatch 策略自动打）
         ///   请求  {"op":"reset","opponent":"simpleai","modelTheme":"red"}
         ///                                                → vs 脚本口径下模型侧卡组固定该主题整组
-        ///                                                  （2026-10-30 红·快攻镜像训练口径；缺省模型侧
+        ///                                                  （2026-10-30 赤红镜像训练口径；缺省模型侧
         ///                                                  仍 Cards 随机 30；找不到主题 LogWarning 回落随机）
         ///   请求  {"op":"reset","opponent":"script","modelTheme":"green","theme":"red"}
         ///                                                → 全脚本对局（2026-11-22「绿打红 0%」归因取证）：
@@ -81,7 +81,7 @@ namespace CardCore.Editor.TideHeadless
     ///
         /// 卡组口径（2026-09-21 主题卡组迁移，BattleDeckSources 统一取数；2026-10-30 modelTheme 扩展）：
         ///   自对弈 = 主题整组（三套随机其一）vs Cards.json 随机 30 张，随机换座；
-        ///   vs 脚本 = 模型卡组（modelTheme 命中 → 该主题整组，红·快攻镜像口径；缺省 Cards.json
+        ///   vs 脚本 = 模型卡组（modelTheme 命中 → 该主题整组，赤红镜像口径；缺省 Cards.json
         ///             随机 30 张）vs 随机主题整组（SimpleAI 按主题 AutoMatch 策略）。
     ///
     /// batchmode 调用约定（关键）：
@@ -394,7 +394,7 @@ namespace CardCore.Editor.TideHeadless
 
             // 2026-09-21 主题卡组口径（数据层迁移到 Cards.json + StreamingAssets/Card/，TestDecks 已删）：
             //   自对弈  = 主题整组（三套随机其一）vs 随机 30 张，随机换座，双方模型驱动；
-            //   vs 脚本 = 模型卡组（modelTheme 命中→该主题整组，2026-10-30 红·快攻镜像口径；
+            //   vs 脚本 = 模型卡组（modelTheme 命中→该主题整组，2026-10-30 赤红镜像口径；
             //              缺省随机 30）vs 随机主题整组，SimpleAI 按主题 AutoMatch 策略
             //              整回合自动打，obs/reward 恒为模型视角（info.modelSeat 判胜负、info.theme 分主题统计）。
             // 2026-11-15 训练池定案（矩阵 §0 P0-C）：随机 30 只抽 tag「训练池」（教学卡不参与训练）；

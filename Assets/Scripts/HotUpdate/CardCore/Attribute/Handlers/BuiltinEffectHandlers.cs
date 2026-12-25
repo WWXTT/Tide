@@ -59,6 +59,9 @@ namespace CardCore.Attribute.Handlers
     /// ⚠ 方向未接线（2026-09-16 标记）：表内「效果控制者获得胜利」行与本行同 EffectType，
     /// AtomicEffectTable.GetByType 按 Type 查行互相遮蔽，且本 handler 硬编码 winner=对手——
     /// 「自己胜」方向运行时不可达。等真有卡使用时再拆枚举或加方向参数。
+    /// **双杀=平局（2026-12-23 P4）**：被宣告获胜的对手此刻也已归零（亡语链上双方同倒——一方宣判后的
+    /// 亡语把另一方也打到 0，或双方宣判后亡语各自「宣告对手获胜」先到先得）→ 改判平局（Draw），
+    /// 不再按入队顺序让先结算的亡语定胜负。
     /// </summary>
     public class DeclareVictoryHandler : AtomicEffectHandlerBase
     {
@@ -69,7 +72,14 @@ namespace CardCore.Attribute.Handlers
             var winner = context.Controller?.Opponent;
             if (winner == null) return;
             if (GameCore.Instance != null)
+            {
+                if (winner is Player p && p.Life <= 0)
+                {
+                    GameCore.Instance.EndGameAsDraw(GameOverReason.Draw); // 双杀（2026-12-23 P4）
+                    return;
+                }
                 GameCore.Instance.EndGame(winner, GameOverReason.EffectVictory);
+            }
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
@@ -230,7 +240,7 @@ namespace CardCore.Attribute.Handlers
 
     /// <summary>蛰伏（2026-11-18 蓝技能改版·表行 EnumName=蛰伏）：横置所选己方元素池地牌——
     /// 此横置**不产生元素**（非支付横置，走冻地同款直写池内包装口）；每张叠 1 层蛰伏，
-    /// 持有者自己的下个准备阶段（ElementPool.OnTurnStart 解横置后）每层兑现 1 点临时彩元素。
+    /// 持有者自己的下个准备阶段（ElementPool.OnTurnStart 解横置后）每层兑现 1 点临时灰元素（2026-12-23 D1 前为彩）。
     /// 已横置的地（本回合已付过费）跳过——再横置无意义也不重复计层。</summary>
     public class DormancyHandler : AtomicEffectHandlerBase
     {
@@ -263,7 +273,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "横置所选己方地牌（不产生元素），自己的下个准备阶段每张获得1点临时彩元素";
+            => "横置所选己方地牌（不产生元素），自己的下个准备阶段每张获得1点临时灰色元素（只能支付灰色费用）";
     }
 
     // ================================================================
@@ -471,7 +481,7 @@ namespace CardCore.Attribute.Handlers
     /// 自身（效果源卡，须在场）以效果目标（场上生物/结界）为模板——连身份一起复制
     ///（卡名/ID/类别/攻血费/印刷关键词），以其文本效果取代自身文本效果（跳过其规则光环步），
     /// 附加 1 层变形指示物（中性 Resident）：换区/净化解除即**纯回滚**原形态（含横置态）；
-    /// 变为结界形态自动非横置+初始化耐久；变为生物形态发动主动效果时按变形前后声明费差额以彩元素补差
+    /// 变为结界形态自动非横置+初始化耐久；变为生物形态发动主动效果时按变形前后声明费差额以灰色元素补差（任意颜色可垫付）
     ///（结界形态禁主动，2026-12-03 用户确认）。</summary>
     public class MorphHandler : AtomicEffectHandlerBase
     {
@@ -490,14 +500,14 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "模拟目标：以其文本效果取代自身（跳过其范围光环），附加一层变形指示物，解除时还原；发动主动效果按变形前后费差以彩元素补差";
+            => "模拟目标：以其文本效果取代自身（跳过其范围光环），附加一层变形指示物，解除时还原；发动主动效果按变形前后费差以灰色元素补差（任意颜色可垫付）";
     }
 
     /// <summary>变形赋予（2026-10-13 新增，引用卡ID 形式·行价 0·同临摹后付）：
     /// 将效果目标（场上生物/结界）变成引用卡（StringValue=真实卡 ID，经
     /// SummonTokenHandler.ResolveTemplate 解析——与召唤衍生物共用引用卡ID 解析器）；
     /// 复制面与临摹完全一致（身份/属性/关键词/文本效果·跳规则光环+变形指示物+解除纯回滚+
-    /// 结界形态非横置/耐久初始化+发动差额彩元素补差）；数量恒 1。</summary>
+    /// 结界形态非横置/耐久初始化+发动差额灰色元素补差）；数量恒 1。</summary>
     public class GrantMorphHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.GrantMorph;
@@ -537,7 +547,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "将目标变成引用卡（复制其身份/属性/文本效果，跳过其范围光环），附加一层变形指示物，解除时还原；发动主动效果按变形前后费差以彩元素补差";
+            => "将目标变成引用卡（复制其身份/属性/文本效果，跳过其范围光环），附加一层变形指示物，解除时还原；发动主动效果按变形前后费差以灰色元素补差（任意颜色可垫付）";
     }
 
     // ============ 战斗底盘（2026-09-10 攻击/守卫效果化） ============

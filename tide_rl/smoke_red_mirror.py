@@ -1,5 +1,5 @@
 """
-红·快攻镜像冒烟（训练桥 v7 对齐验收，2026-10-30 第二阶段）：
+赤红镜像冒烟（训练桥 v7 对齐验收，2026-10-30 第二阶段）：
 模型侧固定红主题整组（model_theme="red"）vs SimpleAI 红主题（theme="red"），跑 3 局。
 
 验收断言（每局）：
@@ -8,7 +8,7 @@
   info.modelSeat in (0, 1)   —— 随机模型座次（先后手各半）
   done 且 winner 非空         —— 真实分出胜负（超时判负 winner 为空会在此响亮失败）
   2 <= steps < 600            —— max_steps=600 超时兜底未触发；下界 2 拦截「reset 即终局」坏局
-                               （红·快攻镜像实测真实终局 4~36 步 LifeZero——双快攻互rush+随机策略
+                               （赤红镜像实测真实终局 4~36 步 LifeZero——双快攻互rush+随机策略
                                30% EndTurn 放空，4 步终局正常；2026-10-30 两轮实跑定界）
 
 策略：随机 + 30% 概率优先 EndTurn（与 TideHeadlessServer.RunSelfTest.PickAction 同款，
@@ -99,7 +99,7 @@ def main():
     finally:
         env.close()
 
-    print(f"\n红·快攻镜像冒烟：{passed}/{N_GAMES} 通过"
+    print(f"\n赤红镜像冒烟：{passed}/{N_GAMES} 通过"
           + ("" if not failed_games else f"（失败局：{failed_games}）"))
     return 0 if passed == N_GAMES else 1
 

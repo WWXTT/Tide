@@ -204,8 +204,9 @@ namespace SynergyUI
         }
 
         /// <summary>tile-{x}-{z} 格射线（与 BattleCellPicker/BattleScreen.HandleFieldClick 同口径；点=裁决落点）。
-        /// 逐帧调用：格名解析走 <see cref="BattleBoardGrid.TryParseTileName"/>（零分配，不走 Split——2026-12-13）。</summary>
-        private static bool RaycastCell(Camera cam, Vector2 screenPoint, out int x, out int z)
+        /// 逐帧调用：格名解析走 <see cref="BattleBoardGrid.TryParseTileName"/>（零分配，不走 Split——2026-12-13）。
+        /// 2026-12-20 公开：RegionTargetSelector 战场目标箭头（效果来源→指针，悬停候选判合法）复用同一射线口径，不另写一份。</summary>
+        public static bool RaycastCell(Camera cam, Vector2 screenPoint, out int x, out int z)
         {
             x = z = -1;
             RaycastHit hit;

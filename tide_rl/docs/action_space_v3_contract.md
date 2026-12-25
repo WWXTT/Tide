@@ -70,7 +70,7 @@
 > 生物的效果原子占 [0..9]，**[10]=攻击资格原子（Activate_Active）/[11]=守卫资格原子
 >（Activate_Response）**（`CardIdentityService.ChassisAttackSlot/GuardSlot`；冻结表行 cc6d592f /
 > 23a06182，未声明=0），结构哈希含其骨架，卡特征 [7] 可攻击粗判加攻资格闸——此前火灵·攻/守
-> 仅攻守资格不同、观测逐位相同（红·快攻只见 4 种卡）。
+> 仅攻守资格不同、观测逐位相同（赤红只见 4 种卡）。
 > ④**死亡计数 [152] 改原始层数**：手牌累计**无上限**（旧满 6/满 9 与 /9 归一化退役）、计价改
 > **基价 +2 开启费**（`DeathTollEnableFee`，旧 ×4 总费口径退役）、执行期增幅 floor(计数/单价)
 > 不封顶——与 2026-11-20 原子属性化（deathToll 布尔）同族收口。
@@ -356,7 +356,7 @@ reset/step 响应 `info`：
 
 Python reset 逐值断言；C# `TideObservation.LayoutVersion=10` 常量回显（v8 起 TideHeadlessServer 直接引用该常量，不再本地复制）。
 2026-10-30 扩展：reset 请求可带 `modelTheme`（vs 脚本口径下模型侧卡组固定该主题整组，
-红·快攻镜像训练口径），响应 `info.modelTheme` 回显实际命中的 key（缺省/未命中/自对弈空串）。
+赤红镜像训练口径），响应 `info.modelTheme` 回显实际命中的 key（缺省/未命中/自对弈空串）。
 
 ## 8. 口径决策
 

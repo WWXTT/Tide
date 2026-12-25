@@ -107,8 +107,12 @@ namespace CardCore
 
         /// <summary>
         /// 结算栈（LIFO）
-        /// 结算中不轮询，不插入任何效果
-        /// 结算期间产生的新条件触发效果存入延迟队列。
+        /// 结算中不轮询，不插入任何效果——**唯一例外=结算窗（2026-12-23 P3）**：每个真实栈对象弹栈前，
+        /// 若任一方持有可打的「效果无效」，先开结算窗（GameActions.SettleNegateWindowAsync：结算模式只收
+        /// 效果无效、窗内入栈后转普通发动窗；双方让过关窗）再弹栈结算；窗口内新入栈的条目按 LIFO 先结算
+        /// （回到本循环顶重判——它们各自的结算窗照开）。旧「结算中禁止一切入栈」口径随之收缩为「结算窗外禁止」。
+        /// 结算期间产生的新条件触发效果存入延迟队列（触发式仍不走结算窗——不走速度、恒可入栈，但**不可被效果无效
+        /// 以外的方式在结算中反制**；强制桶照旧受效果无效管制）。
         /// 原子效果异步执行：交互效果可 await UI，期间 IsResolving=true 阻止主循环重入。
         /// </summary>
         private async UniTask ResolveStack(int realCountAtStart)
@@ -120,7 +124,16 @@ namespace CardCore
                 bool resolvedRealItems = false; // 本次结算是否含真实栈对象（2026-11-03 连锁日志——纯阶段窗排干不出「连锁结束」行）
                 while (_stack.Count > 0)
                 {
-                    var top = _stack.Pop();
+                    var top = _stack.Peek();
+                    // 结算窗（2026-12-23 P3）：真实效果条目（cast/普通效果，非 SBA/阶段窗/攻守宣言）且未被无效 →
+                    // 有人能打「效果无效」才开窗（零候选=零开销，无头/无反制卡局行为与旧版逐位一致）。
+                    if (IsNegatableForResolution(top) && GameActions.HasNegateEffectCandidate(GameCore.Instance))
+                    {
+                        await GameActions.SettleNegateWindowAsync(GameCore.Instance, top);
+                        if (_stack.Count == 0) break;
+                        if (!ReferenceEquals(_stack.Peek(), top)) continue; // 窗内新入栈：新栈顶先走自己的结算窗（LIFO）
+                    }
+                    top = _stack.Pop();
                     GameActions.Crumb($"resolve top #{guardResolve} cast={top.IsCardCast} sba={top.IsSBA} id={top.Definition?.Id ?? (top.Source as Card)?.ID ?? "?"}");
                     if (++guardResolve > 200) { GameActions.Crumb("resolve GUARD-200 break"); break; }
                     if (!top.IsPhaseWindow) resolvedRealItems = true; // 阶段窗伪对象=窗口折返非连锁
@@ -166,12 +179,20 @@ namespace CardCore
             finally
             {
                 _isResolving = false;
+                CloseNestedWindow(); // 异常收口：结算窗不得跨结算残留（2026-12-23 P3）
                 // 异常收口（2026-09-20）：ResolveStack 中途抛出时 FinishResolution 不会执行——
                 // 记速器永久锁在「结算中」，后续一切速度发动（攻击宣言/cast）静默被拒（曾致
                 // 验证器战斗段整体级联假失败）。正常路径 FinishResolution 已 Reset，此处为无操作。
                 if (_speedCounter.IsResolving) _speedCounter.Reset();
             }
         }
+
+        /// <summary>结算窗适用对象（2026-12-23 P3）：整卡施放 / 普通效果条目（含强制桶——效果无效同管强制桶），
+        /// 排除 SBA/阶段窗/攻守宣言（规则动作、无效果可无效）；已被无效的条目不再开窗（不可双重无效）。</summary>
+        private static bool IsNegatableForResolution(EffectInstance e)
+            => e != null && !e.IsSBA && !e.IsPhaseWindow && !e.IsAttackDeclaration && !e.IsGuardDeclaration
+               && (e.IsCardCast || e.Definition != null)
+               && !e.IsActivationNegated && !e.IsEffectNegated;
 
         /// <summary>
         /// 结算完成 — 自发连锁处理（用户定案模型）：
@@ -283,6 +304,9 @@ namespace CardCore
             _pendingQueue.Clear();
             _waitingForPlayer = false;
             _consecutivePassCount = 0;
+            _nestedWindowActive = false; // 结算窗随栈清一并关（2026-12-23 P3）
+            _resolutionMode = false;
+            _resolutionTarget = null;
         }
 
         /// <summary>CF 取证：栈对象一行描述（类型+身份，自顶向下）。</summary>

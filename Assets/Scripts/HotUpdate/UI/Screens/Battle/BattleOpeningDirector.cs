@@ -147,7 +147,7 @@ namespace SynergyUI
 
                 // ---- 段五交班：组装卡组（旧 PreMatchScreen.OnStart 门槛口径平移）→ Engage ----
                 // 教学五毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六·2026-12-15 顺延教学五）：对手=连战当前场预组
-                //（GraduationGauntlet.OpponentName 按胜场索引：红·快攻→蓝·控制→绿·慢速）。
+                //（GraduationGauntlet.OpponentName 按胜场索引：赤红→深蓝→翠绿）。
                 var aiDeckName = _graduation ? GraduationGauntlet.OpponentName : aiName;
                 var myDeck = BuildDeckOf(myName, "我方");
                 var aiDeck = BuildDeckOf(aiDeckName, "对方");

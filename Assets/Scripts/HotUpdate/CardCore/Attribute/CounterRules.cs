@@ -387,7 +387,7 @@ namespace CardCore.Attribute
             // ---- 生效自减（Exception：生效时自减消耗，**换区不清**——2026-10-08 晚补裁决统一口径）----
             // 护甲：伤害管线逐点吸收（每层 1 点）
             Register(new CounterSpec { Id = KeywordRules.ArmorCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Exception, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "护甲" });
-            // 临时护甲（2026-12-03 新增，AddTempArmor 原子/后手补偿注入）：与护甲同吸收口径（每层 1 点、
+            // 临时护甲（2026-12-03 新增，AddTempArmor 原子投放；后手补偿 2026-12-23 D2 起改回永久护甲、不再用本指示物）：与护甲同吸收口径（每层 1 点、
             // 先于永久护甲——ApplyPreventionLayers 第 2 层）。**2026-12-04 改版**：移除时机改为
             // 「生效消耗 + 对手回合末整清」（OpponentTurnEndRemove，OnTurnEnd ②c）——不再在持有者自己
             // 回合末自然解除；小精灵等护甲投放也走临时护甲。Exception 换区不清、净化/解减益可清（正极性）

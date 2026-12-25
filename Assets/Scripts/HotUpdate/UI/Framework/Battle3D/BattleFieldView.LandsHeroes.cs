@@ -15,15 +15,16 @@ namespace SynergyUI
     {
         // ======================================== 地牌（固定元素格） ========================================
 
-        /// <summary>地牌固定元素格对账（2026-10-14 晚定案·2026-10-28 元素缩编）：4 格按 BoardLayout.LandCellElementOrder
-        ///（灰红蓝绿，玩家视角左→右）固定元素身份——图标常驻（空格也亮身份）；
+        /// <summary>地牌固定元素格对账（2026-10-14 晚定案·2026-10-28 元素缩编；**2026-12-23 D1 缩为 3 格**）：按 BoardLayout.LandCellElementOrder
+        ///（红蓝绿，玩家视角左→右）固定元素身份——图标常驻（空格也亮身份）；灰地格与万能展示格整删
+        ///（地牌不可锁灰、彩退役为无生产者；临时灰余额只在玩家数据条 BankText 显示，盘面无格）；
         /// 计数=「可用/总数」（2026-11-21 用户口径修正——旧注释「可产生元素的地牌数/该色地牌数」不准确）：
-        /// 可用=未横置地牌张 + 该色**临时元素**余额（CreditTempWallet；教学局只有彩临时=0，生物产色/光环可发该色），
-        /// 总数=该色已放入地牌张数（含横置）；彩元素格另走「余额/地牌上限」口径（见本文件 Any 段）。
+        /// 可用=未横置地牌张 + 该色**临时元素**余额（CreditTempWallet；生物产色/光环可发该色），
+        /// 总数=该色已放入地牌张数（含横置）。
         /// 可用&gt;0 点亮顶面锁色描边环（2026-10-17 定案：整块菲涅尔壳颜色压住格面文字/图标退役，
             /// 见 BattleTileFx；黑白格与中线产量双格已随 2026-10-28 元素缩编退役）。
-        /// 2026-12-13 超长方法拆分：按色聚合/四格循环/万能元素格拆为下方 AggregateLandsByColor /
-        /// ReconcileLandCells / ReconcileAnyElementCell 三个私有辅助（行为与调用次序不变）。
+        /// 2026-12-13 超长方法拆分：按色聚合/格循环拆为下方 AggregateLandsByColor / ReconcileLandCells
+        /// 两个私有辅助（ReconcileAnyElementCell 随万能格 2026-12-23 D1 删除）。
             /// 计数条=格面平铺 TMP（不看向相机——平贴地块，见 EnsureFlatCellLabel）。</summary>
         private void ReconcileLands(List<BattleCardView> lands, BattlePlayerView pv, int owner)
         {
@@ -39,13 +40,12 @@ namespace SynergyUI
             }
 
             ReconcileLandCells(AggregateLandsByColor(lands), pv, owner);
-
-            ReconcileAnyElementCell(pv, owner);
         }
 
         /// <summary>按色聚合地牌张数（2026-12-13 超长方法拆分：原 ReconcileLands 的「按色聚合段」）：
         /// 引擎固定元素格保证同色同格，无锁色异常卡按灰聚拢=同引擎口径；总数=该色已放入张数
-        ///（含横置），可用=未横置张数（该色临时元素余额在格循环时另加）。</summary>
+        ///（含横置），可用=未横置张数（该色临时元素余额在格循环时另加；无锁色异常卡按灰聚拢——
+        /// 2026-12-23 起灰无格，该组只计数不呈现）。</summary>
         private static Dictionary<int, LandGroup> AggregateLandsByColor(List<BattleCardView> lands)
         {
             // 按色聚合（引擎固定元素格保证同色同格；无锁色异常卡按灰聚拢=同引擎口径）
@@ -66,7 +66,7 @@ namespace SynergyUI
             return byColor;
         }
 
-        /// <summary>四色固定元素格对账（2026-12-13 超长方法拆分：原 ReconcileLands 的「四格循环段」）：
+        /// <summary>三色固定元素格对账（2026-12-13 超长方法拆分：原 ReconcileLands 的「四格循环段」；2026-12-23 D1 起三格）：
         /// 元素标识常驻（空格也亮身份；己/对手侧图标数字 z 偏移 2026-10-21 调换·2026-10-30 ×1.2）+
         ///「可用/总数」计数条（可用=该色未横置+该色临时元素余额）+ 可用&gt;0 点亮顶面锁色描边环与
         /// fx-ring 常驻池环（2026-11-23 验收定案：亮灰与读数同源同拍，双方同规则）。</summary>
@@ -107,34 +107,8 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>万能元素格对账（2026-12-13 超长方法拆分：原 ReconcileLands 的「万能元素格段」含段前注释；
-        /// 2026-10-29 对座镜像迁位·Any 角色只做展示）：图标常驻+「余额/地牌上限」计数（2026-11-21 持有钳，
-        /// 分母=地牌上限而非该色地牌数）+ 余额&gt;0 描边环/米白池环；无点击行为。</summary>
-        private void ReconcileAnyElementCell(BattlePlayerView pv, int owner)
-        {
-            // 万能元素格（2026-10-29 对座镜像迁位 (1,0)/(6,6)·Any 角色只做展示）：图标常驻+
-            // 「余额/地牌上限」计数（2026-11-21 持有钳定案——与四色格「可用/上限」同构；分母=
-            // 地牌上限而非该色地牌数：Any 不由地牌产出永不叠地牌卡，引擎 CreditTempWallet
-            // 单源钳余量恒 ≤ 上限）+ 余额>0 描边环；
-            // 无点击行为（旧「点击开额外区面板」已随 P11 额外区格整删退役）
-            var anyCell = BoardLayout.AnyElementCell(owner);
-            float anyIconZ = owner == 0 ? -0.504f : 0.42f; // 2026-10-30 地块×1.2 联动（原 ±0.42/0.35）
-            BattleTileFx.AddElement(anyCell.x, anyCell.z, (int)ManaType.Any, new Vector2(0f, anyIconZ));
-            int anyWallet = pv != null && (int)ManaType.Any < pv.WalletByColor.Length
-                ? pv.WalletByColor[(int)ManaType.Any] : 0;
-            if (anyWallet > 0) BattleTileFx.SetLandGlow(anyCell.x, anyCell.z, (int)ManaType.Any);
-            // 彩池环同规则（2026-11-23）：余额>0 亮米白、无暗灰
-            BattleTileFx.SetCellRing(anyCell.x, anyCell.z,
-                anyWallet > 0 ? BattleTileFx.PoolRingColor(ManaType.Any) : BattleTileFx.PoolUnlitGray);
-            var anyLabel = EnsureFlatCellLabel(((long)anyCell.x << 32) | (uint)anyCell.z, anyCell.x, anyCell.z,
-                owner == 0 ? 0.42f : -0.504f);
-            if (anyLabel != null)
-            {
-                anyLabel.gameObject.SetActive(true);
-                // 「余额/地牌上限」（2026-11-21 持有钳）——余量恒 ≤ 上限（CreditTempWallet 单源钳）
-                anyLabel.text = $"{anyWallet}/{(pv != null ? pv.LandCap : 0)}";
-            }
-        }
+        // ReconcileAnyElementCell（万能元素格对账）已于 2026-12-23 D1 随 BoardLayout.AnyElementCell/CellRole.Any 整删：
+        // 彩元素退役为无生产者（牺牲/蛰伏改发临时灰），盘面不再有万能格。
 
         private sealed class LandGroup
         {

@@ -12,9 +12,9 @@ namespace TideSim
 {
     /// <summary>
     /// 教学式固定盘面场景回归（2026-11-04 建，2026-11-13 削弱版改版；2026-11-30 炸弹出组改版；
-    /// 2026-12-04 先手 T1 不进攻）——红快攻策略的**行为级**验证（场景 8 个）：
-    /// · 先手 T1 不进攻（2026-12-04）：startTurn=1 的局注入后手 10 层临时护甲 → T1 零攻击宣言、
-    ///   火苗不横置、铺场照常（WantCombat=false 的行为级证据）。
+    /// 2026-12-04 先手 T1 不进攻；**2026-12-23 D2 撤销**）——红快攻策略的**行为级**验证（场景 8 个）：
+    /// · 先手 T1 照常进攻（2026-12-23）：后手补偿改回 +5 永久护甲（ArmorCounter）→ T1 有攻击宣言、
+    ///   预置火苗横置、伤害落在护甲上（旧「10 层临时护甲打不穿→零攻击」口径作废）。
     /// · 血偿：只打生命 &gt;4 的敌方单位；没有就留手（手里没别的牌可出才考虑打脸）。
     /// · 拆波：对手有未横置守卫或留费 ≥4，且我方 ≥2 只同攻（≥2）可攻击单位 →
     ///   出牌循环前先打一轮（先攻后铺）；混编（4攻+2攻）不拆。
@@ -97,8 +97,8 @@ namespace TideSim
                 return 1;
             }
 
-            Console.WriteLine("【教学场景回归】红快攻（2026-11-30 炸弹出组改版 + 2026-12-04 先手 T1 不进攻）：" +
-                              "先手 T1 战斗闸 + 血偿准入 + 拆波 + 战后血偿收尾（固定盘面，注入走 TutorialScenarioSeeder）");
+            Console.WriteLine("【教学场景回归】红快攻（2026-11-30 炸弹出组改版 + 2026-12-23 先手 T1 照常进攻）：" +
+                              "先手 T1 进攻 + 血偿准入 + 拆波 + 战后血偿收尾（固定盘面，注入走 TutorialScenarioSeeder）");
             foreach (var entry in file.scenarios)
                 RunScenario(entry);
 
@@ -167,11 +167,11 @@ namespace TideSim
                     var pooled = core.ElementPool.GetPool(p1).PooledCards;
                     for (int i = 0; i < pooled.Count && i < 2; i++) pooled[i].IsTapped = true;
                 }
-                // 先手 T1 战斗闸（2026-12-04）：真实开局口径注入后手 10 层临时护甲
-                //（BattleController/AiDuelRunner 同口；startTurn=1 的局才需要——起跳 ≥2 不触发本闸）
-                if (entry.id == "opening-turn-no-attack")
-                    core.Player2.AddCounters(KeywordRules.TempArmorCounter,
-                        GameCore.SecondPlayerTempArmorBonus, core.Player2);
+                // 先手 T1（2026-12-23 D2）：真实开局口径注入后手 +5 永久护甲
+                //（BattleController/AiDuelRunner 同口；startTurn=1 的局才需要——起跳 ≥2 无开局补偿）
+                if (entry.id == "opening-turn-attacks")
+                    core.Player2.AddCounters(KeywordRules.ArmorCounter,
+                        GameCore.SecondPlayerArmorBonus, core.Player2);
                 _earlyCombatProbe = AiStrategy.RedAggro.WantEarlyCombat(core, p1);
                 _wantCombatProbe = AiStrategy.RedAggro.WantCombat(core, p1);
                 new SimpleAI(AiStrategy.RedAggro).TakeTurn(new BattleController()); // P1 走一个完整回合
@@ -238,21 +238,23 @@ namespace TideSim
                         Assert(FirstSeq("attack") < FirstSeq("play"), "⑤ 拆波序：首个攻击宣言早于首次出牌（先攻后铺）");
                         break;
 
-                    case "opening-turn-no-attack":
-                        // 2026-12-04 先手 T1 不进攻：只认行为证据（攻击事件/横置/铺场），不读内部状态结论
-                        Assert(!_wantCombatProbe, "⑧ 策略闸：先手首回合 → WantCombat=false（整段跳过战斗）");
-                        Assert(FirstSeq("attack") == 0, "⑧ 整回合零攻击宣言（单位/角色/攻击前一拍都不发生）");
+                    case "opening-turn-attacks":
+                        // 2026-12-23 D2：先手 T1 照常进攻——只认行为证据（攻击事件/横置/铺场/护甲掉层）
+                        Assert(_wantCombatProbe, "⑧ 策略闸：先手首回合 → WantCombat=true（T1 进入战斗）");
+                        Assert(FirstSeq("attack") > 0, "⑧ 本回合有攻击宣言");
                         {
                             var seeds = (core.ZoneManager.GetCards(p1, Zone.Battlefield) ?? new List<Card>())
                                 .Where(c => c is IHasName n && n.CardName == "火苗").ToList();
-                            Assert(seeds.Count == 3 && seeds.All(c => !c.IsTapped()),
-                                $"⑧ 场上 3 只火苗（预置 2 + T1 召唤 1）且全部未横置（没宣言过攻击；" +
+                            Assert(seeds.Count == 3 && seeds.Count(c => c.IsTapped()) >= 2,
+                                $"⑧ 场上 3 只火苗（预置 2 + T1 召唤 1）且预置两只已横置（宣言过攻击；" +
                                 $"实际 {seeds.Count} 只，横置 {seeds.Count(c => c.IsTapped())} 只）");
                         }
                         Assert(_trace.Any(t => t.Kind == "play" && t.Detail == "火苗"), "⑧ 铺场照常：0 费火苗已登场");
                         Assert((core.ZoneManager.GetCards(p1, Zone.Battlefield) ?? new List<Card>())
                                 .Any(c => c?.ID != null && (c.ID == "C_57BA44EC" || c.ID.StartsWith("C_57BA44EC#"))),
                             "⑧ 铺场照常：1 费火灵（C_57BA44EC）已登场");
+                        Assert(core.Player2.GetCounterCount(KeywordRules.ArmorCounter) < GameCore.SecondPlayerArmorBonus,
+                            $"⑧ T1 伤害落在后手护甲上（护甲 {GameCore.SecondPlayerArmorBonus}→{core.Player2.GetCounterCount(KeywordRules.ArmorCounter)}）");
                         break;
 
                     default:
@@ -351,6 +353,5 @@ namespace TideSim
         }
     }
 }
-
 
 

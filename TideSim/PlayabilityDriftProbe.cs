@@ -83,9 +83,9 @@ namespace TideSim
                 decks.Add(d);
             }
             if (decks.Count != 3) { Console.WriteLine($"预组应有 3 套，实际 {decks.Count}"); return 1; }
-            var red = decks.First(d => d.Name == "红·快攻");
-            var blue = decks.First(d => d.Name == "蓝·控制");
-            var green = decks.First(d => d.Name == "绿·慢速");
+            var red = decks.First(d => d.Name == "赤红");
+            var blue = decks.First(d => d.Name == "深蓝");
+            var green = decks.First(d => d.Name == "翠绿");
 
             // 三格交叉对阵 × 7 局（换边轮替先手）：红-绿 / 绿-蓝 / 蓝-红
             const int seedBase = 20261129;

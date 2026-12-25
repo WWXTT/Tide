@@ -24,7 +24,7 @@ namespace TideSim
     {
         private const int RngSeed = 20261113;
 
-        // 卡 id（红·快攻预组 / 教学卡表）
+        // 卡 id（赤红预组 / 教学卡表）
         private const string BloodId = "C_E105FABA";   // 血偿：红3 净费（锚红6−代价红3），对敌方单位 5 伤
         private const string BombId = "C_5705F9FE";    // 活体炸弹：锚红3−代价红3 = 净 0；参照己方生物当前攻
         private const string KindlingId = "C_138CE290";// 火苗 2/2 0 费（参照/牺牲位）

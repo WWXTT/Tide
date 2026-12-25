@@ -49,7 +49,8 @@ namespace Tide.HotUpdate
         AttackClash,     // 攻击命中（CombatDamageEvent）
         EffectActivate,  // 效果发动（StackAdd 的 EffectInstance + 手牌法术 CardPlay）
         EffectFail,      // 发动失败（CardActivationFailedEvent，含条件不满足的入场失败）
-        Enter            // 统一入场（CardPutToBattlefieldEvent：生物/结界）
+        Enter,           // 统一入场（CardPutToBattlefieldEvent：生物/结界）
+        ChainLink        // 连锁链新链环上链（2026-12-20 连锁链重做：BattleChainStage.Refresh 新克隆；复用 sfx_ef_Chain.wav）
     }
 
     /// <summary>

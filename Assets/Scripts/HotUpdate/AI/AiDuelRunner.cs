@@ -125,8 +125,8 @@ namespace CardCore.AI
                     ai1: true, ai2: true);
                 core.Player1.IsAI = true;
                 core.Player2.IsAI = true;
-                if (cfg.ApplySecondPlayerArmor && GameCore.SecondPlayerTempArmorBonus > 0)
-                    core.Player2.AddCounters(KeywordRules.TempArmorCounter, GameCore.SecondPlayerTempArmorBonus, core.Player2); // 2026-12-03 改版：后手补偿=临时护甲（2026-12-04：生效消耗 + 对手回合末整清）
+                if (cfg.ApplySecondPlayerArmor && GameCore.SecondPlayerArmorBonus > 0)
+                    core.Player2.AddCounters(KeywordRules.ArmorCounter, GameCore.SecondPlayerArmorBonus, core.Player2); // 后手补偿=永久护甲 ArmorCounter（2026-12-23 D2 回迁：2026-12-03~12-22 的「10 层临时护甲」改版退役）
                 var ctrl = controller ?? new BattleController();
                 AttachBoard(core, ctrl);
 
@@ -185,6 +185,8 @@ namespace CardCore.AI
             {
                 string outcome = result.Errors.Count > 0
                     ? $"异常：{string.Join("；", result.Errors)}"
+                    : result.Reason == nameof(GameOverReason.Draw)
+                        ? $"平局（{result.Reason}，{result.TotalTurns} 回合）" // 双杀（2026-12-23 P4）
                     : result.Winner != null
                         ? $"{(ReferenceEquals(result.Winner, core.Player1) ? cfg.Label1 : cfg.Label2)} 胜（{result.Reason}，{result.TotalTurns} 回合）"
                         : $"未完（{result.Reason}，{result.TotalTurns} 回合）";

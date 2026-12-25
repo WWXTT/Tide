@@ -128,18 +128,19 @@ namespace CardCore.AI
         /// 只读链读到、从不驱动回合、进度位恒为初值——不是第二个单例状态源。</summary>
         private static readonly GreenRampStrategy _unboundProbe = new GreenRampStrategy();
 
-        /// <summary>暗影豹的红费缺口：它 14 费里含 **3 点红**，纯绿套的地产不出红，只能用牺牲彩元素垫付。
-        /// 返回还差几彩（手里没有暗影豹 = 0）。</summary>
+        /// <summary>暗影豹的红费缺口：它 14 费里含 **3 点红**，纯绿套的地产不出红，只能用牺牲产出的临时元素垫付（2026-12-23 D1 起为临时灰、灰不垫红——实际不可达，预组待重排）。
+        /// 返回还差几彩（手里没有暗影豹 = 0）。2026-12-23 D1：牺牲改发临时灰，灰不能垫红费——
+        /// 读数改读灰钱包（用户定案「卡组问题后面再说」，豹线付红实际不可达）。</summary>
         private static int PantherTempNeed(GameCore core, Player me)
         {
             // 暗影豹 / 荒原猎兽 都带 3 点红费，纯绿套只能靠牺牲彩垫付
             if (HandCopies(core, me, NamePanther) == 0 && HandCopies(core, me, NameBeast) == 0) return 0;
             var pool = core.ElementPool.GetPool(me);
-            int temp = pool?.TempElements != null ? pool.TempElements[ManaType.Any] : 0;
+            int temp = pool?.TempElements != null ? pool.TempElements[ManaType.Gray] : 0;
             return Math.Max(0, 3 - temp);
         }
 
-        /// <summary>当前可用费：未横置地 + 临时元素（彩元素 1 个算 1 点）。</summary>
+        /// <summary>当前可用费：未横置地 + 临时元素（临时灰 1 个算 1 点）。</summary>
         private static int AvailableMana(GameCore core, Player me)
         {
             int n = core.ElementPool.GetPooledCards(me).Count(pc => pc != null && !pc.IsTapped);
@@ -201,7 +202,7 @@ namespace CardCore.AI
                 .Any(c => c != null && c.IsAlive && Is(c, NameSpirit));
         }
         /// <summary>可祭废料量（2026-11-14 连招口径）：**只算已经横置的地** + 场上 1/1 小精灵。
-        /// 横置的地本回合的色已花掉，再祭成彩元素=一张地两份产出；未横置的地不祭（还要当费）。
+        /// 横置的地本回合的色已花掉，再祭成临时元素=一张地两份产出；未横置的地不祭（还要当费）。
         /// 核心/大生物永不算废料。</summary>
         private static int FodderCount(GameCore core, Player me)
         {

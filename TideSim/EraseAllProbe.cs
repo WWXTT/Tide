@@ -7,13 +7,13 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// 枯竭「全取」探针（2026-11-15 临时，验完删）：P1 18 块地（刚好付得起 18 灰）+ 手牌枯竭，
+    /// 枯竭「全取」探针（2026-11-15 临时，验完删）：P1 18 块蓝地（沿灰链刚好付得起 18 灰——2026-12-23 D1 起地牌不可锁灰）+ 手牌枯竭，
     /// P2 元素池 3 块地 → 打出枯竭，断言对手池被**一次抹光**（不是只抹一张）。
     /// 用法：dotnet run --project TideSim -- --erase-all-probe
     /// </summary>
     internal static class EraseAllProbe
     {
-        private const string LandId = "C_7EC71001";   // 【教学生物·1】（地牌；原教学·1 C_3D10E1A5 已并入——2026-11-30 查重）
+        private const string LandId = "C_11B82155";   // 教学生物·35 地牌载体（2026-12-23 D1：原【教学生物·1】纯灰费不可锁地，改用有色载体锁蓝——蓝地沿灰链垫 18 灰）
         private const string EraseId = "C_91CE77A8";  // 枯竭
         private const int RngSeed = 20261115;
 
@@ -92,14 +92,14 @@ namespace TideSim
                 {
                     landCapBonus = 20,
                     lands = Enumerable.Range(0, 18)
-                        .Select(_ => new TutorialLandSpec { card = LandId, tapped = false }).ToList(),
+                        .Select(_ => new TutorialLandSpec { card = LandId, tokenType = "Blue", tapped = false }).ToList(),
                     hand = new List<string> { EraseId },
                 },
                 ai = new TutorialSideState
                 {
                     landCapBonus = 20,
                     lands = Enumerable.Range(0, 3)
-                        .Select(_ => new TutorialLandSpec { card = LandId, tapped = true }).ToList(),
+                        .Select(_ => new TutorialLandSpec { card = LandId, tokenType = "Blue", tapped = true }).ToList(),
                 },
             };
             TutorialScenarioSeeder.Apply(core, sc, _board);

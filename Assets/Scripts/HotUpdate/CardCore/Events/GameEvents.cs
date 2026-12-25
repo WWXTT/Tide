@@ -686,10 +686,14 @@ namespace CardCore
     /// </summary>
     public class GameOverEvent : GameEventBase
     {
+        /// <summary>胜者；null=平局（2026-12-23 P4：GameOverReason.Draw，Loser 亦 null）。</summary>
         public Player Winner { get; set; }
         public Player Loser { get; set; }
         public GameOverReason Reason { get; set; }
         public int TotalTurns { get; set; }
+
+        /// <summary>平局（2026-12-23 P4）：胜者缺位即平局——消费方据此分流终局呈现/记账，不得把 null 当「我方负」。</summary>
+        public bool IsDraw => Winner == null;
     }
 
     // ==================== 触发事件 ====================

@@ -45,14 +45,14 @@ namespace TideSim
     /// </summary>
     internal static class DeckSim
     {
-        private const string DeckRed = "红·快攻";
-        private const string DeckGreen = "绿·慢速";
-        private const string DeckBlue = "蓝·控制";
+        private const string DeckRed = "赤红";
+        private const string DeckGreen = "翠绿";
+        private const string DeckBlue = "深蓝";
 
         public static int Run(SimOptions o)
         {
             var all = CardCatalog.LoadAll();
-            Console.WriteLine($"[decksim] 卡表={all?.Count ?? 0} 张；规则=当前 CardCore；后手临时护甲={GameCore.SecondPlayerTempArmorBonus}");
+            Console.WriteLine($"[decksim] 卡表={all?.Count ?? 0} 张；规则=当前 CardCore；后手临时护甲={GameCore.SecondPlayerArmorBonus}");
 
             var decks = new List<DeckSpec>();
             foreach (var name in CardDataPaths.PresetDeckNames)
@@ -354,7 +354,7 @@ namespace TideSim
             md.AppendLine();
             md.AppendLine($"口径：规则=当前 CardCore；策略显式绑定（红→RedAggro/绿→GreenRamp/蓝→BlueControl）；" +
                           $"技能/衍生物随预组 JSON 传入；每局独立 seed（基数 {o.Seed}）；换边轮替先手；" +
-                          $"后手临时护甲 {GameCore.SecondPlayerTempArmorBonus}；每方单回合上限 {o.MaxTurns}；" +
+                          $"后手临时护甲 {GameCore.SecondPlayerArmorBonus}；每方单回合上限 {o.MaxTurns}；" +
                           $"响应窗策略已接（AiResponder）。");
             md.AppendLine();
             md.AppendLine("## 预检");

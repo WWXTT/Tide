@@ -57,15 +57,65 @@ namespace SynergyUI
                 return;
             }
 
-            int[] indices;
-            if (req.Max > 1 && _regionSelector != null)
+            int[] indices = Array.Empty<int>();
+            bool entityRouted = false;
+            if (_regionSelector != null && req.Candidates != null && req.Candidates.Length > 0)
+            {
+                // 候选路由拆分（2026-12-20 与本地 SelectAsync 同口）：玩家候选=战场角色格点选
+                //（角色不再伪装成卡面；引擎牌库折叠的区域格同为角色，「角色格即区域格」）；
+                // 场上卡=所在格点选；其余（墓地/手牌/元素池等**压缩区域**）=文字行列表。混合请求同窗
+                // 双入口，回传=协议候选下标（索引语义不动）。角色伪键基=RoleAimIdBase（uint.MaxValue）同口径。
+                // 压缩区域判据（2026-12-20 补充）：客户端无活实体算不了区域，按服务端 ZoneGroups 组标签判
+                //——「X战场」「X角色」=盘面格候选，其余组（墓地/元素池/手牌…）恒列表；无分组（旧协议）
+                // 回落视图占格表（_units 只含战场单位，口径等价）。箭头起点=本端角色格（网络请求不带
+                // PromptSource，效果来源格不可知）。
+                bool[] boardCapable = null;
+                if (req.ZoneGroups != null && req.ZoneGroups.Length > 0)
+                {
+                    boardCapable = new bool[options.Count];
+                    foreach (var g in req.ZoneGroups)
+                    {
+                        if (g?.Label == null) continue;
+                        bool onBoard = g.Label.EndsWith("战场", StringComparison.Ordinal)
+                                       || g.Label.EndsWith("角色", StringComparison.Ordinal);
+                        for (int k = 0; k < g.Count; k++)
+                        {
+                            int idx = g.Start + k;
+                            if (idx >= 0 && idx < boardCapable.Length) boardCapable[idx] = onBoard;
+                        }
+                    }
+                }
+                var reticles = new (uint id, int x, int z)?[options.Count];
+                for (int i = 0; i < options.Count && i < req.Candidates.Length; i++)
+                {
+                    var candidate = req.Candidates[i];
+                    if (candidate == null) continue;
+                    if (boardCapable != null && !boardCapable[i]) continue; // 压缩区域候选：列表
+                    if (candidate.IsPlayer)
+                    {
+                        var roleCell = BoardLayout.CharacterCell(candidate.Seat == me ? 0 : 1);
+                        reticles[i] = (uint.MaxValue - (uint)i, roleCell.x, roleCell.z);
+                    }
+                    else if (_field != null && _field.TryGetOnBoardCell(candidate.RuntimeId, out int x, out int z))
+                        reticles[i] = (candidate.RuntimeId, x, z);
+                }
+                var aimOrigin = BoardLayout.CharacterCell(me); // 箭头自本端角色格拉出（效果来源格协议不携带）
+                var picked = await _regionSelector.SelectEntityIndicesAsync(options, reticles,
+                    Math.Max(1, Math.Min(req.Min, options.Count)),
+                    Math.Min(Math.Max(req.Max, 1), options.Count), title, req.Hint, false,
+                    req.TimeoutSeconds > 0f ? req.TimeoutSeconds : 60f, aimOrigin);
+                indices = picked != null ? picked.ToArray() : Array.Empty<int>();
+                entityRouted = true;
+            }
+
+            if (!entityRouted && req.Max > 1 && _regionSelector != null)
             {
                 var picked = await _regionSelector.SelectIndicesAsync(
                     options, Math.Max(1, Math.Min(req.Min, options.Count)),
                     Math.Min(Math.Max(req.Max, 1), options.Count), title, "", false, 60f);
                 indices = picked != null ? picked.ToArray() : Array.Empty<int>();
             }
-            else
+            else if (!entityRouted)
             {
                 int? picked = await PickRegionOptionAsync(title, options);
                 indices = picked == null ? Array.Empty<int>() : new[] { picked.Value };

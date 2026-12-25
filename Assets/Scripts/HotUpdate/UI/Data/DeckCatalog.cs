@@ -9,7 +9,7 @@ namespace SynergyUI
     /// 与随包预组卡组（TutorialData，只读）合并成唯一检索口——战场选卡组、挑战、联机、创作回退
     /// 一律从这里取，不再直接 DeckSerializer.LoadAll。
     ///
-    /// 只读口径：预组名 = CardDataPaths.PresetDeckNames（红·快攻/蓝·控制/绿·慢速）。DeckSerializer
+    /// 只读口径：预组名 = CardDataPaths.PresetDeckNames（赤红/深蓝/翠绿）。DeckSerializer
     /// 已在读写两侧过滤同名玩家档（LoadAll 不列、Load 不读、Save 拒绝），所以这里不会出现同名双份。
     /// 卡组构筑界面（DeckBuilderScreen）仍只连 DeckSerializer——玩家看不到也改不到预组。
     /// </summary>

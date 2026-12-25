@@ -99,7 +99,7 @@ namespace SynergyUI
                 {
                     textHolder.position = rest;
                     BattleFieldView.ShowFloatText(textHolder, 1.1f,
-                        playerFirst ? "我方先手！" : "对方先手·我方 +10 临时护甲",
+                        playerFirst ? "我方先手！" : $"对方先手·我方 +{CardCore.GameCore.SecondPlayerArmorBonus} 护甲",
                         FaceColorOf(coin, playerFirst ? SelfFaceNodeName : OppFaceNodeName,
                             playerFirst ? SelfFaceColor : OppFaceColor));
                 }

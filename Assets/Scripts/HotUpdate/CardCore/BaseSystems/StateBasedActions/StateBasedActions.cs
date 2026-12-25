@@ -173,9 +173,33 @@ namespace CardCore
 
         /// <summary>
         /// 执行待处理的状态动作
+        /// 双杀=平局（2026-12-23 P4）：本批 ZeroLife 到点重查后**双方**都仍归零（救场窗内无人救回、复生层
+        /// 也救不回）→ 直接平局终局（GameCore.PublishDrawOnce），不再逐个宣判 RoleDeathEvent——旧口径下两个
+        /// 亡语各自「宣告对手获胜」按入队顺序先到先得（=先判 Player1 负），是只写在设计文稿里的隐式裁决。
         /// </summary>
         private void ExecutePendingActions()
         {
+            var zeroLife = _pendingActions.Where(a => a.Type == SBAActionType.ZeroLife).ToList();
+            if (zeroLife.Count >= 2)
+            {
+                // 到点重查 + 复生闸先行（与 ExecuteZeroLife 单人口径同款）：仍归零的玩家集合
+                var stillDead = new List<SBAActionRecord>();
+                foreach (var a in zeroLife)
+                {
+                    var p = a.AffectedEntity as Player;
+                    if (p == null || p.Life > 0) continue;
+                    if (Attribute.KeywordRules.TryReborn(p)) continue; // 复生消耗：回 1 血、不宣判
+                    stillDead.Add(a);
+                }
+                if (stillDead.Count >= 2 && _gameCore != null)
+                {
+                    foreach (var a in stillDead) { a.Executed = true; _history.Add(a); }
+                    _pendingActions.Clear();
+                    _gameCore.PublishDrawOnce(GameOverReason.Draw);
+                    return;
+                }
+            }
+
             foreach (var action in _pendingActions)
             {
                 ExecuteAction(action);

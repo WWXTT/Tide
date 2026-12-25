@@ -267,7 +267,7 @@ namespace SynergyUI
             // ---- 施放占格类型图标（2026-10-15 发动格拆除：发动区占位卡 × 单位区空格） ----
             ReconcileCasting(d.CastingCards);
 
-            // ---- 地牌（固定元素格；2026-10-28 元素缩编：4 格固定元素身份 灰红蓝绿——黑白退役） ----
+            // ---- 地牌（固定元素格；2026-10-28 元素缩编；2026-12-23 D1：3 格固定元素身份 红蓝绿——黑白/灰退役） ----
             ReconcileLands(d.SelfLands, d.Self, 0);
             ReconcileLands(d.OppLands, d.Opp, 1);
 

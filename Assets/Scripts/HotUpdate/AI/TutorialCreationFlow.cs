@@ -31,10 +31,10 @@ namespace SynergyUI
         /// <summary>默认卡组名（测试链回落用；6 色主体卡组由用户后续制作）。</summary>
         public const string DefaultDeckName = "主体卡组";
 
-        /// <summary>镜像回退卡组名（2026-10-15 定案）：主体卡组待制作期间回落用 红·快攻
+        /// <summary>镜像回退卡组名（2026-10-15 定案）：主体卡组待制作期间回落用 赤红
         ///（现阶段唯一全量 30 张主题卡组，红+灰双色经济）。此前主体卡组缺失直接随机镜像=
         /// 全卡池彩虹手牌——「卡组文件已改纯、对局仍五颜六色」的根因（文件与对局卡源脱节）。</summary>
-        public const string MirrorFallbackDeckName = "红·快攻";
+        public const string MirrorFallbackDeckName = "赤红";
 
         /// <summary>宏检查点推进事件（参数=新检查点号 1/2/3；表现层按 Creation.step 轮询即可，本事件留作日志/验证口）。</summary>
         public static event Action<int> OnStepAdvanced;
@@ -135,7 +135,7 @@ namespace SynergyUI
                        .ToList()))
                .ToList();
 
-        /// <summary>卡组源（2026-10-22）：DeckCatalog 合并口——玩家存档 + 只读预组（红·快攻已在
+        /// <summary>卡组源（2026-10-22）：DeckCatalog 合并口——玩家存档 + 只读预组（赤红已在
         /// TutorialData 预组里，回退链照常命中）。</summary>
         private static List<DeckData> DefaultDecksSource()
             => DeckCatalog.LoadAll();
@@ -393,7 +393,7 @@ namespace SynergyUI
         // ======================================== 默认镜像卡组（测试链回落） ========================================
 
         /// <summary>默认卡组镜像解析链（2026-10-15 定案，2026-10-19 起唯一消费方=TestStartFlow
-        /// 测试卡组缺卡回落）：主体卡组（待制作）→ 红·快攻（镜像回退卡组）→ 随机镜像（最后兜底）。
+        /// 测试卡组缺卡回落）：主体卡组（待制作）→ 赤红（镜像回退卡组）→ 随机镜像（最后兜底）。
         /// 双方同用一份卡组（保住「镜像」语义）；发牌走 InitGame 正常洗牌抽卡。</summary>
         public static List<CardData> ResolveDefaultMirrorDeck()
         {
@@ -410,7 +410,7 @@ namespace SynergyUI
                 if (cards.Count >= GameCore.OpeningHandSize) return cards;
                 TideLog.Warn($"[TutorialCreation] 镜像卡组 {name} 张数不足（{cards.Count}）——继续回落");
             }
-            TideLog.Warn("[TutorialCreation] 主体卡组/红·快攻 均不可用——回落随机镜像（三套预组随机其一，仅保镜像语义）");
+            TideLog.Warn("[TutorialCreation] 主体卡组/赤红 均不可用——回落随机镜像（三套预组随机其一，仅保镜像语义）");
             return BattleController.RandomDeck();
         }
     }

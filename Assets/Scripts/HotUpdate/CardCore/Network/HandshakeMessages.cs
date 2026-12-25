@@ -241,5 +241,10 @@ namespace CardCore.Network
         /// <summary>排位局标记（S8）：客户端只对 Ranked 终局按卡组内容指纹记账（DeckRatingStore）。</summary>
         [MemoryPackOrder(TagTable.MMS_Ranked)]
         public bool Ranked;
+
+        /// <summary>平局标记（协议 v21，2026-12-23 P4 双杀=平局）：true=双杀平局，此时 <see cref="Win"/> 恒 false
+        /// （收件人视角既非胜也非负——客户端对局记录显示「平」、排位不记胜负）。</summary>
+        [MemoryPackOrder(TagTable.MMS_Draw)]
+        public bool Draw;
     }
 }

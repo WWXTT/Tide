@@ -26,8 +26,12 @@ namespace CardCore
             if (core.TurnEngine?.IsCurrentTurnLocked == true && core.TurnEngine.TurnPlayer == p)
                 return options; // 操控回合锁：被锁玩家无响应候选=自动让过（2026-11-30）
             var engine = core.StackEngine;
+            // 结算窗模式（2026-12-23 P3 效果无效=结算时连锁）：栈顶即将结算，候选**只收「效果无效」**——
+            // 守卫/自愿桶/其它主动能力与手牌一律不列（本过滤在收集口单源，UI/AI/headless/LAE 全部同口径）。
+            bool resolutionMode = engine.ResolutionMode;
 
             // ① 守卫能力（速度1响应）：栈上有对方的攻击宣言 → 己方未横置守卫生物
+            if (!resolutionMode)
             foreach (var obj in engine.GetStackContents())
             {
                 if (obj == null || !obj.IsAttackDeclaration || obj.Controller == p) continue;
@@ -80,6 +84,7 @@ namespace CardCore
                 foreach (var def in GetCardEffectDefinitions(src))
                 {
                     if (def == null || !def.IsActivatedEffect) continue;
+                    if (resolutionMode && !EffectHasNegateEffect(def)) continue; // 结算窗：只收含「效果无效」的主动能力
                     var pending = PendingEffect.Create(def, src, p, engine.ActivePlayer, phase);
                     // 2026-11-01 统一口径（与③手牌整卡/PushCardCast/TryActivateEffect 同款）：
                     // 空栈首动免门槛（0 速主动效果主阶段照常）；非空栈=速≥1 且 速≥记速器
@@ -97,6 +102,7 @@ namespace CardCore
                             continue; // 0 速锁自家主阶段；同速可接、更慢不行
                         }
                     }
+                    if (engine.IsResolving && !engine.NestedWindowActive) continue; // 结算中（非结算窗）：不允许速度发动入栈
                     if (!executor.CanActivate(def, src, p, engine.ActivePlayer, phase,
                             core.TurnEngine.TurnNumber)) continue;
                     options.Add(new ResponseOption
@@ -112,6 +118,7 @@ namespace CardCore
             // IsActivatedEffect 项跳过——主动效果统一走上方位枚举，防重复候选；
             // 控制器过滤（2026-10-20）：待发桶双方共享——只列决策方自己的待发，对方的
             // BRANCH_REWARD 不是本窗口可发动项
+            if (!resolutionMode) // 结算窗不收自愿桶（只收效果无效）
             foreach (var pe in engine.GetActivatableVoluntaryEffects(p))
             {
                 var def = pe.Effect;
@@ -127,25 +134,26 @@ namespace CardCore
                 });
             }
 
-            // ③ 手牌响应卡（2026-10-16 二期窗口 UI 补接；2026-10-18 速度门全严格大于定案）：
-            //    连锁资格唯一条件=速度门（SpeedCounter.CanActivate：严格 > 记速器，同速连锁
-            //    一律禁止——与 PlayCardInResponse/PushCardCast 同一裁决；本窗口恒非空栈，
-            //    空栈首动豁免在此天然不触发），不再要求栈上有对手对象/攻宣锚点——旧口径
-            //    攻击方在自家攻宣窗口 0 候选被自动双 Pass，攻击同帧结算、战斗诡雷永远迟到。
-            //    代价（定案接受）：自己每次出牌/宣攻后，手里有**严格更快**且可付的卡就会
-            //    弹「连锁吗」——让过=点「不连锁」（自己的 0 速/同速手牌不再进弹窗，含
-            //    登场效果锚点场景——10-17 归属台账盲区由全严格大于口径根除）。
+            // ③ 手牌响应卡（2026-10-16 二期窗口 UI 补接；速度门=2026-11-01 统一口径）：
+            //    连锁资格唯一条件=速度门（非空栈：速≥1 且 速≥记速器——**同速可连锁**；
+            //    与 PlayCardInResponse/PushCardCast 同一裁决；本窗口恒非空栈，空栈首动豁免在此天然不触发），
+            //    不再要求栈上有对手对象/攻宣锚点——旧口径攻击方在自家攻宣窗口 0 候选被自动双 Pass，
+            //    攻击同帧结算、战斗诡雷永远迟到。旧 2026-10-18「全严格大于」口径（自己的同速手牌不进弹窗）已废止。
+            //    结算窗模式（2026-12-23 P3）：本段只放「效果无效」卡；普通发动窗不列纯效果无效卡。
             //    其余过滤是「可发动性」而非连锁条件，全保留：CanPlay 钩子、同名范围光环闸、
             //    代价门槛、永久物战场容量、任一模式可付+目标域有候选（付不起/指不了的不进弹窗，
             //    同"候选=0 跳过弹窗"口径）。目标不在此预选：cast 结算期经 TargetSelectionService
             //    反问（本地=Region 面板）。
-            if (!engine.IsEmpty && !engine.IsResolving)
+            if (!engine.IsEmpty && (!engine.IsResolving || engine.NestedWindowActive))
             {
                 foreach (var c in core.ZoneManager.GetCards(p, Zone.Hand) ?? new List<Card>())
                 {
                     if (c == null || !RuleHooks.CanPlay(core, p, c, Zone.Hand)) continue;
                     if (RuleAuraSystem.BlocksDuplicatePlay(c)) continue;
                     if (GetPayloadGateReject(core, p, c) != null) continue;
+                    // 入栈时机拆分（2026-12-23 P3）：「效果无效」只能结算时连锁（结算窗）；普通发动窗不列。
+                    // 「发动无效」只能发动时连锁——结算窗不列（上面 resolutionMode 分支只放效果无效卡）。
+                    if (resolutionMode ? !IsNegateEffectCard(c) : (IsNegateEffectCard(c) && !IsNegateActivationCard(c))) continue;
                     // 本轮窗口撤销记忆（2026-10-20 定案）：连锁内取消过声明期目标选择的卡
                     // 不再进候选——本次连锁不再询问该卡是否发动（防取消→重弹循环）
                     if (ResponseWindowService.IsDeclined(c)) continue;
@@ -241,55 +249,8 @@ namespace CardCore
                     ResponseOption choice = null;
                     var options = CollectAvailableResponses(core, holder);
                     Crumb($"CF-round i={i} holder={holder.Name} stack={engine.StackSize} opts={options.Count} waiting={engine.WaitingForPlayer} ctr={engine.SpeedCounter.CurrentSpeed}");
-                    bool inquired = false;
-                    if (options.Count > 0)
-                    {
-                        inquired = true;
-                        // 连锁询问入日志（2026-11-03 连锁表现改日志定案）：有真实候选进入决策口才记
-                        // ——0 候选自动 Pass 不询问不出行。应答三态：响应出牌=CardPlayEvent.IsResponseCast
-                        // 「连锁了」、让过=ChainDeclinedEvent。
-                        core.PublishEvent(new ChainInquiryEvent { Holder = holder });
-                        if (holder.IsAI)
-                        {
-                            // D2d（2026-11-22 对手回合响应停靠）：异步口优先——模型座停靠挂起泵，
-                            // Step 完成后内联续跑；未注册走同步链（原表达式上提为 DecideAiResponse，
-                            // 语义零变化）。回调对不停靠的座应返回完成态的同步决策。
-                            if (ResponseWindowService.AiAsyncResponder != null)
-                                choice = await ResponseWindowService.AiAsyncResponder(core, holder, options);
-                            else
-                                choice = DecideAiResponse(core, holder, options);
-                        }
-                        else if (ResponseWindowService.HumanResponder != null)
-                        {
-                            choice = await ResponseWindowService.HumanResponder(holder, options);
-                            // 人类响应决策探针（连锁/让过都算——respond 引导步骤完成信号，2026-10-19）
-                            RuleHooks.OnTutorialHumanResponded?.Invoke(holder);
-
-                            // 声明期目标收集（2026-10-20 法术发动流程改案）：手牌响应卡选定后
-                            // 先逐原子预选目标（可取消=撤销发动）。取消 → 该卡记入本轮窗口
-                            // declined 集（本次连锁不再询问）+ 本轮视同让过；确认 → 目标随选项下发。
-                            if (choice != null && choice.Kind == ResponseOption.ResponseKind.HandCard
-                                && choice.SourceCard != null && choice.SourceCard.IsSpellCard())
-                            {
-                                var pre = await CollectSpellDeclarationTargetsAsync(choice.SourceCard, holder, choice.ModeIndex);
-                                if (pre == null)
-                                {
-                                    ResponseWindowService.DeclineForThisWindow(choice.SourceCard);
-                                    Crumb($"CF-declined card={(choice.SourceCard as IHasName)?.CardName}（声明期目标选择取消——本轮窗口不再询问）");
-                                    choice = null; // 本轮让过（其余候选下轮照常收集）
-                                }
-                                else
-                                {
-                                    choice.Targets = pre.Targets;
-                                    choice.DynamicCounts = pre.DynamicCounts; // 动态数量同表随响应下发
-                                }
-                            }
-                        }
-                        // 挂死兜底不在引擎侧（2026-10-17 定案）：UniTask.Delay 型超时在链孤悬时
-                        // 同样不触发（两度实测），且 TideServer shim 无 Delay/WhenAny——真正的
-                        // 保命层=BattleScreen.WatchdogStalePick（MonoBehaviour 帧驱动墙钟）。
-                        // 均未注册（无头/训练）→ choice=null 自动 Pass（守卫不响应=训练旧行为）
-                    }
+                    var (picked, inquired) = await InquireResponseAsync(core, holder, options);
+                    choice = picked;
 
                     if (choice != null)
                     {
@@ -309,6 +270,146 @@ namespace CardCore
             {
                 core.ResponsePumpInFlight = false;
                 Crumb("CF-pump-exit");
+            }
+        }
+
+        /// <summary>单轮响应询问（2026-12-23 P3 从响应窗泵抽出，供结算窗泵复用）：有候选才询问——
+        /// AI 座走 AiAsyncResponder（模型座停靠）→ DecideAiResponse；人类座走 HumanResponder（含声明期目标
+        /// 预选，取消=本轮让过+declined）；均未注册（无头/训练）→ null 自动 Pass。返回 (所选, 是否询问过)。</summary>
+        private static async Cysharp.Threading.Tasks.UniTask<(ResponseOption choice, bool inquired)> InquireResponseAsync(
+            GameCore core, Player holder, List<ResponseOption> options)
+        {
+            if (options == null || options.Count == 0) return (null, false);
+            // 连锁询问入日志（2026-11-03 连锁表现改日志定案）：有真实候选进入决策口才记
+            // ——0 候选自动 Pass 不询问不出行。应答三态：响应出牌=CardPlayEvent.IsResponseCast
+            // 「连锁了」、让过=ChainDeclinedEvent。
+            core.PublishEvent(new ChainInquiryEvent { Holder = holder });
+            ResponseOption choice = null;
+            if (holder.IsAI)
+            {
+                // D2d（2026-11-22 对手回合响应停靠）：异步口优先——模型座停靠挂起泵，
+                // Step 完成后内联续跑；未注册走同步链（原表达式上提为 DecideAiResponse，
+                // 语义零变化）。回调对不停靠的座应返回完成态的同步决策。
+                if (ResponseWindowService.AiAsyncResponder != null)
+                    choice = await ResponseWindowService.AiAsyncResponder(core, holder, options);
+                else
+                    choice = DecideAiResponse(core, holder, options);
+            }
+            else if (ResponseWindowService.HumanResponder != null)
+            {
+                choice = await ResponseWindowService.HumanResponder(holder, options);
+                // 人类响应决策探针（连锁/让过都算——respond 引导步骤完成信号，2026-10-19）
+                RuleHooks.OnTutorialHumanResponded?.Invoke(holder);
+
+                // 声明期目标收集（2026-10-20 法术发动流程改案）：手牌响应卡选定后
+                // 先逐原子预选目标（可取消=撤销发动）。取消 → 该卡记入本轮窗口
+                // declined 集（本次连锁不再询问）+ 本轮视同让过；确认 → 目标随选项下发。
+                if (choice != null && choice.Kind == ResponseOption.ResponseKind.HandCard
+                    && choice.SourceCard != null && choice.SourceCard.IsSpellCard())
+                {
+                    var pre = await CollectSpellDeclarationTargetsAsync(choice.SourceCard, holder, choice.ModeIndex);
+                    if (pre == null)
+                    {
+                        ResponseWindowService.DeclineForThisWindow(choice.SourceCard);
+                        Crumb($"CF-declined card={(choice.SourceCard as IHasName)?.CardName}（声明期目标选择取消——本轮窗口不再询问）");
+                        choice = null; // 本轮让过（其余候选下轮照常收集）
+                    }
+                    else
+                    {
+                        choice.Targets = pre.Targets;
+                        choice.DynamicCounts = pre.DynamicCounts; // 动态数量同表随响应下发
+                    }
+                }
+            }
+            // 挂死兜底不在引擎侧（2026-10-17 定案）：UniTask.Delay 型超时在链孤悬时
+            // 同样不触发（两度实测），且 TideServer shim 无 Delay/WhenAny——真正的
+            // 保命层=BattleScreen.WatchdogStalePick（MonoBehaviour 帧驱动墙钟）。
+            // 均未注册（无头/训练）→ choice=null 自动 Pass（守卫不响应=训练旧行为）
+            return (choice, true);
+        }
+
+        // ======================================== 结算窗（2026-12-23 P3：效果无效=结算时连锁） ========================================
+
+        /// <summary>结算窗前置探针（纯读、零副作用）：任一方是否持有**可打**的「效果无效」——手牌效果无效卡
+        ///（可出/可付/速≥记速器/有目标候选）或含效果无效原子的可发动主动能力。false=ResolveStack 不开窗，
+        /// 无头/无反制卡局行为与旧版逐位一致（零开销路径）。</summary>
+        public static bool HasNegateEffectCandidate(GameCore core)
+        {
+            if (core?.StackEngine == null || core.IsGameOver) return false;
+            var engine = core.StackEngine;
+            var executor = engine.GetExecutor();
+            var phase = core.TurnEngine?.CurrentPhase?.Phase ?? PhaseType.Main;
+            foreach (var p in new[] { core.Player1, core.Player2 })
+            {
+                if (p == null) continue;
+                if (core.TurnEngine?.IsCurrentTurnLocked == true && core.TurnEngine.TurnPlayer == p) continue;
+                int ctr = engine.SpeedCounter.CurrentSpeed;
+                foreach (var c in core.ZoneManager.GetCards(p, Zone.Hand) ?? new List<Card>())
+                {
+                    if (c == null || !IsNegateEffectCard(c)) continue;
+                    if (!RuleHooks.CanPlay(core, p, c, Zone.Hand)) continue;
+                    if (RuleAuraSystem.BlocksDuplicatePlay(c)) continue;
+                    if (GetPayloadGateReject(core, p, c) != null) continue;
+                    int castSpeed = SpeedCalculator.GetCardCastSpeed(c);
+                    if (castSpeed < 1 || castSpeed < ctr) continue;
+                    if (!CanAffordCast(core, p, c, 0)) continue;
+                    if (!TargetDomainService.HasPlayableTargets(core, p, c, 0)) continue;
+                    return true;
+                }
+                foreach (var src in EnumerateActivationSources(core, p))
+                    foreach (var def in GetCardEffectDefinitions(src))
+                    {
+                        if (def == null || !def.IsActivatedEffect || !EffectHasNegateEffect(def)) continue;
+                        var pending = PendingEffect.Create(def, src, p, engine.ActivePlayer, phase);
+                        if (pending.ActivationSpeed < 1 || pending.ActivationSpeed < ctr) continue;
+                        if (!executor.CanActivate(def, src, p, engine.ActivePlayer, phase, core.TurnEngine.TurnNumber)) continue;
+                        return true;
+                    }
+            }
+            return false;
+        }
+
+        /// <summary>结算窗泵（2026-12-23 P3）：栈顶 <paramref name="target"/> 即将结算——引擎置结算模式
+        ///（候选只收效果无效，优先权先给目标控制者的对手）→ 逐轮询问优先权方；有人入栈即切普通发动窗模式
+        ///（对手可对那一入栈打发动无效等，全候选）→ 双方让过关窗，调用方回到 ResolveStack 继续弹栈
+        ///（新栈顶按 LIFO 先走自己的结算窗）。让过走 RegisterNestedWindowPass（不触发 BeginResolution——
+        /// 本窗本就在结算中）。无头/训练无应答器=自动让过=不开窗效果；模型座经 AiAsyncResponder 停靠。</summary>
+        public static async Cysharp.Threading.Tasks.UniTask SettleNegateWindowAsync(GameCore core, EffectInstance target, int maxRounds = 32)
+        {
+            if (core == null || target == null || core.IsGameOver) return;
+            var engine = core.StackEngine;
+            if (!ReferenceEquals(engine.PeekStack(), target)) return; // 目标已不在栈顶（理论不可达）：不开窗
+            engine.OpenResolutionWindow(target);
+            Crumb($"CF-nested-open target={target.Definition?.Id ?? (target.Source as Card)?.ID} holder={engine.CurrentPriorityHolder?.Name}");
+            try
+            {
+                for (int i = 0; i < maxRounds; i++)
+                {
+                    if (core.IsGameOver || engine.IsEmpty) return;
+                    var holder = engine.CurrentPriorityHolder;
+                    if (holder == null) return;
+                    var options = CollectAvailableResponses(core, holder);
+                    Crumb($"CF-nested-round i={i} mode={(engine.ResolutionMode ? "resolution" : "activation")} holder={holder.Name} opts={options.Count} ctr={engine.SpeedCounter.CurrentSpeed}");
+                    var (choice, inquired) = await InquireResponseAsync(core, holder, options);
+                    if (choice != null)
+                    {
+                        bool applied = ApplyResponse(core, holder, choice);
+                        Crumb($"CF-nested-choice holder={holder.Name} kind={choice.Kind} applied={applied}");
+                        if (applied)
+                        {
+                            engine.SwitchNestedWindowToActivationMode(); // 入栈成功：后续按普通发动窗全候选
+                            continue;
+                        }
+                    }
+                    if (inquired)
+                        core.PublishEvent(new ChainDeclinedEvent { Decliner = holder });
+                    if (engine.RegisterNestedWindowPass(holder)) return; // 双方让过：关窗（finally）
+                }
+            }
+            finally
+            {
+                engine.CloseNestedWindow();
+                Crumb("CF-nested-close");
             }
         }
 

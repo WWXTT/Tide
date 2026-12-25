@@ -107,7 +107,7 @@ class TideEnvTcp(gym.Env):
                       "simpleai" 模型 vs 脚本主题卡组（SimpleAI+AutoMatch，对手回合 Unity 侧自动打，
                       obs/reward 恒为模型视角，info.theme=对手主题 key 供分主题统计）
             model_theme: vs 脚本口径下模型侧卡组固定该主题整组（red/green/blue，2026-10-30
-                         红·快攻镜像训练口径；空=Cards 随机 30 保持旧行为。Unity 侧找不到主题
+                         赤红镜像训练口径；空=Cards 随机 30 保持旧行为。Unity 侧找不到主题
                          LogWarning 回落随机，info.modelTheme 回显实际命中 key 供断言）
             model_doped: 掺卡口径（2026-11-17 阶段二，AI训练说明 §0.1）：命中主题的模型侧/
                          指定侧卡组 = 整组每种 −1 张 + 训练池随机补足（红 30→25+5）；优先级高于
@@ -341,7 +341,7 @@ class TideEnvTcp(gym.Env):
         （自对弈训练中途切 vs SimpleAI 评估用），缺省用 self.opponent；
         options={"theme": "red"} 指定 vs 脚本口径的对手主题（2026-09-22 临时：
         评估基准暂只认红，空/缺省=三主题随机，Unity 侧找不到回落随机）；
-        options={"modelTheme": "red"} 按次覆盖模型侧卡组主题（2026-10-30 红·快攻镜像
+        options={"modelTheme": "red"} 按次覆盖模型侧卡组主题（2026-10-30 赤红镜像
         口径；空/缺省用 self.model_theme——仅 vs 脚本口径生效）。
         options={"modelSeat": 0|1} 钉模型座次（评估协议 v2，2026-11-22 配对终版：座位 24/24
         均分不再靠掷币凑）；options={"seed": N>0} 钉对局种子（DeckRng 抽样 + 引擎双随机流

@@ -429,13 +429,13 @@ namespace CardCore.Network
             core.Player1.IsAI = false; // 人类在环：反问走 NetworkTargetSelector
             core.Player2.IsAI = false;
 
-            // 后手开局临时护甲补偿（2026-12-03 改版：原 +5 永久护甲→+10 临时护甲，对手回合结束自动
-            // 整清〔2026-12-04 起由「自己回合结束」改为「对手回合结束」〕——本地局同规则，引擎座位 1 恒后手
+            // 后手开局永久护甲补偿（2026-12-23 D2 回迁：+5 永久护甲 ArmorCounter；2026-12-03~12-22 的
+            // 「+10 临时护甲、对手回合末整清」改版退役——10 层让先手 T1 攻击恒零推进）——本地局同规则，引擎座位 1 恒后手
             // 〔换先手=换卡组进 Player1〕；InitGame 内含
             // Reset→StartGame，注入时点在 Reset 清角色指示物之后，时序镜像 BattleController.StartNewGame。
-            // 注入先于 EventCursor=0 对齐——首帧事件/快照都带临时护甲，客户端 PlayerState.Counters 直接可见）。
-            core.Player2.AddCounters(KeywordRules.TempArmorCounter, GameCore.SecondPlayerTempArmorBonus, core.Player2);
-            TideLog.Info($"[NetRoom] 后手 {core.Player2.Name} 开局临时护甲 +{GameCore.SecondPlayerTempArmorBonus}（先后手补偿，对手回合结束移除）");
+            // 注入先于 EventCursor=0 对齐——首帧事件/快照都带护甲，客户端 PlayerState.Counters 直接可见）。
+            core.Player2.AddCounters(KeywordRules.ArmorCounter, GameCore.SecondPlayerArmorBonus, core.Player2);
+            TideLog.Info($"[NetRoom] 后手 {core.Player2.Name} 开局护甲 +{GameCore.SecondPlayerArmorBonus}（先后手补偿）");
 
             // 棋盘占用层接线（碾压邻接 + 连接光环；核心不绑棋盘，宿主接线——静态扩展点惯例）
             _board?.Dispose();
@@ -553,7 +553,8 @@ namespace CardCore.Network
             {
                 int opp = 1 - chair;
                 var oppSubmit = _submits[opp];
-                bool win = winnerSeat >= 0 && winnerSeat == _room.Chairs[chair].MatchSeat;
+                bool draw = e.IsDraw; // 双杀平局（2026-12-23 P4）：双方 Win=false、Draw=true
+                bool win = !draw && winnerSeat >= 0 && winnerSeat == _room.Chairs[chair].MatchSeat;
                 _room.Chairs[chair].SendPayload(NetworkMessageType.MatchSummary, new MsgMatchSummary
                 {
                     FinishedAtUnix = finishedAt,
@@ -572,8 +573,9 @@ namespace CardCore.Network
                     AtomRows = oppSubmit?.AddedRows,
                     Log = log,
                     Ranked = _room.Ranked, // S8：客户端只对排位局按卡组内容指纹记账（DeckRatingStore）
+                    Draw = draw, // v21：平局标记
                 });
-                TideLog.Info($"[NetRoom] 终局摘要已下发 → 座位 {chair}（对手 {_room.Chairs[opp].Nickname}，{(win ? "胜" : "负")}）");
+                TideLog.Info($"[NetRoom] 终局摘要已下发 → 座位 {chair}（对手 {_room.Chairs[opp].Nickname}，{(draw ? "平局" : win ? "胜" : "负")}）");
             }
         }
 

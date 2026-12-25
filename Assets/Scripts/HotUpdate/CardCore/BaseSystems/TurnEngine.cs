@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -594,20 +594,31 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 检查游戏是否结束（经 GameCore 统一发布口：只发一次；双亡先到先得）
+        /// 检查游戏是否结束（经 GameCore 统一发布口：只发一次；**双亡=平局**——2026-12-23 P4 取代旧「先查回合方」
+        /// 的隐式先后手裁决）
         /// </summary>
         private void CheckGameOver()
         {
             if (_gameCore != null)
             {
-                if (_turnPlayer != null && _turnPlayer.Life <= 0)
+                bool turnDead = _turnPlayer != null && _turnPlayer.Life <= 0;
+                bool oppDead = _turnPlayer?.Opponent != null && _turnPlayer.Opponent.Life <= 0;
+                if (turnDead && oppDead)
+                    _gameCore.PublishDrawOnce(GameOverReason.Draw);
+                else if (turnDead)
                     _gameCore.PublishGameOverOnce(_turnPlayer.Opponent, GameOverReason.LifeZero);
-                else if (_turnPlayer?.Opponent != null && _turnPlayer.Opponent.Life <= 0)
+                else if (oppDead)
                     _gameCore.PublishGameOverOnce(_turnPlayer, GameOverReason.LifeZero);
                 return;
             }
 
             // 未接线（独立测试）退化路径：维持原直发行为
+            if (_turnPlayer != null && _turnPlayer.Life <= 0
+                && _turnPlayer.Opponent != null && _turnPlayer.Opponent.Life <= 0)
+            {
+                PublishEvent(new GameOverEvent { Winner = null, Loser = null, Reason = GameOverReason.Draw, TotalTurns = _turnNumber });
+                return;
+            }
             if (_turnPlayer != null && _turnPlayer.Life <= 0)
             {
                 PublishEvent(new GameOverEvent

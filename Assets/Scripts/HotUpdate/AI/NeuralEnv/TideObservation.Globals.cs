@@ -41,7 +41,7 @@ namespace CardCore.AI.NeuralEnv
             // g[17..28] 临时钱包（现取现用：效果授予元素，回合末清空）——原六色块（维度 v3 冻结）：
             // 2026-10-28 P2 席位收缩删白/黑后实际四色（Gray/Red/Blue/Green=枚举 0..3），
             // g[21][22]/g[27][28] 死位恒 0（四色残留位——g[36]/g[37] 已于 2026-12-03 复活载临时护甲）；
-            // Any 彩元素（2026-10-23 起）**已进观测**：v19 剩余可用元素块 g[62]/g[68] 单独成维
+            // 临时灰钱包（2026-10-23 起为 Any 彩、2026-12-23 D1 改读灰）**已进观测**：v19 剩余可用元素块 g[62]/g[68] 单独成维
             //（牺牲/蛰伏入账的临时彩——旧口径「不进观测」2026-11-20 作废，绿套补盲定案）
             for (int i = 0; i <= (int)ManaType.Green; i++) g[17 + i] = ep.GetPool(me).TempElements[(ManaType)i];
             for (int i = 0; i <= (int)ManaType.Green; i++) g[23 + i] = ep.GetPool(opp).TempElements[(ManaType)i];
@@ -51,12 +51,11 @@ namespace CardCore.AI.NeuralEnv
             // 地牌上限（2026-10-15：自然封顶 10+成长无上限——归一化基准 14 保持 v3 训练分布不变，超出饱和到 1）
             g[32] = Math.Min(ep.GetLandCap(me) / 14f, 1f);
             g[33] = Math.Min(ep.GetLandCap(opp) / 14f, 1f);
-            // g[34]/g[35]（2026-11-20，AI训练说明 §4.6）：角色护甲层数 /5——后手开局补偿必须可见，
-            // 否则模型只能从「莫名少掉的血」反推。视角与 g[0]/g[1] 生命一致（me/opp）。
-            // g[36]/g[37]（2026-12-03 复活原黑白死位）：角色**临时护甲**层数 /5——后手开局补偿
-            // 改版（10 层临时护甲；2026-12-04 起在对手 P1 的回合末整清）后，P1 先手期 P2 的 10 层临时防御必须可见，
-            // 否则模型把斩杀线算早 10 点。旧「死位恒 0」口径随改版作废（v3 冻结维度序不变，旧权重
-            // 仍可载——原值恒 0 不参与训练分布）。
+            // g[34]/g[35]（2026-11-20，AI训练说明 §4.6）：角色护甲层数 /5——后手开局补偿（2026-12-23 D2 起
+            // =+5 永久护甲 ArmorCounter）必须可见，否则模型只能从「莫名少掉的血」反推。视角与 g[0]/g[1] 生命一致（me/opp）。
+            // g[36]/g[37]（2026-12-03 复活原黑白死位）：角色**临时护甲**层数 /5——后手补偿 2026-12-03~12-22
+            // 曾为 10 层临时护甲，2026-12-23 起改回永久护甲；本两位保留承载卡牌投放的临时护甲（小精灵 +4 等，
+            // 对手回合末整清），维度序不变（v3 冻结；旧权重仍可载）。
             g[34] = me != null ? me.GetCounterCount(Attribute.KeywordRules.ArmorCounter) / 5f : 0f;
             g[35] = opp != null ? opp.GetCounterCount(Attribute.KeywordRules.ArmorCounter) / 5f : 0f;
             g[36] = me != null ? me.GetCounterCount(Attribute.KeywordRules.TempArmorCounter) / 5f : 0f;
@@ -89,13 +88,13 @@ namespace CardCore.AI.NeuralEnv
             // v21 定稿（2026-11-24 回到一期目标 B0.3）手牌上限三槽：上限走 RuleHooks.GetHandLimit
             // 单源（线性计数，与 g[5]/g[6] 手牌计数同族）；g[101]=己方超上限剩余待弃——弃牌进行中
             //（停靠步：回合可能已切换到对方，以门快照归属为准）取 HandLimitDiscardGate 剩余；
-            // 否则己方回合按 g[5] 同口径有效手牌（已剔施放中）算差；对手回合恒 0（超限走除外区闸）。
+            // 否则按 g[5] 同口径有效手牌（已剔施放中）算差——**不再分回合**（2026-12-23 D3：任意回合均可超限，
+            // 旧「对手回合恒 0」随入手闸改投除外区退役；对手回合超限时己方下个回合末仍须弃）。
             g[HandLimitSelfSlot] = RuleHooks.GetHandLimit(me);
             g[HandLimitOppSlot] = RuleHooks.GetHandLimit(opp);
             var pendingSnap = HandLimitDiscardGate.Snapshot();
             int pendingOver = ReferenceEquals(pendingSnap.player, me) ? pendingSnap.over : 0;
-            int overIfOwnTurn = ReferenceEquals(me, core.TurnEngine.TurnPlayer)
-                ? Math.Max(0, (int)g[5] - (int)g[HandLimitSelfSlot]) : 0;
+            int overIfOwnTurn = Math.Max(0, (int)g[5] - (int)g[HandLimitSelfSlot]);
             g[PendingDiscardSlot] = Math.Max(pendingOver, overIfOwnTurn);
 
             // v24（2026-12-01 P2）绿计划量八槽（v25 起 g[102..109]）：判据走 GreenPlan 共享单源——与脚本
@@ -152,7 +151,7 @@ namespace CardCore.AI.NeuralEnv
         }
 
         /// <summary>v19 剩余可用元素 6 维块（g[58..63]=me / g[64..69]=opp，2026-11-20 绿套补盲）：
-        /// [b..b+3] 四色剩余（=该色钱包余额 + 该色未横置地牌张数，/10）、[b+4] Any 彩元素（/10，
+        /// [b..b+3] 四色剩余（=该色钱包余额 + 该色未横置地牌张数，/10）、[b+4] 临时灰钱包（/10——2026-12-23 D1 起由 Any 彩改读灰；
         /// 地牌不锁 Any——只在钱包）、[b+5] 剩余总量（/20，GetRemainingElementTotal 同源）。
         /// 与脚本侧判据（BlueControlStrategy/RedAggroStrategy 的 GetRemainingElementTotal 族）
         /// 同资源口径；观测不另除钳（钱包持有 2026-11-21 起引擎侧封顶地牌上限——CreditTempWallet
@@ -170,7 +169,9 @@ namespace CardCore.AI.NeuralEnv
                         if (pc != null && !pc.IsTapped && pc.LockedColor == (ManaType)i) untapped++;
                 g[b + i] = (wallet + untapped) / 10f;
             }
-            g[b + 4] = (pool.TempElements.ContainsKey(ManaType.Any) ? pool.TempElements[ManaType.Any] : 0) / 10f;
+            // g[b+4]（2026-12-23 D1 用户定案：Any 钱包特征改读**灰钱包**——彩退役为无生产者、牺牲/蛰伏改发临时灰；
+            // 维度序不变 v3 冻结，旧权重可载但分布变了需重训）
+            g[b + 4] = (pool.TempElements.ContainsKey(ManaType.Gray) ? pool.TempElements[ManaType.Gray] : 0) / 10f;
             g[b + 5] = ep.GetRemainingElementTotal(p) / 20f;
         }
 

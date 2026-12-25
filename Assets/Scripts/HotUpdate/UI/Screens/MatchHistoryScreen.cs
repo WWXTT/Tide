@@ -77,13 +77,15 @@ namespace SynergyUI
                 var record = _records[index];
                 var row = UiKit.Row($"row-{index}", _listContent, spacing: 8f);
                 UiKit.BgRow(row, UiStyle.RowBg);
-                UiKit.Dot("dot-result", row, record.win ? UiStyle.ToastGreen : UiStyle.ErrorRed);
+                // 平局（2026-12-23 P4 双杀）：灰点「平」，不按败局红显示
+                Color resultColor = record.draw ? UiStyle.DotGray : record.win ? UiStyle.ToastGreen : UiStyle.ErrorRed;
+                UiKit.Dot("dot-result", row, resultColor);
                 UiKit.Label("lbl-time", row, FormatTime(record.finishedAtUnix), 13, UiStyle.TextDim);
                 UiKit.Label("lbl-opponent", row, $"vs {record.opponentName}", 14, UiStyle.TextBody);
                 UiKit.Label("lbl-deck", row, $"「{record.opponentDeckName}」（{record.opponentCardIds?.Length ?? 0}张）",
                     13, UiStyle.TextDim);
-                UiKit.Label("lbl-result", row, record.win ? "胜" : "负", 14,
-                    record.win ? UiStyle.ToastGreen : UiStyle.ErrorRed, TextAnchor.MiddleCenter, FontStyle.Bold);
+                UiKit.Label("lbl-result", row, record.draw ? "平" : record.win ? "胜" : "负", 14,
+                    resultColor, TextAnchor.MiddleCenter, FontStyle.Bold);
                 UiKit.Size(row, h: 34f);
 
                 var button = row.gameObject.GetComponent<Button>() ?? row.gameObject.AddComponent<Button>();
@@ -99,7 +101,7 @@ namespace SynergyUI
             _selected = _records[index];
             var r = _selected;
             if (_detailTitle != null)
-                _detailTitle.text = $"{(r.win ? "胜利" : "失败")}——vs {r.opponentName}「{r.opponentDeckName}」";
+                _detailTitle.text = $"{(r.draw ? "平局" : r.win ? "胜利" : "失败")}——vs {r.opponentName}「{r.opponentDeckName}」";
             if (_detailMeta != null)
             {
                 string skill = string.IsNullOrEmpty(r.opponentSkillCardId) ? "无" : "有";

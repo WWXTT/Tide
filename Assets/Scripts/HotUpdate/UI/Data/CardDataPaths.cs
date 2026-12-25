@@ -27,13 +27,17 @@ namespace SynergyUI
         {
             "TutorialCards.json", "TutorialEffects.json", "basics.json", "basics_ai.json",
             "conditional_branching.json", "conditional_branching_ai.json", "测试卡组.json",
-            "红·快攻.json", "蓝·控制.json", "绿·慢速.json",
+            "赤红.json", "深蓝.json", "翠绿.json",
         };
 
-        /// <summary>预组卡组名（2026-10-22 定案）：三套主题卡组随包只读，文件在 TutorialData；
+        /// <summary>预组卡组名（2026-10-22 定案；**2026-12-23 中性改名**：旧名 红·快攻 / 蓝·控制 / 绿·慢速 把已废止的
+        /// 「颜色=节奏」口径教回玩家——设计文稿 2026-11-20「颜色定效果本家，不定套牌节奏」，玩家能看见的
+        /// 唯一样本却仍带节奏词；现改纯色名 赤红 / 深蓝 / 翠绿。文件名/name/
+        /// 代码按名查表处（AiBattleDeckWindow 策略绑定、TideSim 探针、TutorialCreationFlow 镜像回退）同批改名；
+        /// AI 策略绑定仍按卡 Theme 标签精确命中，不依赖卡组名）：三套主题卡组随包只读，文件在 TutorialData；
         /// 玩家侧同名档一律不列/不可保存（防旧安装残留与同名覆盖）——见 DeckSerializer 过滤与
         /// DeckBuilderScreen 保存闸。顺序=UI 展示序。</summary>
-        public static readonly string[] PresetDeckNames = { "红·快攻", "蓝·控制", "绿·慢速" };
+        public static readonly string[] PresetDeckNames = { "赤红", "深蓝", "翠绿" };
 
         /// <summary>是否预组卡组名（大小写/空白不归一——卡组名本身即文件名，保持精确匹配）。</summary>
         public static bool IsPresetDeckName(string name)

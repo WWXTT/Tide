@@ -319,13 +319,13 @@ namespace CardCore
         public static int OpeningHandSize
             => (int)ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.OpeningHandSize;
 
-        /// <summary>后手开局临时护甲补偿层数（2026-12-03 改版：原 SecondPlayerArmorBonus=5 永久护甲退役——
-        /// ValueSystemConfig GameRules.SecondPlayerTempArmorBonus，改挂临时护甲指示物 TempArmorCounter，先于护甲
-        /// 吸收；**2026-12-04 改版：生效消耗 + 对手回合结束整清**，不再持有者自己回合末）。注入点=开局流程层
+        /// <summary>后手开局永久护甲补偿层数（2026-12-23 D2 回迁：ValueSystemConfig GameRules.SecondPlayerArmorBonus=5，
+        /// 挂 ArmorCounter——2026-12-03 的「10 层临时护甲、对手回合末整清」改版退役：10 层让先手 T1 攻击恒零推进，
+        /// 逼出脚本硬编码「先手 T1 不进攻」伪选择；改回 +5 永久护甲后 T1 攻击有真实推进）。注入点=开局流程层
         /// （BattleController/NetRoom/TideHeadlessDriver——InitGame 内含 Reset 清角色指示物，注入必须在
         /// StartGame 之后），引擎本体不自动给。</summary>
-        public static int SecondPlayerTempArmorBonus
-            => (int)ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.SecondPlayerTempArmorBonus;
+        public static int SecondPlayerArmorBonus
+            => (int)ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.SecondPlayerArmorBonus;
 
         /// <summary>装备入场接线委托（2026-09-24：Reset 重订阅用缓存实例——lambda 无法退订，
         /// 每局 new 会随 SubscribeCore 累积，装备入场效果同进程多局重复触发）。</summary>
@@ -401,9 +401,9 @@ namespace CardCore
             var hand = EffectiveHand(player);
             if (hand == null) return;
 
-            // 手牌上限：规则扩展点（OCP）修改链（基值 7；自己回合中无上限）。2026-11-18 定案：满员入手
-            // 已在 ZoneContainer.Move/Add 即时改投除外区，本口仅剩「上限缩水」兜底——
-            // 修改器把上限压到已持张数之下时（2026-12-15 删纳川后无现役修改器），回合末仍强制选弃。
+            // 手牌上限：规则扩展点（OCP）修改链（基值 7）。2026-12-23 D3 改版：任意回合中无上限、
+            // 无入手闸（旧「对手回合中超 7 改投除外区」已从 ZoneContainer.Move/Add 删除），本口=唯一执行点——
+            // 自己回合结束超上限即由玩家选弃入墓地（可回收）；修改器把上限压到已持张数之下时同样在此选弃。
             int limit = RuleHooks.GetHandLimit(player);
             int over = hand.Count - limit;
             if (over <= 0) return;
@@ -770,17 +770,23 @@ namespace CardCore
         /// 角色亡语定案（2026-09-15）：已宣判（RoleDeathEvent 已发）且亡语在途（有待发触发式）
         /// 的玩家跳过——终局交给亡语宣告（默认=对手获得胜利）；亡语排干仍未终局时
         /// 下一轮回到这里兜底判负 LifeZero。
+        /// **双杀=平局（2026-12-23 P4）**：双方同时归零且都无人救/亡语都不在途 → 平局（Draw），
+        /// 不再按「先查 Player2」的检查顺序隐式裁先后手。
         /// </summary>
         internal void CheckLifeGameOver()
         {
             if (IsGameOver) return;
             bool deathrattlesInFlight = StackEngine.HasPendingEffects; // 亡语/触发式在途
             var sba = SBAEngine;
-            if (Player2 != null && Player2.Life <= 0
-                && (sba == null || !sba.IsProclaimed(Player2) || !deathrattlesInFlight))
+            bool p2Dead = Player2 != null && Player2.Life <= 0
+                && (sba == null || !sba.IsProclaimed(Player2) || !deathrattlesInFlight);
+            bool p1Dead = Player1 != null && Player1.Life <= 0
+                && (sba == null || !sba.IsProclaimed(Player1) || !deathrattlesInFlight);
+            if (p1Dead && p2Dead)
+                PublishDrawOnce(GameOverReason.Draw); // 双杀（2026-12-23 P4）
+            else if (p2Dead)
                 PublishGameOverOnce(Player1, GameOverReason.LifeZero);
-            else if (Player1 != null && Player1.Life <= 0
-                && (sba == null || !sba.IsProclaimed(Player1) || !deathrattlesInFlight))
+            else if (p1Dead)
                 PublishGameOverOnce(Player2, GameOverReason.LifeZero);
         }
 
@@ -789,10 +795,11 @@ namespace CardCore
         /// TotalTurns 在此统一补全（疲劳 / SBA 路径原先漏赋值）。
         /// 所有 GameOverEvent 发布点（疲劳 / 回合引擎 / SBA / EndGame）必须经此，
         /// 禁止再直发 PublishEvent(new GameOverEvent…)。
+        /// 平局走 PublishDrawOnce（winner=null 不再是「静默忽略」而是显式平局语义，2026-12-23 P4）。
         /// </summary>
         internal void PublishGameOverOnce(Player winner, GameOverReason reason)
         {
-            if (winner == null) return;
+            if (winner == null) { PublishDrawOnce(reason); return; }
             if (!_stateManager.EndGame())
                 return;
 
@@ -806,11 +813,31 @@ namespace CardCore
             RuleHooks.OnTutorialGameOver?.Invoke(winner); // 教学探针（2026-10-16 victory 步完成信号；非教学局为 null 直过）
         }
 
+        /// <summary>平局发布口（2026-12-23 P4）：Winner/Loser 均null、Reason=Draw，Ended 守卫同样只发一次。
+        /// 教学探针不触发（平局不推进 victory 步）。</summary>
+        internal void PublishDrawOnce(GameOverReason reason)
+        {
+            if (!_stateManager.EndGame())
+                return;
+
+            PublishEvent(new GameOverEvent
+            {
+                Winner = null,
+                Loser = null,
+                Reason = reason,
+                TotalTurns = TurnEngine.TurnNumber
+            });
+        }
+
         /// <summary>
         /// 结束游戏
         /// </summary>
         public void EndGame(Player winner, GameOverReason reason)
             => PublishGameOverOnce(winner, reason);
+
+        /// <summary>平局终局（2026-12-23 P4；内部口——外部经 EndGame(null, Draw) 等价）。</summary>
+        public void EndGameAsDraw(GameOverReason reason = GameOverReason.Draw)
+            => PublishDrawOnce(reason);
 
         /// <summary>表现层演出暂停闸（2026-10-16 AI 出牌舞台；2026-10-19 改引用计数）：持有数>0=
         /// Update 本帧直接返回——帧泵的自动双 Pass（GameLoopController.ProcessPriority）不得在

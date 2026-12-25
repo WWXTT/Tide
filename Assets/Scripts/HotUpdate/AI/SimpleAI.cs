@@ -161,7 +161,7 @@ namespace SynergyUI
             AtomicEffectType.ReturnToHand, AtomicEffectType.SummonToken,
             AtomicEffectType.ReturnFromGraveyard, AtomicEffectType.RecoverToHand,
             // 资源族（2026-10-11：Mine 已删；2026-10-23：Photosynthesis 已换 GainAnyElement——
-            // 后者 2026-11-09 亦删，彩元素产出归牺牲族）
+            // 后者 2026-11-09 亦删，牺牲产出归临时元素族——2026-12-23 D1 起为临时灰）
             AtomicEffectType.Untap, AtomicEffectType.AddArmor, AtomicEffectType.AddTempArmor, // 临时护甲（2026-12-03）同护甲归有益
             // 参照族增益不在此列（G6 收口 2026-11-08）：走 IsBeneficialAtom 的 ReferenceAxis×正极性
             // 数据臂（参照贴附类——活体护甲等）
@@ -1046,7 +1046,7 @@ namespace SynergyUI
         {
             var opp = me.Opponent;
             if (opp == null) return;
-            // 本回合整段跳过战斗（2026-12-04 红先手 T1：先铺场、不进攻）——策略闸，默认 true 零变化。
+            // 本回合整段跳过战斗（策略闸，默认 true 零变化；2026-12-04 红先手 T1 用法已于 2026-12-23 D2 撤销）。
             // 三条调用路径（先手一波 / 主战斗 / 战后技能二波）都经本口，故只在这一处收口。
             if (!_strategy.WantCombat(core, me)) return;
             var battlefield = new List<Card>(core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>());

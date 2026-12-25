@@ -40,13 +40,14 @@ namespace CardCore.AI
     /// 战斗后的这 5 点，不是回合开始铺地，也不是旧的双法术 combo。若生物在战斗中被换掉
     /// （代价生物没了）收尾自然不成立。
     ///
-    /// **先手 T1 不进攻（2026-12-04 用户定案）**：先手首回合（全局回合 1）对手持后手补偿
-    /// **10 层临时护甲**（GameCore.SecondPlayerTempArmorBonus）——红 T1 全部可用伤害
-    /// （0 费火苗两型 + 火灵·攻的 +2，≤9）打不穿；且这 10 层在**我方回合末**即整清
-    /// （CounterTickPolicy.OpponentTurnEndRemove），T1 的每一击都只是替对手消耗即将自然消失的
-    /// 护甲，生命推进恒 0、还白横置攻击手。故 T1 只铺场（火苗/火灵），不宣言任何攻击
-    /// （WantCombat=false：单位攻击/角色攻击/攻击前一拍整段跳过）；
-    /// 回合 2 护甲已清，照常开打。后手局（我方首回合=全局回合 2）不触发。
+    /// **先手 T1 不进攻已撤销（2026-12-23 D2）**：2026-12-04 定案的前提是后手补偿=10 层临时护甲
+    /// （红 T1 可用伤害 ≤9 打不穿、护甲在我方回合末整清→生命推进恒 0），脚本只能硬编码
+    /// `WantCombat=false` 跳过 T1 战斗——这是「先手 T1 攻击是负收益选项」伪选择（Tide_无效设计检查 D2）。
+    /// 2026-12-23 后手补偿改回 **+5 永久护甲**（GameCore.SecondPlayerArmorBonus，ArmorCounter），
+    /// T1 攻击有真实生命推进（≤9 − 5），`WantCombat` 覆写整段删除、T1 照常进攻。
+    /// 历史：12-04 实测红镜 P1 24.5%→69.0%，翻盘主因是**横置**（T1 攻击过的生物在对手首回合不反击，
+    /// 对手换子估值变好）——该读数属脚本对拍口径，随本次撤销作废，`tide_rl/phase1_criterion.py`
+    /// 脚本基线需重采。
     ///
     /// 打法口径（用户 2026-11-02 四条，2026-11-13 随代价改版收缩）：
     /// ① 对手**有可阻拦生物**时，加攻/激励优先给**高生命**的己方单位（1 点伤害就能点掉 1 命攻兵）；
@@ -169,7 +170,7 @@ namespace CardCore.AI
             if (opp == null) return false;
 
             int effLife = opp.Life + opp.GetEffectiveCounterCount(KeywordRules.ArmorCounter)
-                          + opp.GetEffectiveCounterCount(KeywordRules.TempArmorCounter); // 2026-12-03：临时护甲同吸收，计入有效生命（后手补偿 10 层期会抬高斩杀线）
+                          + opp.GetEffectiveCounterCount(KeywordRules.TempArmorCounter); // 2026-12-03：临时护甲同吸收，计入有效生命（卡牌投放的临时护甲；后手补偿 2026-12-23 起为永久护甲，走 ArmorCounter 项）
             if (effLife <= 0 || effLife > 5) return false;          // 5 点收尾（≤5=正好斩杀）
             if (OwnLivingUnits(core, me).Count == 0) return false;  // 血偿代价=消灭一个己方生物
 
@@ -366,29 +367,8 @@ namespace CardCore.AI
             return count >= 2 && power >= 2;
         }
 
-        /// <summary>
-        /// 先手首回合不进攻（2026-12-04 用户定案；门因见类注「先手 T1 不进攻」）：
-        /// 全局回合 1 = 先手首回合——对手持后手补偿 10 层临时护甲，红 T1 可用伤害（≤9）
-        /// 打不穿，且护甲在我方回合末整清，打出去的伤害全部落在即将消失的护甲上（生命推进=0）。
-        /// → T1 只铺场不宣言攻击；SimpleAI.DoCombatAsync 在战斗入口按本口整段跳过
-        /// （单位/角色/攻击前一拍都不发生）。回合 2 起恒 true=旧行为；后手局/教学起跳≥2 不触发。
-        /// 实测（2026-12-04，TideSim 同种子 20263973、200 局/对，新旧逐局对拍）：红×蓝 82/67→82/67、
-        /// 红×绿 64/57→63/57、**红镜 P1 24.5%→69.0%**——镜像翻盘的主因不是护甲而是**横置**：
-        /// T1 攻击过的己方生物在对手首回合不反击，对手换子估值（EvaluateTrade 的 canCounter）变好；
-        /// 不进攻=保住反击威胁，opponent 的 T2 换子不再白赚。
-        /// </summary>
-        public override bool WantCombat(GameCore core, Player me)
-            => !IsFirstPlayerOpeningTurn(core, me);
-
-        /// <summary>先手首回合判定：全局回合 1（TurnNumber 从 1 起，回合 1 只属于先手）
-        /// 且当前正是我的回合——非先手座位/教学场景起跳 ≥2 的局恒 false。</summary>
-        private static bool IsFirstPlayerOpeningTurn(GameCore core, Player me)
-        {
-            var te = core?.TurnEngine;
-            return te != null && me != null
-                   && te.TurnNumber == 1
-                   && ReferenceEquals(te.TurnPlayer, me);
-        }
+        // 先手 T1 战斗闸（WantCombat 覆写 + IsFirstPlayerOpeningTurn）已于 2026-12-23 D2 删除：
+        // 后手补偿改回 +5 永久护甲后 T1 攻击有真实推进，闸的前提不成立（见类注）。
 
         /// <summary>英雄技能=激励（重置一个己方单位）：
         /// ① 常规：只为一只能再打一波的攻击单位发动（已横置、有效伤害 ≥4——被 +2 攻养过），不空放；

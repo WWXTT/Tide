@@ -173,8 +173,9 @@ namespace CardCore
         /// </summary>
         public bool IsResolved { get; set; }
 
-        /// <summary>发动层无效（NegateActivation 原子标记；2026-12-02 定案：**发动已宣言，只跳过付费与结算**）：
-        /// 主动不扣费（横置为声明期代价不重置）、不结算原子；潜行属效果侧消耗随效果跳过；
+        /// <summary>发动层无效（NegateActivation 原子标记；**发动时连锁**——2026-12-23 P3：与效果无效同后果
+        /// =**发动方扣费且无效**：费用/代价照付（2026-12-02「不付费」口径废止）、不结算原子；横置为声明期代价不重置；
+        /// 潜行属效果侧消耗随效果跳过；
         /// 发动次数照记（首效门/OncePerTurn 读数不退还——触发式入栈已记一次）。
         /// 强制桶（Mandatory）不可被标记（不受发动无效管制）。</summary>
         public bool IsActivationNegated { get; set; }
@@ -187,7 +188,8 @@ namespace CardCore
         /// 「效果无效」handler 直接 no-op。按效果派生。</summary>
         public bool ImmuneToEffectNegate { get; set; }
 
-        /// <summary>效果层无效（NegateEffect 原子标记）：发动照常（计费/计次/潜行移除照走），效果不结算。
+        /// <summary>效果层无效（NegateEffect 原子标记；**结算时连锁**——结算窗内入栈绑定即将结算的条目）：
+        /// 发动照常（计费/计次/潜行移除照走），效果不结算。
         /// 强制桶同样可被标记（受效果无效管制）。</summary>
         public bool IsEffectNegated { get; set; }
 

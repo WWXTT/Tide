@@ -420,8 +420,8 @@ namespace CardCore.Editor
         /// <summary>
         /// 使用时点 + 响应窗口端到端（Option Y 定案；合成卡驱动，不依赖卡表）：
         /// - 打出即声明上栈（声明期不付费），对手获得优先权；
-        /// - 发动无效（2026-12-02 口径：发动已宣言，只跳过付费与结算）：cast 中止 → 不付费、无效果、卡送墓；
-        /// - 效果无效（承接旧标记实现）：cast 照常付费但跳效果入墓，费用不退；
+        /// - 发动无效（**2026-12-23 P3：发动时连锁**；后果与效果无效一致=对方费用照付）：cast 付费后跳效果入墓；
+        /// - 效果无效（**结算时连锁**——只能在结算窗打，发动窗拒绝；承接旧标记实现）：cast 照常付费但跳效果入墓，费用不退；
         /// - 声明超发保护：同笔 bank 已被在栈 cast 占用时拒绝新声明（防超发，不回卷）。
         /// </summary>
         private static void TestCounterWindow(GameCore core, Player p1, Player p2)
@@ -463,12 +463,13 @@ namespace CardCore.Editor
 
             try
             {
-                // ---- 1. 发动无效（2026-12-02：发动已宣言，只跳过付费与结算）：不付费、无效果 ----
+                // ---- 1. 发动无效（2026-12-23 P3：发动时连锁，对方费用照付）：付费、无效果 ----
                 var fireball = InjectCard(core, p1, SpellData("VERIFY_CAST_FB", "验证火球", 0, Atom("DealDamage", 4)));
                 var knock = InjectCard(core, p2, SpellData("VERIFY_CAST_KD", "验证发动无效", 2, Atom("NegateActivation")));
 
                 int p2Life = p2.Life;
                 int gray1 = pool1.TempElements[ManaType.Gray];
+                int red1 = pool1.TempElements[ManaType.Red];
 
                 Assert(GameActions.PlayCard(core, p1, fireball, new List<Entity> { p2 }),
                        "打出火球（使用时点声明上栈）—门禁:" + PlayGateProbe(core, p1, fireball));
@@ -492,10 +493,12 @@ namespace CardCore.Editor
                 Assert(core.StackEngine.IsEmpty, "栈已排干");
                 Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(fireball), "火球被送墓（发动层无效达成）");
                 Assert(p2.Life == p2Life, "被中止的 cast 不结算效果（伤害 0）");
-                Assert(pool1.TempElements[ManaType.Gray] == gray1, "被中止的 cast 不付费（付费步未走到）");
+                Assert(pool1.TempElements[ManaType.Red] == red1 - (int)GameActions.GetCardCost(fireball, 0)[ManaType.Red]
+                        && pool1.TempElements[ManaType.Gray] == gray1,
+                       $"发动无效：对方费用照付（2026-12-23 P3；红 {red1}→{pool1.TempElements[ManaType.Red]}）");
                 Assert(core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(knock), "发动无效牌结算后入墓");
 
-                // ---- 2. 效果无效（两层无效定案：扣费不返还）：付费但跳效果 ----
+                // ---- 2. 效果无效（结算时连锁——2026-12-23 P3）：发动窗拒绝；结算窗（弹栈前开窗）打出 → 付费但跳效果 ----
                 var fireball2 = InjectCard(core, p1, SpellData("VERIFY_CAST_FB2", "验证火球二", 0, Atom("DealDamage", 4)));
                 var negate = InjectCard(core, p2, SpellData("VERIFY_CAST_NA", "验证效果无效", 2, Atom("NegateEffect")));
 
@@ -503,12 +506,20 @@ namespace CardCore.Editor
                 int red1b = pool1.TempElements[ManaType.Red];
 
                 Assert(GameActions.PlayCard(core, p1, fireball2, new List<Entity> { p2 }), "打出第二张火球");
-                Assert(GameActions.PlayCardInResponse(core, p2, negate, new List<Entity> { fireball2 }),
-                       "响应窗口内打出效果无效");
-                GameActions.DrainStack(core);
+                bool playedInActivationWindow = GameActions.PlayCardInResponse(core, p2, negate, new List<Entity> { fireball2 }, 0, out var neReject);
+                Assert(!playedInActivationWindow && (neReject ?? "").Contains("结算时连锁"),
+                        $"效果无效不能在发动窗打（拒因：{neReject ?? "竟然成功"}）");
+                // 结算窗：ResolveStack 弹栈前开窗——经 AiResponder 代选效果无效（p2 非模型座，HumanResponder 路径同样可挂）
+                var savedResponder = ResponseWindowService.HumanResponder;
+                ResponseWindowService.HumanResponder = (holder, options) =>
+                    Cysharp.Threading.Tasks.UniTask.FromResult(
+                        options.FirstOrDefault(o => o.Kind == ResponseOption.ResponseKind.HandCard && o.SourceCard == negate));
+                try { GameActions.DrainStack(core); }
+                finally { ResponseWindowService.HumanResponder = savedResponder; }
                 if (!core.StackEngine.IsEmpty) core.StackEngine.Clear(); // 段内 SBA 窗口收口（同上小节）
 
                 Assert(p2.Life == p2Life, "被无效的 cast 跳过效果（伤害 0）");
+                Assert(core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(negate), "效果无效牌在结算窗入栈并结算入墓");
                 // 恒推导账单对账（火球=DealDamage4；效果无效=锚价结算时现付照付，费用不退）
                 Assert(pool1.TempElements[ManaType.Red] == red1b - (int)GameActions.GetCardCost(fireball2, 0)[ManaType.Red]
                         && pool1.TempElements[ManaType.Gray] == gray1b,

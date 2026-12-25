@@ -69,7 +69,8 @@ namespace CardCore.AI.NeuralEnv
         public static float ArmorWeight = 0.6f;
         /// <summary>角色临时护甲权重（2026-12-03 随临时护甲新增）：**0.3**/层——吸收口径与护甲同
         ///（挡的是生命），但对手回合末整清（2026-12-04 用户定案）、期望存续 ≤1 回合，按护甲半价计（与原子表
-        /// 0.25 vs 0.5 的半价口径同向）。后手开局补偿 10 层=开局瞬时 +3 势能，随其对手（先手）首回合末归零。</summary>
+        /// 0.25 vs 0.5 的半价口径同向）。后手开局补偿 2026-12-03~12-22 曾为 10 层临时护甲，2026-12-23 起改回
+        /// +5 永久护甲（走 ArmorWeight）。</summary>
         public static float TempArmorWeight = 0.3f;
         /// <summary>红快攻专用角色生命权重（2026-12-01 用户定案）：红的主要收益是打脸、实战里解场更强，
         /// **只对红预组座位**把角色生命从 0.6/点提到 **2.0/点**（该座位的 Φ 双方生命同权），全局仍 0.6。
@@ -424,10 +425,11 @@ namespace CardCore.AI.NeuralEnv
             // 1b) 护甲（v4.4 2026-11-29：**0.6/层**——挡的是生命，与生命同价）
             value += player.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) * ArmorWeight;
             // 1c) 临时护甲（2026-12-03 新增：**0.3/层**——吸收同护甲但对手回合末整清，按半价计；
-            //     后手补偿 10 层由此入账，否则 P2 防御在 Φ 里不可见）
+            //     后手补偿 2026-12-23 起为永久护甲，走上方 1b 项）
             value += player.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter) * TempArmorWeight;
 
-            // 2) 临时钱包（2026-10-11 现取现用：bank 退役；万能货币 Any 按 WildManaWeight 估值）
+            // 2) 临时钱包（2026-10-11 现取现用：bank 退役；万能货币 Any 按 WildManaWeight 估值——
+            //    2026-12-23 D1 起 Any 无生产者，钱包只有四色，WildManaWeight 分支不可达、常量保留供对账探针）
             var pool = core.ElementPool.GetPool(player);
             if (pool != null)
             {

@@ -29,8 +29,8 @@ namespace CardCore.Editor.Tests
         /// <summary>录制选项：剧本头与对局记录的文案来源。</summary>
         public sealed class Options
         {
-            public string SelfName;                 // 剧本头「我方」（如「P1·红·快攻」）
-            public string OppName;                  // 剧本头「对手」=对局记录 opponentName（如「AI·蓝·控制」）
+            public string SelfName;                 // 剧本头「我方」（如「P1·赤红」）
+            public string OppName;                  // 剧本头「对手」=对局记录 opponentName（如「AI·深蓝」）
             public string OwnDeckName;              // 记录行 ownDeckName
             public string OppDeckName;              // 记录行 opponentDeckName
             public bool WriteEncounterRecord = true; // 是否写大厅历史行（窗口勾选，默认关由调用方给）

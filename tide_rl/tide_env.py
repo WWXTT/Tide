@@ -78,7 +78,7 @@ class TideEnv(TideEnvTcp):
             reward_lambda: 塑形 λ，经 reset 协议 shapingLambda 下发（Unity 侧缺省 0.005）
             opponent: 对手位——"selfplay" 自对弈 / "simpleai" 模型 vs SimpleAI
                      （模型座次随机 = 先后手各半，obs/reward 恒为模型视角，info.modelSeat 判胜负）
-            model_theme: vs 脚本口径下模型侧卡组固定该主题整组（2026-10-30 红·快攻镜像
+            model_theme: vs 脚本口径下模型侧卡组固定该主题整组（2026-10-30 赤红镜像
                         训练口径；空=Cards 随机 30 旧行为；info.modelTheme 回显实际命中 key）
             model_doped: 掺卡口径（2026-11-17 阶段二，AI训练说明 §0.1）：命中主题一侧卡组 =
                         整组每种 −1 张 + 训练池随机补足（红 30→25+5）；优先级高于 model_theme；

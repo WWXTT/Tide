@@ -580,7 +580,7 @@ namespace CardCore.Editor
         ///（候选域不在行——写死在 NoDomainTargetScopes 白名单：己方战场:生物/结界+己方元素池:卡，
         /// Prefix 行模式，与 LAE/声明期闸同源）；②候选域=白名单域串产轴解析（对手单位不入候选）；
         /// ③行为：目标卡**规则送墓**（非效果死亡：不发 CardDestroyEvent，不灭无从拦），
-        /// 每张按归属者 +1 临时彩元素；地牌先出池再入墓。
+        /// 每张按归属者 +1 临时灰元素（2026-12-23 D1 前为万能彩）；地牌先出池再入墓。
         /// 数量档由解析层选定，handler 逐目标送墓（不再自建弹窗/自收集候选）。
         /// </summary>
         private static void TestSacrificeAtom(GameCore core, Player p1, Player p2)
@@ -634,7 +634,7 @@ namespace CardCore.Editor
                 ElementPool = core.ElementPool,
             };
 
-            // ---- 3. 行为：目标卡规则送墓（非死亡；不灭无从拦）——每张按归属者 +1 临时彩元素 ----
+            // ---- 3. 行为：目标卡规则送墓（非死亡；不灭无从拦）——每张按归属者 +1 临时灰元素（D1 前为彩） ----
             int seq = 0;
             Card Spawn(Player owner, int power, int life, params string[] keywords)
             {
@@ -684,7 +684,7 @@ namespace CardCore.Editor
                    && !rowCandidates.Contains(foeUnit) && !rowCandidates.Contains(foeEnchant),
                    "牺牲候选域：己方生物/结界/池内地牌入候选，对手单位不入（无域白名单轴=己方三区，2026-11-19 P0）");
 
-            // 行为：目标卡规则送墓（非死亡；不灭无从拦）——每张按归属者 +1 临时彩元素
+            // 行为：目标卡规则送墓（非死亡；不灭无从拦）——每张按归属者 +1 临时灰元素（D1 前为彩）
             var atom = new CardCore.AtomicEffectInstance { Type = AtomicEffectType.Sacrifice, Value = 1 };
             var execCtx = new EffectExecutionContext
             {
@@ -697,7 +697,7 @@ namespace CardCore.Editor
             int sacDestroyEvents = 0;
             void OnSacDestroy(CardDestroyEvent e) => sacDestroyEvents++;
             EventManager.Instance.Subscribe<CardDestroyEvent>(OnSacDestroy);
-            int anyP1 = core.ElementPool.GetAvailableManaCount(ManaType.Any, p1);
+            int anyP1 = core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1);
             Assert(CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(atom, execCtx),
                    "牺牲原子执行（目标=己方生物/结界/池内地牌）");
             EventManager.Instance.Unsubscribe<CardDestroyEvent>(OnSacDestroy);
@@ -709,8 +709,8 @@ namespace CardCore.Editor
                    && !core.ElementPool.GetPool(p1).PooledCards.Any(pc => pc.SourceCard == land),
                    "牺牲：目标卡全部规则送墓（生物/结界/地牌先出池——非死亡路径）");
             Assert(sacDestroyEvents == 0, "牺牲非死亡：全批不发 CardDestroyEvent（死亡时点/消灭替代/击杀统计不触发）");
-            Assert(core.ElementPool.GetAvailableManaCount(ManaType.Any, p1) == anyP1 + 3,
-                   $"牺牲入账：每送墓一张 +1 临时彩元素（3 张 = +3；实际 {core.ElementPool.GetAvailableManaCount(ManaType.Any, p1) - anyP1}）");
+            Assert(core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) == anyP1 + 3,
+                   $"牺牲入账：每送墓一张 +1 临时灰元素（D1 前为彩；3 张 = +3；实际 {core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) - anyP1}）");
 
             // ---- 3b. 不灭无从拦（非死亡路径）：己方不灭单位照样规则送墓 ----
             var indestructible = Spawn(p1, 3, 3, Attribute.KeywordRules.Indestructible);
@@ -722,12 +722,12 @@ namespace CardCore.Editor
                 ElementPool = core.ElementPool,
                 Targets = new List<Entity> { indestructible },
             };
-            int anyP1b = core.ElementPool.GetAvailableManaCount(ManaType.Any, p1);
+            int anyP1b = core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1);
             Assert(CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(atom, sacCtx2), "牺牲原子执行（目标=己方不灭单位）");
             Assert(!indestructible.IsAlive && core.ZoneManager.IsCardInZone(indestructible, p1, Zone.Graveyard),
                    "牺牲：不灭无从拦——规则送墓非死亡，不灭/复生不拦");
-            Assert(core.ElementPool.GetAvailableManaCount(ManaType.Any, p1) == anyP1b + 1,
-                   "牺牲不灭入账：送墓同计 +1 临时彩元素");
+            Assert(core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) == anyP1b + 1,
+                   "牺牲不灭入账：送墓同计 +1 临时灰元素（D1 前为彩）");
 
             // ---- 3c. 多目标：数量档由解析层选定，handler 逐目标送墓（Value 不再驱动自选）----
             var u1 = Spawn(p1, 1, 1);
@@ -740,7 +740,7 @@ namespace CardCore.Editor
                 ElementPool = core.ElementPool,
                 Targets = new List<Entity> { u1, u2 },
             };
-            int anyP1c = core.ElementPool.GetAvailableManaCount(ManaType.Any, p1);
+            int anyP1c = core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1);
             Assert(CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(
                        new CardCore.AtomicEffectInstance { Type = AtomicEffectType.Sacrifice, Value = 2 }, multiCtx),
                    "牺牲原子多目标执行（value=2·目标 2 个单位）");
@@ -748,8 +748,8 @@ namespace CardCore.Editor
                    && core.ZoneManager.IsCardInZone(u1, p1, Zone.Graveyard)
                    && core.ZoneManager.IsCardInZone(u2, p1, Zone.Graveyard),
                    "牺牲多目标：逐目标全部送墓（落点由解析层选定，handler 不再自收集候选）");
-            Assert(core.ElementPool.GetAvailableManaCount(ManaType.Any, p1) == anyP1c + 2,
-                   "牺牲多目标入账：2 个单位 = +2 临时彩元素");
+            Assert(core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) == anyP1c + 2,
+                   "牺牲多目标入账：2 个单位 = +2 临时灰元素（D1 前为彩）");
 
             // 段界卫生：对手侧探针卡退场（不参与后续段）
             RetireCards(core, p2, foeUnit, foeEnchant);

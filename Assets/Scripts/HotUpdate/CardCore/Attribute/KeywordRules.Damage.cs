@@ -662,7 +662,7 @@ namespace CardCore.Attribute
 
         /// <summary>第 2 层·临时护甲指示物（2026-12-03 新增）：与护甲同吸收口径（逐点、每层 1 点、吸收即消耗），
         /// 先于永久护甲吸收（易逝资源先花——对手回合末整清，留着也是过期）；
-        /// 吸收口与投放口（AddTempArmorHandler/后手补偿注入）同读 TempArmorCounter。
+        /// 吸收口与投放口（AddTempArmorHandler；后手补偿 2026-12-23 起改回永久护甲、不再注入本指示物）同读 TempArmorCounter。
         /// 返回 true=已全挡（amount 置 0）。</summary>
         private static bool AbsorbByTempArmor(Entity source, Entity target, ref int amount)
         {

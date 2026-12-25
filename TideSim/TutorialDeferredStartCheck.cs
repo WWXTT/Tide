@@ -147,15 +147,15 @@ namespace TideSim
                 Assert(core.ZoneManager.GetCards(core.Player2, Zone.Hand).Count == 7,
                     "P2 仍是 7（准备抽牌只归回合玩家；AI 自己的准备阶段再抽）");
 
-                // 后手临时护甲（FinishScenarioStart 同序：StartGame 后注入）——读口=EnumerateCounters（滤 0）
-                // 2026-12-03 改版：5 永久护甲→10 临时护甲（TempArmorCounter，持有者回合末整清）
-                core.Player2.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter,
-                    GameCore.SecondPlayerTempArmorBonus, core.Player2);
-                int p2TempArmor = core.Player2.EnumerateCounters()
-                    .Where(k => k.Key == CardCore.Attribute.KeywordRules.TempArmorCounter)
+                // 后手护甲（FinishScenarioStart 同序：StartGame 后注入）——读口=EnumerateCounters（滤 0）
+                // 2026-12-23 D2 回迁：10 临时护甲→5 永久护甲（ArmorCounter）
+                core.Player2.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter,
+                    GameCore.SecondPlayerArmorBonus, core.Player2);
+                int p2Armor = core.Player2.EnumerateCounters()
+                    .Where(k => k.Key == CardCore.Attribute.KeywordRules.ArmorCounter)
                     .Select(k => k.Value).FirstOrDefault();
-                Assert(p2TempArmor == GameCore.SecondPlayerTempArmorBonus,
-                    $"后手临时护甲注入（P2 +{GameCore.SecondPlayerTempArmorBonus}）");
+                Assert(p2Armor == GameCore.SecondPlayerArmorBonus,
+                    $"后手护甲注入（P2 +{GameCore.SecondPlayerArmorBonus}）");
 
                 Console.WriteLine("—— D. 守卫（二次起跳拒）");
                 core.StartGame(); // 状态机非 NotStarted → GameStateManager.StartGame 拒（挂账空转的引擎面）

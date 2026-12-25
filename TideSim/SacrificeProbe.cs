@@ -12,7 +12,7 @@ namespace TideSim
     /// <summary>
     /// 牺牲原子改版探针（2026-11-14 basics_10 修复）：行域改为候选声明
     /// 「己方战场:生物; 己方战场:结界;己方元素池:卡」——落点由解析层选定（结算期弹窗 /
-    /// AI 与无头代选 / 超时兜底），handler 只做规则送墓 + 逐卡 +1 临时彩元素。
+    /// AI 与无头代选 / 超时兜底），handler 只做规则送墓 + 逐卡 +1 临时灰元素（2026-12-23 D1 前为临时彩）。
     ///
     /// 盘面 = 教学一 basics_10 时点：教学生物·2（C_95DC98E5）在场 + 【教学生物·1】（C_7EC71001）地牌在池
     /// （原教学·1 C_3D10E1A5 已并入【教学生物·1】——2026-11-30 查重去重），
@@ -30,7 +30,7 @@ namespace TideSim
     {
         private const int RngSeed = 20261114;
         private const string UnitId = "C_95DC98E5";  // 教学生物·2（效果宿主=牺牲原子唯一引用者）
-        private const string LandId = "C_7EC71001";  // 【教学生物·1】（basics_09 放置的地牌；原教学·1 已并入）
+        private const string LandId = "C_11B82155";  // 教学生物·35 地牌载体（2026-12-23 D1：原【教学生物·1】纯灰费不可锁地，改有色载体；锁色缺省=主色蓝）
 
         private static int _fail;
         private static GameBoard.BoardState _board;
@@ -139,7 +139,7 @@ namespace TideSim
                 var p1 = core.Player1;
                 var unit = OnField(core, p1, UnitId);
                 Assert(unit != null, "A 教学生物·2 在场");
-                Assert(PooledOf(core, p1, LandId) != null, "A 教学·1 地牌在池");
+                Assert(PooledOf(core, p1, LandId) != null, "A 地牌载体在池");
 
                 var ok = Activate(core, p1, out var reason, out var def);
                 Assert(ok, $"A 发动成功（被拒：{reason ?? "无"}）");
@@ -148,7 +148,7 @@ namespace TideSim
 
                 Assert(OnField(core, p1, UnitId) == null, "A 教学生物·2 送墓（代选取首=战场生物）");
                 Assert(InGrave(core, p1, UnitId) != null, "A 教学生物·2 在墓地（非效果死亡，规则送墓）");
-                Assert(TempAny(core, p1) == 1, $"A +1 临时彩元素（实际 {TempAny(core, p1)}）");
+                Assert(TempGray(core, p1) == 1, $"A +1 临时灰元素（D1 前为彩；实际 {TempGray(core, p1)}）");
                 Assert(PooledOf(core, p1, LandId) != null, "A 地牌留池（未被殃及）");
             }
             finally { Teardown(core); }
@@ -173,7 +173,7 @@ namespace TideSim
 
                 Assert(PooledOf(core, p1, LandId) == null, "B 地牌出池（元素池:卡 候选段生效）");
                 Assert(InGrave(core, p1, LandId) != null, "B 地牌入墓（余量写回后规则送墓）");
-                Assert(TempAny(core, p1) == 1, $"B +1 临时彩元素（实际 {TempAny(core, p1)}）");
+                Assert(TempGray(core, p1) == 1, $"B +1 临时灰元素（D1 前为彩；实际 {TempGray(core, p1)}）");
                 var unit = OnField(core, p1, UnitId);
                 Assert(unit != null && unit.IsAlive, "B 教学生物·2 留场存活");
                 Assert(unit != null && unit.IsTapped(), "B 教学生物·2 发动后横置（主动效果代价）");
@@ -211,7 +211,7 @@ namespace TideSim
                 player = new TutorialSideState
                 {
                     units = new List<TutorialUnitSpec> { new TutorialUnitSpec { card = UnitId, x = -1, z = -1 } },
-                    lands = new List<TutorialLandSpec> { new TutorialLandSpec { card = LandId } },
+                    lands = new List<TutorialLandSpec> { new TutorialLandSpec { card = LandId, tokenType = "Blue" } },
                 },
                 ai = new TutorialSideState(),
             };
@@ -356,8 +356,8 @@ namespace TideSim
                     units = new List<TutorialUnitSpec> { new TutorialUnitSpec { card = UnitId, x = -1, z = -1 } },
                     lands = new List<TutorialLandSpec>
                     {
-                        new TutorialLandSpec { card = LandId },
-                        new TutorialLandSpec { card = LandId },
+                        new TutorialLandSpec { card = LandId, tokenType = "Blue" },
+                        new TutorialLandSpec { card = LandId, tokenType = "Blue" },
                     },
                 },
                 ai = new TutorialSideState(),
@@ -395,7 +395,7 @@ namespace TideSim
         private static PooledCard PooledOf(GameCore core, Player p, string id)
             => core.ElementPool.GetPool(p).PooledCards.FirstOrDefault(pc => pc.SourceCard?.ID == id);
 
-        private static int TempAny(GameCore core, Player p)
-            => core.ElementPool.GetPool(p).TempElements[ManaType.Any];
+        private static int TempGray(GameCore core, Player p) // 2026-12-23 D1：牺牲改发临时灰（原读 Any）
+            => core.ElementPool.GetPool(p).TempElements[ManaType.Gray];
     }
 }

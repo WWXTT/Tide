@@ -523,8 +523,8 @@ namespace SynergyUI
         }
 
         /// <summary>教学掷币演出（coinToss 步专用，2026-11-23 验收定案）：BattleCoinToss 与五段式段三
-        /// 同款（rest=中线正中格 CenterTile/板心兜底；2026-12-14 链速格迁 x4 后硬币仍落正中 x3），结果钉蓝=我方先手（教学剧本按 P1 先手编排；后手 +10 临时护甲
-        /// 补偿仍归 GameCore.SecondPlayerTempArmorBonus 单源〔2026-12-03 改版；2026-12-04 起=对手回合结束整清〕，
+        /// 同款（rest=中线正中格 CenterTile/板心兜底；2026-12-14 链速格迁 x4 后硬币仍落正中 x3），结果钉蓝=我方先手（教学剧本按 P1 先手编排；后手 +5 永久护甲
+        /// 补偿仍归 GameCore.SecondPlayerArmorBonus 单源〔2026-12-23 D2 回迁：10 层临时护甲改版退役〕，
         /// scenario firstPlayer=P1）。**无快进**
         ///（skipRequested 恒 false——教学不需要点击快进功能）。纯演出——不触碰引擎先后手。</summary>
         private async Cysharp.Threading.Tasks.UniTask PlayCoinTossAsync()
@@ -872,9 +872,9 @@ namespace SynergyUI
                 MakePacedScriptedAi(tutorial);
                 ctrl.StartNewGame(playerCards, aiCards, _scriptedAi,
                     rngSeed: matchSeed, scenario: tutorial.scenario,
-                    secondTempArmorBonus: tutorial.secondTempArmorBonus >= 0
-                        ? tutorial.secondTempArmorBonus
-                        : GameCore.SecondPlayerTempArmorBonus, // 后手临时护甲补偿（2026-12-14 可按课覆盖：教学一文本删护甲讲解=0）
+                    secondArmorBonus: tutorial.secondArmorBonus >= 0
+                        ? tutorial.secondArmorBonus
+                        : GameCore.SecondPlayerArmorBonus, // 后手护甲补偿（2026-12-14 可按课覆盖：教学一文本删护甲讲解=0）
                     deferScenarioStart: deferStart);
                 ctrl.EnablePassiveAiResponder();
                 // 语音联动显隐（2026-10-19 建；2026-11-21 时序修复）：guide 以 intro 开头=介绍段
@@ -910,7 +910,7 @@ namespace SynergyUI
         }
 
         /// <summary>延迟起跳补跳（2026-12-01 掷币前无回合定案）：消费 BattleController 挂账的
-        /// StartGame 尾段（起跳回合+后手临时护甲+首铺 Resync）。幂等——非延迟局/已起跳=空转；
+        /// StartGame 尾段（起跳回合+后手护甲补偿+首铺 Resync）。幂等——非延迟局/已起跳=空转；
         /// 两处触发：正规=ShowIntroPanelAfterCombatAsync 的 dealOpening 发牌收口后、兜底=
         /// OnGuideStepAdvanced 非 intro 步（配置漂移防操作步卡死在 NotStarted）。
         /// 2026-12-14 起不再压「教学·准备阶段」询问窗（旧版停住回合开始的假暂停窗已退役）；

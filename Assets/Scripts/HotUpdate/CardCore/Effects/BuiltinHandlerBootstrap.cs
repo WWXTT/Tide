@@ -35,7 +35,7 @@ namespace CardCore
                 new ReturnToHandHandler(),
                 new FreezeHandler(),
                 // 蛰伏（2026-11-18 蓝技能改版）：横置己方池地不产元素，下个自己准备阶段每张
-                // 兑现 1 点临时彩元素（ElementPool.OnTurnStart 发款）
+                // 兑现 1 点临时灰元素（ElementPool.OnTurnStart 发款；2026-12-23 D1 前为彩）
                 new DormancyHandler(),
                 new HealHandler(),
                 new ModifyPowerHandler(),
@@ -86,7 +86,7 @@ namespace CardCore
                 // GrantToughness 原子（原 GrantArmor）与 refId 不变，执行改挂 ToughnessCounter 层，退出关键词处理器族）
                 new AddArmorHandler(),
                 // 临时护甲（2026-12-03 新增，绿0.25/层）：同护甲吸收、对手回合末整清
-                //（2026-12-04 用户定案——CounterRules.OnTurnEnd ②c；后手补偿 10 层的载体）
+                //（2026-12-04 用户定案——CounterRules.OnTurnEnd ②c；后手补偿 2026-12-23 D2 起改回永久护甲）
                 new AddTempArmorHandler(),
                 new GrantToughnessHandler(),
                 new AddToxinHandler(),

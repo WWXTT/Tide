@@ -19,6 +19,7 @@ namespace CardCore
         public string opponentName;      // 对手昵称（大厅昵称/TapTap 名；缺省「对手」）
         public string opponentOpenId;    // 对手 TapTap openId（局域网对手为空）
         public bool win;                 // 本机视角胜负
+        public bool draw;                // 双杀平局（2026-12-23 P4；协议 v21）——true 时 win 恒 false
         public string ownDeckName;       // 本机卡组名
         public string opponentDeckName;  // 对手卡组名
         public string[] opponentCardIds; // 对手卡组主列表

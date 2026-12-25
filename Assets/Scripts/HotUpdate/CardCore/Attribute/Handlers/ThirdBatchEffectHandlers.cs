@@ -83,7 +83,8 @@ namespace CardCore.Attribute.Handlers
     /// 裁定：**非效果死亡**——不经 DeathRules、不发 CardDestroyEvent（OnDeath/亡语/消灭替代/
     /// 击杀统计全不触发），不灭/复生无从拦截（非死亡路径天然绕过）；地牌先出池（余量写回卡
     /// ——摧毁/抹除同口）再入墓；送墓归属=卡牌持有者。
-    /// 每送墓一张，其归属者临时钱包 +1 彩元素（AddMana 官方口，任一回合结束清空）——
+    /// 每送墓一张，其归属者临时钱包 +1 **临时灰**元素（AddMana 官方口，任一回合结束清空；
+    /// 2026-12-23 D1 前为 +1 彩——彩退役为无生产者后改灰，只能付灰费）——
     /// 入账方按卡归属逐张计（双方域下各自按实交数入账）。
     /// 候选空/解析空=空转（不空发整卡、不入账——CanExecute 缺目标拦）。</summary>
     public class SacrificeHandler : AtomicEffectHandlerBase
@@ -102,10 +103,10 @@ namespace CardCore.Attribute.Handlers
                 if (owner == null) continue;
                 SendToGrave(card, context);
                 if (context.ElementPool == null) continue;
-                // 每送墓一张 +1 **临时彩元素**（万能货币落临时钱包，任一回合结束清空；支付沿
-                // 各色链尾垫付）。AddMana 官方口（ElementPoolGainEvent 可观测），入账方=交出方
+                // 每送墓一张 +1 **临时灰元素**（落临时钱包，任一回合结束清空；只能沿灰链付灰费——
+                // 2026-12-23 D1 前为临时彩/万能货币，Any 退役）。AddMana 官方口（ElementPoolGainEvent 可观测），入账方=交出方
                 var from = context.Source as Card ?? context.CastCard as Card;
-                context.ElementPool.AddMana(owner, ManaType.Any, from, 1);
+                context.ElementPool.AddMana(owner, ManaType.Gray, from, 1);
             }
         }
 
@@ -125,7 +126,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "自行选择场上单位（含地牌）规则送墓；每送墓一个单位，获得一点临时彩元素（非效果死亡，不触发死亡时点）";
+            => "自行选择场上单位（含地牌）规则送墓；每送墓一个单位，获得一点临时灰色元素（只能支付灰色费用；非效果死亡，不触发死亡时点）";
     }
 
     /// <summary>消灭（2026-10-09 吞噬机制移除定案：原吞噬行改名，EffectType 沿用 Devour 枚举位）——
@@ -260,13 +261,15 @@ namespace CardCore.Attribute.Handlers
     // ---------------- 反制 / 沉默 ----------------
 
     /// <summary>
-    /// 发动无效（2026-10-04 两层无效定案；E1-1 2026-11-04 定案·**响应绑定**；2026-12-02 重定口径）：
-    /// 无效化**发动**——「发动已宣言，只跳过付费与结算」：不付费、不结算原子；横置=声明期代价不退、
-    /// 发动次数照记（首效门不退还）。无目标选择器——读 context.RespondedEntry（本条目入栈时绑定的当时栈顶）：
+    /// 发动无效（2026-10-04 两层无效定案；E1-1 2026-11-04 定案·**响应绑定**；**2026-12-23 P3 收敛**）：
+    /// **发动时连锁**——只能在普通发动窗（对方宣言发动的响应窗）打出；后果与效果无效一致：
+    /// **发动方扣费且无效**（费用/代价照付、效果不结算；2026-12-02「不付费」口径废止——Tide_无效设计检查 P3
+    /// 「一字之隔后果差一整笔费用读不懂」）。横置=声明期代价不退、发动次数照记（首效门不退还）。
+    /// 无目标选择器——读 context.RespondedEntry（本条目入栈时绑定的当时栈顶）：
     /// **跟谁发动就反制谁**。RespondedEntry 为空 / 系统条目（SBA/阶段窗/攻击·守卫宣言）/ 已标
     /// IsActivationNegated / 场上强制桶（Mandatory，cast 条目豁免——整卡施放永远是玩家行为）/
     /// 并列免疫原子（条目旗标 ImmuneToActivationNegate，2026-12-02）→ no-op。cast 条目由消费点
-    /// ResolveCardCastAsync 早退收口（不付费+入墓+Failed）；非 cast 条目由 EffectExecutor 跳过。
+    /// ResolveCardCastAsync 付费后收口（入墓+Failed）；非 cast 条目由 EffectExecutor 付费后跳过原子。
     /// NegateEvent.Target=条目源卡。
     /// </summary>
     public class NegateActivationHandler : AtomicEffectHandlerBase
@@ -285,13 +288,15 @@ namespace CardCore.Attribute.Handlers
             PublishEvent(new NegateEvent { Target = entry.Source as Card, IsActivation = true, Source = context.Source });
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "响应连锁：无效化其发动的发动（不付费、不结算；发动次数照记；强制效果与并列免疫不受管制）";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => "发动时连锁：无效化其发动（对方费用照付、效果不结算；发动次数照记；强制效果与并列免疫不受管制）";
     }
 
     /// <summary>
-    /// 效果无效（2026-10-04 两层无效定案；E1-1 2026-11-04 定案·**响应绑定**）：发动照常、效果不结算。
-    /// 与发动无效同构读 context.RespondedEntry——差别仅：**强制桶同样受管制**（可标记）；
-    /// cast 条目消费点付费后入墓、费用不退。RespondedEntry 为空/系统条目/已标/并列免疫 → no-op。
+    /// 效果无效（2026-10-04 两层无效定案；E1-1 2026-11-04 定案·**响应绑定**；**2026-12-23 P3 结算时连锁**）：
+    /// 只能在**结算窗**（对方效果即将结算前，StackEngine.ResolveStack 弹栈前开窗）打出；后果=发动方扣费且无效。
+    /// 与发动无效同构读 context.RespondedEntry（结算窗内入栈=绑即将结算的目标条目）——差别：
+    /// **入栈时机**（发动时 vs 结算时）与**强制桶同样受管制**（可标记）；cast 条目消费点付费后入墓、费用不退。
+    /// RespondedEntry 为空/系统条目/已标/并列免疫 → no-op。
     /// </summary>
     public class NegateEffectHandler : AtomicEffectHandlerBase
     {
@@ -308,7 +313,7 @@ namespace CardCore.Attribute.Handlers
             PublishEvent(new NegateEvent { Target = entry.Source as Card, IsActivation = true, Source = context.Source });
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "响应连锁：无效化其发动的效果（扣费照付，效果不结算；强制效果同受管制、并列免疫不受管制）";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => "结算时连锁：无效化其发动的效果（对方费用照付，效果不结算；强制效果同受管制、并列免疫不受管制）";
     }
 
     /// <summary>并列免疫原子（2026-12-02 用户定案）：效果的发动/执行不会被无效——**声明式原子、
@@ -828,4 +833,3 @@ namespace CardCore.Attribute.Handlers
         }
     }
 }
-

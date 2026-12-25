@@ -50,6 +50,9 @@ namespace SynergyUI
                                          // 持平=白/低于=红/高于=绿；查表 miss=null 恒白）
         public int Armor;                // 护甲指示物层数（KeywordRules.ArmorCounter；2026-10-16
                                          // 战场头顶「(+x)」后缀显示，双模式统一从 Counters 快照取）
+        public bool OwnerIsOpponent;     // 归属是否对方（观侧，2026-12-20 连锁链重做补记）：FromRuntime
+                                         // 入参落档——链舞台来源标记（己方蓝/对方红带）按它染色；
+                                         // 剧本序列化随 BattleCardView 走 TideJson，旧剧本缺字段=false
 
         // 派生显示
         public int X = -1, Z = -1;  // 棋盘格位（-1=未落格；地牌=同色组共享格，2026-10-14 按色叠格）
@@ -95,7 +98,10 @@ namespace SynergyUI
                                           // 人机 AI 同帧让过持有者恒翻己方，旧「可响应方」锚法恒误亮）；时间格角标与
                                           //「优先权在我」仍锚可响应方（MyPriority）。网络快照未携带恒 -1=回落旧口径
         public int ChainSpeed = -1; // 记速器当前值（2026-10-15 战场接线）：本地=StackEngine.SpeedCounter.CurrentSpeed；
-                                    // -1=网络快照未承载（快照协议无此字段）→战场占位「—」
+                                    // 网络=快照 StackV2 各条目 ActivationSpeed 的最大值（2026-12-23 P1：客户端从栈推导——
+                                    // 记速器=本连锁最高速度，RaiseTo 语义即 max；结算期条目出栈不回落，由
+                                    // NetChainSpeedTracker 粘住峰值、栈空归 0，与引擎 Reset 生命周期同口径）。
+                                    // -1=尚未拿到任何快照（战前）→战场占位「—」
         public bool ChainResolving; // 记速器结算中（连锁结算中禁止新的速度发动入栈）
         public int NetViewerSeat = -1; // 网络模式=快照 ViewerSeat（本地 -1）
 
@@ -194,6 +200,7 @@ namespace SynergyUI
                 CardId = s.ID,
                 CoreCard = coreCard,
                 Runtime = s,
+                OwnerIsOpponent = ownerIsOpponent, // 归属侧落档（2026-12-20 连锁链来源标记消费）
             };
 
             var data = CardCatalog.GetByInstanceId(s.ID);
@@ -260,7 +267,8 @@ namespace SynergyUI
             if (speedCounter != null)
             {
                 d.ChainSpeed = speedCounter.CurrentSpeed;
-                d.ChainResolving = speedCounter.IsResolving;
+                // 结算窗在途（2026-12-23 P3 效果无效=结算时连锁）时并非「禁止速度发动」——按可响应显示
+                d.ChainResolving = speedCounter.IsResolving && !core.StackEngine.NestedWindowActive;
             }
 
             FillPlayerLocal(d.Self, core, self);
@@ -478,6 +486,15 @@ namespace SynergyUI
         public static BattleViewData BuildNet(MsgGameStateSync snap)
         {
             int me = snap.ViewerSeat, them = 1 - me;
+            // 记速器（2026-12-23 P1）：快照 StackV2 各条目 ActivationSpeed 取 max——记速器=本连锁最高速度
+            //（StackEngine.RaiseTo 只在更高时抬升，等价于栈上条目速度的 max）；结算中条目逐个出栈、
+            // 引擎记速器不回落（归 0 统一在 FinishResolution 栈排干时），故经 NetChainSpeedTracker 粘住
+            // 「本连锁峰值」：栈空归 0，非空取 max(粘值, 当前栈 max)。零协议改动。
+            int stackMax = 0;
+            if (snap.StackV2 != null)
+                foreach (var it in snap.StackV2)
+                    if (it != null && it.ActivationSpeed > stackMax) stackMax = it.ActivationSpeed;
+            int chainSpeed = NetChainSpeedTracker.Observe(snap.StackV2 == null || snap.StackV2.Length == 0, stackMax);
             var d = new BattleViewData
             {
                 TurnNumber = snap.CurrentTurn,
@@ -486,8 +503,7 @@ namespace SynergyUI
                 MyPriority = snap.PrioritySeat == me,
                 StackNotEmpty = snap.StackV2 != null && snap.StackV2.Length > 0,
                 NetViewerSeat = me,
-                // ChainSpeed 保持 -1：MsgGameStateSync 未承载记速器（网络局占位「—」）——
-                // 联机复活时随协议补字段在此回填
+                ChainSpeed = chainSpeed, // 客户端从栈推导（见上）；MsgGameStateSync 仍无记速器字段
             };
 
             FillPlayerNet(d.Self, snap, me);
@@ -662,7 +678,7 @@ namespace SynergyUI
         {
             // v19 快照坐标优先（同 FillUnitsNet）：服务端地牌固定色格真值随快照下发（绝对坐标）
             //——直采并按观察者镜像；无坐标（旧快照）走锁色→固定元素格映射（与服务器
-            // AssignLandCells 同构，灰红蓝绿黑白，同色全部同格）。锁色权威在 Runtime.LockedColor
+            // AssignLandCells 同构，红蓝绿——2026-12-23 D1 灰不可锁地，同色全部同格）。锁色权威在 Runtime.LockedColor
             //（快照侧 BuildZone 覆写）；两径皆未命中不落格。
             var lands = ZoneCardsNet(snap, seat, Zone.ElementPool);
             int owner = ownerIsOpponent ? 1 : 0;
@@ -763,5 +779,27 @@ namespace SynergyUI
         }
 
         public static void ClearAll() => Pins.Clear();
+    }
+
+    /// <summary>
+    /// 网络局记速器峰值粘滞（2026-12-23 P1）：快照不带记速器，客户端按 StackV2 条目
+    /// ActivationSpeed 取 max 推导；但结算中条目逐个出栈、引擎记速器**不回落**（归 0 统一在
+    /// FinishResolution 栈排干时），所以按「栈空归 0、非空取 max(粘值, 当前栈 max)」粘住本连锁峰值——
+    /// 与 StackEngine.SpeedCounter.Reset 的生命周期同口径。跨局残留由 BattleScreen.OnEnter
+    /// （网络/回放局）ClearAll 收口（与 NetCellPins 同位）。
+    /// </summary>
+    public static class NetChainSpeedTracker
+    {
+        private static int _peak;
+
+        /// <summary>stackEmpty=快照栈空（归 0）；否则返回 max(粘值, stackMax)。</summary>
+        public static int Observe(bool stackEmpty, int stackMax)
+        {
+            if (stackEmpty) { _peak = 0; return 0; }
+            if (stackMax > _peak) _peak = stackMax;
+            return _peak;
+        }
+
+        public static void ClearAll() => _peak = 0;
     }
 }

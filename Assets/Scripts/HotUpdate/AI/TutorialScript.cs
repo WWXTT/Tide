@@ -27,12 +27,12 @@ namespace SynergyUI
         /// 0/缺省=开局新抽（导演器记日志留种子号，回填即可复现）。</summary>
         public int rngSeed;
 
-        /// <summary>后手临时护甲补偿覆盖（2026-12-14 文本修订配套）：-1/缺省=用全局
-        /// GameCore.SecondPlayerTempArmorBonus；0=本课不给后手护甲（教学一 2026-12-14 文本删掉
+        /// <summary>后手护甲补偿覆盖（2026-12-14 文本修订配套；2026-12-23 起为永久护甲层数）：-1/缺省=用全局
+        /// GameCore.SecondPlayerArmorBonus；0=本课不给后手护甲（教学一 2026-12-14 文本删掉
         /// 护甲讲解后设为 0，避免出现未解说的护甲表现）；其余非负值=直接指定层数。</summary>
-        public int secondTempArmorBonus = -1;
+        public int secondArmorBonus = -1;
         /// <summary>玩家卡组引用文件名（2026-10-17 卡组文件化：读 StreamingAssets/Tutorial/{x}.json
-        /// ——{name, cardIds} 红·快攻同款格式；id 引用即是卡组，同 id 出现多次即多张，可重复入组）。</summary>
+        /// ——{name, cardIds} 赤红同款格式；id 引用即是卡组，同 id 出现多次即多张，可重复入组）。</summary>
         public string playerDeckFile;
         /// <summary>机器人卡组引用文件名（同上）。</summary>
         public string aiDeckFile;
@@ -213,7 +213,7 @@ namespace SynergyUI
         public static TutorialConfig Get(string id)
             => string.IsNullOrEmpty(id) ? null : _byId.TryGetValue(id, out var t) ? t : null;
 
-        /// <summary>教学/测试卡组引用文件 → 卡 id 序（2026-10-17 卡组文件化：{name, cardIds} 红·快攻
+        /// <summary>教学/测试卡组引用文件 → 卡 id 序（2026-10-17 卡组文件化：{name, cardIds} 赤红
         /// 同款 DeckData 格式——id 引用即是卡组，同 id 多次出现即多张，全面支持重复卡；2026-10-18
         /// 迁 CardDataPaths.TutorialFileIn 寻址）。文件缺/读失败=空表（Warn 兜底，不缓存复用）。</summary>
         public static List<string> LoadDeckIds(string deckFile)

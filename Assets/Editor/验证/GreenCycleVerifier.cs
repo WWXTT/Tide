@@ -34,7 +34,7 @@ namespace CardCore.Editor
     ///    终局手牌无死标记卡、整批覆盖到牺牲/归根/阿格洛斯；各段读数写进报告（不设门槛——读数随卡表与
     ///    规则变动是预期内的，门槛类判据在 tide_rl 的脚本基线表）。
     ///
-    /// 夹具口径：真实预组「绿·慢速 / 红·快攻」+ 预组自带技能卡（不写死卡 ID）；开局后按卡名摆手牌，
+    /// 夹具口径：真实预组「翠绿 / 赤红」+ 预组自带技能卡（不写死卡 ID）；开局后按卡名摆手牌，
     /// 换回合用真实的 EndTurn（对方什么都不做），需要时把指定卡摆到牌库顶控制抽牌；棋盘 / 技能卡 /
     /// 后手临时护甲 / 新局清零 / 归根·沃土打出记账与 TideHeadlessDriver.ResetCore + OnChainCardPlay 同口径。
     /// 脚本座默认不走执行器（GreenRampStrategy.UseOptionExecutor 默认 false，只有 TideSim 的 --green-opt 实验开关
@@ -46,8 +46,8 @@ namespace CardCore.Editor
     /// </summary>
     public static class GreenCycleVerifier
     {
-        private const string GreenDeckName = "绿·慢速";
-        private const string RedDeckName = "红·快攻";
+        private const string GreenDeckName = "翠绿";
+        private const string RedDeckName = "赤红";
         private const int Seed = 20261209;
         private const string NSpirit = GreenPlan.NameSpirit;
         private const string NBloom = GreenPlan.NameBloom;
@@ -277,8 +277,8 @@ namespace CardCore.Editor
                     ai1: true, ai2: true);
                 Core.Player1.IsAI = true;
                 Core.Player2.IsAI = true;
-                if (GameCore.SecondPlayerTempArmorBonus > 0)
-                    Core.Player2.AddCounters(KeywordRules.TempArmorCounter, GameCore.SecondPlayerTempArmorBonus, Core.Player2);
+                if (GameCore.SecondPlayerArmorBonus > 0)
+                    Core.Player2.AddCounters(KeywordRules.ArmorCounter, GameCore.SecondPlayerArmorBonus, Core.Player2);
                 Green = greenIsP1 ? Core.Player1 : Core.Player2;
                 Foe = greenIsP1 ? Core.Player2 : Core.Player1;
                 // 棋盘接线：与 AiDuelRunner.AttachBoard / TideHeadlessDriver.ResetCore 同口径

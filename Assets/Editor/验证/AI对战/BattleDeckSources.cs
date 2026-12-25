@@ -21,9 +21,9 @@ namespace CardCore.Editor.Tests
         /// 卡组名改字面量，与 TutorialData/*.json 文件名一致）。</summary>
         public static readonly (string key, string deckName)[] ThemeKeys =
         {
-            ("red", "红·快攻"),
-            ("green", "绿·慢速"),
-            ("blue", "蓝·控制"),
+            ("red", "赤红"),
+            ("green", "翠绿"),
+            ("blue", "深蓝"),
         };
 
         /// <summary>Cards.json 全池（CardCatalog 静态缓存；编辑器内改表后 Invalidate 再取）。</summary>
@@ -108,7 +108,7 @@ namespace CardCore.Editor.Tests
         }
 
         /// <summary>掺卡卡组（2026-11-17 阶段二口径，AI训练说明 §0.1）：主题整组按卡 Id 去重
-        /// 每种 −1 张（红·快攻 30 → 25），缺额从训练池随机补足回原张数（+5 随机）。
+        /// 每种 −1 张（赤红 30 → 25），缺额从训练池随机补足回原张数（+5 随机）。
         /// 保套路骨架、制造牌面差异；补卡与 SampleRandomDeck 同口径（池内各 id 至多 1 张）。
         /// keepId（2026-12-03 修复）：保护正牌技能卡不被「每种 −1」删掉——绿套技能「牺牲」是
         /// 1-of，去掉后整条 牺牲→归根 线塌掉（5k 冒烟 4,146 局 0 胜、Setup 失败 147 的根因）。

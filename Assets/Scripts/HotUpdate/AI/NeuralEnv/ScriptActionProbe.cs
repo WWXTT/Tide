@@ -280,7 +280,7 @@ namespace CardCore.AI.NeuralEnv
                     int T(ManaType t) => pool.TempElements != null && pool.TempElements.ContainsKey(t)
                         ? pool.TempElements[t] : 0;
                     w0 = T(ManaType.Gray); w1 = T(ManaType.Red); w2 = T(ManaType.Blue); w3 = T(ManaType.Green);
-                    wAny = T(ManaType.Any);
+                    wAny = T(ManaType.Gray); // 键名 wallet4 沿用（Python 解析端不改）：2026-12-23 D1 起读临时灰（彩退役）
                     if (pool.PooledCards != null)
                         foreach (var pc in pool.PooledCards)
                         {

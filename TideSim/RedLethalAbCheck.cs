@@ -11,7 +11,7 @@ namespace TideSim
 {
     /// <summary>
     /// 新旧红策略 A/B（2026-11-30 红预组改版验收；2026-12-04 起新版含先手 T1 不进攻）：同一套
-    /// 「红·快攻」（火灵攻/守×5+火苗×10+血偿×10，炸弹已出组），新版=RedAggro（战后血偿 5 点收尾
+    /// 「赤红」（火灵攻/守×5+火苗×10+血偿×10，炸弹已出组），新版=RedAggro（战后血偿 5 点收尾
     /// + 先手 T1 只铺场不进攻），旧版=RedAggroLegacyStrategy（A/B 冻结副本，无 T1 闸，
     /// 见 TideSim/RedAggroLegacyStrategy.cs）。**每个 seed 两局**：新先手 vs 旧后手 + 旧先手 vs 新后手
     /// ——同 seed 牌序同源；--games 200 = 每边各 100 局。注意：新版差异自 2026-12-04 起不止收尾一项，
@@ -47,13 +47,13 @@ namespace TideSim
             Console.WriteLine($"[red-lethal-ab] 新旧红策略 A/B：{perSeat} 个 seed × 2 局 = {perSeat * 2} 局；" +
                               $"seed 基数 {seed}；回合上限 {maxTurns}");
             var all = CardCatalog.LoadAll();
-            Console.WriteLine($"[red-lethal-ab] 卡表={all?.Count ?? 0} 张；后手临时护甲={GameCore.SecondPlayerTempArmorBonus}");
+            Console.WriteLine($"[red-lethal-ab] 卡表={all?.Count ?? 0} 张；后手临时护甲={GameCore.SecondPlayerArmorBonus}");
 
-            var newDeck = DeckSim.LoadDeck("红·快攻");
-            var oldDeck = DeckSim.LoadDeck("红·快攻");
+            var newDeck = DeckSim.LoadDeck("赤红");
+            var oldDeck = DeckSim.LoadDeck("赤红");
             if (newDeck == null || oldDeck == null) return 1;
-            newDeck.Name = "红·快攻（新收尾）";
-            oldDeck.Name = "红·快攻·旧版";
+            newDeck.Name = "赤红（新收尾）";
+            oldDeck.Name = "赤红·旧版";
             oldDeck.Strategy = new RedAggroLegacyStrategy();
 
             var rows = new List<AbRow>();
@@ -239,9 +239,9 @@ namespace TideSim
             var md = new StringBuilder();
             md.AppendLine($"# 新旧红策略 A/B（TideSim --red-lethal-ab，{DateTime.Now:yyyy-MM-dd HH:mm}）");
             md.AppendLine();
-            md.AppendLine($"口径：同一套「红·快攻」（炸弹已出组）；新=RedAggro（战后血偿 5 点收尾 + 先手 T1 不进攻），" +
+            md.AppendLine($"口径：同一套「赤红」（炸弹已出组）；新=RedAggro（战后血偿 5 点收尾 + 先手 T1 不进攻），" +
                           $"旧=RedAggroLegacyStrategy（A/B 冻结副本，无 T1 闸、炸弹分支为死代码）；每 seed 两局（新先手/新后手），" +
-                          $"seed 基数 {seed}，共 {rows.Count} 局；回合上限同 --max-turns；后手临时护甲 {GameCore.SecondPlayerTempArmorBonus}。" +
+                          $"seed 基数 {seed}，共 {rows.Count} 局；回合上限同 --max-turns；后手临时护甲 {GameCore.SecondPlayerArmorBonus}。" +
                           $"单边 100 局 CI 约 ±10pp——只报观测值；红镜差异自 2026-12-04 起主要由 T1 闸贡献。");
             md.AppendLine();
             md.AppendLine("## 总表");

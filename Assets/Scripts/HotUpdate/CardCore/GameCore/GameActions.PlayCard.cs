@@ -182,8 +182,8 @@ namespace CardCore
             if (RejectIfPaused(core, out rejectReason)) return false; // 暂停闸（2026-11-21 通用暂停系统）
             if (core == null || player == null || card == null) { rejectReason = "内部错误：空参数"; return false; }
             if (RejectIfTurnLocked(core, player, out rejectReason)) return false; // 操控回合锁闸（2026-11-30）
-            if (core.StackEngine.IsEmpty || core.StackEngine.IsResolving)
-            { rejectReason = "响应窗口已关闭（无可响应对象或结算中）"; return false; }
+            if (core.StackEngine.IsEmpty || (core.StackEngine.IsResolving && !core.StackEngine.NestedWindowActive))
+            { rejectReason = "响应窗口已关闭（无可响应对象或结算中）"; return false; } // 结算窗在途时放行（2026-12-23 P3）
             if (core.StackEngine.CurrentPriorityHolder != player)
             { rejectReason = "响应出牌需要优先权在手"; return false; }                   // 优先权在手
 
@@ -200,6 +200,13 @@ namespace CardCore
                                     && !top.IsActivationNegated;
                 if (!topNegatable)
                 { rejectReason = "反制必须响应栈顶（当前栈顶不可反制——系统条目或已被无效）"; return false; }
+                // 入栈时机拆分（2026-12-23 P3）：发动无效=发动时连锁（普通发动窗）；效果无效=结算时连锁（结算窗）。
+                // 二者后果一致（发动方扣费且无效），只在「什么时候能打」上不同。
+                bool negateAct = IsNegateActivationCard(card), negateEff = IsNegateEffectCard(card);
+                if (core.StackEngine.ResolutionMode && !negateEff)
+                { rejectReason = "结算窗只能打出「效果无效」（发动无效只能在发动时连锁）"; return false; }
+                if (!core.StackEngine.ResolutionMode && !negateAct)
+                { rejectReason = "「效果无效」只能在结算时连锁（等对方效果即将结算的结算窗）"; return false; }
             }
 
             // 规则扩展点（OCP）：出牌限制经注册表询问（响应出牌同样受限，如信息轴锁定）
@@ -266,37 +273,51 @@ namespace CardCore
         public static bool PlayCardFromDeckTop(GameCore core, Player player, Card card, List<Entity> targets = null, int modeIndex = 0)
             => PlayCard(core, player, card, targets, Zone.Deck, modeIndex);
 
-        /// <summary>反制卡判定（E1-1 2026-11-04 定案）：卡的任意可施放效果含 NegateActivation/NegateEffect
+        /// <summary>反制卡判定（E1-1 2026-11-04 定案；2026-12-23 P3 拆为 IsNegateActivationCard/IsNegateEffectCard 两口）：
+        /// 卡的任意可施放效果含 NegateActivation/NegateEffect
         /// 原子——此类卡只能走 PlayCardInResponse（响应绑定栈顶，主阶段 PlayCard 拒绝）。
         /// 与 CardEffectConverter.ContainsAtom 同构的浅扫（Effects+Steps 首层；奖励原子不扫——
         /// 反制作为主效果出现，混入奖励槽的形态由装载校验另行拦截）。</summary>
-        internal static bool IsNegateCard(Card card)
+        internal static bool IsNegateCard(Card card) => IsNegateActivationCard(card) || IsNegateEffectCard(card);
+
+        /// <summary>「发动无效」卡：含 NegateActivation 原子（c3d65a3d）——发动时连锁。</summary>
+        internal static bool IsNegateActivationCard(Card card) => CardContainsAtomRef(card, "c3d65a3d");
+
+        /// <summary>「效果无效」卡：含 NegateEffect 原子（f1cf5ce6）——结算时连锁（结算窗）。</summary>
+        internal static bool IsNegateEffectCard(Card card) => CardContainsAtomRef(card, "f1cf5ce6");
+
+        private static bool CardContainsAtomRef(Card card, string refId)
         {
             var data = (card as CardWrapper)?.GetData();
-            if (data?.Effects == null) return false;
+            if (data?.Effects == null || string.IsNullOrEmpty(refId)) return false;
             foreach (var fx in data.Effects)
             {
                 if (fx?.AtomicEffects == null) continue;
                 foreach (var atom in fx.AtomicEffects)
-                    if (atom != null && (atom.refId == "c3d65a3d" || atom.refId == "f1cf5ce6"))
+                    if (atom != null && atom.refId == refId)
                         return true;
                 if (fx.Steps == null) continue;
                 foreach (var st in fx.Steps)
-                    if (st?.atomic != null && (st.atomic.refId == "c3d65a3d" || st.atomic.refId == "f1cf5ce6"))
+                    if (st?.atomic != null && st.atomic.refId == refId)
                         return true;
             }
             return false;
         }
 
+        /// <summary>效果定义是否含 NegateEffect 原子（主动能力/触发式条目的结算窗候选判据；与 ContainsAtom 同构浅扫）。</summary>
+        internal static bool EffectHasNegateEffect(EffectDefinition def)
+            => def != null && def.Effects != null && def.Effects.Any(a => a != null && a.Type == AtomicEffectType.NegateEffect);
+
         // ======================================== 整卡施放结算（使用时点消费点） ========================================
 
         /// <summary>
-        /// 整卡施放的栈结算——「此卡被使用」的消费点（Option Y 定案；E1-1 S3a 2026-11-04 判据翻转）：
-        /// 1. cast.IsActivationNegated（被「发动无效」打标）→ 中止：不付费、不结算，**送墓收口到此**
-        ///    （原「查卡在不在发动区」区位判据+handler 物理送墓改为 cast 标记——卡不再被 handler 挪走）；
-        /// 2. 付费（扣费在响应窗口之后，从 bank 扣）；
-        /// 3. cast.IsEffectNegated（被「效果无效」打标）→ 移入墓地、跳过效果、费用不退（效果层无效达成）；
-        /// 4. 否则结算卡效果并离开发动区（法术入墓 / 永久物入场）。
+        /// 整卡施放的栈结算——「此卡被使用」的消费点（Option Y 定案；E1-1 S3a 2026-11-04 判据翻转；
+        /// **2026-12-23 P3 两层无效收敛**：发动无效/效果无效后果一致=**发动方扣费且无效**，只在入栈时机不同——
+        /// 发动无效=发动时连锁（普通发动窗），效果无效=结算时连锁（结算窗））：
+        /// 1. 付费（扣费在响应窗口之后，从 bank 扣）——被「发动无效」打标**照付**（旧 2026-12-02「不付费」口径废止：
+        ///    一字之差后果差一整笔费用读不懂——Tide_无效设计检查 P3）；
+        /// 2. cast.IsEffectNegated / cast.IsActivationNegated（任一被打标）→ 移入墓地、跳过效果、费用不退；
+        /// 3. 否则结算卡效果并离开发动区（法术入墓 / 永久物入场）。
         /// 支付失败（窗口内其他支付挤占 bank，不回卷）→ 发动失败入墓。
         /// 由 StackEngine 结算整卡施放对象时调用（PlayCard / PlayCardInResponse 声明的消费端）。
         /// </summary>
@@ -307,23 +328,15 @@ namespace CardCore
             var player = cast?.Controller;
             if (core == null || card == null || player == null) return;
 
-            // 1. 发动无效中止（S3a 判据翻转：cast 标记替代区位查询）：不付费、不结算；
-            //    送墓/失败事件收口到消费点（原 handler 物理送墓退役——15/16 候选同步剔除已标 cast）
-            if (cast.IsActivationNegated)
-            {
-                RecordNegatedCastAsEffectStart(card, player);
-                CastAbortToGraveyard(core, card, player, "发动无效");
-                return;
-            }
-
-            // 2. 付费（响应窗口之后）——抉择卡按声明期选定的模式付费（cast.ModeIndex）。
+            // 1. 付费（响应窗口之后）——抉择卡按声明期选定的模式付费（cast.ModeIndex）。
+            //    被「发动无效」也照付（2026-12-23 P3）：付费后在下方第 2 步与「效果无效」同路跳效果。
             // 顺序（2026-10-28 P1 定案：代价=构筑期抵扣、不再产出元素）：
             // ① 代价目标存活校验——预选目标响应窗口内全灭/离场/不可指定 → 发动失败，
             //    卡回退声明来源区（手牌路径回手牌），不付费、不执行；
             // ② 先扣卡费（净费=推导费−代价抵扣，已并入 GetCardCost）——现取现用
             //    （钱包优先消耗+系统自动横置地牌补足）；付不出 → 入墓不回卷；
             // ③ 代价强制执行（只执行、不发放）。
-            // 被「效果无效」只跳效果、已付代价不回卷；被「发动无效」则全免（上方 1 已拦）。
+            // 被「效果无效」/「发动无效」都只跳效果、已付费用与代价不回卷（2026-12-23 P3 两层收敛）。
             var specialCosts = CollectCardSpecialCosts(card);
             var cost = GetCardCost(card, cast.ModeIndex, cast.DynamicCounts);
             var preselected = card._pendingCostTargets;
@@ -363,12 +376,12 @@ namespace CardCore
                 return;
             }
 
-            // 3. 效果无效（S3a：cast.IsEffectNegated 替代 card._isNegated——卡字段 cast 用法退役）：
-            // 付了但被否定 → 入墓、跳过效果、费用不退。
+            // 2. 无效（S3a：cast 标记替代 card._isNegated——卡字段 cast 用法退役）：付了但被否定 → 入墓、
+            //    跳过效果、费用不退。发动无效（2026-12-23 起同样照付）与效果无效同路。
             // 发动表演照播（2026-10-20 用户定案：效果无效≠发动无效——费已付，弹体照飞到预选目标；
-            // 效果不结算=无伤害/死亡事件，表现层仅飞行+到达）。发动无效在上方早退：不付费不结算，
-            // 什么都不播（双重标记场景由次序兜底：ActivationNegated 先查——IsEffectNegated 永不达）。
-            if (cast.IsEffectNegated)
+            // 效果不结算=无伤害/死亡事件，表现层仅飞行+到达）。发动无效自 2026-12-23 起费用照付，
+            // 表演同路（费已付=弹体照飞）；双重标记由 handler 次序兜底（已标 ActivationNegated 不再标 EffectNegated）。
+            if (cast.IsEffectNegated || cast.IsActivationNegated)
             {
                 RecordNegatedCastAsEffectStart(card, player);
                 if (cast.Targets != null && cast.Targets.Count > 0)
@@ -379,10 +392,12 @@ namespace CardCore
                             core.PublishEvent(new EffectFlightEvent
                             {
                                 Source = player, CastCard = card, Target = t, Tint = fizzTint,
-                                Note = "效果无效（发动照常，效果未结算）"
+                                Note = cast.IsActivationNegated
+                                    ? "发动无效（费用照付，效果未结算）"
+                                    : "效果无效（发动照常，效果未结算）"
                             });
                 }
-                CastAbortToGraveyard(core, card, player, "效果无效");
+                CastAbortToGraveyard(core, card, player, cast.IsActivationNegated ? "发动无效" : "效果无效");
                 return;
             }
 

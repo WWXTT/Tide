@@ -706,7 +706,7 @@ namespace CardCore.AI.NeuralEnv
                 var pc = pooled.FirstOrDefault(p => p != null && ReferenceEquals(p.SourceCard, cands[i]));
                 if (pc != null && !pc.IsTapped) untappedSacrificed++;
             }
-            // 2026-12-05：牺牲彩 = Any 万能元素，持有钳 = 地牌上限（CreditTempWallet 单源）——
+            // 2026-12-05：牺牲产出落临时钱包（2026-12-23 D1 起为临时灰，原为 Any 万能彩），持有钳 = 地牌上限（CreditTempWallet 单源）——
             // 一次献 6 张但 cap=5 时只到账 5（实测 T4P1 全献后 wallet[Any=5]，归根 6 差 1 → 献后 broken）。
             // 这里按钳预扣：credit = min(献张数, cap − 现有 Any)。
             int wildCap = Math.Max(0, core.ElementPool.GetLandCap(me) - WildcardWallet(core, me));
@@ -1118,13 +1118,15 @@ namespace CardCore.AI.NeuralEnv
         private static Dictionary<ManaType, int> GreenBill(int green)
             => new Dictionary<ManaType, int> { { ManaType.Green, green } };
 
-        /// <summary>临时钱包里的万能彩数量（ManaType.Any：牺牲每张 +1，持有钳=地牌上限）。
+        /// <summary>临时钱包里的临时**灰**数量（ManaType.Gray：牺牲每张 +1、蛰伏每层 +1，持有钳=地牌上限）。
+        /// 2026-12-23 D1 前为万能彩 Any（可垫任何色）；现灰只能付灰费——绿套用它付绿/红费的路线实际不可达
+        ///（方法名沿用，用户定案「卡组问题后面再说」）。
         /// 支付链里 Any 是万能货币（ElementPaymentValidator.ChainFor 末位垫付）。
         /// 2026-12-10 M3 单步教师：internal——GreenStepTeacher.M3SacFeasible 的献前预估同源读数。</summary>
         internal static int WildcardWallet(GameCore core, Player me)
         {
             var w = core.ElementPool.GetPool(me)?.TempElements;
-            return w != null && w.TryGetValue(ManaType.Any, out var n) ? n : 0;
+            return w != null && w.TryGetValue(ManaType.Gray, out var n) ? n : 0;
         }
 
         /// <summary>该玩家**未横置**地牌的逐色张数（现取现用口径：已横置的地这回合不能再付）。
@@ -1269,7 +1271,6 @@ namespace CardCore.AI.NeuralEnv
         }
     }
 }
-
 
 
 

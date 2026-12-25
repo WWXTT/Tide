@@ -147,7 +147,7 @@ namespace SynergyUI
 
         /// <summary>zone/cell/board/units 词 → 格集合（分区口径沿用 BattleRevealDirector.Solo：
         /// zone:role=己方角色格；zone:activation=己方单位区；zone:right=己方卡组/墓/除外；
-        /// zone:mid=中线行；zone:p1-land=己方地牌行含万能格（zone:p1-field 已随 2026-12-03 场地概念移除，不再识别）；
+        /// zone:mid=中线行；zone:p1-land=己方地牌行（2026-12-23 D1 起不含万能格——已删）（zone:p1-field 已随 2026-12-03 场地概念移除，不再识别）；
         /// board=全盘；units=双方单位区）。**非格群词（hero/unit:/tmp: 等）返回 null**（调用方分流）。</summary>
         public static List<(int x, int z)> CellsOf(string token)
         {
@@ -187,7 +187,7 @@ namespace SynergyUI
                 }
                 case "zone:p1-land":
                 {
-                    var list = new List<(int, int)>(BoardLayout.LandCells(0)) { BoardLayout.AnyElementCell(0) };
+                    var list = new List<(int, int)>(BoardLayout.LandCells(0)); // 2026-12-23 D1：万能格整删，只剩红蓝绿三格
                     return list;
                 }
                 // zone:p1-field 已随 2026-12-03 场地概念移除（旧教程指令不再识别）。

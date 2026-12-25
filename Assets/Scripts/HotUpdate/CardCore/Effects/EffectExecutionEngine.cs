@@ -186,7 +186,7 @@ namespace CardCore
             // 技能发动费（2026-11-01 定案，推翻 2026-10-18「免锚价+抉择另收1灰」）：
             // 技能源照走锚价预检（与法术施放/主动效果同价源；UI 技能栏费用显示同为锚价口径）；
             // 技能效果级代价=主动效果同口径（2026-11-29）：允许带代价，净费/代价执行走 EffectActivationGate。
-            // 临摹/变形发动补价（2026-10-23 开放元素限制——并入灰档=彩元素可补差；灰档支付链六色皆可垫付）：
+            // 临摹/变形发动补价（2026-10-23 开放元素限制——并入灰档=任意颜色可垫付（2026-12-23 D1 起彩退役，灰档支付链四色皆可）；灰档支付链六色皆可垫付）：
             // 被变形卡的主动效果按变形前后声明费差额补差——预检与 ExecuteAsync 现付段同口径（付不出=不可发动）
             {
                 int morphFee = Attribute.MorphSystem.ActivationSurcharge(source);
@@ -273,20 +273,9 @@ namespace CardCore
             // 目标选取（按 N 消费预选队列）同表；幂等。
             CostDerivationService.ApplyDynamicCounts(effect, instance.DynamicCounts);
 
-            // 发动层无效（2026-12-02 定案：**发动已宣言**，只跳过付费与结算）：
-            // 不扣元素费/特殊代价、不结算原子；横置=声明期代价不退、潜行属效果侧消耗随效果跳过。
-            // 发动次数照记（首效门/OncePerTurn 读数不退还）：主动在此补记、触发式入栈口已记一次。
-            if (instance.IsActivationNegated)
-            {
-                instance.IsResolved = true;
-                RecordActivationOnce(effect, instance);
-                EventManager.Instance.Publish(new EffectResolveEvent
-                {
-                    ResolvedEffect = instance.SourceEffect,
-                    Context = instance.EContext ?? new EffectResolutionContext()
-                });
-                return;
-            }
+            // 发动层无效（2026-12-02 定案「发动已宣言」；**2026-12-23 P3 收敛**：与效果无效同后果=发动方扣费且无效，
+            // 旧「不扣元素费/特殊代价」早退已删——照常走下方付费/代价/潜行移除，再在效果层门跳过原子。
+            // 发动次数照记（首效门/OncePerTurn 读数不退还）：下方门内 RecordActivationOnce 补记、触发式入栈口已记一次）。
 
             // 潜行：主动发动效果后消耗 1 层（2026-11-02 改版三失效口之一——宣言攻击结算/守卫拦截
             // 在 CombatSystem.ResolveAttackResolution / ResolveGuardDeclaration；实际受伤不消耗；
@@ -353,7 +342,7 @@ namespace CardCore
             // 与 CanActivate 预检同口径；抉择技能 instance.ModeIndex=所选效果序号，per-mode 计价天然成立
             //（结界发动费抵扣臂已随 2026-10-15 拆分定案退役：免费点今折免费耐久底抵卡价
             //——2026-11-04 碑族0费改版，旧 DurabilityBonusOf/EnchantSpeedBonusOf 两向落位均退役。）
-            // 临摹/变形发动补价（2026-10-23 开放元素限制——并入灰档=彩元素可补差，落在底盘抵扣之后——底盘属原卡，
+            // 临摹/变形发动补价（2026-10-23 开放元素限制——并入灰档=任意颜色可垫付（2026-12-23 D1 起彩退役，灰档支付链四色皆可），落在底盘抵扣之后——底盘属原卡，
             // 不抵变形溢价）：被变形卡的主动效果按变形前后声明费差额补差并入本次账单；
             // 触发式（ElementCostPrepaid）不经此段；付不出沿用空转口径
             if (effect.IsActivatedEffect && !effect.ElementCostPrepaid)
@@ -421,10 +410,11 @@ namespace CardCore
                 }
             }
 
-            // 效果层无效（2026-10-04 两层无效定案，NegateEffect 标记）：发动照常——计费已付（不返还）、
-            // 潜行已移除、横置不重置（声明期代价）；效果不结算，发动次数照记
-            //（触发式入栈时已记一次——此处不补，防双记）。强制桶同走此门（受效果无效管制）。
-            if (instance.IsEffectNegated)
+            // 效果层无效（2026-10-04 两层无效定案；2026-12-23 P3 两层收敛）：发动无效/效果无效都在此跳过——
+            // 计费已付（不返还）、潜行已移除、横置不重置（声明期代价）；效果不结算，发动次数照记
+            //（触发式入栈时已记一次——此处不补，防双记）。强制桶同走此门（受效果无效管制；发动无效豁免强制桶
+            // 由 handler 侧不标保证）。
+            if (instance.IsEffectNegated || instance.IsActivationNegated)
             {
                 instance.IsResolved = true;
                 RecordActivationOnce(effect, instance);

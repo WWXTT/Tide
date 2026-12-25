@@ -381,6 +381,8 @@ namespace CardCore.Serialization
         public const int MMS_AtomRows = 1250763953;
         public const int MMS_Log = 219159277;    // 战报 markdown 全文（服务器渲染——客人端无本地引擎）
         public const int MMS_Ranked = 1261688995; // S8：排位局记账标记（同上配方实算）
+        public const int MMS_Draw = 1280130854; // v21：双杀平局标记（2026-12-23；Murmur32("MsgMatchSummary.Draw", 0x53796E67) & 0x7FFFFFFF 手算——
+                                                // 与生成器同款配方，已用 TurnSecondsLeft/HeroSkillEffectIndex/ZoneGroups 四常量反验一致）
 
         // ---- MsgError ----
         public const int MErr_Reason = 259789666;

@@ -217,10 +217,14 @@ namespace SynergyUI
 
         /// <summary>选择窗 label-num 提示文案：PromptSource（宿主卡）+PromptEffectId 查卡表
         /// AtomText.RenderEffectSummary 渲染完整效果文（卡面/悬停同源）；查不到效果只报卡名+标题；
-        /// 无宿主回落 Title（弃牌「回合结束，手牌超出X张」等自带说明的标题即正文）。</summary>
+        /// 无宿主回落 Title（弃牌「回合结束，手牌超出X张」等自带说明的标题即正文）。
+        /// 2026-12-20 分段原子两段横幅：SpecRole 按 spec 计划区分——Reference=「选择参考对象」、
+        /// Target=「选择目标」（护盾猛击参照→受体两次问选各自弹一次，玩家一眼知道本次问的是哪一段）；
+        /// 非 spec 路径（代价/弃牌等）沿用「选择目标」。</summary>
         private string BuildSelectPrompt(TargetSelectionRequest req)
         {
             string title = string.IsNullOrWhiteSpace(req.Title) ? "请选择目标" : req.Title;
+            string pickWhat = req.SpecRole == CardCore.Attribute.TargetSpecRole.Reference ? "选择参考对象" : "选择目标";
             if (req.PromptSource is Card host)
             {
                 var data = host is CardWrapper w ? w.GetData() : null;
@@ -235,9 +239,9 @@ namespace SynergyUI
                         new EffectGraphData(fx.DisplayName) { header = fx, steps = fx.Steps }, data,
                         AtomTextColor.On);
                     string fxName = string.IsNullOrEmpty(fx.DisplayName) ? title : fx.DisplayName;
-                    return $"【{CardDisplayName(host)}·{fxName}】{body}\n——为上述效果选择目标";
+                    return $"【{CardDisplayName(host)}·{fxName}】{body}\n——为上述效果{pickWhat}";
                 }
-                return $"【{CardDisplayName(host)}】{title}\n——选择目标";
+                return $"【{CardDisplayName(host)}】{title}\n——{pickWhat}";
             }
             return title;
         }

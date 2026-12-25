@@ -122,8 +122,8 @@
     // 2026-11-15 用户定案：6 → 7（绿预组 T3 线要求起手就能摸到 精灵+沃土）
     "OpeningHandSize": 7.0,
 
-    // 手牌上限基值（2026-11-18 定案：7；自己回合中无上限，自己回合末超 7 弃墓、对手回合中超 7 入除外区
-    //——入手即时截断，见 ZoneContainer 入手闸；回合末选弃仅剩上限缩水兜底。IHandLimitModifier
+    // 手牌上限基值（2026-11-18 定案 7；2026-12-23 D3 改版：任意回合中无上限、无入手闸——旧「对手回合中超 7 入除外区」
+    // 退役；只在自己回合结束超 7 由玩家选弃入墓地（GameCore.EnforceHandLimitAsync 唯一执行点）。IHandLimitModifier
     // 修改链之上可叠加额外上限（扩展点保留）；2026-12-15 删纳川仪典整链后无现役修改器）
 
     "DefaultHandLimit": 7.0,
@@ -136,9 +136,9 @@
 
     "LandCurveCap": 10.0,
 
-    // 后手开局临时护甲补偿（2026-12-03 改版：原 SecondPlayerArmorBonus=5.0 永久护甲退役——改挂临时护甲指示物 TempArmorCounter，先于护甲吸收、持有者（后手）回合结束自动整清；本地木桩局/联机 NetRoom/教学固定先后手/headless 开局注入共用 GameCore.SecondPlayerTempArmorBonus 单口；改表即改数值）
+    // 后手开局永久护甲补偿层数（2026-12-23 D2 回迁：2026-12-03 的「SecondPlayerTempArmorBonus=10 临时护甲、对手回合末整清」退役——10 层让先手 T1 攻击恒零推进，逼出脚本硬编码「先手 T1 不进攻」伪选择；改回 +5 永久护甲 ArmorCounter。本地木桩局/联机 NetRoom/教学固定先后手/headless 开局注入共用 GameCore.SecondPlayerArmorBonus 单口；改表即改数值）
 
-    "SecondPlayerTempArmorBonus": 10.0,
+    "SecondPlayerArmorBonus": 5.0,
 
     // 自馈闸门（2026-10-30 定案）：同一来源实例+效果Id每回合最多触发次数——常规触发远低于30，只截断自循环；引擎载荷/结界耐久不叠闸
 

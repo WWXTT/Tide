@@ -119,6 +119,10 @@ namespace TideSim
             // 手牌上限基值 7 / 自己回合无上限（2026-11-18 规则改版验收）
             if (args.Length > 0 && args[0] == "--hand-overflow-probe")
                 return HandOverflowProbe.Run();
+            if (args.Length > 0 && args[0] == "--double-ko-probe")
+                return DoubleKoProbe.Run(); // 双杀=平局（2026-12-23 P4）
+            if (args.Length > 0 && args[0] == "--negate-window-probe")
+                return NegateWindowProbe.Run(); // 两层无效·入栈时机拆分（2026-12-23 P3）
 
             // A0 逐张弃探针（2026-11-24 回到一期训练目标·阶段 A0 验收，临时——B1 后删）：
             // 模型座回合末 9/上限7 恰 2 个连续弃牌步 + 每步行集/特征/剩余张数断言
@@ -254,11 +258,14 @@ namespace TideSim
             Console.WriteLine("  TideSim --chain-cast          连锁直伤探针（代价失败=效果无效 / 参照发动时快照 / 两张各付一次代价）");
             Console.WriteLine("  TideSim --deck-rule           卡组校验探针（代价×门奖励互斥；活体炸弹改版回归）");
             Console.WriteLine("  TideSim --data-hash <ids…>    数据内容指纹复算（手工改效果数据后回填 JSON hash 列）");
+            Console.WriteLine("  TideSim --hand-overflow-probe 手牌上限探针（任意回合可超限·仅自己回合末选弃入墓·除外区不增）");
+            Console.WriteLine("  TideSim --double-ko-probe     双杀=平局探针（SBA 双 ZeroLife/兜底双亡→Draw；单杀照旧判负；复生先于平局计数）");
+            Console.WriteLine("  TideSim --negate-window-probe 两层无效探针（发动无效=发动窗/效果无效=结算窗；两者都费用照付；结算窗内可被反制）");
             Console.WriteLine();
             Console.WriteLine("口径：");
-            Console.WriteLine("  · 策略显式绑定：红·快攻→RedAggro / 绿·慢速→GreenRamp / 蓝·控制→BlueControl");
+            Console.WriteLine("  · 策略显式绑定：赤红→RedAggro / 翠绿→GreenRamp / 深蓝→BlueControl");
             Console.WriteLine("  · 技能/衍生物：从预组 JSON 的 skillCardId/tokenBindings 传入 InitGame");
-            Console.WriteLine("  · 每局独立 seed；换边轮替先手；P2 后手临时护甲=GameCore.SecondPlayerTempArmorBonus");
+            Console.WriteLine("  · 每局独立 seed；换边轮替先手；P2 后手护甲=GameCore.SecondPlayerArmorBonus（+5 永久护甲）");
             Console.WriteLine("  · --detail 打印每回合手牌/出牌/技能/生命，用于和设计逐手对账");
             Console.WriteLine();
             Console.WriteLine("示例（先跑一局 dry-run）：");

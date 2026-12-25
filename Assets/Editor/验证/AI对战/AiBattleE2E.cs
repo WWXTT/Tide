@@ -175,12 +175,12 @@ namespace CardCore.Editor.Tests
                     skillCardId1: skillCardId1, skillCardId2: skillCardId2,
                     tokenBindings1: tokenBindings1, tokenBindings2: tokenBindings2,
                     ai1: true, ai2: true);
-                // 后手临时护甲（2026-11-01 补齐：工具此前直接 InitGame，绕过了 BattleController/NetRoom 的
-                // 后手补偿注入——战报里 P2 无护甲、被直接扣血；2026-12-03 改版：5 永久护甲→10 临时护甲，
-                // P2 回合结束自动整清）。P1 恒先手，P2 后手。
-                if (GameCore.SecondPlayerTempArmorBonus > 0)
-                    core.Player2.AddCounters(CardCore.Attribute.KeywordRules.TempArmorCounter,
-                        GameCore.SecondPlayerTempArmorBonus, core.Player2);
+                // 后手护甲（2026-11-01 补齐：工具此前直接 InitGame，绕过了 BattleController/NetRoom 的
+                // 后手补偿注入——战报里 P2 无护甲、被直接扣血；2026-12-23 D2 回迁：+5 永久护甲，
+                // 2026-12-03~12-22 的「10 临时护甲」改版退役）。P1 恒先手，P2 后手。
+                if (GameCore.SecondPlayerArmorBonus > 0)
+                    core.Player2.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter,
+                        GameCore.SecondPlayerArmorBonus, core.Player2);
                 core.Player1.IsAI = true; // 选择全自动
                 core.Player2.IsAI = true;
 

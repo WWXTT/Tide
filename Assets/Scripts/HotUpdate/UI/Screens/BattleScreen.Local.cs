@@ -106,7 +106,7 @@ namespace SynergyUI
             if (!GraduationGauntlet.Picked)
             {
                 var ok = await ShowTipPromptAsync(
-                    "教学五·毕业连战：用你在教学四做的卡组（或直接选一套预组）依次击败三套预组——红·快攻、蓝·控制、绿·慢速。\n"
+                    "教学五·毕业连战：用你在教学四做的卡组（或直接选一套预组）依次击败三套预组——赤红、深蓝、翠绿。\n"
                     + "三场全胜即完成教学；任一场失败可保留胜场，重整旗鼓再战当前对手。",
                     "开始连战", "返回主菜单");
                 if (!_running) return; // 拆屏（面板随 Root 销毁自清）
@@ -122,8 +122,8 @@ namespace SynergyUI
 
         /// <summary>staged 局段五交班（BattleOpeningDirector 回调）：掷币/选卡组结果直喂
         /// EngageLocalBattle；开场导演先退役（指针闸让位）+首刷门随段五起（Core 就位即刷）。
-        /// forceMatch=true=对局分支强制（null 卡组随机兜底+硬币先后手+后手 10 临时护甲〔2026-12-03 改版，
-        /// 对手回合结束整清〔2026-12-04 起，原为后手自己回合结束〕〕；旧对局准备流程
+        /// forceMatch=true=对局分支强制（null 卡组随机兜底+硬币先后手+后手 +5 永久护甲〔2026-12-23 D2 回迁；
+        /// 2026-12-03~12-22 为 10 临时护甲〕；旧对局准备流程
         /// 全随机选择回落无头兜底分支丢硬币结果的潜在洞顺带堵上——兜底分支保留给测试路径）。
         /// myTokenBindings/aiTokenBindings（P9b）：所选卡组的衍生物槽绑定。</summary>
         private void EngageStagedBattle(List<CardData> myDeck, string mySkill, int mySkillEffect, List<CardData> aiDeck,
@@ -274,7 +274,7 @@ namespace SynergyUI
                     MakePacedAi(aiDeck != null ? AiStrategy.AutoMatch(aiDeck) : null),
                     mySkillCardId: matchSkill, aiSkillCardId: aiSkill,
                     mySkillEffectIndex: matchSkillEffect, aiSkillEffectIndex: aiSkillEffect,
-                    playerFirst: playerFirst, secondTempArmorBonus: GameCore.SecondPlayerTempArmorBonus,
+                    playerFirst: playerFirst, secondArmorBonus: GameCore.SecondPlayerArmorBonus,
                     myTokenBindings: myTokenBindings, aiTokenBindings: aiTokenBindings);
             }
             else if (BattleEntry.Mode == BattleMode.Tutorial)
@@ -292,7 +292,7 @@ namespace SynergyUI
                         MakePacedAi(aiDeck != null ? AiStrategy.AutoMatch(aiDeck) : null),
                         mySkillCardId: matchSkill, aiSkillCardId: aiSkill,
                         mySkillEffectIndex: matchSkillEffect, aiSkillEffectIndex: aiSkillEffect,
-                        playerFirst: playerFirst, secondTempArmorBonus: GameCore.SecondPlayerTempArmorBonus,
+                        playerFirst: playerFirst, secondArmorBonus: GameCore.SecondPlayerArmorBonus,
                         myTokenBindings: myTokenBindings, aiTokenBindings: aiTokenBindings);
                 }
             }
@@ -300,28 +300,28 @@ namespace SynergyUI
                 // 木桩测试局（2026-10-22；2026-10-23 选卡组弹窗+难度三档）：双方卡组由掷币后弹窗选定
                 //（我方=玩家档+三套预组；木桩侧限三套主题预组；null=随机在此解析——场景管线的
                 // hand/deck 引用须与卡组同源）。对手难度（BattleEntry.DummyDifficulty）：三档对手
-                // 统一=预组主题策略 AI（2026-11-03 用户定案：AutoMatch——红·快攻→红快攻、蓝·控制→
-                // 蓝控制、绿·慢速→绿慢速，预组卡全带各自 Theme 标签精确命中；0 档旧「全让过木桩」
+                // 统一=预组主题策略 AI（2026-11-03 用户定案：AutoMatch——赤红→红快攻、深蓝→
+                // 蓝控制、翠绿→绿慢速，预组卡全带各自 Theme 标签精确命中；0 档旧「全让过木桩」
                 // 退役）；洗牌关=锁牌库序（可复现）；
                 // 元素池充满=按所选卡组组「地牌充满」预设（素材缺失回落常规开局）。
-                // 后手临时护甲补偿（2026-10-30 修正；2026-12-03 改版：5 永久护甲→10 临时护甲）：
+                // 后手护甲补偿（2026-10-30 修正；2026-12-23 D2 回迁：10 临时护甲→5 永久护甲）：
                 // 本入口 2026-10-25 起承载正式本地对战（打AI 归木桩难度档），旧「纯测试床与正式局
-                // 差异从简」口径作废——掷币/固定先后手的后手角色 +10 层临时护甲
-                //（GameRules.SecondPlayerTempArmorBonus 迁表单源，对手回合结束自动整清），与联机/教学同规则。
+                // 差异从简」口径作废——掷币/固定先后手的后手角色 +5 层永久护甲
+                //（GameRules.SecondPlayerArmorBonus 迁表单源），与联机/教学同规则。
                 // 例外：地牌充满预设走 scenario 分支（起跳场面自钉），维持测试预设从简不注入。
                 StartDummyTestGame(matchDeck, aiDeck, matchSkill, aiSkill, playerFirst, dummyRngSeed,
                     myTokenBindings, aiTokenBindings, matchSkillEffect, aiSkillEffect);
             else if (matchDeck != null || forceMatch)
                 // 对局准备流程（2026-10-19 挪战场五段式开局：掷币+选卡组结果段五注入，旧
                 // PreMatchScreen 当日整删）：AI 策略按其卡组自适配（卡组缺=缺省策略）；硬币后手
-                // 角色临时护甲。forceMatch=staged 局恒走本分支（null 卡组
+                // 角色永久护甲。forceMatch=staged 局恒走本分支（null 卡组
                 // 随机兜底——掷币结果不因全随机选择漏进无头兜底分支）；
-                // 后手补偿（2026-12-03 改版）：+10 层临时护甲（StartNewGame 内注入，对手回合结束整清〔2026-12-04 起〕）
+                // 后手补偿（2026-12-23 D2 回迁）：+5 层永久护甲（StartNewGame 内注入）
                 _ctrl.StartNewGame(matchDeck, aiDeck,
                     MakePacedAi(aiDeck != null ? AiStrategy.AutoMatch(aiDeck) : null),
                     mySkillCardId: matchSkill, aiSkillCardId: aiSkill,
                     mySkillEffectIndex: matchSkillEffect, aiSkillEffectIndex: aiSkillEffect,
-                    playerFirst: playerFirst, secondTempArmorBonus: GameCore.SecondPlayerTempArmorBonus,
+                    playerFirst: playerFirst, secondArmorBonus: GameCore.SecondPlayerArmorBonus,
                     myTokenBindings: myTokenBindings, aiTokenBindings: aiTokenBindings);
             else if (mirrorDeck != null)
                 // 测试镜像局（TestStartFlow btn-teststart 专用载体，2026-10-19 结业镜像局退役后唯一
@@ -390,7 +390,7 @@ namespace SynergyUI
                     lockDeckOrder: !BattleEntry.DummyShuffle,
                     mySkillCardId: myDummySkill, aiSkillCardId: aiDummySkill, playerFirst: playerFirst,
                     mySkillEffectIndex: myDummySkillEffect, aiSkillEffectIndex: aiDummySkillEffect,
-                    secondTempArmorBonus: GameCore.SecondPlayerTempArmorBonus,
+                    secondArmorBonus: GameCore.SecondPlayerArmorBonus,
                     myTokenBindings: myTokenBindings, aiTokenBindings: aiTokenBindings);
         }
         /// <summary>挑战模式启动（StartLocalGameByMode 的 Challenge 分支；2026-12-13 抽出，行为零漂移）。</summary>
@@ -463,11 +463,21 @@ namespace SynergyUI
             RefreshLocal();
         }
 
-        /// <summary>目标候选的场上占格（2026-10-16 红瞄准面片）：BattleFieldView 单源查询——
-        /// 单位（生物/结界/衍生物）与施放占格类型图标在场上即返回数据格；不在场（手牌/墓地/牌库等）
-        /// 返回 null（无面片）。纯读对账记账，不触引擎。</summary>
+        /// <summary>目标候选的场上占格（2026-10-16 红瞄准面片；2026-12-20 候选路由拆分后同时是
+        /// 「上盘点选 vs 列表」的分流判据——必须用引擎真值）。**区域闸在前**（2026-12-20 补充定案：
+        /// 压缩区域=墓地/元素池/手牌/除外等多卡叠一格的区域恒走列表，行为不变）：只有 Zone.Battlefield
+        /// 的卡才算盘面候选——元素池地牌在 BoardState 同样登记了格（AssignLandCells 同色叠一格），
+        /// 不闸会把元素池候选误判成盘面格点选、同格多卡只点得到第一张。战场卡取格：**引擎
+        /// BoardState.TryGetCell 优先**（规则层单源；结算期表现冻结/投影抑制会让刚登场的单位滞后进
+        /// 3D 对账表，只查视图表会把在盘卡误判成列表候选——火灵·攻登场三目标只剩一行的实测回归）；
+        /// miss 回落 BattleFieldView.TryGetOnBoardCell（施放占格立牌不在 BoardState 战场区，靠它定位；
+        /// 单位/结界/衍生物两路互洽）。非战场区/都不在=null（走列表、无面片、不出箭头起点）。</summary>
         private (int x, int z)? BoardCellOf(Card card)
         {
+            if (card == null || card.GetZone() != Zone.Battlefield) return null; // 压缩区域候选恒走列表
+            var board = _ctrl?.Board;
+            if (board != null && board.TryGetCell(card, out int bx, out int bz))
+                return (bx, bz);
             if (_field != null && _field.TryGetOnBoardCell(card.RuntimeId, out int x, out int z))
                 return (x, z);
             return null;
@@ -577,7 +587,9 @@ namespace SynergyUI
                 return;
             bool win = e.Winner == P1;
             TutorialFlow.ReportBattleResult(BattleEntry.Mode, win); // 教学逻辑层：考核局/教学局结果落档
-            MarkGameOverUi($"{(win ? "胜利" : "失败")}——{(win ? "我方" : "对手")}获胜（{e.Reason}）");
+            MarkGameOverUi(e.IsDraw
+                ? "平局——双方同时倒下（双杀）" // 2026-12-23 P4
+                : $"{(win ? "胜利" : "失败")}——{(win ? "我方" : "对手")}获胜（{e.Reason}）");
             _tutorial.PromptBattleOver(win); // 教学终局分发（Retry/Complete——BattleTutorialDirector·2026-10-18 拆分）
         }
 

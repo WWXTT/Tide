@@ -325,10 +325,10 @@
   },
   {
     "ID": "9ff1954d",
-    "TextHash": "9ff1954d",
+    "TextHash": "36df610c",
     "Domain": "双方战场:生物; 双方角色",
     "EnumName": "护甲",
-    "DisplayName": "为{target}添加护甲指示物，受到伤害时每吸收一点伤害消耗{value}层护甲",
+    "DisplayName": "为{target}添加{value}层护甲指示物，受到伤害时每层吸收1点伤害，吸收即消耗",
     "EffectType": "AddArmor",
     "TargetFilter": null,
     "Polarity": 1,

@@ -4,7 +4,7 @@
       "id": "basics",
       "name": "第一课·基础战斗",
       "rngSeed": 20261002,
-      "secondTempArmorBonus": 0,
+      "secondArmorBonus": 0,
       "scenario": {
         "startTurn": 1,
         "firstPlayer": "P1",

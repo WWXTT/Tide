@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using CardCore;
@@ -191,10 +191,11 @@ namespace CardCore.AI
         public virtual bool WantEarlyCombat(GameCore core, Player me) => false;
 
         /// <summary>
-        /// 本回合是否进入战斗（2026-12-04 红先手 T1 定案）：false=整段跳过 DoCombatAsync——
+        /// 本回合是否进入战斗（钩子建于 2026-12-04 红先手 T1 定案；该用法已于 2026-12-23 D2 随后手补偿
+        /// 改回 +5 永久护甲撤销，现无策略覆写——钩子保留供后续策略）：false=整段跳过 DoCombatAsync——
         /// 单位攻击、角色攻击、攻击前一拍都不发生（出牌/铺地/技能照常）。默认 true=既有行为零变化。
         /// 只影响「是否宣言攻击」，不改任何规则校验；攻击资格仍由引擎权威判定。
-        /// 红套用法：先手首回合不进攻（10 层后手临时护甲在我方回合末即整清，见 RedAggroStrategy）。
+        /// 历史用法：红套先手首回合不进攻（10 层后手临时护甲时期，见 RedAggroStrategy 类注）。
         /// </summary>
         public virtual bool WantCombat(GameCore core, Player me) => true;
 

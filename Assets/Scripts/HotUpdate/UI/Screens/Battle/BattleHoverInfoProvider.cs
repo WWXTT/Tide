@@ -79,17 +79,22 @@ namespace SynergyUI
             return title + "\n（人机对战时，不限制操作时间）";
         }
 
-        /// <summary>连锁速度格悬停（记速器实值+双方发动门槛，2026-09-13 引擎口径）。</summary>
+        /// <summary>连锁速度格悬停（记速器实值+双方发动门槛，2026-11-01 统一口径·2026-12-23 P1 修订）：
+        /// 非空栈速度发动=速≥1 且 速≥记速器——**同速可连锁**，回合方/非回合方同一裁决
+        /// （StackEngine.TryActivateEffect/PushCardCast/CollectAvailableResponses 三处同款）；
+        /// 旧「对手响应需速度 &gt; N」是 2026-10-18 全严格大于旧口径，已废止。唯一例外=SBA 救场窗
+        /// （栈顶为 SBA 伪对象时非回合方须严格 &gt; N，SbaStackSpeed 定案）。</summary>
         private string ChainSpeedTileInfo()
         {
             var d = View;
             if (d == null || d.ChainSpeed < 0)
-                return "连锁速度（记速器）\n（网络对局快照未承载此数值——联机复活时随协议补）";
+                return "连锁速度（记速器）\n（尚未收到对局快照）";
             string gate = d.MyTurn
-                ? $"我方回合：我方再发动需速度 ≥ {d.ChainSpeed}，对手响应需速度 > {d.ChainSpeed}"
-                : $"对手回合：对手再发动需速度 ≥ {d.ChainSpeed}，我方响应需速度 > {d.ChainSpeed}";
+                ? $"我方回合：双方再发动/响应均需速度 ≥ {d.ChainSpeed}（同速可连锁）"
+                : $"对手回合：双方再发动/响应均需速度 ≥ {d.ChainSpeed}（同速可连锁）";
+            string sba = "\n（例外：系统动作 SBA 救场窗内，非回合方需速度 > 记速器）";
             string state = d.ChainResolving ? "\n（连锁结算中——禁止新的速度发动）" : "";
-            return $"连锁速度（记速器）：{d.ChainSpeed}{state}\n{gate}\n连锁结算完毕后归 0";
+            return $"连锁速度（记速器）：{d.ChainSpeed}{state}\n{gate}{sba}\n连锁结算完毕后归 0";
         }
 
         /// <summary>悬停展示：功能地块/特殊格=信息文本；单位格（生物+结界，双方）与角色格（角色+技能卡）
@@ -510,15 +515,7 @@ namespace SynergyUI
                 }
                 // CellRole.Skill 已随技能格撤销（2026-10-16）退役：技能介绍=己方【发动】键悬停（对手=角色格悬停）
                 // CellRole.Extra 已随额外区格整删（2026-10-29 P11）——旧两段文案中的额外区行随之退役
-                case CellRole.Any:
-                {
-                    // 万能元素展示格（Any·只做展示）：余额读数随悬停补齐（2026-11-21 持有钳：
-                    // 「余额/地牌上限」同格面计数口径——CreditTempWallet 单源钳，余量恒 ≤ 上限）
-                    int anyN = pv != null && (int)ManaType.Any < pv.WalletByColor.Length
-                        ? pv.WalletByColor[(int)ManaType.Any] : 0;
-                    int landCap = pv != null ? pv.LandCap : 0;
-                    return $"{who}格 · 彩元素 · 钱包余额 {anyN}/{landCap}（持有不可超过地牌上限；可代替任何元素支付，回合结束消失；不由地牌产出）";
-                }
+                // CellRole.Any（万能元素展示格）已于 2026-12-23 D1 整删：彩退役为无生产者，格子降为缺口（无悬停）
                 // CellRole.Field 已随 2026-12-03 场地概念移除（格子降为缺口，无悬停）。
                 case CellRole.Middle:
                     return null; // 中线格全数认领为功能格（2026-10-16 产量双格补 lx2/lx4 后无空格）——已改名 hud-tile-*，走各自悬停分支
@@ -606,16 +603,16 @@ namespace SynergyUI
             return r;
         }
 
-        /// <summary>地牌格悬停信息（2026-10-14 晚固定元素格·2026-10-28 元素缩编）：格身份=LandCellElementOrder
-        /// 序（灰红蓝绿——黑白格已随元素缩编退役）；计数报「可用/上限」（可用=未横置+钱包该色；
+        /// <summary>地牌格悬停信息（2026-10-14 晚固定元素格·2026-10-28 元素缩编·2026-12-23 D1 缩三格）：格身份=LandCellElementOrder
+        /// 序（红蓝绿——黑白格随元素缩编、灰格随 D1 退役）；计数报「可用/上限」（可用=未横置+钱包该色；
         /// 上限=该色已放入地牌张数）。</summary>
         private string LandCellInfo(int x, int z, int ownerIdx)
         {
             var pv = ownerIdx == 0 ? View?.Self : View?.Opp;
             var lands = ownerIdx == 0 ? View?.SelfLands : View?.OppLands;
-            // 固定元素身份（玩家视角左→右 灰红蓝绿）
+            // 固定元素身份（玩家视角左→右 红蓝绿）
             var cells = BoardLayout.LandCells(ownerIdx);
-            ManaType element = ManaType.Gray;
+            ManaType element = ManaType.Red; // 查无回落序首（红格——防御口径）
             for (int i = 0; i < cells.Count && i < BoardLayout.LandCellElementOrder.Length; i++)
                 if (cells[i].x == x && cells[i].z == z)
                     element = BoardLayout.LandCellElementOrder[i];

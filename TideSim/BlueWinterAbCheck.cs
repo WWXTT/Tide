@@ -12,7 +12,7 @@ namespace TideSim
 {
     /// <summary>
     /// 新旧蓝策略 A/B（2026-11-30 蓝预组 v4「5 地/5 费硬门槛 + 纯充盈保命」验收）：
-    /// 同一套「蓝·控制」（潮起×12/深潭碑×8/潮落×6/寒冬×4），新版=BlueControl（5 地线+寒冬 5 费硬门槛+
+    /// 同一套「深蓝」（潮起×12/深潭碑×8/潮落×6/寒冬×4），新版=BlueControl（5 地线+寒冬 5 费硬门槛+
     /// 纯充盈评分+新蛰伏条件），旧版=BlueControlLegacyStrategy（A/B 冻结副本=4 地+控制骨架版，
     /// 见 TideSim/BlueControlLegacyStrategy.cs）。**每个 seed 两局**：新先手 vs 旧后手 + 旧先手 vs 新后手
     /// ——同 seed 牌序同源；--games 200 = 每边各 100 局。
@@ -50,13 +50,13 @@ namespace TideSim
             Console.WriteLine($"[blue-winter-ab] 新旧蓝策略 A/B：{perSeat} 个 seed × 2 局 = {perSeat * 2} 局；" +
                               $"seed 基数 {seed}；回合上限 {maxTurns}");
             var all = CardCatalog.LoadAll();
-            Console.WriteLine($"[blue-winter-ab] 卡表={all?.Count ?? 0} 张；后手临时护甲={GameCore.SecondPlayerTempArmorBonus}");
+            Console.WriteLine($"[blue-winter-ab] 卡表={all?.Count ?? 0} 张；后手临时护甲={GameCore.SecondPlayerArmorBonus}");
 
-            var newDeck = DeckSim.LoadDeck("蓝·控制");
-            var oldDeck = DeckSim.LoadDeck("蓝·控制");
+            var newDeck = DeckSim.LoadDeck("深蓝");
+            var oldDeck = DeckSim.LoadDeck("深蓝");
             if (newDeck == null || oldDeck == null) return 1;
-            newDeck.Name = "蓝·控制（v4 硬门槛）";
-            oldDeck.Name = "蓝·控制·旧版";
+            newDeck.Name = "深蓝（v4 硬门槛）";
+            oldDeck.Name = "深蓝·旧版";
             oldDeck.Strategy = new BlueControlLegacyStrategy();
 
             var rows = new List<AbRow>();
@@ -283,10 +283,10 @@ namespace TideSim
             var md = new StringBuilder();
             md.AppendLine($"# 新旧蓝策略 A/B（TideSim --blue-winter-ab，{DateTime.Now:yyyy-MM-dd HH:mm}）");
             md.AppendLine();
-            md.AppendLine($"口径：同一套「蓝·控制」（潮起×12/深潭碑×8/潮落×6/寒冬×4，卡数据不改）；" +
+            md.AppendLine($"口径：同一套「深蓝」（潮起×12/深潭碑×8/潮落×6/寒冬×4，卡数据不改）；" +
                           $"新=BlueControl（2026-11-30 v4：5 地线+寒冬 5 费硬门槛+纯充盈评分+新蛰伏条件），" +
                           $"旧=BlueControlLegacyStrategy（A/B 冻结副本=4 地+控制骨架版）；每 seed 两局（新先手/新后手），" +
-                          $"seed 基数 {seed}，共 {rows.Count} 局；回合上限同 --max-turns；后手临时护甲 {GameCore.SecondPlayerTempArmorBonus}。" +
+                          $"seed 基数 {seed}，共 {rows.Count} 局；回合上限同 --max-turns；后手临时护甲 {GameCore.SecondPlayerArmorBonus}。" +
                           $"单边 100 局 CI 约 ±10pp——只报观测值。");
             md.AppendLine();
             md.AppendLine("## 总表");

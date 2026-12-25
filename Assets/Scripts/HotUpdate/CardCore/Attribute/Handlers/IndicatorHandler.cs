@@ -46,8 +46,8 @@ namespace CardCore.Attribute.Handlers
     ///（每层 1 点，吸收即消耗——KeywordRules.ApplyPreventionLayers 第 2 层），且**对手回合结束全部移除**
     ///（2026-12-04 用户定案——CounterRules.OnTurnEnd ②c，TickPolicy=OpponentTurnEndRemove；持有者
     /// 自己的回合末不动）。Exception 生效自减档（换区不清）、净化/解减益可清。与 AddArmor 的差异只在
-    /// 「对手回合末整清」一条——计价 0.25=护甲 0.5 的半价（易逝资源）。后手开局补偿
-    ///（SecondPlayerTempArmorBonus=10 层）即本指示物。
+        /// 「对手回合末整清」一条——计价 0.25=护甲 0.5 的半价（易逝资源）。后手开局补偿
+        /// 2026-12-03~12-22 曾用本指示物（10 层），2026-12-23 D2 起改回 +5 永久护甲（ArmorCounter）。
     /// 禁疗令同收（2026-12-03）：受影响方正量投放与护甲同拦（AddCounters 咽喉，actualDelta=0）。
     /// </summary>
     public class AddTempArmorHandler : AtomicEffectHandlerBase

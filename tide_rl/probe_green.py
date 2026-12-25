@@ -62,7 +62,7 @@ from eval_checkpoint import resolve_run_dir, pick_ckpt, args_from_run, chain_dim
 from eval_matrix import pair_seed_offset
 from behavior_probe import behavior_of
 
-# ---- 绿套 key 卡（Assets/Data/TutorialData/绿·慢速.json + TutorialCards.json，2026-12-01 定稿）----
+# ---- 绿套 key 卡（Assets/Data/TutorialData/翠绿.json + TutorialCards.json，2026-12-01 定稿）----
 KEY_CARDS = {
     "genel": "C_D1A00009",   # 归根（6 绿全取；M2 里程碑=施放它）
     "agros": "C_B0EF3C08",   # 系命者·阿格洛斯（15=灰10+红2+绿3；M3=真正入场）
