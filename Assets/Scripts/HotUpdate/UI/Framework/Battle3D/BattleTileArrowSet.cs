@@ -8,7 +8,7 @@ namespace SynergyUI
 {
     /// <summary>
     /// 六边形地格上的连接箭头（2026-12-14 用户定案）：BattleEnchant.prefab 删除后，连接箭头不再挂在
-    /// 结界/生物模型上，统一用「正三角面片」预制体钉在所在地格上（生物与结界同一套）。箭头本身是 3D
+    /// 建筑/生物模型上，统一用「正三角面片」预制体钉在所在地格上（生物与建筑同一套）。箭头本身是 3D
     /// 面片、不是 UI，所以不走 UI 跟随；六向三角形由 BattleTileArrows.prefab 烘死（等边三角，
     /// 箭头尖沿世界 +Z 起点），按卡面 HexDirection 逐位映射 BoardDirection，对手归属取 Opposite。
     /// 组件挂在 BattleTileArrows.prefab 根，只做方向亮灭，不生成节点/不换图。
@@ -41,7 +41,7 @@ namespace SynergyUI
             HexDirection.Down, HexDirection.LowerLeft, HexDirection.UpperLeft,
         };
 
-        /// <summary>结界/生物连接箭头对账：卡面箭头位 → 棋盘绝对方向（对手侧 Opposite）后逐位亮灭。
+        /// <summary>建筑/生物连接箭头对账：卡面箭头位 → 棋盘绝对方向（对手侧 Opposite）后逐位亮灭。
         /// ownerIsOpponent=对手归属（绝对方向镜像，同 ScreenArrowBits 口径）。</summary>
         public void Apply(HexDirection dirs, bool ownerIsOpponent)
         {

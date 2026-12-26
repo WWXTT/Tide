@@ -45,7 +45,7 @@ namespace SynergyUI
             _infoCtl?.Refresh(); // Information 同步对账（查看期间区域变动重列）
         }
 
-        // ---- Information 区域查阅窗（2026-11-03 战场UI改版：墓地/除外/有地牌的元素格列卡）----
+        // ---- Information 区域查阅窗（2026-11-03 战场UI改版：除外/有地牌的元素格列卡；墓地入口 2026-12-25 随墓地区移除）----
 
         /// <summary>区域点击开 Information 的闸：选择面在身且候选条未收起（btn-hide）时不开——
         /// 收起期=玩家正在观察场面，允许查阅（需求6）；3D 接管态点击到不了这里（PollFieldPointer 让路）。</summary>

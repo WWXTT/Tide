@@ -19,7 +19,9 @@ namespace CardCore
         Battlefield,
 
         /// <summary>
-        /// 坟墓场
+        /// 墓地——**墓碑**（2026-12-25 定稿版「彻底移除墓地」：卡组是可能，手牌是选择，战场是现实，
+        /// 除外是消散——弃牌/被无效的牌/结算完毕的奇迹/死亡单位统一进 Exile）。枚举位保留（int 序列化
+        /// 约束，删位会错位旧档与快照）；不再有任何生产代码写入本区，读侧一律改读 Exile。
         /// </summary>
         Graveyard,
 
@@ -109,7 +111,7 @@ namespace CardCore
         Annihilated,
 
         /// <summary>
-        /// 摧毁（作用于无生命值单位：地牌/结界——不经死亡决策表，直送墓地）
+        /// 摧毁（作用于无生命值单位：地牌/建筑——不经死亡决策表，直送墓地）
         /// </summary>
         Smashed,
 
@@ -271,10 +273,7 @@ namespace CardCore
         /// </summary>
         RevealThenTop,
 
-        /// <summary>
-        /// 放入坟墓场
-        /// </summary>
-        ToGraveyard
+        ToExile // 2026-12-25 定稿版：墓地移除，展示后放逐（原 ToGraveyard 退役）
     }
 
     /// <summary>
@@ -939,7 +938,8 @@ namespace CardCore
             }
         }
 
-        /// <summary>送墓：从牌库顶送一张牌入墓地（牌库顶锁：跳过施放中的卡磨下一张）</summary>
+        /// <summary>磨牌：从牌库顶送一张牌入除外区（2026-12-25 定稿版：墓地移除，磨牌直入除外；
+        /// 牌库顶锁：跳过施放中的卡磨下一张）</summary>
         public static Card MillCard(this ZoneManager zm, Player player)
         {
             if (zm == null || player == null) return null;
@@ -955,7 +955,7 @@ namespace CardCore
             }
             if (card == null) return null; // 空库或全部施放中：无可磨
 
-            container.Move(card, Zone.Deck, Zone.Graveyard);
+            container.Move(card, Zone.Deck, Zone.Exile);
             return card;
         }
 
@@ -991,13 +991,13 @@ namespace CardCore
 
         // ======================= 入场容量闸门 =======================
         // 手动出牌（PlayCard）满场 = 预检拒绝（MD 式，卡留手牌不付费）；
-        // 结算时入场（发动区通过/检索/复活/召唤/衍生物/副本）满场 = 失败入墓。
+        // 结算时入场（检索/召唤/衍生物/副本）满场 = 失败入除外区（2026-12-25 定稿版：墓地移除）。
 
         /// <summary>
         /// 尝试让已有卡牌入场（结算时入场的统一容量闸门，PlayCard 发动区流转的共用出口）：
-        /// 己方战场有空位 → 移入战场并发布 CardPutToBattlefieldEvent（来自发动区时先发离区事件）；
-        /// 战场已满 → 入场失败：卡入墓（来源即墓地则原地不动）并发 CardActivationFailedEvent。
-        /// 设计规则：发动通过后要进战场时失败 → 进墓地。
+        /// 己方战场有空位 → 移入战场并发布 CardPutToBattlefieldEvent；
+        /// 战场已满 → 入场失败：卡入除外区（来源即除外区则原地不动）并发 CardActivationFailedEvent。
+        /// 设计规则：发动通过后要进战场时失败 → 进除外区（2026-12-25 定稿版，原「进墓地」作废）。
         /// </summary>
         /// <returns>true = 成功入场</returns>
         public static bool TryMoveToBattlefield(this ZoneManager zm, Card card, Player controller, Zone fromZone, EnterSource enterSource = EnterSource.None)
@@ -1009,8 +1009,8 @@ namespace CardCore
             // 2026-12-03 场地概念移除：所有战场卡统一占单位容量，不再有场地卡豁免/顶替。
             if (!zm.HasBattlefieldSpace(controller))
             {
-                if (fromZone != Zone.Graveyard)
-                    container.Move(card, fromZone, Zone.Graveyard);
+                if (fromZone != Zone.Exile)
+                    container.Move(card, fromZone, Zone.Exile);
                 PublishEntryEvent(new CardActivationFailedEvent
                 {
                     Card = card,
@@ -1023,10 +1023,9 @@ namespace CardCore
 
             container.Move(card, fromZone, Zone.Battlefield);
 
-            // 入场即可用（2026-10-17 定案：取消横置入场，召唤失调退役）——显式复位而非沿用旧值：
-            // 复活路径的卡可能带着横置态死亡，重入场必须复位为可用。横置的唯一来源=战斗后代价与
-            // 效果横置（沉睡/冻结/横置原子）；冲锋/突袭的登场解横置效果行就此成为空操作（真实卡池 0 张）。
-            card._isTapped = false;
+            // 入场记账（2026-12-25 定稿版）：登场回合号——「登场回合不可主动宣攻」闸（CombatSystem.TryDeclareAttack，
+            // 突袭例外）；体力在 CardWrapper 构造即满额（换区不改余额；回场/复活路径照旧）。
+            card.EnteredTurn = GameCore.Instance?.TurnEngine?.TurnNumber ?? -1;
 
             // S3b 删发动区：fromZone==Activation 的 Leave 事件分支已删（卡不再经 Activation 入场）
 
@@ -1044,7 +1043,7 @@ namespace CardCore
             {
                 Card = card,
                 Controller = controller,
-                Tapped = card._isTapped,
+                Tapped = false, // 墓碑载荷（2026-12-25 定稿版生物横置移除）：恒 false，事件流字段保留
                 FromZone = fromZone,
                 Source = enterSource != EnterSource.None ? enterSource : DeriveEnterSource(fromZone),
             });
@@ -1057,7 +1056,6 @@ namespace CardCore
         {
             switch (fromZone)
             {
-                case Zone.Graveyard: return EnterSource.Revived;       // 墓地复活
                 case Zone.Hand: return EnterSource.CastPlayed;         // 手牌打出（S3b：出牌起点=手牌）
                 default: return EnterSource.SummonedByEffect;          // 牌组检索等效果直入
             }
@@ -1065,7 +1063,7 @@ namespace CardCore
 
         /// <summary>
         /// 尝试把新建卡牌（衍生物/副本——尚未在任何区域）加入战场：
-        /// 满则进墓地并发失败事件（保持与在场卡同一"满则入墓"规则）。
+        /// 满则进除外区并发失败事件（保持与在场卡同一「满则入除外」规则，2026-12-25 定稿版）。
         /// 成功路径发布 CardPutToBattlefieldEvent（时点接线定案：token 进场同样触发
         /// OnSummon/OnOtherCreatureEnter——"入场事件留给呈现层"的旧注释已推翻）。
         /// </summary>
@@ -1078,7 +1076,7 @@ namespace CardCore
             // 2026-12-03 场地概念移除：所有战场卡统一占单位容量。
             if (!zm.HasBattlefieldSpace(controller))
             {
-                container.Add(card, Zone.Graveyard);
+                container.Add(card, Zone.Exile);
                 PublishEntryEvent(new CardActivationFailedEvent
                 {
                     Card = card,
@@ -1090,9 +1088,8 @@ namespace CardCore
             }
 
             container.Add(card, Zone.Battlefield);
-            // 入场即可用（2026-10-17 定案：取消横置入场）——衍生物/副本同普通生物；
-            // 横置仅来自战斗后代价与效果横置（沉睡/冻结/横置原子）
-            card._isTapped = false;
+            // 入场记账（2026-12-25 定稿版）：登场回合号——登场回合不可主动宣攻（衍生物同普通生物）
+            card.EnteredTurn = GameCore.Instance?.TurnEngine?.TurnNumber ?? -1;
 
             // 入场刷新（2026-09-09 定案）：与 TryMoveToBattlefield 同口径（统一出口，真入场才刷新）
             CardCore.Attribute.KeywordRules.RefreshPrintedKeywordsOnEntry(card);
@@ -1104,7 +1101,7 @@ namespace CardCore
             {
                 Card = card,
                 Controller = controller,
-                Tapped = card._isTapped,
+                Tapped = false, // 墓碑载荷：恒 false
                 FromZone = Zone.None,
                 Source = enterSource,
             });

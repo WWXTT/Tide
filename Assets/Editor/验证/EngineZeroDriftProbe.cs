@@ -365,12 +365,12 @@ namespace CardCore.Editor
         };
         private static readonly int[] BlockSeeds = { 1101, 2203, 3307 };
 
-        private static List<(string key, List<CardData> deck, string skillCardId)> _themes;
+        private static List<(string key, List<CardData> deck)> _themes;
 
         private static void EnsureThemes()
         {
             if (_themes != null) return;
-            _themes = Tests.BattleDeckSources.ThemeDecksWithSkills();
+            _themes = Tests.BattleDeckSources.ThemeDecks(); // 原 ThemeDecksWithSkills 已随 2026-12-25 移除角色技能系统删除
             if (_themes.Count != 3)
                 throw new InvalidOperationException($"主题预组应为 3 套，实际 {_themes.Count}");
         }
@@ -421,8 +421,8 @@ namespace CardCore.Editor
             return report;
         }
 
-        private static string RunOne(int index, (string key, List<CardData> deck, string skillCardId) a,
-            (string key, List<CardData> deck, string skillCardId) b, int seed, AiStrategy fixedStrategy, int maxTurns)
+        private static string RunOne(int index, (string key, List<CardData> deck) a,
+            (string key, List<CardData> deck) b, int seed, AiStrategy fixedStrategy, int maxTurns)
         {
             var core = GameCore.Instance;
             Entity.ResetRuntimeIdCounterForVerification();
@@ -439,7 +439,7 @@ namespace CardCore.Editor
                 r = AiDuelRunner.Run(new DuelConfig
                 {
                     Deck1 = a.deck, Deck2 = b.deck,
-                    SkillCardId1 = a.skillCardId, SkillCardId2 = b.skillCardId,
+                    // DuelConfig.SkillCardId1/2 已随 2026-12-25 移除角色技能系统删除
                     Strategy1 = fixedStrategy ?? AiStrategy.AutoMatch(a.deck),
                     Strategy2 = fixedStrategy ?? AiStrategy.AutoMatch(b.deck),
                     Seed = seed, MaxTurns = maxTurns,

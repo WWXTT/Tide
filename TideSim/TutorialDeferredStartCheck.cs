@@ -9,10 +9,12 @@ using SynergyUI;
 namespace TideSim
 {
     /// <summary>
-    /// 教学一延迟起跳回归（2026-12-01「掷币前无回合」定案；2026-12-14 起手/准备阶段改版）：验证 scenario 局的
-    /// deferStart 契约——InitGame(deferStart) → 注入 → **不 StartGame**（引擎 NotStarted：无回合/无 GameStartEvent）→
-    /// 延迟期发牌（DealOpeningAsync 等价——NotStarted 态直抽，双方各 7 张，第 8 张留待确认补抽）→ 补跳 StartGame（BattleController.
-    /// BeginDeferredScenarioStart 的引擎等价）→ 回合 1/P1/准备阶段（holdStandby 挂起）→ 确认补抽 1 张 → Main。
+    /// 教学一延迟起跳回归（2026-12-01「掷币前无回合」定案；2026-12-14 起手/准备阶段改版；2026-12-25 探针对齐
+    /// 定稿版数值：起手 GameCore.OpeningHandSize=5、准备抽 GameCore.DrawPerTurn=2——不再硬编码 7/8/1，随常量单源）：
+    /// 验证 scenario 局的 deferStart 契约——InitGame(deferStart) → 注入 → **不 StartGame**（引擎 NotStarted：无回合/
+    /// 无 GameStartEvent）→ 延迟期发牌（DealOpeningAsync 等价——NotStarted 态直抽，双方各起手张数，准备抽留待确认补抽）→
+    /// 补跳 StartGame（BattleController.BeginDeferredScenarioStart 的引擎等价）→ 回合 1/P1/准备阶段（holdStandby 挂起）
+    /// → 确认补抽 DrawPerTurn 张 → Main。
     ///
     /// 断言只认外部证据：状态机/回合引擎读数、区牌数、GameStartEvent 到达时序（起跳瞬间、
     /// FirstPlayer=P1）。夹具=真配置（TutorialConfig1.json basics.scenario）——顺带守护
@@ -40,7 +42,10 @@ namespace TideSim
             string configPath = Path.Combine(repo, "Assets", "Configs", "TutorialConfig1.json");
             if (!File.Exists(configPath)) { Console.WriteLine($"✗ 教学配置缺档：{configPath}"); return 1; }
 
-            Console.WriteLine("【教学一·延迟起跳回归】掷币/发牌（各 7 张）期引擎 NotStarted → 起跳停在准备阶段 → 补抽第 8 张 → Main");
+            // 2026-12-25 定稿版：起手 5 / 准备抽 2（GameRules 单源，本探针不硬编码）
+            int opening = GameCore.OpeningHandSize;
+            int perTurn = Math.Max(0, GameCore.DrawPerTurnForTurn(1)); // 首回合（全局回合 1=自然增长期间）→ 抽 2
+            Console.WriteLine($"【教学一·延迟起跳回归】掷币/发牌（各 {opening} 张）期引擎 NotStarted → 起跳停在准备阶段 → 补抽 {perTurn} 张 → Main");
 
             // ---- A. 配置守护：basics.scenario 真值 ----
             TutorialScenario scenario;
@@ -108,17 +113,17 @@ namespace TideSim
             EventManager.Instance.Subscribe(onGameStart);
             try
             {
-                // 延迟期发牌（DealOpeningAsync 等价）：P1 七张一张一张 + P2 七张静默（7+1 的第 8 张留待确认后补抽）
-                for (int i = 0; i < 7; i++) ZoneContainerDraw(core, core.Player1);
-                for (int i = 0; i < 7; i++) ZoneContainerDraw(core, core.Player2);
+                // 延迟期发牌（DealOpeningAsync 等价）：P1 逐张 + P2 静默（各起手张数；准备抽留待确认后补抽）
+                for (int i = 0; i < opening; i++) ZoneContainerDraw(core, core.Player1);
+                for (int i = 0; i < opening; i++) ZoneContainerDraw(core, core.Player2);
                 int p1Deck = core.ZoneManager.GetCards(core.Player1, Zone.Deck).Count;
                 int p2Deck = core.ZoneManager.GetCards(core.Player2, Zone.Deck).Count;
-                Assert(core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count == 7, "发牌后 P1 手牌=7");
-                Assert(core.ZoneManager.GetCards(core.Player2, Zone.Hand).Count == 7, "发牌后 P2 手牌=7");
+                Assert(core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count == opening, $"发牌后 P1 手牌={opening}（起手 OpeningHandSize）");
+                Assert(core.ZoneManager.GetCards(core.Player2, Zone.Hand).Count == opening, $"发牌后 P2 手牌={opening}（起手 OpeningHandSize）");
                 Assert(gameStartAtTurn == -1, "发牌全程未发 GameStartEvent（战报起手快照冻结点=发完后）");
                 Assert(turnStarts == 0, "发牌全程零 TurnStartEvent（掷币/发牌期无回合）");
 
-                Console.WriteLine("—— C. 补跳 + 准备阶段挂起（holdStandby → 补抽第 8 张 → Main）");
+                Console.WriteLine("—— C. 补跳 + 准备阶段挂起（holdStandby → 补抽准备张数 → Main）");
                 core.TurnEngine.HoldStandbyAdvance = true; // basics_11 holdStandby：起跳即挂住准备阶段
                 core.StartGame(); // TurnEngine 已预置起跳回合 → StartNewTurn 落到 startTurn/Standby（推进被挂起）
                 TutorialScenarioSeeder.SeedTurnLedger(core, scenario.startTurn); // 起跳点台账对齐（跳过闸拦掉自动化）
@@ -130,22 +135,25 @@ namespace TideSim
                 Assert(ReferenceEquals(core.TurnEngine.TurnPlayer, core.Player1), "TurnPlayer=P1（掷币蓝=我方先手）");
                 Assert(core.TurnEngine.CurrentPhase?.Phase == PhaseType.Standby,
                     "CurrentPhase=Standby（holdStandby 挂住准备阶段——解说卡在位）");
-                Assert(core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count == 7,
-                    "挂起期不抽牌（起手=7；准备阶段第 8 张等解说确认）");
+                Assert(core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count == opening,
+                    $"挂起期不抽牌（起手={opening}；准备阶段的 {perTurn} 张等解说确认）");
                 var pool1 = core.ElementPool.GetPool(core.Player1);
                 Assert(pool1.GlobalTurnIndex == 1, "P1 地牌上限曲线=1（SeedTurnLedger 起跳点抬升——玩家 T1 放 1 块地）");
                 var pool2 = core.ElementPool.GetPool(core.Player2);
                 Assert(pool2.GlobalTurnIndex == 1, "P2 地牌上限曲线=1（双方同步对齐，AI 首回合开始时抬到 2）");
 
-                // 解说确认（ResumeStandbyAfterHoldAsync 引擎等价）：补抽 1 张（准备阶段回合抽）→ 解挂 → 推进
-                core.ZoneManager.DrawCard(core.Player1, firstDrawOfTurn: true);
+                // 解说确认（ResumeStandbyAfterHoldAsync 引擎等价）：补抽 DrawPerTurn 张（首张 firstDrawOfTurn，同
+                // RunStandbyAutomation）→ 解挂 → 推进
+                for (int i = 0; i < perTurn; i++)
+                    core.ZoneManager.DrawCard(core.Player1, firstDrawOfTurn: i == 0);
                 core.TurnEngine.HoldStandbyAdvance = false;
                 core.TurnEngine.AdvanceFromStandby();
                 Assert(core.TurnEngine.CurrentPhase?.Phase == PhaseType.Main,
-                    "确认后补抽 1 张 → Main（准备阶段→主要）");
-                Assert(core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count == 8, "确认后 P1 手牌=8（7+准备抽 1）");
-                Assert(core.ZoneManager.GetCards(core.Player2, Zone.Hand).Count == 7,
-                    "P2 仍是 7（准备抽牌只归回合玩家；AI 自己的准备阶段再抽）");
+                    $"确认后补抽 {perTurn} 张 → Main（准备阶段→主要）");
+                Assert(core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count == opening + perTurn,
+                    $"确认后 P1 手牌={opening + perTurn}（起手 {opening}+准备抽 {perTurn}）");
+                Assert(core.ZoneManager.GetCards(core.Player2, Zone.Hand).Count == opening,
+                    $"P2 仍是 {opening}（准备抽牌只归回合玩家；AI 自己的准备阶段再抽）");
 
                 // 后手护甲（FinishScenarioStart 同序：StartGame 后注入）——读口=EnumerateCounters（滤 0）
                 // 2026-12-23 D2 回迁：10 临时护甲→5 永久护甲（ArmorCounter）

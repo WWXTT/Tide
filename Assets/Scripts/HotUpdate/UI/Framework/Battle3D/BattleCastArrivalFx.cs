@@ -476,7 +476,7 @@ namespace SynergyUI
             => ManaColor(DominantManaType(paid));
 
         /// <summary>实付账单主色（ManaType 版·2026-11-13 补位批抽出）：选色规则同 DominantChromatic——
-        /// 红/蓝/绿占比最高者，三色全无（含 Any 万能元素）= 灰。VFX 路由（轻入场 Aura / 死亡爆点 Blast）
+        /// 红/蓝/绿占比最高者，三色全无（Any 万能元素已于 2026-12-25 删除）= 灰。VFX 路由（轻入场 Aura / 死亡爆点 Blast）
         /// 与消融边共用单源，避免两处各写一份选色逻辑。</summary>
         public static ManaType DominantManaType(IReadOnlyDictionary<int, float> paid)
         {

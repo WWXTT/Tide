@@ -216,6 +216,17 @@ namespace TideSim
                 TutorialScenarioSeeder.Apply(core, entry.scenario, _board);
                 core.StartGame(entry.scenario.FirstIsPlayer1 ? null : core.Player2);
 
+                // 相邻夹具（2026-12-25 定稿版「常规交互锁相邻 1 格，中线透明」）：④ 红 7/7 要打蓝角色——
+                // 蓝角色格 (0,1) 的相邻单位格只有 (1,2)/(1,1)（蓝方半场），红单位 first-free 落己方 (6,4)
+                // 够不着 → 零攻击宣言。钉到 (1,2) 只补几何前提，攻击决策与结算仍由 General 策略 + 引擎裁决
+                //（蓝碑被挤到下一空格，仍是场上建筑）。
+                if (entry.id == "no-trigger-no-play")
+                {
+                    _board.Resync();
+                    var redUnit = Unit(core, p2, "教学生物·8");
+                    if (redUnit != null) _board.PinCard(redUnit, 1, 2);
+                }
+
                 // 盘面读数（外部证据：门槛推导值 + 双方剩余元素差——与引擎判定同式）
                 _monument = In(core, p1, Zone.Battlefield, MonumentNameOf(entry.id));
                 int x = BranchEngines.MaxManaSurplusThreshold(p1);
@@ -253,9 +264,9 @@ namespace TideSim
                         Assert(_monumentDamage.Count == 1 && _monumentDamage[0].Dmg == 2
                             && _monumentDamage[0].Target == "教学·灰源",
                             $"① 潮痕碑奖励=2 伤落在教学·灰源（实际 {DescribeDamage()}）");
-                        Assert(In(core, p2, Zone.Graveyard, "教学·灰源") != null
+                        Assert(In(core, p2, Zone.Exile, "教学·灰源") != null
                               || !(Unit(core, p2, "教学·灰源")?.IsAlive ?? false),
-                            "① 教学·灰源 1/1 吃 2 伤阵亡（进墓/不再存活）");
+                            "① 教学·灰源 1/1 吃 2 伤阵亡（进除外区/不再存活）");
                         break;
 
                     case "deep-echo-on-play":
@@ -282,7 +293,7 @@ namespace TideSim
                         Assert(_monumentDamage.Count == 1 && _monumentDamage[0].Dmg == 2
                             && _monumentDamage[0].Target == "教学·灰源",
                             $"③ 差超过门槛仍发 2 伤（实际 {DescribeDamage()}）");
-                        Assert(In(core, p2, Zone.Graveyard, "教学·灰源") != null
+                        Assert(In(core, p2, Zone.Exile, "教学·灰源") != null
                               || !(Unit(core, p2, "教学·灰源")?.IsAlive ?? false),
                             "③ 教学·灰源 1/1 吃 2 伤阵亡（≥ 判据不再要求恰好相等）");
                         Assert(_tempCopies.Count == 0, "③ 无临时复制入手（潮痕碑=伤害奖励）");
@@ -303,9 +314,9 @@ namespace TideSim
                             $"⑤ ≥ 判据+无每回合上限：首张差2、次张差3 都触发（实际 {_fullness.Count}）");
                         Assert(_monumentDamage.Count == 2 && _monumentDamage.All(d => d.Dmg == 2),
                             $"⑤ 碑 2 伤发生两次（实际 {DescribeDamage()}）");
-                        int grave = CountIn(core, p2, Zone.Graveyard, "教学·灰源");
+                        int grave = CountIn(core, p2, Zone.Exile, "教学·灰源"); // 2026-12-25：墓地移除→除外区
                         int field = CountAlive(core, p2, "教学·灰源");
-                        Assert(grave == 2, $"⑤ 两只教学·灰源 都被充盈 2 伤打死进墓（实际墓 {grave}）");
+                        Assert(grave == 2, $"⑤ 两只教学·灰源 都被充盈 2 伤打死进除外区（实际除外区 {grave}）");
                         Assert(field == 0, $"⑤ 场上无教学·灰源 存活（实际场 {field}）");
                         break;
 
@@ -317,8 +328,8 @@ namespace TideSim
                         Assert(_monumentDamage.Count == 1 && _monumentDamage[0].Dmg == 2
                             && _monumentDamage[0].Target == "教学·灰源",
                             $"⑥ 潮痕碑 2 伤落在教学·灰源（实际 {DescribeDamage()}）");
-                        Assert(In(core, p2, Zone.Graveyard, "教学·灰源") != null,
-                            "⑥ 教学·灰源 1/1 吃 2 伤阵亡入墓");
+                        Assert(In(core, p2, Zone.Exile, "教学·灰源") != null,
+                            "⑥ 教学·灰源 1/1 吃 2 伤阵亡进除外区");
                         Assert(p2.Life == 30, $"⑥ 红终态 30（碑伤打的是教学·灰源，不是红脸）——实际 {p2.Life}");
                         break;
 
@@ -341,9 +352,9 @@ namespace TideSim
                             $"⑦ 深潭碑耐久 4→3（实际 {_monument?.GetCounterCount(CounterRules.DurabilityCounter).ToString() ?? "无碑"}）");
                         Assert(p2.Life == 30,
                             $"⑦ 红生命 30（深潭碑=召唤不产碑伤；实际 {p2.Life}）");
-                        Assert(CountIn(core, p1, Zone.Graveyard, "寒冬") == 1
+                        Assert(CountIn(core, p1, Zone.Exile, "寒冬") == 1
                                && (core.ZoneManager.GetCards(p1, Zone.Hand) ?? new List<Card>()).Count == 0,
-                            "⑦ 寒冬进墓、蓝手牌 0（弃牌代价吃掉【教学生物·3】——剔除施放中本卡的口径）");
+                            "⑦ 寒冬进除外区、蓝手牌 0（弃牌代价吃掉【教学生物·3】——剔除施放中本卡的口径）");
                         break;
 
                     case "winter-four-mana-no-trigger":
@@ -557,6 +568,5 @@ namespace TideSim
         }
     }
 }
-
 
 

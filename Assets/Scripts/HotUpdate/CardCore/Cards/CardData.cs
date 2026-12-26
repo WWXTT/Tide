@@ -85,6 +85,20 @@ namespace CardCore
         }
 
         /// <summary>
+        /// 体力（2026-12-25 定稿版新增基础属性，与攻击力/生命值并列）：生物卡面下限 1，非生物不填。
+        /// 唤醒：移动/普攻/守卫各耗 1 点、主动/自动效果按 max(1, 六边形格距) 耗体，己方准备阶段恢复满额。
+        /// 计价（2026-12-26 二改）：属性按各自单价推导——攻 0.5 灰/点、血 0.5 灰/点、体力 1 灰/点（暂定）；
+/// 3 灰底盘先扣攻守底盘 1 + 效果槽后为免费属性额度（白板 = 2 灰）：超额 = max(0, 攻×0.5 + 血×0.5 + 体×体力单价 − 2)（CardCostService.ComputeStatValue）。
+        /// </summary>
+        [TideSerialized]
+        private int? _stamina;
+        public int? Stamina
+        {
+            get => _stamina;
+            set => _stamina = value;
+        }
+
+        /// <summary>
         /// 费用（2026-10-04 位置数组定案：ElementCost，下标=ManaType 枚举序号
         /// [灰,红,蓝,绿,任意]（2026-10-28 P2 席位收缩后 5 位）；
         /// 落盘 _costJson = 位置数组 JSON，如 "[0,3,0,0,0]"）。
@@ -256,11 +270,11 @@ namespace CardCore
         // 攻/守 = 生物**固有**的两系统动作资格：装载端按卡型强制 true（CardLoader），
         // 组合界面不再提供开关（basicability ac/dc 已退役）。字段保留 = 序列化兼容 +
         // 引擎资格闸（EntityEffectExtensions）仍按标志判定，非生物恒 false。
-        // 计价：攻守合占 **1 点**底盘结构项（CardCompositionCost.CreatureCombatChassisItems）。
+        // 计价（2026-12-26 二改）：攻/守合占 1 点底盘结构项（CardCompositionCost.CreatureCombatChassisItems=1）——生物最低基准 攻守 1 + 体 1 + 血 1。
         // 资格见 EntityEffectExtensions / CombatSystem / EffectExecutionEngine。
         [TideSerialized]
         private bool _attackAbility;
-        /// <summary>攻击资格：速度0主动效果（结算期横置支付）。2026-12-14 起生物固有（装载端强制 true），
+        /// <summary>攻击资格：速度0主动效果（结算期体力支付）。2026-12-14 起生物固有（装载端强制 true），
         /// 非生物恒 false；保留 setter 供只读夹具/验算还原。</summary>
         public bool AttackAbility { get => _attackAbility; set => _attackAbility = value; }
 
@@ -282,19 +296,19 @@ namespace CardCore
         public int Durability { get => _durability; set => _durability = value; }
 
         // 场地卡标记已移除（2026-12-03「不再需要场地这一概念」）：旧 isField 字段/落位/顶替/
-        // 场地格/场地区域/AI 场地专用槽整链退役。范围光环改由生物/结界卡直接承载，不再需要
+        // 场地格/场地区域/AI 场地专用槽整链退役。范围光环改由生物/建筑卡直接承载，不再需要
         // 「场地」这层卡型包装。
 
-        /// <summary>法术发动速度加成（2026-10-15 卡型默认分配定案）：免费额度剩余全投提速——
+        /// <summary>奇迹发动速度加成（2026-10-15 卡型默认分配定案）：免费额度剩余全投提速——
         /// 缺省 2（OnNewCard/ApplyKindToCard/CardLoader 存量迁移三处落），玩家可下调换抵价；
         /// 有效值钳制到剩余（KindSpeedBonusOf 单源），运行时与全部效果 BaseSpeed **加和**
         ///（GameActions.GetCardEffectDefinitions）并计入整卡施放速度门（SpeedCalculator.GetCardCastSpeed）。
-        /// 结界速度不落本字段（结界禁主动，2026-12-03 用户确认）；生物/地牌恒 0。</summary>
+        /// 建筑速度不落本字段（建筑禁主动，2026-12-03 用户确认）；生物/地牌恒 0。</summary>
         [TideSerialized]
         private int _speedBonus;
         public int SpeedBonus { get => _speedBonus; set => _speedBonus = value; }
 
-        // SurplusToDurability 已删（2026-10-15 拆分定案）：结界二选一退役——
+        // SurplusToDurability 已删（2026-10-15 拆分定案）：建筑二选一退役——
         // 免费点今折免费耐久底抵卡价（2026-11-04 碑族0费改版：CardCompositionCost.FreeDurabilityBaseOf，
         // 旧「速1+其余入耐久」的 DurabilityBonusOf/EnchantSpeedBonusOf 均退役）。
 
@@ -480,10 +494,6 @@ namespace CardCore
                                       // -3=动态数量[2026-11-14：发动时选 1..候选数，费用=基础×N 不享档位]）
         public int rand = -1;         // 每原子目标随机（2026-10-09：1=随机抽不弹窗/0=弹窗；-1=未声明回落效果级 RandomTarget）
         public int defer;             // 每原子目标选择方式（2026-10-20：0=发动前预选=默认/1=效果处理时选——结算期必须选不可取消）
-        public bool deathToll;        // 死亡计数增幅开关（2026-11-20 原子属性化定案）：与 rand/defer 同级的原子属性，
-                                      // 只有开/关——宿主卡手牌累计 DeathTollCounter（无上限，2026-11-24 取消满值），该卡 {value} 原子吃增幅
-                                      //（EffectHandlerRegistry.DeathTollBonusOf 消费）。原 settle=3 engine=DeathToll 分支挂载
-                                      // 同日退役（枚举位保留为 dead，数据/代码不再产生该分支）。
         public BranchEntryData branch; // 槽级分支载荷（2026-10-05 两槽定案）：null=无分支
         public int valueMax;          // 数值静态上界（步6 §4.1，2026-11-08）：作者声明——校验器/分布告警用，
                                       // **不参与计价**（定价恒按 value 名义值）；0=未声明（按值省略不写键）
@@ -627,7 +637,7 @@ namespace CardCore
         public int conditionParam;                    // 数值参数（如门槛）
         public string conditionStringParam;           // 字符串参数（如预言类型）
 
-        // kind==2：选发模式列表（≥2）。**2026-10-31 P12 起废弃**：抉择=法术多主动效果施放时择一，
+        // kind==2：选发模式列表（≥2）。**2026-10-31 P12 起废弃**：抉择=奇迹多主动效果施放时择一，
         // 内嵌分支不再生成/读取（converter 告警跳过）——字段仅存档兼容（防序列化断裂），勿写新数据。
         public List<EffectChoiceData> choices;
     }
@@ -688,8 +698,8 @@ namespace CardCore
         // 效果级作用范围（2026-10-04 相同目标定案）：并列原子作用域交集内的统一选择——效果内
         // 全部原子共享同一份选中目标；null=未声明→回落原子域交集推导（存量兼容）。
         // 历史字段·无运行时/计价消费方（2026-10-30 定案：效果不再有每回合生效次数上限）。
-        // 保留只为存档/内容哈希稳定；2026-11-13 起引擎奖励也无每回合次数上限（频率由结界耐久/
-        // 生物触发横置/挂载价付费）。
+        // 保留只为存档/内容哈希稳定；2026-11-13 起引擎奖励也无每回合次数上限（频率由建筑耐久/
+        // 生物触发耗体/挂载价付费）。
         public int TriggerLimitPerTurn;
         // 动态分支引擎头字段（EngineKind/EngineParam）已随 2026-10-05 两槽定案载荷化退役——
         // 引擎条件挂槽级原子 branch 载荷（BranchEntryData.engine/engineParam）。
@@ -734,6 +744,7 @@ namespace CardCore
         IHasIllustration,
         IHasLife,
         IHasPower,
+        IHasStamina,
         IHasCost,
         IHasEffects,
         IHasRuntimeEffects,
@@ -760,6 +771,9 @@ namespace CardCore
 
         // IHasPower
         int IHasPower.Power { get; set; }
+
+        // IHasStamina（卡面印刷体力；运行时余额在 _stamina）
+        int IHasStamina.Stamina { get; set; }
 
         // IHasCost
         ElementCost IHasCost.Cost { get; set; }
@@ -826,6 +840,7 @@ namespace CardCore
                 (this as IHasPower).Power = data.Power.Value;
             else
                 (this as IHasPower).Power = 0;
+            (this as IHasStamina).Stamina = data.Supertype == Cardtype.Creature ? Math.Max(1, data.Stamina ?? 1) : 0;
 
             // 设置费用（前先走统一计价口：EnsureCost 刷新推导费显示缓存——直构（验证器/合成卡）与
             // 装载路径同管线；运行时支付价经 CardCostService.GetRuntimeCost 恒推导，不读本字段）
@@ -837,6 +852,11 @@ namespace CardCore
             _power = data.Power ?? 0;
             _life = data.Life ?? 1;
             _maxLife = _life;
+            // 体力（2026-12-25 定稿版）：生物卡面下限 1（旧档未填=1，满足下限；计价同口径计入属性池）；
+            // 非生物恒 0——奇迹/建筑/地牌不走体力行动
+            int stamina = data.Supertype == Cardtype.Creature ? Math.Max(1, data.Stamina ?? 1) : 0;
+            _stamina = stamina;
+            _maxStamina = stamina;
             _baseCost = ComputeBaseCost(data.Cost);
 
             // 设置效果列表（Editor路径使用 Effect_table，运行时由 CardEffectConverter 转换）

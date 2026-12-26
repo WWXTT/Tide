@@ -46,7 +46,7 @@ namespace SynergyUI
         /// <summary>「使用」按钮条件（2026-11-01 SpUse 退役·合并口径）：
         /// 普通出牌=任一模式 CanAffordCast（含声明承诺 pending——代价补偿黑/白不预计算垫本卡，
         /// 2026-10-16 恢复旧序）+永久物另需单位区空格（满场不可出）；
-        /// 法术多主动（2026-11-01 抉择上卡）：使用钮按卡面效果行选中模式直入施放
+        /// 奇迹多主动（2026-11-01 抉择上卡）：使用钮按卡面效果行选中模式直入施放
         ///（选中行不可付时点击 toast 拒——亮钮条件仍是任一模式可付）。</summary>
         private bool FanCanUse(HandFanCard fan)
         {
@@ -56,7 +56,7 @@ namespace SynergyUI
             return CardCastableNow(card);
         }
 
-        /// <summary>卡当前可发动（无主阶段闸——闸由调用方外置）；法术=可付即可，永久物另需空格。
+        /// <summary>卡当前可发动（无主阶段闸——闸由调用方外置）；奇迹=可付即可，永久物另需空格。
         /// 2026-12-03 场地概念移除：永久物全部占单位区容量，不再有场地卡豁免。</summary>
         private bool CardCastableNow(Card card)
         {

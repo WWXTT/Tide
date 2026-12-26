@@ -34,7 +34,7 @@ namespace SynergyUI
         public string SupertypeText;
         public int ArrowFlags; // 屏幕六向箭头位（对手侧已按 LinkAuraSystem 同规镜像）
         public int ArrowDirs; // 原始卡面箭头位（HexDirection，未镜像——战场 3D 六向三角消费，2026-10-14）
-        public Cardtype Type;  // 卡类型（战场 3D 区分生物模型/结界模型，2026-10-14；查表 miss 时=default 保持生物路径）
+        public Cardtype Type;  // 卡类型（战场 3D 区分生物模型/建筑模型，2026-10-14；查表 miss 时=default 保持生物路径）
         public bool AttackAbility; // 卡面攻击资格（opt-in，2026-11-06）：无攻击能力的生物不显示【攻击】
         public bool GuardAbility;  // 卡面守卫资格（同上；保留给单位动作位图后续消费）
         public bool CanAttackNow;  // 战场 AC 图标（2026-11-20）：此刻可宣言攻击——主阶段激活+回合方+
@@ -45,7 +45,7 @@ namespace SynergyUI
         public bool HasUsableActiveEffect; // 战场 FX 图标（2026-11-20）：有主动效果且此刻可用（任一主动
                                            // 效果过 EffectExecutor.CanActivate 单源预检——时点/横置代价/
                                            // 沉默/沉睡/过载/发动条件/费用/目标域；网络快照=近似口径）
-        public bool HasAura;   // 有链接光环效果（聚合缓存 LinkAuras 非空——结界光环环显隐，2026-10-14）
+        public bool HasAura;   // 有链接光环效果（聚合缓存 LinkAuras 非空——建筑光环环显隐，2026-10-14）
         public int? BasePower, BaseLife; // 印刷基础攻/血（卡表原值；2026-10-15 战场头顶属性配色：
                                          // 持平=白/低于=红/高于=绿；查表 miss=null 恒白）
         public int Armor;                // 护甲指示物层数（KeywordRules.ArmorCounter；2026-10-16
@@ -59,10 +59,12 @@ namespace SynergyUI
         public string LandTokensText;
         public bool IsDead;         // 战场尸体（标死未收）
 
-        public bool IsTapped => Runtime != null && Runtime.IsTapped;
+        public bool IsTapped => Runtime != null && Runtime.IsTapped; // 仅地牌：地牌耗用态（生物横置已退役）
+        /// <summary>生物力竭（2026-12-25 体力规则）：体力上限 >0 且余额 ≤0——不死亡不离场，仅不能耗体行动。</summary>
+        public bool IsExhausted => Runtime != null && Runtime.MaxStamina > 0 && Runtime.Stamina <= 0;
         public bool IsFrozen => Runtime != null && Runtime.IsFrozen;
         public string StatsText => Runtime != null
-            ? $"{Runtime.Power}/{Runtime.Life}" + (IsTapped ? " 横" : "") + (IsFrozen ? " 冻" : "") + (IsDead ? " †" : "")
+            ? $"{Runtime.Power}/{Runtime.Life}" + (Runtime.MaxStamina > 0 ? $" 体{Runtime.Stamina}/{Runtime.MaxStamina}" : "") + (IsExhausted ? " 竭" : "") + (IsFrozen ? " 冻" : "") + (IsDead ? " †" : "")
             : "";
     }
 
@@ -70,12 +72,13 @@ namespace SynergyUI
     public sealed class BattlePlayerView
     {
         public string Name = "";
-        public int Life, MaxHealth, DeckCount, HandCount, GraveyardCount, FatigueCount, LandCap;
+        // 2026-12-25 定稿版墓地移除：GraveyardCount 字段退役，UI 侧只保留 ExileCount
+        //（本地=Zone.Exile 实数、网络=PlayerState.ExileCount；PlayerState.GraveyardCount 墓碑恒 0 不读）
+        public int Life, MaxHealth, DeckCount, HandCount, ExileCount, FatigueCount, LandCap;
         public string BankText = "—";
         public int[] WalletByColor = new int[ElementCost.Length]; // 临时钱包逐色余额（2026-10-14 上盘：
                                                                   // 地牌格「剩余」并入钱包该色、技能格黑白数字源）
-        public BattleCardView Skill; // 英雄技能卡（FieldZone）
-        public int HeroSkillEffectIndex; // 预选主动效果序号（0 基准；网络=PlayerState 同源）
+        // 2026-12-25 定稿版：角色技能系统整链删除——Skill（英雄技能卡）/ HeroSkillEffectIndex 字段退役
         public bool IsAI;
         public int HeroAttack; // 角色攻击力=HeroAttackCounter 弹药层数（2026-10-10 角色参战收口：0=无攻击资格，3D HUD 消费）
         public int Armor;      // 角色护甲层数（ArmorCounter 指示物；2026-10-16 立柱生命「(+x)」后缀显示）
@@ -144,8 +147,7 @@ namespace SynergyUI
         private static readonly Dictionary<ManaType, string> ManaNames = new Dictionary<ManaType, string>
         {
             { ManaType.Gray, "灰" }, { ManaType.Red, "红" }, { ManaType.Blue, "蓝" },
-            { ManaType.Green, "绿" },
-            { ManaType.Any, "任意" }, // 万能货币（2026-10-23）：钱包串显示「任意N」（白/黑已删 2026-10-28 P2）
+            { ManaType.Green, "绿" }, // 「任意」已随 2026-12-25 定稿版彩元素移除删除（白/黑 2026-10-28 P2 已删）
         };
 
         public static string PhaseZh(PhaseType p) => CardCore.MatchLogRenderer.PhaseZh(p);
@@ -161,13 +163,13 @@ namespace SynergyUI
 
         private static readonly Dictionary<Cardtype, string> SupertypeNames = new Dictionary<Cardtype, string>
         {
-            { Cardtype.Creature, "生物" }, { Cardtype.Spell, "法术" }, { Cardtype.Enchantment, "结界" },
+            { Cardtype.Creature, "生物" }, { Cardtype.Spell, "奇迹" }, { Cardtype.Enchantment, "建筑" },
             { Cardtype.Artifact, "装备" }, { Cardtype.Land, "地" },
         };
 
         public static string SupertypeZh(Cardtype t) => SupertypeNames.TryGetValue(t, out var s) ? s : t.ToString();
 
-        // 英雄技能卡中文名映射已删（2026-10-07 卡牌化）：技能=构筑标记的真实结界卡，
+        // 英雄技能卡中文名映射已删（2026-10-07 卡牌化）：技能=构筑标记的真实建筑卡，
         // 名字/费用走 CardCatalog 正常解析（旧 HEROSKILL_* 合成 ID 随三色硬编码技能退役）。
 
         // ---- 箭头：卡面六向（HexDirection）→ 屏幕六向位 ----
@@ -230,9 +232,9 @@ namespace SynergyUI
             if (s.LockedColor >= 0)
                 v.LandTokensText = $"锁:{ManaZh((ManaType)s.LockedColor)}";
 
-            // 2026-10-16 修（结界悬停无信息根因）：非生物卡不再按 Life<=0 误判为战场尸体——
-            // 无生命单位（结界/装备）_life 恒 0（耐久在指示物）、法术无生命字段，死亡由离场表达
-            //（耐久归零 Smashed 直毁入墓/法术结算即走），在场即活；data==null（token/临时卡）保守沿用旧口径。
+            // 2026-10-16 修（建筑悬停无信息根因）：非生物卡不再按 Life<=0 误判为战场尸体——
+            // 无生命单位（建筑/装备）_life 恒 0（耐久在指示物）、奇迹无生命字段，死亡由离场表达
+            //（耐久归零 Smashed 直毁入除外区〔2026-12-25 墓地移除〕/奇迹结算即走），在场即活；data==null（token/临时卡）保守沿用旧口径。
             v.IsDead = data != null && data.Supertype != Cardtype.Creature ? false : s.Life <= 0;
             v.Armor = Math.Max(0, s.Counters?
                 .FirstOrDefault(c => c.Key == CardCore.Attribute.KeywordRules.ArmorCounter)?.Value ?? 0);
@@ -348,10 +350,11 @@ namespace SynergyUI
             v.MaxHealth = p.MaxHealth;
             v.IsAI = p.IsAI;
             v.DeckCount = Count(core, p, Zone.Deck);
-            // S3b 手牌口径（六处同源）：HUD 手牌数=可用手牌（剔除施放中）——与手牌扇 SelfHand/
-            // 网络 HandCount/观测 g[5]/手牌上限同口径（本地局曾含施放中卡致 HUD 比扇子多 1 张）。
+            // S3b 手牌口径（五处同源）：HUD 手牌数=可用手牌（剔除施放中）——与手牌扇 SelfHand/
+            // 网络 HandCount/观测 g[5]同口径（本地局曾含施放中卡致 HUD 比扇子多 1 张；手牌上限已随
+            // 2026-12-25 定稿版整链删除，不再是口径之一）。
             v.HandCount = UsableHandCountLocal(core, p);
-            v.GraveyardCount = Count(core, p, Zone.Graveyard);
+            v.ExileCount = Count(core, p, Zone.Exile); // 2026-12-25 墓地移除：弃牌/无效牌/结算完奇迹/死亡统一进 Exile
             v.FatigueCount = p.FatigueCount;
             v.LandCap = core.ElementPool.GetLandCap(p);
             v.BankText = BankTextLocal(core, p);
@@ -361,22 +364,7 @@ namespace SynergyUI
             v.Armor = Math.Max(0, p.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter));
             v.Counters = p.EnumerateCounters() // 角色层全量指示物（滤 0 层——展示口径与卡快照一致）
                 .Select(kvp => new CounterEntryDTO { Key = kvp.Key, Value = kvp.Value }).ToArray();
-            v.HeroSkillEffectIndex = p.HeroSkillEffectIndex;
-
-            var skill = HeroSkillSystem.ResolveSkillCard(core, p);
-            if (skill != null)
-            {
-                v.Skill = FromRuntime(SerializableRuntimeCardState.FromCard(skill), skill, core.Player2 == p);
-                // 技能栏费用=各主动效果的派生发动价（2026-10-15 改版：技能=法术可挂 1~3 效果——
-                // 多效果显示「最低~最高」区间，发动时弹窗择一现付；单效果只显示该价）。
-                // 2026-11-01 锚价现付定案：引擎发动扣费同源此价——单效果直显逐色实价（不再折灰总额）
-                var anchorCosts = HeroSkillSystem.SkillEffectsOf(skill)
-                    .Select(fx => CostDerivationService.DeriveElementCosts(fx))
-                    .Where(c => c != null).ToList();
-                if (anchorCosts.Count == 0) v.Skill.CostText = "0";
-                else if (anchorCosts.Count == 1) v.Skill.CostText = CostTextOf(anchorCosts[0]);
-                else v.Skill.CostText = $"{anchorCosts.Min(c => c.Total):0.#}~{anchorCosts.Max(c => c.Total):0.#}";
-            }
+            // 2026-12-25 定稿版：角色技能系统整链删除——不再解析技能卡/技能栏费用
         }
 
         private static BattleCardView UnitViewLocal(GameCore core, BoardState board, Card card, Player owner,
@@ -452,8 +440,9 @@ namespace SynergyUI
         private static int Count(GameCore core, Player p, Zone z)
             => core.ZoneManager.GetCards(p, z)?.Count ?? 0;
 
-        /// <summary>可用手牌数（S3b 口径·六处同源之一）：剔除施放中的卡（IsPendingCast 单口）——
-        /// 与 SelfHand 扇区过滤、NetSnapshotBuilder.UsableHand、观测 g[5]/g[6]、手牌上限同式。</summary>
+        /// <summary>可用手牌数（S3b 口径·五处同源之一）：剔除施放中的卡（IsPendingCast 单口）——
+        /// 与 SelfHand 扇区过滤、NetSnapshotBuilder.UsableHand、观测 g[5]/g[6] 同式（手牌上限口径已随
+        /// 2026-12-25 定稿版整链删除）。</summary>
         private static int UsableHandCountLocal(GameCore core, Player p)
         {
             var hand = core.ZoneManager.GetCards(p, Zone.Hand);
@@ -555,14 +544,13 @@ namespace SynergyUI
             v.MaxHealth = ps.MaxHealth;
             v.DeckCount = ps.DeckCount;
             v.HandCount = ps.HandCount;
-            v.GraveyardCount = ps.GraveyardCount;
+            v.ExileCount = ps.ExileCount; // 2026-12-25 墓地移除：PlayerState.GraveyardCount 墓碑恒 0 不读
             v.FatigueCount = ps.FatigueCount;
             v.LandCap = ps.LandCap;
             v.IsAI = ps.IsAI;
             v.HeroAttack = Math.Max(0, ps.Counters?.FirstOrDefault(c => c.Key == CardCore.Attribute.CounterRules.HeroAttackCounter)?.Value ?? 0);
             v.Armor = Math.Max(0, ps.Counters?.FirstOrDefault(c => c.Key == CardCore.Attribute.KeywordRules.ArmorCounter)?.Value ?? 0);
             v.Counters = ps.Counters; // 角色层全量指示物（协议已携带，直接回填视图模型）
-            v.HeroSkillEffectIndex = ps.HeroSkillEffectIndex;
             v.BankText = ps.ElementBank == null || ps.ElementBank.Length == 0 ? "—"
                 : string.Join(" ", ps.ElementBank
                     .Where(e => e.Value > 0)
@@ -571,9 +559,7 @@ namespace SynergyUI
                 if (e.ManaType >= 0 && e.ManaType < v.WalletByColor.Length)
                     v.WalletByColor[e.ManaType] = e.Value;
 
-            var fields = ZoneCardsNet(snap, seat, Zone.FieldZone);
-            if (fields.Length > 0)
-                v.Skill = FromRuntime(fields[0], null, seat != snap.ViewerSeat);
+            // 2026-12-25 定稿版：角色技能系统整链删除——不再从 FieldZone 快照取技能卡
         }
 
         private static void FillUnitsNet(List<BattleCardView> list, MsgGameStateSync snap, int seat,
@@ -658,9 +644,9 @@ namespace SynergyUI
             int ownerSeat, MsgGameStateSync snap)
         {
             bool ownerMain = snap.ActiveSeat == ownerSeat && (PhaseType)snap.CurrentPhase == PhaseType.Main;
-            view.CanAttackNow = view.AttackAbility && !s.IsTapped && s.Power > 0 && ownerMain;
+            view.CanAttackNow = view.AttackAbility && s.Stamina > 0 && s.Power > 0 && ownerMain; // 2026-12-25 体力规则：力竭不可宣攻
             view.IsGuarding = view.GuardAbility;
-            view.HasUsableActiveEffect = HasActiveEffectData(s.ID) && !s.IsTapped && ownerMain;
+            view.HasUsableActiveEffect = HasActiveEffectData(s.ID) && s.Stamina > 0 && ownerMain;
         }
 
         /// <summary>卡表是否带主动效果（网络 FX 图标近似用；本地走引擎单源预检）。</summary>
@@ -722,7 +708,7 @@ namespace SynergyUI
         private static SerializableRuntimeCardState FindCardState(MsgGameStateSync snap, NetEntityRef src, int seat)
         {
             if (src == null || src.IsPlayer) return null;
-            foreach (var zone in new[] { Zone.Hand, Zone.Battlefield, Zone.Graveyard, Zone.Deck })
+            foreach (var zone in new[] { Zone.Hand, Zone.Battlefield, Zone.Exile, Zone.Deck }) // 2026-12-25 墓地移除：Graveyard→Exile
                 foreach (var s in ZoneCardsNet(snap, seat, zone))
                     if (s != null && s.RuntimeId == src.RuntimeId) return s;
             return null;

@@ -295,15 +295,16 @@ namespace CardCore.AI
             public bool Kills;
             /// <summary>自己是否会在反击中阵亡。</summary>
             public bool Dies;
-            /// <summary>净收益（费）= 击杀价值 − 阵亡损失 − 0.5（存活时付 Φ 横置；阵亡不付）。</summary>
+            /// <summary>净收益（费）= 击杀价值 − 阵亡损失 − 0.5（存活时付 Φ 力竭/耗体状态价；阵亡不付）。</summary>
             public float Gain;
             /// <summary>目标威胁（实时攻击力）——同收益时的次级排序键。</summary>
             public int Threat;
         }
 
         /// <summary>
-        /// 预估 unit 攻击 enemy 的收益（近似模型：只建模横置/警戒/缴械/先攻/连击/剧毒）。
-        /// 2026-12-01 起价值取场塑形值（内容价）；2026-12-03 B 口径：横置 −0.5 进 Φ、
+        /// 预估 unit 攻击 enemy 的收益（近似模型：只建模缴械/先攻/连击/剧毒）。
+        /// 2026-12-25 体力规则：力竭（原横置）仍反击，原「横置者只能挨打、警戒例外」分支删除。
+        /// 2026-12-01 起价值取场塑形值（内容价）；2026-12-03 B 口径：耗体 −0.5 进 Φ、
         /// 攻击/守卫 +0.5 行为奖励删除——净机会成本仍是 0.5（「塑形收益要盖过 0.5 才值得动」），
         /// 旧 (攻+血)/2 与 1 费成本示例已废。
         /// </summary>
@@ -318,9 +319,9 @@ namespace CardCore.AI
             int enemyLife = enemy.GetLife() + enemy.GetEffectiveCounterCount(KeywordRules.ArmorCounter)
                             + enemy.GetEffectiveCounterCount(KeywordRules.TempArmorCounter);
 
-            // 反击资格（镜像 CombatSystem.ResolvePair）：横置者只能挨打，警戒例外；缴械压制目标反击。
-            bool canCounter = (!enemy.IsTapped() || enemy.HasKeyword(KeywordRules.Vigilance))
-                              && !unit.HasKeyword(KeywordRules.Disarm);
+            // 反击资格（镜像 CombatSystem.ResolvePair）：2026-12-25 体力规则下力竭仍反击（受击常规反击保留），
+            // 原「横置者只能挨打 / 警戒例外」分支删除；缴械压制目标反击。
+            bool canCounter = !unit.HasKeyword(KeywordRules.Disarm);
             bool myFirst = unit.HasKeyword(KeywordRules.FirstStrike) || unit.HasKeyword(KeywordRules.DoubleStrike);
             bool enemyFirst = enemy.HasKeyword(KeywordRules.FirstStrike) || enemy.HasKeyword(KeywordRules.DoubleStrike);
             int myDamage = myPower * (unit.HasKeyword(KeywordRules.DoubleStrike) ? 2 : 1);
@@ -338,7 +339,7 @@ namespace CardCore.AI
 
             float gain = (kills ? UnitValue(core, enemy) : 0f)
                          - (dies ? UnitValue(core, unit) : 0f)
-                         - (dies ? 0f : AttackTempoCost); // 阵亡不付横置（Φ 里卡已移除；2026-12-03 B 口径）
+                         - (dies ? 0f : AttackTempoCost); // 阵亡不付耗体状态价（Φ 里卡已移除；2026-12-03 B 口径）
             return new TradeEvaluation
             {
                 Target = enemy, Kills = kills, Dies = dies, Gain = gain, Threat = enemyPower
@@ -392,31 +393,10 @@ namespace CardCore.AI
             return combat.CanAttackTarget(unit, opp, me) ? opp : null;
         }
 
-        /// <summary>英雄技能是否发动（2026-10-15 改版：技能=技能区法术、每回合一次=横置闸）：
-        /// 技能卡在场、未横置、未被沉默，且**任一**主动效果的派生费用可付（含自动横置地牌）→ 发动
-        ///（多效果卡由 ActivateAsync 按序号发首个可付项，SimpleAI 同步取序号 0——启发式不挑模式）。
-        /// 效果语义不按技能特判——目标域非空等由 HeroSkillSystem.ActivateAsync 的 CanActivate 预检统一守卫。</summary>
-        public virtual bool WantHeroSkill(GameCore core, Player me)
-        {
-            var skillCard = HeroSkillSystem.ResolveSkillCard(core, me);
-            if (skillCard == null || skillCard.IsTapped()) return false;
-            if (skillCard.GetEffectiveCounterCount(CounterRules.SilenceCounter) > 0) return false;
-            foreach (var effect in HeroSkillSystem.SkillEffectsOf(skillCard))
-            {
-                var cost = CostDerivationService.DeriveElementCosts(effect);
-                if (cost.IsZero || core.ElementPool.CanPayCostWithAutoTap(cost, me))
-                    return true;
-            }
-            return false;
-        }
-
-        /// <summary>英雄技能是否**先于出牌**（2026-11-01 绿套）：绿慢速的成长要吃满绿地，
-        /// 先甩 1 费填充牌会把绿地榨干——所以 3 费起让技能先落地。默认 false（出牌优先）。</summary>
-        public virtual bool SkillBeforeCards(GameCore core, Player me) => false;
-
-        /// <summary>英雄技能效果选择（2026-11-15 审计 §2.4；2026-11-29 起技能恰好 1 效果、不能抉择）：
-        /// 恒 0，保留签名兼容旧策略覆写；资格卡 effects 恒 1 条。</summary>
-        public virtual int PickHeroSkillEffect(GameCore core, Player me, IReadOnlyList<EffectDefinition> effects) => 0;
+        // 英雄技能八虚钩（WantHeroSkill / SkillBeforeCards / PickHeroSkillEffect / ForceHeroSkill /
+        // OnHeroSkillActivated / AllowHeroSkillActivation / HeroSkillTargets / HeroSkillTargetCap）已随
+        // 2026-12-25 定稿版移除角色技能系统整链删除（HeroSkillSystem / GameActions.ActivateHeroSkill 同批退役；
+        // 派生类 Red/Blue/GreenRamp 的 override 同删）。策略不再有「技能」这一动作源。
 
         /// <summary>响应窗口决策（2026-11-02 AI 响应窗·任务A）：AI 侧响应候选（对手回合连锁窗）
         /// 交策略抉择——返回所选候选即打出/发动；null=不作主（回落内置守卫启发 DefaultAiRespond，
@@ -424,29 +404,12 @@ namespace CardCore.AI
         /// 装配：AiStrategyRegistry 按玩家查表（ResponseWindowService.AiResponder → PickFor）。</summary>
         public virtual ResponseOption PickResponse(GameCore core, Player me, List<ResponseOption> options) => null;
 
-        /// <summary>主动技能/场上能力发动闸（2026-11-15 用户口径）：`SimpleAI` 在「自愿队列 / 场上能力」
+        /// <summary>场上能力/自愿桶发动闸（2026-11-15 用户口径）：`SimpleAI` 在「自愿队列 / 场上能力」
         /// 两条通道发动前先问策略——返回 false 即跳过这次发动。默认 true=与之前同行为。
-        /// 绿套用它把「牺牲」锁进固定脚本（T3 不许祭、T5 按脚本名单献池里全部 + 场上小精灵），
-        /// 否则启发式会一次烧 3 张。</summary>
+        /// 绿套用它给母巢主动召唤加「召唤后挤满单位区不发动」的闸（2026-12-25 起英雄技能「牺牲」
+        /// 已随角色技能系统退役，原「把牺牲锁进固定脚本」的分支同批删除）。</summary>
         public virtual bool AllowVoluntaryActivation(GameCore core, Player me, Card source, string effectName)
             => true;
-
-        /// <summary>固定计划英雄技能（2026-11-16）：true=本拍必须先发动英雄技能，绕过 WantHeroSkill 的启发式。</summary>
-        public virtual bool ForceHeroSkill(GameCore core, Player me) => false;
-
-        /// <summary>英雄技能真正发动成功后回调（2026-11-16）：用于置“本回合已牺牲”状态，避免依赖目标选择路径。</summary>
-        public virtual void OnHeroSkillActivated(GameCore core, Player me) { }
-
-        /// <summary>英雄技能最终发动闸（2026-11-16）：策略层最后一道硬限制，先于实际 ActivateHeroSkill。</summary>
-        public virtual bool AllowHeroSkillActivation(GameCore core, Player me) => true;
-
-        /// <summary>英雄技能的显式目标（2026-11-18 用户定案：技能选牌归**策略**，SimpleAI 只做基础调用）。
-        /// null = 交给引擎自动取；空表 = 本次不发动；非空 = 用这些目标发动。</summary>
-        public virtual List<Entity> HeroSkillTargets(GameCore core, Player me, int effectIndex) => null;
-
-        /// <summary>英雄技能目标数量上限（-1=不限，取全部候选；2026-11-18 用户定案）：
-        /// 绿套「牺牲」用它表达"献到够费就停"，避免一次把地/小精灵全烧光导致回收时被除外。</summary>
-        public virtual int HeroSkillTargetCap(GameCore core, Player me) => -1;
 
         /// <summary>固定计划出牌（2026-11-16）：返回下一张必须按顺序打出的牌；null=计划结束/没有对应牌，
         /// 交给原本的 CardPlayScore。SimpleAI 会把它插到出牌队列最前，跳过留手闸。</summary>

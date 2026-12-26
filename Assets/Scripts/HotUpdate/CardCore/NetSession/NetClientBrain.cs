@@ -23,9 +23,9 @@ namespace CardCore.Network
     /// 决策阶梯（每次机会取第一个可行动作）：
     ///   ①反问应答（不受锁步限制——服务器在等）→ ②栈上让行（优先权在我 → Pass；
     ///   **先于行动方判断**——响应窗口的持有者常非 ActiveSeat，门错位即互相等待死锁）
-    ///   → ③Standby 跳过 → ④Main：横置下一张未横置地（产色=剩余指示物首色）→ 放地
+    ///   → ③Standby 跳过 → ④Main：体力下一张有体力地（产色=剩余指示物首色）→ 放地
     ///   （每回合 1 张，本地卡表判生物资格——地牌资格=卡组正式生物）→ 出牌（手牌快照序，
-    ///   付不起由服务器 Error 拒+本回合拉黑）→ 攻击（首个未横置且本回合未宣战过的己方
+    ///   付不起由服务器 Error 拒+本回合拉黑）→ 攻击（首个有体力且本回合未宣战过的己方
     ///   战场生物 → 对方角色）→ EndTurn。
     /// 卡表查本地 CardCatalog（与客户端本地渲染同源——"线上只传 ID"定案）。
     /// </summary>
@@ -50,7 +50,6 @@ namespace CardCore.Network
         // ---- 回合内状态（快照 CurrentTurn 变化时重置）----
         private int _turnStamp = -1;
         private bool _landDropped;
-        private bool _skillTriedThisTurn;
         private readonly HashSet<uint> _attackedThisTurn = new HashSet<uint>();
         private readonly HashSet<uint> _triedPlayThisTurn = new HashSet<uint>();
 
@@ -129,7 +128,6 @@ namespace CardCore.Network
             {
                 _turnStamp = snap.CurrentTurn;
                 _landDropped = false;
-                _skillTriedThisTurn = false;
                 _attackedThisTurn.Clear();
                 _triedPlayThisTurn.Clear();
             }
@@ -146,7 +144,7 @@ namespace CardCore.Network
 
             if (phase != PhaseType.Main) return;
 
-            // ④-1 横置产色已删（2026-10-11 现取现用：付费时服务器自动横置，bot 无此意图）
+            // ④-1 体力产色已删（2026-10-11 现取现用：付费时服务器自动体力，bot 无此意图）
             // ④-2 放地（每回合 1 张）：手牌首张生物（地牌资格=卡组正式生物）；锁色走缺省主色
             var hand = ZoneCards(snap, MyEngineSeat, Zone.Hand);
             if (!_landDropped)
@@ -157,26 +155,12 @@ namespace CardCore.Network
                     MarkActed();
                     _landDropped = true;
                     channel.Send(NetworkMessageType.IntentAddToElementPool,
-                        new MsgIntentAddToElementPool { CardRuntimeId = creature.RuntimeId });
+                        new MsgIntentAddToElementPool { CardRuntimeId = creature.RuntimeId, ModeIndex = -1 }); // 2026-12-26 修正：ModeIndex 复用为锁色（-1=缺省主色；旧缺省 0=灰 自 D1 灰不可锁地起被拒）
                     return;
                 }
             }
 
-            // ④-2.5 英雄技能（2026-10-21 协议补课后 bot 可用）：FieldZone 技能卡未横置即发动
-            //（effectIndex=0；2026-11-01 锚价现付定案——付不出锚价被拒，走 tried 闸防风暴）。
-            // 失败（无目标/沉默/费用）本回合不重试——与 _triedPlayThisTurn 同口径。
-            if (!_skillTriedThisTurn)
-            {
-                var skill = ZoneCards(snap, MyEngineSeat, Zone.FieldZone).FirstOrDefault(c => !c.IsTapped);
-                if (skill != null)
-                {
-                    MarkActed();
-                    _skillTriedThisTurn = true;
-                    channel.Send(NetworkMessageType.IntentActivateHeroSkill,
-                        new MsgIntentActivateHeroSkill { EffectIndex = 0 });
-                    return;
-                }
-            }
+            // ④-2.5 英雄技能臂已随 2026-12-25 定稿版移除角色技能系统删除
 
             // ④-3 出牌：手牌快照序（每张每回合只试一次——付不起被拒后本回合不重试）
             var play = hand.FirstOrDefault(c => !_triedPlayThisTurn.Contains(c.RuntimeId));
@@ -194,9 +178,9 @@ namespace CardCore.Network
                 return;
             }
 
-            // ④-4 攻击：首个未横置、力量>0、本回合未宣战过的己方战场生物 → 对方角色
+            // ④-4 攻击：首个有体力、力量>0、本回合未宣战过的己方战场生物 → 对方角色
             var attacker = ZoneCards(snap, MyEngineSeat, Zone.Battlefield)
-                .FirstOrDefault(c => !c.IsTapped && c.Power > 0 && !_attackedThisTurn.Contains(c.RuntimeId));
+                    .FirstOrDefault(c => c.Stamina > 0 && c.Power > 0 && !_attackedThisTurn.Contains(c.RuntimeId));
             if (attacker != null)
             {
                 MarkActed();

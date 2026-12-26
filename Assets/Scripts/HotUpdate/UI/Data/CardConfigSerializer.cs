@@ -198,6 +198,7 @@ namespace SynergyUI
                 illustration = card.Illustration ?? "",
                 power = card.Power ?? 0,
                 life = card.Life ?? 0,
+                stamina = card.Stamina ?? 0, // 体力（2026-12-25 定稿版）：0=未填省略
                 costList = new List<float>(), // 位置数组（2026-10-04：下标=ManaType 枚举序号），下方逐位回填
                 keywords = unmappedKeywords,
                 tags = card.Tags != null ? new List<string>(card.Tags) : new List<string>(),
@@ -213,7 +214,7 @@ namespace SynergyUI
                     : null, // 空表不写列（向后兼容旧 JSON）
                 durability = card.Durability,
                 // 场地标记 isField 已随 2026-12-03 场地概念移除：不再发射/读取
-                speedBonus = card.SpeedBonus, // 卡型速度：法术提速份额（2026-10-15 缺省 2=剩余全投提速；结界/生物恒 0）
+                speedBonus = card.SpeedBonus, // 卡型速度：奇迹提速份额（2026-10-15 缺省 2=剩余全投提速；建筑/生物恒 0）
                 // 系统动作资格位（2026-11-06 opt-in 改版）：攻/守正向拷贝——漏拷则 Save 后
                 // 永远 false，资格/计价全错。
                 attackAbility = card.AttackAbility,

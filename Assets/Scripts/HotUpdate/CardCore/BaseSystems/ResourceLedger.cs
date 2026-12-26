@@ -122,8 +122,8 @@ namespace CardCore
                 return;
             if (e.PaidCost != null)
             {
-                // 2026-10-11 现取现用：TapsTaken 改从支付事件计——PaidCost 含系统横置贡献
-                //（横置不发 GainEvent），以 ElementsPaid 同源口径近似（每次支付≈一次系统横置批）
+                // 2026-10-11 现取现用：TapsTaken 改从支付事件计——PaidCost 含系统体力贡献
+                //（体力不发 GainEvent），以 ElementsPaid 同源口径近似（每次支付≈一次系统体力批）
                 rec.ElementsPaid += (int)e.PaidCost.Values.Sum();
                 rec.TapsTaken++;
             }

@@ -6,7 +6,7 @@ namespace SynergyUI
     public sealed partial class BattleFieldView
     {
         /// <summary>模型池根（2026-12-14）：挂 _root 下，池中对象 SetActive(false) 隐藏；随战场视图 Dispose 一起销毁。
-        /// 池键=MonsterModelResolver 返回的 prefab；只池化生物 prefab 模型（结界/占位胶囊不走此池）。</summary>
+        /// 池键=MonsterModelResolver 返回的 prefab；只池化生物 prefab 模型（建筑/占位胶囊不走此池）。</summary>
         private Transform ModelPoolRoot
         {
             get

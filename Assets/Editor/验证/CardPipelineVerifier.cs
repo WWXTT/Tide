@@ -11,7 +11,7 @@ namespace CardCore.Editor
 {
     /// <summary>
     /// 端到端验证：读配置 → 组卡 → 真实对局中打出并结算。
-    /// 覆盖法术（火球术 DealDamage+DrawCard）与生物（古树守卫，配置驱动血量、可被伤害效果击杀）。
+    /// 覆盖奇迹（火球术 DealDamage+DrawCard）与生物（古树守卫，配置驱动血量、可被伤害效果击杀）。
     /// 棋盘层（TestBoard）：布局常量 → 六边形数学 → 确定性重建（重连语义）→
     /// 发动区流转 → 容量闸门 → _zone 维护回归。
     /// </summary>
@@ -51,17 +51,6 @@ namespace CardCore.Editor
             return e;
         }
 
-        /// <summary>效果原子 + 死亡计数增幅标记（2026-11-20 原子属性化；2026-11-24 口径更新）：
-        /// 原子属性 <c>deathToll=true</c>（与 rand/defer 同级）——无分支载荷、无 Then（奖励引擎退役，
-        /// 计数留作该原子 {value} 的增幅）；计价=基价 +2 开启费（CostDerivationService.DeathTollEnableFee）、
-        /// 手牌累计**无上限**（旧「engineParam=9 满9 / 0 满6」与 ×4 总费口径均退役）。</summary>
-        static AtomicEffectEntry AmpAtom(AtomicEffectType trunk, int value)
-        {
-            var e = AtomRefs.New(trunk, value);
-            e.deathToll = true;
-            return e;
-        }
-
         /// <summary>主干原子 + 槽级 Branch 载荷（settle=2 产出条件；如 DmgKillsTarget 读主干 per-target 产出）。</summary>
         static AtomicEffectEntry OutcomeAtom(AtomicEffectType trunk, int value,
             string outcomeId, params AtomicEffectEntry[] then)
@@ -91,22 +80,13 @@ namespace CardCore.Editor
             return e;
         }
 
-
-        /// <summary>验证器专用手牌上限解除（B1·2026-11-18 手牌上限改版夹具适配）：+64 使入手闸
-        /// 恒不过限——大量 InjectCard/container.Add 把卡塞进**非回合方**手牌（起手 7=上限 7，
-        /// 满员即被「改投除外区」吞掉，26 项级联红）。规则本身另有专项覆盖：
-        /// NetProtocolLoopbackVerifier §3b（缩水兜底）与 TideSim --hand-overflow-probe（改投除外区）。</summary>
-        private sealed class VerifierHandLimitRelief : IHandLimitModifier
-        {
-            public int Modify(Player p, int currentLimit) => currentLimit + 64;
-        }
+        // 验证器专用手牌上限解除 VerifierHandLimitRelief（B1·2026-11-18）已随 2026-12-25 定稿版
+        // 「手牌上限整链删除」一并删除：RuleHooks.GetHandLimit/RegisterHandLimitModifier/
+        // IHandLimitModifier 均已不存在，InjectCard/container.Add 入手不再有上限闸。
 
         [MenuItem("Tools/端到端验证")]
         public static void RunVerification()
         {
-            // B1：注册→主体→finally 注销（异常也不泄漏进编辑器常驻注册表）
-            var relief = new VerifierHandLimitRelief();
-            RuleHooks.RegisterHandLimitModifier(relief);
             var prevWarningFilter = CardCore.TideLog.WarningFilter;
             CardCore.TideLog.WarningFilter = IsExpectedFixtureWarning;
             CardCore.TideLog.ResetSuppressedWarnings();
@@ -115,7 +95,6 @@ namespace CardCore.Editor
             {
                 var suppressed = CardCore.TideLog.SuppressedWarnings;
                 CardCore.TideLog.WarningFilter = prevWarningFilter;
-                RuleHooks.UnregisterHandLimitModifier(relief);
                 if (suppressed > 0)
                     Debug.Log($"[Verify] 测试夹具预期告警 {suppressed} 条（已抑制，仅验证器作用域）");
             }
@@ -326,8 +305,7 @@ namespace CardCore.Editor
             TestBranchEngines(core, p1, p2);
             Crumb("→TestTierConsolidation");
             TestTierConsolidation(core, p1, p2);
-            Crumb("→TestHeroSkills");
-            TestHeroSkills(core, p1, p2);
+            // TestHeroSkills 段已随 2026-12-25 定稿版移除角色技能系统删除（CardPipelineVerifier.Skills.cs 整文件删）。
             Crumb("→TestEquipment");
             TestEquipment(core, p1, p2);
 
@@ -337,7 +315,7 @@ namespace CardCore.Editor
             Crumb("→TestDeathAtoms");
             TestDeathAtoms(core, p1, p2);
 
-            // 三轨制（2026-09-09）：来源归因（法术=角色）
+            // 三轨制（2026-09-09）：来源归因（奇迹=角色）
             Crumb("→TestAttribution");
             TestAttribution(core, p1, p2);
 
@@ -367,7 +345,7 @@ namespace CardCore.Editor
             core.InitGame(sbaDeck1, sbaDeck2);
             TestSbaWindow(core, core.Player1, core.Player2);
 
-            // 三类卡型定案回归（2026-10-02）：法术同折/结界耐久/域数据/攻击显式化——自开新局
+            // 三类卡型定案回归（2026-10-02）：奇迹同折/建筑耐久/域数据/攻击显式化——自开新局
             Crumb("→TestThreeCardTypes");
             TestThreeCardTypes(core, core.Player1, core.Player2);
 
@@ -407,7 +385,7 @@ namespace CardCore.Editor
         /// 新总线。
         /// 收尾停在「新核心已挂当前总线」的一致态——本段**不得只丢总线收尾**：同一编辑器域里后续跑的
         /// 验证器复用核心单例，只丢总线＝它们的新对局没人消费回合事件（2026-12-13 实测：绿循环 M2 入口
-        /// 报 skill-tapped、回环手牌上限弃牌不触发）。</summary>
+        /// 报 skill-tapped、回环手牌上限弃牌不触发〔手牌上限链已于 2026-12-25 整删，仅为历史现象记录〕）。</summary>
         private static void TestBusRebindAfterReset()
         {
             var handlersField = typeof(EventManager).GetField("_broadcastHandlers",
@@ -467,14 +445,14 @@ namespace CardCore.Editor
         /// - 主阶段补地牌：可用（未横置）状态入场，张数受上限约束
         /// - 手动横置自选色：颜色限于地牌自身构成；每地牌每回合周期一次
         /// - 费用门槛已退役（2026-10-16）：上限只限元素产出（入池张数），使用侧钱包无钳
-        /// - 结束阶段：未横置地牌自动产 1 灰；耗尽进墓后槽位空出可补充
+        /// - 结束阶段：未横置地牌自动产 1 灰（旧「耗尽→墓地→补充」循环已随指示物退役：地牌常驻不耗竭）
         /// - 己方回合开始地牌恢复；台账逐行 LandCap 与产出计数
         /// 结束时游戏停在 p1 的第 3 回合主阶段。
         /// </summary>
         /// <summary>
         /// 验证器本地合成夹具卡（2026-09-14：内联 JSON **新引用化格式**，自 TestDecks 历史恢复——
         /// 原子=表行 refId+增量。测引擎不测数据，不污染正式表；读心预言缺席见 TestSpellBranch 注记）。
-        /// 2026-10-15 三类卡改版：法术效果一律主动（TriggerTiming=19 Activate_Active），
+        /// 2026-10-15 三类卡改版：奇迹效果一律主动（TriggerTiming=19 Activate_Active），
         /// 多效果=施放时 modeIndex 三选一（内嵌 choices 分支已废）；链接光环测试=双箭头双光环。
         /// 火球术=双主动效果（mode0 伤害 / mode1 抽牌——旧「双效果并发全发」语义随施放抉择改版退役）。
         /// </summary>
@@ -483,7 +461,7 @@ namespace CardCore.Editor
             // refId 动态解析（2026-10-16 教训：原子表行换号（DrawCard 120ad4d1→e5e2e116）会令夹具悬空
             // ——原子被剔、断言级联。占位符 @枚举名 装载前替换现行 HashId，免疫再换号。
             // 2026-11-06 卫生：costList 全部 4 位现行格式；链接光环测试=Enchantment（2026-10-15
-            // 连接光环专属结界定案时 Creature 形态会被构筑期拦截报 Error；2026-12-13 连接光环已开放
+            // 连接光环专属建筑定案时 Creature 形态会被构筑期拦截报 Error；2026-12-13 连接光环已开放
             // 生物载体、该拦截删除——夹具维持 Enchantment 不动，规则断言见 P9-11d/P9-13b）。
             // 2026-12-01：DealDamage 实例域改「对方角色」（模式0打 p2——旧「对方战场:生物」在 2.5c
             // 域严格校验下与声明目标 p2 错配，「无合法目标」被拒）。
@@ -578,7 +556,7 @@ namespace CardCore.Editor
             Assert(!core.ElementPool.TryAddToPool(freeLand, p1, ManaType.Blue, out var freeLandWhy)
                    && freeLandWhy != null && freeLandWhy.Contains("0费"),
                    $"0 费禁地：权威校验口 TryAddToPool 拒且原因含「0费」（实际：{freeLandWhy}）");
-            core.ZoneManager.MoveCard(freeLand, p1, Zone.Hand, Zone.Graveyard); // 段界卫生
+            core.ZoneManager.MoveCard(freeLand, p1, Zone.Hand, Zone.Exile); // 段界卫生
 
             // T1 地牌选 ≥2 指示物的生物（总费用=指示物总量）：T3「回合开始恢复」断言要求
             // T1 地牌产一次后仍在池——1 指示物地产出即耗尽离池。2026-09-20 确定性修复：
@@ -593,7 +571,9 @@ namespace CardCore.Editor
                 core.ZoneManager.GetZoneContainer(p1).Add(land1, Zone.Hand);
                 hand1.Add(land1);
             }
-            else land1 = creatures.FirstOrDefault(c => TotalCost(c) >= 2) ?? creatures[0];
+            // 2026-12-26：新计价下不少生物推导费为纯灰（灰不可锁地 → GetLandColorChoices 空）——地牌候选须有可锁色
+            else land1 = creatures.FirstOrDefault(c => TotalCost(c) >= 2 && CardCore.ElementPoolSystem.GetLandColorChoices(c).Count > 0)
+                ?? creatures.FirstOrDefault(c => CardCore.ElementPoolSystem.GetLandColorChoices(c).Count > 0) ?? creatures[0];
             Assert(GameActions.AddToElementPool(core, p1, land1), "主阶段放地牌成功");
 
             var pooled1 = core.ElementPool.GetPooledCards(p1);
@@ -606,15 +586,15 @@ namespace CardCore.Editor
             // 锁色定案（2026-10-11）：入池锁定主色（费用份额最多色）；显式非法色拒绝
             var choices1 = CardCore.ElementPoolSystem.GetLandColorChoices(land1);
             Assert(choices1.Count > 0 && pooled1[0].LockedColor == choices1[0], "地牌入池锁定主色（份额最多色）");
-            Assert(!core.ElementPool.AddCardToPool(land1, p1, ManaType.Any),
-                   "显式非法锁色拒绝（Any 万能货币不可锁——候选恒不含 Any；2026-10-28 P2 后白/黑席位已删）——直接调池校验口");
+            Assert(!core.ElementPool.AddCardToPool(land1, p1, ManaType.Gray),
+                   "显式非法锁色拒绝（灰不可锁地——2026-12-23 D1；Any/白/黑席位已删 2026-12-25 / 2026-10-28）——直接调池校验口");
 
             // 现取现用：无手动横置——付费时系统按账单自动横置（每地牌每回合一次）
             // 2026-10-16 口径：地牌上限只限元素产出（入池张数），不限使用——钱包无钳、
             // 总费用 > 上限的卡照打（旧「费用门槛」断言随 CanAfford 总闸删除退役）。
             // 2026-11-06 充能 opt-in 后弃「起手扫 1 费卡」：全池卡面费 +1 灰使原 1 费卡全变 2，
-            // 卡面恰 1 的只剩「原 0 费 + 充能灰」的法术——主动效果锚价现付，实际账单 2~3，
-            // T1 单地（上限 1）付不出（实测教学法术·43：账单 灰1红1，红无来源拒付）。
+            // 卡面恰 1 的只剩「原 0 费 + 充能灰」的奇迹——主动效果锚价现付，实际账单 2~3，
+            // T1 单地（上限 1）付不出（实测教学奇迹·43：账单 灰1红1，红无来源拒付）。
             // 2026-11-15 P0 夹具校准：旧版=1/1+攻守声明（账单靠「充能灰 1」），充能 2026-11-05
             // 动作化免元素后口径湮灭→0 费（打出不横置=两断言连挂）。改挂**非主动** OnPlay 效果
             // SetPower(灰锚 1 点) value=1 domain=自己：主动效果锚价不进卡费，只有非主动效果才进
@@ -649,10 +629,10 @@ namespace CardCore.Editor
                 Assert((int)oneFeeBill.Total == 1 && oneFeeBill[ManaType.Gray] >= 1f,
                        "一费夹具钉死：实际施放账单恰 1 灰（防免费底口径漂移静默归零成 0 费）");
                 Assert(PlayCardSync(core, p1, oneFee, null), "1 费卡打出（系统自动横置地牌支付）");
-                Assert(pooled1[0].IsTapped, "付费后地牌横置（现取现用·每回合周期一次）");
-                // 战场残留送墓（同 TestSleep 收尾惯例）：生物留场会污染后续段落「场上唯一候选」
-                // 假设（实测挤掉定长沉睡的自动代选→0 层）；历史基线此处打出多为法术（结算即入墓）从未暴露。
-                core.ZoneManager.MoveCard(oneFee, p1, Zone.Battlefield, Zone.Graveyard);
+                Assert(pooled1.Count > 0 && pooled1[0].IsTapped, "付费后地牌横置（现取现用·每回合周期一次）");
+                // 战场残留送除外区（同 TestSleep 收尾惯例）：生物留场会污染后续段落「场上唯一候选」
+                // 假设（实测挤掉定长沉睡的自动代选→0 层）；历史基线此处打出多为奇迹（结算即入除外区）从未暴露。
+                core.ZoneManager.MoveCard(oneFee, p1, Zone.Battlefield, Zone.Exile);
             }
 
             // ---- 结束 T1 → T2：临时钱包清空（现取现用定案）+ 全局曲线随回合数推进 ----
@@ -696,7 +676,7 @@ namespace CardCore.Editor
                 Assert(!pc2.IsTapped, "结束阶段无自动产出（未横置保持——产色只发生在付费步）");
                 Assert(core.ElementPool.GetPool(p2).TempElements[pc2.LockedColor] == before2,
                        "结束阶段不产色入钱包");
-                Assert(!core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(oneCost), "地牌未进墓地");
+                Assert(!core.ZoneManager.GetCards(p2, Zone.Exile).Contains(oneCost), "地牌未进除外区");
             }
             else
             {
@@ -732,11 +712,10 @@ namespace CardCore.Editor
         }
 
         /// <summary>全色灌满（2026-10-24 Any 定案配套；2026-10-28 P2 后=灰红蓝绿四色）：**Any 恒 0**——
-        /// 万能货币不进「满钱包」环境（否则各链尾 Any 垫付会让「缺色拒付/优先序」类断言失真）。
-        /// 清零环境仍走 AllManaTypes() 全枚举（Any 必须被清）；测 Any 的断言显式设置。</summary>
+        /// 四色满钱包（万能货币已随 2026-12-25 彩元素移除删除，不再需要剔除）。</summary>
         private static void FillSixColors(PlayerElementPool pool, int n)
         {
-            foreach (var t in AllManaTypes()) pool.TempElements[t] = t == ManaType.Any ? 0 : n;
+            foreach (var t in AllManaTypes()) pool.TempElements[t] = n;
         }
 
         /// <summary>测试费用构造（2026-10-04 位置数组化）：替代旧 Dictionary 初始化器——
@@ -797,7 +776,7 @@ namespace CardCore.Editor
             var data = cardsData.FirstOrDefault(c => c.CardName == "火球术");
             Assert(data != null, "火球术配置存在");
             if (data == null) return;
-            // 2026-10-15 施放抉择：法术多主动效果=modeIndex 三选一——伤害/抽牌拆两效果（同体两模式）
+            // 2026-10-15 施放抉择：奇迹多主动效果=modeIndex 三选一——伤害/抽牌拆两效果（同体两模式）
             Assert(data.Effects != null && data.Effects.Count == 2
                    && data.Effects[0].AtomicEffects != null && data.Effects[0].AtomicEffects.Count == 1
                    && data.Effects[0].AtomicEffects[0].refId == CardCore.Attribute.AtomicEffectTable.GetByEnumName(nameof(AtomicEffectType.DealDamage))?.HashId
@@ -820,8 +799,8 @@ namespace CardCore.Editor
                    "火球术模式0打出（施放抉择=伤害）");
             Assert(p2.Life == lifeBefore - 4, $"模式0：对手 Life −4（{lifeBefore}→{p2.Life}）");
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == deckBefore, "模式0：不抽牌（只执行所选模式）");
-            Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(fireball),
-                   "法术结算后入墓地");
+            Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Contains(fireball),
+                   "奇迹结算后入除外区");
 
             // 模式1（抽牌）：同卡另一模式——执行隔离与费用按所选模式
             var fireball2 = new CardWrapper(data);
@@ -833,20 +812,20 @@ namespace CardCore.Editor
             Assert(p2.Life == lifeBefore, "模式1：不造伤害（执行隔离）");
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == deckBefore - 1,
                    "模式1：抽牌生效（牌库 −1）");
-            Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(fireball2),
-                   "模式1：结算后入墓地");
+            Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Contains(fireball2),
+                   "模式1：结算后入除外区");
         }
 
         /// <summary>
-        /// 分支卡经 PlayCard 的端到端（法术执行链回归锚；2026-10-05 两槽定案改原子 Branch 载荷形态）：
-        /// 伤害主干 + DmgKillsTarget 产出条件载荷 → 法术打出 → 扁平路径 per-target 评估 →
-        /// 击杀命中 Then 奖励抽牌（ExecuteThenRewardsAsync——奖励目标隐藏区自结算/无头自动选首）→ 入墓；
+        /// 分支卡经 PlayCard 的端到端（奇迹执行链回归锚；2026-10-05 两槽定案改原子 Branch 载荷形态）：
+        /// 伤害主干 + DmgKillsTarget 产出条件载荷 → 奇迹打出 → 扁平路径 per-target 评估 →
+        /// 击杀命中 Then 奖励抽牌（ExecuteThenRewardsAsync——奖励目标隐藏区自结算/无头自动选首）→ 入除外区；
         /// 元素费只扣一次（执行器 skipElementCost 防双计）。
         /// （旧「读心预言」Steps+宣言门夹具随 DeclareHand 无表行缺位退役——产出条件路径改由本段覆盖。）
         /// </summary>
         private static void TestSpellBranch(GameCore core, Player p1, Player p2, List<CardData> cardsData)
         {
-            // 合成分支法术：3 伤主干（锁对方单位域）+ 击杀产出条件载荷（Then=抽1）
+            // 合成分支奇迹：3 伤主干（锁对方单位域）+ 击杀产出条件载荷（Then=抽1）
             var data = new CardData
             {
                 ID = "VERIFY_BRANCH_SPELL", CardName = "击杀奖励试作", Supertype = Cardtype.Spell,
@@ -855,7 +834,7 @@ namespace CardCore.Editor
             data.Effects.Add(new CardEffectData
             {
                 Id = "VERIFY_BRANCH_MAIN",
-                TriggerTiming = (int)TriggerTiming.Activate_Active, // 法术效果须主动（2026-10-15）
+                TriggerTiming = (int)TriggerTiming.Activate_Active, // 奇迹效果须主动（2026-10-15）
                 SelectionMode = (int)CardCore.SelectionMode.Single,
                 TargetCount = 1,
                 AtomicEffects = new List<AtomicEffectEntry>
@@ -883,12 +862,12 @@ namespace CardCore.Editor
             int redBefore = pool1.TempElements[ManaType.Red];
             var branchSpell = InjectCard(core, p1, data);
 
-            Assert(PlayCardSync(core, p1, branchSpell, new List<Entity> { victim }), "分支载荷法术成功打出");
+            Assert(PlayCardSync(core, p1, branchSpell, new List<Entity> { victim }), "分支载荷奇迹成功打出");
 
             Assert(!victim.IsAlive, "主干伤害击杀目标（3 伤 vs 2 血）");
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == deckBefore - 1,
                    "产出条件命中 → Then 奖励抽 1（扁平路径 per-target 评估，经 PlayCard 真实触发）");
-            Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(branchSpell), "分支法术结算后入墓地");
+            Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Contains(branchSpell), "分支奇迹结算后入除外区");
             Assert(core.ZoneManager.GetCards(p1, Zone.Activation).Count == 0, "结算完成后发动区清空");
             // skipElementCost=true 保证执行器不再对锚价二次扣款——实扣=GetCardCost 单源账单
             //（2026-10-15：账单=卡面费+所选效果锚价，红线锚价随表/时机系数浮动——测试不钉数只钉「只扣一次」）
@@ -901,14 +880,14 @@ namespace CardCore.Editor
             var survivor = SpawnTier(core, p2, 3, 5);
             deckBefore = core.ZoneManager.GetCards(p1, Zone.Deck).Count;
             var branchSpell2 = InjectCard(core, p1, data);
-            Assert(PlayCardSync(core, p1, branchSpell2, new List<Entity> { survivor }), "分支载荷法术第二次打出（不击杀对照）");
+            Assert(PlayCardSync(core, p1, branchSpell2, new List<Entity> { survivor }), "分支载荷奇迹第二次打出（不击杀对照）");
             Assert(survivor.IsAlive && survivor.GetLife() == 2,
                    "对照组：3 伤不致死（产出条件不命中）");
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == deckBefore,
                    "未击杀 → Then 不结算（条件奖励只在产出达成时强制结算）");
-            // 段末清理：对照组幸存者送墓——漏清会让它以受伤状态滞留 p2 战场污染后续段
+            // 段末清理：对照组幸存者送除外区——漏清会让它以受伤状态滞留 p2 战场污染后续段
             //（资敌治疗闸按「对方有受伤单位」放行，TestActiveEffectCost 满血拦截断言被击穿）
-            core.ZoneManager.MoveCard(survivor, p2, Zone.Battlefield, Zone.Graveyard);
+            core.ZoneManager.MoveCard(survivor, p2, Zone.Battlefield, Zone.Exile);
         }
 
         // ======================================== 目标域模型（2026-09-10 M1 重构定案） ========================================
@@ -988,7 +967,7 @@ namespace CardCore.Editor
                 },
             }, "VERIFY_TDM");
             // 2026-10-31 P12 抉择退役：内嵌 kind==2 步骤告警整步跳过（不再生成 RuntimeStepKind.Choice
-            //——法术模式=非充能主动效果数，GetModeCount 单源）
+            //——奇迹模式=非充能主动效果数，GetModeCount 单源）
             Assert(choiced.Steps.Count == 0 && choiced.Effects.Count == 0,
                    "含抉择 Steps（legacy kind=2）：整步跳过不折叠（2026-10-31 P12 退役——转换器告警忽略）");
 
@@ -997,8 +976,8 @@ namespace CardCore.Editor
             //    空场仍可发动，不再作此反例探针）
             var saveP1Field = new List<Card>(core.ZoneManager.GetCards(p1, Zone.Battlefield));
             var saveP2Field = new List<Card>(core.ZoneManager.GetCards(p2, Zone.Battlefield));
-            foreach (var c in saveP1Field) core.ZoneManager.MoveCard(c, p1, Zone.Battlefield, Zone.Graveyard);
-            foreach (var c in saveP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Battlefield, Zone.Graveyard);
+            foreach (var c in saveP1Field) core.ZoneManager.MoveCard(c, p1, Zone.Battlefield, Zone.Exile);
+            foreach (var c in saveP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Battlefield, Zone.Exile);
             try
             {
                 var probeData = new CardData
@@ -1025,8 +1004,8 @@ namespace CardCore.Editor
             }
             finally
             {
-                foreach (var c in saveP1Field) core.ZoneManager.MoveCard(c, p1, Zone.Graveyard, Zone.Battlefield);
-                foreach (var c in saveP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Graveyard, Zone.Battlefield);
+                foreach (var c in saveP1Field) core.ZoneManager.MoveCard(c, p1, Zone.Exile, Zone.Battlefield);
+                foreach (var c in saveP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Exile, Zone.Battlefield);
             }
 
             // f) 内容契约（2026-09-11 定案）：效果栏只能挂对自己有益/中性的原子——错边（对自己有害/对对手有益）
@@ -1080,9 +1059,41 @@ namespace CardCore.Editor
                        .TrueForAll(e => e.TriggerTiming != (int)CardCore.TriggerTiming.Activate_Active),
                    "多关键词保留印制（不转主动；无合成 ACT_ 自赋予效果）");
             CardCostService.EnsureCost(bwCards[0]);
-            Assert(bwCards[0].Cost != null && !bwCards[0].Cost.IsZero && bwCards[0].Cost.v.Length == 5,
-                   "多关键词生物建议费用非零且位置数组 5 位（P2 席位收缩口径）");
+            Assert(bwCards[0].Cost != null && !bwCards[0].Cost.IsZero && bwCards[0].Cost.v.Length == 4,
+                   "多关键词生物建议费用非零且位置数组 4 位（2026-12-25 彩元素移除口径）");
         }
 
+
+        // 2026-12-26：原 `_crumbPath` / `Crumb` / `Assert` 定义在已删的 CardPipelineVerifier.Skills.cs 尾部（技能段整删时连带删除）——
+        // 移回本文件（其余 partial 段共用）：PASS 计数 / FAIL 双写 / 取证行同旧口径。
+        private static string _crumbPath;
+
+        private static void Crumb(string msg)
+        {
+            try { if (_crumbPath != null) File.AppendAllText(_crumbPath, $"{System.Environment.TickCount} {msg}\n"); } catch { }
+        }
+
+        private static void Assert(bool condition, string label)
+        {
+            if (condition)
+            {
+                _pass++;
+                Debug.Log($"[Verify] PASS — {label}");
+            }
+            else
+            {
+                _fail++;
+                Debug.LogError($"[Verify] FAIL — {label}");
+                // 双写文件（2026-09-20）：编辑器控制台 Info 级被过滤时失败仍可查
+                try
+                {
+                    System.IO.File.AppendAllText(
+                        System.IO.Path.Combine("Logs", "VerifyFailures.txt"),
+                        $"[{System.DateTime.Now:HH:mm:ss}] FAIL — {label}\n",
+                        System.Text.Encoding.UTF8);
+                }
+                catch (System.IO.IOException) { }
+            }
+        }
     }
 }

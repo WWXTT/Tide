@@ -20,7 +20,7 @@ namespace CardCore.Editor
         /// </summary>
         /// <summary>
         /// 来源归因（三轨制定案 2026-09-09 规则①②）：所有魔法卡的效果来源=角色（Player）——
-        /// 法术伤害致死归因到施法玩家（不再是法术卡）；法术伤害不触发吸血（来源非生物）。
+        /// 奇迹伤害致死归因到施法玩家（不再是奇迹卡）；奇迹伤害不触发吸血（来源非生物）。
         /// 规则①（生物效果来源=该生物）由 TestKeywords 段 18f 指示物轨锚锁定。
         /// </summary>
         private static void TestAttribution(GameCore core, Player p1, Player p2)
@@ -36,8 +36,8 @@ namespace CardCore.Editor
             victim.SetController(p2);
             core.ZoneManager.TryAddToBattlefield(victim, p2);
 
-            // 法术：灰 0 费 DealDamage 3
-            var boltData = new CardData { ID = "VERIFY_ATTRIB_SPELL", CardName = "归因法术" };
+            // 奇迹：灰 0 费 DealDamage 3
+            var boltData = new CardData { ID = "VERIFY_ATTRIB_SPELL", CardName = "归因奇迹" };
             boltData.Supertype = Cardtype.Spell;
             boltData.Cost[(int)ManaType.Gray] = 0;
             var boltEffect = new CardEffectData { Id = "VERIFY_ATTRIB_EFF", TriggerTiming = (int)TriggerTiming.OnPlay };
@@ -51,13 +51,13 @@ namespace CardCore.Editor
             int p1LifeBefore = p1.Life;
             try
             {
-                Assert(PlayCardSync(core, p1, bolt, new List<Entity> { victim }), "归因法术：成功施放并结算");
+                Assert(PlayCardSync(core, p1, bolt, new List<Entity> { victim }), "归因奇迹：成功施放并结算");
                 core.SBAEngine.CheckAndExecute();
                 Assert(killEvt != null && ReferenceEquals(killEvt.Source, p1) && !(killEvt.Source is Card),
-                       "来源归因②：法术伤害致死归因到施法玩家（Source=角色，非法术卡）");
-                Assert(!victim.IsAlive && core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(victim),
-                       "来源归因②：目标死亡入墓（伤害链完整）");
-                Assert(p1.Life == p1LifeBefore, "法术伤害不触发吸血/系命（来源非生物无从回复）");
+                       "来源归因②：奇迹伤害致死归因到施法玩家（Source=角色，非奇迹卡）");
+                Assert(!victim.IsAlive && core.ZoneManager.GetCards(p2, Zone.Exile).Contains(victim),
+                       "来源归因②：目标死亡入除外区（伤害链完整）");
+                Assert(p1.Life == p1LifeBefore, "奇迹伤害不触发吸血/系命（来源非生物无从回复）");
             }
             finally
             {
@@ -159,13 +159,13 @@ namespace CardCore.Editor
                 ben.RemoveCounters(CardCore.Attribute.CounterRules.NullifyCounter, 1);
 
                 // ---- 4. 失效只压载体（2026-11-09 定案，取代 2026-10-31「光环域整体退出压制」）：
-                //      失效已开通以结界为目标——来源被失效（原缄默，id 仍 Nullify）时整条光环断供，
+                //      失效已开通以建筑为目标——来源被失效（原缄默，id 仍 Nullify）时整条光环断供，
                 //      受益者随之失去光环赋予的属性/关键词；受益者侧失效不剥光环=段3 已锚；
                 //      净化不压箭头（箭头=卡面数据）----
                 src.AddCounters(CardCore.Attribute.CounterRules.NullifyCounter, 1, p1);
                 GameBoard.LinkAuraSystem.InvalidateCache();
                 Assert(ben.GetPower() == 3 && !ben.HasKeyword("Taunt"),
-                       "失效压光环载体：整条光环断供——加成与关键词随来源失效消失（2026-11-09 定案——失效已可指结界）");
+                       "失效压光环载体：整条光环断供——加成与关键词随来源失效消失（2026-11-09 定案——失效已可指建筑）");
                 src.RemoveCounters(CardCore.Attribute.CounterRules.NullifyCounter, 1);
                 GameBoard.LinkAuraSystem.InvalidateCache();
                 Assert(ben.GetPower() == 5 && ben.HasKeyword("Taunt"),
@@ -225,7 +225,7 @@ namespace CardCore.Editor
                 Attribute.KeywordRules.ApplyDamage(p1, negBen, 1, false); // 有效 2 受 1 伤剩 1
                 Assert(negBen.IsAlive && negBen.GetLife() == 1,
                        "负生命光环：伤害照常扣（有效 2 受 1 伤剩 1 不死——旧实现此处判死）");
-                core.ZoneManager.MoveCard(negSrc, p1, Zone.Battlefield, Zone.Graveyard); // 光环离场
+                core.ZoneManager.MoveCard(negSrc, p1, Zone.Battlefield, Zone.Exile); // 光环离场
                 Assert(negBen.IsAlive && negBen.GetLife() == 3 && negBen.GetMaxLife() == 4,
                        "负生命光环离场：回到 3/4（只保留受过的 1 点伤害）");
 
@@ -243,7 +243,7 @@ namespace CardCore.Editor
                 GameBoard.LinkAuraSystem.InvalidateCache();
                 Assert(bothBen.IsAlive && bothBen.GetPower() == 1 && bothBen.GetLife() == 3 && bothBen.GetMaxLife() == 3,
                        "属性降低 −2/−2：满血 3/5 读 1/3（旧实现读 1/1）");
-                core.ZoneManager.MoveCard(bothSrc, p1, Zone.Battlefield, Zone.Graveyard);
+                core.ZoneManager.MoveCard(bothSrc, p1, Zone.Battlefield, Zone.Exile);
                 Assert(bothBen.IsAlive && bothBen.GetPower() == 3 && bothBen.GetLife() == 5 && bothBen.GetMaxLife() == 5,
                        "属性降低离场：回到 3/5");
 
@@ -259,9 +259,9 @@ namespace CardCore.Editor
                 DataOf(lethalSrc).LinkAuras.Add(new LinkAuraData { stat = "Life", value = -4 });
                 GameBoard.LinkAuraSystem.InvalidateCache();
                 core.SBAEngine.CheckAndExecute();
-                Assert(!lethalBen.IsAlive && core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(lethalBen),
-                       "负生命光环 −4 压满血 4/4 到 0：经 SBA 收尸入墓");
-                core.ZoneManager.MoveCard(lethalSrc, p1, Zone.Battlefield, Zone.Graveyard);
+                Assert(!lethalBen.IsAlive && core.ZoneManager.GetCards(p1, Zone.Exile).Contains(lethalBen),
+                       "负生命光环 −4 压满血 4/4 到 0：经 SBA 收尸入除外区");
+                core.ZoneManager.MoveCard(lethalSrc, p1, Zone.Battlefield, Zone.Exile);
                 GameBoard.LinkAuraSystem.InvalidateCache();
 
                 // ---- 4d. 坚韧指示物（2026-10-09 生效自减改版，同毒素档）：受伤每层 −1，实际拦到即生效
@@ -289,7 +289,7 @@ namespace CardCore.Editor
                        "守护简化：裸持有即挡刀（固定护角色——角色 4 伤全转守护者 6→2；旧配对制弹选门槛退役）");
 
                 // ---- 5. 断链失效：来源离场光环消失（live-query 无物化） ----
-                core.ZoneManager.MoveCard(src, p1, Zone.Battlefield, Zone.Graveyard);
+                core.ZoneManager.MoveCard(src, p1, Zone.Battlefield, Zone.Exile);
                 Assert(ben.GetPower() == 3 && !ben.HasKeyword("Taunt"),
                        "断链失效：来源离场光环消失");
 
@@ -312,7 +312,7 @@ namespace CardCore.Editor
                 CardCore.Attribute.KeywordRules.ApplyDamage(p1, ben2, 5, false); // 有效 6 受 5 伤剩 1
                 Assert(ben2.IsAlive && ben2.GetLife() == 1,
                        "生命光环：伤害先吃穿光环加成（有效生命 6 受 5 伤剩 1，不死）");
-                core.ZoneManager.MoveCard(src2, p2, Zone.Battlefield, Zone.Graveyard); // 断链
+                core.ZoneManager.MoveCard(src2, p2, Zone.Battlefield, Zone.Exile); // 断链
                 core.SBAEngine.CheckAndExecute();
                 Assert(!ben2.IsAlive,
                        "断链回落：光环垫的生命随链消失，有效归零经 SBA 收尸");
@@ -362,7 +362,7 @@ namespace CardCore.Editor
                 // ---- 9. 效果光环（2026-11-05）：effectRef 条目——覆盖期间受益者「视为持有」该触发效果。
                 //      通道=关键词光环 live-query 同构：事件命中时触发引擎实时枚举合成条目
                 //     （Source=受益单位——载荷过滤/{target} 自参照零改动对准受益者；受益者失效/沉睡照发、
-                //      仅绝缘体特判剔除；不含自己=ReferenceEquals 闸继承；结界耐久不耗=Source 非结界载体）。----
+                //      仅绝缘体特判剔除；不含自己=ReferenceEquals 闸继承；建筑耐久不耗=Source 非建筑载体）。----
                 var drawRow = CardCore.Attribute.AtomicEffectTable.GetByEnumName("DrawCard")?.HashId ?? "";
                 Assert(drawRow.Length > 0, "效果光环段前提：DrawCard 原子行在表");
                 EffectSlimDto GrantDto(string id, int timing, int activation, List<CostRef> costs = null)
@@ -444,7 +444,7 @@ namespace CardCore.Editor
                         System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                     Assert(publishRouted != null, "效果光环段前提：GameCore.PublishEventRouted 可反射（internal 事件路由单口）");
                     void FireTap(Card c) => publishRouted.Invoke(core,
-                        new object[] { new TapEvent { TappedEntity = c, IsUntapping = false }, false });
+                        new object[] { new StaminaSpentEvent { TappedEntity = c, Amount = 1, Remaining = 0, Reason = "验证夹具：横置→耗体", IsUntapping = false }, false }); // 2026-12-25：TapEvent→StaminaSpentEvent（OnTap 时点映射本事件）
                     int HandOf(Player p) => core.ZoneManager.GetCards(p, Zone.Hand).Count;
                     Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count > 0, "效果光环段前提：p1 牌库非空（抽牌断言前提）");
 
@@ -489,7 +489,7 @@ namespace CardCore.Editor
                            "效果光环对照：绝缘体净化后授予恢复（非偶然）");
 
                     // 断链停止（live-query 无物化）：载体离场即停授
-                    core.ZoneManager.MoveCard(fxSrc, p1, Zone.Battlefield, Zone.Graveyard);
+                    core.ZoneManager.MoveCard(fxSrc, p1, Zone.Battlefield, Zone.Exile);
                     Assert(GameBoard.LinkAuraSystem.GetGrantedEffectAuras(fxBen).Count == 0,
                            "效果光环断链：载体离场=零授予（live-query 无物化可失联）");
                     int h4 = HandOf(p1);
@@ -509,7 +509,7 @@ namespace CardCore.Editor
                 {
                     var owner = c.GetController() ?? p1;
                     core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Battlefield);
-                    core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Graveyard);
+                    core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Exile);
                 }
                 GameBoard.LinkAuraSystem.Detach();
                 board.Dispose();
@@ -531,24 +531,32 @@ namespace CardCore.Editor
                         default: special++; break;
                     }
                 }
-            Assert(edge == 6 && unit == 20 && land == 8 && special == 15,
-                   $"布局计数 49 = 边缘{edge}（x0 列四格 + 中线两端） + 单位{unit}（每方 5+5） + 地牌{land}（四色带×2） + 特殊{special}（含中线行5、角色/墓地/除外/卡组/万能格各×2；2026-12-04 原场地格 (1,2)/(6,4) 复用为单位格）");
+            // 2026-12-25 定稿版墓地区移除：全盘实格 39→37（墓地格 (6,1)/(0,5) 转缺口）；
+            // 2026-12-23 D1 万能格/灰地格已先期删除。特殊格（不含中线）= 角色/除外/卡组各×2 = 6。
+            Assert(edge == 12 && unit == 20 && land == 6 && special == 11,
+                   $"布局计数 49 = 边缘{edge}（x0 列四格 + 中线两端 + 地牌行两端各 2 + 原墓地格 (6,1)/(0,5)） + 单位{unit}（每方 5+5） + 地牌{land}（三色带×2） + 特殊{special}（含中线行5、角色/除外/卡组各×2=6；2026-12-04 原场地格 (1,2)/(6,4) 复用为单位格）");
 
             // 特殊格（2026-12-04 原场地格 (1,2)/(6,4) 复用为单位格；P2 = MirrorSeat 逐一对应）
             Assert(BoardLayout.RoleOf(0, 1) == CellRole.Character && BoardLayout.OwnerOf(0, 1) == 0, "P1 角色格 = (0,1)");
             Assert(BoardLayout.RoleOf(1, 2) == CellRole.Unit && BoardLayout.OwnerOf(1, 2) == 0 && !BoardLayout.NoTileAt(1, 2),
                    "P1 原场地格 (1,2) 已复用为第 10 个单位格（Role=Unit + tile）");
-            Assert(BoardLayout.RoleOf(6, 2) == CellRole.Exile && BoardLayout.OwnerOf(6, 2) == 0, "P1 除外格 = (6,2)（墓地正上邻）");
-            Assert(BoardLayout.RoleOf(6, 1) == CellRole.Graveyard && BoardLayout.OwnerOf(6, 1) == 0, "P1 墓地格 = (6,1)");
+            Assert(BoardLayout.RoleOf(6, 2) == CellRole.Exile && BoardLayout.OwnerOf(6, 2) == 0, "P1 除外格 = (6,2)");
+            // 原墓地格 (6,1) 断言已随 2026-12-25 定稿版墓地区移除删除——现为 NoTileAt 缺口（Role 保持 Edge、归属 -1）
+            Assert(BoardLayout.RoleOf(6, 1) == CellRole.Edge && BoardLayout.OwnerOf(6, 1) == -1 && BoardLayout.NoTileAt(6, 1),
+                   "P1 原墓地格 (6,1) = 缺口（NoTileAt·2026-12-25 墓地区移除）");
             Assert(BoardLayout.RoleOf(6, 0) == CellRole.Deck && BoardLayout.OwnerOf(6, 0) == 0, "P1 卡组格 = (6,0)");
-            Assert(BoardLayout.RoleOf(1, 0) == CellRole.Any && BoardLayout.OwnerOf(1, 0) == 0, "P1 万能展示格 = (1,0)（Any·只做展示）");
+            // 原万能展示格 CellRole.Any 断言已随 2026-12-23 D1 整删——(1,0) 现为地牌行缺口（NoTileAt）
+            Assert(BoardLayout.RoleOf(1, 0) == CellRole.Edge && BoardLayout.OwnerOf(1, 0) == -1 && BoardLayout.NoTileAt(1, 0),
+                   "P1 原万能展示格 (1,0) = 缺口（NoTileAt·2026-12-23 D1）");
             Assert(BoardLayout.RoleOf(6, 5) == CellRole.Character && BoardLayout.OwnerOf(6, 5) == 1, "P2 角色格 = (6,5)");
             Assert(BoardLayout.RoleOf(6, 4) == CellRole.Unit && BoardLayout.OwnerOf(6, 4) == 1 && !BoardLayout.NoTileAt(6, 4),
                    "P2 原场地格 (6,4) 已复用为第 10 个单位格（Role=Unit + tile）");
             Assert(BoardLayout.RoleOf(1, 4) == CellRole.Exile && BoardLayout.OwnerOf(1, 4) == 1, "P2 除外格 = (1,4)");
-            Assert(BoardLayout.RoleOf(0, 5) == CellRole.Graveyard && BoardLayout.OwnerOf(0, 5) == 1, "P2 墓地格 = (0,5)");
+            Assert(BoardLayout.RoleOf(0, 5) == CellRole.Edge && BoardLayout.OwnerOf(0, 5) == -1 && BoardLayout.NoTileAt(0, 5),
+                   "P2 原墓地格 (0,5) = 缺口（NoTileAt·2026-12-25 墓地区移除）");
             Assert(BoardLayout.RoleOf(1, 6) == CellRole.Deck && BoardLayout.OwnerOf(1, 6) == 1, "P2 卡组格 = (1,6)");
-            Assert(BoardLayout.RoleOf(6, 6) == CellRole.Any && BoardLayout.OwnerOf(6, 6) == 1, "P2 万能展示格 = (6,6)");
+            Assert(BoardLayout.RoleOf(6, 6) == CellRole.Edge && BoardLayout.OwnerOf(6, 6) == -1 && BoardLayout.NoTileAt(6, 6),
+                   "P2 原万能展示格 (6,6) = 缺口（NoTileAt·2026-12-23 D1）");
             Assert(BoardLayout.RoleOf(0, 0) == CellRole.Edge && BoardLayout.OwnerOf(0, 0) == -1, "P1 六格行行首格 (0,0) = 缺口（无 tile）");
             Assert(BoardLayout.RoleOf(0, 2) == CellRole.Edge && BoardLayout.OwnerOf(0, 2) == -1, "P1 六格行行首格 (0,2) = 缺口");
             Assert(BoardLayout.RoleOf(0, 4) == CellRole.Edge && BoardLayout.OwnerOf(0, 4) == -1, "P2 六格行行首格 (0,4) = 缺口");
@@ -671,17 +679,17 @@ namespace CardCore.Editor
                 var spell = new CardWrapper(spellData);
                 spell.SetController(p1);
                 core.ZoneManager.GetZoneContainer(p1).Add(spell, Zone.Hand);
-                Assert(PlayCardSync(core, p1, spell), "棋盘段法术成功打出");
-                Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(spell), "法术终态入墓地");
-                Assert(spell.GetZone() == Zone.Graveyard, "法术 GetZone == Graveyard");
-                Assert(!core.StackEngine.IsPendingCast(spell), "法术结算后不再施放中（栈条目已消费）");
+                Assert(PlayCardSync(core, p1, spell), "棋盘段奇迹成功打出");
+                Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Contains(spell), "奇迹终态入除外区");
+                Assert(spell.GetZone() == Zone.Exile, "奇迹 GetZone == Exile");
+                Assert(!core.StackEngine.IsPendingCast(spell), "奇迹结算后不再施放中（栈条目已消费）");
             }
 
             // ---- 6. _zone 维护回归（不再双挂） ----
             var handNow = core.ZoneManager.GetCards(p1, Zone.Hand);
             Assert(handNow.All(c => c.GetZone() == Zone.Hand), "_zone 修复：手牌卡 GetZone==Hand");
-            Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).All(c => c.GetZone() == Zone.Graveyard),
-                   "_zone 修复：墓地卡 GetZone==Graveyard");
+            Assert(core.ZoneManager.GetCards(p1, Zone.Exile).All(c => c.GetZone() == Zone.Exile),
+                   "_zone 修复：除外区卡 GetZone==Exile");
             if (handNow.Count > 0)
             {
                 var mover = handNow[0];
@@ -691,7 +699,7 @@ namespace CardCore.Editor
                 Assert(mover.GetZone() == Zone.Exile, "_zone 修复：除外后 GetZone==Exile");
             }
 
-            // ---- 7. 容量闸门：手动预检拒绝 / 结算时入场失败入墓 ----
+            // ---- 7. 容量闸门：手动预检拒绝 / 结算时入场失败入除外区 ----
             var container1 = core.ZoneManager.GetZoneContainer(p1);
             var fillers = new List<Card>();
             int fill = ZoneManager.BattlefieldCapacityPerPlayer - container1.GetCount(Zone.Battlefield);
@@ -727,21 +735,21 @@ namespace CardCore.Editor
             {
                 EventManager.Instance.Unsubscribe(onFail);
             }
-            Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(tokenCard), "入场失败 → 进墓地");
+            Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Contains(tokenCard), "入场失败 → 进除外区");
             Assert(failedFired, "入场失败事件已发布");
 
             // ---- 8. 离场清理（派生层自动释放） ----
             var victim = core.ZoneManager.GetCards(p1, Zone.Battlefield).FirstOrDefault();
             if (victim != null)
             {
-                core.ZoneManager.MoveCard(victim, p1, Zone.Battlefield, Zone.Graveyard);
+                core.ZoneManager.MoveCard(victim, p1, Zone.Battlefield, Zone.Exile);
                 board.Resync();
                 Assert(!board.TryGetCell(victim, out _, out _), "离场卡不再占用格子");
             }
 
             // 清理填充物（保证重复运行稳定）
             foreach (var f in fillers) container1.Remove(f, Zone.Battlefield);
-            container1.Remove(tokenCard, Zone.Graveyard);
+            container1.Remove(tokenCard, Zone.Exile);
 
             // ---- 9. 碾压邻接口探针（2026-11-09 溅射域改版）：角色格返 Player、单位格返占用卡 ----
             foreach (var p in new[] { p1, p2 })
@@ -841,7 +849,7 @@ namespace CardCore.Editor
         ///   未命中=空手而归（DeclareHit 分支即时结算照挂）；
         /// - 窃取（2026-10-31 新原子）：DeclareDeck（Name:卡名）→ 同构强夺、源区换对手牌库；
         /// - 预言（改版原子）：DeclareDeckTop（隐秘类别押注）→ 对手下回合首张同类卡
-        ///   = 内置发动无效（CardPlayEvent 时点卡在发动区 → 直送墓地=cast 消费点中止）；
+        ///   = 内置发动无效（CardPlayEvent 时点卡在发动区 → 直送除外区=cast 消费点中止）；
         /// - 卡名预言（引擎主干）：ProphecyNextCard + ProphecyHit 门 → 延迟注册（押注隐藏），
         ///   对手下回合首张出牌验证命中/未命中；整回合未出牌作未命中走 else
         ///   （2026-11-02 押注行收紧：只收类别三选一，奖励预算 3——夹具随改 Type 押注）。
@@ -853,11 +861,11 @@ namespace CardCore.Editor
             var pool1 = core.ElementPool.GetPool(p1);
             foreach (var t in AllManaTypes()) pool1.TempElements[t] = 9;
 
-            // 合成对手手牌：一张生物（红 2 费）+ 一张法术（蓝 1 费）
+            // 合成对手手牌：一张生物（红 2 费）+ 一张奇迹（蓝 1 费）
             var creatureData = new CardData { ID = "VERIFY_INFO_CREATURE", CardName = "验证生物" };
             creatureData.Supertype = Cardtype.Creature;
             creatureData.Cost[ManaType.Red] = 2;
-            var spellData = new CardData { ID = "VERIFY_INFO_SPELL", CardName = "验证法术" };
+            var spellData = new CardData { ID = "VERIFY_INFO_SPELL", CardName = "验证奇迹" };
             spellData.Supertype = Cardtype.Spell;
             spellData.Cost[ManaType.Blue] = 1;
             var foeCreature = new CardWrapper(creatureData);
@@ -1028,8 +1036,8 @@ namespace CardCore.Editor
                    && core.ZoneManager.GetCards(p2, Zone.Deck).Count == p2DeckBefore,
                    "窃取未命中：空手而归，无窃取无奖励");
 
-            // ---- B0. 预言（2026-10-30 改版原子 DeclareDeckTop）：隐秘押注 类别:法术 →
-            //      对手下回合首张同类卡（法术）→ 内置发动无效（发动区送墓=cast 消费点中止） ----
+            // ---- B0. 预言（2026-10-30 改版原子 DeclareDeckTop）：隐秘押注 类别:奇迹 →
+            //      对手下回合首张同类卡（奇迹）→ 内置发动无效（发动区送除外区=cast 消费点中止） ----
             var prophecyAtomDef = new EffectDefinition
             {
                 Id = "VERIFY_PROPHECY_ATOM",
@@ -1057,12 +1065,12 @@ namespace CardCore.Editor
 
             // 模拟对手回合（S3b 口径 2026-11-05）：真实施放声明——卡留手牌+cast 上栈；
             // CardPlayEvent 验证命中 → 内置发动无效打标 cast（RespondedEntry 绑定被验证卡）→
-            // DrainStack 结算时消费点中止：不付费、手牌直送墓地
+            // DrainStack 结算时消费点中止：不付费、手牌直送除外区
             EnsureMainPhase(core, p2);
-            Assert(GameActions.PlayCard(core, p2, foeSpell), "预言验证：对手首张法术真实施放声明");
+            Assert(GameActions.PlayCard(core, p2, foeSpell), "预言验证：对手首张奇迹真实施放声明");
             GameActions.DrainStack(core);
-            Assert(core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(foeSpell),
-                   "预言命中：对手首张同类卡（法术）发动无效——cast 消费点中止送墓（S3b：不经发动区）");
+            Assert(core.ZoneManager.GetCards(p2, Zone.Exile).Contains(foeSpell),
+                   "预言命中：对手首张同类卡（奇迹）发动无效——cast 消费点中止送除外区（S3b：不经发动区）");
             Assert(ProphecySystem.Pending.Count == 0, "预言（改版原子）验证后出列");
 
             // ---- B. 预言·押注行（2026-11-02 收紧类别档·延迟验证）：押注 类别:生物，命中走 then 抽 1 ----
@@ -1162,13 +1170,13 @@ namespace CardCore.Editor
                    $"预言揭晓行公开押注类别与验证卡（『{hitLine}』）");
             string missLine = MatchLogRenderer.Render(new ProphecyResolvedEvent
                 { Declarer = p1, Declaration = "Type:Spell", Hit = false, VerifiedCard = null });
-            Assert(missLine.Contains("类别：法术") && missLine.Contains("未出牌"),
+            Assert(missLine.Contains("类别：奇迹") && missLine.Contains("未出牌"),
                    $"预言到期行=押注类别+整回合未出牌（『{missLine}』）");
 
-            // 清理：合成卡不残留（强夺后生物/窃取后秘藏在 p1 手牌；预言无效后法术在 p2 墓地）
+            // 清理：合成卡不残留（强夺后生物/窃取后秘藏在 p1 手牌；预言无效后奇迹在 p2 除外区）
             container1.Remove(foeCreature, Zone.Hand);
             container1.Remove(foeTreasure, Zone.Hand);
-            container2.Remove(foeSpell, Zone.Graveyard);
+            container2.Remove(foeSpell, Zone.Exile);
             ProphecySystem.Reset();
         }
 

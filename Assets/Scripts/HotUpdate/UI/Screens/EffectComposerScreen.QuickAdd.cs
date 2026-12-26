@@ -23,7 +23,7 @@ namespace SynergyUI
         /// 光环双形态/门槛选中态不走本口（条目/仪典/门槛行各有专属 OnClick）。</summary>
         private void QuickAdd(LibPayload payload)
         {
-            // 表级错边原子（域锁错侧——如 弃牌/送墓 锁己方域）：效果区禁错边；奖励槽放行
+            // 表级错边原子（域锁错侧——如 弃牌/磨牌 锁己方域）：效果区禁错边；奖励槽放行
             if (payload.IsWrongSideOnly && _selSlot != SelKind.Reward)
             {
                 ShowToast("错边原子（单侧锁行）不可入效果区——请换双侧行");

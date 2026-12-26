@@ -156,8 +156,8 @@ namespace CardCore.Editor
                    && insSleep.GetEffectiveCounterCount(CardCore.Attribute.KeywordRules.SleepCounter) == 0
                    && !CardCore.Attribute.SuppressRules.IsAutoSuppressed(insSleep),
                    "绝缘体：沉睡层照常落账、不横置、零效果");
-            Assert(!CardCore.Attribute.SleepFreezeUntapBlockRule.Instance.BlocksUntap(insSleep),
-                   "绝缘体：沉睡层不拦重置（效果口径）");
+            Assert(CardCore.Attribute.StaminaRules.CanAct(insSleep),
+                       "绝缘体：沉睡层不拦行动（CanAct 口径——效果口径；SleepFreezeUntapBlockRule 已随体力规则删除）");
 
             // 反序：先失效后获绝缘——失效层转死层，绝缘体不被压
             var lateIns = SpawnTier(core, p1, 2, 5);
@@ -185,7 +185,7 @@ namespace CardCore.Editor
             RetireCards(core, p1, insOrder);
 
             // ---- 2. 倒计时（槽级载荷）：奖励推导费换算回合；归零发奖并重置 ----
-            // 引擎宿主用真实生物（0/0 结界会在 DrainStack 的 SBA 泵里被"防御归零"送墓——死亡计数段同款教训）
+            // 引擎宿主用真实生物（0/0 建筑会在 DrainStack 的 SBA 泵里被"防御归零"送除外区——死亡计数段同款教训）
             var cdData = new CardData
             {
                 ID = "VERIFY_ENGINE_CD", CardName = "验证倒计时", Supertype = Cardtype.Creature, Power = 3, Life = 3,
@@ -239,7 +239,7 @@ namespace CardCore.Editor
                    $"倒计时：归零自动发奖抽1（引擎发射窗=准备相位）——诊断 deck {deckBefore}→{core.ZoneManager.GetCards(p1, Zone.Deck).Count}");
             Assert(cdCard.GetCounterCount(CardCore.Attribute.CounterRules.CountdownCounter) == 2,
                    "倒计时：归零后重置回初值（2 层——奖励锚价 2 换算）");
-            core.ZoneManager.MoveCard(cdCard, p1, Zone.Battlefield, Zone.Graveyard); // 清场（换区清计数）
+            core.ZoneManager.MoveCard(cdCard, p1, Zone.Battlefield, Zone.Exile); // 清场（换区清计数）
 
             // ---- 3. 运势（槽级载荷）：2d6 双 > x；x 费灰；x=1 钉种子 20 回合内必中 ----
             var luckData = new CardData
@@ -301,7 +301,7 @@ namespace CardCore.Editor
             }
             Crumb($"luck diag: turnStarts={luckTurnStarts} advanceFails={luckAdvanceFails} hits={luckEvents.Count}");
             Assert(luckHit, $"运势运行时：x=1（25/36 命中）真实回合流转 20 回合内至少中一次并执行奖励（掷骰随声明时机事件——2026-10-16 解绑；诊断：回合事件×{luckTurnStarts} 推进失败×{luckAdvanceFails} 命中×{luckEvents.Count}）");
-            core.ZoneManager.MoveCard(luckCard, p1, Zone.Battlefield, Zone.Graveyard);
+            core.ZoneManager.MoveCard(luckCard, p1, Zone.Battlefield, Zone.Exile);
 
             // ---- 4. 拼抢（槽级载荷·2026-11-18 改版）：双方手牌各暗选舍弃一张卡（可拒绝=费用0），
             //      己方舍弃费用−对手舍弃费用（封顶6）≥ 门槛；抉择卡取最高分支费用 ----
@@ -326,18 +326,18 @@ namespace CardCore.Editor
                 clashDef.Effects[0].Branch.Then, clashDef.Effects[0].Branch.EffectId);
             Assert(clashThreshold == 2, $"拼抢门槛夹具前提：then=抽1 锚价 2（实际 {clashThreshold}）");
 
-            // 2026-11-18 改版（手牌暗舍弃比费用）：确定性夹具——清双方牌库与手牌（移入墓地；后续
+            // 2026-11-18 改版（手牌暗舍弃比费用）：确定性夹具——清双方牌库与手牌（移入除外区；后续
             // 2026-09-22 段前有 PadDeck 15 张兜底），双方手牌各置唯一弃子（p1 高费 9/1 / p2 零费 0/1）、
             // p1 牌库置 1 张抽牌填充 → 代选策略（发起方弃最高费≥门槛才弃、应对方恒弃最高费）→
-            // 差额 = cM−0 ≥ 门槛 2 → 必中；奖励=抽 1（牌库 −1）；弃子真实落墓（非只读展示）。
+            // 差额 = cM−0 ≥ 门槛 2 → 必中；奖励=抽 1（牌库 −1）；弃子真实落除外区（非只读展示）。
             foreach (var c in core.ZoneManager.GetCards(p1, Zone.Deck).ToList())
-                core.ZoneManager.MoveCard(c, p1, Zone.Deck, Zone.Graveyard);
+                core.ZoneManager.MoveCard(c, p1, Zone.Deck, Zone.Exile);
             foreach (var c in core.ZoneManager.GetCards(p2, Zone.Deck).ToList())
-                core.ZoneManager.MoveCard(c, p2, Zone.Deck, Zone.Graveyard);
+                core.ZoneManager.MoveCard(c, p2, Zone.Deck, Zone.Exile);
             foreach (var c in core.ZoneManager.GetCards(p1, Zone.Hand).ToList())
-                core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Graveyard);
+                core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Exile);
             foreach (var c in core.ZoneManager.GetCards(p2, Zone.Hand).ToList())
-                core.ZoneManager.MoveCard(c, p2, Zone.Hand, Zone.Graveyard);
+                core.ZoneManager.MoveCard(c, p2, Zone.Hand, Zone.Exile);
             System.Func<CardData, int> costOf = d =>
             {
                 CardCore.CardCostService.EnsureCost(d);
@@ -366,7 +366,7 @@ namespace CardCore.Editor
             // 总线订阅迁 GameCore.PublishEventRouted 钩子（OnRoutedEvent·归属=攻击方）——裸
             // EventManager.Publish 只进总线不再触发引擎，须反射 internal 路由单口发布（同效果光环段
             // FireTap 先例）。2026-11-18 改版：无头（Current==null）暗选链同步完成——发布口返回时
-            // 弃牌已落墓、奖励已执行，断言可直接读区。
+            // 弃牌已落除外区、奖励已执行，断言可直接读区。
             var clashPublish = typeof(GameCore).GetMethod("PublishEventRouted",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             Assert(clashPublish != null, "拼抢段前提：GameCore.PublishEventRouted 可反射（internal 事件路由单口）");
@@ -374,160 +374,32 @@ namespace CardCore.Editor
             GameActions.DrainStack(core);
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == deckBefore - 1,
                 $"拼抢运行时（2026-11-18 改版：攻击宣言·手牌暗舍弃比费用）：{myCost} − {foeCost} = {myCost - foeCost} ≥ 门槛 {clashThreshold} → 执行奖励（抽 1，牌库 −1）");
-            Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Any(c =>
+            Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Any(c =>
                        (c as CardWrapper)?.GetData()?.ID == "VERIFY_CLASH_TOP_M"),
-                "拼抢：发起方弃子真实落墓（舍弃=弃牌入墓，非只读展示）");
-            Assert(core.ZoneManager.GetCards(p2, Zone.Graveyard).Any(c =>
+                "拼抢：发起方弃子真实落除外区（舍弃=弃牌入除外区，非只读展示）");
+            Assert(core.ZoneManager.GetCards(p2, Zone.Exile).Any(c =>
                        (c as CardWrapper)?.GetData()?.ID == "VERIFY_CLASH_TOP_F"),
-                "拼抢：应对方弃子真实落墓（应对方代选=恒弃最高费）");
-            core.ZoneManager.MoveCard(clashCard, p1, Zone.Battlefield, Zone.Graveyard);
+                "拼抢：应对方弃子真实落除外区（应对方代选=恒弃最高费）");
+            core.ZoneManager.MoveCard(clashCard, p1, Zone.Battlefield, Zone.Exile);
 
-            // ======================================== 2026-09-22 定案：死亡计数 / 元素充盈 / 状态门 / 改写门 =======
+            // ======================================== 2026-09-22 定案：元素充盈 / 状态门 / 改写门 =======
 
             // 本段抽牌断言密集——牌库保底（见 PadDeck 注释：抽干=净 0 / 疲劳判负两类失效模式）
             PadDeck(core, p1, 15, "VERIFY_0922_P1_");
             PadDeck(core, p2, 15, "VERIFY_0922_P2_");
 
-            // ---- 5. 死亡计数增幅（2026-11-20 原子属性化；2026-11-24 口径更新）：**只在手牌中累计**
-            //      ——双方生物每死 1 只 +1，**无满值**（旧「增幅档满 9 / 普通档满 6」随用户 2026-11-24
-            //      定案取消）；**奖励引擎退役**——不再有门槛→Then 奖励（死亡零抽牌）；进战场**冻结**
-            //      （手牌→战场换区保留计数，场上死亡不再累计）；离场**清零**（战场→任何区清，含回手）；
-            //      计数留作该卡 {value} 原子的增幅：执行期 bonus = floor(计数 / 每 +1 value 的费)
-            //      （1死亡=1费，单价随原子行，不封顶），经 EffectHandlerRegistry 临时加到 value、
-            //      结算后还原；计价侧开启标记（原子属性 deathToll）= 基价 +2 平费
-            //      （CostDerivationService.DeathTollEnableFee——旧 ×4 总费口径退役）。----
-            var tollData = new CardData
-            {
-                ID = "VERIFY_ENGINE_TOLL", CardName = "验证死亡计数增幅", Supertype = Cardtype.Creature, Power = 3, Life = 3,
-            };
-            tollData.Effects.Add(new CardEffectData
-            {
-                Id = "VERIFY_TOLL_MAIN",
-                TriggerTiming = (int)CardCore.TriggerTiming.Activate_Active, // 宿主惰性化（同倒计时段注）——增幅标记不随施放/入场自动结算
-                AtomicEffects = new List<AtomicEffectEntry>
-                {
-                    AmpAtom(CardCore.AtomicEffectType.DealDamage, 2), // 2 伤 + deathToll 开启（+2 平费计价）
-                },
-            });
-            var tollDef = CardEffectConverter.ConvertOne(tollData.Effects[0], tollData.ID);
-            Assert(tollDef.Effects.Count == 1 && tollDef.Effects[0].DeathToll
-                   && tollDef.Effects[0].Branch == null,
-                   "死亡计数增幅：原子属性 DeathToll 直通、无分支载荷（旧 engine=DeathToll 分支装载期剥离——奖励引擎退役）");
-            var tollAtom = tollDef.Effects[0];
-            // 计价（2026-11-10 定案）：增幅标记原子费 = 基准 ×4；增幅费口 AmplificationFeeOf = +3×正常总费
-            var plainTollDef = CardEffectConverter.ConvertOne(new CardEffectData
-            {
-                Id = "VERIFY_TOLL_PLAIN",
-                TriggerTiming = (int)CardCore.TriggerTiming.Activate_Active,
-                AtomicEffects = new List<AtomicEffectEntry> { AtomRefs.New(CardCore.AtomicEffectType.DealDamage, 2) },
-            }, tollData.ID);
-            float tollAmpFee = CardCore.CostDerivationService.ComputeAtomCostByColor(
-                tollAtom, tollDef, null,
-                CardCore.Attribute.AtomicEffectTable.GetByHashId(tollAtom.RowHashId)).Values.Sum();
-            float tollPlainFee = CardCore.CostDerivationService.ComputeAtomCostByColor(
-                plainTollDef.Effects[0], plainTollDef, null,
-                CardCore.Attribute.AtomicEffectTable.GetByHashId(plainTollDef.Effects[0].RowHashId)).Values.Sum();
-            Assert(tollPlainFee > 0f
-                   && System.Math.Abs(tollAmpFee - tollPlainFee - CardCore.CostDerivationService.DeathTollEnableFee) < 0.01f,
-                   $"死亡计数计价：开启费=基价+2（实际 amp={tollAmpFee:0.##} plain={tollPlainFee:0.##}）——旧「×4 总费 / 引擎零计价」口径均退役");
-            Assert(System.Math.Abs(CardCore.CostDerivationService.AmplificationFeeOf(tollAtom, tollDef, null)
-                       - CardCore.CostDerivationService.DeathTollEnableFee) < 0.01f,
-                   "死亡计数计价：开启费口 AmplificationFeeOf = +2（与基价+2 口径同源）");
-
-            // 运行时：A=DealDamage 宿主；B=Heal 宿主（同为 deathToll 开启——属性化后无档位之分）——双双入手（计数载体=手牌）
-            var tollCard = new CardWrapper(tollData);
-            tollCard.SetController(p1);
-            Assert(core.ZoneManager.TryAddToBattlefield(tollCard, p1), "死亡计数：宿主 A 占位入场（转手前置）");
-            core.ZoneManager.MoveCard(tollCard, p1, Zone.Battlefield, Zone.Hand); // 载体进手牌
-            var toll6Data = new CardData
-            {
-                ID = "VERIFY_ENGINE_TOLL6", CardName = "验证死亡计数第二宿主", Supertype = Cardtype.Creature, Power = 3, Life = 3,
-            };
-            toll6Data.Effects.Add(new CardEffectData
-            {
-                Id = "VERIFY_TOLL6_MAIN",
-                TriggerTiming = (int)CardCore.TriggerTiming.Activate_Active,
-                AtomicEffects = new List<AtomicEffectEntry>
-                {
-                    AmpAtom(CardCore.AtomicEffectType.Heal, 1), // 第二宿主：Heal 1 + deathToll（旧「普通档 engineParam=0」档位退役）
-                },
-            });
-            var toll6Card = new CardWrapper(toll6Data);
-            toll6Card.SetController(p1);
-            Assert(CardEffectConverter.ConvertOne(toll6Data.Effects[0], toll6Data.ID).Effects[0].DeathToll,
-                   "死亡计数：第二宿主原子属性 DeathToll 直通（无档位——旧 engineParam=0/9 双档退役）");
-            core.ZoneManager.TryAddToBattlefield(toll6Card, p1);
-            core.ZoneManager.MoveCard(toll6Card, p1, Zone.Battlefield, Zone.Hand);
-
-            int deckAtToll = core.ZoneManager.GetCards(p1, Zone.Deck).Count;
-            System.Func<int> tollCount = () =>
-                tollCard.GetCounterCount(CardCore.Attribute.CounterRules.DeathTollCounter);
-            System.Func<int> toll6Count = () =>
-                toll6Card.GetCounterCount(CardCore.Attribute.CounterRules.DeathTollCounter);
-            System.Func<string> tollState = () =>
-                $"A={tollCount()} B={toll6Count()} deck={core.ZoneManager.GetCards(p1, Zone.Deck).Count} tollZone={tollCard.GetZone()}";
-            int tollKillSeq = 0;
-            void TollKill()
-            {
-                var victim = tollKillSeq % 2 == 0 ? SpawnTier(core, p2, 1, 1) : SpawnTier(core, p1, 1, 1); // 双方交替死
-                tollKillSeq++;
-                CardCore.Attribute.KeywordRules.ApplyDamage(tollKillSeq % 2 == 1 ? p2 : p1, victim, 99, false);
-                core.SBAEngine.CheckAndExecute(); // 直接 ApplyDamage 不经栈——手动泵 SBA 送墓（标死→死透→CardDestroyEvent）
-                Crumb($"toll kill{tollKillSeq}: " + tollState());
-            }
-            TollKill(); TollKill(); // 对手侧 + 己方各 1 死
-            Assert(tollCount() == 2 && toll6Count() == 2
-                   && core.ZoneManager.GetCards(p1, Zone.Deck).Count == deckAtToll,
-                   "死亡计数：手牌累计双方生物死亡（对手/己方各 +1 → A=2 B=2）——死亡零抽牌（奖励引擎退役）");
-            for (int i = 0; i < 8; i++) TollKill(); // 累计 10 死：无满值（2026-11-24 取消上限）
-            Assert(tollCount() == 10 && toll6Count() == 10
-                   && core.ZoneManager.GetCards(p1, Zone.Deck).Count == deckAtToll,
-                   $"死亡计数：累计无上限（10 死后 A=10 B=10——旧「满 9/满 6」封顶口径退役）——实际 {tollState()}");
-            core.ZoneManager.MoveCard(tollCard, p1, Zone.Hand, Zone.Battlefield); // 进战场
-            Assert(tollCount() == 10, "死亡计数：手牌→战场换区**保留**计数（冻结载体——ClearAll(Hand,Battlefield) 豁免口）");
-            TollKill(); // 场上死亡：A 已冻结不加；B 仍在手牌继续累计
-            Assert(tollCount() == 10 && toll6Count() == 11,
-                   "死亡计数：进战场后冻结——场上死亡不再累计（EvaluateDeathTollCounters 只扫手牌；B 无满值继续 +1）");
-
-            // 增幅消费：执行 A 的 {value} 原子（DealDamage 2）——bonus=floor(计数/每+1费) 临时加值（不封顶）
-            var bigVictim = SpawnTier(core, p2, 0, 99); // 大血靶（不会死于本段伤害；无封顶后 bonus 可超 20）
-            float tollStep = CardCore.CostDerivationService.ValueStepFee(tollAtom, tollDef);
-            int tollBonus = tollStep > 0.0001f ? (int)System.Math.Floor(10f / tollStep) : 0; // A 计数=10（冻结在读数上）
-            Crumb($"toll amplification: step={tollStep:0.###} deaths=10 → bonus={tollBonus}");
-            System.Func<int> AmpDeal = () =>
-            {
-                int before = bigVictim.GetLife();
-                Assert(CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(tollAtom, new EffectExecutionContext
-                {
-                    Source = p1, Controller = p1, CastCard = tollCard, ResolvingEffect = tollDef, // 增幅单价 ValueStepFee 读 def——缺此位则 step=0 零增幅
-                    Targets = new List<Entity> { bigVictim },
-                    ZoneManager = core.ZoneManager, ElementPool = core.ElementPool,
-                }), "死亡计数增幅：DealDamage 经执行器结算（handler 就绪）");
-                return before - bigVictim.GetLife();
-            };
-            int ampDamage = AmpDeal();
-            Assert(ampDamage == 2 + tollBonus && tollBonus > 0
-                   && tollAtom.Value == 2,
-                   $"死亡计数增幅：执行期 value 2+{tollBonus}（bonus=floor(10/step={tollStep:0.##}) 不封顶——旧 min(9) 随满值退役；实际伤害 {ampDamage}）——结算后原子 value 还原 2");
-            core.ZoneManager.MoveCard(tollCard, p1, Zone.Battlefield, Zone.Hand); // 离场 → 清零
-            Assert(tollCount() == 0, "死亡计数：离场清零（战场→手：ClearAll 无豁免——增幅随计数消失）");
-            Assert(AmpDeal() == 2,
-                   "死亡计数增幅：离场清零后执行同原子——零增幅回落基础 2（计数=增幅的唯一来源）");
-            core.ZoneManager.MoveCard(tollCard, p1, Zone.Hand, Zone.Graveyard);
-            core.ZoneManager.MoveCard(toll6Card, p1, Zone.Hand, Zone.Graveyard);
-
-            // ---- 6. 元素充盈（2026-11-18 第三版·己方施放法术后只评估施放者本人）：
+            // ---- 6. 元素充盈（2026-11-18 第三版·己方施放奇迹后只评估施放者本人）：
             //      连锁结算完成（NoteCastSettled 记账 → StackEngine.FinishResolution 稳定点
-            //      FlushCardCastSettled）对「施放者本人 ∧ 施放物是**法术**」评估其场上引擎：
+            //      FlushCardCastSettled）对「施放者本人 ∧ 施放物是**奇迹**」评估其场上引擎：
             //      双方剩余元素总量（GetRemainingElementTotal=未横置地牌+钱包，支付先扣后算）
-            //      之差（封顶 6）**≥** 门槛（Then 锚价推导）即触发；无每回合次数闸——结界宿主每次
+            //      之差（封顶 6）**≥** 门槛（Then 锚价推导）即触发；无每回合次数闸——建筑宿主每次
             //      触发扣 1 耐久（耐久买次数），同差可重复；生物宿主 2026-12-03 起触发批末横置，
-            //      同回合第二次施放时已横置→不再评估（本段要跑多次阶梯，故宿主统一用结界）。
-            //      对手施放/结界生物施放/非施放支付均不评估（第三版断链面）。
+            //      同回合第二次施放时已横置→不再评估（本段要跑多次阶梯，故宿主统一用建筑）。
+            //      对手施放/建筑生物施放/非施放支付均不评估（第三版断链面）。
             //      历史：2026-11-06「双方施放·双方评估」→ 2026-11-14 ≥x → 2026-11-18 第三版定稿。----
-            // 引擎宿主用**耐久结界**（2026-12-03 宿主矩阵：结界承载引擎载荷=每次奖励扣 1 耐久，
+            // 引擎宿主用**耐久建筑**（2026-12-03 宿主矩阵：建筑承载引擎载荷=每次奖励扣 1 耐久，
             // 可同回合多次；生物宿主首次奖励后横置，下一次施放不再触发）。SBA 零防御只对活体生物生效——
-            // 结界（无生命单位）不会因攻/防为 0 被收尸，故耐久宿主可长期驻场（旧“0/0 结界收尸”注记已作废）。
+            // 建筑（无生命单位）不会因攻/防为 0 被收尸，故耐久宿主可长期驻场（旧“0/0 建筑收尸”注记已作废）。
             var surgeData = new CardData
             {
                 ID = "VERIFY_ENGINE_SURGE", CardName = "验证元素充盈", Supertype = Cardtype.Enchantment, Durability = 40,
@@ -607,14 +479,14 @@ namespace CardCore.Editor
             var surgeCard7 = new CardWrapper(surge7Data);
             surgeCard7.SetController(p1);
             Assert(core.ZoneManager.TryAddToBattlefield(surgeCard7, p1), "元素充盈：门槛7死档宿主入场");
-            // 载体法术（AddPowerUp）需要合法生物目标：结界宿主不可被加攻，补一个白板生物当靶。
+            // 载体奇迹（AddPowerUp）需要合法生物目标：建筑宿主不可被加攻，补一个白板生物当靶。
             // 它不挂引擎，不参与充盈评估，只为让「付 1 红」的载体能正常打出（无合法目标=出牌被拒）。
             var surgeDummy = new CardWrapper(new CardData
             {
                 ID = "VERIFY_SURGE_TARGET", CardName = "充盈靶", Supertype = Cardtype.Creature, Power = 0, Life = 3,
             });
             surgeDummy.SetController(p1);
-            Assert(core.ZoneManager.TryAddToBattlefield(surgeDummy, p1), "元素充盈：载体法术合法目标入场");
+            Assert(core.ZoneManager.TryAddToBattlefield(surgeDummy, p1), "元素充盈：载体奇迹合法目标入场");
             PadDeck(core, p1, 40, "VERIFY_SURGE_DECK_");  // 阶梯 18 + 同差重复 2 + 回合翻转抽牌余量
             PadDeck(core, p2, 12, "VERIFY_SURGE_DECK2_");  // 对手负证段施放 1 张 + 回合翻转抽牌——垫牌防疲劳干扰
 
@@ -635,7 +507,7 @@ namespace CardCore.Editor
             }
             // 载体：Spell+AddPowerUp2（红0.5/层→支付 1 红/张——2026-12-01 用户定案表回红口径，
             // 11-30 蓝/更早灰口径作废；红钱包直付红账单，付后剩余总量恰 −1/张，阶梯按施放后差精确步进）。
-            // 主动档（法术只挂主动效果——OnPlay 档会进 Derive E 桶与施放锚双扣）；
+            // 主动档（奇迹只挂主动效果——OnPlay 档会进 Derive E 桶与施放锚双扣）；
             // 不带 kinds——正极性原子锁对方域（kinds{2}）违反内容契约会被整颗剔除（空效果零费）。
             CardData SurgeSpell()
             {
@@ -667,7 +539,7 @@ namespace CardCore.Editor
                 + $"deck1={core.ZoneManager.GetCards(p1, Zone.Deck).Count} surgeZone={surgeCard.GetZone()} "
                 + $"turn={core.TurnEngine.TurnPlayer?.Name}";
 
-            // ---- 负证①：对手施放法术 → 己方引擎不评估（第三版「只评估施放者本人」）----
+            // ---- 负证①：对手施放奇迹 → 己方引擎不评估（第三版「只评估施放者本人」）----
             EnsureMainPhase(core, p2); // p2 回合——p2 是施放者
             SurgeWallets(p1Red: 8, p2Red: 1);
             surgeDeck = core.ZoneManager.GetCards(p1, Zone.Deck).Count;
@@ -676,7 +548,7 @@ namespace CardCore.Editor
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == surgeDeck,
                    $"元素充盈：对手施放 → 己方引擎零评估（差 ≥6 也不发——只评估施放者本人；实际抽 {surgeDeck - core.ZoneManager.GetCards(p1, Zone.Deck).Count}）");
 
-            // ---- 主阶梯（p1 自己施放法术）：钱包 p1=8/p2=0 → 每张载体付 1 红，
+            // ---- 主阶梯（p1 自己施放奇迹）：钱包 p1=8/p2=0 → 每张载体付 1 红，
             //      付后 mine=7..2，差=min(mine,6)：6,6,5,4,3,2——
             //      门槛2双宿主差 ≥2 每档各 1（6 档 ×2=12）；门槛6宿主差 ≥6 两档各 3（2 档 ×3=6）；合计 18。----
             EnsureMainPhase(core, p1);
@@ -688,7 +560,7 @@ namespace CardCore.Editor
             Crumb("surge manualpay: " + surgeState());
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == surgeDeck,
                    "元素充盈：非出牌支付（直接扣款→差6）不触发——评估只在施放结算口");
-            // 负证③：施放**生物**不评估（第三版「施放物必须是法术」）——1/1 白板入战场后送墓
+            // 负证③：施放**生物**不评估（第三版「施放物必须是奇迹」）——1/1 白板入战场后送除外区
             SurgeWallets(p1Red: 8, p2Red: 0);
             var surgeCreatureData = new CardData
             {
@@ -700,8 +572,8 @@ namespace CardCore.Editor
             GameActions.DrainStack(core);
             Crumb("surge creature-cast: " + surgeState());
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == surgeDeck,
-                   "元素充盈：施放生物 → 不评估（付后差 6 也不发——施放物必须是法术）");
-            core.ZoneManager.MoveCard(surgeCreature, p1, Zone.Battlefield, Zone.Graveyard);
+                   "元素充盈：施放生物 → 不评估（付后差 6 也不发——施放物必须是奇迹）");
+            core.ZoneManager.MoveCard(surgeCreature, p1, Zone.Battlefield, Zone.Exile);
             // 阶梯六连：期望抽牌累计 5,10,12,14,16,18（差 6,6,5,4,3,2）
             SurgeWallets(p1Red: 8, p2Red: 0);
             int[] surgeStepDraw = { 5, 5, 2, 2, 2, 2 };
@@ -720,7 +592,7 @@ namespace CardCore.Editor
             Crumb("surge repeat: " + surgeState());
             surgeCum += 2;
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == surgeDeck - surgeCum,
-                   $"元素充盈：同差重复评估——两门槛2宿主再次各发 1（无每回合次数闸；结界每次触发扣 1 耐久；累计 −{surgeCum}，实际 −{surgeDeck - core.ZoneManager.GetCards(p1, Zone.Deck).Count}）");
+                   $"元素充盈：同差重复评估——两门槛2宿主再次各发 1（无每回合次数闸；建筑每次触发扣 1 耐久；累计 −{surgeCum}，实际 −{surgeDeck - core.ZoneManager.GetCards(p1, Zone.Deck).Count}）");
             // 封顶 6 独立证据（点名）：门槛 7 死档宿主全程零抽——阶梯/同差两段的精确合计（18+2）已隐含
             // 其零贡献；若无 SurplusCap=6，首步未钳差 7 ≥ 7 它即发抽 3、合计立刻破。此处复述合计为
             // 命名锚，防后人只看断言名不知封顶由谁证明。
@@ -733,11 +605,11 @@ namespace CardCore.Editor
             Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == surgeDeck - surgeCum,
                    $"元素充盈：差 1 < 门槛 2 不触发（下界负证；累计仍 −{surgeCum}，实际 −{surgeDeck - core.ZoneManager.GetCards(p1, Zone.Deck).Count}）");
 
-            core.ZoneManager.MoveCard(surgeCard, p1, Zone.Battlefield, Zone.Graveyard); // 宿主退场防连带
-            core.ZoneManager.MoveCard(surgeCard2, p1, Zone.Battlefield, Zone.Graveyard);
-            core.ZoneManager.MoveCard(cappedCard, p1, Zone.Battlefield, Zone.Graveyard);
-            core.ZoneManager.MoveCard(surgeCard7, p1, Zone.Battlefield, Zone.Graveyard);
-            core.ZoneManager.MoveCard(surgeDummy, p1, Zone.Battlefield, Zone.Graveyard); // 载体靶退场
+            core.ZoneManager.MoveCard(surgeCard, p1, Zone.Battlefield, Zone.Exile); // 宿主退场防连带
+            core.ZoneManager.MoveCard(surgeCard2, p1, Zone.Battlefield, Zone.Exile);
+            core.ZoneManager.MoveCard(cappedCard, p1, Zone.Battlefield, Zone.Exile);
+            core.ZoneManager.MoveCard(surgeCard7, p1, Zone.Battlefield, Zone.Exile);
+            core.ZoneManager.MoveCard(surgeDummy, p1, Zone.Battlefield, Zone.Exile); // 载体靶退场
             SurgeWallets(0, 0); // 段界卫生：钱包/地牌不留段
             surgePool.PooledCards.Clear();
             surgePool2.PooledCards.Clear();
@@ -966,7 +838,7 @@ namespace CardCore.Editor
             //      差价计价 / converter 配对守卫 / 效果伤害拦截三路同批废除，无头侧锚见 V9.p；
             //      战斗伤害改写族=关键词侧（毒刺/冰晶等），另测未动）----
 
-            // ---- 9. 团结（2026-10-20 效果序位换轴·空间轴）：与此卡相邻的单位数（生物/结界占格、角色格、
+            // ---- 9. 团结（2026-10-20 效果序位换轴·空间轴）：与此卡相邻的单位数（生物/建筑占格、角色格、
             //      非空地牌格各算一；施放占位卡不计）≥ x 时执行奖励——评估口=OnCardCastSettled（己方出牌
             //      结算后，充盈同拍），每次达标都触发；只观察己方场上引擎卡（手牌无格）；x∈[1,6] 手填；
             //      邻接计数经 UnityAdjacentCountOf 注入（编辑器无棋盘——注假计数） ----
@@ -1045,9 +917,9 @@ namespace CardCore.Editor
                        "团结：相邻单位数 2 ≥ x=2 → A 触发抽 1（B(x=3) 未达不触发）");
             }
             finally { CardCore.BranchEngines.UnityAdjacentCountOf = null; } // 静态委托防跨段泄漏
-            core.ZoneManager.MoveCard(uniA, p1, Zone.Battlefield, Zone.Graveyard); // 清场防跨段连带
-            core.ZoneManager.MoveCard(uniB, p1, Zone.Battlefield, Zone.Graveyard);
-            core.ZoneManager.MoveCard(uniC, p1, Zone.Hand, Zone.Graveyard);
+            core.ZoneManager.MoveCard(uniA, p1, Zone.Battlefield, Zone.Exile); // 清场防跨段连带
+            core.ZoneManager.MoveCard(uniB, p1, Zone.Battlefield, Zone.Exile);
+            core.ZoneManager.MoveCard(uniC, p1, Zone.Hand, Zone.Exile);
         }
 
         /// <summary>
@@ -1137,9 +1009,9 @@ namespace CardCore.Editor
             Assert(CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(stealAtom, stealCtx), "改写持有者原子执行");
             Assert(stealTgt.GetController() == p1 && stealTgt.GetOwner() == p1, "改写持有者：控制权与 owner 均换到新主");
             CardCore.Attribute.DeathRules.TryKill(stealTgt, CardCore.Attribute.DeathCause.DestroyEffect, p1, core.ZoneManager);
-            Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(stealTgt)
-                   && !core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(stealTgt),
-                   "归属路由：改写后死亡进**新主**墓地");
+            Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Contains(stealTgt)
+                   && !core.ZoneManager.GetCards(p2, Zone.Exile).Contains(stealTgt),
+                   "归属路由：改写后死亡进**新主**除外区");
 
             var stealTgt2 = SpawnTier(core, p2, 2, 3);
             stealCtx.Targets = new List<Entity> { stealTgt2 };
@@ -1154,7 +1026,7 @@ namespace CardCore.Editor
             Assert(core.ZoneManager.GetCards(p1, Zone.Hand).Contains(stealTgt2),
                    "归属路由：改写后弹回进**新主**手牌");
 
-            // 对照：临时控制（非改写）死亡回原主墓地
+            // 对照：临时控制（非改写）死亡回原主除外区
             var tempTgt = SpawnTier(core, p2, 2, 3);
             var tempAtom = new CardCore.AtomicEffectInstance { Type = AtomicEffectType.GainControl, Value = 1 };
             var tempCtx = new EffectExecutionContext
@@ -1165,8 +1037,8 @@ namespace CardCore.Editor
             };
             CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(tempAtom, tempCtx);
             CardCore.Attribute.DeathRules.TryKill(tempTgt, CardCore.Attribute.DeathCause.DestroyEffect, p1, core.ZoneManager);
-            Assert(core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(tempTgt),
-                   "归属对照：临时控制（未改写 owner）死亡回**原主**墓地");
+            Assert(core.ZoneManager.GetCards(p2, Zone.Exile).Contains(tempTgt),
+                   "归属对照：临时控制（未改写 owner）死亡回**原主**除外区");
 
             // 2026-10-09 清理：Grant 四档/费用修改两档（Duration 档计价）随上段一并删除——
             // 关键词统一计价=行锚×max(1,层数)（2026-10-08 关键词不叠加定案），不再按持续档分梯
@@ -1182,7 +1054,7 @@ namespace CardCore.Editor
             var card = new CardWrapper(data);
             card.SetController(owner);
             card.SetOwner(owner); // 2026-09-13 修复：合成卡未设 owner → GetOwner() 为 null，
-                                  // 临时控制后死亡按 controller 落墓（归属对照断言失真）；补 owner=归属者
+                                  // 临时控制后死亡按 controller 落除外区（归属对照断言失真）；补 owner=归属者
             Assert(core.ZoneManager.TryAddToBattlefield(card, owner), "档位段合成随从入场");
             card.Untap();
             return card;

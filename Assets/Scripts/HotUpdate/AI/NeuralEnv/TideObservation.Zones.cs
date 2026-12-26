@@ -9,6 +9,8 @@ namespace CardCore.AI.NeuralEnv
 {
         // D4 拆分（2026-12-02）：区域编码写入（WriteZone/牌库分组/牌库顶/被展示/逐卡行）；类本体、字段与枚举入口仍在 TideObservation.cs。
         // 2026-12-03 场地概念移除：场地卡专用槽写入已删，[191]/[192] 恒空（v25 起址前移）。
+        // 2026-12-25 v27：墓地整链移除——除外区改由 WriteExile 跨段写入（主段 [70..77] + 溢出段 [36..65]
+        // 原墓地槽），Zone.Graveyard 不再编码；卡特征 [6] 横置→力竭、[7] canAttack 改体力闸。
     public sealed partial class TideObservation
     {
         private void WriteZone(GameCore core, Player p, int baseSlot, Zone zone, int cap,
@@ -20,7 +22,8 @@ namespace CardCore.AI.NeuralEnv
             if (cards == null) return;
 
             // 2026-12-03 场地概念移除：战场槽直接按区列表序编码（不再剔场地）。
-            // 元素池地牌：横置态与锁色在 PooledCard 包装上（Card.IsTapped 恒 0——v2 失效维，v3 从包装读）
+            // 元素池地牌：横置态与锁色在 PooledCard 包装上（v3 从包装读；生物 2026-12-25 起横置改体力，
+            // 卡特征 [6] 读 IsExhausted，包装横置只对地牌有意义）
             Dictionary<Card, PooledCard> pooledOf = null;
             if (zone == Zone.ElementPool)
             {
@@ -33,8 +36,7 @@ namespace CardCore.AI.NeuralEnv
 
             for (int i = 0; i < cap; i++)
             {
-                // 墓地新死优先（slot0=最新入墓）——最近的死亡最影响决策（苏生源/威胁推理）
-                int idx = zone == Zone.Graveyard ? cards.Count - 1 - i : i;
+                int idx = i; // 区内时序（v27：墓地「新死优先」随墓地槽改义除外区溢出段删除）
                 if (idx < 0 || idx >= cards.Count) continue; // 空槽保持全 0（valid=0）
 
                 var c = cards[idx];
@@ -62,6 +64,25 @@ namespace CardCore.AI.NeuralEnv
                 }
 
                 WriteCard(layer, c, baseSlot + i, tappedOverride, posX, posZ, ZoneKindOf(zone), adjOwn);
+            }
+        }
+
+        /// <summary>除外区写入（v27，2026-12-25 墓地整链移除）：区内时序 index0=最先放逐——
+        /// 0..7 落主段 [70..77]（zoneKind 9），8..37 落溢出段 [36..65]（zoneKind 3，原墓地槽改义）；
+        /// **同一张卡只占一槽**（主段优先），≥38 张截断不编码。posX/posZ=-1（不在棋盘）、无横置覆盖。
+        /// 槽位映射单源 <see cref="ExileSlotOffset"/>（与 CardIndex/IndexOfCard 反查同享）。</summary>
+        private void WriteExile(GameCore core, Player p, int baseSlot)
+        {
+            var cards = core.ZoneManager.GetCards(p, Zone.Exile);
+            if (cards == null) return;
+            var layer = core.LayerEngine;
+            for (int i = 0; i < cards.Count; i++)
+            {
+                int off = ExileSlotOffset(i);
+                if (off < 0) break; // 超出 38 张截断
+                var c = cards[i];
+                if (c == null) continue;
+                WriteCard(layer, c, baseSlot + off, false, -1f, -1f, ExileZoneKindOf(i));
             }
         }
 
@@ -156,7 +177,8 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>牌库顶虚拟手牌槽 [DeckTopSlot]（v10）：TopDeckAsHandAura 光环命中座次方且
         /// 牌库非空时编码 deck[0] 全特征（zoneKind=7）。**未命中恒空槽——绝不无件编码牌库顶
         ///（防泄露下一抽，验收硬断言）**。口径同源 BattleScreen.TopDeckVirtualCard（光环命中
-        /// 己方+牌库非空；不计手牌上限/不可弃/放地——LAE 只枚举出牌行）。</summary>
+        /// 己方+牌库非空；不可作地——LAE 只枚举出牌行；原「不计手牌上限/不可弃」随 2026-12-25
+        /// 取消手牌上限失去意义）。</summary>
         private void WriteDeckTop(GameCore core, Player seat)
         {
             if (!RuleAuraSystem.ScopeHits(RuleAuraComponents.TopDeckAsHandAura, seat)) return;
@@ -203,7 +225,8 @@ namespace CardCore.AI.NeuralEnv
 
         /// <summary>区域 → zoneKind 下标值（[151]；显式映射不依 Zone 枚举序，防重排）。
         /// 己方牌库块=6 / 牌库顶=7 / 对方牌库被展示=8 由专用写入方法直传；
-        /// 对方隐藏手牌=2 由 WriteConcealedCard 直传。</summary>
+        /// 对方隐藏手牌=2 由 WriteConcealedCard 直传；除外区主段 9 / 溢出段 3（原墓地，v27 改义）
+        /// 由 WriteExile 经 ExileZoneKindOf 直传；Zone.Graveyard 不再编码（3 不再由本口给出）。</summary>
         private static int ZoneKindOf(Zone zone)
         {
             switch (zone)
@@ -211,10 +234,9 @@ namespace CardCore.AI.NeuralEnv
                 case Zone.Battlefield: return 0;
                 case Zone.ElementPool: return 1;
                 case Zone.Hand: return 2;
-                case Zone.Graveyard: return 3;
                 case Zone.Activation: return 4;
                 case Zone.FieldZone: return 5;
-                case Zone.Exile: return 9; // v10
+                case Zone.Exile: return 9; // v10；v27 起仅主段（WriteZone 不再收到 Exile，防御保留）
                 default: return 0;
             }
         }
@@ -295,10 +317,15 @@ namespace CardCore.AI.NeuralEnv
             buf[b + 3] = Clamp(power, -99f, 999f);                          // 结算力量
             buf[b + 4] = Clamp(life, -99f, 999f);                           // 结算防御/生命
             buf[b + 5] = Clamp(cost, 0f, 99f);                              // 声明费用和
-            buf[b + 6] = (c.IsTapped() || tappedOverride) ? 1f : 0f;       // 横置（地牌读包装）
-            // 可攻击粗判（v21：加攻资格闸——此前只看「未横置且力量>0」，守卫专用生物如火灵·守被误标
-            // 为可攻击；口径同 CombatSystem.DeclareAttack 的 HasAttackAbility 资格闸）
-            buf[b + 7] = (!c.IsTapped() && power > 0 && c.HasAttackAbility()) ? 1f : 0f;
+            // [6] 力竭（v27，2026-12-25 横置改耗体）：生物体力余额归 0（IsExhausted：有上限且 ≤0）=1；
+            // 地牌仍读 PooledCard 包装横置态（tappedOverride——资源机制不走体力）；非生物恒 0。
+            buf[b + 6] = (c.IsExhausted() || tappedOverride) ? 1f : 0f;
+            // [7] 可攻击粗判（v21：加攻资格闸——此前只看「未横置且力量>0」，守卫专用生物如火灵·守被误标
+            // 为可攻击；口径同 CombatSystem.DeclareAttack 的 HasAttackAbility 资格闸）。
+            // v27（2026-12-25 体力规则）：原「未横置」改读体力闸 CanSpendStamina(AttackStaminaCost)
+            // = 行动许可（活/未冻结/未沉睡）∧ 体力 ≥ 普攻价（警戒 0——力竭仍可攻）；不含每回合宣攻次数/
+            // 登场回合闸，仍是粗判（精确资格见 CombatSystem.CanDeclareAttack）。
+            buf[b + 7] = (c.CanSpendStamina(CombatSystem.AttackStaminaCost(c)) && power > 0 && c.HasAttackAbility()) ? 1f : 0f;
             buf[b + 8] = KeywordRules.HasRushSickness(c) ? 1f : 0f;        // 召唤失调
             buf[b + 9] = c.GetCounterCount(CounterRules.ToxinCounter);   // 毒素层数
             buf[b + 10] = c.GetCounterCount(CounterRules.SilenceCounter) > 0 ? 1f : 0f;
@@ -341,9 +368,9 @@ namespace CardCore.AI.NeuralEnv
             buf[b + PosXSlot] = posX;
             buf[b + PosZSlot] = posZ;
             buf[b + ZoneKindSlot] = zoneKind; // v9 区域种类（契约 §4）
-            // 死亡计数维：DeathTollCounter 原始层数（2026-11-24：累计无上限、去 /9 归一化——
+            // 死亡计数维（2026-12-26 开关清除）：恒写 0（旧：DeathTollCounter 原始层数，累计无上限、去 /9 归一化——
             // 指示物 state 口径；进战场冻结后保持读数，配原子 deathToll 哈希段可见增幅资格）
-            buf[b + DeathTollSlot] = c.GetCounterCount(CounterRules.DeathTollCounter);
+            buf[b + DeathTollSlot] = 0f; // 2026-12-26：死亡计数开关清除——该维恒 0（槽位保留，Observation 布局不漂移）
             // v20 团结观测 [153]：邻接己方生物数/6（战场卡由 WriteZoneCards 计入；其余区恒 0）
             buf[b + AdjacencySlot] = adjacencyOwn;
             // v20 引擎奖励摘要 [154..156]（EngineRewardOf 只读——不进身份哈希）：
@@ -359,7 +386,7 @@ namespace CardCore.AI.NeuralEnv
 
         /// <summary>v23 动作预测回填：legal 枚举完成后写每张已登记卡的 [158] unmetMask / [159] fixable。
         /// **写入范围（契约 §1）＝己方手牌（zoneKind=2）+ 己方战场（zoneKind=0）**；其余区
-        ///（牌库块 6/墓地 3/除外 9/元素池 1/已废弃场地卡槽 10/牌库顶虚拟手牌 7）与对方卡一律写 0——
+        ///（牌库块 6/除外主段 9 与溢出段 3〔原墓地〕/元素池 1/发动区 4/场地区 5 墓碑/牌库顶虚拟手牌 7）与对方卡一律写 0——
         /// 这些区没有「能不能打出」的语义，写 1/4 会污染 B/C 的标签与 Φ。
         /// 动作行归属用 legal.Actions 里出现的卡（目标合法性单源）。
         /// 必须在 BattleDecisionLoop.BuildStop 的 legal 枚举之后调用（obs 先建、legal 后枚举）。</summary>

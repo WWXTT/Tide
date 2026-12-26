@@ -97,6 +97,14 @@ namespace CardCore
     }
 
     /// <summary>
+    /// 具有体力的接口（2026-12-25 定稿版：生物基础属性第三项——卡面印刷值；运行时余额读 Card 扩展 GetStamina）
+    /// </summary>
+    public interface IHasStamina
+    {
+        int Stamina { get; set; }
+    }
+
+    /// <summary>
     /// 具有费用的接口（2026-10-04 位置数组化：ElementCost，下标=ManaType 枚举序号）
     /// </summary>
     public interface IHasCost
@@ -116,13 +124,7 @@ namespace CardCore
         bool HasKeyword(string keywordId);
     }
 
-    /// <summary>
-    /// 具有横置状态的接口
-    /// </summary>
-    public interface ITappable
-    {
-        bool IsTapped { get; set; }
-    }
+    // ITappable 已删（2026-12-25 定稿版体力规则：生物横置退役；地牌横置态只在 ElementPool.PooledCard）
 
     // ============================================ 效果接口 ============================================
 

@@ -11,8 +11,8 @@ namespace CardCore
     // 选用指引：
     // - 事件内容改写（伤害/疲劳数值、事件替换为另一事件）→ ReplacementEngine（替代引擎）
     // - 行为许可（能否打出/能否用某来源区/是否跳过回合开始自动化）→ 本文件注册表
-    // - 数值查询链（手牌上限）→ 本文件注册表
-    // - 回合开始重置例外（冻结/沉睡无法重置）→ 本文件注册表（IUntapBlockRule）
+    //   （手牌上限数值查询链已于 2026-12-25 定稿版随「彻底取消手牌上限」删除）
+    //   （回合开始重置例外 IUntapBlockRule 已于 2026-12-25 定稿版随体力规则删除——冻结/沉睡走 StaminaRules.CanAct）
     // ================================================================
 
     /// <summary>出牌限制：CanPlay 返回 false 拒绝打出（出牌管线的通用拦截扩展点）。</summary>
@@ -42,24 +42,7 @@ namespace CardCore
         bool ShouldSkipTurnStartAutomation(Player player);
     }
 
-    /// <summary>手牌上限修改链：逐个套用，基值 RuleHooks.DefaultHandLimit（7，2026-11-18 定案）。
-    /// 修改链增量=额外上限扩展点——2026-12-15 删纳川仪典后无现役修改器（测试夹具仍可注册使用）。</summary>
-    public interface IHandLimitModifier
-    {
-        int Modify(Player player, int currentLimit);
-    }
-
-    /// <summary>回合开始重置拦截（2026-09-13 定案：冻结/沉睡期间无法重置）：
-    /// 注册方声明实体本回合开始是否禁止重置，并自理被禁期间的状态推进（沉睡扣层/解除）。
-    /// 重置循环（GameCore 回合开始）只认此扩展点，不点名具体指示物（OCP）。</summary>
-    public interface IUntapBlockRule
-    {
-        /// <summary>该实体本回合开始是否禁止重置（无论当前是否横置——沉睡扣层对未横置者照常推进）。</summary>
-        bool BlocksUntap(Card card);
-
-        /// <summary>禁止重置时的状态推进（如沉睡扣 1 层；末层耗尽由注册方自行解除重置）。</summary>
-        void OnUntapBlocked(GameCore core, Card card);
-    }
+    // IUntapBlockRule（回合开始重置拦截）已随 2026-12-25 定稿版体力规则删除——冻结/沉睡走 StaminaRules.CanAct
 
     /// <summary>
     /// 规则扩展注册表（仿 CostHandlerRegistry 惯例）。
@@ -71,11 +54,6 @@ namespace CardCore
         private static readonly List<IPlayRestriction> _playRestrictions = new List<IPlayRestriction>();
         private static readonly Dictionary<Zone, IPlaySource> _playSources = new Dictionary<Zone, IPlaySource>();
         private static readonly List<ITurnStartInterceptor> _turnStartInterceptors = new List<ITurnStartInterceptor>();
-        private static readonly List<IHandLimitModifier> _handLimitModifiers = new List<IHandLimitModifier>();
-
-        /// <summary>手牌上限基值（修改链在此之上叠加；2026-10-13 迁表：ValueSystemConfig GameRules.DefaultHandLimit）。</summary>
-        public static int DefaultHandLimit
-            => (int)ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.DefaultHandLimit;
 
         // ---- 出牌限制 ----
 
@@ -149,61 +127,10 @@ namespace CardCore
             return false;
         }
 
-        // ---- 手牌上限链 ----
+        // ---- 手牌上限链：已删（2026-12-25 定稿版「彻底取消手牌上限」——IHandLimitModifier /
+        //      DefaultHandLimit / GetHandLimit 与 GameCore.EnforceHandLimitAsync 回合末选弃整链退役） ----
 
-        public static void RegisterHandLimitModifier(IHandLimitModifier modifier)
-        {
-            if (modifier != null && !_handLimitModifiers.Contains(modifier))
-                _handLimitModifiers.Add(modifier);
-        }
-
-        public static void UnregisterHandLimitModifier(IHandLimitModifier modifier)
-            => _handLimitModifiers.Remove(modifier);
-
-        /// <summary>玩家当前手牌上限（基值 7——2026-11-18 定案；**2026-12-23 D3 改版**：任意回合中均无上限，
-        /// 只在该玩家自己回合结束超 7 选弃入墓地——旧「对手回合中超 7 入除外区」入手闸退役；逐个套用修改链=额外上限扩展点，
-        /// 2026-12-15 删纳川仪典后无现役修改器）。
-        /// 消费口：GameCore.EnforceHandLimitAsync（自己回合末选弃）与观测 g[99]/g[100]。</summary>
-        public static int GetHandLimit(Player player)
-        {
-            var limit = DefaultHandLimit;
-            foreach (var modifier in _handLimitModifiers)
-                limit = modifier.Modify(player, limit);
-            return limit;
-        }
-
-        // ---- 回合开始重置拦截 ----
-
-        private static readonly List<IUntapBlockRule> _untapBlockRules = new List<IUntapBlockRule>();
-
-        public static void RegisterUntapBlockRule(IUntapBlockRule rule)
-        {
-            if (rule != null && !_untapBlockRules.Contains(rule))
-                _untapBlockRules.Add(rule);
-        }
-
-        public static void UnregisterUntapBlockRule(IUntapBlockRule rule)
-            => _untapBlockRules.Remove(rule);
-
-        /// <summary>任一规则命中即禁止该实体本回合开始重置。</summary>
-        public static bool BlocksUntap(Card card)
-        {
-            foreach (var rule in _untapBlockRules)
-                if (rule.BlocksUntap(card))
-                    return true;
-            return false;
-        }
-
-        /// <summary>禁止重置时的状态推进——派发给第一个命中的规则。</summary>
-        public static void OnUntapBlocked(GameCore core, Card card)
-        {
-            foreach (var rule in _untapBlockRules)
-                if (rule.BlocksUntap(card))
-                {
-                    rule.OnUntapBlocked(core, card);
-                    return;
-                }
-        }
+        // ---- 回合开始重置拦截：已删（2026-12-25 定稿版体力规则——冻结/沉睡改在 StaminaRules.CanAct 消耗口设闸） ----
 
         // ======================================== 教学引导闸（2026-10-06 第一课改版） ========================================
 
@@ -239,7 +166,7 @@ namespace CardCore
         /// <summary>结束回合成功探针（end 引导步骤的完成信号；非教学局结束回合也会经过——订阅方自行过滤）。</summary>
         public static Action<Player> OnTutorialTurnEnded;
 
-        // ---- 资源流转闸（2026-10-06 第二课）：放地/横置产地/横置生物产色/出牌四动作的教学闸与探针 ——
+        // ---- 资源流转闸（2026-10-06 第二课）：放地/体力产地/体力生物产色/出牌四动作的教学闸与探针 ——
         // 语义同上组：null=无教学局行为不变；闸先于常规资格（教学语义优先）；探针在成功路径发射。
 
         /// <summary>放地闸（手牌卡入元素池）：(player, card) → 拒绝原因；null=放行。</summary>
@@ -268,7 +195,7 @@ namespace CardCore
         /// <summary>地牌产色成功探针：(player, 地牌源卡, 产出的颜色)——tap 步骤完成信号。</summary>
         public static Action<Player, Card, ManaType> OnTutorialManaGained;
 
-        /// <summary>生物横置产色成功探针（tapcreature 步骤完成信号）。</summary>
+        /// <summary>生物体力产色成功探针（tapcreature 步骤完成信号）。</summary>
         public static Action<Player, Card> OnTutorialCreatureTapped;
 
         /// <summary>出牌宣言成功探针（play 步骤完成信号）。</summary>

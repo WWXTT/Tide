@@ -16,6 +16,7 @@ namespace CardCore.Serialization
         public const int CardData_Illustration = 1354286104;
         public const int CardData_Life = 1970882503;
         public const int CardData_Power = 1948219662;
+        public const int CardData_Stamina = 1930654898; // 2026-12-25 体力（Murmur32 新算，RefreshMemoryPackOrder 已登记）
         public const int CardData_Cost = 629661927;
         public const int CardData_Effects = 872057058;
         public const int CardData_CreationTicks = 262055788;
@@ -76,6 +77,8 @@ namespace CardCore.Serialization
         public const int RCS_Power = 976050218;
         public const int RCS_Life = 1969295376;
         public const int RCS_MaxLife = 922071213;
+        public const int RCS_Stamina = 145781861;        // 2026-12-25 体力余额（Murmur32 新算，RefreshMemoryPackOrder 已登记）
+        public const int RCS_MaxStamina = 192648151;     // 2026-12-25 体力上限
         public const int RCS_BaseCost = 1630071019;
         public const int RCS_CostModifier = 1414743304;
         public const int RCS_Armor = 683926072;
@@ -185,7 +188,7 @@ namespace CardCore.Serialization
         public const int PS_GraveyardCount = 1652629631;
         public const int PS_ExileCount = 1217138263;
         public const int PS_Counters = 497079627;
-        public const int PS_HeroSkillEffectIndex = 1493460208; // 2026-12-15 技能预选主动效果序号（Murmur32 新算）
+        // PS_HeroSkillEffectIndex 已删（2026-12-25 移除角色技能系统，协议 v22）
 
         // ---- NetworkMessage ----
         public const int NM_ProtocolVersion = 965419062;
@@ -219,6 +222,12 @@ namespace CardCore.Serialization
         public const int MGSS_StackV2 = 1464117104;
         public const int MGSS_RevealedZoneCards = 2054002893;
         public const int MGSS_TurnSecondsLeft = 224912618;   // v14 服务器权威回合计时（与 RefreshMemoryPackOrder 同口径：Murmur32("MsgGameStateSync.TurnSecondsLeft", 0x53796E67) & 0x7FFFFFFF）
+        public const int MGSS_ChargeLocks = 77644405;       // v22 蓄力锁格（2026-12-25 定稿版）
+        // ---- NetChargeLock ----
+        public const int NCL_Charger = 2071027390;
+        public const int NCL_CellX = 1153098195;
+        public const int NCL_CellZ = 1528961214;
+        public const int NCL_Keywords = 1607957543;
 
         // ---- StackItemDTO ----
         public const int SID_Source = 887547856;
@@ -260,6 +269,13 @@ namespace CardCore.Serialization
         // ---- MsgIntentDeclareBlock ----
         public const int MsgIntentDeclareBlock_Blocker = 207940836;
         public const int MsgIntentDeclareBlock_Attacker = 807317854;
+        // ---- MsgIntentMoveUnit / MsgIntentDeclareCharge（2026-12-25 定稿版体力规则·蓄力预警，协议 v22；Murmur32 新算，RefreshMemoryPackOrder 已登记） ----
+        public const int MsgIntentMoveUnit_Unit = 1401893903;
+        public const int MsgIntentMoveUnit_CellX = 710433316;
+        public const int MsgIntentMoveUnit_CellZ = 1575715311;
+        public const int MsgIntentDeclareCharge_Charger = 1037267625;
+        public const int MsgIntentDeclareCharge_CellX = 1507365337;
+        public const int MsgIntentDeclareCharge_CellZ = 460876037;
 
         // ---- MsgIntentActivateEffect ----
         public const int MsgIntentActivateEffect_SourceCardRuntimeId = 919179242;
@@ -268,8 +284,7 @@ namespace CardCore.Serialization
         public const int MsgIntentActivateEffect_PaidBoost = 1309359023;
         public const int MsgIntentActivateEffect_References = 16323924;
 
-        // ---- MsgIntentActivateHeroSkill ----
-        public const int MsgIntentActivateHeroSkill_EffectIndex = 1738103103;
+        // MsgIntentActivateHeroSkill_EffectIndex 已删（2026-12-25 移除角色技能系统，协议 v22）
 
         // ---- MsgSelectRequest ----
         public const int MSelR_RequestId = 1404564517;
@@ -328,8 +343,7 @@ namespace CardCore.Serialization
         public const int MDS_DeckName = 1095059584;
         public const int MDS_CardIds = 339936047;
         public const int MDS_Digest = 216745245;
-        public const int MDS_SkillCardId = 1834786867;
-        public const int MDS_SkillEffectIndex = 1633069641; // 2026-12-15 技能预选主动效果序号（Murmur32 新算）
+        // MDS_SkillCardId / MDS_SkillEffectIndex 已删（2026-12-25 移除角色技能系统，协议 v22）
         public const int MDS_TokenCardIds = 1248031784;
         public const int MDS_TokenBindings = 1711324094;
         public const int MDS_AddedCards = 1607500155;
@@ -372,8 +386,7 @@ namespace CardCore.Serialization
         public const int MMS_OwnDeckName = -89498147;
         public const int MMS_OpponentDeckName = 1253992418;
         public const int MMS_OpponentCardIds = -444598832;
-        public const int MMS_OpponentSkillCardId = 892439674;
-        public const int MMS_OpponentSkillEffectIndex = 1311209142; // 2026-12-15 对手技能预选效果序号（Murmur32 新算）
+        // MMS_OpponentSkillCardId / MMS_OpponentSkillEffectIndex 已删（2026-12-25 移除角色技能系统，协议 v22）
         public const int MMS_OpponentTokenCardIds = -548054461;
         public const int MMS_OpponentTokenBindings = -1463178445;
         public const int MMS_Cards = 1544258080;

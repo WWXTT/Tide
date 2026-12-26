@@ -8,7 +8,7 @@ namespace GameBoard
         /// <summary>边缘环（无玩法意义，视觉边框）</summary>
         Edge,
 
-        /// <summary>单位区（随从/衍生物/结界共用，每方近中线行 5 + 近己方行 5 = 10；与核心战场容量 10 对应，2026-12-04 原场地格并入）</summary>
+        /// <summary>单位区（随从/衍生物/建筑共用，每方近中线行 5 + 近己方行 5 = 10；与核心战场容量 10 对应，2026-12-04 原场地格并入）</summary>
         Unit,
 
         /// <summary>地牌行（每方 1×3：红蓝绿三色一元素一格——2026-12-23 D1：灰地格与万能展示格整删，
@@ -18,8 +18,8 @@ namespace GameBoard
         /// <summary>卡组格</summary>
         Deck,
 
-        /// <summary>墓地格</summary>
-        Graveyard,
+        // 墓地格（CellRole.Graveyard）已于 2026-12-25 定稿版随墓地区移除整删：原格位 (6,1)/(0,5)
+        // 列入 NoTileAt 缺口（用户定案「删除，后续重新排布」——与 2026-12-23 D1 万能格同口径）。
 
         /// <summary>除外格</summary>
         Exile,
@@ -51,11 +51,12 @@ namespace GameBoard
     /// → 2026-10-28 元素缩编 7876787 → 2026-10-29 P11 盘面重塑 6-7-6 → 当晚对座镜像修订：
     /// 双方六格行同列带（x1..x6），P2 由 180° 旋转像改上下镜像像 MirrorSeat）。
     ///
-    /// 39 = 中线 5 + 单位区 20（每方 5+5=10）+ 地牌 6（每方 3——2026-12-23 D1 灰格/万能格整删）+ 特殊格 8（每方 4：
-    /// 角色 (0,1)/(6,5)、除外 (6,2)/(1,4)、墓地 (6,1)/(0,5)、卡组 (6,0)/(1,6)）+
-    /// 缺口 10（7×7=49 格位数 − 39 实格）：x0 列四格（z0/z2/z4/z6 六格行行首）
+    /// 37 = 中线 5 + 单位区 20（每方 5+5=10）+ 地牌 6（每方 3——2026-12-23 D1 灰格/万能格整删）+ 特殊格 6（每方 3：
+    /// 角色 (0,1)/(6,5)、除外 (6,2)/(1,4)、卡组 (6,0)/(1,6)——墓地格 2026-12-25 定稿版删除）+
+    /// 缺口 12（7×7=49 格位数 − 37 实格）：x0 列四格（z0/z2/z4/z6 六格行行首）
     /// + 中线两端 (0,3)/(6,3) + 地牌行两端各 1（P1 (1,0)/(5,0)、P2 镜像 (6,6)/(2,6)——
-    /// 原 万能格/灰地格 位，2026-12-23 D1 删除，后续重新排布）；（原场地格 (1,2)/(6,4) 2026-12-04 复用为第 10 个单位格）；
+    /// 原 万能格/灰地格 位，2026-12-23 D1 删除，后续重新排布）+ 原墓地格 (6,1)/(0,5)（2026-12-25 删除）；
+    /// （原场地格 (1,2)/(6,4) 2026-12-04 复用为第 10 个单位格）；
     /// 对称=对座镜像（MirrorSeat：z→6−z；六格行 x→7−x、七格行/中线 x→6−x）——
     /// 双方半场画面上同形同列带对齐（旧 180° 旋转在 odd-r 奇行 +0.5 偏移下会使
     /// 两半场六格行错开一列，2026-10-29 用户定案废弃），中线 5 格自对称
@@ -68,7 +69,7 @@ namespace GameBoard
     /// <code>
     ///        x0        x1        x2 …… x5      x6
     ///  z2   （缺口）  单位(1,2)  单位 单位 单位 除外(6,2)
-    ///  z1   角色(0,1)  单位 单位 单位 单位 单位  墓地(6,1)
+    ///  z1   角色(0,1)  单位 单位 单位 单位 单位  （缺口·原墓地）
     ///  z0   （缺口）   （缺口）   红(2,0) 蓝(3,0) 绿(4,0) （缺口）  卡组(6,0)
     /// </code>
     /// 中线行 z3 共 5 格（x1..x5，归属 -1）：lx1=阶段显示、lx2=可用时间（当前操作方合一格）、
@@ -83,7 +84,7 @@ namespace GameBoard
 
         // ---- P1 半场行（下半场=z0..z2 贴玩家；P2 = 对座镜像=上半场）----
         public const int P1UnitFarZ = 2;   // P1 单位区·近中线行（5 格 x1..x5——x1=原场地格复用、x6=除外格）
-        public const int P1UnitNearZ = 1;  // P1 单位区·近己方行（5 格 x1..x5——x0=角色格、x6=墓地格）
+        public const int P1UnitNearZ = 1;  // P1 单位区·近己方行（5 格 x1..x5——x0=角色格、x6=缺口〔原墓地格〕）
         public const int P1LandZ = 0;      // P1 地牌行（贴己方边缘；2026-12-23 D1：x2..x4=红蓝绿三色、x6=卡组；x0/x1/x5=缺口〔原万能/灰地位〕）
         public const int P2UnitFarZ = 4;   // P2 单位区·近中线行（P1 视角下；镜像像 4 格 x2..x5）
         public const int P2UnitNearZ = 5;  // P2 单位区·近己方行（镜像像 5 格 x1..x5）
@@ -93,14 +94,20 @@ namespace GameBoard
         public const int MiddleCellCount = 5;  // 中线行格数（x0/x6 槽=缺口）
 
         /// <summary>无实体格缺口（2026-10-29 对座镜像盘形）：x0 列四格（z0/z2/z4/z6 六格行行首）
-    /// + 中线两端 (0,3)/(6,3) + 地牌行两端（2026-12-23 D1：P1 (1,0)/(5,0)、P2 镜像 (6,6)/(2,6)
-    /// ——原万能展示格 (1,0) 与原绿格 (5,0) 位；色带左移一格后原灰格 (2,0) 复用为红格；删除待重新排布）：
-    /// BattleHexBoard 不拼 tile、BattlePathfinder 视作占用
+        /// + 中线两端 (0,3)/(6,3) + 地牌行两端（2026-12-23 D1：P1 (1,0)/(5,0)、P2 镜像 (6,6)/(2,6)
+        /// ——原万能展示格 (1,0) 与原绿格 (5,0) 位；色带左移一格后原灰格 (2,0) 复用为红格；删除待重新排布）：
+        /// + 原墓地格 (6,1)/(0,5)（2026-12-25 定稿版墓地区移除，BattleStage.prefab 该 tile 需随重烘焙清理）：
+        /// BattleHexBoard 不拼 tile、BattlePathfinder 视作占用
         ///（演出不可借道驻留）。原场地格 (1,2)/(6,4) 已于 2026-12-04 复用为单位格（不再缺口）。</summary>
         public static bool NoTileAt(int x, int z)
             => (z == MiddleZ && (x < MiddleStartX || x >= MiddleStartX + MiddleCellCount))
             || (x == 0 && (z == P1LandZ || z == P1UnitFarZ || z == P2LandZ || z == P2UnitFarZ))
+            || IsRetiredGraveGap(x, z)
             || IsLandRowGap(x, z);
+
+        /// <summary>原墓地格缺口（2026-12-25 定稿版墓地区移除）：P1 (6,1) 与 P2 镜像 (0,5)。</summary>
+        private static bool IsRetiredGraveGap(int x, int z)
+            => (x == P1ExileX && z == P1UnitNearZ) || (x == 0 && z == P2UnitNearZ);
 
         /// <summary>地牌行缺口判定（2026-12-23 D1）：P1 行 (z0) 的 x1/x5 与 P2 镜像行 (z6) 的 x6/x2——
         /// 原万能展示格 (1,0)/(6,6) 与原绿格 (5,0)/(2,6) 位（原灰格 (2,0)/(5,6) 复用为红格——色带左移一格）；
@@ -119,8 +126,7 @@ namespace GameBoard
         // 万能展示格改独立 Any 角色只做展示 ----
         public const int P1CharX = 0,   P1CharZ = 1;  // 角色格：左列中间（七格行独占 x0——六格行 x0 皆缺口）
         // P1FieldX/Z 已删（2026-12-03 场地概念移除）：原 (1,2)/(6,4) 2026-12-04 复用为单位格（见 UnitFarXStart=1）。
-        public const int P1ExileX = 6,  P1ExileZ = 2; // 除外格：六格行尾（近中线行 x6——墓地 (6,1) 正上邻）
-        public const int P1GraveX = 6,  P1GraveZ = 1; // 墓地格：七格行尾（近己方行 x6）
+        public const int P1ExileX = 6,  P1ExileZ = 2; // 除外格：六格行尾（近中线行 x6——原墓地格 (6,1) 2026-12-25 删除为缺口）
         public const int P1DeckX = 6,   P1DeckZ = 0;  // 卡组格：地盘行尾（x6）
         // P1AnyX/P1AnyZ（万能元素展示格）已于 2026-12-23 D1 整删——见 CellRole 尾注与 NoTileAt。
         // 角色格邻接（2026-10-29 对座镜像重推导；2026-12-04 原场地格归位后口径）：奇行 (0,1)
@@ -173,7 +179,7 @@ namespace GameBoard
             SetSpecial(CellRole.Character, P1CharX, P1CharZ);
             // 原场地格 (1,2)/(6,4) 不设特殊角色——由 UnitFar 行循环（x1..x5）覆盖为单位格。
             SetSpecial(CellRole.Exile, P1ExileX, P1ExileZ);
-            SetSpecial(CellRole.Graveyard, P1GraveX, P1GraveZ);
+            // 墓地格 SetSpecial 已随 2026-12-25 定稿版墓地区移除删除——(6,1)/(0,5) 为 NoTileAt 缺口
             SetSpecial(CellRole.Deck, P1DeckX, P1DeckZ);
             for (int x = UnitFarXStart; x <= UnitFarXEnd; x++)
                 Set(CellRole.Unit, x, P1UnitFarZ, 0);
@@ -246,7 +252,7 @@ namespace GameBoard
         private static readonly (int x, int z)[] _landCells1 = MirrorRow(_landCells0);
 
         // P1 单位区行内列带（2026-10-29 对座镜像；2026-12-04 单位区 9→10）：近中线行 5 格
-        //（x1=原场地格复用、x6=除外格让位两端），近己方行 5 格（x0=角色格、x6=墓地格让位两端）
+        //（x1=原场地格复用、x6=除外格让位两端），近己方行 5 格（x0=角色格、x6=缺口〔原墓地格〕让位两端）
         private const int UnitFarXStart = 1, UnitFarXEnd = 5;   // z2：5 格
         private const int UnitNearXStart = 1, UnitNearXEnd = 5; // z1：5 格
 

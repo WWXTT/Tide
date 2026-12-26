@@ -78,7 +78,7 @@ namespace CardCore
                 case "CreaturesAboveOpp": // 场上生物高于对手
                     return Opp(context) != null && CreatureCount(context, context.Controller) > CreatureCount(context, Opp(context));
                 case "FirstEffectThisTurn": // 本回合的第一个效果（2026-11-29 由「本回合使用的第一张卡」改口径）：
-                    // **自己的回合中、该玩家第一个「发动」的效果**——主动与自动都算（法术/激活/响应/事件触发/
+                    // **自己的回合中、该玩家第一个「发动」的效果**——主动与自动都算（奇迹/激活/响应/事件触发/
                     // 登场各算一次），计数源 MatchStatsService.EffectsStarted（ExecuteAsync 入口登记，含正在
                     // 结算的这个，故结算期读 1 即「自己就是第一个」）。旧口径读 CardsPlayed（只数出牌宣言），
                     // 已废弃。

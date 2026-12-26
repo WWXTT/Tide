@@ -62,16 +62,16 @@ namespace SynergyUI
                 .ThenBy(c => c.CardName ?? "", System.StringComparer.CurrentCulture);
         }
 
-        /// <summary>类型中文（卡池分组/预览行）：生物 / 法术 / 结界
-        ///（2026-10-10 改口定案：原「瞬间」——2026-10-15 速度定案后法术速度来自卡型免费额度，不再叫瞬间；
+        /// <summary>类型中文（卡池分组/预览行）：生物 / 奇迹 / 建筑
+        ///（2026-10-10 改口定案：原「瞬间」——2026-10-15 速度定案后奇迹速度来自卡型免费额度，不再叫瞬间；
         /// 2026-12-03 场地概念移除：不再有「场地」卡型分组）。</summary>
         public static string TypeName(CardData card)
         {
             switch (card?.Supertype)
             {
                 case Cardtype.Creature: return "生物";
-                case Cardtype.Spell: return "法术";
-                case Cardtype.Enchantment: return "结界";
+                case Cardtype.Spell: return "奇迹";
+                case Cardtype.Enchantment: return "建筑";
                 default: return card?.Supertype.ToString() ?? "?";
             }
         }
@@ -170,7 +170,7 @@ namespace SynergyUI
             if (card.Tags != null)
                 foreach (var t in card.Tags)
                     if (!string.IsNullOrEmpty(t)) parts.Add(t);
-            if (HeroSkillSystem.CanBeSkillCard(card)) parts.Add("技能");
+            // 角色技能系统已随 2026-12-25 定稿版删除——「技能」排序类别退役
             if (card.Effects != null)
                 foreach (var fx in card.Effects)
                 {

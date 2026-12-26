@@ -14,9 +14,9 @@ namespace CardCore
     /// - 双 RNG 流检查点：GameRng（效果随机）+ ZoneContainer（洗牌流）——种子+已消耗调用数；
     ///   未钉种子的环境流记录调用数但不可重播（与 M3 对拍同前提：可重播要求钉种子开局）。
     /// - TurnEngine：额外回合计数、三组跳过标记（Whole/Standby/Main，按座位）。
-    /// - 双方 Player：生命/疲劳/指示物(含施加来源座位)/关键词真身+授予台账/英雄技能卡(含横置态)/IsAI。
+    /// - 双方 Player：生命/疲劳/指示物(含施加来源座位)/关键词真身+授予台账/英雄技能卡(含体力态)/IsAI。
     /// - 双方全区域有序卡表（含牌库序=index0 牌库顶）+ 每卡 SerializableRuntimeCardState
-    ///   （攻血/费用/横置/无效化/关键词/指示物——卡级可逆件，恢复口 ApplyToCard 已预留）。
+    ///   （攻血/费用/体力/无效化/关键词/指示物——卡级可逆件，恢复口 ApplyToCard 已预留）。
     /// - 双方 ElementPool：地牌池（源卡 RuntimeId/锁色/横置）/临时钱包/曲线指数与台账/LandCapBonus/曲线类型。
     /// - 边界不变量：栈空 + 待发空（StartNewTurn 只从 End 空栈折返进入；违反记观测值不阻断）。
     ///
@@ -63,9 +63,7 @@ namespace CardCore
             public Dictionary<string, int> CounterSourceSeats = new Dictionary<string, int>(); // 来源座位（-1=无/非玩家）
             public List<string> Keywords = new List<string>();
             public List<KeywordGrant> KeywordGrants = new List<KeywordGrant>(); // 台账条目实例复用（capture-only）
-            public uint? HeroSkillCardRuntimeId;
-            public bool HeroSkillTapped;
-            public int HeroSkillEffectIndex; // 预选主动效果序号（与 Player 同口径）
+            // HeroSkillCardRuntimeId / HeroSkillTapped / HeroSkillEffectIndex 已随 2026-12-25 定稿版移除角色技能系统删除
 
             // 全区域（有序；牌库序即牌库列表序）
             public Dictionary<Zone, List<uint>> ZoneRuntimeIds = new Dictionary<Zone, List<uint>>();
@@ -144,12 +142,6 @@ namespace CardCore
             }
             ps.Keywords = new List<string>(player._keywords);
             ps.KeywordGrants = new List<KeywordGrant>(player._keywordGrants);
-            if (player.HeroSkillCard != null)
-            {
-                ps.HeroSkillCardRuntimeId = player.HeroSkillCard.RuntimeId;
-                ps.HeroSkillTapped = player.HeroSkillCard.IsTapped();
-            }
-            ps.HeroSkillEffectIndex = player.HeroSkillEffectIndex;
 
             var container = core.ZoneManager.GetZoneContainer(player);
             if (container != null)

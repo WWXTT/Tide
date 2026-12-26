@@ -5,6 +5,11 @@
 // 「4 地 + 寒冬保底强开 + 响应窗控制」骨架，本卡组（潮起/深潭碑/潮落/寒冬）已无弹回/紊乱/
 // 沉默/回响复制等原子来源，其控制分支在 A/B 中是死代码（与改前行为一致，不影响对照口径）。
 // 仅 TideSim 编译，不进游戏包（Assets 外）。新版见 Assets/Scripts/HotUpdate/AI/BlueControlStrategy.cs。
+//
+// 【2026-12-25 定稿版两处同步（非逻辑改版，只为在现行引擎下保持冻结语义）】
+//  ① 墓地移除：回收/洗回域改除外区——本副本读墓地的三处（潮落回收窗判定 / 洗回碑计数 /
+//     洗回选目标）同口径改读 Zone.Exile，否则在现行引擎下永远读空=回收臂全灭、A/B 失去对照意义。
+//  ② 移除角色技能系统：蛰伏英雄技能臂（WantHeroSkill 覆写）随 HeroSkillSystem 整链删除。
 // ============================================================================
 
 using System;
@@ -17,7 +22,8 @@ namespace CardCore.AI
 {
     /// <summary>
     /// 蓝套（2026-11-18 卡组重做后口径：潮起×12 / 深潭碑×8 / 潮落×6 / 寒冬×4；回潮/潮痕碑已退组；
-    /// 2026-11-30 改名：潮汐→潮起、乱锋→潮落，潮落效果改「抽1张＋本回合首个效果→双方墓地各2张洗回」，
+    /// 2026-11-30 改名：潮汐→潮起、乱锋→潮落，潮落效果改「抽1张＋本回合首个效果→双方墓地各2张洗回」
+    /// （2026-12-25 定稿版起洗回域=双方除外区），
     /// 不再是紊乱控制牌）：
     /// 以**带充盈的深潭碑结界**为核心——T2 起放 2 地、下 1 个结界，然后潮起连打触发结界（抽到潮起继续打）。
     /// · 充盈触发=第三版「己方释放法术后·仅法术」（BranchEngines，2026-11-18 定稿）——潮起是法术，
@@ -28,9 +34,8 @@ namespace CardCore.AI
     /// · 碑的耐久按「每次触发扣固定表值」消耗（2026-11-20：ValueSystemConfig
     /// GameRules.AutoEffectDurabilityCost，默认 1；旧「每次 −1」硬编码与「每 3 次扣整份」均已退役）。
     /// 潮落=过牌＋条件回收（**己方回合首张打**才吃得到「本回合第一个效果」回收窗，见 ForcePlayCard）；
-    /// 冻结只在对手回合响应（只冻对方地牌）；蛰伏（英雄技能，
-    /// 2026-11-18 替换隐匿）：充盈踩不到档时
-    /// 横置全部未横置地攒费，下个自己的准备阶段回本等量临时灰元素（D1 后）。
+    /// 冻结只在对手回合响应（只冻对方地牌）；
+    /// （蛰伏英雄技能臂 2026-12-25 随定稿版「移除角色技能系统」删除，见下方 WantHeroSkill 删除处注释。）
     /// </summary>
     public sealed class BlueControlLegacyStrategy : AiStrategy
     {
@@ -112,7 +117,7 @@ namespace CardCore.AI
             return base.ShouldLand(core, me, card);
         }
 
-        /// <summary>固定操作（三段式②）：无碑先下碑（深潭碑 &gt; 潮痕碑）→ 有碑且手里有潮起就连续触发；潮落（墓地有卡时）抢首张吃回收窗。</summary>
+        /// <summary>固定操作（三段式②）：无碑先下碑（深潭碑 &gt; 潮痕碑）→ 有碑且手里有潮起就连续触发；潮落（除外区有卡时，2026-12-25 前为墓地）抢首张吃回收窗。</summary>
         public override Card ForcePlayCard(GameCore core, Player me)
         {
             if (core?.TurnEngine == null || !ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return null;
@@ -121,11 +126,12 @@ namespace CardCore.AI
             var hand = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
             bool steleOnBoard = HasOwnOverflowEnchantment(core, me);
 
-            // 2026-11-30 潮落改版（原乱锋）：抽1张＋「本回合第一个效果→双方墓地各2张洗回」——
+            // 2026-11-30 潮落改版（原乱锋）：抽1张＋「本回合第一个效果→双方除外区各2张洗回」——
             // 回收窗要求它是本回合**首个**结算的效果，故抢在碑落地/潮起连打之前首张打出；
-            // 墓地（任一方）没卡时回收是空转，不当首张、交给后面按分值自然出（它也是法术，照样喂充盈）。
-            bool anyGraveCard = (core.ZoneManager.GetCards(me, Zone.Graveyard)?.Count ?? 0) > 0
-                             || (core.ZoneManager.GetCards(me.Opponent, Zone.Graveyard)?.Count ?? 0) > 0;
+            // 除外区（任一方）没卡时回收是空转，不当首张、交给后面按分值自然出（它也是法术，照样喂充盈）。
+            // 2026-12-25 定稿版：墓地移除——回收/洗回域改除外区，本判定同口径改读 Zone.Exile。
+            bool anyGraveCard = (core.ZoneManager.GetCards(me, Zone.Exile)?.Count ?? 0) > 0
+                             || (core.ZoneManager.GetCards(me.Opponent, Zone.Exile)?.Count ?? 0) > 0;
             if (anyGraveCard)
             {
                 var chaoluo = hand.FirstOrDefault(c => c != null && CardNameOf(c) == "潮落" && playable(core, c));
@@ -215,7 +221,7 @@ namespace CardCore.AI
             // 蓝套 2026-11-13（碑阵）：充盈控制——结界（碑）铺场是第一位，回响续牌、潮落条件回收。
             // - 潮痕碑（充盈·2 伤）= 主制胜轴；深潭碑（充盈·召唤潮痕碑）= 续航源（每次触发直接补一个衍生物）。
             // - 潮起 = 过牌；潮落（2026-11-30 改版）= 过牌＋首效回收（己方回合首张，见 ForcePlayCard）。
-            // - 蛰伏（英雄技能）：充盈踩不到档时横置全部地攒费，见 WantHeroSkill/OrderTargetCandidates。
+            // （蛰伏英雄技能评分臂已删——2026-12-25 移除角色技能系统。）
             float score = 0f;
             bool oppHasBoard = me.Opponent != null
                 && core.ZoneManager.GetCards(me.Opponent, Zone.Battlefield).Any(c => c.IsAlive);
@@ -267,12 +273,12 @@ namespace CardCore.AI
             if (hand <= 4 && HasBranchAtom(card, AtomicEffectType.DrawCard))
                 score += 120f;
 
-            // 洗回双方墓地（回潮旧口径沿用于潮落）：2026-11-13 改版——碑阵要续航，**墓地里有碑就先洗碑
-            // 回牌库再抽**；墓地没碑时仍只作防自抽干保险（前期主动洗回=给对手续牌，降权——
+            // 洗回双方除外区（回潮旧口径沿用于潮落；2026-12-25 定稿版墓地移除→除外区）：2026-11-13 改版——
+            // **除外区里有碑就先洗碑回牌库再抽**；除外区没碑时仍只作防自抽干保险（前期主动洗回=给对手续牌，降权——
             // 潮落的洗回是「首效」条件奖励非主干，此档只影响它的次序权重，回收窗由 ForcePlayCard 抢位）。
             if (HasBranchAtom(card, AtomicEffectType.ShuffleIntoDeck))
             {
-                int graveMonuments = CountGraveMonuments(core, me);
+                int graveMonuments = CountExiledMonuments(core, me);
                 score += graveMonuments > 0 ? 700f + graveMonuments * 50f : (myDeck <= 5 ? 600f : -800f);
             }
 
@@ -337,10 +343,10 @@ namespace CardCore.AI
             }
             // 洗回（潮落首效回收/回潮同口）：2026-11-13 改版——优先把**阵亡的碑**洗回牌库
             //（碑=引擎，抽回来才能续循环），其次才洗潮起/潮落这类过牌消耗品（旧口径只洗这两张，
-            // 碑死了永远回不来；2026-11-30 名单随改名/改版刷新）。
+            // 碑死了永远回不来；2026-11-30 名单随改名/改版刷新）。2026-12-25：洗回域=己方除外区。
             if (HasBranchAtom(card, AtomicEffectType.ShuffleIntoDeck))
             {
-                var grave = core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>();
+                var grave = core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>();
                 var picks = new List<Entity>();
                 foreach (var name in new[] { "寒冬", "潮落", "潮痕碑", "深潭碑", "潮起", "回潮" })
                 {
@@ -356,32 +362,8 @@ namespace CardCore.AI
             }
             return null;
         }
-        /// <summary>蓝套英雄技能「蛰伏」（2026-11-18 改版，替换隐匿）：充盈踩不到档
-        /// （己方剩余−对方剩余 &lt; 门槛——本回合横竖触发不了）→ 蛰伏攒费：横置全部未横置地
-        /// （不产元素），下个自己的准备阶段回本等量临时灰元素（D1 后）。踩得到档=照常运转不蛰伏；
-        /// 没有未横置地=白发动，直接否。T1 仍不发技能（全局固定序）。</summary>
-        public override bool WantHeroSkill(GameCore core, Player me)
-        {
-            if (!base.WantHeroSkill(core, me)) return false;
-            // 2026-11-18 用户定案（**固定序**）：T1 = 放地 → 开一次蛰伏 → 结束回合。
-            // 牌全部留手（ShouldHold 管），技能这一下不与任何出牌抢顺序。
-            if (core.TurnEngine.TurnNumber <= 1)
-                return core.ElementPool.GetPooledCards(me).Any(pc => pc != null && !pc.IsTapped);
-            if (CanOverflowTrigger(core, me)) return false; // 差值踩得到档：本回合继续正常花
-            // 新分支（2026-11-18 用户定案）：**已经 4 地、仍达不到充盈** → 手里有寒冬就直接蛰伏
-            // （横置 4 地 → 下回合 4 地 + 4 临时 = 8 费，够打 6 费寒冬强行启动）。
-            bool winterReady = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
-                .Any(hc => hc != null && CardNameOf(hc) == "寒冬" && !core.StackEngine.IsPendingCast(hc));
-            if (winterReady && (core.ElementPool.GetPooledCards(me)?.Count ?? 0) >= 4)
-                return core.ElementPool.GetPooledCards(me).Any(pc => pc != null && !pc.IsTapped);
-            // 潮起优先：手里还有潮起就先让它吃剩余元素去触发，蛰伏押后——否则横置后差值=0，整轮潮起全空转。
-            bool hasChaoQi = (core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>())
-                .Any(hc => hc != null && CardNameOf(hc) == "潮起" && !core.StackEngine.IsPendingCast(hc));
-            if (hasChaoQi) return false;
-            // 2026-11-30 潮落改版：不再是响应件（旧「手里有乱锋就留费用给对手回合」闸随紊乱移除退役），
-            // 没打出去的潮落等下回合正常出——直接进蛰伏判定。
-            return core.ElementPool.GetPooledCards(me).Any(pc => pc != null && !pc.IsTapped);
-        }
+        // （蛰伏英雄技能臂已删——2026-12-25 定稿版移除角色技能系统；旧 WantHeroSkill 覆写
+        //  「充盈踩不到档→横置全部地攒费」随 HeroSkillSystem 整链退役，A/B 对照口径只剩出牌/铺地/响应。）
 
         /// <summary>卡的主序列/分支里是否含指定原子（含 Then 分支）。</summary>
         private static bool HasBranchAtom(Card card, AtomicEffectType type)
@@ -435,11 +417,12 @@ namespace CardCore.AI
             return n;
         }
 
-        /// <summary>己方墓地里的碑数量——回潮洗回价值（碑阵续航靠「洗回→再抽→再下」）。</summary>
-        private static int CountGraveMonuments(GameCore core, Player me)
+        /// <summary>己方除外区里的碑数量——潮落洗回价值（碑阵续航靠「洗回→再抽→再下」；
+        /// 2026-12-25 定稿版墓地移除，改读 Zone.Exile）。</summary>
+        private static int CountExiledMonuments(GameCore core, Player me)
         {
             int n = 0;
-            foreach (var c in core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>())
+            foreach (var c in core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>())
                 if (HasBranchAtom(c, AtomicEffectType.EngineManaSurplus)) n++;
             return n;
         }
@@ -570,7 +553,7 @@ namespace CardCore.AI
 
             if (CardHasAtom(core, card, AtomicEffectType.EngineManaSurplus)) return false;
 
-            // 回潮：洗回的是**双方**墓地——前期主动打=给对手续牌、把自己的控制/过牌再洗回去。
+            // 回潮：洗回的是**双方**除外区（2026-12-25 墓地移除）——前期主动打=给对手续牌、把自己的控制/过牌再洗回去。
             // 只在自己牌库 ≤5（临近自抽干）时放行；其余扣住。
             if (HasBranchAtom(card, AtomicEffectType.ShuffleIntoDeck))
             {

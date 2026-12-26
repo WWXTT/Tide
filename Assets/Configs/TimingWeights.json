@@ -1,5 +1,5 @@
 {
-  "_Des": "时机档位与系数表 v0.5（2026-12-03 收尾：Factor 恒 ≤1——次数已由横置/耐久在运行时支付，>1 溢价是双计；1.5 兜底已删）。自动效果按一回合内触发次数分档：Bucket=PerTurn 一回合一次（攻击/守卫/回合开始/回合结束/准备阶段/游戏开始/被攻击/横置/重置）→ Factor 恒 1；Bucket=Rare 稀有（被破坏/被除外/死亡/离场/墓地回场/角色死亡/占卜/登场/进场）→ Factor=触发概率 p（<1）；Bucket=Multi 一回合多次（抽牌/伤害/使用卡牌/结算观察/原子三阶段/阶段起止/其他生物进出场/施放法术）→ 生物/结界都可挂：生物同一批触发先全部入栈、批末横置（重置后可再触发），结界每次触发扣固定耐久（GameRules.AutoEffectDurabilityCost，默认 1）；Factor 恒 1；Bucket=Active 主动 → 1。Lambda/Expected 只作每回合频率留档（Expected=PerTurn 1、Rare p、Multi λ），Base/Cutoff/DurabilitySharePerTrigger 已退役只留档。规格见 docs/时机系数规格_v0.1.md §0。",
+  "_Des": "时机档位与系数表 v0.5（2026-12-03 收尾：Factor 恒 ≤1——次数已由横置/耐久在运行时支付，>1 溢价是双计；1.5 兜底已删）。自动效果按一回合内触发次数分档：Bucket=PerTurn 一回合一次（攻击/守卫/回合开始/回合结束/准备阶段/游戏开始/被攻击/横置/重置）→ Factor 恒 1；Bucket=Rare 稀有（被破坏/被除外/死亡/离场/角色死亡/占卜/登场/进场）→ Factor=触发概率 p（<1）；Bucket=Multi 一回合多次（抽牌/伤害/使用卡牌/结算观察/原子三阶段/阶段起止/其他生物进出场/施放法术）→ 生物/结界都可挂：生物同一批触发先全部入栈、批末横置（重置后可再触发），结界每次触发扣固定耐久（GameRules.AutoEffectDurabilityCost，默认 1）；Factor 恒 1；Bucket=Active 主动 → 1。Lambda/Expected 只作每回合频率留档（Expected=PerTurn 1、Rare p、Multi λ），Base/Cutoff/DurabilitySharePerTrigger 已退役只留档。规格见 docs/时机系数规格_v0.1.md §0。",
   "Base": 3.0,
   "Cutoff": 3.0,
   "DurabilitySharePerTrigger": 0.3333333,
@@ -20,7 +20,6 @@
     { "Timing": "OnDestroy", "Bucket": "Rare", "Lambda": 0.0, "Expected": 0.55, "Factor": 0.55, "Note": "被破坏：特定死因，命中率略低于死亡——按概率 0.55" },
     { "Timing": "OnExile", "Bucket": "Rare", "Lambda": 0.0, "Expected": 0.12, "Factor": 0.12, "Note": "被除外：稀有触发口——按概率 0.12" },
     { "Timing": "OnLeaveBattlefield", "Bucket": "Rare", "Lambda": 0.0, "Expected": 0.8, "Factor": 0.8, "Note": "离场：任意非战场区（亡语超集）——按概率 0.8" },
-    { "Timing": "OnReturnFromGraveyard", "Bucket": "Rare", "Lambda": 0.0, "Expected": 0.2, "Factor": 0.2, "Note": "墓地回场：需要专门复活源——按概率 0.2" },
     { "Timing": "OnRoleDeath", "Bucket": "Rare", "Lambda": 0.0, "Expected": 0.5, "Factor": 0.5, "Note": "角色死亡：每局至多一次、通常已是终局——按概率 0.5" },
     { "Timing": "OnScry", "Bucket": "Rare", "Lambda": 0.15, "Expected": 0.6, "Factor": 0.6, "Note": "占卜：低频——按概率 0.6" },
 

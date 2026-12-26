@@ -15,8 +15,8 @@ namespace CardCore.Editor
 
         /// <summary>
         /// 统一计价锚点验证（纯函数，不依赖卡表/对局）：
-        /// 表值（GrantTaunt Green——2026-10-28 P2a 改色 / d(C) 分段曲线）、身材 1费=2属性、法术同折、回2命=0费、
-        /// 卡层组合费用（可支配底盘 2026-10-10：超槽加价+剩余抵价/提速/结界二向——原「选发额外折」
+        /// 表值（GrantTaunt Green——2026-10-28 P2a 改色 / d(C) 分段曲线）、身材 1费=2属性、奇迹同折、回2命=0费、
+        /// 卡层组合费用（可支配底盘 2026-10-10：超槽加价+剩余抵价/提速/建筑二向——原「选发额外折」
         /// 与「剩余作废」均已废）、构筑代价抵消（无"超模"态）、关键词同享 d(C)、缺省档位 Ĉ。
         /// </summary>
         // ======================================== 合成器模型（2026-09-14 合成器重做） ========================================
@@ -24,7 +24,7 @@ namespace CardCore.Editor
         /// <summary>
         /// 合成器重做模型断言（纯模型层——UI 交互留 Unity 手测；2026-10-05 两槽定案重锚）：
         /// ①MountKind 8 值重排 + 引擎参数/预算锚（引擎=槽级 Branch 载荷，主干行已删）；
-        /// ②挂载位数据驱动（位 6 光环/位 4 系统内部/生物·法术可赋予行=TargetFilter 语义）；
+        /// ②挂载位数据驱动（位 6 光环/位 4 系统内部/生物·奇迹可赋予行=TargetFilter 语义）；
         /// ③槽级载荷端到端（settle=3 引擎：Then 转存/零计价/倒计时换算——合成器产出形态=TestBranchEngines 数据形态）；
         /// ④条件目录三族（产出条件/局面门/引擎）与预算口径；⑤并列保序（Steps 平铺折叠）；
         /// ⑥描述动态渲染（值随机区间文本）；⑦哈希口径（amp/br{} 载荷段参与去重）。
@@ -69,14 +69,11 @@ namespace CardCore.Editor
             // 引擎参数范围与奖励预算（2026-10-09 自平衡统一：全引擎预算 -1；2026-11-10 死亡计数改版——
             // engineParam=增幅档/满值：0=普通满 6、9=增幅满 9 兼 ×4 计价标记，不再派生门槛；
             // 手填参数=运势点数线/倒计时/团结 x/附加诅咒·祝福张数）
-            CardCore.ComposerCatalog.EngineParamRange(CardCore.BranchEngineKind.DeathToll, out int rMin, out int rMax);
-            Assert(rMin == 0 && rMax == 99, "引擎参数范围：死亡计数落 default [0,99]（2026-11-10 改版=增幅档/满值：0=普通 6、9=增幅 9）");
             CardCore.ComposerCatalog.EngineParamRange(CardCore.BranchEngineKind.LuckRoll, out int rMin2, out int rMax2);
             Assert(rMin2 == 1 && rMax2 == 6, "引擎参数范围：运势 x∈[1,6]（双骰≥x；x=6 双 6 才中=1/36）");
             CardCore.ComposerCatalog.EngineParamRange(CardCore.BranchEngineKind.Unity, out int rMin3, out int rMax3);
             Assert(rMin3 == 1 && rMax3 == 6, "引擎参数范围：团结 x∈[1,6] 手填=所需相邻单位数（2026-10-20 效果序位换轴）");
-            Assert(CardCore.ComposerCatalog.EngineRewardBudget(CardCore.BranchEngineKind.DeathToll, 3) == -1
-                   && CardCore.ComposerCatalog.EngineRewardBudget(CardCore.BranchEngineKind.ManaSurplus, 2) == -1
+            Assert(CardCore.ComposerCatalog.EngineRewardBudget(CardCore.BranchEngineKind.ManaSurplus, 2) == -1
                    && CardCore.ComposerCatalog.EngineRewardBudget(CardCore.BranchEngineKind.Unity, 2) == -1
                    && CardCore.ComposerCatalog.EngineRewardBudget(CardCore.BranchEngineKind.Clash, 3) == -1
                    && CardCore.ComposerCatalog.EngineRewardBudget(CardCore.BranchEngineKind.Countdown, 0) == -1
@@ -84,7 +81,6 @@ namespace CardCore.Editor
                    "引擎奖励预算：全引擎 -1 自平衡（可实现上限由 UI 侧 RewardFilterCap 封顶 5）");
             Assert(CardCore.ComposerCatalog.IsDerivedThresholdEngine(CardCore.BranchEngineKind.Clash)
                    && CardCore.ComposerCatalog.IsDerivedThresholdEngine(CardCore.BranchEngineKind.ManaSurplus)
-                   && !CardCore.ComposerCatalog.IsDerivedThresholdEngine(CardCore.BranchEngineKind.DeathToll)
                    && !CardCore.ComposerCatalog.IsDerivedThresholdEngine(CardCore.BranchEngineKind.Unity)
                    && !CardCore.ComposerCatalog.IsDerivedThresholdEngine(CardCore.BranchEngineKind.LuckRoll)
                    && !CardCore.ComposerCatalog.IsDerivedThresholdEngine(CardCore.BranchEngineKind.Countdown)
@@ -216,7 +212,7 @@ namespace CardCore.Editor
             // 守护「位 0 + 位 7 拉黑」断言已删（2026-11-05 位 7 黑名单退役定案——见 1b 注）
             // 2026-10-09 清理：位 3 光环化源断言删除——AddPlusOne/MinusOne 行已随 2026-10-08 永久属性档
             // 退役改名（AddPermanentPlusOne/MinusOne），断言钉旧行名与 10-07 位分类，随表五类重排过时
-            // 生物/法术可赋予行（原挂载位 5/6 语义迁 TargetFilter token——2026-10-05；2026-10-07 回响改普通效果、
+            // 生物/奇迹可赋予行（原挂载位 5/6 语义迁 TargetFilter token——2026-10-05；2026-10-07 回响改普通效果、
             // Spell token 退役——IsSpellGrantRow 删除）
             // ---- 1b-2. 派生挂载资格（2026-10-07 位 0/3 删除后）+ 四类仅可锚 ----
             // 规则光环行单位互斥（仅此一位）且无派生主干资格——总数归表改面漂移，不锚（表位锚勿硬编码总数）
@@ -227,13 +223,13 @@ namespace CardCore.Editor
                    && ruleRows.All(r => !CardCore.ComposerCatalog.CanBeTrunkRow(r)),
                    "规则光环行仅声明单位且无派生主干资格（仅可作为规则光环；总数随表漂移不锚）");
             // 守护（2026-10-08 配对制改版）：关键词行 + 派生主干资格（可授予）
-            // + TargetFilter 开放（结界可宿主——非生物载体挂它仍生效；坚韧行已指示物化归并行会话面，引用随摘）
+            // + TargetFilter 开放（建筑可宿主——非生物载体挂它仍生效；坚韧行已指示物化归并行会话面，引用随摘）
             var guardianRow = CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantGuardian");
             Assert(guardianRow != null
                    && CardCore.ComposerCatalog.HasMountBit(guardianRow, CardCore.MountKind.Keyword)
                    && !CardCore.ComposerCatalog.CanBeTrunkRow(guardianRow)
                    && !CardCore.ComposerCatalog.IsCreatureGrantRow(guardianRow),
-                   "守护关键词化：位 0 + 效果主干资格=false（2026-12-03 关键词只作卡面本体/光环），TargetFilter 无 NoRole（结界可宿主）");
+                   "守护关键词化：位 0 + 效果主干资格=false（2026-12-03 关键词只作卡面本体/光环），TargetFilter 无 NoRole（建筑可宿主）");
             var tauntRow = CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantTaunt");
             Assert(tauntRow != null
                    && (tauntRow.TargetFilter ?? "") == ""
@@ -518,15 +514,15 @@ namespace CardCore.Editor
             // ---- 5. 描述动态渲染（AtomText——SynergyUI 侧；目标域重做 P0 2026-11-05：无新语法 Domain 行
             //      走 legacy 顿号短语（DomainPhrase）；区间文本已表随机，无「随机」前缀；
             //      2026-11-06 或连接定案：选择档多域以「或」连末段——目标从并集挑选，非逐域全打；
-            //      2026-11-07 量词定案：量词标类别前（生物/结界=个）·域与角色前无量词——
+            //      2026-11-07 量词定案：量词标类别前（生物/建筑=个）·域与角色前无量词——
             //      夹具 count 默认 -2 归一 1 →「对方战场的1个生物…」）----
             var cfg = CardCore.Attribute.AtomicEffectTable.GetByType(CardCore.AtomicEffectType.DealDamage);
             var atom = Atom("DealDamage", 3, amp: 1f);
             string rendered = SynergyUI.AtomText.Render(cfg, atom, null);
-            Assert(rendered == "对对方战场的1个生物、对方战场的1个结界或对方角色造成0至6点伤害",
+            Assert(rendered == "对对方战场的1个生物、对方战场的1个建筑或对方角色造成0至6点伤害",
                    $"描述动态渲染：3±100% → 轴短语择一（伤害行 p=-1 极性定侧+或连接+量词标类别前；实际 「{rendered}」）");
             atom.amp = 0f;
-            Assert(SynergyUI.AtomText.Render(cfg, atom, null) == "对对方战场的1个生物、对方战场的1个结界或对方角色造成3点伤害", "描述渲染：amp=0 → 模板+轴短语（极性定侧·无随机区间·或连接·量词标类别前）");
+            Assert(SynergyUI.AtomText.Render(cfg, atom, null) == "对对方战场的1个生物、对方战场的1个建筑或对方角色造成3点伤害", "描述渲染：amp=0 → 模板+轴短语（极性定侧·无随机区间·或连接·量词标类别前）");
             // 槽级载荷后缀（两槽定案）：引擎/产出条件/局面门三族文本
             // 引擎短式（2026-10-09 短式化→后统一「，【奖励】」后缀形——与代价「，代价：」同族）：
             // 引擎身份+x 在正文，后缀只接奖励（条件在正文）；死亡计数（2026-11-10 改版）=效果原子上的
@@ -536,25 +532,8 @@ namespace CardCore.Editor
                     Atom("DrawCard", 1)));
             Assert(engineSuffix.StartsWith("，【奖励】") && engineSuffix.Contains("抽") && !engineSuffix.Contains("["),
                    $"载荷后缀（引擎短式）：「{engineSuffix}」——只接奖励（条件在正文）");
-            Assert(SynergyUI.AtomText.BranchSuffix(AmpAtom(CardCore.AtomicEffectType.DealDamage, 2)) == "",
-                   "载荷后缀（死亡计数增幅）：BranchSuffix 恒空串——增幅标记不是自由分支奖励（2026-11-10 改版）");
             Assert(CardCore.Attribute.AtomicEffectTable.GetByType(CardCore.AtomicEffectType.EngineDeathToll) == null,
                    "死亡计数：EngineDeathToll 引擎主干表行已退役（2026-11-10 改版——枚举墓碑，表行删除防复活）");
-            Assert(SynergyUI.AtomText.EngineShortBodyFor(
-                       EngineAtom(CardCore.AtomicEffectType.EngineDeathToll, 1, CardCore.BranchEngineKind.DeathToll, 2,
-                           Atom("DrawCard", 1))) == null
-                   && SynergyUI.AtomText.EngineShortBodyFor(AmpAtom(CardCore.AtomicEffectType.DealDamage, 2)) == null,
-                   "引擎短文案：死亡计数主干行已删/增幅挂非主干行 → null（增幅说明走 Render 的 {value} 标注，不走引擎短式）");
-            var ampRender = SynergyUI.AtomText.Render(
-                CardCore.Attribute.AtomicEffectTable.GetByType(CardCore.AtomicEffectType.DealDamage),
-                AmpAtom(CardCore.AtomicEffectType.DealDamage, 3), null);
-            Assert(ampRender.Contains("（+死亡计数增幅）") && ampRender.Contains("3"),
-                   $"描述渲染（死亡计数增幅）：「{ampRender}」——deathToll 开启时 {{value}} 处标注增幅（不烘进基础值；2026-11-24 起无档位之分）");
-            var ampRenderPlain = SynergyUI.AtomText.Render(
-                CardCore.Attribute.AtomicEffectTable.GetByType(CardCore.AtomicEffectType.DealDamage),
-                Atom("DealDamage", 3), null);
-            Assert(!ampRenderPlain.Contains("死亡计数增幅"),
-                   $"描述渲染（未开启计数）：「{ampRenderPlain}」——未开 deathToll 不标增幅（旧「普通档 engineParam<9」档位语义退役）");
             var outcomeSuffix = SynergyUI.AtomText.BranchSuffix(
                 OutcomeAtom(CardCore.AtomicEffectType.DealDamage, 3, "DmgKillsTarget", Atom("DrawCard", 1)));
             Assert(outcomeSuffix.Contains("如果消灭了目标") && outcomeSuffix.Contains("，") && outcomeSuffix.Contains("抽"),
@@ -614,7 +593,7 @@ namespace CardCore.Editor
 
         /// <summary>
         /// 减费三选一（2026-11-02 定案）：① 同一效果只能三选一（有限分支/自由分支/代价）；
-        /// ② 并列添加两个效果禁挂代价；③ 光环类（生物/结界载体的范围光环/仪典行）禁挂代价；
+        /// ② 并列添加两个效果禁挂代价；③ 光环类（生物/建筑载体的范围光环/仪典行）禁挂代价；
         /// ④ 代价行全价 ≤4（2026-11-03 自 3 放宽回 4）；⑤ 分支减费=Then 奖励费值——有限分支 0~3、自由分支 0~6（原 1-5 同批放宽）。
         /// 判定单源=SynergyUI.EffectComposerScreen（DiscountConflictOf / BranchRewardCapViolationOf——
         /// 卡组合保存闸 / addcost 闸 / 效果合成器形态闸与本段共用）。夹具全内存合成，不动卡表。
@@ -767,7 +746,7 @@ namespace CardCore.Editor
                    $"效果=弃牌 域=对方手牌（回归不变）（实际：{string.Join(";", discardEff)}）");
             var returnCost = SynergyUI.EffectComposerScreen.DomainDisplayOf(
                 Cfg(AtomicEffectType.ReturnToHand), null, false, true);
-            Assert(returnCost.Count == 2 && returnCost[0] == "己方战场:生物" && returnCost[1] == "己方战场:结界",
+            Assert(returnCost.Count == 2 && returnCost[0] == "己方战场:生物" && returnCost[1] == "己方战场:建筑",
                    $"代价=弹回 双 selector 均锁己方侧（实际：{string.Join(";", returnCost)}）");
 
             // ---- ⑨ 域显示单一化（2026-11-30 阶段2；2026-12-02 域下拉改只读 chip：des/摘要/chip 三处同口径） ----
@@ -776,18 +755,20 @@ namespace CardCore.Editor
                 "AtomParamLine", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             string DesOf(CardCore.Attribute.AtomicEffectConfig c, CardCore.AtomicEffectEntry a)
                 => paramLineOf?.Invoke(null, new object[] { c, a, false }) as string;
-            // ① 洗回 实例 kinds[9,10]：三处都显示「己方墓地:卡」——极性单侧不变量的显示面
-            //    （实例双侧 kinds 不得恢复双方，显示/候选/摘要一个口径；载入不写回 atom.domain）。
+            // ① 洗回 实例 domain=双方除外区:卡：三处都显示「己方除外区:卡」——极性单侧不变量的显示面
+            //    （实例双侧域不得恢复双方，显示/候选/摘要一个口径；载入不写回 atom.domain）。
+            //    2026-12-25 墓地区移除：中文目标域词表无「墓地」token（旧串会解析失败回落行域，
+            //    实例级折叠面失真）——改用现行「双方除外区:卡」。
             var xhCfg = Cfg(AtomicEffectType.ShuffleIntoDeck);
-            var xhAtom = new CardCore.AtomicEffectEntry { refId = xhCfg.HashId, value = 1, domain = "双方墓地:卡" };
+            var xhAtom = new CardCore.AtomicEffectEntry { refId = xhCfg.HashId, value = 1, domain = "双方除外区:卡" };
             var xhDrop = SynergyUI.EffectComposerScreen.DomainDisplayOf(xhCfg, xhAtom, false);
-            Assert(xhDrop.Count == 1 && xhDrop[0] == "己方墓地:卡",
-                   $"洗回 域展示=己方墓地:卡（p=+1 单侧；实际：{string.Join(";", xhDrop)}）");
+            Assert(xhDrop.Count == 1 && xhDrop[0] == "己方除外区:卡",
+                   $"洗回 域展示=己方除外区:卡（p=+1 单侧；实际：{string.Join(";", xhDrop)}）");
             string xhDes = DesOf(xhCfg, xhAtom);
-            Assert(xhDes != null && xhDes.Contains("作用范围：己方墓地:卡") && !xhDes.Contains("双方"),
-                   $"洗回 des 作用范围=己方墓地:卡（实例 kinds[9,10] 折叠显示；实际：{xhDes}）");
+            Assert(xhDes != null && xhDes.Contains("作用范围：己方除外区:卡") && !xhDes.Contains("双方"),
+                   $"洗回 des 作用范围=己方除外区:卡（实例双方域折叠显示；实际：{xhDes}）");
             string xhRender = SynergyUI.AtomText.Render(xhCfg, xhAtom, null);
-            Assert(xhRender.Contains("己方墓地") && !xhRender.Contains("双方墓地"),
+            Assert(xhRender.Contains("己方除外区") && !xhRender.Contains("双方除外区"),
                    $"洗回 摘要=「{xhRender}」——{{target}} 按 resolver 轴渲染（极性折叠显示，不再原样输出双方域）");
             // ② 占卜 p=0：域下拉含「双方牌库:卡」（中性可双方，不被误折叠——极性单侧不变量的
             //    p=0 豁免面）。
@@ -796,11 +777,11 @@ namespace CardCore.Editor
             Assert(scryDrop.Contains("双方牌库:卡"),
                    $"占卜 p=0 域展示含双方牌库:卡（中性可双方；实际：{string.Join(";", scryDrop)}）");
             // ③ 全取档（count=0）不再钉域（2026-12-02）：伤害行 count=0 → des 作用范围保留全部三域
-            //    （对方战场:生物；对方战场:结界；对方角色——与执行层全取同口径）。
+            //    （对方战场:生物；对方战场:建筑；对方角色——与执行层全取同口径）。
             var dmgCfg = Cfg(AtomicEffectType.DealDamage);
             var wholeAtom = new CardCore.AtomicEffectEntry { refId = dmgCfg.HashId, value = 1, count = 0 };
             string wholeDes = DesOf(dmgCfg, wholeAtom);
-            Assert(wholeDes != null && wholeDes.Contains("作用范围：对方战场:生物；对方战场:结界；对方角色"),
+            Assert(wholeDes != null && wholeDes.Contains("作用范围：对方战场:生物；对方战场:建筑；对方角色"),
                    $"全取档显示域=全部 selector（实际：{wholeDes}）——count=0 不再钉域（2026-12-02 口径）");
         }
 
@@ -892,27 +873,34 @@ namespace CardCore.Editor
             CardCore.Attribute.Handlers.SummonTokenHandler.ResolveTemplate = prevResolver;
         }
 
-        /// <summary>元素席位收缩断言（2026-10-28 P2）：ManaType 白/黑退役、Any 6→4——
-        /// ① Length==5；② 7 位旧数组重排（new[4]=old[6]，禁止截断）；③ 旧白/黑位非零 → Error+丢弃；
-        /// ④ 原子表 120 行全部可解析、无悬空（计价行全部落 5 位）。</summary>
+        /// <summary>元素席位收缩断言（2026-12-25 定稿版：彩元素 Any 彻底移除，取代 2026-10-28 P2 五席口径）——
+        /// ① 四席、Length==4；② 5/7 位旧数组只取前 4（旧 Any 位非零 Warn 丢弃）；③ 旧白/黑位非零 → Error+丢弃；
+        /// ④ 原子表全部行可解析、无悬空（计价行全部落 4 位）。</summary>
         private static void TestManaSeatShrink()
         {
             // ① 枚举席位口径
-            Assert(ManaType.Gray == (ManaType)0 && ManaType.Any == (ManaType)4
-                   && System.Enum.GetNames(typeof(ManaType)).Length == 5
-                   && ElementCost.Length == 5,
-                   "席位收缩：ManaType=[灰,红,蓝,绿,任意] 5 席、Any=4、ElementCost.Length==5（白4/黑5 留空不回收）");
+            Assert(ManaType.Gray == (ManaType)0 && ManaType.Green == (ManaType)3
+                   && System.Enum.GetNames(typeof(ManaType)).Length == 4
+                   && ElementCost.Length == 4,
+                   "席位收缩：ManaType=[灰,红,蓝,绿] 4 席、ElementCost.Length==4（Any=4 / 白4 / 黑5 留空不回收）");
 
-            // ② 7 位旧档重排（不是截断——截断会把旧白位错当新任意位）
+            // ② 7 位旧档：只取四色（旧 Any 位 6 非零 Warn 丢弃）
+            int warnCount = 0;
+            var prevSink0 = CardCore.TideLog.Sink;
+            CardCore.TideLog.Sink = (level, text) => { if (text != null && text.Contains("任意份额")) warnCount++; };
+            ElementCost r0;
+            try { r0 = new ElementCost(new float[] { 0, 1, 0, 0, 0, 0, 2 }); }
+            finally { CardCore.TideLog.Sink = prevSink0; }
+            Assert(warnCount == 1 && r0.v.Length == 4 && r0.v[1] == 1 && r0.v[0] == 0 && r0.v[2] == 0 && r0.v[3] == 0,
+                   "旧档①：7 位 [0,1,0,0,0,0,2] → [0,1,0,0]（红份额保持红位、旧任意位 2 记 1 条 Warn 丢弃）");
             var r1 = new ElementCost(new float[] { 0, 1, 0, 0, 0, 0, 0 });
-            Assert(r1.v.Length == 5 && r1.v[0] == 0 && r1.v[1] == 1 && r1.v[2] == 0 && r1.v[3] == 0 && r1.v[4] == 0,
-                   "重排①：7 位 [0,1,0,0,0,0,0] → [0,1,0,0,0]（红份额保持红位）");
-            var r2 = new ElementCost(new float[] { 0, 0, 0, 0, 0, 0, 3 });
-            Assert(r2.v.Length == 5 && r2.v[0] == 0 && r2.v[1] == 0 && r2.v[2] == 0 && r2.v[3] == 0 && r2.v[4] == 3,
-                   "重排②：7 位 [0,0,0,0,0,0,3] → [0,0,0,0,3]（旧 Any 位 6 → 新位 4，不截断丢弃）");
-            // 4 位（原子表现行格式）补零 / 5 位原样
+            Assert(r1.v.Length == 4 && r1.v[0] == 0 && r1.v[1] == 1 && r1.v[2] == 0 && r1.v[3] == 0,
+                   "旧档②：7 位 [0,1,0,0,0,0,0] → [0,1,0,0]（红份额保持红位）");
+            // 5 位旧档（含任意位 0）原样取前 4 / 4 位现行格式
             var r3 = new ElementCost(new float[] { 0, 5, 0, 0 });
-            Assert(r3.v.Length == 5 && r3.v[1] == 5 && r3.v[4] == 0, "补零：4 位原子表格式 → 5 位（缺省任意补 0）");
+            Assert(r3.v.Length == 4 && r3.v[1] == 5, "现行：4 位原子表格式原样");
+            var r3b = new ElementCost(new float[] { 0, 5, 0, 0, 0 });
+            Assert(r3b.v.Length == 4 && r3b.v[1] == 5, "旧档③：5 位 [0,5,0,0,0]（任意位 0）→ [0,5,0,0] 静默");
 
             // ③ 旧白/黑位非零 → 记 Error 并按 0 处理（无兼容层；Error 只捕获不上控制台——负向探针）
             int errCount = 0;
@@ -924,11 +912,11 @@ namespace CardCore.Editor
             ElementCost r4;
             try { r4 = new ElementCost(new float[] { 0, 0, 0, 0, 2, 1, 0 }); }
             finally { CardCore.TideLog.Sink = prevSink; }
-            Assert(errCount == 1 && r4.v.Length == 5
-                   && r4.v[0] == 0 && r4.v[1] == 0 && r4.v[2] == 0 && r4.v[3] == 0 && r4.v[4] == 0,
+            Assert(errCount == 1 && r4.v.Length == 4
+                   && r4.v[0] == 0 && r4.v[1] == 0 && r4.v[2] == 0 && r4.v[3] == 0,
                    "旧白/黑非零被拒：[0,0,0,0,白2,黑1,0] → 记 1 条 Error、份额丢弃置零（其余位不受染）");
 
-            // ④ 原子表全行可解析、无悬空（计价行全部 5 位——6/7 位残档会经重排/报错露出）
+            // ④ 原子表全行可解析、无悬空（计价行全部 4 位——5/6/7 位残档会经迁移/报错露出）
             int rows = 0, priced = 0, badRows = 0;
             foreach (var row in CardCore.Attribute.AtomicEffectTable.GetAll())
             {
@@ -943,9 +931,9 @@ namespace CardCore.Editor
                 }
             }
             // 2026-11-05：不再钉死行数（表随设计增删，钉数只会反复改测试）——只断「装到行、行都能解析、
-            // 计价行都是 5 位、无非负价」。行数照旧打进消息里便于对账。
+            // 计价行都是 4 位、无非负价」。行数照旧打进消息里便于对账。
             Assert(rows > 0 && badRows == 0,
-                   $"原子表全部可解析、无悬空（实际 {rows} 行/坏 {badRows} 行；计价行 {priced} 全 5 位）");
+                   $"原子表全部可解析、无悬空（实际 {rows} 行/坏 {badRows} 行；计价行 {priced} 全 4 位）");
         }
 
         private static void TestCostAnchors()
@@ -965,89 +953,93 @@ namespace CardCore.Editor
                    "计价锚：GrantTaunt 亲和随表走（表为单一来源不钉色；2026-10-28 曾 Green，2026-11-03 表行=Blue3）");
 
             // ---- 身材（2026-11-03 底盘分配改版；2026-11-14 基础属性归灰 + 免费属性自由分配）：3 点预算优先 攻1+守1+首个效果槽，
-            //      剩余 n 点 → 免费属性**点数池 2n**（攻/血任意分配，合并抵扣 max(0,(攻+血)−2n)）；
-            //      超出部分按灰收费（0.5 灰/点，攻/血/耐久同锚，真实小数不参与整卡取整——显示 0.## 直显、支付 NormalizeBill 逐色进 1）。
-            //      旧「免费点先红后绿扣桶」与「免费底 n/n 固定不可偏移」均退役 ----
-            Assert(CardCompositionCost.FreeAttrBaseOf(MakeCostCard(Cardtype.Creature, 1, 1)) == 1,
-                   "计价锚：底盘 0 效果攻守白板 → 免费点 1（属性点数池 2）");
-            Assert(CardCompositionCost.FreeAttrPointsOf(MakeCostCard(Cardtype.Creature, 1, 1)) == 2,
-                   "计价锚：免费点 1 → 自由分配属性 2 点");
-            Assert(CardCompositionCost.FreeAttrBaseOf(MakeCostCard(Cardtype.Creature, 1, 1, MakeEffect("Heal", 1))) == 0,
-                   "计价锚：底盘 1 效果生物 → 攻守+首槽=3 用满，底 0（每点属性按灰收费）");
-            Assert(DeriveTotal(MakeCostCard(Cardtype.Creature, 1, 1)) == 0, "计价锚：1/1 白板 D=0（免费池 2 点内）");
-            Assert(DeriveTotal(MakeCostCard(Cardtype.Creature, 0, 2)) == 0, "计价锚：0/2 白板 D=0（偏斜自由分配——2 点全吃免费池；旧 D=1 作废）");
-            Assert(DeriveTotal(MakeCostCard(Cardtype.Creature, 0, 3)) == 1, "计价锚：0/3 白板 D=1（超出免费池 1 点=0.5 灰→进位 1）");
-            Assert(DeriveTotal(MakeCostCard(Cardtype.Creature, 2, 2)) == 1, "计价锚：2/2 白板 D=1（各超底 1 → 0.5+0.5 灰合并单桶只进一次——2026-11-14 基础属性归灰后旧红1绿1=2 退役）");
-            Assert(DeriveTotal(MakeCostCard(Cardtype.Creature, 3, 2)) == 2, "计价锚：3/2 白板 D=2（攻超底2+血超底1=3点/2=1.5 灰→2）");
+            // ---- 身材（**2026-12-26 三改：攻守能力各 0.75 灰按项计价 + 属性按各自单价 + 建筑固定「重型装甲」2.5）**：
+            //      生物：攻能×0.75 + 守能×0.75 + 攻×0.5 + 血×0.5 + 体×1 灰 = body；3 灰底盘 − 结构项（效果槽+关键词槽）为免费额度；
+            //      最低基准 0攻/1血/1体+攻守 = 3 灰 → 底盘用光 = 0 费；+1 攻 或 0/2 各 +0.5 灰；+1 体 +1 灰。
+            //      建筑：重型装甲 2.5 + 耐久(≥1)×0.5；1 耐久 0 槽 = 3 灰用光；额外耐久 0.5/点、每槽 +1 灰。
+            //      旧「免费点数池 2n」「攻守底盘 1 灰合并」「攻/守不占底盘」口径均作废 ----
+            Assert(CardCompositionCost.FreeAttrBaseOf(MakeCostCard(Cardtype.Creature, 1, 1)) == 3,
+                   "计价锚：白板（0 槽）→ 免费额度 3 灰（3 灰底盘 − 结构项 0）");
+            Assert(CardCompositionCost.FreeAttrBaseOf(MakeCostCard(Cardtype.Creature, 1, 1, MakeEffect("Heal", 1))) == 2,
+                   "计价锚：1 效果槽生物 → 免费额度 2 灰（3 − 槽 1）");
+            Assert(DeriveTotal(MakeCostCard(Cardtype.Creature, 0, 1)) == 0, "计价锚：0/1/1 最低基准+攻守 = 0.75+0.75+0.5+1 = 3 灰 → 底盘用光 D=0");
+            Assert(DeriveTotal(MakeCostCard(Cardtype.Creature, 1, 1)) == 1, "计价锚：1/1/1 白板 D=1（+1 攻 +0.5 灰）；旧 0 费口径随三改作废");
+            Assert(DeriveTotal(MakeCostCard(Cardtype.Creature, 0, 2)) == 1, "计价锚：0/2/1 白板 D=1（+1 血 +0.5 灰）");
+            Assert(DeriveTotal(MakeCostCard(Cardtype.Creature, 0, 3)) == 1, "计价锚：0/3/1 白板 D=1（0.5×2 攻能+守能 + 1.5 血 + 1 体 = 4.0 − 3 = 1）");
+            Assert(DeriveTotal(MakeCostCard(Cardtype.Creature, 2, 2)) == 2, "计价锚：2/2/1 白板 D=2（1.5 攻守 + 1 攻 + 1 血 + 1 体 = 4.5 − 3 = 1.5 → 2）");
+            Assert(DeriveTotal(MakeCostCard(Cardtype.Creature, 3, 2)) == 2, "计价锚：3/2/1 白板 D=2（1.5 + 1.5 + 1 + 1 = 5.0 − 3 = 2）");
+            Assert(DeriveTotal(MakeCostCard(Cardtype.Creature, 3, 1)) == 2, "计价锚：3/1/1 白板 D=2（1.5 + 1.5 + 0.5 + 1 = 4.5 − 3 = 1.5 → 2）");
             var c44 = MakeCostCard(Cardtype.Creature, 4, 4);
             var r44 = CardCostService.Derive(c44);
-            Assert(r44.DerivedCost[ManaType.Gray] == 3f,
-                   "计价锚：4/4 白板（底1）= 灰3（真值 3.0——攻/血同入灰桶；2026-11-14 基础属性归灰后旧红2+绿2 退役）");
+            Assert(r44.DerivedCost[ManaType.Gray] == 4f,
+                   "计价锚：4/4/1 白板（底 3）= 灰4（1.5 攻守 + 2 攻 + 2 血 + 1 体 = 6.5 − 3 = 3.5 → 4）");
             var c44s = MakeCostCard(Cardtype.Creature, 4, 4, MakeEffect("Heal", 1));
             c44s.Effects[0].TriggerTiming = (int)TriggerTiming.Activate_Active; // 主动不占卡费（只计 1 槽压底）
             var r44s = CardCostService.Derive(c44s);
-            Assert(r44s.DerivedCost[ManaType.Gray] == 4f,
-                   "计价锚：4/4+1技能（底0）= 灰4 每个属性按灰收费（2026-11-14 基础属性归灰）");
+            Assert(r44s.DerivedCost[ManaType.Gray] == 5f,
+                   "计价锚：4/4/1+1 效果槽（底 2）= 灰5（6.5 − 2 = 4.5 → 5）");
             var wall = MakeCostCard(Cardtype.Creature, 3, 3);
             wall.AttackAbility = wall.GuardAbility = false;
-            Assert(CardCompositionCost.FreeAttrBaseOf(wall) == 3 && DeriveTotal(wall) == 0,
-                   "计价锚：无攻守无技能 → 免费点 3（属性点数池 6，3/3 整卡免费；2026-11-14 起偏斜 5/1 同价 0——组合器不再设属性下限闸）");
+            Assert(DeriveTotal(wall) == 1, "计价锚：3/3/1 无攻守白板：0+0+1.5+1.5+1 = 4.0 − 3 灰底盘 = 灰1");
             var ng2 = MakeCostCard(Cardtype.Creature, 4, 4, MakeEffect("Heal", 1), MakeEffect("Heal", 1));
             ng2.GuardAbility = false;
             ng2.Effects[0].TriggerTiming = (int)TriggerTiming.Activate_Active;
             ng2.Effects[1].TriggerTiming = (int)TriggerTiming.Activate_Active;
             var rng2 = CardCostService.Derive(ng2);
-            Assert(CardCompositionCost.FreeAttrBaseOf(ng2) == 0 && rng2.DerivedCost[ManaType.Gray] == 4f,
-                   "计价锚：NoGuard+2技能 → 底0（结构项 攻+2槽=3 占满 3 点预算）+ 属性 8 点全灰 4 = 灰4"
-                   + "（2026-11-28 统一底盘口径：三卡型同式、结构项=槽+攻/守，旧「底1+超槽恒1灰+S3灰」生物特例退役——总价等价）");
+            Assert(CardCompositionCost.FreeAttrBaseOf(ng2) == 1 && rng2.DerivedCost[ManaType.Gray] == 5f,
+                   "计价锚：2 效果槽 → 免费额度 1 灰；4/4/1 仅攻能(0.75)+2+2+1 = 5.75 − 1 = 4.75 → 灰5");
 
-            // ---- 底盘纯函数（2026-10-15 卡型默认分配定案）：SurplusOf=免费点（生物=3−攻守→属性1+opt-out；
-            //      非生物=3−效果槽）；StructuralSurcharge=超槽加价（生物=每槽；非生物=结构项>3 差额）----
-            Assert(CardCompositionCost.SurplusOf(MakeCostCard(Cardtype.Creature, 1, 1)) == 1
+            // ---- 底盘纯函数（2026-12-26 三改：结构项 = 效果槽/关键词槽，攻守按项计价不计结构项）：
+            //      SurplusOf=3−结构项；StructuralSurcharge=结构项>3 的差额 ----
+            Assert(CardCompositionCost.SurplusOf(MakeCostCard(Cardtype.Creature, 1, 1)) == 3
                    && CardCompositionCost.StructuralSurcharge(MakeCostCard(Cardtype.Creature, 1, 1)) == 0,
-                   "计价锚：底盘 0 效果生物 → 免费点 1（属性1）全额减灰桶 S");
-            Assert(CardCompositionCost.SurplusOf(MakeCostCard(Cardtype.Creature, 1, 1, MakeEffect("Heal", 1))) == 0
+                   "计价锚：白板 0 结构项 → 盈余 3 灰（免费额度 3）");
+            Assert(CardCompositionCost.SurplusOf(MakeCostCard(Cardtype.Creature, 1, 1, MakeEffect("Heal", 1))) == 2
                    && CardCompositionCost.StructuralSurcharge(MakeCostCard(Cardtype.Creature, 1, 1, MakeEffect("Heal", 1))) == 0,
-                   "计价锚：底盘 1 效果生物 → 攻1+守1+槽1=3 项正好用满（免费点0/超槽0；总额同旧口径）");
-            Assert(CardCompositionCost.StructuralSurcharge(MakeCostCard(Cardtype.Creature, 1, 1, MakeEffect("Heal", 1), MakeEffect("Heal", 1))) == 1,
-                   "计价锚：底盘 2 效果生物 → 攻1+守1+槽2=4 项 → 超 1 灰（免费点0；净 +1 同旧口径）");
+                   "计价锚：1 效果槽 → 盈余 2 灰");
+            Assert(CardCompositionCost.StructuralSurcharge(MakeCostCard(Cardtype.Creature, 1, 1, MakeEffect("Heal", 1), MakeEffect("Heal", 1))) == 0,
+                   "计价锚：2 效果槽 → 2 项 → 超槽 0（盈余 1 灰）");
             Assert(CardCompositionCost.StructuralSurcharge(MakeCostCard(Cardtype.Creature, 1, 1,
-                       MakeEffect("Heal", 1), MakeEffect("Heal", 1), MakeEffect("Heal", 1))) == 2,
-                   "计价锚：底盘 3 效果生物 → 攻1+守1+槽3=5 项 → 2 灰（用户点名口径）");
+                       MakeEffect("Heal", 1), MakeEffect("Heal", 1), MakeEffect("Heal", 1))) == 0,
+                   "计价锚：3 效果槽 → 3 项 → 超槽 0（盈余 0）");
+            Assert(CardCompositionCost.StructuralSurcharge(MakeCostCard(Cardtype.Creature, 1, 1,
+                       MakeEffect("Heal", 1), MakeEffect("Heal", 1), MakeEffect("Heal", 1), MakeEffect("Heal", 1))) == 1,
+                   "计价锚：4 效果槽 → 4 项 → 超槽 1 灰");
             var noAtk = MakeCostCard(Cardtype.Creature, 1, 1);
-            noAtk.AttackAbility = false;
-            Assert(CardCompositionCost.SurplusOf(noAtk) == 2,
-                   "计价锚：底盘无攻白板 → 免费点 2（属性1+资格缺位释放，全减灰桶 S 不能用作其他）");
+            noAtk.GuardAbility = false;
+            Assert(CardCompositionCost.SurplusOf(noAtk) == 3,
+                   "计价锚：无守白板 → 盈余 3 灰（攻/守按项计价，不影响结构项数）");
+
             var spell1 = MakeCostCard(Cardtype.Spell, null, null, MakeEffect("DealDamage", 2));
             Assert(CardCompositionCost.SurplusOf(spell1) == 2 && CardCompositionCost.PriceOffsetOf(spell1) == 0
                    && CardCompositionCost.KindSpeedBonusOf(spell1) == 2,
-                   "计价锚：底盘法术 1 效果槽 → 速度 2（槽位从速度扣：3−槽数动态算，不落字段；无抵价）");
+                   "计价锚：底盘奇迹 1 效果槽 → 速度 2（槽位从速度扣：3−槽数动态算，不落字段；无抵价）");
             spell1.SpeedBonus = 2; // 字段已退役（2026-10-15 改版）——脏数据写值不得影响动态速度
             Assert(CardCompositionCost.PriceOffsetOf(spell1) == 0 && CardCompositionCost.SurplusOf(spell1) == 2
                    && CardCompositionCost.KindSpeedBonusOf(spell1) == 2,
-                   "计价锚：法术速度恒=3−槽数（SpeedBonus 字段退役，写值无效）");
+                   "计价锚：奇迹速度恒=3−槽数（SpeedBonus 字段退役，写值无效）");
             var spell2 = MakeCostCard(Cardtype.Spell, null, null, MakeEffect("DealDamage", 2), MakeEffect("Heal", 1));
             var spell3 = MakeCostCard(Cardtype.Spell, null, null,
                 MakeEffect("DealDamage", 2), MakeEffect("Heal", 1), MakeEffect("DrawCard", 1));
             Assert(CardCompositionCost.KindSpeedBonusOf(spell2) == 1 && CardCompositionCost.KindSpeedBonusOf(spell3) == 0,
-                   "计价锚：法术 2 槽=速1、3 槽=速0（用户定案：最多三槽，槽位全从速度扣）");
+                   "计价锚：奇迹 2 槽=速1、3 槽=速0（用户定案：最多三槽，槽位全从速度扣）");
             var ench1 = MakeCostCard(Cardtype.Enchantment, null, null, MakeEffect("Heal", 1));
             ench1.Durability = 3;
             Assert(CardCompositionCost.PriceOffsetOf(ench1) == 0
                    && CardCompositionCost.FreeDurabilityBaseOf(ench1) == 4
                    && CardCompositionCost.KindSpeedBonusOf(ench1) == 0,
-                   "计价锚：结界免费点 2 折免费耐久底 4（2026-11-04 碑族0费改版：免费点抵卡价，旧+2堆叠退役；速通道退役）");
+                   "计价锚：建筑免费点 2 折免费耐久底 4（2026-11-04 碑族0费改版：免费点抵卡价，旧+2堆叠退役；速通道退役）");
             var enchActive = MakeCostCard(Cardtype.Enchantment, null, null, MakeEffect("Heal", 1));
             enchActive.Durability = 3;
             enchActive.Effects[0].TriggerTiming = (int)TriggerTiming.Activate_Active;
             Assert(CardCompositionCost.FreeDurabilityBaseOf(enchActive) == 4
                    && CardCompositionCost.KindSpeedBonusOf(enchActive) == 0,
-                   "计价锚：结界带主动行（形状非法——装载拦截）计价式仍折免费耐久底/速 0（发动闸另有来源拒绝）");
+                   "计价锚：建筑带主动行（形状非法——装载拦截）计价式仍折免费耐久底/速 0（发动闸另有来源拒绝）");
             var enchBig = MakeCostCard(Cardtype.Enchantment, null, null, MakeEffect("Heal", 1));
             enchBig.Durability = 8;
             var rngBig = CardCostService.Derive(enchBig);
             Assert(System.Math.Abs(rngBig.DerivedCost[ManaType.Gray] - 2f) < 1e-4f,
-                   "计价锚：结界 1 槽 耐久 8 超底 4 → 超出 4 点 ×0.5灰 = 2灰（底内免卡价——2026-11-04 碑族0费改版；2026-11-14 归灰）");
+                   "计价锚：建筑 1 槽 耐久 8 超底 4 → 超出 4 点 ×0.5灰 = 2灰（底内免卡价——2026-11-04 碑族0费改版；2026-11-14 归灰）");
 
             // ---- 抉择分支计槽已废（2026-10-31 P12：kind==2 整链退役）——遗留 Choice 步不再计槽 ----
             var choiceSlotData = MakeCostCard(Cardtype.Spell, null, null, MakeEffect("Heal", 1));
@@ -1065,9 +1057,9 @@ namespace CardCore.Editor
                    "计价锚：抉择分支计槽已废——遗留 Choice 步不计槽（仍 1 效果=1 槽；2026-10-31 P12）");
             Assert(CardCompositionCost.SurplusOf(choiceSlotData) == 2
                    && CardCompositionCost.KindSpeedBonusOf(choiceSlotData) == 2,
-                   "计价锚：法术 1 槽（遗留 Choice 不计槽）→ 速度 2（3−槽数回归）");
+                   "计价锚：奇迹 1 槽（遗留 Choice 不计槽）→ 速度 2（3−槽数回归）");
 
-            // ---- 法术全额计价（2026-10-31 阶梯减价删除：S+E+K 不再打折）+ 槽位从速度扣（2026-10-15 改版）----
+            // ---- 奇迹全额计价（2026-10-31 阶梯减价删除：S+E+K 不再打折）+ 槽位从速度扣（2026-10-15 改版）----
             // 恒推导（2026-10-22 定案；**2026-11-10 时机系数切正+Tier 公式定价**——OnDeath f=0.6
             // 直乘、原子单价走 AtomTier 档价）：E=伤4(Tier 价)+抽1(蓝 1.2)=总额 4 → 档4，
             // 分色 红3+蓝1；免费点全投提速不抵价。
@@ -1075,16 +1067,16 @@ namespace CardCore.Editor
             fbEffect.AtomicEffects.Add(AtomRefs.New(CardCore.AtomicEffectType.DrawCard, value: 1));
             var fb = CardCostService.Derive(MakeCostCard(Cardtype.Spell, null, null, fbEffect));
             Assert((int)fb.DerivedCost[ManaType.Red] == 4 && (int)fb.DerivedCost[ManaType.Blue] == 2,
-                   $"计价锚：法术 4伤+1抽 = 红4+蓝2（2026-11-10 时机系数切正：OnPlay E[N]=1→f=1；伤4+抽2=总额6 分色）");
+                   $"计价锚：奇迹 4伤+1抽 = 红4+蓝2（2026-11-10 时机系数切正：OnPlay E[N]=1→f=1；伤4+抽2=总额6 分色）");
             Assert(fb.DerivedTier == 6,
-                   "计价锚：法术档位随总额自决 Ĉ=6（恒推导定案，旧「未声明档」口径已废；档位现仅作 UI 费数字）");
+                   "计价锚：奇迹档位随总额自决 Ĉ=6（恒推导定案，旧「未声明档」口径已废；档位现仅作 UI 费数字）");
             var fbSpeedCard = MakeCostCard(Cardtype.Spell, null, null, fbEffect);
             fbSpeedCard.SpeedBonus = 2; // 字段退役——脏数据不得影响
             var fbSpeed = CardCostService.Derive(fbSpeedCard);
             Assert((int)fbSpeed.DerivedCost[ManaType.Red] == 4 && (int)fbSpeed.DerivedCost[ManaType.Blue] == 2,
-                   $"计价锚：法术无抵价恒红4+蓝2（SpeedBonus 字段退役写值无效）");
+                   $"计价锚：奇迹无抵价恒红4+蓝2（SpeedBonus 字段退役写值无效）");
             Assert(DeriveTotal(MakeCostCard(Cardtype.Spell, null, null, MakeEffect("Heal", 2))) == 1,
-                   "计价锚：回2命 = 1费（锚价→档1 取整 1；法术无抵价通道——2026-10-15 改版翻转旧「−抵价2→0」）");
+                   "计价锚：回2命 = 1费（锚价→档1 取整 1；奇迹无抵价通道——2026-10-15 改版翻转旧「−抵价2→0」）");
 
             // ---- 全额计价：档位随总额自决（延迟折已删——高费卡不再打折）；
             //      真值 灰9(18/2)+红2(伤1.8进2) → D=11（2026-11-14 档位制：MakeEffect 时机=OnDeath=稀有 f=0.6；基础属性归灰）----
@@ -1165,7 +1157,7 @@ namespace CardCore.Editor
                    && partialHeal.GetCounterCount(CardCore.Attribute.CounterRules.LifeUpCounter) == 0,
                    "常规治疗：未溢出照旧封顶（不触发层）");
             // 丰盈仪典生效侧（光环内对照）：真实载体入场+激活 HealOverflow → 旧基线行为回归
-            //（IsActive 实时查询要求载体在场且存活——空载体激活不生效，须真实入场的结界）
+            //（IsActive 实时查询要求载体在场且存活——空载体激活不生效，须真实入场的建筑）
             var bloomCore = GameCore.Instance;
             var bloomP1 = bloomCore?.Player1;
             var bloomCarrier = new CardWrapper(new CardData
@@ -1204,7 +1196,7 @@ namespace CardCore.Editor
                 CardCore.RuleAuraSystem.Reset(); // 还原（含 _active=null；正例在 V9.i 有全流程覆盖）
                 if (bloomSaveId != null) CardCore.RuleAuraSystem.Activate(bloomSaveId, bloomSaveCarrier, bloomSaveCtrl);
                 if (bloomFieldSave)
-                    bloomCore.ZoneManager.MoveCard(bloomCarrier, bloomP1, Zone.Battlefield, Zone.Graveyard);
+                    bloomCore.ZoneManager.MoveCard(bloomCarrier, bloomP1, Zone.Battlefield, Zone.Exile);
             }
 
             // ---- 永久类指示物（2026-09-07：max 再分一类，换区不删、净化可清——框架锚）----
@@ -1240,4 +1232,3 @@ namespace CardCore.Editor
 
     }
 }
-

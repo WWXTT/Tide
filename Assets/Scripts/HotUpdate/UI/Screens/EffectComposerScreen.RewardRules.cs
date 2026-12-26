@@ -107,7 +107,7 @@ namespace SynergyUI
             if (mana == null) return true; // 零费/无表价行=无色
             bool hasColor = false;
             foreach (var c in mana.NonzeroColors())
-                if (c != ManaType.Gray && c != ManaType.Any && mana[c] > 0f) { hasColor = true; break; }
+                if (c != ManaType.Gray && mana[c] > 0f) { hasColor = true; break; }
             if (!hasColor) return true;
             return CardCostService.PayloadColorAllowed(mana, colors);
         }

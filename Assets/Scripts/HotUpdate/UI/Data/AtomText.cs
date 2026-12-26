@@ -41,12 +41,12 @@ namespace SynergyUI
             { TriggerTiming.OnSummon, "召唤进场时" },
             { TriggerTiming.OnTargeted, "被指定为目标时" },
             { TriggerTiming.OnOtherCreatureEnter, "其他生物进场时" },
-            { TriggerTiming.OnSpellCast, "施放法术时" },
+            { TriggerTiming.OnSpellCast, "施放奇迹时" },
             { TriggerTiming.OnTap, "横置时" },
             { TriggerTiming.OnUntap, "重置时" },
             { TriggerTiming.OnDestroy, "被破坏时" },
             { TriggerTiming.OnExile, "被除外时" },
-            { TriggerTiming.OnReturnFromGraveyard, "从墓地回到战场时" },
+            // OnReturnFromGraveyard 2026-12-25 定稿版随墓地区移除删除
             { TriggerTiming.OnLeaveBattlefield, "离场时" },
             { TriggerTiming.OnPhaseStart, "阶段开始时" },
             { TriggerTiming.OnPhaseEnd, "阶段结束时" },
@@ -130,8 +130,8 @@ namespace SynergyUI
         /// <summary>两轴短语（目标域重做 P0）：selector 列表 →「双方战场的生物、双方角色」
         ///——selector 内区域+类别顿号（卡类别=「…的卡」），selector 间顿号；类别缺省（自己/角色）=区域本身。
         /// 选择档 orJoin=true（2026-11-06 或连接定案）：selector 间与 selector 内多类别均以「或」连末段
-        ///（「对方战场的生物或结界」——目标从并集挑，非逐域全打）。
-        /// 量词定案（2026-11-07）：量词只标在**类别前**——生物/结界「N个」、法术/卡「N张」、
+        ///（「对方战场的生物或建筑」——目标从并集挑，非逐域全打）。
+        /// 量词定案（2026-11-07）：量词只标在**类别前**——生物/建筑「N个」、奇迹/卡「N张」、
         /// 全部档「全部」（同位）；域（区域侧别词）前与角色 selector 恒无量词；手牌/牌库域
         /// =纯区域词（类别恒卡，模板自带「张牌/的卡」语境——「对方牌库顶的2张牌」/「对方手牌中的卡」）。
         /// count=-1（调用方未传，战报等旧口径）=无量词原短语。</summary>
@@ -156,8 +156,8 @@ namespace SynergyUI
             return JoinZh(parts, orJoin);
         }
 
-        /// <summary>类别量词（2026-11-07 定案）：生物/结界=「个」、法术/卡=「张」
-        ///（卡位=区域内全选标志——出现即「张」；生物系位优先于法术位）。</summary>
+        /// <summary>类别量词（2026-11-07 定案）：生物/建筑=「个」、奇迹/卡=「张」
+        ///（卡位=区域内全选标志——出现即「张」；生物系位优先于奇迹位）。</summary>
         private static string MeasureWordOf(TargetCategory categories)
             => (categories & (TargetCategory.Creature | TargetCategory.Enchantment)) != 0
                && (categories & TargetCategory.Card) == 0 ? "个" : "张";
@@ -206,23 +206,25 @@ namespace SynergyUI
         {
             if (atom == null || string.IsNullOrEmpty(atom.refId)) return "原子效果";
             string tpl = cfg != null && !string.IsNullOrEmpty(cfg.Description) ? cfg.Description : atom.refId;
-            // 2026-11-10 amplification：{value} 处标注死亡计数增幅（不把层数烘进基础值）。
-            // 2026-11-20 原子属性化：判据=原子属性 deathToll（旧 engineParam≥9 分支判据随分支挂载退役；
-            // 2026-11-24 起无档位之分——开启即标注）。
-            if (atom.deathToll)
-                tpl = tpl.Replace("{value}", "{value}（+死亡计数增幅）");
 
             int v = atom.value;
-            int span = atom.amp > 0f ? TideMath.RoundToInt(Math.Abs(v) * atom.amp) : 0;
-            string number = span > 0 ? $"{Math.Max(0, v - span)}至{v + span}" : v.ToString();
+            string number = v.ToString();
+            if (atom.amp > 0f) // 2026-12-26：随机=开关，区间走配置（RandomPercentMin%–RandomPercentMax%，默认 0%–200%）
+            {
+                var rg = ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig;
+                int lo = TideMath.RoundToInt(v * Math.Min(rg.RandomPercentMin, rg.RandomPercentMax) / 100f);
+                int hi = TideMath.RoundToInt(v * Math.Max(rg.RandomPercentMin, rg.RandomPercentMax) / 100f);
+                if (lo != hi) number = $"{lo}至{hi}";
+            }
             // {target} → 实例域名次（2026-09-22 五轮：单值域显作用对象；表默认/多值保持「目标」；
             // 2026-10-04 补：关键词行 [Self] 存储态回退「目标」，见 TargetNoun；
             // 2026-10-04 相同目标定案：header 效果级作用范围单值优先；
             // 2026-10-20 定案：奖励名次不再冠「新的」——【奖励】段已区分，冗余词删除）
             // 量词定案（2026-11-07）：整体名词前缀「N个/全部」退役——量词只标在**类别前**
-            //（AxisPhraseOf 内嵌：生物/结界「N个」/法术·卡「N张」/全部档「全部」），域（区域侧别词）
+            //（AxisPhraseOf 内嵌：生物/建筑「N个」/奇迹·卡「N张」/全部档「全部」），域（区域侧别词）
             // 前与角色恒无量词；手牌/牌库域=纯区域词（模板自带「张牌/的卡」语境——"将对方牌库顶的
-            // 2张牌送入墓地"）。非轴回退名词（「目标」）保旧口径「N个目标」；玩家名词（角色类）不冠词。
+            // 2张牌送入除外区"；2026-12-25 定稿版墓地移除，磨牌/弃牌统一入除外区）。非轴回退名词（「目标」）
+            // 保旧口径「N个目标」；玩家名词（角色类）不冠词。
             // 2026-11-30 抽牌/弃牌主语定案：表模板**不带 {target}**（域名词进模板会与效果组合界面
             // 的目标域/数量选择联动引发连锁限制），侧别由 DrawDiscardSubjectOf 按有效域推导主语
             // 前缀（「己方/对手」）——与 DrawCardHandler.DescribeTemplate 战报口径同源。
@@ -294,7 +296,7 @@ namespace SynergyUI
                 var tplCard = CardCatalog.GetById(atom.str);
                 string tokenName = tplCard != null ? tplCard.CardName
                     : string.IsNullOrEmpty(atom.str) ? "未指定模板" : atom.str;
-                body = body.Replace("（{衍生物}=字符串参数指向一张真实生物/结界卡，实例=该卡全参数复制）", "")
+                body = body.Replace("（{衍生物}=字符串参数指向一张真实生物/建筑卡，实例=该卡全参数复制）", "")
                            .Replace("{衍生物}", tokenName);
             }
             // 数值随机（RandomAmplitude&gt;0）：区间文本「x至x」已表达随机语义（2026-10-09 句式定案）——不再冠「随机」前缀
@@ -341,7 +343,7 @@ namespace SynergyUI
 
         // 双侧域极性收缩侧词（原 DualSideScopeWord）已随 2026-11-02「取消并列效果收缩作用域」定案整删：
         // 运行时候选域不做极性侧别过滤，文案不再按极性冠「己方/对方」——双侧域名次（BothSidesNoun
-        // 「双方墓地」等）与实例收窄域名次照常自显作用面。
+        //「双方除外区」等；墓地 token 已随 2026-12-25 定稿版移除）与实例收窄域名次照常自显作用面。
 
 
         /// <summary>按引用取表行渲染（便捷重载——refId 直查）。</summary>
@@ -353,7 +355,7 @@ namespace SynergyUI
         /// 遗留 kind=1 门步骤与抉择步骤照旧渲染。
         /// 开头时机前缀（2026-10-09 定案；2026-11-06 速度显示改版：主动效果无前缀——速度不再属于
         /// 效果文字，归卡面 effect 行 lbl-skill-speed 独显（CardOverlayItem.EffectSpeed 按卡类别：
-        /// 生物0/结界无/法术底盘分配））：非主动=「{时机}，」（"登场时，…"）；空效果不加前缀；
+        /// 生物0/建筑无/奇迹底盘分配））：非主动=「{时机}，」（"登场时，…"）；空效果不加前缀；
         /// 时机不在中文表（异常组合）无前缀。
         /// 富文本着色（2026-11-30 用户定案，只控色不控字号；同日二次定案=**固定色**不随局面翻转）：
         /// colors=null（默认）零标签——战报/导出/验证器链路输出与改版前逐字节一致；非空=条件黄+
@@ -468,9 +470,6 @@ namespace SynergyUI
         {
             var b = atom?.branch;
             if (BranchEntryRules.IsPhantom(b)) return ""; // 含 null；JsonUtility 幽灵 settle 不当真分支
-            if ((BranchSettleKind)b.settle == BranchSettleKind.Engine
-                && (BranchEngineKind)b.engine == BranchEngineKind.DeathToll)
-                return ""; // amplification 标记不是自由分支奖励
             string reward = b.then != null && b.then.Count > 0
                 ? RenderRewardAtomEntry(b.then[0]) : "（未设奖励）";
             switch ((BranchSettleKind)b.settle)
@@ -621,16 +620,12 @@ namespace SynergyUI
             {
                 // 派生门槛引擎（IsDerivedThresholdEngine 单源：拼抢/死亡计数/元素充盈）
                 // ——2026-10-09 自平衡统一：x=Then 奖励锚价推导，随奖励计费实时变
-                case BranchEngineKind.DeathToll:
-                    // 2026-11-10 改版：只在手牌累计双方生物死亡；进战场冻结，离场清零（防御位——
-                    // 正常数据分支已被 converter 剥离，文案随 2026-11-24 口径去满值）。
-                    return "手牌累计双方生物死亡（无上限）；此卡 {value} 增幅（1死亡=1费，离场清零）";
                 case BranchEngineKind.ManaSurplus:
                     {
                         // 2026-11-30 用户定案：卡面描述以原子表行为准（表行 DisplayName 即完整规则句，
                         // 首个占位「x」=Then 锚价推导门槛，与 EvaluateManaSurplusEngines 判定同源）——
                         // 旧硬编码句「任一方使用卡牌…双方剩余元素的差」与表行/引擎第三版口径
-                        //（2026-11-18：施放者本人释放法术后·己−对差封顶6）分叉，整句废弃改走表行。
+                        //（2026-11-18：施放者本人释放奇迹后·己−对差封顶6）分叉，整句废弃改走表行。
                         // 表行缺 Description 的防御回落引擎短式。
                         int threshold = CostDerivationService.EngineRewardThreshold(ToInstances(then), timing);
                         string tpl = cfg.Description;
@@ -714,4 +709,3 @@ namespace SynergyUI
         public static readonly AtomTextColor On = new AtomTextColor();
     }
 }
-

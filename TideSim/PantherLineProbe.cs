@@ -13,7 +13,9 @@ namespace TideSim
     ///   A) T7 12 地（豹这一拍真付得出）→ 进豹脚本，小精灵 → 归根 → 豹直接落地；
     ///   B) T7 10 地（付不出）→ 不进豹脚本、不硬祭 4 张，走减半循环（小精灵→牺牲→归根→落地）长地，
     ///      豹留手/等下一拍——这就是「缓一个回合出、少烧手牌」。
-    /// 断言只认外部证据：战场/元素池/墓地/手牌，不读策略内部状态。
+    /// 断言只认外部证据：战场/元素池/除外区/手牌，不读策略内部状态。
+    /// 落点口径（2026-12-25 定稿版）：墓地移除——归根（回收）改从**除外区**回手，夹具的「墓地名单」
+    /// 改摆 Zone.Exile，Grave* 读数一律改读除外区；英雄技能参数随角色技能系统删除（InitGame 不再收 skillCardId）。
     /// 用法：dotnet run --project TideSim -- --panther-probe
     /// </summary>
     internal static class PantherLineProbe
@@ -22,11 +24,10 @@ namespace TideSim
 
         // 绿预组卡 id（TutorialCards.json）
         private const string IdSpirit = "C_F245F2F9";   // 小精灵 1/1，首卡给一手牌 −2 绿
-        private const string IdReturn = "C_60D27A90";   // 归根 4 绿，回收 3
+        private const string IdReturn = "C_60D27A90";   // 归根 4 绿，回收 3（自除外区回手，2026-12-25 定稿版）
         private const string IdBloom = "C_A92F5E99";    // 沃土 6 绿，成长 3
         private const string IdHalve = "C_33367D9D";    // 减半
         private const string IdPanther = "C_B0EF3C08";  // 暗影豹 12 费（灰9+绿3）
-        private const string IdSkill = "C_AC7FC01F";    // 英雄技能=牺牲
         private const string IdRedFiller = "C_57BA44EC";// 火苗（P2 垫牌，不行动）
 
         private static int _fail;
@@ -64,13 +65,13 @@ namespace TideSim
                     "到达 T7（全局回合 7·P1 回合）");
                 Assert(core.ElementPool.GetPooledCards(p1).Count == 12, "盘面：地牌池 12 张（豹付得出）");
 
-                int gyBefore = GraveCount(core, p1);
+                int gyBefore = ExileCount(core, p1);
                 RunGreenTurn(core);
 
                 var panther = OnField(core, p1, IdPanther);
                 Assert(panther != null && panther.IsAlive, "暗影豹已落地且存活");
                 Assert(HandCount(core, p1, IdPanther) == 0, "手牌里的暗影豹已打出（不在手）");
-                Assert(GraveCount(core, p1) >= 1, $"有牌进墓（墓地 {gyBefore} → {GraveCount(core, p1)}）");
+                Assert(ExileCount(core, p1) >= 1, $"有牌进除外区（除外区 {gyBefore} → {ExileCount(core, p1)}）");
                 Console.WriteLine($"      [盘面] 地={core.ElementPool.GetPooledCards(p1).Count} 手={HandNames(core, p1).Count} 张");
             }
             finally { Teardown(core); }
@@ -89,7 +90,7 @@ namespace TideSim
                     "到达 T7（全局回合 7·P1 回合）");
                 Assert(core.ElementPool.GetPooledCards(p1).Count == 10, "盘面：地牌池 10 张（豹差 2 费）");
 
-                int gyBefore = GraveCount(core, p1);
+                int gyBefore = ExileCount(core, p1);
                 RunGreenTurn(core);
 
                 var panther = OnField(core, p1, IdPanther);
@@ -97,8 +98,8 @@ namespace TideSim
                 Assert(HandCount(core, p1, IdPanther) == 1, "暗影豹留在手里等下一拍");
                 int landAfter = core.ElementPool.GetPooledCards(p1).Count;
                 Assert(landAfter >= 10, $"减半循环继续长地（地 10 → {landAfter}）");
-                Assert(GraveCount(core, p1) >= gyBefore, $"循环有送墓（墓地 {gyBefore} → {GraveCount(core, p1)}）");
-                bool looped = InGrave(core, p1, IdSpirit) != null || OnField(core, p1, IdSpirit) != null;
+                Assert(ExileCount(core, p1) >= gyBefore, $"循环有牌进除外区（除外区 {gyBefore} → {ExileCount(core, p1)}）");
+                bool looped = InExile(core, p1, IdSpirit) != null || OnField(core, p1, IdSpirit) != null;
                 Assert(looped, "小精灵已打出（减半循环的燃料）");
             }
             finally { Teardown(core); }
@@ -139,7 +140,7 @@ namespace TideSim
                 {
                     Candidates = cards.Cast<Entity>().ToList(),
                     Chooser = p1,
-                    PromptAtom = AtomicEffectType.RecoverToHand,
+                    PromptAtom = AtomicEffectType.RecoverToDeck,
                 };
                 req.ZoneGroups = TargetZoneGrouping.Build(req);
                 var ordered = new GreenRampStrategy().OrderTargetCandidates(core, p1, req);
@@ -174,8 +175,7 @@ namespace TideSim
             for (int i = 0; i < 20; i++) deck2.Add(CardCatalog.GetById(IdRedFiller));
 
             core.InitGame(deck1, deck2, copiesPerCard: 1, rngSeed: RngSeed, lockDeckOrder: true,
-                skipOpeningDraw: true, deferStart: true, ai1: true, ai2: true,
-                skillCardId1: IdSkill);
+                skipOpeningDraw: true, deferStart: true, ai1: true, ai2: true); // （2026-12-25 移除角色技能系统：旧 skillCardId1=牺牲 已删）
             core.Player1.IsAI = true;
             core.Player2.IsAI = true;
             _board = new GameBoard.BoardState(core, core.Player1, core.Player2,
@@ -211,12 +211,13 @@ namespace TideSim
                 if (c != null && c.GetZone() != Zone.Hand)
                     core.ZoneManager.MoveCard(c, p1, c.GetZone(), Zone.Hand);
             }
-            // 墓地（默认 3 张；C/D 场景按名单摆 5 张，用来验证回收三格的取舍）
+            // 除外区（默认 3 张；C/D 场景按名单摆 5 张，用来验证回收三格的取舍——
+            // 2026-12-25 定稿版：归根自除外区回手，夹具名单改落 Zone.Exile）
             string[] gy = gyIds ?? new string[] { null, null, null };
             foreach (var id in gy)
             {
                 var c = TakeFromDeck(core, p1, 1, id).FirstOrDefault();
-                if (c != null) core.ZoneManager.MoveCard(c, p1, c.GetZone(), Zone.Graveyard);
+                if (c != null) core.ZoneManager.MoveCard(c, p1, c.GetZone(), Zone.Exile);
             }
             return core;
         }
@@ -264,8 +265,8 @@ namespace TideSim
         private static Card OnField(GameCore core, Player p, string id)
             => (core.ZoneManager.GetCards(p, Zone.Battlefield) ?? new List<Card>()).FirstOrDefault(c => c.ID == id);
 
-        private static Card InGrave(GameCore core, Player p, string id)
-            => (core.ZoneManager.GetCards(p, Zone.Graveyard) ?? new List<Card>()).FirstOrDefault(c => c.ID == id);
+        private static Card InExile(GameCore core, Player p, string id)
+            => (core.ZoneManager.GetCards(p, Zone.Exile) ?? new List<Card>()).FirstOrDefault(c => c.ID == id);
 
         private static int HandCount(GameCore core, Player p, string id)
             => (core.ZoneManager.GetCards(p, Zone.Hand) ?? new List<Card>()).Count(c => c.ID == id);
@@ -273,10 +274,10 @@ namespace TideSim
         private static List<string> HandNames(GameCore core, Player p)
             => (core.ZoneManager.GetCards(p, Zone.Hand) ?? new List<Card>()).Select(c => c.ID).ToList();
 
-        private static List<string> GraveNames(GameCore core, Player p)
-            => (core.ZoneManager.GetCards(p, Zone.Graveyard) ?? new List<Card>()).Select(c => c.ID).ToList();
+        private static List<string> ExileNames(GameCore core, Player p)
+            => (core.ZoneManager.GetCards(p, Zone.Exile) ?? new List<Card>()).Select(c => c.ID).ToList();
 
-        private static int GraveCount(GameCore core, Player p)
-            => (core.ZoneManager.GetCards(p, Zone.Graveyard) ?? new List<Card>()).Count;
+        private static int ExileCount(GameCore core, Player p)
+            => (core.ZoneManager.GetCards(p, Zone.Exile) ?? new List<Card>()).Count;
     }
 }

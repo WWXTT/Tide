@@ -12,7 +12,7 @@ using UnityEngine.Rendering;
 namespace SyntyModels
 {
     /// <summary>
-    /// 结界建筑库生成器（2026-12-09，用户定案：结界与生物同做法——从资源包构建单元里取塔/基站类建筑，
+    /// 建筑建筑库生成器（2026-12-09，用户定案：建筑与生物同做法——从资源包构建单元里取塔/基站类建筑，
     /// 要模型和立绘）。
     ///
     /// 产物（勿手改名单；单个建筑的比例/朝向可在变体上手工微调，运行时不覆写根变换）：
@@ -40,7 +40,7 @@ namespace SyntyModels
     {
         /// <summary>模型库根（目录口径的单一来源 = <see cref="SyntyLibrary"/>）。</summary>
         public const string LibraryRoot = SyntyLibrary.LibraryRoot;
-        /// <summary>结界建筑库根：Building/&lt;世界观&gt;/&lt;建筑名&gt;/（与 Humanoid / Monster 平级，同在 MonsterRig 组内）。</summary>
+        /// <summary>建筑建筑库根：Building/&lt;世界观&gt;/&lt;建筑名&gt;/（与 Humanoid / Monster 平级，同在 MonsterRig 组内）。</summary>
         public const string BuildingRoot = LibraryRoot + "/Building";
         /// <summary>建筑名单（双源：MonsterRigAssets.BuildingsAddress——改一处须两处一起改）。</summary>
         public const string ManifestPath = LibraryRoot + "/_buildings.txt";
@@ -48,7 +48,7 @@ namespace SyntyModels
         /// 生物模型库的同款修复（CreatureLibraryBuilder：包里 Materials/Alts 的 Standard 材质）也落这里——
         /// 同一材质全库只留一份副本，建筑和生物共用。目录名带 Building 是历史原因，未改。</summary>
         public const string MaterialDir = BuildingRoot + "/_Materials";
-        /// <summary>统一高度（米）。2026-12-09 用户定案「结界统一大小，以目前最大的生物为对照，缩放到近似的大小」：
+        /// <summary>统一高度（米）。2026-12-09 用户定案「建筑统一大小，以目前最大的生物为对照，缩放到近似的大小」：
         /// 参照 = 生物库最大者 SM_Chr_Kaiju_02（按包围盒体积）的身高 2.46。量法见 <see cref="MeasureCreatureReference"/>
         ///（2026-12-09 实测 151 个模型：身高最小 1.09 / 中位 1.95 / 最大 2.77；全息龙 rig 渲染器飘在原点外 45 米，剔除。
         /// 同日晚 Fantasy Rivals 整包入库后复量 170 个模型：体积最大仍是 Kaiju_02（身高 2.46 / 占地 3.53），身高最小 1.31 /
@@ -201,7 +201,7 @@ namespace SyntyModels
             }
             if (!dryRun && copied > 0)
                 AssetDatabase.Refresh();
-            return "[结界建筑源文件] " + (dryRun ? "干跑 " : "") + "新拷 " + copied + " 件 "
+            return "[建筑建筑源文件] " + (dryRun ? "干跑 " : "") + "新拷 " + copied + " 件 "
                    + (bytes / 1024f / 1024f).ToString("F1") + " MB，工程内已有（同 GUID 引用）" + present + " 件，问题 "
                    + problems.Count + (problems.Count > 0 ? "\n" + string.Join("\n", problems) : "");
         }
@@ -490,7 +490,7 @@ namespace SyntyModels
             {
                 EditorSceneManager.ClosePreviewScene(scene);
             }
-            return "[结界建筑变体] " + (dryRun ? "干跑 " : "") + "第 " + start + "–" + (end - 1) + " 个：新建 " + made + "，已有跳过 " + kept
+            return "[建筑建筑变体] " + (dryRun ? "干跑 " : "") + "第 " + start + "–" + (end - 1) + " 个：新建 " + made + "，已有跳过 " + kept
                    + "，问题 " + problems.Count + (problems.Count > 0 ? "\n" + string.Join("\n", problems) : "")
                    + (notes.Count > 0 ? "\n" + string.Join("\n", notes) : "");
         }
@@ -577,7 +577,7 @@ namespace SyntyModels
                 imp.SaveAndReimport();
                 copied++;
             }
-            return "[结界建筑立绘] " + (dryRun ? "干跑 " : "") + "第 " + start + "–" + (end - 1) + " 个：新拷 " + copied + "，导入设置对齐 " + aligned
+            return "[建筑建筑立绘] " + (dryRun ? "干跑 " : "") + "第 " + start + "–" + (end - 1) + " 个：新拷 " + copied + "，导入设置对齐 " + aligned
                    + "，问题 " + problems.Count + (problems.Count > 0 ? "\n" + string.Join("\n", problems) : "");
         }
 
@@ -591,7 +591,7 @@ namespace SyntyModels
             if (names.Count == 0) return "中止：Building/ 下没有完整建筑目录（prefab+同名png），不写空名单";
             File.WriteAllText(Path.Combine(ProjectRoot, ManifestPath), string.Join("\n", names) + "\n");
             AssetDatabase.ImportAsset(ManifestPath);
-            return "[结界建筑名单] " + names.Count + " 个 → " + ManifestPath;
+            return "[建筑建筑名单] " + names.Count + " 个 → " + ManifestPath;
         }
 
         public static string ImportAll(bool dryRun, bool rebuildVariants, bool overwritePortraits)
@@ -866,7 +866,7 @@ namespace SyntyModels
             check(pngOk == names.Count, "⑥ 立绘 1024² 且导入设置与生物立绘一致：" + pngOk + "/" + names.Count);
             info.Insert(0, "基底在 Sources/ 之外（整包导入的 Assets/Packages，本机资产）：" + baseOutside + "/" + names.Count);
 
-            sb.AppendLine("[结界建筑库自检] 建筑 " + names.Count + " 个，失败 " + fail.Count);
+            sb.AppendLine("[建筑建筑库自检] 建筑 " + names.Count + " 个，失败 " + fail.Count);
             foreach (var f in fail) sb.AppendLine("  ✗ " + f);
             foreach (var i in info) sb.AppendLine("  · " + i);
             return sb.ToString();
@@ -939,19 +939,19 @@ namespace SyntyModels
             return sb.ToString();
         }
 
-        [MenuItem("Tools/Synty模型/结界建筑/0 干跑报告")]
+        [MenuItem("Tools/Synty模型/建筑建筑/0 干跑报告")]
         public static void MenuReport() => Debug.Log(ImportAll(true, false, false) + "\n" + SelfCheck());
 
-        [MenuItem("Tools/Synty模型/结界建筑/1 导入建筑库（源→变体→立绘→名单）")]
+        [MenuItem("Tools/Synty模型/建筑建筑/1 导入建筑库（源→变体→立绘→名单）")]
         public static void MenuImport() => Debug.Log(ImportAll(false, false, false));
 
-        [MenuItem("Tools/Synty模型/结界建筑/2 只重建变体")]
+        [MenuItem("Tools/Synty模型/建筑建筑/2 只重建变体")]
         public static void MenuRebuildVariants() => Debug.Log(BuildVariants(false, true));
 
-        [MenuItem("Tools/Synty模型/结界建筑/3 自检")]
+        [MenuItem("Tools/Synty模型/建筑建筑/3 自检")]
         public static void MenuSelfCheck() => Debug.Log(SelfCheck());
 
-        [MenuItem("Tools/Synty模型/结界建筑/4 量生物参照（只读）")]
+        [MenuItem("Tools/Synty模型/建筑建筑/4 量生物参照（只读）")]
         public static void MenuMeasureCreatures() => Debug.Log(MeasureCreatureReference());
     }
 }

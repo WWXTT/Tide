@@ -117,11 +117,11 @@ namespace SynergyUI
                                   && _decision.GuardCandidates.Exists(o => o != null && ReferenceEquals(o.SourceCard, c.CoreCard));
                     else
                     {
-                        e.Attack = myMain && IsCreatureCard(c) && c.AttackAbility && !c.IsTapped
+                        e.Attack = myMain && IsCreatureCard(c) && c.AttackAbility && !c.IsExhausted
                                    && (c.Runtime == null || c.Runtime.Power > 0);
                         // 发动键：主动效果须未横置（引擎 ActivateEffect 横置闸的前置显示——一步点击
                         // 定案后发动即横置，亮死键=点两次案残留）；待发奖励不受横置影响
-                        e.Activate = myMain && ((_unitActivateFlags.TryGetValue(c, out var hasDef) && hasDef && !c.IsTapped)
+                        e.Activate = myMain && ((_unitActivateFlags.TryGetValue(c, out var hasDef) && hasDef && !c.IsExhausted)
                                                 || (_unitPendingFlags.TryGetValue(c, out var hasPend) && hasPend));
                     }
                     _cellActions.Add(e);
@@ -167,7 +167,7 @@ namespace SynergyUI
                                      || (_unitPendingFlags.TryGetValue(c, out var hasPend) && hasPend);
                     if (IsCreatureCard(c))
                     {
-                        bool show = !c.IsTapped;
+                        bool show = !c.IsExhausted;
                         _field.SetUnitIconStates(c.RuntimeId, show, a, show, act, show, g);
                     }
                     else

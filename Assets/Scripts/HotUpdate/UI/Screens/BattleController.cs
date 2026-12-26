@@ -12,7 +12,7 @@ namespace SynergyUI
     /// 旧"UI 层补齐战斗结算链"（BeginCombat/ResolveCombat）退役；
     /// 响应窗口（发动弹窗）经 GameActions.SettleResponseWindowAsync 驱动，人类弹窗在 BattleScreen 注册。
     /// 2026-09-24 阶段四重做：开局改随机卡组（卡组选定属匹配阶段职责，测试期用
-    /// StreamingAssets 卡池随机 30 张不重复；保留注入参数供匹配界面传入）；
+    /// StreamingAssets 卡池随机 RandomDeckSize 张不重复（2026-12-25 定稿版 30→40，单源常量）；保留注入参数供匹配界面传入）；
     /// 暴露 Board 只读口供 HUD 渲染格位与箭头。
     /// </summary>
     public sealed class BattleController
@@ -33,15 +33,15 @@ namespace SynergyUI
         public bool IsPlayerTurn => TurnPlayer != null && TurnPlayer == P1;
         public GameBoard.BoardState Board => _board;
 
-        /// <summary>测试期随机卡组张数（2026-10-11 卡组定案：30-60 张、可重复——随机局仍取
-        /// 不重复 30 张=新规下的合法卡组；卡池不足 30 时自然少于 30，现状口径不变）。</summary>
-        public const int RandomDeckSize = 30;
+        /// <summary>测试期随机卡组张数（2026-10-11 卡组定案：可重复；2026-12-25 定稿版张数 40-60——
+        /// 随机局取不重复 40 张=合法卡组；卡池不足 40 时自然少于 40，现状口径不变）。</summary>
+        public const int RandomDeckSize = 40;
 
         /// <summary>
         /// 组双方卡组并初始化对局。myDeck/aiDeck 缺省时从本地卡池随机抽取
         /// （随机局仍不重复、每卡 1 张——新规下的合法卡组）；P2 由极简 AI 操作。
         /// 教学局参数（2026-10-02）：aiDriver 注入 ScriptedAi（剧本驱动）；lockDeckOrder 锁牌库顺序
-        /// （卡组列表序=摸牌序列，起手=前 OpeningHandSize 张〔现 7：2026-11-15 定案 6→7〕）；rngSeed 钉效果随机——三者合成完全确定的教学局。
+        /// （卡组列表序=摸牌序列，起手=前 GameCore.OpeningHandSize 张〔单源常量，2026-12-25 定稿版=5〕）；rngSeed 钉效果随机——三者合成完全确定的教学局。
         /// 预设场面（2026-10-06 教学直入）：scenario 非 null=双方卡组（并集）先全部入牌库、跳起手抽取、
         /// 不自动开局，TutorialScenarioSeeder 静默注入场面后再 StartGame——玩家直接站在起跳回合主阶段。
         /// 挑战模式（2026-10-06）：aiLandCapBonus/aiExtraOpeningDraws 直通 InitGame（P2 曲线上移+起手加抽）。
@@ -59,11 +59,9 @@ namespace SynergyUI
         public void StartNewGame(List<CardData> myDeck = null, List<CardData> aiDeck = null,
             IAiTurnDriver aiDriver = null, bool lockDeckOrder = false, int? rngSeed = null,
             TutorialScenario scenario = null, int aiLandCapBonus = 0, int aiExtraOpeningDraws = 0,
-            string mySkillCardId = null, string aiSkillCardId = null,
             bool? playerFirst = null, int secondArmorBonus = 0,
             List<DeckTokenBinding> myTokenBindings = null, List<DeckTokenBinding> aiTokenBindings = null,
-            bool deferScenarioStart = false,
-            int mySkillEffectIndex = 0, int aiSkillEffectIndex = 0)
+            bool deferScenarioStart = false)
         {
             var catalog = CardCatalog.LoadAll();
             // 变形目标形态解析器：组合根注入（CardCore 不依赖 UI 层）
@@ -83,23 +81,11 @@ namespace SynergyUI
             if (aiDeck == null) aiDeck = RandomDeckFrom(catalog);
             if (aiDriver != null) _ai = aiDriver;
 
-            // 英雄技能标记（2026-10-07 卡牌化）：显式卡组未带标记=无技能；
-            // 随机兜底卡组自动挑一张合格结界（与挑战 AI/RL 环境同口径）
-            string mySkill = mySkillCardId;
-            string aiSkill = aiSkillCardId;
-            int mySkillEffect = mySkillEffectIndex;
-            int aiSkillEffect = aiSkillEffectIndex;
-            if (mySkill == null && myRandom)
-                mySkill = HeroSkillSystem.AutoPickSkillCard(myDeck, out mySkillEffect);
-            if (aiSkill == null && aiRandom)
-                aiSkill = HeroSkillSystem.AutoPickSkillCard(aiDeck, out aiSkillEffect);
-
+            // 2026-12-25 定稿版：角色技能系统整链删除——不再解析/注入英雄技能（原 mySkill/aiSkill 分支退役）
             if (scenario != null)
             {
                 GameCore.Instance.InitGame(myDeck, aiDeck, rngSeed: seed, lockDeckOrder: true,
                     skipOpeningDraw: true, deferStart: true,
-                    skillCardId1: mySkill, skillCardId2: aiSkill,
-                    skillEffectIndex1: mySkillEffect, skillEffectIndex2: aiSkillEffect,
                     tokenBindings1: myTokenBindings, tokenBindings2: aiTokenBindings,
                     ai2: true);
                 // 标记 P2 为 AI：目标选择器对 AI 跳过弹窗、即时自动选择。
@@ -126,8 +112,7 @@ namespace SynergyUI
             var first = playerFirst == false ? GameCore.Instance.Player2 : null;
             GameCore.Instance.InitGame(myDeck, aiDeck, rngSeed: seed, lockDeckOrder: lockDeckOrder,
                 p2LandCapBonus: aiLandCapBonus, p2ExtraOpeningDraws: aiExtraOpeningDraws,
-                skillCardId1: mySkill, skillCardId2: aiSkill, startingPlayer: first,
-                skillEffectIndex1: mySkillEffect, skillEffectIndex2: aiSkillEffect,
+                startingPlayer: first,
                 tokenBindings1: myTokenBindings, tokenBindings2: aiTokenBindings,
                 ai2: true);
             // 标记 P2 为 AI：目标选择器对 AI 跳过弹窗、即时自动选择。
@@ -229,42 +214,24 @@ namespace SynergyUI
 
         /// <summary>随机卡组（2026-10-22 三套预组时代）：三套主题卡组整体迁教学后，玩家卡池
         /// （LoadPlayPool）为空——RandomDeckFrom 会组出 0 张。优先从只读预组随机抽一套整组
-        ///（含卡组自带的技能标记，30 张恒可用）；预组缺失才回落旧「全池随机」。消费方：挑战电脑
-        /// 兜底、木桩双方随机、创作课镜像兜底。</summary>
+        ///（整套预组恒可用——张数随预组资产，不在代码写死）；预组缺失才回落旧「全池随机」。消费方：挑战电脑
+        /// 兜底、木桩双方随机、创作课镜像兜底。2026-12-25 定稿版：角色技能系统整链删除——预组不再带
+        /// skillCardId / skillEffectIndex（旧 out 重载退役）。</summary>
         public static List<CardData> RandomDeck()
         {
-            string _;
-            return RandomDeck(out _);
-        }
-
-        /// <summary>同上并回传预组自带英雄技能（预组缺失回落随机时为 null）。
-        /// P9b：预组经 DeckTokenSupport.BuildCardList 组卡——衍生物区模板随组入局落额外区
-        /// （预组为固定绑定，无绑定条目）。</summary>
-        public static List<CardData> RandomDeck(out string skillCardId)
-        {
-            return RandomDeck(out skillCardId, out _);
-        }
-
-        /// <summary>同上并同时回传预组技能预选效果序号（随机预组/随机兜底同口径）。</summary>
-        public static List<CardData> RandomDeck(out string skillCardId, out int skillEffectIndex)
-        {
-            skillCardId = null;
-            skillEffectIndex = 0;
             var presets = DeckCatalog.LoadPresets();
             if (presets.Count > 0)
             {
                 int idx = (int)((uint)Guid.NewGuid().GetHashCode() % (uint)presets.Count);
-                var preset = presets[idx];
-                var deck = DeckTokenSupport.BuildCardList(preset);
-                if (deck.Count > 0)
-                {
-                    skillCardId = preset.skillCardId;
-                    skillEffectIndex = preset.skillEffectIndex;
-                    return deck;
-                }
+                var deck = DeckTokenSupport.BuildCardList(presets[idx]);
+                if (deck.Count > 0) return deck;
             }
             return RandomDeckFrom(CardCatalog.LoadAll());
         }
+
+        // 2026-12-25 定稿版：角色技能系统整链删除——旧 RandomDeck(out skillCardId[, out skillEffectIndex])
+        // 两个重载随预组 skillCardId 字段退役，只保留无 out 的 RandomDeck()（P9b：预组经
+        // DeckTokenSupport.BuildCardList 组卡，衍生物区模板随组入局落额外区）。
 
         /// <summary>棋盘占用层接线：注入碾压 AdjacentResolver/RoleAdjacentResolver + 连接光环 LinkAuraSystem（核心不绑棋盘，由宿主组装）。</summary>
         private void AttachBoard()
@@ -292,8 +259,8 @@ namespace SynergyUI
             DetachBoard();
             // AI 响应策略解绑（2026-11-02 响应窗任务A）：Player 每局新建，清空防跨局累积
             CardCore.AI.AiStrategyRegistry.Clear();
-            // S2（2026-11-27 逐步驱动共享）：神经座内联响应接线（NeuralAI 注册的 AiAsyncResponder）
-            // 随战斗结束还原——全局静态不清理会串入后续脚本局
+        // 2026-12-26：神经座（NeuralAI）已删——AiAsyncResponder 恒空，此处保留清空作防御（防旧静态残留串局）
+
             ResponseWindowService.AiAsyncResponder = null;
             // 教学态静态接线还原（AiResponder 是全局委托——不还原会泄漏到后续普通局：机器人永不让守卫）
             if (_passiveResponderOn)
@@ -314,9 +281,7 @@ namespace SynergyUI
         /// AI 响应策略装配（2026-11-02 响应窗任务A）：AiResponder 装配为按玩家查表
         /// （AiStrategyRegistry.PickFor → strategy.PickResponse；查不到/不作主=null → GameActions
         /// 调用侧回落内置守卫启发 DefaultAiRespond）；P2 驱动为 SimpleAI 时把注入策略
-        /// （BattleScreen.MakePacedAi 等开局装配口的策略）按玩家登记。P2 驱动为全代打复合驱动器
-        /// RouteProxyAiDriver 时走它的开局登记口（2026-12-10：循环卡组才登记脚本策略，交棒给模型时
-        /// 由驱动器自己解绑——与脚本代打期间/交棒后两种座的口径各自一致）。
+        /// （BattleScreen.MakePacedAi 等开局装配口的策略）按玩家登记。（2026-12-26：RouteProxyAiDriver/模型难度已删）
         /// 教学局装配的被动/剧本响应器在调用顺序上后装（StartNewGame 之后），会整体覆盖本口——教学行为不受影响；
         /// 解绑归 Shutdown（AiStrategyRegistry.Clear）。
         /// </summary>
@@ -325,8 +290,6 @@ namespace SynergyUI
             ResponseWindowService.AiResponder = CardCore.AI.AiStrategyRegistry.PickFor;
             if (_ai is SimpleAI simple) // SimpleAI=SynergyUI 命名空间（本类同域）
                 CardCore.AI.AiStrategyRegistry.Bind(GameCore.Instance.Player2, simple.Strategy);
-            else if (_ai is RouteProxyAiDriver proxy) // 2026-12-10 M1–M3 全代打复合驱动器
-                proxy.BeginGame(GameCore.Instance, GameCore.Instance.Player2);
         }
 
         /// <summary>教学局开关：机器人响应窗口全让过（永不反制/拦截玩家操作——教学必需）。

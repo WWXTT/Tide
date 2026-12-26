@@ -17,7 +17,7 @@ using Tide.HotUpdate;
 namespace SynergyUI
 {
     /// <summary>
-    /// BattleScreen·出牌主流程：我方主操作闸、出牌收尾、法术宣言与自动落位、地牌选色与落定。
+    /// BattleScreen·出牌主流程：我方主操作闸、出牌收尾、奇迹宣言与自动落位、地牌选色与落定。
     /// 投影刷新住 BattleScreen.Projection.cs，可用性判定住 .FanGate.cs，手牌动作住 .FanActions.cs，
     /// 教学期按钮轮询住 .TutorialChrome.cs。类总览见 BattleScreen.cs。
     /// </summary>
@@ -50,8 +50,8 @@ namespace SynergyUI
         {
             var data = DataOf(card);
             if (data == null) return 1;
-            // P12 抉择默认化：法术模式数=非充能主动效果数（充能不进模式）——CostDerivationService 单源；
-            // 永久物模式已随内嵌 Choice 退役恒 1（多模式生物/结界不再存在）
+            // P12 抉择默认化：奇迹模式数=非充能主动效果数（充能不进模式）——CostDerivationService 单源；
+            // 永久物模式已随内嵌 Choice 退役恒 1（多模式生物/建筑不再存在）
             return CostDerivationService.GetModeCount(data);
         }
         /// <summary>卡的静态数据：本地=引擎对象直读；网络=CardId 查本地卡表（引擎对象缺失）。</summary>
@@ -60,7 +60,7 @@ namespace SynergyUI
             if (card.CoreCard != null) return (card.CoreCard as CardWrapper)?.GetData();
             return string.IsNullOrEmpty(card.CardId) ? null : CardCatalog.GetByInstanceId(card.CardId);
         }
-        /// <summary>永久物出牌费用读数（模式窗选项文案用；法术链已随 2026-11-01 抉择上卡改版退役）。</summary>
+        /// <summary>永久物出牌费用读数（模式窗选项文案用；奇迹链已随 2026-11-01 抉择上卡改版退役）。</summary>
         private static ElementCost LocalCostOf(BattleCardView card, int modeIndex)
         {
             if (card.CoreCard == null) return null;
@@ -69,9 +69,9 @@ namespace SynergyUI
         private static string CostText(ElementCost cost)
             => cost == null || cost.IsZero ? "0" : BattleView.CostTextOf(cost);
         /// <summary>出牌终态：PlayCard+响应窗口泵（2026-10-18 网络簇整删——intent 上行分支随网络簇退役）。
-        /// 2026-10-20 法术改版：法术经 SpellDeclarationFlow 进入（声明期预选目标+贴片预览+可取消撤销），
-        /// 本口仍是终态单点（法术带 targets、生物/结界 targets=null 照旧）。
-        /// 返回声明成败——法术流的乐观 UI（藏卡+转正贴片）由调用方按 false 清理（拒绝无引擎事件，
+        /// 2026-10-20 奇迹改版：奇迹经 SpellDeclarationFlow 进入（声明期预选目标+贴片预览+可取消撤销），
+        /// 本口仍是终态单点（奇迹带 targets、生物/建筑 targets=null 照旧）。
+        /// 返回声明成败——奇迹流的乐观 UI（藏卡+转正贴片）由调用方按 false 清理（拒绝无引擎事件，
         /// 扇区/贴片不会随后续对账自愈）。</summary>
         private bool PlayCardFinal(BattleCardView card, List<Entity> targets, int modeIndex,
             List<int> dynamicCounts = null, InteractionParams interaction = null)
@@ -79,7 +79,7 @@ namespace SynergyUI
             var core = Core;
             if (core == null || P1 == null) return false;
 
-            // 2026-10-16 定案（法术目标口径已被 2026-10-20 改案取代）：指向性法术目标统一在
+            // 2026-10-16 定案（奇迹目标口径已被 2026-10-20 改案取代）：指向性奇迹目标统一在
             // 声明期收集（SpellDeclarationFlow→CollectSpellDeclarationTargetsAsync——可取消=撤销发动）；
             // defer 原子（效果处理时选）结算期反问（必须选）；牌库等隐藏区/区域自结算类效果
             // 不弹选直接结算（引擎 None 模式早退单源）。
@@ -115,10 +115,10 @@ namespace SynergyUI
         // LandFlow（手牌直点放地的旧选色弹窗链）已随 2026-10-16 弹窗退役整删：放地现役入口=
         // OnFanPlaceLand 落格箭头（同格多候选色→PickLandColorAsync 走 Region 卡牌列表）。
 
-        // ---- 法术发动声明流（2026-10-20 改案；2026-10-22 B4 反馈修订：恒自动落位→选目标（可取消）→连锁检测→扣费→效果） ----
+        // ---- 奇迹发动声明流（2026-10-20 改案；2026-10-22 B4 反馈修订：恒自动落位→选目标（可取消）→连锁检测→扣费→效果） ----
 
-        /// <summary>法术发动起手（2026-10-22 玩家反馈 B4 修订：手选发动位退役——法术发动位无战略
-        /// 语义（施放占格临时），恒自动落位首空格，与墓地路径 PreviewCastingCell / 网络局服务器
+        /// <summary>奇迹发动起手（2026-10-22 玩家反馈 B4 修订：手选发动位退役——奇迹发动位无战略
+        /// 语义（施放占格临时），恒自动落位首空格，与无选格回落 PreviewCastingCell / 网络局服务器
         /// first-free 同口径；仅满区拦截。）：登记选格单（PlayCardFinal 声明成功即 PinCard——
         /// PlaceCasting 钉优先落同格）→SpellDeclarationFlow（贴片预览+声明期目标收集，可取消）。
         /// 教学闸预检前置（防落位后才被拒）。</summary>
@@ -137,16 +137,16 @@ namespace SynergyUI
             (int x, int z) picked = (-1, -1);
             foreach (var cell in BoardLayout.UnitCells(0))
                 if (board.CardAt(cell.x, cell.z) == null) { picked = (cell.x, cell.z); break; }
-            if (picked.x < 0) { _toast.Show("单位区已满——无法发动（法术须先到发动区占位）"); return; }
+            if (picked.x < 0) { _toast.Show("单位区已满——无法发动（奇迹须先到发动区占位）"); return; }
 
             _choreo?.CancelTargeting();
             _pendingPins[card.RuntimeId] = picked;
-            Debug.Log($"[HandPlay] 法术自动落位：{view.Name} → ({picked.x},{picked.z})（B4 免手选发动区）");
+            Debug.Log($"[HandPlay] 奇迹自动落位：{view.Name} → ({picked.x},{picked.z})（B4 免手选发动区）");
             _toast.Show("已自动落位发动区");
             SpellDeclarationFlow(view, modeIndex, pickedX: picked.x, pickedZ: picked.z).Forget();
         }
-        /// <summary>法术发动声明流：发动位/模式/费用已过 → 教学闸预检 → 预览态（贴片预览——手牌路径=
-        /// 玩家所选格，墓地路径自动 first-free + 手牌扇藏卡=「卡已放发动区」观感）→ 声明期目标收集
+        /// <summary>奇迹发动声明流：发动位/模式/费用已过 → 教学闸预检 → 预览态（贴片预览——手牌路径=
+        /// 玩家所选格，自动落位路径 first-free + 手牌扇藏卡=「卡已放发动区」观感）→ 声明期目标收集
         ///（逐原子问选，可取消）→ 取消=撤销发动（PlayCard 未调：使用宣言触发等声明副作用零，选格单一并
         /// 作废，回退绝对干净）→ 确认=预览贴片无缝转正 + PlayCardFinal（真声明：进发动区+上栈+PinCard
         /// 钉所选格）→ SettleResponseWindow（连锁检测=引擎现状；无连锁结算期扣费+粒子+效果表现）。
@@ -209,10 +209,10 @@ namespace SynergyUI
             }
             return false;
         }
-        /// <summary>v20 召唤落位（2026-11-20 计划 §3.2；2026-12-14 满场直进墓地）：主序列含召唤原子 →
+        /// <summary>v20 召唤落位（2026-11-20 计划 §3.2；2026-12-14 满场直送，2026-12-25 墓地移除→除外区）：主序列含召唤原子 →
         /// 逐只点选落格（PickSummonPlacementAsync）；取消=撤销发动（同 decl==null 清理——0 事件/0 费）→
         /// 返回 true 由调用方中止；确认才把 Interaction 写入 decl（随声明入栈、结算期 SummonTokenHandler
-        /// 逐只按序落位；战场已满=SummonToGrave，不选格直接落墓）。2026-12-13 超长方法拆分：原
+        /// 逐只按序落位；战场已满=SummonToExile，不选格直接入除外区〔2026-12-25 墓地移除〕）。2026-12-13 超长方法拆分：原
         /// SpellDeclarationFlow 的「召唤落位」段。</summary>
         private async UniTask<bool> ResolveSummonInteractionAsync(Card card, int modeIndex,
             DeclarationTargets decl)
@@ -232,7 +232,7 @@ namespace SynergyUI
                 decl.Interaction = new InteractionParams
                 {
                     SummonCells = plan.ToGrave ? null : plan.Cells,
-                    SummonToGrave = plan.ToGrave,
+                    SummonToExile = plan.ToGrave,
                 };
             }
             return false;
@@ -259,8 +259,8 @@ namespace SynergyUI
                 RefreshLocal();
             }
         }
-        /// <summary>声明期贴片预览落格（墓地路径回落用——手牌路径已改玩家手选发动位 2026-10-20）：
-        /// 镜像 BoardState.PlaceCasting 法术档（first-free——UnitCells(0) 首个无占用格；
+        /// <summary>声明期贴片预览落格（无选格回落用——pickedX<0 时调用；手牌路径已改玩家手选发动位 2026-10-20）：
+        /// 镜像 BoardState.PlaceCasting 奇迹档（first-free——UnitCells(0) 首个无占用格；
         /// 预览期无状态变更，引擎届时落同格）。满格 (-1,-1)=无贴片预览。</summary>
         private (int x, int z) PreviewCastingCell()
         {

@@ -48,18 +48,11 @@ namespace SynergyUI
             _ctrl = new BattleController();
             var mirrorDeck = BattleEntry.MirrorDeck; // 一次性消费（防跨局残留，同 Client 口径）
             BattleEntry.MirrorDeck = null;
-            var mirrorSkill = BattleEntry.MirrorSkillCardId;
-            BattleEntry.MirrorSkillCardId = null;
-            var mirrorSkillEffect = BattleEntry.MirrorSkillEffectIndex;
-            BattleEntry.MirrorSkillEffectIndex = 0;
             var challengeDeck = BattleEntry.ChallengeDeck; // 一次性消费（挑战模式玩家卡组）
             BattleEntry.ChallengeDeck = null;
-            var challengeSkill = BattleEntry.ChallengeSkillCardId;
-            BattleEntry.ChallengeSkillCardId = null;
-            var challengeSkillEffect = BattleEntry.ChallengeSkillEffectIndex;
-            BattleEntry.ChallengeSkillEffectIndex = 0;
             var testScenario = BattleEntry.Scenario; // 一次性消费（测试开局预设，2026-10-16）
             BattleEntry.Scenario = null;
+            // 2026-12-25 定稿版：角色技能系统整链删除——原 mirrorSkill/challengeSkill 消费口径已删。
             // 对局准备流程五静态口（Match/Ai 卡组+技能+硬币先手）已随 2026-10-19 挪战场整删——
             // 掷币+选卡组在战场五段式开局内发生，结果由 EngageStagedBattle 直喂 EngageLocalBattle。
 
@@ -92,8 +85,7 @@ namespace SynergyUI
             // 教学掷币段已迁引导链（2026-11-23 验收定案）：basics_09 确认后、basics_10 解说卡弹出前
             // 播掷币演出（BattleTutorialDirector.ShowIntroPanelAfterCombatAsync 内 coinToss 步标记消费）
             // ——开局先掷与文本时序不符（步 10 才讲投币），此处还原直入。
-            EngageLocalBattle(mirrorDeck, mirrorSkill, challengeDeck, challengeSkill, testScenario,
-                mirrorSkillEffect: mirrorSkillEffect, challengeSkillEffect: challengeSkillEffect);
+            EngageLocalBattle(mirrorDeck, challengeDeck, testScenario);
         }
 
         /// <summary>教学五毕业连战开局（2026-11-02 改版：末日降临 Boss 战退役）：首场（未选过
@@ -126,16 +118,14 @@ namespace SynergyUI
         /// 2026-12-03~12-22 为 10 临时护甲〕；旧对局准备流程
         /// 全随机选择回落无头兜底分支丢硬币结果的潜在洞顺带堵上——兜底分支保留给测试路径）。
         /// myTokenBindings/aiTokenBindings（P9b）：所选卡组的衍生物槽绑定。</summary>
-        private void EngageStagedBattle(List<CardData> myDeck, string mySkill, int mySkillEffect, List<CardData> aiDeck,
-            string aiSkill, int aiSkillEffect, bool? playerFirst,
+        private void EngageStagedBattle(List<CardData> myDeck, List<CardData> aiDeck, bool? playerFirst,
             List<DeckTokenBinding> myTokenBindings = null, List<DeckTokenBinding> aiTokenBindings = null)
         {
             _opening?.Dispose();
             _opening = null;
             RefreshFieldWhenBoardReady().Forget();
-            EngageLocalBattle(null, null, null, null, null, myDeck, mySkill, aiDeck, aiSkill,
-                playerFirst, forceMatch: true, myTokenBindings, aiTokenBindings,
-                matchSkillEffect: mySkillEffect, aiSkillEffect: aiSkillEffect);
+            EngageLocalBattle(null, null, null, myDeck, aiDeck, playerFirst, forceMatch: true,
+                myTokenBindings, aiTokenBindings);
         }
 
         /// <summary>木桩测试开局（2026-10-22；2026-11-20 改序：先定卡组与对手→再定先后手→掷币后
@@ -203,12 +193,11 @@ namespace SynergyUI
         /// 2026-12-13 结构重排（行为零漂移）：模式分支链整体抽出为 StartLocalGameByMode（木桩局=
         /// <see cref="StartDummyTestGame"/>、挑战局=<see cref="StartChallengeGame"/>），本方法只留
         /// 前置接线/种子钉子与启动后收尾，调用次序不变。</summary>
-        private void EngageLocalBattle(List<CardData> mirrorDeck, string mirrorSkill,
-            List<CardData> challengeDeck, string challengeSkill, TutorialScenario testScenario,
-            List<CardData> matchDeck = null, string matchSkill = null, List<CardData> aiDeck = null,
-            string aiSkill = null, bool? playerFirst = null, bool forceMatch = false,
-            List<DeckTokenBinding> myTokenBindings = null, List<DeckTokenBinding> aiTokenBindings = null,
-            int mirrorSkillEffect = 0, int challengeSkillEffect = 0, int matchSkillEffect = 0, int aiSkillEffect = 0)
+        private void EngageLocalBattle(List<CardData> mirrorDeck,
+            List<CardData> challengeDeck, TutorialScenario testScenario,
+            List<CardData> matchDeck = null, List<CardData> aiDeck = null,
+            bool? playerFirst = null, bool forceMatch = false,
+            List<DeckTokenBinding> myTokenBindings = null, List<DeckTokenBinding> aiTokenBindings = null)
         {
             // 本地战报桥须先于 StartNewGame 接线（时序红线——详见 BattleLogController.Wire 注释）
             _log.Wire();
@@ -223,9 +212,8 @@ namespace SynergyUI
             BattleEntry.DummySeed = 0;
             int? dummyRngSeed = dummySeed != 0 ? dummySeed : (int?)null;
 
-            StartLocalGameByMode(mirrorDeck, mirrorSkill, challengeDeck, challengeSkill, testScenario, matchDeck, matchSkill,
-                aiDeck, aiSkill, playerFirst, forceMatch, myTokenBindings, aiTokenBindings, dummyRngSeed,
-                mirrorSkillEffect, challengeSkillEffect, matchSkillEffect, aiSkillEffect);
+            StartLocalGameByMode(mirrorDeck, challengeDeck, testScenario, matchDeck,
+                aiDeck, playerFirst, forceMatch, myTokenBindings, aiTokenBindings, dummyRngSeed);
 
             // 对账订阅表（2026-10-18 B2 投影单点化——唯一投影器 Battle/BattleProjector：
             // 事件→置脏/演出载荷钩子/终局流转；本屏不再直订引擎对账事件）
@@ -255,12 +243,11 @@ namespace SynergyUI
         /// 按入口状态选 StartNewGame 形态——教学五连战 → 教学局（装配失败同拍降级回落普通局）→
         /// 木桩测试局（<see cref="StartDummyTestGame"/>）→ 对局准备/staged → 测试镜像 → 挑战
         ///（<see cref="StartChallengeGame"/>）→ 普通本地局兜底；分支次序即优先级，不可调换。</summary>
-        private void StartLocalGameByMode(List<CardData> mirrorDeck, string mirrorSkill,
-            List<CardData> challengeDeck, string challengeSkill, TutorialScenario testScenario,
-            List<CardData> matchDeck, string matchSkill, List<CardData> aiDeck, string aiSkill,
+        private void StartLocalGameByMode(List<CardData> mirrorDeck,
+            List<CardData> challengeDeck, TutorialScenario testScenario,
+            List<CardData> matchDeck, List<CardData> aiDeck,
             bool? playerFirst, bool forceMatch, List<DeckTokenBinding> myTokenBindings,
-            List<DeckTokenBinding> aiTokenBindings, int? dummyRngSeed,
-            int mirrorSkillEffect, int challengeSkillEffect, int matchSkillEffect, int aiSkillEffect)
+            List<DeckTokenBinding> aiTokenBindings, int? dummyRngSeed)
         {
             if (BattleEntry.Mode == BattleMode.Tutorial
                 && BattleEntry.TutorialId == TutorialProgressManager.GraduationId)
@@ -272,8 +259,6 @@ namespace SynergyUI
             {
                 _ctrl.StartNewGame(matchDeck, aiDeck,
                     MakePacedAi(aiDeck != null ? AiStrategy.AutoMatch(aiDeck) : null),
-                    mySkillCardId: matchSkill, aiSkillCardId: aiSkill,
-                    mySkillEffectIndex: matchSkillEffect, aiSkillEffectIndex: aiSkillEffect,
                     playerFirst: playerFirst, secondArmorBonus: GameCore.SecondPlayerArmorBonus,
                     myTokenBindings: myTokenBindings, aiTokenBindings: aiTokenBindings);
             }
@@ -290,8 +275,6 @@ namespace SynergyUI
                     BattleEntry.Mode = BattleMode.LocalAI; // 回落局不计教学进度（胜负都不落档）
                     _ctrl.StartNewGame(matchDeck, aiDeck,
                         MakePacedAi(aiDeck != null ? AiStrategy.AutoMatch(aiDeck) : null),
-                        mySkillCardId: matchSkill, aiSkillCardId: aiSkill,
-                        mySkillEffectIndex: matchSkillEffect, aiSkillEffectIndex: aiSkillEffect,
                         playerFirst: playerFirst, secondArmorBonus: GameCore.SecondPlayerArmorBonus,
                         myTokenBindings: myTokenBindings, aiTokenBindings: aiTokenBindings);
                 }
@@ -309,8 +292,8 @@ namespace SynergyUI
                 // 差异从简」口径作废——掷币/固定先后手的后手角色 +5 层永久护甲
                 //（GameRules.SecondPlayerArmorBonus 迁表单源），与联机/教学同规则。
                 // 例外：地牌充满预设走 scenario 分支（起跳场面自钉），维持测试预设从简不注入。
-                StartDummyTestGame(matchDeck, aiDeck, matchSkill, aiSkill, playerFirst, dummyRngSeed,
-                    myTokenBindings, aiTokenBindings, matchSkillEffect, aiSkillEffect);
+                StartDummyTestGame(matchDeck, aiDeck, playerFirst, dummyRngSeed,
+                    myTokenBindings, aiTokenBindings);
             else if (matchDeck != null || forceMatch)
                 // 对局准备流程（2026-10-19 挪战场五段式开局：掷币+选卡组结果段五注入，旧
                 // PreMatchScreen 当日整删）：AI 策略按其卡组自适配（卡组缺=缺省策略）；硬币后手
@@ -319,8 +302,6 @@ namespace SynergyUI
                 // 后手补偿（2026-12-23 D2 回迁）：+5 层永久护甲（StartNewGame 内注入）
                 _ctrl.StartNewGame(matchDeck, aiDeck,
                     MakePacedAi(aiDeck != null ? AiStrategy.AutoMatch(aiDeck) : null),
-                    mySkillCardId: matchSkill, aiSkillCardId: aiSkill,
-                    mySkillEffectIndex: matchSkillEffect, aiSkillEffectIndex: aiSkillEffect,
                     playerFirst: playerFirst, secondArmorBonus: GameCore.SecondPlayerArmorBonus,
                     myTokenBindings: myTokenBindings, aiTokenBindings: aiTokenBindings);
             else if (mirrorDeck != null)
@@ -330,15 +311,12 @@ namespace SynergyUI
                 //（跳起手+Seeder 静默铺场+起跳回合），null=普通镜像开局
                 _ctrl.StartNewGame(mirrorDeck, mirrorDeck,
                     aiDriver: MakePacedAi(AiStrategy.RedAggro),
-                    scenario: testScenario,
-                    mySkillCardId: mirrorSkill, aiSkillCardId: mirrorSkill,
-                    mySkillEffectIndex: mirrorSkillEffect, aiSkillEffectIndex: mirrorSkillEffect);
+                    scenario: testScenario);
             else if (BattleEntry.Mode == BattleMode.Challenge)
                 // 挑战模式（2026-10-06 单值联动）：难度 N → 电脑地牌槽曲线上移 N（封顶 10+N；旧「9+N」口径废止）、
-                // 电脑起手 = 起手基值+N（基值现 7：2026-11-15 定案 6→7）；
-                // AI 卡组缺省随机 30 张，策略按卡组主色自适配（AutoMatch：标签优先回落费用主色）
-                // 技能（2026-10-07 卡牌化）：玩家=卡组标记；AI 随机卡组自动挑一张合格结界
-                StartChallengeGame(challengeDeck, challengeSkill, challengeSkillEffect);
+                // 电脑起手 = 起手基值+N（基值=GameCore.OpeningHandSize 单源，2026-12-25 定稿版=5）；
+                // AI 卡组缺省随机 BattleController.RandomDeckSize 张（单源常量，不写死），策略按卡组主色自适配（AutoMatch：标签优先回落费用主色）
+                StartChallengeGame(challengeDeck);
             else
                 // 普通本地局兜底（2026-10-13 补）：LocalAI 无镜像时原链无分支命中=空战场不 InitGame
                 // 2026-10-14 人机节奏定案：P2 走等待模式——每个动作等表现层演完再执行下一个
@@ -347,34 +325,18 @@ namespace SynergyUI
         /// <summary>木桩测试局启动（StartLocalGameByMode 的 DummyTest 分支；2026-12-13 抽出，行为零漂移）：
         /// 随机卡组兜底 → 按难度档选对手驱动（0=纯空过木桩 / 2=路由代理包神经驱动 / 其余=脚本）→
         /// 地牌充满预设走 scenario 分支，否则常规开局（洗牌关=锁牌库序）。</summary>
-        private void StartDummyTestGame(List<CardData> matchDeck, List<CardData> aiDeck, string matchSkill, string aiSkill,
+        private void StartDummyTestGame(List<CardData> matchDeck, List<CardData> aiDeck,
             bool? playerFirst, int? dummyRngSeed, List<DeckTokenBinding> myTokenBindings,
-            List<DeckTokenBinding> aiTokenBindings, int matchSkillEffect, int aiSkillEffect)
+            List<DeckTokenBinding> aiTokenBindings)
         {
-            // 随机兜底=三套预组随机其一（2026-10-22；玩家池已空）——技能随预组回传
-            string myRandomSkill = null, aiRandomSkill = null;
-            int myRandomSkillEffect = 0, aiRandomSkillEffect = 0;
-            var myDummy = matchDeck ?? BattleController.RandomDeck(out myRandomSkill, out myRandomSkillEffect);
-            var aiDummy = aiDeck ?? BattleController.RandomDeck(out aiRandomSkill, out aiRandomSkillEffect);
-            string myDummySkill = matchSkill ?? myRandomSkill;
-            string aiDummySkill = aiSkill ?? aiRandomSkill;
-            int myDummySkillEffect = !string.IsNullOrEmpty(matchSkill) ? matchSkillEffect
-                : (matchDeck == null ? myRandomSkillEffect : 0);
-            int aiDummySkillEffect = !string.IsNullOrEmpty(aiSkill) ? aiSkillEffect
-                : (aiDeck == null ? aiRandomSkillEffect : 0);
-            // 2026-11-15 用户定案：三档口径——0=纯空过木桩（PassiveDummyAi：不动作/不产色/
-            // 自动拒绝连锁/引擎自动弃牌）；1=脚本（预组主题策略 AutoMatch）；2=AI（训练后
-            // NeuralAiDriver——tide_policy.onnx，模型缺失自动响亮回落 SimpleAI）。
-            // 2 档自 2026-12-10（M1–M3 全代打）起经 RouteProxyAiDriver 包一层：AI 卡组是绿循环
-            // 卡组时，先由脚本（与 1 档同一套带节奏 SimpleAI）代打 M1→M3 到阿格洛斯落地，之后的
-            // 自己回合才交给模型（判据单源 GreenPlan.RouteProxyDrives，TIDE_ROUTE_PROXY=0 关）；
-            // 其它卡组 = 纯 NeuralAiDriver，行为不变。
+            // 随机兜底=三套预组随机其一（2026-10-22；玩家池已空）；2026-12-25 定稿版：技能随预组回传口径已删
+            var myDummy = matchDeck ?? BattleController.RandomDeck();
+            var aiDummy = aiDeck ?? BattleController.RandomDeck();
+            // 2026-12-26：模型难度（2=AI/NeuralAiDriver）已删除——木桩只留两档：0=纯空过木桩（PassiveDummyAi：不动作/不产色/
+            // 自动拒绝连锁/引擎自动弃牌）；1=脚本（预组主题策略 AutoMatch）。
             IAiTurnDriver dummyDriver;
             if (BattleEntry.DummyDifficulty == 0)
                 dummyDriver = new PassiveDummyAi();
-            else if (BattleEntry.DummyDifficulty == 2)
-                dummyDriver = new RouteProxyAiDriver(new NeuralAiDriver(),
-                    MakePacedAi(AiStrategy.AutoMatch(aiDummy)));
             else
                 dummyDriver = MakePacedAi(AiStrategy.AutoMatch(aiDummy));
             if (BattleEntry.DummyFullPool
@@ -382,34 +344,25 @@ namespace SynergyUI
                     playerFirst != false, out var scen, out var mySeeded, out var aiSeeded))
                 _ctrl.StartNewGame(mySeeded, aiSeeded, dummyDriver,
                     rngSeed: dummyRngSeed,
-                    scenario: scen, mySkillCardId: myDummySkill, aiSkillCardId: aiDummySkill,
-                    mySkillEffectIndex: myDummySkillEffect, aiSkillEffectIndex: aiDummySkillEffect);
+                    scenario: scen);
             else
                 _ctrl.StartNewGame(myDummy, aiDummy, dummyDriver,
                     rngSeed: dummyRngSeed,
                     lockDeckOrder: !BattleEntry.DummyShuffle,
-                    mySkillCardId: myDummySkill, aiSkillCardId: aiDummySkill, playerFirst: playerFirst,
-                    mySkillEffectIndex: myDummySkillEffect, aiSkillEffectIndex: aiDummySkillEffect,
+                    playerFirst: playerFirst,
                     secondArmorBonus: GameCore.SecondPlayerArmorBonus,
                     myTokenBindings: myTokenBindings, aiTokenBindings: aiTokenBindings);
         }
         /// <summary>挑战模式启动（StartLocalGameByMode 的 Challenge 分支；2026-12-13 抽出，行为零漂移）。</summary>
-        private void StartChallengeGame(List<CardData> challengeDeck, string challengeSkill, int challengeSkillEffect)
+        private void StartChallengeGame(List<CardData> challengeDeck)
         {
             var difficulty = Mathf.Clamp(BattleEntry.ChallengeDifficulty, 1, ChallengeProgressManager.MaxDifficulty);
             BattleEntry.ChallengeDifficulty = difficulty;
             var challTokens = BattleEntry.ChallengeTokenBindings; // 一次性消费（同 ChallengeDeck 口径）
             BattleEntry.ChallengeTokenBindings = null;
-            string challAiRandomSkill;
-            int challAiRandomSkillEffect = 0;
-            var challAiDeck = BattleController.RandomDeck(out challAiRandomSkill, out challAiRandomSkillEffect); // 三套预组随机其一（玩家池已空）
-            string challAiSkill = !string.IsNullOrEmpty(challAiRandomSkill)
-                ? challAiRandomSkill
-                : HeroSkillSystem.AutoPickSkillCard(challAiDeck, out challAiRandomSkillEffect);
+            var challAiDeck = BattleController.RandomDeck(); // 三套预组随机其一（玩家池已空）
             _ctrl.StartNewGame(challengeDeck, challAiDeck, MakePacedAi(AiStrategy.AutoMatch(challAiDeck)),
                 aiLandCapBonus: difficulty, aiExtraOpeningDraws: difficulty,
-                mySkillCardId: challengeSkill, aiSkillCardId: challAiSkill,
-                mySkillEffectIndex: challengeSkillEffect, aiSkillEffectIndex: challAiRandomSkillEffect,
                 myTokenBindings: challTokens); // P9b 挑战卡组绑定
         }
 
@@ -435,8 +388,8 @@ namespace SynergyUI
             // 修复（2026-10-15）：此前注册只写在无人调用的 StartLocal——真实启动路径 StartLocalFan
             // 漏注册，结算期反问恒 ui=null→auto 静默代选（磨刀兽「没让选自动挑目标」根因）。
             // 2026-10-16 定案：UiTargetSelector 旧列表弹窗删除——不再作 Region 缺失兜底
-            //（缺 Region=无交互反问，Service 自动代选）；法术声明期目标预选同批退役，
-            // 指向性法术目标统一走结算期反问（与生物/角色技能同 UI 同源）。
+            //（缺 Region=无交互反问，Service 自动代选）；奇迹声明期目标预选同批退役，
+            // 指向性奇迹目标统一走结算期反问（与生物/角色技能同 UI 同源）。
             _regionSelector = _selectNode != null
                 // 2026-10-16：boardCellOf=场上候选红瞄准面片；isLocalPlayer=角色候选【己方/对方角色】判侧（本地局人类恒 P1）；
                 // roleCellOf=角色候选的红瞄准面片落格（选中才上盘·2026-10-16 晚定案）
@@ -465,13 +418,13 @@ namespace SynergyUI
 
         /// <summary>目标候选的场上占格（2026-10-16 红瞄准面片；2026-12-20 候选路由拆分后同时是
         /// 「上盘点选 vs 列表」的分流判据——必须用引擎真值）。**区域闸在前**（2026-12-20 补充定案：
-        /// 压缩区域=墓地/元素池/手牌/除外等多卡叠一格的区域恒走列表，行为不变）：只有 Zone.Battlefield
+        /// 压缩区域=元素池/手牌/除外等多卡叠一格的区域恒走列表，行为不变）：只有 Zone.Battlefield
         /// 的卡才算盘面候选——元素池地牌在 BoardState 同样登记了格（AssignLandCells 同色叠一格），
         /// 不闸会把元素池候选误判成盘面格点选、同格多卡只点得到第一张。战场卡取格：**引擎
         /// BoardState.TryGetCell 优先**（规则层单源；结算期表现冻结/投影抑制会让刚登场的单位滞后进
         /// 3D 对账表，只查视图表会把在盘卡误判成列表候选——火灵·攻登场三目标只剩一行的实测回归）；
         /// miss 回落 BattleFieldView.TryGetOnBoardCell（施放占格立牌不在 BoardState 战场区，靠它定位；
-        /// 单位/结界/衍生物两路互洽）。非战场区/都不在=null（走列表、无面片、不出箭头起点）。</summary>
+        /// 单位/建筑/衍生物两路互洽）。非战场区/都不在=null（走列表、无面片、不出箭头起点）。</summary>
         private (int x, int z)? BoardCellOf(Card card)
         {
             if (card == null || card.GetZone() != Zone.Battlefield) return null; // 压缩区域候选恒走列表
@@ -517,7 +470,7 @@ namespace SynergyUI
             }
             // 回合切换延迟一拍生效（EndTurn 排队推进、引擎泵下一帧才翻 TurnPlayer——同帧读
             // 仍 P1，曾因此从不驱动 AI 回合＝「结束回合后电脑不动」，2026-10-14）：
-            // 先等翻到 P2 再交 AI 驱动。等待预算 10 秒防卡——但回合末反问（手牌上限弃牌等）开窗
+            // 先等翻到 P2 再交 AI 驱动。等待预算 10 秒防卡——但回合末反问（弃牌代价等效果反问）开窗
             // 期间折返门（GameLoopController 等 PendingRequests==0）刻意挂起，玩家选卡远超 1 秒：
             // 反问在途不烧预算（2026-10-15 修复——旧版 60 帧后放弃等待，弃牌选完后 AI 回合
             // 无人驱动，整局冻结在对手主阶段）；反问自身有超时代选安全网，无无限等待风险。
@@ -627,7 +580,8 @@ namespace SynergyUI
         /// <summary>幂等全量对账：己方手牌全正面；对手手牌默认背面，带 Exposed 指示物的翻正面。
         /// 教学介绍段闸（2026-10-17 语音联动显隐）：介绍到费用段前手牌区保持空。
         /// S3b 手牌口径（2026-11-05 收口·五处同源）：施放中的卡留手牌区但**不上扇**——
-        /// 与网络 HandCount/观测 g[5]/g[6]/手牌上限/BattleViewData.SelfHand 一致；施放呈现走链 UI。</summary>
+        /// 与网络 HandCount/观测 g[5]/g[6]/BattleViewData.SelfHand 一致（手牌上限口径已随 2026-12-25
+        /// 定稿版整链删除）；施放呈现走链 UI。</summary>
         private void RefreshFans()
         {
             if (BattleRevealDirector.SuppressHandFan) return;
@@ -667,7 +621,7 @@ namespace SynergyUI
 
             // 牌库顶当手牌（2026-10-29 阶段3b）：光环命中己方且牌库非空 → 手牌扇末尾显示牌库顶
             // 虚拟手牌（真实卡实例——出牌走 fromZone=Deck 授权路径；打出后顶牌自动换新。
-            // 不计 7 张上限/不可弃/不可放地——放地按钮经 FanCanPlaceLand 手牌区限定；
+            // 不占用手牌区（手牌上限已随 2026-12-25 定稿版删除）/不可弃/不可放地——放地按钮经 FanCanPlaceLand 手牌区限定；
             // 对手扇不显示=天然对手不可见）。
             var deckTop = TopDeckVirtualCard();
             if (deckTop != null)

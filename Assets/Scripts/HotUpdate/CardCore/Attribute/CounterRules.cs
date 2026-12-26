@@ -121,8 +121,7 @@ namespace CardCore.Attribute
         public CounterLayerRole LayerRole = CounterLayerRole.Display;
         /// <summary>消退驱动（None/TurnEndTickDown/External/TurnEndRemove/OpponentTurnEndRemove）</summary>
         public CounterTickPolicy TickPolicy = CounterTickPolicy.None;
-        /// <summary>持有期间无法重置（Decay 类专属标记：冻结/沉睡；倒数统一在回合末③块）</summary>
-        public bool BlocksUntap;
+        // BlocksUntap（持有期间无法重置）已随 2026-12-25 定稿版体力规则删除——冻结/沉睡改在 StaminaRules.CanAct 消耗口设闸
         /// <summary>播报显示名（消退播报用）</summary>
         public string DisplayName;
         /// <summary>属性回写类别（None=非属性指示物）</summary>
@@ -152,8 +151,7 @@ namespace CardCore.Attribute
     ///   ClearNegative 自 2026-12-13 起豁免（此前负面极性的过载会被净化剥掉，违反其「不可净化」）。
     ///   换区清口径不变（过载例外：换区也不清，见 ClearCounters）。
     /// - 消耗型（Exception 全员 + Resident 的技能计数/耐久）由各自事件消耗（TickPolicy=External 标注归属）。
-    /// - 重置拦截经 RuleHooks.IUntapBlockRule 接入（BlocksUntap 标记：冻结/沉睡持有期间无法重置），
-    ///   其余指示物不改回合规则（回合开始横置重置照常）。
+    /// - 冻结/沉睡对行动的封锁走 StaminaRules.CanAct（2026-12-25 定稿版体力规则；旧 IUntapBlockRule 重置拦截退役）。
     /// - 新指示物 = 此处登记一条（OCP：不改引擎热点）；未登记 id 保守视为 正面/常驻换区清。
     /// </summary>
     public static class CounterRules
@@ -210,7 +208,7 @@ namespace CardCore.Attribute
         /// 复生（2026-10-08 指示物化，表行 94f6a32d/GrantReborn）：每层一次死亡替代——
         /// 不进墓不离场、生命变 1，消耗 1 层；湮灭不可救。Entity 级（2026-10-19 角色复生）：
         /// 角色归零宣判前消耗（StateBasedActions.ExecuteZeroLife 闸）——回 1 血、不发角色死亡事件。
-        /// 横置平衡阀已退役（2026-10-19）——复生回场即可用，与「入场即可用」口径统一。
+        /// 体力平衡阀已退役（2026-10-19）——复生回场即可用，与「入场即可用」口径统一。
         /// 消耗口=KeywordRules.TryReborn（卡牌死亡路径送墓前 / 角色 SBA 宣判前调用）；
         /// 换区不清（生效自减档）、净化可清。
         /// </summary>
@@ -285,10 +283,7 @@ namespace CardCore.Attribute
         public const string CostUpBlueCounter = "CostUpBlue";
         /// <summary>费用增加（绿）——每层绿费 +1。</summary>
         public const string CostUpGreenCounter = "CostUpGreen";
-        /// <summary>技能发动计数（2026-09-22 升级=抉择式条件分支定案）：挂在技能卡上，每发动 +1；
-        /// 升级门读它（此前已发动 ≥7 次 → 走升级档）。常驻——随技能卡存续，
-        /// 换技能卡=新卡计数归零；净化可清（极端交互，接受）。</summary>
-        public const string SkillUseCounter = "SkillUse";
+        // SkillUseCounter（技能发动计数）已删（2026-12-25 定稿版移除角色技能系统）
         /// <summary>+1/+1（历史 id 保留；2026-10-08 永久档退役后与换区清层同语义）</summary>
         public const string PlusOneCounter = "+1/+1";
         /// <summary>-1/-1（历史 id，SBA 对消）</summary>
@@ -308,12 +303,6 @@ namespace CardCore.Attribute
         /// 仅由引擎投放（BranchEngines.ArmCountdownOnEnter——真实入场与静默播种共用），无玩家表行；
         /// 换区清（引擎重挂兜底）。</summary>
         public const string CountdownCounter = "Countdown";
-        /// <summary>死亡计数（2026-11-20 原子属性化；2026-11-24 口径更新）：**手牌中**携带 deathToll
-        /// 原子的卡，每次双方生物死亡 +1（**无满值**——旧满 6/满 9 口径退役）；计数是该卡 {value}
-        /// 原子的执行期增幅（EffectHandlerRegistry.DeathTollBonusOf，无门槛触发）；进战场**冻结**
-        /// （手牌→战场换区保留），离场清零。
-        /// 仅由引擎投放（BranchEngines.OnCreatureDestroyed），无玩家表行。</summary>
-        public const string DeathTollCounter = "DeathToll";
         /// <summary>诅咒（2026-10-08 引擎主干化；生效自减类）：由引擎主干·附加诅咒施放时投放到对手牌库的卡上——
         /// 跨区存活（须活过牌库→手牌的换区清除），对手抽到该卡时 CurseSystem 自动执行诅咒分支效果
         /// 并消层（一次性）。无玩家表行。</summary>
@@ -351,7 +340,7 @@ namespace CardCore.Attribute
         public const string DepravityCounter = "Depravity";
         /// <summary>
         /// 重放（2026-11-02 改版：对玩家指示物，蓝5，表行 93648aa7/GrantReplay）：挂**玩家**（双方角色）——
-        /// 该玩家使用的下一张法术/主动效果结算后自动消耗 1 层并再执行一轮（效果行+代价行——
+        /// 该玩家使用的下一张奇迹/主动效果结算后自动消耗 1 层并再执行一轮（效果行+代价行——
         ///「包括效果和代价」，元素费用不重复；重放轮不再消耗层——「重放不触发重放」；
         /// 消耗口=EffectExecutor.ExecuteAsync 结算段·先闸后付——代价可付闸
         /// CostPayability.AllPayableForReplay 溢出制不过=重复无效且**层保留**等下一张）。
@@ -370,10 +359,10 @@ namespace CardCore.Attribute
         /// </summary>
         public const string TempCounter = "Temp";
         /// <summary>
-        /// 变形（2026-10-13 临摹/变形赋予定案，中性 Resident）：临摹（自身复制场上生物/结界）与
+        /// 变形（2026-10-13 临摹/变形赋予定案，中性 Resident）：临摹（自身复制场上生物/建筑）与
         /// 变形赋予（目标变成引用卡）的状态标记——层恒 1，复制面=身份/属性/关键词/文本效果
-        ///（跳过其规则光环步）；变为结界形态自动非横置（结界无横置态）。
-        /// 解除即还原原形态（**纯回滚不刷新**——快照含横置态/生命/耐久，不发入场事件、不做人场刷新）：
+        ///（跳过其规则光环步）；变为建筑形态自动非力竭（建筑无体力态）。
+        /// 解除即还原原形态（**纯回滚不刷新**——快照含体力态/生命/耐久，不发入场事件、不做人场刷新）：
         /// 换区清（ClearAll）与净化全清（PurgeAll）两口驱动，钩子=ClearCounters→MorphSystem.RestoreIfMorphed；
         /// 解减益（ClearNegative）不清中性。发动补价（差额恒蓝）读快照前后声明费。
         /// </summary>
@@ -422,7 +411,7 @@ namespace CardCore.Attribute
             // 下一次受到的治疗改写为等量伤害并消耗 1 层（改写口=EntityEffectExtensions.Heal 咽喉）；
             // 换区不清、生物侧净化可清（角色无净化通道）
             Register(new CounterSpec { Id = DepravityCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Exception, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "反疗" });
-            // 重放（2026-11-02 改版，蓝5）：挂玩家（双方角色）——其使用的法术/主动效果结算后
+            // 重放（2026-11-02 改版，蓝5）：挂玩家（双方角色）——其使用的奇迹/主动效果结算后
             // 消耗 1 层并再执行一轮（含代价行；重放不触发重放；消耗口=EffectExecutor.ExecuteAsync）；
             // 生效自减档无回合限制（不倒数，层跨回合存续直至消耗）
             Register(new CounterSpec { Id = ReplayCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Exception, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "重放" });
@@ -464,8 +453,7 @@ namespace CardCore.Attribute
             Register(new CounterSpec { Id = CostUpRedCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Resident, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.None, DisplayName = "费用增加（红）", StatKind = StatCounterKind.CostUp });
             Register(new CounterSpec { Id = CostUpBlueCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Resident, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.None, DisplayName = "费用增加（蓝）", StatKind = StatCounterKind.CostUp });
             Register(new CounterSpec { Id = CostUpGreenCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Resident, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.None, DisplayName = "费用增加（绿）", StatKind = StatCounterKind.CostUp });
-            // 技能发动计数（2026-09-22）：常驻（随技能卡存续；换技能卡=新卡归零）
-            Register(new CounterSpec { Id = SkillUseCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Resident, LayerRole = CounterLayerRole.Reading, TickPolicy = CounterTickPolicy.None, DisplayName = "技能发动计数" });
+            // SkillUse 指示物规格已删（2026-12-25 定稿版移除角色技能系统）
             // 展示：负面（信息暴露/使用限制挂点）；换区清（离开当前区域即失效）
             Register(new CounterSpec { Id = ExposedCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Resident, LayerRole = CounterLayerRole.Display, TickPolicy = CounterTickPolicy.None, DisplayName = "展示" });
             // 变形（2026-10-13 临摹定案）：中性状态标记（极性0）——层恒 1，Resident 换区清；
@@ -473,13 +461,13 @@ namespace CardCore.Attribute
             Register(new CounterSpec { Id = MorphStateCounter, Polarity = CounterPolarity.Neutral, Class = CounterClass.Resident, LayerRole = CounterLayerRole.Display, TickPolicy = CounterTickPolicy.None, DisplayName = "变形" });
 
             // ---- 自然衰退（Decay：层=剩余回合，持有者回合末 −1 归零消失，**换区清**——战场减益不跟卡走）----
-            // 冻结：持有期间无法重置（BlocksUntap）；层=持续回合（叠加=延长，2026-10-08 层即持续定案）
-            Register(new CounterSpec { Id = KeywordRules.FreezeCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Decay, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.TurnEndTickDown, BlocksUntap = true, DisplayName = "冻结" });
+            // 冻结：持有期间无法消耗体力行动（StaminaRules.CanAct，2026-12-25 定稿版）；层=持续回合（叠加=延长）
+            Register(new CounterSpec { Id = KeywordRules.FreezeCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Decay, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.TurnEndTickDown, DisplayName = "冻结" });
             // 突袭紊乱（长档已并入：同一机制不同量——层=回合数，教学长档 15 层即 15 回合）
             Register(new CounterSpec { Id = KeywordRules.RushSicknessCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Decay, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.TurnEndTickDown, DisplayName = "突袭紊乱" });
             // 沉睡：持有期间无法重置+效果无效；层=持续回合，倒数在回合末（2026-10-08 从回合开始挪回合末——
             // 层归零后下回合开始自然恢复重置）
-            Register(new CounterSpec { Id = KeywordRules.SleepCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Decay, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.TurnEndTickDown, BlocksUntap = true, DisplayName = "沉睡" });
+            Register(new CounterSpec { Id = KeywordRules.SleepCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Decay, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.TurnEndTickDown, DisplayName = "沉睡" });
             //（易损 2026-10-09 迁入 Exception 生效自减——受伤放大后层数全部移除，见上区块）
             // 锁定：层=剩余回合，手牌区同样倒数（锁定原子只锁手牌——被锁卡无法打出故不换区，与换区清无冲突）
             Register(new CounterSpec { Id = LockCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Decay, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.TurnEndTickDown, DisplayName = "锁定" });
@@ -492,10 +480,7 @@ namespace CardCore.Attribute
 
             // ---- 系统（System：引擎主干投放/消耗，不给玩家用；换区清——引擎重挂/重计兜底）----
             Register(new CounterSpec { Id = CountdownCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.System, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.External, DisplayName = "倒计时" });
-            // 死亡计数（2026-11-20 原子属性化）：手牌累计层——无满值（2026-11-24 取消），进战场冻结
-            //（手牌→战场保留），离场清零；{value} 原子增幅消费
-            Register(new CounterSpec { Id = DeathTollCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.System, LayerRole = CounterLayerRole.Clock, TickPolicy = CounterTickPolicy.External, DisplayName = "死亡计数" });
-            // 触发计数（2026-11-10 时机系数规格 §4）：结界被动触发累计层，Reading=全 UI 隐藏
+            // 触发计数（2026-11-10 时机系数规格 §4）：建筑被动触发累计层，Reading=全 UI 隐藏
             //（不入可见面）、换区清、随卡快照进网络同步——见 DurabilityTriggerCounter 头注
             Register(new CounterSpec { Id = DurabilityTriggerCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.System, LayerRole = CounterLayerRole.Reading, TickPolicy = CounterTickPolicy.External, DisplayName = "触发计数" });
 
@@ -510,23 +495,22 @@ namespace CardCore.Attribute
             _registry[spec.Id] = spec;
         }
 
-        // ==================== 耐久公共路径（2026-10-02 结界实装定案） ====================
+        // ==================== 耐久公共路径（2026-10-02 建筑实装定案） ====================
 
-        /// <summary>是否耐久经济体（2026-10-10 三类卡=发数经济定案）：结界（战场或技能栏）的
-        /// 一切发动以耐久为次数池——主动已禁（2026-10-15 起结界不发动主动）；场上非光环被动触发
+        /// <summary>是否耐久经济体（2026-10-10 三类卡=发数经济定案）：建筑（战场）的
+        /// 一切发动以耐久为次数池——主动已禁（2026-10-15 起建筑不发动主动）；场上非光环被动触发
         /// =每次扣 <see cref="AutoEffectDurabilityCost"/>（表值，默认 1）；
-        /// 生物维持横置经济（KeywordRules.ShouldTap），法术一次性（施放即发动）。
-        /// 归零语义分域：战场=销毁入墓（本方法）、技能栏=休眠待回充（HeroSkillSystem.RechargeSkill）。</summary>
+        /// 生物维持体力经济（KeywordRules.ShouldTap），奇迹一次性（施放即发动）。
+        /// 归零语义：战场=销毁入除外区（本方法）；技能栏已随 2026-12-25 定稿版移除角色技能系统删除。</summary>
         public static bool UsesDurabilityEconomy(Card card)
             => card is IHasSupertype st && st.Supertype == Cardtype.Enchantment;
 
         /// <summary>
-        /// 耐久消耗公共路径：结界与装备一套耐久语义（-N 层并播报；归零 → 直送墓 +
+        /// 耐久消耗公共路径：建筑与装备一套耐久语义（-N 层并播报；归零 → 直送除外区 +
         /// CardDestroyEvent(Smashed)——「无生命直毁」惯例，不经死亡决策表）。
         /// 原实现自 EquipRules.LoseDurability 迁入（装备侧调用点转发至此）。
         /// 无耐久层（cur ≤ 0，如持续型装备）不消耗。
-        /// 归零分域（2026-10-10 技能耐久池定案）：技能栏（FieldZone）归零**不销毁**——地板 0 休眠，
-        /// 回合开始 +1 回充（封顶初始耐久）；销毁语义只属战场无生命单位。
+        /// 技能栏（FieldZone）归零休眠回充分支已随 2026-12-25 定稿版移除角色技能系统删除。
         /// </summary>
         public static void LoseDurability(CardCore.GameCore core, Card durable, int amount, string reason)
         {
@@ -544,18 +528,8 @@ namespace CardCore.Attribute
 
             if (durable.GetCounterCount(DurabilityCounter) <= 0)
             {
-                if (durable.GetZone() == Zone.FieldZone)
-                {
-                    EventManager.Instance.Publish(new KeywordAppliedEvent
-                    {
-                        Target = durable,
-                        Keyword = DurabilityCounter,
-                        Detail = "耐久归零——技能休眠（不销毁，回合开始回充 +1）",
-                    });
-                    return;
-                }
                 var owner = durable.GetOwner() ?? durable.GetController();
-                // 事件序定案（2026-10-20 用户：先死亡后移墓）：摧毁事件先发（此刻卡仍在场），
+                // 事件序定案（2026-10-20 用户：先死亡后移区）：摧毁事件先发（此刻卡仍在场），
                 // 移区随后发离场——旧序（先移后发）日志离场先于死亡。
                 EventManager.Instance.Publish(new CardDestroyEvent
                 {
@@ -566,14 +540,14 @@ namespace CardCore.Attribute
                 if (owner != null)
                 {
                     var from = durable.GetZone();
-                    if (from != Zone.Graveyard)
-                        core.ZoneManager.MoveCard(durable, owner, from, Zone.Graveyard);
+                    if (from != Zone.Exile) // 2026-12-25 定稿版：耐久归零直送除外区（墓地移除）
+                        core.ZoneManager.MoveCard(durable, owner, from, Zone.Exile);
                 }
                 EventManager.Instance.Publish(new KeywordAppliedEvent
                 {
                     Target = durable,
                     Keyword = DurabilityCounter,
-                    Detail = "耐久归零——销毁入墓",
+                    Detail = "耐久归零——销毁入除外区",
                 });
             }
         }
@@ -584,13 +558,13 @@ namespace CardCore.Attribute
                : new CounterSpec { Id = id, Polarity = CounterPolarity.Positive, DisplayName = id };
 
         /// <summary>
-        /// 结界自动效果发动的耐久成本**单口**（2026-11-14 档位制定案「结界用耐久买次数」；
+        /// 建筑自动效果发动的耐久成本**单口**（2026-11-14 档位制定案「建筑用耐久买次数」；
         /// 2026-11-20 简化为一个固定整数）：每次触发扣 <see cref="AutoEffectDurabilityCost"/> 点耐久
         /// （表值 ValueSystemConfig GameRules.AutoEffectDurabilityCost，默认 1——时机系数 f 只保留在
         /// **生物挂载价**（原价×f）与展示侧，不进耐久）。
         /// 覆盖普通被动触发（StackEngine 入栈口）与引擎奖励直发（BranchEngines.FireRewards）。
-        /// 一回合多次（Multi）档：结界用耐久买次数（D 点耐久 = 再触发 ⌊D/成本⌋ 次）；
-        /// 生物宿主 2026-12-03 起也可挂该档，但自动效果触发批末横置——横置期间不再触发
+        /// 一回合多次（Multi）档：建筑用耐久买次数（D 点耐久 = 再触发 ⌊D/成本⌋ 次）；
+        /// 生物宿主 2026-12-03 起也可挂该档，但自动效果触发结算耗体——体力期间不再触发
         ///（重置后可续发，不是每回合 1 次）。
         /// 生物宿主不扣（频率已在挂载价 ×f 里付），受伤扣耐久 1:1 不经本口。
         /// 旧「每 3 次触发扣整份入场耐久 D」「每次 −f 浮点累计」「固定每次 −1」三版均已退役
@@ -603,7 +577,7 @@ namespace CardCore.Attribute
             LoseDurability(core, enchant, AutoEffectDurabilityCost, reason);
         }
 
-        /// <summary>结界自动效果每次触发的固定耐久成本（2026-11-20 定案）：读 ValueSystemConfig
+        /// <summary>建筑自动效果每次触发的固定耐久成本（2026-11-20 定案）：读 ValueSystemConfig
         /// GameRules.AutoEffectDurabilityCost（默认 1；≤0 兜底 1——耐久扣减必须有正量）。
         /// **单一数值口**：不随时机档位/宿主/一回合触发次数变化；被动触发与引擎奖励都经
         /// <see cref="ConsumeTriggerDurability"/> 同口消费；受伤扣耐久（伤害 1:1）不走本值。
@@ -611,24 +585,34 @@ namespace CardCore.Attribute
         public static int AutoEffectDurabilityCost
             => Math.Max(1, ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.AutoEffectDurabilityCost);
 
-        /// <summary>主动效果发动代价预检（2026-12-03 用户确认「结界仍禁主动」）：
-        /// 结界=拒发；生物/技能区法术=未横置。返回 false 时 reason 为可读原因。</summary>
+        /// <summary>主动效果发动代价预检（2026-12-25 定稿版体力规则；2026-12-03 用户确认「建筑仍禁主动」）：
+        /// 建筑=拒发；生物=体力 ≥ staminaCost（max(1, 格距)，无目标信息按 1）且行动许可。返回 false 时 reason 为可读原因。</summary>
         public static bool CanPayActivationCost(Card source, out string reason)
+            => CanPayActivationCost(source, 1, out reason);
+
+        /// <summary>带体力单价版（2026-12-25）：staminaCost=StaminaRules.EffectStaminaCost(source, targets)。</summary>
+        public static bool CanPayActivationCost(Card source, int staminaCost, out string reason)
         {
             reason = null;
             if (source == null) { reason = "内部错误：无发动源"; return false; }
             if (UsesDurabilityEconomy(source))
-            { reason = "结界不能主动发动效果（只挂自动/光环）"; return false; }
-            if (source.IsTapped()) { reason = "该卡已横置（本回合已发动过）"; return false; }
+            { reason = "建筑不能主动发动效果（只挂自动/光环）"; return false; }
+            if (source.IsFrozen()) { reason = "该卡被冻结（本回合无法行动）"; return false; }
+            if (source.GetEffectiveCounterCount(KeywordRules.SleepCounter) > 0) { reason = "该卡沉睡中（无法行动）"; return false; }
+            if (source._stamina < staminaCost) { reason = $"体力不足（需 {staminaCost}，余 {source._stamina}）"; return false; }
             return true;
         }
 
-        /// <summary>支付主动效果发动代价（2026-12-03）：生物/技能区法术横置；结界已在预检拒绝。</summary>
+        /// <summary>支付主动效果发动代价（2026-12-25 定稿版体力规则）：生物扣 staminaCost 点体力；
+        /// 建筑已在预检拒绝。旧「体力」口径作废。</summary>
         public static void PayActivationCost(CardCore.GameCore core, Card source)
+            => PayActivationCost(core, source, 1);
+
+        public static void PayActivationCost(CardCore.GameCore core, Card source, int staminaCost)
         {
             if (source == null) return;
-            if (UsesDurabilityEconomy(source)) return; // 防御：结界禁主动，不应到达
-            if (KeywordRules.ShouldTap(source)) source.Tap();
+            if (UsesDurabilityEconomy(source)) return; // 防御：建筑禁主动，不应到达
+            source.SpendStamina(staminaCost, "发动效果");
         }
 
         /// <summary>加层口统一层数解析（2026-10-31 晚定案）：系统指示物（Class=System，
@@ -825,7 +809,7 @@ namespace CardCore.Attribute
         public static void ClearAll(Card card) => ClearCounters(card, purgeAll: false);
 
         /// <summary>换区清除（2026-11-10 死亡计数改版）：带 from/to 的换区口径——
-        /// **手牌→战场**保留死亡计数增幅（DeathTollCounter），其余换区照常清；
+        /// 换区一律照常清（2026-12-26：死亡计数开关/DeathTollCounter 已清除，旧「手牌→战场保留」豁免已删）；
         /// 战场→任何区仍清（“从战场离开才清”）。无 from/to 的 ClearAll 用于净化/重置，全清。</summary>
         public static void ClearAll(Card card, Zone from, Zone to)
             => ClearCounters(card, purgeAll: false, from, to);
@@ -846,10 +830,6 @@ namespace CardCore.Attribute
             {
                 if (kv.Key == OverloadCounter)
                     continue; // 过载=系统冻结（§11.4）：换区/净化/驱散都不清，只由 CardEffectBudget.OnNewTurn 移除
-                // 2026-11-10 死亡计数改版：手牌→战场保留计数增幅（从战场离开才清，见 ClearAll 重载）。
-                if (!purgeAll && kv.Key == DeathTollCounter
-                    && from == Zone.Hand && to == Zone.Battlefield)
-                    continue;
                 var spec = Find(kv.Key);
                 if (!purgeAll && spec.Class == CounterClass.Exception)
                     continue; // 生效自减类跨区存活
@@ -1138,7 +1118,7 @@ namespace CardCore.Attribute
         {
             var snapshot = new List<Card>();
             if (zoneManager == null) return snapshot;
-            foreach (var zone in new[] { Zone.Hand, Zone.Battlefield, Zone.Graveyard, Zone.Deck, Zone.FieldZone, Zone.Exile })
+            foreach (var zone in new[] { Zone.Hand, Zone.Battlefield, Zone.Deck, Zone.FieldZone, Zone.Exile })
             {
                 foreach (var card in zoneManager.GetCards(turnPlayer, zone).ToList())
                     if (card != null) snapshot.Add(card);
@@ -1162,7 +1142,7 @@ namespace CardCore.Attribute
             return snapshot;
         }
 
-        /// <summary>清空目标全部负面指示物（解减益类效果的统一口径；横置状态不在此恢复）。
+        /// <summary>清空目标全部负面指示物（解减益类效果的统一口径；体力状态不在此恢复）。
         /// 系统指示物不清（用户 2026-12-13 定案：系统指示物不受净化与驱散影响，按各自定义的衰减方式自行清除）
         /// ——过载是负面极性 + System 类，只由 CardEffectBudget.OnNewTurn 移除；2026-12-13 前本口会把它一并剥掉。</summary>
         public static void ClearNegative(Card card)
@@ -1178,31 +1158,6 @@ namespace CardCore.Attribute
         }
     }
 
-    /// <summary>
-    /// 重置拦截（2026-09-13 定案；2026-10-08 终版改 BlocksUntap 标记驱动）：持有 BlocksUntap
-    /// 指示物的卡持有期间**无法重置**。拦而不扣——衰退族倒数统一在 OnTurnEnd
-    ///（持有者回合末 −1 层）；层归零后下回合开始 BlocksUntap 自然为 false，走正常重置。
-    /// 2026-11-02 冻结回退指示物版：冻结恢复 BlocksUntap（持有期间无法重置）。
-    /// 登记于 GameCore.Reset（组合根例外，幂等）——重置循环经 RuleHooks 只认接口；
-    /// 新增同类指示物=CounterSpec 勾 BlocksUntap，本规则零改动。
-    /// </summary>
-    public sealed class SleepFreezeUntapBlockRule : IUntapBlockRule
-    {
-        public static readonly SleepFreezeUntapBlockRule Instance = new SleepFreezeUntapBlockRule();
-
-        private SleepFreezeUntapBlockRule() { }
-
-        public bool BlocksUntap(Card card)
-            => card != null
-               // 效果口径读数（2026-10-31 绝缘体裁定）：冻结/沉睡层对绝缘体单位不挡重置
-               //（2026-11-09 用户定案：沉睡与失效同为死层——层照常落账并正常倒数，只是零效果；
-               // 冻结本就走效果口径，两者经同一口天然一致）
-               && card._counters.Any(kv => card.GetEffectiveCounterCount(kv.Key) > 0
-                                           && CounterRules.Find(kv.Key).BlocksUntap);
-
-        public void OnUntapBlocked(GameCore core, Card card)
-        {
-            // 拦而不扣：保持横置；倒数在 CounterRules.OnTurnEnd（持有者回合末）
-        }
-    }
+    // SleepFreezeUntapBlockRule（回合开始重置拦截）已随 2026-12-25 定稿版体力规则删除：
+    // 冻结/沉睡改在 StaminaRules.CanAct 消耗口设闸；倒数照旧在 OnTurnEnd（持有者回合末）。
 }

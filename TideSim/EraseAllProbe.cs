@@ -56,8 +56,9 @@ namespace TideSim
 
                 int after = core.ElementPool.GetPooledCards(p2).Count();
                 Assert(after == 0, $"P2 元素池被全抹（3 → {after}）");
-                Assert((core.ZoneManager.GetCards(p1, Zone.Graveyard) ?? new List<Card>()).Any(c => c.ID == EraseId),
-                    "枯竭进墓地（已结算）");
+                // 2026-12-25 定稿版：墓地移除，结算完毕的法术进除外区
+                Assert((core.ZoneManager.GetCards(p1, Zone.Exile) ?? new List<Card>()).Any(c => c.ID == EraseId),
+                    "枯竭进除外区（已结算）");
             }
             finally { Teardown(core); }
 

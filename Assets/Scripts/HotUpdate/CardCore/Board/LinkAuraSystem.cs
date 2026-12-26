@@ -130,7 +130,7 @@ namespace GameBoard
         /// <summary>光环关键词（Boolean 语义：光环期间视为持有，不参与 GetKeywordCount 重复叠加计数）。
         /// Entity 签名（2026-10-07）：角色经箭头指向角色格的关键词光环同样命中——
         /// **2026-11-05 角色通道下线：Player 入参恒 false**（BonusOf Player 分支已注释）。
-        /// 2026-12-03 场地概念移除：不再有场地卡短路（关键词投递按普通生物/结界口径）。</summary>
+        /// 2026-12-03 场地概念移除：不再有场地卡短路（关键词投递按普通生物/建筑口径）。</summary>
         public static bool HasAuraKeyword(Entity entity, string keyword)
         {
             var bonus = BonusOf(entity);
@@ -287,6 +287,25 @@ namespace GameBoard
             }
             return false;
         }
+
+        /// <summary>相邻箭头空间约束（2026-12-25 定稿版·建筑相邻箭头）：source 卡面箭头指向的**相邻格占据者**
+        /// 是否包含 beneficiary（认格不认主，可跨中线）。消费口：TargetAxis.GetCandidates——
+        /// 战场建筑（Enchantment）作为效果来源且声明了箭头时，其自动效果候选只保留箭头指向格的单位；
+        /// 未声明箭头的建筑不受此约束（旧口径）；范围光环仪典（规则改写）不经候选域、保持全场。</summary>
+        public static bool IsInArrowReach(Card source, Entity beneficiary)
+        {
+            if (!Enabled || source == null || beneficiary == null) return true;
+            var bCell = beneficiary is Card bc ? TryGetCellOf(bc) : PlayerIndexOf(beneficiary as Player) is int pi && pi >= 0 ? BoardLayout.CharacterCell(pi) : ((int x, int z)?)null;
+            if (!bCell.HasValue) return false;
+            return ArrowsGeoHit(source, bCell.Value, beneficiary, false);
+        }
+
+        /// <summary>source 是否为「声明了箭头的战场建筑」——TargetAxis 候选域相邻箭头约束的启用条件。</summary>
+        public static bool BuildingArrowConstraintApplies(Entity source)
+            => source is Card c && c.GetZone() == Zone.Battlefield
+               && CounterRules.UsesDurabilityEconomy(c);
+            // 2026-12-26 三改（核对建议）：普通建筑（自动效果/连接光环）**无论是否声明箭头**都受相邻箭头限制——
+            // 未声明箭头的建筑自动效果候选为空（旧「无箭头=不受约束、全场生效」口径作废）；范围光环仪典（规则改写）不经候选域、保持全场。
 
         /// <summary>
         /// 手动失效（事件已自动覆盖常规路径；直改区域列表/手动 Resync 的测试场景调用）。

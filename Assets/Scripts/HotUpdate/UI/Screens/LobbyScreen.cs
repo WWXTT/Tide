@@ -1294,9 +1294,9 @@ namespace SynergyUI
             string aiNick = $"AI-{UnityEngine.Random.Range(100, 999)}";
             var deck = SelectedDeck;
             var filler = deck != null && deck.cardIds != null && deck.cardIds.Count > 0
-                ? new NetAiFiller(aiNick, deck.cardIds.ToArray(), deck.skillCardId, 60,
+                ? new NetAiFiller(aiNick, deck.cardIds.ToArray(), 60,
                     deck.tokenCardIds != null && deck.tokenCardIds.Count > 0 ? deck.tokenCardIds.ToArray() : null,
-                    deck.tokenBindings, deck.name, deck.skillEffectIndex)
+                    deck.tokenBindings, deck.name)
                 : NetAiFiller.FromPlayPool(aiNick);
             if (filler == null)
             {

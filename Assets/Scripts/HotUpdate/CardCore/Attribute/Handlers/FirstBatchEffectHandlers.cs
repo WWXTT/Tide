@@ -149,7 +149,8 @@ namespace CardCore.Attribute.Handlers
         {
             foreach (var card in picks)
             {
-                context.ZoneManager.GetZoneContainer(victim).Move(card, Zone.Hand, Zone.Graveyard);
+                // 2026-12-25 定稿版：弃牌语义保留，被弃手牌（未能抵达现实的选择）直入除外区
+                context.ZoneManager.GetZoneContainer(victim).Move(card, Zone.Hand, Zone.Exile);
                 PublishEvent(new CardDiscardEvent { Player = victim, Card = card, Source = context.Source });
             }
         }
@@ -180,7 +181,8 @@ namespace CardCore.Attribute.Handlers
         protected override string DescribeTemplate(AtomicEffectInstance effect) => "将目标除外";
     }
 
-    /// <summary>洗入牌库（将目标随机洗回拥有者牌库）</summary>
+    /// <summary>洗入牌库（将目标随机洗回拥有者牌库）。2026-12-25 定稿版：墓地区移除，表行域改「双方除外区:卡」
+    ///（除外区→牌库的资源回收，与除外回收同落位、域不同——除外回收仅己方）；handler 域驱动不写死来源区。</summary>
     public class ShuffleIntoDeckHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.ShuffleIntoDeck;
@@ -311,98 +313,40 @@ namespace CardCore.Attribute.Handlers
         protected override string DescribeTemplate(AtomicEffectInstance effect) => "将目标放回牌库底";
     }
 
-    /// <summary>苏生（原名"墓地返回"，2026-09-03 改名）：将目标从坟墓场放回战场</summary>
-    public class ReturnFromGraveyardHandler : AtomicEffectHandlerBase
+    // ReturnFromGraveyardHandler（苏生）已于 2026-12-25 定稿版随墓地区移除整链删除：
+    // 表行 38c7d7a4 / AtomicEffectType.ReturnFromGraveyard 墓碑位 / Bootstrap 注册同批退役。
+
+    /// <summary>回收（2026-12-26 三改·用户定案）：**从除外区回收只能回卡组**（洗回其持有者牌库并洗牌），
+    /// 费用 3 绿；**只能按 value 取**——不弹目标选择，直接取**己方除外区**前 `value` 张（`value ≥ 99` = 全部），
+    /// 逐张洗回其持有者牌库（拥有者缺省=控制者）。原「回手牌」/按目标/按 count 口径退役（枚举 RecoverToDeck）。
+    /// 对应表行 c03ef9fe（回收，DisplayName「从除外区回收{value}张卡回卡组」，ManaList 0,0,0,3，域 己方除外区:卡）。</summary>
+    public class RecoverToDeckHandler : AtomicEffectHandlerBase
     {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.ReturnFromGraveyard;
+        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.RecoverToDeck;
 
         public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
         {
             if (context.ZoneManager == null || context.Controller == null) return;
 
-            int count = context.Targets != null && context.Targets.Count > 0
-                ? context.Targets.Count
-                : (effect.Value > 0 ? context.GetValueAfterModifiers(effect.Value) : 1); // 2026-11-14：张数=目标数（模板无 {value}）
-            // 正式召唤闸已拆（2026-10-10：游戏王额外区适配遗物——额外区全面移除后死因不再区分）：
-            // 墓地生物一律可回场（打出/弃置/送墓/衍生物同规）；类型闸=生物（表行「{target}生物从墓地
-            // 返回到己方战场」——墓地混有法术/结界，不可裸取前 N 张）。
-            var revivable = context.Targets != null && context.Targets.Count > 0
-                ? context.Targets.OfType<Card>().Where(c => (c as IHasSupertype)?.Supertype == Cardtype.Creature).ToList()
-                : context.ZoneManager.GetCards(context.Controller, Zone.Graveyard)
-                    .Where(c => c is IHasSupertype ht && ht.Supertype == Cardtype.Creature).ToList();
-            for (int i = 0; i < count && i < revivable.Count; i++)
-            {
-                var card = revivable[i];
-                // 经入场容量闸门：满则失败——卡留在墓地（来源即墓地，无移动），发失败事件
-                if (!context.ZoneManager.TryMoveToBattlefield(card, context.Controller, Zone.Graveyard))
-                    continue;
-                card.SetController(context.Controller);
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "从墓地返回到战场";
-    }
-
-    /// <summary>墓地回收到手牌（将控制者墓地前 N 张放回手牌；费用锚点：回收 1 张 = 1 费）。
-    /// 目标分支归属路由（2026-11-02 洗回改版对齐）：所选卡回**拥有者**手牌——跨双方墓地
-    /// 选取（kinds [9,10]/表默认双域）下对方卡回对方手牌，与弹回/弹回牌库/洗回/除外回收同口径。</summary>
-    public class RecoverToHandHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.RecoverToHand;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            if (context.ZoneManager == null || context.Controller == null) return;
-
-            // 2026-11-14 修复（回收类表病）：**张数=目标数**——「取几张」由 count/目标选择表达，
-            // 不再读 value（回收行模板无 {value}；value 只作旧数据/无目标兜底的回退张数）。
-            // 2026-12-23 D3：手牌无入手闸——回收一律入手，超上限只在自己回合末由玩家选弃
-            //（2026-11-18「放不下的留在墓地/改投除外区」口径随入手闸退役）。
             var controller = context.Controller;
-            var targeted = context.Targets?.OfType<Card>().ToList();
-            int fallback = effect.Value > 0 ? context.GetValueAfterModifiers(effect.Value) : 1;
-            var graveyard = context.ZoneManager.GetCards(controller, Zone.Graveyard).ToList();
-            // value=99 = 「全部」：**已废弃（2026-11-30 归根改 count=0 全域/selection=Whole 正规表达，
-            // 替代口径=目标选择层全取，不再经 value 魔数）**。路径保留兜底手写数据（99 仍取整墓、
-            // 忽略目标列表——旧行为不变），现行表数据已无 99 用例。
-            List<Card> toRecover = effect.Value >= 99
-                ? graveyard
-                : (targeted != null && targeted.Count > 0
-                    ? targeted.ToList()
-                    : graveyard.Take(fallback).ToList());
+            int want = effect.Value > 0 ? context.GetValueAfterModifiers(effect.Value) : 1;
+            var exile = context.ZoneManager.GetCards(controller, Zone.Exile).ToList();
+            if (exile.Count == 0) return;
+            var toRecover = effect.Value >= 99 ? exile : exile.Take(want).ToList();
+            if (toRecover.Count == 0) return;
 
             foreach (var card in toRecover)
             {
-                var owner = card.GetOwner() ?? card.GetController() ?? context.Controller;
-                context.ZoneManager.MoveCard(card, owner, Zone.Graveyard, Zone.Hand);
-                PublishEvent(new CardReturnToHandEvent { Card = card, Source = context.Source });
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "从墓地回收到手牌";
-    }
-
-    /// <summary>除外回收（2026-10-29 阶段3a；表行 0afb06ce）：将所选目标卡从除外区洗回
-    /// 其持有者牌库（2026-11-10 改版：回手牌→回牌库，用户表侧 DisplayName 改定；落位与
-    /// 「洗回」同口径=随机+洗牌。域=己方除外区；目标不在除外区则跳过该目标——防域外交错引用）。</summary>
-    public class RecoverFromExileHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.RecoverFromExile;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            foreach (var target in context.Targets)
-            {
-                if (!(target is Card card) || card.GetZone() != Zone.Exile) continue;
-                var owner = card.GetOwner() ?? card.GetController();
-                if (context.ZoneManager == null || owner == null) continue;
+                var owner = card.GetOwner() ?? card.GetController() ?? controller;
                 context.ZoneManager.GetZoneContainer(owner).Move(card, Zone.Exile, Zone.Deck);
-                context.ZoneManager.ShuffleDeck(owner);
-                PublishEvent(new CardShuffleIntoDeckEvent { Card = card, Source = context.Source });
             }
+            foreach (var owner in toRecover.Select(c => c.GetOwner() ?? c.GetController() ?? controller).Distinct().ToList())
+                context.ZoneManager.ShuffleDeck(owner);
+            foreach (var card in toRecover)
+                PublishEvent(new CardShuffleIntoDeckEvent { Card = card, Source = context.Source });
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "将目标卡从除外区洗回牌库";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => "从除外区回收{value}张卡回卡组";
     }
 
     /// <summary>

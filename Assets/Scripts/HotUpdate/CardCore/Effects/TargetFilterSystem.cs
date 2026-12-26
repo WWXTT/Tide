@@ -159,23 +159,23 @@ namespace CardCore
         }
     }
 
-    /// <summary>未横置筛选器</summary>
+    /// <summary>可行动筛选器（2026-12-25 定稿版：原「未横置」改义——体力 &gt; 0 且未力竭）</summary>
     public class UntappedFilter : ITargetFilter
     {
-        public string DisplayName => "未横置";
+        public string DisplayName => "体力>0";
         public List<Entity> Filter(List<Entity> candidates, EffectExecutionContext context)
         {
-            return candidates.Where(e => !e.IsTapped()).ToList();
+            return candidates.Where(e => e is Card c ? !c.IsExhausted() : true).ToList();
         }
     }
 
-    /// <summary>已横置筛选器</summary>
+    /// <summary>力竭筛选器（2026-12-25 定稿版：原「已横置」改义——体力为 0）</summary>
     public class TappedFilter : ITargetFilter
     {
-        public string DisplayName => "已横置";
+        public string DisplayName => "力竭";
         public List<Entity> Filter(List<Entity> candidates, EffectExecutionContext context)
         {
-            return candidates.Where(e => e.IsTapped()).ToList();
+            return candidates.Where(e => e is Card c && c.IsExhausted()).ToList();
         }
     }
 
@@ -304,7 +304,7 @@ namespace CardCore
                     && handCard.GetEffectiveCounterCount(CounterRules.ExposedCounter) <= 0)
                     return false; // 对方手牌未展示：弹窗不显示（隐藏信息不进选择面）
                 return (c is Card zoneCard && zoneCard.GetZone() != Zone.Battlefield) // 区域卡不隐藏
-                    || !c.IsHiddenFromTargeting();
+                    || (!c.IsHiddenFromTargeting() && !c.IsUntargetableByEffects()); // 不可指定：效果不可选（攻击不受限）
             }).ToList();
         }
 
@@ -327,20 +327,20 @@ namespace CardCore
         }
 
         /// <summary>edict 原子（2026-09-13；2026-10-09 摒弃并档后唯一成员=牺牲）：选择权在目标方——
-        /// 作用对象=角色、持有者自行选择自家单位结算（牺牲池=生物+结界+地牌，2026-11-03 扩定）。**豁免帷幕**：
+        /// 作用对象=角色、持有者自行选择自家单位结算（牺牲池=生物+建筑+地牌，2026-11-03 扩定）。**豁免帷幕**：
         /// 帷幕只约束对手的选择，不管目标方自己选（用户定案）。</summary>
         public static bool IsEdict(AtomicEffectType type)
             => type == AtomicEffectType.Sacrifice;
 
         /// <summary>
         /// 帷幕收窄（2026-09-13 更名定案：原"嘲讽"→帷幕，**只吸引效果目标**、不拦攻击）——
-        /// 选择层口径：施放者对手的战场有存活帷幕卡时，对方侧候选（角色/随从/结界）收窄为帷幕卡；
+        /// 选择层口径：施放者对手的战场有存活帷幕卡时，对方侧候选（角色/随从/建筑）收窄为帷幕卡；
         /// 己方侧不动；全域/范围波及**不受限**
         /// （"只能以…作为目标"约束的是指定与随机选择，不约束范围）。
         /// edictExempt：牺牲类（选择权在目标方）豁免——帷幕=对手无法选择，不包括持有者自选。
         /// 攻击侧由守卫拦截承担（CombatSystem），帷幕不经此口。
         /// 碾压已重定义为攻击溅射（2026-09-13），不再无视帷幕。
-        /// 2026-11-02 洗回改版：帷幕护的是场上（角色/随从/结界）——区域卡（墓地/手牌/除外等）
+        /// 2026-11-02 洗回改版：帷幕护的是场上（角色/随从/建筑）——区域卡（墓地/手牌/除外等）
         /// 不经战场拦截照常可选（跨双方墓地指向依赖此口径）。
         /// </summary>
         public static List<Entity> ApplyTauntRestriction(List<Entity> candidates, EffectExecutionContext context, bool edictExempt = false)
@@ -432,7 +432,7 @@ namespace CardCore
                 switch (token.Trim())
                 {
                     case "Hand": return Zone.Hand;
-                    case "Graveyard": return Zone.Graveyard;
+                    case "Graveyard": return Zone.Exile; // 墓碑 token：墓地区 2026-12-25 移除，旧数据串改读除外区
                     case "Deck": return Zone.Deck;
                     case "Exile": return Zone.Exile;
                     case "Battlefield": return Zone.Battlefield;
@@ -493,7 +493,7 @@ namespace CardCore
                     // "Untargetable"（仅扰魔持有者）token 已删（2026-10-13 扰魔整体退役；
                     // 旧数据串残留走 default 静默忽略）
                     case "Hand":
-                    case "Graveyard":
+                    case "Graveyard": // 墓碑 token（墓地区已移除）：分区语义由 Domain 承载，此处仅免告警
                     case "Deck":
                     case "Exile":
                     case "Battlefield":

@@ -20,12 +20,21 @@ namespace CardCore.Serialization
         [MemoryPackOrder(TagTable.RCS_MaxLife)]
         public int MaxLife;
 
+        /// <summary>体力余额/上限（2026-12-25 定稿版：取代生物横置）。协议 v22。</summary>
+        [MemoryPackOrder(TagTable.RCS_Stamina)]
+        public int Stamina;
+
+        [MemoryPackOrder(TagTable.RCS_MaxStamina)]
+        public int MaxStamina;
+
         [MemoryPackOrder(TagTable.RCS_BaseCost)]
         public int BaseCost;
 
         [MemoryPackOrder(TagTable.RCS_CostModifier)]
         public int CostModifier;
 
+        /// <summary>地牌耗用态（2026-12-25 定稿版：仅元素池地牌有效——本回合已为支付贡献过；
+        /// 生物体力已移除， battlefield 卡恒 false；客户端按区解释）。</summary>
         [MemoryPackOrder(TagTable.RCS_IsTapped)]
         public bool IsTapped;
 
@@ -92,9 +101,11 @@ namespace CardCore.Serialization
                 Power = card._power,
                 Life = card._life,
                 MaxLife = card._maxLife,
+                Stamina = card._stamina,
+                MaxStamina = card._maxStamina,
                 BaseCost = card._baseCost,
                 CostModifier = card._costModifier,
-                IsTapped = card._isTapped,
+                IsTapped = false, // 生物横置已移除；地牌由 NetSnapshotBuilder 按 PooledCard 覆盖
                 IsNegated = card._isNegated,
                 IsNullified = card._isNullified,
                 Zone = (int)card._zone,
@@ -132,9 +143,10 @@ namespace CardCore.Serialization
             card._power = Power;
             card._life = Life;
             card._maxLife = MaxLife;
+            card._stamina = Stamina;
+            card._maxStamina = MaxStamina;
             card._baseCost = BaseCost;
             card._costModifier = CostModifier;
-            card._isTapped = IsTapped;
             card._isNegated = IsNegated;
             card._isNullified = IsNullified;
             // S3b 存档迁移（2026-11-04 删发动区）：旧档 Zone=8（Activation）读取侧迁 Hand——

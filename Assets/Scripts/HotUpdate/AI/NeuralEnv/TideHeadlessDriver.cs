@@ -391,12 +391,12 @@ namespace CardCore.AI.NeuralEnv
         // 生物属性 0.5/点已是唯一权威价，不再另设战斗伤害修正（详见 Step 奖励段与
         // docs/计价与塑形_统一口径 §2.2）。
         // 2026-12-01 行为项（用户定案）：**行为 +1**，与「横置地 +1」同族，和卡计价无关——
-        // ② 英雄技能成功发动 +1/次（凭空用一张法术，速度 0 而非速度 2）。
-        // 2026-12-07 用户口径：**衍生物召唤不再单列 +1**——效果各有各的赚点（衍生物按内容价进 Φ），
-        // 不可能把每种效果都定价列出；本行为项只保留「英雄技能成功 +1」。
-        private int _bonusSkillStep;
-        // 2026-11-23 考察项：模型侧攻击目标分类（safe=打已横置且无警戒的单位→不吃反击；
-        // risky=未横置或有警戒→吃反击；face=打角色）
+        // ② 英雄技能成功发动 +1/次（_bonusSkillStep）已随 2026-12-25 定稿版移除角色技能系统删除
+        //（无事件源；behavioral 基底恒 0，只剩发动/法术两档，见 Step 奖励段）。
+        // 2026-12-07 用户口径：**衍生物召唤不再单列 +1**——效果各有各的赚点（衍生物按内容价进 Φ）。
+        // 2026-11-23 考察项：模型侧攻击目标分类（原 safe=打已横置且无警戒的单位→不吃反击；
+        // risky=未横置或有警戒→吃反击；face=打角色）。2026-12-25 体力规则下**力竭仍反击**，
+        // safe/risky 退化为「目标是否力竭」的行为分布读数，不再等价于安全伤害/挨反伤。
         private int _mAtkSafe, _mAtkRisky, _mAtkFace;
         /// <summary>攻击宣言事件全量计数（排查用：0=事件没发/没订阅上；&gt;0 但另三项=0 → 归属判定问题）。</summary>
         private int _mAtkAny;
@@ -519,12 +519,9 @@ namespace CardCore.AI.NeuralEnv
             // 订阅终局（全局事件总线；Dispose 反订阅，避免跨局泄漏）
             EventManager.Instance.Subscribe<GameOverEvent>(OnGameOver);
             // 2026-12-01：战斗伤害记账订阅已随「0.5 修正」删除（Φ 自身即权威价，不再另设修正）。
-            // 2026-12-01 行为项：召唤衍生物 / 英雄技能成功各 +1（用户定案「行为 +1」，非卡计价）
-            EventManager.Instance.Subscribe<HeroSkillActivatedEvent>(OnBonusHeroSkill);
-            // 2026-11-23 考察项（用户口径）：与**已横置**单位战斗时不吃反击伤害
-            //（规则出处 `CardPipelineVerifier.Combat.cs` 8c：「普通横置不反击」；
-            //  警戒 Vigilance 例外——已横置仍反击，故仍算 risky）。
-            // 这一项反映模型是否理解「先横置、再打」——安全伤害 vs 挨反伤。
+            // 2026-12-01 行为项：英雄技能成功 +1 的订阅（OnBonusHeroSkill）已随 2026-12-25 移除角色技能系统删除。
+            // 2026-11-23 考察项（用户口径）：原统计「与已横置单位战斗不吃反击」（旧规则「普通横置不反击」）；
+            // 2026-12-25 体力规则下力竭仍反击，本项保留为「目标是否力竭」的行为分布读数（见 OnAttackDeclared）。
             EventManager.Instance.Subscribe<AttackDeclarationEvent>(OnAttackDeclared);
             // S3-3（2026-11-26 二期 §5）：链进度里程碑闩位——事件层按座位记账（含脚本回合；
             // λ=0 时闩位照常，info.chainBits 免费仪表）。
@@ -535,7 +532,8 @@ namespace CardCore.AI.NeuralEnv
         }
 
         /// <summary>2026-11-23：攻击宣言记账（**先记全量**再分流，便于排查"事件到底有没有发"）。
-        /// safe = 目标已横置且无警戒（不吃反击）；risky = 未横置/有警戒（吃反击）；face = 打角色。
+        /// safe = 目标力竭且无警戒（2026-12-25 前为「已横置」；体力规则下力竭仍反击，仅作行为分布读数）；
+        /// risky = 其余单位目标；face = 打角色。
         /// 归属判定用 `Attacker.GetController()`（比 AttackingPlayer 引用更稳，2026-11-23 实测后者恒 0）。</summary>
         private void OnAttackDeclared(AttackDeclarationEvent e)
         {
@@ -554,7 +552,7 @@ namespace CardCore.AI.NeuralEnv
             }
             if (e.Target is Card tc)
             {
-                bool tapped = tc.IsTapped();
+                bool tapped = CardCore.Attribute.StaminaRules.IsExhausted(tc); // 原目标横置态（2026-12-25 横置改耗体 → 力竭；本文件无 using CardCore.Attribute，全限定）
                 bool vigilant = tc.HasKeyword(CardCore.Attribute.KeywordRules.Vigilance);
                 if (tapped && !vigilant) _mAtkSafe++;
                 else _mAtkRisky++;
@@ -562,24 +560,11 @@ namespace CardCore.AI.NeuralEnv
             else if (e.Target is Player) _mAtkFace++;
         }
 
-        /// <summary>2026-12-01 行为项②：英雄技能**成功发动** = +1/次（凭空用一张法术，速度 0 而非速度 2；
-        /// 与技能主动效果无关）。事件只在真正发动成功时发（`HeroSkillSystem.ActivateAsync` 尾部）。</summary>
-        private void OnBonusHeroSkill(HeroSkillActivatedEvent e)
-        {
-            if (e?.Player == null) return;
-            if (ReferenceEquals(e.Player, _loop?.Decider)) _bonusSkillStep++;
-        }
-
         /// <summary>初始化一局（自对弈：双方座位都由模型驱动）。返回首个决策点观测。
         /// rngSeed（2026-11-22 评估协议 v2）：非 null 重播双随机流，缺省不重播。
-        /// skillCardId1/2（2026-11-22 阶段 D2a）：显式英雄技能卡（主题卡组正牌技能——与
-        /// TideSim/挑战/联机同源 DeckData.skillCardId）；null = AutoPickSkillCard 旧径。</summary>
-        public TideStepResult Reset(List<CardData> deck1, List<CardData> deck2, int? rngSeed = null,
-            string skillCardId1 = null, string skillCardId2 = null,
-            int skillEffectIndex1 = 0, int skillEffectIndex2 = 0)
-            => ResetCore(deck1, deck2, null, rngSeed: rngSeed,
-                skillCardId1: skillCardId1, skillCardId2: skillCardId2,
-                skillEffectIndex1: skillEffectIndex1, skillEffectIndex2: skillEffectIndex2);
+        /// 原 skillCardId1/2 / skillEffectIndex1/2 形参已随 2026-12-25 定稿版移除角色技能系统删除。</summary>
+        public TideStepResult Reset(List<CardData> deck1, List<CardData> deck2, int? rngSeed = null)
+            => ResetCore(deck1, deck2, null, rngSeed: rngSeed);
 
         /// <summary>
         /// 初始化一局 vs 脚本对手：modelIsP1 指定模型座次，另一座位整回合由 SimpleAI 自动打
@@ -593,16 +578,13 @@ namespace CardCore.AI.NeuralEnv
         /// rngSeed（2026-11-22 评估协议 v2）：非 null → 经 InitGame 同种子重播双随机流
         /// （GameRng 效果随机 + ZoneContainer 洗牌）——同种子同卡组同座次 = 逐局可精确重播，
         /// 配对评估（两检查点打同一批对局）的前提；缺省 null 沿用旧行为不重播。
-        /// skillCardId1/2（2026-11-22 阶段 D2a）：显式技能卡（正牌主题技能），null = AutoPick 旧径。
+        /// 原 skillCardId1/2 / skillEffectIndex1/2 形参已随 2026-12-25 定稿版移除角色技能系统删除。
         /// </summary>
         public TideStepResult Reset(List<CardData> deck1, List<CardData> deck2, bool modelIsP1,
             AiStrategy opponentStrategy = null, int? rngSeed = null,
-            string skillCardId1 = null, string skillCardId2 = null, int greenPrefix = 0,
-            int greenPrefixMode = 0, int skillEffectIndex1 = 0, int skillEffectIndex2 = 0)
+            int greenPrefix = 0, int greenPrefixMode = 0)
             => ResetCore(deck1, deck2, modelIsP1, opponentStrategy, rngSeed: rngSeed,
-                skillCardId1: skillCardId1, skillCardId2: skillCardId2,
-                greenPrefix: greenPrefix, greenPrefixMode: greenPrefixMode,
-                skillEffectIndex1: skillEffectIndex1, skillEffectIndex2: skillEffectIndex2);
+                greenPrefix: greenPrefix, greenPrefixMode: greenPrefixMode);
 
         /// <summary>
         /// 初始化一局全脚本对局（协议 opponent="script"，2026-11-22 「绿打红 0%」归因取证）：
@@ -611,25 +593,21 @@ namespace CardCore.AI.NeuralEnv
         /// 不发 step）。modelSideIsP1 只决定 info.modelSeat 回显（modelTheme 卡组侧座次——胜率统计
         /// 口径同 vs 模式，可与 0/96 模型矩阵同表对比）。
         /// 环境语义与 vs 模式逐项对齐（归因实验的立身之本）：卡组装载/InitGame/后手护甲补偿/棋盘接线
-        /// 同 ResetCore；手牌上限弃牌双座自动代选（无模型座停靠）。
+        /// 同 ResetCore（手牌上限弃牌代选已随 2026-12-25 取消手牌上限删除）。
         /// **阶段 D 修复（2026-11-22）后与 vs 模式的语义差异**：D2c 起 vs 模式脚本座同样经
         /// AiStrategyRegistry+AiResponder 走策略响应（同一装配，见 ResetCore vs 分支）——脚本局与
-        /// vs 局的响应口径已收敛；剩余差异 = 脚本局无模型座（整局脚本驱动、弃牌自动代选），
-        /// vs 局模型座停靠决策；技能卡两模式均可显式传正牌主题技能。
+        /// vs 局的响应口径已收敛；剩余差异 = 脚本局无模型座（整局脚本驱动），
+        /// vs 局模型座停靠决策。
         /// 棋盘绑定（D1）两种模式已统一：_aiCtrl.BindBoard(_board)。
         /// rngSeed 同 vs 模式 Reset（2026-11-22 评估协议 v2）：非 null 重播双随机流，脚本局同样可钉。
         /// </summary>
         public TideStepResult ResetScriptGame(List<CardData> deck1, List<CardData> deck2, bool modelSideIsP1,
-            int? rngSeed = null, string skillCardId1 = null, string skillCardId2 = null,
-            int skillEffectIndex1 = 0, int skillEffectIndex2 = 0)
-            => ResetCore(deck1, deck2, modelSideIsP1, null, scriptVsScript: true, rngSeed: rngSeed,
-                skillCardId1: skillCardId1, skillCardId2: skillCardId2,
-                skillEffectIndex1: skillEffectIndex1, skillEffectIndex2: skillEffectIndex2);
+            int? rngSeed = null)
+            => ResetCore(deck1, deck2, modelSideIsP1, null, scriptVsScript: true, rngSeed: rngSeed);
 
         private TideStepResult ResetCore(List<CardData> deck1, List<CardData> deck2, bool? modelIsP1,
             AiStrategy opponentStrategy = null, bool scriptVsScript = false, int? rngSeed = null,
-            string skillCardId1 = null, string skillCardId2 = null, int greenPrefix = 0,
-            int greenPrefixMode = 0, int skillEffectIndex1 = 0, int skillEffectIndex2 = 0)
+            int greenPrefix = 0, int greenPrefixMode = 0)
         {
             // 变形目标形态解析器：组合根注入（镜像 AiBattleDriver / BattleController）
             CardCore.Attribute.Handlers.SummonTokenHandler.ResolveTemplate = CardCatalog.GetById;
@@ -641,24 +619,11 @@ namespace CardCore.AI.NeuralEnv
             _loop.DetachParkedChains();
 
             _core = GameCore.Instance;
-            // RL 环境（2026-10-07 卡牌化口径）：双方 deck 挑一张合格法术充当技能——
-            // **阶段 D2a（2026-11-22）**：显式 skillCardId 优先（主题卡组正牌技能，与
-            // TideSim DeckSim/挑战/联机同源 DeckData.skillCardId）；null 才 AutoPick（卡组内最低锚价法术——
-            // 随机 30/掺卡等无构筑配置卡组的旧径）。此前 headless 恒 AutoPick，主题局技能
-            // 与 TideSim 分叉（绿·牺牲→卡组内最便宜法术），是「脚本绿在 headless 被削」的
-            // 首要嫌疑（红绿0胜归因计划 D2a/§3 阶段 D）。
+            // 原「阶段 D2a 显式技能卡 / AutoPick」选技段已随 2026-12-25 定稿版移除角色技能系统删除。
             // rngSeed（2026-11-22 评估协议 v2）：透传 InitGame 重播双随机流（效果+洗牌），
             // null = 不重播（训练热路径旧行为）
-            string skill1 = skillCardId1;
-            string skill2 = skillCardId2;
-            int skillEffect1 = skillEffectIndex1;
-            int skillEffect2 = skillEffectIndex2;
-            if (skill1 == null) skill1 = HeroSkillSystem.AutoPickSkillCard(deck1, out skillEffect1);
-            if (skill2 == null) skill2 = HeroSkillSystem.AutoPickSkillCard(deck2, out skillEffect2);
             _core.InitGame(CardLoader.BuildDeck(deck1, 1), CardLoader.BuildDeck(deck2, 1),
-                rngSeed: rngSeed,
-                skillCardId1: skill1, skillCardId2: skill2,
-                skillEffectIndex1: skillEffect1, skillEffectIndex2: skillEffect2);
+                rngSeed: rngSeed);
             // 规则对齐（2026-11-20，AI训练说明 §4.6；2026-12-03 改版：护甲→临时护甲；**2026-12-23 D2 回迁：
             // 后手补偿改回 +SecondPlayerArmorBonus 层永久护甲 ArmorCounter**——10 层临时护甲让先手 T1 攻击恒零推进）：
             // 后手（P2）开局 +SecondPlayerArmorBonus 层护甲——与 AiDuelRunner（TideSim/窗口批量）/联机/本地对局同口径。
@@ -789,12 +754,8 @@ namespace CardCore.AI.NeuralEnv
             _redSpellTurn[0] = _redSpellTurn[1] = -1;
             _redBlood[0] = _redBlood[1] = _redBomb[0] = _redBomb[1] = false;
             _freeRejectionKeys.Clear(); // 2026-11-29：每局重置「首次拒绝免罚」键集
-            // P3（2026-11-19 §4.1 建·A0 2026-11-24 逐张弃）：模型座手牌上限弃牌改停靠决策
-            //（DiscardChoice 行=每张手牌一行，引擎有界循环逐张推进）——
-            // 自对弈（_modelPlayer=null）双座皆模型；vs 模式仅模型座。
-            HandLimitDiscardGate.Reset();
-            HandLimitDiscardGate.Bind(p => _modelPlayer == null
-                || ReferenceEquals(p, _modelPlayer));
+            // 手牌上限弃牌门绑定（P3/A0：HandLimitDiscardGate.Reset/Bind 模型座停靠）已随 2026-12-25
+            // 定稿版「彻底取消手牌上限」删除——无上限即无弃牌停靠。
 
             // 决策循环每局装配（2026-11-27 S1）：停靠链/循环治理状态归零 + 本局引用注入
             //（原 ResetCore 内联的终局/停靠/摘除/L1-L2 状态复位全部在 loop.BeginGame——
@@ -817,7 +778,7 @@ namespace CardCore.AI.NeuralEnv
             if (scriptVsScript)
             {
                 // 全脚本局（2026-11-22 归因取证）：双方 SimpleAI(AutoMatch(己方卡组))；无模型座停靠
-                // ——手牌上限弃牌双座自动代选（否则 EnforceHandLimitAsync 挂起死等永不来的 step）；
+                //（原「手牌上限弃牌双座自动代选」已随 2026-12-25 取消手牌上限删除）；
                 // _modelPlayer 保留（info.modelSeat 回显 modelTheme 侧座次），但决策全部由脚本接管。
                 // 阶段 D2b（2026-11-22）：镜像 AiDuelRunner 的响应接线——AiStrategyRegistry.Bind +
                 // ResponseWindowService.AiResponder=PickFor。此前响应窗 AiResponder=null → 引擎回落
@@ -832,7 +793,6 @@ namespace CardCore.AI.NeuralEnv
                 AiStrategyRegistry.Bind(_core.Player1, s1);
                 AiStrategyRegistry.Bind(_core.Player2, s2);
                 ResponseWindowService.AiResponder = AiStrategyRegistry.PickFor;
-                HandLimitDiscardGate.Bind(p => false);
                 // S3-0a/0b（2026-11-26 二期 §5）：脚本局引擎侧动作行探针——启用（TIDE_PROBE_ACTIONS /
                 // 编辑器静态赋值）才落流；未启用=零开销零行为。未启用时内联读取属性避免目录扫描。
                 if (!string.IsNullOrEmpty(ScriptActionProbe.ActionsLogPath))
@@ -879,12 +839,12 @@ namespace CardCore.AI.NeuralEnv
             TraceTurn(); // 2026-12-07 P1 探针：模型方回合边界轨迹（默认关）
             // 2026-12-01：战斗伤害「0.5 修正」记账整段删除——Φ 的角色生命 0.6/点、生物属性 0.5/点
             // 就是唯一权威价（docs/计价与塑形_统一口径 §2.2；旧修正在此会二次扣减并错归因）。
-            // 2026-12-01 行为项：每步清零（本步内的召唤/技能成功由事件处理器累加）
-            _bonusSkillStep = 0;
+            // 2026-12-01 行为项：每步清零——原 _bonusSkillStep（英雄技能成功 +1）已随 2026-12-25 技能退役删除，
+            // 行为项只剩下方 switch 的「成功发动 +0.5 / 法术分档」，无跨事件累加、无需每步复位。
             // 信念批次：本步出牌信念标签清零（OnChainCardPlay 在本步内写入最后一张）
             _lastPlaySeat = _lastPlayType = -1;
             // 2026-11-23 用户定案（塑形口径 v2）：势能改为 **含手牌**——与定价体系对齐
-            //（手牌每张固定 3 费、地牌每块 2 费、横置产元素 +1——抽牌/墓地回收各 +3/张，
+            //（手牌每张固定 3 费、地牌每块 2 费、横置产元素 +1——抽牌/除外区回收各 +3/张，
             //  权重=FieldValueReward A4 2026-11-24 定案值，旧「一张卡≈2费」口径已废弃）。
             // 旧 2026-09-22「剔除手牌」是为抑制"摸牌白拿奖励"，但那条已由 λ 0.05→0.005 与
             // 「横置=产出元素」新口径取代；若再出现拖局刷塑形，回滚点=此处改回 false。
@@ -990,14 +950,16 @@ namespace CardCore.AI.NeuralEnv
                 // Φ 已按角色生命 0.6/点、生物属性 0.5/点计价，再叠加修正会把打脸压到 0.1/点、
                 // 打对方生物压到 0/点（自对弈 _modelPlayer=null 时还会把「打到我方」错记到对手侧）。
                 // 与 docs/计价与塑形_统一口径 §2.2 一致（文档 2026-11-29 已登记删除，本次代码落地）。
-                // 行为项（2026-12-01 用户定案）：召唤衍生物 +1/只、技能成功 +1/次——与横置地 +1 同族，
+                // 行为项（2026-12-01 用户定案）：原「召唤衍生物 +1/只、技能成功 +1/次」——与横置地 +1 同族，
                 // 同为 λ 缩放的结构性行为收益（不是势能差，登记为「有意改策略」的例外，见计价 §2.3）。
-                float behavioral = _bonusSkillStep;
+                // 两项均已退役（衍生物 2026-12-07、技能 2026-12-25），基底恒 0。
+                float behavioral = 0f;
                 // 行为项（2026-12-03 B 口径）：**攻击/守卫/横置产费的 −1 行为价已删**——横置改由
                 // Φ 状态价 −0.5 承担（FieldValueReward.CardDynamicValue）；攻击/守卫的 +0.5 行为奖励
-                // 同批删除，于是普通攻击净 −0.5 仍由「横置 −0.5」给出（12-01 的底价保留）。
-                // 只保留「成功发动 +0.5」：主动效果发动成功的行为奖励（是否横置由效果自身决定，
-                // 若发动横置则 Φ 再 −0.5，净 0）。
+                // 同批删除。2026-12-25 体力规则后该状态价改读**力竭**（IsExhausted）：普攻只耗 1 体力，
+                // 把体力用尽才 −0.5、准备阶段恢复回 +0.5——不再是「每次攻击恒 −0.5」。
+                // 只保留「成功发动 +0.5」：主动效果发动成功的行为奖励（耗体由效果自身决定，
+                // 若因此力竭则 Φ 再 −0.5，净 0）。
                 switch (_loop.LastAction.Type)
                 {
                     case TideActionType.Activate:
@@ -1319,7 +1281,7 @@ namespace CardCore.AI.NeuralEnv
                     + $" used={(returnUsed ? 1 : 0)} both={(both ? 1 : 0)} rule=retfirst"
                     + $" pick={GreenPlan.NameOf(ordered[0] as Card)}"
                     // palive = 被选中的那张卡 IsAlive（2026-12-09）：加层原子（StatCounterAtomHandlerBase）会跳过
-                    // IsAlive=false 的卡。修引擎前归根从墓地回收回来的卡带着死亡/牺牲时留下的 false，减费落在它上面
+                    // IsAlive=false 的卡。修引擎前归根从墓地（2026-12-25 起除外区）回收回来的卡带着死亡/牺牲时留下的 false，减费落在它上面
                     // 会被引擎静默丢弃（实测七成）；同日 Zones.cs「进手牌复位」修复后手牌卡恒为 true，palive 应恒为 1，
                     // 留着当回归探针——再出现 palive=0 即引擎标记又脏了。
                     + $" palive={(ordered[0] is Card pickCard && pickCard.IsAlive ? 1 : 0)}"
@@ -1350,7 +1312,7 @@ namespace CardCore.AI.NeuralEnv
                 {
                     LatchChain(seat, 1);
                     // 2026-12-04 B 阶段：归根从手牌打出 = Setup 完成 → 尾段 option（重铺+大哥）可出。
-                    // 不用「墓地有归根」判——牺牲把池里的归根副本送墓也会命中，尾段会提前到 pre-return 状态。
+                    // 不用「墓地〔2026-12-25 起除外区〕有归根」判——原牺牲把池里的归根副本送墓也会命中（牺牲已退役），尾段会提前到 pre-return 状态。
                     // 2026-12-05：同批记回合号——引导第二段要判「本回合是否已归根」（Player 是本局标志）。
                     if (e.FromZone == Zone.Hand)
                     {
@@ -1459,8 +1421,6 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>释放：反订阅终局、撤销棋盘接线（静态扩展点归零）。</summary>
         public void Dispose()
         {
-            HandLimitDiscardGate.Reset(); // P3 §4.1：解绑+清挂起
-            HandLimitDiscardGate.Bind(null);
             TargetPickGate.Reset(); // A6：释放弃残留拾取序列
             // D2c/D2d（2026-11-22）：vs 模式响应接线还原（镜像 AiDuelRunner.Run finally）——
             // 注册表/AiResponder/AiAsyncResponder 是全局静态，不还原会串入同进程后续局
@@ -1471,7 +1431,7 @@ namespace CardCore.AI.NeuralEnv
             M3SeatOrderHookOn = false;                     // 2026-12-10：钩子已卸，教师尾段「精灵」步不再放行
             EventManager.Instance.Unsubscribe<GameOverEvent>(OnGameOver);
             // 2026-12-01：CombatDamageEvent 订阅随「0.5 修正」删除（无记账口）
-            EventManager.Instance.Unsubscribe<HeroSkillActivatedEvent>(OnBonusHeroSkill); // 行为项②
+            // HeroSkillActivatedEvent 反订阅（行为项②）已随 2026-12-25 移除角色技能系统删除。
             // S3-3：链进度闩位订阅随驱动器生命周期反订阅（防跨局/跨进程泄漏）
             EventManager.Instance.Unsubscribe<CardPlayEvent>(OnChainCardPlay);
             EventManager.Instance.Unsubscribe<CardPlayEvent>(OnMaskCardPlay);
@@ -1491,7 +1451,7 @@ namespace CardCore.AI.NeuralEnv
 
         private void OnGameOver(GameOverEvent e)
         {
-            // 终局三态 + 两门清理（弃牌门 CompleteDefault / 拾取闸 Reset）随决策循环在 loop 侧收口
+            // 终局三态 + 门清理（拾取闸 Reset；弃牌门 CompleteDefault 已随 2026-12-25 取消手牌上限删除）随决策循环在 loop 侧收口
             //（2026-11-27 S1 迁入 BattleDecisionLoop.MarkGameOver——原 OnGameOver 前半逐位一致）
             _loop.MarkGameOver(e.Winner, e.Reason.ToString());
         }
@@ -1522,7 +1482,7 @@ namespace CardCore.AI.NeuralEnv
         // ===================== 2026-12-07 P1 早盘生存探针（TIDE_TRACE_EVAL=1） =====================
         /// <summary>早盘生存诊断探针（docs/绿预组策略执行.md §5；原《绿预组_执行器缺陷清单_20261207》§3.1 证据要求，2026-12-13 并入，旧文全文在提交 `84f17de5`）：
         /// 环境变量 TIDE_TRACE_EVAL=1 时，每个**模型方回合边界**打一行机器可读轨迹
-        /// （双方生命/池地/场上生物/手牌/墓地），终局再打一行 [trace-end]（胜负/局长/终态）。
+        /// （双方生命/池地/场上生物/手牌/除外区〔原墓地〕），终局再打一行 [trace-end]（胜负/局长/终态）。
         /// 用途：200 局 green|red 评估直接用轨迹回答
         /// 假设 A（防守不足：T3 场上生物数、死亡时生命）与
         /// 假设 B（节奏太慢：T3 池地数、前 3 回合铺地数）。
@@ -1662,10 +1622,10 @@ namespace CardCore.AI.NeuralEnv
         /// mode 4 对全部对手主题生效（见调用处），maxTurns 仍是兜底上限（须 ≥7 才轮不到它；
         /// 传 3 = 只代打自己前三个回合的变体）。交棒时阿格洛斯是否已在场记 ModelPrefixAgros。
         /// 前缀期两座都走 SimpleAI（同脚本局口径）：模型座临时绑定策略供响应窗用，异步停靠口断开
-        /// （防模型座在脚本回合挂起）；手牌上限弃牌改自动代选。结束后恢复 vs 模式接线。
+        /// （防模型座在脚本回合挂起）。结束后恢复 vs 模式接线（原「手牌上限弃牌改自动代选」已随 2026-12-25 删除）。
         /// 协议：reset 新增 greenPrefix / greenPrefixMode（缺省 0 = 旧行为零差）。</summary>
         /// <summary>G2-T5（2026-12-04）：绿 key 位掩码——1=归根在手 / 2=阿格洛斯在手 /
-        /// 4=阿格洛斯在元素池或墓地 / 8=小精灵在手 / 16=沃土在手 / 32=池地 ≥6（交棒局面质量闸）。
+        /// 4=阿格洛斯在元素池或除外区（原墓地） / 8=小精灵在手 / 16=沃土在手 / 32=池地 ≥6（交棒局面质量闸）。
         /// 只回传诊断，不参与判输赢；Python 侧按掩码决定该种子是否可用（手牌/局面不对 → 换种子重开）。
         /// 32（2026-12-04 晚加）：T5 交棒必须带得动「沃土 6 费」——池 3~5 的局沃土根本付不出，
         /// 引导/顺序闸都无从谈起（实测 `[green-guide-norow] pool=3 hand=[沃土×2,…]`）。</summary>
@@ -1683,18 +1643,18 @@ namespace CardCore.AI.NeuralEnv
             if (InZone(Zone.Hand, GreenPlan.NameReturn)) m |= 1;
             if (InZone(Zone.Hand, GreenPlan.NamePanther)) m |= 2;
             if (InZone(Zone.ElementPool, GreenPlan.NamePanther)
-                || InZone(Zone.Graveyard, GreenPlan.NamePanther)) m |= 4;
+                || InZone(Zone.Exile, GreenPlan.NamePanther)) m |= 4; // 原墓地（2026-12-25 墓地整链移除改读除外区）
             if (InZone(Zone.Hand, GreenPlan.NameSpirit)) m |= 8;
             if (InZone(Zone.Hand, GreenPlan.NameBloom)) m |= 16;
             // 32（2026-12-04 晚）：交棒局面质量闸——阈值 **池地 ≥6**（= 沃土 6 费付得出）。
             // 首版写 ≥8，实测 447 次交棒只有 27% 命中 → 113 组合仅 8%，reset 过滤靠 12 次重试+兜底，
             // 采样里大半是死局。≥6 才是「这场能开链」的准确条件（池 7 + 沃土 2 = 9，铺到 11 可行）。
             if (GreenPlan.TotalLands(core, me) >= 6) m |= 32;
-            // 64（2026-12-04 晚）：阿格洛斯「在手/池/墓任一」——尾段要能摸到它；
+            // 64（2026-12-04 晚）：阿格洛斯「在手/池/除外区任一」——尾段要能摸到它；
             // 2/4 两个旧位分辨不了「在手 vs 在池」，课程过滤用本合并位。
             if (InZone(Zone.Hand, GreenPlan.NamePanther)
                 || InZone(Zone.ElementPool, GreenPlan.NamePanther)
-                || InZone(Zone.Graveyard, GreenPlan.NamePanther)) m |= 64;
+                || InZone(Zone.Exile, GreenPlan.NamePanther)) m |= 64;
             // 4096（2026-12-05）：M2 交接质量闸——OpenT4 宏可启动（沃土 + 归根在手、献后付得起、
             // 本回合沃土未打）。M2（mode 2，先手 T3 / 后手 T4）交棒时用它筛掉「宏第一步就 notfound」
             // 的局；M3（mode 3）的 465/1601 不含本意。
@@ -1715,8 +1675,6 @@ namespace CardCore.AI.NeuralEnv
             var modelStrat = modelAi.Strategy as GreenRampStrategy;
             var prevAsync = ResponseWindowService.AiAsyncResponder;
             ResponseWindowService.AiAsyncResponder = null; // 前缀期不让模型座停靠
-            HandLimitDiscardGate.Reset();
-            HandLimitDiscardGate.Bind(p => false);          // 前缀期弃牌自动代选
             int played = 0;
             bool handedOver = false;
             var wall = System.Diagnostics.Stopwatch.StartNew();
@@ -1825,8 +1783,6 @@ namespace CardCore.AI.NeuralEnv
                     ReferenceEquals(_modelPlayer, _core.Player1) ? _core.Player2 : _core.Player1,
                     opponentAi.Strategy);
                 ResponseWindowService.AiAsyncResponder = prevAsync;
-                HandLimitDiscardGate.Reset();
-                HandLimitDiscardGate.Bind(p => _modelPlayer == null || ReferenceEquals(p, _modelPlayer));
                 // G2 读数：payoff 前置态交棒 vs 上限兜底（互斥，单局只记一次）；
                 // G2-b 另记 Setup 失败（交棒仍成立，只标「交棒前段没跑完」）
                 if (handedOver) _mPrefixed++; else _mPrefixTimeout++;
@@ -1936,28 +1892,26 @@ namespace CardCore.AI.NeuralEnv
                 {
                     if (GreenOptionExecutor.Apply(_core, me, GreenOptionExecutor.ModeOpenT4))
                     {
-                        // 留痕（TIDE_DEBUG_OPT=1）：这次 M2 入口预估的明细（2026-12-09 守恒闸重定后的对账读数）
+                        // 留痕（TIDE_DEBUG_OPT=1）：这次 M2 入口执行成功（原 proj=LastM2Proj 明细——
+                        // M2 入口预估随 2026-12-25 牺牲技能退役删除，见 GreenOptionExecutor.CanStart 注释）
                         if (Environment.GetEnvironmentVariable("TIDE_DEBUG_OPT") == "1")
-                            Console.WriteLine($"[m2-run] p{(ReferenceEquals(_core.Player1, me) ? 1 : 2)} proj={GreenOptionExecutor.LastM2Proj}");
+                            Console.WriteLine($"[m2-run] p{(ReferenceEquals(_core.Player1, me) ? 1 : 2)}");
                         _routeM2 = 1;
                         _loop.AdvanceToDecision();
                         return true;
                     }
                     return false;
                 }
-                // 2026-12-08：同一回合只打第一条——旧版每个决策点重打，M2 段献完技能横置后
-                // 全是 `skill-tapped`（63993 日志 1030/1230 条），首条真因被刷没。带 turn/tapped/sacTurn，
-                // 「上一回合没恢复」与「本回合已经献过」一眼可分。
+                // 2026-12-08：同一回合只打第一条——旧版每个决策点重打，M2 段献完后全是同一条原因
+                //（63993 日志 1030/1230 条），首条真因被刷没。带 turn/sacTurn。原 tapped 读数
+                //（技能卡横置）随 2026-12-25 英雄技能退役删除；`sac-guard` 原因与 LastM2Proj 同批不再出现。
                 if (Environment.GetEnvironmentVariable("TIDE_DEBUG_OPT") == "1"
                     && _m2GateLoggedTurn != _core.TurnEngine.TurnNumber)
                 {
                     _m2GateLoggedTurn = _core.TurnEngine.TurnNumber;
-                    var sk = HeroSkillSystem.ResolveSkillCard(_core, me);
                     Console.WriteLine($"[m2-gate] t={_core.TurnEngine.TurnNumber}"
                         + $" why={GreenOptionExecutor.LastCanStartWhy}"
-                        + $" tapped={(sk != null && sk.IsTapped() ? 1 : 0)}"
-                        + $" sacTurn={GreenPlan.SacrificeCastTurn} routeM2={_routeM2}"
-                        + (GreenOptionExecutor.LastCanStartWhy == "sac-guard" ? $" proj={GreenOptionExecutor.LastM2Proj}" : ""));
+                        + $" sacTurn={GreenPlan.SacrificeCastTurn} routeM2={_routeM2}");
                 }
             }
             return false;

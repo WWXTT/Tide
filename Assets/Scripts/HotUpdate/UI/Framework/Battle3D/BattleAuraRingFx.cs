@@ -4,7 +4,7 @@ using UnityEngine;
 namespace SynergyUI
 {
     /// <summary>
-    /// 结界光环环（2026-12-14：从已删除的 BattleEnchant 三件套拆出独立件）：有链接光环的结界才挂，
+    /// 建筑光环环（2026-12-14：从已删除的 BattleEnchant 三件套拆出独立件）：有链接光环的建筑才挂，
     /// 环高/环径贴建筑包围盒（FitTo），绕 Y 缓转并上下浮动；不再包含圆锥/箭头/模型根职责。
     /// 预制体 BattleAuraRing.prefab 根挂本组件+环网格，只负责表现，不改规则。
     /// </summary>
@@ -18,7 +18,7 @@ namespace SynergyUI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => _cache = null;
 
-        /// <summary>光环环预制体；null=缺失（有光环的结界少一圈视觉，不影响功能）。</summary>
+        /// <summary>光环环预制体；null=缺失（有光环的建筑少一圈视觉，不影响功能）。</summary>
         public static GameObject LoadPrefab()
         {
             if (_cache != null) return _cache;

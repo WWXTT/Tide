@@ -26,7 +26,7 @@ namespace CardCore
         }
 
         /// <summary>卡以 modeIndex 模式打出时是否可施放（2026-11-02 定案：至少 1 个目标即可；
-        /// 全部目标要求落空才拦）。法术（2026-10-15 深夜改版）：只挂 1~3 个主动效果、
+        /// 全部目标要求落空才拦）。奇迹（2026-10-15 深夜改版）：只挂 1~3 个主动效果、
         /// 施放时抉择其一——modeIndex=效果序号，只检所选那条的域（其余效果本局不发动，不该拦出牌）。</summary>
         public static bool HasPlayableTargets(GameCore core, Player player, Card card, int modeIndex = 0)
         {
@@ -43,12 +43,12 @@ namespace CardCore
                 ModeIndex = modeIndex,
             };
 
-            // 登场时序定案（卡先入场→登场效果后发动）：非法术卡的全部效果都在它入场之后结算——
+            // 登场时序定案（卡先入场→登场效果后发动）：非奇迹卡的全部效果都在它入场之后结算——
             // 声明期预检须把「即将入场的这张卡」视作己侧单位域候选（空场首发自指合法，
             // 如「登场时获得潜行」选自己；场上已有候选时本兜底自然不介入）。
             Card prospective = card.IsSpellCard() ? null : card;
 
-            // 法术：只检施放时抉择的那条效果（modeIndex=效果序号；效果内逐原子聚合）
+            // 奇迹：只检施放时抉择的那条效果（modeIndex=效果序号；效果内逐原子聚合）
             if (card.IsSpellCard())
             {
                 var idx = System.Math.Clamp(modeIndex, 0, data.Effects.Count - 1);
@@ -145,13 +145,13 @@ namespace CardCore
                 : TargetsProbe.Empty;
         }
 
-        /// <summary>即将入场的卡是否覆盖该单位域：生物=己方有生命单位、结界=己方无生命单位
-        ///（法术不入单位域，调用方已排除）。只做种类归属粗判——filter 细则（如 Untapped）
+        /// <summary>即将入场的卡是否覆盖该单位域：生物=己方有生命单位、建筑=己方无生命单位
+        ///（奇迹不入单位域，调用方已排除）。只做种类归属粗判——filter 细则（如 Untapped）
         /// 留给结算期实际解析，预检宁可放行不误伤合法首发。</summary>
         private static bool ProspectiveCoversUnitKind(TargetAxis axis, Card prospective)
         {
             // 2026-11-30 2.5a 改轴判定（旧 kinds Contains 1/3 等价）：生物=己侧战场/角色 selector
-            // 任一在场（派生 1）；结界=己侧战场 selector 含结界类别（派生 3）。
+            // 任一在场（派生 1）；建筑=己侧战场 selector 含建筑类别（派生 3）。
             if (prospective == null || EffectDomainResolver.IsEmpty(axis)) return false;
             var supertype = (prospective as CardWrapper)?.GetData()?.Supertype;
             bool enchant = supertype == Cardtype.Enchantment;
@@ -166,7 +166,7 @@ namespace CardCore
                 if (TargetRegionRules.ZoneOf(s.Region) == Zone.Battlefield)
                 {
                     if (!enchant) return true; // 战场 selector 派生 1
-                    if ((s.Categories & TargetCategory.Enchantment) != 0) return true; // 含结界派生 3
+                    if ((s.Categories & TargetCategory.Enchantment) != 0) return true; // 含建筑派生 3
                 }
             }
             return false;

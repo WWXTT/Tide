@@ -49,18 +49,8 @@ namespace CardCore.Attribute
             if (!PrepareForExecution(effect, context, out var handler))
                 return false;
 
-            int originalValue = effect.Value;
-            int bonus = DeathTollBonusOf(effect, context);
-            if (bonus > 0) effect.Value += bonus;
-            try
-            {
-                handler.Execute(effect, context);
-                return true;
-            }
-            finally
-            {
-                effect.Value = originalValue;
-            }
+            handler.Execute(effect, context);
+            return true;
         }
 
         /// <summary>
@@ -85,42 +75,17 @@ namespace CardCore.Attribute
             // 铁律守卫作用域（2026-11-08 §1.1）：handler 执行期发起的选择请求须带已批准 SpecKey，
             // 否则 TargetSelectionService 内 GuardHandlerScope 报 Error（先叫后清零）。
             TargetSelectionService.BeginHandlerScope(context);
-            int originalValue = effect.Value;
-            int bonus = DeathTollBonusOf(effect, context);
-            if (bonus > 0) effect.Value += bonus;
             try
             {
                 await handler.ExecuteAsync(effect, context);
             }
             finally
             {
-                effect.Value = originalValue;
                 TargetSelectionService.EndHandlerScope();
             }
             return true;
         }
 
-        /// <summary>死亡计数增幅（2026-11-10 用户定案；2026-11-24 口径更新）：宿主卡手牌累计
-        /// DeathTollCounter（**无上限**——旧「普通计数上限 6、增幅 9」两代满值口径退役）；
-        /// 该卡之后所有 {value} 原子都吃同一增幅，直到离场（计数器由 CounterRules 换区口径保证）。
-        /// 增幅 = floor(deaths / 该原子每 +1 value 的费)，不封顶——1 死亡=1 费，不同原子单价不同
-        ///（计价侧已收开启费 +2，增幅按死亡数线性自限）。
-        /// 只对描述含 {value} 的行生效；动态 valueExpr 不在此口（保持原值）。</summary>
-        private static int DeathTollBonusOf(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            if (context == null || context.IsCostPayload) return 0;
-            var host = context.CastCard ?? context.Source as Card;
-            if (host == null) return 0;
-            int deaths = host.GetCounterCount(Attribute.CounterRules.DeathTollCounter);
-            if (deaths <= 0) return 0;
-            var cfg = AtomicEffectTable.GetByHashId(effect.RowHashId);
-            if (cfg == null || string.IsNullOrEmpty(cfg.Description) || !cfg.Description.Contains("{value}"))
-                return 0;
-            if (!string.IsNullOrEmpty(effect.ValueExpr)) return 0;
-            float step = CostDerivationService.ValueStepFee(effect, context.ResolvingEffect);
-            if (step <= 0.0001f) return 0;
-            return Math.Max(0, (int)Math.Floor(deaths / step)); // 无 min(9)：旧满值口径 2026-11-24 退役
-        }
 
         /// <summary>
         /// 共享前置：查找 handler、解析目标、CanExecute 校验。
@@ -138,7 +103,7 @@ namespace CardCore.Attribute
                 return false;
             }
 
-            // 目标解析：调用方已预选目标（如玩家施放法术时指定，或 per-target 步骤遍历逐个传入）
+            // 目标解析：调用方已预选目标（如玩家施放奇迹时指定，或 per-target 步骤遍历逐个传入）
             // 则直接沿用，否则按原子效果配置自动解析。触发式效果不预选 → 走自动解析。
             // skipTargetResolution=true 时表示异步路径已完成（可能含交互/动态 0 目标）解析，不再覆盖。
             bool hasPreselectedTargets = context.Targets != null && context.Targets.Count > 0;
@@ -564,7 +529,7 @@ namespace CardCore.Attribute
                     TargetResolver.ApplyTauntRestriction(candidates, context, edictExempt), context.Controller);
             if (candidates.Count == 0) return candidates;
 
-            // 结算期问选取消闸（2026-10-20 定案）：法术 cast 上下文（CastCard 非空）=类自动效果
+            // 结算期问选取消闸（2026-10-20 定案）：奇迹 cast 上下文（CastCard 非空）=类自动效果
             // 必须选目标不可取消——费已付卡已承诺无落空逃跑（可取消撤销只在声明期收集器）；
             // 生物/技能/触发效果照旧 Voluntary 口径。
             bool allowCancelDecl = context.CastCard == null
@@ -646,7 +611,7 @@ namespace CardCore.Attribute
         /// 不是通用档位规则；固定数量的牺牲原子**不提供支持**（维持原跳过）。
         /// 判据统一走 NoDomainTargetScopes.IsPrefixAtom（与 LAE 同源，避免两套口径）。
         ///
-        /// 注意：法术施放路径（BattleScreen.Fans）本来就无条件走声明收集口，不受此闸影响。</summary>
+        /// 注意：奇迹施放路径（BattleScreen.Fans）本来就无条件走声明收集口，不受此闸影响。</summary>
         public static bool HasNoDomainDeclarable(EffectDefinition def)
         {
             if (def?.Effects == null) return false;
@@ -662,10 +627,10 @@ namespace CardCore.Attribute
         }
 
         /// <summary>无域白名单候选收口（2026-11-20「没有可横置的地牌无法发动」定案）：
-        /// 白名单域串产轴解析候选；**蛰伏再过「未横置」过滤**（HeroSkillTargetPolicy.OrderDormancy
+        /// 白名单域串产轴解析候选；**蛰伏再过「有体力」过滤**（TargetOrderPolicy.OrderDormancy
         /// 单源——池地横置态在 PooledCard 包装上，域串/TargetFilter 均不可达）。声明窗 spec
         /// （AppendNoDomainSpec）与拒发闸（NoDomainDeclarableBlockReason）两口同走本收口：
-        /// 全横置=候选空=拒发（不扣费不入栈），人类窗口也只列可横置的地。
+        /// 全体力=候选空=拒发（不扣费不入栈），人类窗口也只列可体力的地。
         /// 牺牲照旧原始候选（战场标死照常入候选 2026-11-05 救回窗口定案——handler 同判跳过）。
         /// 候选=null 表示域串解析失败（保守：闸不拦、不建 spec，与既有口径一致）。</summary>
         private static List<Entity> NoDomainScopeCandidates(
@@ -674,7 +639,7 @@ namespace CardCore.Attribute
             if (!TargetAxisRules.TryParseDomain(domain, out axis)) return null;
             var candidates = ResolveCandidates(axis, filter, context);
             if (type == AtomicEffectType.Dormancy)
-                candidates = CardCore.AI.HeroSkillTargetPolicy.OrderDormancy(
+                candidates = CardCore.AI.TargetOrderPolicy.OrderDormancy(
                     context != null ? context.ElementPool : null,
                     context != null ? context.Controller : null, candidates);
             return candidates;
@@ -685,7 +650,7 @@ namespace CardCore.Attribute
         /// 口径：整条效果的**非引擎原子全部**是这类无域原子、且至少一个的候选为空 → 拒发
         /// （发动只会扣费空转）；复合效果里还有别的原子能干活时维持旧口径不拦（不静默改行为）。
         /// 候选口径与 AppendNoDomainSpec / LAE 同一函数（NoDomainScopeCandidates 收口 +
-        /// 白名单域串；蛰伏含未横置过滤——全横置视同候选空拒发，2026-11-20）。</summary>
+        /// 白名单域串；蛰伏含有体力过滤——全体力视同候选空拒发，2026-11-20）。</summary>
         private static string NoDomainDeclarableBlockReason(EffectDefinition def, EffectExecutionContext context)
         {
             if (def?.Effects == null) return null;
@@ -703,7 +668,7 @@ namespace CardCore.Attribute
                 var candidates = NoDomainScopeCandidates(atom.Type, domain, filter, context, out _);
                 if (candidates != null && candidates.Count > 0) continue;            // 有候选 → 不拦
                 reason ??= atom.Type == AtomicEffectType.Sacrifice
-                    ? "没有可牺牲的目标（己方生物/结界/元素池地牌）——技能未发动，不扣费"
+                    ? "没有可牺牲的目标（己方生物/建筑/元素池地牌）——技能未发动，不扣费"
                     : "没有可横置的地（己方元素池未横置地牌）——技能未发动，不扣费";
             }
             return reason;
@@ -794,9 +759,9 @@ namespace CardCore.Attribute
 
         /// <summary>无域白名单 spec（P0 2026-11-19 无域原子目标）：牺牲/蛰伏（数量档=任意 -1，
         /// IsPrefixAtom 单源判定——固定 1/2/3 档不走白名单）候选经 NoDomainScopeCandidates 收口
-        /// （白名单域串产轴 + 蛰伏未横置过滤，2026-11-20——与拒发闸同口；引擎解析序；
-        /// 排除/排序单源在 CardCore.AI.HeroSkillTargetPolicy——LAE 展开 prefix-k 前缀行前过滤，
-        /// SimpleAI 预选同源）。候选空不建 spec（含蛰伏全横置——拒发闸同口拦下不扣费；
+        /// （白名单域串产轴 + 蛰伏有体力过滤，2026-11-20——与拒发闸同口；引擎解析序；
+        /// 排除/排序单源在 CardCore.AI.TargetOrderPolicy——LAE 展开 prefix-k 前缀行前过滤，
+        /// SimpleAI 预选同源）。候选空不建 spec（含蛰伏全体力——拒发闸同口拦下不扣费；
         /// 该效果行回落单行 null=handler 自结算，与白名单前口径一致）。无域原子不产轴
         ///（atom.Axis=null——同域分组/隐藏区等消费口对 null 已安全）。
         private static void AppendNoDomainSpec(EffectDefinition def, AtomicEffectInstance atom, int atomIndex,
@@ -804,7 +769,7 @@ namespace CardCore.Attribute
         {
             if (!NoDomainTargetScopes.IsPrefixAtom(atom, def)) return; // 只开任意数量档（-1）
             if (!NoDomainTargetScopes.TryGet(atom.Type, out var domain, out var filter, out _)) return;
-            // 收口（2026-11-20）：蛰伏候选过「未横置」过滤（与拒发闸 NoDomainDeclarableBlockReason 同口）
+            // 收口（2026-11-20）：蛰伏候选过「有体力」过滤（与拒发闸 NoDomainDeclarableBlockReason 同口）
             var candidates = NoDomainScopeCandidates(atom.Type, domain, filter, context, out var axis);
             if (candidates == null || candidates.Count == 0) return;
             specs.Add(new AtomTargetSpec
@@ -938,7 +903,7 @@ namespace CardCore.Attribute
         }
 
         /// <summary>
-        /// 声明期目标收集器（2026-10-20 法术发动流程改案）：法术发动（上栈）前逐原子预选目标——
+        /// 声明期目标收集器（2026-10-20 奇迹发动流程改案）：奇迹发动（上栈）前逐原子预选目标——
         /// 与 ResolveAtomTargetsAsync 结算路径同口径（候选/帷幕收窄/显示域过滤/自动取谓词单源），
         /// 差异两处：①AllowCancel=true（预选可取消=撤销发动——与结算期必须选相对）；
         /// ②只收集「结算期会弹选」的交互原子——defer（效果处理时选）/无域/引擎主干/全隐藏域/
@@ -958,6 +923,11 @@ namespace CardCore.Attribute
             // 在收集口直接拦下（调用方读到 Blocked 中止发动，不扣费不入栈）。
             var blockReason = NoDomainDeclarableBlockReason(def, context);
             if (blockReason != null) return DeclarationTargets.Refused(atomCount, blockReason);
+
+            // 2026-12-26 三改·用户定案：回收（RecoverToDeck）按 value 取、**不弹目标选择**——声明期不收集（保留按数量回收与洗牌；
+            // 旧「先选一张、再按 value 回收」的无效选择退役）。
+            if (def.Effects != null && def.Effects.Any(a => a != null && a.Type == AtomicEffectType.RecoverToDeck))
+                return DeclarationTargets.Empty(atomCount);
 
             // header 域（PerAtomTargets=false）：组合目标共享一次问选
             if (!def.PerAtomTargets)

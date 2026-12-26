@@ -10,7 +10,8 @@ namespace CardCore.Network
 {
     /// <summary>
     /// 运行时 AI 填位客户端（2026-10-21 P2P）：独立线程向房主回环（127.0.0.1:port）发起
-    /// NetClientBrain 客户端——JoinRoom 任意空位 → 提交卡组（+自动挑技能卡）→ 锁步打到终局。
+    /// NetClientBrain 客户端——JoinRoom 任意空位 → 提交卡组 → 锁步打到终局。
+    /// 技能卡参数已随 2026-12-25 定稿版移除角色技能系统删除。
     /// 对房间而言就是一个普通 TCP 客户端，走完整握手与校验，零特殊逻辑。
     /// （NetLobbyServer.AiLoopbackClient 的运行时公开版——大厅层不进 P2P 拓扑，逻辑平移。）
     /// </summary>
@@ -22,8 +23,6 @@ namespace CardCore.Network
         private readonly NetClientBrain _brain = new NetClientBrain();
         private readonly string _nickname;
         private readonly string[] _deckIds;
-        private readonly string _skillCardId;
-        private readonly int _skillEffectIndex;
         private readonly int _turnCap;
         // 2026-11-11「AI 默认用玩家同一套卡组」：衍生物区/槽绑定随卡组一起提交（否则 TokenSig
         // 与玩家侧卡组摘要口径分叉）；null/空=无衍生物（既有调用零改动）。
@@ -48,16 +47,14 @@ namespace CardCore.Network
         /// <summary>回环线程句柄（Stop 后由 GC 回收；IsAlive 可观测）。</summary>
         public Thread Thread { get; private set; }
 
-        /// <summary>卡组与技能显式版（测试夹具用；2026-11-11 追加衍生物区/绑定/卡组名——
+        /// <summary>卡组显式版（测试夹具用；2026-11-11 追加衍生物区/绑定/卡组名——
         /// 房主「加 AI」默认直接用玩家选中的那套卡组，按同口径提交）。</summary>
-        public NetAiFiller(string nickname, string[] deckIds, string skillCardId = null, int turnCap = 60,
+        public NetAiFiller(string nickname, string[] deckIds, int turnCap = 60,
             string[] tokenCardIds = null, List<SynergyUI.DeckTokenBinding> tokenBindings = null,
-            string deckName = null, int skillEffectIndex = 0)
+            string deckName = null)
         {
             _nickname = nickname;
             _deckIds = deckIds;
-            _skillCardId = skillCardId;
-            _skillEffectIndex = skillEffectIndex;
             _turnCap = turnCap;
             _tokenCardIds = tokenCardIds;
             _tokenBindings = tokenBindings;
@@ -69,19 +66,18 @@ namespace CardCore.Network
         }
 
         /// <summary>便捷工厂：随机预组一套（NetPresetDecks 三选一，恒过校验；2026-10-28「不选=随机」同源）。
-        /// 预组全缺回落全池前 30 + 自动挑技能卡（LoadAll 教学卡已并入全池，闭包校验可过）。</summary>
+        /// 预组全缺回落全池前 40（LoadAll 教学卡已并入全池，闭包校验可过）。</summary>
         public static NetAiFiller FromPlayPool(string nickname)
         {
-            var deckIds = NetPresetDecks.RandomPreset(out var skill, out var skillEffectIndex);
+            var deckIds = NetPresetDecks.RandomPreset();
             if (deckIds != null)
-                return new NetAiFiller(nickname, deckIds, skill, skillEffectIndex: skillEffectIndex);
+                return new NetAiFiller(nickname, deckIds);
             // 2026-10-22 三套主题卡组迁教学：本类在 TideServer 共享编译（CardCore 目录），
             // 不能引用 UI 层 DeckCatalog——统一用 CardCatalog.LoadAll（教学卡已并入全池）。
             var pool = SynergyUI.CardCatalog.LoadAll();
-            var fallback = pool.Select(c => c.ID).Distinct().Take(30).ToArray();
+            var fallback = pool.Select(c => c.ID).Distinct().Take(40).ToArray(); // 2026-12-25 定稿版：卡组下限 40
             if (fallback.Length == 0) return null;
-            var skillCard = HeroSkillSystem.AutoPickSkillCard(pool, out var effectIndex);
-            return new NetAiFiller(nickname, fallback, skillCard, skillEffectIndex: effectIndex);
+            return new NetAiFiller(nickname, fallback);
         }
 
         public void Start(int port)
@@ -119,8 +115,6 @@ namespace CardCore.Network
                     DeckName = string.IsNullOrEmpty(_deckName) ? $"ai-{_nickname}" : _deckName,
                     CardIds = _deckIds,
                     Digest = _digest,
-                    SkillCardId = _skillCardId,
-                    SkillEffectIndex = _skillEffectIndex,
                     TokenCardIds = _tokenCardIds ?? Array.Empty<string>(),
                     TokenBindings = NetMatchHandshake.ToWireBindings(_tokenBindings),
                 };

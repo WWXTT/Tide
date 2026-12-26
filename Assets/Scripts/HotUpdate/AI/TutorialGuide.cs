@@ -40,11 +40,6 @@ namespace SynergyUI
     ///   的引擎奖励**真实触发**（KeywordAppliedEvent「元素充盈/团结」发布点与 LaunchReward
     ///   同帧，段六/六b）或等待中击杀对手（终段「击杀对手」/段六备用击杀线）即闩锁完成；
     ///   都不满足=不推进；
-    /// deathtoll——自由死亡计数步（2026-10-20 教学二段五改版）：闸全放行（谁攻击谁不钉死，
-    ///   玩家自由分配攻击者与目标），死亡计数引擎在计数 ≥ 6 时触发过门槛奖励（触发即满值、
-    ///   奖励伤害随栈收口结算完毕）即完成；探针=PollDeathToll 消费 KeywordAppliedEvent 触发
-    ///   捕获（UI 侧逐帧轮询，栈收口后调用——判据是真实触发而非单纯计数=6：门槛 x 随锚价推导
-    ///   无上限钳，调价漂移>6 时计数满 6 也不触发，此步不放行）；
     /// victory——自由挑战收尾步（2026-10-16）：闸全放行（玩家自由操作），对局胜利
     ///   （GameOverEvent 玩家胜）时步骤完成=引导全部完成。
     /// hint=引导提示文案（UI 高亮/弹窗后续接，逻辑层只透传）。
@@ -94,7 +89,7 @@ namespace SynergyUI
         public TutorialPauseSpec pause;          // 步暂停（同计划 v0.3 §2.2）：on=true=解说摆出后逻辑+
                               // 表现一起暂停（通用暂停系统），玩家点【确定】/点窗内恢复进下一步；
                               // **默认 false**——哪些步挂暂停由用户点名（计划 §9-3），先做通功能。
-                              // 自由步（fieldclear/luckuse/deathtoll）与 aiTurnOnConfirm 交回合链
+                              // 自由步（fieldclear/luckuse）与 aiTurnOnConfirm 交回合链
                               // 强制无效（锁住=死锁，计划 §5.3-1/2——审计报红）。
     }
 
@@ -178,10 +173,6 @@ namespace SynergyUI
         /// 推进挪到玩家下个回合开始（NotifyTurnStarted）——防段切换重铺吞掉 pending 回合翻转。</summary>
         private static bool _endWaitNextTurn;
 
-        /// <summary>deathtoll 步触发捕获（2026-10-20 教学二死亡计数段）：死亡计数引擎在计数 ≥ 6 时
-        /// 触发过门槛奖励（KeywordAppliedEvent——发布点与 LaunchReward 同帧，故"已触发=伤害在途"）。
-        /// Begin/JumpTo 清零（段重置防陈旧闩锁误过）。</summary>
-        private static bool _deathTollSixFired;
 
         /// <summary>luckuse 步引擎触发捕获（2026-10-20 教学二段六/六b）：己方卡的引擎奖励真实触发
         ///（KeywordAppliedEvent「元素充盈/团结」——发布点与 LaunchReward 同帧，触发=奖励在途）。
@@ -242,11 +233,11 @@ namespace SynergyUI
         public static bool StepMissed(int index) => index >= 0 && index < _missed.Count && _missed[index];
 
         /// <summary>自由操作步型单源（原七闸各自重复的同判定收拢）：victory/fieldclear/luckuse/
-        /// deathtoll——引导不钉具体动作、玩家自由操作的等待步；其余步型（intro/element/tap/
+        /// victory——（deathtoll 步型 2026-12-26 随死亡计数开关清除删除）引导不钉具体动作、玩家自由操作的等待步；其余步型（intro/element/tap/
         /// tapcreature/play/activate/attack/guard/end/respond）=false。</summary>
         private static bool IsFreeStep(TutorialGuideStepSpec step)
             => step.type == "victory" || step.type == "fieldclear"
-            || step.type == "luckuse" || step.type == "deathtoll";
+            || step.type == "luckuse";
 
         /// <summary>当前是否玩家自由操作阶段（2026-12-01 教学复用战场 UI 定案）：引导未装/已全部
         /// 完成（=自由对局；graduation 真实对局课无 guide 恒真）或当前步为自由步=true。战场屏据此
@@ -269,7 +260,6 @@ namespace SynergyUI
             _missed.Clear();
             _victorySeen = false;
             _endWaitNextTurn = false;
-            _deathTollSixFired = false;
             _engineRewardFired = false;
             _activateDeclared = false;
             _endCardPlayed = false;
@@ -307,7 +297,7 @@ namespace SynergyUI
             RuleHooks.OnTutorialHumanResponded = NotifyHumanResponded;
             EventManager.Instance.Subscribe<TurnStartEvent>(NotifyTurnStarted); // end 步 waitTurnStart 推进口（2026-10-20）
             EventManager.Instance.Subscribe<StackEmptyEvent>(NotifyStackEmpty); // activate 步结算收口（2026-12-15）
-            EventManager.Instance.Subscribe<KeywordAppliedEvent>(OnKeywordApplied); // deathtoll 步触发捕获（2026-10-20）
+            EventManager.Instance.Subscribe<KeywordAppliedEvent>(OnKeywordApplied); // luckuse 引擎奖励触发捕获（deathtoll 步 2026-12-26 删除）
             EventManager.Instance.Subscribe<LuckRolledEvent>(OnLuckRolled); // luckuse 步运势掷骰记账（2026-11-08 运势奖励效果化）
 
             if (Active)
@@ -327,7 +317,6 @@ namespace SynergyUI
             _activateDeclared = false; // 换步重入：上一笔未收口的主动效果不得误推下一步
             _endCardPlayed = false; // 换步：end 步前置卡打出闩复位
             _actionPopupHold = false; // 换步/跳段：操作步弹窗闸复位
-            _deathTollSixFired = false; // 段重置重入：清陈旧闩锁（重铺后计数归零，触发须重新挣得）
             _engineRewardFired = false; // 同上：重铺后引擎状态归零，触发须重新挣得
             _luckKillFired = false; // 同上：段重置后击杀须重新达成
             _luckRolledEngineCards.Clear(); // 同上：重铺后运势掷骰须重新挣得（2026-11-08 运势段改版）
@@ -349,7 +338,6 @@ namespace SynergyUI
             _endWaitNextTurn = false;
             _endCardPlayed = false;
             _actionPopupHold = false;
-            _deathTollSixFired = false;
             _engineRewardFired = false;
             _luckKillFired = false;
             _luckRolledEngineCards.Clear();
@@ -806,38 +794,18 @@ namespace SynergyUI
                && (BranchSettleKind)b.settle == BranchSettleKind.Engine
                && (BranchEngineKind)b.engine == BranchEngineKind.LuckRoll;
 
-        /// <summary>deathtoll 步探针（2026-10-20 教学二死亡计数段）：死亡计数引擎在计数 ≥ 6 时
-        /// 触发过门槛奖励（OnKeywordApplied 捕获的闩锁）即完成。判据=真实触发而非单纯计数=6：
-        /// 门槛 x 随 Then 锚价推导且无上限钳（CostDerivationService.RewardThreshold 仅下限 1），
-        /// 原子调价漂到 >6 时计数满 6 也永不触发——此步不放行（与「成功触发并造成伤害」判据一致）。
-        /// 奖励伤害到 UI 轮询时点（栈收口、表现播毕后才调）已结算；计数官被打死换区（指示物清零、
-        /// 引擎随墓失效）则再也触发不了——打错路线靠「重置考验」重来。非 deathtoll 步零开销直返。</summary>
-        public static void PollDeathToll()
-        {
-            var step = Current;
-            if (step == null || step.type != "deathtoll") return;
-            if (!_deathTollSixFired) return;
-            Advance(missed: false);
-        }
 
         /// <summary>KeywordAppliedEvent 订阅（2026-10-20 教学二死亡计数段）：死亡计数引擎触发门槛
-        /// 奖励时 BranchEngines 与 LaunchReward 同帧发布（Keyword="死亡计数"，全库唯一发布点）——
-        /// 触发时读卡上计数 ≥ 6 才闩锁（门槛若被调价漂低，计数 5 的早发不算——判据钉「计数 6」）。
-        /// luckuse 引擎等待（2026-10-20 教学二段六/六b）：己方卡的「元素充盈/团结」奖励触发
         /// 同帧发布——闩锁 _engineRewardFired（发布点紧邻 LaunchReward，已触发=奖励在途）。
         /// 步型守卫（2026-10-20 段六b 跳步修复）：闩锁只认**对应等待步在位**时的触发——
         /// 段六六连充盈在 end 步挂起期（waitTurnStart·对手回合）触发，无守卫时 _engineRewardFired
         /// 携 true 跨步存活，段六b luckuse 一上位即被 PollLuckUse 消费跳步（团结兽从未等玩家摆，
-        /// 确定键连点直接换场）。deathtoll 同理：其他段位期间的死亡计数触发不得闩锁本步。</summary>
+        /// 确定键连点直接换场）。</summary>
         private static void OnKeywordApplied(KeywordAppliedEvent e)
         {
             if (e == null || e.Target == null) return;
             var step = Current;
             if (step == null) return;
-            if (step.type == "deathtoll"
-                && e.Keyword == "死亡计数"
-                && e.Target.GetCounterCount(CardCore.Attribute.CounterRules.DeathTollCounter) >= 6)
-                _deathTollSixFired = true;
             if (step.type == "luckuse"
                 && (e.Keyword == "元素充盈" || e.Keyword == "团结")
                 && e.Target.GetController() == GameCore.Instance?.Player1)
@@ -901,7 +869,6 @@ namespace SynergyUI
                 case "respond": return $"respond：完成一次响应窗口决策（连锁或让过）（{s.hint}）";
                 case "fieldclear": return $"fieldclear：自由操作清空对手全场生物（{s.hint}）";
                 case "luckuse": return $"luckuse：自由等待（运势用毕/引擎奖励触发）（{s.hint}）";
-                case "deathtoll": return $"deathtoll：自由攻击至死亡计数满 6 触发奖励（{s.hint}）";
                 case "victory": return $"victory：消灭对手完成教学（{s.hint}）";
                 default: return $"attack：用 {NameOf(s.attacker)} 攻击 {(s.target == "hero" ? "对方角色" : NameOf(s.target))}（{s.hint}）";
             }

@@ -56,7 +56,7 @@ namespace SynergyUI
                 _toast.Show(!d.MyTurn ? "对手回合，暂不可操作" : "当前不是主要阶段");
                 return;
             }
-            if (card.IsTapped) { _toast.Show("该单位已横置"); return; }
+            if (card.IsExhausted) { _toast.Show("该单位力竭（体力不足）"); return; }
             if (card.CoreCard is Card netUnitCard && !netUnitCard.HasAttackAbility())
             { _toast.Show("该单位不具备攻击能力"); return; } // 无攻资格预检（2026-11-06 opt-in）：点击即提示，不进选目标
             if (card.Runtime != null && card.Runtime.Power <= 0) { _toast.Show("该单位攻击力为 0"); return; }
@@ -101,7 +101,7 @@ namespace SynergyUI
         /// <summary>网络守卫：守卫对象=栈上的攻击宣言（StackObjectType==AttackDeclaration，Source=攻击者）。</summary>
         private async UniTaskVoid NetGuardFlowAsync(BattleCardView blocker)
         {
-            if (blocker.IsTapped) { _toast.Show("该单位已横置（守卫须未横置）"); return; }
+            if (blocker.IsExhausted) { _toast.Show("该单位力竭（守卫需 1 点体力）"); return; }
             var snap = _netSnapshot;
             if (snap == null) return;
             var options = new List<string>();
@@ -129,29 +129,7 @@ namespace SynergyUI
             });
         }
 
-        /// <summary>网络局英雄技能发动（角色格【发动】键）：多效果 Region 抉择 → intent（服务器横置闸校验）。</summary>
-        private async UniTaskVoid NetActivateSkillAsync()
-        {
-            var d = _view;
-            if (_gameEnded || d == null || !d.MyTurn || d.Phase != PhaseType.Main) return;
-            var skill = d.Self?.Skill;
-            if (skill == null) { _toast.Show("本局无英雄技能"); return; }
-            if (skill.IsTapped) { _toast.Show("技能本回合已发动"); return; }
-
-            // 2026-12-15：技能只允许发动编辑期预选的那条主动效果（服务端 Player.HeroSkillEffectIndex
-            // 在 InitGame 注入；SkillEffectsOf 运行期已收敛为单条），客户端不再弹多效果选择；
-            // 只做效果存在性守卫，intent 固定 EffectIndex=0（对预选后的单条列表）。
-            var data = DataOf(skill);
-            var active = HeroSkillSystem.SkillActiveEffects(data);
-            int preselect = d.Self?.HeroSkillEffectIndex ?? 0;
-            if (active.Count == 0 || preselect < 0 || preselect >= active.Count)
-            {
-                _toast.Show("技能无可发动效果");
-                return;
-            }
-            _netClient.Send(NetworkMessageType.IntentActivateHeroSkill,
-                new MsgIntentActivateHeroSkill { EffectIndex = 0 });
-        }
+        // 2026-12-25 定稿版：角色技能系统整链删除——原 NetActivateSkillAsync（IntentActivateHeroSkill 上行）退役。
 
         /// <summary>网络局结束回合（hud 结束格）。</summary>
         private void NetEndTurn()

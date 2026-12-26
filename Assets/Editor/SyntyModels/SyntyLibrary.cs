@@ -16,7 +16,7 @@ namespace SyntyModels
         /// <summary>Monster/：非人类但带人形骨架（外星人/不死/恶魔/机器人/怪兽/仙灵/妖怪…），同样走人形片段动画。
         /// 2026-12-09 用户定案自 Humanoid 拆出，与 Humanoid 平级、同构（&lt;世界观&gt;/&lt;模型名&gt;/）。</summary>
         Monster,
-        /// <summary>Building/：结界建筑（塔/基站），没有动画。</summary>
+        /// <summary>Building/：建筑建筑（塔/基站），没有动画。</summary>
         Building,
     }
 
@@ -24,7 +24,7 @@ namespace SyntyModels
     /// Synty 模型库（<see cref="LibraryRoot"/>）的目录口径——编辑器侧各工具共用的只读清单：
     ///   · Humanoid/&lt;世界观&gt;/&lt;模型名&gt;/    人类（带人形骨架）
     ///   · Monster/&lt;世界观&gt;/&lt;模型名&gt;/      非人类但带人形骨架（2026-12-09 自 Humanoid 拆出），同样走人形片段动画
-    ///   · Building/&lt;世界观&gt;/&lt;建筑名&gt;/    结界建筑，没有动画
+    ///   · Building/&lt;世界观&gt;/&lt;建筑名&gt;/    建筑建筑，没有动画
     /// 三类都在世界观下再分一层（没有平铺的类别——原 NonHumanoid/&lt;模型名&gt;/ 已随「非人形不单独作类别」取消）。
     /// 模型目录 = 同名 prefab 在场（生物另有同名 png 立绘；这里的清单只认 prefab——打包与运行时名单另要求
     /// prefab+png 齐全，见 YooPackBuilder / MonsterRigAssets）。下划线开头的目录（Building/_Materials）不算世界观。

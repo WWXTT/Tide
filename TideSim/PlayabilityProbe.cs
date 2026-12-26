@@ -9,7 +9,7 @@ namespace TideSim
 {
     /// <summary>
     /// 动作预测 S1/S2 探针（2026-11-29）：CardPlayability 的 mask/fixable 在夹具局面下的读数，
-    /// 以及 S2 的观测契约（LayoutVersion 23 / NCard 160）与 FillPlayability 写入范围。
+    /// 以及 S2 的观测契约（LayoutVersion 27 / NCard 160——v27=2026-12-25 定稿版迁移）与 FillPlayability 写入范围。
     /// 用法：dotnet run --project TideSim -- --playability-probe
     /// </summary>
     internal static class PlayabilityProbe
@@ -24,15 +24,18 @@ namespace TideSim
 
         public static int Run()
         {
-            Console.WriteLine("【动作预测 S1/S2：CardPlayability mask/fixable + 观测布局 v25】");
+            Console.WriteLine("【动作预测 S1/S2：CardPlayability mask/fixable + 观测布局 v27】");
             var catalog = CardCatalog.LoadAll().ToList();
 
-            // ── S2 布局常量（v25 2026-12-04：卡特征 160、卡槽 193、globals 110；[158] unmetMask/[159] fixable 自 v23）──
-            Assert(TideObservation.LayoutVersion == 25 && TideObservation.NCard == 160
+            // ── S2 布局常量（v26 2026-12-07：卡特征 160、卡槽 193、globals 115——+3 key 计数 + M1Done + M2KeyReady；
+            //    [158] unmetMask/[159] fixable 自 v23）。布局升版时本断言必须同批改（2026-12-25 探针对齐到 v27：
+            //    定稿版三项迁移——槽 [36..65] 墓地→除外区溢出段、英雄技能块/手牌上限/墓地计数 globals 位置零、
+            //    卡特征 [6] 横置→力竭 & [7] canAttack 改体力闸；维度全部保留，NCard/卡槽/NGlobal/NAction 不变）──
+            Assert(TideObservation.LayoutVersion == 27 && TideObservation.NCard == 160
                 && TideObservation.UnmetMaskSlot == 158 && TideObservation.FixableSlot == 159
-                && TideObservation.NGlobal == 110 && TideObservation.NAction == 26
+                && TideObservation.NGlobal == 115 && TideObservation.NAction == 26
                 && TideObservation.MaxCardsTotal == 193,
-                $"[S2-0] 布局 v25 常量：layout={TideObservation.LayoutVersion} NCard={TideObservation.NCard}"
+                $"[S2-0] 布局 v27 常量：layout={TideObservation.LayoutVersion} NCard={TideObservation.NCard}"
                 + $" 槽=[{TideObservation.UnmetMaskSlot}]/[{TideObservation.FixableSlot}]"
                 + $" NGlobal={TideObservation.NGlobal} NAction={TideObservation.NAction}"
                 + $" MaxCardsTotal={TideObservation.MaxCardsTotal}");
@@ -62,7 +65,7 @@ namespace TideSim
                 $"[A] 空池 → mask={mA} fixable={fA}（期望 费用不足；fixable 由地牌余位/手牌决定）");
 
             // B) 付得起但没有动作行 → 目标不合法
-            pool.TempElements[ManaType.Any] = (int)Math.Ceiling(cost.Total);
+            foreach (var c in cost.NonzeroColors()) pool.TempElements[c] = (int)Math.Ceiling(cost[c]); // 逐色注资（彩元素已删）
             var (mB, fB) = CardPlayability.Evaluate(core, me, card, hasActionRow: false);
             Assert((mB & CardPlayability.ReasonTarget) != 0 || mB == 0,
                 $"[B] 付得起、无动作行 → mask={mB}（期望 目标不合法=4；若代价闸另拦则打印）");
@@ -143,7 +146,7 @@ namespace TideSim
                 var pool3 = core.ElementPool.GetPool(me3);
                 pool3.TempElements.Clear();
                 if (cost3 != null)
-                    pool3.TempElements[ManaType.Any] = (int)Math.Ceiling(cost3.Total);
+                    foreach (var c in cost3.NonzeroColors()) pool3.TempElements[c] = (int)Math.Ceiling(cost3[c]);
                 var (mF, fF) = CardPlayability.Evaluate(core, me3, card3, hasActionRow: true);
                 Console.WriteLine($"    [F] 带代价卡 {payloadCard.CardName}（空场）→ mask={mF} fixable={fF}"
                     + "（参考读数、不设断言；代价位断言见 [G]）");
@@ -201,16 +204,16 @@ namespace TideSim
                     if (top5 == null) break;
                     zm5.MoveCard(top5, me5, Zone.Deck, Zone.Hand);
                 }
-                // 墓地放一张（范围外区：应恒 0——旧实现按 controller 判会把墓地卡写成 4/1）
-                var toGrave = zm5.GetCards(me5, Zone.Hand).LastOrDefault();
-                if (toGrave != null) zm5.MoveCard(toGrave, me5, Zone.Hand, Zone.Graveyard);
+                // 除外区放一张（范围外区：应恒 0——旧实现按 controller 判会把区外卡写成 4/1）。
+                // 2026-12-25 定稿版：墓地移除，区外样本改落 Zone.Exile（观测 zoneKind=9，TideObservation.ZoneKindOf）。
+                var toExile = zm5.GetCards(me5, Zone.Hand).LastOrDefault();
+                if (toExile != null) zm5.MoveCard(toExile, me5, Zone.Hand, Zone.Exile);
                 // 清空临时元素（不 Clear 字典：WriteGlobals g[17..22] 直接索引四色键，字典缺键会抛
                 //  KeyNotFound——生产侧从未 Clear/Remove，这里按值清零以保持同一字典形态）
                 var pool5 = core.ElementPool.GetPool(me5);
                 foreach (var key in pool5.TempElements.Keys.ToList()) pool5.TempElements[key] = 0;
                 for (int i = 0; i <= (int)ManaType.Green; i++)
                     if (!pool5.TempElements.ContainsKey((ManaType)i)) pool5.TempElements[(ManaType)i] = 0;
-                if (!pool5.TempElements.ContainsKey(ManaType.Any)) pool5.TempElements[ManaType.Any] = 0;
 
                 var obs = TideObservation.Build(core, me5, false, null);
                 var legal = new LegalActionEnumerator();
@@ -218,7 +221,7 @@ namespace TideSim
                 obs.FillPlayability(core, me5, legal);
 
                 int handRows = 0, handCost = 0, deckRows = 0, deckBad = 0;
-                int graveRows = 0, graveBad = 0, oppRows = 0, oppBad = 0;
+                int exileRows = 0, exileBad = 0, oppRows = 0, oppBad = 0;
                 for (int s = 0; s < TideObservation.MaxCardsTotal; s++)
                 {
                     int b = s * TideObservation.NCard;
@@ -233,15 +236,15 @@ namespace TideSim
                         if ((mask & CardPlayability.ReasonCost) != 0) handCost++;
                     }
                     else if (own && (zk == 6 || zk == 7)) { deckRows++; if (mask != 0 || fix != 0) deckBad++; }
-                    else if (own && zk == 3) { graveRows++; if (mask != 0 || fix != 0) graveBad++; }
+                    else if (own && zk == 9) { exileRows++; if (mask != 0 || fix != 0) exileBad++; } // 9=除外区
                     else if (!own) { oppRows++; if (mask != 0 || fix != 0) oppBad++; }
                 }
                 Console.WriteLine($"    [H] 行数：手牌={handRows}（费用不足 {handCost}）牌库块={deckRows} "
-                    + $"墓地={graveRows} 对方={oppRows}");
+                    + $"除外区={exileRows} 对方={oppRows}");
                 Assert(handRows > 0 && handCost == handRows,
                     $"[H] 空池 → 己方手牌 [158] 全含费用不足位（{handCost}/{handRows}）");
                 Assert(deckRows > 0 && deckBad == 0, $"[H] 牌库块范围外恒 0（{deckRows} 行，越界 {deckBad}）");
-                Assert(graveBad == 0, $"[H] 墓地范围外恒 0（{graveRows} 行，越界 {graveBad}）");
+                Assert(exileRows > 0 && exileBad == 0, $"[H] 除外区范围外恒 0（{exileRows} 行，越界 {exileBad}）");
                 Assert(oppBad == 0, $"[H] 对方卡恒 0（{oppRows} 行，越界 {oppBad}）");
             }
 
@@ -250,4 +253,3 @@ namespace TideSim
         }
     }
 }
-

@@ -57,7 +57,7 @@ namespace CardCore
         /// 不限张数/次数；张数受**各自**地牌槽上限约束（2026-10-15 定案：全局同步曲线
         /// min(全局回合,10)+成长加值无封顶——每次回合开始双方同步 +1，先后手无差）。
         /// colorChoice（2026-10-11 锁色定案）：从卡费颜色（红/蓝/绿/灰）中自选锁定产色，
-        /// null=缺省主色（份额最多色）；后续生成固定，付费时系统按账单自动横置。
+        /// null=缺省主色（份额最多色）；后续生成固定，付费时系统按账单自动体力。
         /// </summary>
         public static bool AddToElementPool(GameCore core, Player player, Card card, ManaType? colorChoice = null)
             => AddToElementPool(core, player, card, colorChoice, out _);
@@ -105,42 +105,11 @@ namespace CardCore
         // 强制动作（无速度交互），不再有玩家手动产色操作；产色口收敛到
         // ElementPool.TryPayCostWithAutoTap / TryPayBillWithAutoTap。
 
-        /// <summary>
-        /// 主阶段：发动英雄技能（2026-10-15 改版：技能=法术，每回合一次；2026-11-29 起恰好 1 效果、不能抉择）。
-        /// 逻辑全在 HeroSkillSystem.ActivateAsync（守卫+计费+效果）；effectIndex 缺省 0（单效果卡免抉择）。
-        /// 操控回合锁闸（2026-11-30）：被锁回合拒绝。
-        /// </summary>
-        public static async Cysharp.Threading.Tasks.UniTask<bool> ActivateHeroSkill(GameCore core, Player player, int effectIndex = 0)
-        {
-            if (RejectIfTurnLocked(core, player, out _)) return false; // 操控回合锁闸（2026-11-30）
-            return await HeroSkillSystem.ActivateAsync(core, player, effectIndex);
-        }
-
-        /// <summary>带原因版（2026-11-03 失败提示细化）：技能发动全链同步（见 ActivateAsync 尾注），
-        /// UI/网络泵线程直调同步核读拒绝文案。暂停闸（2026-11-21 通用暂停系统）前置。</summary>
-        public static bool ActivateHeroSkill(GameCore core, Player player, int effectIndex, out string reason)
-            => RejectIfPaused(core, out reason) ? false
-            : RejectIfTurnLocked(core, player, out reason) ? false // 操控回合锁闸（2026-11-30）
-            : HeroSkillSystem.TryActivateSkill(core, player, effectIndex, out reason);
-
-        /// <summary>动态数量/预选版（2026-11-14）：技能主动效果发动前已选目标与动态数量——
-        /// 预检与结算扣费按 base×N（与法术施放同口径）。暂停闸前置（2026-11-21）。</summary>
-        public static bool ActivateHeroSkill(GameCore core, Player player, int effectIndex,
-            List<Entity> targets, IReadOnlyList<int> dynamicCounts, out string reason)
-            => RejectIfPaused(core, out reason) ? false
-            : RejectIfTurnLocked(core, player, out reason) ? false // 操控回合锁闸（2026-11-30）
-            : HeroSkillSystem.TryActivateSkill(core, player, effectIndex, targets, dynamicCounts, out reason);
-
-        /// <summary>交互参数版（2026-11-19 P1 v0.3）：interaction=声明期移动落格/宣言卡名——
-        /// 随技能发动入栈（LAE 移动/宣言行/驱动透传）；null=旧行为。暂停闸前置（2026-11-21）。</summary>
-        public static bool ActivateHeroSkill(GameCore core, Player player, int effectIndex,
-            List<Entity> targets, IReadOnlyList<int> dynamicCounts, InteractionParams interaction, out string reason)
-            => RejectIfPaused(core, out reason) ? false
-            : RejectIfTurnLocked(core, player, out reason) ? false // 操控回合锁闸（2026-11-30）
-            : HeroSkillSystem.TryActivateSkill(core, player, effectIndex, targets, dynamicCounts, interaction, out reason);
+        // ActivateHeroSkill 四重载已删（2026-12-25 定稿版移除角色技能系统——HeroSkillSystem 整链退役）。
 
         /// <summary>
-        /// 主阶段：横置带地牌特性的生物产 1 元素（2026-09-13 英雄技能·培育赋予的特性）。
+        /// 主阶段：带地牌特性的生物消耗 1 点体力产 1 元素（2026-09-13 英雄技能·培育赋予的特性；
+        /// 2026-12-25 定稿版体力规则：横置改耗体，方法名沿用）。
         /// 颜色随该生物费用构成（多色时自动取首个有份额的颜色；无费用→灰）。
         /// </summary>
         public static bool TapCreatureForElement(GameCore core, Player player, Card creature)
@@ -150,7 +119,7 @@ namespace CardCore
             if (core.TurnEngine.TurnPlayer != player) return false;
             if (RejectIfTurnLocked(core, player, out _)) return false; // 操控回合锁闸（2026-11-30）
             if (core.TurnEngine.CurrentPhase?.Phase != PhaseType.Main) return false;
-            if (!creature.IsAlive || creature.IsTapped()) return false;
+            if (!CardCore.Attribute.StaminaRules.CanSpendStamina(creature, CardCore.Attribute.StaminaRules.AttackCost)) return false; // 行动许可 ∧ 体力 ≥1
             if (!creature.HasKeyword(Attribute.KeywordRules.LandTrait)) return false;
             if (creature.GetController() != player) return false;
 
@@ -175,10 +144,10 @@ namespace CardCore
             }
 
             // 产色落**临时钱包**（任一回合结束清空）；2026-11-21 持有钳：入账走 CreditTempWallet
-            // 单源（每类型余额封顶地牌上限）——顶格时实发 0 不发事件，横置本身仍照常完成。
+            // 单源（每类型余额封顶地牌上限）——顶格时实发 0 不发事件，体力本身仍照常消耗。
             // 事件走 core.PublishEvent 路由路径（Trigger/Layer 引擎可见——AddMana 直发 EventManager
             // 会绕开，故不换路）。
-            creature.Tap();
+            CardCore.Attribute.StaminaRules.SpendStamina(creature, 1, "生物产色");
             int granted = core.ElementPool.CreditTempWallet(player, type, 1);
             if (granted > 0)
                 core.PublishEvent(new ElementPoolGainEvent

@@ -183,8 +183,8 @@ namespace SynergyUI
                     MakeAtomCard(slot, atom, i, SelKind.Parallel);
                     if (atom.branch != null
                         && (BranchSettleKind)atom.branch.settle == BranchSettleKind.Engine
-                        && (BranchEngineKind)atom.branch.engine != BranchEngineKind.DeathToll)
-                        atom.branch = null; // 引擎载荷不配普通原子（DeathToll 增幅标记例外）
+                        )
+                        atom.branch = null; // 引擎载荷不配普通原子（2026-12-26：DeathToll 例外已随开关清除移除）
                     if (ReferenceEquals(atom, branchAtom))
                     {
                         MakeGateCard(slot, atom);
@@ -215,7 +215,7 @@ namespace SynergyUI
         // 充能不再是卡上原子效果（原子表行已删，原子库本就不列系统位行），效果合成器无充能形态可言。
 
         /// <summary>图内是否含引擎载荷（settle=Engine——步骤/扁平双扫）：引擎=无上限触发，
-        /// 2026-11-13 收口后只有结界可挂（生物没有耐久对价）——宿主闸据此拒生物，不再豁免。</summary>
+        /// 2026-11-13 收口后只有建筑可挂（生物没有耐久对价）——宿主闸据此拒生物，不再豁免。</summary>
         private static bool GraphHasEnginePayload(EffectGraphData g)
         {
             if (g?.steps != null)
@@ -228,9 +228,9 @@ namespace SynergyUI
                         return true;
             return false;
         }
-        /// <summary>宿主时机档位闸（2026-12-03 大改 + 用户确认「结界仍禁主动」）：生物/结界都可挂
-        /// 全部自动时机（含一回合多次，生物触发横置/结界扣耐久）；结界禁主动与生物动作族；
-        /// 法术仅登场（一次性形态）。违规=保存禁用。效果库模式无宿主不查。</summary>
+        /// <summary>宿主时机档位闸（2026-12-03 大改 + 用户确认「建筑仍禁主动」）：生物/建筑都可挂
+        /// 全部自动时机（含一回合多次，生物触发横置/建筑扣耐久）；建筑禁主动与生物动作族；
+        /// 奇迹仅登场（一次性形态）。违规=保存禁用。效果库模式无宿主不查。</summary>
         private string HostTimingTierError()
         {
             if (_editingCard == null) return null;
@@ -241,28 +241,28 @@ namespace SynergyUI
                 || t == TriggerTiming.Activate_Response)
             {
                 if (_editingCard.Supertype == Cardtype.Enchantment)
-                    return $"本卡宿主（{_editingCard.CardName}）禁主动效果——结界只挂自动/光环；"
-                           + "请改为生物/法术宿主，或把效果改为自动/光环";
+                    return $"本卡宿主（{_editingCard.CardName}）禁主动效果——建筑只挂自动/光环；"
+                           + "请改为生物/奇迹宿主，或把效果改为自动/光环";
                 return null; // 主动档无时机（现付）
             }
             string zh = TimingZh.TryGetValue(t, out var name) ? name : t.ToString();
             if (_editingCard.Supertype == Cardtype.Enchantment && EffectEligibility.IsTapAnchoredTiming(t))
                 return $"本卡宿主（{_editingCard.CardName}）挂不住生物动作时机「{zh}」——攻/守/横置/重置只有生物会做"
-                       + "（结界不横置、不宣言攻击）；请改一回合一次/稀有/一回合多次时机，或把卡改为生物";
+                       + "（建筑不横置、不宣言攻击）；请改一回合一次/稀有/一回合多次时机，或把卡改为生物";
             if (_editingCard.Supertype == Cardtype.Spell && t != TriggerTiming.OnPlay)
-                return $"本卡宿主（{_editingCard.CardName}）是一次性法术，只能挂「登场」时机；"
-                       + "请改登场，或改为生物/结界宿主";
+                return $"本卡宿主（{_editingCard.CardName}）是一次性奇迹，只能挂「登场」时机；"
+                       + "请改登场，或改为生物/建筑宿主";
             return null;
         }
-        /// <summary>宿主×光环形态闸（2026-12-03；2026-12-13 连接光环开放生物载体）：只剩法术禁一切光环
-        /// ——连接光环（LinkAura）/范围光环（RangeAura，仪典/属性降低）生物、结界都可挂
+        /// <summary>宿主×光环形态闸（2026-12-03；2026-12-13 连接光环开放生物载体）：只剩奇迹禁一切光环
+        /// ——连接光环（LinkAura）/范围光环（RangeAura，仪典/属性降低）生物、建筑都可挂
         ///（旧「生物只禁连接光环」分支删除）。
         /// 库入口另有 HostBlocksAura 拦截；本闸兜住「载入旧数据/直改宿主」路径，违规=保存禁用。</summary>
         private string HostAuraShapeError()
         {
             if (_editingCard == null || !IsAuraMode(_mode)) return null;
             if (_editingCard.Supertype == Cardtype.Spell)
-                return "法术不能挂光环（只挂主动效果）——切回主动形态或改为生物/结界宿主";
+                return "奇迹不能挂光环（只挂主动效果）——切回主动形态或改为生物/建筑宿主";
             return null;
         }
         // ======================================== 槽位选中（右侧点击=替换选中槽） ========================================

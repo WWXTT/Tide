@@ -48,7 +48,6 @@ namespace CardCore.Effects
             { CounterRules.HalveShieldCounter, "减半盾" },
             { CounterRules.NullShieldCounter, "全免盾" },
             { CounterRules.LifeFloorCounter, "生命锁" },
-            { CounterRules.DeathTollCounter, "死亡计数" },
         };
 
         /// <summary>标签查询：短标签表 → 未列出回落 CounterSpec.DisplayName（长度 &gt; 4 取前 4 字）；

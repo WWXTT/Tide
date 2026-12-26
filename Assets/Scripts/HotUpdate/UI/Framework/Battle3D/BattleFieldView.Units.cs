@@ -22,15 +22,15 @@ namespace SynergyUI
             public GameObject ModelPrefab;   // 模型来源 prefab（对象池键；占位胶囊=null 不池化）
             public IUnitAnimator Anim;        // 动作驱动（人形=HumanoidUnitAnimator）；占位胶囊、没挂人形控制器的模型为 null
             // 三槽读数（2026-10-26 头顶数值迁格定案；2026-12-14 改 UGUI 世界跟随 + ACard 图标徽章）：
-            // 生物=左 StatPlate_atk 攻/右 StatPlate_life 血、无生命单位（结界）=中 StatPlate_barrier
-            // 耐久——BattleWorldUi 池化徽章跟随单位，不再生成平铺 3D TMP。对手生物攻防与结界耐久
+            // 生物=左 StatPlate_atk 攻/右 StatPlate_life 血、无生命单位（建筑）=中 StatPlate_barrier
+            // 耐久——BattleWorldUi 池化徽章跟随单位，不再生成平铺 3D TMP。对手生物攻防与建筑耐久
             // 均保留（2026-12-14 用户澄清：取消的是对手三个动作按钮，不是属性读数）。
             public BattleWorldStatLabel StatAtk, StatLife, StatMid;
             // AC/FX/DC 头顶能力图标簇（2026-11-23 改版；2026-12-14 生物规则）：wrapper 子件随单位位移/演出
             // 跟随；未横置生物仅显示可用按钮（不可用直接隐藏，横置=整簇隐藏）、可用=全彩+点击面开。
             // 2026-12-14 用户定案：仅己方生物建簇（对手生物不显示攻击/守卫/发动三按钮）；
             // 己方状态单源=BattleScreen.ReconcileTileButtons 每帧推（主阶段/守卫窗/待发奖励交互真源）。
-            // 结界/装备无能力概念不建。
+            // 建筑/装备无能力概念不建。
             public BattleUnitAbilityIcons AbilityIcons;
             public float StatsHeightY = 1.35f; // 头顶锚高（包围盒顶+余量·旧读数位）：浮字基线/图标簇锚用
             public int X, Z;
@@ -39,8 +39,8 @@ namespace SynergyUI
                                              // Dead 会被 HoldForEffectDeath 在死亡事件期早锁，链化后伤害
                                              // 演出执行时 Dead 常 true 但碎裂尚未开演=受击照放）
             public int Owner;                 // 归属 0/1（头注视敌我分辨）
-            public float ModelYaw;            // 模型层对敌本地偏航（2026-10-15 定案：朝向归模型层；结界=箭头净朝向 180/0）
-            public bool IsCreature = true;    // 生物才作注视目标（结界建筑不参与对视）
+            public float ModelYaw;            // 模型层对敌本地偏航（2026-10-15 定案：朝向归模型层；建筑=箭头净朝向 180/0）
+            public bool IsCreature = true;    // 生物才作注视目标（建筑建筑不参与对视）
             public float LookHeight = 0.6f;   // 注视点高度（包围盒胸口位估算）
             public Func<Vector3?> LookPin;    // 战斗注视钉（编舞器）：非空优先于待机注视
             public int IdleGazeVer;           // 待机注视缓存版本（_gazeVersion 对账递增——版本不符才重扫最近敌人）
@@ -58,7 +58,7 @@ namespace SynergyUI
             public int? BasePower, BaseLife;
             public int StatsVersion;
             public bool StatsHeld;            // 战斗演出数值冻结：命中节拍释放并滚动落值
-            public bool DurabilityOnly;       // 无生命单位（结界，2026-10-16）：只显耐久值（中槽），不显 攻/血 对（侧槽）
+            public bool DurabilityOnly;       // 无生命单位（建筑，2026-10-16）：只显耐久值（中槽），不显 攻/血 对（侧槽）
 
             /// <summary>对账写入口：冻结期只更新目标值；否则值变化滚动过渡（0.4s 缓出，逐格推进）。</summary>
             public void SetStatsValues(int power, int life, int armor, int? basePower, int? baseLife)
@@ -111,7 +111,7 @@ namespace SynergyUI
 
             private void WriteStats(int p, int l, int a)
             {
-                // 无生命单位（结界）：Life 即耐久层数，写中槽；生物攻/血写左右侧槽（2026-10-26 迁格）
+                // 无生命单位（建筑）：Life 即耐久层数，写中槽；生物攻/血写左右侧槽（2026-10-26 迁格）
                 if (DurabilityOnly)
                 {
                     StatMid?.SetText(StatSpan(l, BaseLife) + ArmorSuffix(a));
@@ -234,10 +234,10 @@ namespace SynergyUI
             // 2026-12-14 用户定案「行动后横置」：演出 hold（出击/守卫/受击/归位）期间只记录目标，
             // 卡背朝向冻结；ReleaseUnit 放票后才平滑转向（UnitCardPlate.SetTappedHold）。
             v.CardPlate?.SetTappedHold(IsHeld(card.RuntimeId));
-            v.CardPlate?.SetTapped(card.IsTapped);
+            v.CardPlate?.SetTapped(card.IsExhausted); // 2026-12-25 体力规则：力竭（原横置）承担卡背翻转视觉
             // 横置停随机待机（2026-12-14）：只维持基础呼吸待机，解横置/重置后恢复随机小动作；
             // 与脚下卡背牌朝向同一引擎真值（card.IsTapped）。
-            v.Anim?.SetTapped(card.IsTapped);
+            v.Anim?.SetTapped(card.IsExhausted);
         }
 
         /// <summary>死亡↔复活基础态驱动（2026-12-13 超长方法拆分：原 ReconcileUnit 的「死亡↔复活段」）：
@@ -247,7 +247,7 @@ namespace SynergyUI
         {
             // 死亡↔复活（驱动基础态）：死亡翻转只落一次记账（v.Dead 锁存）；
             // 非 hold 的死亡走通用退场演出（生物=倒地——非人形碎裂散落/人形死亡片段——驻留片刻即收，
-            // 结界等无 rig 单位整身沉降入板面——2026-10-17 砍掉滚墓+自旋段，退场不再去墓地格）
+            // 建筑等无 rig 单位整身沉降入板面——2026-10-17 砍掉滚墓+自旋段，退场原地收）
             if (card.IsDead && !v.Dead)
             {
                 v.Dead = true;
@@ -269,14 +269,14 @@ namespace SynergyUI
         /// <summary>引擎真值刷视觉件（2026-12-13 超长方法拆分：原 ReconcileUnit 的「数值+图标推送段」）：
         /// 生命读数喂真值（无生命单位生命位=耐久层数，DurabilityOnly 同口径）；死亡经
         /// SetStatsVisible(false) 整簇灭、复活由推送复原。2026-12-14 用户澄清：对手生物攻防与
-        /// 对手结界耐久均保留显示；取消的只是对手三个动作按钮（对手生物不建 AbilityIcons）。
+        /// 对手建筑耐久均保留显示；取消的只是对手三个动作按钮（对手生物不建 AbilityIcons）。
         /// 己方按钮由 BattleScreen.ReconcileTileButtons 每帧推交互级真源。</summary>
         private void ReconcileUnitStats(BattleCardView card, UnitVisual v)
         {
             if (card.Runtime != null)
             {
-                // 无生命单位（结界/装备，DurabilityOnly 同口径）：生命位喂耐久层数——_life 恒 0，
-                // 耐久真源=指示物（2026-10-16 修；持续型结界无层=显 0）
+                // 无生命单位（建筑/装备，DurabilityOnly 同口径）：生命位喂耐久层数——_life 恒 0，
+                // 耐久真源=指示物（2026-10-16 修；持续型建筑无层=显 0）
                 int statLife = card.Type != Cardtype.Creature
                     ? card.Runtime.Counters?.FirstOrDefault(c => c.Key == CardCore.Attribute.CounterRules.DurabilityCounter)?.Value ?? 0
                     : card.Runtime.Life;
@@ -293,24 +293,24 @@ namespace SynergyUI
             wrapper.transform.position = UnitAnchor(card.X, card.Z);
             wrapper.transform.rotation = Quaternion.identity; // 朝向归模型层（2026-10-15）：wrapper 只承载位移/演出旋转
 
-            // 结界（2026-12-14 改版：BattleEnchant.prefab 已删除）：直接实例化真实建筑模型
-            //（立绘名命中结界建筑库 → 按卡 ID 哈希兜底建筑），光环环拆成独立 BattleAuraRing 子件；
+            // 建筑（2026-12-14 改版：BattleEnchant.prefab 已删除）：直接实例化真实建筑模型
+            //（立绘名命中建筑建筑库 → 按卡 ID 哈希兜底建筑），光环环拆成独立 BattleAuraRing 子件；
             // 连接箭头不再挂模型，改由 ReconcileCreatureArrows 在六边形地格上铺正三角面片。
-            // 非结界返回 null=回落怪兽模型解析；结界建筑库全空=内部占位胶囊兜底。
+            // 非建筑返回 null=回落怪兽模型解析；建筑建筑库全空=内部占位胶囊兜底。
             var enchant = TryCreateEnchantmentUnit(card, wrapper, owner);
-            if (enchant != null) return enchant; // 非结界=回落怪兽模型解析
+            if (enchant != null) return enchant; // 非建筑=回落怪兽模型解析
 
             BuildUnitModel(card, owner, wrapper, out GameObject model, out IUnitAnimator anim, out GameObject modelPrefab);
 
             // 生物模型不投真影（2026-10-26 用户定案：光追阴影闪烁收口）——RTAS/阴影图双路按
-            // shadowCastingMode=Off 自动排除；脚下以 UnitBlobShadow 贴地软圆片代替（结界/
+            // shadowCastingMode=Off 自动排除；脚下以 UnitBlobShadow 贴地软圆片代替（建筑/
             // 角色柱/卡堆不动，仅生物——占位胶囊同为生物占位一并处理）
             foreach (var r in model.GetComponentsInChildren<Renderer>(true))
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             UnitBlobShadow.Attach(wrapper.transform, card.X, card.Z);
 
             // 脚下卡背指示牌（2026-11-03 横置视觉改版）：竖直=可用、横置=原地旋 90°——
-            // 仅生物（结界走建筑早退分支，无横置概念不挂）。2026-12-15 用户定案：卡背挂战场根
+            // 仅生物（建筑走建筑早退分支，无横置概念不挂）。2026-12-15 用户定案：卡背挂战场根
             //（与模型根同级），不挂模型/wrapper 下；位姿钉数据格，不随出击飞行/守卫赴挡/受击退让/归位走
             var plate = UnitCardPlate.Attach(wrapper.transform, card.X, card.Z);
 
@@ -322,10 +322,10 @@ namespace SynergyUI
             return uv;
         }
 
-        /// <summary>结界真实建筑装配（2026-12-14：BattleEnchant.prefab 删除后直落建筑库）：立绘名命中
-        /// 结界建筑库 → 同名建筑 prefab；未命中按卡 ID 稳定哈希取兜底建筑；建筑库全空才临时胶囊。
+        /// <summary>建筑真实建筑装配（2026-12-14：BattleEnchant.prefab 删除后直落建筑库）：立绘名命中
+        /// 建筑建筑库 → 同名建筑 prefab；未命中按卡 ID 稳定哈希取兜底建筑；建筑库全空才临时胶囊。
         /// 不再有圆锥/箭头底座；光环环另挂独立 BattleAuraRing 子件（FitTo 建筑包围盒），箭头由地格面片
-        /// ReconcileCreatureArrows 统一处理。装配完成即 FinishUnit 收尾返回；非结界返回 null。</summary>
+        /// ReconcileCreatureArrows 统一处理。装配完成即 FinishUnit 收尾返回；非建筑返回 null。</summary>
         private UnitVisual TryCreateEnchantmentUnit(BattleCardView card, GameObject wrapper, int owner)
         {
             if (card.Type != Cardtype.Enchantment) return null;
@@ -350,8 +350,8 @@ namespace SynergyUI
             }
             else
             {
-                // 建筑库为空/加载失败的兜底（正常不会进）：占位胶囊，不给结界回落怪兽模型。
-                Debug.LogWarning($"[BattleField] 结界 {card.Name}({card.CardId}) 建筑库无可用建筑——占位胶囊");
+                // 建筑库为空/加载失败的兜底（正常不会进）：占位胶囊，不给建筑回落怪兽模型。
+                Debug.LogWarning($"[BattleField] 建筑 {card.Name}({card.CardId}) 建筑库无可用建筑——占位胶囊");
                 model = GameObject.CreatePrimitive(PrimitiveType.Capsule);
                 Object.Destroy(model.GetComponent<Collider>());
                 model.transform.SetParent(wrapper.transform, false);
@@ -377,7 +377,7 @@ namespace SynergyUI
                 }
             }
 
-            Debug.Log($"[BattleField] 结界 {card.Name}({card.CardId}) 建筑={(buildingPrefab == null ? "无（占位胶囊）" : buildingPrefab.name + (byFallback ? "（立绘未命中建筑库，按卡 ID 哈希兜底）" : ""))}"
+            Debug.Log($"[BattleField] 建筑 {card.Name}({card.CardId}) 建筑={(buildingPrefab == null ? "无（占位胶囊）" : buildingPrefab.name + (byFallback ? "（立绘未命中建筑库，按卡 ID 哈希兜底）" : ""))}"
                       + $"（箭头={(HexDirection)card.ArrowDirs} 地格面片；光环环={(card.HasAura ? "亮" : "无")}）");
             var ve = FinishUnit(card, wrapper.transform, model, null, owner);
             ve.ModelYaw = owner == 0 ? 180f : 0f;
@@ -494,7 +494,7 @@ namespace SynergyUI
                 () => { }); // 模型消融自显——回调仅节拍通知（保留契约供外部观察）
         }
 
-        /// <summary>单位装配收尾（结界/生物两路汇流）：生物=左攻/右血·结界=中槽耐久（ACard 风格
+        /// <summary>单位装配收尾（建筑/生物两路汇流）：生物=左攻/右血·建筑=中槽耐久（ACard 风格
         /// StatPlate 徽章，槽位=旧格前三键位，跟随 wrapper）；头顶锚高=实际包围盒顶+余量
         /// （体型分档后各模型高低不一——浮字基线/动作按钮锚仍按头顶口径）；生物挂头注视供应商
         /// （2026-10-15 战场接线：待机=最近敌方生物→对方角色，战斗注视钉优先——见 ResolveGazeOf）。</summary>
@@ -522,13 +522,13 @@ namespace SynergyUI
                 Dead = card.IsDead,
                 Owner = owner,
                 IsCreature = card.Type != Cardtype.Enchantment,
-                DurabilityOnly = card.Type != Cardtype.Creature, // 无生命单位（结界/装备）只显耐久（2026-10-16）
+                DurabilityOnly = card.Type != Cardtype.Creature, // 无生命单位（建筑/装备）只显耐久（2026-10-16）
                 LookHeight = lookY,
                 StatsHeightY = textY,
             };
             CreateStatSlotLabels(card, v);
             // 2026-12-14 用户定案：对手生物不建能力按钮（攻击/守卫/发动三钮取消）；仅己方生物建簇。
-            // 对手攻防读数与结界耐久仍是显示目标（见 CreateStatSlotLabels）。
+            // 对手攻防读数与建筑耐久仍是显示目标（见 CreateStatSlotLabels）。
             if (v.IsCreature && owner == 0)
             {
                 v.AbilityIcons = new BattleUnitAbilityIcons();
@@ -541,7 +541,7 @@ namespace SynergyUI
 
         // ---- 读数三槽（2026-10-26 头顶数值迁格定案；2026-12-14 改 UGUI 世界跟随）----
         // 槽位=原格前三键位（相对单位脚的偏移）：Attack 左 / Defense 右 / Activate 中——生物攻/血
-        // 占两侧、结界耐久占中间；BattleWorldUi 标签跟随 wrapper 投影，不再平铺在 tile 上。
+        // 占两侧、建筑耐久占中间；BattleWorldUi 标签跟随 wrapper 投影，不再平铺在 tile 上。
         // 2026-10-30 地块 mesh×1.2 联动：三槽局部值同步 ×1.2。
         private static readonly Vector3 AtkSlotLocal = new Vector3(-0.72f, 0.02f, -0.54f);
         private static readonly Vector3 LifeSlotLocal = new Vector3(0.72f, 0.02f, -0.54f);
@@ -550,7 +550,7 @@ namespace SynergyUI
         // sprite 加载口）整链退役——sprite 加载与三态渲染单源迁 BattleUnitAbilityIcons（生物建簇见
         // FinishUnit；角色=SetHeroIconStates 惰性建）。摆位/尺寸（0.34 边长·槽距 0.45）走查后可调
 
-        /// <summary>按单位类型取 ACard 风格图标徽章（2026-12-14：结界=中槽 StatPlate_barrier 耐久；
+        /// <summary>按单位类型取 ACard 风格图标徽章（2026-12-14：建筑=中槽 StatPlate_barrier 耐久；
         /// 生物=左 StatPlate_atk 攻/右 StatPlate_life 血）。徽章跟随 wrapper（单位演出位移/受击移动
         /// 同步），由 BattleWorldUi 池分配；未装台/缺 prefab=空挂或降级文本。对手生物的攻防读数
         /// 同样保留（2026-12-14 用户澄清：只取消对手三个动作按钮）。</summary>
@@ -588,7 +588,7 @@ namespace SynergyUI
         }
 
         /// <summary>按引擎卡取该单位的读数 TMP（2026-12-14 起为 UI 跟随标签的 TMP 组件，§2.1 tmp: 词
-        /// 旧调用口保留）：死亡隐藏/结界单槽等情形按在位槽返回（空数组=无标签，调用方回落宿主包围盒）。</summary>
+        /// 旧调用口保留）：死亡隐藏/建筑单槽等情形按在位槽返回（空数组=无标签，调用方回落宿主包围盒）。</summary>
         public bool TryGetUnitTmpLabels(Card card, out List<TMP_Text> labels)
         {
             labels = null;
@@ -618,7 +618,7 @@ namespace SynergyUI
         // ======================================== 头顶能力图标簇·状态推送口（2026-11-23 改版） ========================================
         // 状态单源：仅己方生物/角色=BattleScreen.ReconcileTileButtons 每帧推（主阶段/守卫窗/待发
         // 奖励——交互级真源）。对手生物不建图标簇（2026-12-14：攻击/守卫/发动三按钮不显示；
-        // 对手攻防读数与结界耐久照常显示）。
+        // 对手攻防读数与建筑耐久照常显示）。
 
         private BattleUnitAbilityIcons _heroIcons; // 角色头顶图标簇（惰性建——柱/读数就位才挂；Map 总根钉世界位）
 

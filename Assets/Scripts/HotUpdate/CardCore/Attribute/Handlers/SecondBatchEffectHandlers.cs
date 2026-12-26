@@ -63,7 +63,7 @@ namespace CardCore.Attribute.Handlers
 
             // 时点接线定案：控制权变更事件改走统一路由（直发总线会让 TriggerEngine 收不到），
             // 并补发入场事件（Source=ControlChange）——OnSummon/OnOtherCreatureEnter 观察者可见。
-            // 不重置入场状态：卡已在场，保持横置状态与关键词现状。
+            // 不恢复体力入场状态：卡已在场，保持体力状态与关键词现状。
             PublishRouted(new AttrControlChangeEvent
             {
                 Target = card,
@@ -82,7 +82,7 @@ namespace CardCore.Attribute.Handlers
             {
                 Card = card,
                 Controller = newController,
-                Tapped = card._isTapped,
+                    Tapped = false, // 墓碑载荷：生物横置已移除
                 FromZone = Zone.Battlefield,
                 Source = EnterSource.ControlChange
             });
@@ -162,38 +162,41 @@ namespace CardCore.Attribute.Handlers
 
     // ======================= 状态变更 =======================
 
-    /// <summary>横置</summary>
+    /// <summary>消耗体力（2026-12-25 定稿版：原「横置」改义——目标失去 {value} 点体力，缺省 1；
+    /// 余额不够扣到 0 即力竭；不受行动许可闸——它是施加方的负面效果）。</summary>
     public class TapHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.Tap;
 
         public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
         {
+            int amount = Math.Max(1, context.GetValueAfterModifiers(effect.Value));
             foreach (var target in context.Targets)
             {
-                target.Tap();
-                PublishEvent(new TapEvent { TappedEntity = target, IsUntapping = false });
+                if (!(target is Card card) || card.GetMaxStamina() <= 0) continue;
+                card._stamina = Math.Max(0, card._stamina - amount);
+                PublishEvent(new StaminaSpentEvent { TappedEntity = card, Amount = amount, Remaining = card._stamina, Reason = "被消耗体力" });
             }
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "横置目标";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => $"消耗{{target}} {Math.Max(1, effect.Value)} 点体力";
     }
 
-    /// <summary>重置（解除横置）</summary>
+    /// <summary>激励（2026-12-25 定稿版：原「重置/解除横置」改义——恢复目标 {value} 点体力，缺省 1，封顶上限）。</summary>
     public class UntapHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.Untap;
 
         public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
         {
+            int amount = Math.Max(1, context.GetValueAfterModifiers(effect.Value));
             foreach (var target in context.Targets)
             {
-                target.Untap();
-                PublishEvent(new UntapEvent { UntappedEntity = target });
+                if (target is Card card) card.RestoreStamina(amount, "激励");
             }
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "重置目标";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => $"恢复{{target}} {Math.Max(1, effect.Value)} 点体力";
     }
 
     // ======================= 资源转化 =======================
@@ -258,7 +261,7 @@ namespace CardCore.Attribute.Handlers
     }
 
     /// <summary>减益解除（2026-10-13，白2=净化−1；原子表行名「净化」）：移除目标全部**负面**指示物
-    ///（ClearNegative 极性口径——正面/中性保留，与驱散全清分野）；横置不在此恢复。
+    ///（ClearNegative 极性口径——正面/中性保留，与驱散全清分野）；体力不在此恢复。
     /// 中性变形指示物不受影响（临摹状态在）。系统指示物不清（用户 2026-12-13 定案：系统指示物不受净化与
     /// 驱散影响——负面极性的过载只由 CardEffectBudget.OnNewTurn 移除，此前会被本原子剥掉）。</summary>
     public class RemoveDebuffsHandler : AtomicEffectHandlerBase

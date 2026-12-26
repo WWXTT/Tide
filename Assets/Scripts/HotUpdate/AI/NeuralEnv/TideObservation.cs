@@ -18,11 +18,12 @@ namespace CardCore.AI.NeuralEnv
     /// 槽位分配（每玩家 78 槽，共 156 槽 + 尾块 37 = 193；容量=引擎真值精确对齐）：
     ///   [0..9]   战场 Battlefield (10 = BattlefieldCapacityPerPlayer，单位区 5+5；2026-12-04 原场地格复用)
     ///   [10..23] 元素池 ElementPool (14 = 地牌槽编码容量护栏——2026-10-15 规则硬顶退役后仅编码上限；按色叠格)
-    ///   [24..35] 手牌 Hand (12 = 回合中溢出护栏；回合末上限 7 由 globals 表达)
-    ///   [36..65] 墓地 Graveyard (30 = v10 4→30 全量，新死优先：slot36=最新入墓；超出 30 截断)
-    ///   [66..68] 发动区 Activation (3，公开区/反制指向点；第 4+ 张不可编码)
-    ///   [69]     场地区 FieldZone (1，英雄技能卡)
-    ///   [70..77] 除外区 Exile (8 = v10 逐卡入册，区内时序 index0=最先放逐；超出 8 截断)
+    ///   [24..35] 手牌 Hand (12 = 编码护栏；2026-12-25 起无手牌上限，第 13+ 张仍可打出只是来源槽不编码)
+    ///   [36..65] 除外区溢出段 Exile overflow (30 = **v27 改义**：原墓地 Graveyard 槽——2026-12-25 墓地整链
+    ///            移除、卡牌去向一律除外区；除外区第 9..38 张落此段，zoneKind=3；超出 38 张截断)
+    ///   [66..68] 发动区 Activation (3，S3b 删发动区后恒零——布局不变免重训)
+    ///   [69]     场地区 FieldZone (1，恒空墓碑——2026-12-25 角色技能系统删除，技能卡不再编码)
+    ///   [70..77] 除外区主段 Exile (8 = v10 逐卡入册，区内时序 index0=最先放逐；zoneKind=9；第 9 张起进 [36..65])
     /// v9（2026-11-02 牌库双通道）：尾接己方牌库块 [156..185] 共 30 槽（仅决策座次方，无序集合
     /// 按内容哈希排序编码——见 WriteOwnDeck；对方牌库不进 cards_，走 g[50..57] 开局标签通道）。
     /// v21（2026-11-24 卡组分布与策略分界）：牌库块语义改「每种唯一卡一槽 + 卡特征 [157] 张数」
@@ -35,7 +36,8 @@ namespace CardCore.AI.NeuralEnv
     /// 位置特征 [66][67]：单位格=落位钉子+first-free（槽序≠格序，必须显式编码；
     /// 摧压溅射=左右同排）；地牌格=按色固定（LandCellOfElement——格坐标即锁色）。
     /// board=null 时单位位置降级 -1（不炸）；地牌格是纯几何不需 board。
-    /// 地牌横置态在 PooledCard 包装上（Card.IsTapped 恒 0，v2 失效维——本版从包装读）。
+    /// 地牌横置态在 PooledCard 包装上（本版从包装读）；生物 2026-12-25 横置改耗体后卡特征 [6]=力竭
+    ///（IsExhausted）、[7] canAttack 改读体力闸——见 WriteCardRow。
     /// </summary>
     public sealed partial class TideObservation
     {
@@ -144,7 +146,17 @@ namespace CardCore.AI.NeuralEnv
         // GreenPlan.LandBurnPriority 挑牌）；GreenCycle=14 扩 [4]modeIndex 0..3（0=旧两步/1=OpenT2/
         // 2=OpenT4/3=Payoff，整段内部执行）。卡特征 160/卡槽 191/动作 26 维/14 类型不变；
         // 卡表/效果/规则零改动（环境冻结 E16）。旧 checkpoint/ONNX/fixture 全部作废。
-        public const int LayoutVersion = 26; // v23 动作预测；v24 P2 globals→108；v25 战场 9→10（globals 110）；v26（2026-12-07）globals→115（+3 key 计数 + M1Done + M2KeyReady）。旧 checkpoint/ONNX/fixture 作废
+        // v27（2026-12-25 定稿版，三项迁移——旧 checkpoint/ONNX/fixture 作废）：
+        //   ① 槽 [36..65] 墓地改义**除外区溢出段**（zoneKind 3=除外溢出，与 9=除外主段同区；同卡只占一槽：
+        //      除外区 index0..7→[70..77]，8..37→[36..65]）；Zone.Graveyard 不再编码；
+        //   ② globals 死位置零：g[38..40]/g[42..44] 英雄技能三维（角色技能系统删除；**g[41]/g[45] 角色攻击
+        //      弹药/5 保留**——角色参战未删）、g[99..101] 手牌上限三位（彻底取消手牌上限）、
+        //      g[11]/g[12] 墓地计数（除外计数在 g[15]/g[16]）——维度全部保留，语义迁移仍须重训；
+        //   ③ 卡特征 [6] 横置→**力竭**（IsExhausted；地牌仍读包装横置）、[7] canAttack 改读体力闸
+        //      （CanSpendStamina(AttackStaminaCost)）；动作类型 HeroSkill=5 / DiscardChoice=13 退役为墓碑号位
+        //      （枚举器不再产生，Python ACTION_TYPES 同步标注）。
+        public const int LayoutVersion = 27;
+        // v23 动作预测；v24 P2 globals→108；v25 战场 9→10（globals 110）；v26（2026-12-07）globals→115（+3 key 计数 + M1Done + M2KeyReady）
         public const int MaxCardsPerPlayer = 78; // v10：43→77（墓地 4→30、除外 8 入册）；v25：77→78（战场 9→10，后续区域槽位整体 +1）
         // v9 己方牌库块（尾接全局块，不走 ZoneLayout 每玩家偏移语义——专用 DeckBase+排序名次路径）：
         // v21 起槽=**唯一卡种类**上限（每种唯一卡一槽、[157] 写张数）——超过 30 种按排序键截断
@@ -188,15 +200,16 @@ namespace CardCore.AI.NeuralEnv
         public const int ParamStart = TypeIdStart + AtomIdSlots;               // [41..] 参数块
         public const int PosXSlot = ParamStart + AtomIdSlots * CardIdentityService.AtomParamDim; // [113]
         public const int PosZSlot = PosXSlot + 1;                              // [114]
-        // v9 区域种类 [151]：显式映射（不依 Zone 枚举序，防重排）——0=战场 1=元素池 2=手牌 3=墓地
-        // 4=发动区 5=场地区 6=己方牌库块；v10 扩 7=牌库顶虚拟手牌 8=对方牌库被展示 9=除外区；
+        // v9 区域种类 [151]：显式映射（不依 Zone 枚举序，防重排）——0=战场 1=元素池 2=手牌
+        // 3=**除外区溢出段**（v27 改义，原墓地——除外区第 9 张起）4=发动区（恒零）5=场地区（恒空墓碑）
+        // 6=己方牌库块；v10 扩 7=牌库顶虚拟手牌 8=对方牌库被展示 9=除外区主段；
         // v15 的 10=场地卡已随 2026-12-03 场地概念移除（值保留不复用；[191]/[192] 恒空）。
         // 对方隐藏手牌=2（WriteConcealedCard；被展示卡豁免为全特征，仍写 2=手牌）。
         // v19：[115]→[151]（参数块 6→9 维整体后移；语义不变）。
         public const int ZoneKindSlot = PosZSlot + 1;                          // [151]
         // 死亡计数维 [152]（2026-11-20 原子属性化补 1 维；2026-11-24 口径更新）：该卡
-        // DeathTollCounter **原始层数**（指示物口径，与 state 段毒素 [9] 同族——v21 起手牌累计
-        // 无上限，旧 /9 归一化随满值口径退役）。死亡计数增幅=原子属性 deathToll（与 rand/defer
+        // 2026-12-26：死亡计数开关清除——该维恒 0（槽位保留，布局不漂移）。旧：DeathTollCounter 原始层数（与 state 段毒素 [9] 同族——v21 起手牌累计
+        // 无上限，旧 /9 归一化随满值口径退役）；死亡计数增幅=原子属性 deathToll（与 rand/defer
         // 同级），手牌累计、进战场冻结、离场清零——计数实时值此前完全不可见（模型只能从伤害反推）。
         public const int DeathTollSlot = ZoneKindSlot + 1;                     // [152]
         // 邻接维 [153]（v20 2026-11-20 计划 §3.4 团结观测）：战场卡所在格的 6 邻**己方生物数** /6
@@ -213,7 +226,7 @@ namespace CardCore.AI.NeuralEnv
         public const int EngineRewardValue0Slot = EngineRewardType0Slot + 1;   // [156]
         // 同区张数维 [157]（v21 2026-11-24 卡组分布与策略分界）：该槽代表的**特征行全同**卡张数——
         // 己方牌库块=该唯一卡组内张数（原始计数不归一化，钳 99，与费用 [5] 同族；v21 起牌库块
-        // 每种唯一卡占一槽，张数在此读）；其余各区（手牌/战场/墓地/牌库顶/…）恒 1。
+        // 每种唯一卡占一槽，张数在此读）；其余各区（手牌/战场/除外区/牌库顶/…）恒 1。
         // 不变量：valid=1 ⇔ countInZone≥1；空槽/对方隐藏手牌以外恒 0 的槽只有空槽。
         public const int CountSlot = EngineRewardValue0Slot + 1;               // [157]
         // 动作预测两维（v23 2026-11-29；CardPlayability 判定，FillPlayability 在 legal 枚举后回填）：
@@ -223,17 +236,20 @@ namespace CardCore.AI.NeuralEnv
         public const int FixableSlot = UnmetMaskSlot + 1;                      // [159]
         public const int NCard = FixableSlot + 1; // v19：153；v20：157；v21：158；v23：160（+unmetMask/fixable）；python N_CARD_FEATURES 同步
         // globals v3（50 维，契约 §5——重排序+归一化+放逐计数+弹药维；v2 g[48] 冗余删除）：
-        //   g[0..16] 双方生命/30、回合/40、相位、座次、各区计数（墓地/30、牌库/60、放逐新）；
+        //   g[0..16] 双方生命/30、回合/40、相位、座次、各区计数（g[11]/g[12] 原墓地/30——v27 起恒 0；
+        //   牌库/60、g[15]/g[16] 除外计数）；
         //   g[17..28] 临时钱包 12 维；g[29] 栈占用；g[30..31] 势能 Φ/30；g[32..33] 地牌上限/14；
         //   g[34]/g[35] 角色护甲/5（含后手开局 +5 补偿，2026-12-23 起）、g[36]/g[37] 角色临时护甲/5
-        //   （2026-12-03 复活原黑白死位，现承载卡牌投放的临时护甲）；g[38..45] 双方英雄技能块（P1 绝对序）[has,tapped,uses/10,弹药/5]；
+        //   （2026-12-03 复活原黑白死位，现承载卡牌投放的临时护甲）；g[38..45] 原双方英雄技能块
+        //   （P1 绝对序 [has,tapped,uses/10,弹药/5]——2026-12-25 角色技能系统删除后**前三维恒 0**，
+        //   g[41]/g[45] 角色攻击弹药/5 保留）；
         //   g[46..48] 栈深度/16、栈顶来源/MaxCardsTotal、栈顶 effectIdentity/1024；g[49] 决策上下文。
         // v9 尾加 g[50..57]（对方牌库开局标签快照，DeckTagsOf——随卡组创建保留、整局恒定）。
         // v19 尾加 g[58..69] 剩余可用元素块（2026-11-20 绿套补盲；视角与 g[0]/g[1] 一致 me/opp）：
         //   g[58..61] 己方剩余可用元素 灰/红/蓝/绿（/10；=该色钱包余额+该色未横置地牌张数）
-        //   g[62]     己方临时灰钱包（/10；牺牲/蛰伏入账——2026-12-23 D1 起由 Any 彩改读灰，收益首次可见）
-        //   g[63]     己方剩余可用总量（/20；GetRemainingElementTotal=四色+Any 钱包+未横置地牌）
-        //   g[64..67] 对方剩余可用元素（同四色，/10）；g[68] 对方 Any（/10）；g[69] 对方总量（/20）
+        //   g[62]     己方临时灰钱包（/10；牺牲/蛰伏入账——2026-12-23 D1 起由 Any 彩改读灰；2026-12-25 牺牲技能退役）
+        //   g[63]     己方剩余可用总量（/20；GetRemainingElementTotal=四色+灰钱包+未横置地牌）
+        //   g[64..67] 对方剩余可用元素（同四色，/10）；g[68] 对方临时灰（/10）；g[69] 对方总量（/20）
         //   ——「还差 2 点就能出 14 费大哥」「对手能不能响应/斩杀」可算；归一化上限参照
         //   充盈差值封顶 6/地牌上限 14 的既有量级。Python N_GLOBAL_FEATURES 同步 70。
         // v20 尾加（2026-11-20 计划 §3.4 召唤落位/团结观测，Python 同步 88；v25 扩 10 格+2）：
@@ -244,13 +260,10 @@ namespace CardCore.AI.NeuralEnv
         //   g[90..97] 己方牌库开局标签（DeckTagsOf(OriginalDeckOf(me))——与对方 g[50..57] 同函数
         //             同口径、同为整局恒定的入局快照；「我是哪套」显式可见，此前只有对方有）
         //   g[98]    deckTruncated（己方牌库唯一卡种类 >30、牌库块被截断时=1；否则 0——不静默）
-        // v21 定稿尾加（2026-11-24 回到一期训练目标 B0.3 拍板：globals 100，不再讨论 v22；Python 同步 100；v25 +2 迁 g[99..101]）：
-        //   g[99]    己方手牌上限（RuleHooks.GetHandLimit 单源线性计数——修改链叠加后的
-        //            上限直接可见；A0 逐张弃配套：弃到几时停可算）
-        //   g[100]   对方手牌上限（同上）
-        //   g[101]   己方超上限**剩余待弃张数**（弃牌进行中=HandLimitDiscardGate 快照剩余；
-        //            否则 max(0, 有效手牌−上限)，不分回合——2026-12-23 D3 起任意回合可超限、
-        //            在己方回合末选弃；旧「对手回合恒 0/超限改投除外区」口径退役）
+        // v21 定稿尾加（2026-11-24 回到一期训练目标 B0.3 拍板：globals 100；v25 +2 迁 g[99..101]）：
+        //   g[99..101] 原手牌上限三位（己方上限 / 对方上限 / 己方超限待弃张数）——**v27 起退役恒 0**
+        //            （2026-12-25 定稿版彻底取消手牌上限：RuleHooks.GetHandLimit / HandLimitDiscardGate /
+        //            逐张弃停靠整链删除；槽位保留免重训）。
         // v26（2026-12-07 判别闸可读特征；Python 同步 115）：给状态不给答案——
         //   g[110] 小精灵手牌张数/4（钳 0..1）
         //   g[111] 沃土手牌张数/4
@@ -262,7 +275,7 @@ namespace CardCore.AI.NeuralEnv
         public const int DeckTagStart = 50; // v9 g[50..57] = DeckTagsOf（对方牌库开局标签）
         public const int OwnDeckTagStart = 90; // v21 g[88..95]→v25 g[90..97] = DeckTagsOf（己方牌库开局标签）
         public const int DeckTruncatedSlot = OwnDeckTagStart + 8; // v21 g[96]→v25 g[98]：己方牌库唯一卡超 DeckSlots 种被截断=1
-        // v21 定稿（2026-11-24 B0.3）手牌上限三槽（A0 逐张弃配套，见上方尾加注释）
+        // v21 定稿（2026-11-24 B0.3）手牌上限三槽——v27 起退役恒 0（见上方尾加注释）
         public const int HandLimitSelfSlot = DeckTruncatedSlot + 1;  // g[99]（v25 +2）
         public const int HandLimitOppSlot = DeckTruncatedSlot + 2;   // g[100]（v25 +2）
         public const int PendingDiscardSlot = DeckTruncatedSlot + 3; // g[101]（v25 +2）
@@ -352,13 +365,22 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>某卡在 cards_ 中的槽位下标（controller 相对 me；未编码区/超出区域容量返回 -1）。</summary>
         public static int CardIndex(Player me, Player controller, Zone zone, int indexInZone)
         {
+            int off = EncodedSlotOffset(zone, indexInZone);
+            if (off < 0) return -1;
+            return (ReferenceEquals(controller, me) ? 0 : MaxCardsPerPlayer) + off;
+        }
+
+        /// <summary>区内下标 → 每玩家槽位偏移（未编码区/超出编码容量返回 -1）。v27：除外区跨两段
+        ///（主段 [70..77] 优先、溢出段 [36..65] 承接——见 <see cref="ExileSlotOffset"/>），其余区单段。</summary>
+        private static int EncodedSlotOffset(Zone zone, int indexInZone)
+        {
+            if (zone == Zone.Exile) return ExileSlotOffset(indexInZone);
             if (!ZoneLayout(zone, out int off, out int cap) || indexInZone < 0 || indexInZone >= cap) return -1;
-            int baseSlot = ReferenceEquals(controller, me) ? 0 : MaxCardsPerPlayer;
-            return baseSlot + off + indexInZone;
+            return off;
         }
 
         /// <summary>卡实例 → cards_ 槽位下标：动作行目标/栈顶来源的反查——扫描双方全部已编码区
-        ///（v9 起含己方牌库块、v10 起含除外区；未编码区如对方牌库/衍生物临时区返回 -1）。
+        ///（v9 起含己方牌库块、v10 起含除外区——v27 除外区跨主段+溢出段；未编码区如对方牌库/衍生物临时区返回 -1）。
         /// v21：牌库块=唯一卡分组槽——同组（特征行全同）任一张都映射到该组槽位（见 TryDeckSlot）。
         /// 仅枚举/观测辅助用，非热路径权威。</summary>
         public static int IndexOfCard(GameCore core, Player me, Card c)
@@ -387,9 +409,10 @@ namespace CardCore.AI.NeuralEnv
             return group >= 0 && group < DeckSlots ? DeckBase + group : -1;
         }
 
+        // v27：Zone.Graveyard / Zone.Exile 不在本单段循环内——墓地恒空墓碑不编码；除外区跨两段
+        //（主段 [70..77] + 溢出段 [36..65]，原墓地槽改义）由 WriteExile 写入，反查走 ExileSlotOffset。
         private static readonly Zone[] EncodedZones =
-            { Zone.Battlefield, Zone.ElementPool, Zone.Hand, Zone.Graveyard, Zone.Activation, Zone.FieldZone,
-              Zone.Exile }; // v10：除外区入册（IndexOfCard/CardIndex 自动覆盖——除外回收目标槽位修复）
+            { Zone.Battlefield, Zone.ElementPool, Zone.Hand, Zone.Activation, Zone.FieldZone };
 
         private static int TryZoneSlot(ZoneManager zm, Player p, Card c, int baseSlot)
         {
@@ -410,8 +433,22 @@ namespace CardCore.AI.NeuralEnv
                     }
                 }
                 else idx = cards.IndexOf(c);
-                if (idx >= 0 && ZoneLayout(zone, out int off, out int cap) && idx < cap)
-                    return baseSlot + off + idx;
+                if (idx >= 0)
+                {
+                    int off = EncodedSlotOffset(zone, idx);
+                    if (off >= 0) return baseSlot + off;
+                }
+            }
+            // v27：除外区跨段反查（主段 [70..77] / 溢出段 [36..65]——同卡只占一槽）
+            var exile = zm.GetCards(p, Zone.Exile);
+            if (exile != null)
+            {
+                int ex = exile.IndexOf(c);
+                if (ex >= 0)
+                {
+                    int off = ExileSlotOffset(ex);
+                    if (off >= 0) return baseSlot + off;
+                }
             }
             return -1;
         }
@@ -419,10 +456,11 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>区域 → (槽位基址, 容量)（未编码区返回 false）。v6 对齐引擎容量（P11 盘面重塑）；
         /// v25（2026-12-04 战场 9→10·原场地格复用）：战场 10=BattlefieldCapacityPerPlayer（单位区 5+5）、
         /// 元素池 14=地牌槽编码容量护栏（2026-10-15 规则硬顶退役后
-        /// 仅编码上限，超出部分照常参与规则只是不可编码）、手牌 12=回合中溢出护栏
-        ///（回合末上限 7 由 globals 表达；第 13+ 张动作仍可执行，只是来源槽不可编码——防串区）、
-        /// 墓地 30（v10 4→30 全量，新死优先；超出截断）、发动区 3、场地区 1（技能卡）、
-        /// 除外 8（v10 入册，区内时序 index0=最先放逐=UI Region 面板同序；超出截断）。
+        /// 仅编码上限，超出部分照常参与规则只是不可编码）、手牌 12=编码护栏
+        ///（2026-12-25 起无手牌上限；第 13+ 张动作仍可执行，只是来源槽不可编码——防串区）、
+        /// 墓地 **v27 起不编码**（墓碑恒空；原 [36..65] 槽改义除外区溢出段，见 ExileSlotOffset）、
+        /// 发动区 3（恒零）、场地区 1（恒空墓碑）、
+        /// 除外 38（v10 入册 8 → v27 跨两段：主段 [70..77] + 溢出段 [36..65]；区内时序 index0=最先放逐）。
         /// 容量变更须先改契约文档再改这里。</summary>
         public static bool ZoneLayout(Zone zone, out int offset, out int cap)
         {
@@ -431,13 +469,35 @@ namespace CardCore.AI.NeuralEnv
                 case Zone.Battlefield: offset = 0; cap = 10; return true;  // v25：9→10（原场地格复用）
                 case Zone.ElementPool: offset = 10; cap = 14; return true; // v25：9→10
                 case Zone.Hand: offset = 24; cap = 12; return true;        // v25：23→24
-                case Zone.Graveyard: offset = 36; cap = 30; return true;   // v25：35→36
+                case Zone.Graveyard: offset = -1; cap = 0; return false;   // v27：墓地不再编码（[36..65] 改义除外区溢出段）
                 case Zone.Activation: offset = 66; cap = 3; return true;   // v25：65→66（S3b 删发动区：槽保留恒零——布局不变免重训）
-                case Zone.FieldZone: offset = 69; cap = 1; return true;    // v25：68→69
-                case Zone.Exile: offset = 70; cap = 8; return true;        // v25：69→70
+                case Zone.FieldZone: offset = 69; cap = 1; return true;    // v25：68→69（2026-12-25 起恒空墓碑）
+                case Zone.Exile: offset = 70; cap = 8; return true;        // v25：69→70；v27：主段 8 + 溢出段 30（ExileSlotOffset）——本口只报主段
                 default: offset = -1; cap = 0; return false;
             }
         }
+
+        // ---- v27 除外区跨段映射（2026-12-25 墓地整链移除：[36..65] 原墓地槽改义除外区溢出段）----
+        /// <summary>除外区主段基址/容量（[70..77]，zoneKind=9；index0=最先放逐）。</summary>
+        public const int ExileMainOffset = 70;
+        public const int ExileMainSlots = 8;
+        /// <summary>除外区溢出段基址/容量（[36..65]，zoneKind=3——v27 前为墓地；承接除外区第 9..38 张）。</summary>
+        public const int ExileOverflowOffset = 36;
+        public const int ExileOverflowSlots = 30;
+
+        /// <summary>除外区区内下标 → 每玩家槽位偏移：0..7→主段 [70..77]，8..37→溢出段 [36..65]，
+        /// ≥38 或负数 → -1（截断不编码）。同一张卡只占一槽；写入（WriteExile）与反查
+        ///（CardIndex/IndexOfCard）共用本单源。</summary>
+        public static int ExileSlotOffset(int indexInZone)
+        {
+            if (indexInZone < 0) return -1;
+            if (indexInZone < ExileMainSlots) return ExileMainOffset + indexInZone;
+            int k = indexInZone - ExileMainSlots;
+            return k < ExileOverflowSlots ? ExileOverflowOffset + k : -1;
+        }
+
+        /// <summary>除外区区内下标 → zoneKind：主段 9 / 溢出段 3（v27 改义，原墓地）。</summary>
+        public static int ExileZoneKindOf(int indexInZone) => indexInZone < ExileMainSlots ? 9 : 3;
 
         // =====================================================
 
@@ -452,6 +512,7 @@ namespace CardCore.AI.NeuralEnv
                 bool conceal = concealHand && zone == Zone.Hand;
                 WriteZone(core, p, baseSlot + off, zone, cap, conceal, board, playerIdx);
             }
+            WriteExile(core, p, baseSlot); // v27：除外区跨主段+溢出段（不在 EncodedZones 单段循环内）
         }
 
     }

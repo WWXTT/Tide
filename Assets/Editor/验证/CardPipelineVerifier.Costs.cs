@@ -139,7 +139,7 @@ namespace CardCore.Editor
                 Assert(System.Math.Abs(r0b.DerivedTotal - r0.DerivedTotal) < 1e-4f, "无代价卡净费=推导费（蓝/绿套不变——恒推导稳定）");
 
                 // ---- ② 净费 0 的卡可付（免费卡合法）----
-                // 2026-11-08 效果级化：代价挂主动效果 Costs（法术施放=使用所选主动效果——
+                // 2026-11-08 效果级化：代价挂主动效果 Costs（奇迹施放=使用所选主动效果——
                 // 真实免费代价卡形态，同教学潮起族（旧名潮汐）；模式行计弃牌闸、锚价净费单源）
                 var freeData = new CardData
                 {
@@ -163,7 +163,7 @@ namespace CardCore.Editor
                 try
                 {
                     foreach (var c in keepHand.Where(c => !ReferenceEquals(c, freeCard)).ToList())
-                        core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Graveyard); // 只留免费卡自身
+                        core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Exile); // 只留免费卡自身
                     InjectCard(core, p1, new CardData { ID = "VERIFY_FREE_FILLER", CardName = "填充手牌", Supertype = Cardtype.Spell });
                     foreach (var kv in pool1.TempElements.ToList()) pool1.TempElements[kv.Key] = 0; // 空钱包
                     Assert(GameActions.CanAffordCast(core, p1, freeCard, 0),
@@ -171,7 +171,7 @@ namespace CardCore.Editor
                 }
                 finally
                 {
-                    foreach (var c in keepHand) core.ZoneManager.MoveCard(c, p1, Zone.Graveyard, Zone.Hand);
+                    foreach (var c in keepHand) core.ZoneManager.MoveCard(c, p1, Zone.Exile, Zone.Hand);
                 }
 
                 // ---- ③ 手牌 0 张 → 带弃牌代价的卡不可用（拒绝原因）----
@@ -179,7 +179,7 @@ namespace CardCore.Editor
                 var hand2 = new List<Card>(core.ZoneManager.GetCards(p1, Zone.Hand));
                 try
                 {
-                    foreach (var c in hand2) core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Graveyard); // 手牌清空（含被测卡——纯预检不要求在手）
+                    foreach (var c in hand2) core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Exile); // 手牌清空（含被测卡——纯预检不要求在手）
                     foreach (var kv in pool1.TempElements.ToList()) pool1.TempElements[kv.Key] = 99; // 净费侧充足：只考代价闸
                     Assert(!GameActions.CanAffordCast(core, p1, costCard, 0),
                            "手牌 0 → 带弃牌代价的卡不可用（CanAffordCast=false——净费可付 ∧ 代价可支付，后者失守）");
@@ -189,7 +189,7 @@ namespace CardCore.Editor
                 }
                 finally
                 {
-                    foreach (var c in hand2) core.ZoneManager.MoveCard(c, p1, Zone.Graveyard, Zone.Hand);
+                    foreach (var c in hand2) core.ZoneManager.MoveCard(c, p1, Zone.Exile, Zone.Hand);
                 }
 
                 // ---- ④ 灰费可由红/蓝/绿支付（支付链回归，不因 P3 未做而删）----
@@ -226,13 +226,13 @@ namespace CardCore.Editor
                 Assert(core.ZoneManager.GetCards(p1, Zone.Hand).Count == handBefore - 1,
                        "代价执行真发生（弃 1 手牌——填充卡离手）");
 
-                // ---- ⑥ 法术主动行代价·声明期闸（2026-11-09 补闸回归）----
-                // 潮起族形态（旧名潮汐）：法术唯一主动效果行带 Payload 代价（资敌抽1=蓝生成面）。此前 payloadCosts
-                // 只收非主动行，「仅主动行带代价」的法术在无代价早退处整段跳闸——③地牌门槛的法术
-                // 模式分支不可达：0基价+代价净费归零的法术无同色地也照常声明入栈弹连锁窗。
+                // ---- ⑥ 奇迹主动行代价·声明期闸（2026-11-09 补闸回归）----
+                // 潮起族形态（旧名潮汐）：奇迹唯一主动效果行带 Payload 代价（资敌抽1=蓝生成面）。此前 payloadCosts
+                // 只收非主动行，「仅主动行带代价」的奇迹在无代价早退处整段跳闸——③地牌门槛的奇迹
+                // 模式分支不可达：0基价+代价净费归零的奇迹无同色地也照常声明入栈弹连锁窗。
                 var gateData = new CardData
                 {
-                    ID = "VERIFY_SPELL_GATE", CardName = "法术闸卡", Supertype = Cardtype.Spell,
+                    ID = "VERIFY_SPELL_GATE", CardName = "奇迹闸卡", Supertype = Cardtype.Spell,
                     Effects = new List<CardEffectData>
                     {
                         new CardEffectData
@@ -289,7 +289,7 @@ namespace CardCore.Editor
                     Assert(GameActions.GetPayloadGateReject(core, p1, gateCard) == null,
                            $"蓝地 {blueGrant} = 蓝生成面 {blueGrant} → 过闸（等于放行）");
                     Assert(PlayCardSync(core, p1, gateCard), "蓝地足量 → PlayCard 声明+排干结算成功");
-                    Assert(gateCard.GetZone() == Zone.Graveyard, "法术结算完成入墓（闸不拦合法施放）");
+                    Assert(gateCard.GetZone() == Zone.Exile, "奇迹结算完成入除外区（闸不拦合法施放）");
                 }
                 finally
                 {
@@ -307,7 +307,7 @@ namespace CardCore.Editor
                     return d != null && d.ID != null && d.ID.StartsWith("VERIFY_");
                 }
                 foreach (var c in core.ZoneManager.GetCards(p1, Zone.Hand).Where(IsVerify).ToList())
-                    core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Graveyard);
+                    core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Exile);
             }
         }
 
@@ -394,7 +394,7 @@ namespace CardCore.Editor
             try
             {
                 // 战场清空（双方角色外无干扰目标；结束后还原）
-                foreach (var c in snapP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Battlefield, Zone.Graveyard);
+                foreach (var c in snapP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Battlefield, Zone.Exile);
 
                 // ---- ① 契约三向：p>0 锁对方过；p=0 / 有益未锁对方拒 ----
                 // 负向两口会按契约打 TideLog.Error（ConvertPayloadForDisplay 单源日志）——sink 捕获
@@ -454,7 +454,7 @@ namespace CardCore.Editor
                 p2.Life = p2Max - 2; // 受伤
                 Assert(GameActions.CanAffordCast(core, p1, healCard, 0),
                        "对手受伤 → 资敌治疗卡可用（有会被改变的目标）");
-                core.ZoneManager.MoveCard(healCard, p1, Zone.Hand, Zone.Graveyard);
+                core.ZoneManager.MoveCard(healCard, p1, Zone.Hand, Zone.Exile);
 
                 // ---- ④ 对手无单位 → +1/+1 资敌卡不可用；有单位 → 可用 ----
                 var buffCard = InjectCard(core, p1, FoeCard("VERIFY_FOE_BUFF_GATE", plusOneFoe));
@@ -470,7 +470,7 @@ namespace CardCore.Editor
                 core.ZoneManager.MoveCard(foeUnit, p2, Zone.Hand, Zone.Battlefield);
                 Assert(GameActions.CanAffordCast(core, p1, buffCard, 0),
                        "对手有单位 → +1/+1 资敌卡可用");
-                core.ZoneManager.MoveCard(buffCard, p1, Zone.Hand, Zone.Graveyard);
+                core.ZoneManager.MoveCard(buffCard, p1, Zone.Hand, Zone.Exile);
 
                 // ---- ⑤ 防护白嫖拦截：对方全部目标已持圣盾 → 不可付 ----
                 var shieldCard = InjectCard(core, p1, FoeCard("VERIFY_FOE_SHIELD_GATE", shieldFoe));
@@ -485,8 +485,8 @@ namespace CardCore.Editor
                        $"拒绝原因含「已持有」（实际：{shieldReject}）");
                 foeUnit.RemoveCounters(CardCore.Attribute.CounterRules.DivineShieldCounter, 1);
                 p2.RemoveCounters(CardCore.Attribute.CounterRules.DivineShieldCounter, 1);
-                core.ZoneManager.MoveCard(shieldCard, p1, Zone.Hand, Zone.Graveyard);
-                core.ZoneManager.MoveCard(foeUnit, p2, Zone.Battlefield, Zone.Graveyard);
+                core.ZoneManager.MoveCard(shieldCard, p1, Zone.Hand, Zone.Exile);
+                core.ZoneManager.MoveCard(foeUnit, p2, Zone.Battlefield, Zone.Exile);
 
                 // ---- ⑥ 自伤臂回归：弃牌代价价与净费抵扣不因 P1b 漂移 ----
                 var discPayload = Atom(AtomicEffectType.DiscardCard, value: 1,
@@ -532,10 +532,10 @@ namespace CardCore.Editor
                     return d != null && d.ID != null && d.ID.StartsWith("VERIFY_FOE");
                 }
                 foreach (var c in core.ZoneManager.GetCards(p2, Zone.Battlefield).Where(IsFoe).ToList())
-                    core.ZoneManager.MoveCard(c, p2, Zone.Battlefield, Zone.Graveyard);
+                    core.ZoneManager.MoveCard(c, p2, Zone.Battlefield, Zone.Exile);
                 foreach (var c in core.ZoneManager.GetCards(p1, Zone.Hand).Where(IsFoe).ToList())
-                    core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Graveyard);
-                foreach (var c in snapP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Graveyard, Zone.Battlefield);
+                    core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Exile);
+                foreach (var c in snapP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Exile, Zone.Battlefield);
             }
         }
 
@@ -546,8 +546,8 @@ namespace CardCore.Editor
         /// ① 槽位：主动效果代价行各计 1 槽（空不占）；两个主动效果各带 → 各 +1；非主动 legacy 兜底仍单卡合计 +1（回归）；
         /// ② 净费推导（EffectActivationGate.NetBill 纯函数，**2026-11-05 色锁收口**）：无代价=原费；
         ///    逐行色锁——代价只在自身可产出色内抵（先灰后集合内最高色），跨色不抵、同色溢出 → 该色归 0（每色 ≥0）；
-        /// ③ 技能=主动效果同口径（2026-11-29 用户定案）：技能源效果允许带代价，净费/代价执行同主动效果；
-        ///    速度固定 0；测试用 NegateActivation（蓝2）实时推导锚价，弃1（蓝价 discardPts）→ 净费 2−discardPts。
+        /// ③ 原「技能=主动效果同口径」段（2026-11-29）已随 2026-12-25 定稿版移除角色技能系统删除——
+        ///    主动效果带代价的净费/代价执行口径仍由①②覆盖。
         /// ④ 资敌 / 连发两段夹具已按用户定案删除（2026-11-29；`AnchorCostPinned` 假设错太多，不再保留）。
         /// </summary>
         private static void TestActiveEffectCost(GameCore core, Player p1, Player p2)
@@ -556,7 +556,7 @@ namespace CardCore.Editor
             var pool1 = core.ElementPool.GetPool(p1);
             var snapWallet = new Dictionary<ManaType, int>(pool1.TempElements);
             int snapP2Life = p2.Life;
-            pool1.GlobalTurnIndex = 9; // 浓度上限推到 9 费档（TestHeroSkills 同口径——防上限钳干扰扣费断言）
+            pool1.GlobalTurnIndex = 9; // 浓度上限推到 9 费档（防上限钳干扰扣费断言）
 
             // 夹具：弃1代价（NetBill 纯函数用）/ 回复2代价（跨色、小数校验用）
             AtomicEffectEntry DiscardCost() => Atom(AtomicEffectType.DiscardCard, value: 1,
@@ -675,51 +675,23 @@ namespace CardCore.Editor
                 Assert(Mathf.Abs(fracAnchor[ManaType.Green] - 0.5f) < 1e-3f,
                     $"真实小数出账：回复1 = 0.5绿（实际 {fracAnchor[ManaType.Green]:0.###}——旧口径合成期四舍五入会出 1）");
 
-                // ---- ⑤ 技能=主动效果同口径（2026-11-29 用户定案）：允许技能效果带代价——
-                // 速度固定 0，其余与主动效果一致（净费=锚价−同色代价；代价照常执行）。 ----
-                // 锚价用 NegateActivation（蓝2、无目标）实时推导。
-                var skillData = new CardData
-                {
-                    ID = "VERIFY_P5_SKILL", CardName = "P5技能探针", Supertype = Cardtype.Spell,
-                    Effects = new List<CardEffectData>
-                    {
-                        ActiveEff("P5_SK_E1", DiscardCost(), Atom(AtomicEffectType.NegateActivation, 1)),
-                        ActiveEff("P5_SK_E2"),
-                    },
-                };
-                var skillCard = InjectCard(core, p1, skillData);
-                core.ZoneManager.MoveCard(skillCard, p1, Zone.Hand, Zone.FieldZone);
-                var skillDefs = GameActions.GetCardEffectDefinitions(skillCard)
-                    .Where(d => d != null && d.IsActivatedEffect).ToList();
-                Assert(skillDefs.Count == 2, "技能装载：双主动效果（技能可带代价——2026-11-29）");
-                pool1.TempElements[ManaType.Blue] = 4;
-                int blueBefore = (int)pool1.TempElements[ManaType.Blue];
-                int skillHandBefore = core.ZoneManager.GetCards(p1, Zone.Hand).Count;
-                Assert(GameActions.ActivateEffect(core, p1, skillDefs[0], skillCard),
-                    "技能：声明入栈成功（技能代价走主动效果净费闸）");
-                GameActions.DrainStack(core);
-                int skillNet = System.Math.Max(0, 2 - discardPts); // 锚价 2 蓝 − 弃1（蓝价 discardPts）
-                Assert((int)pool1.TempElements[ManaType.Blue] == blueBefore - skillNet,
-                    $"技能净费：扣 {skillNet} 蓝（与主动同口径 2−{discardPts}；{blueBefore}→{(int)pool1.TempElements[ManaType.Blue]}）");
-                Assert(core.ZoneManager.GetCards(p1, Zone.Hand).Count == skillHandBefore - 1,
-                    "技能：效果级代价执行（弃 1——与主动效果一致）");
+                // ---- ⑤ 原「技能=主动效果同口径」段已随 2026-12-25 定稿版移除角色技能系统删除 ----
+                //      （技能卡=FieldZone 奇迹载体的夹具随之作废；主动效果带代价口径由上方①②段覆盖）。
             }
             finally
             {
                 foreach (var kv in snapWallet) pool1.TempElements[kv.Key] = kv.Value;
                 p2.Life = snapP2Life;
-                // 本段注入物清理（战场生物/手牌垫牌与探针/技能栏探针——统一送墓；空 ID 判空同 P7b 坑）
+                // 本段注入物清理（战场生物/手牌垫牌与探针——统一送除外区；空 ID 判空同 P7b 坑）
                 bool IsP5(Card c)
                 {
                     var d = (c as CardWrapper)?.GetData();
                     return d != null && d.ID != null && d.ID.StartsWith("VERIFY_P5");
                 }
                 foreach (var c in core.ZoneManager.GetCards(p1, Zone.Battlefield).Where(IsP5).ToList())
-                    core.ZoneManager.MoveCard(c, p1, Zone.Battlefield, Zone.Graveyard);
+                    core.ZoneManager.MoveCard(c, p1, Zone.Battlefield, Zone.Exile);
                 foreach (var c in core.ZoneManager.GetCards(p1, Zone.Hand).Where(IsP5).ToList())
-                    core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Graveyard);
-                foreach (var c in core.ZoneManager.GetCards(p1, Zone.FieldZone).Where(IsP5).ToList())
-                    core.ZoneManager.MoveCard(c, p1, Zone.FieldZone, Zone.Graveyard);
+                    core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Exile);
             }
         }
 

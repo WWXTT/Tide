@@ -7,17 +7,17 @@ namespace CardCore
     /// 时机档位（2026-11-14 用户定案，取代 2026-11-05「单次/多次（付费后一生几次）」两档）。
     /// 自动效果改按**一回合内的触发次数**分档——档位同时决定宿主资格与时机系数：
     /// · <see cref="PerTurn"/> 一回合一次：攻击/守卫（阻拦宣言）/回合开始/准备阶段/回合结束/
-    ///   游戏开始/被攻击/横置/重置——默认每回合至多触发一次，**时机系数恒 1**（等效一张法术）；
+    ///   游戏开始/被攻击/体力/恢复体力——默认每回合至多触发一次，**时机系数恒 1**（等效一张奇迹）；
     /// · <see cref="Rare"/> 稀有：被破坏/被除外/死亡/离场/墓地回场/角色死亡/占卜——比一回合一次
     ///   更难触发，**沿用之前按概率得到的系数**（表 Factor，如 被破坏 0.55、被除外 0.12）；
     ///   登场（OnPlay）/进场（OnSummon）2026-11-16 归档本档：一生一次<一回合一次，Factor 0.9；
     /// · <see cref="Multi"/> 一回合多次：抽牌/伤害/使用卡牌/结算观察/原子三阶段/阶段起止/其他生物
-    ///   进出场/施放法术——**生物/结界都可挂**（2026-12-03）：生物同一批触发先全部入栈、批末横置
-    ///   （重置后可再触发），结界每次触发扣固定耐久（表值 GameRules.AutoEffectDurabilityCost，
+    ///   进出场/施放奇迹——**生物/建筑都可挂**（2026-12-03）：生物同一批触发先全部入栈、结算耗体
+    ///   （重置后可再触发），建筑每次触发扣固定耐久（表值 GameRules.AutoEffectDurabilityCost，
     ///   默认 1；耐久即次数池），系数 1；
     /// · <see cref="Active"/> 主动：Activate_* 三值，现付不进时序，恒 1。
     /// **Factor 恒 ≤1**（2026-12-03 收尾）：时机系数只表达「比一回合一次更稀有」的折扣，不表达
-    /// 「更频繁」的溢价——频率已由横置/耐久在运行时支付，>1 即双计。
+    /// 「更频繁」的溢价——频率已由体力/耐久在运行时支付，>1 即双计。
     /// </summary>
     public enum TimingTier
     {
@@ -59,9 +59,9 @@ namespace CardCore
     /// Assets/Configs/TimingWeights.json，刻意独立于 ValueSystemConfig.json 的字段级灌入——
     /// 35 行 × 6 列数据表不适合每列一个 C# 字段，见规格 §8）。
     ///
-    /// 消费方：<see cref="TierOf"/>（宿主资格：生物全触发时机；结界禁生物动作族；
+    /// 消费方：<see cref="TierOf"/>（宿主资格：生物全触发时机；建筑禁生物动作族；
     /// 合成器下拉/装载校验/验证器共用）、CostDerivationService.TimingCostFactorOf /
-    /// HostMountFactor（生物挂载价 ×f，结界 ×1）与 CounterRules（生物批末横置/结界每次触发扣耐久
+    /// HostMountFactor（生物挂载价 ×f，建筑 ×1）与 CounterRules（生物结算耗体/建筑每次触发扣耐久
     /// ——表值 GameRules.AutoEffectDurabilityCost，默认 1，不读 f）。缺行/表不可读回落内置档位镜像（安全侧兜底）。
     /// 文件缺失/解析失败：告警一次并回落；Invalidate 后重读。
     /// </summary>
@@ -69,7 +69,7 @@ namespace CardCore
     {
         private const string ConfigRelativePath = "Configs/TimingWeights.json";
 
-        /// <summary>结界存活回合 L（旧口径留档：只供验证器对旧 E[N]=λ×L 行核对，不参与计价）。</summary>
+        /// <summary>建筑存活回合 L（旧口径留档：只供验证器对旧 E[N]=λ×L 行核对，不参与计价）。</summary>
         public const float EnchantLifetimeTurns = 4f;
         /// <summary>生物存活回合 Lc（旧口径留档，同上）。</summary>
         public const float CreatureLifetimeTurns = 3f;
@@ -95,7 +95,7 @@ namespace CardCore
         {
             TriggerTiming.OnPlay, TriggerTiming.OnSummon,
             TriggerTiming.OnDeath, TriggerTiming.OnDestroy, TriggerTiming.OnExile,
-            TriggerTiming.OnLeaveBattlefield, TriggerTiming.OnReturnFromGraveyard,
+            TriggerTiming.OnLeaveBattlefield, // OnReturnFromGraveyard 已随 2026-12-25 墓地区移除删除
             TriggerTiming.OnRoleDeath, TriggerTiming.OnScry,
         };
 
@@ -148,14 +148,14 @@ namespace CardCore
 
         /// <summary>时机档位单源（2026-11-14 档位制）：表 Bucket 命中即读表；缺行/未知 Bucket/
         /// 表不可读回落内置镜像 <see cref="FallbackTierOf"/>。宿主资格（生物=PerTurn/Rare，
-        /// Multi=结界专属）与计价（Rare 读行 Factor，其余恒 1）都经本口。</summary>
+        /// Multi=建筑专属）与计价（Rare 读行 Factor，其余恒 1）都经本口。</summary>
         public static TimingTier TierOf(TriggerTiming timing)
             => TryGet(timing, out var row) && TryParseTier(row.Bucket, out var tier)
                 ? tier
                 : FallbackTierOf(timing);
 
         /// <summary>内置档位镜像（表不可读/缺行兜底）：Activate_*=Active；一回合一次族/稀有族
-        /// 两张内置集合；其余一律 Multi（自动两次以上即结界专属）。</summary>
+        /// 两张内置集合；其余一律 Multi（自动两次以上即建筑专属）。</summary>
         public static TimingTier FallbackTierOf(TriggerTiming timing)
         {
             if (timing == TriggerTiming.Activate_Active || timing == TriggerTiming.Activate_Instant

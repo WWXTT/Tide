@@ -6,7 +6,7 @@ namespace CardCore.Attribute
 {
     /// <summary>
     /// 变形快照（2026-10-13 临摹/变形赋予重做）——记录变形前形态与状态，变形指示物解除时
-    /// **纯回滚不刷新**：不发入场事件、不做入场关键词刷新，只回写快照字段（含横置态/生命），
+    /// **纯回滚不刷新**：不发入场事件、不做入场关键词刷新，只回写快照字段（含体力态/生命），
     /// 在场时重注册原触发式（幂等注册，不触发任何事件）。变形期间受到的伤害随回滚丢弃
     /// （回到变形前数值——「保持变形前全部状态」的字面语义）。
     /// </summary>
@@ -27,11 +27,10 @@ namespace CardCore.Attribute
         /// <summary>原连接光环与箭头（2026-10-13 定案：临摹/变形复制箭头类光环——非规则光环全量复制）</summary>
         public List<LinkAuraData> LinkAuras;
         public HexDirection ArrowDirections;
-        /// <summary>变形前横置态（变为结界形态自动非横置——解除时还原变形前的真实横置态）</summary>
-        public bool WasTapped;
+        // WasTapped（变形前横置态）已随 2026-12-25 定稿版体力规则删除——体力余额随变形保留
         /// <summary>发动补价（2026-10-23 开放元素限制——灰档，任意颜色可垫付；D1 起彩退役）：max(0, 变形后声明费总点 − 变形前声明费总点)——
         /// 被变形卡发动主动效果时并入该次元素账单的**灰档**（灰档支付链=灰→黑→白→红→蓝→绿，六色皆可垫付），
-        /// 叠加于横置/耐久经济之上；触发式不补价。</summary>
+        /// 叠加于体力/耐久经济之上；触发式不补价。</summary>
         public int Surcharge;
     }
 
@@ -39,21 +38,21 @@ namespace CardCore.Attribute
     /// 变形机制（2026-10-13 临摹/变形赋予重做）：
     /// - 统一复制核 ApplyForm：把一张在场卡完全复制为目标形态（身份/属性/印刷关键词/文本效果
     ///   ——跳过其规则光环步），挂 1 层变形指示物（MorphStateCounter，中性 Resident）；
-    /// - 临摹（Morph 原子）：自身复制场上目标（生物/结界）；变形赋予（GrantMorph 原子）：
-    ///   目标变成引用卡（SummonTokenHandler.ResolveTemplate 解析，生物或结界）；
+    /// - 临摹（Morph 原子）：自身复制场上目标（生物/建筑）；变形赋予（GrantMorph 原子）：
+    ///   目标变成引用卡（SummonTokenHandler.ResolveTemplate 解析，生物或建筑）；
     /// - 解除=变形指示物被清（换区 ClearAll / 净化 PurgeAll——钩子 CounterRules.ClearCounters）
     ///   → RestoreIfMorphed 纯回滚原形态；解减益（ClearNegative）不清中性；
     /// - 触发式随形态重挂（UnregisterEntityEffects 首个消费者 + RegisterCardTriggeredEffects）；
     ///   主动/AI/声明期每帧现转 GetData().Effects，替换即生效；
-    /// - 变为结界形态：自动非横置（结界无横置态）+ 按入场同口径初始化耐久层
-    ///  （否则结界形态耐久空=永不能发动）；耐久层随解除同清（Resident 与变形指示物同 sweep）。
+    /// - 变为建筑形态：自动非力竭（建筑无体力态）+ 按入场同口径初始化耐久层
+    ///  （否则建筑形态耐久空=永不能发动）；耐久层随解除同清（Resident 与变形指示物同 sweep）。
     /// </summary>
     public static class MorphSystem
     {
         /// <summary>是否处于变形状态（快照在场=变形中；解除清快照）。</summary>
         public static bool IsMorphed(this Card card) => card != null && card._morphSnapshot.HasValue;
 
-        /// <summary>临摹：自身（须在场）复制场上目标（生物/结界）的当前形态。</summary>
+        /// <summary>临摹：自身（须在场）复制场上目标（生物/建筑）的当前形态。</summary>
         public static bool ApplyLinmo(Card self, Card target, Entity source)
         {
             var data = (target as CardWrapper)?.GetData();
@@ -82,7 +81,7 @@ namespace CardCore.Attribute
             CardCostService.EnsureCost(clone); // 直构克隆走统一计价口：刷新推导费显示缓存（恒推导定案）
             int surcharge = Math.Max(0, (int)(clone.Cost?.Total ?? 0f) - (int)((self as IHasCost)?.Cost?.Total ?? 0f));
 
-            // 快照原形态与状态（纯回滚数据源——含横置态与原文本效果）
+            // 快照原形态与状态（纯回滚数据源——含体力态与原文本效果）
             self._morphSnapshot = new MorphSnapshot
             {
                 Id = self.ID,
@@ -104,7 +103,6 @@ namespace CardCore.Attribute
                 Effects = data.Effects,
                 LinkAuras = data.LinkAuras,
                 ArrowDirections = data.ArrowDirections,
-                WasTapped = self._isTapped,
                 Surcharge = surcharge,
             };
 
@@ -138,15 +136,14 @@ namespace CardCore.Attribute
             data.ArrowDirections = clone.ArrowDirections;
             GameBoard.LinkAuraSystem.InvalidateCache(); // 光环 live-query 缓存失效重算（TransferEquipment 同惯例）
 
-            // 变为结界形态：自动非横置（结界无横置态）+ 按入场同口径初始化耐久层
-            //（2026-10-17 定案：结界一律走耐久经济——TotalDurabilityOf 单源，不以印刷>0 为闸）
+            // 变为建筑形态：按入场同口径初始化耐久层（体力余额随卡保留，建筑不耗体）
+            //（2026-10-17 定案：建筑一律走耐久经济——TotalDurabilityOf 单源，不以印刷>0 为闸）
             if (clone.Supertype == Cardtype.Enchantment)
             {
-                self._isTapped = false;
                 if (self.GetCounterCount(CounterRules.DurabilityCounter) <= 0)
                     self.AddCounters(CounterRules.DurabilityCounter,
                         CardCompositionCost.TotalDurabilityOf(clone),
-                        kind: Attribute.CounterGrantKind.Init); // 初始化档——不过带自动效果结界的指示物闸
+                        kind: Attribute.CounterGrantKind.Init); // 初始化档——不过带自动效果建筑的指示物闸
             }
 
             // 变形指示物（中性 Resident，层恒 1）：解除口=换区/净化清（ClearCounters 钩子）
@@ -173,7 +170,7 @@ namespace CardCore.Attribute
 
         /// <summary>
         /// 解除变形（由 CounterRules.ClearCounters 在变形指示物被清时调用）：纯回滚原形态——
-        /// 不发入场事件、不做入场关键词刷新、不重置横置（还原变形前横置态）；
+        /// 不发入场事件、不做入场关键词刷新、不恢复体力体力（还原变形前体力态）；
         /// 在场时重注册原触发式（幂等）；计数清理由发起本次清除的 sweep 完成（含变形期间挂的耐久层）。
         /// 未变形返回 false。
         /// </summary>
@@ -191,7 +188,6 @@ namespace CardCore.Attribute
             card._life = snap.Life;
             card._maxLife = snap.MaxLife;
             card._baseCost = snap.BaseCost;
-            card._isTapped = snap.WasTapped; // 变形前横置态还原（结界形态的非横置不带走）
             card._keywords.Clear();
             card._keywords.AddRange(snap.Keywords);
             card._keywordGrants.Clear();
@@ -217,7 +213,7 @@ namespace CardCore.Attribute
             {
                 Target = card,
                 Keyword = "模拟",
-                Detail = $"变形解除——还原原形态 {snap.CardName}（纯回滚：状态/横置/文本效果恢复，无入场刷新）",
+                Detail = $"变形解除——还原原形态 {snap.CardName}（纯回滚：状态/体力/文本效果恢复，无入场刷新）",
                 Source = null,
             });
 

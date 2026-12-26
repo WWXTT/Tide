@@ -102,8 +102,7 @@ namespace CardCore.Network
     /// <summary>上行：卡组提交（对局开始前）。CardIds 为 Cards.json 卡 ID（2026-11-05 起为冻结
     /// 稳定 ID，非内容哈希——内容核对走 Digest）；Digest 为提交方本地按同一卡组计算的内容摘要
     ///（三段），服务器与自身计算结果比对。
-    /// SkillCardId（2026-10-07 卡牌化）：英雄技能标记卡 ID——服务器宽松校验（须 ∈ CardIds
-    /// 且为合格技能结界，否则按无技能开局），不参与 Digest 摘要口径。
+    /// SkillCardId / SkillEffectIndex 已随 2026-12-25 定稿版移除角色技能系统删除（协议 v22）。
     /// TokenCardIds/TokenBindings（2026-10-29 P9b 协议 v5）：衍生物区与槽绑定——参与 Digest
     /// 摘要（TokenSig）并由服务器校验（槽须绑定、绑定值 ∈ 区、模板类型合规；详见
     /// NetMatchHandshake.ValidateDeckSubmit）。随机预组直提时两块为空数组（模板仍在 CardIds 内）。
@@ -121,13 +120,6 @@ namespace CardCore.Network
 
         [MemoryPackOrder(TagTable.MDS_Digest)]
         public NetDeckDigest Digest;
-
-        [MemoryPackOrder(TagTable.MDS_SkillCardId)]
-        public string SkillCardId;
-
-        /// <summary>英雄技能预选主动效果序号（0 基准，序=引用卡的主动效果序；Out of range 按无技能）。</summary>
-        [MemoryPackOrder(TagTable.MDS_SkillEffectIndex)]
-        public int SkillEffectIndex;
 
         [MemoryPackOrder(TagTable.MDS_TokenCardIds)]
         public string[] TokenCardIds;
@@ -212,13 +204,7 @@ namespace CardCore.Network
 
         [MemoryPackOrder(TagTable.MMS_OpponentCardIds)]
         public string[] OpponentCardIds;
-
-        [MemoryPackOrder(TagTable.MMS_OpponentSkillCardId)]
-        public string OpponentSkillCardId;
-
-        /// <summary>对手英雄技能预选主动效果序号（0 基准；2026-12-15）。</summary>
-        [MemoryPackOrder(TagTable.MMS_OpponentSkillEffectIndex)]
-        public int OpponentSkillEffectIndex;
+        // OpponentSkillCardId / OpponentSkillEffectIndex 已随 2026-12-25 定稿版移除角色技能系统删除（协议 v22）
 
         [MemoryPackOrder(TagTable.MMS_OpponentTokenCardIds)]
         public string[] OpponentTokenCardIds;

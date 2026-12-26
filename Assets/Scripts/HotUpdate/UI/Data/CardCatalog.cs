@@ -107,7 +107,6 @@ namespace SynergyUI
                     }
                 }
                 MergeTutorialCards(); // 教学独立卡表（2026-10-16）：副表合并入索引，教学局按 id 组卡可取
-                MergeTrainingCards(); // 训练独立卡表（2026-11-03）：训练桥/验证器按 id 可取，玩家面经 LoadPlayPool 隔离
                 MergePackCards(); // 内容包卡合并（G2 2026-11-08）：装包卡并入索引（卸包=断链由此自然成立）
                 MergeNetCards(); // 瞬态网络内容（2026-11-09 协议 v11）：对局期对手自建卡并入（默认不进玩家池）
                 return _cache;
@@ -166,29 +165,7 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>训练副表合并（2026-11-03 训练池分家）：训练卡进 _cache 与 _byId 供训练桥/
-        /// 验证器按 id 取卡（BattleDeckSources/TideHeadlessServer 随机 30 口径不变）；
-        /// id 冲突保先装表（主表&gt;教学&gt;训练）。文件缺失=玩家构建常态（训练表不随包下发），
-        /// 静默返回——与教学表「缺失属配置错误」不同口径，勿加 Warn。</summary>
-        private static void MergeTrainingCards()
-        {
-            string rpath = CardDataPaths.TrainingFileIn(TrainingCardsFile);
-            if (!File.Exists(rpath)) return;
-            var cards = CardLoader.LoadCardsFromText(File.ReadAllText(rpath));
-            if (cards == null) return;
-            _trainingStampUtc = File.GetLastWriteTimeUtc(rpath); // 解析成功才记账（与教学副表同口径）
-            foreach (var card in cards)
-            {
-                if (card == null || string.IsNullOrEmpty(card.ID)) continue;
-                if (_byId.ContainsKey(card.ID))
-                {
-                    TideLog.Warn($"[CardCatalog] 训练卡表 id 与先装表冲突（保先装表）: {card.ID}");
-                    continue;
-                }
-                _byId[card.ID] = card;
-                _cache.Add(card);
-            }
-        }
+
 
         /// <summary>内容包卡合并（G2 2026-11-08）：id 冲突保先装表（装包校验已拒撞号，此处兜底）。
         /// 卡物化在合并位发生（CardLoader 全链装载——含效果解析与装载校验）；卸包后目录消失，

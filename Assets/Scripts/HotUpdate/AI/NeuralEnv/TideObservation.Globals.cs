@@ -7,7 +7,7 @@ using GameBoard;
 
 namespace CardCore.AI.NeuralEnv
 {
-        // D4 拆分（2026-12-02）：全局块写入（WriteGlobals/剩余元素/英雄技能块/计数）；类本体、字段与枚举入口仍在 TideObservation.cs。
+        // D4 拆分（2026-12-02）：全局块写入（WriteGlobals/剩余元素/技能块〔v27 前三维恒 0，弹药维保留〕/计数）；类本体、字段与枚举入口仍在 TideObservation.cs。
     public sealed partial class TideObservation
     {
         private void WriteGlobals(GameCore core, Player me, Player opp, bool responseContext,
@@ -23,17 +23,18 @@ namespace CardCore.AI.NeuralEnv
             g[3] = (int)(core.TurnEngine.CurrentPhase?.Phase ?? PhaseType.Standby); // 0/1/2
             g[4] = ReferenceEquals(me, core.TurnEngine.TurnPlayer) ? 1f : 0f; // is_my_turn（决策座次视角）
             // S3b（2026-11-04 删发动区）：手牌计数剔除施放中的卡（IsPendingCast 单口全域剔除）——
-            // 卡留手牌但不可用（弃牌/上限/展示已剔），观测口径与可用手牌对齐。
+            // 卡留手牌但不可用（展示已剔；弃牌/上限随 2026-12-25 取消手牌上限删除），观测口径与可用手牌对齐。
             var se = core.StackEngine;
             g[5] = se != null ? zm.GetCards(me, Zone.Hand).FindAll(c => !se.IsPendingCast(c)).Count : zm.GetCards(me, Zone.Hand).Count;
             g[6] = se != null ? zm.GetCards(opp, Zone.Hand).FindAll(c => !se.IsPendingCast(c)).Count : zm.GetCards(opp, Zone.Hand).Count;
-            // v15 拆场地：战场计数只数单位（剔场地——场地存在性由专用槽 valid+zoneKind=10 表达）
+            // 战场计数=战场区全部单位（2026-12-03 场地概念移除后与战场槽编码口径一致）
             g[7] = BattlefieldUnitCount(zm, me);
             g[8] = BattlefieldUnitCount(zm, opp);
             g[9] = ep.GetPooledCards(me).Count;
             g[10] = ep.GetPooledCards(opp).Count;
-            g[11] = zm.GetCards(me, Zone.Graveyard).Count / 30f;
-            g[12] = zm.GetCards(opp, Zone.Graveyard).Count / 30f;
+            // g[11]/g[12] 原墓地张数/30——v27 起退役恒 0（2026-12-25 墓地整链移除；除外区计数已在 g[15]/g[16]）
+            g[11] = 0f;
+            g[12] = 0f;
             g[13] = zm.GetCards(me, Zone.Deck).Count / 60f;
             g[14] = zm.GetCards(opp, Zone.Deck).Count / 60f;
             g[15] = zm.GetCards(me, Zone.Exile).Count;  // v3 新增：放逐计数（v2 完全缺失）
@@ -61,7 +62,8 @@ namespace CardCore.AI.NeuralEnv
             g[36] = me != null ? me.GetCounterCount(Attribute.KeywordRules.TempArmorCounter) / 5f : 0f;
             g[37] = opp != null ? opp.GetCounterCount(Attribute.KeywordRules.TempArmorCounter) / 5f : 0f;
 
-            // 英雄技能块（绝对座次序：P1=38 / P2=42）
+            // 技能块（绝对座次序：P1=38 / P2=42）——v27 起前三维恒 0（2026-12-25 角色技能系统删除），
+            // 第 4 维角色攻击弹药/5 保留（角色参战未删）
             WriteHeroSkillBlock(core, core.Player1, 38);
             WriteHeroSkillBlock(core, core.Player2, 42);
 
@@ -85,17 +87,12 @@ namespace CardCore.AI.NeuralEnv
             for (int i = 0; i < ownDeckTags.Length; i++)
                 g[OwnDeckTagStart + i] = ownDeckTags[i];
 
-            // v21 定稿（2026-11-24 回到一期目标 B0.3）手牌上限三槽：上限走 RuleHooks.GetHandLimit
-            // 单源（线性计数，与 g[5]/g[6] 手牌计数同族）；g[101]=己方超上限剩余待弃——弃牌进行中
-            //（停靠步：回合可能已切换到对方，以门快照归属为准）取 HandLimitDiscardGate 剩余；
-            // 否则按 g[5] 同口径有效手牌（已剔施放中）算差——**不再分回合**（2026-12-23 D3：任意回合均可超限，
-            // 旧「对手回合恒 0」随入手闸改投除外区退役；对手回合超限时己方下个回合末仍须弃）。
-            g[HandLimitSelfSlot] = RuleHooks.GetHandLimit(me);
-            g[HandLimitOppSlot] = RuleHooks.GetHandLimit(opp);
-            var pendingSnap = HandLimitDiscardGate.Snapshot();
-            int pendingOver = ReferenceEquals(pendingSnap.player, me) ? pendingSnap.over : 0;
-            int overIfOwnTurn = Math.Max(0, (int)g[5] - (int)g[HandLimitSelfSlot]);
-            g[PendingDiscardSlot] = Math.Max(pendingOver, overIfOwnTurn);
+            // v21 手牌上限三槽（g[99..101]）：2026-12-25 定稿版「彻底取消手牌上限」——槽位保留、恒 0
+            //（维度不变；旧「上限 / 对方上限 / 己方超限待弃」语义作废，无上限即无待弃。
+            // 布局版本随 v27 升——旧 checkpoint/ONNX 按 LAYOUT_VERSION 拒载，不是「免重训」）。
+            g[HandLimitSelfSlot] = 0f;
+            g[HandLimitOppSlot] = 0f;
+            g[PendingDiscardSlot] = 0f;
 
             // v24（2026-12-01 P2）绿计划量八槽（v25 起 g[102..109]）：判据走 GreenPlan 共享单源——与脚本
             // 固定段同判据（相位刻度=ForcePlayCard turn==1/3/5 激活；可付总额=GetRemainingElementTotal
@@ -127,8 +124,8 @@ namespace CardCore.AI.NeuralEnv
             }
 
             // v19 剩余可用元素块（g[58..63]=me / g[64..69]=opp，绿套补盲）：
-            // 逐色「钱包余额 + 未横置地牌张数」+ Any 单独成维 + 总量——「还差几点出大哥」
-            //「对手能不能响应/斩杀」可算；牺牲/蛰伏的 +1 Any 收益首次可见。
+            // 逐色「钱包余额 + 未横置地牌张数」+ 临时灰单独成维 + 总量——「还差几点出大哥」
+            //「对手能不能响应/斩杀」可算（原「牺牲/蛰伏 +1 Any 收益」：Any 彩 2026-12-23 改灰、牺牲技能 2026-12-25 退役）。
             WriteRemainingElements(ep, me, 58);
             WriteRemainingElements(ep, opp, 64);
 
@@ -152,7 +149,7 @@ namespace CardCore.AI.NeuralEnv
 
         /// <summary>v19 剩余可用元素 6 维块（g[58..63]=me / g[64..69]=opp，2026-11-20 绿套补盲）：
         /// [b..b+3] 四色剩余（=该色钱包余额 + 该色未横置地牌张数，/10）、[b+4] 临时灰钱包（/10——2026-12-23 D1 起由 Any 彩改读灰；
-        /// 地牌不锁 Any——只在钱包）、[b+5] 剩余总量（/20，GetRemainingElementTotal 同源）。
+        /// 灰不锁地——只在钱包）、[b+5] 剩余总量（/20，GetRemainingElementTotal 同源）。
         /// 与脚本侧判据（BlueControlStrategy/RedAggroStrategy 的 GetRemainingElementTotal 族）
         /// 同资源口径；观测不另除钳（钱包持有 2026-11-21 起引擎侧封顶地牌上限——CreditTempWallet
         /// 单源；特征保持线性计数，与手牌计数 g[5]/g[6] 同族）。</summary>
@@ -175,18 +172,18 @@ namespace CardCore.AI.NeuralEnv
             g[b + 5] = ep.GetRemainingElementTotal(p) / 20f;
         }
 
-        /// <summary>英雄技能 4 维块（契约 g[38..41]=P1 / g[42..45]=P2，绝对座次序）：
-        /// [hasSkill, 本回合已用(tapped), 累计使用/10, 角色攻击弹药/5（v3 启用原预留维——
-        /// HeroAttackCounter 层数即角色攻击资格与反伤力度）]。技能卡本体在场地区槽 [45] 逐卡编码。</summary>
+        /// <summary>技能 4 维块（契约 g[38..41]=P1 / g[42..45]=P2，绝对座次序）——v27 起**前三维恒 0**：
+        /// 2026-12-25 定稿版移除角色技能系统（HeroSkillSystem 整链退役），原 [hasSkill, 本回合已用,
+        /// 累计使用/10] 三维置零、维度保留不缩表；**第 4 维（角色攻击弹药/5）保留**——角色参战未删，
+        /// HeroAttackCounter 层数仍是角色攻击资格与反伤力度（lead 裁定 2026-12-26）。
+        /// 旧技能卡本体编码（场地区槽 [69]）同批删除，该槽恒空。</summary>
         private void WriteHeroSkillBlock(GameCore core, Player p, int b)
         {
             var g = Globals;
-            var card = p != null ? HeroSkillSystem.ResolveSkillCard(core, p) : null;
-            bool has = card != null;
-            g[b] = has ? 1f : 0f;
-            g[b + 1] = has && card.IsTapped() ? 1f : 0f; // 本回合已用（回合开始重置）
-            g[b + 2] = has ? HeroSkillSystem.GetTotalUses(core, p) / 10f : 0f;
-            g[b + 3] = p != null ? p.GetCounterCount(Attribute.CounterRules.HeroAttackCounter) / 5f : 0f;
+            g[b] = 0f;     // 原 hasSkill
+            g[b + 1] = 0f; // 原本回合已用（tapped）
+            g[b + 2] = 0f; // 原累计使用/10
+            g[b + 3] = p != null ? p.GetCounterCount(Attribute.CounterRules.HeroAttackCounter) / 5f : 0f; // 角色攻击弹药/5（保留）
         }
 
         private static float Clamp(float v, float min, float max)

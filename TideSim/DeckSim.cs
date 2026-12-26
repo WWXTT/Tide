@@ -15,11 +15,9 @@ namespace TideSim
     internal sealed class DeckSpec
     {
         public string Name;
-        public string SkillCardId;
-        public int SkillEffectIndex;
-        public string SkillName;
         public List<CardData> Cards = new List<CardData>();
         public AiStrategy Strategy;
+        // （2026-12-25 定稿版移除角色技能系统：SkillCardId/SkillEffectIndex/SkillName 随英雄技能整链删除）
     }
 
     internal sealed class GameResult
@@ -28,20 +26,19 @@ namespace TideSim
         public int Seed;
         public string Seat1, Seat2;
         public string Strategy1, Strategy2;
-        public string Skill1, Skill2;
         public string Winner;
         public string Result;   // seat1 / seat2 / draw / unfinished / error
         public string Reason;
         public int Turns;
         public int Life1, Life2;
-        public int SkillUses1, SkillUses2;
         public int Plays1, Plays2;
         public string Error;
     }
 
     /// <summary>
     /// 三套预组无头对战（2026-11-04 新建）。规则=当前 CardCore；策略按预组名显式绑定；
-    /// 技能/衍生物从预组 JSON 传入；每局独立 seed；换边轮替先手；P2 后手临时护甲同游戏规则（2026-12-03 改版）。
+    /// 衍生物从预组 JSON 传入（英雄技能参数 2026-12-25 随角色技能系统删除）；每局独立 seed；
+    /// 换边轮替先手；P2 后手护甲同游戏规则（2026-12-23 D2：+5 永久护甲）。
     /// </summary>
     internal static class DeckSim
     {
@@ -62,17 +59,16 @@ namespace TideSim
                 decks.Add(d);
             }
 
-            // 预检：技能必须解析、策略必须显式落到红/绿/蓝（不是 general）
+            // 预检：策略必须显式落到红/绿/蓝（不是 general）——技能解析检查随 2026-12-25 角色技能系统删除
             bool bad = false;
             Console.WriteLine("[preflight]");
             foreach (var d in decks)
             {
-                bool skillOk = !string.IsNullOrEmpty(d.SkillCardId) && !string.IsNullOrEmpty(d.SkillName);
                 bool strategyOk = d.Strategy != null && d.Strategy.Key != "general";
-                if (!skillOk || !strategyOk) bad = true;
-                Console.WriteLine($"  {d.Name}：{d.Cards.Count} 张｜技能={d.SkillName ?? "无"}（{d.SkillCardId ?? "null"}）｜" +
+                if (!strategyOk) bad = true;
+                Console.WriteLine($"  {d.Name}：{d.Cards.Count} 张｜" +
                                   $"策略={d.Strategy?.Key}（{d.Strategy?.DisplayName}）" +
-                                  (skillOk && strategyOk ? "" : "  ← 预检失败"));
+                                  (strategyOk ? "" : "  ← 预检失败"));
                 // 非主色费检查（当前规则：攻红/血绿 0.5/点；预组是单色套，出现非主色费=这套牌自己付不起）
                 var main = MainColorOf(d.Name);
                 var offColor = new List<string>();
@@ -82,7 +78,7 @@ namespace TideSim
                     if (cost == null) continue;
                     foreach (var color in cost.NonzeroColors())
                     {
-                        if (color == ManaType.Gray || color == ManaType.Any || color == main) continue;
+                        if (color == ManaType.Gray || color == main) continue;
                         offColor.Add($"{card.CardName}({cost})");
                         break;
                     }
@@ -94,7 +90,7 @@ namespace TideSim
             }
             if (bad)
             {
-                Console.WriteLine("[preflight] 失败：预组技能未解析或策略未显式绑定，停止（不跑没有可信口径的对局）。");
+                Console.WriteLine("[preflight] 失败：策略未显式绑定，停止（不跑没有可信口径的对局）。");
                 return 1;
             }
 
@@ -162,15 +158,10 @@ namespace TideSim
                 Console.WriteLine($"[decksim] 预组 {name} 有 {missing.Count} 张卡在卡表解析不到：{string.Join(",", missing.Take(8))}");
                 return null;
             }
-            string skillId = (string)root["skillCardId"];
-            var effectIndex = root["skillEffectIndex"];
-            var skill = string.IsNullOrEmpty(skillId) ? null : CardCatalog.GetById(skillId);
+            // （预组 JSON 的 skillCardId/skillEffectIndex 字段 2026-12-25 起不再读取：角色技能系统已删除）
             return new DeckSpec
             {
                 Name = name,
-                SkillCardId = skillId,
-                SkillEffectIndex = effectIndex != null ? (int)effectIndex : 0,
-                SkillName = skill?.CardName,
                 Cards = cards,
                 Strategy = StrategyFor(name, cards),
             };
@@ -245,18 +236,13 @@ namespace TideSim
             r.Seat2 = d2.Name;
             r.Strategy1 = d1.Strategy.Key;
             r.Strategy2 = d2.Strategy.Key;
-            r.Skill1 = d1.SkillName;
-            r.Skill2 = d2.SkillName;
 
-            // 与 Unity 单局/批量共用同一执行器：技能/衍生物/策略/seed/补泵/收尾全同口径。
+            // 与 Unity 单局/批量共用同一执行器：衍生物/策略/seed/补泵/收尾全同口径
+            //（技能参数随 2026-12-25 角色技能系统删除）。
             var cfg = new DuelConfig
             {
                 Deck1 = d1.Cards,
                 Deck2 = d2.Cards,
-                SkillCardId1 = d1.SkillCardId,
-                SkillCardId2 = d2.SkillCardId,
-                SkillEffectIndex1 = d1.SkillEffectIndex,
-                SkillEffectIndex2 = d2.SkillEffectIndex,
                 Strategy1 = d1.Strategy,
                 Strategy2 = d2.Strategy,
                 Seed = seed,
@@ -287,8 +273,6 @@ namespace TideSim
             r.Reason = d.Reason;
             r.Life1 = d.Life1;
             r.Life2 = d.Life2;
-            r.SkillUses1 = d.SkillUses1;
-            r.SkillUses2 = d.SkillUses2;
             r.Plays1 = d.Plays1;
             r.Plays2 = d.Plays2;
 
@@ -341,11 +325,11 @@ namespace TideSim
             string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
 
             var csv = new StringBuilder();
-            csv.AppendLine("matchup,seed,seat1,strategy1,skill1,seat2,strategy2,skill2,winner,result,reason,turns,life1,life2,skill_uses1,skill_uses2,plays1,plays2,error");
+            csv.AppendLine("matchup,seed,seat1,strategy1,seat2,strategy2,winner,result,reason,turns,life1,life2,plays1,plays2,error");
             foreach (var r in results)
-                csv.AppendLine($"{r.Matchup},{r.Seed},{r.Seat1},{r.Strategy1},{r.Skill1},{r.Seat2},{r.Strategy2},{r.Skill2}," +
+                csv.AppendLine($"{r.Matchup},{r.Seed},{r.Seat1},{r.Strategy1},{r.Seat2},{r.Strategy2}," +
                                $"{r.Winner ?? ""},{r.Result},{r.Reason},{r.Turns},{r.Life1},{r.Life2}," +
-                               $"{r.SkillUses1},{r.SkillUses2},{r.Plays1},{r.Plays2},{r.Error ?? ""}");
+                               $"{r.Plays1},{r.Plays2},{r.Error ?? ""}");
             string csvPath = Path.Combine(logsDir, $"TideSim_{stamp}.csv");
             File.WriteAllText(csvPath, csv.ToString(), new UTF8Encoding(true));
 
@@ -353,21 +337,21 @@ namespace TideSim
             md.AppendLine($"# 三套预组无头对战（TideSim，{DateTime.Now:yyyy-MM-dd HH:mm}）");
             md.AppendLine();
             md.AppendLine($"口径：规则=当前 CardCore；策略显式绑定（红→RedAggro/绿→GreenRamp/蓝→BlueControl）；" +
-                          $"技能/衍生物随预组 JSON 传入；每局独立 seed（基数 {o.Seed}）；换边轮替先手；" +
-                          $"后手临时护甲 {GameCore.SecondPlayerArmorBonus}；每方单回合上限 {o.MaxTurns}；" +
+                          $"衍生物随预组 JSON 传入（英雄技能 2026-12-25 定稿版已移除）；每局独立 seed（基数 {o.Seed}）；换边轮替先手；" +
+                          $"后手护甲 {GameCore.SecondPlayerArmorBonus}；每方单回合上限 {o.MaxTurns}；" +
                           $"响应窗策略已接（AiResponder）。");
             md.AppendLine();
             md.AppendLine("## 预检");
-            md.AppendLine("| 卡组 | 张数 | 技能 | 策略 |");
-            md.AppendLine("|---|---|---|---|");
+            md.AppendLine("| 卡组 | 张数 | 策略 |");
+            md.AppendLine("|---|---|---|");
             foreach (var d in decks)
-                md.AppendLine($"| {d.Name} | {d.Cards.Count} | {d.SkillName}（{d.SkillCardId}） | {d.Strategy.Key}（{d.Strategy.DisplayName}） |");
+                md.AppendLine($"| {d.Name} | {d.Cards.Count} | {d.Strategy.Key}（{d.Strategy.DisplayName}） |");
             md.AppendLine();
             md.AppendLine($"样本：{results.Count} 局 / {results.Select(r => r.Matchup).Distinct().Count()} 组对阵；seed 基数 {o.Seed}。");
             md.AppendLine();
             md.AppendLine("## 汇总");
-            md.AppendLine("| 对阵 | 局数 | seat1 胜 | seat2 胜 | 未完 | 错误 | 平均回合 | 技能发动(1/2) |");
-            md.AppendLine("|---|---|---|---|---|---|---|---|");
+            md.AppendLine("| 对阵 | 局数 | seat1 胜 | seat2 胜 | 未完 | 错误 | 平均回合 |");
+            md.AppendLine("|---|---|---|---|---|---|---|");
             foreach (var m in results.Select(r => r.Matchup).Distinct())
             {
                 var rs = results.Where(r => r.Matchup == m).ToList();
@@ -377,15 +361,14 @@ namespace TideSim
                 int err = rs.Count(r => r.Result == "error");
                 var decided = rs.Where(r => r.Result == "seat1" || r.Result == "seat2").ToList();
                 double avg = decided.Count > 0 ? decided.Average(r => r.Turns) : 0;
-                md.AppendLine($"| {m} | {rs.Count} | {w1} | {w2} | {unf} | {err} | {avg:0.0} | " +
-                              $"{rs.Sum(r => r.SkillUses1)}/{rs.Sum(r => r.SkillUses2)} |");
+                md.AppendLine($"| {m} | {rs.Count} | {w1} | {w2} | {unf} | {err} | {avg:0.0} |");
             }
             md.AppendLine();
             md.AppendLine("## 逐局");
-            md.AppendLine("| seed | seat1 | seat2 | 胜者 | 回合 | 结束 | 技能发动(1/2) |");
-            md.AppendLine("|---|---|---|---|---|---|---|");
+            md.AppendLine("| seed | seat1 | seat2 | 胜者 | 回合 | 结束 |");
+            md.AppendLine("|---|---|---|---|---|---|");
             foreach (var r in results)
-                md.AppendLine($"| {r.Seed} | {r.Seat1} | {r.Seat2} | {r.Winner ?? "-"} | {r.Turns} | {r.Reason} | {r.SkillUses1}/{r.SkillUses2} |");
+                md.AppendLine($"| {r.Seed} | {r.Seat1} | {r.Seat2} | {r.Winner ?? "-"} | {r.Turns} | {r.Reason} |");
 
             string mdPath = Path.Combine(logsDir, $"TideSim_{stamp}.md");
             File.WriteAllText(mdPath, md.ToString(), new UTF8Encoding(false));
@@ -398,7 +381,7 @@ namespace TideSim
                 var rs = results.Where(r => r.Matchup == m).ToList();
                 Console.WriteLine($"[decksim] {m}：seat1 {rs.Count(r => r.Result == "seat1")} 胜 / " +
                                   $"seat2 {rs.Count(r => r.Result == "seat2")} 胜 / 未完 {rs.Count(r => r.Result == "unfinished")} / " +
-                                  $"错误 {rs.Count(r => r.Result == "error")}；技能发动 {rs.Sum(r => r.SkillUses1)}/{rs.Sum(r => r.SkillUses2)}");
+                                  $"错误 {rs.Count(r => r.Result == "error")}");
             }
         }
     }

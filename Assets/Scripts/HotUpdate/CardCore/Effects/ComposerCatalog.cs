@@ -79,7 +79,7 @@ namespace CardCore
             BranchEngineKind.Countdown => "倒计时",
             BranchEngineKind.LuckRoll => "运势",
             BranchEngineKind.Clash => "拼抢",
-            BranchEngineKind.DeathToll => "死亡计数增幅",
+            BranchEngineKind.DeathToll => "死亡计数增幅（已清除·墓碑）",
             BranchEngineKind.ManaSurplus => "元素充盈",
             BranchEngineKind.Unity => "团结",
             BranchEngineKind.CurseOnDraw => "附加诅咒",
@@ -161,7 +161,7 @@ namespace CardCore
         public static bool IsDerivedThresholdEngine(BranchEngineKind kind) => kind switch
         {
             BranchEngineKind.Clash => true,
-            BranchEngineKind.ManaSurplus => true, // 2026-11-10：DeathToll 退出派生门槛（改 value 增幅）
+            BranchEngineKind.ManaSurplus => true, // 2026-12-26：DeathToll 开关已清除（原 2026-11-10 退出派生门槛）
             _ => false,
         };
 
@@ -414,7 +414,7 @@ namespace CardCore
         /// ① 唯一门——槽级 branch 载荷（settle=Gate）gateId 命中 IsUniqueGate（每卡组 1 张；含 2026-11-29
         ///   「唯一」的结构化判定）；
         /// ② 范围光环（仪典类）——RuleAura 原子步（表行 MountKinds 含 RuleAura 位；规则 id 由行类型
-        ///   派生），键=「aura:规则id」（**与唯一门同一检测法**；载体可为生物或结界——2026-12-03
+        ///   派生），键=「aura:规则id」（**与唯一门同一检测法**；载体可为生物或建筑——2026-12-03
         ///   开放生物载体，检测口不变）。**同名光环不再是每卡组 1 张硬限**（2026-12-03 用户定案）：
         ///   构筑添加时用本键判重并弹窗警告，保存/联机提交放行；对局中场上光环生效时带同 ID 光环的卡
         ///   无法使用（RuleAuraSystem 同名闸），异名可共存。
@@ -686,7 +686,7 @@ namespace CardCore
         /// <summary>生物侧可赋予行：表行 TargetFilter 含 "NoRole"（仅生物）——
         /// 消费方：关键词面板资格（KeywordCatalog，另叠加关键词位门槛）。
         /// （2026-10-05 自 MountKinds 位5 迁移；2026-10-07 回响改普通效果后 Spell token 退役，
-        /// 法术侧可赋予行判定 IsSpellGrantRow 随之删除。）</summary>
+        /// 奇迹侧可赋予行判定 IsSpellGrantRow 随之删除。）</summary>
         public static bool IsCreatureGrantRow(Attribute.AtomicEffectConfig row)
             => HasFilterToken(row, "NoRole");
 
@@ -798,6 +798,9 @@ namespace CardCore
             {
                 var def = kv.Value;
                 if (def == null || string.IsNullOrEmpty(def.id)) continue;
+                // 2026-12-26：「重型装甲」=建筑固定关键词（无 Grant 原子，atomicEffect=null）——不是可挂光环条目，跳过
+                // （旧无此条 → GetByEnumName(null) 抛 ArgumentNullException，TestComposerModel 卡死）。
+                if (string.IsNullOrEmpty(def.atomicEffect)) continue;
                 var row = Attribute.AtomicEffectTable.GetByEnumName(def.atomicEffect);
                 if (!CanMountAsAura(row)) continue;
                 string desc = (def.description ?? "")

@@ -293,7 +293,7 @@ namespace SynergyUI
         /// 透明卡框玻璃折射）：栈对象是场上卡的主动/触发效果、且来源卡结算完仍在战场 → 步帧 Ops 插一条
         /// Activate（Target=来源卡视图引用；执行侧 BattleFieldView.PlayActivateByRefAsync 按视图单位解析，
         /// 不在视图静默）。不产本指令的：整卡施放（手牌打出=入场演出管）、攻击/守卫宣言、SBA、阶段窗、
-        /// 角色技能、非场上卡的效果（墓地/手牌/除外——无场上单位可浮）、本步把自己送离战场的。
+        /// 角色技能、非场上卡的效果（手牌/除外区——无场上单位可浮）、本步把自己送离战场的。
         /// 插入位=轮外已即时演过的 op（OutOfBand 前缀：付费粒子等）之后、本步效果演出之前——回放观感
         /// =付费粒子到位→来源单位浮起出卡框→效果演出；实时帧回放跳过 OutOfBand 前缀，位次等价。</summary>
         private void PresentActivate(EffectInstance item, BattleFrame frame)
@@ -313,7 +313,7 @@ namespace SynergyUI
         private readonly Dictionary<int, Dictionary<int, float>> _lastPaid = new(); // seat→最近实付（入场粒子颜色口径）
 
         /// <summary>付费事件（投影器透传）：记最近实付账本 + 扣费粒子走 Present——2026-11-15
-        /// 钱包粒改道：触发面从「打出法术」扩到**任意付费**（法术/单位/结界/技能/自动横置），
+        /// 钱包粒改道：触发面从「打出奇迹」扩到**任意付费**（奇迹/单位/建筑/技能/自动横置），
         /// 同一次结算的多色 PaidCost 合并成一个 op（保持回放帧对齐）；粒子发射点=该 seat 的
         /// 临时元素 5 分格（BattleFxOpExecutor.Paid→PlayWalletPayByRef）。</summary>
         public void OnPaid(ElementPoolPayEvent e)
@@ -331,7 +331,7 @@ namespace SynergyUI
         }
 
         /// <summary>入场事件（投影器透传，2026-11-13 补位扩源）：CastPlayed 走原口径（2s 消融+地格汇聚，
-        /// 颜色=最近实付，无账单回落印刷费）；其余来源（效果召唤/墓地复活/衍生物/控制权变更）此前
+        /// 颜色=最近实付，无账单回落印刷费）；其余来源（效果召唤/除外区回场/衍生物/控制权变更）此前
         /// **零表现**——本批一律记一条「轻入场」op（Flag=true，颜色=印刷费主色，无费=灰），实时与回放
         /// 都在单位脚下播 Aura 汇聚件。CastPlayed 的零费卡仍不演（对消融演出无意义）。</summary>
         public void OnArrival(CardPutToBattlefieldEvent e)

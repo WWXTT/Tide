@@ -34,13 +34,13 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>发动方式下拉变更：宿主形状闸/主干钉/法术主动钉的非法选择弹回不改值；合法选择写回并
+        /// <summary>发动方式下拉变更：宿主形状闸/主干钉/奇迹主动钉的非法选择弹回不改值；合法选择写回并
         /// 重绑动态数量档与顶栏计价。</summary>
         private void OnActivationChanged(int idx, string _)
         {
             if (idx >= 0 && idx < ActivationChoices.Length)
             {
-                // 宿主形状闸（2026-10-15 深夜改版）：法术只挂主动、结界禁主动——非法选择弹回不改值
+                // 宿主形状闸（2026-10-15 深夜改版）：奇迹只挂主动、建筑禁主动——非法选择弹回不改值
                 var pick = ActivationChoices[idx];
                 // 主干发动方式钉（2026-11-08 规则地基）：四类主动行仅主动、其余引擎行仅自动——非法选择弹回
                 var pin = EngineActivationPin();
@@ -54,13 +54,13 @@ namespace SynergyUI
                 }
                 if (HostForbidsVoluntary && pick.value == (int)EffectActivationType.Voluntary)
                 {
-                    ShowToast("结界只挂自动/光环——主动效果已退役（2026-12-03 用户确认）");
+                    ShowToast("建筑只挂自动/光环——主动效果已退役（2026-12-03 用户确认）");
                     SyncActivationVisibility();
                     return;
                 }
                 if (HostRequiresVoluntary && pick.value != (int)EffectActivationType.Voluntary)
                 {
-                    ShowToast("法术只挂主动效果（施放时弹窗抉择其一）");
+                    ShowToast("奇迹只挂主动效果（施放时弹窗抉择其一）");
                     SyncActivationVisibility();
                     return;
                 }
@@ -92,8 +92,8 @@ namespace SynergyUI
                 ShowToast($"动态数量仅主动效果可用——已把 {cleared} 个原子收为 1 个目标");
         }
 
-        /// <summary>宿主形状谓词（2026-12-03 用户确认）：结界仍禁主动（只挂自动/光环）；
-        /// 法术只挂主动（1~3 个，施放时弹窗抉择其一）。效果库模式（无宿主）两态全开。</summary>
+        /// <summary>宿主形状谓词（2026-12-03 用户确认）：建筑仍禁主动（只挂自动/光环）；
+        /// 奇迹只挂主动（1~3 个，施放时弹窗抉择其一）。效果库模式（无宿主）两态全开。</summary>
         private bool HostForbidsVoluntary
             => _editingCard != null && _editingCard.Supertype == Cardtype.Enchantment;
 
@@ -101,8 +101,8 @@ namespace SynergyUI
             => _editingCard != null && _editingCard.Supertype == Cardtype.Spell;
 
         /// <summary>宿主禁挂**当前光环形态**（2026-10-15 改版；2026-12-03 生物开放范围光环；
-        /// 2026-12-13 连接光环开放生物载体——用户定案「光环可放生物和结界上」）：
-        /// 现只剩法术禁一切光环（只挂主动效果）——连接/范围两种形态生物、结界都可挂。</summary>
+        /// 2026-12-13 连接光环开放生物载体——用户定案「光环可放生物和建筑上」）：
+        /// 现只剩奇迹禁一切光环（只挂主动效果）——连接/范围两种形态生物、建筑都可挂。</summary>
         private bool HostBlocksAura
             => _editingCard != null && _editingCard.Supertype == Cardtype.Spell;
 
@@ -117,7 +117,7 @@ namespace SynergyUI
             var h = _graph.header;
 
             // 宿主形状归一（2026-12-03 用户确认——载入旧数据/切换宿主时兜底）：
-            // 结界禁主动（钉回自动）；法术只挂主动（钉 Voluntary+Activate_*）。
+            // 建筑禁主动（钉回自动）；奇迹只挂主动（钉 Voluntary+Activate_*）。
             if (!aura)
             {
                 if (HostForbidsVoluntary && h.ActivationType == (int)EffectActivationType.Voluntary)

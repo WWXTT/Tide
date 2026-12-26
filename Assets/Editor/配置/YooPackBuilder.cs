@@ -18,7 +18,7 @@ namespace Tide.HotUpdateTools
 
     /// <summary>
     /// YooAsset 资源打包（2026-10-18 换装，替代旧 StreamingAssets 三件套：artstatic/monsterrig/配置镜像）：
-    /// 模型名单刷新（#names 生物 / #buildings 结界建筑，2026-12-09 增后者）→ 热更 DLL 编译拷贝（复用 Tools/热更/4，HotUpdateDll 组数据源）→
+    /// 模型名单刷新（#names 生物 / #buildings 建筑建筑，2026-12-09 增后者）→ 热更 DLL 编译拷贝（复用 Tools/热更/4，HotUpdateDll 组数据源）→
     /// LegacyBuildPipeline 构建 DefaultPackage（LZ4）→ 首包产物 ClearAndCopyAll 拷入
     /// Assets/StreamingAssets/yoo/DefaultPackage——重出玩家包即带齐（OfflinePlayMode 直读该目录）。
     /// LegacyBuildPipeline 基于 BuildPipeline.BuildAssetBundles（旧三件套同引擎 API，零新增包依赖；
@@ -32,7 +32,7 @@ namespace Tide.HotUpdateTools
     {
         private const string RigRoot = "Assets/Art/SyntyMonsters"; // 模型库根（与 CollectRigComplete / MonsterRigAssets 同源；2026-12-09 换库）
         private const string ManifestAsset = RigRoot + "/_manifest.txt"; // #names 数据源（双源：RigModelAddress）
-        private const string BuildingManifestAsset = RigRoot + "/_buildings.txt"; // #buildings 数据源（结界建筑，2026-12-09；双源：RigModelAddress）
+        private const string BuildingManifestAsset = RigRoot + "/_buildings.txt"; // #buildings 数据源（建筑建筑，2026-12-09；双源：RigModelAddress）
         private const string StampFileName = "SnapshotStamp.tide"; // 快照新鲜度戳：mtime(UTC)=基准时刻；同步时跳过不拷
 
         // 打进 bundle 的全部输入源：任一文件 mtime 晚于快照戳 ⇒ 快照过期，出包前须全量重建（防"包里带旧美术/旧代码"）
@@ -60,14 +60,14 @@ namespace Tide.HotUpdateTools
             // 风味一致性预检（2026-10-24）：混合态（如 pref=单机但源码在场）下打的快照会名不副实——拦下指路
             if (!CheckFlavorConsistency(CurrentFlavor)) return false;
 
-            // ① 模型名单（进包 TextAsset，地址 #names 生物 / #buildings 结界建筑；CollectRigComplete 按同口径过滤残缺目录）
+            // ① 模型名单（进包 TextAsset，地址 #names 生物 / #buildings 建筑建筑；CollectRigComplete 按同口径过滤残缺目录）
             var names = RefreshRigManifest();
             if (names.Count == 0)
             {
                 Debug.LogError("[Yoo打包] 源目录无可打包模型（" + RigRoot + "）——prefab+同名png 齐全才算");
                 return false;
             }
-            var buildings = RefreshBuildingManifest(); // 结界建筑名单可为空（结界回落三件模型，不拦打包）
+            var buildings = RefreshBuildingManifest(); // 建筑建筑名单可为空（建筑回落三件模型，不拦打包）
 
             // ② 热更 DLL（HotUpdateDll 组数据源；失败即中止——包里带旧代码没有意义）
             HotUpdateSetupTool.CompileHotUpdateDlls();
@@ -108,7 +108,7 @@ namespace Tide.HotUpdateTools
             var snapshotDir = WriteSnapshot(parameters.BuildTarget, CurrentFlavor);
 
             Debug.Log("[Yoo打包] 完成（" + parameters.BuildTarget + "）：版本 " + parameters.PackageVersion
-                + "，" + names.Count + " 模型 + " + buildings.Count + " 结界建筑，首包 " + files.Length + " 文件 " + sizeMb.ToString("F1") + " MB → "
+                + "，" + names.Count + " 模型 + " + buildings.Count + " 建筑建筑，首包 " + files.Length + " 文件 " + sizeMb.ToString("F1") + " MB → "
                 + builtinDir + "；快照 " + snapshotDir + "；出包目录 " + result.OutputPackageDirectory + "——重出玩家包即可带齐");
             return true;
         }
@@ -116,7 +116,7 @@ namespace Tide.HotUpdateTools
         /// <summary>刷新模型名单 TextAsset（先写盘再 Import，构建须吃到已导入资产）；返回名单。
         /// 收录口径与 CollectRigComplete / MonsterRigAssets.Names() 同款：模型目录 = 「目录名.prefab +
         /// 同名.png」齐全——带人形骨架的两类（人类 Humanoid / 怪物 Monster，2026-12-09 自 Humanoid 拆出）在
-        /// &lt;类别&gt;/&lt;世界观&gt;/ 下多一层。不含结界建筑（另见 RefreshBuildingManifest）；
+        /// &lt;类别&gt;/&lt;世界观&gt;/ 下多一层。不含建筑建筑（另见 RefreshBuildingManifest）；
         /// 原平铺的 NonHumanoid/ 已随「非人形不单独作类别」于 2026-12-09 取消。</summary>
         private static List<string> RefreshRigManifest()
         {
@@ -137,10 +137,10 @@ namespace Tide.HotUpdateTools
             return names;
         }
 
-        /// <summary>刷新结界建筑名单 TextAsset（#buildings 数据源，2026-12-09）：Building/&lt;世界观&gt;/ 下
+        /// <summary>刷新建筑建筑名单 TextAsset（#buildings 数据源，2026-12-09）：Building/&lt;世界观&gt;/ 下
         /// 「目录名.prefab + 同名.png」齐全的建筑——口径同 RefreshRigManifest / CollectRigComplete /
         /// MonsterRigAssets.BuildingNames()。库空时删掉遗留名单文件（生成件，留着会与目录不符）；
-        /// 返回名单（可为空——结界没有建筑时回落三件模型，不拦打包）。</summary>
+        /// 返回名单（可为空——建筑没有建筑时回落三件模型，不拦打包）。</summary>
         private static List<string> RefreshBuildingManifest()
         {
             var names = new List<string>();

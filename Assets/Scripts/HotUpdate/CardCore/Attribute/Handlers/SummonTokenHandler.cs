@@ -29,7 +29,7 @@ namespace CardCore.Attribute.Handlers
     ///   仿 MorphSystem.ResolveMorphTarget；未注入时复用变形解析器——同为模板ID→CardData）。
     /// - 在场按生物规则，离场即出局（2026-10-12 推翻 2026-10-10「生成后完全按生物规则」口径——
     ///   当年为让衍生物填平快攻地牌缺口而让渡，地牌经济改版后衍生物不进地牌，理由消失）：
-    ///   入场即可用（2026-10-17 取消横置入场）/回合重置/攻守能力/触发式/被指在场期间全同普通生物；每只挂 1 层遗忘
+    ///   入场即可用（2026-10-17 取消体力入场）/回合恢复体力/攻守能力/触发式/被指在场期间全同普通生物；每只挂 1 层遗忘
     ///  （TempCounter 生效自减）——离场（死亡/弹回/洗回）后于持有者回合末从游戏中移除，
     ///   不滞留墓地（表行「并赋予一层遗忘指示物」就此兑现）；
     ///   不作地牌（CanServeAsLand 拒绝 IsToken——2026-10-03 反白嫖定案，弹回手牌也不可入元素池）。
@@ -49,7 +49,7 @@ namespace CardCore.Attribute.Handlers
         public static Func<EffectExecutionContext, int, UniTask<SummonPlacementPlan>> PickPlacementAsync;
 
         /// <summary>引用卡槽的生效模板 ID（P9b 2026-10-29 卡组期绑定，召唤/变形两 handler 共用）。
-        /// 解析序：① 卡实例绑定——来源卡（Source，法术归因时退 CastCard）持绑定表且绑定所属卡 ID
+        /// 解析序：① 卡实例绑定——来源卡（Source，奇迹归因时退 CastCard）持绑定表且绑定所属卡 ID
         /// 与当前数据一致（变形/复制换源即失效），按 context.ResolvingEffect.Id 对位宿主卡
         /// CardData.Effects 下标查表（转换器保序保 Id，装载器按下标盖章——两侧同序）；
         /// ② 回落原子 str（旧数据/教程固定绑定）；③ 都无 → null（调用方记 Error 空转，不静默白板）。
@@ -88,7 +88,7 @@ namespace CardCore.Attribute.Handlers
 
         /// <summary>异步执行（2026-12-14）：**触发式/奖励式**召唤没有声明期计划（Context.Interaction 无
         /// SummonCells）时，向 UI 询问逐只落位，再带着计划走同步 Execute——修复「召唤衍生物效果发动时
-        /// 玩家没有落位选择窗」（此前只有法术/主动/技能的声明期 PickSummonPlacementAsync，登场/攻击等
+        /// 玩家没有落位选择窗」（此前只有奇迹/主动/技能的声明期 PickSummonPlacementAsync，登场/攻击等
         /// 触发式一路走 DefaultCell 自动聚集）。AI/无头/网络/回放/代价载荷=PickPlacementAsync 未装或
         /// 控制者 IsAI，直接同步 Execute（默认计划，行为与旧版逐字节一致）。取消/异常=回落默认计划，
         /// 不吞效果（触发式已付费用、不可撤销）。</summary>
@@ -121,7 +121,7 @@ namespace CardCore.Attribute.Handlers
             var previous = context.Interaction;
             context.Interaction = new InteractionParams
             {
-                SummonToGrave = plan.ToGrave,
+                SummonToExile = plan.ToGrave,
                 SummonCells = plan.ToGrave ? null : plan.Cells,
             };
             try
@@ -145,7 +145,7 @@ namespace CardCore.Attribute.Handlers
                    && !context.Controller.IsAI
                    && !context.IsCostPayload
                    && (context.Interaction == null
-                       || (!context.Interaction.HasSummonCells && !context.Interaction.SummonToGrave))
+                       || (!context.Interaction.HasSummonCells && !context.Interaction.SummonToExile))
                    && GameBoard.MoveUnitRules.Current != null;
         }
 
@@ -172,24 +172,24 @@ namespace CardCore.Attribute.Handlers
             }
 
             // 2026-09-11 定案：{衍生物} = 指向一张真实卡——任何衍生物都是某张真实卡的实例，
-            // 身份/观测/计价全走真实卡数据。2026-11-18 放宽：模板可为生物或结界；
+            // 身份/观测/计价全走真实卡数据。2026-11-18 放宽：模板可为生物或建筑；
             // 其他类型 → 拒绝（构筑校验另有拦截，此处运行时兜底）。
             // 2026-09-13 修复：真实链路（CardCatalog.GetById）返回裸 CardData——不实现 IHasSupertype
             // （仅 CardWrapper 实现），is 判定恒 false 导致全游戏 SummonToken 静默空转；改属性直判。
             var templateSupertype = template is IHasSupertype ht ? ht.Supertype : template.Supertype;
             if (templateSupertype != Cardtype.Creature && templateSupertype != Cardtype.Enchantment)
             {
-                TideLog.Warn($"[SummonTokenHandler] 衍生物模板 {templateId} 既不是生物也不是结界，跳过");
+                TideLog.Warn($"[SummonTokenHandler] 衍生物模板 {templateId} 既不是生物也不是建筑，跳过");
                 return;
             }
 
             int count = effect.Value <= 0 ? 1 : effect.Value;
             // 2026-10-05 落区写死定案：衍生物恒落战场（组合层 SummonDropZone 三档退役——
             // 临时卡类落手牌、毁灭/除外/弹回/洗回去向原生固定，均不经组合层落区）。
-            // 2026-12-14：声明期/触发式落位窗判定「战场已满」时 SummonToGrave=true——按规则
-            // 「还尝试入场的生物直接进入墓地」，不弹选格、不取消召唤。
-            bool summonToGrave = context.Interaction != null && context.Interaction.SummonToGrave;
-            var dropZone = summonToGrave ? Zone.Graveyard : Zone.Battlefield;
+            // 2026-12-14：声明期/触发式落位窗判定「战场已满」时 SummonToExile=true——按规则
+            // 「还尝试入场的生物直接进入除外区」（2026-12-25 定稿版：墓地移除），不弹选格、不取消召唤。
+            bool summonToGrave = context.Interaction != null && context.Interaction.SummonToExile;
+            var dropZone = summonToGrave ? Zone.Exile : Zone.Battlefield;
 
             var pinnedThisCast = new HashSet<(int x, int z)>(); // 本次召唤已钉格（计划模式竞态兜底排除集）
             for (int i = 0; i < count; i++)
@@ -232,16 +232,16 @@ namespace CardCore.Attribute.Handlers
                         context.ZoneManager.ShuffleDeck(context.Controller);
                         break;
 
-                    case Zone.Graveyard:
-                        // 战场已满直进墓地（2026-12-14）：与 TryAddToBattlefield 满场分支同口径——
-                        // 入墓 + 失败事件；不过入场/触发式注册（从未在场）。
-                        context.ZoneManager.GetZoneContainer(context.Controller)?.Add(token, Zone.Graveyard);
+                    case Zone.Exile:
+                        // 战场已满直进除外区（2026-12-14 立；2026-12-25 墓地移除改除外）：与 TryAddToBattlefield
+                        // 满场分支同口径——入除外区 + 失败事件；不过入场/触发式注册（从未在场）。
+                        context.ZoneManager.GetZoneContainer(context.Controller)?.Add(token, Zone.Exile);
                         PublishEvent(new CardActivationFailedEvent
                         {
                             Card = token,
                             Controller = context.Controller,
                             FromZone = Zone.None,
-                            Reason = "直接进入墓地",
+                            Reason = "直接进入除外区",
                         });
                         break;
 
@@ -328,7 +328,7 @@ namespace CardCore.Attribute.Handlers
                     TokenTemplateId = templateId,
                     Controller = context.Controller,
                     Source = context.Source,
-                    Tapped = token._isTapped,
+                    Tapped = false, // 墓碑载荷：生物横置已移除
                     Card = token,
                     DropZone = dropZone
                 });

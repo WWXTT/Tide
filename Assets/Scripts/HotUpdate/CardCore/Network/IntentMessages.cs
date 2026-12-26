@@ -38,7 +38,7 @@ namespace CardCore.Network
         public NetEntityRef[] References;
 
         /// <summary>声明期落格（2026-11-12 v19）：**绝对棋盘坐标**（客户端发送前已按 ViewerSeat
-        /// 镜像换算）；-1=未指定（AI/旧逻辑/法术/场地卡）。仅永久物（生物/结界）由客户端携带；
+        /// 镜像换算）；-1=未指定（AI/旧逻辑/奇迹/场地卡）。仅永久物（生物/建筑）由客户端携带；
         /// 服务端校验（己方单位格+空格）后 PinCard 钉格，快照回传实际格。</summary>
         [MemoryPackOrder(TagTable.MsgIntentPlayCard_CellX)]
         public int CellX = -1;
@@ -48,7 +48,7 @@ namespace CardCore.Network
         public int CellZ = -1;
     }
 
-    // MsgIntentTapForElement 已删（2026-10-11 现取现用：无手动横置意图）——原 101 空位已随
+    // MsgIntentTapForElement 已删（2026-10-11 现取现用：无手动体力意图）——原 101 空位已随
     // 2026-10-31 阶段D 全量重排闭合（AddToElementPool 顶入 101，后续连续无空号）。
 
     /// <summary>放地进元素池（主阶段，不限次数，各自地牌槽上限约束）。
@@ -107,14 +107,37 @@ namespace CardCore.Network
         public NetEntityRef[] References;
     }
 
-    /// <summary>发动英雄技能（2026-10-21 协议补课：技能格 2026-10-15 加入，此后协议首个新 intent）。
-    /// 守卫与效果解析全在服务器侧 HeroSkillSystem.ActivateAsync（回合玩家+主阶段+每回合横置闸+
-    /// 沉默+CanActivate 预检）；effectIndex 仅保留兼容——2026-11-29 起技能恰好 1 效果、不能抉择，恒 0。</summary>
+    // MsgIntentActivateHeroSkill 已随 2026-12-25 定稿版移除角色技能系统删除（协议 v22；号位 112 留空不复用）
+
+    /// <summary>移动（2026-12-25 定稿版体力规则·基础动作，协议 v22）：主阶段消耗 1 点体力将己方战场生物
+    /// 移动到相邻 1 格空位（含跨中线镜像配对格）。合法性单源 GameActions.MoveUnit → MoveUnitRules.TryMove。</summary>
     [MemoryPackable]
-    public partial class MsgIntentActivateHeroSkill
+    public partial class MsgIntentMoveUnit
     {
-        [MemoryPackOrder(TagTable.MsgIntentActivateHeroSkill_EffectIndex)]
-        public int EffectIndex;
+        [MemoryPackOrder(TagTable.MsgIntentMoveUnit_Unit)]
+        public NetEntityRef Unit;
+
+        [MemoryPackOrder(TagTable.MsgIntentMoveUnit_CellX)]
+        public int CellX;
+
+        [MemoryPackOrder(TagTable.MsgIntentMoveUnit_CellZ)]
+        public int CellZ;
+    }
+
+    /// <summary>蓄力宣言（2026-12-25 定稿版「蓄力预警」，协议 v22）：主阶段消耗 1 点体力向锁定格宣言蓄力
+    ///（须持破建筑/横扫/贯穿；锁格范围 2 步、锁格不锁人）；至下回合己方准备阶段自动结算。
+    /// 合法性单源 ChargeSystem.CanDeclareCharge。</summary>
+    [MemoryPackable]
+    public partial class MsgIntentDeclareCharge
+    {
+        [MemoryPackOrder(TagTable.MsgIntentDeclareCharge_Charger)]
+        public NetEntityRef Charger;
+
+        [MemoryPackOrder(TagTable.MsgIntentDeclareCharge_CellX)]
+        public int CellX;
+
+        [MemoryPackOrder(TagTable.MsgIntentDeclareCharge_CellZ)]
+        public int CellZ;
     }
 
     // ============================================================

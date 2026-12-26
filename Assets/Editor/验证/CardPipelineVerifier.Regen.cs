@@ -67,7 +67,7 @@ namespace CardCore.Editor
         // ======================================== 颜色校验（2026-11-02 README《效果颜色规范（2026-11-02 定案）》落地；2026-11-10 双轨定案升 Fail） ========================================
         // 规范色单源（SpecColor 枚举 + SpecColorOf/SpecRowOverrides/SpecColorExempt 三件套）已于
         // 2026-11-10 搬迁至 CardCore.Attribute.AtomColorRules 公开——本文件只消费不再持有副本；
-        // 搬迁动力：颜色定案单源与审计必须同源（当时由 Tier 展开生成，2026-11-29 起改为对账基准）；搬迁时补录三缺行：GrantRetaliate（荆棘改名漏跟）/GrantCrit/ProtectionHalve。
+        // 搬迁动力：颜色定案单源与审计必须同源（当时由 Tier 展开生成，2026-11-29 起改为对账基准）；搬迁时补录三缺行：GrantRetaliate（荆棘改名漏跟）ProtectionHalve。
 
         /// <summary>关键词 id → 规范色（印刷/引用化本体关键词的行色反查：扫 Grant 族表行经
         /// GrantKeywordHandlerFactory 建 map；惰性一份）。</summary>
@@ -142,7 +142,7 @@ namespace CardCore.Editor
             //（执行照旧但无任何折扣），多为内容错配（如弹回红色化后蓝套「对手抽1」抵不了红锚），
             // 点名供表侧对色；同色/有交集 = 合法不报。空账单（0费）不报——纯下位代价属设计自由。
             // 账单色取值：主动效果行=该效果锚价色（NetBill 抵扣对象）；卡级行+非主动效果行
-            // = 整卡抵扣前费色 ∪ 主动效果锚价色（法术施放账单=基价+锚价整笔，GetCardCost 同口径）。
+            // = 整卡抵扣前费色 ∪ 主动效果锚价色（奇迹施放账单=基价+锚价整笔，GetCardCost 同口径）。
             int costMisalign = 0;
             foreach (var cd in cards)
             {
@@ -197,7 +197,7 @@ namespace CardCore.Editor
                             if (fxr == null) continue;
                             bool isActive = fxr.TriggerTiming == 19 || fxr.TriggerTiming == 20 || fxr.TriggerTiming == 21;
                             if (!isActive) continue;
-                            var def = CardEffectConverter.ConvertOne(fxr, cd.ID); // 主动锚价并入施放账单（法术口径）
+                            var def = CardEffectConverter.ConvertOne(fxr, cd.ID); // 主动锚价并入施放账单（奇迹口径）
                             if (def == null) continue;
                             var a = CostDerivationService.DeriveElementCosts(def, 0);
                             foreach (var col in a.NonzeroColors())
@@ -778,7 +778,8 @@ namespace CardCore.Editor
         /// ② TutorialCards：effectIds 跟换新效果号 + 台账自愈 payload refId → 装载重推费用快照
         ///   （EnsureCost——费用不参与卡哈希，改费不换号）→ 卡 id 重推（"C_"+ContentHasher.HashCard
         ///   单源——内容变才变）；
-        /// ③ 引用跟换：预组三件 + 教学/AI 卡组 + 测试卡组（cardIds/skillCardId/tokenCardIds/tokenBindings）
+        /// ③ 引用跟换：预组三件 + 教学/AI 卡组 + 测试卡组（cardIds/tokenCardIds/tokenBindings；旧 skillCardId 位
+        ///   已随 2026-12-25 移除角色技能系统删除）
         ///   按新卡 id 重指；TutorialConfig 三件 C_ 文本引用同批跟换；CardData 目录玩家档（复制预组=
         ///   纯引用卡 id）一并重指——ID 换血后包外旧档/训练基线吊死属预期，不在本口。
         /// </summary>
@@ -815,7 +816,7 @@ namespace CardCore.Editor
 
             // 2026-11-29：预热卡缓存——下面清档重写效果表时，EffectLibrarySerializer.Save → DeriveAnchorCost
             // 会经 CardCatalog.GetById 重入卡装载；若缓存冷，卡装载会按**半写/空效果表**解析 effectIds，
-            // 于是每张法术都临时 0 效果，ValidateSpellShape 刷「法术须挂 1~4 个主动效果（现 0 个）」假报错。
+            // 于是每张奇迹都临时 0 效果，ValidateSpellShape 刷「奇迹须挂 1~4 个主动效果（现 0 个）」假报错。
             // 预热后 GetById 走旧卡缓存（效果表完整），不重入装载；卡表重写后缓存自然过期，下次按新效果重载。
             SynergyUI.CardCatalog.LoadAll();
 
@@ -902,7 +903,7 @@ namespace CardCore.Editor
             if (cardRenames.Count > 0)
             {
                 // 预组三件（名=文件名——补 .json 后缀：2026-11-01 修复，裸名 File.Exists 恒 false，
-                // 三预组 skillCardId/cardIds 曾被静默跳过不跟换）
+                // 三预组 cardIds 等引用位曾被静默跳过不跟换）
                 var deckFiles = new List<string>(
                     SynergyUI.CardDataPaths.PresetDeckNames.Select(n => n + ".json"));
                 deckFiles.AddRange(new[] { "basics.json", "basics_ai.json", "conditional_branching.json", "conditional_branching_ai.json", "测试卡组.json" });

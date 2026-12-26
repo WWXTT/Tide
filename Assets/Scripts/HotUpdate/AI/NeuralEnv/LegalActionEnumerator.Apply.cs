@@ -51,12 +51,8 @@ namespace CardCore.AI.NeuralEnv
                         : GameActions.DeclareAttack(core, me, a.Card, a.Target);
                 case TideActionType.EndTurn:
                     return GameActions.EndTurn(core, me);
-                case TideActionType.HeroSkill:
-                    // 2026-11-15 目标选择对齐：英雄技能走带目标/动态数量的官方口（预选随
-                    // PendingEffect 入栈，结算期按预选队列消费，不再依赖 AiOrder 代选）。
-                    // ModeIndex=法术效果抉择序号；技能 2026-11-29 起恰好 1 效果、恒 0；targets/counts 为 null 时行为同旧口。
-                    return GameActions.ActivateHeroSkill(core, me, a.ModeIndex, a.Targets, a.DynamicCounts,
-                        a.Interaction, out _); // P1 v0.3：交互参数随发动入栈
+                // case TideActionType.HeroSkill 已随 2026-12-25 定稿版移除角色技能系统删除
+                //（GameActions.ActivateHeroSkill 四重载同批退役；枚举器不再产生该行，落 default 返回 false）。
                 case TideActionType.VoluntaryTrigger:
                     return a.Pending != null && core.StackEngine.PlayerActivateVoluntary(a.Pending);
                 case TideActionType.PassPriority:
@@ -75,12 +71,13 @@ namespace CardCore.AI.NeuralEnv
                 case TideActionType.TapCreature:
                     return GameActions.TapCreatureForElement(core, me, a.Card);
                 case TideActionType.GreenCycle:
-                    // v24（2026-12-01 P2）：[4]modeIndex 分流——0=旧两步（ApplyGreenCycle 原口径）；
-                    // 1..3=OpenT2/OpenT4/Payoff 整段（GreenOptionExecutor 内部执行，任一图元失败
-                    // 返回 false 交 driver 重观测，不回滚）。
-                    return a.ModeIndex == 0
-                        ? ApplyGreenCycle(core, me)
-                        : GreenOptionExecutor.Apply(core, me, a.ModeIndex);
+                    // v24（2026-12-01 P2）：[4]modeIndex 分流——0=旧两步「牺牲→归根」（原 ApplyGreenCycle）；
+                    // 2026-12-25 英雄技能退役：其牺牲臂（HeroSkill 行查找 → GameActions.ActivateHeroSkill）
+                    // 整段删除，且 mode 0 行自 2026-12-07 起不再枚举——该档恒不可执行，返回 false 交 driver
+                    // 重观测（不回滚）。3=Payoff / 4=尾段 PayoffCast = GreenOptionExecutor 整段内部执行
+                    //（任一图元失败返回 false 交 driver 重观测，不回滚）。
+                    if (a.ModeIndex == 0) return false;
+                    return GreenOptionExecutor.Apply(core, me, a.ModeIndex);
                 default:
                     return false;
             }

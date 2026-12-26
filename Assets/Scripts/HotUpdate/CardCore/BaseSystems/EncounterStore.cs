@@ -23,8 +23,7 @@ namespace CardCore
         public string ownDeckName;       // 本机卡组名
         public string opponentDeckName;  // 对手卡组名
         public string[] opponentCardIds; // 对手卡组主列表
-        public string opponentSkillCardId;
-        public int opponentSkillEffectIndex; // 对手技能预选主动效果序号（2026-12-15）
+        // opponentSkillCardId / opponentSkillEffectIndex 已随 2026-12-25 定稿版移除角色技能系统删除（旧存档多余字段读取侧忽略）
         public string[] opponentTokenCardIds;
         public Network.MsgDeckTokenBinding[] opponentTokenBindings;
         public Network.MsgCardPayload[] cards;     // 对手自建卡 payload（导入时逐张拷入 Cards.json）

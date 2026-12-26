@@ -7,20 +7,20 @@ namespace CardCore
     /// 效果适用卡型单源（2026-10-29 P9 定案；**2026-11-14 档位制**；**2026-12-03 大改**）：
     /// 输入效果定义（激活方式 + 触发时机 + 原子构成），输出可挂载的卡型集合与逐卡型拒绝原因。
     /// 2026-12-03 新口径：
-    /// · 生物/结界都能挂**范围光环**（原场地光环）与**一回合多次**自动效果；
-    ///   生物每次自动触发横置（见 StackEngine），结界每次触发扣耐久。
-    /// · 连接光环/范围光环**生物、结界都可挂**（2026-12-13 用户定案「光环可放生物和结界上」——
-    ///   旧「连接光环专属结界」（2026-10-15 改版）口径作废；法术仍禁一切光环）。
-    /// · 法术专属能力=可挂**速度 &gt;0 的主动效果**；生物主动速度必须为 0，**结界禁主动**。
-    /// · 生物主动仍横置；法术主动按施放速度门；结界只挂自动/光环。
-    /// · 关键词（表行 Keyword 挂位 ∪ Grant* 域恰 {Self}）：生物✓ 结界✓ 法术✗；
-    /// · 一回合一次（PerTurn）/稀有（Rare）/一回合多次（Multi）：生物✓ 结界✓；
-    ///   法术仅「登场」通过（施放即结算的一次性形态）。
-    /// · 攻/守/横置/重置四个生物动作族（IsTapAnchoredTiming）：**只有生物可挂**（结界不横置）。
-    /// · 被攻击（OnAttacked）：双宿主（生物/结界都可挂）。
-    /// · 引擎载荷：生物/结界都可挂；生物按自动效果横置、结界按耐久支付。
+    /// · 生物/建筑都能挂**范围光环**（原场地光环）与**一回合多次**自动效果；
+    ///   生物每次自动触发耗体（见 StackEngine），建筑每次触发扣耐久。
+    /// · 连接光环/范围光环**生物、建筑都可挂**（2026-12-13 用户定案「光环可放生物和建筑上」——
+    ///   旧「连接光环专属建筑」（2026-10-15 改版）口径作废；奇迹仍禁一切光环）。
+    /// · 奇迹专属能力=可挂**速度 &gt;0 的主动效果**；生物主动速度必须为 0，**建筑禁主动**。
+    /// · 生物主动仍体力；奇迹主动按施放速度门；建筑只挂自动/光环。
+    /// · 关键词（表行 Keyword 挂位 ∪ Grant* 域恰 {Self}）：生物✓ 建筑✓ 奇迹✗；
+    /// · 一回合一次（PerTurn）/稀有（Rare）/一回合多次（Multi）：生物✓ 建筑✓；
+    ///   奇迹仅「登场」通过（施放即结算的一次性形态）。
+    /// · 攻/守/体力/恢复体力四个生物动作族（IsTapAnchoredTiming）：**只有生物可挂**（建筑不耗体）。
+    /// · 被攻击（OnAttacked）：双宿主（生物/建筑都可挂）。
+    /// · 引擎载荷：生物/建筑都可挂；生物按自动效果体力、建筑按耐久支付。
     /// · 光环效果引用（effectRef）：授予资格单源=非主动∧生物臂可挂∧非可选∧无代价∧非引擎主干
-    ///   ∧非范围光环原子∧非一回合多次（受益者不横置，次数无法限流）。
+    ///   ∧非范围光环原子∧非一回合多次（受益者不耗体，次数无法限流）。
     /// · 附加诅咒/祝福载荷：载荷资格单源=主动∧极性匹配引擎行∧非引擎主干。
     /// 消费方：效果合成器顶栏「适用」实时推导、卡组合候选过滤（不静默隐藏——计数行+原因+跳转）、
     /// 装载期 ValidateCreatureShape / ValidateEnchantShape（CardLoader 兜底，防直改 JSON/旧档）。
@@ -45,7 +45,7 @@ namespace CardCore
         /// 非主动 ∧ 生物臂可挂（受益者=生物）∧ 非可选触发（Voluntary 需玩家选择窗口）∧
         /// 无代价行（授予=免费自动效果，2026-11-05 拍板）∧ 非引擎主干（引擎效果不入触发管线，
         /// 合成条目会成孤儿栈项）∧ 非范围光环原子（2026-12-03：范围光环=载体自带的驻场全局唯一语义，
-        /// 不能经连接光环转授）∧ 非一回合多次（2026-12-03：受益者不因光环授予横置，次数无法限流）。
+        /// 不能经连接光环转授）∧ 非一回合多次（2026-12-03：受益者不因光环授予体力，次数无法限流）。
         /// 返回 null=可引用，否则拒绝原因（UI 筛选提示/装载告警共用文案）。
         /// </summary>
         public static string AuraGrantRejectReason(CardEffectData data)
@@ -58,7 +58,7 @@ namespace CardCore
             if (HasRuleAuraAtom(def))
                 return "范围光环不可被连接光环转授（范围光环=载体自带的驻场全局唯一语义）";
             if (IsMultiPerTurnTiming(timing))
-                return "一回合多次效果不可被连接光环授予（受益者不横置，次数无法限流）";
+                return "一回合多次效果不可被连接光环授予（受益者不耗体，次数无法限流）";
             // 2026-11-10 用户定案：连接光环可赋予**所有自动触发效果**（含 OnPlay 登场档）。
             if (TriggerTimingDefaults.GetEventType(timing) == null)
                 return "该时机没有真实事件锚，不可被光环授予（只授予自动触发效果）";
@@ -183,67 +183,118 @@ namespace CardCore
 
         /// <summary>逐卡型拒绝原因（null=可挂载）。多特征叠加时任一命中即拒。
         /// 2026-11-14 档位制：生物=一回合一次+稀有两档（CreatureCanTakeTiming 单源）；
-        /// 攻/守/横置/重置四个生物动作=只有生物可挂；引擎载荷生物/结界都可挂。
+        /// 攻/守/体力/恢复体力四个生物动作=只有生物可挂；引擎载荷生物/建筑都可挂。
         /// 2026-12-13：连接光环（auraShape）对生物放行——与范围光环（rangeAuraShape，含仪典礼与
-        /// 属性降低条目）同归「光环可挂生物/结界」；法术仍禁一切光环。rangeAuraShape 自此不参与
+        /// 属性降低条目）同归「光环可挂生物/建筑」；奇迹仍禁一切光环。rangeAuraShape 自此不参与
         /// 卡型判定（保留形参稳住调用方签名）。OnTurnStart 已随档位制开放（一回合一次，与
         /// OnStandbyPhase 并列，不再系统专用）。</summary>
+
+    // ================= 2026-12-26 三改（连锁修订·核对建议 4）：独立奇迹 / 无效原子规则 =================
+
+    /// <summary>「效果无效」原子 refId（f1cf5ce6）。</summary>
+    public const string NegateEffectAtomRef = "f1cf5ce6";
+    /// <summary>「发动无效」原子 refId（c3d65a3d）。</summary>
+    public const string NegateActivationAtomRef = "c3d65a3d";
+
+    /// <summary>2026-12-26 三改（连锁修订 · 核对建议 4）：独立奇迹与无效原子规则（构筑/装载/对局统一校验）。
+    /// 设计：**「效果无效」只能单独制成一张奇迹**——全卡仅此一个原子、无其他抉择模式、不得挂分支/代价/步骤，
+    /// 也不能作为生物、建筑的能力；「发动无效」只能制成奇迹（但可作为普通奇迹的一个模式，遵循普通发动速度规则）。
+    /// 返回 null=合规；否则人读错误串。</summary>
+    public static string NegateMiracleRejectReason(CardData card)
+    {
+        if (card?.Effects == null) return null;
+        bool hasEff = false, hasAct = false;
+        int effAtomCount = 0;
+        foreach (var fx in card.Effects)
+        {
+            if (fx?.AtomicEffects == null) continue;
+            foreach (var a in fx.AtomicEffects)
+            {
+                if (a == null) continue;
+                if (a.refId == NegateEffectAtomRef) { hasEff = true; effAtomCount++; }
+                if (a.refId == NegateActivationAtomRef) hasAct = true;
+            }
+        }
+        if (hasEff)
+        {
+            if (card.Supertype != Cardtype.Spell)
+                return "「效果无效」只能单独制成一张奇迹（不能作为生物/建筑的能力）";
+            if (card.Effects.Count != 1)
+                return "「效果无效」只能单独制成一张奇迹（全卡仅此一个原子、无其他抉择模式）";
+            var fx = card.Effects[0];
+            if (fx?.Steps != null && fx.Steps.Count > 0)
+                return "「效果无效」一卡仅此一个原子（不得挂分支/步骤）";
+            if (fx?.Costs != null && fx.Costs.Count > 0)
+                return "「效果无效」一卡仅此一个原子（不得挂代价）";
+            if (fx?.AtomicEffects == null || fx.AtomicEffects.Count != 1 || effAtomCount != 1)
+                return "「效果无效」一卡仅此一个原子（不得并列其他原子）";
+            return null;
+        }
+        if (hasAct && card.Supertype != Cardtype.Spell)
+            return "「发动无效」只能制成奇迹（不能作为生物/建筑的能力）";
+        return null;
+    }
+
         public static string RejectReason(Cardtype host, EffectDefinition def, bool auraShape = false,
             bool rangeAuraShape = false)
         {
             if (def == null) return null;
+        // 2026-12-26 三改（连锁修订·核对建议 4）：无效原子只能制成奇迹——不得作为生物/建筑的能力。
+        if (host != Cardtype.Spell && def.Effects != null
+            && def.Effects.Any(a => a != null && (a.Type == AtomicEffectType.NegateEffect || a.Type == AtomicEffectType.NegateActivation)))
+            return "「效果无效」/「发动无效」只能制成奇迹（不能作为生物/建筑的能力）";
             // 关键词赋予通道（2026-12-03 定案）：效果层一律禁挂关键词 Grant——关键词只能由
             // 卡面本体（effectIds 直引）或连接光环 keyword 条目提供；主动/自动/倒计时同权拒绝。
             if (HasKeywordAtom(def)) return "效果层不得赋予关键词（2026-12-03 定案——只允许卡面本体/连接光环）";
             if (host == Cardtype.Spell)
             {
-                if (auraShape) return "光环（连接/范围）专属生物/结界载体（法术只挂主动效果）";
-                if (HasRuleAuraAtom(def)) return "范围光环专属生物/结界载体（法术不驻场）";
+                if (auraShape) return "光环（连接/范围）专属生物/建筑载体（奇迹只挂主动效果）";
+                if (HasRuleAuraAtom(def)) return "范围光环专属生物/建筑载体（奇迹不驻场）";
                 if (def.IsTriggeredEffect)
                     return def.TriggerTiming == TriggerTiming.OnPlay
-                        ? null // 登场=施放即结算的一次性——法术的合法形态
-                        : "法术一次性施放，只能挂「登场」时机（死亡/回合/反复触发在法术上无从发生）";
-                return null; // 主动=抉择槽形态；速度 >0 为法术专属能力
+                        ? null // 登场=施放即结算的一次性——奇迹的合法形态
+                        : "奇迹一次性施放，只能挂「登场」时机（死亡/回合/反复触发在奇迹上无从发生）";
+                return null; // 主动=抉择槽形态；速度 >0 为奇迹专属能力
             }
             if (host == Cardtype.Enchantment)
             {
-                // 2026-12-03 用户确认：结界仍禁主动——只挂自动/范围光环/连接光环。
+                // 2026-12-03 用户确认：建筑仍禁主动——只挂自动/范围光环/连接光环。
                 if (def.IsActivatedEffect)
-                    return "结界禁主动效果（只挂自动/光环）——主动效果专属生物/法术";
+                    return "建筑禁主动效果（只挂自动/光环）——主动效果专属生物/奇迹";
                 if (def.IsTriggeredEffect && IsTapAnchoredTiming(def.TriggerTiming))
-                    return "攻/守/横置/重置族（4 值）为生物动作时机——结界不横置、不宣言攻击，无从触发"
+                    return "攻/守/耗体/恢复体力族（4 值）为生物动作时机——建筑不耗体、不宣言攻击，无从触发"
                            + "（2026-11-14 档位制；被攻击 OnAttacked 仍为双宿主）";
                 return null; // 一回合一次/稀有/一回合多次=都放行（多次=耐久即次数池）
             }
-            // 生物（及其他无耐久宿主）：2026-12-03 起一回合多次可挂——每次自动触发横置，
-            // 横置即天然限频（见 StackEngine.ProcessTriggeredEffects）；主动效果速度必须为 0。
+            // 生物（及其他无耐久宿主）：2026-12-03 起一回合多次可挂——每次自动触发耗体，
+            // 体力即天然限频（见 StackEngine.ProcessTriggeredEffects）；主动效果速度必须为 0。
             // 连接光环（LinkAura）/范围光环（RangeAura）生物都可挂（2026-12-13 用户定案——
-            // 旧「连接光环专属结界」拒绝分支删除）。
+            // 旧「连接光环专属建筑」拒绝分支删除）。
             if (def.IsActivatedEffect && def.BaseSpeed > 0)
-                return "速度大于 0 的主动效果为法术专属（生物主动效果只能速度 0）";
+                return "速度大于 0 的主动效果为奇迹专属（生物主动效果只能速度 0）";
             return null;
         }
 
-        /// <summary>生物可挂时机判定（2026-12-03 起全部触发时机开放——一回合多次由「触发即横置」
-        /// 限频，不再以结界专属为由拒绝）。保留方法名供 RejectReason/装载校验/验证器单源调用；
+        /// <summary>生物可挂时机判定（2026-12-03 起全部触发时机开放——一回合多次由「触发即耗体」
+        /// 限频，不再以建筑专属为由拒绝）。保留方法名供 RejectReason/装载校验/验证器单源调用；
         /// 主动档（Activate_*）不经本口。</summary>
         public static bool CreatureCanTakeTiming(TriggerTiming t) => true;
 
-        /// <summary>生物专属自动效果族（攻/守/横置——攻击宣言/阻拦宣言/横置/重置 4 值；2026-11-14
+        /// <summary>生物专属自动效果族（攻/守/体力——攻击宣言/阻拦宣言/体力/恢复体力 4 值；2026-11-14
         /// 档位制下归「一回合一次」档，系数 1，OnAttacked 为双宿主不计入本族）：
-        /// 横置状态即天然限频锚，只有生物可挂（结界不横置、法术不驻场，无从触发）。</summary>
+        /// 体力状态即天然限频锚，只有生物可挂（建筑不耗体、奇迹不驻场，无从触发）。</summary>
         public static bool IsTapAnchoredTiming(TriggerTiming t)
             => t == TriggerTiming.OnAttack
                || t == TriggerTiming.OnBlockDeclare || t == TriggerTiming.OnTap || t == TriggerTiming.OnUntap;
 
-        /// <summary>双宿主时机（生物与结界都可挂，一回合一次档）：现仅 OnAttacked（被攻击：
-        /// 结界受击有真实事件锚）。档位由 TimingWeights.TierOf=PerTurn 决定，系数 1。</summary>
+        /// <summary>双宿主时机（生物与建筑都可挂，一回合一次档）：现仅 OnAttacked（被攻击：
+        /// 建筑受击有真实事件锚）。档位由 TimingWeights.TierOf=PerTurn 决定，系数 1。</summary>
         public static bool IsDualHostTiming(TriggerTiming t)
             => t == TriggerTiming.OnAttacked;
 
         /// <summary>宿主×时机可见性粗筛（合成器时机下拉；与 RejectReason 同口径）：
-        /// 生物=全触发时机（2026-12-03 起一回合多次开放，触发即横置限频）；结界=非生物动作族
-        /// （一回合一次/稀有/一回合多次全开）；法术=仅登场（施放即结算的一次性形态）。
+        /// 生物=全触发时机（2026-12-03 起一回合多次开放，触发即耗体限频）；建筑=非生物动作族
+        /// （一回合一次/稀有/一回合多次全开）；奇迹=仅登场（施放即结算的一次性形态）。
         /// 效果库模式（无宿主）不调用本口、全开。</summary>
         public static bool HostCanTakeTiming(Cardtype host, TriggerTiming t)
         {
@@ -253,14 +304,14 @@ namespace CardCore
             return true;
         }
 
-        /// <summary>一回合多次档判定（2026-12-03：生物/结界都可挂；生物每次触发横置、结界扣耐久）。
-        /// 消费方：连接光环授予资格（受益者不横置，仍拒 Multi）。</summary>
+        /// <summary>一回合多次档判定（2026-12-03：生物/建筑都可挂；生物每次触发耗体、建筑扣耐久）。
+        /// 消费方：连接光环授予资格（受益者不耗体，仍拒 Multi）。</summary>
         public static bool IsMultiPerTurnTiming(TriggerTiming t)
             => TimingWeights.TierOf(t) == TimingTier.Multi;
 
         /// <summary>是否携带引擎载荷（settle=Engine——扁平 Effects 与节点化 Steps 双扫）：
-        /// 效果头时机=奖励发射窗，不代表主干发射次数。2026-12-03 起生物/结界都可挂：
-        /// 生物按自动效果横置、结界按耐久支付。</summary>
+        /// 效果头时机=奖励发射窗，不代表主干发射次数。2026-12-03 起生物/建筑都可挂：
+        /// 生物按自动效果体力、建筑按耐久支付。</summary>
         public static bool HasEnginePayload(EffectDefinition def)
             => CostDerivationService.HasEnginePayload(def);
 

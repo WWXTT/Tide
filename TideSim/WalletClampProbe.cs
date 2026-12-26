@@ -82,11 +82,11 @@ namespace TideSim
 
                 // E 回合末清空后照常入账：钳只看当前余额，清零后额度全额恢复
                 ep.OnTurnEnd(p1);
-                Assert(pool1.TempElements[ManaType.Gray] == 0 && pool1.TempElements[ManaType.Any] == 0,
-                    "E 回合末清空（含未触碰的 Any 位）");
-                granted = ep.AddMana(p1, ManaType.Any, null, 2);
-                Assert(granted == 2 && pool1.TempElements[ManaType.Any] == 2,
-                    $"E 清空后再入账：+2 Any → 实发 {granted}、余额 {pool1.TempElements[ManaType.Any]}（期望 2/2）");
+                Assert(pool1.TempElements[ManaType.Gray] == 0 && pool1.TempElements[ManaType.Green] == 0,
+                    "E 回合末清空（含未触碰的绿位）");
+                granted = ep.AddMana(p1, ManaType.Green, null, 2);
+                Assert(granted == 2 && pool1.TempElements[ManaType.Green] == 2,
+                    $"E 清空后再入账：+2 绿 → 实发 {granted}、余额 {pool1.TempElements[ManaType.Green]}（期望 2/2）");
 
                 EventManager.Instance.Unsubscribe(gainListener);
             }

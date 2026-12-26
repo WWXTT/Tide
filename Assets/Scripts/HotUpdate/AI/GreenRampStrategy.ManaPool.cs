@@ -10,7 +10,7 @@ namespace CardCore.AI
     public sealed partial class GreenRampStrategy : AiStrategy
     {
         /// <summary>牺牲落点估值（2026-11-15 轮转口径）：
-        /// 池中核心/**虚化** 3000（救人：虚化被成长拉进池 → 祭掉进墓地，再由归根捞回手）＞
+        /// 池中核心/**虚化** 3000（救人：虚化被成长拉进池 → 祭掉进除外区（原墓地），再由归根捞回手）＞
         /// 已横置地 1500（色已花掉：再祭=1 彩 + 腾 1 槽，下一步补地）＞ 场上小精灵 700 ＞
         /// 未横置地/池中小精灵 300 ＞ 场上核心 −3000（绝不能祭）。</summary>
         private static float SacrificeScore(GameCore core, Player me, Card c)
@@ -69,7 +69,7 @@ namespace CardCore.AI
             if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1" && PantherSalvageActive(core, me))
                 Console.WriteLine($"[dbg-green] recover-cand turn={core.TurnEngine?.TurnNumber} name={name}");
             // T5 固定序（2026-11-15 用户口径）：归根**必须先把沃土捞回来**（T5 目标=小精灵→归根→沃土），
-            // 所以 T5 的沃土回收分压过小精灵/豹；否则会捞成小精灵×2+豹，沃土留在墓地，T5 打不出沃土。
+            // 所以 T5 的沃土回收分压过小精灵/豹；否则会捞成小精灵×2+豹，沃土留在除外区（原墓地），T5 打不出沃土。
             if (core?.TurnEngine != null && TurnScale(core, me) == 5 && name == NameBloom) return 1250f;
             // 虚化循环的「回收三格」= 小精灵 + 归根 + **虚化或豹**（2026-11-15 用户口径）：
             //  · 豹还打不出去（地+彩 <12）→ 第三格给虚化（保住对手回合的减伤）；

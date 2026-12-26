@@ -15,7 +15,7 @@ namespace SynergyUI
     {
         // ======================================== 效果命中演出（2026-10-19 Arctibyte 接入：弹体/爆点/浮字） ========================================
 
-        /// <summary>效果目标解析结果（伤害/回复/指示物浮字共用）：单位（生物/结界）或角色立柱。</summary>
+        /// <summary>效果目标解析结果（伤害/回复/指示物浮字共用）：单位（生物/建筑）或角色立柱。</summary>
         private sealed class EffectTarget
         {
             public UnitVisual Unit;      // 单位目标（null=角色目标）
@@ -50,8 +50,8 @@ namespace SynergyUI
             };
         }
 
-        /// <summary>解析效果源锚点（弹体出发点，2026-10-19 用户定案：**法术源头=施法者角色**）：
-        /// 来源是场上单位（生物主动/触发效果）→ 单位胸口；否则（施放中的法术/手牌来源）→
+        /// <summary>解析效果源锚点（弹体出发点，2026-10-19 用户定案：**奇迹源头=施法者角色**）：
+        /// 来源是场上单位（生物主动/触发效果）→ 单位胸口；否则（施放中的奇迹/手牌来源）→
         /// 施法者（Controller/Owner）角色立柱。解析失败返回 null——调用方跳过飞行段直落爆点。</summary>
         private Vector3? ResolveEffectSourceAnchor(Entity source, Func<Player, int> ownerOf)
         {
@@ -99,8 +99,8 @@ namespace SynergyUI
         /// 放出，非回放路径直跑）：源锚点 → MagicOrb 弹体 0.35s → Impact 爆点 + 红「-N」浮字 +
         /// 受击（生物=Hit 动画 / 角色=立柱脉冲）。信息性表演占视觉门（含排队等待全程——回放导演
         /// WaitVisualsIdleAsync 逐步等待）；目标不在视图静默返回。
-        /// castCell（2026-10-20 时序定案）：法术伤害变体——**先等扣费粒子到位于法术位**，弹体改从
-        /// 施放贴片上起飞（数据层来源仍是角色，表现层归位法术）。
+        /// castCell（2026-10-20 时序定案）：奇迹伤害变体——**先等扣费粒子到位于奇迹位**，弹体改从
+        /// 施放贴片上起飞（数据层来源仍是角色，表现层归位奇迹）。
         /// 单位串行链（2026-10-20 定案）：单位目标排队等前驱（同单位伤害/回复/碎裂）完成后开演；
         /// 角色目标无链直演。</summary>
         public async UniTask PlayEffectDamageAsync(Entity source, Entity target, int amount,
@@ -161,7 +161,7 @@ namespace SynergyUI
 #if UNITY_EDITOR
             Debug.Log($"[EffectFx] 伤害演出 amount={amount} 目标单位{(et.Unit != null ? "" : "=无（角色）")}"
                       + $" 路由={(used ? "VFX三节点" : "旧链")} 弹体={(src != null ? 1 : 0)}"
-                      + $"{(castCell != null ? $" 法术位({castCell.Value.x},{castCell.Value.z})" : "")}"); // 演出取证口（构建不打）
+                      + $"{(castCell != null ? $" 奇迹位({castCell.Value.x},{castCell.Value.z})" : "")}"); // 演出取证口（构建不打）
 #endif
             await FloatTextAsync(et.FloatParent, et.FloatHeight, "-" + amount, StatDownColor);
         }
@@ -255,7 +255,7 @@ namespace SynergyUI
         /// 赋予原子落地在目标锚点播一次性爆发——减益=Hit 族 / 增益=Heal 族（参照旧诅咒/祝福施加
         /// 爆发的单爆点形态），颜色=原子行基准主色（effectTint）无基准回落来源卡费用主色
         ///（同伤害演出口径）。无弹体/无浮字（战报行已有）；单位目标入串行链（同伤害/回复
-        /// 防同单位叠拍）；目标不在视图（手牌/牌库/墓地等）静默返回；不占视觉门。</summary>
+        /// 防同单位叠拍）；目标不在视图（手牌/牌库/除外区等）静默返回；不占视觉门。</summary>
         public async UniTask PlayGrantBurstAsync(Entity target, Entity source, Func<Player, int> ownerOf,
             ManaType? effectTint, bool debuff)
         {
@@ -387,7 +387,7 @@ namespace SynergyUI
 
         /// <summary>效果死亡预持（CardDestroyEvent 引擎时点同步调，投影器死亡钩子）：
         /// 尸体在视图且无人持有（编舞器战斗击杀已持有=不接管）→ 锁 Dead+持票，防快照对账
-        /// RemoveStale 抢先销毁（效果致死卡已入墓不进快照）。返回后由 PresentEffectDeathAsync 消费。</summary>
+        /// RemoveStale 抢先销毁（效果致死卡已入除外区不进快照）。返回后由 PresentEffectDeathAsync 消费。</summary>
         public void HoldForEffectDeath(CardDestroyEvent e)
         {
             var card = e?.DestroyedCard;
@@ -402,8 +402,8 @@ namespace SynergyUI
         /// <summary>效果死亡演出（延迟载荷随回放步放出；2026-10-20 时序定案=**效果发动后的表现**）：
         /// 整体入单位串行链一次跑完（排在同单位伤害/回复之后），占视觉门（效果致死档退出
         /// 「可忽略不占门」口径——导演逐步等待覆盖；战斗编舞击杀不接管=编舞器自有串行不变）。
-        /// 链内两段：③消灭/摧毁族（Reason=Destroyed/Smashed）飞行体——先等扣费粒子到位于法术位
-        ///（castCell 事件期抓拍，回放期卡已入墓查不到；null=技能/触发等照旧角色锚点）→弹体飞到
+        /// 链内两段：③消灭/摧毁族（Reason=Destroyed/Smashed）飞行体——先等扣费粒子到位于奇迹位
+        ///（castCell 事件期抓拍，回放期卡已入除外区查不到；null=技能/触发等照旧角色锚点）→弹体飞到
         /// 目标→紫火花涌起；④碎裂退场——预持接管时开演（DeathExitStarted 置位让受击判据让位）
         /// 并弃预持票。伤害击杀（非消灭族）只有④——排在链上的伤害演出之后=受击后碎裂。
         /// 2026-12-13 超长方法拆分：链内 if (fly)/else if（段③飞行体+补位爆点）与段④碎裂退场两块
@@ -428,7 +428,7 @@ namespace SynergyUI
             {
                 await RunUnitFxAsync(rid, async () =>
                 {
-                    // 段③：消灭族飞行体（效果弹体——先等扣费粒子到位于法术位再起飞）
+                    // 段③：消灭族飞行体（效果弹体——先等扣费粒子到位于奇迹位再起飞）
                     await PlayDestroyFlyFxAsync(fly, source, ownerOf, castCell, et, rid, reason, effectTint);
                     // 段④：碎裂退场（预持接管时）
                     await PlayHeldDeathExitAsync(heldTaken, rid, reason);
@@ -439,7 +439,7 @@ namespace SynergyUI
 
         /// <summary>段③：消灭/摧毁族飞行体+非消灭族补位爆点（2026-12-13 超长方法拆分：原
         /// PresentEffectDeathAsync 链内 if (fly)/else if 两段整段迁入，fly 由调用链传参，await 次序不变）：
-        /// fly=等扣费粒子到位于法术位（castCell 事件期抓拍；null=照旧角色锚点）→范围节点 AOE 路由优先
+        /// fly=等扣费粒子到位于奇迹位（castCell 事件期抓拍；null=照旧角色锚点）→范围节点 AOE 路由优先
         /// →未路由走原弹体+爆点→紫火花（消灭印记）；非消灭族=Blast 四色短爆，缺条目/并发满回落紫 Spark。</summary>
         private async UniTask PlayDestroyFlyFxAsync(bool fly, Entity source, Func<Player, int> ownerOf,
             (int x, int z)? castCell, EffectTarget et, uint rid, DestroyReason reason, ManaType? effectTint)
@@ -449,7 +449,7 @@ namespace SynergyUI
                 if (castCell != null)
                     await WaitCastPayArrived(ownerOf(source as Player));
                 var src = castCell != null
-                    ? CastingAnchor(castCell.Value.x, castCell.Value.z) + Vector3.up * 0.35f // 法术位起飞（同伤害弹体口径）
+                    ? CastingAnchor(castCell.Value.x, castCell.Value.z) + Vector3.up * 0.35f // 奇迹位起飞（同伤害弹体口径）
                     : ResolveEffectSourceAnchor(source, ownerOf); // 技能/触发等无发动位=施法者角色
                 var mana = effectTint ?? DominantCostMana(source); // 路由色（2026-10-23 VFX 接入，同伤害链口径）
                 var tint = BattleCastArrival.ManaColor(mana);
@@ -469,7 +469,7 @@ namespace SynergyUI
                 BattleEffectFx.PlaySpark(et.Unit.Wrapper.position + Vector3.up * SparkLift, DestroySparkColor, 16000f);
 #if UNITY_EDITOR
                 Debug.Log($"[EffectFx] 消灭演出 目标=单位{rid % 10000} 路由={(areaRouted ? "AOE" : "旧链")} 弹体={(src != null ? 1 : 0)}"
-                          + $"{(castCell != null ? $" 法术位({castCell.Value.x},{castCell.Value.z})" : "")}");
+                          + $"{(castCell != null ? $" 奇迹位({castCell.Value.x},{castCell.Value.z})" : "")}");
 #endif
             }
             else if (et != null)
@@ -514,7 +514,7 @@ namespace SynergyUI
 
         /// <summary>效果飞行演出（EffectFlightEvent·2026-10-20 定案：**效果无效或对目标不适用≠
         /// 发动无效**——费已付，弹体照飞+到达爆点；无伤害/死亡事件=无浮字/受击/碎裂）：
-        /// 等扣费粒子到位于法术位→弹体法术位→目标→爆点。单位目标入串行链+占门（同伤害口径）。</summary>
+        /// 等扣费粒子到位于奇迹位→弹体奇迹位→目标→爆点。单位目标入串行链+占门（同伤害口径）。</summary>
         public async UniTask PlayEffectFlightAsync(Entity source, Entity target,
             Func<Player, int> ownerOf, (int x, int z)? castCell, ManaType? effectTint)
         {
@@ -565,7 +565,7 @@ namespace SynergyUI
             }
 #if UNITY_EDITOR
             Debug.Log($"[EffectFx] 飞行演出（效果无效/不适用·发动照播）目标={(et.Unit != null ? "单位" : "角色")} 路由={(routed ? "VFX" : "旧链")}"
-                      + $"{(castCell != null ? $" 法术位({castCell.Value.x},{castCell.Value.z})" : "")}");
+                      + $"{(castCell != null ? $" 奇迹位({castCell.Value.x},{castCell.Value.z})" : "")}");
 #endif
         }
 

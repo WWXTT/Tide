@@ -84,7 +84,7 @@ namespace CardCore.Damage
         // 致死攻击者时，下一跳选池必须看见死亡（BFS 会多溅一刀）；链上 Visited 承接
         // 旧 splashed 局部集合语义。
 
-        /// <summary>碾压边：主战斗伤害 → 宣言目标左右邻格同侧占用者（生物/结界/角色格直伤），
+        /// <summary>碾压边：主战斗伤害 → 宣言目标左右邻格同侧占用者（生物/建筑/角色格直伤），
         /// 量=已锁攻击力；Visited 每目标每链一次。邻格快照由调用方在伤害结算前物化传入。</summary>
         public void RunOverwhelmEdge(Entity attacker, Entity pivot, List<Entity> flankSnapshot, Player flankSide, int lockedPower)
         {
@@ -151,7 +151,7 @@ namespace CardCore.Damage
                     Source = attacker,
                     Target = victim,
                     Amount = amount,
-                    Kind = DamageKind.Combat, // 反击/碾压溅射同为战斗伤害（暴击各发独立翻倍）
+                    Kind = DamageKind.Combat, // 反击/碾压溅射同为战斗伤害
                     Tags = tag | DamageTags.Chain,
                     Origin = attacker,
                 },

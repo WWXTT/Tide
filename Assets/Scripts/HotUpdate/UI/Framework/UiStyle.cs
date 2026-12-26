@@ -73,22 +73,21 @@ namespace SynergyUI
         // ---------- 元素色块（2026-10-24 七组配色定案：CostSquares 费用块底色与战场3D 地牌锁色环共用单源） ----------
         // Dot* 是深底小圆点的提亮饱和版——作大块底/常驻发光环时高饱和刺眼，且白字承数字对比不足
         // （对 DotGreen 仅约 2.2:1）；本组=同语义深调压饱和色，五组色相保持可辨。
-        // 任意=万能货币鎏金压深档（战斗侧槽位专用——费用不使用 Any）。
+        // 任意=万能货币鎏金压深档（ManaBlockAny）已随 2026-12-25 定稿版彩元素移除删除（见下方墓碑注释）。
         // 白/黑两组的色点与色块字段（Dot/ManaBlock 共四个）已随 2026-10-29 P4 色序清尾删除
         //（白/黑 ManaType 席位 2026-10-28 P2 删后全仓零引用）。
         public static readonly Color ManaBlockGray = Rgb(98, 104, 118);
         public static readonly Color ManaBlockRed = Rgb(172, 64, 64);
         public static readonly Color ManaBlockBlue = Rgb(62, 104, 170);
         public static readonly Color ManaBlockGreen = Rgb(56, 122, 78);
-        public static readonly Color ManaBlockAny = Rgb(160, 120, 48);
+        // ManaBlockAny 已随 2026-12-25 定稿版彩元素移除删除。
 
-        /// <summary>ManaType → 元素色块底色（2026-10-29 P4 后五组=四色+任意；灰及未来扩色回退灰组）。</summary>
+        /// <summary>ManaType → 元素色块底色（四色；灰及未来扩色回退灰组）。</summary>
         public static Color ManaBlockColor(ManaType m) => m switch
         {
             ManaType.Red => ManaBlockRed,
             ManaType.Blue => ManaBlockBlue,
             ManaType.Green => ManaBlockGreen,
-            ManaType.Any => ManaBlockAny,
             _ => ManaBlockGray,
         };
 

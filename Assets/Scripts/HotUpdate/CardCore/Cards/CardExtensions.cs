@@ -101,6 +101,20 @@ namespace CardCore
         }
 
         /// <summary>
+        /// 尝试获取卡面印刷体力（2026-12-25 定稿版；运行时余额请用 GetStamina）
+        /// </summary>
+        public static bool TryGetStamina(this Card card, out int stamina)
+        {
+            stamina = 0;
+            if (card is IHasStamina hasStamina)
+            {
+                stamina = hasStamina.Stamina;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// 尝试获取费用（2026-10-04 位置数组化：ElementCost）
         /// </summary>
         public static bool TryGetCost(this Card card, out ElementCost cost)
@@ -129,7 +143,7 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 是否魔法卡（瞬间/巫术/法术/通常魔法）。
+        /// 是否魔法卡（瞬间/巫术/奇迹/通常魔法）。
         /// 来源归因定案（2026-09-09）：所有魔法卡的效果来源=角色（Player）——
         /// 出牌分流（ResolveCardCastAsync）、三轨判轨（StatGrantRouter）、SimpleAI 模拟共用此口径。
         /// </summary>
@@ -145,7 +159,7 @@ namespace CardCore
             => card is IHasSupertype t && t.Supertype == Cardtype.Creature;
 
         /// <summary>
-        /// 无生命单位（耐久体，2026-10-02 结界实装）：战场上的非生物卡（结界为主，装备同语义）——
+        /// 无生命单位（耐久体，2026-10-02 建筑实装）：战场上的非生物卡（建筑为主，装备同语义）——
         /// 受击按伤害全额扣耐久不落血（2026-10-16 撤受击钳 1），耐久归零直送墓（Smashed 直毁，
         /// 不经死亡决策表）。与目标域 3/4（NonLivingOf = 战场非生物卡）同口径；FieldZone 英雄技能卡、
         /// 元素池地牌等非战场卡不算。

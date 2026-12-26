@@ -14,7 +14,7 @@
       0,
       0,
       0,
-      3
+      1
     ]
   },
   {
@@ -31,7 +31,7 @@
     "ManaList": [
       0,
       0,
-      5,
+      2,
       0
     ]
   },
@@ -50,7 +50,7 @@
       0,
       0,
       0,
-      1
+      2
     ]
   },
   {
@@ -66,7 +66,7 @@
     "Tags": null,
     "ManaList": [
       0,
-      5,
+      2,
       0,
       0
     ]
@@ -103,7 +103,7 @@
     "ManaList": [
       0,
       0,
-      3,
+      1,
       0
     ]
   },
@@ -140,7 +140,7 @@
       0,
       0,
       0,
-      2
+      3
     ]
   },
   {
@@ -158,7 +158,7 @@
       0,
       0,
       0,
-      3
+      1
     ]
   },
   {
@@ -176,7 +176,7 @@
       0,
       0,
       0,
-      5
+      2
     ]
   },
   {
@@ -211,7 +211,7 @@
     "ManaList": [
       0,
       0,
-      3,
+      2,
       0
     ]
   },
@@ -228,7 +228,7 @@
     "Tags": null,
     "ManaList": [
       0,
-      6,
+      3,
       0,
       0
     ]
@@ -246,7 +246,7 @@
     "Tags": null,
     "ManaList": [
       0,
-      3,
+      1,
       0,
       0
     ],
@@ -309,25 +309,6 @@
     "特殊裁定": "狩猎不看横置态（横置也强行出击），攻击不吃横置代价；目标=对手战场单位中当前生命最低者（同生命取防护层更少者）；不再具有击杀后重置能力；按正常战斗结算并触发其他效果；回合末同步结算，无守卫响应窗口"
   },
   {
-    "ID": "879fe2c2",
-    "TextHash": "879fe2c2",
-    "EnumName": "暴击",
-    "DisplayName": "赋予{target}暴击：造成的战斗伤害翻倍",
-    "EffectType": "GrantCrit",
-    "Domain": "己方战场:生物",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "关键词",
-    "Tags": null,
-    "ManaList": [
-      0,
-      5,
-      0,
-      0
-    ],
-    "特殊裁定": "只翻倍战斗伤害；圣盾/护甲吸收的是翻倍后的量"
-  },
-  {
     "ID": "f44a982e",
     "TextHash": "f44a982e",
     "EnumName": "报复",
@@ -360,7 +341,7 @@
       0,
       0,
       0,
-      8
+      3
     ],
     "特殊裁定": "伤害钳为 1 后仍可被易损放大；0 点伤害不触发；战斗+非战斗同口"
   },
@@ -379,8 +360,122 @@
       0,
       0,
       0,
-      8
+      3
     ],
     "特殊裁定": "只免战斗伤害（效果伤害照常结算）；全免提前出管线——击杀/吸血/系命/报复/剧毒全链不触发"
+  },
+  {
+    "ID": "795ca174",
+    "TextHash": "795ca174",
+    "EnumName": "突袭",
+    "DisplayName": "赋予{target}突袭：登场回合即可主动宣攻单位与建筑（角色仍待下回合）",
+    "EffectType": "GrantRush",
+    "Domain": "己方战场:生物",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "关键词",
+    "Tags": null,
+    "ManaList": [
+      0,
+      1,
+      0,
+      0
+    ],
+    "特殊裁定": "3 档（攻≥3）；登场回合闸例外——仍不能以角色为目标"
+  },
+  {
+    "ID": "0224187d",
+    "TextHash": "0224187d",
+    "EnumName": "不可指定",
+    "DisplayName": "赋予{target}不可指定：不能被对手的效果指定",
+    "EffectType": "GrantUntargetable",
+    "Domain": "己方战场:生物",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "关键词",
+    "Tags": null,
+    "ManaList": [
+      0,
+      0,
+      3,
+      0
+    ],
+    "特殊裁定": "6 档（攻≥6）；高阶封锁——对手效果不可指定（攻击不受限）"
+  },
+  {
+    "ID": "7bb7e796",
+    "TextHash": "7bb7e796",
+    "EnumName": "强袭",
+    "DisplayName": "赋予{target}强袭：登场回合即可主动宣攻含角色",
+    "EffectType": "GrantAssault",
+    "Domain": "己方战场:生物",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "关键词",
+    "Tags": null,
+    "ManaList": [
+      0,
+      2,
+      0,
+      0
+    ],
+    "特殊裁定": "6 档（攻≥6）；登场回合闸例外且可直攻角色"
+  },
+  {
+    "ID": "56a67952",
+    "TextHash": "56a67952",
+    "EnumName": "破建筑",
+    "DisplayName": "赋予{target}破建筑：蓄力1回合后向锁定格发动重型攻击，对建筑击穿建筑减伤造成全额伤害",
+    "EffectType": "GrantSiege",
+    "Domain": "己方战场:生物",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "关键词",
+    "Tags": null,
+    "ManaList": [
+      0,
+      2,
+      0,
+      0
+    ],
+    "特殊裁定": "6 档（攻≥6）；重型蓄力——主阶段耗体宣言蓄力锁格，下回合己方准备阶段自动结算；需先挂本关键词"
+  },
+  {
+    "ID": "352693d1",
+    "TextHash": "352693d1",
+    "EnumName": "横扫",
+    "DisplayName": "赋予{target}横扫：蓄力1回合后向锁定格及其相邻格发动重型攻击",
+    "EffectType": "GrantSweep",
+    "Domain": "己方战场:生物",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "关键词",
+    "Tags": null,
+    "ManaList": [
+      0,
+      2,
+      0,
+      0
+    ],
+    "特殊裁定": "6 档（攻≥6）；重型蓄力——锁格及六邻格全部受击"
+  },
+  {
+    "ID": "0b6cef4c",
+    "TextHash": "0b6cef4c",
+    "EnumName": "贯穿",
+    "DisplayName": "赋予{target}贯穿：蓄力1回合后向锁定格方向直线发动重型攻击",
+    "EffectType": "GrantPierce",
+    "Domain": "己方战场:生物",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "关键词",
+    "Tags": null,
+    "ManaList": [
+      0,
+      2,
+      0,
+      0
+    ],
+    "特殊裁定": "6 档（攻≥6）；重型蓄力——锁定格及其正后方同直线格全部受击"
   }
 ]

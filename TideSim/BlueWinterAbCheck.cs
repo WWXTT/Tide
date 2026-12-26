@@ -86,7 +86,7 @@ namespace TideSim
                         var newStats = Snapshot("new");
                         var oldStats = Snapshot("old");
                         // 局终击杀对账（活体单位死亡无单一事件——hunt 先例同款快照差集口径）：
-                        // 被本方潮痕碑命中过的对方单位 ∩ 对方墓地 = 击杀数。
+                        // 被本方潮痕碑命中过的对方单位 ∩ 对方除外区 = 击杀数（2026-12-25 定稿版：墓地移除，死亡落除外区）。
                         newStats.MonumentKills = CountKilled(core, _newIsP1 ? core.Player2 : core.Player1, newStats.MonumentHitUnits);
                         oldStats.MonumentKills = CountKilled(core, _newIsP1 ? core.Player1 : core.Player2, oldStats.MonumentHitUnits);
                         rows.Add(new AbRow
@@ -191,14 +191,14 @@ namespace TideSim
             if (count >= 5) st.Reached5Lands = true;   // 5 地到达（v4 地线；旧策略停 4 永不触达）
         }
 
-        /// <summary>局终击杀对账：hit 集合（被本方潮痕碑命中过的对方单位）里已进对方墓地的张数。
-        /// 活体单位死亡无单一发布事件（MarkLethal 挂起+SBA 消费）——按墓地区域终态对账，
+        /// <summary>局终击杀对账：hit 集合（被本方潮痕碑命中过的对方单位）里已进对方除外区的张数。
+        /// 活体单位死亡无单一发布事件（MarkLethal 挂起+SBA 消费）——按除外区终态对账（2026-12-25：墓地移除），
         /// 战斗补刀/溅射连带也计入（观测口径非精确归因，与 hunt 击杀侦测同思路）。</summary>
         private static int CountKilled(GameCore core, Player owner, HashSet<Card> hit)
         {
             if (core == null || owner == null || hit.Count == 0) return 0;
             int n = 0;
-            foreach (var c in core.ZoneManager.GetCards(owner, Zone.Graveyard) ?? new List<Card>())
+            foreach (var c in core.ZoneManager.GetCards(owner, Zone.Exile) ?? new List<Card>())
                 if (c != null && hit.Contains(c)) n++;
             return n;
         }
@@ -307,8 +307,8 @@ namespace TideSim
             md.AppendLine($"| 新 | {totalNew.WinterPlays} | {totalNew.OverflowFires} | {totalNew.MonumentDamages} | {totalNew.MonumentUnitHits} | {totalNew.MonumentKills} | {totalNew.Reach5} |");
             md.AppendLine($"| 旧 | {totalOld.WinterPlays} | {totalOld.OverflowFires} | {totalOld.MonumentDamages} | {totalOld.MonumentUnitHits} | {totalOld.MonumentKills} | {totalOld.Reach5} |");
             md.AppendLine();
-            md.AppendLine("「潮痕碑击杀」=局终对账：本局被本方潮痕碑 2 伤命中过的对方单位中已进对方墓地的张数" +
-                          "（活体单位死亡无单一事件，墓地区域终态口径；战斗补刀也计入——观测值非精确归因）；" +
+            md.AppendLine("「潮痕碑击杀」=局终对账：本局被本方潮痕碑 2 伤命中过的对方单位中已进对方除外区的张数" +
+                          "（活体单位死亡无单一事件，除外区终态口径——2026-12-25 墓地移除；战斗补刀也计入——观测值非精确归因）；" +
                           "**蓝蓝镜像局双方均无生物，「命中单位/击杀」恒 0**——潮痕碑 2 伤主序落在**对方碑**" +
                           "（OrderDamageTargets 解场序：打碎对方引擎）与对方脸；「5 地到达」=v4 地线信号，旧策略 4 地停手永不触达。");
             md.AppendLine();

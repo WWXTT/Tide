@@ -14,9 +14,12 @@ namespace TideSim
     /// 教学式固定盘面场景回归（2026-11-04 建，2026-11-13 削弱版改版；2026-11-30 炸弹出组改版；
     /// 2026-12-04 先手 T1 不进攻；**2026-12-23 D2 撤销**）——红快攻策略的**行为级**验证（场景 8 个）：
     /// · 先手 T1 照常进攻（2026-12-23）：后手补偿改回 +5 永久护甲（ArmorCounter）→ T1 有攻击宣言、
-    ///   预置火苗横置、伤害落在护甲上（旧「10 层临时护甲打不穿→零攻击」口径作废）。
+    ///   预置火苗体力已扣（2026-12-25 体力规则：普攻耗 1 体力；旧「横置」改义）、伤害落在护甲上
+    ///   （旧「10 层临时护甲打不穿→零攻击」口径作废）。火灵·攻在 T1 **付不起留手**：推导费 灰1红1=2，
+    ///   而地牌上限曲线 T1 只放 1 块地（旧「预组地牌上限加成」随 2026-12-25 角色技能系统删除，
+    ///   旧「火灵登场」断言作废）。
     /// · 血偿：只打生命 &gt;4 的敌方单位；没有就留手（手里没别的牌可出才考虑打脸）。
-    /// · 拆波：对手有未横置守卫或留费 ≥4，且我方 ≥2 只同攻（≥2）可攻击单位 →
+    /// · 拆波：对手有能拦截的守卫（体力足；2026-12-25 横置改耗体）或留费 ≥4，且我方 ≥2 只同攻（≥2）可攻击单位 →
     ///   出牌循环前先打一轮（先攻后铺）；混编（4攻+2攻）不拆。
     /// · 战后收尾（2026-11-30 新增，替旧「炸弹+血偿 combo」斩杀线）：生物攻击完成 →
     ///   有代价生物 + 对手有效生命 ≤5 + 手里有血偿 → 资源反问（差 1/2 红放产红新地——
@@ -29,6 +32,8 @@ namespace TideSim
     /// 棋盘 → Seeder.Apply → StartGame），随后 SimpleAI(RedAggro) 以 TakeTurn 走完整回合。
     /// 断言只认外部证据：牌去了哪个区 / 生命读数 / 事件先后（CardPlayEvent vs AttackDeclarationEvent
     /// vs ElementPoolAddEvent），不读策略内部状态下结论。
+    /// 2026-12-25 定稿版「常规交互锁相邻 1 格」：场景盘面无坐标，C# 侧把 P1 场上单位钉到 P2 角色格
+    /// 相邻的 (6,4)/(5,5)（见 RunScenario 相邻夹具注释）——否则所有「攻击 P2 角色」场景零攻击宣言。
     /// 两张法术「只有先结算的那张付代价」的引擎级口径见 TideSim/ChainCastCheck.cs（--chain-cast）。
     /// 用法：dotnet run --project TideSim -- --tutorial-scenario
     /// </summary>
@@ -156,9 +161,27 @@ namespace TideSim
                 // 静默注入 → StartGame（TurnEngine 已预置起跳回合 → 落到 startTurn/Main，跳过准备阶段自动化）
                 TutorialScenarioSeeder.Apply(core, entry.scenario, _board);
                 core.StartGame();
+                _board.Resync(); // 首铺落位兜底（BattleController 同口）：未钉格单位按序填空，盘面读数确定
 
                 var p1 = core.Player1;
                 var p2 = core.Player2;
+                // 相邻夹具（2026-12-25 定稿版「常规交互锁相邻 1 格，中线透明」）：场景盘面无坐标，first-free 把
+                // P1 单位落在己方近中线行 (1,2)/(2,2)…，而 P2 角色格 (6,5) 的相邻单位格只有 (6,4)/(5,5)
+                //（均在对座半场）——不钉格则全部「攻击 P2 角色」场景（③④⑤⑦⑧）零攻击宣言。这里把 P1 场上
+                // 单位依次钉到这两格（BoardState 钉子可落任一侧单位格）；对手单位按粘滞/first-free 落 P2 行，
+                // 仍在邻域内可被攻击/可拦截。只补几何前提，攻击决策与顺序仍由 RedAggro + 引擎裁决。
+                // ② 除外：火灵·守是血偿牺牲位（下方力竭），不参与攻击，盘面保持原样。
+                if (entry.id != "blood-hit-7hp")
+                {
+                    var faceCells = new[] { (6, 4), (5, 5) };
+                    int slot = 0;
+                    foreach (var c in core.ZoneManager.GetCards(p1, Zone.Battlefield) ?? new List<Card>())
+                    {
+                        if (c == null || slot >= faceCells.Length) continue;
+                        _board.PinCard(c, faceCells[slot].Item1, faceCells[slot].Item2);
+                        slot++;
+                    }
+                }
                 // 收尾场景夹具（2026-11-30）：注入的地牌全未横置——横置前 2 块制造「3 地只剩 1 红」，
                 // 主阶段血偿（净红 2）付不起才会留到战后收尾。StartGame 后、TakeTurn 前设置
                 //（TakeTurn 不再触发回合开始解横置，SkipElementPool 为防御性 no-op）。
@@ -172,6 +195,14 @@ namespace TideSim
                 if (entry.id == "opening-turn-attacks")
                     core.Player2.AddCounters(KeywordRules.ArmorCounter,
                         GameCore.SecondPlayerArmorBonus, core.Player2);
+                // ② 夹具修正（攻守为生物固有：CardLoader 已忽略 attackAbility/guardAbility——火灵·守 也能宣攻）：
+                // 配置文案「火灵·守 不可攻击、读数不被补刀污染」不再成立：0 攻守卫去撞 7/7 会把自己送进除外区，
+                // 血偿的代价（消灭一个己方生物）随之失去唯一候选 → 血偿付不出。C# 侧把它体力预耗至力竭
+                //（2026-12-25 体力系统取代横置：力竭=不能耗体行动）保住牺牲位。
+                if (entry.id == "blood-hit-7hp")
+                    foreach (var c in core.ZoneManager.GetCards(p1, Zone.Battlefield) ?? new List<Card>())
+                        if (c is IHasName n && n.CardName == "火灵")
+                            c.SpendStamina(c.GetMaxStamina(), "夹具：火灵·守 力竭防其宣攻");
                 _earlyCombatProbe = AiStrategy.RedAggro.WantEarlyCombat(core, p1);
                 _wantCombatProbe = AiStrategy.RedAggro.WantCombat(core, p1);
                 new SimpleAI(AiStrategy.RedAggro).TakeTurn(new BattleController()); // P1 走一个完整回合
@@ -182,16 +213,17 @@ namespace TideSim
                         // 2026-11-04 修订：手里还有别的牌时留着；别的牌打完后就是「无牌可出」→ 打脸，不打 1/1。
                         // 小怪可能被火苗的攻击换掉（正常解场），所以只认「血偿的 5 伤落在脸上」这一条硬证据
                         // 2026-11-13 代价改版：血偿代价=消灭一个己方生物——先下场的火苗是唯一候选，
-                        // 被代价消灭（原「火苗已下场」断言随之改为打出轨迹+墓地证据）。
+                        // 被代价消灭（原「火苗已下场」断言随之改为打出轨迹+落点证据）。
+                        // 2026-12-25 定稿版：墓地移除——结算完毕的法术/被消灭单位一律进 **Zone.Exile**（除外区）。
                         Assert(p2.Life == 25, "① 血偿 5 伤落在脸（30→25），没有浪费在 1/1 上");
-                        Assert(In(core, p1, Zone.Graveyard, "血偿") != null, "① 血偿没浪费在小怪上（进了墓地=打脸）");
+                        Assert(In(core, p1, Zone.Exile, "血偿") != null, "① 血偿没浪费在小怪上（进了除外区=打脸）");
                         Assert(p2.Life == 25, $"① 5 伤打脸（30→25，实际 {p2.Life}）");
                         Assert(_trace.Any(t => t.Kind == "play" && t.Detail == "火苗"), "① 出牌循环照常运转（火苗已打出）");
-                        Assert(In(core, p1, Zone.Graveyard, "火苗") != null, "① 火苗作为血偿代价被消灭（唯一候选，进墓地）");
+                        Assert(In(core, p1, Zone.Exile, "火苗") != null, "① 火苗作为血偿代价被消灭（唯一候选，进除外区）");
                         break;
 
                     case "blood-hit-7hp":
-                        Assert(In(core, p1, Zone.Graveyard, "血偿") != null, "② 血偿对 7 血目标：出手（已进墓地）");
+                        Assert(In(core, p1, Zone.Exile, "血偿") != null, "② 血偿对 7 血目标：出手（已进除外区）");
                         Assert(Life(Unit(core, p2, "教学生物·8")) == 2, "② 5 伤砸在 7 血单位身上（7→2）");
                         break;
 
@@ -200,10 +232,10 @@ namespace TideSim
                         // 手[血偿×2]、场[火苗]。主阶段血偿付不起（差 1 红）；火苗攻击 4→2；
                         // 战后收尾：第二张血偿入池当第 4 地（锁红）→ 血偿打脸 5 点，P2 ≤0。
                         Assert(p2.Life <= 0, $"⑦ 战后收尾完成斩杀（P2 生命 {p2.Life}）");
-                        Assert(In(core, p1, Zone.Graveyard, "血偿") != null, "⑦ 收尾血偿已结算（进墓地）");
+                        Assert(In(core, p1, Zone.Exile, "血偿") != null, "⑦ 收尾血偿已结算（进除外区）");
                         Assert(core.ElementPool.GetPool(p1).PooledCards.Count == 4, "⑦ 元素池 4 张（多余血偿已当第 4 地）");
-                        Assert(Unit(core, p1, "火苗") == null && In(core, p1, Zone.Graveyard, "火苗") != null,
-                            "⑦ 火苗作为血偿代价被消灭（不在场、进墓地）");
+                        Assert(Unit(core, p1, "火苗") == null && In(core, p1, Zone.Exile, "火苗") != null,
+                            "⑦ 火苗作为血偿代价被消灭（不在场、进除外区）");
                         {
                             int seqAttack = FirstSeq("attack");
                             int seqLand = _trace.Where(t => t.Kind == "land" && t.Detail == "血偿").Select(t => t.Seq).FirstOrDefault();
@@ -233,26 +265,30 @@ namespace TideSim
                         break;
 
                     case "wave-split-guard":
-                        Assert(_earlyCombatProbe, "⑤ 策略闸（守卫臂）：对手未横置守卫 → WantEarlyCombat=true");
+                        Assert(_earlyCombatProbe, "⑤ 策略闸（守卫臂）：对手有能拦截的守卫（CanSpendStamina 守卫价；2026-12-25 横置改耗体） → WantEarlyCombat=true");
                         Assert(FirstSeq("attack") > 0 && FirstSeq("play") > 0, "⑤ 本回合攻击与出牌都发生过");
                         Assert(FirstSeq("attack") < FirstSeq("play"), "⑤ 拆波序：首个攻击宣言早于首次出牌（先攻后铺）");
                         break;
 
                     case "opening-turn-attacks":
-                        // 2026-12-23 D2：先手 T1 照常进攻——只认行为证据（攻击事件/横置/铺场/护甲掉层）
+                        // 2026-12-23 D2：先手 T1 照常进攻——只认行为证据（攻击事件/体力/铺场/护甲掉层）
                         Assert(_wantCombatProbe, "⑧ 策略闸：先手首回合 → WantCombat=true（T1 进入战斗）");
                         Assert(FirstSeq("attack") > 0, "⑧ 本回合有攻击宣言");
                         {
                             var seeds = (core.ZoneManager.GetCards(p1, Zone.Battlefield) ?? new List<Card>())
                                 .Where(c => c is IHasName n && n.CardName == "火苗").ToList();
-                            Assert(seeds.Count == 3 && seeds.Count(c => c.IsTapped()) >= 2,
-                                $"⑧ 场上 3 只火苗（预置 2 + T1 召唤 1）且预置两只已横置（宣言过攻击；" +
-                                $"实际 {seeds.Count} 只，横置 {seeds.Count(c => c.IsTapped())} 只）");
+                            // 2026-12-25 体力系统：普攻耗 1 点体力（警戒 0）——「已横置=宣言过攻击」改读「体力低于上限」
+                            Assert(seeds.Count == 3 && seeds.Count(c => c.GetStamina() < c.GetMaxStamina()) >= 2,
+                                $"⑧ 场上 3 只火苗（预置 2 + T1 召唤 1）且预置两只体力已扣（宣言过攻击；" +
+                                $"实际 {seeds.Count} 只，扣体力 {seeds.Count(c => c.GetStamina() < c.GetMaxStamina())} 只）");
                         }
                         Assert(_trace.Any(t => t.Kind == "play" && t.Detail == "火苗"), "⑧ 铺场照常：0 费火苗已登场");
-                        Assert((core.ZoneManager.GetCards(p1, Zone.Battlefield) ?? new List<Card>())
-                                .Any(c => c?.ID != null && (c.ID == "C_57BA44EC" || c.ID.StartsWith("C_57BA44EC#"))),
-                            "⑧ 铺场照常：1 费火灵（C_57BA44EC）已登场");
+                        // 2026-12-25 定稿版：火灵推导费 灰1红1（合计 2），T1 地牌上限曲线只放 1 块地=1 元素付不起
+                        //——旧「预组地牌上限加成」随角色技能系统删除，旧「火灵登场」断言作废；改断言留手 + 地牌恰 1 块
+                        Assert(core.ElementPool.GetPool(p1).PooledCards.Count == 1,
+                            $"⑧ T1 地牌上限 1（曲线；实际 {core.ElementPool.GetPool(p1).PooledCards.Count} 块）——1 元素付不起火灵（灰1红1）");
+                        Assert(In(core, p1, Zone.Hand, "火灵") != null,
+                            "⑧ 铺场照常：1 费火灵（C_57BA44EC）T1 付不起留手（推导费 灰1红1 > 1 地）");
                         Assert(core.Player2.GetCounterCount(KeywordRules.ArmorCounter) < GameCore.SecondPlayerArmorBonus,
                             $"⑧ T1 伤害落在后手护甲上（护甲 {GameCore.SecondPlayerArmorBonus}→{core.Player2.GetCounterCount(KeywordRules.ArmorCounter)}）");
                         break;
@@ -353,5 +389,3 @@ namespace TideSim
         }
     }
 }
-
-

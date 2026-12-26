@@ -270,8 +270,8 @@ namespace SynergyUI
                     if (s?.kind == 0 && s.atomic != null
                         && !(s.atomic.branch != null
                              && (BranchSettleKind)s.atomic.branch.settle == BranchSettleKind.Engine
-                             && (BranchEngineKind)s.atomic.branch.engine == BranchEngineKind.DeathToll))
-                        s.atomic.branch = null; // 2026-11-10：DeathToll 增幅标记挂在效果原子上，并列保存不得剥除
+                             ))
+                        s.atomic.branch = null; // 2026-12-26：死亡计数开关清除——引擎载荷（含旧 DeathToll 标记）并列保存一律剥除
             else if (_mode == ComposeMode.LinkAura)
                 saved.RemoveAll(s => s.kind == 0);
             else if (_mode == ComposeMode.RangeAura)

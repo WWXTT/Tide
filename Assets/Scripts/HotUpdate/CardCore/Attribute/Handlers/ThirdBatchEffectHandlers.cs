@@ -17,10 +17,10 @@ namespace CardCore.Attribute.Handlers
 
     // ---------------- 牌库 ----------------
 
-    /// <summary>送墓（原名"磨牌"；牌库顶 N 张 → 坟墓场）。牌库归属按目标域解析（2026-09-14 代价原子化）：
+    /// <summary>磨牌（牌库顶 N 张 → 除外区；2026-12-25 定稿版：墓地移除，旧「送墓」改名磨牌）。牌库归属按目标域解析（2026-09-14 代价原子化）：
     /// 域锁对方（{8}）磨对手牌库（干扰向），其余（含默认双域 {7,8}）磨自己牌库——
-    /// 磨**自己**=「送墓」资源代价语义（代价栏 Payload 锁 {7}，付费步执行+错边补偿黑），
-    /// 批量发 MillDeckCostEvent（MatchStats 照常——归土改墓地复活后墓量仍是对局量）；
+    /// 磨**自己**=「磨牌」资源代价语义（代价栏 Payload 锁 {7}，付费步执行），
+    /// 批量发 MillDeckCostEvent（MatchStats 照常——除外区张数仍是对局量）；
     /// 磨对手只发逐张 CardMillEvent。</summary>
     public class MillCardHandler : AtomicEffectHandlerBase
     {
@@ -41,8 +41,8 @@ namespace CardCore.Attribute.Handlers
             var container = context.ZoneManager.GetZoneContainer(owner);
             foreach (var card in top)
             {
-                container.Move(card, Zone.Deck, Zone.Graveyard);
-                card.SetZone(Zone.Graveyard);
+                container.Move(card, Zone.Deck, Zone.Exile);
+                card.SetZone(Zone.Exile);
                 PublishEvent(new CardMillEvent { Player = owner, Card = card, Source = context.Source });
             }
 
@@ -50,7 +50,7 @@ namespace CardCore.Attribute.Handlers
                 PublishEvent(new MillDeckCostEvent { Player = owner, Cards = top.ToList(), Source = context.Source });
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => $"送墓：牌库顶 {effect.Value} 张入墓地";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => $"磨牌：牌库顶 {effect.Value} 张入除外区";
     }
 
     // ScryCardsHandler 已删（2026-10-08）：占卜/刺探合并后唯一活跃路径=
@@ -58,7 +58,7 @@ namespace CardCore.Attribute.Handlers
 
     /// <summary>改写持有者（2026-09-13 定案升级，黑2 锚 ×3.0）：永久换手 + owner 改写——
     /// 经 HandlerHelpers.ChangeControl(permanent:true) 迁场换控并改写 owner；
-    /// 此后弹回/洗回回新主的卡组手牌、死亡去新主墓地（GainControl+Permanent 同语义，构筑显式可挂）。</summary>
+        /// 此后弹回/洗回回新主的卡组手牌、死亡去新主除外区（GainControl+Permanent 同语义，构筑显式可挂）。</summary>
     public class ChangeOwnerHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.ChangeOwner;
@@ -77,13 +77,13 @@ namespace CardCore.Attribute.Handlers
     // ---------------- 死亡原子（消灭 / 湮灭；牺牲 2026-10-09 转直送非死亡） ----------------
 
     /// <summary>牺牲（2026-11-14 域=候选声明改版，0费，edict 形态）：行域即牺牲候选
-    /// （己方战场:生物; 己方战场:结界;己方元素池:卡——地牌入池 2026-11-03 扩定照旧），
+    /// （己方战场:生物; 己方战场:建筑;己方元素池:卡——地牌入池 2026-11-03 扩定照旧），
     /// 数量档走原子 TargetCount，落点由解析层选定（结算期弹窗 / AI 与无头代选 / 超时兜底
-    /// ——全局选择口径，handler 不再自建弹窗、不再自收集候选池）。handler 只做送墓+入账。
+    /// ——全局选择口径，handler 不再自建弹窗、不再自收集候选池）。handler 只做直送除外区+入账。
     /// 裁定：**非效果死亡**——不经 DeathRules、不发 CardDestroyEvent（OnDeath/亡语/消灭替代/
     /// 击杀统计全不触发），不灭/复生无从拦截（非死亡路径天然绕过）；地牌先出池（余量写回卡
-    /// ——摧毁/抹除同口）再入墓；送墓归属=卡牌持有者。
-    /// 每送墓一张，其归属者临时钱包 +1 **临时灰**元素（AddMana 官方口，任一回合结束清空；
+    /// ——摧毁/抹除同口）再入除外区（2026-12-25 定稿版：墓地移除）；放逐归属=卡牌持有者。
+    /// 每放逐一张，其归属者临时钱包 +1 **临时灰**元素（AddMana 官方口，任一回合结束清空；
     /// 2026-12-23 D1 前为 +1 彩——彩退役为无生产者后改灰，只能付灰费）——
     /// 入账方按卡归属逐张计（双方域下各自按实交数入账）。
     /// 候选空/解析空=空转（不空发整卡、不入账——CanExecute 缺目标拦）。</summary>
@@ -101,32 +101,32 @@ namespace CardCore.Attribute.Handlers
                 if (!card.IsAlive && card.GetZone() != Zone.ElementPool) continue;
                 var owner = card.GetOwner() ?? card.GetController();
                 if (owner == null) continue;
-                SendToGrave(card, context);
+                SendToExile(card, context);
                 if (context.ElementPool == null) continue;
-                // 每送墓一张 +1 **临时灰元素**（落临时钱包，任一回合结束清空；只能沿灰链付灰费——
+                // 每放逐一张 +1 **临时灰元素**（落临时钱包，任一回合结束清空；只能沿灰链付灰费——
                 // 2026-12-23 D1 前为临时彩/万能货币，Any 退役）。AddMana 官方口（ElementPoolGainEvent 可观测），入账方=交出方
                 var from = context.Source as Card ?? context.CastCard as Card;
                 context.ElementPool.AddMana(owner, ManaType.Gray, from, 1);
             }
         }
 
-        /// <summary>规则送墓（非效果死亡）：地牌先出池 + 落死档 + 按持有者归属入墓——不发
+        /// <summary>规则放逐（非效果死亡，2026-12-25 定稿版：墓地移除→除外区）：地牌先出池 + 落死档 + 按持有者归属入除外区——不发
         /// CardDestroyEvent（死亡时点/消灭替代/统计不触发）；换区清理（指示物/变形解除/
-        /// 临时关键词）由 ZoneContainer.OnCardMoved 统一承担，与死亡落葬同款。</summary>
-        private static void SendToGrave(Card card, EffectExecutionContext context)
+        /// 临时关键词）由 ZoneContainer.OnCardMoved 统一承担，与死亡离场同款。</summary>
+        private static void SendToExile(Card card, EffectExecutionContext context)
         {
             var owner = card.GetOwner() ?? card.GetController();
             if (owner == null) return;
             var from = card.GetZone();
             if (from == Zone.ElementPool)
-                context.ElementPool?.RemoveCardFromPool(card, owner); // 地牌：余量写回卡再入墓（摧毁同口）
+                context.ElementPool?.RemoveCardFromPool(card, owner); // 地牌：余量写回卡再入除外区（摧毁同口）
             card.IsAlive = false;
-            if (context.ZoneManager != null && from != Zone.Graveyard)
-                context.ZoneManager.MoveCard(card, owner, from, Zone.Graveyard);
+            if (context.ZoneManager != null && from != Zone.Exile)
+                context.ZoneManager.MoveCard(card, owner, from, Zone.Exile);
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "自行选择场上单位（含地牌）规则送墓；每送墓一个单位，获得一点临时灰色元素（只能支付灰色费用；非效果死亡，不触发死亡时点）";
+            => "自行选择场上单位（含地牌）规则放逐；每放逐一个单位，获得一点临时灰色元素（只能支付灰色费用；非效果死亡，不触发死亡时点）";
     }
 
     /// <summary>消灭（2026-10-09 吞噬机制移除定案：原吞噬行改名，EffectType 沿用 Devour 枚举位）——
@@ -180,7 +180,7 @@ namespace CardCore.Attribute.Handlers
                     context.ElementPool.RemoveCardFromPool(card, owner);
                 }
 
-                // 事件序定案（2026-10-20 用户：先死亡后移墓）：摧毁事件先发（此刻卡仍在场），
+                // 事件序定案（2026-10-20 用户：先死亡后移区）：摧毁事件先发（此刻卡仍在场），
                 // 移区随后发离场——旧序（先移后发）日志离场先于死亡。
                 PublishEvent(new CardDestroyEvent
                 {
@@ -188,26 +188,26 @@ namespace CardCore.Attribute.Handlers
                     Reason = DestroyReason.Smashed,
                     Source = context.Source,
                     EffectTint = effect.AnchorTint(),
-                    FromZone = card.GetZone(), // 2026-11-04 日志口径：移区前定格（地牌=ElementPool/结界=Battlefield）
+                    FromZone = card.GetZone(), // 2026-11-04 日志口径：移区前定格（地牌=ElementPool/建筑=Battlefield）
                     IsCost = context.IsCostPayload,
                 });
 
-                // 直送墓地（无生命值单位不走 DeathRules）
+                // 直送除外区（无生命值单位不走 DeathRules；2026-12-25 定稿版：墓地移除）
                 var cardOwner = card.GetOwner() ?? card.GetController();
                 if (context.ZoneManager != null && cardOwner != null)
                 {
                     var from = card.GetZone();
-                    if (from != Zone.Graveyard)
-                        context.ZoneManager.MoveCard(card, cardOwner, from, Zone.Graveyard);
+                    if (from != Zone.Exile)
+                        context.ZoneManager.MoveCard(card, cardOwner, from, Zone.Exile);
                 }
             }
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "摧毁目标（无生命值单位：地牌/结界）";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => "摧毁目标（无生命值单位：地牌/建筑）";
     }
 
     /// <summary>
-    /// 抹除（白5，2026-10-10）：将目标（场上生物/结界/地牌——表域六类 + NotRole 滤角色）
+    /// 抹除（白5，2026-10-10）：将目标（场上生物/建筑/地牌——表域六类 + NotRole 滤角色）
     /// 从本局游戏中除去——同遗忘指示物到期移除口径（CounterRules.OnTurnEnd ② 例程）：
     /// **不走换区、直接消失**（不进墓/不进除外区），不发 CardDestroyEvent（死亡时点/
     /// 亡语/击杀统计全不触发），不灭/复生无从拦截（非死亡路径天然绕过）。
@@ -264,7 +264,7 @@ namespace CardCore.Attribute.Handlers
     /// 发动无效（2026-10-04 两层无效定案；E1-1 2026-11-04 定案·**响应绑定**；**2026-12-23 P3 收敛**）：
     /// **发动时连锁**——只能在普通发动窗（对方宣言发动的响应窗）打出；后果与效果无效一致：
     /// **发动方扣费且无效**（费用/代价照付、效果不结算；2026-12-02「不付费」口径废止——Tide_无效设计检查 P3
-    /// 「一字之隔后果差一整笔费用读不懂」）。横置=声明期代价不退、发动次数照记（首效门不退还）。
+    /// 「一字之隔后果差一整笔费用读不懂」）。体力=声明期代价不退、发动次数照记（首效门不退还）。
     /// 无目标选择器——读 context.RespondedEntry（本条目入栈时绑定的当时栈顶）：
     /// **跟谁发动就反制谁**。RespondedEntry 为空 / 系统条目（SBA/阶段窗/攻击·守卫宣言）/ 已标
     /// IsActivationNegated / 场上强制桶（Mandatory，cast 条目豁免——整卡施放永远是玩家行为）/
@@ -310,7 +310,8 @@ namespace CardCore.Attribute.Handlers
             if (entry.IsActivationNegated) return; // 发动无效后不可再被效果无效指
             if (NegateImmunity.BlocksEffect(entry)) return; // 并列免疫原子（2026-12-02）：执行不会被无效
             entry.IsEffectNegated = true;
-            PublishEvent(new NegateEvent { Target = entry.Source as Card, IsActivation = true, Source = context.Source });
+            // 2026-12-26 三改（核对建议）：效果无效的 NegateEvent 标 IsActivation=false（旧误写 true——与发动无效同标，回放/战报无法区分）
+        PublishEvent(new NegateEvent { Target = entry.Source as Card, IsActivation = false, Source = context.Source });
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect) => "结算时连锁：无效化其发动的效果（对方费用照付，效果不结算；强制效果同受管制、并列免疫不受管制）";
@@ -711,82 +712,9 @@ namespace CardCore.Attribute.Handlers
     }
 
     /// <summary>第三批 handler 工厂</summary>
-    /// <summary>
-    /// 移动（2026-10-31 场面轴3c，灰2 表行 c69e2b96·位置族）：将{target}移动到空格。
-    /// 表域=己方单位（结算期反问选目标——敌方单位不可选由表域承担）；落格合法性/执行=
-    /// GameBoard.MoveUnitRules 单源（己方单位区空格·非原地·PinCard+Resync——邻接（碾压）/
-    /// 箭头连接光环/攻击距离按新格即时派生）。选格经 CellSelectionService 反问桥由 UI 弹格
-    /// （与召唤生物选格同交互）。P1（2026-11-19 v0.3）：声明期 InteractionParams.MoveX/Z 优先
-    /// （LAE 移动行=目标×合法空格 / SimpleAI PickMoveCell）——跳过选格窗按同一终检执行；
-    /// 无参无桥：安全空转+Warn（发动代价照旧由 ActivateEffect 结算，移动本身不收额外资源）。
-    /// </summary>
-    public class MoveUnitHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.MoveUnit;
+    // MoveUnitHandler（移动原子，表行 c69e2b96）已于 2026-12-25 定稿版退役：移动改为基础动作——消耗 1 点体力向相邻 1 格
+    // 空位移动（GameActions.MoveUnit，不消耗元素费用、不走效果栈）；原子表行/枚举 MoveUnit 墓碑/Bootstrap 注册同批删除。
 
-        /// <summary>同步路径（引擎非交互结算/兜底）：无选格交互——安全空转。</summary>
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            TideLog.Warn("[MoveUnit] 无选格交互（AI/无头/联机）——移动空转");
-        }
-
-        public override async UniTask ExecuteAsync(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            var chooser = context.Controller;
-            foreach (var target in context.Targets)
-            {
-                if (!(target is Card unit) || !unit.IsAlive) continue;
-                // 非己方单位拒绝（表域外兜底——直构上下文/AI 代选错侧时在此拦）
-                var owner = unit.GetController() ?? unit.GetOwner();
-                if (owner == null || !ReferenceEquals(owner, chooser)) continue;
-
-                var cells = GameBoard.MoveUnitRules.LegalDestinations(unit);
-                if (cells.Count == 0)
-                {
-                    TideLog.Warn($"[MoveUnit] {unit.ID} 无合法空格（单位区满/全占）——空转");
-                    continue;
-                }
-
-                // P1（2026-11-19 v0.3）：声明期交互参数优先（LAE 移动行/SimpleAI PickMoveCell）——
-                // 跳过选格窗，按同一合法性终检执行（非法格=跳过该目标，不白付额外资源）
-                var asked = context.Interaction;
-                if (asked != null && asked.HasMoveCell)
-                {
-                    if (!cells.Any(c => c.x == asked.MoveX && c.z == asked.MoveZ)) continue; // 非法格=跳过
-                    if (!GameBoard.MoveUnitRules.TryMove(unit, asked.MoveX, asked.MoveZ)) continue;
-                    PublishEvent(new KeywordAppliedEvent
-                    {
-                        Target = unit,
-                        Keyword = "移动",
-                        Detail = $"移动：{EffectText.Name(unit)} → 空格 ({asked.MoveX},{asked.MoveZ})",
-                        Source = context.CastCard ?? context.Source,
-                    });
-                    continue;
-                }
-
-                var ask = CellSelectionService.Current;
-                if (ask == null || chooser == null || chooser.IsAI)
-                {
-                    TideLog.Warn("[MoveUnit] 无选格交互（AI/无头/联机）——移动空转");
-                    continue;
-                }
-
-                int pick = await ask(unit, cells, $"移动 {EffectText.Name(unit)}：选择一个空格");
-                if (pick < 0 || pick >= cells.Count) continue; // 取消/放弃：不动盘面
-                if (!GameBoard.MoveUnitRules.TryMove(unit, cells[pick].x, cells[pick].z)) continue;
-
-                PublishEvent(new KeywordAppliedEvent
-                {
-                    Target = unit,
-                    Keyword = "移动",
-                    Detail = $"移动：{EffectText.Name(unit)} → 空格 ({cells[pick].x},{cells[pick].z})",
-                    Source = context.CastCard ?? context.Source,
-                });
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "将目标移动到己方单位区的空格";
-    }
 
     public static class ThirdBatchHandlerFactory
     {
@@ -804,7 +732,7 @@ namespace CardCore.Attribute.Handlers
                 new SacrificeHandler(),
                 new DevourHandler(),
 
-                // 摧毁（无生命值单位：地牌/结界）
+                // 摧毁（无生命值单位：地牌/建筑）
                 new SmashHandler(),
 
                 // 抹除（从本局游戏中除去——非死亡直接消失，同遗忘到期移除口径）
@@ -817,9 +745,6 @@ namespace CardCore.Attribute.Handlers
                 // 并列免疫（2026-12-02）：声明式原子、无结算行为——两个免疫类型共用一个 handler
                 new NegateImmunityHandler { OverrideEffectType = AtomicEffectType.NegateActivationImmune },
                 new NegateImmunityHandler { OverrideEffectType = AtomicEffectType.NegateEffectImmune },
-
-                // 移动（2026-10-31 场面轴3c）：将目标移动到空格（结算期选格反问）
-                new MoveUnitHandler(),
 
                 // 参照族（2026-10-31）：迸发=参照攻击力打随机对手；活体护甲=参照生命给己方角色；
                 // 护盾猛击（2026-11-02）=移除参照全部护甲、反问受害者等量伤害

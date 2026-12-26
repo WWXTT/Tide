@@ -18,7 +18,7 @@ namespace CardCore
         /// 「此卡被使用」作为整卡施放对象上 StackEngine（对手获得优先权 = 响应窗口）。
         /// 付费与结算移交栈：双方 Pass 后 LIFO 结算，消费点 = ResolveCardCastAsync
         /// （扣费在响应窗口之后；发动无效=没付、效果无效=付了但被否定、费用不退、不回卷——两层无效定案 2026-10-04）。
-        /// targets：可选的预选目标（如指向性法术）；为空时由各原子效果按配置自动解析。
+        /// targets：可选的预选目标（如指向性奇迹）；为空时由各原子效果按配置自动解析。
         /// fromZone：出牌来源区（默认手牌；Graveyard = IPlaySource「墓地视手牌中使用」路径）。
         /// </summary>
         public static bool PlayCard(GameCore core, Player player, Card card, List<Entity> targets = null, Zone fromZone = Zone.Hand, int modeIndex = 0)
@@ -54,7 +54,10 @@ namespace CardCore
 
             // 反制卡响应闸（E1-1 2026-11-04 定案）：含反制原子的卡**只能走 PlayCardInResponse**
             //（反制=响应绑定栈顶——主阶段空栈发动无响应对象）。引擎拒绝，非仅 UI 藏按钮。
-            if (IsNegateCard(card))
+            // 2026-12-26 三改（连锁修订·核对建议 3）：反制判定**按所选模式**（不再整卡判）——
+            // 「伤害/发动无效」这类普通双模式奇迹选伤害模式在主阶段照常可打（旧整卡判反制把普通模式一并拦了）。
+            if (ModeHasAtom(card, modeIndex, AtomicEffectType.NegateActivation)
+                || ModeHasAtom(card, modeIndex, AtomicEffectType.NegateEffect))
             { rejectReason = "反制必须响应栈顶（连锁中跟谁发动就反制谁）——主阶段不可直接打出"; return false; }
 
             // 教学引导闸（2026-10-06 第二课）：play 步骤语义优先（非引导卡拒绝）——
@@ -71,7 +74,7 @@ namespace CardCore
             }
 
             // 同名光环对局闸（2026-10-07 定案；2026-12-03 用户定案双方统一）：异名共存、同名禁打——
-            // 同名光环在场（不分敌我、不同范围也算同名；载体可为生物/结界）时，双方都不能再使用
+            // 同名光环在场（不分敌我、不同范围也算同名；载体可为生物/建筑）时，双方都不能再使用
             // 带同 ID 光环的卡；卡组构筑可带多张（仅警告），本闸只在对局生效。
             // 直投/直调路径由 RuleAuraSystem.Activate 拒绝兜底。
             if (RuleAuraSystem.BlocksDuplicatePlay(card))
@@ -190,23 +193,29 @@ namespace CardCore
             var hand = core.ZoneManager.GetCards(player, Zone.Hand);
             if (!hand.Contains(card)) { rejectReason = "卡不在手牌（快照过期？请重试）"; return false; }
 
-            // 反制卡栈顶校验（E1-1）：反制卡只能在此口打出——且**当前栈顶必须可反制**
-            //（非系统条目、未标 ActivationNegated；SBA/阶段窗/攻击·守卫宣言拒绝）。
-            if (IsNegateCard(card))
+            // 2026-12-26 三改（连锁修订·核对建议 3）：按**当前窗口 + 响应条目 + 优先权 + 所选模式**统一裁决（候选/本地提交/联机意图同口）：
+            //  · 结算窗（ResolutionMode）只收「效果无效」模式——普通奇迹/其他模式一律拒绝（旧口只在整卡是反制卡时查）；
+            //  · 普通发动窗：「效果无效」模式不可打（只能结算窗）；「发动无效」与普通模式照常（普通模式仅可响应新声明）；
+            //  · 「无效」只能针对**对方**的条目（旧口可无效自己的效果）；
+            //  · 模式级判定：同一张「伤害/发动无效」奇迹选伤害模式时按普通模式处理。
+            bool negateAct = ModeHasAtom(card, modeIndex, AtomicEffectType.NegateActivation);
+            bool negateEff = ModeHasAtom(card, modeIndex, AtomicEffectType.NegateEffect);
+            bool negateMode = negateAct || negateEff;
+            bool resolutionWindow = core.StackEngine.ResolutionMode;
+            if (resolutionWindow && !negateEff)
+            { rejectReason = "结算窗只能打出「效果无效」（普通奇迹/发动无效只能在发动时连锁）"; return false; }
+            if (!resolutionWindow && negateEff && !negateAct)
+            { rejectReason = "「效果无效」只能在结算时连锁（等对方效果即将结算的结算窗）"; return false; }
+            if (negateMode)
             {
-                var top = core.StackEngine.PeekStack();
-                bool topNegatable = top != null && !top.IsSBA && !top.IsPhaseWindow
-                                    && !top.IsAttackDeclaration && !top.IsGuardDeclaration
-                                    && !top.IsActivationNegated;
-                if (!topNegatable)
-                { rejectReason = "反制必须响应栈顶（当前栈顶不可反制——系统条目或已被无效）"; return false; }
-                // 入栈时机拆分（2026-12-23 P3）：发动无效=发动时连锁（普通发动窗）；效果无效=结算时连锁（结算窗）。
-                // 二者后果一致（发动方扣费且无效），只在「什么时候能打」上不同。
-                bool negateAct = IsNegateActivationCard(card), negateEff = IsNegateEffectCard(card);
-                if (core.StackEngine.ResolutionMode && !negateEff)
-                { rejectReason = "结算窗只能打出「效果无效」（发动无效只能在发动时连锁）"; return false; }
-                if (!core.StackEngine.ResolutionMode && !negateAct)
-                { rejectReason = "「效果无效」只能在结算时连锁（等对方效果即将结算的结算窗）"; return false; }
+            var top = core.StackEngine.PeekStack();
+            bool topNegatable = top != null && !top.IsSBA && !top.IsPhaseWindow
+            && !top.IsAttackDeclaration && !top.IsGuardDeclaration
+            && !top.IsActivationNegated;
+            if (!topNegatable)
+            { rejectReason = "反制必须响应栈顶（当前栈顶不可反制——系统条目或已被无效）"; return false; }
+            if (top.Controller == player)
+            { rejectReason = "「无效」只能针对对方发动的效果（不能无效自己的条目）"; return false; }
             }
 
             // 规则扩展点（OCP）：出牌限制经注册表询问（响应出牌同样受限，如信息轴锁定）
@@ -256,7 +265,7 @@ namespace CardCore
                 IsResponseCast = true // 响应窗出牌（2026-11-03 连锁日志）：渲染为「连锁了」
             });
 
-            // 教学精确响应步探针（2026-12-15 教学二法术速度演示）：与主阶段 OnTutorialCardPlayed
+            // 教学精确响应步探针（2026-12-15 教学二奇迹速度演示）：与主阶段 OnTutorialCardPlayed
             // 分开挂，避免旧 play 引导步被响应路径误导；只在成功上栈后发射。
             RuleHooks.OnTutorialCardResponded?.Invoke(player, card);
 
@@ -273,7 +282,20 @@ namespace CardCore
         public static bool PlayCardFromDeckTop(GameCore core, Player player, Card card, List<Entity> targets = null, int modeIndex = 0)
             => PlayCard(core, player, card, targets, Zone.Deck, modeIndex);
 
-        /// <summary>反制卡判定（E1-1 2026-11-04 定案；2026-12-23 P3 拆为 IsNegateActivationCard/IsNegateEffectCard 两口）：
+        /// <summary>2026-12-26 三改（连锁修订·核对建议 3）：**模式级**原子判定——按所选模式的 EffectDefinition 主干扫原子。
+    /// 反制窗口/主阶段出牌门禁/候选收集统一用它（旧整卡 CardContainsAtomRef 判定把多模式卡整体当反制）。</summary>
+    internal static bool ModeHasAtom(Card card, int modeIndex, AtomicEffectType type)
+    {
+        var defs = GetCastableEffectDefinitions(card);
+        if (defs == null || defs.Count == 0) return false;
+        var def = defs[Math.Clamp(modeIndex, 0, defs.Count - 1)];
+        if (def?.Effects == null) return false;
+        foreach (var a in def.Effects)
+            if (a != null && a.Type == type) return true;
+        return false;
+    }
+
+    /// <summary>反制卡判定（E1-1 2026-11-04 定案；2026-12-23 P3 拆为 IsNegateActivationCard/IsNegateEffectCard 两口）：
         /// 卡的任意可施放效果含 NegateActivation/NegateEffect
         /// 原子——此类卡只能走 PlayCardInResponse（响应绑定栈顶，主阶段 PlayCard 拒绝）。
         /// 与 CardEffectConverter.ContainsAtom 同构的浅扫（Effects+Steps 首层；奖励原子不扫——
@@ -317,7 +339,7 @@ namespace CardCore
         /// 1. 付费（扣费在响应窗口之后，从 bank 扣）——被「发动无效」打标**照付**（旧 2026-12-02「不付费」口径废止：
         ///    一字之差后果差一整笔费用读不懂——Tide_无效设计检查 P3）；
         /// 2. cast.IsEffectNegated / cast.IsActivationNegated（任一被打标）→ 移入墓地、跳过效果、费用不退；
-        /// 3. 否则结算卡效果并离开发动区（法术入墓 / 永久物入场）。
+        /// 3. 否则结算卡效果并离开发动区（奇迹入墓 / 永久物入场）。
         /// 支付失败（窗口内其他支付挤占 bank，不回卷）→ 发动失败入墓。
         /// 由 StackEngine 结算整卡施放对象时调用（PlayCard / PlayCardInResponse 声明的消费端）。
         /// </summary>
@@ -355,7 +377,7 @@ namespace CardCore
             // ② 先扣卡费（不预计将生成的黑白——本卡费用以现有钱包+地牌结算）
             if (!core.ElementPool.TryPayCostWithAutoTap(cost, player, $"打出:{(card as IHasName)?.CardName}"))
             {
-                CastAbortToGraveyard(core, card, player, "费用不足（响应窗口后支付失败，不回卷——代价未执行）");
+                CastAbortToExile(core, card, player, "费用不足（响应窗口后支付失败，不回卷——代价未执行）");
                 return;
             }
 
@@ -372,7 +394,7 @@ namespace CardCore
             };
             if (!await CostCompensationService.PayPayloadsAsync(specialCosts, costCtx))
             {
-                CastAbortToGraveyard(core, card, player, "代价流程异常（付费步失败，不回卷）");
+                CastAbortToExile(core, card, player, "代价流程异常（付费步失败，不回卷）");
                 return;
             }
 
@@ -397,7 +419,7 @@ namespace CardCore
                                     : "效果无效（发动照常，效果未结算）"
                             });
                 }
-                CastAbortToGraveyard(core, card, player, cast.IsActivationNegated ? "发动无效" : "效果无效");
+                CastAbortToExile(core, card, player, cast.IsActivationNegated ? "发动无效" : "效果无效");
                 return;
             }
 
@@ -405,7 +427,7 @@ namespace CardCore
             // 无效已在上游拦截（效果不结算）。手牌序位/效果序位引擎均已退役（后者 2026-10-20 换轴为团结——评估走 OnCardCastSettled，不走此口）。
             BranchEngines.OnCardCastResolved(card, player);
 
-            // 4. 结算：法术 → 效果全结算后离区入墓；永久物 → 登记触发式 + 入场
+            // 4. 结算：奇迹 → 效果全结算后离区入墓；永久物 → 登记触发式 + 入场
             if (card.IsSpellCard())
             {
                 await ResolveSpellEffectsAsync(core, player, card, cast.Targets, cast.ModeIndex, cast, cast.Refs,
@@ -444,21 +466,21 @@ namespace CardCore
         /// <summary>2026-12-02 定案（发动已宣言）：整卡施放的发动被无效时仍算一次「效果发动」——
         /// 正常施放由 ResolveSpellEffectsAsync 内的 ExecuteAsync 记一次（首效门/FirstEffectThisTurn 的
         /// 数据源），早退路径在此补记，否则首效门会把它当成没发生过。
-        /// 2026-12-02 用户定案：**永久物施放同样计入**（不再只补法术）——发动已宣言即占首效门。</summary>
+        /// 2026-12-02 用户定案：**永久物施放同样计入**（不再只补奇迹）——发动已宣言即占首效门。</summary>
         private static void RecordNegatedCastAsEffectStart(Card card, Player player)
         {
             if (card != null)
                 MatchStatsService.Instance?.RecordEffectStarted(player);
         }
 
-        /// <summary>cast 结算中止（支付失败 / 发动无效）：**来源区**入墓（S3b 后卡在手牌/牌库顶）
-        /// + 失败事件（FromZone=真实来源）。Leave 事件随区退役不再发。</summary>
-        private static void CastAbortToGraveyard(GameCore core, Card card, Player player, string reason)
+        /// <summary>cast 结算中止（支付失败 / 发动无效）：**来源区**入除外区（2026-12-25 定稿版：被无效的牌
+        /// 与施放失败的牌统一进除外区；S3b 后卡在手牌/牌库顶）+ 失败事件（FromZone=真实来源）。Leave 事件随区退役不再发。</summary>
+        private static void CastAbortToExile(GameCore core, Card card, Player player, string reason)
         {
-            var fromZone = card.GetZone(); // S3b：卡留来源区——入墓从真实所在区起跳
-            // 同区幂等（2026-11-05 收口）：中止前卡已被其它效果送墓 → 只发失败事件，不再移动
-            if (fromZone != Zone.Graveyard)
-                core.ZoneManager.MoveCard(card, player, fromZone, Zone.Graveyard);
+            var fromZone = card.GetZone(); // S3b：卡留来源区——入除外区从真实所在区起跳
+            // 同区幂等（2026-11-05 收口）：中止前卡已被其它效果送入除外区 → 只发失败事件，不再移动
+            if (fromZone != Zone.Exile)
+                core.ZoneManager.MoveCard(card, player, fromZone, Zone.Exile);
             core.PublishEvent(new CardActivationFailedEvent
             {
                 Card = card,
@@ -567,7 +589,7 @@ namespace CardCore
             foreach (var effect in cardEffects)
                 core.TriggerEngine.RegisterEffect(effect, card, player);
 
-            // 关键词触发式单独注册（FromKeyword=true）：2026-12-03 起关键词触发不横置、横置也能发动。
+            // 关键词触发式单独注册（FromKeyword=true）：2026-12-03 起关键词触发不耗体、体力也能发动。
             var keywordEffects = KeywordEffectMapper.CreateAllTriggeredEffects(card);
             if (keywordEffects != null)
                 foreach (var effect in keywordEffects)
@@ -588,7 +610,7 @@ namespace CardCore
                 if (obj == null || !obj.IsCardCast || obj.Controller != player) continue;
                 if (!(obj.Source is Card castCard)) continue;
 
-                // 抉择按各自声明的模式计承诺；动态数量按各自声明期选定的 N 计（防两发动态法术
+                // 抉择按各自声明的模式计承诺；动态数量按各自声明期选定的 N 计（防两发动态奇迹
                 // 同窗口声明时第二发按 base 少算承诺、账面超发）
                 var cost = GetCardCost(castCard, obj.ModeIndex, obj.DynamicCounts);
                 sum.Add(cost);
@@ -624,7 +646,7 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 声明期目标收集（2026-10-20 法术发动流程改案）：法术发动（PlayCard/PlayCardInResponse）
+        /// 声明期目标收集（2026-10-20 奇迹发动流程改案）：奇迹发动（PlayCard/PlayCardInResponse）
         /// **前**逐原子预选目标——调用方（BattleScreen 主路径 / 响应窗泵手牌卡分支）拿到结果再声明。
         /// 返回：null=玩家取消（终止发动——主路径撤销、响应路径记 declined）；空结果=无交互原子
         /// （直通声明，结算期照常自解析）；非空=预选目标+动态数量表（按原子序，结算期经预选队列有序消费）。
@@ -666,7 +688,7 @@ namespace CardCore
             return 0;
         }
 
-        /// <summary>法术（按模式）主序列召唤原子数量（同 MainSummonCount——模式序=GetCastableEffectDefinitions
+        /// <summary>奇迹（按模式）主序列召唤原子数量（同 MainSummonCount——模式序=GetCastableEffectDefinitions
         /// 索引，与 CollectSpellDeclarationTargetsAsync 同取法）。0=无召唤。</summary>
         public static int SpellMainSummonCount(Card card, int modeIndex)
         {
@@ -677,7 +699,7 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 主动效果/英雄技能发动前目标收集（2026-11-14 动态数量配套）：与法术声明收集同源
+        /// 主动效果/英雄技能发动前目标收集（2026-11-14 动态数量配套）：与奇迹声明收集同源
         ///（CollectDeclarationTargetsAsync 单链），供本地 UI/网络服务器在 CanActivate 预检**之前**
         /// 选定动态数量原子的目标数——扣费按 base×N、执行按 N 消费预选。0 费/无动态原子的效果
         /// 调用方可不走本口（行为不变）。
@@ -700,8 +722,8 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 结算法术的施放效果（经本核心的 EffectExecutor），完成后离开发动区入墓。
-        /// 2026-10-15 深夜三类卡改版：法术=1~3 个主动效果——施放时弹窗抉择其一（modeIndex=效果序号，
+        /// 结算奇迹的施放效果（经本核心的 EffectExecutor），完成后离开发动区入墓。
+        /// 2026-10-15 深夜三类卡改版：奇迹=1~3 个主动效果——施放时弹窗抉择其一（modeIndex=效果序号，
         /// 声明期随 CardPlayEvent 公开），此处只执行所选那条；锚价已并入 cast 账单
         /// （GetCardCost→SpellCastAnchor，付费步统一扣）——skipElementCost:true 防双计。
         /// 通过 EffectInstance 走与栈结算一致的执行路径，保证目标解析/事件一致；特殊代价仍由执行器结算。
@@ -722,7 +744,7 @@ namespace CardCore
             bool edictExempt = chosen != null && chosen.Effects != null
                 && chosen.Effects.Any(a => a != null && TargetResolver.IsEdict(a.Type));
             targets = TargetResolver.FilterPreselectedTargets(targets, player, player, core.ZoneManager, edictExempt);
-            // 取证（2026-11-05 SBA 救回排查）：法术结算前的目标过滤结果
+            // 取证（2026-11-05 SBA 救回排查）：奇迹结算前的目标过滤结果
             GameActions.Crumb($"[CAST] {card.ID} defs={defs?.Count ?? 0} atoms={chosen?.Effects?.Count ?? 0} " +
                               $"targetsAfterFilter={targets?.Count ?? 0}");
             if (chosen != null)
@@ -745,19 +767,20 @@ namespace CardCore
                     Refs = references != null && references.Count > 0 ? new List<Entity>(references) : null,
                     DynamicCounts = dynamicCounts != null && dynamicCounts.Count > 0
                         ? new List<int>(dynamicCounts) : null, // 动态数量（2026-11-14）：执行价/执行数同表
-                    ModeIndex = 0, // 法术效果禁嵌抉择（装载校验拦）——modeIndex 已被效果抉择占用，执行层恒 0
+                    ModeIndex = 0, // 奇迹效果禁嵌抉择（装载校验拦）——modeIndex 已被效果抉择占用，执行层恒 0
                     CastCard = card, // 施放宿主卡（状态门「本回合第一张抽到的卡」需要卡身份）
-                    RespondedEntry = castEntry?.RespondedEntry, // E1-1：cast 的响应绑定透传给法术效果上下文（反制读它）
+                    RespondedEntry = castEntry?.RespondedEntry, // E1-1：cast 的响应绑定透传给奇迹效果上下文（反制读它）
                     Interaction = cast?.Interaction, // P1（2026-11-19 v0.3）：声明期交互参数随 cast 结算透传（移动格/宣言名）
                 }, skipElementCost: true);
             }
 
-            // 结算完成 → 入墓（S3b：从来源区[手牌/牌库顶]入墓；Leave 事件随区退役）。
+            // 结算完成 → 入除外区（2026-12-25 定稿版：结算完毕的奇迹统一进除外区；S3b：从来源区
+            // [手牌/牌库顶]起跳；Leave 事件随区退役）。
             // 同区幂等（2026-11-05 收口）：结算有效性只取决于效果目标，源卡所在区域不参与结算
-            //（S3b 后卡留来源区，可能在任何时机被移走——效果结算期间被送墓/回手/弹牌库均合法），
-            // 结算尾卡已在墓地则跳过移动，防 ZoneOperationException。
-            if (card.GetZone() != Zone.Graveyard)
-                core.ZoneManager.MoveCard(card, player, card.GetZone(), Zone.Graveyard);
+            //（S3b 后卡留来源区，可能在任何时机被移走——效果结算期间被放逐/回手/弹牌库均合法），
+            // 结算尾卡已在除外区则跳过移动，防 ZoneOperationException。
+            if (card.GetZone() != Zone.Exile)
+                core.ZoneManager.MoveCard(card, player, card.GetZone(), Zone.Exile);
         }
 
         //（CollectCardPayloadCostRows 已随 2026-11-08 代价效果级化整删——卡级代价行不存在；
@@ -768,8 +791,8 @@ namespace CardCore
         /// 弃牌代价「另有一张」闸（2026-11-03 用户定案）：施放/发动本卡时**本卡自身不算可弃手牌**——
         /// 弃牌类代价要求「手牌数（剔除本卡）≥ 代价张数」，不够 → 整卡不可用（声明期闸，不是结算期失败）。
         /// 旧口径 CostPayability 只数手牌总数（本卡仍在手），会出现「手里只剩本卡 → 代价空转白嫖」。
-        /// 覆盖面：非主动效果行（CollectCardSpecialCosts）+ **法术所选模式（主动）效果行**
-        /// （specialCosts 不收主动行，但法术施放就是使用该主动效果——其代价照付）。
+        /// 覆盖面：非主动效果行（CollectCardSpecialCosts）+ **奇迹所选模式（主动）效果行**
+        /// （specialCosts 不收主动行，但奇迹施放就是使用该主动效果——其代价照付）。
         /// 返回 null=通过；非 null=拒绝原因。
         /// </summary>
         private static string CheckDiscardCostSelfExclusion(GameCore core, Player player, Card card, int modeIndex)
@@ -778,7 +801,7 @@ namespace CardCore
             int need = 0;
             foreach (var cost in CollectCardSpecialCosts(card))
                 need += DiscardAtomsOf(cost);
-            // 法术所选模式（主动）效果行——specialCosts 只收非主动效果；
+            // 奇迹所选模式（主动）效果行——specialCosts 只收非主动效果；
             // 非主动模式行已在 specialCosts 内，不另计（防同桶双计——2026-11-08 效果级化配套）
             var data = card is CardWrapper cw ? cw.GetData() : null;
             if (data != null && data.Supertype == Cardtype.Spell)
@@ -811,7 +834,7 @@ namespace CardCore
         /// <summary>
         /// 收集一张卡的**施放期**特殊代价（2026-11-08 代价效果级化——卡级行整删）：
         /// = **非主动**效果的效果级代价行（自动效果行——随卡施放在 cast 付费步统一执行）。
-        /// 主动效果行不在此列：发动时经 EffectActivationGate 现付（净费+执行）；法术施放=使用
+        /// 主动效果行不在此列：发动时经 EffectActivationGate 现付（净费+执行）；奇迹施放=使用
         /// 所选主动效果——其代价行在 GetCardCost 锚价净费落账、执行器结算时执行。
         /// </summary>
         private static List<CostInstance> CollectCardSpecialCosts(Card card)
@@ -833,13 +856,13 @@ namespace CardCore
             return result;
         }
 
-        /// <summary>法术所选模式（主动效果行）的效果级 Payload 代价（2026-11-09 补闸）：
-        /// 法术施放=使用该主动效果——其代价行不进 <see cref="CollectCardSpecialCosts"/>（非主动行专收），
+        /// <summary>奇迹所选模式（主动效果行）的效果级 Payload 代价（2026-11-09 补闸）：
+        /// 奇迹施放=使用该主动效果——其代价行不进 <see cref="CollectCardSpecialCosts"/>（非主动行专收），
         /// 结算期由执行器现付（EffectExecutionEngine「主动效果的效果级代价唯一真执行点」）。
         /// 声明期闸（EvaluatePayloadGate ①可支付/③地牌、CanAffordCast.AllPayable）在此并入
-        /// ——此前零闸：0基价+代价净费归零（GetCardCost NetBill）的法术无同色地也照常入栈。
+        /// ——此前零闸：0基价+代价净费归零（GetCardCost NetBill）的奇迹无同色地也照常入栈。
         /// ElementConsume 行不收（与 GetCardCost 净费/执行器 specialCosts 同剔除口径）。
-        /// 非法术/无代价返回 null。</summary>
+        /// 非奇迹/无代价返回 null。</summary>
         private static List<CostInstance> CollectSpellModeCosts(Card card, int modeIndex)
         {
             var data = card is CardWrapper cw ? cw.GetData() : null;
@@ -883,7 +906,7 @@ namespace CardCore
         }
 
         /// <summary>代价门槛纯检（AI LegalActionEnumerator 共用，不动卡状态）：null=通过，非 null=拒绝原因。
-        /// modeIndex 缺省 0：多模式法术按模式 0 近似（现网效果级代价行均为单模式 legacy——分账差异面为零）。</summary>
+        /// modeIndex 缺省 0：多模式奇迹按模式 0 近似（现网效果级代价行均为单模式 legacy——分账差异面为零）。</summary>
         public static string GetPayloadGateReject(GameCore core, Player player, Card card, int modeIndex = 0)
             => EvaluatePayloadGate(core, player, card, modeIndex, out _, out _);
 
@@ -895,13 +918,13 @@ namespace CardCore
         ///    旧「全价过地牌槽上限」门槛已删（免费卡合法——净费 0 与本闸无关）。
         /// ② 目标门槛——全部施放期代价行逐原子以支付者视角解析候选（剔除本卡），任一无候选 → 发动无效。
         /// ③ 地牌门槛（2026-10-31 代价地牌统一定案+指向化分账）——**使用卡只算主动效果以外的代价行**
-        ///    （卡级行+非主动效果行，CardCostService.PayloadGrantByColor 单源）；法术施放=使用所选
+        ///    （卡级行+非主动效果行，CardCostService.PayloadGrantByColor 单源）；奇迹施放=使用所选
         ///    主动效果，「使用主动效果时同理」——所选模式（modeIndex）效果的效果级代价行一并计入
         ///    （与 GetCardCost 锚价净费同口径）。每色代价合计 > 施放者该色地牌数 → 发动无效（等于放行）。
         /// 全无域原子则只过①③（可发动，结算按无目标执行）。
-        /// 2026-11-09 补闸：法术所选模式（主动行）的 Payload 代价并入①③——此前 payloadCosts 只收
-        /// 非主动行，「仅主动行带代价」的法术在无代价早退处整段跳闸（③法术模式分支不可达）：
-        /// 0基价+代价净费归零的法术无同色地也照常声明入栈弹连锁窗（如 代价2蓝 需 2 蓝地）。
+        /// 2026-11-09 补闸：奇迹所选模式（主动行）的 Payload 代价并入①③——此前 payloadCosts 只收
+        /// 非主动行，「仅主动行带代价」的奇迹在无代价早退处整段跳闸（③奇迹模式分支不可达）：
+        /// 0基价+代价净费归零的奇迹无同色地也照常声明入栈弹连锁窗（如 代价2蓝 需 2 蓝地）。
         /// </summary>
         private static string EvaluatePayloadGate(GameCore core, Player player, Card card, int modeIndex,
             out List<CostInstance> payloadCosts, out List<List<Entity>> candidates)
@@ -914,11 +937,11 @@ namespace CardCore
             foreach (var c in specialCosts)
                 if (c != null && c.Type == CostType.Payload && c.Payloads != null && c.Payloads.Count > 0)
                     payloadCosts.Add(c);
-            // 法术所选模式（主动行）代价：不进 payloadCosts（②预选/结算期 cast 付费步均为非主动行口径
+            // 奇迹所选模式（主动行）代价：不进 payloadCosts（②预选/结算期 cast 付费步均为非主动行口径
             // ——主动行代价由执行器结算段现付），只并入①可支付/③地牌两道声明期闸
             var spellModeCosts = CollectSpellModeCosts(card, modeIndex);
             // 2026-11-03 用户定案：弃牌代价「另有一张」闸——本卡自身不算可弃手牌（声明期闸，整卡不可用）。
-            // 必须早于下方「无代价」早退：法术的代价行挂在**主动效果**上（不 Collected 进 specialCosts）。
+            // 必须早于下方「无代价」早退：奇迹的代价行挂在**主动效果**上（不 Collected 进 specialCosts）。
             var discardReject = CheckDiscardCostSelfExclusion(core, player, card, modeIndex);
             if (discardReject != null) { payloadCosts = null; candidates = null; return discardReject; }
 
@@ -936,7 +959,7 @@ namespace CardCore
                 CastCard = card, // 2026-11-30 S3b 回归修复：弃牌可付计数扣除施放中的本卡（与②剔除同口径）
             };
             List<CostInstance> gateCosts = specialCosts;
-            if (hasModeCosts) // 法术模式行代价一并验付（与 CanAffordCast.AllPayable 镜像同口径）
+            if (hasModeCosts) // 奇迹模式行代价一并验付（与 CanAffordCast.AllPayable 镜像同口径）
             {
                 gateCosts = new List<CostInstance>(specialCosts);
                 gateCosts.AddRange(spellModeCosts);
@@ -945,7 +968,7 @@ namespace CardCore
             if (payReject != null) return payReject;
 
             // ③ 地牌门槛（2026-10-31 代价地牌统一定案+指向化分账）：施放口只算非主动行；
-            //    法术施放=使用所选主动效果——模式效果行同尺并入（GetCardCost 锚价净费同口径）。
+            //    奇迹施放=使用所选主动效果——模式效果行同尺并入（GetCardCost 锚价净费同口径）。
             var gateData = card is CardWrapper gw ? gw.GetData() : null;
             if (gateData != null)
             {

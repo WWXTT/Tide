@@ -33,10 +33,10 @@ namespace CardCore
     {
         /// <summary>原子参数浮点布局（v19 2026-11-20 绿套补盲扩维；观测参数槽 / Python ATOM_PARAM_DIM 对齐，逐原子 **9** 维）：
         /// [0]value（引擎主干原子=解析后门槛 x：显式 value&gt;1 优先 → engineParam&gt;0 → Then/effectId 锚价推导兜底；
-        ///          普通原子（含开 deathToll 增幅的原子）=本体声明值）
+        ///          普通原子=本体声明值）
         /// [1]settleKind（0=无分支 / 1=有限分支 Gate / 2=产出条件 Outcome / 3=事件引擎 Engine——分支形态可见）
         /// [2]branchParam（settle=2 → condParam；settle=3 → engineParam；无分支=0。死亡计数 2026-11-20
-        ///          原子属性化后不走分支——增幅开关=原子 deathToll 布尔，计数实时值在卡特征 [152] 死亡计数维）
+        ///          2026-12-26：死亡计数开关已清除（旧原子属性 deathToll / 卡特征 [152] 死亡计数维均退役））
         /// [3]branchBudget（settle=1 → 门槛行 Budget 列（灰，奖励锚价上限）；其余=0）
         /// [4..6]kinds 三槽已随 2026-11-30 2.5b 退场删除（维度重排——基线需重采）[4]amp（原 [7]）
         /// [8]costTotal（该原子所属效果 e.Costs 合计全价 ≤3——「代价进观测」的直接落点，同效果原子共值冗余无害）
@@ -137,7 +137,7 @@ namespace CardCore
         /// <summary>战斗底盘合成效果（v21）：与效果表行同构，字段取值照存量主动效果的书写惯例——
         /// 攻击=Activate_Active（主要阶段主动）单体目标（对方战场生物/对方角色）；守卫=Activate_Response
         ///（响应）无目标（把攻击目标转移到自身）。发动类型=主动（玩家选择是否发动：守卫原为可选的
-        /// 自动效果，自动效果全部强制连锁化后改列「带发动条件的主动效果」）。横置是结算期支付
+        /// 自动效果，自动效果全部强制连锁化后改列「带发动条件的主动效果」）。体力是结算期支付
         ///（CombatSystem），不是 Costs 条目；无可调参数（value=0）。表缺行时返回 null（编辑器断言）。</summary>
         private static CardEffectData ChassisEffect(AtomicEffectType chassis)
         {
@@ -256,12 +256,11 @@ namespace CardCore
                 return;
             }
             var branch = BranchEntryRules.IsPhantom(a.branch) ? null : a.branch;
-            // [0] value：普通原子（含开 deathToll 增幅的原子——2026-11-20 原子属性化，value 仍是本体值）
-            // =声明值；引擎主干原子（settle=Engine；DeathToll 分支已退役，排除子句为旧档残留防御）
+            // [0] value：普通原子（value 仍是本体值）
+            // =声明值；引擎主干原子（settle=Engine）
             // =解析后门槛 x——显式 value>1 优先，其次 engineParam，缺省按 Then/effectId 锚价推导
             //（与运行时判定同源），模型由此可读「攒几费触发 / 倒计时几回合」。
-            bool engineTrunk = branch != null && branch.settle == (int)BranchSettleKind.Engine
-                               && (BranchEngineKind)branch.engine != BranchEngineKind.DeathToll;
+        bool engineTrunk = branch != null && branch.settle == (int)BranchSettleKind.Engine;
             float v0 = a.value;
             if (engineTrunk && a.value <= 1) v0 = EngineThresholdX(branch);
             parms.Add(Clamp(v0));
@@ -275,7 +274,7 @@ namespace CardCore
 
         /// <summary>[2] branchParam：settle=Outcome → condParam / settle=Engine → engineParam；
         /// 无分支/有限分支=0。幽灵分支按无分支处理。死亡计数不走分支（2026-11-20 原子属性化——
-        /// 增幅开关=原子 deathToll 布尔，计数实时值在卡特征 [152] 死亡计数维，不再兜底满值）。</summary>
+        /// 2026-12-26：死亡计数开关已清除）。</summary>
         private static float BranchParamOf(BranchEntryData branch)
         {
             if (BranchEntryRules.IsPhantom(branch)) return 0f;
@@ -536,7 +535,8 @@ namespace CardCore
             var sb = new StringBuilder();
             sb.Append(card.Supertype).Append('|').Append((int)card.ArrowDirections).Append('\n');
             sb.Append("P").Append(card.Power ?? int.MinValue).Append('|')
-              .Append(card.Life ?? int.MinValue).Append('\n');
+              .Append(card.Life ?? int.MinValue).Append('|')
+              .Append("S").Append(card.Stamina ?? int.MinValue).Append('\n'); // 体力（2026-12-25）——仅内容 ID，不进训练身份哈希
             if (card.Cost != null && !card.Cost.IsZero)
             {
                 // 2026-10-04 位置数组化：序数序无损拼串（ToString=枚举名:R 值）

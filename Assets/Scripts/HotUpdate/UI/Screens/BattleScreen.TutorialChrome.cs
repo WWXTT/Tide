@@ -88,7 +88,7 @@ namespace SynergyUI
         }
 
         /// <summary>教学自由步轮询（2026-10-19 教学二段一改版）：fieldclear 步在位时逐帧查
-        /// 对手场上生物——清零即完成推进（下一 intro 解说卡弹出）。luckuse/deathtoll 自由步同口
+        /// 对手场上生物——清零即完成推进（下一 intro 解说卡弹出）。luckuse 自由步同口
         /// 接入（2026-10-20）。栈收口（防结算中途瞬态空场）且表现播毕（死亡退场演完再弹卡）
         /// 才查；非自由步在位零开销直返。
         /// 终局放行（2026-10-20 段六元素充盈）：等待步的完成击杀恰是预设剧本（充盈兽 3 伤=AI 3 血
@@ -98,7 +98,7 @@ namespace SynergyUI
         {
             if (BattleEntry.Mode != BattleMode.Tutorial || !TutorialGuide.Active) return;
             var stepType = TutorialGuide.Current?.type;
-            if (stepType != "fieldclear" && stepType != "luckuse" && stepType != "deathtoll") return;
+            if (stepType != "fieldclear" && stepType != "luckuse") return;
             if (_gameEnded && (_tutorial == null || !_tutorial.IsScriptedContinuation)) return;
             if (Core == null || Core.StackEngine == null
                 || !Core.StackEngine.IsEmpty || Core.StackEngine.IsResolving) return;
@@ -107,7 +107,6 @@ namespace SynergyUI
             // 演出载荷还在导演手里没放出，栈空+门空双双穿透，步进早于演出收口
             if (_director != null && _director.Busy) return;
             if (stepType == "fieldclear") TutorialGuide.PollFieldClear();
-            else if (stepType == "deathtoll") TutorialGuide.PollDeathToll(); // 死亡计数段自由步（2026-10-20）：计数满 6 触发奖励即推进
             else TutorialGuide.PollLuckUse(); // 运势段等待步（2026-10-20；2026-11-08 奖励效果化改版）：六只运势单位 LuckRolledEvent 全掷过（准备阶段自动掷骰）才推进
         }
     }

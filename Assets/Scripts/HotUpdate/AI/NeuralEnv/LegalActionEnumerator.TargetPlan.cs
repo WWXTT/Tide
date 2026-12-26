@@ -117,7 +117,7 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>逐原子拾取计划构建（A6 2026-11-24 逐目标单选；v8/步5/2026-11-15/P0 历史口径收敛）：
         /// 按 CollectSpecPlan 规格**仅取 AiMode=Enumerate 的 spec**，逐 spec 分档——
         /// 任意数量（-1）/动态数量（-3）= <see cref="TargetPickPlan.SpecKind.Variable"/>（prefix 原子
-        /// 候选过 HeroSkillTargetPolicy 共享序——「祭几张」型自由拾取）；AutoTake∧effCount&lt;=1=跳过
+        /// 候选过 TargetOrderPolicy 共享序——「祭几张」型自由拾取）；AutoTake∧effCount&lt;=1=跳过
         /// （引擎自动取，无占位）；AutoTake= Forced（前 N 候选占位）；选一= Fixed(1)；选 N= Fixed(k)
         ///（k&gt;候选数=丢弃该 spec——旧组合枚举无组合口径）。计划序=specs 收集序
         ///（=引擎预选队列消费序，提交行 Targets 顺序单源）。无模型 spec 返回 null。</summary>
@@ -144,13 +144,13 @@ namespace CardCore.AI.NeuralEnv
                 if (spec.EffCount == -1 || dynamic)
                 {
                     // P0（2026-11-19 无域原子目标）：牺牲/蛰伏候选过共享 policy 序（排除归根/场上
-                    // 阿格洛斯、蛰伏滤未横置池地）——顺序单源 CardCore.AI.HeroSkillTargetPolicy
+                    // 阿格洛斯、蛰伏滤未横置池地）——顺序单源 CardCore.AI.TargetOrderPolicy
                     //（A6 起由 prefix-k 收窄行改自由拾取，提交时按该序规范化=旧前缀行序兼容）。
                     List<Entity> ordered = cands;
                     if (NoDomainTargetScopes.IsPrefixAtom(spec.Atom, def))
                         ordered = spec.Atom.Type == AtomicEffectType.Sacrifice
-                            ? HeroSkillTargetPolicy.OrderSacrifice(core, me, cands)
-                            : HeroSkillTargetPolicy.OrderDormancy(core, me, cands);
+                            ? TargetOrderPolicy.OrderSacrifice(core, me, cands)
+                            : TargetOrderPolicy.OrderDormancy(core, me, cands);
                     if (ordered.Count == 0) continue; // 空 Variable=丢弃（旧子集行 0 行口径）
                     plan.Specs.Add(new TargetPickPlan.Spec
                     {

@@ -96,7 +96,7 @@ namespace SynergyUI
                 foreach (var a in h.LinkAuras) a.scope = 3;
             }
             MakeHint(parent, "范围光环＝仪典/属性降低：载体入场即挂，离场/被无效即失效——不占连接位；"
-                + "载体可为生物/结界（2026-12-03），卡组可带多张同名（添加仅弹窗警告），"
+                + "载体可为生物/建筑（2026-12-03），卡组可带多张同名（添加仅弹窗警告），"
                 + "场上同名光环生效时双方都无法使用带该光环的卡"
                 + "（作用面随极性钉死：增益仅己方、减益仅对方，单侧档计价 ×1.5）；"
                 + "属性降低仅对方生物生效，双方各挂一份可叠加");
@@ -114,7 +114,7 @@ namespace SynergyUI
                 MakeHint(slot, "尚无内容——右侧仪典库/属性降低条目点击选择（新选即替换）");
             else if (ritual > 1)
                 MakeHint(slot, $"已装 {ritual} 条仪典——通常一条就够；同名光环在场时，带同 ID 光环的卡"
-                    + "无法使用（多的会用不出去，但不会被送墓）");
+                    + "无法使用（多的会用不出去，但不会被送入除外区）");
             if (foreign > 0)
                 MakeHint(slot, $"另有 {foreign} 步非仪典内容（历史数据）——本面不展示，保存时原样保留");
             _slotZones.Add(MakeZone(slot, () => RuleAtomCount(_graph) == 0 && ValidAuraCount(h.LinkAuras) == 0

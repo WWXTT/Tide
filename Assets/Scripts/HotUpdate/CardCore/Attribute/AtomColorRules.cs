@@ -58,7 +58,6 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.AddToxin, SpecColor.Red },                     // 毒素=回合末造伤（伤害族）
             { CardCore.AtomicEffectType.GrantRetaliation, SpecColor.Red },             // 报复（旧枚举名；行 2026-11-09 随荆棘改名换 GrantRetaliate，本行保留防旧引用）
             { CardCore.AtomicEffectType.GrantRetaliate, SpecColor.Red },               // 报复=反噬伤害（2026-11-10 搬迁补录：荆棘改名时字典漏跟）
-            { CardCore.AtomicEffectType.GrantCrit, SpecColor.Red },                    // 暴击=战斗场面族（2026-11-10 搬迁补录：此前未收录）
             { CardCore.AtomicEffectType.GrantVenom, SpecColor.Red },                   // 特例：剧毒=红
             { CardCore.AtomicEffectType.GrantPathogen, SpecColor.Red },                // 病原体=毒素族
             { CardCore.AtomicEffectType.GrantOverwhelm, SpecColor.Red },               // 碾压=战斗场面
@@ -69,18 +68,17 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.AddVulnerable, SpecColor.Red },                // 特例：易损=红
             { CardCore.AtomicEffectType.BurstDamage, SpecColor.Red },
             { CardCore.AtomicEffectType.ShieldSlam, SpecColor.Red },                   // 护盾猛击=护甲转伤害（伤害产出族）
-            { CardCore.AtomicEffectType.MoveUnit, SpecColor.Red },                     // 移动=场面（位置族；行级定案灰见 SpecRowOverrides）
+            // MoveUnit（移动原子）已随 2026-12-25 定稿版退役（移动改为基础动作，不进原子表）
             { CardCore.AtomicEffectType.Attack, SpecColor.Gray },                      // 系统行（预留；2026-11-14 攻击族归灰）
-            // ---- 资源/生存（绿）：手牌/牌库/墓地/元素池/生命总量/减伤/防护 ----
+            // ---- 资源/生存（绿）：手牌/牌库/除外区/元素池/生命总量/减伤/防护 ----
             { CardCore.AtomicEffectType.Heal, SpecColor.Green },
             { CardCore.AtomicEffectType.DrawCard, SpecColor.Green },                   // 特例：抽卡=绿（行级定案蓝见 SpecRowOverrides）
             { CardCore.AtomicEffectType.DiscardCard, SpecColor.Green },                // 特例：弃牌=绿（行级定案蓝见 SpecRowOverrides）
             { CardCore.AtomicEffectType.MillCard, SpecColor.Green },                   // 特例：磨牌=绿（行级定案蓝见 SpecRowOverrides）
-            { CardCore.AtomicEffectType.RecoverToHand, SpecColor.Green },              // 特例：回收=绿
+            { CardCore.AtomicEffectType.RecoverToDeck, SpecColor.Green },              // 特例：回收=绿（2026-12-26 三改：只能回卡组/3绿/按value）
             { CardCore.AtomicEffectType.ShuffleIntoDeck, SpecColor.Green },            // 特例：洗回=绿
-            { CardCore.AtomicEffectType.RecoverFromExile, SpecColor.Green },           // 特例：除外回收=绿
             // 元素合成（GainAnyElement）2026-11-09 整链删除——教学二改挂牺牲，零消费者
-            { CardCore.AtomicEffectType.ReturnFromGraveyard, SpecColor.Green },        // 苏生=墓地资源回流
+            // 苏生（ReturnFromGraveyard）2026-12-25 定稿版随墓地区移除删除
             { CardCore.AtomicEffectType.IncreaseLandCap, SpecColor.Green },            // 成长=资源（地牌槽）
             { CardCore.AtomicEffectType.RemoveDebuffs, SpecColor.Green },              // 净化=解除负面（2026-10-28 P2a 先例）
             { CardCore.AtomicEffectType.AddLifeUp, SpecColor.Green },                  // 2026-11-30 指示物行回彩色：生命值增加=绿（0.5 绿/层；回复 Heal 仍绿；2026-11-14 归灰口径该行作废）
@@ -107,7 +105,7 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.DeclareDeck, SpecColor.Blue },                 // 特例：宣言（窃取）=蓝
             { CardCore.AtomicEffectType.DeclareDeckTop, SpecColor.Blue },              // 特例：宣言/预言（禁言）=蓝
             { CardCore.AtomicEffectType.ProphecyNextCard, SpecColor.Blue },            // 特例：预言=蓝（引擎行·预留）
-            { CardCore.AtomicEffectType.Untap, SpecColor.Blue },                       // 激励=解除横置（行动许可；行级定案红见 SpecRowOverrides）
+            { CardCore.AtomicEffectType.Untap, SpecColor.Blue },                       // 激励=恢复体力（行动许可；2026-12-25 定稿版体力规则）
             { CardCore.AtomicEffectType.LockCard, SpecColor.Blue },                    // 锁定=无法使用（行动许可）
             { CardCore.AtomicEffectType.NegateActivation, SpecColor.Blue },            // 反制打断=节奏
             { CardCore.AtomicEffectType.NegateEffect, SpecColor.Blue },
@@ -125,7 +123,14 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.GrantReplay, SpecColor.Blue },                 // 重放=节奏（重复施放）
             { CardCore.AtomicEffectType.Sleep, SpecColor.Blue },                       // 沉睡=行动封锁
             { CardCore.AtomicEffectType.GrantSpellShield, SpecColor.Blue },            // 法术护盾=反制
-            { CardCore.AtomicEffectType.GrantVigilance, SpecColor.Blue },              // 警戒=攻击不横置（行动许可）
+            { CardCore.AtomicEffectType.GrantVigilance, SpecColor.Blue },              // 警戒=攻击不耗体（行动许可；2026-12-25 定稿版）
+            // 2026-12-25 定稿版新增：突袭/强袭/破建筑/横扫/贯穿=红（进攻），不可指定=蓝（干扰）
+            { CardCore.AtomicEffectType.GrantRush, SpecColor.Red },
+            { CardCore.AtomicEffectType.GrantAssault, SpecColor.Red },
+            { CardCore.AtomicEffectType.GrantSiege, SpecColor.Red },
+            { CardCore.AtomicEffectType.GrantSweep, SpecColor.Red },
+            { CardCore.AtomicEffectType.GrantPierce, SpecColor.Red },
+            { CardCore.AtomicEffectType.GrantUntargetable, SpecColor.Blue },
             { CardCore.AtomicEffectType.GrantDisarm, SpecColor.Blue },                 // 缴械=压制反击（行动许可）
             { CardCore.AtomicEffectType.GrantTaunt, SpecColor.Blue },                  // 帷幕=指定限制（能否被指定）
             { CardCore.AtomicEffectType.AddDurabilityUp, SpecColor.Gray },             // 2026-11-14 基础属性归灰：耐久=灰（2026-11-03「耐久=蓝」作废；0.5 灰/点）

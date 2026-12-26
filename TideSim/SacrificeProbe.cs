@@ -11,19 +11,26 @@ namespace TideSim
 {
     /// <summary>
     /// 牺牲原子改版探针（2026-11-14 basics_10 修复）：行域改为候选声明
-    /// 「己方战场:生物; 己方战场:结界;己方元素池:卡」——落点由解析层选定（结算期弹窗 /
-    /// AI 与无头代选 / 超时兜底），handler 只做规则送墓 + 逐卡 +1 临时灰元素（2026-12-23 D1 前为临时彩）。
+    /// 「己方战场:生物; 己方战场:结界;己方元素池:卡」——落点由**声明期**选定（人类声明收集窗 /
+    /// AI 预选 / 脚本令牌），handler 只做规则放逐 + 逐卡 +1 临时灰元素（2026-12-23 D1 前为临时彩）。
     ///
     /// 盘面 = 教学一 basics_10 时点：教学生物·2（C_95DC98E5）在场 + 【教学生物·1】（C_7EC71001）地牌在池
     /// （原教学·1 C_3D10E1A5 已并入【教学生物·1】——2026-11-30 查重去重），
     /// 注入走 TutorialScenarioSeeder（教学同口径）。断言只认外部证据：区移动 / 临时钱包
-    /// TempElements[Any] / 元素池 PooledCards，不读 handler 内部状态。
+    /// TempElements[Gray]（2026-12-23 D1 前读 Any 彩）/ 元素池 PooledCards，不读 handler 内部状态。
+    ///
+    /// 口径更新（2026-12-25 探针对齐引擎现行契约）：
+    /// · 目标归属（2026-11-20 定案 + 2026-11-29 三方圆一）：牺牲这类「无 Domain、玩家自行选择」的原子
+    ///   目标必须由决策方在**声明期**显式给出——结算期对无域原子是「有预选透传 / 无预选空列表」，
+    ///   旧「结算期无头代选取首」口径作废（旧探针无预选发动 → 结算拿到空表 → 只横置不祭）。
+    ///   A/B 改走 ScriptedAi 同款：CollectSpecPlan 取计划候选 → 预选目标 + 动态数量表 → ActivateEffect。
+    /// · 落点：墓地已移除（定稿版），牺牲/弃牌一律进 **Zone.Exile**（除外区）。
     ///
     /// 场景：
-    /// · A 双候选（生物+地牌）：无头代选取首=战场生物 → 教学生物·2 入墓、+1 彩、地牌留池；
-    /// · B 同盘面 AiOrder 地牌排首：代选取地牌 → 地牌出池入墓、+1 彩、教学生物·2 留场存活；
-    ///   （B 即人类弹窗里选地牌的结算路径——域含「己方元素池:卡」段的直接证据）
-    /// · 附带：发动后教学生物·2 横置（生物主动效果横置代价）。
+    /// · A 双候选（生物+地牌）：声明期取首=战场生物 → 教学生物·2 进除外区、+1 灰、地牌留池；
+    /// · B 同盘面 池内地牌排首：声明期选地牌 → 地牌出池进除外区、+1 灰、教学生物·2 留场存活；
+    ///   （B 即人类声明窗里选地牌的结算路径——域含「己方元素池:卡」段的直接证据）
+    /// · 附带：发动后教学生物·2 消耗体力（2026-12-25 体力系统取代横置：原「发动后横置」）。
     /// 用法：dotnet run --project TideSim -- --sacrifice-probe
     /// </summary>
     internal static class SacrificeProbe
@@ -63,7 +70,7 @@ namespace TideSim
 
         private static void ScenarioC()
         {
-            Console.WriteLine("  —— C §9.3 绿套牺牲：池 2 横置地 + 场 1 横置生物 → 只祭池内地（区域组单源）");
+            Console.WriteLine("  —— C §9.3 绿套牺牲：池 2 横置地 + 场 1 力竭生物 → 只祭池内地（区域组单源）");
             TargetSelectionService.AiOrder = null;
             var core = SetupC();
             try
@@ -93,9 +100,10 @@ namespace TideSim
                 var pool = core.ElementPool.GetPooledCards(p1).Where(pc => pc?.SourceCard != null).ToList();
                 Assert(pool.Count == 2, $"C 池内 2 张地（实际 {pool.Count}）");
 
-                // 回合开始自动重置已过：此处显式横置（§9.3 盘面=已横置地+已横置生物）
+                // 回合开始自动重置已过：此处显式预耗（§9.3 盘面=已横置地+已横置生物；2026-12-25 体力系统：
+                // 生物「已横置」=体力耗尽——预耗至上限，仍属战场段候选但不会被当池地祭）
                 foreach (var pc in pool) pc.IsTapped = true;
-                unit.Tap();
+                unit.SpendStamina(unit.GetMaxStamina(), "牺牲探针：预耗体力（原横置夹具）");
 
                 var cands = new List<Entity> { unit };
                 cands.AddRange(pool.Select(pc => (Entity)pc.SourceCard));
@@ -117,21 +125,26 @@ namespace TideSim
                 Assert(req.ZoneGroups[0].SideRank == 0, "C 组序己方在前");
 
                 var picked = new CardCore.AI.GreenRampStrategy().OrderTargetCandidates(core, p1, req);
-                Assert(picked != null && picked.Count == 2,
-                    $"C 绿套 T3 只祭 2 张（实际 {picked?.Count ?? 0}）");
+                // 张数自 2026-11-15「操作表」口径起由策略按费用缺口截断（本夹具非循环卡组→通用档 need≥1），
+                // 旧「全取 2 张」断言作废；本场景只守两条不变量：只祭池内地、绝不祭已横置战场生物。
+                Assert(picked != null && picked.Count >= 1 && picked.Count <= 2,
+                    $"C 绿套 T3 只在池地里祭 1~2 张（实际 {picked?.Count ?? 0}；张数=策略按缺口截断）");
                 Assert(picked != null && picked.All(e => e is Card c && c.GetZone() == Zone.ElementPool),
                     "C 祭的全是元素池地（组单源收窄）");
                 Assert(picked != null && !picked.Contains(unit),
-                    "C 已横置战场生物不被当成地祭");
+                    "C 力竭战场生物不被当成地祭");
             }
             finally { Teardown(core); }
         }
 
-        // ---------- 场景 A：双候选，无头代选取首（战场生物序在域首） ----------
+        // ---------- 场景 A：双候选，声明期取首（战场生物序在域首） ----------
+        // 2026-11-20/11-29 引擎契约：牺牲这类无域原子的目标必须在**声明期**由决策方显式给出
+        //（结算期 ResolveAtomTargetsAsync 对无域原子=「有预选透传/无预选空列表」）——走 ScriptedAi
+        // 同款：CollectSpecPlan 取计划候选 → 预选目标 + 动态数量表 → ActivateEffect(targets, counts)。
 
         private static void ScenarioA()
         {
-            Console.WriteLine("  —— A 双候选：代选取首=战场生物（教学生物·2 自身）");
+            Console.WriteLine("  —— A 双候选：声明期取首=战场生物（教学生物·2 自身）");
             TargetSelectionService.AiOrder = null;
             var core = Setup();
             try
@@ -139,50 +152,60 @@ namespace TideSim
                 var p1 = core.Player1;
                 var unit = OnField(core, p1, UnitId);
                 Assert(unit != null, "A 教学生物·2 在场");
-                Assert(PooledOf(core, p1, LandId) != null, "A 地牌载体在池");
+                var land = PooledOf(core, p1, LandId)?.SourceCard;
+                Assert(land != null, "A 地牌载体在池");
 
-                var ok = Activate(core, p1, out var reason, out var def);
+                var def = FindSacrificeDef(unit);
+                Assert(def != null, "A 效果定义含牺牲原子（装载零回落）");
+                var plan = SacrificePlanCandidates(core, p1, unit, def);
+                Assert(plan.Count == 2 && plan.Contains(unit) && plan.Contains(land),
+                    $"A 计划候选=双候选（战场生物+池内地牌；实际 {plan.Count}：{string.Join("/", plan.Select(NameOf))}）");
+
+                // 取首=战场生物（引擎解析序=域串「己方战场:生物;…;己方元素池:卡」段序）
+                var ok = Activate(core, p1, out var reason, out _, plan.Take(1).ToList());
                 Assert(ok, $"A 发动成功（被拒：{reason ?? "无"}）");
-                Assert(def != null && def.Effects != null && def.Effects.Any(a => a.Type == AtomicEffectType.Sacrifice),
-                    "A 效果定义含牺牲原子（装载零回落）");
 
-                Assert(OnField(core, p1, UnitId) == null, "A 教学生物·2 送墓（代选取首=战场生物）");
-                Assert(InGrave(core, p1, UnitId) != null, "A 教学生物·2 在墓地（非效果死亡，规则送墓）");
+                Assert(OnField(core, p1, UnitId) == null, "A 教学生物·2 进除外区（声明期取首=战场生物）");
+                Assert(InExile(core, p1, UnitId) != null, "A 教学生物·2 在除外区（非效果死亡，规则放逐）");
                 Assert(TempGray(core, p1) == 1, $"A +1 临时灰元素（D1 前为彩；实际 {TempGray(core, p1)}）");
                 Assert(PooledOf(core, p1, LandId) != null, "A 地牌留池（未被殃及）");
             }
             finally { Teardown(core); }
         }
 
-        // ---------- 场景 B：同盘面，AiOrder 地牌排首 = 人类弹窗选地牌的结算路径 ----------
+        // ---------- 场景 B：同盘面，声明期选地牌 = 人类声明窗选地牌的结算路径 ----------
 
         private static void ScenarioB()
         {
-            Console.WriteLine("  —— B 双候选：代选取地牌（=弹窗选地牌路径，验证域含元素池段）");
-            TargetSelectionService.AiOrder = req => req.Candidates
-                .OrderByDescending(e => (e as Card)?.GetZone() == Zone.ElementPool)
-                .ThenBy(e => (e as Card)?.ID)
-                .ToList();
+            Console.WriteLine("  —— B 双候选：声明期选地牌（=声明窗选地牌路径，验证域含元素池段）");
+            TargetSelectionService.AiOrder = null;
             var core = Setup();
             try
             {
                 var p1 = core.Player1;
+                var unit = OnField(core, p1, UnitId);
+                var def = FindSacrificeDef(unit);
+                var land = PooledOf(core, p1, LandId)?.SourceCard;
+                // 旧 AiOrder「池内地牌排首」同款排序 → 声明期预选首张=地牌
+                var plan = SacrificePlanCandidates(core, p1, unit, def)
+                    .OrderByDescending(e => (e as Card)?.GetZone() == Zone.ElementPool)
+                    .ThenBy(e => (e as Card)?.ID)
+                    .ToList();
+                Assert(plan.Count > 0 && ReferenceEquals(plan[0], land), "B 声明期预选=地牌（池段排首）");
 
-                var ok = Activate(core, p1, out var reason, out _);
+                var ok = Activate(core, p1, out var reason, out _, plan.Take(1).ToList());
                 Assert(ok, $"B 发动成功（被拒：{reason ?? "无"}）");
 
                 Assert(PooledOf(core, p1, LandId) == null, "B 地牌出池（元素池:卡 候选段生效）");
-                Assert(InGrave(core, p1, LandId) != null, "B 地牌入墓（余量写回后规则送墓）");
+                Assert(InExile(core, p1, LandId) != null, "B 地牌进除外区（余量写回后规则放逐）");
                 Assert(TempGray(core, p1) == 1, $"B +1 临时灰元素（D1 前为彩；实际 {TempGray(core, p1)}）");
-                var unit = OnField(core, p1, UnitId);
-                Assert(unit != null && unit.IsAlive, "B 教学生物·2 留场存活");
-                Assert(unit != null && unit.IsTapped(), "B 教学生物·2 发动后横置（主动效果代价）");
+                var unitAfter = OnField(core, p1, UnitId);
+                Assert(unitAfter != null && unitAfter.IsAlive, "B 教学生物·2 留场存活");
+                // 2026-12-25 体力系统取代横置：主动发动消耗体力（声明期预付 1 点 + 结算期按格距补差）——只断言「确实扣了体力」
+                Assert(unitAfter != null && unitAfter.GetStamina() < unitAfter.GetMaxStamina(),
+                    $"B 教学生物·2 发动后消耗体力（{unitAfter?.GetMaxStamina()} → {unitAfter?.GetStamina()}；主动效果代价）");
             }
-            finally
-            {
-                TargetSelectionService.AiOrder = null;
-                Teardown(core);
-            }
+            finally { Teardown(core); }
         }
 
         // ======================================== 夹具 ========================================
@@ -269,9 +292,14 @@ namespace TideSim
                 var tAll = TargetZoneTokens.Resolve(core, p1, "己方元素池", unit, def, Legacy, out var zfAll);
                 Assert(!zfAll && tAll != null && tAll.Count == 2, "D 无 ×N → 取全组");
 
-                var tMiss = TargetZoneTokens.Resolve(core, p1, "对方墓地×1", unit, def, Legacy, out var zfMiss);
+                // 组不存在（2026-12-25：旧「对方墓地×1」改「对方除外区×1」——牺牲域只含己方段，对方组恒不存在）
+                var tMiss = TargetZoneTokens.Resolve(core, p1, "对方除外区×1", unit, def, Legacy, out var zfMiss);
                 Assert(zfMiss && (tMiss == null || tMiss.Count == 0),
                     "D 组不存在 → 令牌失败（不静默换区）");
+                // 墓地令牌已退役（2026-12-25 定稿版）：ZoneZh(Graveyard)=「（已退役：墓地）」不再匹配「墓地」区域词
+                var tRetired = TargetZoneTokens.Resolve(core, p1, "对方墓地×1", unit, def, Legacy, out var zfRetired);
+                Assert(zfRetired && (tRetired == null || tRetired.Count == 0),
+                    "D 「对方墓地×1」→ 令牌失败（墓地区域词已退役：词表不命中）");
 
                 var tMix = TargetZoneTokens.Resolve(core, p1, "己方元素池×2,hero", unit, def, Legacy, out var zfMix);
                 Assert(!zfMix && tMix != null && tMix.Count == 3
@@ -367,20 +395,64 @@ namespace TideSim
             return core;
         }
 
-        private static bool Activate(GameCore core, Player p, out string reason, out EffectDefinition def)
+        /// <summary>声明期发动（ScriptedAi 同款）：预选目标 + 动态数量表（下标=原子序，任意数量原子按目标张数计 N）
+        /// → ActivateEffect(targets, counts)。失败原因经 reason 回传。</summary>
+        private static bool Activate(GameCore core, Player p, out string reason, out EffectDefinition def, List<Entity> declared)
         {
             reason = null;
             def = null;
             var unit = OnField(core, p, UnitId);
             if (unit == null) { reason = "教学生物·2 不在场"; return false; }
-            def = GameActions.GetCastableEffectDefinitions(unit)
-                .FirstOrDefault(d => d.Effects != null && d.Effects.Any(a => a.Type == AtomicEffectType.Sacrifice));
+            def = FindSacrificeDef(unit);
             if (def == null) { reason = "效果定义缺失（装载回落？）"; return false; }
-            if (!GameActions.ActivateEffect(core, p, def, unit, 0, out reason))
+            var counts = BuildDynamicCounts(def, declared?.Count ?? 0);
+            if (!GameActions.ActivateEffect(core, p, def, unit, declared, counts, 0, out reason))
                 return false;
             GameActions.DrainStack(core);
             return true;
         }
+
+        /// <summary>教学生物·2 的牺牲主动效果定义（主序列含 Sacrifice 原子）。</summary>
+        private static EffectDefinition FindSacrificeDef(Card unit)
+            => unit == null ? null : GameActions.GetCastableEffectDefinitions(unit)
+                .FirstOrDefault(d => d?.Effects != null && d.Effects.Any(a => a != null && a.Type == AtomicEffectType.Sacrifice));
+
+        /// <summary>牺牲原子的计划候选（引擎单源 CollectSpecPlan：白名单域串「己方战场:生物;己方战场:结界;
+        /// 己方元素池:卡」产轴解析，与声明窗/LAE 同口）——ctx 来源归因镜像 TargetZoneTokens
+        ///（场上卡效果来源=该卡）。</summary>
+        private static List<Entity> SacrificePlanCandidates(GameCore core, Player p, Card unit, EffectDefinition def)
+        {
+            var ctx = new EffectExecutionContext
+            {
+                Source = unit,
+                Controller = p,
+                ZoneManager = core.ZoneManager,
+                ElementPool = core.ElementPool,
+                ModeIndex = 0,
+            };
+            var spec = EffectHandlerRegistry.CollectSpecPlan(def, ctx)
+                .FirstOrDefault(s => s?.Atom != null && s.Atom.Type == AtomicEffectType.Sacrifice);
+            return spec?.Candidates ?? new List<Entity>();
+        }
+
+        /// <summary>动态数量表（ScriptedAi.BuildDynamicCounts 同口径）：任意数量原子（-3）按目标张数计，
+        /// 效果无动态原子时返回 null（普通预选）。下标=效果原子序（ApplyDynamicCounts 契约）。</summary>
+        private static List<int> BuildDynamicCounts(EffectDefinition def, int count)
+        {
+            if (def?.Effects == null || count <= 0) return null;
+            var counts = new List<int>(def.Effects.Count);
+            bool any = false;
+            foreach (var atom in def.Effects)
+            {
+                int n = atom != null && atom.TargetCount == AtomicEffectInstance.DynamicTargetCount ? count : 0;
+                counts.Add(n);
+                any |= n > 0;
+            }
+            return any ? counts : null;
+        }
+
+        private static string NameOf(Entity e)
+            => e is CardWrapper w ? w.GetData()?.CardName ?? "?" : e?.GetType().Name ?? "null";
 
         // ======================================== 读数 ========================================
 
@@ -388,8 +460,8 @@ namespace TideSim
             => (core.ZoneManager.GetCards(p, Zone.Battlefield) ?? new List<Card>())
                 .FirstOrDefault(c => c.ID == id);
 
-        private static Card InGrave(GameCore core, Player p, string id)
-            => (core.ZoneManager.GetCards(p, Zone.Graveyard) ?? new List<Card>())
+        private static Card InExile(GameCore core, Player p, string id)
+            => (core.ZoneManager.GetCards(p, Zone.Exile) ?? new List<Card>())
                 .FirstOrDefault(c => c.ID == id);
 
         private static PooledCard PooledOf(GameCore core, Player p, string id)

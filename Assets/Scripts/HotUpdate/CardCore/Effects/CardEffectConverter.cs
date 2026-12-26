@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -107,7 +107,7 @@ namespace CardCore
 
             // 主动⇔Activate_* 时机双向钉死（2026-10-02 定案；2026-10-16 称谓统一：效果只分**主动/自动**
             // 两种——旧「启动式/激活式」称谓全部统一为「主动」，其承载时机=Activate_* 三档）：
-            // 主动=玩家轮询发动（横置+现付锚价，时机恒 Activate_* 主阶段/瞬间/响应）、
+            // 主动=玩家轮询发动（体力+现付锚价，时机恒 Activate_* 主阶段/瞬间/响应）、
             // 自动=事件触发（条件达成弹窗询问）；强制=系统内部无条件触发（不开放、不动）。
             // 主动声明带真实触发时机（合成器旧 bug 只写 ActivationType 不写 Activate 时机/手写 JSON）
             // → 告警并钉时机 Activate_Active（主阶段主动档；反向"Activate_* 非主动"由下方对称校验收口）。
@@ -124,7 +124,7 @@ namespace CardCore
             }
 
             // 主动（Activate_*，2026-09-08 定案）：构筑期不占卡费（L2 只占挂载口），
-            // 元素锚价运行时现付——发动 = 横置 + 扣锚价元素 + 选定目标。
+            // 元素锚价运行时现付——发动 = 体力 + 扣锚价元素 + 选定目标。
             // 非主动（触发式）照旧：元素费已随卡牌档位费收讫，执行器跳过防双计。
             bool isActivated = timing == TriggerTiming.Activate_Active
                             || timing == TriggerTiming.Activate_Instant
@@ -193,7 +193,7 @@ namespace CardCore
             }
 
             // 转换节点化步骤（遗留路径）。内嵌抉择（kind==2）已随 2026-10-31 P12 抉择默认化退役：
-            // 法术模式=非充能主动效果数（GetCastableEffects），遗留 choices 数据→告警跳过
+            // 奇迹模式=非充能主动效果数（GetCastableEffects），遗留 choices 数据→告警跳过
             //（不再生成 RuntimeStepKind.Choice）；纯原子/分支步骤 → 平铺折叠进 def.Effects
             //（kind=1 门折入前一个原子的 Branch 载荷——产出条件族归 Outcome、局面门归 Gate；
             // 光环形态的规则光环原子步同样平铺执行）。
@@ -201,7 +201,7 @@ namespace CardCore
             {
                 if (data.Steps.Any(s => s != null && s.kind == 2))
                     TideLog.Warn($"[CardEffectConverter] 卡 {sourceCardId} 效果 {data.Id} 含内嵌抉择分支（kind==2）" +
-                                 "——2026-10-31 P12 退役：抉择=法术多主动效果默认择一，内嵌分支已忽略");
+                                 "——2026-10-31 P12 退役：抉择=奇迹多主动效果默认择一，内嵌分支已忽略");
                 // 词条步展开（G5 2026-11-08）：合成器编辑图携带 @词条 引用步——转换（计价/校验消费口）
                 // 前先物化展开，创作面同守「展开先于计价」；不改入参（保存写回 @ 引用步不变形）。
                 // 运行装载路径（EffectsLibrary.Resolve→ToCardEffect）已在更早处展开，此口对它为快路直通。
@@ -703,19 +703,7 @@ namespace CardCore
 
             float polarity = Math.Clamp(config.Polarity, -1f, 1f);
 
-            // 2026-11-29 无域执行域（用户清空 Domain 的抽牌/弃牌/移动三行）：MoveUnit 的目标语义
-            // =「己方战场:生物」（新行文本已写死）——表行 Domain 移除后由代码兜底补轴：
-            // 目标窗/AI spec/候选预检仍走域管线，且只列生物（角色=Player 不是移动对象；handler 亦只认 Card）。
-            // 抽牌（控制器抽）/弃牌（对手手牌由被弃方自选）自结算，不补域。
-            if (type == AtomicEffectType.MoveUnit && axis == null
-                && string.IsNullOrEmpty(entry.domain))
-            {
-                if (TargetAxisRules.TryParseDomain("己方战场:生物", out var moveAxis))
-                {
-                    moveAxis.Filter = filter;
-                    axis = moveAxis;
-                }
-            }
+            // MoveUnit 无域补轴分支已随 2026-12-25 定稿版移动原子退役删除（移动改为基础动作 GameActions.MoveUnit）
 
             // 内容契约（2026-09-11 定案；2026-10-03 用户定案收缩）：效果栏错边剔除只保留
             // 「有益原子锁对方域」（对对手有益）——仍只能进代价栏（Payload）；
@@ -734,19 +722,19 @@ namespace CardCore
 
             // 数量装载守卫（2026-11-07 定案；2026-12-02 全取=全部 Domain）：
             // ① count=0（全域）要求域含**至少一个面积 selector**（AllowsAllTarget）——战场/手牌/
-            //    墓地/除外区/元素池开放（初始可为 0、对局推进才积累，如回收墓地全部/冻结全部地牌）；
+            //    除外区/元素池开放（初始可为 0、对局推进才积累，如回收除外区全部/冻结全部地牌）；
             //    角色/场地 selector 不阻断且**参与**全取（2026-12-02 改口径）；**含牌库 selector 直接
             //    判否**（整库全取超模——含牌库的域请拆原子）；无可用域 → 收 1。
             // ② count=2/3 任意非 Self 域允许；Self 域收 1。
             // ③ 全取不再单域化/钉域（2026-12-02 用户定案）：count=0 的轴保留全部 selector，
-            //    执行器逐 selector 全取——「全部生物、全部结界、角色」三域同时命中。
+            //    执行器逐 selector 全取——「全部生物、全部建筑、角色」三域同时命中。
             int effectiveCount = entry.count;
             bool allowsAll = TargetAxisRules.AllowsAllTarget(axis);
             if (effectiveCount == 0 && !allowsAll)
             {
                 TideLog.Warn($"[CardEffectConverter] 原子 {type}（行 {entry.refId}）count=0（全域）但域 '"
                              + (axis?.Zh ?? "空") + "' 无可用全取面（2026-12-02 定案：需至少一个战场/手牌/"
-                             + "墓地/除外区/元素池 selector，且不得含牌库 selector；角色/场地参与全取）"
+                             + "除外区/元素池 selector，且不得含牌库 selector；角色参与全取）"
                              + "——已收为 1");
                 effectiveCount = 1;
             }
@@ -805,7 +793,7 @@ namespace CardCore
                 Value = auraRow && config.Polarity > -0.5f && config.Polarity < 0.5f
                     ? (int)RuleAuraScope.Both
                     : entry.value,
-                RandomAmplitude = Math.Clamp(entry.amp, 0f, 1f),
+                RandomAmplitude = entry.amp > 0f ? 1f : 0f, // 2026-12-26：amp 退化为随机开关（0=关/1=开）——区间走配置 0%–200%
                 ValueMax = Math.Max(0, entry.valueMax),   // 数值上界（步6）：只告警不拦（装载不读表价）
                 ValueExpr = IsValidValueExpr(entry.valueExpr) ? entry.valueExpr : null, // 白名单外置空+告警
                 StringValue = entry.str ?? "",
@@ -814,7 +802,6 @@ namespace CardCore
                 TargetCount = effectiveCount, // 每原子数量覆盖（-2=未声明回落效果级；全域仅限战场/手牌域）
                 RandomTarget = entry.rand,   // 每原子随机覆盖（-1=未声明回落效果级）
                 DeferSelect = entry.defer,   // 每原子目标选择方式（0=预选=默认/1=效果处理时选）
-                DeathToll = entry.deathToll, // 死亡计数增幅开关（2026-11-20 原子属性化：与 rand/defer 同级直通）
                 Filter = filter,             // 域词表双读后的合并 filter（无域声明=表行 TargetFilter ?? ""，与旧口径一致）
                 Axis = axis,                 // 两轴（P1-b）：行声明 Region 且实例无显式域时挂载；null=回落旧口径
                 ReferenceAxis = refAxis,     // 参照轴（步2 只读落库）：行 RefDomain 产轴；null=非分段原子
@@ -892,16 +879,6 @@ namespace CardCore
                     var inst = ConvertAtomicEffect(reward);
                     if (inst != null) payload.Then.Add(inst);
                 }
-            }
-            // 2026-11-20 死亡计数原子属性化：DeathToll 分支挂载退役（枚举位保留为 dead）——
-            // 旧档残留的 engine=DeathToll 分支装载时剥离（增幅开关改由原子 deathToll 布尔承载），
-            // 告警点名防静默丢增幅（数据侧应已迁移为 deathToll:true）。
-            if (payload.Settle == BranchSettleKind.Engine
-                && payload.EngineKind == BranchEngineKind.DeathToll)
-            {
-                TideLog.Warn("[CardEffectConverter] 原子残留 engine=DeathToll 分支（2026-11-20 已退役）——"
-                             + "剥离；增幅开关请迁移为原子属性 deathToll:true");
-                return null;
             }
             // 无载荷的条件空转——折叠为无分支（EffectId 引用通道同计：2026-11-06 附加诅咒/祝福
             // 载荷=组合效果引用，Then 空但有引用不折叠）
@@ -1115,7 +1092,7 @@ namespace CardCore
             if (step.kind == 2)
             {
                 TideLog.Warn("[CardEffectConverter] 抉择步骤（kind==2）已随 2026-10-31 P12 退役——整步跳过"
-                             + "（法术多主动效果在施放时择一，内嵌分支不再支持）");
+                             + "（奇迹多主动效果在施放时择一，内嵌分支不再支持）");
                 return null;
             }
 

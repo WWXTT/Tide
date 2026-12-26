@@ -36,7 +36,7 @@ namespace SynergyUI
         /// 建单位（入场演出随建触发）。</summary>
         public static bool SuppressUnits { get; private set; }
 
-        /// <summary>特殊格道具闸（2026-11-21 入场拆层）：true=卡组卡堆+墓地/除外漩涡隐藏
+        /// <summary>特殊格道具闸（2026-11-21 入场拆层）：true=卡组卡堆+除外漩涡隐藏
         ///（BattleZoneProps.SetAllVisible）；Solo("props")/all/End 解除。**默认不锁**——只有
         /// scene 令牌进入拆层模式才锁（旧档零变化）。</summary>
         public static bool SuppressZoneProps { get; private set; }
@@ -85,10 +85,10 @@ namespace SynergyUI
 
         /// <summary>逐段独占显示（2026-10-17 定案：仅展示语音描述的目标）：全隐藏后只亮 token 区块。
         /// token（2026-10-18 教学一修订：对手读到操作预告段才显露）：board=整块棋盘总览**含双方
-        /// 卡组/墓/除外右列**（总览不藏区；2026-11-21 入场拆层后 board 语义收窄=**裸格子**——
+        /// 卡组/除外右列**（总览不藏区；2026-11-21 入场拆层后 board 语义收窄=**裸格子**——
         /// 卡组堆/漩涡/地牌行各有独立闸，见 props/lands）；all=全显+解除对手柱隐藏+解锁全部拆层闸；
         /// zone:mid=中线信息条；zone:role=仅己方角色格（对手柱照常建、建后按 HideOpponentHero 隐藏）；
-        /// zone:activation=己方单位区 12 格（发动区）；zone:right=仅己方卡组/墓/除外三格；
+        /// zone:activation=己方单位区 12 格（发动区）；zone:right=仅己方卡组/除外两格（墓地格 2026-12-25 已删）；
         /// zone:p1-land=己方地牌行（2026-11-09 起含行首彩元素格；**2026-12-23 D1 万能格整删**后只剩红蓝绿三格）；
         /// zone:p1-field=仅己方场地格（2026-11-09 basics_07 讲场地；2026-12-03 场地概念移除后退役）；hand=解手牌闸（调用方随后
         /// RefreshFans）；units=解单位闸（2026-10-19 教学二「生物出场」——调用方随后 RefreshField 建单位）。
@@ -98,7 +98,7 @@ namespace SynergyUI
         /// 2026-11-21 教学一改版新token：scene=**进入入场拆层模式**（全格隐藏+锁特殊格道具+锁地牌行
         ///——basics_01 前只显示场景装饰；盘面/道具/地牌自此可按步逐层放行，后续表现替换逐层可换）；
         /// board=裸格子浮现（不动 props/lands 闸）；heroes=仅解柱闸（basics_02 确定后角色浮现：
-        /// 己方柱显、对手柱照旧藏到 all 段）；props=特殊格道具浮现（卡组堆/墓/漩涡）；lands=地牌行
+        /// 己方柱显、对手柱照旧藏到 all 段）；props=特殊格道具浮现（卡组堆/除外漩涡）；lands=地牌行
         /// 浮现（图标/计数/glow 随对账重建）。</summary>
         public static void Solo(string token)
         {
@@ -122,7 +122,7 @@ namespace SynergyUI
                     HideSelfHero = false;
                     return;
                 case "props":
-                    // 特殊格道具浮现（卡组堆/墓/漩涡）：即刻生效（不依赖对账）
+                    // 特殊格道具浮现（卡组堆/除外漩涡）：即刻生效（不依赖对账）
                     SuppressZoneProps = false;
                     BattleZoneProps.SetAllVisible(true);
                     return;
@@ -176,8 +176,8 @@ namespace SynergyUI
                     HideSelfHero = true;
                     _keep.Clear();
                     AddCell((BoardLayout.P1DeckX, BoardLayout.P1DeckZ));   // 卡组
-                    AddCell((BoardLayout.P1GraveX, BoardLayout.P1GraveZ)); // 墓地
                     AddCell((BoardLayout.P1ExileX, BoardLayout.P1ExileZ)); // 除外
+                    // 原墓地格 (6,1) 已随 2026-12-25 定稿版墓地区移除为 NoTileAt 缺口——不再纳入 zone:right
                     ApplyKeep();
                     return;
                 case "zone:mid":

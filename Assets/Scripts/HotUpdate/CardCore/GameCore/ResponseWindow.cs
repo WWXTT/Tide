@@ -21,7 +21,7 @@ namespace CardCore
         /// <summary>守卫者/能力宿主/手牌卡。</summary>
         public Card SourceCard;
         /// <summary>守卫者=角色（2026-10-16 角色守卫定案）：Kind=GuardAbility 且本字段非空时，
-        /// SourceCard 恒 null——角色守卫无关键词/横置概念，资格=有攻击弹药（见 PushGuardDeclaration）。</summary>
+        /// SourceCard 恒 null——角色守卫无关键词/体力概念，资格=有攻击弹药（见 PushGuardDeclaration）。</summary>
         public Player SourcePlayer;
         /// <summary>待发自愿效果（Kind=VoluntaryEffect）。</summary>
         public PendingEffect Pending;
@@ -78,7 +78,7 @@ namespace CardCore
             Label = "让过",
         };
 
-        // ---- 本轮窗口撤销记忆（2026-10-20 法术发动流程改案·用户定案） ----
+        // ---- 本轮窗口撤销记忆（2026-10-20 奇迹发动流程改案·用户定案） ----
         // 连锁（响应窗）内取消声明期目标选择=撤销该次发动，且**本轮连锁不再询问该卡是否发动**
         // （防取消→重弹循环）；生命周期=响应窗泵一次会话（SettleResponseWindowAsync 进入时清空）。
         // 栈空主阶段路径无此机制（撤销即完，无重弹语境）。

@@ -15,7 +15,7 @@ namespace CardCore
     /// </summary>
     public enum TriggerTiming
     {
-        /// <summary>登场：经过发动区三关后进入战场之时（付费失败/被无效化（发动无效/效果无效）不进战场则不触发；横置非触发代价）</summary>
+        /// <summary>登场：经过发动区三关后进入战场之时（付费失败/被无效化（发动无效/效果无效）不进战场则不触发；体力非触发代价）</summary>
         OnPlay = 0,
         /// <summary>死亡时（亡语 / 进墓地时）</summary>
         OnDeath = 1,
@@ -39,9 +39,9 @@ namespace CardCore
         OnTargeted = 11,
         /// <summary>其他生物进入战场时（payload 过滤：进场的不是自己）</summary>
         OnOtherCreatureEnter = 12,
-        /// <summary>施放法术时（使用宣言且打出的是法术）</summary>
+        /// <summary>施放奇迹时（使用宣言且打出的是奇迹）</summary>
         OnSpellCast = 13,
-        /// <summary>横置时</summary>
+        /// <summary>体力时</summary>
         OnTap = 14,
         /// <summary>重置时</summary>
         OnUntap = 15,
@@ -69,7 +69,7 @@ namespace CardCore
         OnPhaseEnd = 24,
         /// <summary>阻拦宣言时</summary>
         OnBlockDeclare = 25,
-        /// <summary>使用卡牌时（使用宣言时点，付费前，含法术——与 OnPlay 登场分工）</summary>
+        /// <summary>使用卡牌时（使用宣言时点，付费前，含奇迹——与 OnPlay 登场分工）</summary>
         OnCardPlayed = 26,
         /// <summary>游戏开始时</summary>
         OnGameStart = 27,

@@ -8,7 +8,7 @@ namespace SynergyUI
     /// 预组卡组复制服务（2026-10-22 预组只读配套）：把只读预组（TutorialData）复制成玩家自有副本。
     ///
     /// 引用复制口径（2026-10-27 卡零写入定案，承接 10-26 效果零写入）：
-    /// - 复制只新建 DeckData 并**同 id 直引**预组的全部 cardIds、skillCardId 与 skillEffectIndex——不克隆卡、
+    /// - 复制只新建 DeckData 并**同 id 直引**预组的全部 cardIds——不克隆卡、
     ///   不写玩家主表 Cards.json、不写 Effects.json。卡与效果本体始终是教学表原件（主∪教学
     ///   合并视图按 id 解析；预组本身即此形态，联机提交同构预组直提）。
     /// - 旧深拷贝方案退役（10-22 逐卡克隆+「·副本」名分叉新 id+剥「教学」tag+逐张落主表）：
@@ -42,9 +42,8 @@ namespace SynergyUI
                 return null;
             }
 
-            // ---- 引用完整性：卡组引用的全部唯一卡（含技能卡）须在合并视图（主∪教学）可解析 ----
+            // ---- 引用完整性：卡组引用的全部唯一卡须在合并视图（主∪教学）可解析（2026-12-25：角色技能卡已删） ----
             var sourceIds = new List<string>(deck.cardIds);
-            if (!string.IsNullOrEmpty(deck.skillCardId)) sourceIds.Add(deck.skillCardId);
             var missing = sourceIds.Distinct().Where(id => CardCatalog.GetById(id) == null).ToList();
             if (missing.Count > 0)
             {
@@ -54,11 +53,7 @@ namespace SynergyUI
 
             // ---- 纯引用落盘：同 id 直引预组全部卡（保序），卡/效果零写入 → 无读侧缓存失效 ----
             string newName = UniqueDeckName(presetName + CopySuffix);
-            var copy = new DeckData(newName)
-            {
-                skillCardId = deck.skillCardId,
-                skillEffectIndex = deck.skillEffectIndex,
-            };
+            var copy = new DeckData(newName);
             copy.cardIds.AddRange(deck.cardIds);
             // 衍生物区/槽绑定随组引用复制（P9b 2026-10-29）：预组是固定绑定（原子 str 直书），
             // 正常无绑定条目——留空即天然兼容；有则原样带走。

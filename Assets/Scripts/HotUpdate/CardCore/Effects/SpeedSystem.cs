@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace CardCore
 {
@@ -53,9 +54,23 @@ namespace CardCore
         private int _currentSpeed = 0;
         private bool _isResolving = false;
         private int _peakSpeed = 0;
+        // 2026-12-26 三改（连锁修订·核对建议 2）：**发动速度 / 处理速度分离**——
+        // 发动速度 = 声明速度（_currentSpeed：记速器/门禁比较用）；处理速度 = 本条目开始处理时 max(0, 发动速度 − 1)，
+        // 逐条目自身取值（上层条目不带给下层、被打断恢复时读回自己的值），只影响显示/事件，不开放普通主动响应。
+        private int _processingSpeed = 0;
 
-        /// <summary>当前记速器值（本连锁已发动的最高速度）</summary>
-        public int CurrentSpeed => _currentSpeed;
+        /// <summary>当前读数（2026-12-26 三改）：结算中=当前条目的**处理速度**（max(0,发动速度−1)）；
+        /// 非结算期=记速器（本连锁已发动的最高发动速度）。门禁用 <see cref="DeclaredSpeed"/>。</summary>
+        public int CurrentSpeed => _isResolving ? _processingSpeed : _currentSpeed;
+        /// <summary>发动速度/记速器（声明门禁单源）：本连锁已声明的最高发动速度（0/1/2）。</summary>
+        public int DeclaredSpeed => _currentSpeed;
+        /// <summary>当前条目的处理速度（结算中读数）。</summary>
+        public int ProcessingSpeed => _processingSpeed;
+        /// <summary>设置当前条目的处理速度（ResolveStack / 插入结算在每条目开始处理前写入；只影响显示与事件）。</summary>
+        public void SetProcessingSpeed(int speed)
+        {
+            _processingSpeed = speed < 0 ? 0 : speed;
+        }
 
         /// <summary>是否正在结算中</summary>
         public bool IsResolving => _isResolving;
@@ -79,7 +94,7 @@ namespace CardCore
 
         /// <summary>
         /// 检查效果是否可以发动（2026-10-18 定案：全严格大于 + 空栈首动豁免；**现行只供攻击（0 速空栈）/守卫（1 速）宣言用**，
-        /// 主动效果/整卡施放的「同速可连锁」门槛在 StackEngine 两口——勿用本口判法术连锁，2026-12-23 勘误）：
+        /// 主动效果/整卡施放的「同速可连锁」门槛在 StackEngine 两口——勿用本口判奇迹连锁，2026-12-23 勘误）：
         /// - 条件发动（强制/自动，"xx时"触发）不走速度，恒通过；
         /// - 速度发动（主动）：速度**严格大于**记速器才可入栈——同速连锁（无论对象归属）
         ///   一律禁止；回合方/非回合方同一裁决（isTurnPlayer 参数随旧双轨口径退役）；
@@ -196,8 +211,8 @@ namespace CardCore
         /// 缺省 0 = 游戏王「普通」档（仅回合玩家主阶段可打）；瞬间类组合期调 1 以上
         /// 才能在对手回合打出/响应（非空栈门槛=速≥记速器，同速可连锁——2026-11-01 定案）。
         /// 裸 Card（衍生物/临时卡，非 CardWrapper）恒为 0。
-        /// 2026-10-15 深夜改版：法术效果发动速度=卡的发动速度——免费点=槽数+速度(3−N)
-        ///（KindSpeedBonusOf 动态单源）计入本口；生物/结界从手牌使用恒 0 速（结界禁主动）。
+        /// 2026-10-15 深夜改版：奇迹效果发动速度=卡的发动速度——免费点=槽数+速度(3−N)
+        ///（KindSpeedBonusOf 动态单源）计入本口；生物/建筑从手牌使用恒 0 速（建筑禁主动）。
         ///（疾风仪典场上加速 2026-10-31 整链删除。）
         /// </summary>
         public static int GetCardCastSpeed(Card card)
@@ -205,12 +220,22 @@ namespace CardCore
             var data = (card as CardWrapper)?.GetData();
             if (data?.Effects == null || data.Effects.Count == 0)
                 return 0; // 裸卡/无效果卡基速 0
+            // 2026-12-26 三改（连锁修订·核对建议 2）：「效果无效」独立奇迹**固定 2 速**、不叠加底盘提速——
+            // 全卡仅此一个 NegateEffect 原子（f1cf5ce6）的奇迹恒返 2（旧 3−槽数 公式对它不适用；独立性由装载/构筑校验拦截）。
+            if (data.Supertype == Cardtype.Spell && data.Effects.Count == 1 && data.Effects[0] != null
+                && data.Effects[0].AtomicEffects != null && data.Effects[0].AtomicEffects.Count > 0
+                && data.Effects[0].AtomicEffects.All(a => a != null && a.refId == "f1cf5ce6"))
+                return 2;
             int max = 0;
             foreach (var effect in data.Effects)
                 if (effect != null && effect.BaseSpeed > max)
                     max = effect.BaseSpeed;
             if (data.Supertype == Cardtype.Spell)
-                max += CardCompositionCost.KindSpeedBonusOf(data); // 法术提速计入整卡施放速度门
+            {
+                max += CardCompositionCost.KindSpeedBonusOf(data); // 奇迹提速计入整卡施放速度门
+                // 2026-12-26 三改：主动速度限 0/1/2——普通奇迹 = 3 − 槽数（BaseSpeed 必须 0，由装载/构筑校验拦截；此处钳 2 兜底）
+                if (max > 2) max = 2;
+            }
             return max;
         }
     }

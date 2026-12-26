@@ -36,6 +36,9 @@ namespace CardCore.Network
             // 战斗/拼抢/运势
             nameof(AttackDeclarationEvent), nameof(AttackResolvedEvent), nameof(BlockDeclarationEvent),
             nameof(ClashResolvedEvent), nameof(LuckRolledEvent),
+            // 蓄力预警（2026-12-25 定稿版）：锁格红环/中断/结算演出（StaminaSpent/Restored 不进白名单——
+            // 逐次耗体高频低信息，体力余额由快照 Stamina/MaxStamina 承载）
+            nameof(Effects.ChargeDeclaredEvent), nameof(Effects.ChargeInterruptedEvent), nameof(Effects.ChargeResolvedEvent),
             // 效果视觉
             nameof(EffectFlightEvent), nameof(FatigueEvent), nameof(ElementPoolPayEvent),
             // 骨架

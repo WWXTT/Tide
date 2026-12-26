@@ -31,14 +31,16 @@ namespace CardCore.AI.NeuralEnv
     ///     · 卡上状态按极性并入本卡价值：护甲 +1/层；毒素 −0.3/层；易损 **−0.5/层**（2026-12-01 修正：
     ///       此前每卡只扣一次、无视层数）；沉默 −30%（折扣「内容价 + 指示物/护甲项」，关键词折扣后另加）；
     ///       其余非属性指示物（圣盾/复生/潜行/坚韧/荆棘…及光环附加指示物）正面 +1/层、负面 −1/层；
-    ///       冻结 ×0.7（与召唤失调同为状态折扣）；**横置 −0.5**（2026-12-03 用户定案：状态价进 Φ，
-    ///       回合开始重置自动回 +0.5；旧 ×0.8 与行为项 −1 均退役）；
+    ///       冻结 ×0.7（与召唤失调同为状态折扣）；**力竭 −0.5**（2026-12-25 体力规则：体力余额归 0 的生物
+    ///       扣 0.5，准备阶段恢复满额自动回 +0.5——承自 2026-12-03「横置 −0.5 进 Φ」口径，旧 ×0.8 与
+    ///       行为项 −1 均退役）；
     ///     · 关键词：印刷词已含在推导档位 K 项；只补**运行时授予**的未印刷词（Grant 固定费计价，
     ///       缴械为负、其余为正）。
     ///   V_resources：
     ///     · 角色生命 **0.6/点**（v4.4：高于生物 0.5/点）；角色护甲 **0.6/层**（挡的是生命）；
     ///       角色临时护甲 **0.3/层**（2026-12-03 新增：吸收同护甲、对手回合末整清，按半价计）；
-    ///     · 临时法力 1.0/个（Any 不溢价）；地牌 2.0/块（横置不减地价，收益在产出元素那一项）；
+    ///     · 临时法力 1.0/个（四色同价不溢价；原 Any 彩 2026-12-25 定稿版已删）；地牌 2.0/块（横置不减地价，
+    ///       收益在产出元素那一项——地牌横置=资源机制，不受生物耗体规则影响）；
     ///     · 手牌 3.0/张固定（不乘卡面费）。
     ///
     ///   每步塑形奖励 = λ·(Φ(s') − Φ(s))。
@@ -58,6 +60,8 @@ namespace CardCore.AI.NeuralEnv
     ///    ② 易损改按层（原每卡只扣一次）；③ 耐久不再「内容价 0.5/点 + 指示物 1/层」双计，统一 0.5/点。
     ///  - 2026-12-03（B 口径）：横置从行为项 −1 改为 **Φ 状态价 −0.5**（重置自动回 +0.5；
     ///    0 值 token 可到 −0.5）；攻击/守卫 +0.5 行为奖励同批删除，普通攻击净额仍 −0.5。
+    ///  - 2026-12-25（体力规则）：上面的「横置 −0.5」改义为**力竭 −0.5**（`IsExhausted()`）——
+    ///    普攻只耗 1 体力，体力上限 &gt;1 的生物打一次不再力竭、不再扣这 0.5（见 CardDynamicValue 末尾）。
     /// </summary>
     public static class FieldValueReward
     {
@@ -97,7 +101,8 @@ namespace CardCore.AI.NeuralEnv
         }
         /// <summary>临时法力权重（产出元素 = 1 费）</summary>
         public static float ManaWeight = 1.0f;
-        /// <summary>万用元素（Any）权重（= 1 费，不溢价）</summary>
+        /// <summary>（历史）万用元素权重（= 1 费，不溢价）——Any 彩元素 2026-12-25 定稿版已删，
+        /// 钱包只有四色；常量保留供对账探针读。</summary>
         public static float WildManaWeight = 1.0f;
         /// <summary>地牌权重（2026-11-24 A4：3.0 → 2.0——「手牌 3 / 地牌 2 / 横置净 +1」；横置不打折）</summary>
         public static float LandTokenWeight = 2.0f;
@@ -111,7 +116,8 @@ namespace CardCore.AI.NeuralEnv
         public static float DurabilityUnitCost = 0.5f;
         // 2026-12-01 退役：CardArmorWeight/ToxinWeight/VulnerableWeight/SilenceDiscount/TappedDiscount
         // 全部删除——指示物统一走「极性 × 单层费用（原子表）× 层数」，横置不再折价。
-        // 2026-12-03：横置改 Φ 状态价 −0.5（见 CardDynamicValue 末尾；TappedDiscount 仍不复活）。
+        // 2026-12-03：横置改 Φ 状态价 −0.5（见 CardDynamicValue 末尾；TappedDiscount 仍不复活）；
+        // 2026-12-25：横置改耗体后该项改义为力竭 −0.5。
         /// <summary>召唤失调折扣</summary>
         public static float RushSicknessDiscount = 0.7f;
         /// <summary>冻结折扣（2026-11-29：无法重置＝损失一回合行动，按状态折扣计）</summary>
@@ -292,7 +298,9 @@ namespace CardCore.AI.NeuralEnv
             // 2026-12-03 用户定案（B 口径）：**横置计入 Φ 状态价 −0.5**——攻击/守卫/产费/自动触发
             // 一视同仁；回合开始重置自动回 +0.5。减在保底之后，0 值 token 横置可为 −0.5
             //（旧文档「横置另扣 1，可为 −1」的 0.5 版）。行为项里不再有「横置 −1」。
-            if (card.IsTapped()) finalValue -= 0.5f;
+            // 2026-12-25 体力规则：横置改耗体，本项改读 **力竭**（IsExhausted：有体力上限且余额 ≤0）——
+            // 任何耗体行动把体力用尽才扣；准备阶段 RestoreToFull 自动回 +0.5。非生物（上限 0）恒不扣。
+            if (card.IsExhausted()) finalValue -= 0.5f;
             return finalValue;
         }
 
@@ -429,13 +437,12 @@ namespace CardCore.AI.NeuralEnv
             value += player.GetCounterCount(CardCore.Attribute.KeywordRules.TempArmorCounter) * TempArmorWeight;
 
             // 2) 临时钱包（2026-10-11 现取现用：bank 退役；万能货币 Any 按 WildManaWeight 估值——
-            //    2026-12-23 D1 起 Any 无生产者，钱包只有四色，WildManaWeight 分支不可达、常量保留供对账探针）
+            //    彩元素 2026-12-25 定稿版已删——钱包只有四色，WildManaWeight 常量保留供对账探针）
             var pool = core.ElementPool.GetPool(player);
             if (pool != null)
             {
                 foreach (var kv in pool.TempElements)
-                    value += kv.Value * (kv.Key == ManaType.Any
-                        ? WildManaWeight : ManaWeight);
+                    value += kv.Value * ManaWeight;
             }
 
             // 3) 地牌（横置不打折——地价恒定，横置的收益体现在「产出元素」那一项上，

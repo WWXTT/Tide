@@ -303,7 +303,7 @@ namespace CardCore.Network
             // 不得引用 UI 层 DeckCatalog。
             var pool = SynergyUI.CardCatalog.LoadPlayPool();
             if (pool.Count == 0) pool = SynergyUI.CardCatalog.LoadAll();
-            var deckIds = pool.Select(c => c.ID).Distinct().Take(30).ToArray();
+            var deckIds = pool.Select(c => c.ID).Distinct().Take(40).ToArray(); // 2026-12-25 定稿版：卡组下限 40
             if (deckIds.Length == 0)
             {
                 _log?.Invoke("[NetLobby] AI 填位失败：本地卡表为空");

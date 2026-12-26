@@ -27,7 +27,7 @@ namespace SynergyUI
         {
             EnsureNames();
 
-            // ① 立绘名精确命中（法术/结界的缺省 Title 不是模型名，自然落空走后续档）
+            // ① 立绘名精确命中（奇迹/建筑的缺省 Title 不是模型名，自然落空走后续档）
             if (!string.IsNullOrEmpty(illustration))
             {
                 var prefab = Load(illustration);

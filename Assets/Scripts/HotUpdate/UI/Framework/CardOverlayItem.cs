@@ -26,10 +26,10 @@ namespace SynergyUI
         public ElementCost Costs;       // 费用明细（净费口径——CardNetCost.NetCostOf 实时推导，P4 2026-10-29）
         public ElementCost PayloadCost; // 代价色构成（CostSquares Cost2 组数据源；null=无代价）。口径分叉
                                         // （2026-11-30）：FromHand=施放期桶 PayloadCostOf（引擎实付——与净费
-                                        // 抵扣/地牌门槛同源）；FromCardDataFull=构筑期 PreviewPayloadOf（法术
+                                        // 抵扣/地牌门槛同源）；FromCardDataFull=构筑期 PreviewPayloadOf（奇迹
                                         // 含主动行代价——与卡池行「费用=消耗+代价」同屏对齐）
         public string StatsText = "";   // 如「3/2」「耐久2」
-        public string TypeText = "";    // 生物/法术/结界…
+        public string TypeText = "";    // 生物/奇迹/建筑…
         public string KeywordsText = "";
         public string EffectText = "";  // 效果摘要（代价行 + AtomText 渲染，可多行）
         public string LandTokensText = "";
@@ -44,8 +44,8 @@ namespace SynergyUI
         public string AttributeText = "";                // attribute 区：攻击/生命/耐久（空=藏区；速度归 effect 行 lbl-skill-speed——EffectSpeed）
         public int? AttrPower, AttrLife;                 // 上半徽章数字（2026-10-30 美术定档：生物 Atc/Hea 烘焙徽章；
                                                           // null=非生物）
-        public int? AttrDurability;                      // 上半徽章数字：结界耐久（Hea 徽章；TotalDurabilityOf 派生
-                                                          // 单源，与 AttributeText 同口径；null=非结界）
+        public int? AttrDurability;                      // 上半徽章数字：建筑耐久（Hea 徽章；TotalDurabilityOf 派生
+                                                          // 单源，与 AttributeText 同口径；null=非建筑）
         /// <summary>生物攻/守资格位 → 卡面数值盘：AttackAbility=Ac（Atc 盘）、GuardAbility=Dc（Hea 盘）。
         /// 2026-12-14 起攻/守是生物固有（装载恒 true），两盘对生物恒显示。
         /// FromHand/FromCardDataFull 生物分支填充（与 AttrPower 同点）。</summary>
@@ -65,7 +65,7 @@ namespace SynergyUI
         /// null=该行无效果级代价——消费方回落卡级施放代价 PayloadCost。</summary>
         public ElementCost ActiveEffectPayloadCost;
         public List<string> PassiveLines;                // passives 区：被动行（已拼 (x/y) 后缀；无限/无对局不带）
-        /// <summary>多主动法术逐效果行（2026-11-01 抉择上卡改版）：法术可施放主动 ≥2 时 FromHand 按
+        /// <summary>多主动奇迹逐效果行（2026-11-01 抉择上卡改版）：奇迹可施放主动 ≥2 时 FromHand 按
         /// GetCastableEffects 序填充（下标=引擎 modeIndex 对位，含空文案行防错位）——ACardView 克隆
         /// effect 行逐行渲染，手牌端点击行直选施放模式；此时这些效果不再占 ActiveEffectText/PassiveLines。</summary>
         public List<string> ActiveEffectLines;
@@ -78,8 +78,8 @@ namespace SynergyUI
         /// ——消费方回落卡级 PayloadCost）。</summary>
         public List<ElementCost> ActiveEffectPayloadCosts;
         /// <summary>effect 行速度标签值（2026-11-06 速度显示改版：效果文字退役速度句首——速度归卡
-        /// 类别，ACard effect 行 lbl-skill-speed 独显）：法术=旧底盘分配（EffectSpeedOf 单源）；
-        /// 生物=0；结界/其余=null=藏标签（结界效果恒自动，无速度概念）。FromHand/FromCardDataFull 填充。</summary>
+        /// 类别，ACard effect 行 lbl-skill-speed 独显）：奇迹=旧底盘分配（EffectSpeedOf 单源）；
+        /// 生物=0；建筑/其余=null=藏标签（建筑效果恒自动，无速度概念）。FromHand/FromCardDataFull 填充。</summary>
         public int? EffectSpeed;
         public Card RuntimeCard;                         // 事件刷新锚（本地模式引擎对象；null=不订阅）
 
@@ -135,7 +135,7 @@ namespace SynergyUI
             else if (d.Supertype == Cardtype.Enchantment) it.AttrDurability = CardCompositionCost.TotalDurabilityOf(d);
             it.PayloadText = PayloadTextOf(d);
             // 代价色构成（2026-11-06 预览补齐；2026-11-30 口径改版）：构筑期预览走 PreviewPayloadOf
-            // ——法术主动行代价此前恒缺席（施放期桶只收非主动行，17/18 代价卡是法术 → Cost2 恒藏），
+            // ——奇迹主动行代价此前恒缺席（施放期桶只收非主动行，17/18 代价卡是奇迹 → Cost2 恒藏），
             // 改与卡池行「费用=消耗+代价」（CardRowText.FeeOf）同屏对齐；手牌 FromHand 仍走施放期桶。
             it.PayloadCost = PreviewPayloadOf(d);
             it.EffectSpeed = EffectSpeedOf(d); // effect 行速度标签（2026-11-06：类别驱动单源）
@@ -145,10 +145,10 @@ namespace SynergyUI
                 it.KeywordChips = d.Keywords.Where(k => !string.IsNullOrEmpty(k)).Select(KeywordZh).ToList();
 
             // effect / passives 拆分（2026-11-13 多主动预览对齐手牌口径）：主动=TriggerTiming∈
-            // {Activate_Active, Activate_Instant}；**法术可施放主动 ≥2 时不再「首个上 effect 区、
+            // {Activate_Active, Activate_Instant}；**奇迹可施放主动 ≥2 时不再「首个上 effect 区、
             // 其余混进自动效果」**——按 GetCastableEffects 序逐效果成行（ActiveEffectLines，ACardView
             // 克隆 effect 行渲染，与 FromHand 同口径；行序=引擎 modeIndex 严格对位），这些效果不再
-            // 并入 ActiveEffectText/PassiveLines。单主动卡与生物/结界的自动效果仍走原拆分。
+            // 并入 ActiveEffectText/PassiveLines。单主动卡与生物/建筑的自动效果仍走原拆分。
             var castable = d.Supertype == Cardtype.Spell ? CostDerivationService.GetCastableEffects(d) : null;
             var rowSet = castable != null && castable.Count >= 2 ? new HashSet<CardEffectData>(castable) : null;
             if (rowSet != null)
@@ -200,7 +200,7 @@ namespace SynergyUI
         /// <summary>施放期代价色构成 → Cost2 方格数据（2026-11-06 提单源）：FromHand（手牌扇/战斗）
         /// 专用——施放期桶口径（2026-11-08 代价效果级化：非主动效果行入桶；主动效果级代价走行级
         /// ActiveEffectPayloadCost(s)）。FromCardDataFull 2026-11-30 起改走构筑期口径
-        /// PreviewPayloadOf（法术含主动行代价）。null=无施放期代价（SetPayloadCosts(null)=藏 Cost2 组）。</summary>
+        /// PreviewPayloadOf（奇迹含主动行代价）。null=无施放期代价（SetPayloadCosts(null)=藏 Cost2 组）。</summary>
         private static ElementCost PayloadCostOf(CardData data)
         {
             var grant = CardCostService.PayloadGrantByColor(data);
@@ -210,9 +210,9 @@ namespace SynergyUI
             return payloadCost.IsZero ? null : payloadCost;
         }
 
-        /// <summary>构筑期预览代价（2026-11-30 预览费条代价补齐）：法术=择一主动模式的效果级代价
+        /// <summary>构筑期预览代价（2026-11-30 预览费条代价补齐）：奇迹=择一主动模式的效果级代价
         ///（CardRowText.SpellModePayloadOf——与卡池行费标同一模式选择；该模式无代价时回落施放期桶
-        /// PayloadCostOf，现表无法术非主动行代价形态）；生物/结界=施放期桶 PayloadCostOf（引擎实付
+        /// PayloadCostOf，现表无奇迹非主动行代价形态）；生物/建筑=施放期桶 PayloadCostOf（引擎实付
         /// 口径不变）。只服务 FromCardDataFull（合成器/卡组构筑预览）——FromHand 对局口径不经过此处。</summary>
         private static ElementCost PreviewPayloadOf(CardData d)
         {
@@ -222,7 +222,7 @@ namespace SynergyUI
             return PayloadCostOf(d);
         }
 
-        /// <summary>法术效果行标题（2026-11-01 抉择上卡·承袭原模式窗选项文案口径）：
+        /// <summary>奇迹效果行标题（2026-11-01 抉择上卡·承袭原模式窗选项文案口径）：
         /// DisplayName 空=「作用 N」。</summary>
         private static string SpellEffectLabel(CardEffectData fx, int index)
             => string.IsNullOrEmpty(fx?.DisplayName) ? $"作用 {index + 1}" : fx.DisplayName;
@@ -345,7 +345,7 @@ namespace SynergyUI
 
             // effect / passives 拆分：主动=TriggerTiming∈{Activate_Active, Activate_Instant}（与 CardData.HasActiveEffect 同源），
             // 其余全部归被动（含 Activate_Response——按被动展示）。
-            // 多主动法术（2026-11-01 抉择上卡改版）：可施放主动按 GetCastableEffects 序逐效果成行
+            // 多主动奇迹（2026-11-01 抉择上卡改版）：可施放主动按 GetCastableEffects 序逐效果成行
             //（ActiveEffectLines——ACardView 克隆 effect 行渲染，手牌端点行切换施放模式），
             // 这些效果不再并入 ActiveEffectText/PassiveLines；行序=引擎 modeIndex 严格对位。
             var castable = data != null && data.Supertype == Cardtype.Spell
@@ -439,7 +439,7 @@ namespace SynergyUI
                         it.StatsText = $"{data.Power ?? 0}/{data.Life ?? 0}";
                         break;
                     case Cardtype.Enchantment:
-                        it.StatsText = $"耐久{CardCompositionCost.TotalDurabilityOf(data)}"; // 2026-10-17：结界恒有耐久（派生单源）
+                        it.StatsText = $"耐久{CardCompositionCost.TotalDurabilityOf(data)}"; // 2026-10-17：建筑恒有耐久（派生单源）
                         break;
                 }
             }
@@ -449,8 +449,8 @@ namespace SynergyUI
             it.EffectText = EffectSummaryOf(data);
         }
 
-        /// <summary>attribute 区紧凑格式（2026-10-15 晚定案）：生物=攻击/生命、结界=耐久（2026-10-17
-        /// 起恒显——结界一律走耐久经济，TotalDurabilityOf 派生单源）；
+        /// <summary>attribute 区紧凑格式（2026-10-15 晚定案）：生物=攻击/生命、建筑=耐久（2026-10-17
+        /// 起恒显——建筑一律走耐久经济，TotalDurabilityOf 派生单源）；
         /// 速度不在此显示（2026-11-06 起归 effect 行 lbl-skill-speed——见 EffectSpeed），空串=藏区。</summary>
         private static string AttributeTextOf(CardData d)
         {
@@ -466,9 +466,9 @@ namespace SynergyUI
         }
 
         /// <summary>卡类别速度（2026-11-06 定案·单源）：主动效果本身不再带速度——速度只由卡类别决定。
-        /// 法术=旧底盘分配 KindSpeedBonusOf（max(0,3−效果槽数)）+ 效果 BaseSpeed 上限（与引擎
+        /// 奇迹=旧底盘分配 KindSpeedBonusOf（max(0,3−效果槽数)）+ 效果 BaseSpeed 上限（与引擎
         /// GetCardCastSpeed 同口——新组合 BaseSpeed 恒 0，即纯底盘值）；生物=0；
-        /// 结界/其余=null（结界效果恒自动，无速度概念=不显示）。</summary>
+        /// 建筑/其余=null（建筑效果恒自动，无速度概念=不显示）。</summary>
         public static int? EffectSpeedOf(CardData d)
         {
             if (d == null) return null;
@@ -549,10 +549,10 @@ namespace SynergyUI
     /// 不读 costList 缓存。</summary>
     public static class CardNetCost
     {
-        /// <summary>公式行内费用分布序（P4 五类定案：红蓝绿灰万能）。</summary>
+        /// <summary>公式行内费用分布序（红蓝绿灰；万能位已随 2026-12-25 彩元素移除删除）。</summary>
         private static readonly ManaType[] RuneOrder =
         {
-            ManaType.Red, ManaType.Blue, ManaType.Green, ManaType.Gray, ManaType.Any,
+            ManaType.Red, ManaType.Blue, ManaType.Green, ManaType.Gray,
         };
 
         /// <summary>净费（费用区口径·实时推导）：非抉择=GetRuntimeCost；抉择=净总额最大的模式费

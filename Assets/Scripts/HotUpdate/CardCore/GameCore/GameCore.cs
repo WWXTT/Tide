@@ -19,7 +19,7 @@ namespace CardCore
         /// <summary>丢弃单例（跨 Play 残留治理，2026-10-14）：工程关了域重载时本单例跨 Play 存活，
         /// 而构造期事件订阅（TurnStart/TurnEnd/PhaseEnd 三条核心自动化）挂在订阅时的 EventManager
         /// 总线实例上——若只 ResetInstance 事件总线而本单例残留，新对局的引擎事件将无人消费
-        /// （回合推进但生物不解横置、不抽牌、AI 空转直结束）。由 Unity 侧引导（UIBootstrap）进 Play 时
+        /// （回合推进但生物不解体力、不抽牌、AI 空转直结束）。由 Unity 侧引导（UIBootstrap）进 Play 时
         /// 与 EventManager.ResetInstance 成对调用；无头侧（TideServer）自管生命周期不调用。</summary>
         public static void ResetInstance() => _instance = null;
 
@@ -257,7 +257,7 @@ namespace CardCore
 
             // 归土仪典（2026-10-30 改版：墓地视手牌→回合末复活）：回合结束时从自己墓地复活一张
             // 费用≤己方绿色地牌数的生物。排延迟死亡之后——同回合末刚入墓的生物可被复活。
-            RuleAuraSystem.ReviveAtTurnEnd(e.TurnPlayer);
+            // 归土仪典回合末复活已随 2026-12-25 定稿版墓地区移除整链删除
 
             // Temp 轨关键词=换区清除（2026-11-09 用户定案，取代 2026-09-13「固定持续 1 回合」）：
             // 授予的关键词跨回合保留，只在该卡离开战场换区时经 KeywordRules.ClearZoneKeywords
@@ -267,10 +267,10 @@ namespace CardCore
 
             // 临时卡（2026-10-10 指示物化）：PurgeTemporaryHandCards 退役——回合末口统一为
             // CounterRules.OnTurnEnd ②临时例程（全区域扫描，见上方调用）——不在战场的挂标卡
-            // 从游戏中移除；「先移除临时卡、再看手牌上限弃牌」时序不变（例程已先行）
+            // 从游戏中移除。
 
-            // 手牌上限：超出部分由玩家选弃（AI/超时自动弃先头）
-            EnforceHandLimitAsync(e.TurnPlayer).Forget();
+            // 手牌上限已彻底取消（2026-12-25 定稿版）：旧回合末选弃（EnforceHandLimitAsync /
+            // RuleHooks.IHandLimitModifier / HandLimitDiscardGate）整链删除，回合结束不再有弃牌环节。
         }
 
         /// <summary>
@@ -315,9 +315,28 @@ namespace CardCore
                     GameActions.SettleResponseWindowAsync(this), "准备阶段开始响应窗", this).Forget();
         }
 
-        /// <summary>初始手牌总量（2026-10-13 迁表：ValueSystemConfig GameRules.OpeningHandSize）。</summary>
+        /// <summary>初始手牌总量（2026-10-13 迁表：ValueSystemConfig GameRules.OpeningHandSize；2026-12-25 定稿版 =5）。</summary>
         public static int OpeningHandSize
             => (int)ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.OpeningHandSize;
+
+        /// <summary>该全局回合的常规抽牌数（2026-12-26 改版：**地牌槽自然增长期间抽 2，增长结束后抽 1**）——
+        /// 全局回合数 ≤ 自然地牌槽封顶（GameRules.LandCurveCap=10，元素池 MAX_POOL_SIZE 同源）→
+        /// DrawPerTurnWhileGrows（2）；之后 → DrawPerTurnAfterGrowth（1）。只由自然增长进度决定：
+        /// 玩家少铺地、「成长」原子带来的额外槽位都不改变本曲线（例：全局第 9 回合因成长已有 10 槽仍抽 2；
+        /// 全局第 11 回合只铺了 6 张地仍抽 1）。消费点=RunStandbyAutomation 回合抽牌循环（传全局回合号）。</summary>
+        public static int DrawPerTurnForTurn(int globalTurnNumber)
+        {
+            var rules = ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig;
+            int cap = ElementPoolSystem.MAX_POOL_SIZE; // 自然地牌槽封顶（LandCurveCap 单源）
+            return globalTurnNumber <= cap ? (int)rules.DrawPerTurnWhileGrows : (int)rules.DrawPerTurnAfterGrowth;
+        }
+
+        /// <summary>卡组张数下限/上限（2026-12-25 定稿版 40–60：ValueSystemConfig GameRules.DeckMinCards/DeckMaxCards
+        /// 单源——构筑界面 DeckBuilderScreen 与联机 NetMatchHandshake.ValidateDeckSubmit 同读，禁止各处写死）。</summary>
+        public static int DeckMinCards
+            => (int)ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.DeckMinCards;
+        public static int DeckMaxCards
+            => (int)ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig.DeckMaxCards;
 
         /// <summary>后手开局永久护甲补偿层数（2026-12-23 D2 回迁：ValueSystemConfig GameRules.SecondPlayerArmorBonus=5，
         /// 挂 ArmorCounter——2026-12-03 的「10 层临时护甲、对手回合末整清」改版退役：10 层让先手 T1 攻击恒零推进，
@@ -332,103 +351,6 @@ namespace CardCore
         private readonly Action<CardPutToBattlefieldEvent> _equipEnterHandler =
             e => EquipRules.OnEnterBattlefield(e?.Card);
 
-        /// <summary>A0（2026-11-24 回到一期训练目标）逐张弃轮次硬上限：模型座有界循环最多推进
-        /// 轮数。原值=弃牌组合行上限 24（MaxDiscardRows，随「一次选完」旧语义退役）转用——
-        /// 正常局至多弃「手牌数−上限」张（≤ 手牌区 12 槽），到顶即异常态（防御收口，不空转）。</summary>
-        private const int MaxDiscardRounds = 24;
-
-        /// <summary>有效手牌（S3b 单口口径）：施放中的卡留手牌但不占手牌上限（不可被上限
-        /// 弃牌指到——IsPendingCast）。A0 逐张弃每轮重取，非模型座路径同源。</summary>
-        private List<Card> EffectiveHand(Player player)
-        {
-            var hand = ZoneManager.GetCards(player, Zone.Hand);
-            if (hand == null) return null;
-            var stack = StackEngine;
-            return stack != null
-                ? hand.Where(c => !(c is Card hc && stack.IsPendingCast(hc))).ToList()
-                : hand;
-        }
-
-        /// <summary>上限弃牌单卡入墓（A0 逐张弃与非模型座多选共用尾段）：Move + CardDiscardEvent。</summary>
-        private void DiscardToGraveyard(Player player, Card card)
-        {
-            ZoneManager.MoveCard(card, player, Zone.Hand, Zone.Graveyard);
-            EventManager.Instance.Publish(new CardDiscardEvent
-            {
-                Player = player,
-                Card = card,
-                Source = null,
-            });
-        }
-
-        private async UniTask EnforceHandLimitAsync(Player player)
-        {
-            if (player == null) return;
-
-            // A0（2026-11-24 回到一期训练目标·逐张弃）：模型驱动座改**有界循环**——每次停靠只挂
-            // 1 张、弃完在续段里重取手牌/重算上限再决定是否再挂（9 张/上限 7 → 恰 2 个连续弃牌步）；
-            // 非模型座仍「一次选完 over 张」旧行为不变。终止不变量：共弃 max(0, 手牌数−上限) 张、
-            // 每步恰 1 张；任何一步给不出合法卡都走兜底（弃有效手牌第一张）并留日志，禁止空转。
-            if (HandLimitDiscardGate.IsDriverSeat(player))
-            {
-                for (int round = 0; round < MaxDiscardRounds; round++)
-                {
-                    var handNow = EffectiveHand(player);
-                    if (handNow == null || handNow.Count == 0) return;
-                    int remaining = handNow.Count - RuleHooks.GetHandLimit(player);
-                    if (remaining <= 0) return;
-
-                    if (!HandLimitDiscardGate.TryPark(player, handNow, remaining))
-                        return; // 循环中途解绑（Reset/Dispose 竞态）：静默退出，不回落旧行为
-                    List<Card> picked;
-                    try { picked = await HandLimitDiscardGate.WaitChosenAsync(); }
-                    catch (OperationCanceledException) { return; } // 重置/释放取消：静默退出，不留未观察异常
-
-                    // 无效选择兜底（终止不变量）：选集里第一张仍在手牌的卡；全无效 → 弃第一张
-                    var card = picked?.FirstOrDefault(c =>
-                        c != null && ZoneManager.IsCardInZone(c, player, Zone.Hand));
-                    if (card == null)
-                    {
-                        card = handNow[0];
-                        TideLog.Warn($"[EnforceHandLimit] 弃牌步无合法选择，兜底弃第一张（round={round} over={remaining}）");
-                    }
-                    DiscardToGraveyard(player, card);
-                }
-                TideLog.Warn("[EnforceHandLimit] 逐张弃达到轮次硬上限，防御收口（异常态）");
-                return;
-            }
-
-            var hand = EffectiveHand(player);
-            if (hand == null) return;
-
-            // 手牌上限：规则扩展点（OCP）修改链（基值 7）。2026-12-23 D3 改版：任意回合中无上限、
-            // 无入手闸（旧「对手回合中超 7 改投除外区」已从 ZoneContainer.Move/Add 删除），本口=唯一执行点——
-            // 自己回合结束超上限即由玩家选弃入墓地（可回收）；修改器把上限压到已持张数之下时同样在此选弃。
-            int limit = RuleHooks.GetHandLimit(player);
-            int over = hand.Count - limit;
-            if (over <= 0) return;
-
-            // 非模型座（人类/SimpleAI/无头脚本局）：一次选完 over 张，AI/超时自动弃先头（旧行为不变）
-            List<Entity> chosen;
-            chosen = await TargetSelectionService.RequestAsync(new TargetSelectionRequest
-            {
-                Candidates = hand.Cast<Entity>().ToList(),
-                MinCount = over,
-                MaxCount = over,
-                Chooser = player,
-                Title = $"回合结束，手牌超出{limit}张，请选择丢弃",
-                Hint = $"弃掉 {over} 张手牌",
-                AllowCancel = false,
-                PromptAtom = AtomicEffectType.DiscardCard, // 2026-11-14：标注弃牌语义，AI 排序保留关键牌
-            });
-
-            foreach (var entity in chosen)
-            {
-                if (entity is Card card)
-                    DiscardToGraveyard(player, card);
-            }
-        }
-
         /// <summary>
         /// 阶段结束：结束「直到离场/阶段结束」类持续效果
         /// </summary>
@@ -441,7 +363,7 @@ namespace CardCore
 
         /// <summary>
         /// 回合开始（2026-10-26 精准切分：**纯系统区**——只有时钟簿记；游戏自动化已迁
-        /// RunStandbyAutomation 在准备阶段内执行）：栈优先权/每回合限流翻章/全局回合计数推进/技能解横置。
+        /// RunStandbyAutomation 在准备阶段内执行）：栈优先权/每回合限流翻章/全局回合计数推进/技能解体力。
         /// </summary>
         private void OnTurnStarted(TurnStartEvent e)
         {
@@ -456,14 +378,8 @@ namespace CardCore
             if (player == null)
                 return;
 
-            // 英雄技能回合重置（2026-10-15 改版：技能=法术、每回合一次=横置闸）：
-            // 时钟口径——跳过准备阶段也执行（位置同旧 RechargeSkill），故留系统区；
-            // 解横置结果记账，供准备阶段重置账目（StandbyResetEvent.SkillReset）携带。
-            _skillResetAtTurnStart = HeroSkillSystem.ResetSkillForTurn(this, player);
+            // 英雄技能回合重置已删（2026-12-25 定稿版移除角色技能系统）
         }
-
-        /// <summary>系统区技能解横置记账（OnTurnStarted 写、RunStandbyAutomation 读——同一次 StartNewTurn 流内）。</summary>
-        private bool _skillResetAtTurnStart;
 
         /// <summary>
         /// 准备阶段自动化（2026-10-26 回合精准切分：自 TurnStartEvent 订阅迁入准备阶段——由
@@ -492,11 +408,13 @@ namespace CardCore
             // 开行读数=个人回合数/上限/钱包期初/未横置地牌数，均不依赖其后的单位循环与抽牌）
             ResourceLedger?.OpenTurnRow(player);
 
-            // 随从重置（定案：在地牌重置之后跟着重置）——战斗状态/关键词维护/横置恢复
-            int untappedUnits = 0;
+            // 随从重置（定案：在地牌重置之后跟着重置）——战斗状态/关键词维护/体力恢复
+            //（2026-12-25 定稿版：体力取代横置——己方准备阶段己方场上全部生物恢复至满额；
+            // 冻结/沉睡不阻止恢复，它们在「消耗」口设闸）
+            int restoredUnits = 0;
             foreach (var card in ZoneManager.GetCards(player, Zone.Battlefield))
             {
-                // 攻击台账清零（纯统计——横置即上限，唯一动作门槛是横置态本身）
+                // 攻击台账清零（2026-12-25 定稿版：每回合最多主动宣攻 1 次的硬闸计数——连击 2 次）
                 card.AttacksThisTurn = 0;
 
                 // 再生（2026-09-13 定案；2026-10-26 文案定稿「己方准备阶段恢复自身全部生命值」；
@@ -510,18 +428,12 @@ namespace CardCore
                     PublishEvent(new Attribute.HealEvent { Target = card, Amount = regenAmount });
                 }
 
-                // 横置恢复（2026-09-13 定案）：冻结/沉睡期间均**无法重置**——
-                // 谁被禁、被禁期间状态如何推进（沉睡扣层/解除重置）由 RuleHooks.IUntapBlockRule
-                // 注册方自理（OCP：重置循环不点名具体指示物）。
-                if (RuleHooks.BlocksUntap(card))
+                // 体力恢复（2026-12-25 定稿版，取代横置恢复）：无差别恢复满额——
+                // 冻结=本回合不能耗体、沉睡=锁行动，均在 StaminaRules.CanAct 消耗口设闸，不影响恢复
+                if (card.GetMaxStamina() > 0 && card.GetStamina() < card.GetMaxStamina())
                 {
-                    RuleHooks.OnUntapBlocked(this, card);
-                }
-                else if (card.IsTapped())
-                {
-                    card.Untap();
-                    PublishEvent(new UntapEvent { UntappedEntity = card, IsTurnStartReset = true });
-                    untappedUnits++;
+                    card.RestoreToFull(isTurnStartReset: true);
+                    restoredUnits++;
                 }
             }
 
@@ -534,14 +446,20 @@ namespace CardCore
             {
                 Player = player,
                 UntappedLands = untappedLands,
-                UntappedUnits = untappedUnits,
-                SkillReset = _skillResetAtTurnStart,
+                UntappedUnits = restoredUnits, // 字段名沿用（战报「单位 N 个恢复体力」）：=恢复体力的单位数
                 LandCap = capAfter,
                 LandCapAdvanced = capAfter > capBefore,
             });
 
-            // 抽一张牌（回合抽 = 本回合首次抽牌，抽卡时点对触发可见；CurseSystem 祝福/诅咒挂载随行）
-            ZoneManagerExtensions.DrawCard(ZoneManager, player, firstDrawOfTurn: true);
+            // 蓄力结算（2026-12-25 定稿版「蓄力预警」）：上一回合宣言的蓄力至本准备阶段自动向锁定格结算
+            // 重型攻击——抽牌前、到点重检（被杀/冻结/沉睡/位移/攻跌破门槛=中断）；同狩猎回合末先例不入栈。
+            Effects.ChargeSystem.ResolvePending(this, player);
+
+            // 回合抽牌（2026-12-26 改版：地牌槽自然增长期间抽 2、增长结束后抽 1——按全局回合号取数，
+            // 见 DrawPerTurnForTurn；仅首张带 firstDrawOfTurn 时点标记——抽卡时点对触发可见，CurseSystem 祝福/诅咒挂载随行）
+            int drawPerTurn = Math.Max(0, DrawPerTurnForTurn(turnNumber));
+            for (int i = 0; i < drawPerTurn; i++)
+                ZoneManagerExtensions.DrawCard(ZoneManager, player, firstDrawOfTurn: i == 0);
 
             // 倒计时引擎（2026-10-26 随迁准备阶段——推翻 2026-10-20「钉回合开始」定案：倒计时归零发奖
             // 是可触发效果时点的游戏内容；递减→归零发奖→重挂+发射账翻章，保持在抽牌之后的现行序）
@@ -588,21 +506,13 @@ namespace CardCore
         /// P1 保持标准曲线。缺省 0 双方对称，行为不变。</param>
         /// <param name="p2ExtraOpeningDraws">P2 起手额外抽牌数（挑战模式）：对称起手填完后追加，
         /// 手牌无上限截断（HAND_SIZE_LIMIT 无强制点，已核实）。缺省 0 行为不变。</param>
-        /// <param name="skillCardId1">P1 英雄技能卡 ID（2026-10-15 改版：任选一张法术，卡池生成落
-        /// FieldZone——不占卡组张数、不进牌库）；2026-12-15 起任意带主动效果的整卡可作技能，
-        /// 由 skillEffectIndex1 指定预选主动效果。未标记/查无此卡/预选效果不合格
-        /// = 本局无技能。缺省 null。</param>
-        /// <param name="skillCardId2">P2 英雄技能卡 ID，同上。</param>
-        /// <param name="skillEffectIndex1">P1 技能预选主动效果序号（0 基准；0=首条，旧卡组兼容）。</param>
-        /// <param name="skillEffectIndex2">P2 技能预选主动效果序号，同上。</param>
         /// <param name="startingPlayer">本局先手（对局准备流程硬币注入，2026-10-17）：null=Player1 历史现状；
         /// 仅在非 deferStart 分支经内部 StartGame 消费（教学预设场面走 PrepareScenarioStart 自带先手）。</param>
+        /// 英雄技能参数（skillCardId1/2、skillEffectIndex1/2）已随 2026-12-25 定稿版移除角色技能系统删除。
         public void InitGame(List<Card> deck1, List<Card> deck2, int? rngSeed = null, bool lockDeckOrder = false,
             bool skipOpeningDraw = false, bool deferStart = false,
             int p2LandCapBonus = 0, int p2ExtraOpeningDraws = 0,
-            string skillCardId1 = null, string skillCardId2 = null,
-            Player startingPlayer = null, bool ai1 = false, bool ai2 = false,
-            int skillEffectIndex1 = 0, int skillEffectIndex2 = 0)
+            Player startingPlayer = null, bool ai1 = false, bool ai2 = false)
         {
             if (deck1 == null || deck2 == null)
                 throw new ArgumentNullException("卡组不能为null");
@@ -640,16 +550,10 @@ namespace CardCore
             ElementPool.SetCurve(_player2,
                 p2LandCapBonus > 0 ? ResourceCurve.ChallengeLandCurve(p2LandCapBonus) : ResourceCurve.StandardLandCurve(),
                 p2LandCapBonus > 0 ? $"InitGame:挑战曲线(+{p2LandCapBonus})" : "InitGame:固定地牌槽曲线");
-            // 预组地牌上限在技能卡创建后按卡组识别（红 3 / 蓝 4 / 绿不给）。
-
-            // 英雄技能（2026-10-15 改版：技能=任选一张法术，卡池生成不占卡组张数/不进牌库；
-            // 合成卡组兜底回落牌库抽取；未标记/查无此卡/不合格=无技能）
-            var skill1 = HeroSkillSystem.CreateSkillCard(deck1, skillCardId1, skillEffectIndex1);
-            var skill2 = HeroSkillSystem.CreateSkillCard(deck2, skillCardId2, skillEffectIndex2);
-
+            // 英雄技能卡创建已删（2026-12-25 定稿版移除角色技能系统）
 
             // 将卡牌加入牌库区域，设置控制者（2026-10-22 额外区配套：tags 含「衍生物」的模板卡
-            // 摘出落 Zone.Extra——照英雄技能卡摘出先例，不进牌库不会被抽到，纯识别/引用面）
+            // 摘出落 Zone.Extra，不进牌库不会被抽到，纯识别/引用面）
             // v9（2026-11-02 牌库双通道）：同步留存入局卡表快照（洗牌/抽牌前、与牌库实际内容
             // 同口径——token 模板卡不入册），见 OriginalDeckOf。
             _originalDeck1 = new List<CardData>(deck1.Count);
@@ -670,10 +574,6 @@ namespace CardCore
                 ZoneManager.GetZoneContainer(_player2)
                     .Add(card, data2 != null && data2.IsTokenTemplate ? Zone.Extra : Zone.Deck);
             }
-
-            // 技能卡落 FieldZone（英雄技能栏）——落位不触发入场事件、不初始化耐久
-            HeroSkillSystem.AssignSkill(this, _player1, skill1, skillEffectIndex1);
-            HeroSkillSystem.AssignSkill(this, _player2, skill2, skillEffectIndex2);
 
             // 洗牌（教学固定局 lockDeckOrder：跳过洗牌——牌库顺序=传入列表顺序，摸牌恒取牌库顶，
             // 列表前 OpeningHandSize 张即起手、之后即逐回合摸牌序列）
@@ -716,19 +616,16 @@ namespace CardCore
             int? rngSeed = null, bool lockDeckOrder = false,
             bool skipOpeningDraw = false, bool deferStart = false,
             int p2LandCapBonus = 0, int p2ExtraOpeningDraws = 0,
-            string skillCardId1 = null, string skillCardId2 = null,
             Player startingPlayer = null,
             List<SynergyUI.DeckTokenBinding> tokenBindings1 = null,
             List<SynergyUI.DeckTokenBinding> tokenBindings2 = null,
             bool ai1 = false, bool ai2 = false,
-            int landCap1 = 0, int landCap2 = 0,
-            int skillEffectIndex1 = 0, int skillEffectIndex2 = 0)
+            int landCap1 = 0, int landCap2 = 0)
         {
             var deck1 = CardLoader.BuildDeck(deck1Data, copiesPerCard, tokenBindings1);
             var deck2 = CardLoader.BuildDeck(deck2Data, copiesPerCard, tokenBindings2);
             InitGame(deck1, deck2, rngSeed, lockDeckOrder, skipOpeningDraw, deferStart,
-                p2LandCapBonus, p2ExtraOpeningDraws, skillCardId1, skillCardId2, startingPlayer, ai1, ai2,
-                skillEffectIndex1, skillEffectIndex2);
+                p2LandCapBonus, p2ExtraOpeningDraws, startingPlayer, ai1, ai2);
         }
 
         /// <summary>
@@ -906,10 +803,7 @@ namespace CardCore
                 player.ResetFatigueCount();
                 player.IsAI = false;
 
-                // 英雄技能跨局不残留（2026-10-07 卡牌化）：技能卡已随上方区域 Clear 消失，
-                // 只复位运行时引用（旧 HEROSKILL_ 前缀清理随三色硬编码技能退役删除）
-                player.HeroSkillCard = null;
-                player.HeroSkillEffectIndex = 0;
+                // 英雄技能跨局清理已删（2026-12-25 定稿版移除角色技能系统）
             }
 
             TurnEngine.Initialize(_player1);
@@ -944,8 +838,9 @@ namespace CardCore
             RevealedNameMemory.Reset(); // 宣言卡名「见过」记忆跨局不残留（2026-12-04）
             ProphecyTypeMemory.Reset(); // 预言类别「见过/出过」记忆跨局不残留（2026-12-04）
 
-            // 回合开始重置拦截（2026-09-13 定案：冻结/沉睡无法重置）——组合根登记（幂等）
-            RuleHooks.RegisterUntapBlockRule(SleepFreezeUntapBlockRule.Instance);
+            // 回合开始重置拦截（SleepFreezeUntapBlockRule）已随 2026-12-25 定稿版体力规则删除——
+            // 冻结/沉睡改在 StaminaRules.CanAct 消耗口设闸
+            Effects.ChargeSystem.Reset(); // 蓄力记录跨局不残留（2026-12-25 定稿版）
 
             // 动态分支引擎（2026-09-13 分支体系正规化：倒计时/运势/拼抢）——组合根登记（幂等）
             BranchEngines.EnsureRegistered();
@@ -1026,6 +921,7 @@ namespace CardCore
                         EventManager.Instance.PublishDynamic(finalEvent);
                         BranchEngines.OnRoutedEvent(finalEvent);
                         TriggerEngine.OnEvent(finalEvent);
+                        if (Effects.ChargeSystem.HasPending) Effects.ChargeSystem.ValidatePending(this); // 蓄力即时打断（2026-12-26）
                         LayerEngine?.OnEvent(finalEvent);
                         return;
                     }
@@ -1042,6 +938,9 @@ namespace CardCore
                 Attribute.CounterRules.OnTurnEnd(tee.TurnPlayer, ZoneManager,
                     ReferenceEquals(tee.TurnPlayer, Player1) ? Player2 : Player1);
             LayerEngine?.OnEvent(e);
+            // 蓄力即时打断（2026-12-26 改版：攻击看当前攻击力→攻跌破门槛立即中断蓄力，恢复也不补发）：
+            // 任何状态事件派发后到点重检全部待结算蓄力（无蓄力时零开销）
+            if (Effects.ChargeSystem.HasPending) Effects.ChargeSystem.ValidatePending(this);
         }
 
         #endregion

@@ -21,7 +21,7 @@ namespace CardCore
     ///
     /// 出行过滤决策（null=不出行，附录统计仍可见原始类型）：
     /// - CardZoneChange：区域流转已由入场/离场/打出/弃置等专门行呈现（去重）；
-    /// - StackEmpty：高频低信息；AttackResolved：结算细节由伤害/死亡/横置行承载（再加一行纯噪声）；
+    /// - StackEmpty：高频低信息；AttackResolved：结算细节由伤害/死亡/体力行承载（再加一行纯噪声）；
     /// - KeywordApplied：只放行守护/舍身（改写发生在 ApplyDamage 内层递归，战报只见终值会缺中间步）；
     ///   其余关键词由效果结先行（EffectExecutionSummary）覆盖，防刷屏；
     /// - Heal 原子（Source!=null）：由〔结算〕行呈现不重复；CardEnterHand 的 isDraw：见可见性原则。
@@ -38,7 +38,7 @@ namespace CardCore
         /// <summary>数值关键词白名单（2026-11-13 P1 附录 A 扩表）：有数值产出的 KeywordAppliedEvent
         /// 才出行——消耗/回复/放大类 Detail 自带数值与去向；其余关键词仍由结先行覆盖（防刷屏口径不变）。
         /// 覆盖：防护三消耗（圣盾/护甲/坚韧）+ 易损 + 反噬二（荆棘/报复）+ 回复二（吸血/系命）
-        /// + 病原体 + 复生 + 法术护盾 + 潜行失效 + 暴击 + 生命锁 + 破败/放血光环 + 重放 + 旧三样
+        /// + 病原体 + 复生 + 法术护盾 + 潜行失效 + 生命锁 + 破败/放血光环 + 重放 + 旧三样
         ///（守护/运势/耐久）。毒素发作不入（回合末 TurnEndCounterSummaryEvent 汇总行承载，防双行）。</summary>
         private static readonly HashSet<string> NumericKeywordWhitelist = new HashSet<string>
         {
@@ -59,7 +59,6 @@ namespace CardCore
             CounterRules.RebornCounter,
             CounterRules.SpellShieldCounter,
             CounterRules.StealthCounter,
-            KeywordRules.Crit,
             "延时保护",
             RuleAuraComponents.ArmorDecay,
             RuleAuraComponents.HealInversion,
@@ -81,7 +80,6 @@ namespace CardCore
             CounterRules.RebornCounter,
             CounterRules.SpellShieldCounter,
             CounterRules.StealthCounter,
-            KeywordRules.Crit,
         };
 
         /// <summary>渲染结果：文本 + 语义类（UI 侧映射样式，现役值=log-line--turn/phase/combat/effect/card/system，空=默认行）
@@ -132,9 +130,8 @@ namespace CardCore
                 case StandbyResetEvent r:
                 {
                     var parts = new List<string>(4);
-                    if (r.UntappedLands > 0) parts.Add($"地牌 {r.UntappedLands} 张解横置");
-                    if (r.UntappedUnits > 0) parts.Add($"单位 {r.UntappedUnits} 个解横置");
-                    if (r.SkillReset) parts.Add("技能就绪");
+                    if (r.UntappedLands > 0) parts.Add($"地牌 {r.UntappedLands} 张恢复可用");
+                    if (r.UntappedUnits > 0) parts.Add($"单位 {r.UntappedUnits} 个恢复体力");
                     if (r.LandCapAdvanced) parts.Add($"地牌槽上限→{r.LandCap}");
                     string body = parts.Count == 0 ? "无变化" : string.Join("、", parts);
                     return new Line($"〔{PhaseZh(PhaseType.Standby)}阶段〕{Who(r.Player, isSelf)} 重置：{body}",
@@ -168,7 +165,7 @@ namespace CardCore
                     // 且接收方=对手且来区是隐藏区（牌库/无来源）、卡未被展示（RevealRules.IsExposed）
                     // → 卡名遮蔽「未知卡」——服务端逐视角渲染天然全知，隐藏信息遮蔽在此单点收口。
                     // 本地木桩局（redactHidden=false）与观战/导出（isSelf=null 全信息口径）不遮：
-                    // 公开区来卡（墓地/战场/除外等）与已展示卡恒不遮。
+                    // 公开区来卡（战场/除外等）与已展示卡恒不遮。
                     if (redactHidden
                         && (hand.FromZone == Zone.Deck || hand.FromZone == Zone.None)
                         && isSelf != null && !isSelf(hand.Player) && !RevealRules.IsExposed(hand.Card))
@@ -182,8 +179,7 @@ namespace CardCore
                     return new Line(
                         c.IsResponseCast // 响应窗出牌（2026-11-03 连锁日志定案）：主阶段「使用」/响应「连锁了」分叉
                             ? $"{Who(c.Player, isSelf)} 连锁了 {Name(c.PlayedCard)}"
-                            : $"{Who(c.Player, isSelf)} 使用 {Name(c.PlayedCard)}" +
-                              (c.FromZone == Zone.Graveyard ? "（从墓地）" : ""),
+                            : $"{Who(c.Player, isSelf)} 使用 {Name(c.PlayedCard)}",
                         "log-line--card");
                 case CardActivationFailedEvent fail:
                     // 发动失败（2026-11-04 审计补缺）：费用不足/代价无有效目标/发动无效/入场失败——
@@ -196,7 +192,7 @@ namespace CardCore
                 {
                     string src = EnterSourceZh(b.Source);
                     string tail = src != null ? $"，来源 {src}" : "";
-                    return new Line($"{Name(b.Card)} 入场（{(b.Tapped ? "横置" : "可用")}{tail}）", "log-line--card");
+                    return new Line($"{Name(b.Card)} 入场（可用{tail}）", "log-line--card");
                 }
                 case CardLeaveBattlefieldEvent l:
                     return new Line($"{OwnerPrefix(l.Card, isSelf)}{Name(l.Card)} 离场", "log-line--card");
@@ -207,7 +203,7 @@ namespace CardCore
                 case CardDiscardEvent disc:
                     return new Line($"{Who(disc.Player, isSelf)} 弃置 {Name(disc.Card)}", "log-line--card");
                 case CardMillEvent mill:
-                    return new Line($"{Who(mill.Player, isSelf)} 磨牌 {Name(mill.Card)}（牌库顶入墓）", "log-line--card");
+                    return new Line($"{Who(mill.Player, isSelf)} 磨牌 {Name(mill.Card)}（牌库顶入除外区）", "log-line--card");
                 case CardExileEvent exile:
                     return new Line($"{Name(exile.Card)} 被除外（来自 {ZoneZh(exile.FromZone)}）", "log-line--card");
                 case CardReturnToHandEvent ret:
@@ -218,13 +214,21 @@ namespace CardCore
                     return new Line($"{Who(token.Controller, isSelf)} 生成衍生物 {Name(token.Card)}（{ZoneZh(token.DropZone)}）",
                         "log-line--card");
 
-                // ==== 横置/重置经济学（B1 补缺：付费自动横置/回合开始重置可见） ====
-                case TapEvent tap:
-                    return new Line($"{EntityName(tap.TappedEntity, isSelf)} {(tap.IsUntapping ? "重置" : "横置")}", "");
-                case UntapEvent untap when untap.IsTurnStartReset:
-                    return Empty; // 回合开始批量重置：逐单位行由 StandbyResetEvent 汇总（2026-10-26 防与账目行双记）
-                case UntapEvent untap:
-                    return new Line($"{EntityName(untap.UntappedEntity, isSelf)} 重置", "");
+                // ==== 体力经济学（2026-12-25 定稿版：消耗/恢复可见；原横置/重置行改义） ====
+                case ChargeDeclaredEvent cd:
+                    return new Line($"{EntityName(cd.Charger, isSelf)} 蓄力——锁定格 ({cd.CellX},{cd.CellZ})〔{cd.Keywords}〕：下回合己方准备阶段结算重型攻击", "log-line--system");
+                case ChargeInterruptedEvent ci:
+                    return new Line($"{EntityName(ci.Charger, isSelf)} 蓄力中断：{ci.Reason}", "log-line--system");
+                case ChargeResolvedEvent cr:
+                    return new Line($"{EntityName(cr.Charger, isSelf)} 重型攻击〔{cr.Keyword}〕落向 ({cr.CellX},{cr.CellZ})——命中 {cr.Hits}", "log-line--combat");
+                case StaminaSpentEvent spent when spent.Amount > 0 && spent.Remaining <= 0:
+                    return new Line($"{EntityName(spent.TappedEntity, isSelf)} {spent.Reason}——力竭（体力 0）", "");
+                case StaminaSpentEvent:
+                    return Empty; // 非力竭的常规耗体不出逐行（移动/攻击已有专门行；准备阶段由账目行汇总）
+                case StaminaRestoredEvent restored when restored.IsTurnStartReset:
+                    return Empty; // 准备阶段批量恢复：逐单位行由 StandbyResetEvent 汇总（2026-10-26 防与账目行双记）
+                case StaminaRestoredEvent restored:
+                    return new Line($"{EntityName(restored.UntappedEntity, isSelf)} 恢复 {restored.Amount} 点体力（{restored.Current}/{(restored.UntappedEntity as Card)?.GetMaxStamina()}）", "");
 
                 // ==== 钱包全生命周期（B1 补缺：支付/放地/授予/消耗四口齐） ====
                 case ElementPoolAddEvent add:
@@ -248,7 +252,7 @@ namespace CardCore
                     return new Line($"{Who(consume.Player, isSelf)} 消耗 {consume.Amount} 个{ManaZh(consume.ManaType)}临时元素",
                         "log-line--effect");
 
-                // ==== 战斗（B1 补缺：宣言/拦截/取消三口，结算细节由伤害/死亡/横置行承载） ====
+                // ==== 战斗（B1 补缺：宣言/拦截/取消三口，结算细节由伤害/死亡/体力行承载） ====
                 case AttackDeclarationEvent atk:
                     return new Line($"〔攻击〕{EntityName(atk.Attacker, isSelf)} → {EntityName(atk.Target, isSelf)}",
                         "log-line--combat");
@@ -357,8 +361,7 @@ namespace CardCore
                         + StackItemZh(srs.TopItem, isSelf), "log-line--system");
                 case StackEmptyEvent se when se.HadRealItems && se.WasChain: // 真连锁收尾（单件/纯阶段窗排干均不出行）
                     return new Line("连锁结束", "log-line--system");
-                case HeroSkillActivatedEvent skill:
-                    return new Line($"〔技能〕{Who(skill.Player, isSelf)} 发动英雄技能「{Name(skill.SkillCard)}」", "log-line--effect");
+                // HeroSkillActivatedEvent 已随 2026-12-25 定稿版移除角色技能系统删除
                 case EffectExecutionSummaryEvent sum:
                 {
                     // R2 遮蔽（2026-11-11 C 案 §3.2，联机行流 redactEffectSummary=true）：
@@ -484,9 +487,9 @@ namespace CardCore
         /// <summary>
         /// 销毁行（2026-11-04 口径修正——旧文案「X 死亡（Smashed）」把三种落点糊成一句，
         /// 玩家会把「元素池里的地牌被毁」读成「场上同名生物被打死」）：
-        /// ① 元素池地牌 →「地牌「X」被摧毁（送入墓地）」——地牌可为任意卡面的卡（生物/法术/结界都能放地），
+        /// ① 元素池地牌 →「地牌「X」被摧毁（送入除外区）」——地牌可为任意卡面的卡（生物/奇迹/建筑都能放地），
         ///   名字与场上生物同名是常态，必须标出「地牌」；
-        /// ② 战场无生命单位 →「结界「X」被摧毁（送入墓地）」；
+        /// ② 战场无生命单位 →「建筑「X」被摧毁（送入除外区）」；
         /// ③ 有生命单位 →「X 死亡（原因）」。
         /// 另：代价（CostType.Payload）触发的销毁标「作为代价」——费用与效果同一执行口，
         /// 不标则玩家分不清是自己付的代价还是对手的效果。
@@ -499,8 +502,8 @@ namespace CardCore
             string name = Name(card);
             bool nonLiving = card is IHasSupertype ht && ht.Supertype != Cardtype.Creature;
 
-            // 区域判定优先用事件时点定格（FromZone）：战报为延迟渲染，此刻卡已在墓地区，
-            // 现读 GetZone() 恒墓地。旧事件（FromZone=null）按卡型兜底——Smashed=摧毁口径
+            // 区域判定优先用事件时点定格（FromZone）：战报为延迟渲染，此刻卡已在除外区
+            //（2026-12-25 定稿版墓地移除），现读 GetZone() 恒除外。旧事件（FromZone=null）按卡型兜底——Smashed=摧毁口径
             // 只作用于地牌/无生命单位，故非无生命者即地牌。
             bool land = k.FromZone == Zone.ElementPool
                         || (k.FromZone == null && k.Reason == DestroyReason.Smashed && !nonLiving);
@@ -509,12 +512,12 @@ namespace CardCore
             string asCost = k.IsCost ? "作为代价" : "";
 
             if (land)
-                return new Line($"{whose}地牌「{name}」{asCost}被摧毁（送入墓地）", "log-line--card");
+                return new Line($"{whose}地牌「{name}」{asCost}被摧毁（送入除外区）", "log-line--card");
 
             if (nonLiving)
             {
-                // 2026-12-03 场地概念移除：无生命单位只有结界（不再有场地卡分支）。
-                return new Line($"{whose}结界「{name}」{asCost}被摧毁（送入墓地）", "log-line--card");
+                // 2026-12-03 场地概念移除：无生命单位只有建筑（不再有场地卡分支）。
+                return new Line($"{whose}建筑「{name}」{asCost}被摧毁（送入除外区）", "log-line--card");
             }
 
             if (k.Reason == DestroyReason.Annihilated)
@@ -563,7 +566,7 @@ namespace CardCore
         {
             EnterSource.CastPlayed => "经发动区打出",
             EnterSource.SummonedByEffect => "效果召唤",
-            EnterSource.Revived => "墓地复活",
+            EnterSource.Revived => "（已退役：墓地复活）", // 2026-12-25 墓地区移除——不再产生
             EnterSource.TokenSpawned => "衍生物生成",
             EnterSource.ControlChange => "控制权变更",
             _ => null, // None：不写来源（衍生物/未指定）
@@ -639,8 +642,8 @@ namespace CardCore
             if (dim == Attribute.Handlers.ProphecyDimension.Name) return "卡名：" + val;
             if (dim == Attribute.Handlers.ProphecyDimension.Type)
                 return "类别：" + (val.Equals(nameof(Cardtype.Creature), StringComparison.OrdinalIgnoreCase) ? "生物"
-                    : val.Equals(nameof(Cardtype.Spell), StringComparison.OrdinalIgnoreCase) ? "法术"
-                    : val.Equals(nameof(Cardtype.Enchantment), StringComparison.OrdinalIgnoreCase) ? "结界" : val);
+                    : val.Equals(nameof(Cardtype.Spell), StringComparison.OrdinalIgnoreCase) ? "奇迹"
+                    : val.Equals(nameof(Cardtype.Enchantment), StringComparison.OrdinalIgnoreCase) ? "建筑" : val);
             return encoded;
         }
 
@@ -671,7 +674,6 @@ namespace CardCore
             ManaType.Red => "红",
             ManaType.Blue => "蓝",
             ManaType.Green => "绿",
-            ManaType.Any => "任意",
             _ => "灰",
         };
 
@@ -689,7 +691,7 @@ namespace CardCore
         {
             Zone.Hand => "手牌",
             Zone.Deck => "牌库",
-            Zone.Graveyard => "墓地",
+            Zone.Graveyard => "（已退役：墓地）", // 墓碑位，不再有卡落入
             Zone.Exile => "除外区",
             Zone.Battlefield => "战场",
             Zone.ElementPool => "元素池",

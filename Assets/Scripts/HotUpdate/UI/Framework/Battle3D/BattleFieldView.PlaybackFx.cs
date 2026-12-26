@@ -44,7 +44,7 @@ namespace SynergyUI
                 ImpactAnchor = hv.Root.position + Vector3.up * 1.1f,
             };
         }
-        /// <summary>ref 源锚点（镜像 ResolveEffectSourceAnchor）：场上单位=胸口；否则（施放中法术/
+        /// <summary>ref 源锚点（镜像 ResolveEffectSourceAnchor）：场上单位=胸口；否则（施放中奇迹/
         /// 角色/无源）= Seat 角色立柱。解析失败 null——调用方跳过飞行段直落爆点。</summary>
         private Vector3? ResolveFxSourceAnchor(FxRef r)
         {
@@ -58,10 +58,10 @@ namespace SynergyUI
                 ? hv.Root.position + Vector3.up * 1.1f
                 : (Vector3?)null;
         }
-        /// <summary>法术位（op.CastX/Z >= 0 时转爆点参照）：法术位起飞+先等扣费粒子到位（同 Entity 版口径）。</summary>
+        /// <summary>奇迹位（op.CastX/Z >= 0 时转爆点参照）：奇迹位起飞+先等扣费粒子到位（同 Entity 版口径）。</summary>
         private (int x, int z)? CastCellOf(BattleFxOp op)
             => op != null && op.CastX >= 0 && op.CastZ >= 0 ? (op.CastX, op.CastZ) : null;
-        /// <summary>法术位等待的付费座位（Source.Seat——捕获时 Controller 座位；缺省我方兜底）。</summary>
+        /// <summary>奇迹位等待的付费座位（Source.Seat——捕获时 Controller 座位；缺省我方兜底）。</summary>
         private static int CastSeatOf(BattleFxOp op)
             => op?.Source != null && op.Source.Seat >= 0 ? op.Source.Seat : 0;
         /// <summary>目标/来源的「所在点」（单位 = wrapper 位，角色 = 立柱位）：受击定向拿来当来向点。不在视图 = null。</summary>
@@ -92,7 +92,7 @@ namespace SynergyUI
             catch (Exception ex) { BattleVfxFx.NoteFailure(ex); used = false; }
             return used;
         }
-        /// <summary>效果伤害（ref 版·镜像 PlayEffectDamageAsync）：法术位先等扣费粒子；单位目标入串行链。</summary>
+        /// <summary>效果伤害（ref 版·镜像 PlayEffectDamageAsync）：奇迹位先等扣费粒子；单位目标入串行链。</summary>
         public async UniTask PlayDamageByRefAsync(BattleFxOp op)
         {
             var et = ResolveFxTarget(op?.Target);
@@ -143,7 +143,7 @@ namespace SynergyUI
                 BattleEffectFx.PlayImpact(et.ImpactAnchor, tint);
             }
             if (et.Unit != null && !et.Unit.DeathExitStarted)
-                PlayUnitHit(et.Unit, src); // 受击定向：来向点 = 弹体起飞处（法术位 / 来源单位胸口 / 施放者立柱）
+                PlayUnitHit(et.Unit, src); // 受击定向：来向点 = 弹体起飞处（奇迹位 / 来源单位胸口 / 施放者立柱）
             else if (et.Unit == null)
                 HeroImpactPulseAsync(et.HeroOwner).Forget();
             await FloatTextAsync(et.FloatParent, et.FloatHeight, "-" + op.Amount, StatDownColor);
@@ -445,7 +445,7 @@ namespace SynergyUI
             }
             finally { EndVisual(); }
         }
-        /// <summary>法术扣费粒子（ref 版·镜像 CapturePaid 的 PlayCastPay 段）：实付色粒子自地格汇聚
+        /// <summary>奇迹扣费粒子（ref 版·镜像 CapturePaid 的 PlayCastPay 段）：实付色粒子自地格汇聚
         /// 至施放者角色格（座位→布局角色格，不查引擎棋盘）。</summary>
         public void PlayCastPayByRef(int seat, Dictionary<int, float> paid)
         {
@@ -477,23 +477,25 @@ namespace SynergyUI
         public void PlayLandPulseByRef(BattleFxOp op)
         {
             if (op == null || op.Seat < 0 || !BattleBoardGrid.Ready) return;
-            var element = op.TintOf ?? ManaType.Any;
+            var element = op.TintOf ?? ManaType.Gray; // 缺条目回落灰（彩元素已删，2026-12-25）
             var (x, z) = GameBoard.BoardLayout.LandCellOfElement(op.Seat, element);
             Vector3 at = CastingAnchor(x, z) + Vector3.up * 0.1f;
             bool played = false;
             if (BattleVfxFx.Enabled)
             {
-                try { played = BattleVfxFx.TryPlayHit(element == ManaType.Any ? ManaType.Gray : element, at, 0.7f); }
+                try { played = BattleVfxFx.TryPlayHit(element, at, 0.7f); }
                 catch (Exception ex) { BattleVfxFx.NoteFailure(ex); }
             }
             if (!played) BattleEffectFx.PlaySpark(at, BattleTileFx.ElementColorOf((int)element));
         }
-        /// <summary>离场微拖尾（L2-2·阶段4）：弃牌/牌库弃置/除外——起点（op 格≥0=战场除外直送；
-        /// 否则牌堆顶近似）→ 对应漩涡格心一枚灰 Orb（0.35s 单程短拖尾）。占视觉门；未装台静默。</summary>
+        /// <summary>离场微拖尾（L2-2·阶段4）：弃牌/牌库弃置/放逐——起点（op 格≥0=战场直送除外区；
+        /// 否则牌堆顶近似）→ 除外漩涡格心一枚灰 Orb（0.35s 单程短拖尾）。占视觉门；未装台静默。
+        /// 2026-12-25 墓地移除：终点恒除外格——op.Reason 不再分流（旧 0=墓地漩涡已删，旧剧本
+        /// Reason=0 的 Depart 回放同样落除外漩涡）。</summary>
         public async UniTask PlayDepartByRefAsync(BattleFxOp op)
         {
             if (op == null || op.Seat < 0 || !BattleBoardGrid.Ready) return;
-            var cell = op.Reason == 1 ? BattleZoneProps.ExileCellOf(op.Seat) : BattleZoneProps.GraveCellOf(op.Seat);
+            var cell = BattleZoneProps.ExileCellOf(op.Seat);
             Vector3 dst = CastingAnchor(cell.x, cell.z) + Vector3.up * 0.15f;
             // src/dst 先算再占门（异常须发生在 BeginVisual 之前——编辑器冒烟守卫契约）
             Vector3 src;

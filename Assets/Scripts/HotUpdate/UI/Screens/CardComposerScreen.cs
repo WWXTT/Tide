@@ -13,7 +13,7 @@ namespace SynergyUI
 {
     /// <summary>
     /// 卡牌合成界面（2026-10-01 预制体化；2026-10-16 prefab 用户重做对接；版式以文末最新一段为准）：
-    /// 顶栏=返回+标题（类型三钮 biology 生物·barrier 结界·spell 法术〔取代旧下拉〕与保存/删除
+    /// 顶栏=返回+标题（类型三钮 biology 生物·barrier 建筑·spell 奇迹〔取代旧下拉〕与保存/删除
     /// 2026-12-10 起挪进中栏 form-panel，见文末「2026-12-10 改版配套」）；
     /// 左栏=美术画廊（风格下拉筛选+搜索+立绘点选；desc-strip 讲解条 2026-12-10 起挪进中栏）；
     /// 中栏=静态 ACard 卡面**即编辑器**（form-panel/ACard：卡名/攻击/生命/耐久为输入框直写、
@@ -42,8 +42,8 @@ namespace SynergyUI
     ///   （text 标题＋des 内容＋delete 删除钮），效果全文写进 des；tpl-slot / tpl-kwchip 模板已随 prefab 消失；
     /// · add-slot 四钮（addcost/addeffect/addpassives/addkeys）＝新建空槽：容量按型闸（add 按钮禁用/隐藏），
     ///   新建即选中该空槽（右栏自动切效果库并按槽类型过滤）；点槽行＝选中/取消，右栏候选点击填入对应槽；
-    /// · 容量按型：生物=代价1+主动1+自动1+关键词3（每关一个攻/守 +1）；法术=主动1~3（速度加成=3−槽数）；
-    ///   结界=光环恰好 1（必填，规则或连接；保存闸）+自动0~2（passives 槽容量 3=光环1+自动2）；
+    /// · 容量按型：生物=代价1+主动1+自动1+关键词3（每关一个攻/守 +1）；奇迹=主动1~3（速度加成=3−槽数）；
+    ///   建筑=光环恰好 1（必填，规则或连接；保存闸）+自动0~2（passives 槽容量 3=光环1+自动2）；
     ///   代价三类卡通用；关键词生物专属（切型即清）；
     /// · basicability 区（具备攻击/具备守卫 Toggle）：**正向绑定资格位，默认不带**
     ///   （2026-11-06 opt-in 改版——攻/守两系统动作统一「添加了才有」；ac/dc 生物专属；旧 NoAttack/NoGuard 反相绑定退役）；
@@ -68,14 +68,14 @@ namespace SynergyUI
     ///   静态快照，DeckBuilder preview 同款）；编辑控件=CardPreView 直属 fields（name/费用公式/basicability/
     ///   attribute）+form-scroll（effect/passives/keys 三槽模板）——直查路径绑定防与卡面内部同名节点串线；
     /// · 代价槽整口退役（prefab 删 cost 模板+addcost；编辑口=效果合成器「支付代价」门，2026-11-06 定案）；
-    /// · 美术图库：法术/结界=Title 默认图一张（Art/Icons/Title.png，与 ACard.prefab 烘焙占位同图），
+    /// · 美术图库：奇迹/建筑=Title 默认图一张（Art/Icons/Title.png，与 ACard.prefab 烘焙占位同图），
     ///   切型自动选中（生物清回占位）；
         /// · setderivant 槽行钮=衍生物/变形槽新入口（旧 derive 行模板+addderive+放大预览退役）：
         ///   效果含 SummonToken/GrantMorph 原子才显形，点击开选卡器写原子 str=定义期直绑。
         ///
         /// 2026-11-06 二次四改：
         /// · 卡池行缩略写法统一到 CardRowText（2026-11-13 定案「费用｜名称｜类别｜基础属性参数」：
-        ///   费用=消耗+代价；生物 属性x/x、结界 耐久x、法术 速度x——与卡组构筑界面同源）；
+        ///   费用=消耗+代价；生物 属性x/x、建筑 耐久x、奇迹 速度x——与卡组构筑界面同源）；
         /// · 中栏卡面单击=全屏放大（DeckBuilder OpenZoom 同款：遮罩+放大至 600×1080，
         ///   点遮罩还原；原「遮罩运行时建」已废弃——2026-12-09 换肤起烘焙在 overlay/zoom-overlay，
         ///   代码按名绑定）；
@@ -109,16 +109,16 @@ namespace SynergyUI
     ///   biology/barrier/spell 且层级序在前，根上深扫先命中卡面块（三钮绑不上）——绑定限定在 type 行内
     ///  （UIScreen.BindButtonUnder）；
     /// · 左栏新增风格筛选 field-art-style（烘焙 TMP 下拉）：选项=模型库现有世界观文件夹
-    ///  （生物=Humanoid+Monster 并集、结界=Building；MonsterRigAssets.WorldOf 按名回查），与搜索词 AND
-    ///   过滤立绘画廊；换卡型选择复位「全部」。法术立绘未备（现只有 Title 默认图）=无风格选项、整行隐藏；
+    ///  （生物=Humanoid+Monster 并集、建筑=Building；MonsterRigAssets.WorldOf 按名回查），与搜索词 AND
+    ///   过滤立绘画廊；换卡型选择复位「全部」。奇迹立绘未备（现只有 Title 默认图）=无风格选项、整行隐藏；
     ///   真机名单不带世界观（WorldOf 恒 null）同样无选项隐藏——要真机可用须让名单带上世界观。
     /// </summary>
     public sealed partial class CardComposerScreen : UIScreen
     {
         protected override string PrefabName => "CardUI";
         protected override string RootName => "card-composer";
-        // 业务类型（UI 维度，非裸 Cardtype）：生物 / 法术（一次性单发）/ 结界（耐久体）。
-        // 速度由免费额度按卡型默认分配（2026-10-15 定案）：法术=效果槽1+速2 / 结界=槽1+耐久+速1 / 生物=属性+攻+守。
+        // 业务类型（UI 维度，非裸 Cardtype）：生物 / 奇迹（一次性单发）/ 建筑（耐久体）。
+        // 速度由免费额度按卡型默认分配（2026-10-15 定案）：奇迹=效果槽1+速2 / 建筑=槽1+耐久+速1 / 生物=属性+攻+守。
         private enum CardKind { Creature, Spell, Enchantment }
 
         // 类型三钮（prefab 重做：三图标按钮取代 dropdown-cardtype；选中态=Outline 描边同 chips 视觉）。
@@ -126,8 +126,8 @@ namespace SynergyUI
         private static readonly (CardKind kind, string zh, string node)[] KindDefs =
         {
             (CardKind.Creature, "生物", "biology"),
-            (CardKind.Enchantment, "结界", "barrier"),
-            (CardKind.Spell, "法术", "spell"),
+            (CardKind.Enchantment, "建筑", "barrier"),
+            (CardKind.Spell, "奇迹", "spell"),
         };
 
         /// <summary>生物基础属性上限（2026-11-01 定案 9；2026-11-03 放宽 12；2026-11-14 用户定案放宽 99）：
@@ -205,7 +205,7 @@ namespace SynergyUI
         // ---- 左栏画廊（2026-10-21 回收式虚拟化：~103 贴片只保留可见格，滚动/换类型零重建） ----
         private RectTransform _galleryContent;
         private UiKit.RecycledList _galleryList;
-        private List<string> _artNames; // 立绘名数据源（2026-11-06 去占位：只列真实图——生物=模型立绘，法术/结界=Title）
+        private List<string> _artNames; // 立绘名数据源（2026-11-06 去占位：只列真实图——生物=模型立绘，奇迹/建筑=Title）
         private UInputField _artSearchField; // v2：左栏图库搜索（按立绘名子串过滤）
         private TMP_Text _galleryCount;      // v2：图库表头计数
         private string _galleryQuery = "";
@@ -329,7 +329,7 @@ namespace SynergyUI
             _artSearchField = FindInput("field-art-search");
             if (_artSearchField != null)
             {
-                Describe(_artSearchField, "图库搜索：按立绘名子串过滤（空=全量；生物=模型立绘，法术/结界=Title 默认图）");
+                Describe(_artSearchField, "图库搜索：按立绘名子串过滤（空=全量；生物=模型立绘，奇迹/建筑=Title 默认图）");
                 _artSearchField.onValueChanged.RemoveAllListeners();
                 _artSearchField.onValueChanged.AddListener(q => { _galleryQuery = q ?? ""; BuildArtGallery(true); });
             }
@@ -488,8 +488,8 @@ namespace SynergyUI
                 Describe(btn, captured switch
                 {
                 CardKind.Creature => "生物：有攻击/生命可参战，可挂自动效果（禁连接光环）",
-                CardKind.Spell => "法术：挂 1~3 个主动效果（施放时择一发动），速度=3−槽数动态算",
-                _ => "结界：耐久体，只挂自动效果与连接光环（禁主动）",
+                CardKind.Spell => "奇迹：挂 1~3 个主动效果（施放时择一发动），速度=3−槽数动态算",
+                _ => "建筑：耐久体，只挂自动效果与连接光环（禁主动）",
                 });
                 _kindButtons[captured] = btn;
             }

@@ -179,7 +179,7 @@ namespace CardCore
         {
             if (context.ElementPool == null || context.Payer == null) return false;
             var costArr = ElementCost.FromValue(cost.ManaType, cost.Value);
-            // 自动横置补足（2026-09-30）：与 GameActions.CanAfford / 出牌付费同口径
+            // 自动体力补足（2026-09-30）：与 GameActions.CanAfford / 出牌付费同口径
             return context.ElementPool.CanPayCostWithAutoTap(costArr, context.Payer);
         }
 
@@ -301,7 +301,7 @@ namespace CardCore
             if (need.Count == 0) return true;
             if (ctx?.Payer == null || ctx.ElementPool == null) return false;
 
-            // 现取现用（2026-10-11）：统一规划「钱包消耗+系统横置」并原子执行
+            // 现取现用（2026-10-11）：统一规划「钱包消耗+系统体力」并原子执行
             return ctx.ElementPool.TryPayBillWithAutoTap(need, ctx.Payer, "效果费");
         }
 
@@ -337,7 +337,7 @@ namespace CardCore
         /// 逐原子按其自身域解析目标执行（声明期预选目标按 atomIndex 沿用，不重选）；
         /// **任一原子执行失败（无有效目标）→ 整体返回 false**（2026-11-13 定案：代价执行失败=效果无效——
         /// 调用方（cast 付费步/EffectExecutionEngine）据此中止本卡效果；旧口径「该原子跳过、其余照常」
-        /// 会让响应窗内代价目标消失的第二张法术白嫖发动）。
+        /// 会让响应窗内代价目标消失的第二张奇迹白嫖发动）。
         /// </summary>
         public static async Cysharp.Threading.Tasks.UniTask<bool> PayPayloadsAsync(
             List<CostInstance> costs, CostContext ctx)

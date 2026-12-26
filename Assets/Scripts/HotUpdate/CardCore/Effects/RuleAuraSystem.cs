@@ -6,7 +6,7 @@ namespace CardCore
 {
     /// <summary>
     /// 范围光环系统（规则轴路线 B，2026-10-03 用户定案；2026-10-30 改名「范围光环」）：
-    /// ModifyGameRule 原子（str=规则短名）挂在**生物/结界卡**的登场效果上（2026-12-03 开放生物载体）
+    /// ModifyGameRule 原子（str=规则短名）挂在**生物/建筑卡**的登场效果上（2026-12-03 开放生物载体）
     /// ——载体入场结算时 Activate，此后该规则按 scope 生效（规则修改是非对称优势的对称面——
     /// CR 613.10 口径）。
     ///
@@ -15,7 +15,7 @@ namespace CardCore
     ///   异名可共存。旧「新光环激活→旧载体送墓」口径已废弃（2026-12-03）。
     ///   注意：卡组构筑**不再**硬限同名光环——允许带多张，只在添加时弹窗警告；本闸只在对局生效。
     /// - 持续永久 + 载体可被摧毁/无效：活性=实时查询（载体在战场且存活）——载体送墓/被摧毁
-    ///   （结界耐久归零 Smashed，V9.c 管线；生物死亡）/被效果无效（不入场）即失效，无需注销逻辑
+    ///   （建筑耐久归零 Smashed，V9.c 管线；生物死亡）/被效果无效（不入场）即失效，无需注销逻辑
     ///   （RuleHooks「状态无关件实时查询」惯例，同旧 RitualAuras 设计）。
     /// - 无方向箭头：不是 LinkAura（连接光环），范围光环不占连接位、不写 arrows。
     /// - 局重置回收（GameCore.Reset 组合根：槽位/各规则状态清空 + 替代件重挂——
@@ -99,7 +99,7 @@ namespace CardCore
         /// <summary>
         /// 激活范围光环（ModifyGameRuleHandler 调；2026-10-07 唯一性改版：**同名禁止、异名共存**——
         /// 2026-12-03 双方统一：同 ruleId 光环已活跃（载体在场）→ 拒绝激活（告警空转，不送墓任何旧光环，
-        /// 无论活跃载体属于哪一方）；异名 → 各自独立槽登记。载体可为生物/结界。
+        /// 无论活跃载体属于哪一方）；异名 → 各自独立槽登记。载体可为生物/建筑。
         /// 卡组面不硬限同名（构筑仅警告）——本口只兜对局中绕过同名闸的直投路径。
         /// scope=RuleAuraScope 序（缺省双方）。打出侧拦截见 GameActions 同名范围光环闸；
         /// 直投路径（教学 Seeder）由本拒绝兜底。
@@ -136,7 +136,7 @@ namespace CardCore
 
         /// <summary>同名范围光环打出闸（GameActions.PlayCard/PlayCardInResponse 消费，2026-10-07 唯一性定案；
         /// 2026-12-03 双方统一）：卡的任一光环投放原子步指向当前活跃范围光环（同名在场）→ true=禁止打出
-        /// （不分敌我——己方/对手的活跃载体都拦）；异名不受限。载体为生物/结界均同。
+        /// （不分敌我——己方/对手的活跃载体都拦）；异名不受限。载体为生物/建筑均同。
         /// 卡组构筑可带多张同 ID 光环（仅添加弹窗警告），本闸只在对局生效。
         /// 2026-10-31 阶段D：规则 id 改从行类型派生（RuleIdOfAtom）；表 EffectType 列未翻新
         /// 期间回落 str=规则短名（空 str 守卫保留——非规则原子不进 SlotOccupied 字典键）。</summary>
@@ -198,10 +198,8 @@ namespace CardCore
         public static void OnGameReset()
             => RuleAuraComponents.OnGameReset();
 
-        /// <summary>归土回合末复活（GameCore.OnTurnEnded 于延迟死亡之后显式调——2026-10-30 改版）：
-        /// 回合结束时从自己墓地复活一张费用≤己方绿色地牌数的生物（自动取费用最高者；容量满留墓地）。</summary>
-        public static void ReviveAtTurnEnd(Player turnPlayer)
-            => RuleAuraComponents.ReviveAtTurnEnd(turnPlayer);
+        // 归土仪典回合末复活（ReviveAtTurnEnd）已于 2026-12-25 定稿版随墓地区移除整链删除
+        //（GameCore.OnTurnEnded 调用点 / 表行 7e8d4aa8 / 合成器映射 / 训练卡同批退役）。
 
         /// <summary>规则光环作用范围中文（播报/UI 共用，2026-10-07 范围化定案）：按激活时选择的范围。
         ///（原改写仪典"仅持有者生效"硬编码口径退役——运行时一律 ScopeHits 按范围判定；
@@ -227,9 +225,8 @@ namespace CardCore
         // 窥渊仪典（LockRevealed：回合末随机展示对手手牌+锁定）2026-11-02 用户定案整链删除——
         // 常量/枚举位/类型映射/回合末结算块/GameCore 调用点/合成器映射同批退役
         //（锁定原子 LockCard 与锁定指示物独立存续，不受影响）。
-        public const string GraveyardPlay = "GraveyardPlay";         // 归土仪典（2026-10-30 改版：回合结束时从
-                                                                     // 自己墓地复活一张费用≤己方绿色地牌数的生物——
-                                                                     // 旧「墓地视手牌中使用」整链退役；短名承袭存量卡数据 str）
+        // 归土仪典（GraveyardPlay）2026-12-25 定稿版随墓地区移除整链删除——常量/类型映射/回合末结算块/
+        // GameCore 调用点/表行 7e8d4aa8/合成器映射同批退役。
         // 疾风仪典（CastSpeedUp）2026-10-31 整链删除——常量/类型映射/IsFixedBothRule 名单/
         // OnBoardActiveSpeedBonus 算速口（PendingEffect.Create 与 PushAttackDeclaration 两消费点）同批退役。
         // 轮回/时光仪典（DoubleTurn：双人连两回合）已删（2026-10-29 阶段3a）——额外回合改走
@@ -241,7 +238,7 @@ namespace CardCore
         // 连战改版（boss 战退役）零引用整链删除（常量/重挂注册/FatigueImmunityReplacement）。
 
         // ---- 负面光环仪典族已整族退役：毒蚀（CombatToxin 受伤叠毒素）/霜蚀（CombatFreeze
-        // 攻击后横置）2026-11-02 用户定案删除（无特色）——常量/枚举位/类型映射/
+        // 攻击后体力）2026-11-02 用户定案删除（无特色）——常量/枚举位/类型映射/
         // DamageEvent·AttackResolvedEvent 两钩/合成器映射同批退役；疫蚀 2026-10-09、
         // 眠蚀 2026-10-31 先行删除；舍身 2026-10-16 关键词化出族（GrantMartyrdom——
         // 2026-10-30 战斗法师改版后 MartyrdomRules 配对表亦退役）。----
@@ -297,7 +294,7 @@ namespace CardCore
         public const string DelayedDeathAura = "DelayedDeathAura";     // 延迟死亡
         public const string TopDeckAsHandAura = "TopDeckAsHandAura";   // 牌库顶当手牌
 
-        // ---- 铭刻（2026-10-31 新增，绿6 表行 759e17c5）：只作用于场上单位（战场卡——生物+结界）：
+        // ---- 铭刻（2026-10-31 新增，绿6 表行 759e17c5）：只作用于场上单位（战场卡——生物+建筑）：
         // 受光环影响一方的场上单位被添加指示物时，该次添加层数+1——角色/手牌/牌库的指示物
         // 不受影响；消费口=EntityEffectExtensions.AddCounters 咽喉（引擎/关键词/效果 handler
         // 全部加层入口共口）。系统指示物不加深（特殊裁定终稿：系统指示物不受影响——
@@ -326,7 +323,6 @@ namespace CardCore
             { AtomicEffectType.AuraSharedPain, BloodPact },
             { AtomicEffectType.AuraOverflowLife, HealOverflow },
             { AtomicEffectType.AuraDamageClamp, DamageCap },
-            { AtomicEffectType.AuraGraveRevive, GraveyardPlay },
             { AtomicEffectType.AuraBleed, HealInversion },
             { AtomicEffectType.AuraNoAttack, NoAttackAura },
             { AtomicEffectType.AuraNoGuard, NoGuardAura },
@@ -611,51 +607,6 @@ namespace CardCore
             }
         }
 
-        // ============ 归土仪典（2026-10-30 改版）：回合结束时，从自己墓地复活一张费用不大于
-        // 己方绿色地牌数量的生物（旧「每回合一次，墓地视手牌中使用」IPlaySource 配额链整删） ============
-        // 触发口=GameCore.OnTurnEnded 组合根显式调（不走事件订阅：订阅序相对 GameCore.OnTurnEnded
-        // 随局数漂移，先后无保证），排指示物倒数/延迟死亡之后——同回合末刚入墓的生物可被复活。
-        // 固定双方规则：双方各在自己回合末结算一次。候选=墓地生物且运行时费（mode 0）≤己方
-        // 绿色地牌数（0 费生物无绿地也可复活——费用不大于含等号）；自动取费用最高者（平局取
-        // 墓地序首位——无选择窗口）；入场经容量闸门：满则留在墓地。
-
-        internal static void ReviveAtTurnEnd(Player turnPlayer)
-        {
-            if (!RuleAuraSystem.ScopeHits(GraveyardPlay, turnPlayer)) return;
-            var core = GameCore.Instance;
-            var zm = core?.ZoneManager;
-            if (zm == null) return;
-
-            // 己方绿色地牌数（元素池内锁色=绿的地牌——持有口径，横置与否不计）
-            int greenLands = core.ElementPool.GetPool(turnPlayer)?.PooledCards
-                ?.Count(pc => pc != null && pc.LockedColor == ManaType.Green) ?? 0;
-
-            Card best = null;
-            float bestCost = -1f;
-            foreach (var c in zm.GetCards(turnPlayer, Zone.Graveyard))
-            {
-                if (!(c is IHasSupertype ht) || ht.Supertype != Cardtype.Creature) continue;
-                var data = (c as CardWrapper)?.GetData();
-                if (data == null) continue;
-                float cost = CardCostService.GetRuntimeCost(data, 0).Total;
-                if (cost > greenLands || cost <= bestCost) continue;
-                best = c;
-                bestCost = cost;
-            }
-            if (best == null) return;
-
-            if (!zm.TryMoveToBattlefield(best, turnPlayer, Zone.Graveyard))
-                return; // 入场容量满：卡留在墓地（来源即墓地，无移动）
-            best.SetController(turnPlayer);
-            EventManager.Instance.Publish(new KeywordAppliedEvent
-            {
-                Target = best,
-                Keyword = GraveyardPlay,
-                Detail = $"归土光环：{EffectText.Name(turnPlayer)} 回合结束——从墓地复活「{EffectText.Name(best)}」（费用 {bestCost:0.#} ≤ 绿色地牌 {greenLands}）",
-                Source = RuleAuraSystem.CarrierOf(GraveyardPlay),
-            });
-        }
-
         // ============ 牌库顶当手牌（2026-10-29 阶段3b，蓝12 表行 5d1a7907）：牌库作为出牌来源 ============
         // 受光环影响的一方可将牌库顶的卡当作手牌使用：PlayCard(fromZone: Deck) 经本来源授权放行
         //（不限额——与墓地 1 次/回合相对，牌库顶是流动窗口：打出后顶牌自动换新）；打出后照常
@@ -680,7 +631,7 @@ namespace CardCore
             public string RejectText => "该卡被锁定指示物锁定——暂不可打出";
         }
 
-        // ============ 禁魔/禁召令（2026-10-29 1b）：出牌类型闸——禁魔=不能施放法术；
+        // ============ 禁魔/禁召令（2026-10-29 1b）：出牌类型闸——禁魔=不能施放奇迹；
         // 禁召 2026-11-07 改版=不能施放攻击大于己方红色地牌数、或生命大于己方绿色地牌数的生物
         //（旧=全禁生物 → 2026-10-31 单阈值=属性>己方灰色地牌数） ============
 
@@ -690,7 +641,7 @@ namespace CardCore
                 => !(RuleAuraSystem.ScopeHits(NoSpellAura, player)
                      && card is CardWrapper w && w.GetData() is CardData d && d.Supertype == Cardtype.Spell);
 
-            public string RejectText => "禁魔令生效——不能打出法术";
+            public string RejectText => "禁魔令生效——不能打出奇迹";
         }
 
         private sealed class NoCreaturePlayRestriction : IPlayRestrictionWithReason

@@ -8,6 +8,17 @@ namespace CardCore.AI
 {
     /// <summary>
     /// 翠绿 AI（口径基准=docs/绿预组策略执行.md，2026-11-30）：
+    /// **2026-12-25 定稿版：角色技能系统已整链移除**——本策略原以英雄技能「牺牲」（0 费、每回合一次、
+    /// 每献 1 张 +1 临时灰）为循环引擎（献池地 → 归根回手 → 重铺 → 阿格洛斯）。技能退役后卡组内**没有任何
+    /// 牺牲手段**（「牺牲」C_AC7FC01F 仍在教学卡表，但不在翠绿预组 cardIds 里），因此：
+    ///   · WantHeroSkill / SkillBeforeCards 及 Judgments 里的 Force/Allow/OnActivated/HeroSkillTargets/
+    ///     HeroSkillTargetCap 六个 override 同批删除；SimpleAI 不再有技能动作源；
+    ///   · 固定线（FixedLines）里的「献」步由 `_t2Sacrificed/_t4Sacrificed/_loopSacrificedThisTurn` 等
+    ///     进度位放行——这些位原由 OnHeroSkillActivated 置位，现**无写入方（恒 false）**，固定线走到
+    ///     「献」步即 return null 回落权重出牌；「献后」分支（归根/回铺/阿格洛斯固定序）不可达。
+    ///     线路与进度位原样保留，等牺牲以何种形态回归（卡组/规则侧决定）后重接，不在本次改动里猜。
+    ///   · 归根（RecoverToHand）2026-12-25 起从**除外区**回手（弃牌/死亡/结算完的法术全部进除外区），
+    ///     本策略/ GreenPlan / 执行器里原读 Zone.Graveyard 的判据同批改读 Zone.Exile，方法名沿用。
     /// **启动项固定 + 启动后权重**（T 编号 = 全局回合刻度：先手 = TurnNumber，后手 = TurnNumber-1；
     /// T2/T4 = 后手全局 2/4 = 各自第 1/2 次行动；先手对应全局 1/3）：
     ///   · T2（tScale 1）：落 2 地 → 小精灵×2（各 −2 沃土）→ 牺牲 2 小精灵（2 彩）→ 沃土（6−4=2，2 彩付）
@@ -19,7 +30,7 @@ namespace CardCore.AI
     ///   · T5 及之后：旧循环形状保留（牺牲 → 归根 → 重铺 → 阿格洛斯），张数/目标按费用与权重。
     /// 绑定硬规则：没有归根不牺牲（最终发动入口执行）；归根每回合 ≤1 张且在牺牲后。
     /// 卡组（60，翠绿.json）：小精灵×19 / 沃土×19 / 归根×11 / 系命者·阿格洛斯×11；
-    /// 技能=牺牲（0 费，每回合一次，每献 1 张 +1 临时彩）。
+    /// 预组不再带 skillCardId（2026-12-25 删；上三条线是技能退役前的历史口径，保留作重接时的规格）。
     /// 地牌上限 16（11 起步 + 沃土抽牌继续涨）。
     /// </summary>
     public sealed partial class GreenRampStrategy : AiStrategy
@@ -41,21 +52,25 @@ namespace CardCore.AI
         private const string NameLifelinkNest = GreenPlan.NameLifelinkNest;
         private const string NameWorkerNest = GreenPlan.NameWorkerNest;
 
-        // 2026-11-16 固定序状态：T3 只下 1 只小精灵 + 1 张沃土；T5 只打 1 张沃土再牺牲。
-        // 进度状态全部是实例字段（2026-12-13 用户定案修绿镜像共用）：主题策略每次取用都是独立实例
+    // 2026-11-16 固定序状态：T3 只下 1 只小精灵 + 1 张沃土；T5 只打 1 张沃土再牺牲。
+    // 2026-12-25：下列 *Sacrificed* / LoopT5PostSacrifice / T7PostSacrifice / _loopSacrificeTurn 等
+    // 「已献」进度位的唯一写入方 OnHeroSkillActivated 已随英雄技能删除——现在恒 false、按回合复位照旧；
+    // 读它们的「献后」分支（FixedLines 的归根/回铺/阿格洛斯固定序、LandDiscard 的献后放开铺地）
+    // 不可达。保留只为牺牲回归后重接；重接时必须重新核对这些位的置位时点。
+    // 进度状态全部是实例字段（2026-12-13 用户定案修绿镜像共用）：主题策略每次取用都是独立实例
         // （AiStrategy.GreenRamp 取用口），镜像局两座各持一份。下面标「曾为 static」的 6 个字段此前跨实例
         // 共享——镜像局/先后局互相串状态。仅 _statGameSeq（进程级局序号）与 UseOptionExecutor（实验开关）
         // 仍为 static。
-        private int _loopT3Turn = -1;
-        private bool _loopT3Spirit;
-        private int _loopT5Turn = -1;
-        private bool _loopT5Bloom;
-        private bool _loopT5Sacrificed;
-        private bool LoopT5PostSacrifice; // T5 牺牲后：允许把沃土/小精灵也铺成地，只留 1 张归根（曾为 static，2026-12-13 改实例）
-        private bool _loopSacrificedThisTurn;
-        private int _loopSacrificeTurn = -1;
-        private bool _t7RefreshAgros;
-        private bool T7PostSacrifice; // T7+ 牺牲后：允许铺地/留一张守卫（曾为 static，2026-12-13 改实例）
+    private int _loopT3Turn = -1;
+    private bool _loopT3Spirit;
+    private int _loopT5Turn = -1;
+    private bool _loopT5Bloom;
+    private bool _loopT5Sacrificed;
+    private bool LoopT5PostSacrifice; // T5 牺牲后：允许把沃土/小精灵也铺成地，只留 1 张归根（曾为 static，2026-12-13 改实例；2026-12-25 起无写入方）
+    private bool _loopSacrificedThisTurn;
+    private int _loopSacrificeTurn = -1; // 2026-12-25 起无写入方
+    private bool _t7RefreshAgros;
+    private bool T7PostSacrifice; // T7+ 牺牲后：允许铺地/留一张守卫（曾为 static，2026-12-13 改实例；2026-12-25 起无写入方）
         private bool _t5AgrosCast;
         private bool _t1SpiritCast;
         private bool _t3SpiritCast;
@@ -64,11 +79,11 @@ namespace CardCore.AI
         // 旧实现读 `_t1SpiritCast/_t3SpiritCast/_t3BloomCast`：前两个从未赋值、且 `_t2SpiritsCast/_t4BloomCast`
         // 每回合开始时被重置 → 128/256/512/1024 四个位在交棒时恒 0，key 过滤名存实亡。
         private bool _segT1Done, _segT2Done, _segT3Done, _segT4Done;
-        // 2026-11-30 启动项状态：T2 两只小精灵 / T4 沃土#2 / T4 8 地已献
-        private bool _t2SpiritsCast;
-        private bool _t2Sacrificed;
-        private bool _t4BloomCast;
-        private bool _t4Sacrificed;
+    // 2026-11-30 启动项状态：T2 两只小精灵 / T4 沃土#2 / T4 8 地已献
+    private bool _t2SpiritsCast;
+    private bool _t2Sacrificed; // 2026-12-25 起无写入方（原由 OnHeroSkillActivated 置位）
+    private bool _t4BloomCast;
+    private bool _t4Sacrificed; // 2026-12-25 起无写入方（同上）
         private bool _t4LockSprites; // T4 献完 8 地后：2 小精灵锁在手牌，不铺地/不被权重打出（曾为 static，2026-12-13 改实例）
         private int _t4LandCap = 8;  // T4 地数封顶：归根后 8（等沃土#3 的 +2 凑到 10），沃土#3 结算后 10
                                     // 2026-12-04 试：7→8（后手 T6 要 11 池才够 15 费，9 地收尾时 T6 只有 10 池）
@@ -99,7 +114,7 @@ namespace CardCore.AI
         // GreenOptionExecutor mode 1/2/3（默认 false=纯脚本，行为零变化）。
         public static bool UseOptionExecutor;
         private bool _optionApplied; // 本回合 option 已**成功**（封本回合脚本固定步与牺牲插入）
-        private bool _optionTried;   // 本回合 option 已**尝试过**（成败都不重试——防技能横置后二次进段报 norow）
+    private bool _optionTried;   // 本回合 option 已**尝试过**（成败都不重试——原防技能横置后二次进段报 norow）
         private bool _payoffPending; // v16 两段式：Payoff Setup 已成功，兑现点（CastPayoff）逐拍重试中
         private bool _payoffFailLogged; // 兑现点首拍失败已记日志（防逐拍刷屏）
 
@@ -130,50 +145,12 @@ namespace CardCore.AI
         /// 地数不够 3 块以上，沃土 6 费根本开不出来）。</summary>
         private const int EarlyFill = 6;
 
-        public override string Key => "green";
-        public override string DisplayName => "绿慢速";
+    public override string Key => "green";
+    public override string DisplayName => "绿慢速";
 
-        // ======================================== 技能：牺牲 ========================================
-
-        /// <summary>技能=牺牲（自选**任意数量**己方单位/地牌送墓，每张 +1 临时灰元素——2026-12-23 D1 前为万能彩）。
-        /// 三种时机：① 地牌池里躺着核心组件（被成长随机拉进去的）→ 全祭掉救人；
-        /// ② **轮转补费**（2026-11-15 用户口径）：`横置地 → 牺牲得 1 彩（腾出 1 槽）→ 手牌补一块地`，
-        ///    一张地出两份费，专门用来凑「就差 1~3 点」的成长/保命件；
-        /// ③ 槽位已满（铺不进新地）时同理：祭一块横置地，下一步 PlayLands 立刻补回来。</summary>
-        public override bool WantHeroSkill(GameCore core, Player me)
-        {
-            EnsureTurnState(core, me);
-            // A 方案实验：option 段内牺牲已由执行器完成，本回合不再让脚本技能插队（防双牺牲）。
-            if (UseOptionExecutor && _optionApplied) return false;
-            // 2026-12-02 R7：入口闸就绪时脚本技能不得先横置（交给执行器献）；_optionTried 后放行保 fallback。
-            if (UseOptionExecutor && !_optionTried)
-            {
-                int ot = ReferenceEquals(core.Player1, me) ? core.TurnEngine.TurnNumber : core.TurnEngine.TurnNumber - 1;
-                if (OptionGateReady(core, me, ot)) return false;
-            }
-            if (!base.WantHeroSkill(core, me)) return false;
-            // 2026-11-30 启动项：T2 两只小精灵后献 2 小精灵；T4 沃土#2（8 地）后献 8 地。
-            if (IsLoopDeck(core, me) && IsStartupSacrificeReady(core, me)) return true;
-            // T1/T3 固定步骤期间不牺牲（第一次跳费只靠小精灵/沃土）。
-            if (IsLoopDeck(core, me) && TurnScale(core, me) < 5) return false;
-            // T3 循环卡组只走“小精灵→沃土”，不牺牲。
-            if (IsLoopDeck(core, me) && TurnScale(core, me) == 3) return false;
-            // 2026-11-30 启动后循环（T5 及之后）：有归根 + 可献材料就献；张数由 HeroSkillTargetCap 管。
-            if (IsLoopDeck(core, me) && TurnScale(core, me) >= 5
-                && !_loopSacrificedThisTurn
-                && HandCopies(core, me, NameReturn) > 0
-                && (SpiritsOnField(core, me) > 0 || PoolCount(core, me) > 0 || AgrosOnField(core, me) > 0))
-            {
-                // 2026-12-01 用户口径（T6 固定序「沃土 → 2 小精灵 → 牺牲 → 归根 → 阿格洛斯」）：
-                // 固定段没走完前两步就不许发动技能（这是 UseHeroSkill 的 want 路径，实测正是它抢先
-                // 在第一步就把小精灵/池献掉，导致小精灵步与归根/阿格洛斯整段打不出来）。
-                if (TurnScale(core, me) == 5 && T6KeyReady(core, me) && _t6Step < (ReferenceEquals(core.Player1, me) ? 1 : 2)) return false;
-                // 2026-11-30：不在这里置 _loopSacrificedThisTurn（避免 SkillBeforeCards 的 Force 先置位、
-                // UseHeroSkill 里的 Want/Force 再看到已置位而拒绝发动）；成功时由 OnHeroSkillActivated 置位。
-                return true;
-            }
-            return false;
-        }
+    // ======================================== 技能：牺牲（已退役 2026-12-25） ========================================
+    // WantHeroSkill / SkillBeforeCards 两个 override 已随角色技能系统删除（原「牺牲=任意数量己方单位/地牌
+    // 送墓、每张 +1 临时灰」的三种时机：救核心/轮转补费/槽满腾位——现无技能动作源，见类头注）。
 
         /// <summary>攻击目标（2026-11-15 用户口径）：**系命单位只打「护甲吃不满」的目标**——
         /// 否则伤害全被护甲吃掉，一点血都吸不到。优先打脸（角色没护甲时），其次挑护甲 &lt; 攻击力的生物。</summary>
@@ -205,8 +182,9 @@ namespace CardCore.AI
             return base.PickAttackTarget(core, me, unit, opp);
         }
 
-        /// <summary>主动技能闸（2026-11-15 用户口径）：**「牺牲」只在脚本回合（T5/T7）允许发动**，
-        /// 其它回合一律拦下——启发式会一次烧 3 张（小精灵×2 + 归根），把循环材料全烧光。</summary>
+        /// <summary>场上能力/自愿桶发动闸（2026-11-15 用户口径）：母巢主动召唤有单位区余量才发动。
+        /// 原「牺牲只在脚本回合允许发动」的分支（isSacrifice × 刻度 × 归根在手）随 2026-12-25 英雄技能
+        /// 退役删除——「牺牲」不再是场上主动/自愿桶来源，卡组内无此效果。</summary>
         public override bool AllowVoluntaryActivation(GameCore core, Player me, Card source, string effectName)
         {
             // 2026-11-16：母巢主动召唤——有剩余费就出母巢，但**召唤数量会把己方生物挤满单位区时不发动**
@@ -215,71 +193,10 @@ namespace CardCore.AI
             if (nestName == NameBattleNest) return HasSummonRoom(core, me, 5);
             if (nestName == NameLifelinkNest) return HasSummonRoom(core, me, 3);
             if (nestName == NameWorkerNest) return HasSummonRoom(core, me, 2);
-
-            bool isSacrifice = (effectName != null && (effectName.Contains("牺牲") || effectName.Contains("送墓")))
-                               || (source != null && NameOf(source) == "牺牲");
-            // 牺牲和归根绑定（启动后循环）：T5 起没有归根就不牺牲；T2/T4 启动段的牺牲不在此限
-            // （T2 是 2 小精灵→2 彩→沃土；T4 由 IsStartupSacrificeReady 自己查归根）。
-            if (isSacrifice && TurnScale(core, me) >= 5 && HandCopies(core, me, NameReturn) == 0) return false;
-            // 2026-11-30 启动项（T2/T4）：就绪即允许，不受旧 <5 闸限制。
-            if (isSacrifice && IsStartupSacrificeReady(core, me)) return true;
-            // T7+ 自愿牺牲：只要手里有归根就允许，并在技能入口置状态（不依赖目标选择回调）。
-            if (isSacrifice && TurnScale(core, me) >= 7)
-            {
-                // 2026-11-30：不在这里置 _loopSacrificedThisTurn（避免 SkillBeforeCards 的 Force 先置位、
-                // UseHeroSkill 里的 Want/Force 再看到已置位而拒绝发动）；成功时由 OnHeroSkillActivated 置位。
-                return true;
-            }
-            // 2026-11-30 启动后循环（T5 及之后）：有归根 + 可献材料就允许；张数由 HeroSkillTargetCap 管。
-            if (isSacrifice && TurnScale(core, me) >= 5
-                && !_loopSacrificedThisTurn
-                && HandCopies(core, me, NameReturn) > 0
-                && (SpiritsOnField(core, me) > 0 || PoolCount(core, me) > 0 || AgrosOnField(core, me) > 0))
-            {
-                // 2026-11-30：不在这里置 _loopSacrificedThisTurn（避免 SkillBeforeCards 的 Force 先置位、
-                // UseHeroSkill 里的 Want/Force 再看到已置位而拒绝发动）；成功时由 OnHeroSkillActivated 置位。
-                return true;
-            }
-            if (!isSacrifice) return true;
-            return false;
+            return true;
         }
 
-        /// <summary>救核心要先于出牌（否则核心地牌会被当成普通地继续产色/被忽略）。</summary>
-        public override bool SkillBeforeCards(GameCore core, Player me)
-        {
-            // 2026-12-01 用户口径（T6 固定序「沃土 → 2 小精灵 → 牺牲 → 归根 → 阿格洛斯」）：
-            // 固定段还没走到牺牲步（`_t6Step < 2`）之前**不许技能抢跑**——否则牺牲一上来就把池/场吃空，
-            // 2 小精灵步永远打不出来（实测 T6 第一个动作就是牺牲）。
-            if (TurnScale(core, me) == 5 && T6KeyReady(core, me) && _t6Step < (ReferenceEquals(core.Player1, me) ? 1 : 2)) return false;
-            // A 方案实验：option 段内牺牲已由执行器完成，本回合不再让脚本技能抢跑。
-            if (UseOptionExecutor && _optionApplied) return false;
-            // T5 固定牺牲必须先于任何出牌（包括归根）。
-            if (ForceHeroSkill(core, me)) return true;
-            // 2026-11-30 用户口径：**先牺牲、后归根是固定动作对**——T5 起手里有归根 + 可献材料时，
-            // 技能必须先于出牌（尤其不能先打归根，否则变成纯回收）。
-            // 例外：T6 起「先成长，再牺牲」——手里有沃土且地没到 11 时，先打沃土（+2 地）再牺牲。
-            if (TurnScale(core, me) >= 5 && HandCopies(core, me, NameReturn) > 0
-                && (PoolCount(core, me) > 0 || SpiritsOnField(core, me) > 0 || AgrosOnField(core, me) > 0))
-            {
-                // 2026-12-01 用户口径：T6 key = **池中有阿格洛斯**（T6 不新增 key）；池里没有就交权重，不强行。
-                if (TurnScale(core, me) == 5 && !_t6KeyOk) return false;
-                if (HandCopies(core, me, NameBloom) > 0 && TotalLands(core, me) < LandTarget
-                    && AnyBloomAffordable(core, me)) return false;
-                return true;
-            }
-            // T5 沃土之前不允许技能抢跑，否则会先牺牲、沃土永远打不出来。
-            if (IsLoopT5(core, me) && !_loopT5Bloom) return false;
-            // T3 循环卡组不牺牲，先出小精灵/沃土。
-            if (IsLoopDeck(core, me) && TurnScale(core, me) == 3) return false;
-            // T5 全取循环：沃土打完后，牺牲必须先于归根。
-            if (IsLoopT5(core, me) && _loopT5Bloom && !_loopT5Sacrificed
-                && HandCopies(core, me, NameReturn) > 0) return true;
-            // 脚本 T7（2026-11-15 用户口径）：**先出牌、后牺牲**——必须先打小精灵+回收把 3 块地横置出来，
-            // 牺牲才拿得到「已横置的地」；否则一上来就祭，只能祭到没横置的地（净 0）或小精灵（+1）。
-            // 2026-11-15：脚本回合一律「先出牌、后牺牲」（T3 也一样——先打小精灵+沃土把地横置出来）。
-            if (InScriptTurn(core, me, out _)) return false;
-            return CoreStuckInPool(core, me).Count > 0;
-        }
+        // SkillBeforeCards override 已随角色技能系统删除（原口径：救核心/固定牺牲先于出牌）。
 
         /// <summary>响应窗（2026-11-15 用户口径）：**虚化必须在对手回合打出**。
         /// 指示物是「自己回合结束清一层」——自己回合上等于白给（撑不到对手回合）。
@@ -304,7 +221,7 @@ namespace CardCore.AI
                     var guardOpt = options.FirstOrDefault(o =>
                         o != null && o.Kind == ResponseOption.ResponseKind.GuardAbility
                         && ReferenceEquals(o.SourceCard, assigned));
-                    if (guardOpt != null && assigned.IsAlive && !assigned.IsTapped()) return guardOpt;
+                    if (guardOpt != null && assigned.IsAlive && assigned.CanSpendStamina(StaminaRules.GuardCost)) return guardOpt; // 守卫体力闸（原 !IsTapped，2026-12-25 改）
                 }
             }
 
@@ -333,9 +250,10 @@ namespace CardCore.AI
         //   T3：小精灵 → 沃土（卡齐才走）
         //   T5：小精灵（首卡，−2 给归根）→ 牺牲小精灵（+1 彩）→ 归根（4−2=2，捞回 3 张）→ 落地 1
         //   T7：小精灵 → 牺牲 4 → 落 4 → 暗影豹（卡齐才走）
-        // 脚本只改「分数/牺牲目标」，动作仍由引擎逐个执行，因此不会与费用/目标域校验冲突。
+        // 脚本只改「分数」（牺牲目标选择已随 2026-12-25 英雄技能退役），动作仍由引擎逐个执行，
+        // 因此不会与费用/目标域校验冲突。
         // 2026-11-15 补（T5 循环落地）：脚本回合内 小精灵/归根/虚化 各留一张在手里（多册才铺地），
-        // 归根一回合只打一张且墓地 ≥3 才打（否则白扔 4 费、把对手回合贴虚化的钱烧光）。
+        // 归根一回合只打一张且除外区（原墓地）≥3 才打（否则白扔 4 费、把对手回合贴虚化的钱烧光）。
 
     }
 }

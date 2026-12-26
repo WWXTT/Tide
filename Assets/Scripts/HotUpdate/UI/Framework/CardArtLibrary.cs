@@ -12,7 +12,7 @@ namespace SynergyUI
     ///      战场模型来自不同文件夹；模型同名命中而卡面落 ICON/占位时两者不一致）；
     ///   ② 兜底 UI 立绘：Assets/Art/Icons/{name}.png（少数非模型卡/旧卡仍走 UI 图标）。
     /// 结果按名缓存（含失败 null，防逐卡重试）。
-    /// 2026-10-15：法术/结界无合适立绘（缺省空白不放图）——本库只服务生物立绘，缺省 Title 常量已退役。
+    /// 2026-10-15：奇迹/建筑无合适立绘（缺省空白不放图）——本库只服务生物立绘，缺省 Title 常量已退役。
     /// </summary>
     public static class CardArtLibrary
     {

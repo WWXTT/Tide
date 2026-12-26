@@ -32,9 +32,9 @@ namespace SynergyUI
 
         // 2026-10-13 立绘随卡类型定案：生物=模型库模型名（卡面立绘+战场 3D 同名双源；2026-12-09 起模型库
         // = Assets/Art/SyntyMonsters，旧方块库 YGOMonstersRig 已移除）；
-        // 法术/结界：2026-10-15 曾=无合适立绘（画廊无选项）→ 2026-11-06 改为各一张默认图 Title；
-        // 2026-12-09 结界增建筑库（Assets/Art/SyntyMonsters/Building，塔/基站——Title 之外逐个列出，
-        // 卡面立绘+战场建筑同名双源，MonsterRigAssets.BuildingNames）；法术仍只有 Title。
+        // 奇迹/建筑：2026-10-15 曾=无合适立绘（画廊无选项）→ 2026-11-06 改为各一张默认图 Title；
+        // 2026-12-09 建筑增建筑库（Assets/Art/SyntyMonsters/Building，塔/基站——Title 之外逐个列出，
+        // 卡面立绘+战场建筑同名双源，MonsterRigAssets.BuildingNames）；奇迹仍只有 Title。
         // 2026-10-21 虚拟化：贴片结构建一次（MakeArtTile 工厂——2026-12-09 换肤起=克隆烘焙模板
         // art-gallery/Content/tpl-tile），数据/高亮反复绑（BindArtTile）——
         // 换类型才重铺，载入/新建卡只重绑可见格（滚动位置不再被重置）。
@@ -56,10 +56,10 @@ namespace SynergyUI
             }
             else
             {
-                // 2026-11-06 默认图定案：法术/结界各一张默认图 Title（Assets/Art/Icons/Title.png——
+                // 2026-11-06 默认图定案：奇迹/建筑各一张默认图 Title（Assets/Art/Icons/Title.png——
                 // ACard.prefab 同图已烘为两类型块的立绘占位，未选时卡面回落同一张图）
                 if (ArtNameMatches("Title", _galleryQuery, _artStyle)) _artNames.Add("Title");
-                // 2026-12-09 结界建筑库：结界类型在 Title 之后列出建筑（立绘=库内同名 png，战场=同名建筑）
+                // 2026-12-09 建筑建筑库：建筑类型在 Title 之后列出建筑（立绘=库内同名 png，战场=同名建筑）
                 if (_kind == CardKind.Enchantment)
                     foreach (var n in Tide.HotUpdate.MonsterRigAssets.BuildingNames())
                         if (ArtNameMatches(n, _galleryQuery, _artStyle)) _artNames.Add(n);
@@ -86,7 +86,7 @@ namespace SynergyUI
 
         /// <summary>风格下拉选项换源（换卡型时）：首项「全部」+ 当前画廊名单里出现过的世界观
         /// （<see cref="ArtStyleWorldsOf"/>），选择复位「全部」（不同卡型的世界观集不同，如 Kaiju 只有生物）。
-        /// 无风格可选=整行隐藏且不限风格——法术立绘未备（现只有 Title 默认图，2026-12-10 现不管）、
+        /// 无风格可选=整行隐藏且不限风格——奇迹立绘未备（现只有 Title 默认图，2026-12-10 现不管）、
         /// 真机名单不带世界观、下拉缺失三种情况同一表现。</summary>
         private void SyncArtStyleOptions()
         {
@@ -100,7 +100,7 @@ namespace SynergyUI
             _artStyleForKind = _kind;
             _artStyle = "";
             var options = new List<string> { ArtStyleAll };
-            // 法术立绘未备（现只有 Title，无风格可言）=不加选项；生物=false 取生物名单、结界=true 取建筑名单
+            // 奇迹立绘未备（现只有 Title，无风格可言）=不加选项；生物=false 取生物名单、建筑=true 取建筑名单
             if (_kind != CardKind.Spell) options.AddRange(ArtStyleWorldsOf(_kind == CardKind.Enchantment));
             _artStyleDrop.SetOptions(options, 0); // notify=false：换型复位不回调（画廊由调用方铺）
             if (_artStyleRow != null) _artStyleRow.gameObject.SetActive(options.Count > 1);
@@ -114,7 +114,7 @@ namespace SynergyUI
         }
 
         /// <summary>风格下拉的世界观选项（去重、Ordinal 排序）：building=false 取生物名单（Humanoid+
-        /// Monster 两类的世界观并集——同世界观的人类与怪物归同一风格）/ true 取结界建筑名单（Building）。
+        /// Monster 两类的世界观并集——同世界观的人类与怪物归同一风格）/ true 取建筑建筑名单（Building）。
         /// 按名回查 <see cref="Tide.HotUpdate.MonsterRigAssets.WorldOf"/>：选项跟着库内现有文件夹走；
         /// 查不到世界观的名字不计入（真机平铺名单=空表）。internal（2026-12-10）：编辑器探针按目录对账。</summary>
         internal static List<string> ArtStyleWorldsOf(bool building)
@@ -304,7 +304,7 @@ namespace SynergyUI
 
             // 减费三选一保存闸（2026-11-02 定案·单源=EffectComposerScreen.DiscountConflictOf）：
             // ① 同一效果只能三选一（有限分支/自由分支/代价）；② 并列两效果禁代价；
-            // ③ 光环类（生物/结界载体的范围光环/连接光环/仪典行）禁代价；④ 代价行全价 ≤3
+            // ③ 光环类（生物/建筑载体的范围光环/连接光环/仪典行）禁代价；④ 代价行全价 ≤3
             //（2026-11-03 收回——当日放宽 4 作废）。
             string discountConflict = EffectComposerScreen.DiscountConflictOf(_card);
             if (discountConflict != null)
@@ -333,7 +333,7 @@ namespace SynergyUI
             }
 
             // 形状拦截（2026-10-15 深夜三类卡改版）：
-            // 法术=主动 1~3（总效果数 ≤4）；结界=主动全拒。
+            // 奇迹=主动 1~3（总效果数 ≤4）；建筑=主动全拒。
             if (_kind == CardKind.Spell)
             {
                 int count = _card.Effects?.Count ?? 0;
@@ -343,14 +343,14 @@ namespace SynergyUI
                     int t = e?.TriggerTiming ?? -1;
                     if (t != (int)TriggerTiming.Activate_Active && t != (int)TriggerTiming.Activate_Instant)
                     {
-                        ShowToast($"法术效果「{e.DisplayName ?? e.Id}」须为主动效果（法术只挂主动，自动/触发/响应式不收）");
+                        ShowToast($"奇迹效果「{e.DisplayName ?? e.Id}」须为主动效果（奇迹只挂主动，自动/触发/响应式不收）");
                         return;
                     }
                     activeCount++;
                 }
                 if (count < 1 || count > 4 || activeCount < 1 || activeCount > 3)
                 {
-                    ShowToast($"法术须挂 1~3 个主动效果（现 {activeCount}——施放时择一发动）");
+                    ShowToast($"奇迹须挂 1~3 个主动效果（现 {activeCount}——施放时择一发动）");
                     return;
                 }
             }
@@ -362,24 +362,24 @@ namespace SynergyUI
                     if (t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
                         || t == (int)TriggerTiming.Activate_Response)
                     {
-                        ShowToast($"结界效果「{e.DisplayName ?? e.Id}」为主动效果——结界只挂自动/光环（2026-12-03 用户确认）");
+                        ShowToast($"建筑效果「{e.DisplayName ?? e.Id}」为主动效果——建筑只挂自动/光环（2026-12-03 用户确认）");
                         return;
                     }
                 }
             }
 
-            // 法术禁挂光环（2026-10-15 改版；2026-12-13 连接光环开放生物载体）：聚合后卡面带光环
-            //（箭头/scope=0 连接条目）的只有法术不准保存——生物与结界同规放行。
+            // 奇迹禁挂光环（2026-10-15 改版；2026-12-13 连接光环开放生物载体）：聚合后卡面带光环
+            //（箭头/scope=0 连接条目）的只有奇迹不准保存——生物与建筑同规放行。
             bool hasConnectionAura = _card.ArrowDirections != HexDirection.None
                 || (_card.LinkAuras != null && _card.LinkAuras.Any(a => a != null && a.scope <= 0));
             if (_kind == CardKind.Spell && hasConnectionAura)
             {
-                ShowToast("法术只挂主动效果——移除光环后保存");
+                ShowToast("奇迹只挂主动效果——移除光环后保存");
                 return;
             }
 
             // 槽位容量闸（2026-10-16 槽位化定案：生物 主动1/光环0~1（连接或范围）/自动1/关键词3+攻守开关；
-            // 结界 光环恰好1/自动2——2026-12-03 生物开放范围光环，2026-12-13 连接光环同开放）
+            // 建筑 光环恰好1/自动2——2026-12-03 生物开放范围光环，2026-12-13 连接光环同开放）
             if (_kind == CardKind.Creature)
             {
                 if (ActiveEffectCount > 1)
@@ -414,22 +414,22 @@ namespace SynergyUI
             {
                 if (AuraEffectCount == 0)
                 {
-                    ShowToast("结界必须恰好 1 个光环效果（规则或连接）——点被动区选中后从右栏挂载");
+                    ShowToast("建筑必须恰好 1 个光环效果（规则或连接）——点被动区选中后从右栏挂载");
                     return;
                 }
                 if (AuraEffectCount > 1)
                 {
-                    ShowToast($"结界光环槽恰好 1（现 {AuraEffectCount} 个）——删除多余光环后保存");
+                    ShowToast($"建筑光环槽恰好 1（现 {AuraEffectCount} 个）——删除多余光环后保存");
                     return;
                 }
                 if (AutoEffectCount > 2)
                 {
-                    ShowToast($"结界自动槽 0~2（现 {AutoEffectCount} 个）——删除多余自动效果后保存");
+                    ShowToast($"建筑自动槽 0~2（现 {AutoEffectCount} 个）——删除多余自动效果后保存");
                     return;
                 }
                 if (ActiveEffectCount > 0)
                 {
-                    ShowToast($"结界禁主动（现 {ActiveEffectCount} 个主动效果）——删除后保存");
+                    ShowToast($"建筑禁主动（现 {ActiveEffectCount} 个主动效果）——删除后保存");
                     return;
                 }
             }

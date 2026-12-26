@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -60,7 +61,7 @@ namespace SynergyUI
         /// ①**跳过 NM（CardName）段**：名称不参与功能身份（类注释口径：名字不同但功能相同 = 重复）；
         /// ②**补 AB 段（攻/守资格）**：功能字段但 HashCard 历史未含（ID 冻结不改口径），
         /// 只差攻/守资格的同身材卡不是「一模一样」（火灵·攻/守实测同封印的误报源）；
-        /// ③**补 D（结界耐久）/SPD（法术提速）段**：同样是功能字段且 HashCard 未含——耐久 2/4 的
+        /// ③**补 D（建筑耐久）/SPD（奇迹提速）段**：同样是功能字段且 HashCard 未含——耐久 2/4 的
         /// 两张碑不是同一张卡（2026-11-13 全库清重复时补：否则会把「同效果不同耐久」误判成重复）。
         /// HashCard 口径零改动（卡 id / 存量身份不漂移）；SealCard 不落盘，仅查重比对用。</summary>
         public static string SealCard(CardData card)
@@ -71,6 +72,9 @@ namespace SynergyUI
             sb.Append("SPD:").Append(card.SpeedBonus).Append('|');
             sb.Append("AB:").Append(card.AttackAbility ? 1 : 0).Append(',')
               .Append(card.GuardAbility ? 1 : 0).Append('|');
+            // 体力（2026-12-25 定稿版）：功能字段，HashCard 历史未含——只差体力的两张卡不是同一张卡。
+            if (card.Supertype == Cardtype.Creature)
+                sb.Append("S:").Append(Math.Max(1, card.Stamina ?? 1)).Append('|');
             // 测试/夹具四色地（2026-11-15）：四色产色是功能身份——与同身材白板区分，防查重误报。
             // 正常卡表不填（空段不写，存量 Seal 零漂移）。
             if (card.TestLandColors != null && card.TestLandColors.Count > 0)
@@ -301,9 +305,6 @@ namespace SynergyUI
             // 表达式=不同内容哈希（防「同 ID 异值」撞指纹）。计价不读它们（定价恒按 value 名义值）。
             if (a.valueMax != 0) sb.Append(",vmax=").Append(a.valueMax);
             if (!string.IsNullOrEmpty(a.valueExpr)) sb.Append(",vexpr=").Append(a.valueExpr);
-            // 死亡计数增幅开关（2026-11-20 原子属性化）：非默认才入哈希（按值省略——存量零漂移）；
-            // 同 refId 开/关增幅=不同内容指纹（漂移检测可见）。
-            if (a.deathToll) sb.Append(",dt=1");
             AppendBranch(sb, a.branch);
         }
 

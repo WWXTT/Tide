@@ -86,7 +86,7 @@ namespace CardCore.AI.NeuralEnv
             int coloredNeed = 0;
             foreach (var c in cost.NonzeroColors())
             {
-                if (c == ManaType.Any || c == ManaType.Gray) continue;
+                if (c == ManaType.Gray) continue;
                 int have = (int)Math.Floor(byColor.GetValueOrDefault(c));
                 int n = (int)Math.Ceiling(cost[c]) - have;
                 if (n > 0) { need[c] = n; coloredNeed += n; }

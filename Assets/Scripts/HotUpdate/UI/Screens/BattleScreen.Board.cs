@@ -188,10 +188,8 @@ namespace SynergyUI
         // BattleFxOp（PhaseAnnounce/DeckMark/KeywordBurst/CounterBurst）经 LocalFilmSource.Present
         // 路由——轮内挂帧随播/轮外即时执行；执行侧=BattleFxOpExecutor（PlaybackFx ref 口同实现）。
 
-        /// <summary>角色【发动】键高亮门禁（2026-10-16 三键改版）：有技能卡且挂主动效果；
-        /// 深判定（费用/每回合一次/阶段）留引擎在发动时裁决，拒绝走点击 toast。</summary>
-        private bool HeroHasActivatableSkill()
-            => HeroSkillSystem.SkillEffectsOf(HeroSkillSystem.ResolveSkillCard(Core, P1)).Count > 0;
+        /// <summary>角色【发动】键高亮门禁：2026-12-25 定稿版删除角色技能系统后恒 false（发动键不再点亮）。</summary>
+        private bool HeroHasActivatableSkill() => false;
         // ---- 悬停族转发桩（2026-10-18 拆分——单源在 BattleHoverInfoProvider，屏内调用点零改动） ----
         private static bool TryParseTile(string hitName, out int x, out int z)
             => BattleHoverInfoProvider.TryParseTile(hitName, out x, out z);
@@ -211,7 +209,7 @@ namespace SynergyUI
             CloseDeckPreview(); // 旧牌库预览条随 2026-11-03 牌组进 Information 退役——留收口兜底（恒空转）
 
             // 目标请求的盘面候选（场上单位/角色格——RegionTargetSelector 路由拆分·2026-12-20；压缩区域
-            // 候选（墓地/元素池等）仍走列表不经此）由棋盘点选接管：先于普通格路由消费点击，并经请求
+            // 候选（元素池/手牌/除外区等）仍走列表不经此）由棋盘点选接管：先于普通格路由消费点击，并经请求
             // 候选表校验被点格（TryPickBoardTarget 只认候选格——非法格无效不选中）；单目标点格即确认，
             // 多目标点格=切换选中、走「确定」；选择期其余棋盘点击一律吞掉，避免误触普通操作。箭头（效果
             // 来源→指针）与候选波由选择器自身逐帧绘制，不经本路由。放地/出牌选格走 BattleCellPicker，
@@ -306,10 +304,11 @@ namespace SynergyUI
             }
             CloseRegion();
         }
-        /// <summary>特殊格点击：墓地/除外/发动区/卡组/额外区→Information 查阅窗；角色格→技能详情+操作组。
-        /// 2026-10-17 点击门槛（用户定案）：墓地/除外须有卡才开列表面（无卡=点击无反馈，信息走悬停）；
+        /// <summary>特殊格点击：除外/发动区/卡组/额外区→Information 查阅窗；角色格→技能详情+操作组。
+        /// 2026-10-17 点击门槛（用户定案）：除外须有卡才开列表面（无卡=点击无反馈，信息走悬停）；
         /// 卡组是隐藏区，只有存在被展示的卡（RevealRules 信息轴）才开——列表只列被展示的卡。
-        /// 额外区（2026-10-22 衍生物模板区·原技能格位）：有模板卡才开（同墓地/除外门槛）。
+        /// 额外区（2026-10-22 衍生物模板区·原技能格位）：有模板卡才开（同除外门槛）。
+        /// 墓地格分支已随 2026-12-25 定稿版墓地区移除整删（CellRole.Graveyard 枚举位已删，(6,1)/(0,5) 为缺口）。
         /// 卡组有诅咒/祝福标记卡时优先开标记预览条（2026-10-26——复用目标选中栏，OpenDeckPreview）。</summary>
         private void HandleZoneCellClick(CellRole role, int ownerIdx)
         {
@@ -317,9 +316,6 @@ namespace SynergyUI
             if (owner == null) return;
             switch (role)
             {
-                case CellRole.Graveyard:
-                    if (ZoneCount(owner, Zone.Graveyard) > 0) OpenInformation(Zone.Graveyard, owner); // 2026-11-03：改 Information 窗（原 Region 浏览）
-                    break;
                 case CellRole.Exile:
                     if (ZoneCount(owner, Zone.Exile) > 0) OpenInformation(Zone.Exile, owner);
                     break;
@@ -349,7 +345,7 @@ namespace SynergyUI
         }
         /// <summary>格前【攻击】键入口（2026-10-15 三键改版；原「点单位格直达」链路原样沿用）：
         /// 主阶段直达 3D 箭头选目标（横置/攻 0 门禁在 OnClickMyUnit 内 toast）；
-        /// 结界等非生物单位无攻击宣言。教学期门禁照旧。</summary>
+        /// 建筑等非生物单位无攻击宣言。教学期门禁照旧。</summary>
         private void ShowUnitActions(BattleCardView card, int x, int z)
         {
             if (IsTargetSelecting()) return; // 选择期点击=目标语义（两语义裁定）

@@ -54,10 +54,10 @@ namespace CardCore.Editor
             NetEventProjector.Enable();
             try
             {
-                var deck = AiBattleE2E.LoadStandardDeck();
+                var deck = CardCatalog.LoadAll().Take(GameCore.DeckMaxCards).ToList(); // 2026-12-26：NeuralAI/AiBattleE2E 已删，原 LoadStandardDeck 口径内联
                 if (deck == null || deck.Count == 0)
                 {
-                    Debug.LogError("[NetVerify] 测试卡缺失（Cards.json 卡池为空——LoadStandardDeck=CardCatalog 全池），中止");
+                    Debug.LogError("[NetVerify] 测试卡缺失（Cards.json 卡池为空），中止");
                     return;
                 }
 
@@ -110,7 +110,8 @@ namespace CardCore.Editor
             EventManager.Instance.Subscribe<StackAddEvent>(OnStackAdd);
             try
             {
-                var result = new AiBattleDriver().RunFullGame(deck, deck, 60);
+                // 2026-12-26：卡组 40–60 张 + 新费用下对局更长——上限 60→120 回合（旧 60 回合没打到终局：Completed=false）
+        var result = new AiBattleDriver().RunFullGame(deck, deck, 120);
                 Assert(result.Completed, $"对局应自然结束（错误 {result.Errors.Count} 条：{string.Join(" | ", result.Errors.Take(3))}）");
                 Assert(result.Errors.Count == 0, "对局过程零异常");
             }
@@ -324,7 +325,7 @@ namespace CardCore.Editor
                     && ps.DeckCount == core.ZoneManager.GetCards(player, Zone.Deck).Count
                     && ps.HandCount == core.ZoneManager.GetCards(player, Zone.Hand).Count
                     && ps.FatigueCount == player.FatigueCount
-                    && ps.GraveyardCount == core.ZoneManager.GetCards(player, Zone.Graveyard).Count
+                    && ps.GraveyardCount == 0 // 墓碑字段（2026-12-25 墓地移除）：tag 位保留恒 0
                     && ps.ExileCount == core.ZoneManager.GetCards(player, Zone.Exile).Count
                     && ps.LandCap == core.ElementPool.GetLandCap(player)
                     && ps.IsAI == player.IsAI,
@@ -665,29 +666,17 @@ namespace CardCore.Editor
                 Assert(picked2.Count == 1 && picked2[0].RuntimeId == staged.RuntimeId,
                     "v20：客户端选消息[0] → 翻译回引擎原下标 → 引擎拿到战场卡（Indices 指向原候选语义不变）");
 
-                // ---- 3b. 手牌上限弃牌（真实引擎反问点：GameCore.OnTurnEnded → EnforceHandLimitAsync） ----
-                // 2026-11-18 手牌上限改版：入手闸（满员改投除外区，见 ZoneContainer.Move/Add）后
-                // 抽牌无法再超限——临时注册上限修改器抬高 +2 抽满，再撤除制造「上限缩水」超员，
-                // 走同一真实反问点（改版后回合末选弃仅剩缩水兜底这一触发路径）。
+                // ---- 3b. 手牌上限弃牌段已随 2026-12-25 定稿版「手牌上限整链删除」删除 ----
+                // RuleHooks.GetHandLimit/RegisterHandLimitModifier/IHandLimitModifier、GameCore.EnforceHandLimitAsync
+                // 均已不存在，回合末不再有「手牌超出」反问——改为负证：结束回合后 Seen 不含该标题。
                 selector.Seen.Clear();
-                int before = core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count;
-                int limit = RuleHooks.GetHandLimit(core.Player1);
-                var limitBooster = new LoopbackHandLimitBooster(2);
-                RuleHooks.RegisterHandLimitModifier(limitBooster);
-                int over = limit + 2 - before;
-                for (int i = 0; i < over; i++)
-                    core.ZoneManager.DrawCard(core.Player1);
-                RuleHooks.UnregisterHandLimitModifier(limitBooster);
-
                 // 2026-09-24 回合推进口径：准备阶段由引擎自动推进入主（StartNewTurn 即 AdvanceFromStandby）
                 // ——SkipElementPool 保留兼容但正常流程不再需要（调用时相位已是 Main，返回 false）
                 Assert(core.TurnEngine.CurrentPhase?.Phase == PhaseType.Main,
                     "准备阶段已自动推进入主阶段（2026-09-24 口径）");
-                Assert(GameActions.EndTurn(core, core.Player1), "结束 P1 回合（触发手牌上限弃牌反问）");
-                // EnforceHandLimitAsync 为 fire-and-forget，但回环选择器同步完成 → 链路同步收敛
-                int after = core.ZoneManager.GetCards(core.Player1, Zone.Hand).Count;
-                Assert(after == limit, $"手牌上限弃牌：{limit + 2} → {after}（限 {limit}）");
-                Assert(selector.Seen.Any(r => r.Title == $"回合结束，手牌超出{limit}张，请选择丢弃"), "弃牌反问走了 Ex 分支（真实引擎调用点·标题说明在选什么）");
+                Assert(GameActions.EndTurn(core, core.Player1), "结束 P1 回合");
+                Assert(!selector.Seen.Any(r => r.Title != null && r.Title.Contains("手牌超出")),
+                     "手牌上限链已删除（2026-12-25）：回合结束不再触发「手牌超出」弃牌反问（负证）");
 
                 // ---- 3c. 卸载后恢复 headless 路径 ----
             }
@@ -969,7 +958,8 @@ namespace CardCore.Editor
             Assert(pool.Count > 0, "卡池非空（Cards.json 有卡——握手段落依赖真实用户数据）");
             if (pool.Count == 0) return;
 
-            var deckIds = pool.Select(c => c.ID).ToArray();
+            // 2026-12-26：卡组 40–60 张定稿——握手正例取 40 张（5c 重复样本 +1 = 41 仍在上限内；旧全池 162 张被拒）
+        var deckIds = pool.Take(GameCore.DeckMinCards).Select(c => c.ID).ToArray();
             var totalRows = CardCore.Attribute.AtomicEffectTable.GetAll().Count();
             var digest = NetMatchHandshake.ComputeDeckDigest(deckIds);
             Assert(!string.IsNullOrEmpty(digest.AtomicRowsHash) && digest.AtomicRowCount > 0,
@@ -1180,7 +1170,7 @@ namespace CardCore.Editor
             Assert(pool.Count >= 2, $"卡池 ≥2 张（socket 段依赖真实用户数据，实际 {pool.Count}）");
             if (pool.Count < 2) return;
 
-            var deckIds = pool.Select(c => c.ID).Distinct().Take(30).ToArray();
+            var deckIds = pool.Select(c => c.ID).Distinct().Take(40).ToArray(); // 2026-12-25 定稿版：卡组下限 40
             var submit = new MsgDeckSubmit
             {
                 DeckName = "socket冒烟",
@@ -1324,7 +1314,7 @@ namespace CardCore.Editor
                 Assert(distinctTypes >= 3,
                     $"FxOnly 类型多样性（{distinctTypes} 种 ≥3——帧切分+骨架+演出类必有）");
                 Assert(a.Events.Concat(spec.Events).All(e => NetFxEventWhitelist.Allows(e.EventType)),
-                    "FxOnly 零非白名单泄漏（抽牌/入墓/连锁询问等不出事件流）");
+                    "FxOnly 零非白名单泄漏（抽牌/入除外区/连锁询问等不出事件流）");
                 Assert(!a.Events.Any(e => e.EventType == nameof(CardDrawEvent))
                     && !a.Events.Any(e => e.EventType == nameof(GameOverEvent)),
                     "抽牌/终局事件不进 FxOnly（行流/房态承担）");
@@ -1338,7 +1328,7 @@ namespace CardCore.Editor
                 if (oppDraw != null)
                 {
                     var hidden = NetEventSeatFilter.HiddenCardIds(GameCore.Instance, a.MyEngineSeat);
-                    // 抽牌事件发生在对局中——该卡终局可能已离手（打出/入墓），不在当前 hidden 集；
+                    // 抽牌事件发生在对局中——该卡终局可能已离手（打出/入除外区），不在当前 hidden 集；
                     // 注入该卡 RuntimeId 模拟「抽牌时刻在手」，验证过滤函数契约（hidden 命中 ⇒ 置 Null）。
                     var drawnRid = oppDraw.Params?.FirstOrDefault(p => p.FieldName == "DrawnCard")
                         ?.EntityRefs?[0]?.RuntimeId ?? 0;
@@ -1425,7 +1415,7 @@ namespace CardCore.Editor
         private static void RunDisconnectSection(List<CardData> deck)
         {
             Section("6a. 对局中客人断线判负（引擎座位口径）");
-            var deckIds = deck.Select(c => c.ID).Distinct().Take(30).ToArray();
+            var deckIds = deck.Select(c => c.ID).Distinct().Take(40).ToArray(); // 2026-12-25 定稿版：卡组下限 40
             var submit = new MsgDeckSubmit
             {
                 DeckName = "断线判负验证",
@@ -1913,7 +1903,7 @@ namespace CardCore.Editor
             Assert(pool.Count >= 2, $"卡池 ≥2（M3 段依赖真实用户数据，实际 {pool.Count}）");
             if (pool.Count < 2) return;
 
-            var deckIds = pool.Select(c => c.ID).Distinct().Take(30).ToArray();
+            var deckIds = pool.Select(c => c.ID).Distinct().Take(40).ToArray(); // 2026-12-25 定稿版：卡组下限 40
             var submit = new MsgDeckSubmit
             {
                 DeckName = "m3对拍",
@@ -2067,16 +2057,7 @@ namespace CardCore.Editor
             return NetworkSerializer.DeserializePayload<T>(decoded);
         }
 
-        /// <summary>3b 临时手牌上限修改器（+N）：注册后抽满、撤除后制造「上限缩水」超员
-        /// （2026-11-18 改版：入手闸生效后抽牌本身已无法把手牌抽超上限）。</summary>
-        private sealed class LoopbackHandLimitBooster : IHandLimitModifier
-        {
-            private readonly int _bonus;
-
-            public LoopbackHandLimitBooster(int bonus) { _bonus = bonus; }
-
-            public int Modify(Player player, int currentLimit) => currentLimit + _bonus;
-        }
+        // 3b 临时手牌上限修改器 LoopbackHandLimitBooster（IHandLimitModifier）已随 2026-12-25 手牌上限整链删除。
 
         /// <summary>
         /// 回环选择器：SelectAsync 内 MsgSelectRequest → 信封 → 帧 → 解码（去程），

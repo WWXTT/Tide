@@ -12,7 +12,7 @@ namespace CardCore
     ///
     /// 登场/进场族对照（影之诗三分法的 Tide 落地）：
     /// - OnPlay（登场）= 入场曲：仅自己经发动区打出入场（Source==CastPlayed）；
-    ///   横置非触发代价（不检查 Tapped）
+    ///   体力非触发代价（不检查 Tapped）
     /// - OnSummon（进场）= 进入战场时：任意来源（超集：打出也触发，复活/token 只触发本时点）
     /// - OnOtherCreatureEnter = 自己的 XX 进场时：进场的不是自己
     /// </summary>
@@ -42,14 +42,11 @@ namespace CardCore
                            o.Card != null &&
                            !ReferenceEquals(o.Card, registered.Source);
 
-                case TriggerTiming.OnReturnFromGraveyard:
-                    return gameEvent is CardPutToBattlefieldEvent r &&
-                           r.Source == EnterSource.Revived &&
-                           ReferenceEquals(r.Card, registered.Source);
-
+                // OnReturnFromGraveyard 时点已随 2026-12-25 定稿版墓地区移除删除（枚举位 18 留墓碑）——
+                // 旧数据引用落 default 恒不触发
                 // ---- 使用宣言观察族（CardPlayEvent，付费前）----
                 case TriggerTiming.OnCardPlayed:
-                    // 任意卡使用宣言（含法术、含对手——对手/自己限定交给 TriggerConditions）
+                    // 任意卡使用宣言（含奇迹、含对手——对手/自己限定交给 TriggerConditions）
                     return true;
 
                 // ---- 使用结算观察族（CardCastSettledEvent，连锁终点补发）----

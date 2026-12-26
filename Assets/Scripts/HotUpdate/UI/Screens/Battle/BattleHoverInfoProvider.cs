@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using CardCore;
@@ -97,7 +97,7 @@ namespace SynergyUI
             return $"连锁速度（记速器）：{d.ChainSpeed}{state}\n{gate}{sba}\n连锁结算完毕后归 0";
         }
 
-        /// <summary>悬停展示：功能地块/特殊格=信息文本；单位格（生物+结界，双方）与角色格（角色+技能卡）
+        /// <summary>悬停展示：功能地块/特殊格=信息文本；单位格（生物+建筑，双方）与角色格（角色+技能卡）
         /// =四段悬停信息（CardHoverInfo：主动/自动/关键词/状态）。（2026-10-23 v4 §10.2：格前三键退役，
         /// 键解说口随删——动作可用性 2026-10-26 起由点单位弹头顶 3D 钮组 BattleUnitActionButtons 表达。）</summary>
         internal void Handle(string hitName)
@@ -152,7 +152,7 @@ namespace SynergyUI
                 SetHoverInfo(CardHoverInfo(unit));
                 return;
             }
-            Clear(); // 地牌/空格不出信息（2026-10-13 用户定案范围=生物+结界）
+            Clear(); // 地牌/空格不出信息（2026-10-13 用户定案范围=生物+建筑）
         }
 
         internal void Clear()
@@ -246,6 +246,11 @@ namespace SynergyUI
 
             // 关键词：运行态优先（含授予/净化合并），回落印刷；完整解说=关键词表 description
             var keywords = card.Runtime?.Keywords ?? data?.Keywords?.ToArray();
+            // 重型装甲（2026-12-26 三改）：战场建筑固定关键词——不在 Keywords 列表，悬停时补一行解说
+            // 2026-12-26：card 是 BattleCardView（UI 视图）——经 CoreCard 取引擎实体（网络模式 CoreCard=null，不补行）
+            var hoverCore = card.CoreCard;
+            if (hoverCore != null && hoverCore.GetZone() == Zone.Battlefield && hoverCore.HasKeyword(CardCore.Attribute.KeywordRules.HeavyArmor))
+                keywords = (keywords ?? Array.Empty<string>()).Concat(new[] { CardCore.Attribute.KeywordRules.HeavyArmor }).ToArray();
             if (keywords != null && keywords.Length > 0)
             {
                 var lines = new List<string>();
@@ -267,7 +272,7 @@ namespace SynergyUI
             var statusLines = new List<string>();
             // 横置状态行（2026-11-15 横置显示定案）：横置的生物首行常显（地牌无全卡面，
             // 走地牌格悬停「已横置 N」读数）
-            if (card.IsTapped) statusLines.Add("已横置");
+            if (hoverCore != null && CardCore.Attribute.StaminaRules.GetMaxStamina(hoverCore) > 0) statusLines.Add($"体力 {CardCore.Attribute.StaminaRules.GetStamina(hoverCore)}/{CardCore.Attribute.StaminaRules.GetMaxStamina(hoverCore)}" + (CardCore.Attribute.StaminaRules.IsExhausted(hoverCore) ? "（力竭）" : ""));
             // 守护状态行（2026-11-05 简化定案）：固定保护己方角色——守护=FindWard 正查
             //（回自身控制器角色；不在场/无关键词不展示）。
             //（舍身配对行已删——2026-10-30 战斗法师改版：无状态关键词，散射无固定绑定对象，
@@ -456,7 +461,7 @@ namespace SynergyUI
                    ?? (View.OppUnits ?? new List<BattleCardView>()).FirstOrDefault(c => c.X == x && c.Z == z && !c.IsDead);
         }
 
-        /// <summary>悬停信息范围（2026-10-13 用户定案）：生物+结界；查表 miss（无类型数据）保守放行。</summary>
+        /// <summary>悬停信息范围（2026-10-13 用户定案）：生物+建筑；查表 miss（无类型数据）保守放行。</summary>
         private bool IsPreviewableUnit(BattleCardView unit)
         {
             var data = _dataOf(unit);
@@ -487,11 +492,7 @@ namespace SynergyUI
             var pv = owner == P1 ? View?.Self : View?.Opp;
             switch (role)
             {
-                case CellRole.Graveyard:
-                {
-                    int n = pv?.GraveyardCount ?? 0;
-                    return n > 0 ? $"{who}墓地 · {n} 张\n点击查看" : $"{who}墓地 · 空";
-                }
+                // CellRole.Graveyard 已于 2026-12-25 定稿版随墓地区移除整删：原格位 (6,1)/(0,5) 为 NoTileAt 缺口（无悬停）
                 case CellRole.Exile:
                 {
                     int n = ZoneCountOf(Core, owner, Zone.Exile);
@@ -568,12 +569,8 @@ namespace SynergyUI
             if (statusLines.Count > 0) lines.Add("【状态】\n" + string.Join("\n", statusLines));
 
             if (ownerIdx == 0)
-                lines.Add("操作=头顶按钮：攻击/守卫（需攻击弹药）、发动技能");
-            // 技能描述（2026-11-02 用户定案：角色描述文字包含技能描述——两侧同口径挂技能卡四段介绍；
-            // 旧己方指引「技能详情=【发动】键悬停」随 2026-10-26 格前三键→头顶 3D 钮改版已无宿主）
-            var skill = pv?.Skill;
-            if (skill != null) lines.Add(CardHoverInfo(skill));
-            else lines.Add("本局无技能卡");
+                lines.Add("操作=头顶按钮：攻击 / 守卫（消耗角色攻击弹药与体力）");
+            // 2026-12-25 定稿版：角色技能系统整链删除——不再悬停展示技能卡（原 pv.Skill 已删）
             return string.Join("\n", lines);
         }
 

@@ -6,7 +6,10 @@ using CardCore.Attribute;
 
 namespace CardCore.AI
 {
-        // D4 拆分（2026-12-02）：状态判据与英雄技能块（Tapped*/KeepSet/启动就绪/ScriptScore/HeroSkill）；类本体、字段与枚举入口仍在 GreenRampStrategy.cs。
+        // D4 拆分（2026-12-02）：状态判据块（Tapped*/KeepSet/启动就绪/ScriptScore）；类本体、字段与枚举入口仍在 GreenRampStrategy.cs。
+        // 2026-12-25 定稿版：英雄技能块（HeroSkillTargetCap/HeroSkillTargets/AllowHeroSkillActivation/
+        // OnHeroSkillActivated/ForceHeroSkill 五个 override + 启动献就绪 IsStartupSacrificeReady）已随角色
+        // 技能系统整链删除——见 GreenRampStrategy.cs 类头注。
     public sealed partial class GreenRampStrategy : AiStrategy
     {
         /// <summary>元素池里**已横置**的地（按 Card 实例集合；池的横置状态记在 PooledCard 上，不在 Card 上）。</summary>
@@ -40,35 +43,8 @@ namespace CardCore.AI
             // 此处委托——分段口径（T2/T4/T5-T6 的 needS/B/R/A 与沃土折扣层排序）见 GreenPlan 注释，值不变。
             => GreenPlan.BuildKeepSet(core, me);
 
-        /// <summary>2026-11-30 启动项牺牲就绪：T2 两只小精灵后献 2 小精灵（2 彩）；
-        /// T4 沃土#2 生效（8 地）后献 8 地（8 彩）。按本回合手牌/池判定，不绑死牌序。</summary>
-        private bool IsStartupSacrificeReady(GameCore core, Player me)
-        {
-            int t = TurnScale(core, me);
-            if (t == 1 && Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
-                Console.WriteLine($"[dbg-startup] key={StartupKeyReady(core, me)} cast={_t2SpiritsCast} field={SpiritsOnField(core, me)} bloom={HandCopies(core, me, NameBloom)} ret={HandCopies(core, me, NameReturn)}");
-            if (t == 1)
-            {
-                // 先手 T1（2026-12-01 用户口径）：第 1 只小精灵上场后立刻牺牲（+1 彩）给第 2 只付费；
-                // 沃土不在 T1 打，所以不要求手里有沃土。
-                if (ReferenceEquals(core.Player1, me))
-                    return _fixedStep >= 1 && !_t2Sacrificed && SpiritsOnField(core, me) >= 1;
-                return _t2SpiritsCast && SpiritsOnField(core, me) >= 2
-                       && HandCopies(core, me, NameBloom) > 0;
-            }
-            if (t == 3)
-            {
-                // 先手 T3（2026-12-01 用户口径，固定序 **沃土 → 小精灵 → 牺牲 → 归根**）：
-                // 必须等小精灵步打完（`_fixedStep >= 2`）才允许牺牲，否则技能会抢在精灵前把 5 张地献光，
-                // 归根 6 费就付不出来（实测 21 局死在「沃土→牺牲→小精灵」）。后手 T4 仍要 8 地。
-                if (ReferenceEquals(core.Player1, me))
-                    return _fixedStep >= 2 && !_t4Sacrificed && HandCopies(core, me, NameReturn) > 0;
-                return _t4BloomCast && !_t4Sacrificed
-                       && HandCopies(core, me, NameReturn) > 0
-                       && PoolCount(core, me) >= 8;
-            }
-            return false;
-        }
+        // IsStartupSacrificeReady（2026-11-30 启动项牺牲就绪：T2 献 2 小精灵 / T4 沃土#2 后献 8 地）已随
+        // 2026-12-25 英雄技能退役删除——它只服务 WantHeroSkill/ForceHeroSkill/AllowHeroSkillActivation。
 
         /// <summary>2026-11-30 T2 启动项 key：**2 小精灵 + 1 沃土**——这三张在手就启动固定 T2；
         /// 归根不要求（归根是 T4 段的 key）。按本回合手牌判定，不绑死牌序。</summary>
@@ -179,7 +155,8 @@ namespace CardCore.AI
         }
 
         /// <summary>T3 是否真有可祭材料（场上小精灵，或池里一张不是 沃土/归根/虚化/暗影豹 的地）。
-        /// 防「闸通过但目标筛选为空」把英雄技能空放掉。</summary>
+        /// 防「闸通过但目标筛选为空」把献祭效果空放掉（T3RampSacrificeReady 的材料判据；2026-12-25 起
+        /// 英雄技能「牺牲」已退役，本判据随 T3RampSacrificeReady 保留，当前无放行路径）。</summary>
         private static bool HasT3SacrificeMaterial(GameCore core, Player me)
         {
             if (HasSpiritOnField(core, me)) return true;
@@ -248,7 +225,7 @@ namespace CardCore.AI
                     // T5 循环：小精灵必须先下场给沃土 −2，再打沃土；即使铺地后已不是首卡。
                     if (name == NameSpirit && !spiritOnField && HandCopies(core, me, NameBloom) > 0) return 9900f;
                     if (name == NameSpirit && firstCard) return 9900f;
-                    // T5 循环的「回收」：墓地 ≥3 张才打（回收 3 才是纯收益）——不够的回合再打第二张
+                    // T5 循环的「回收」：除外区（原墓地）≥3 张才打（回收 3 才是纯收益）——不够的回合再打第二张
                     // 只是把 4 费扔掉（实测 T5 二次归根捞 1 张、把留给对手回合贴虚化的费烧光）。
                     if (name == NameReturn) return GyCount(core, me) >= 3 ? (spiritOnField ? 9850f : 9800f) : 150f;
                     // 2026-11-16：第一组三回合（T1/T3/T5）的第二次成长仍在 T5 优先于母巢；
@@ -265,160 +242,13 @@ namespace CardCore.AI
             return 0f;
         }
 
-        /// <summary>绿预组全局硬闸：没有归根就不允许牺牲（固定序/评分逻辑都必须遵守）。</summary>
-        /// <summary>2026-11-18 用户定案：T7+ 只献到「够打 归根 + 阿格洛斯」为止，
-        /// 不再把地/小精灵全烧光（否则回收时手牌超上限、回合末选弃会丢核心——2026-12-23 D3 起超限不再除外，
-        /// 改为自己回合末选弃入墓，但弃掉核心仍断循环）。</summary>
-        public override int HeroSkillTargetCap(GameCore core, Player me)
-            // v24（2026-12-01 P2）：张数规则下沉 GreenPlan.SacrificeCap（GreenOptionExecutor 共用单源）。
-            // 2026-11-30 启动项：T2 只献 2 小精灵；T4 全献 8 地；先手 T1 只献 1 只；tScale≥7 按费用缺口算。
-            => GreenPlan.SacrificeCap(core, me);
-
-        /// <summary>牺牲技能的目标（2026-11-18 定案）：**池里的卡全献（含阿格洛斯），场上的阿格洛斯不献**。
-        /// 池里的阿格洛斯献进墓地后由归根回收、当回合再打出；场上的阿格洛斯是站场单位，留着。
-        /// 归根（无论手/池）不进牺牲名单。
-        /// 2026-11-19 P0 重构：排除归根/场上阿格洛斯与「场上→池」排序抽到 HeroSkillTargetPolicy.OrderSacrifice
-        ///（与 LAE prefix-k 行单源共用）；本方法只收集原始候选（场上全部+池两路）+策略层 cap，行为不变。</summary>
-        public override List<Entity> HeroSkillTargets(GameCore core, Player me, int effectIndex)
-        {
-            var effects = HeroSkillSystem.SkillEffectsOf(HeroSkillSystem.ResolveSkillCard(core, me));
-            if (effectIndex < 0 || effectIndex >= effects.Count || effects[effectIndex]?.Id != "FXGREEN08") return null;
-            int tScale = TurnScale(core, me);
-            // 2026-11-30：T2/T4 启动项也要显式给目标（旧 <5 直接 null 的口径作废）。
-            // 原始候选：场上全部 + 池两路收（包装 + 区内实际卡，避免漏沃土拉的卡）——
-            // 排除归根/场上阿格洛斯与「场上段→池段」排序单源在 HeroSkillTargetPolicy.OrderSacrifice
-            var raw = new List<Entity>();
-            var seen = new HashSet<Card>();
-            foreach (var x in core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>())
-                if (x != null && seen.Add(x)) raw.Add(x);
-            foreach (var pc in core.ElementPool.GetPooledCards(me))
-            {
-                var c = pc?.SourceCard;
-                if (c != null && seen.Add(c)) raw.Add(c);
-            }
-            foreach (var c in core.ZoneManager.GetCards(me, Zone.ElementPool) ?? new List<Card>())
-                if (c != null && seen.Add(c)) raw.Add(c);
-            var list = HeroSkillTargetPolicy.OrderSacrifice(core, me, raw);
-            int cap = HeroSkillTargetCap(core, me);
-            if (cap >= 0 && list.Count > cap) list = list.Take(cap).ToList();
-            if (tScale == 1 && Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
-                Console.WriteLine($"[dbg-targets] t=1 raw={raw.Count} list={list.Count} cap={cap}");
-            return list;
-        }
-
-        public override bool AllowHeroSkillActivation(GameCore core, Player me)
-            // 2026-11-30 用户口径：**固定步骤优先级最高**——T2/T4 启动项的牺牲不受「牺牲必跟归根」约束
-            // （T2 是 2 小精灵→2 彩→沃土；T4 自己查归根）。启动后循环才要求归根在手。
-            => !IsLoopDeck(core, me) || IsStartupSacrificeReady(core, me) || HandCopies(core, me, NameReturn) > 0;
-
-        public override void OnHeroSkillActivated(GameCore core, Player me)
-        {
-            // 2026-11-30 启动项：T4 献完 8 地 → 允许 ForcePlayCard 进入归根步。
-            if (TurnScale(core, me) == 1) { _t2Sacrificed = true; return; }
-            if (TurnScale(core, me) == 3) { _t4Sacrificed = true; T4KeepAgros = false; _t4LockSprites = true; return; }
-            if (IsLoopT5(core, me))
-            {
-                _loopT5Sacrificed = true; LoopT5PostSacrifice = true;
-            }
-            if (TurnScale(core, me) >= 5)
-            {
-                _loopSacrificeTurn = TurnScale(core, me);
-                _loopSacrificedThisTurn = true;
-                T7PostSacrifice = true;
-            }
-        }
-
-        /// <summary>T5 固定牺牲：沃土之后、归根之前，必须直接发动英雄技能。</summary>
-        public override bool ForceHeroSkill(GameCore core, Player me)
-        {
-            // A 方案实验：option 段内牺牲已由执行器完成，本回合不再强制插队（防双牺牲）。
-            if (UseOptionExecutor && _optionApplied) return false;
-            // 2026-12-02 R7：入口闸就绪时不得先横置技能（交给执行器献）；_optionTried 后放行保 fallback。
-            if (UseOptionExecutor && !_optionTried)
-            {
-                EnsureTurnState(core, me);
-                int ot = ReferenceEquals(core.Player1, me) ? core.TurnEngine.TurnNumber : core.TurnEngine.TurnNumber - 1;
-                if (OptionGateReady(core, me, ot)) return false;
-            }
-            // 2026-11-30 启动项：T2 两只小精灵后 / T4 沃土#2 后，强制发动牺牲。
-            if (IsStartupSacrificeReady(core, me)) return true;
-            // 2026-11-30 启动后循环（T5 及之后）：先牺牲、后归根；张数由 HeroSkillTargetCap 管。
-            if (TurnScale(core, me) >= 5 && !_loopSacrificedThisTurn
-                && HandCopies(core, me, NameReturn) > 0
-                && (SpiritsOnField(core, me) > 0 || PoolCount(core, me) > 0 || AgrosOnField(core, me) > 0))
-            {
-                // 2026-12-01 用户口径（T6 固定序「沃土 → 2 小精灵 → 牺牲 → 归根 → 阿格洛斯」）：
-                // 固定段还没走完前两步就**不许发动技能**。SimpleAI 的 UseHeroSkill 直接问 ForceHeroSkill
-                //（不经过 SkillBeforeCards），只在那里挡是挡不住的——实测 T6 第一个动作仍然是牺牲，
-                // 牺牲把池吃空后小精灵付不出、步进卡死、归根/阿格洛斯永远打不出来。
-                if (TurnScale(core, me) == 5 && T6KeyReady(core, me) && _t6Step < (ReferenceEquals(core.Player1, me) ? 1 : 2)) return false;
-                // 2026-12-01 用户口径：T6 key = **池中有阿格洛斯**（旧严 key「2 精灵 + 2 沃土 + 2 归根」作废：
-                // T6 起手只有 2~4 张，严 key 恒假 → 固定段与牺牲闸全关）；
-                // 池里没有 → 不走固定 T6（交权重），避免把固定线绑死在固定起手/牌序上。
-                if (TurnScale(core, me) == 5 && !_t6KeyOk) return false;
-                // 2026-11-30 用户口径：T6 起「先成长，再牺牲」——手里有沃土且地没到 11 时，先打沃土。
-                if (HandCopies(core, me, NameBloom) > 0 && TotalLands(core, me) < LandTarget
-                    && AnyBloomAffordable(core, me)) return false;
-                // 2026-11-30：不在这里置 _loopSacrificedThisTurn（避免 SkillBeforeCards 的 Force 先置位、
-                // UseHeroSkill 里的 Want/Force 再看到已置位而拒绝发动）；成功时由 OnHeroSkillActivated 置位。
-                return true;
-            }
-            return false;
-        }
-
-        /// <summary>回合状态必须在任何策略查询（ShouldHold/评分/技能）之前重置，不能等 ForcePlayCard。</summary>
-        private void EnsureTurnState(GameCore core, Player me)
-        {
-            int turn = ReferenceEquals(core.Player1, me)
-                ? core.TurnEngine.TurnNumber
-                : core.TurnEngine.TurnNumber - 1;
-            // 2026-12-01：模拟器在**同一个 GameCore 上原地重置**开新局，「换 core」不足以识别新局。
-            // 改用原始回合号回退判定（全局回合号只会递增，重置必回 1）；否则上一局残留的 `_fixedStep`
-            // 会让 T1 固定线整段跳过（实测 seed=20261368 零动作）。
-            if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; _optionApplied = false; _optionTried = false; _payoffPending = false; _payoffFailLogged = false; _segT1Done = _segT2Done = _segT3Done = _segT4Done = false; }
-            _lastRawTurn = CoreTurn(core);
-            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
-                Console.WriteLine($"[dbg-ets] turn={turn} fixedTurn={_fixedTurn} fixedStep={_fixedStep} same={_fixedTurn == turn}");
-            if (turn < 1 || _fixedTurn == turn) return;
-            _fixedTurn = turn; _fixedStep = 0;
-            _optionApplied = false; _optionTried = false; _payoffPending = false; _payoffFailLogged = false;
-            _loopT5Bloom = false; _loopT5Sacrificed = false; LoopT5PostSacrifice = false;
-            if (_loopSacrificeTurn != turn)
-            {
-                _loopSacrificedThisTurn = false; _t7RefreshAgros = false; T7PostSacrifice = false;
-            }
-            _returnUsedThisTurn = false;
-            _t2SpiritsCast = false; _t2Sacrificed = false; _t4BloomCast = false; _t4Sacrificed = false; _t4LockSprites = false; _t4LandCap = 8; T4KeepAgros = false; _t6KeyOk = false;
-            if (turn == 1)
-            {
-                _statGameSeq++;
-                Console.WriteLine($"[green-key] game={_statGameSeq} turn=1 S={HandCopies(core, me, NameSpirit) > 0}");
-                Console.WriteLine(KeyStateDump(core, me, _statGameSeq, 1));
-            }
-            if (turn == 3)
-            {
-                Console.WriteLine($"[green-key] game={_statGameSeq} turn=3 S={HandCopies(core, me, NameSpirit) > 0} B={HandCopies(core, me, NameBloom) > 0} R={HandCopies(core, me, NameReturn) > 0} t1S={_t1SpiritCast}");
-                Console.WriteLine(KeyStateDump(core, me, _statGameSeq, 3));
-            }
-            if (turn == 5)
-            {
-                // T6 key 回合开始锁存：先成长打掉一张沃土后不再重查，固定段不被自己的成长打断。
-                _t6KeyOk = T6KeyReady(core, me);
-                _t6Step = 0;
-                var oppBoard = (core.ZoneManager.GetCards(me.Opponent, Zone.Battlefield) ?? new List<Card>())
-                    .Where(c => c != null && c.IsAlive)
-                    .Select(c => $"{NameOf(c)} {core.LayerEngine.CalculatePower(c)}/{core.LayerEngine.CalculateToughness(c)}"
-                        + $" armor={c.GetEffectiveCounterCount(KeywordRules.ArmorCounter)}")
-                    .ToList();
-                Console.WriteLine($"[opp-state] game={_statGameSeq} turn={turn} [{string.Join(", ", oppBoard)}]");
-                _t5AgrosCast = false;
-                Console.WriteLine($"[green-key] game={_statGameSeq} turn=5 B={HandCopies(core, me, NameBloom) > 0} R={HandCopies(core, me, NameReturn) > 0} A={HandCopies(core, me, NamePanther) > 0} t3S={_t3SpiritCast} t3B={_t3BloomCast} t3BloomGrave={GyHasBloom(core, me)}");
-                Console.WriteLine(KeyStateDump(core, me, _statGameSeq, 5));
-            }
-            if (turn == 6)
-                Console.WriteLine($"[green-key] game={_statGameSeq} turn=6 t5Agros={_t5AgrosCast}");
-            if (turn >= 7)
-                Console.WriteLine(KeyStateDump(core, me, _statGameSeq, turn));
-        }
+        // 牺牲技能块（HeroSkillTargetCap / HeroSkillTargets / AllowHeroSkillActivation / OnHeroSkillActivated /
+        // ForceHeroSkill）已随 2026-12-25 定稿版移除角色技能系统删除：
+        //   · 献祭张数规则仍在 GreenPlan.SacrificeCap、候选排序单源仍在 TargetOrderPolicy.OrderSacrifice
+        //    （LAE 无域原子行 / 执行器候选 / 引擎代选共用），策略侧不再有技能入口；
+        //   · OnHeroSkillActivated 原置位的 _t2Sacrificed/_t4Sacrificed/_loopT5Sacrificed/LoopT5PostSacrifice/
+        //    _loopSacrificeTurn/_loopSacrificedThisTurn/T7PostSacrifice 自此无写入方（见 GreenRampStrategy.cs 头注）。
+        // EnsureTurnState（回合状态复位）已随唯一调用方 WantHeroSkill 退役删除——ForcePlayCard 开头的
+        // 新局/回合切换分支（FixedLines）本就是同一套复位逻辑的权威副本，行为不变。
     }
 }

@@ -40,8 +40,8 @@ namespace TideSim
             var core = GameCore.Instance;
             SummonTokenHandler.ResolveTemplate = CardCatalog.GetById;
             core.InitGame(BuildRedDeck(), BuildRedDeck(), copiesPerCard: 1, rngSeed: 20261110,
-                skillCardId1: null, skillCardId2: null,
                 tokenBindings1: null, tokenBindings2: null, ai1: true, ai2: true);
+            // （2026-12-25 定稿版移除角色技能系统：InitGame 不再收 skillCardId/skillEffectIndex）
             var p1 = core.Player1;
             var p2 = core.Player2;
             // 火苗 0费→1灰（2026-11-06 加价口径），「手里还有付得起的牌」判据需 1 点钱包灰兜底
@@ -75,7 +75,8 @@ namespace TideSim
             Assert(blood != null && strategy.ShouldHold(core, p1, blood), "② 血偿：有 7 血目标且场上有攻击手 → 留手等攻击前一拍");
 
             // ---- ③ 血偿：手里没别的牌可出 → 直接打脸（不留） ----
-            core.ZoneManager.MoveCard(big7, p2, Zone.Battlefield, Zone.Graveyard);
+            // 夹具清场（2026-12-25 定稿版：墓地移除，移出战场一律落除外区）
+            core.ZoneManager.MoveCard(big7, p2, Zone.Battlefield, Zone.Exile);
             foreach (var c in (core.ZoneManager.GetCards(p1, Zone.Hand) ?? new List<Card>()).ToList())
                 if (!ReferenceEquals(c, blood)) core.ZoneManager.MoveCard(c, p1, Zone.Hand, Zone.Deck);
             Assert(blood != null && !strategy.ShouldHold(core, p1, blood), "③ 血偿：无牌可出 → 打脸（不留）");
@@ -84,7 +85,7 @@ namespace TideSim
             var big4 = MakeUnit("测试四攻", 4, 2);
             core.ZoneManager.TryAddToBattlefield(big4, p1);
             Assert(!strategy.WantEarlyCombat(core, p1), "④ 混编（4 攻 + 2 攻）→ 不拆");
-            core.ZoneManager.MoveCard(big4, p1, Zone.Battlefield, Zone.Graveyard);
+            core.ZoneManager.MoveCard(big4, p1, Zone.Battlefield, Zone.Exile); // 清场→除外区（2026-12-25）
             var second = TakeFrom(core, p1, "火苗", Zone.Deck);
             if (second != null)
             {
@@ -171,7 +172,7 @@ namespace TideSim
 
             // ---- ⑨ 无代价生物 → false（血偿代价=消灭一个己方生物；场上两只火苗全清） ----
             foreach (var c in (core.ZoneManager.GetCards(p1, Zone.Battlefield) ?? new List<Card>()).ToList())
-                core.ZoneManager.MoveCard(c, p1, Zone.Battlefield, Zone.Graveyard);
+                core.ZoneManager.MoveCard(c, p1, Zone.Battlefield, Zone.Exile); // 清场→除外区（2026-12-25）
             p2.Life = 4;
             Assert(!strategy.WantsPostCombatFinisher(core, p1), "⑨ 己方无生物（没代价）→ 收尾不成立");
 

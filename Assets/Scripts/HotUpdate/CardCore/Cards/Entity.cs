@@ -210,16 +210,8 @@ namespace CardCore
         // FatigueCount 已进 PlayerState DTO（M1 网络协议 2026-09-10，GetTagDefinitions 已登记）。
         public int FatigueCount { get; set; }
 
-        // ===== 英雄技能（2026-10-07 卡牌化改版：技能=构筑标记的结界卡，旧三色硬编码技能退役）=====
-        /// <summary>技能卡实体：开局由 InitGame 从牌库抽出放入 FieldZone（英雄技能栏），
-        /// 发动=横置本卡（一回合一次=回合开始重置），走通用主动路径（入栈可被响应）。
-        /// 资格/抽取/落位见 HeroSkillSystem（CanBeSkillCard/ExtractSkillCard/AssignSkill）。
-        /// 运行时引用，每局 InitGame 重建；快照恢复后由 ResolveSkillCard 惰性回填。</summary>
-        public Card HeroSkillCard;
-        /// <summary>英雄技能预选主动效果序号（0 基准，序=CardData 主动效果序；AssignSkill 写入，
-        /// 运行期 SkillEffectsOf 只暴露该条；0=旧档/首条兼容）。无技能卡时=0。</summary>
-        public int HeroSkillEffectIndex;
-        // 玩家级 HeroSkill id 字段已删（卡牌化后无枚举可指）；发动计数=技能卡 SkillUse 指示物。
+        // ===== 英雄技能整链已删（2026-12-25 定稿版移除角色技能系统）=====
+        // HeroSkillCard / HeroSkillEffectIndex 字段随 HeroSkillSystem 退役；Zone.FieldZone 保留为墓碑位。
 
         /// <summary>重置疲劳计数（新对局开始时调用）。</summary>
         public void ResetFatigueCount()

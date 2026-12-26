@@ -42,9 +42,8 @@ namespace SynergyUI
         {
             if (IsTargetSelecting()) return; // 选择期点击=目标语义，由选择器接管（模态遮罩本就挡住；防御性双保险）
             if (!GateFanMyMain()) return;
-            var skill = HeroSkillSystem.ResolveSkillCard(Core, P1);
-            if (skill == null) { _toast.Show("本局无技能卡"); return; } // 无技能局：发动键本就不亮（防直点兜底）
-            ActivateSkillAsync().Forget();
+            // 2026-12-25 定稿版：角色技能系统整链删除——英雄区点击不再发动技能（原 ActivateSkillAsync 链路退役）
+            _toast.Show("角色技能系统已移除");
         }
 
         /// <summary>过渡面主阶段闸（活数据口径）：GateMyMain 依赖 _view（旧渲染链刷新产物，扇形过渡面
@@ -74,79 +73,10 @@ namespace SynergyUI
         // 墓地使用入口（OnGraveyardPlay）已随 2026-10-30 归土改版整删：墓地视手牌使用退役，
         // 归土=回合末自动复活（引擎 RuleAuraSystem.ReviveAtTurnEnd，无 UI 交互）。
 
-        // 技能=一回合一次重复用的整卡（2026-11-01 锚价现付定案）：与同名卡**不同速**——
-        // 发动速度恒 0（不吃类别槽位盈余）；费用=预选效果锚价现付（引擎 DeriveElementCosts 同源，
-        // 技能栏费用显示同为锚价口径——两端口径合流，推翻 2026-10-18「免锚价+抉择另收1灰」）。
-        // 2026-12-15 起技能=引用卡预选的单条主动效果（SkillEffectsOf 运行期收敛，effectIndex 恒 0）。
+        // 2026-12-25 定稿版：角色技能系统整链删除——原技能发动（一回合一次/锚价现付/引用卡预选）口径作废。
 
-        /// <summary>技能发动费文案（与引擎锚价现付同源：逐色 ceil——支付终点 NormalizeBill 同口径）。</summary>
-        private static string SkillFeeZh(EffectDefinition fx)
-        {
-            var c = CostDerivationService.DeriveElementCosts(fx);
-            bool dynamic = CostDerivationService.HasDynamicAtom(fx); // 动态数量：实际=基础×目标数
-            if (c == null || c.IsZero) return dynamic ? "免费起" : "免费";
-            var parts = new List<string>();
-            foreach (var k in c.NonzeroColors())
-                parts.Add($"{Math.Max(1, (int)Math.Ceiling(c[k]))}{ManaTypeNames.ZhNameOf(k)}");
-            return $"付{string.Join("", parts)}{(dynamic ? "起（动态×目标数）" : "")}";
-        }
-
-        private async UniTaskVoid ActivateSkillAsync(int effectIndex = 0)
-        {
-            if (NetActive) { NetActivateSkillAsync().Forget(); return; } // 网络局：intent 上行（服务器横置闸）
-            var skill = HeroSkillSystem.ResolveSkillCard(Core, P1);
-            var effects = skill != null ? HeroSkillSystem.SkillEffectsOf(skill) : null;
-            if (effects != null && effects.Count > 1)
-            {
-                var options = new List<string>();
-                for (int i = 0; i < effects.Count; i++)
-                {
-                    string name = string.IsNullOrEmpty(effects[i]?.DisplayName) ? $"效果 {i + 1}" : effects[i].DisplayName;
-                    // 抉择技能定价=所选效果锚价（引擎 DeriveElementCosts 同源）；发动速度恒 0
-                    options.Add($"{name}（{SkillFeeZh(effects[i])}·速度0）");
-                }
-                int? picked = await PickRegionOptionAsync("选择要发动的效果", options);
-                if (picked == null) return; // 缺 Region=无交互（本已点「发动」，静默取消）
-                effectIndex = picked.Value;
-            }
-            // 发动前选目标（2026-11-14 动态数量 / 2026-11-20 无域可声明原子 / v20 召唤落位）：
-            // 动态数量原子（-3）与无域牺牲/蛰伏（-1，无域=结算期不弹选）都必须在声明期收目标，
-            // 否则结算拿到空目标 → 只扣费不生效。可取消=不发动（不扣费）。
-            List<Entity> targets = null;
-            List<int> dynamicCounts = null;
-            InteractionParams summonInteraction = null;
-            var fx = effects != null && effectIndex >= 0 && effectIndex < effects.Count ? effects[effectIndex] : null;
-            if (fx != null && (CostDerivationService.HasDynamicAtom(fx)
-                               || CardCore.Attribute.EffectHandlerRegistry.HasNoDomainDeclarable(fx)
-                               || GameActions.MainSummonCount(fx) > 0))
-            {
-                var decl = await GameActions.CollectEffectDeclarationTargetsAsync(fx, skill, P1);
-                if (decl == null || decl.Blocked)
-                {
-                    _toast.Show(decl != null ? decl.BlockReason : "已取消发动（目标选择取消）");
-                    return;
-                }
-                // v20 召唤落位（计划 §3.2）：技能含召唤原子 → 逐只点选（取消=不发动；确认才发事件）
-                int summonCount = GameActions.MainSummonCount(fx);
-                if (summonCount > 0)
-                {
-                    var plan = await PickSummonPlacementAsync(skill, summonCount);
-                    if (plan == null) { _toast.Show("已取消发动（落位取消）"); RefreshField(); return; }
-                    summonInteraction = new InteractionParams
-                    {
-                        SummonCells = plan.ToGrave ? null : plan.Cells,
-                        SummonToGrave = plan.ToGrave,
-                    };
-                }
-                targets = decl.Targets;
-                dynamicCounts = decl.DynamicCounts;
-            }
-            // v20：interaction=召唤落位计划（随技能发动入栈，结算期 SummonTokenHandler 消费）
-            bool ok = GameActions.ActivateHeroSkill(Core, P1, effectIndex, targets, dynamicCounts, summonInteraction, out var skillReason);
-            if (!ok) _toast.Show(skillReason ?? "无法发动技能（本回合已用/阶段不对/费用付不出）"); // 引擎真因（2026-11-03 失败提示细化）
-            else _ctrl.SettleResponseWindow().Forget(); // 无候选自动双 Pass，无害
-            RefreshField(); // 地牌横置/角色弹药随对账刷新（旧渲染链字段已不绑）
-        }
+        // 2026-12-25 定稿版：角色技能系统整链删除——原 SkillFeeZh / ActivateSkillAsync（技能发动：
+        // 费用文案、目标宣言、ActivateHeroSkill）整块退役。
 
         /// <summary>投降确认（2026-10-17 提示弹窗改 TipPanel：确定、第二键=取消——无超时
         /// 不会误投降；Region 只留给对局中目标选择）。终局后本键=返回主菜单（MarkGameOverUi 改文案）。
@@ -211,13 +141,14 @@ namespace SynergyUI
         // lbl-toast 面板退役（用户挪入 Region 更名 label-num·与 btn-notchain 成对）：提示只有两类
         // ①效果发动的目标选择——介绍完整效果（说明选目标来干嘛）；②响应时——说明响应的是对方的
         // 什么发动。两类全文由 RegionTargetSelector 直写 label-num（+（x/y）计数），不再走顶层 toast。
-        // 取消口成对不变：主动效果（生物/法术）可「取消不发动」（AllowCancel→空目标落空）；
+        // 取消口成对不变：主动效果（生物/奇迹）可「取消不发动」（AllowCancel→空目标落空）；
         // 可连锁响应可「不连锁」；自动/强制发动不可拒——不选=超时默认代选（Service AutoPick 既有口径）。
         // 场面信息（地牌/单位/格子介绍）不走提示——hover-info 单源（LandCellInfo/CardHoverInfo）。
 
         /// <summary>选择窗 label-num 提示文案：PromptSource（宿主卡）+PromptEffectId 查卡表
         /// AtomText.RenderEffectSummary 渲染完整效果文（卡面/悬停同源）；查不到效果只报卡名+标题；
-        /// 无宿主回落 Title（弃牌「回合结束，手牌超出X张」等自带说明的标题即正文）。
+        /// 无宿主回落 Title（弃牌代价「从手牌中自选弃掉 N 张牌」等自带说明的标题即正文；
+        /// 回合末手牌上限弃牌已随 2026-12-25 定稿版整链删除）。
         /// 2026-12-20 分段原子两段横幅：SpecRole 按 spec 计划区分——Reference=「选择参考对象」、
         /// Target=「选择目标」（护盾猛击参照→受体两次问选各自弹一次，玩家一眼知道本次问的是哪一段）；
         /// 非 spec 路径（代价/弃牌等）沿用「选择目标」。</summary>
@@ -250,7 +181,7 @@ namespace SynergyUI
 
 
         // 声明期目标原子查找（FindTargetingAtomic/FirstTargetingAtomicOf）已随 2026-10-16
-        // 法术声明期预选退役删除——目标选择统一走结算期反问（TargetSelectionService）。
+        // 奇迹声明期预选退役删除——目标选择统一走结算期反问（TargetSelectionService）。
 
         /// <summary>抉择模式显示名（第一个 Choice 步骤的 label 列表；无则空表）。</summary>
         private static List<string> FindChoiceLabels(CardData data)

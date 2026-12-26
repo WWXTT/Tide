@@ -476,7 +476,9 @@ namespace SynergyUI
                 if (TutorialGuide.StepIndex != stepIndex) return; // 演出期间步骤被推进（横幅点击）=放弃本次弹卡
             }
             // 起手发牌（2026-11-23 验收定案）：dealOpening 步——解说卡弹出前把起手实抽出来
-            //（双方各 7 张；AI 静默同铺），播完才弹卡讲「各抽7张/准备阶段再抽1张」。
+            //（双方各 GameCore.OpeningHandSize 张〔2026-12-25 定稿版=5，单源常量不写死〕；AI 静默同铺），
+            // 播完才弹卡讲「各抽起手张数/准备阶段再抽 GameCore.DrawPerTurn 张」——解说文案本身在
+            // TutorialConfig 配置（不在代码），改常量须同步改配置文案。
             if (step.dealOpening)
             {
                 await DealOpeningAsync();
@@ -499,27 +501,28 @@ namespace SynergyUI
         }
 
         /// <summary>起手发牌序列（dealOpening 步专用，2026-11-23 验收定案）：scenario 手牌清空、
-        /// deck 序=摸牌序（锁牌库序不洗）——玩家 7 张一张一张实抽（引擎 DrawCard→DrawFlyIn 表现，
-        /// 每张等表现收口），AI 静默同铺 7 张；准备阶段第 8 张不在此发——
-        /// basics_08 解说卡确认后由 ResumeStandbyAfterHoldAsync 补抽（文案「准备阶段再抽1张」）。
-        /// 空库防线：scenario.deck 携 10 张（发 7+准备抽 1+回合 3 抽 1+备用 1）。</summary>
+        /// deck 序=摸牌序（锁牌库序不洗）——玩家 GameCore.OpeningHandSize 张（2026-12-25 定稿版=5）
+        /// 一张一张实抽（引擎 DrawCard→DrawFlyIn 表现，每张等表现收口），AI 静默同铺；准备阶段的
+        /// 准备阶段抽牌（首回合 = DrawPerTurnForTurn(1) = 2）不在此发——basics_08 解说卡确认后由 ResumeStandbyAfterHoldAsync 补抽。
+        /// 空库防线：scenario.deck 须 ≥ 起手 + 准备抽 + 对局期抽牌 + 备用（TutorialConfig 文案同步）。</summary>
         private async Cysharp.Threading.Tasks.UniTask DealOpeningAsync()
         {
             // 抽牌飞入武装前移（2026-12-01 延迟起跳局）：正常路径 GameStartEvent（起跳时）置
             // _fanFlyArmed=true 后抽牌才飞（BattleScreen.ArmDrawFlyInSeat 门）——延迟局发牌发生在
-            // GameStartEvent **之前**，不手动武装则 7 张飞入演出全被吞（v5 验收表现回退）。
+            // GameStartEvent **之前**，不手动武装则起手飞入演出全被吞（v5 验收表现回退）。
             _armFanFlyIn?.Invoke();
             var core = Core;
             if (core?.ZoneManager == null || core.Player1 == null || core.Player2 == null) return;
-            for (int i = 0; i < 7; i++)
+            int opening = GameCore.OpeningHandSize;
+            for (int i = 0; i < opening; i++)
             {
                 core.ZoneManager.DrawCard(core.Player1);
                 if (Field != null) await Field.WaitVisualsIdleAsync(); // 一张一张：上一张飞入收口再抽下一张
             }
-            for (int i = 0; i < 7; i++)
-                core.ZoneManager.DrawCard(core.Player2); // AI 手牌不可见=静默同铺（「双方各抽7张」）
+            for (int i = 0; i < opening; i++)
+                core.ZoneManager.DrawCard(core.Player2); // AI 手牌不可见=静默同铺（「双方各抽起手张数」）
             if (Field != null) await Field.WaitVisualsIdleAsync();
-            Debug.Log("[Tutorial] 起手发牌完成：双方各 7 张（准备阶段第 8 张待解说确认）");
+            Debug.Log($"[Tutorial] 起手发牌完成：双方各 {opening} 张（准备阶段抽 {GameCore.DrawPerTurnForTurn(core.TurnEngine?.TurnNumber ?? 1)} 张待解说确认）");
         }
 
         /// <summary>教学掷币演出（coinToss 步专用，2026-11-23 验收定案）：BattleCoinToss 与五段式段三
@@ -645,7 +648,7 @@ namespace SynergyUI
                     BattlePauseBus.ResumeByConfirm(); // 教学暂停恢复（2026-11-21）：确定=恢复口之一（未暂停=no-op）
                     if (step.holdStandby)
                     {
-                        // 准备阶段解说确认（2026-12-14）：先收卡→补抽 1 张（准备阶段回合抽）→
+                        // 准备阶段解说确认（2026-12-14）：先收卡→补抽 GameCore.DrawPerTurn 张（准备阶段回合抽）→
                         // 等飞入表现收口→解除挂起并推进主阶段→再推进到下一步（basics_12）。
                         ResumeStandbyAfterHoldAsync(stepIndex).Forget();
                         return;
@@ -669,10 +672,10 @@ namespace SynergyUI
         }
 
         /// <summary>准备阶段解说确认（holdStandby 步，2026-12-14）：收卡→起手/后续两种口径——
-        /// basics_08 起跳跳过准备自动化时补抽 1 张（FirstDrawOfTurn=true 同 RunStandbyAutomation）；
+        /// basics_08 起跳跳过准备自动化时补抽 GameCore.DrawPerTurnForTurn(TurnNumber) 张（首张 FirstDrawOfTurn=true 同 RunStandbyAutomation）；
         /// basics_18（holdStandbyNoDraw）自动化已抽，确认只等表现收口→解除挂起并
         /// AdvanceFromStandby 进主阶段→推进下一步。抽牌与阶段推进都发生在解说卡关闭之后，
-        /// 玩家能看见「准备阶段抽 1 张→进入主要阶段」或重置后的状态。</summary>
+        /// 玩家能看见「准备阶段抽牌→进入主要阶段」或重置后的状态。</summary>
         private async Cysharp.Threading.Tasks.UniTaskVoid ResumeStandbyAfterHoldAsync(int stepIndex)
         {
             if (_resumingStandby) return; // 双入口防重入（卡【确定】+顶部横幅）
@@ -686,10 +689,14 @@ namespace SynergyUI
             {
                 if (core.TurnEngine.CurrentPhase?.Phase == PhaseType.Standby)
                 {
-                    // 起手第一阶段：起跳跳过了准备自动化，确认时补抽 1 张；basics_18 的后续回合
+                    // 起手第一阶段：起跳跳过了准备自动化，确认时补抽 DrawPerTurnForTurn(全局回合号) 张；basics_18 的后续回合
                     // 自动化已抽过（holdStandbyNoDraw），这里只等表现收口后放行，绝不重复抽。
                     if (!noDraw)
-                        core.ZoneManager.DrawCard(core.TurnEngine.TurnPlayer, firstDrawOfTurn: true);
+                    {
+                        int perTurn = Math.Max(0, GameCore.DrawPerTurnForTurn(core.TurnEngine.TurnNumber)); // 2026-12-26：自然增长期间 2 / 之后 1
+                        for (int i = 0; i < perTurn; i++)
+                            core.ZoneManager.DrawCard(core.TurnEngine.TurnPlayer, firstDrawOfTurn: i == 0);
+                    }
                     if (Field != null) await Field.WaitVisualsIdleAsync();
                     core.TurnEngine.HoldStandbyAdvance = false;
                     core.TurnEngine.AdvanceFromStandby();
@@ -915,7 +922,7 @@ namespace SynergyUI
         /// OnGuideStepAdvanced 非 intro 步（配置漂移防操作步卡死在 NotStarted）。
         /// 2026-12-14 起不再压「教学·准备阶段」询问窗（旧版停住回合开始的假暂停窗已退役）；
         /// holdStandby=true（basics_08 起手）=起跳后停在准备阶段（TurnEngine.HoldStandbyAdvance），
-        /// 解说卡确认时由 ResumeStandbyAfterHoldAsync 补抽 1 张再推进主阶段；basics_18 的后续准备
+        /// 解说卡确认时由 ResumeStandbyAfterHoldAsync 补抽 GameCore.DrawPerTurnForTurn(TurnNumber) 张再推进主阶段；basics_18 的后续准备
         /// 由 ArmStandbyHoldIfNeeded 提前武装、holdStandbyNoDraw 跳过补抽。</summary>
         private void TryBeginDeferredStart(bool holdStandby = false)
         {

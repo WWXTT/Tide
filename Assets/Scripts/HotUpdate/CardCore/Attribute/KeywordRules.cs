@@ -34,9 +34,9 @@ namespace CardCore.Attribute
         public const string TempArmorCounter = "TempArmor";
 
         /// <summary>
-        /// 冻结指示物名（衰退类，2026-10-08 层即持续定案）：冻结 = 强制横置（一次性动作）
+        /// 冻结指示物名（衰退类，2026-10-08 层即持续定案）：冻结 = 强制体力（一次性动作）
         /// + 负面指示物——层=剩余回合，持有者回合末 −1、归零解除；持有期间无法重置（BlocksUntap）。
-        /// 不修改回合规则（回合开始横置重置照常）。
+        /// 不修改回合规则（回合开始体力恢复体力照常）。
         /// </summary>
         public const string FreezeCounter = "Freeze";
 
@@ -79,7 +79,7 @@ namespace CardCore.Attribute
         /// 2026-11-09 用户定案全量口径「能加，但效果无效」：①层照常落账（毒素/冻结/沉默/护甲/
         /// 圣盾/保护/失效/沉睡… UI 可见、铭刻同沾、事件报真实增量），效果判定走效果口径读数
         /// EntityEffectExtensions.GetEffectiveCounterCount（绝缘体单位=0）；②失效/沉睡=死层：
-        /// 层照常落账并正常倒数，但不横置、不拦重置、不压自动/主动（SuppressRules.IsAutoSuppressed
+        /// 层照常落账并正常倒数，但不耗体、不拦恢复体力、不压自动/主动（SuppressRules.IsAutoSuppressed
         /// 对绝缘体恒 false，正反序一致——先失效后获绝缘同样作废）；③StatKind 属性类（攻/血/±1，
         /// 加时回写式）添加即清零=属性变化不发生（回写账目不漂移）；④System 指示物豁免；
         /// ⑤压制面限战场单位（手牌卡不拦费用指示物）；⑥生效判定=InsulatorRules.IsActive
@@ -98,12 +98,33 @@ namespace CardCore.Attribute
         /// 一次，封死等量互弹死循环（荆棘反噬仍可触发本关键词、荆棘侧生效减半天然收敛）。
         /// 自伤/null 来源/来源已死不触发（同荆棘门）；沉睡/失效期间 HasKeyword 读假=不触发。</summary>
         public const string Retaliate = "Retaliate";
-        /// <summary>地牌特性（2026-09-13 英雄技能·培育）：持有者可横置产 1 元素（色随自身费用构成）。
-        /// GameActions.TapCreatureForElement 是横置口。</summary>
+        /// <summary>地牌特性（2026-09-13 英雄技能·培育）：持有者可耗 1 点体力产 1 元素（色随自身费用构成；
+        /// 2026-12-25 定稿版：横置改耗体）。GameActions.TapCreatureForElement 是支付口（方法名沿用）。</summary>
         public const string LandTrait = "LandTrait";
         public const string Lifesteal = "Lifesteal";
         public const string Lifelink = "Lifelink";
+        /// <summary>警戒（2026-12-25 定稿版改义）：普通攻击不消耗体力（攻而不倦）。旧「横置仍反击」作废
+        ///（力竭仍反击已成通则）。</summary>
         public const string Vigilance = "Vigilance";
+        /// <summary>突袭（2026-12-25 定稿版新增，红1，攻≥3）：登场回合可主动宣攻单位/建筑（角色仍待下回合）。
+        /// CombatSystem 登场回合闸的例外关键词；Grant 原子行见 Phase 7 登记。</summary>
+        public const string Rush = "Rush";
+        /// <summary>强袭（2026-12-25 定稿版新增，红2，攻≥6）：登场回合可直攻含角色。</summary>
+        public const string Assault = "Assault";
+        /// <summary>重型蓄力系（2026-12-25 定稿版新增，红2，攻≥6，需蓄力 1 回合锁格预警发动）：
+        /// 破建筑=对建筑击穿建筑减伤（全额伤害）；横扫=锁定格及六邻格；贯穿=锁定格直线方向。
+        /// 行为口=ChargeSystem（主阶段耗体宣言→下回合己方准备阶段自动结算）。</summary>
+        public const string Siege = "Siege";
+        public const string Sweep = "Sweep";
+        public const string Pierce = "Pierce";
+        /// <summary>不可指定（2026-12-25 定稿版新增「高阶封锁」，蓝3，攻≥6）：不能被对手的效果指定——
+        /// 只作用于效果候选（IsUntargetableByEffects），攻击不受限。</summary>
+        public const string Untargetable = "Untargetable";
+        /// <summary>重型装甲（**2026-12-26 三改**·用户定案：原「建筑减伤」关键词更名；「建筑」是卡的类型名）：
+        /// **所有战场建筑固定拥有**（不占效果槽、不写入 `_keywords`、不设属性门槛、不在原子表另立 Grant 行）——
+        /// 常规生物的即时普通攻击对其单次伤害钳制为 1；蓄力重击（破建筑）与效果伤害不受影响。
+        /// 定价=建筑固定成本 `CardCompositionCost.BuildingArmorCost`（2.5 灰，+ 最低 1 耐久 0.5 灰 = 3 灰底盘用光）。</summary>
+        public const string HeavyArmor = "HeavyArmor";
         // 潜行关键词 id "Stealth" 已删（2026-10-08 指示物化）：改走 CounterRules.StealthCounter
         //（GrantStealthHandler 挂层；指定口单源 IsHiddenFromTargeting；2026-11-02 改版后
         // 失效口=宣言攻击结算/守卫拦截/主动发动效果，实际受伤不消耗）
@@ -116,16 +137,14 @@ namespace CardCore.Attribute
         /// 运行时 id 仍为 Taunt（更名只改中文文案，同辟邪→扰魔先例）。</summary>
         public const string Taunt = "Taunt";
         public const string FirstStrike = "FirstStrike";
+        /// <summary>连击（2026-12-25 定稿版改义）：每回合可主动宣攻 2 次（CombatSystem.MaxAttacksPerTurn）。
+        /// 旧「一次攻击两段伤害」作废。</summary>
         public const string DoubleStrike = "DoubleStrike";
         public const string Disarm = "Disarm";
         public const string Overwhelm = "Overwhelm";
         /// <summary>溅射（2026-11-01 新增，红3；2026-11-09 连锁改版）：战斗结算时，对对手随机单位
         /// 造成溢出的战斗伤害；溅射伤害再次溢出则连锁再溅（结算见 CombatSystem.ResolvePair）。</summary>
         public const string Splash = "Splash";
-        /// <summary>暴击（2026-11-09 新增，红5 表行「暴击」879fe2c2）：持有者造成的**战斗伤害**翻倍——
-        /// 改写口=ApplyDamage 延时保护之后、防护层之前（圣盾/护甲/坚韧吸收的是翻倍后的量；
-        /// 效果伤害不吃暴击；反击/碾压溅射同为战斗伤害，各发独立翻倍）。</summary>
-        public const string Crit = "Crit";
         // 复生关键词 id "Reborn" 已删（2026-10-08 指示物化）：改走 CounterRules.RebornCounter
         //（GrantRebornHandler 挂层；TryReborn 每层一次死亡替代，消耗 1 层）
         public const string Indestructible = "Indestructible";
@@ -144,10 +163,10 @@ namespace CardCore.Attribute
         // public const string BattleMage = "BattleMage";
 
         /// <summary>狩猎（2026-11-01 新增，绿3 表行 6eaa0d3f；2026-11-14 重做；2026-11-15 改目标）：
-        /// 回合结束时，持有单位**不管横置态**（未横置闸已删——横置的也强行出击），**自动攻击防守方
+        /// 回合结束时，持有单位**不管体力态**（有体力闸已删——体力的也强行出击），**自动攻击防守方
         /// 生命值最少的目标**（生物与角色一起按当前生命取最低——同血角色优先，生物同血取战场序最左；
-        /// 结界等无生命耐久体不参与，CanAttackTarget 口径）；本次战斗击杀防守方任一单位（直杀/溅射/
-        /// 碾压同认，击杀角色不算）则重置自身（解除横置）。攻击不吃横置代价（出击不改变自身横置态），
+        /// 建筑等无生命耐久体不参与，CanAttackTarget 口径）；本次战斗击杀防守方任一单位（直杀/溅射/
+        /// 碾压同认，击杀角色不算）则恢复体力自身（恢复体力）。攻击不吃体力代价（出击不改变自身体力态），
         /// 战斗计算/事件链与普通攻击同口径。
         /// 触发口=CombatSystem.ResolveHuntAttacks（GameCore.OnTurnEnded 系统区首位显式调，
         /// 同步结算无守卫响应窗口——同毒素回合末伤害先例，不入栈）。</summary>
@@ -155,7 +174,7 @@ namespace CardCore.Attribute
 
         // ---- 一次性关键词概念已彻底删除（2026-09-08 定案：错误设计）----
         // 关键词都是持续性特征，无「一次性生效后消失/重新入场刷新」的说法：
-        // · 冲锋/突袭：改由卡的登场效果表达（OnPlay+激励自己解除横置，突袭另自上紊乱指示物
+        // · 冲锋/突袭：改由卡的登场效果表达（OnPlay+激励自己恢复体力，突袭另自上紊乱指示物
         //   作代价减费——见 CostDerivationService 的 Self 紊乱对冲）；
         // · 「生效后移除」型（圣盾/复生/潜行/法术护盾）：2026-10-08 起指示物化（法术护盾 10-09 收官）——
         //   每层一份、事件消耗 1 层（CounterRules 四常量），关键词族不再有消耗型成员。
@@ -314,24 +333,15 @@ namespace CardCore.Attribute
         //（2026-10-16 关键词化，2026-10-30 改版为战斗法师）亦于 2026-11-01 整段退役，散射块退役记录见
         // KeywordRules.Damage.cs 文件尾——伤害改写链现已无成员）。
 
-        /// <summary>
-        /// 是否应横置该实体：攻击/发动代价恒横置。
-        /// 【2026-09-10 警戒重定义】警戒不再是「代替横置扣除」（攻击照常横置）——
-        /// 新语义为「横置也能造成战斗伤害」（反击资格判定见 CombatSystem.ResolvePair：
-        /// 横置目标持警戒仍可反击）。被动无额度、无消耗。
-        /// </summary>
-        public static bool ShouldTap(Entity entity)
-        {
-            if (entity == null) return false;
-            return true; // 横置是固定代价（旧警戒抵扣已随重定义删除）
-        }
+        // ShouldTap 已删（2026-12-25 定稿版体力规则：生物不再横置——攻击/发动代价=体力，
+        // 见 StaminaRules / CombatSystem.AttackStaminaCost）
 
         /// <summary>
-        /// 复生结算（死亡替代定案；2026-10-08 指示物化）：死亡时的送墓效果被替代——不进墓地、不离场，
+        /// 复生结算（死亡替代定案；2026-10-08 指示物化）：死亡时的离场效果被替代——不进除外区、不离场，
         /// 生命值变成 1，消耗 1 层复生指示物（多层=多次死亡替代）。
         /// Entity 级（2026-10-19 角色复生）：卡牌由死亡路径（SBA 零防御 / 摧毁效果）送墓前调用；
         /// 角色由 SBA ExecuteZeroLife 宣判前消耗——归零回 1 血、不发 RoleDeathEvent。
-        /// 复生横置平衡阀已退役（2026-10-19）：与「入场即可用」口径统一，回场即可用。
+        /// 复生体力平衡阀已退役（2026-10-19）：与「入场即可用」口径统一，回场即可用。
         /// </summary>
         public static bool TryReborn(Entity entity)
         {

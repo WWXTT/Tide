@@ -21,7 +21,7 @@ namespace SynergyUI
         Summon = 7,
         /// <summary>非消灭族死亡轻爆点（Combat/Annihilated/LegendaryRule）——消灭族仍走 Area。</summary>
         Death = 8,
-        // 预留 Discard = 9：弃牌/送墓/除外消散——需先有「送墓」数据指令（回放侧当前无 op），本批未接。
+        // 预留 Discard = 9：弃牌/送除外区消散——需先有对应数据指令（回放侧当前无 op），本批未接。
     }
 
     /// <summary>路由单条：颜色+角色 → 粒子 prefab（普通 prefab 序列化引用——热更程序集挂

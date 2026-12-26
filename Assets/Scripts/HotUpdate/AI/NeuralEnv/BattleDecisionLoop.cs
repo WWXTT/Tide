@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using CardCore;
+using CardCore.Attribute; // 体力规则扩展（StaminaRules.GetStamina——L1 指纹键读生物体力，2026-12-25 横置改耗体）
 using Cysharp.Threading.Tasks; // RunExternalTurnChain 的 RunWrapAsync().Forget()（UniTask 扩展）
 using SynergyUI;
 
@@ -48,9 +49,10 @@ namespace CardCore.AI.NeuralEnv
     public sealed class BattleDecisionStop
     {
         public TideObservation Obs;         // 决策座次观测（TideObservation.Build 产物）
-        public LegalActionEnumerator Legal; // 本停靠动作表（含 Features；Main/Responses/Parked/PickSteps/Discard 五路之一）
+        public LegalActionEnumerator Legal; // 本停靠动作表（含 Features；Main/Responses/Parked/PickSteps 四路之一——
+                                            // 原 Discard 路随 2026-12-25 取消手牌上限删除）
         public Player Decider;              // 停靠座次（兜底已处理：终局/异常回落回合玩家）
-        public bool ResponseStop;           // 响应/弃牌窗口语义（g[49]=1；协议 info.responseStop 数据源）
+        public bool ResponseStop;           // 响应窗口语义（g[49]=1；协议 info.responseStop 数据源）
         public bool LoopPruned;             // L1/L2 收口在本步触发（协议 info.loopPruned；单步消费即清）
         public string LoopReason;           // 收口种类 cycle/stall/budget/""（协议 info.loopReason）
         public int TurnActions;             // 本回合已用动作数（协议 info.turnActions）
@@ -59,7 +61,7 @@ namespace CardCore.AI.NeuralEnv
     /// <summary>
     /// 逐步决策循环（2026-11-27 S1 从 TideHeadlessDriver 抽取，训练与游戏共用——本阶段只服务
     /// 训练侧 driver，游戏侧接入见 S2〔原《逐步驱动共享_重构计划》，已删 2026-12-13；契约见 AI训练说明 §4.7〕）：
-    /// 决策点推进（Main / Standby 响应窗 / 目标拾取步 / 弃牌停靠 / 终局）、停靠枚举、
+    /// 决策点推进（Main / Standby 响应窗 / 目标拾取步 / 终局——弃牌停靠随 2026-12-25 取消手牌上限删除）、停靠枚举、
     /// 动作应用、L1/L2/L3 循环收口、D2d 停靠泵——**逐行迁移自 driver，逻辑零改动**
     /// （S1 验收=同种子对拍逐位一致；只允许成员归属搬家与下列三处结构性替换：
     /// ① TrackModelBehavior → AfterActionApplied 钩子；
@@ -94,8 +96,9 @@ namespace CardCore.AI.NeuralEnv
         private bool _budgetClosedThisTurn;          // 本回合预算收口已执行（60~256 之间不重复收口）
         private int _loopBudgetCount;                // L2 预算收口累计次数（阶段 3 起 进协议指标，只增不清）
 
-        // L1 无进展指纹（2026-11-18 循环治理 §5.2）：识别合法净零循环（绿：牺牲地→回收墓地→铺地→
-        // 再牺牲）——同回合内局面指纹重现（回环）或连续停滞 → 收口本回合（不判和、不改奖励）。
+        // L1 无进展指纹（2026-11-18 循环治理 §5.2）：识别合法净零循环（历史口径：绿 牺牲地→回收除外区→
+        // 铺地→再牺牲；牺牲技能 2026-12-25 退役后该环不再出现，检测器保留）——同回合内局面指纹重现
+        // （回环）或连续停滞 → 收口本回合（不判和、不改奖励）。
         // 指纹只含"净变化"项，不含实例 ID/卡编号/时间戳（否则永不相等）；增长型循环交给 L2 预算。
         // 作用域：仅 Main 相决策点；响应窗沿用现有 StallDrawThreshold（方案 §5.2）。
         private const int LoopStallThreshold = 8;    // 停滞：连续 8 次 Main 相决策指纹不变
@@ -133,7 +136,8 @@ namespace CardCore.AI.NeuralEnv
         // 当前停靠点（BuildStop 按它构建观测与动作表；Apply 按它归属）
         private Player _decider;
         private bool _responseStop;
-        private bool _discardStop; // P3/A0：手牌上限弃牌停靠（legal=DiscardChoice 行，每张手牌一行；仍超限会连续多步）
+        // _discardStop（P3/A0 手牌上限弃牌停靠）已随 2026-12-25 定稿版「彻底取消手牌上限」删除
+        //（HandLimitDiscardGate / EnumerateDiscardChoices / TideActionType.DiscardChoice 行同批退役）。
 
         // ---- D2d（2026-11-22 对手回合响应停靠）：脚本回合异步链 + 模型座停靠 ----
         // 脚本回合链在途（含停靠挂起——finally 才清；AdvanceToDecision 据此识别「链已停靠，
@@ -206,7 +210,6 @@ namespace CardCore.AI.NeuralEnv
             _reason = null;
             _decider = null;
             _responseStop = false;
-            _discardStop = false;
             TargetPickGate.Reset(); // A6（2026-11-24 逐目标单选）：新对局弃残留拾取序列
             _bannedThisTurn.Clear(); // 新对局：无进展防护状态归零（stamp 由 BuildStop 兜底重置）
             _actionsThisTurn = 0;
@@ -246,13 +249,13 @@ namespace CardCore.AI.NeuralEnv
         }
 
         /// <summary>终局事件收口（driver 的 GameOverEvent 订阅转发）：置终局三态 + 两门清理
-        ///（原 driver OnGameOver 前半，2026-11-27 S1 迁入）。</summary>
+        ///（原 driver OnGameOver 前半，2026-11-27 S1 迁入；弃牌门清理随 2026-12-25 取消手牌上限删除，
+        /// 现只剩 TargetPickGate 一门）。</summary>
         public void MarkGameOver(Player winner, string reason)
         {
             _gameOver = true;
             _winner = winner;
             _reason = reason;
-            HandLimitDiscardGate.CompleteDefault(); // P3 §4.1：终局释放挂起弃牌（防泄漏死等）
             TargetPickGate.Reset(); // A6：终局弃拾取序列（纯驱动层状态，直接清）
         }
 
@@ -447,22 +450,8 @@ namespace CardCore.AI.NeuralEnv
                 // 响应让过：直接 Pass（双 Pass 触发结算），推进交响应循环
                 GameActions.PassPriority(_core, me);
             }
-            else if (a.Type == TideActionType.DiscardChoice)
-            {
-                // P3（2026-11-19 §4.1 建·A0 2026-11-24 逐张弃）：本步只交 1 张——
-                // EnforceHandLimitAsync 余段（单卡入墓+CardDiscardEvent）在 Complete 调用线程
-                // 内联继续，随后重取手牌/重算上限，仍超限会再挂起（AdvanceToDecision 循环顶
-                // 再停靠 → 连续弃牌步，9 张/上限 7 恰 2 步）；钳到 1 张防多弃
-                var snap = HandLimitDiscardGate.Snapshot();
-                var picked = new List<Card>();
-                if (a.Targets != null)
-                    foreach (var e2 in a.Targets)
-                        if (e2 is Card dc && snap.cards != null && snap.cards.Contains(dc)
-                            && picked.Count < 1)
-                            picked.Add(dc);
-                HandLimitDiscardGate.Complete(picked);
-                _discardStop = false;
-            }
+            // DiscardChoice 分支（P3/A0 手牌上限弃牌停靠）已随 2026-12-25 定稿版取消手牌上限删除——
+            // 枚举器不再产生该行；万一流入走下方 Apply（default 返回 false → 摘除）兜底。
             else
             {
                 bool ok = LegalActionEnumerator.Apply(_core, me, a);
@@ -481,7 +470,7 @@ namespace CardCore.AI.NeuralEnv
                 AfterActionApplied?.Invoke(a);
             }
 
-            // 推进到下一决策点（End→Standby 折返 / Standby→Main / 回合初横置 / 响应窗口；可能触发疲劳判负）
+            // 推进到下一决策点（End→Standby 折返 / Standby→Main / 回合初体力恢复 / 响应窗口；可能触发疲劳判负）
             AdvanceToDecision();
 
             // L1 指纹检测（2026-11-18 循环治理 §5.2）：净零循环/停滞 → 收口本回合。只查 Main 相
@@ -509,18 +498,6 @@ namespace CardCore.AI.NeuralEnv
         {
             for (int i = 0; i < PhaseAdvanceGuard && !_gameOver; i++)
             {
-                // P3（2026-11-19 §4.1 建·A0 2026-11-24 逐张弃）手牌上限弃牌停靠：模型座挂起请求
-                // 先于一切推进停靠（回合末事件在 EndTurn/相位泵内已同步 Park；停靠步由 Apply 应用
-                // DiscardChoice 释放——释放后仍超限会再次 Park，本循环自然形成连续弃牌步）
-                if (HandLimitDiscardGate.HasPending)
-                {
-                    var snap = HandLimitDiscardGate.Snapshot();
-                    _decider = snap.player ?? _core.TurnEngine.TurnPlayer;
-                    _responseStop = true; // 决策上下文=窗口语义（g[49]=1）
-                    _discardStop = true;
-                    return;
-                }
-
                 var turnPlayer = _core.TurnEngine.TurnPlayer;
 
                 // vs SimpleAI：对手回合整段自动打（D2d 异步链——TakeTurnAsync 自带回合准备与 EndTurn，
@@ -842,13 +819,7 @@ namespace CardCore.AI.NeuralEnv
             if (!_gameOver && _core.TurnEngine.CurrentPhase?.Phase == PhaseType.Main
                 && _core.StackEngine.IsEmpty)
                 GameActions.EndTurn(_core, _core.TurnEngine.TurnPlayer);
-            // P3 §4.1 建·A0 2026-11-24 逐张弃：强收路径释放挂起弃牌（CompleteDefault 内部循环
-            // 放行快照首卡直到不再挂起）——防门泄漏卡死后续停靠
-            if (HandLimitDiscardGate.HasPending)
-            {
-                HandLimitDiscardGate.CompleteDefault();
-                _discardStop = false;
-            }
+            // 弃牌门释放（P3/A0 CompleteDefault）已随 2026-12-25 取消手牌上限删除——无挂起弃牌可泄漏。
         }
 
         /// <summary>L1 指纹检测（方案 §5.2）：仅 Main 相决策点（响应窗沿用 StallDrawThreshold）。
@@ -896,12 +867,13 @@ namespace CardCore.AI.NeuralEnv
         }
 
         /// <summary>L1 局面指纹（方案 §5.2；2026-11-18 实测修正×2）：回合号/双方生命+指示物摘要
-        /// （角色护甲/攻击弹药等都在 Player 实体指示物里）/双方战场+技能区永久物状态多重集
-        /// （排序后拼接，忽略实例 ID 与卡编号）/双方手牌·牌库·墓地·除外张数/元素池张数与横置数。
+        /// （角色护甲/攻击弹药等都在 Player 实体指示物里）/双方战场永久物状态多重集
+        /// （排序后拼接，忽略实例 ID 与卡编号；FieldZone 技能区、Zone.Graveyard 均为空墓碑，2026-12-25 起不再读）
+        /// /双方手牌·牌库·除外张数/元素池张数与横置数（地牌横置=资源机制，仍在）。
         /// 不含手牌内容（成本高且同名互换不算进展）；增长型循环交给 L2。
         /// 修正原因：方案原文战场只含名字、角色只有生命——正常战斗（伤害只改生物血攻、护甲吸收、
-        /// 横置、耐久-1、**角色护甲吸伤**）不换名字不换区不改生命，指纹原地复现 → 6 局误报
-        /// cycle 53 次；逐卡扩入 攻/血/横置/指示物摘要、角色扩入指示物摘要后这些"有进展"的
+        /// 耗体、耐久-1、**角色护甲吸伤**）不换名字不换区不改生命，指纹原地复现 → 6 局误报
+        /// cycle 53 次；逐卡扩入 攻/血/体力/指示物摘要、角色扩入指示物摘要后这些"有进展"的
         /// 操作均可分，绿套净零循环（牺牲地→回收→铺地回到原点）仍精确命中回环。</summary>
         private ulong ComputeFingerprint()
         {
@@ -911,10 +883,9 @@ namespace CardCore.AI.NeuralEnv
             foreach (var p in new[] { _core.Player1, _core.Player2 })
             {
                 sb.Append(p.Life).Append('|').Append(CountersKeyOf(p)).Append('|');
-                foreach (var z in new[] { Zone.Hand, Zone.Deck, Zone.Graveyard, Zone.Exile })
+                foreach (var z in new[] { Zone.Hand, Zone.Deck, Zone.Exile })
                     sb.Append(zm.GetCards(p, z)?.Count ?? 0).Append(',');
                 var board = (zm.GetCards(p, Zone.Battlefield) ?? new List<Card>())
-                    .Concat(zm.GetCards(p, Zone.FieldZone) ?? new List<Card>())
                     .Select(CardStateKeyOf).OrderBy(x => x, StringComparer.Ordinal);
                 sb.Append(string.Join("/", board)).Append(',');
                 var pool = _core.ElementPool.GetPooledCards(p);
@@ -923,14 +894,15 @@ namespace CardCore.AI.NeuralEnv
             return Fnv1a64(sb.ToString());
         }
 
-        /// <summary>永久物状态键：名字|攻|血|横置|指示物摘要（指纹用——同名卡按可视状态区分）。</summary>
+        /// <summary>永久物状态键：名字|攻|血|体力|指示物摘要（指纹用——同名卡按可视状态区分；
+        /// 原第 4 位「横置」随 2026-12-25 横置改耗体换成体力余额——普攻/守卫/主动发动都耗体，是必分项）。</summary>
         private static string CardStateKeyOf(Card c)
         {
             int power = 0, life = 0;
             c.TryGetPower(out power);
             c.TryGetLife(out life);
-            bool tapped = c is ITappable t && t.IsTapped;
-            return CardNameOf(c) + "|" + power + "|" + life + "|" + (tapped ? 1 : 0)
+            int stamina = c.GetStamina();
+            return CardNameOf(c) + "|" + power + "|" + life + "|" + stamina
                 + "|" + CountersKeyOf(c);
         }
 
@@ -970,7 +942,7 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>
         /// 构建当前停靠点的观测+动作表+外显计数（原 driver BuildResult 前半，2026-11-27 S1 迁入；
         /// TideStepResult 协议组装留在 driver）。副作用与原一致：L3-A 单步外显消费即清、
-        /// 回合切换时清摘除表/动作计数/L1 环形缓冲、四路枚举分发（弃牌/闸内/停靠/Main）+ 摘除 + 兜底行。
+        /// 回合切换时清摘除表/动作计数/L1 环形缓冲、三路枚举分发（闸内/停靠/Main）+ 摘除 + 兜底行。
         /// </summary>
         public BattleDecisionStop BuildStop()
         {
@@ -1001,16 +973,8 @@ namespace CardCore.AI.NeuralEnv
             // v3：传入棋盘占用层——观测位置特征（单位格 TryGetCell；board 已在 BeginGame 接线）
             var obs = TideObservation.Build(_core, _decider, _responseStop, _board);
             _legal = new LegalActionEnumerator();
-            if (_discardStop)
-            {
-                // P3 §4.1 建·A0 2026-11-24 逐张弃：弃牌停靠步——legal=DiscardChoice 行
-                //（每张手牌一行，独立枚举口；空手防御行保底恒 ≥1 行，不补
-                // PassPriority/EndTurn 兜底防误用）
-                var snap = HandLimitDiscardGate.Snapshot();
-                if (snap.cards != null)
-                    _legal = LegalActionEnumerator.EnumerateDiscardChoices(_core, _decider, snap.cards);
-            }
-            else if (TargetPickGate.HasPending)
+            // 弃牌停靠枚举路（_discardStop → EnumerateDiscardChoices）已随 2026-12-25 取消手牌上限删除。
+            if (TargetPickGate.HasPending)
             {
                 // A6（2026-11-24 逐目标单选）：闸内拾取步——行集=当前 spec 剩余候选 + 可变档提交行
                 //（独立枚举口 EnumeratePickSteps；不折叠/不摘除/无兜底行——闸内表恒非空，
@@ -1034,10 +998,10 @@ namespace CardCore.AI.NeuralEnv
             {
                 _legal.Enumerate(_core, _decider);
                 // P0 引导（2026-12-04 §16）：T5 窗口第一动作把「沃土」摆出来（GuideMode=0 时空转）。
-                // 只在**模型主表**这一路生效——弃牌/拾取/响应/执行器内部枚举都不走本行。
+                // 只在**模型主表**这一路生效——拾取/响应/执行器内部枚举都不走本行。
                 LegalActionEnumerator.ApplyGreenBloomGuide(_core, _decider, _legal);
             }
-            if (!_discardStop && !TargetPickGate.HasPending)
+            if (!TargetPickGate.HasPending)
             {
                 _legal.RemoveAll(_bannedThisTurn); // 本回合已判无效的动作不再出现在选项表
                 _legal.AppendFallback(_responseStop); // 空表冻结兜底（2026-09-30：停靠态与引擎瞬态错位/摘除清空时补 PassPriority/EndTurn 保流动）

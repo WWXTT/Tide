@@ -23,26 +23,26 @@ namespace CardCore
         ///   应对方恒弃最高费拦截），两选收齐后**同时公示**落墓——按**己方舍弃费用−对手舍弃费用**
         ///   （封顶 6；抉择卡费用取最高分支）**≥ 门槛**（Then 锚价推导）执行奖励；
         ///   **无限次**（每次攻击宣言独立判定；交互异步经串行队列，无头同步完成）。
-        /// - **死亡计数**（2026-09-22 定案；**2026-11-20 原子属性化**；2026-11-24 口径更新）：不再是
+        /// - ~~死亡计数~~（2026-12-26 开关清除：原子属性 deathToll、DeathTollCounter、增幅计费全部删除，本枚举位仅留墓碑）：旧口径——不再是
         ///   引擎——卡面 deathToll 原子属性（与 rand/defer 同级）开启：**手牌中**计数双方生物死亡，
         ///   每次死亡 +1 死亡计数指示物（**无满值**——旧满 6/满 9 口径 2026-11-24 退役）；计数是该卡
         ///   {value} 原子的执行期增幅（EffectHandlerRegistry.DeathTollBonusOf），无门槛无奖励；
         ///   进战场冻结（手牌→战场保留计数），离场清零。旧「场上·门槛触发奖励」三代口径均退役。
     /// - **元素充盈**（2026-09-22 定案；2026-11-06 判据七·充盈改造：**恰等于**——推翻 2026-10-20
     ///     判据六「大于等于」，双方触发面让恰等重新可玩；**2026-11-13 再开放为 ≥ 门槛即触发**）：
-    ///     **只能是自动效果**——2026-11-18 第三版定案：**施放者本人释放法术后**（`FlushCardCastSettled`
-    ///     只评估施放者本人且仅 `Cardtype.Spell`，结界/生物施放不触发）评估其场上引擎
+    ///     **只能是自动效果**——2026-11-18 第三版定案：**施放者本人释放奇迹后**（`FlushCardCastSettled`
+    ///     只评估施放者本人且仅 `Cardtype.Spell`，建筑/生物施放不触发）评估其场上引擎
     ///     （历史沿革：2026-11-06 起曾为「任一方施放·双方各自评估」，2026-11-18 早曾短暂实行
     ///     「仅对手回合」第二版后即被第三版取代）；连锁结算完成后（StackEngine.FinishResolution 稳定点统一 flush，
-    ///     不再在本卡结算中段直调；横置触发口 2026-11-04 引入、随判据七退役）：
+    ///     不再在本卡结算中段直调；体力触发口 2026-11-04 引入、随判据七退役）：
     ///     比较**双方剩余元素总量**（GetRemainingElementTotal=未横置地牌+钱包，
     ///     与支付同资源口径）——**己方剩余与对手的差**（封顶 6）**达到或超过**门槛（Then 锚价推导）
     ///     即执行奖励（≥x：每次施放每卡至多结算一次）；**每次达标都触发（2026-11-13 起无每回合计数上限；
-    ///     2026-12-03 起频率由结界耐久/生物触发横置/挂载价付费）**
+    ///     2026-12-03 起频率由建筑耐久/生物触发耗体/挂载价付费）**
     ///     （2026-10-22 全局规则，引擎侧不看效果行 limit）；奖励恒直发（LaunchReward 直发例外），
     ///     目标由控制者结算期弹选。判据四「地牌上限差/≥x」、判据五/六均退役。
         /// - **团结**（2026-10-20 效果序位换轴·第6种改空间轴；2026-11-16 用户口径）：
-        ///   与此卡相邻的**己方生物**数（只算相邻己方生物、不含自身；敌方生物/结界/角色/地/牌格不计）≥ x 时执行奖励——评估口与元素充盈同拍
+        ///   与此卡相邻的**己方生物**数（只算相邻己方生物、不含自身；敌方生物/建筑/角色/地/牌格不计）≥ x 时执行奖励——评估口与元素充盈同拍
         ///   （OnCardCastSettled；2026-10-22 起同卡每回合仅 1 次）；只观察己方场上引擎卡（手牌无格）；x∈[1,6] 手填；
         ///   邻接计数经 UnityAdjacentCountOf 注入（核心不绑棋盘，CombatSystem.AdjacentResolver 同惯例）。
         /// - **附加诅咒**（2026-10-08 自有限分支 CurseOnDraw 门接棒）：施放结算时给对手牌库
@@ -67,14 +67,14 @@ namespace CardCore
         public static Func<Card, int> UnityAdjacentCountOf;
 
         // —— （2026-11-13 定案）引擎奖励**不再有单回合触发上限**：旧「每卡每回合 1 次」
-        //    （2026-10-22 全局规则）已删——自动效果的频率只由**结界耐久**（每次触发扣
+        //    （2026-10-22 全局规则）已删——自动效果的频率只由**建筑耐久**（每次触发扣
         //    GameRules.AutoEffectDurabilityCost，默认 1）
         //    与宿主挂载价（生物=原价×f；f 只留在生物计价侧）承担，和卡面自动效果同口径。
         //    TriggerLimitPerTurn 对引擎分支本就只是数据兼容列，不再有任何运行时闸。
 
-        /// <summary>引擎奖励发动的耐久成本（2026-11-13 定案）：只有**结界宿主在战场**时付——
+        /// <summary>引擎奖励发动的耐久成本（2026-11-13 定案）：只有**建筑宿主在战场**时付——
         /// **每次触发扣 AutoEffectDurabilityCost 点耐久**（表值，默认 1）；生物宿主已在挂载价里按 ×f
-        /// 付过、法术宿主无耐久。</summary>
+        /// 付过、奇迹宿主无耐久。</summary>
         private static bool PaysTriggerDurability(Card source)
             => source != null
                && source is IHasSupertype st && st.Supertype == Cardtype.Enchantment
@@ -114,7 +114,6 @@ namespace CardCore
             if (ReferenceEquals(_subscribedBus, bus)) return;
             _subscribedBus = bus;
             bus.Subscribe<CardPutToBattlefieldEvent>(OnEnterBattlefield);
-            bus.Subscribe<CardDestroyEvent>(OnCreatureDestroyed);
             // 拼抢/团结已随 2026-11-08 阶段3 迁 OnRoutedEvent（时机=奖励效果时机）——
             // AttackDeclarationEvent 订阅与 OnCardCastSettled 直调均退役。
             // 倒计时 tick 已随 2026-10-26 精准切分迁 GameCore.RunStandbyAutomation 显式调用（原 TurnStartEvent 订阅退役）
@@ -351,7 +350,7 @@ namespace CardCore
                                 case BranchEngineKind.Unity:
                                 {
                                     // 团结评估（2026-10-20 效果序位换轴·空间轴；2026-11-16 用户口径）：
-                                    // 与此卡相邻的**己方生物**数（只算相邻己方生物、不含自身；敌方生物/结界/角色/地/牌格不计）≥ x 即执行奖励
+                                    // 与此卡相邻的**己方生物**数（只算相邻己方生物、不含自身；敌方生物/建筑/角色/地/牌格不计）≥ x 即执行奖励
                                     //——2026-11-08 阶段3 自 OnCardCastSettled 直调迁本口（时机=奖励效果）。
                                     ComposerCatalog.EngineParamRange(BranchEngineKind.Unity, out int uMin, out int uMax);
                                     int x = Math.Max(uMin, Math.Min(uMax, payload.EngineParam));
@@ -525,9 +524,9 @@ namespace CardCore
                 // 同一句「己方−对手≥门槛触发奖励」会让防守方误以为弃高费是自己拿奖励。
                 Hint = initiator
                     ? $"双方暗选、同时公示：己方舍弃费用−对手舍弃费用 ≥ {threshold} 触发奖励"
-                      + $"（未弃牌/抉择法术视为费用0；差额封顶{ClashDiffCap}）"
+                      + $"（未弃牌/抉择奇迹视为费用0；差额封顶{ClashDiffCap}）"
                     : $"对手引擎：对手舍弃费用−你舍弃费用 ≥ {threshold} 时对手拿奖励——你弃得越高越能拦截"
-                      + $"（未弃牌/抉择法术视为费用0；差额封顶{ClashDiffCap}）",
+                      + $"（未弃牌/抉择奇迹视为费用0；差额封顶{ClashDiffCap}）",
                 AllowCancel = true,
                 PromptSource = engineCard,
             });
@@ -545,14 +544,14 @@ namespace CardCore
         }
 
         /// <summary>拼抢比费口径（2026-11-18 用户定案）：卡面推导费（逐色进位求和——支付口径同源，
-        /// 单效果法术已是代价净费）；**抉择/多主动法术视为费用 0**（无法确定实际分支，按零费参与比费，
-        /// 2026-11-18 用户定案，写进原子行/效果文案）；生物/结界=单模式推导价（GetRuntimeCost）。</summary>
+        /// 单效果奇迹已是代价净费）；**抉择/多主动奇迹视为费用 0**（无法确定实际分支，按零费参与比费，
+        /// 2026-11-18 用户定案，写进原子行/效果文案）；生物/建筑=单模式推导价（GetRuntimeCost）。</summary>
         private static int ClashCostOf(Card card)
         {
             var data = (card as CardWrapper)?.GetData();
             if (data == null) return 0;
             if (data.Supertype == Cardtype.Spell && CostDerivationService.HasChoiceEffect(data))
-                return 0; // 抉择法术视为费用 0（2026-11-18 用户定案）
+                return 0; // 抉择奇迹视为费用 0（2026-11-18 用户定案）
             return ElementPaymentValidator.NormalizeBill(CardCostService.GetRuntimeCost(data)).Values.Sum();
         }
 
@@ -596,11 +595,11 @@ namespace CardCore
             return (success, $"拼抢 {myCost} vs {theirCost}（{myText}／{theirText}，差额 {diff}{(success ? " ≥ " : " < ")}门槛 {threshold}）");
         }
 
-        /// <summary>单张落墓（弃牌事件与 DiscardCardHandler 同构；Source=引擎卡）。</summary>
+        /// <summary>单张弃置入除外区（弃牌事件与 DiscardCardHandler 同构；Source=引擎卡；2026-12-25 定稿版墓地移除）。</summary>
         private static void CommitClashDiscard(GameCore core, Player owner, Card pick, Card source)
         {
             if (pick == null || pick.GetZone() != Zone.Hand) return;
-            core.ZoneManager.GetZoneContainer(owner).Move(pick, Zone.Hand, Zone.Graveyard);
+            core.ZoneManager.GetZoneContainer(owner).Move(pick, Zone.Hand, Zone.Exile);
             EventManager.Instance.Publish(new CardDiscardEvent { Player = owner, Card = pick, Source = source });
         }
 
@@ -609,67 +608,11 @@ namespace CardCore
 
         // ======================================== 死亡计数 / 元素充盈（2026-09-22 定案） ========================================
 
-        /// <summary>死亡事件计数：双方每次生物死亡，给**手牌中**携带死亡计数原子（deathToll=true）的卡
-        /// +1 死亡计数指示物（系统层，进战场冻结/离场清零——CounterRules 换区口径）；**累计无上限**
-        ///（2026-11-24 用户定案：取消手牌积累满值——旧满 6/满 9 口径退役）。计数是该卡 {value} 原子的增幅
-        ///（EffectHandlerRegistry.DeathTollBonusOf 消费，2026-11-10 改版后无门槛奖励）。
-        /// MatchStats 订阅序依赖已全解除（手牌序位引擎 2026-10-19 退役后无读序消费方）。</summary>
-        private static void OnCreatureDestroyed(CardDestroyEvent e)
-        {
-            if (!(e?.DestroyedCard is IHasSupertype st) || st.Supertype != Cardtype.Creature) return;
-
-            var core = GameCore.Instance;
-            var zm = core?.ZoneManager;
-            if (zm == null) return;
-
-            // 事件归属锚点（任一在场玩家）展开双方
-            var anchor = e?.DestroyedCard?.GetOwner() ?? e?.DestroyedCard?.GetController();
-            if (anchor == null) return;
-
-            EvaluateDeathTollCounters(anchor, zm);
-            EvaluateDeathTollCounters(anchor.Opponent, zm);
-        }
-
-        // 死亡计数满值（DeathTollCap）：2026-11-24 用户定案**取消**——手牌累计无上限
-        //（旧「普通 6 / 增幅 9 → 属性化后恒 6」两代满值口径均退役；常量已删，勿再引用）。
-
         /// <summary>元素充盈差额满值（2026-10-20 判据六）：剩余元素差读数封顶 6——门槛 x&gt;6 的奖励
-        /// 天然不可达（与运势 x∈[1,6] 同族；死亡计数满值已随 2026-11-24 取消上限退役）。</summary>
-        private const int SurplusCap = 6;
+    /// 天然不可达（与运势 x∈[1,6] 同族）。</summary>
+    private const int SurplusCap = 6;
 
-        /// <summary>死亡计数累计（2026-11-20 原子属性化定案）：扫**手牌**卡的效果原子——任一原子开
-        /// <see cref="AtomicEffectInstance.DeathToll"/> 即该卡计数（不再走 EnginePayloadsOf/DeathToll
-        /// 分支载荷）；**无满值**（2026-11-24 定案）。每卡每次死亡事件至多 +1。</summary>
-        private static void EvaluateDeathTollCounters(Player player, ZoneManager zm)
-        {
-            foreach (var card in zm.GetCards(player, Zone.Hand).ToList())
-            {
-                if (card == null || !card.IsAlive) continue;
-                if (!CardHasDeathTollAtom(card)) continue;
-                card.AddCounters(Attribute.CounterRules.DeathTollCounter, 1); // 无满值（2026-11-24 定案）
-                int count = card.GetCounterCount(Attribute.CounterRules.DeathTollCounter);
-                EventManager.Instance.Publish(new KeywordAppliedEvent
-                {
-                    Target = card, Keyword = "死亡计数",
-                    Detail = $"手牌计数 +1 → {count}（无上限；进战场冻结，离场清零，增幅 value）",
-                });
-            }
-        }
-
-        /// <summary>卡是否携带死亡计数原子（deathToll=true——扫全部效果实例原子，任一命中即真；
-        /// def.Effects 覆盖扁平/Steps 双形态，与 EnginePayloadsOf 同遍历口径）。</summary>
-        private static bool CardHasDeathTollAtom(Card card)
-        {
-            foreach (var def in DefsOf(card))
-            {
-                if (def?.Effects == null) continue;
-                foreach (var atom in def.Effects)
-                    if (atom != null && atom.DeathToll) return true;
-            }
-            return false;
-        }
-
-        /// <summary>主动发动条件评估（2026-10-30 双选组主动路径——EffectExecutionEngine.ApplyActiveEngineTrunkAsync
+    /// <summary>主动发动条件评估（2026-10-30 双选组主动路径——EffectExecutionEngine.ApplyActiveEngineTrunkAsync
         /// 消费；**拼抢 2026-11-18 改版起主动档已特判走异步口 <see cref="ResolveActiveClashAsync"/>**，
         /// 本同步口的拼抢分支仅作防御位=确定性代选不弹窗）：主动发动时**立即**评估引擎条件，返回达标与否；
         /// 副作用与自动路径完全同源——拼抢=双方代选手牌暗舍弃比费用（CommitClashDuel 单源）；死亡计数=
@@ -712,7 +655,7 @@ namespace CardCore
                     // 不再有“计数≥x 触发奖励”的主动发动口。
                     // 2026-11-20 原子属性化：分支挂载退役——本 case 仅作旧档残留防御位（converter
                     // 已剥离 engine=DeathToll 分支，正常数据不可达）。
-                    detail = "死亡计数为被动增幅（原子属性 deathToll）：手牌累计，进战场冻结，离场清零";
+                    detail = "死亡计数开关已清除（2026-12-26）——旧数据残留的该引擎分支不再生效";
                     return false;
                 }
                 case BranchEngineKind.Unity:
@@ -736,7 +679,7 @@ namespace CardCore
         /// <summary>效果结算后连锁终点 flush（StackEngine.FinishResolution 稳定 break 处调用——
         /// 2026-11-06 判据七·充盈改造）：逐条补发 CardCastSettledEvent（OnCardCastSettled 观察族——
         /// 普通触发式经 TriggerEngine 入待发队列，由 FinishResolution 的 continue 再走一轮处理），
-        /// 并对每条记录做充盈评估（2026-11-18 第三版：**施放者本人且仅法术**才评估——见 EvaluateManaSurplusEngines 头注；旧「双方评估/仅对手回合」两版均退役）。充盈奖励恒直发，
+        /// 并对每条记录做充盈评估（2026-11-18 第三版：**施放者本人且仅奇迹**才评估——见 EvaluateManaSurplusEngines 头注；旧「双方评估/仅对手回合」两版均退役）。充盈奖励恒直发，
         /// 其产生的新触发/SBA 同样由调用方下一轮收敛。先取走清单再处理——flush 内奖励若引发新施放
         /// （新账），由下一轮 flush 消化，无重入风险。2026-11-04 横置触发口（OnOpponentTappedLands）
         /// 随判据七退役：单口=使用卡牌结算后。</summary>
@@ -754,27 +697,27 @@ namespace CardCore
                 {
                     Caster = note.caster, PlayedCard = note.card, ModeIndex = note.modeIndex,
                 });
-                // 2026-11-18 用户定案（第三版·**己方释放法术后**触发）：只评估**施放者本人**，
-                // 且仅当施放物是**法术**——结界/生物（深潭碑等）施放不触发（回响自繁殖断链）；
-                // 蓝套自己的法术（潮起/寒冬/潮落，2026-11-30 更名与改版后口径）能触发自己的碑。
+                // 2026-11-18 用户定案（第三版·**己方释放奇迹后**触发）：只评估**施放者本人**，
+                // 且仅当施放物是**奇迹**——建筑/生物（深潭碑等）施放不触发（回响自繁殖断链）；
+                // 蓝套自己的奇迹（潮起/寒冬/潮落，2026-11-30 更名与改版后口径）能触发自己的碑。
                 if (note.caster != null && note.card is IHasSupertype hs && hs.Supertype == Cardtype.Spell)
                     EvaluateManaSurplusEngines(note.caster, core);
             }
         }
 
-        /// <summary>充盈评估（2026-11-18 用户定案·第三版：**己方释放法术后**触发，不限回合）：
-        /// 由 <see cref="FlushCardCastSettled"/> 在连锁终点对「施放者本人 + 施放物是法术」调用一次——
+        /// <summary>充盈评估（2026-11-18 用户定案·第三版：**己方释放奇迹后**触发，不限回合）：
+        /// 由 <see cref="FlushCardCastSettled"/> 在连锁终点对「施放者本人 + 施放物是奇迹」调用一次——
         /// 引擎主=owner，差=双方剩余元素总量（GetRemainingElementTotal=未横置地牌+钱包，与支付同资源口径）
         /// 之差（己−对，封顶 <see cref="SurplusCap"/>）**≥ x**（Then 锚价推导）即执行奖励；
-        /// 无每回合次数闸（2026-11-14：结界宿主每次触发扣表值耐久（默认 1）；生物宿主 2026-12-03 起
-        /// 自动效果触发批末横置、横置期间不再发——频率同样有刹车）；
-        /// 同卡单载荷单次。历史：2026-11-06 起「双方施放·双方评估」→ 2026-11-18 定稿「己方施放法术」，
+        /// 无每回合次数闸（2026-11-14：建筑宿主每次触发扣表值耐久（默认 1）；生物宿主 2026-12-03 起
+        /// 自动效果触发结算耗体、体力期间不再发——频率同样有刹车）；
+        /// 同卡单载荷单次。历史：2026-11-06 起「双方施放·双方评估」→ 2026-11-18 定稿「己方施放奇迹」，
         /// 同时解决深潭碑回响自繁殖与蓝套自触发节奏。</summary>
         private static void EvaluateManaSurplusEngines(Player owner, GameCore core)
         {
             var zm = core?.ZoneManager;
             if (owner == null || zm == null) return;
-            // 2026-11-18 第三版：不再按回合归属设闸（由调用点限定「施放者本人 + 法术」）。
+            // 2026-11-18 第三版：不再按回合归属设闸（由调用点限定「施放者本人 + 奇迹」）。
             // 2026-11-04：headless 下 owner.Opponent 可能未接线 → 按座位取（沿旧口径）
             var opponent = ReferenceEquals(owner, core.Player1) ? core.Player2
                          : ReferenceEquals(owner, core.Player2) ? core.Player1 : owner.Opponent;
@@ -807,7 +750,7 @@ namespace CardCore
                         Detail = $"效果结算后剩余元素差 {diff}（己 {mine}−对 {theirs}，封顶 {SurplusCap}）≥ {x}：执行奖励（双方施放·连锁终点·自动）",
                     });
                     LaunchReward(payload, def, card, owner, core);
-                    //（2026-11-13：无每回合计数上限——单次施放每卡只结算首个达标载荷；结界耐久/生物横置即刹车）
+                    //（2026-11-13：无每回合计数上限——单次施放每卡只结算首个达标载荷；建筑耐久/生物体力即刹车）
                     break;
                 }
             }
@@ -833,7 +776,7 @@ namespace CardCore
         /// <summary>施放结算回调（GameActions.ResolveCardCastAsync 在发动无效裁决**之后**调用）：
         /// 附加诅咒/附加祝福（2026-10-08 引擎主干化）——此卡施放结算时部署：诅咒=对手牌库随机 x 张卡、
         /// 祝福=自己牌库随机 x 张卡，各挂 1 层系统指示物+登记 Then 载荷（CurseSystem）；触发时点=该卡
-        /// 被抽到（CurseSystem.OnCardDrawn），与引擎卡此后去向无关（法术入墓/永久物离场载荷均存续）。
+        /// 被抽到（CurseSystem.OnCardDrawn），与引擎卡此后去向无关（奇迹入墓/永久物离场载荷均存续）。
         /// 发动无效已在上游跳过（不结算效果）。手牌序位/效果序位引擎均已退役（后者 2026-10-20 换轴为团结——评估走 OnCardCastSettled，不走此口）。</summary>
         public static void OnCardCastResolved(Card card, Player player)
         {
@@ -909,9 +852,9 @@ namespace CardCore
             Player controller, GameCore core, IGameEvent triggeringEvent = null)
         {
             if (BranchPayloadEmpty(payload)) return;
-            // 结界宿主的奖励发动成本（2026-11-14 档位制；2026-11-20 简化）：**每次触发扣表值耐久**
+            // 建筑宿主的奖励发动成本（2026-11-14 档位制；2026-11-20 简化）：**每次触发扣表值耐久**
             //（GameRules.AutoEffectDurabilityCost，默认 1，固定整数）——
-            // 生物宿主在挂载价 ×f 里已付、法术宿主无耐久（PaysTriggerDurability 内判）。
+            // 生物宿主在挂载价 ×f 里已付、奇迹宿主无耐久（PaysTriggerDurability 内判）。
             bool payDurability = PaysTriggerDurability(source);
             // 固定三（2026-11-08 阶段3）：主干与奖励不拆开——无论 tactivate/效果头声明恒直发
             //（倒计时 2026-10-20 固定触发、充盈 2026-10-20 判据五「只能是自动效果」定案的延伸，
@@ -1005,27 +948,16 @@ namespace CardCore
             bool payDurability = false)
         {
             if (BranchPayloadEmpty(payload)) return;
-            // 2026-12-03 生物自动效果横置：引擎奖励视同自动效果——来源生物已横置则不发射，
-            // 发射后横置。关键词/光环授予不经此口（引擎奖励是来源卡自己的效果）。
-            bool tapsCreature = source != null && source.IsLivingUnit()
-                                && source.GetZone() == Zone.Battlefield;
-            if (tapsCreature && source.IsTapped()) return;
-            // 结界宿主：每次触发扣表值耐久（2026-11-14 档位制；2026-11-20 简化——默认 1）。
+            // 2026-12-25 定稿版体力规则：引擎奖励视同自动效果——来源生物体力不足（力竭/冻结/沉睡）
+            // 则不发射；耗体在 EffectExecutor 结算期按 max(1, 格距) 扣。
+            bool creatureSource = source != null && source.IsLivingUnit()
+                                  && source.GetZone() == Zone.Battlefield;
+            if (creatureSource && !source.CanSpendStamina(StaminaRules.AttackCost)) return;
+            // 建筑宿主：每次触发扣表值耐久（2026-11-14 档位制；2026-11-20 简化——默认 1）。
             if (payDurability && source != null)
             {
                 int durCost = Attribute.CounterRules.AutoEffectDurabilityCost;
                 Attribute.CounterRules.ConsumeTriggerDurability(core, source, $"引擎奖励发动（耐久−{durCost}/次）");
-            }
-            if (tapsCreature && !source.IsTapped())
-            {
-                source.Tap();
-                EventManager.Instance.Publish(new KeywordAppliedEvent
-                {
-                    Target = source,
-                    Keyword = "横置",
-                    Detail = "引擎奖励发动——生物进入横置（横置期间其自动效果不再触发）",
-                    Source = source,
-                });
             }
             var ctx = new EffectExecutionContext
             {
@@ -1046,8 +978,6 @@ namespace CardCore
         }
     }
 }
-
-
 
 
 

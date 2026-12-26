@@ -48,6 +48,7 @@ namespace CardCore
             if (!string.IsNullOrEmpty(c.illustration)) o["illustration"] = c.illustration;
             if (c.power != 0) o["power"] = c.power;
             if (c.life != 0) o["life"] = c.life;
+            if (c.stamina != 0) o["stamina"] = c.stamina; // 体力（2026-12-25 定稿版）：0=未填省略
             if (HasCost(c.costList))
             {
                 var cost = new JArray();

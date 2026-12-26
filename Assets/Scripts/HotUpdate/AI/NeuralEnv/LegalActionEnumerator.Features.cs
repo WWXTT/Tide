@@ -7,7 +7,7 @@ using CardCore.Attribute;
 namespace CardCore.AI.NeuralEnv
 {
         // D4 拆分（2026-12-02）：召唤计划行 + BuildFeatures 动作特征 + 费用/模式辅助；类本体、字段与枚举入口仍在 LegalActionEnumerator.cs。
-    public sealed partial class LegalActionEnumerator
+    public sealed partial class LegalActionEnumerator
     {
         /// <summary>召唤计划行总数上限（计划 §3.3：默认 1 + 锚点 ≤10（v25 战场 10 格）+ 去重余量）。</summary>
         private const int MaxSummonRows = 12;
@@ -95,11 +95,11 @@ namespace CardCore.AI.NeuralEnv
                 var a = Actions[k];
                 int b = k * TideObservation.NAction;
                 Features[b + 0] = 1f;                                        // valid
-                Features[b + 1] = (int)a.Type;                               // type 0..12（2026-11-06 重排后连续无洞）
+                Features[b + 1] = (int)a.Type;                               // type 0..14（5/12/13 为墓碑位，枚举器不产生）
                 Features[b + 2] = a.SourceIndex;                             // cards_ 槽下标（-1=无）
                 Features[b + 3] = a.TargetIndex;                             // cards_ 槽下标（-1=无/玩家目标）
-                Features[b + 4] = a.ModeIndex;                               // 抉择模式 / HeroSkill=skillId
-                Features[b + 5] = ActionCost(a);                             // 费用总和（含 Activate/Voluntary/HeroSkill）
+                Features[b + 4] = a.ModeIndex;                               // 抉择模式（PlayLand=锁色 / GreenCycle=option 档位）
+                Features[b + 5] = ActionCost(a);                             // 费用总和（PlayCard/RespondPlay/Activate/RespondActivate/VoluntaryTrigger）
                 Features[b + 6] = a.Effect != null                           // 效果定义哈希注册下标 / 1024
                     ? TideCardIndex.IndexOfEffectDefinition(a.Effect) / 1024f
                     : 0f;
@@ -109,11 +109,10 @@ namespace CardCore.AI.NeuralEnv
                 // 2=烧手里最后一张归根/阿格洛斯 / 1=烧 keep 集 key / 0=非 key / -1=非逐张铺地行（含 macro）。
                 // [10]=PicksRemaining 剩余待选数（含本步）：0=无目标/提交行、1=单步行/最后一步、
                 // N=纯固定计划剩余步数（≤16 钳）、**-1=计划含可变数量 spec（开放步数哨兵）**。
+                // HeroSkill / DiscardChoice 两个 expanded 分支随 2026-12-25 定稿版退役删除（行源已无）。
                 bool expanded = a.Type == TideActionType.PlayCard || a.Type == TideActionType.RespondPlay
                     || a.Type == TideActionType.Activate || a.Type == TideActionType.RespondActivate
-                    || a.Type == TideActionType.HeroSkill // 2026-11-15：英雄技能也按目标集展开
-                    || a.Type == TideActionType.GreenCycle // 2026-11-29：复合行 [10]=献几张（K 变体区分）
-                    || a.Type == TideActionType.DiscardChoice; // P3 2026-11-19：弃牌行 [10]=1（逐张）
+                    || a.Type == TideActionType.GreenCycle; // 2026-11-29：复合行 [10]=献几张（K 变体区分）
                 Features[b + 8] = a.Type == TideActionType.PlayLand && a.PickMode != 3 ? a.KeyBurn : -1;
                 Features[b + 9] = -1;
                 Features[b + 10] = expanded
@@ -149,7 +148,7 @@ namespace CardCore.AI.NeuralEnv
                 // v20 召唤计划维（计划 §5，NAction 18→20）：[18]=计划 id（0=默认/1..10=锚点〔v25〕/-1=非召唤）；
                 // [19]=该计划落位后团结达标数（0..6/-1=默认行未估/非召唤）——站位计划与团结收益
                 // 直接关联（拍板保留）。**类型闸必加**（2026-11-20 验收修复）：Attack/Guard/PlayLand/
-                // TapCreature/EndTurn/DiscardChoice 等构造点不走 BuildTargetedRow，struct 默认 0
+                // TapCreature/EndTurn 等构造点不走 BuildTargetedRow，struct 默认 0
                 // 会被误读为「默认召唤计划」——与 [17] 同款类型闸 + BuildTargetedRow 哨兵 -1 双保险。
                 bool summonRow = a.SummonPlan >= 0
                     && (a.Type == TideActionType.PlayCard || a.Type == TideActionType.RespondPlay
@@ -161,7 +160,7 @@ namespace CardCore.AI.NeuralEnv
                 //   2=闸内选项步〔step 诊断〕）——选项行 Targets=空、[10] 语义保持；[20] 已进
                 //   Signature 与折叠键（特征行含 [20] 自然入键），选项行不会与普通行误并。
                 // [21..24]=该效果（a.Effect，与 [6]effectIdentity 同域——Activate/RespondActivate/
-                //   VoluntaryTrigger/HeroSkill 行携带；PlayCard 行 Effect=null 恒 0，效果原子经
+                //   VoluntaryTrigger 行携带；PlayCard 行 Effect=null 恒 0，效果原子经
                 //   卡身份通路可见）前 4 个原子的 AtomTypeIndex/4096（不足补 0；无效果行全 0）。
                 //   动机：[6] 是 1024 池标量，玩家自组卡组时近似随机数——原子类型让「这条行在
                 //   做什么」对未见卡可读（计划 §4 S2-3）。
@@ -189,7 +188,6 @@ namespace CardCore.AI.NeuralEnv
                 case TideActionType.Activate:
                 case TideActionType.RespondActivate:
                 case TideActionType.VoluntaryTrigger:
-                case TideActionType.HeroSkill: // 技能发动费（2026-11-01 锚价现付定案）：与主动效果同价源现推
                     // 2026-11-15：动态数量行按本次所选 N 现推（base×N），与 Apply 的实际扣费同表
                     return CostDerivationService.DeriveElementCosts(a.Effect, 0, a.DynamicCounts).Total; // 效果费现推（主动/自愿桶发动时现付——L1 现推口径）
                 default:
@@ -260,8 +258,8 @@ namespace CardCore.AI.NeuralEnv
         }
 
         /// <summary>目标解析上下文（镜像引擎来源归因：法术效果来源=角色、场上卡效果来源=该卡）。
-        /// sourceOverride：英雄技能=技能卡本体（与声明期收集 CollectEffectDeclarationTargetsAsync /
-        /// 结算 PendingEffect.Source 同源——技能卡是法术卡，但效果来源不是角色）。</summary>
+        /// sourceOverride：效果来源覆盖——历史唯一用途是英雄技能卡本体（2026-12-25 技能退役），
+        /// 现 ExpandCardTargets 全部调用方都走默认 null（来源=卡或角色），参数保留不再有非 null 写入方。</summary>
         private static EffectExecutionContext BuildTargetCtx(GameCore core, Player me, Card card,
             Entity sourceOverride = null)
         {

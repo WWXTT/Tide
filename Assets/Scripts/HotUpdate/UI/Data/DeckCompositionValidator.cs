@@ -13,7 +13,7 @@ namespace SynergyUI
     /// 主题双色约束已删（2026-10-26 用户定案）：那是三套主题预组卡组构建期的临时检查，
     /// 不面向玩家——玩家自构筑多色卡组不受限（旧档载入/挑战/对战入口不再按卡组名首字判违色）。
     ///
-    /// 费用口径：出牌费 card.Cost=恒推导（EnsureCost 刷新；法术施放账单=卡面费+锚价并入，
+    /// 费用口径：出牌费 card.Cost=恒推导（EnsureCost 刷新；奇迹施放账单=卡面费+锚价并入，
     /// 见 BuildCastSurfaces）；主动效果运行时锚价构筑期不占卡费。
     /// 断链（cardIds 在 Cards.json 无此 ID）单列——卡被强删后卡组引用悬空的历史坑。
     ///
@@ -30,7 +30,7 @@ namespace SynergyUI
         {
             public string DeckName;
             public List<string> MissingIds = new List<string>();
-            /// <summary>类型×形状违规（2026-10-15 深夜改版：生物禁连接光环/结界禁主动/法术形状；
+            /// <summary>类型×形状违规（2026-10-15 深夜改版：生物禁连接光环/建筑禁主动/奇迹形状；
         /// 2026-12-03 范围光环条目 scope>0 不属连接光环，生物可挂）。</summary>
             public List<string> ShapeErrors = new List<string>();
             /// <summary>衍生物区/槽绑定违规（P9b 2026-10-29：空槽未绑定/绑定不在区/类型不符/区超容
@@ -134,18 +134,26 @@ namespace SynergyUI
 
         /// <summary>类型×形状校验（2026-10-15 深夜三类卡改版，与 CardLoader.ValidateSpellShape/
         /// ValidateEnchantShape/ValidateMountHosts 同口径——装载侧已拦，此处为卡组面兜底）：
-        /// · 光环（连接/范围）生物、结界都可挂（2026-12-13 用户定案「光环可放生物和结界上」——
+        /// · 光环（连接/范围）生物、建筑都可挂（2026-12-13 用户定案「光环可放生物和建筑上」——
         ///   旧「生物禁挂连接光环」拦截随装载口 CardLoader 同步删除）；
-        /// · 结界禁主动（2026-12-03 用户确认，只挂自动/光环）；
-        /// · 法术=1~3 个效果且全部为主动（Active/Instant）、禁内嵌抉择分支。
+        /// · 建筑禁主动（2026-12-03 用户确认，只挂自动/光环）；
+        /// · 奇迹=1~3 个效果且全部为主动（Active/Instant）、禁内嵌抉择分支。
         /// 返回人读错误串（空=合规）。</summary>
         public static List<string> CheckShape(CardData card)
         {
             var errors = new List<string>();
             if (card == null) return errors;
             string name = string.IsNullOrEmpty(card.CardName) ? card.ID : card.CardName;
+        // 2026-12-26 三改（连锁修订·核对建议 4）：独立奇迹与无效原子规则（与 CardLoader/对局同源 EffectEligibility.NegateMiracleRejectReason）
+        var negateReason = EffectEligibility.NegateMiracleRejectReason(card);
+        if (negateReason != null) errors.Add($"{name}：{negateReason}");
+        // 2026-12-26 三改：奇迹速度 = 3 − 槽位（「效果无效」固定 2 速）——基础速度 BaseSpeed 必须 0（非法值即拒绝）
+        if (card.Supertype == Cardtype.Spell && card.Effects != null)
+            foreach (var e in card.Effects)
+                if (e != null && e.BaseSpeed != 0)
+                    errors.Add($"{name}：奇迹效果「{e.DisplayName ?? e.Id}」BaseSpeed={e.BaseSpeed} 非法——奇迹速度=3−槽位（「效果无效」固定 2 速），基础速度必须 0");
 
-            // 生物连接光环拦截已删（2026-12-13 连接光环开放生物载体）：带箭头/条目的生物与结界同规放行。
+            // 生物连接光环拦截已删（2026-12-13 连接光环开放生物载体）：带箭头/条目的生物与建筑同规放行。
 
             if (card.Supertype == Cardtype.Enchantment && card.Effects != null)
             {
@@ -154,7 +162,7 @@ namespace SynergyUI
                     int t = e?.TriggerTiming ?? -1;
                     if (t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
                         || t == (int)TriggerTiming.Activate_Response)
-                        errors.Add($"{name}：结界效果「{e.DisplayName ?? e.Id}」为主动效果（结界只挂自动/光环）");
+                        errors.Add($"{name}：建筑效果「{e.DisplayName ?? e.Id}」为主动效果（建筑只挂自动/光环）");
                 }
             }
 
@@ -162,18 +170,18 @@ namespace SynergyUI
             {
                 int count = card.Effects?.Count ?? 0;
                 if (count < 1 || count > 3)
-                    errors.Add($"{name}：法术须挂 1~3 个主动效果（现 {count} 个）");
+                    errors.Add($"{name}：奇迹须挂 1~3 个主动效果（现 {count} 个）");
                 if (card.Effects != null)
                 {
                     foreach (var e in card.Effects)
                     {
                         int t = e?.TriggerTiming ?? -1;
                         if (t != (int)TriggerTiming.Activate_Active && t != (int)TriggerTiming.Activate_Instant)
-                            errors.Add($"{name}：法术效果「{e.DisplayName ?? e.Id}」须为主动效果");
+                            errors.Add($"{name}：奇迹效果「{e.DisplayName ?? e.Id}」须为主动效果");
                         if (e?.Steps != null)
                             foreach (var s in e.Steps)
                                 if (s?.choices != null && s.choices.Count > 1)
-                                    errors.Add($"{name}：法术效果「{e.DisplayName ?? e.Id}」内嵌抉择分支（modeIndex 已被效果抉择占用）");
+                                    errors.Add($"{name}：奇迹效果「{e.DisplayName ?? e.Id}」内嵌抉择分支（modeIndex 已被效果抉择占用）");
                     }
                 }
             }
@@ -320,7 +328,7 @@ namespace SynergyUI
 
         /// <summary>地源检查（2026-10-26）：卡组内是否有足够「可放地」的卡支撑每张卡的**施放**账单
         /// （如加一张红3，至少还需 3 张可产红的卡放地才能释放）。advisory——不拦保存。
-        /// · 账单口径=GetCardCost 静态镜像：法术=卡面费+所选效果锚价（逐主动效果一面，次数坍缩×1，
+        /// · 账单口径=GetCardCost 静态镜像：奇迹=卡面费+所选效果锚价（逐主动效果一面，次数坍缩×1，
         ///   SpellCastAnchor 同参）；抉择永久物=逐模式卡面费；其余=单面卡面费。费用指示物
         ///   属运行态不计；永久物主动效果的发动费不属「释放」门槛，不查。
         /// · 支付口径=地牌静态最优（支付链同源）：红/蓝/绿仅同色地牌可付、灰任意地牌可付；黑白/任意
@@ -413,7 +421,7 @@ namespace SynergyUI
         /// ①「带成长」= 卡组任一卡的效果树里出现 AtomicEffectType.IncreaseLandCap（步骤原子、
         ///    子效果、槽级 branch.then 都算）→ 直接返回空；
         /// ② 上限 = GameRules.LandCurveCap（不写死 10）；
-        /// ③ 费用 = 各施放面的总额向上取整，取**最小面**（BuildCastSurfaces 单源，法术含锚价）；
+        /// ③ 费用 = 各施放面的总额向上取整，取**最小面**（BuildCastSurfaces 单源，奇迹含锚价）；
         /// ④ 断链卡/衍生物模板跳过（断链另有硬约束报）。</summary>
         public static List<CostCapGap> CheckCostOverNaturalCap(IEnumerable<string> cardIds)
         {
@@ -492,7 +500,7 @@ namespace SynergyUI
             return best == int.MaxValue ? 0 : best;
         }
 
-        /// <summary>施放账单面枚举（GetCardCost 镜像）：法术=卡面费+逐主动效果锚价（施放时择一效果，
+        /// <summary>施放账单面枚举（GetCardCost 镜像）：奇迹=卡面费+逐主动效果锚价（施放时择一效果，
         /// 每效果一面；modeIndex 传效果序同 GetCardCost 实参）；抉择永久物=逐模式费；其余=单面卡面费。</summary>
         private static List<CastSurface> BuildCastSurfaces(CardData card)
         {

@@ -10,8 +10,9 @@ namespace CardCore.Editor.Tests
 {
     /// <summary>
     /// 目标域契约校验（目标域重做 P0，2026-11-05·docs/目标域契约.md）：
-    /// 2026-12-03 场地概念移除后词表 22 token = 自己 + 3侧角色 + 3侧×6区；场地三 token
-    /// （己方/对方/双方场地）必须被拒绝。类别仍是 4 token（卡/生物/结界/法术）。
+    /// 2026-12-03 场地概念移除、2026-12-25 墓地区移除后词表 19 token = 自己 + 3侧角色 + 3侧×5区
+    ///（战场/手牌/牌库/除外区/元素池）；场地三 token（己方/对方/双方场地）与墓地三 token
+    ///（己方/对方/双方墓地）必须被拒绝。类别仍是 4 token（卡/生物/建筑/奇迹）。
     /// 本验证器只做词表/语法/表行守卫，不再构造场地区域夹具（场地概念已不存在）。
     /// </summary>
     public static class TargetAxisVerifier
@@ -65,12 +66,16 @@ namespace CardCore.Editor.Tests
         private static void SectionWords()
         {
             var regionTokens = new List<string> { "自己", "己方角色", "对方角色", "双方角色" };
+            // 2026-12-25 定稿版：墓地区三 token 已删（TargetRegion.OwnGraveyard 等三枚举位整删，后续位前移）
+            var zones = new[] { "战场", "手牌", "牌库", "除外区", "元素池" };
             foreach (var side in new[] { "己方", "对方", "双方" })
-                foreach (var zone in new[] { "战场", "手牌", "牌库", "墓地", "除外区", "元素池" })
+                foreach (var zone in zones)
                     regionTokens.Add(side + zone);
 
-            Check("1", TargetRegionRules.Count == 22, $"区域词表行数 {TargetRegionRules.Count} ≠ 22");
-            Check("1", regionTokens.Distinct().Count() == 22, "真相表存在重复 token");
+            // token 数由词表派生（4 + 3×5 = 19），与 TargetRegionRules.Count 双向核对——不再写死
+            int expected = regionTokens.Count;
+            Check("1", TargetRegionRules.Count == expected, $"区域词表行数 {TargetRegionRules.Count} ≠ {expected}");
+            Check("1", regionTokens.Distinct().Count() == expected, "真相表存在重复 token");
             foreach (var token in regionTokens)
             {
                 bool ok = TargetRegionRules.TryParse(token, out var region);
@@ -79,17 +84,17 @@ namespace CardCore.Editor.Tests
             }
 
             var regions = Enum.GetValues(typeof(TargetRegion)).Cast<TargetRegion>().ToList();
-            Check("1", regions.Count == 22, $"枚举成员数 {regions.Count} ≠ 22");
+            Check("1", regions.Count == expected, $"枚举成员数 {regions.Count} ≠ {expected}");
             foreach (var side in new[] { RegionSide.Own, RegionSide.Opposing, RegionSide.Both })
-                foreach (var zone in new[] { Zone.Battlefield, Zone.Hand, Zone.Deck, Zone.Graveyard, Zone.Exile, Zone.ElementPool })
+                foreach (var zone in new[] { Zone.Battlefield, Zone.Hand, Zone.Deck, Zone.Exile, Zone.ElementPool })
                 {
                     int hit = regions.Count(r => TargetRegionRules.ZoneOf(r) == zone && TargetRegionRules.SideOf(r) == side);
                     Check("1", hit == 1, $"侧别 {side} × 区域 {zone} 应恰 1 token（实 {hit}）");
                 }
 
-            // 场地三 token 已移除：必须解析失败。
-            foreach (var bad in new[] { "己方场地", "对方场地", "双方场地" })
-                Check("1", !TargetRegionRules.TryParse(bad, out _), $"已移除的场地 token '{bad}' 仍可解析");
+            // 场地三 token（2026-12-03）与墓地三 token（2026-12-25）已移除：必须解析失败。
+            foreach (var bad in new[] { "己方场地", "对方场地", "双方场地", "己方墓地", "对方墓地", "双方墓地" })
+                Check("1", !TargetRegionRules.TryParse(bad, out _), $"已移除的 token '{bad}' 仍可解析");
         }
 
         // ======================================== ② 契约解析 ========================================
@@ -98,15 +103,16 @@ namespace CardCore.Editor.Tests
         {
             foreach (var ok in new[]
                      {
-                         "自己", "己方角色", "双方角色", "己方战场:生物", "双方战场:结界",
-                         "双方战场:生物,结界", "己方手牌:卡", "双方墓地:法术", "己方元素池:卡",
+                         "自己", "己方角色", "双方角色", "己方战场:生物", "双方战场:建筑",
+                         "双方战场:生物,建筑", "己方手牌:卡", "双方除外区:奇迹", "己方元素池:卡",
                          "己方战场:生物; 对方角色",
                      })
                 Check("2", TargetAxisRules.TryParseDomain(ok, out _), $"合法域 '{ok}' 被拒");
 
             foreach (var bad in new[]
                      {
-                         "", "己方", "双方", "己方场地", "己方场地:结界", "双方场地:卡",
+                         "", "己方", "双方", "己方场地", "己方场地:建筑", "双方场地:卡",
+                         "己方墓地:卡", "双方墓地:奇迹",
                          "己方战场", "己方战场:", "己方角色:生物", "自己:卡", "双方发动区:卡", "坏token:卡",
                      })
                 Check("2", !TargetAxisRules.TryParseDomain(bad, out _), $"非法域 '{bad}' 被接受");

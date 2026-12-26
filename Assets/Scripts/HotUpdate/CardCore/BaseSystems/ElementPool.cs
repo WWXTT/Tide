@@ -9,7 +9,7 @@ namespace CardCore
     /// 指示物整套退役。入池时从锁色候选（卡面/各模式费 ∪ 主动效果锚价的红/蓝/绿/灰——
     /// 见 ElementPoolSystem.GetLandColorChoices）中自选锁定一个产色，后续生成固定；
     /// 地牌不消耗、不耗竭、不入墓（移除口=摧毁/抹除效果）。
-    /// 付费时系统按账单自动横置（强制系统动作，无速度交互，自己/对手回合都一样），
+    /// 付费时系统按账单自动体力（强制系统动作，无速度交互，自己/对手回合都一样），
     /// 每地牌每回合周期恰好横置一次，产 1 个锁定色元素**直接支付**（不入库）。
     /// </summary>
     public class PooledCard
@@ -19,7 +19,7 @@ namespace CardCore
         /// <summary>入池时锁定的产色（红/蓝/绿——2026-12-23 D1 起灰不可锁；黑白/彩不由地牌产出）</summary>
         public ManaType LockedColor { get; }
 
-        /// <summary>本回合周期已横置（已为某次支付贡献过 1 个元素）。己方回合开始时恢复（解除横置）。</summary>
+        /// <summary>本回合周期力竭（已为某次支付贡献过 1 个元素）。己方回合开始时恢复（恢复体力）。</summary>
         public bool IsTapped { get; set; }
 
         /// <summary>冻地层数（2026-10-29 阶段3a 冻结扩展到元素池）：层=剩余回合数——冻结原子横置地牌
@@ -28,7 +28,7 @@ namespace CardCore
         public int FreezeLayers { get; set; }
 
         /// <summary>蛰伏层数（2026-11-18 蓝技能改版；2026-12-23 D1 改发临时灰）：蛰伏原子横置地牌并叠层（每张 1 层=待发
-        /// 1 点临时灰元素，原为临时彩）；本持有者**下个准备阶段**（OnTurnStart 解横置后）逐层兑现并清零——
+        /// 1 点临时灰元素，原为临时彩）；本持有者**下个准备阶段**（OnTurnStart 解体力后）逐层兑现并清零——
         /// 与冻地同载体不同结算口（冻地=回合末衰减/拦重置；蛰伏=准备阶段发款）。</summary>
         public int DormancyLayers { get; set; }
 
@@ -68,7 +68,7 @@ namespace CardCore
         /// 的增加全部走此加值，效果叠加不设限；各自池生效不共享）。</summary>
         public int LandCapBonus { get; set; }
 
-        /// <summary>本回合系统横置次数（付费自动横置；每个全局回合重置——纯观测）</summary>
+        /// <summary>本回合系统体力次数（付费自动体力；每个全局回合恢复体力——纯观测）</summary>
         public int TapsThisTurn { get; set; }
 
         public PlayerElementPool()
@@ -153,7 +153,7 @@ namespace CardCore
         // ======================================== 地牌资格与入池 ========================================
 
         /// <summary>
-        /// 地牌资格（2026-10-03 定案沿用）：卡组正式 生物/法术/结界 三型可作地牌——
+        /// 地牌资格（2026-10-03 定案沿用）：卡组正式 生物/奇迹/建筑 三型可作地牌——
         /// 衍生物（IsToken，SummonToken 实例）、临时复制卡（回响——持临时指示物 TempCounter）不可
         ///（否则副本成免费地牌，2026-10-11 维持禁令）。
         /// 抉择卡不可作地牌（2026-11-17 定案：多模式卡的地牌产色/费用口径歧义，直接不进地牌池）。
@@ -212,8 +212,8 @@ namespace CardCore
         /// **2026-12-23 D1：灰退出地牌锁色**（灰地被有色地严格支配：红/蓝/绿地既能付本色又能沿灰链垫灰费，
         /// 灰地只能付灰费——是伪选择；灰格/万能格同批从盘面删除）。纯灰费卡（含只有灰费的教程白板）
         /// 候选为空=不可作地；黑白不由地牌产出；Any 退役为无生产者。
-        /// 正形法术的主动效果构筑期不占卡费（卡面费 0），元素需求全在锚价——按锚价开格；
-        /// 抉择类法术（1~3 主动效果）逐效果锚价并集=多色多地格同开；抉择永久物各模式费并入。
+        /// 正形奇迹的主动效果构筑期不占卡费（卡面费 0），元素需求全在锚价——按锚价开格；
+        /// 抉择类奇迹（1~3 主动效果）逐效果锚价并集=多色多地格同开；抉择永久物各模式费并入。
         /// 按份额降序排列（并列取枚举序靠前者）——缺省锁色（colorChoice=null）取首位=主色。
         /// 空候选（全无费用元素——真无费/纯灰费）不可入池。
         /// 结果缓存于 CardData.LandColorChoicesCache（ResetCache 失效）；返回副本。
@@ -226,9 +226,9 @@ namespace CardCore
         {
             if (data == null) return new List<ManaType>();
             // 测试/夹具专用可锁候选（2026-11-15 回退版）：仅「测试·四色地」等素材卡填写；
-            // 正常卡表为空。2026-12-23 D1 起同样过滤灰/彩（夹具填灰也锁不上，与正式口径一致）。
+            // 正常卡表为空。2026-12-23 D1 起同样过滤灰（夹具填灰也锁不上，与正式口径一致）；彩元素 2026-12-25 已删。
             if (data.TestLandColors != null && data.TestLandColors.Count > 0)
-                return data.TestLandColors.Where(c => c != ManaType.Any && c != ManaType.Gray).ToList();
+                return data.TestLandColors.Where(c => c != ManaType.Gray).ToList();
             if (data.LandColorChoicesCache != null) return new List<ManaType>(data.LandColorChoicesCache);
 
             var total = new ElementCost();
@@ -264,8 +264,8 @@ namespace CardCore
             {
                 // 支付进1口径（2026-10-30）：0.5 锚价色对战也要付 1——不再 (int) 截断丢色，按向上取整入排序
                 int amount = (int)Math.Ceiling(total[type] - 1e-4f);
-                // 2026-12-23 D1：灰不锁地（灰地被有色地支配）；白/黑席位已删（2026-10-28 P2）；Any 无生产者
-                if (amount > 0 && type != ManaType.Any && type != ManaType.Gray)
+                // 2026-12-23 D1：灰不锁地（灰地被有色地支配）；白/黑/Any 席位已删（2026-10-28 P2 / 2026-12-25）
+                if (amount > 0 && type != ManaType.Gray)
                     pairs.Add((type, amount));
             }
             var result = pairs
@@ -495,7 +495,7 @@ namespace CardCore
 
         /// <summary>
         /// 支付费用（付费步统一入口——出牌施放结算 / 英雄技能 / 效果费）：
-        /// 按账单规划「钱包消耗 + 系统自动横置」并原子执行（现取现用——元素不落库直接付）。
+        /// 按账单规划「钱包消耗 + 系统自动体力」并原子执行（现取现用——元素不落库直接付）。
         /// 地牌横置=系统强制动作（无速度交互，自己/对手回合都一样；每地牌每回合一次）。
         /// 返回 false = 规划失败（钱包+可横置地牌补不足），此情况下**不动任何状态**（先纯规划后执行）。
         /// </summary>
@@ -518,7 +518,7 @@ namespace CardCore
                 pool.TapsThisTurn++;
             }
 
-            // PaidCost 携带实付组合（钱包+横置合计口径）——三相光环/台账按真实货币计数
+            // PaidCost 携带实付组合（钱包+体力合计口径）——三相光环/台账按真实货币计数
             PublishEvent(new ElementPoolPayEvent
             {
                 Player = player,
@@ -526,8 +526,8 @@ namespace CardCore
                 SourceNote = sourceNote,
             });
 
-            // 元素充盈横置触发口已于 2026-11-06 判据七退役：单口=使用卡牌结算后
-            //（BranchEngines.FlushCardCastSettled，连锁终点）——支付横置不再触发充盈评估。
+            // 元素充盈体力触发口已于 2026-11-06 判据七退役：单口=使用卡牌结算后
+            //（BranchEngines.FlushCardCastSettled，连锁终点）——支付体力不再触发充盈评估。
 
             return true;
         }
@@ -667,7 +667,7 @@ namespace CardCore
             foreach (var pc in turnPool.PooledCards)
                 if (pc != null && pc.IsTapped && pc.FreezeLayers <= 0) { pc.IsTapped = false; untapped++; }
 
-            // 蛰伏发款（2026-11-18 蓝技能改版；2026-12-23 D1 改产临时灰）：准备阶段解横置后，逐张兑现蛰伏层——
+            // 蛰伏发款（2026-11-18 蓝技能改版；2026-12-23 D1 改产临时灰）：准备阶段解体力后，逐张兑现蛰伏层——
             // 每层 1 点临时**灰**元素（AddMana Gray 落临时钱包，本回合可用、回合末清空；原为临时彩，Any 退役）。
             // 地牌中途出池/回手
             // 的层随载体消失（蛰伏登记不另立台账）。
@@ -688,7 +688,7 @@ namespace CardCore
         /// 回合结束（GameCore.OnTurnEnded 调用）：**临时钱包清空**（2026-10-11 定案：任一回合结束，
         /// 未消耗的效果授予元素即逝——现取现用）。地牌无耗竭清理（旧自动产色/耗尽送墓已随指示物退役）。
         /// 冻地衰减（2026-10-29 阶段3a）：**持有者**回合末层 −1（与单位冻结的持有者侧结算域同口径）
-        /// ——归零后的下个回合开始恢复横置（OnTurnStart 的层&gt;0 不重置闸）。
+        /// ——归零后的下个回合开始恢复体力（OnTurnStart 的层&gt;0 不恢复体力闸）。
         /// </summary>
         public void OnTurnEnd(Player turnPlayer)
         {

@@ -93,7 +93,7 @@ namespace SynergyUI
         }
 
         /// <summary>「使用」点击（2026-10-14 定案；2026-11-01 抉择上卡·SpUse 退役）：
-        /// 法术按卡面效果行选中模式直入声明流（模式窗退役）、永久物=模式窗（多模式）→选格、
+        /// 奇迹按卡面效果行选中模式直入声明流（模式窗退役）、永久物=模式窗（多模式）→选格、
         /// 生物=直入召唤。</summary>
         private void OnFanUse(HandFanCard fan)
         {
@@ -109,7 +109,7 @@ namespace SynergyUI
             {
                 // 2026-11-01 抉择上卡改版：多主动=卡面效果行直选（HandFanCard.SelectedEffectMode，
                 // 默认第一行），不再弹「选择要发动的效果」；单主动恒 0 同链。
-                // 费用预检保持（防选完位置目标才被引擎拒），法术恒自动落位（B4）。
+                // 费用预检保持（防选完位置目标才被引擎拒），奇迹恒自动落位（B4）。
                 int mode = GetModeCount(view) >= 2
                     ? Mathf.Clamp(fan.SelectedEffectMode, 0, GetModeCount(view) - 1)
                     : 0;
@@ -218,15 +218,16 @@ namespace SynergyUI
             return await done.Task;
         }
 
-        /// <summary>召唤落位多选窗（v20 2026-11-20 计划 §3.2，拍板 §10-3 四语义；2026-12-14 满场改墓地）：
-        /// 预检（无棋盘=null 默认计划路径不弹窗；**无空格=Grave 计划**——按规则直进墓地、不取消
-        /// 召唤/发动；空格不足按可选格数确认，剩余结算期自动补位）→ 入口 Region 三选（逐只点选 /
-        /// 自动填充 / **直接进墓地**——2026-12-14 用户定案：不选格、衍生物不占场；取消=null）→
+        /// <summary>召唤落位多选窗（v20 2026-11-20 计划 §3.2，拍板 §10-3 四语义；2026-12-14 满场直送；
+        /// 2026-12-25 定稿版墓地移除→落点改除外区）：
+        /// 预检（无棋盘=null 默认计划路径不弹窗；**无空格=Grave 计划**〔CardCore 命名沿用，语义=直进除外区〕——
+        /// 按规则直进除外区、不取消召唤/发动；空格不足按可选格数确认，剩余结算期自动补位）→ 入口 Region 三选（逐只点选 /
+        /// 自动填充 / **直接进除外区**——2026-12-14 用户定案：不选格、衍生物不占场；取消=null）→
         /// 逐只点选循环（见 PickSummonCellsManuallyAsync）。返回
-        /// SummonPlacementPlan（Cells 或 ToGrave）；null=声明期取消（触发式/效果处理中不会返回 null：
+        /// SummonPlacementPlan（Cells 或 ToGrave=直送除外区）；null=声明期取消（触发式/效果处理中不会返回 null：
         /// 不选/超时=自动落位，不可回退取消——2026-12-14 用户定案）。
         /// 候选/占用=SummonPlacementRules.FreeCells 单源。「窗内常驻按钮条」留 prefab 烘焙后续
-        ///（计划 §9 本批不建新 UI——Region 三选 + 右键回退已覆盖 取消/回退/自动填充/墓地/确认 五语义，
+        ///（计划 §9 本批不建新 UI——Region 三选 + 右键回退已覆盖 取消/回退/自动填充/直送除外区/确认 五语义，
         /// 交互原语全部复用既有件）。2026-12-13 超长方法拆分：逐只点选循环拆为
         /// PickSummonCellsManuallyAsync，行为不变。</summary>
         private async UniTask<SummonPlacementPlan> PickSummonPlacementAsync(Card source, int count)
@@ -236,25 +237,25 @@ namespace SynergyUI
             var free = GameBoard.SummonPlacementRules.FreeCells(board, P1);
             if (free.Count == 0)
             {
-                // 战场已满（2026-12-14 用户定案）：规则=还尝试入场的生物直接进墓地——不选格、
-                // 不取消召唤/发动。声明期与触发式共用本口，结算期 SummonToGrave 落墓。
-                _toast.Show("战场已满——召唤衍生物直接进入墓地");
+                // 战场已满（2026-12-14 用户定案；2026-12-25 墓地移除→除外区）：规则=还尝试入场的生物
+                // 直接进除外区——不选格、不取消召唤/发动。声明期与触发式共用本口，结算期 SummonToExile 入除外区。
+                _toast.Show("战场已满——召唤衍生物直接进入除外区");
                 return SummonPlacementPlan.Grave();
             }
             if (free.Count < count)
                 _toast.Show($"空格不足（{free.Count}/{count}）——按可选格数确认，剩余只结算期自动补位");
             var layout = BoardLayout.UnitCells(board.PlayerIndex(P1));
 
-            // 入口三选（2026-11-20 拍板 §10-3 + 2026-12-14 墓地选项）：0=逐只点选 / 1=自动填充 /
-            // 2=直接进墓地（不选格——衍生物不占场，按规则/玩家选择落墓）/ null=取消（声明期）
+            // 入口三选（2026-11-20 拍板 §10-3 + 2026-12-14 直送选项；2026-12-25 落点改除外区）：0=逐只点选 / 1=自动填充 /
+            // 2=直接进除外区（不选格——衍生物不占场，按规则/玩家选择落除外区）/ null=取消（声明期）
             int? mode = await PickRegionOptionAsync("召唤落位", new List<string>
             {
                 "逐只点选（右键可回退上一只）",
                 $"自动填充（按聚集规则落 {Math.Min(count, free.Count)} 只）",
-                "直接进墓地（不选格，衍生物不占场）",
+                "直接进除外区（不选格，衍生物不占场）",
             });
             if (mode == null) return null; // 声明期=撤销发动
-            if (mode.Value == 2) return SummonPlacementPlan.Grave(); // 2026-12-14：玩家选择直接进墓地
+            if (mode.Value == 2) return SummonPlacementPlan.Grave(); // 2026-12-14：玩家选择直接进除外区（Grave 计划=CardCore 命名沿用）
             if (mode.Value == 1)
             {
                 var auto = GameBoard.SummonPlacementRules.BuildAnchorPlan(board, P1, free[0], count);
@@ -266,9 +267,9 @@ namespace SynergyUI
             return cells == null ? null : new SummonPlacementPlan { Cells = cells };
         }
         /// <summary>效果处理中的召唤落位（2026-12-14 用户定案）：等同从手卡召唤生物的选格交互——
-        /// **直接开 BattleCellPicker 点空格**（无入口菜单、无「逐只点选/自动填充/墓地」选项），
+        /// **直接开 BattleCellPicker 点空格**（无入口菜单、无「逐只点选/自动填充/直送除外区」选项），
         /// **不可取消/回退**：右键/ESC=自动落位（返回 null，调用方回落 BuildAnchorPlan），不中止
-        /// 效果结算。战场已满=不弹窗直接进墓地（Grave 计划）。多只=逐只点选（中途右键=剩余全部自动）。
+        /// 效果结算。战场已满=不弹窗直接进除外区（Grave 计划）。多只=逐只点选（中途右键=剩余全部自动）。
         /// 与声明期 PickSummonPlacementAsync 的分工：声明期可取消发动，本口不可取消。</summary>
         private async UniTask<SummonPlacementPlan> PickSummonCellForEffectAsync(Card source, int count)
         {
@@ -277,7 +278,7 @@ namespace SynergyUI
             var free = GameBoard.SummonPlacementRules.FreeCells(board, P1);
             if (free.Count == 0)
             {
-                _toast.Show("战场已满——召唤衍生物直接进入墓地");
+                _toast.Show("战场已满——召唤衍生物直接进入除外区");
                 return SummonPlacementPlan.Grave();
             }
             var layout = BoardLayout.UnitCells(board.PlayerIndex(P1));
@@ -395,7 +396,7 @@ namespace SynergyUI
         {
             if (NetActive) { NetUnitClick(card); return; } // 网络局：守卫/攻击 intent（列表选目标）
             if (!GateMyMain()) return;
-            if (card.IsTapped) { _toast.Show("该单位已横置"); return; }
+            if (card.IsExhausted) { _toast.Show("该单位力竭（体力不足）"); return; }
             if (card.CoreCard is Card unitCard && !unitCard.HasAttackAbility())
             { _toast.Show("该单位不具备攻击能力"); return; } // 无攻资格预检（2026-11-06 opt-in）：点击即提示，不进选目标
             if (card.Runtime != null && card.Runtime.Power <= 0) { _toast.Show("该单位攻击力为 0"); return; }

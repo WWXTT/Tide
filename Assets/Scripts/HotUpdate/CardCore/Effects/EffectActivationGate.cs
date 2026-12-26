@@ -67,8 +67,7 @@ namespace CardCore
                     var ml = Attribute.AtomicEffectTable.GetByHashId(atom.RowHashId)?.ManaList;
                     if (ml == null) continue;
                     foreach (var color in ml.NonzeroColors())
-                        if (color != ManaType.Any)
-                            allowed.Add(color);
+                        allowed.Add(color);
                 }
                 CardCostService.ApplyLockedDeduction(net, points, allowed);
             }

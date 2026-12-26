@@ -89,7 +89,7 @@ namespace SynergyUI
 
         /// <summary>单位注视解析（每 Tick 求值）：战斗注视钉（编舞器：攻击看攻击对象/被守卫拦截
         /// 看拦截者）优先，钉供应器返回 null（目标已离场）自动回落待机；待机=最近敌方生物→
-        /// 对方角色→null（与 MonsterLookTarget 同语义，此处含存活性/结界过滤的战场单源实现）。</summary>
+        /// 对方角色→null（与 MonsterLookTarget 同语义，此处含存活性/建筑过滤的战场单源实现）。</summary>
         private Vector3? ResolveGazeOf(UnitVisual v)
         {
             if (v.LookPin != null)
@@ -173,7 +173,7 @@ namespace SynergyUI
 
         // ======================================== 单位级表现串行链（2026-10-20 定案） ========================================
 
-        // 用户定案：**同一单位上的表现串行，不同单位并行**。法术施放四段链
+        // 用户定案：**同一单位上的表现串行，不同单位并行**。奇迹施放四段链
         //（贴牌=发动前 → 费用粒子飞到卡位 → 效果粒子到目标=效果处理中串行 → 死亡=效果后）
         // 的③④段靠本链保序：载荷（付费/伤害/死亡）在抑制开启前或倾泻 drain 下同帧爆发、
         // 各自 fire-and-forget，只有"启动顺序"没有"执行顺序"——链把同单位的目标类演出
@@ -297,7 +297,7 @@ namespace SynergyUI
         // ======================================== 连接箭头（钉地，正三角面片） ========================================
 
         /// <summary>连接箭头对账（2026-12-14 用户定案：BattleEnchant.prefab 删除，箭头改由六边形地格上的
-        /// 正三角面片预制体表达；生物与结界同套）：ArrowDirs≠0 的单位在数据格 tile 上铺 BattleTileArrows
+        /// 正三角面片预制体表达；生物与建筑同套）：ArrowDirs≠0 的单位在数据格 tile 上铺 BattleTileArrows
         /// （六个等边三角面片，按卡面 HexDirection 亮灭），挂 tile 不挂 wrapper——攻击/守卫拦截跑动不跟走，
         /// 移动/终局随全量对账重建。方向由组件内 ownerIsOpponent 取 Opposite，根不旋转（避免半场镜像叠乘）。</summary>
         private void ReconcileCreatureArrows(BattleViewData d)
@@ -330,7 +330,7 @@ namespace SynergyUI
             if (prefab == null) return; // 缺失告警由 Load 落
             foreach (var card in units)
             {
-                if (card.ArrowDirs == 0) continue; // 生物/结界都走地格正三角
+                if (card.ArrowDirs == 0) continue; // 生物/建筑都走地格正三角
                 if (card.IsDead || card.X < 0 || card.Z < 0) continue;
                 _arrowSeen.Add(card.RuntimeId);
                 if (_creatureArrows.TryGetValue(card.RuntimeId, out var entry) && entry.Inst != null)

@@ -6,7 +6,10 @@ using CardCore.Attribute;
 
 namespace CardCore.AI
 {
-        // D4 拆分（2026-12-02）：连锁与墓地/手牌状态探针 + KeyStateDump/小工具；类本体、字段与枚举入口仍在 GreenRampStrategy.cs。
+        // D4 拆分（2026-12-02）：连锁与除外区/手牌状态探针 + KeyStateDump/小工具；类本体、字段与枚举入口仍在 GreenRampStrategy.cs。
+        // 2026-12-25 定稿版：墓地整链移除——本文件原读 Zone.Graveyard 的探针（HasUsefulGrave/CoreInGraveyard/
+        // GyHasBloom/KeyStateDump）全部改读 Zone.Exile（弃牌/死亡/结算完的法术进除外区，归根=除外区回手）；
+        // 方法名沿用 Grave/Gy 前缀，避免调用方大面积改名。
     public sealed partial class GreenRampStrategy : AiStrategy
     {
         /// <summary>弃牌时的保留分（越低越先丢）。2026-11-30 用户口径：**T4 起手里第一优先保留 1 张归根**
@@ -20,10 +23,10 @@ namespace CardCore.AI
             if (name == NameSpirit) return 100f;
             return 50f;
         }
-        /// <summary>墓地里有值得用归根捞回来的牌（核心/归根/成长/小精灵）。</summary>
+        /// <summary>除外区里有值得用归根捞回来的牌（核心/归根/成长/小精灵）。2026-12-25 起读除外区。</summary>
         private static bool HasUsefulGrave(GameCore core, Player me)
         {
-            foreach (var c in core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>())
+            foreach (var c in core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>())
             {
                 if (c == null) continue;
                 string n = NameOf(c);
@@ -42,7 +45,7 @@ namespace CardCore.AI
             if (name == NameReturn)
             {
                 if (ReturnHeldEarly(core, me)) return true;                     // 成长/虚化还没落地 → 回收留手
-                return GyCount(core, me) < 2 || !HasUsefulGrave(core, me);      // 墓地≥2 且有货才捞
+                return GyCount(core, me) < 2 || !HasUsefulGrave(core, me);      // 除外区≥2 且有货才捞
             }
             // 虚化（2026-11-15 修）：**自己回合永远留手**（指示物回合末清一层 → 打了等于白给），
             // 只在对手回合的响应窗打。这一条必须放在「手里有回收就不攒」之前——否则手里有归根时
@@ -161,10 +164,11 @@ namespace CardCore.AI
             return result;
         }
 
+        /// <summary>除外区里的核心件张数（方法名沿用；2026-12-25 起读除外区）。</summary>
         private static int CoreInGraveyard(GameCore core, Player me)
         {
             int n = 0;
-            foreach (var c in core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>())
+            foreach (var c in core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>())
                 if (c != null && CoreNames.Contains(NameOf(c) ?? "")) n++;
             return n;
         }
@@ -195,7 +199,7 @@ namespace CardCore.AI
             return stats == null ? 0 : stats.GetStat(me, MatchStatsService.CardsPlayed, StatScope.ThisTurn);
         }
 
-        /// <summary>全取循环卡组识别：牌库/手牌/墓地里的“归根”总数 ≥5。</summary>
+        /// <summary>全取循环卡组识别：牌库/手牌/除外区里的“归根”总数 ≥5。</summary>
         private static bool IsLoopDeck(GameCore core, Player me)
             => GreenPlan.IsLoopDeck(core, me); // v24：下沉 GreenPlan
 
@@ -222,16 +226,16 @@ namespace CardCore.AI
         private static int GyCount(GameCore core, Player me)
             => GreenPlan.GyCount(core, me); // v24：下沉 GreenPlan
 
-        /// <summary>全取循环识别：牌库/手牌/墓地里的“归根”总数 ≥5（本卡组 10 张；旧卡组 0）。</summary>
+        /// <summary>全取循环识别：牌库/手牌/除外区里的“归根”总数 ≥5（本卡组 10 张；旧卡组 0）。</summary>
         private static int TotalReturnCopies(GameCore core, Player me)
             => GreenPlan.TotalReturnCopies(core, me); // v24：下沉 GreenPlan
 
-        /// <summary>墓地里是否有沃土（T5 归根必须优先把沃土捞回来）。</summary>
+        /// <summary>除外区里是否有沃土（T5 归根必须优先把沃土捞回来；2026-12-25 起读除外区）。</summary>
         private static bool GyHasBloom(GameCore core, Player me)
-            => (core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>())
+            => (core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>())
                 .Any(c => c != null && NameOf(c) == NameBloom);
 
-        /// <summary>阶段A诊断（2026-11-16 §4.2）：固定回合全量状态——手牌/场上/墓地/元素池(横置*)/可用费/阿格洛斯位置。
+        /// <summary>阶段A诊断（2026-11-16 §4.2）：固定回合全量状态——手牌/场上/除外区/元素池(横置*)/可用费/阿格洛斯位置。
         /// 纯日志、不改任何行为；排查口径 §0.4（状态优先于日志）。诊断期结束可整段删除。</summary>
         private static string KeyStateDump(GameCore core, Player me, int game, int turn)
         {
@@ -242,7 +246,7 @@ namespace CardCore.AI
             if (HandCopies(core, me, NamePanther) > 0) agros = "hand";
             else if (AgrosOnField(core, me) > 0) agros = "field";
             else if (core.ElementPool.GetPooledCards(me).Any(pc => pc?.SourceCard != null && NameOf(pc.SourceCard) == NamePanther)) agros = "pool";
-            else if ((core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>()).Any(c => c != null && NameOf(c) == NamePanther)) agros = "gy";
+            else if ((core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>()).Any(c => c != null && NameOf(c) == NamePanther)) agros = "gy"; // gy=除外区（键名沿用）
             else agros = "deck";
             var poolCards = string.Join(",", core.ElementPool.GetPooledCards(me)
                 .Where(pc => pc?.SourceCard != null)
@@ -251,7 +255,7 @@ namespace CardCore.AI
                 .Where(c => c != null && (NameOf(c) == NameBloom || NameOf(c) == NameReturn))
                 .Select(c => (NameOf(c) == NameBloom ? "B" : "R") + c.GetCounterCount(CounterRules.CostDownGreenCounter)));
             return $"[green-state] game={game} turn={turn} hand=[{Group(core.ZoneManager.GetCards(me, Zone.Hand))}] " +
-                   $"field=[{Group(core.ZoneManager.GetCards(me, Zone.Battlefield))}] gy=[{Group(core.ZoneManager.GetCards(me, Zone.Graveyard))}] " +
+                   $"field=[{Group(core.ZoneManager.GetCards(me, Zone.Battlefield))}] gy=[{Group(core.ZoneManager.GetCards(me, Zone.Exile))}] " +
                    $"pool={TotalLands(core, me)}/{core.ElementPool.GetLandCap(me)}(绿{CountLands(core, me, ManaType.Green)},横{TappedLands(core, me)})[{poolCards}] " +
                    $"mana={AvailableMana(core, me)} agros={agros} disc=[{HandDisc()}]";
         }
@@ -289,7 +293,7 @@ namespace CardCore.AI
                 return d != null && d.Supertype == Cardtype.Creature && d.GuardAbility && !d.AttackAbility;
             }
             var guards = (core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>())
-                .Where(c => c != null && c.IsAlive && !c.IsTapped() && IsGuardOnly(c))
+                .Where(c => c != null && c.IsAlive && c.CanSpendStamina(StaminaRules.GuardCost) && IsGuardOnly(c)) // 守卫体力闸（原 !IsTapped，2026-12-25 改）
                 .OrderBy(Stat).ThenBy(c => c.ID, StringComparer.Ordinal)
                 .ToList();
             if (guards.Count == 0) return null;

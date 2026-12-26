@@ -10,7 +10,7 @@ namespace CardCore.Attribute.Handlers
     ///（表 EffectType 列未翻新期间行仍=ModifyGameRule，按 str 回落过渡；旧卡带 str 新链路忽略）。
     /// Value=作用范围序（RuleAuraScope：0=己方/1=双方（缺省）/2=对方——合成器按表行 Polarity 门控可选项；
     /// 2026-11-06 定案：极性 0 行忽略 value 恒 Both（表价即实价）；±1 行缺省双方=表价档、可收窄极性单侧
-    ///（+1 己方/−1 对方，计价 ×RuleAuraSingleSideFactor））。挂在**生物/结界卡**登场效果上
+    ///（+1 己方/−1 对方，计价 ×RuleAuraSingleSideFactor））。挂在**生物/建筑卡**登场效果上
     ///（2026-12-03 开放生物载体）——载体（CastCard）入场结算时激活 RuleAuraSystem：
     /// 持续永久、同名唯一（同名在场时双方都不能再打出，不新换旧/不送墓）、载体离场失效、
     /// 无方向箭头（非连接光环）。效果/指示物分离定案延续：本原子只负责投放，

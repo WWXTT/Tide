@@ -34,10 +34,11 @@ namespace CardCore.Network
         }
         /// <summary>公开区域（进 ZoneCards 全量）；Hand/Deck 不在此列——隐私经 CardHandInfo/Count 承载。
         /// Extra=额外区（衍生物模板区，2026-10-22 补入快照）：双方可见，客户端按格位识别。
+        /// Graveyard 2026-12-25 定稿版移除——不再进快照区列表（PlayerState.GraveyardCount 留 tag 恒 0）。
         /// S3b（2026-11-04 删发动区）：Activation 退役——施放卡由 StackV2 承载（客户端读栈）。</summary>
         private static readonly Zone[] PublicZones =
         {
-            Zone.Battlefield, Zone.Graveyard, Zone.Exile,
+            Zone.Battlefield, Zone.Exile,
             Zone.ElementPool, Zone.FieldZone, Zone.Extra,        };
 
         public static MsgGameStateSync Build(GameCore core, int viewerSeat)
@@ -69,6 +70,15 @@ namespace CardCore.Network
                 Players = BuildPlayers(core),
                 Hands = BuildHands(core, viewerSeat, fullInfo),
                 StackV2 = BuildStack(core),
+                // 蓄力锁格（2026-12-25 定稿版「蓄力预警」）：当前全部待结算蓄力，客户端据此高亮预警
+                ChargeLocks = Effects.ChargeSystem.Pending
+                    .Select(r => new NetChargeLock
+                    {
+                        Charger = NetEntityMapper.FromCard(r.Charger),
+                        CellX = r.CellX, CellZ = r.CellZ,
+                        Keywords = string.Join(",", r.Keywords),
+                    })
+                    .ToArray(),
             };
 
             // 区域全量（公开区 + viewer 自己的手牌；观战全信息=双方手牌）
@@ -127,10 +137,10 @@ namespace CardCore.Network
                     FatigueCount = player.FatigueCount,
                     LandCap = core.ElementPool.GetLandCap(player),
                     ElementBank = bank.ToArray(),
-                    GraveyardCount = core.ZoneManager.GetCards(player, Zone.Graveyard)?.Count ?? 0,
+                    GraveyardCount = 0, // 墓碑字段（2026-12-25 墓地移除）：tag 位保留恒 0，客户端读 ExileCount
                     ExileCount = core.ZoneManager.GetCards(player, Zone.Exile)?.Count ?? 0,
                     Counters = ToSortedCounters(player),
-                    HeroSkillEffectIndex = player.HeroSkillEffectIndex,
+                    // HeroSkillEffectIndex 已随 2026-12-25 定稿版移除角色技能系统删除（协议 v22）
                 });
             }
             return players.ToArray();

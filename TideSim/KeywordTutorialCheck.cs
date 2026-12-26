@@ -279,7 +279,7 @@ namespace TideSim
         {
             var cards = core.ZoneManager.GetCards(p, Zone.Battlefield) ?? new List<Card>();
             Console.WriteLine($"    [{label}] " + string.Join(" | ", cards.Select(c =>
-                $"{c.ID} P{c.GetPower()} L{c.GetLife()} tap={c.IsTapped()} alive={c.IsAlive} kw=[{string.Join(",", c._keywords)}] counters=[{string.Join(",", c._counters.Select(kv => kv.Key + ":" + kv.Value))}]")));
+                $"{c.ID} P{c.GetPower()} L{c.GetLife()} sta={c.GetStamina()}/{c.GetMaxStamina()}{(c.IsExhausted() ? "(力竭)" : "")} act={c.CanAct()} alive={c.IsAlive} kw=[{string.Join(",", c._keywords)}] counters=[{string.Join(",", c._counters.Select(kv => kv.Key + ":" + kv.Value))}]")));
         }
 
         private static bool Attack(GameCore core, Player p, string attackerId, Entity target)
@@ -553,7 +553,11 @@ namespace TideSim
                 Assert(p2.Life == 22, $"回合末狩猎双出击：AI 30→22（4+4，实际 {p2.Life}）");
                 var huntA = OnField(core, p1, "C_030E8991");
                 var huntB = OnField(core, p1, "C_59A3BB05");
-                Assert(huntA != null && !huntA.IsTapped() && huntB != null && !huntB.IsTapped(), "狩猎攻击不吃横置代价（两只仍未横置）");
+                // 2026-12-25 体力规则：狩猎不吃体力不计次（ResolveHuntAttacks payStamina:false）——
+                // 旧「两只仍未横置」改读「体力未扣」（余额=上限）
+                Assert(huntA != null && huntA.GetStamina() == huntA.GetMaxStamina()
+                       && huntB != null && huntB.GetStamina() == huntB.GetMaxStamina(),
+                    $"狩猎攻击不吃体力代价（两只体力未扣：{huntA?.GetStamina()}/{huntA?.GetMaxStamina()}、{huntB?.GetStamina()}/{huntB?.GetMaxStamina()}）");
                 Assert(huntB != null && huntB.GetLife() == 2, $"狩猎+吸血组合：1 血出击咬 4 回满 2（实际 {huntB?.GetLife() ?? -1}）");
             }
             finally { EndSegment(core); }
@@ -592,7 +596,7 @@ namespace TideSim
                 Assert(IsDead(core, p2, "C_DD519F03"), "小兵 2 层毒发作掉 2：死");
                 Assert(IsDead(core, p2, "C_BA6BE8EC"), "3/3 1 层毒发作掉 1：死");;
                 // 文本预期：主动效果的伤害来源也染 1 层、回合末发作——若引擎把 source 归给施放者（AI 角色）
-                // 则此处 29；若归给法术卡（已进墓地、不在毒素扫描域）则 30——显红即为不符清单条目。
+                // 则此处 29；若归给法术卡（已进除外区、不在毒素扫描域——2026-12-25 墓地移除）则 30——显红即为不符清单条目。
                 Assert(p2.Life == 29, $"法术伤害来源染毒发作：AI 角色 30→29（实际 {p2.Life}；不符则 source 归属与文本不一致）");
             }
             finally { EndSegment(core); }
@@ -613,9 +617,11 @@ namespace TideSim
                 Assert(hunter != null && vamp != null && innate != null, "三只己方生物在位（狩猎/狩猎吸血/印刷绝缘体）");
 
                 // —— AI turn6：沉睡/失效四连（本体=印刷死层） ——
-                GameActions.EndTurn(core, p1); // 段首回合末：两只狩猎播种横置→2026-11-14 重做后横置也强行出击
+                GameActions.EndTurn(core, p1); // 段首回合末：两只狩猎播种「已横置」（现行=力竭）→2026-11-14 重做后力竭也强行出击
                 Console.WriteLine($"    [段首回合末AI生命] {p2.Life}");
-                Assert(p2.Life == 22, "段首回合末狩猎双出击（横置也强行出击：4+4，AI 30→22；无单位可杀=不重置，仍横置）");
+                Assert(p2.Life == 22, "段首回合末狩猎双出击（力竭也强行出击：4+4，AI 30→22；无单位可杀=不恢复体力，仍力竭）");
+                Assert(hunter.IsExhausted() && vamp.IsExhausted(),
+                    $"无单位击杀：狩猎后不恢复体力（两只仍力竭：{hunter.GetStamina()}/{hunter.GetMaxStamina()}、{vamp.GetStamina()}/{vamp.GetMaxStamina()}）");
                 Pump(core);
                 core.ElementPool.AddMana(p2, ManaType.Blue, null, 15);
                 Assert(Cast(core, p2, "C_BA2BFFAD", new List<Entity> { OnField(core, p1, "C_030E8991") }), "AI 沉睡→狩猎 成功");
@@ -632,9 +638,15 @@ namespace TideSim
 
                 // —— 玩家回合 N+1：连接光环授予（狩猎吸血，地牌自动付费） ——
                 GameActions.EndTurn(core, p2);
-                Pump(core); // N+1 准备阶段：狩猎被沉睡拦住重置（未绝缘）；狩猎吸血正常站起
-                Assert(OnField(core, p1, "C_030E8991").IsTapped(), "未绝缘：沉睡的横置生效（拦住重置）");
-                Assert(!OnField(core, p1, "C_59A3BB05").IsTapped(), "失效不拦重置：狩猎吸血照常站起");
+                Pump(core); // N+1 准备阶段：体力无差别恢复满额（2026-12-25 体力规则：冻结/沉睡不阻止恢复，
+                            // 在消耗口 CanAct 设闸）——旧「沉睡拦住重置 / 失效不拦重置」改读「体力回满 + 能否行动」
+                var hunterN1 = OnField(core, p1, "C_030E8991");
+                Assert(hunterN1 != null && hunterN1.GetStamina() == hunterN1.GetMaxStamina(),
+                    $"N+1 准备阶段：狩猎体力照常回满（沉睡不阻止恢复；实际 {hunterN1?.GetStamina()}/{hunterN1?.GetMaxStamina()}）");
+                Assert(hunterN1 != null && !hunterN1.CanAct(),
+                    "未绝缘：沉睡生效——锁行动（不可消耗体力，对应旧「拦住重置」）");
+                Assert(vamp.GetStamina() == vamp.GetMaxStamina(),
+                    $"失效不拦恢复：狩猎吸血体力照常回满（实际 {vamp.GetStamina()}/{vamp.GetMaxStamina()}）");
                 Assert(Cast(core, p1, "C_12705A5A", null), "结界【绝缘光环】打出成功（灰9 由地牌自动横置支付；自动落位首空格=仅邻狩猎吸血）");
                 DumpField(core, p1, "光环后P1");
                 Assert(GameBoard.LinkAuraSystem.HasAuraKeyword(vamp, KeywordRules.Insulator),
@@ -646,7 +658,7 @@ namespace TideSim
                 Assert(vamp.GetCounterCount(CounterRules.NullifyCounter) == 1,
                     $"失效不自动倒数（非衰退档，账面保持——驱散才清；实际 {vamp.GetCounterCount(CounterRules.NullifyCounter)}）");
 
-                // —— AI turn7：再沉睡×2（光环覆盖=死层不横置不压制） ——
+                // —— AI turn7：再沉睡×2（光环覆盖=死层：不锁行动、不压制） ——
                 Pump(core);
                 core.ElementPool.AddMana(p2, ManaType.Blue, null, 8);
                 Assert(Cast(core, p2, "C_BA2BFFAD#3", new List<Entity> { OnField(core, p1, "C_030E8991") }), "AI 再沉睡→狩猎 成功");
@@ -655,10 +667,14 @@ namespace TideSim
                 Assert(hunter.GetCounterCount(KeywordRules.SleepCounter) == 1 && vamp.GetCounterCount(KeywordRules.SleepCounter) == 1,
                     "沉睡层照挂（账面 1+1）");
                 GameActions.EndTurn(core, p2);
-                Pump(core); // 玩家回合 N+2 准备阶段：狩猎的沉睡仍活（压住）；狩猎吸血的光环绝缘=死层
+                Pump(core); // 玩家回合 N+2 准备阶段：体力回满；狩猎的沉睡仍活（锁行动+压住）；狩猎吸血的光环绝缘=死层
                 DumpField(core, p1, "N+2准备后P1");
-                Assert(OnField(core, p1, "C_030E8991").IsTapped(), "沉睡的横置不生效——狩猎被压住保持横置（无第二条赋予通道）");
-                Assert(!OnField(core, p1, "C_59A3BB05").IsTapped(), "狩猎吸血照常重置（光环绝缘=死层）");
+                var hunterN2 = OnField(core, p1, "C_030E8991");
+                var vampN2 = OnField(core, p1, "C_59A3BB05");
+                Assert(hunterN2 != null && hunterN2.GetStamina() == hunterN2.GetMaxStamina() && !hunterN2.CanAct(),
+                    $"沉睡仍活：狩猎体力回满但被锁行动（无第二条赋予通道；{hunterN2?.GetStamina()}/{hunterN2?.GetMaxStamina()}）");
+                Assert(vampN2 != null && vampN2.GetStamina() == vampN2.GetMaxStamina() && vampN2.CanAct(),
+                    "狩猎吸血照常恢复且可行动（光环绝缘=死层）");
                 Assert(!OnField(core, p1, "C_030E8991").HasKeyword(KeywordRules.Hunt), "沉睡压制：狩猎关键词读假");
 
                 // —— AI turn8：驱散/无效拆通道（印刷 vs 光环）——直接执行原子，避开 AI 手牌/费用噪声 ——

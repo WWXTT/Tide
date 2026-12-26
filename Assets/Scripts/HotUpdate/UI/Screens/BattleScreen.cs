@@ -75,7 +75,7 @@ namespace SynergyUI
         private readonly Dictionary<uint, (int x, int z)> _pendingPins = new Dictionary<uint, (int x, int z)>();
         // ---- 棋盘指针/区域查阅面板/日志开关（2026-10-13 基础教学三问题：悬停信息、区域列卡、btn-log；
         // 2026-12-15 区域列卡统一走 Information） ----
-        // 悬浮完整卡面退役（2026-10-15 用户删除 BattleUI.prefab 的 ACard 节点）：场上卡（生物/结界/角色技能）
+        // 悬浮完整卡面退役（2026-10-15 用户删除 BattleUI.prefab 的 ACard 节点）：场上卡（生物/建筑/角色技能）
         // 悬停信息改走 hover-info 四段文本（主动/自动/关键词/状态，见 CardHoverInfo）
         private int _viewVersion => _projector?.ViewVersion ?? 0; // 战场视图版本（转发投影器）——悬停缓存失效源
         private BattleHoverInfoProvider _hoverProv; // 悬停文案族（2026-10-18 拆分·Battle/BattleHoverInfoProvider.cs）
@@ -105,8 +105,11 @@ namespace SynergyUI
         private void QueueRefreshField() => _projector.QueueField();
         private void FlushRefreshQueues() => _projector?.Flush(RefreshFans);
         // 信息栏动态文本（FillBar 刷新）
-        private TMP_Text _oppName, _oppLife, _oppDeck, _oppHand, _oppGrave, _oppFatigue, _oppBank;
-        private TMP_Text _selfName, _selfLife, _selfDeck, _selfHandCount, _selfGrave, _selfFatigue, _selfBank;
+        // 2026-12-25 定稿版「彻底移除墓地」：原 _oppGrave/_selfGrave（lbl-opp-grave/lbl-self-grave）墓地计数
+        // 绑定退役——改绑可选节点 lbl-opp-exile/lbl-self-exile 显示除外张数（读 BattlePlayerView.ExileCount）；
+        // 可选节点口径不变：prefab 未烘焙=FindTextOptional 得 null 静默不显、不报错。
+        private TMP_Text _oppName, _oppLife, _oppDeck, _oppHand, _oppExile, _oppFatigue, _oppBank;
+        private TMP_Text _selfName, _selfLife, _selfDeck, _selfHandCount, _selfExile, _selfFatigue, _selfBank;
         private GameCore Core => _ctrl?.Core;
         private Player P1 => _ctrl?.P1;
         private Player P2 => _ctrl?.P2;
@@ -265,7 +268,7 @@ namespace SynergyUI
             UiKit.Updater.Attach(Root, () =>
             {
                 FlushRefreshQueues(); // 合帧冲刷（2026-10-18 性能）：事件订阅只置脏——连锁结算同帧多事件合并为一次对账
-                BattleWorldUi.Tick(); // 世界跟随 UI 投影（2026-12-14：角色生命/生物属性/结界耐久/三按钮）
+                BattleWorldUi.Tick(); // 世界跟随 UI 投影（2026-12-14：角色生命/生物属性/建筑耐久/三按钮）
                 _selfFan?.Tick();
                 _oppFan?.Tick();
                 _log.Tick();         // 日志面板高度动画（BattleLogController·2026-10-18 拆分）
@@ -356,7 +359,7 @@ namespace SynergyUI
             _oppLife = FindTextOptional("lbl-opp-life");
             _oppDeck = FindTextOptional("lbl-opp-deck");
             _oppHand = FindTextOptional("lbl-opp-hand");
-            _oppGrave = FindTextOptional("lbl-opp-grave");
+            _oppExile = FindTextOptional("lbl-opp-exile"); // 除外计数（2026-12-25 墓地移除：原 lbl-opp-grave 退役）
             _oppFatigue = FindTextOptional("lbl-opp-fatigue");
             // opp-skill chip 退役（2026-10-14 晚）：对手技能=棋盘技能格/角色格悬停（ACard 卡面）
             _oppBank = FindTextOptional("lbl-opp-bank");
@@ -384,7 +387,7 @@ namespace SynergyUI
             // ---- 我方信息栏（下）----
             _selfBank = FindTextOptional("lbl-self-bank");
             _selfFatigue = FindTextOptional("lbl-self-fatigue");
-            _selfGrave = FindTextOptional("lbl-self-grave");
+            _selfExile = FindTextOptional("lbl-self-exile"); // 除外计数（2026-12-25 墓地移除：原 lbl-self-grave 退役）
             _selfDeck = FindTextOptional("lbl-self-deck");
             _selfHandCount = FindTextOptional("lbl-self-hand");
             _selfLife = FindTextOptional("lbl-self-life");

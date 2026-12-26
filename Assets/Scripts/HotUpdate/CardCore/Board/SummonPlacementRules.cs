@@ -174,7 +174,7 @@ namespace GameBoard
         // ======================================== 团结口径计数 / 预测 ========================================
 
         /// <summary>格级团结口径邻接：6 邻中「controller 方活生物」占格数（与 BoardState.AdjacentOccupantCount
-        /// 同过滤——IsAlive ∧ IsLivingUnit ∧ 同 controller；结界/角色格/地牌格/敌方一律不计；封顶 6）。
+        /// 同过滤——IsAlive ∧ IsLivingUnit ∧ 同 controller；建筑/角色格/地牌格/敌方一律不计；封顶 6）。
         /// 观测（g[79..87]/卡特征 [153]）与锚点计划/团结预测共用本单源。</summary>
         public static int AdjacentOwnCreatures(BoardState board, int x, int z, Player controller)
         {

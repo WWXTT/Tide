@@ -24,7 +24,7 @@ namespace TideSim
     ///   TurnPlayer 动态读当前回合方）。
     /// · 断言只认外部证据：KeywordAppliedEvent（引擎中文名播报，含全局回合号）、LuckRolledEvent/
     ///   ClashResolvedEvent（成败两态必发）、以引擎卡为源的非战斗 AtomicDamageEvent、HealEvent、
-    ///   Curse/Blessing/Countdown/DeathToll 指示物事件与终态读数；不读引擎内部状态下结论。
+    ///   Curse/Blessing/Countdown 指示物事件与终态读数；不读引擎内部状态下结论。
     /// 用法：dotnet run --project TideSim -- --tutorial-scenario（红快攻 + 蓝充盈 + 自由分支三套一起跑）
     /// </summary>
     internal static class FreeBranchScenarioCheck
@@ -129,18 +129,10 @@ namespace TideSim
             }
             foreach (var entry in file.scenarios)
             {
-                // 2026-11-10 死亡计数改版：旧“门槛→Then 奖励”四场景退役（手牌计数 + 效果原子 value 增幅
-                // 的覆盖待新增场景；数据迁移形状由下方 VerifyEngineRewardFxMigrated 守）。
-                if (entry.id != null && entry.id.StartsWith("deathtoll-"))
-                {
-                    Console.WriteLine($"—— {entry.id}：旧死亡计数场景退役（2026-11-10 改版）");
-                    continue;
-                }
                 RunScenario(entry);
             }
 
             VerifyEngineRewardFxMigrated();
-            VerifyAmplificationRoundTrip();
 
             Console.WriteLine();
             Console.WriteLine(_fail == 0 ? "自由分支场景回归：通过" : $"自由分支场景回归：失败 {_fail} 项");
@@ -151,113 +143,6 @@ namespace TideSim
         /// · 前 6 引擎（倒计时/运势/拼抢/死亡计数/元素充盈/团结）：then=单个原子、effectId 空；
         /// · 附加诅咒/祝福：then（≤1）与主动·并列效果引用至少一个，effectId 可解析。
         /// 合并库（主∪教∪训）全扫。</summary>
-        /// <summary>amplification 端到端（2026-11-20 原子属性化；2026-11-24 口径更新）：效果原子 →
-        /// CardEffectData JSON → Converter，守原子属性 deathToll=true 直通、无分支载荷。
-        /// 计价=基价 +2 开启费（DeathTollEnableFee）、手牌累计无上限（旧 ×4/满值口径退役）。
-        /// 卡保存链路（CardEffectData 落盘/回读）与运行时转换共用同一 AtomicEffectEntry DTO。</summary>
-        private static void VerifyAmplificationRoundTrip()
-        {
-            Assert(!ComposerCatalog.IsAtomOnlyEngine(BranchEngineKind.DeathToll),
-                "退役：DeathToll 不再作为自由分支奖励引擎");
-            Assert(ComposerCatalog.EngineHeaderPresetOf(BranchEngineKind.DeathToll) == null,
-                "退役：DeathToll 无自由分支头预设");
-            Assert(AtomicEffectTable.GetByType(AtomicEffectType.EngineDeathToll) == null,
-                "退役：EngineDeathToll 表行已移除");
-            var damage = AtomicEffectTable.GetByType(AtomicEffectType.DealDamage);
-            if (damage == null) { Assert(false, "amplification：缺 DealDamage 原子行"); return; }
-            var atom = new AtomicEffectEntry
-            {
-                refId = damage.HashId,
-                value = 2,
-                domain = "对方战场:生物",
-                deathToll = true, // 2026-11-20 原子属性化：开关与 rand/defer 同级
-            };
-            var fx = new CardEffectData
-            {
-                Id = "FXAMP",
-                DisplayName = "增幅往返",
-                TriggerTiming = (int)TriggerTiming.OnOtherCreatureDeath,
-                ActivationType = (int)EffectActivationType.Automatic,
-                Steps = new List<EffectStepData>
-                {
-                    new EffectStepData { kind = 0, atomic = atom },
-                },
-            };
-            string json = JsonConvert.SerializeObject(fx);
-            var back = JsonConvert.DeserializeObject<CardEffectData>(json);
-            Assert(back?.Steps != null && back.Steps.Count == 1 && back.Steps[0].atomic?.deathToll == true,
-                "amplification：CardEffectData 落盘回读保留 deathToll");
-            var def = CardEffectConverter.ConvertOne(back, "AMP_TEST");
-            var a = def?.Effects != null && def.Effects.Count > 0 ? def.Effects[0] : null;
-            Assert(a != null && a.DeathToll && a.Branch == null,
-                "amplification：Converter 原子属性 DeathToll 直通、无分支载荷（旧 engine=DeathToll 分支装载期剥离）");
-
-            // 卡保存链路：CardConfigCompact 发射 → CardLoader 回读 → Converter
-            var entry = new CardConfigEntry
-            {
-                id = "C_AMP_TEST",
-                cardName = "增幅往返测试",
-                supertype = nameof(Cardtype.Creature),
-                power = 1,
-                life = 1,
-                tags = new List<string> { "教学" }, // 夹具：引擎载体旧规则只告警不拦截
-                effects = new List<CardEffectData> { fx },
-            };
-            string cardJson = CardConfigCompact.EmitCompact(new List<CardConfigEntry> { entry });
-            var loaded = CardLoader.LoadCardsFromText(cardJson);
-            Assert(loaded != null && loaded.Count == 1 && loaded[0].Effects != null
-                   && loaded[0].Effects.Count == 1,
-                "amplification：卡保存/回读保留效果");
-            var defCard = CardEffectConverter.ConvertOne(loaded[0].Effects[0], "C_AMP_TEST");
-            var ac = defCard?.Effects != null && defCard.Effects.Count > 0 ? defCard.Effects[0] : null;
-            var ampCard = new CardData
-            {
-                ID = "C_AMP_COST", CardName = "增幅费用测试", Supertype = Cardtype.Creature,
-                Power = 1, Life = 1, Effects = new List<CardEffectData> { fx },
-            };
-            var normalFx = JsonConvert.DeserializeObject<CardEffectData>(JsonConvert.SerializeObject(fx));
-            normalFx.Steps[0].atomic.deathToll = false;
-            var normalCard = new CardData
-            {
-                ID = "C_AMP_NORMAL", CardName = "常规费用测试", Supertype = Cardtype.Creature,
-                Power = 1, Life = 1, Effects = new List<CardEffectData> { normalFx },
-            };
-            var normalDef = CardEffectConverter.ConvertOne(normalFx, "C_AMP_NORMAL");
-            var ampAtom = defCard.Effects[0];
-            var normalAtom = normalDef.Effects[0];
-            float ampCost = CostDerivationService.ComputeAtomCostByColor(
-                ampAtom, defCard, null, AtomicEffectTable.GetByHashId(ampAtom.RowHashId)).Values.Sum();
-            float normalCost = CostDerivationService.ComputeAtomCostByColor(
-                normalAtom, normalDef, null, AtomicEffectTable.GetByHashId(normalAtom.RowHashId)).Values.Sum();
-            var heal = AtomicEffectTable.GetByType(AtomicEffectType.Heal);
-            Assert(heal != null, "amplification：Heal 原子行存在");
-            if (heal != null)
-            {
-                var healAtom = new AtomicEffectEntry
-                {
-                    refId = heal.HashId, value = 1,
-                    deathToll = true,
-                };
-                var healFx = new CardEffectData
-                {
-                    Id = "FXAMPHEAL", TriggerTiming = (int)TriggerTiming.OnPlay,
-                    ActivationType = (int)EffectActivationType.Automatic,
-                    Steps = new List<EffectStepData> { new EffectStepData { kind = 0, atomic = healAtom } },
-                };
-                var healDef = CardEffectConverter.ConvertOne(healFx, "AMP_HEAL");
-                Assert(healDef?.Effects != null && healDef.Effects.Count > 0, "amplification：Heal 转换成功");
-                if (healDef?.Effects == null || healDef.Effects.Count == 0) return;
-                float healCost = CostDerivationService.ComputeAtomCostByColor(
-                    healDef.Effects[0], healDef, null, heal).Values.Sum();
-                Assert(Math.Abs(healCost - 2.5f) < 0.01f,
-                    $"amplification：回复1 基准0.5+开启2=2.5（实际 {healCost:0.##}）");
-
-            }
-            Assert(Math.Abs(ampCost - normalCost - CostDerivationService.DeathTollEnableFee) < 0.01f,
-                $"amplification：费用=基价+2 开启费（实际 {ampCost:0.##} vs {normalCost:0.##}）");
-            Assert(ac != null && ac.DeathToll && ac.Branch == null,
-                "amplification：卡保存链路原子属性直通、无分支载荷");
-        }
         private static void VerifyEngineRewardFxMigrated()
         {
             Console.WriteLine();
@@ -278,13 +163,7 @@ namespace TideSim
                         x != null && x.Settle == BranchSettleKind.Engine && x.EngineKind == (BranchEngineKind)b.engine);
                     Assert(payload != null, $"迁移：{dto.id}「{dto.name}」引擎载荷未转换");
                     if (payload == null) continue;
-                    if (payload.EngineKind == BranchEngineKind.DeathToll)
-                    {
-                        // 2026-11-10 死亡计数改版：效果原子上的 value 增幅标记，不再有 Then/effectId。
-                        Assert(payload.Then.Count == 0 && string.IsNullOrEmpty(payload.EffectId),
-                            $"迁移：{dto.id}「{dto.name}」死亡计数=value 增幅标记，不得带 Then/effectId（实际 Then {payload.Then.Count} / '{payload.EffectId}'）");
-                    }
-                    else if (payload.EngineKind == BranchEngineKind.Unity)
+                    if (payload.EngineKind == BranchEngineKind.Unity)
                     {
                         // 2026-11-16 用户定案：团结奖励=原子 / 效果引用 / 多原子（装载口同源放行）——
                         // 旧「前 6 引擎单原子」对团结作废；此处只守「至少一个奖励 + effectId 可解析」。
@@ -324,12 +203,11 @@ namespace TideSim
              : id == "countdown-fire" || id == "blessing-fire" || id == "countdown-sleep" ? (id == "countdown-sleep" ? 5 : 3)
              : id == "luck-fire" || id == "luck-miss" ? 2 // 2026-11-08 运势奖励效果化：主干钉自动（准备阶段掷骰）——起跳@10 与对手回合@11 各掷一次（起跳只跳自动化不吞 Standby 事件）
              : id == "curse-fire" ? 2
-             : id == "deathtoll-repeat" ? 11
-             : id == "deathtoll-hand-exclude" ? 1 // ㉑ 阶段3：t10 红杀 1 只即读数（蓝不行动——一行动就铺卡/出牌，引擎卡离手毁读数）
              : id == "luck-onplayed" ? 1
              : 1;
 
-        /// <summary>场景 id → 受测引擎卡名列表（诅咒/祝福宿主是法术：开局在手，施放后入墓；
+        /// <summary>场景 id → 受测引擎卡名列表（诅咒/祝福宿主是法术：开局在手，施放后进除外区——
+        /// 2026-12-25 定稿版墓地移除，以下「墓」一律指 Zone.Exile）；
         /// ⑨⑩⑰=2026-11-06 载荷效果化新形态卡 教学法术·50/51——原子 str=组合效果引用主通道；
         /// ⑱=响应链双引擎：潮痕碑(充盈·连锁终点拍) + 教学结界·37(团结·施放直调拍)；
         /// ⑲⑳=2026-11-07 分支奖励效果化注入卡：教学生物·53(死亡计数·branch.effectId 引用+Then 原子双通道)、
@@ -348,11 +226,7 @@ namespace TideSim
                 case "clash-miss":
                 case "clash-choice-zero":
                 case "clash-twice": return new[] { "教学生物·10" };
-                case "deathtoll-fire": return new[] { "教学结界·27" };
-                case "deathtoll-repeat": return new[] { "教学结界·52" };
-                case "deathtoll-effectref": return new[] { "教学生物·53" };
                 case "gate-effectref": return new[] { "教学·54" };
-                case "deathtoll-hand-exclude": return new[] { "教学结界·27", "教学结界·52" }; // ㉑ 手牌不计数 + 场上对照
                 case "luck-onplayed": return new[] { "教学·55" }; // ㉓ 注入卡（奖励时机=26 注入条目）
                 case "unity-fire":
                 case "unity-miss":
@@ -427,7 +301,7 @@ namespace TideSim
             };
             Action<CounterChangedEvent> onCounter = e =>
             {
-                if (e != null && (e.CounterType == CounterRules.CountdownCounter || e.CounterType == CounterRules.DeathTollCounter
+                if (e != null && (e.CounterType == CounterRules.CountdownCounter
                                   || e.CounterType == CounterRules.CurseCounter || e.CounterType == CounterRules.BlessingCounter))
                     _counters.Add((NameOf(e.Target), e.CounterType, e.Amount));
             };
@@ -487,7 +361,7 @@ namespace TideSim
                 {
                     // ㉑ 手牌载体挂蓝(P1)手——主查红侧，p1 手补查（惰性侧夹具）
                     var card = Unit(core, p2, engineName) ?? In(core, p2, Zone.Hand, engineName)
-                               ?? In(core, p2, Zone.Graveyard, engineName) ?? In(core, p1, Zone.Hand, engineName);
+                               ?? In(core, p2, Zone.Exile, engineName) ?? In(core, p1, Zone.Hand, engineName);
                     Assert(card != null, $"受测引擎卡在场/在手：{engineName}");
                     if (card != null) _engines.Add(card);
                 }
@@ -506,9 +380,14 @@ namespace TideSim
                         Console.WriteLine($"    读数：教学生物·20 预置 Countdown 层数={_engine.GetCounterCount(CounterRules.CountdownCounter)}（seeder counters 注入）");
                     if (entry.id.StartsWith("unity"))
                         Console.WriteLine($"    读数：教学结界·37 邻接占用={BranchEngines.UnityAdjacentCountOf?.Invoke(_engine) ?? -1}（UnityAdjacentCountOf 注入口，x=4）");
-                    if (entry.id == "deathtoll-fire")
-                        Console.WriteLine($"    读数：教学结界·27 预置 DeathToll 层数={_engine.GetCounterCount(CounterRules.DeathTollCounter)}");
                 }
+
+                // ㉓ 夹具修正（2026-12-03 自动效果横置；2026-12-25 横置改耗体同步）：场景配置把宿主 教学·55
+                // 预「横置」防首回合攻击（现行=播种时体力扣到 0 力竭），但奖励发射口对**体力不足的生物宿主早退**
+                //（BranchEngines.FireRewards：!CanSpendStamina(AttackCost) 不发射）——起跳回合直落 Main 无准备阶段
+                // 恢复体力，不解除则 OnCardPlayed 拍的奖励永不发射。这里 C# 侧恢复满额；奖励结算期按 max(1, 格距)
+                // 耗体，宿主可能再度力竭（不参战攻击）。
+                if (entry.id == "luck-onplayed") _engine?.RestoreToFull(isTurnStartReset: false);
 
                 _allDamage.Clear();
                 _order.Clear();
@@ -544,7 +423,10 @@ namespace TideSim
                             $"{_keywords.FirstOrDefault(k => k.keyword == "倒计时").turn}）");
                         Assert(_engineDamage.Count == 1 && _engineDamage[0].dmg == 2 && _engineDamage[0].target == p1.Name,
                             $"① 奖励=2 伤落蓝角色（实际 {DescribeDamage()}）");
-                        Assert(p1.Life == 26, $"① 蓝终态 26（30−引擎2伤−教学生物·20攻击2：t12 回合开始解横置后引擎参战）——实际 {p1.Life}");
+                        // 2026-12-03 自动效果横置：引擎奖励发射即横置宿主 → 宿主 t12 不再攻击（旧「解横置后参战攻击 2」口径作废）；
+                        // 2026-12-25 准备抽 2：空库多抽转疲劳——终态再减疲劳累计伤（N 次疲劳=1+2+…+N）。
+                        Assert(p1.Life == 28 - FatigueTotal(p1),
+                            $"① 蓝终态 28−疲劳 {FatigueTotal(p1)}（30−引擎 2 伤；奖励发射横置宿主不攻击）——实际 {p1.Life}");
                         Assert(_engine != null && _engine.GetCounterCount(CounterRules.CountdownCounter) == 2,
                             "① 归零后重挂=2 回合（param=2）");
                         break;
@@ -554,7 +436,10 @@ namespace TideSim
                         var fireTurn = _keywords.FirstOrDefault(k => k.keyword == "倒计时").turn;
                         Assert(fireTurn == 14, $"② 触发时点=第 3 个红回合（全局回合14=起跳10+4：t12 tick 2→1、t14 tick 1→0；实际 {fireTurn}）——蓝回合 tick 不动红方引擎");
                         Assert(_engineDamage.Count == 1 && _engineDamage[0].dmg == 2, $"② 奖励 2 伤恰一次（实际 {DescribeDamage()}）");
-                        Assert(p1.Life == 24, $"② 蓝终态 24（30−引擎2伤−教学生物·20攻击2×2：t12/t14 解横置各攻一次）——实际 {p1.Life}");
+                        // t12：tick 2→1 无奖励，宿主解横置后攻击 2；t14：归零发奖 2 并**横置宿主**（2026-12-03 自动效果
+                        // 横置）→ 不再攻击。旧「t12/t14 各攻一次=24」口径作废；再减疲劳累计伤（2026-12-25 准备抽 2）。
+                        Assert(p1.Life == 26 - FatigueTotal(p1),
+                            $"② 蓝终态 26−疲劳 {FatigueTotal(p1)}（30−引擎 2 伤−t12 攻击 2；t14 奖励发射横置宿主）——实际 {p1.Life}");
                         Assert(_engine != null && _engine.GetCounterCount(CounterRules.CountdownCounter) == 2, "② 重挂=2");
                         break;
 
@@ -562,9 +447,13 @@ namespace TideSim
                         Assert(_luckRolls.Count >= 1 && _luckRolls.All(r => r.ok && r.x == 1),
                             $"③ 掷骰必发且 x=1 双骰恒中（实际 {string.Join("/", _luckRolls.Select(r => $"{r.d1}+{r.d2}≥{r.x}:{r.ok}"))}）");
                         Assert(Kw("运势") == 2, $"③ 运势播报 2 次（起跳回合@10+对手回合@11 各一次——准备阶段 Standby 事件照发、每卡每回合封顶翻章；实际 {Kw("运势")}）");
-                        Assert(_allDamage.Count(s => s.Contains(p1.Name) && s.Contains("−1") && !s.Contains("(战)")) == 1,
-                            $"③ 奖励=非战斗 1 伤原子事件（起跳@10 的奖励伤先于计账清点=_allDamage.Clear，由终态联合证明；实际 {string.Join("；", _allDamage)}）");
-                        Assert(p1.Life == 27, $"③ 蓝终态 27（30−教学生物·21攻击1−引擎1伤×2：奖励效果化后主干钉自动=掷骰不横置宿主，起跳回合参战攻击+两个准备阶段各掷一次必中直发）——实际 {p1.Life}");
+                        // 2026-12-03 自动效果横置：t10 奖励发射即横置宿主 → 起跳回合宿主不参战攻击、t11 再评估时宿主已横置
+                        // **不再发射**（FireRewards 早退）——旧「起跳回合攻击 1 + 两准备阶段各发 1 伤=27」口径作废；
+                        // 现口径=仅 t10 发 1 伤（发生在 _allDamage.Clear 之前，由终态联合证明），清点后零非战斗 1 伤事件。
+                        Assert(_allDamage.Count(s => s.Contains(p1.Name) && s.Contains("−1") && !s.Contains("(战)")) == 0,
+                            $"③ t11 宿主已横置不再发射：清点后无非战斗 1 伤（实际 {string.Join("；", _allDamage)}）");
+                        Assert(p1.Life == 29 - FatigueTotal(p1),
+                            $"③ 蓝终态 29−疲劳 {FatigueTotal(p1)}（30−t10 奖励 1 伤；奖励发射横置宿主→本回合不攻击）——实际 {p1.Life}");
                         break;
 
                     case "clash-fire":
@@ -575,8 +464,8 @@ namespace TideSim
                         Assert(_engineDamage.Count == 1 && _engineDamage[0].dmg == 6 && _engineDamage[0].target == p1.Name,
                             $"④ 奖励=6 伤落蓝角色（实际 {DescribeDamage()}）");
                         Assert(p1.Life == 24, $"④ 蓝终态 24（30−引擎6伤；本场景直发攻击宣言、攻击本体不结算）——实际 {p1.Life}");
-                        Assert(In(core, p2, Zone.Graveyard, "教学生物·8") != null,
-                            "④ 红方舍弃的教学生物·8 落墓（手牌暗舍弃=真实弃牌，非只读展示）");
+                        Assert(In(core, p2, Zone.Exile, "教学生物·8") != null,
+                            "④ 红方舍弃的教学生物·8 进除外区（手牌暗舍弃=真实弃牌，非只读展示）");
                         break;
 
                     case "clash-miss":
@@ -586,53 +475,17 @@ namespace TideSim
                         Assert(Kw("拼抢") == 0 && _engineDamage.Count == 0,
                             $"⑤ 不达标零播报零奖励（播报 {Kw("拼抢")} 伤 {DescribeDamage()}）");
                         Assert(p1.Life == 30, $"⑤ 蓝终态 30（直发攻击宣言、攻击本体不结算；零奖励）——实际 {p1.Life}");
-                        Assert(In(core, p1, Zone.Graveyard, "教学生物·8") != null
+                        Assert(In(core, p1, Zone.Exile, "教学生物·8") != null
                                && core.ZoneManager.GetCards(p1, Zone.Hand).Count == 0,
-                            "⑤ 蓝方拦截弃牌入墓且手牌清空（应对方代选=恒弃最高费拦截）");
+                            "⑤ 蓝方拦截弃牌进除外区且手牌清空（应对方代选=恒弃最高费拦截）");
                         break;
 
-                    case "deathtoll-fire":
-                        Assert(Kw("死亡计数") == 1, $"⑥ 计数满 6=门槛→恰 1 次触发（实际 {Kw("死亡计数")}，明细：{KwDetail("死亡计数")}）");
-                        Assert(_engineDamage.Count == 1 && _engineDamage[0].dmg == 6 && _engineDamage[0].target == "【教学生物·3】",
-                            $"⑥ 奖励=6 伤恰一次（实际 {DescribeDamage()}）");
-                        Assert(_engine != null && _engine.GetCounterCount(CounterRules.DeathTollCounter) == 6,
-                            "⑥ 终态计数=6（满值封顶不再计）");
-                        Assert(CountIn(core, p1, Zone.Graveyard, "【教学生物·3】") == 6 && CountAlive(core, p1, "【教学生物·3】") == 0,
-                            $"⑥ 蓝 6 只 1/1 全灭（墓 {CountIn(core, p1, Zone.Graveyard, "【教学生物·3】")} / 场存活 {CountAlive(core, p1, "【教学生物·3】")}）");
-                        Assert(p1.Life == 30, $"⑥ 蓝零战损生命（无头自动选首=第 6 杀的尸体仍在候选首位，6 伤落尸体不落角色——角色兜底只发生在完全无单位时，充盈⑥同源口径）——实际 {p1.Life}");
-                        // ㉒ 固定三主动奖励同帧结算（2026-11-08 阶段3）：死亡计数奖励=主动效果（timing19）
-                        // 但 LaunchReward 直发——第 6 杀触发播报与奖励 6 伤在事件序上紧邻（seq+1），
-                        // 中间无栈收敛/响应窗事件（入待发队列则隔着 StackAdd/处理轮）。
-                        {
-                            var seqToll = _order.Where(o => o.tag == "[死亡计数]").Select(o => o.seq).DefaultIfEmpty(-1).First();
-                            var seqDmg = _order.Where(o => o.tag.StartsWith("伤:教学结界·27") && o.tag.Contains("−6")).Select(o => o.seq).DefaultIfEmpty(-2).First();
-                            Assert(seqToll > 0 && seqDmg == seqToll + 1,
-                                $"㉒ 固定三主动奖励同帧直发：播报({seqToll})→奖励6伤({seqDmg}) 序号紧邻无栈事件——实际序：{string.Join(" < ", _order.Select(o => o.tag))}");
-                        }
-                        break;
-
-                    case "deathtoll-effectref":
-                    {
-                        // ⑲ 2026-11-10 新规：死亡计数=单原子奖励（1 伤），无 effectId；
-                        // 门槛=基础原子费=1，计数 6≥1 触发一次。
-                        Assert(string.IsNullOrEmpty(EngineEffectIdOf(_engine, BranchEngineKind.DeathToll)),
-                            $"⑲ 前 6 引擎无 effectId（实际 {EngineEffectIdOf(_engine, BranchEngineKind.DeathToll) ?? "null"}）");
-                        var dtFx = RewardFxBriefOf(_engine, BranchEngineKind.DeathToll);
-                        Assert(dtFx != null && dtFx.Then != null && dtFx.Then.Count == 1,
-                            $"⑲ 奖励=单原子（实际 {dtFx?.Then?.Count ?? -1}）");
-                        int x = CostDerivationService.RewardThresholdOf(dtFx?.Then, null);
-                        Assert(x == 1, $"⑲ 门槛=基础原子费 1（实际 {x}）");
-                        Assert(Kw("死亡计数") == 1 && KwDetail("死亡计数").Contains($"≥ {x}"),
-                            $"⑲ 计数 6≥{x} 恰 1 次触发（实际 {Kw("死亡计数")}，明细：{KwDetail("死亡计数")}）");
-                        Assert(_engineDamage.Any(d => d.dmg == 1),
-                            $"⑲ 奖励执行=引擎源 1 伤事件（实际 {DescribeDamage()}）");
-                        break;
-                    }
                     case "gate-effectref":
                     {
                         // ⑳ 2026-11-10 新规：有限分支第二槽只收单原子——教学·54 登场抽1，
                         // DeckAboveOpp 门达标后奖励 1 伤（不再有引用效果/额外抽）。
-                        Assert(_redPlays == 1, $"⑳ 红打出教学·54 恰 1 次（实际 {_redPlays}）");
+                        // 2026-12-25：准备抽 2 后通用 AI 手牌更多、可能多出一张——本场景只要求教学·54 确被打出（≥1）
+                        Assert(_redPlays >= 1, $"⑳ 红打出教学·54（实际出牌 {_redPlays} 次，含其它牌）");
                         Assert(Unit(core, p2, "教学·54") != null, "⑳ 教学·54 落红场");
                         Assert(_redDraws.Count == 1,
                             $"⑳ 主原子抽1=共 1（实际 [{string.Join(",", _redDraws)}]）");
@@ -686,7 +539,6 @@ namespace TideSim
                         }
                         string cursedWhere = cursed != null
                             ? $"{cursedZone}(诅咒层={cursed.GetCounterCount(CounterRules.CurseCounter)})"
-                            : FindCursed(Zone.Graveyard) != null ? "墓地"
                             : FindCursed(Zone.Exile) != null ? "除外区"
                             : FindCursed(Zone.Deck) != null ? "仍在牌库（未抽到）" : "未找到";
                         // 2026-11-14 夹具修正：【教学生物·3】 现为 0 费生物——旧「付不起 1 灰→铺为地」路径已不存在；
@@ -697,7 +549,9 @@ namespace TideSim
                             $"⑨ 蓝本回合恰抽 1 张=被诅咒卡（实际 [{string.Join(",", _blueDraws)}]）");
                         Assert(_engineDamage.Count == 2 && _engineDamage.All(d => d.dmg == 3 && d.target == p1.Name),
                             $"⑨ 组合载荷两段各 3 伤落蓝角色（按效果定义 Steps 遍历·免编排·原子各自解析目标；实际 {DescribeDamage()}）");
-                        Assert(p1.Life == 24, $"⑨ 蓝终态 24（30−两段3伤）——实际 {p1.Life}");
+                        // 2026-12-25 准备抽 2：蓝牌库恰 1 张→第 2 抽空库转疲劳 1 伤（终态再减疲劳累计伤）
+                        Assert(p1.Life == 24 - FatigueTotal(p1),
+                            $"⑨ 蓝终态 24−疲劳 {FatigueTotal(p1)}（30−两段 3 伤）——实际 {p1.Life}");
                         break;
 
                     case "blessing-fire":
@@ -713,7 +567,9 @@ namespace TideSim
                             "⑩ 祝福指示物挂载事件（+1 层）");
                         Assert(_heals.Count == 1 && _heals[0].amount == 12 && _heals[0].target == p2.Name,
                             $"⑩ 发作=组合载荷回 12 落红角色（实际 {string.Join("/", _heals.Select(h => $"{h.target}+{h.amount}"))}）");
-                        Assert(p2.Life == 24, $"⑩ 红终态 24（12+回12）——实际 {p2.Life}");
+                        // 2026-12-25 准备抽 2：红牌库恰 1 张（被祝福卡）→ t12 第 2 抽空库转疲劳 1 伤（终态再减疲劳累计伤）
+                        Assert(p2.Life == 24 - FatigueTotal(p2),
+                            $"⑩ 红终态 24−疲劳 {FatigueTotal(p2)}（12+回 12）——实际 {p2.Life}");
                         var blessedInHand = (core.ZoneManager.GetCards(p2, Zone.Hand) ?? new List<Card>())
                             .FirstOrDefault(c => c is IHasName bn && bn.CardName == "【教学生物·3】");
                         Assert(blessedInHand == null || blessedInHand.GetCounterCount(CounterRules.BlessingCounter) == 0,
@@ -760,21 +616,6 @@ namespace TideSim
                         Assert(p1.Life == 30, $"⑬b 蓝终态 30（直发攻击宣言、攻击本体不结算）——实际 {p1.Life}");
                         break;
 
-                    case "deathtoll-repeat":
-                        Assert(EngineThresholdOf(_engine, BranchEngineKind.DeathToll) == 2,
-                            $"⑭ 门槛x=2（then=抽1牌锚价推导；实际 {EngineThresholdOf(_engine, BranchEngineKind.DeathToll)}）");
-                        var fireTurns = _keywords.Where(k => k.keyword == "死亡计数").Select(k => k.turn).ToList();
-                        Assert(fireTurns.Count == 5 && fireTurns.SequenceEqual(new[] { 12, 14, 16, 18, 20 }),
-                            $"⑭ [x,6] 每档一发：t12/14/16/18/20 共5发（实际 [{string.Join("/", fireTurns)}]；首杀计数1<2=未达门槛负例）");
-                        Assert(_redDraws.Count == 10,
-                            $"⑭ 红总抽牌=5准备阶段(t12起)+5奖励=10（实际 {_redDraws.Count}）——抽牌奖励逐次触发的直接读数");
-                        Assert(_engine != null && _engine.GetCounterCount(CounterRules.DeathTollCounter) == 6,
-                            "⑭ 终态计数=6（触发不清零·满值封顶不再计）");
-                        Assert(CountIn(core, p1, Zone.Graveyard, "【教学生物·3】") == 6 && CountAlive(core, p1, "【教学生物·3】") == 0,
-                            $"⑭ 蓝 6 只 1/1 全灭（墓 {CountIn(core, p1, Zone.Graveyard, "【教学生物·3】")} 场 {CountAlive(core, p1, "【教学生物·3】")}）");
-                        Assert(Unit(core, p2, "教学生物·36")?.IsAlive ?? false, "⑭ 逐杀器教学生物·36 存活（1/2 满血——蓝 1/1 打不动它）");
-                        break;
-
                     case "unity-mixed-cells":
                         Assert(BranchEngines.UnityAdjacentCountOf != null && BranchEngines.UnityAdjacentCountOf(_engine) == 2,
                             $"⑮ 施放前邻接占用=2（2026-11-16 计数收窄：只算相邻己方生物，角色/地牌不计；实际 {BranchEngines.UnityAdjacentCountOf?.Invoke(_engine) ?? -1}）");
@@ -813,28 +654,6 @@ namespace TideSim
                         Assert(p1.Life == 30, $"⑱ 蓝满血（奖励落单位不落脸）——实际 {p1.Life}");
                         Assert(p2.Life == 29, $"⑱ 红终态 29（吃蓝1/1攻击1）——实际 {p2.Life}");
                         break;
-
-                    case "deathtoll-hand-exclude":
-                    {
-                        // ㉑ 死亡计数手牌不计数（2026-11-08 阶段3：EvaluateDeathTollEngines 只扫战场）：
-                        // 单回合设计——教学结界·27 挂蓝(P1)手，t10 红杀 1 只蓝 1/1 即读数（蓝不行动：
-                        // 一行动就把手中卡铺为地牌/打出，引擎卡离手毁读数）。杀 1 只的区分度 1>0
-                        // 恰分新旧口径；场上教学结界·52 对照：照常计 1（<门槛2 不触发——观察面=仅场上仍计）。
-                        var handToll = In(core, p1, Zone.Hand, "教学结界·27");
-                        var boardToll = Unit(core, p2, "教学结界·52");
-                        Assert(handToll != null, "㉑ 教学结界·27 留在蓝手（蓝未行动）——手牌载体读数成立");
-                        Assert(CountIn(core, p1, Zone.Graveyard, "【教学生物·3】") == 1,
-                            $"㉑ 蓝确实死 1 只（墓 {CountIn(core, p1, Zone.Graveyard, "【教学生物·3】")}）——死亡事件真实发生");
-                        Assert(handToll != null && handToll.GetCounterCount(CounterRules.DeathTollCounter) == 0,
-                            $"㉑ 手牌引擎卡计数恒 0（实际 {handToll?.GetCounterCount(CounterRules.DeathTollCounter)}；旧口径手牌同计=1）");
-                        Assert(boardToll != null && boardToll.GetCounterCount(CounterRules.DeathTollCounter) == 1,
-                            $"㉑ 对照：场上教学结界·52 计数=1 照常（实际 {boardToll?.GetCounterCount(CounterRules.DeathTollCounter)}）——只扫战场≠不计数");
-                        Assert(Kw("死亡计数") == 0 && !_redDraws.Any(),
-                            $"㉑ 计数 1<门槛 2 双双未触发（播报 {Kw("死亡计数")}）——触发面读数干净");
-                        Assert(!_engineDamage.Any(d => d.dmg == 6),
-                            "㉑ 手牌教学结界·27 零奖励（6 伤=教学结界·27 专属奖励面，未发射）");
-                        break;
-                    }
 
                     case "luck-onplayed":
                     {
@@ -960,7 +779,6 @@ namespace TideSim
         {
             try
             {
-                string tollRow = AtomicEffectTable.GetByType(AtomicEffectType.EngineDeathToll)?.HashId;
                 string drawRow = AtomicEffectTable.GetByType(AtomicEffectType.DrawCard)?.HashId;
                 string dealRow = AtomicEffectTable.GetByType(AtomicEffectType.DealDamage)?.HashId;
                 if (string.IsNullOrEmpty(drawRow) || string.IsNullOrEmpty(dealRow))
@@ -1222,6 +1040,11 @@ namespace TideSim
         private static int CountAlive(GameCore core, Player p, string name)
             => (core.ZoneManager.GetCards(p, Zone.Battlefield) ?? new List<Card>())
                 .Count(c => c.IsAlive && c is IHasName n && n.CardName == name);
+
+        /// <summary>疲劳累计伤（炉石式：第 N 次疲劳 N 点 → 1+2+…+N）。2026-12-25 准备抽 2 后空库/浅库场景
+        /// 多抽转疲劳，生命终态断言须扣除本项（旧断言按「抽 1 不疲劳」口径写死）。</summary>
+        private static int FatigueTotal(Player p)
+            => p == null ? 0 : p.FatigueCount * (p.FatigueCount + 1) / 2;
 
         private static string NameOf(Entity e)
         {

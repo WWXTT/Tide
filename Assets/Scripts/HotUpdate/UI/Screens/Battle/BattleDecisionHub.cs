@@ -310,7 +310,7 @@ namespace SynergyUI
         {
             var card = mine?.CoreCard as Card;
             if (card == null) return "该单位不能守卫";
-            if (card.IsTapped()) return "该单位已横置（守卫须未横置）";
+            if (!CardCore.Attribute.StaminaRules.CanSpendStamina(card, CardCore.Attribute.StaminaRules.GuardCost)) return "该单位体力不足（守卫需 1 点体力）";
             if (!card.IsAlive) return "该单位已死亡";
             return RuleAuraSystem.ScopeHits(RuleAuraComponents.NoGuardAura, card.GetController())
                 ? "禁守令生效——守卫能力失效"

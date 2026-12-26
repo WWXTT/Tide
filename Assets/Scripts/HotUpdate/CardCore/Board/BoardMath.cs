@@ -113,5 +113,18 @@ namespace GameBoard
             int ds = -dq - dr;
             return Math.Max(Math.Abs(dq), Math.Max(Math.Abs(dr), Math.Abs(ds)));
         }
+
+        /// <summary>步距（2026-12-25 定稿版·体力规则的格距口径）：六边形距离，**中线透明**——
+        /// 中线行（z3，HUD 状态行）不驻留单位、不可占格，但相邻/耗体计算视其为「可直接跨过」：
+        /// 分属两侧（P1 z≤2 / P2 z≥4）的两格距离按 HexDistance − 1 计（双方近中线行 z2/z4 的镜像配对格
+        /// HexDistance=2 → 步距 1 = 相邻，可互攻、可跨线移动 1 格）。同侧两格 = HexDistance。</summary>
+        public static int StepDistance(int x1, int z1, int x2, int z2)
+        {
+            int d = HexDistance(x1, z1, x2, z2);
+            if (d <= 0) return d;
+            bool sideA = z1 <= BoardLayout.P1UnitFarZ; // P1 侧（z0..z2）
+            bool sideB = z2 <= BoardLayout.P1UnitFarZ;
+            return sideA == sideB ? d : Math.Max(1, d - 1);
+        }
     }
 }

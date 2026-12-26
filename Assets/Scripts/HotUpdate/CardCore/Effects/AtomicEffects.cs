@@ -43,7 +43,7 @@ namespace CardCore
         SetCost,
         Freeze,
         /// <summary>蛰伏（2026-11-18 蓝技能改版，原子行 EnumName=蛰伏）：横置所选己方元素池地牌——
-        /// 此横置**不产生元素**（非支付横置）；每张地叠一层蛰伏，自己的下个准备阶段解横置时
+        /// 此体力**不产生元素**（非支付体力）；每张地叠一层蛰伏，自己的下个准备阶段解体力时
         /// 逐层兑现 1 点临时灰元素（AddMana Gray 落临时钱包，本回合可用；2026-12-23 D1 前为彩）。执行=DormancyHandler。</summary>
         Dormancy,
         Purify,
@@ -56,7 +56,7 @@ namespace CardCore
         GainControl,
         /// <summary>效果无效（2026-10-04 两层无效定案，承接旧 NegateActivation 标记实现；**2026-12-23 P3：结算时连锁**——
         /// 只能在结算窗〔对方效果即将结算前〕打出，与发动无效只差入栈时机、后果一致）：
-        /// 发动照常、效果不结算——施放=扣费不返还入墓；主动=扣费+横置不重置；触发式=计入发动次数；
+        /// 发动照常、效果不结算——施放=扣费不返还入墓；主动=扣费+体力不恢复体力；触发式=计入发动次数；
         /// 强制桶受管制（效果跳过）。</summary>
         NegateEffect,
         Silence,
@@ -77,8 +77,10 @@ namespace CardCore
         ModifyGameRule,
 
         // ============ 移动补充 ============
-        ReturnFromGraveyard,
-        RecoverToHand,
+        ReturnFromGraveyard, // 墓碑：苏生 2026-12-25 定稿版随墓地区移除删除（handler/表行/注册同批退役）
+        /// <summary>回收（2026-12-26 三改·用户定案：从除外区回收**只能回卡组**、费用 3 绿、**只能按 value 取**（value 张；≥99=全部）——
+        /// 原「回手牌」语义退役，枚举名 RecoverToHand → RecoverToDeck）。</summary>
+        RecoverToDeck,
         LookAtTopCards,
 
         // ============ 状态补充 ============
@@ -158,7 +160,7 @@ namespace CardCore
 
         // ============ 反制原子（使用时点/响应窗口——指向发动区；2026-10-04 两层无效定案） ============
         /// <summary>发动无效（原打落 KnockDown 承接改名，枚举位不变；**2026-12-23 P3：发动时连锁**——普通发动窗打出）：
-        /// 无效化**发动**，后果与效果无效一致=**发动方扣费且无效**：施放=扣费照付、入墓；主动=扣费+横置不重置、不结算；
+        /// 无效化**发动**，后果与效果无效一致=**发动方扣费且无效**：施放=扣费照付、入墓；主动=扣费+体力不恢复体力、不结算；
         /// 触发式=不结算；发动次数照记（首效门不退还）。强制桶不受管制（不可标记）。表行「发动无效」。
         /// 旧 2026-12-02「不付费、送墓中止」口径废止。</summary>
         NegateActivation,
@@ -174,10 +176,10 @@ namespace CardCore
         AddNullify,
 
         // ============ 战斗底盘（2026-09-10 攻击/守卫效果化；2026-12-14 生物固有：两项合占 1 点底盘） ============
-        /// <summary>攻击：速度0主动效果（2026-09-16；结算期横置支付）。附带以可用状态参战（结算按可用状态，结算完恢复横置）。
+        /// <summary>攻击：速度0主动效果（2026-09-16；结算期体力支付）。附带以可用状态参战（结算按可用状态，结算完恢复体力）。
         /// 2026-12-14 起生物固有（装载端恒 true）。战斗流程由 CombatSystem 消费，不走常规原子执行。</summary>
         Attack,
-        /// <summary>守卫：速度1响应拦截（2026-09-16）——友方被指为攻击目标时横置自身、转移目标；结算按横置（单向受伤）。
+        /// <summary>守卫：速度1响应拦截（2026-09-16）——友方被指为攻击目标时体力自身、转移目标；结算按体力（单向受伤）。
         /// 2026-12-14 起生物固有（装载端恒 true）。</summary>
         Guard,
 
@@ -322,7 +324,7 @@ namespace CardCore
 
         /// <summary>重放（2026-11-02 改版：对玩家指示物，蓝5，表行 93648aa7）：对{target}（仅玩家）
         /// 附加 {value} 层重放指示物（ReplayCounter，Exception 生效自减——无回合限制）——该玩家
-        /// 使用的下一张法术/主动效果结算后自动消耗 1 层并**再执行一轮**（效果行+代价行——
+        /// 使用的下一张奇迹/主动效果结算后自动消耗 1 层并**再执行一轮**（效果行+代价行——
         ///「包括效果和代价」；重放轮不再消耗层——「重放不触发重放」；消耗口=
         /// EffectExecutor.ExecuteAsync 结算段，元素费/记账/结算事件只走一次）。</summary>
         GrantReplay,
@@ -334,7 +336,7 @@ namespace CardCore
         ///（施加口=TempCopyRules.CreateTemporaryCopy，不走本 handler）。</summary>
         GrantTemporary,
 
-        /// <summary>抹除（2026-10-10，白5，表行 fbe5ad81）：将目标（场上生物/结界/地牌，双方——
+        /// <summary>抹除（2026-10-10，白5，表行 fbe5ad81）：将目标（场上生物/建筑/地牌，双方——
         /// 表域六类 + filter NotRole 剔除角色）**从本局游戏中除去**——同遗忘到期移除口径：
         /// 不走换区（不进墓/不进除外区）、不触发死亡时点（OnDeath/亡语/击杀统计全哑）、
         /// 不灭/复生无从拦截（非死亡路径）。地牌先出池（余量写回）再消失。
@@ -346,20 +348,20 @@ namespace CardCore
         // handler 与枚举位已随 2026-10-30 枚举收拢删除。
 
         /// <summary>变形赋予（2026-10-13 临摹/变形赋予定案，表行价 0·同临摹后付）：
-        /// 将效果目标（场上生物/结界，双方）变成**引用卡**——StringValue=真实卡 ID（生物或结界，
+        /// 将效果目标（场上生物/建筑，双方）变成**引用卡**——StringValue=真实卡 ID（生物或建筑，
         /// 经 SummonTokenHandler.ResolveTemplate 解析——与召唤衍生物共用「引用卡ID」解析器与
         /// 合成器输入框；数量恒 1）。复制面与临摹一致：连身份一起复制（卡名/ID/类别/攻血费/
         /// 印刷关键词）+ 以其文本效果取代自身（跳过其规则光环步），附加 1 层变形指示物
         ///（MorphStateCounter，中性 Resident）——换区/净化解除即纯回滚原形态；
-        /// 变为结界形态自动非横置+初始化耐久；变为生物形态发动主动效果时按变形前后费差以灰色元素补差（任意颜色可垫付；D1 起彩退役）
-        ///（结界形态禁主动，2026-12-03 用户确认；并入灰档——六色支付链皆可垫付）。
+        /// 变为建筑形态自动非力竭+初始化耐久；变为生物形态发动主动效果时按变形前后费差以灰色元素补差（任意颜色可垫付；D1 起彩退役）
+        ///（建筑形态禁主动，2026-12-03 用户确认；并入灰档——六色支付链皆可垫付）。
         /// 消费口=GrantMorphHandler（MorphSystem.ApplyForm）。</summary>
         GrantMorph,
 
         /// <summary>减益解除（2026-10-13 新增，白2=净化−1，表行）：移除{target}全部**负面**指示物
         ///（CounterRules.ClearNegative 极性口径；正面/中性指示物保留——与驱散全清的分野；
         /// 系统指示物不清，2026-12-13——如负面极性的过载），
-        /// 横置状态不在此恢复。消费口=RemoveDebuffsHandler（EntityEffectExtensions.RemoveAllDebuffs）。</summary>
+        /// 体力状态不在此恢复。消费口=RemoveDebuffsHandler（EntityEffectExtensions.RemoveAllDebuffs）。</summary>
         RemoveDebuffs,
 
          /// <summary>荆棘（2026-10-16 新增，红1/层，表行；2026-11-09 改名——原「报复」让名给
@@ -370,7 +372,7 @@ namespace CardCore
         GrantRetaliation,
 
         /// <summary>引擎主干·团结（2026-10-20 效果序位换轴·第6种改空间轴）：与此卡相邻的单位数
-        ///（生物/结界占格各 1、角色格恒 1、非空地牌格 1；施放占位卡不计）达到 x 时触发奖励——
+        ///（生物/建筑占格各 1、角色格恒 1、非空地牌格 1；施放占位卡不计）达到 x 时触发奖励——
         /// 评估口=己方出牌施放结算完成后（元素充盈同拍），每次达标都触发。x∈[1,6] 手填参数
         ///（EngineParamRange）；观察面=己方场上引擎卡（手牌无格不观察）；邻接计数经注入委托
         ///（核心不绑棋盘）。</summary>
@@ -388,10 +390,8 @@ namespace CardCore
         // 教学二改挂牺牲（84136d36 送墓产彩）后零消费者——彩元素产出归牺牲/效果授予族，
         // 不再单列「生成彩元素」资源原子。handler/注册/AI 白名单/验证器色表同批清。
 
-        /// <summary>除外回收（表行 0afb06ce）：将所选目标卡从除外区洗回其持有者牌库
-        ///（2026-11-10 改版：回手牌→回牌库随机+洗牌，与「洗回」同口径；域=己方除外区；
-        /// 非除外区目标跳过）。</summary>
-        RecoverFromExile,
+        // 除外回收（RecoverFromExile，表行 0afb06ce）2026-12-26 三改删除："从除外区回收只能回卡组、3 绿、按 value 取"
+        // ——与「回收」（RecoverToDeck / c03ef9fe）语义合一，整行/handler/Bootstrap/ATO 色表同批退役（枚举位不复用）。
 
         /// <summary>筛选展示（2026-10-29 阶段3c 信息轴，蓝3——表行「筛选展示」）：按宣言维度
         ///（StringValue="维度:值"，ProphecyDimension 编码——Type/Color/CostParity/CostExact/
@@ -411,12 +411,9 @@ namespace CardCore
         /// 与落血三路（Floor 钳 1）。</summary>
         GrantProtection,
 
-        /// <summary>移动（2026-10-31 场面轴3c，灰2 表行「移动」·位置族）：将{target}移动到空格——
-        /// 表域=己方单位（结算期反问选目标）；落格经选格反问桥（CellSelectionService）由 UI 弹格
-        ///（与召唤生物选格同交互）。合法性/执行=GameBoard.MoveUnitRules 单源：己方单位区空格
-        ///（无单位/无施放占位）·非原地·PinCard+Resync——占用/邻接（碾压）/箭头连接光环/攻击距离
-        /// 按新格即时派生，不新增坐标系统。AI/无头/联机（无选格参数）：安全空转+Warn；
-        /// LegalActionEnumerator 本阶段不枚举（防 AI 白付发动代价）。联机同步须协议承载选格——暂不接线。</summary>
+        /// <summary>墓碑：移动原子（表行 c69e2b96）已于 2026-12-25 定稿版退役——移动改为**基础动作**
+        ///（`GameActions.MoveUnit`：消耗 1 点体力向相邻 1 格空位移动，不消耗元素费用、不走效果栈；
+        /// 合法性=GameBoard.MoveUnitRules 单源）。handler/表行/注册已删，枚举位保留防旧档引用错位。</summary>
         MoveUnit,
 
         /// <summary>活体炸弹（2026-10-31 新增原名「迸发」；2026-11-04 双段目标改版，红3 表行 80daf3b6·参照族）：
@@ -436,7 +433,7 @@ namespace CardCore
         /// <summary>绝缘体（2026-10-31 新增，绿3 表行「绝缘体」764236ed·关键词表）：持有单位不受
         /// 指示物的效果影响——2026-11-09 用户定案全量口径「能加，但效果无效」：全部指示物层照常
         /// 落账，效果判定走效果口径读数（GetEffectiveCounterCount；绝缘体单位=0）；失效/沉睡
-        /// 两个压制源=死层（层照常落账并正常倒数，但不横置、不拦重置、不压自动/主动——判定在
+        /// 两个压制源=死层（层照常落账并正常倒数，但不耗体、不拦恢复体力、不压自动/主动——判定在
         /// SuppressRules.IsAutoSuppressed，见 InsulatorRules）；StatKind 属性类（回写式）仍在
         /// AddCounters 咽喉清零；负量（移除）不拦；系统指示物（CounterClass.System——引擎主干
         /// 内部驱动，如耐久）豁免。表行 MountKinds=关键词,不可作为连接光环（免疫洞防线，同巨构/守护）。</summary>
@@ -501,7 +498,7 @@ namespace CardCore
         AuraOverflowLife,      // 丰盈仪典（HealOverflow）
         AuraDamageClamp,       // 离散仪典（DamageCap）
         // 窥渊仪典（AuraPeekLock/LockRevealed）2026-11-02 整链删除
-        AuraGraveRevive,       // 归土仪典（GraveyardPlay）
+        AuraGraveRevive,       // 墓碑：归土仪典 2026-12-25 定稿版随墓地区移除删除
         // 疾风仪典（AuraSpeed/CastSpeedUp）2026-10-31 整链删除
         // 纳川仪典（AuraHandLimit/HandLimitNoFatigue，手牌上限+己方蓝色地牌数）2026-12-15 整链删除——
         // 原子表行 0df10778/常量/枚举位/类型映射/修改链注册/合成器映射/训练卡「训练·纳川水门」同批退役
@@ -536,11 +533,11 @@ namespace CardCore
         GrantPathogen,
 
         /// <summary>狩猎（2026-11-01 新增，绿3 表行「狩猎」6eaa0d3f·关键词表；2026-11-14 重做；
-        /// 2026-11-15 改目标）：授予「狩猎」关键词——回合结束时，持有单位**不管横置态**（未横置闸已删）
+        /// 2026-11-15 改目标）：授予「狩猎」关键词——回合结束时，持有单位**不管体力态**（有体力闸已删）
         /// 强行**自动攻击防守方生命值最少的目标**（生物与角色一起按当前生命取最低——同血角色优先，
-        /// 生物同血取战场序最左；结界等无生命耐久体不参与）；本次战斗击杀防守方任一单位（直杀/
-        /// 溅射/碾压同认，击杀角色不算）则重置自身（解除横置，发 UntapEvent）。
-        /// 攻击不吃横置代价（出击不改变自身横置态——重置只经击杀奖励口）；战斗计算与事件链
+        /// 生物同血取战场序最左；建筑等无生命耐久体不参与）；本次战斗击杀防守方任一单位（直杀/
+        /// 溅射/碾压同认，击杀角色不算）则恢复体力自身（恢复体力，发 UntapEvent）。
+        /// 攻击不吃体力代价（出击不改变自身体力态——恢复体力只经击杀奖励口）；战斗计算与事件链
         /// 与普通攻击同口径（潜行消耗/ResolvePair 关键词管线/AttackResolvedEvent 照常）；
         /// 回合末同步结算、无守卫响应窗口。
         /// 触发口=CombatSystem.ResolveHuntAttacks（GameCore.OnTurnEnded 系统区首位显式调）。
@@ -557,11 +554,11 @@ namespace CardCore
         ShieldSlam,
 
         /// <summary>耐久增加（2026-11-03 新增，灰0.5/层 表行「耐久增加」·指示物表；2026-11-14 归灰）：对无生命单位
-        ///（表域=双方无生命单位——结界/装备）附加 {value} 层耐久指示物（CounterRules.DurabilityCounter，
+        ///（表域=双方无生命单位——建筑/装备）附加 {value} 层耐久指示物（CounterRules.DurabilityCounter，
         /// Resident 常驻类——受击/被动触发消耗、归零送墓；加层即时扩池）。一次发动按 value 给层
         ///（≤0/未填=1，ResolveLayers 单源）；铭刻光环照沾 +1（非 System 类，绝缘体清零闸不拦——
         /// 耐久非沉睡/缄默/StatKind）。计价=基础费用×层=0.5灰/点（2026-11-14 基础属性归灰——
-        /// 与结界身材耐久轴 0.5灰/点 同口径；2026-11-03 蓝口径作废）。</summary>
+        /// 与建筑身材耐久轴 0.5灰/点 同口径；2026-11-03 蓝口径作废）。</summary>
         AddDurabilityUp,
 
         /// <summary>封印（2026-11-03 新增，蓝3 表行「封印」·一般效果表）：弹选的{target}
@@ -596,7 +593,7 @@ namespace CardCore
         /// 战斗伤害，各发独立翻倍；巨构钳 1 在前——钳后余量照翻，易损放大在其后）。
         /// 关键词目录映射（GrantKeywordHandlerFactory.Specs）——效果层通道已删（2026-12-03），
         /// 仅卡面本体/光环条目使用。</summary>
-        GrantCrit,
+        GrantCrit, // 墓碑（2026-12-26 暴击关键词移除：表行 879fe2c2 / 关键词 Crit / GrantCrit 处理器注册全部删除；枚举位保留）
 
         /// <summary>报复（2026-11-09 新增，红5 表行「报复」·关键词表）：授予「报复」关键词——
         /// 持有者受到实际伤害（防护层后落定，同荆棘口径——完全挡住不触发）时，对伤害来源造成
@@ -615,6 +612,23 @@ namespace CardCore
         /// <summary>效果的执行不会被无效（2026-12-02，蓝1；仅并列槽 2）：本效果（整条组合）的**执行**
         /// 不能被「效果无效」标记。声明式原子、无结算行为；判定同上。</summary>
         NegateEffectImmune,
+
+        // ---- 关键词 Grant（2026-12-25 定稿版「关键词属性门槛 1/3/6 与低费有色重定价」新增六行）----
+        /// <summary>突袭（红1，3 档攻≥3，表行 795ca174）：登场回合即可主动宣攻单位与建筑（角色仍待下回合）——
+        /// CombatSystem 登场回合闸的例外关键词。</summary>
+        GrantRush,
+        /// <summary>不可指定（蓝3，6 档攻≥6，表行 0224187d；「高阶封锁」）：不能被对手的效果指定——
+        /// TargetResolver.ExcludeUnselectable 经 IsUntargetableByEffects 剔除；攻击不受限。</summary>
+        GrantUntargetable,
+        /// <summary>强袭（红2，6 档攻≥6，表行 7bb7e796）：登场回合即可主动宣攻含角色。</summary>
+        GrantAssault,
+        /// <summary>破建筑（红2，6 档攻≥6，表行 56a67952；重型蓄力）：需蓄力 1 回合锁格预警发动——
+        /// 至下回合己方准备阶段对锁定格结算重型攻击，对建筑击穿建筑减伤（全额伤害）。行为口=ChargeSystem。</summary>
+        GrantSiege,
+        /// <summary>横扫（红2，6 档攻≥6，表行 352693d1；重型蓄力）：锁定格及其六邻格全部受击。</summary>
+        GrantSweep,
+        /// <summary>贯穿（红2，6 档攻≥6，表行 0b6cef4c；重型蓄力）：锁定格及其正后方同直线格全部受击。</summary>
+        GrantPierce,
     }
 
     /// <summary>
@@ -861,7 +875,7 @@ namespace CardCore
                 v = Math.Max(0, v);
             }
             v = GetValueAfterModifiers(v); // 增伤/减伤修正链（当前恒等——链实现即生效，序在 amp 掷前）
-            return atom.RandomAmplitude > 0f ? GameRng.RollValue(v, atom.RandomAmplitude) : v;
+            return atom.RandomAmplitude > 0f ? GameRng.RollValue(v) : v;
         }
     }
 }

@@ -37,9 +37,10 @@ namespace CardCore.Editor.Tests
             => AllCards().Where(c => c.Tags != null && c.Tags.Contains("训练池")).ToList();
 
         /// <summary>
-        /// 三套主题卡组（整组 30 张，三层引用链正式路径：DeckSerializer.Load → CardCatalog.GetById
+        /// 三套主题卡组（整组，三层引用链正式路径：DeckSerializer.Load → CardCatalog.GetById
         /// 还原）。缺失卡组的槽位为空列表并 LogError（调用方决定兜底）；调用方缓存结果即可——
         /// batchmode 进程短命，编辑器 TCP 由 StartTcpServer 重启时置空重载。
+        /// 张数口径（2026-12-25 定稿版卡组 40–60）：TutorialData 实读 赤红 40 / 深蓝 40 / 翠绿 60（旧「整组 30 张」作废）。
         /// </summary>
         public static List<(string key, List<CardData> deck)> ThemeDecks()
         {
@@ -54,26 +55,8 @@ namespace CardCore.Editor.Tests
             return result;
         }
 
-        /// <summary>主题 key → (卡组, 正牌技能卡 ID)（阶段 D2a，2026-11-22 红绿0胜归因计划）：
-        /// ThemeDecks() 只返回卡组把 DeckData.skillCardId 丢了——headless 此前用
-        /// AutoPickSkillCard（卡组内最低锚价法术）替代正牌技能（绿=牺牲系 C_AC7FC01F /
-        /// 红=激励 C_77A047CD / 蓝=蛰伏 C_23EE2486），与 TideSim DeckSim（显式传
-        /// SkillCardId1/2）/挑战/联机口径分叉，是「脚本绿在 headless 被削」的首要嫌疑。
-        /// 本方法保留技能 ID 供 TideHeadlessServer 透传 driver.InitGame。消费方少，故
-        /// 不改 ThemeDecks() 签名（OnnxBatchBattle 等零改动；BattleFilmVerifier 2026-12-08 已删）。</summary>
-        public static List<(string key, List<CardData> deck, string skillCardId)> ThemeDecksWithSkills()
-        {
-            var result = new List<(string, List<CardData>, string)>(ThemeKeys.Length);
-            foreach (var (key, deckName) in ThemeKeys)
-            {
-                var data = DeckCatalog.Load(deckName);
-                var deck = LoadDeckByName(deckName);
-                if (deck == null || deck.Count == 0)
-                    Debug.LogError($"[BattleDeckSources] 主题卡组缺失或为空：{deckName}（先运行 Tools/验证 里的三套构建器）");
-                result.Add((key, deck ?? new List<CardData>(), data?.skillCardId));
-            }
-            return result;
-        }
+        // ThemeDecksWithSkills()（主题 key → (卡组, 正牌技能卡 ID)，阶段 D2a 2026-11-22）已随 2026-12-25
+        // 定稿版移除角色技能系统删除：DeckData.skillCardId 无消费方，调用方一律改用 ThemeDecks()。
 
         /// <summary>按名加载卡组（卡 ID 引用 → CardCatalog 还原；缺卡记错误后跳过该卡）。
         /// 2026-10-22 三套主题卡组迁教学：DeckCatalog 合并口——预组名回落到 TutorialData 只读档。</summary>
@@ -108,22 +91,15 @@ namespace CardCore.Editor.Tests
         }
 
         /// <summary>掺卡卡组（2026-11-17 阶段二口径，AI训练说明 §0.1）：主题整组按卡 Id 去重
-        /// 每种 −1 张（赤红 30 → 25），缺额从训练池随机补足回原张数（+5 随机）。
+        /// 每种 −1 张，缺额从训练池随机补足回原张数。
         /// 保套路骨架、制造牌面差异；补卡与 SampleRandomDeck 同口径（池内各 id 至多 1 张）。
-        /// keepId（2026-12-03 修复）：保护正牌技能卡不被「每种 −1」删掉——绿套技能「牺牲」是
-        /// 1-of，去掉后整条 牺牲→归根 线塌掉（5k 冒烟 4,146 局 0 胜、Setup 失败 147 的根因）。
-        /// 传 null = 旧行为（红/蓝等技能卡不是 1-of 的卡组零差）。</summary>
-        public static List<CardData> BuildDopedDeck(List<CardData> themeDeck, List<CardData> pool, System.Random rng,
-            string keepId = null)
+        /// 原 keepId（2026-12-03 修复：保护 1-of 正牌技能卡不被「每种 −1」删掉）已随 2026-12-25
+        /// 移除角色技能系统删除——形参一并删除。</summary>
+        public static List<CardData> BuildDopedDeck(List<CardData> themeDeck, List<CardData> pool, System.Random rng)
         {
             var kept = new List<CardData>();
             foreach (var group in themeDeck.GroupBy(c => c.ID))
             {
-                if (!string.IsNullOrEmpty(keepId) && group.Key == keepId)
-                {
-                    kept.AddRange(group); // 技能卡整组保留（通常是 1 张）
-                    continue;
-                }
                 var skip = true; // 每组第一张不保留 = 每种 −1
                 foreach (var card in group)
                 {

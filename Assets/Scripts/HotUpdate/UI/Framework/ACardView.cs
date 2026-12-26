@@ -16,9 +16,9 @@ namespace SynergyUI
         /// 节点约定（2026-10-30 美术定档：全部美术烘死在 prefab——底图/遮罩/徽章底/行样式代码不再
         /// 控制，只按类型点亮整块+填数据；缺节点各区空转不崩）：
         /// biology/barrier/spell 三个类型整块（prefab 默认 off，Apply 按卡类型单开：生物=biology、
-        /// 结界=barrier、法术=spell，Hero=角色占位卡三块全关）；立绘=块内 mask/art（按 Illustration
+        /// 建筑=barrier、奇迹=spell，Hero=角色占位卡三块全关）；立绘=块内 mask/art（按 Illustration
         /// 换图，空/未命中回落预制体占位防池复用串图）；上半数字徽章=块内 Atc/Hea TMP（生物=攻/血
-        /// 双徽章、结界=耐久 Hea、法术无徽章）；name（TMP 直挂）；行区 form-scroll/viewport/content/
+        /// 双徽章、建筑=耐久 Hea、奇迹无徽章）；name（TMP 直挂）；行区 form-scroll/viewport/content/
         /// {effect,passives,keys,states}=烘焙标题 text + des 内容（按内容点亮；states=指示物行，
         /// 2026-10-30 prefab 补节点后接线；2026-12-08 排版修复：四区行统一 effect 行结构=行内
         /// VLG(ctlW) 标题行在上+des 横向占满行宽，退役 passives/keys/states 旧 HLG 标题左+des
@@ -36,13 +36,13 @@ namespace SynergyUI
         private RectTransform _bioBlock, _barrierBlock, _spellBlock;   // 类型整块（美术全烘，默认 off）
         private Image _bioArt, _barrierArt, _spellArt;                 // 块内立绘（mask/art）
         private Sprite _bioArtBaked, _barrierArtBaked, _spellArtBaked; // 立绘预制体占位（未命中回落）
-        private TMP_Text _bioAtc, _bioHea, _barrierHea;                // 上半数字徽章（生物攻/血·结界耐久）
+        private TMP_Text _bioAtc, _bioHea, _barrierHea;                // 上半数字徽章（生物攻/血·建筑耐久）
         private RectTransform _bioAc, _bioDc;                          // 生物攻/守能力图标（2026-11-08 用户铺点：
                                                                         // Ac 挂 Atc 徽章底、Dc 挂 Hea 徽章底——资格开=显示）
         private TMP_Text _nameText, _effectText, _passivesText, _keysText, _statesText;
         private RectTransform _effectBlock, _passivesBlock, _keysBlock, _statesBlock;
         private readonly List<RectTransform> _effectRowClones = new List<RectTransform>(); // 多主动效果行克隆（SyncEffectRows 增删）
-        /// <summary>多主动法术效果行（2026-11-01 抉择上卡）：ActiveEffectLines≥2 时 Apply 填充——
+        /// <summary>多主动奇迹效果行（2026-11-01 抉择上卡）：ActiveEffectLines≥2 时 Apply 填充——
         /// 模板行（effect）+ 克隆行，顺序=效果序（引擎 modeIndex 对位）。交互（点击切选/Outline 选中
         /// 边框/CostSquares 费用联动）由手牌宿主 HandFanCard 接线；非手牌消费面（连锁台/预览卡）纯展示。</summary>
         public readonly List<RectTransform> ActiveEffectRows = new List<RectTransform>();
@@ -149,7 +149,7 @@ namespace SynergyUI
                 art.sprite = sprite != null ? sprite : baked;
             }
 
-            // 上半数字徽章（2026-10-30 定档）：生物=攻/血、结界=耐久、法术无徽章
+            // 上半数字徽章（2026-10-30 定档）：生物=攻/血、建筑=耐久、奇迹无徽章
             if (isBio)
             {
                 SetText(_bioAtc, (item.AttrPower ?? 0).ToString());
@@ -165,7 +165,7 @@ namespace SynergyUI
 
             SetText(_nameText, item.Name);
 
-            // effect 区：多主动法术逐效果成行（2026-11-01 抉择上卡）——克隆烘焙 effect 行
+            // effect 区：多主动奇迹逐效果成行（2026-11-01 抉择上卡）——克隆烘焙 effect 行
             //（Button+Outline 已烘在 prefab，交宿主接线）；无模式行时保持单行 ActiveEffectText 原口径。
             bool effectRows = full && item.ActiveEffectLines != null && item.ActiveEffectLines.Count > 1;
             if (effectRows)
@@ -186,7 +186,7 @@ namespace SynergyUI
             }
 
             // effect 行速度标签（2026-11-06 速度显示改版）：速度归卡类别（EffectSpeed 单源——
-            // 法术=底盘分配/生物=0/结界=null 藏）；模板行+全部模式/充能克隆行统一刷
+            // 奇迹=底盘分配/生物=0/建筑=null 藏）；模板行+全部模式/充能克隆行统一刷
             ApplySpeedBadges(item.EffectSpeed);
 
             // effect 行费用方格（2026-11-06）：行级 lbl-skill-cost（CostSquares 双组）——费用组=
@@ -427,7 +427,7 @@ namespace SynergyUI
         // ==================== 类型块解析助手 ====================
 
         /// <summary>块内立绘节点：优先 block/mask/art（生物=三角遮罩内），
-        /// 回退 block/art（2026-12-14 新布局：结界/法术立绘直接挂在块下，没有 mask 层）；
+        /// 回退 block/art（2026-12-14 新布局：建筑/奇迹立绘直接挂在块下，没有 mask 层）；
         /// 缺块/缺 art=null 空转。</summary>
         private static Image ArtOf(RectTransform block)
         {
@@ -492,7 +492,7 @@ namespace SynergyUI
         }
 
         /// <summary>effect 行 lbl-skill-speed 速度标签（2026-11-06）：类别驱动（CardOverlayItem.
-        /// EffectSpeed 单源）——模板行与全部模式克隆行统一设置；结界（null）/旧版 prefab
+        /// EffectSpeed 单源）——模板行与全部模式克隆行统一设置；建筑（null）/旧版 prefab
         /// 未铺节点=静默藏。</summary>
         private void ApplySpeedBadges(int? speed)
         {

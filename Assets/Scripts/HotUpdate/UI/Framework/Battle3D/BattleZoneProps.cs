@@ -12,8 +12,10 @@ namespace SynergyUI
     /// 特殊格道具层（2026-10-13）：卡组格=长方体卡堆——牌库数 0..60 钳制线性映射高度
     /// （每张 2cm，60 张=1.2m 封顶；0 张隐藏）；脚印 0.86×1.28（2:3 卡面比例，六边形地块内接），
     /// 顶面=卡背材质（BattleCardBack_Back_Mat，subMesh 分材质）、四侧=条纹 shader
-    /// （Tide/BattleCardStackSide，世界 Y 定纹距，伸缩不变形）。墓地/除外格=顶面漩涡面片
-    /// （Tide/BattleVortex，_Time 自驱；蓝=墓地/紫=除外，双方四格常驻，与卡数无关）。
+    /// （Tide/BattleCardStackSide，世界 Y 定纹距，伸缩不变形）。除外格=顶面漩涡面片
+    /// （Tide/BattleVortex，_Time 自驱；紫=除外，双方两格常驻，与卡数无关）。
+    /// 墓地漩涡（蓝）已随 2026-12-25 定稿版墓地区移除删除：原格位 (6,1)/(0,5) 为 BoardLayout.NoTileAt
+    /// 缺口、无 tile 可挂；材质 BattleTile_Vortex_Grave.mat 留盘待用户清理。
     ///
     /// 形态与生命周期同 BattleTileFx：道具挂 tile-{x}-{z} 下（随浮起动画同走）；
     /// BattleStageDirector 装台③后 Mount 建（幂等；依赖缺失降级为该格无道具并告警一次），
@@ -24,7 +26,6 @@ namespace SynergyUI
     {
         private const string SideMatPath = "Assets/Art/Materials/BattleCardStack_Side.mat";
         private const string TopMatPath = "Assets/Art/Materials/BattleCardBack_Back_Mat.asset";
-        private const string VortexGraveMatPath = "Assets/Art/Materials/BattleTile_Vortex_Grave.mat";
         private const string VortexExileMatPath = "Assets/Art/Materials/BattleTile_Vortex_Exile.mat";
 
         public const int MaxCards = 60;             // 高度映射上限（>60 钳制）
@@ -38,10 +39,10 @@ namespace SynergyUI
         private static readonly Transform[,] _markAuras = new Transform[2, 2]; // 牌库标记常驻氛围 [owner, 0=诅咒/1=祝福]（2026-10-26）
         private static readonly Dictionary<long, Transform> _vortexes = new Dictionary<long, Transform>();
         private static Mesh _stackMesh;
-        private static Material _sideMat, _topMat, _graveMat, _exileMat;
+        private static Material _sideMat, _topMat, _exileMat;
         private static bool _depsLogged;
 
-        /// <summary>装台（棋盘拼装后调，幂等）：双方卡堆 + 四格漩涡惰性建齐；返回实建道具数。</summary>
+        /// <summary>装台（棋盘拼装后调，幂等）：双方卡堆 + 两格除外漩涡惰性建齐（墓地漩涡 2026-12-25 随墓地区移除删除）；返回实建道具数。</summary>
         public static int Mount()
         {
             if (!BattleBoardGrid.Ready) return 0;
@@ -49,9 +50,7 @@ namespace SynergyUI
             EnsureStack(1);
             foreach (int owner in new[] { 0, 1 })
             {
-                var grave = GraveCell(owner);
                 var exile = ExileCell(owner);
-                EnsureVortex(grave.x, grave.z, "grave", GraveMaterial());
                 EnsureVortex(exile.x, exile.z, "exile", ExileMaterial());
             }
 
@@ -59,7 +58,7 @@ namespace SynergyUI
             foreach (var s in _stacks) if (s != null) props++;
             props += _vortexes.Count;
             Debug.Log($"[BattleZoneProps] 装台：卡堆 {(_stacks[0] != null ? 1 : 0) + (_stacks[1] != null ? 1 : 0)}/2"
-                      + $" 漩涡 {_vortexes.Count}/4（依赖缺失格降级为无道具）");
+                      + $" 漩涡 {_vortexes.Count}/2（依赖缺失格降级为无道具）");
             return props;
         }
 
@@ -188,7 +187,6 @@ namespace SynergyUI
             _stackMesh = null;
             _sideMat = null;
             _topMat = null;
-            _graveMat = null;
             _exileMat = null;
             _depsLogged = false;
             _propsHidden = false; // 入场拆层闸跨 Play 复位（2026-11-21）
@@ -200,12 +198,8 @@ namespace SynergyUI
             => owner == 0 ? (BoardLayout.P1DeckX, BoardLayout.P1DeckZ)
                           : BoardLayout.MirrorSeat(BoardLayout.P1DeckX, BoardLayout.P1DeckZ);
 
-        private static (int x, int z) GraveCell(int owner)
-            => owner == 0 ? (BoardLayout.P1GraveX, BoardLayout.P1GraveZ)
-                          : BoardLayout.MirrorSeat(BoardLayout.P1GraveX, BoardLayout.P1GraveZ);
-
-        /// <summary>墓地格（公开访问，2026-10-13 战斗编舞）：死亡漩涡吸走演出取吸入口世界坐标。</summary>
-        public static (int x, int z) GraveCellOf(int owner) => GraveCell(owner);
+        // GraveCell/GraveCellOf（墓地格坐标）已随 2026-12-25 定稿版墓地区移除删除：
+        // BoardLayout.P1GraveX/P1GraveZ 已删，(6,1)/(0,5) 为 NoTileAt 缺口；离场微拖尾终点统一走 ExileCellOf。
 
         /// <summary>除外格（公开访问，2026-11-13 战场美术 L2-2）：离场微拖尾（弃牌/除外→漩涡）终点。</summary>
         public static (int x, int z) ExileCellOf(int owner) => ExileCell(owner);
@@ -342,16 +336,6 @@ namespace SynergyUI
             mesh.SetTriangles(top, 1);
             _stackMesh = mesh;
             return mesh;
-        }
-
-        private static Material GraveMaterial()
-        {
-            if (_graveMat == null)
-            {
-                _graveMat = HotUpdateAssets.Load<Material>("BattleTile_Vortex_Grave", VortexGraveMatPath);
-                if (_graveMat == null) WarnDeps("BattleTile_Vortex_Grave.mat");
-            }
-            return _graveMat; // null=缺失：该格不建漩涡
         }
 
         private static Material ExileMaterial()

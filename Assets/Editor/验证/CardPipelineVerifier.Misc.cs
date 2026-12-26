@@ -181,8 +181,9 @@ namespace CardCore.Editor
             return healed;
         }
 
-        /// <summary>卡组 json 卡 id 跟换（值等于卡 id 的字符串全覆盖：cardIds/skillCardId/
+        /// <summary>卡组 json 卡 id 跟换（值等于卡 id 的字符串全覆盖：cardIds/
         /// tokenCardIds/tokenBindings 模板位；带 #N 实例后缀同跟）。无命中不写盘。
+        /// （旧 skillCardId 位已随 2026-12-25 移除角色技能系统删除——卡组 json 不再携带技能标记。）
         /// 2026-11-01 修复：旧口径只扫 JProperty（对象成员）——**cardIds 是字符串数组**，
         /// 数组元素是 JValue 不是 JProperty，三套预组的 cardIds 因此从未被跟换过（跑完重推导
         /// 卡 id 换号后卡组仍指旧号=整组吊死）。改为直扫全部字符串 JValue，数组/对象统一覆盖。</summary>
@@ -258,23 +259,24 @@ namespace CardCore.Editor
                 return card;
             }
 
-            // ---- 0. RollValue 边界 ----
-            GameRng.Reseed(20260913);
-            int lo = int.MaxValue, hi = int.MinValue;
-            for (int i = 0; i < 500; i++)
-            {
-                int v = GameRng.RollValue(3, 1f);
-                if (v < 0 || v > 6) { Assert(false, $"RollValue 越界: {v}（应 ⊆[0,6]）"); break; }
-                lo = System.Math.Min(lo, v);
-                hi = System.Math.Max(hi, v);
-            }
-            Assert(lo == 0 && hi == 6, $"数值随机：3±100% 样本覆盖 [0,6] 两端可达（实际 [{lo},{hi}]）");
-            bool steady = true;
-            for (int i = 0; i < 50; i++)
-                if (GameRng.RollValue(3, 0f) != 3) { steady = false; break; }
-            Assert(steady, "数值随机：幅度 0 恒名义值");
+            // ---- 0. RollValue 边界（2026-12-26 改版：随机=开关，区间走配置 RandomPercentMin/Max 默认 0%–200%）----
+        GameRng.Reseed(20260913);
+        int lo = int.MaxValue, hi = int.MinValue;
+        for (int i = 0; i < 500; i++)
+        {
+            int v = GameRng.RollValue(3);
+            if (v < 0 || v > 6) { Assert(false, $"RollValue 越界: {v}（应 ⊆[0,6]）"); break; }
+            lo = System.Math.Min(lo, v);
+            hi = System.Math.Max(hi, v);
+        }
+        Assert(lo == 0 && hi == 6, $"数值随机（开关 + 配置 0%–200%）：3 伤样本覆盖 [0,6] 两端可达（实际 [{lo},{hi}]）");
+        var offInst = new CardCore.AtomicEffectInstance { Type = AtomicEffectType.DealDamage, Value = 3, RandomAmplitude = 0f };
+        bool steady = true;
+        for (int i = 0; i < 50; i++)
+            if (offInst.GetRolledValue() != 3) { steady = false; break; }
+        Assert(steady, "数值随机：开关关（RandomAmplitude=0）恒名义值");
 
-            var inst = new CardCore.AtomicEffectInstance
+        var inst = new CardCore.AtomicEffectInstance
             {
                 Type = AtomicEffectType.DealDamage,
                 Value = 3,
@@ -483,7 +485,7 @@ namespace CardCore.Editor
             Assert(!combat.CanAttackTarget(sick, p2, p1) && combat.CanAttackTarget(sick, other, p1),
                    "紊乱：攻击不可指角色、随从照常");
 
-            p1.AddCounters(Attribute.KeywordRules.RushSicknessCounter, 1); // 施法者紊乱（法术来源=角色）
+            p1.AddCounters(Attribute.KeywordRules.RushSicknessCounter, 1); // 施法者紊乱（奇迹来源=角色）
             var extSick = CardCore.TargetResolver.FilterPreselectedTargets(
                 new List<Entity> { p2, curtain }, p1, p1, core.ZoneManager);
             Assert(extSick.Count == 1 && extSick[0] == curtain,
@@ -577,11 +579,11 @@ namespace CardCore.Editor
 
         /// <summary>
         /// 牺牲原子端到端（2026-11-19 P0 无域化）：①表行锚=0费 Pol=0、**无 Domain/TargetKinds**
-        ///（候选域不在行——写死在 NoDomainTargetScopes 白名单：己方战场:生物/结界+己方元素池:卡，
+        ///（候选域不在行——写死在 NoDomainTargetScopes 白名单：己方战场:生物/建筑+己方元素池:卡，
         /// Prefix 行模式，与 LAE/声明期闸同源）；②候选域=白名单域串产轴解析（对手单位不入候选）；
-        /// ③行为：目标卡**规则送墓**（非效果死亡：不发 CardDestroyEvent，不灭无从拦），
-        /// 每张按归属者 +1 临时灰元素（2026-12-23 D1 前为万能彩）；地牌先出池再入墓。
-        /// 数量档由解析层选定，handler 逐目标送墓（不再自建弹窗/自收集候选）。
+        /// ③行为：目标卡**规则送除外区**（非效果死亡：不发 CardDestroyEvent，不灭无从拦），
+        /// 每张按归属者 +1 临时灰元素（2026-12-23 D1 前为万能彩）；地牌先出池再入除外区。
+        /// 数量档由解析层选定，handler 逐目标送除外区（不再自建弹窗/自收集候选）。
         /// </summary>
         private static void TestSacrificeAtom(GameCore core, Player p1, Player p2)
         {
@@ -593,7 +595,7 @@ namespace CardCore.Editor
                 var leftover = pc.SourceCard;
                 core.ElementPool.RemoveCardFromPool(leftover, p1);
                 if (leftover.GetZone() == Zone.ElementPool)
-                    core.ZoneManager.MoveCard(leftover, p1, Zone.ElementPool, Zone.Graveyard);
+                    core.ZoneManager.MoveCard(leftover, p1, Zone.ElementPool, Zone.Exile);
                 else core.ZoneManager.GetZoneContainer(p1).Remove(leftover, Zone.ElementPool);
             }
             // 容器孤儿（前序段落裸入池/回收残账——无包装器，上述包装器清扫覆盖不到）
@@ -610,7 +612,7 @@ namespace CardCore.Editor
                    && ElementAffinities.GetAffinityForEffect(AtomicEffectType.Sacrifice).IsGeneric,
                    $"牺牲表行：0 费 Pol=0 无 Domain（P0 2026-11-19 无域原子——候选域在 NoDomainTargetScopes 白名单，"
                    + $"不在行；Domain='{cfg?.Domain ?? "<null>"}'；域=Domain 唯一口径，2026-11-30 kinds 退场）");
-            // 无域白名单（与 LAE/声明期闸同源）：牺牲=己方战场生物/结界+己方元素池卡，Prefix 行模式
+            // 无域白名单（与 LAE/声明期闸同源）：牺牲=己方战场生物/建筑+己方元素池卡，Prefix 行模式
             string sacScopeDomain, sacScopeFilter;
             CardCore.TargetAxis sacAxis = null;
             bool sacScopeOk = CardCore.NoDomainTargetScopes.TryGet(
@@ -620,12 +622,12 @@ namespace CardCore.Editor
             Assert(sacAxisOk && sacScopeMode == CardCore.TargetRowMode.Prefix
                    && (sacScopeFilter ?? "") == ""
                    && sacAxis.Zh.Contains("己方战场:生物")
-                   && sacAxis.Zh.Contains("己方战场:结界")
+                   && sacAxis.Zh.Contains("己方战场:建筑")
                    && sacAxis.Zh.Contains("己方元素池:卡"),
-                   "牺牲作用域白名单：NoDomainTargetScopes=己方战场:生物/结界+己方元素池:卡（Prefix 行模式）"
+                   "牺牲作用域白名单：NoDomainTargetScopes=己方战场:生物/建筑+己方元素池:卡（Prefix 行模式）"
                    + $"——实际 domain='{sacScopeDomain ?? "<未命中>"}'；axis={sacAxis?.Zh ?? "<null>"}");
 
-            // ---- 2. 候选域：表行域即候选（己方生物/结界/池内地牌；对手单位不入）----
+            // ---- 2. 候选域：表行域即候选（己方生物/建筑/池内地牌；对手单位不入）----
             var ctx = new EffectExecutionContext
             {
                 Source = p1,
@@ -634,7 +636,7 @@ namespace CardCore.Editor
                 ElementPool = core.ElementPool,
             };
 
-            // ---- 3. 行为：目标卡规则送墓（非死亡；不灭无从拦）——每张按归属者 +1 临时灰元素（D1 前为彩） ----
+            // ---- 3. 行为：目标卡规则送除外区（非死亡；不灭无从拦）——每张按归属者 +1 临时灰元素（D1 前为彩） ----
             int seq = 0;
             Card Spawn(Player owner, int power, int life, params string[] keywords)
             {
@@ -659,11 +661,11 @@ namespace CardCore.Editor
                 };
                 var card = new CardWrapper(data);
                 card.SetController(owner);
-                Assert(core.ZoneManager.TryAddToBattlefield(card, owner), $"牺牲段合成结界入场（{data.CardName}）");
+                Assert(core.ZoneManager.TryAddToBattlefield(card, owner), $"牺牲段合成建筑入场（{data.CardName}）");
                 return card;
             }
 
-            // 候选：己方生物 + 己方结界 + 己方池内地牌；对手单位不入（无域白名单轴=己方三区）
+            // 候选：己方生物 + 己方建筑 + 己方池内地牌；对手单位不入（无域白名单轴=己方三区）
             var mine = Spawn(p1, 2, 2);
             var mineEnchant = SpawnEnchant(p1);
             var foeUnit = Spawn(p2, 3, 3, Attribute.KeywordRules.Indestructible); // 不灭也不入对手候选
@@ -682,9 +684,9 @@ namespace CardCore.Editor
                 sacAxis, sacScopeFilter, ctx);
             Assert(rowCandidates.Contains(mine) && rowCandidates.Contains(mineEnchant) && rowCandidates.Contains(land)
                    && !rowCandidates.Contains(foeUnit) && !rowCandidates.Contains(foeEnchant),
-                   "牺牲候选域：己方生物/结界/池内地牌入候选，对手单位不入（无域白名单轴=己方三区，2026-11-19 P0）");
+                   "牺牲候选域：己方生物/建筑/池内地牌入候选，对手单位不入（无域白名单轴=己方三区，2026-11-19 P0）");
 
-            // 行为：目标卡规则送墓（非死亡；不灭无从拦）——每张按归属者 +1 临时灰元素（D1 前为彩）
+            // 行为：目标卡规则送除外区（非死亡；不灭无从拦）——每张按归属者 +1 临时灰元素（D1 前为彩）
             var atom = new CardCore.AtomicEffectInstance { Type = AtomicEffectType.Sacrifice, Value = 1 };
             var execCtx = new EffectExecutionContext
             {
@@ -699,20 +701,20 @@ namespace CardCore.Editor
             EventManager.Instance.Subscribe<CardDestroyEvent>(OnSacDestroy);
             int anyP1 = core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1);
             Assert(CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(atom, execCtx),
-                   "牺牲原子执行（目标=己方生物/结界/池内地牌）");
+                   "牺牲原子执行（目标=己方生物/建筑/池内地牌）");
             EventManager.Instance.Unsubscribe<CardDestroyEvent>(OnSacDestroy);
 
-            Assert(!mine.IsAlive && core.ZoneManager.IsCardInZone(mine, p1, Zone.Graveyard)
-                   && !mineEnchant.IsAlive && core.ZoneManager.IsCardInZone(mineEnchant, p1, Zone.Graveyard)
-                   && core.ZoneManager.IsCardInZone(land, p1, Zone.Graveyard)
+            Assert(!mine.IsAlive && core.ZoneManager.IsCardInZone(mine, p1, Zone.Exile)
+                   && !mineEnchant.IsAlive && core.ZoneManager.IsCardInZone(mineEnchant, p1, Zone.Exile)
+                   && core.ZoneManager.IsCardInZone(land, p1, Zone.Exile)
                    && !core.ZoneManager.GetCards(p1, Zone.ElementPool).Contains(land)
                    && !core.ElementPool.GetPool(p1).PooledCards.Any(pc => pc.SourceCard == land),
-                   "牺牲：目标卡全部规则送墓（生物/结界/地牌先出池——非死亡路径）");
+                   "牺牲：目标卡全部规则送除外区（生物/建筑/地牌先出池——非死亡路径）");
             Assert(sacDestroyEvents == 0, "牺牲非死亡：全批不发 CardDestroyEvent（死亡时点/消灭替代/击杀统计不触发）");
             Assert(core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) == anyP1 + 3,
-                   $"牺牲入账：每送墓一张 +1 临时灰元素（D1 前为彩；3 张 = +3；实际 {core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) - anyP1}）");
+                   $"牺牲入账：每送入除外区一张 +1 临时灰元素（D1 前为彩；3 张 = +3；实际 {core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) - anyP1}）");
 
-            // ---- 3b. 不灭无从拦（非死亡路径）：己方不灭单位照样规则送墓 ----
+            // ---- 3b. 不灭无从拦（非死亡路径）：己方不灭单位照样规则送除外区 ----
             var indestructible = Spawn(p1, 3, 3, Attribute.KeywordRules.Indestructible);
             var sacCtx2 = new EffectExecutionContext
             {
@@ -724,12 +726,12 @@ namespace CardCore.Editor
             };
             int anyP1b = core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1);
             Assert(CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(atom, sacCtx2), "牺牲原子执行（目标=己方不灭单位）");
-            Assert(!indestructible.IsAlive && core.ZoneManager.IsCardInZone(indestructible, p1, Zone.Graveyard),
-                   "牺牲：不灭无从拦——规则送墓非死亡，不灭/复生不拦");
+            Assert(!indestructible.IsAlive && core.ZoneManager.IsCardInZone(indestructible, p1, Zone.Exile),
+                   "牺牲：不灭无从拦——规则送除外区非死亡，不灭/复生不拦");
             Assert(core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) == anyP1b + 1,
-                   "牺牲不灭入账：送墓同计 +1 临时灰元素（D1 前为彩）");
+                   "牺牲不灭入账：送入除外区同计 +1 临时灰元素（D1 前为彩）");
 
-            // ---- 3c. 多目标：数量档由解析层选定，handler 逐目标送墓（Value 不再驱动自选）----
+            // ---- 3c. 多目标：数量档由解析层选定，handler 逐目标送除外区（Value 不再驱动自选）----
             var u1 = Spawn(p1, 1, 1);
             var u2 = Spawn(p1, 1, 1);
             var multiCtx = new EffectExecutionContext
@@ -745,9 +747,9 @@ namespace CardCore.Editor
                        new CardCore.AtomicEffectInstance { Type = AtomicEffectType.Sacrifice, Value = 2 }, multiCtx),
                    "牺牲原子多目标执行（value=2·目标 2 个单位）");
             Assert(!u1.IsAlive && !u2.IsAlive
-                   && core.ZoneManager.IsCardInZone(u1, p1, Zone.Graveyard)
-                   && core.ZoneManager.IsCardInZone(u2, p1, Zone.Graveyard),
-                   "牺牲多目标：逐目标全部送墓（落点由解析层选定，handler 不再自收集候选）");
+                   && core.ZoneManager.IsCardInZone(u1, p1, Zone.Exile)
+                   && core.ZoneManager.IsCardInZone(u2, p1, Zone.Exile),
+                   "牺牲多目标：逐目标全部送除外区（落点由解析层选定，handler 不再自收集候选）");
             Assert(core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) == anyP1c + 2,
                    "牺牲多目标入账：2 个单位 = +2 临时灰元素（D1 前为彩）");
 
@@ -774,7 +776,7 @@ namespace CardCore.Editor
                 var leftover = pc.SourceCard;
                 core.ElementPool.RemoveCardFromPool(leftover, p1);
                 if (leftover.GetZone() == Zone.ElementPool)
-                    core.ZoneManager.MoveCard(leftover, p1, Zone.ElementPool, Zone.Graveyard);
+                    core.ZoneManager.MoveCard(leftover, p1, Zone.ElementPool, Zone.Exile);
                 else core.ZoneManager.GetZoneContainer(p1).Remove(leftover, Zone.ElementPool);
             }
             foreach (var orphan in core.ZoneManager.GetCards(p1, Zone.ElementPool).ToList())
@@ -846,13 +848,13 @@ namespace CardCore.Editor
             Assert(plan2.All(s => s.Candidates == null || s.Candidates.Count == 0),
                    "蛰伏全横置：候选空=不建声明窗（拒发闸同收口——无法发动，2026-11-20）");
 
-            // 段界卫生：池内地牌清出（余量写回+入墓，口径同段界清池）
+            // 段界卫生：池内地牌清出（余量写回+入除外区，口径同段界清池）
             foreach (var pc in core.ElementPool.GetPool(p1).PooledCards.ToList())
             {
                 var leftover = pc.SourceCard;
                 core.ElementPool.RemoveCardFromPool(leftover, p1);
                 if (leftover.GetZone() == Zone.ElementPool)
-                    core.ZoneManager.MoveCard(leftover, p1, Zone.ElementPool, Zone.Graveyard);
+                    core.ZoneManager.MoveCard(leftover, p1, Zone.ElementPool, Zone.Exile);
             }
         }
 
@@ -863,7 +865,8 @@ namespace CardCore.Editor
         /// 角色受到的伤害改写为自己受到等量伤害。无弹选无配对表：关键词在场即生效
         /// （GuardianRules.FindGuardian 实时扫描持有者——在场/存活/未被自动压制），改写在
         /// ApplyDamage 咽喉单跳；无限次直到守护者死亡/离场（扫描自然落空，无状态无需断链）；
-        /// 墓地复活即恢复保护。2026-10-08 配对制（登场弹选任意己方目标、单位可被守护）退役：
+        /// 重新入场即恢复保护（原「墓地复活」口径：墓地区已于 2026-12-25 移除，现按除外区→战场直入验证）。
+        /// 2026-10-08 配对制（登场弹选任意己方目标、单位可被守护）退役：
         /// 单位受伤不再改写。旧三形态（箭头光环改写/扫场护角色/关键词挂角色）此前已退役。
         /// </summary>
         private static void TestGuardianRelay(GameCore core, Player p1, Player p2)
@@ -911,7 +914,7 @@ namespace CardCore.Editor
                        "守护改写：角色两笔 3+2 全转守护者（20−5=15，无限次、角色不掉血）");
 
                 // ---- 3. 守护者离场 → 扫描落空 → 角色恢复全额（无状态无需断链）----
-                core.ZoneManager.MoveCard(guard, p1, Zone.Battlefield, Zone.Graveyard);
+                core.ZoneManager.MoveCard(guard, p1, Zone.Battlefield, Zone.Exile);
                 p1Life = p1.Life;
                 Attribute.KeywordRules.ApplyDamage(null, p1, 2, false);
                 Assert(p1.Life == p1Life - 2 && Attribute.GuardianRules.FindGuardian(p1) == null,
@@ -919,16 +922,18 @@ namespace CardCore.Editor
                 Assert(Attribute.GuardianRules.FindWard(guard) == null,
                        "守护正查失效：离场后 FindWard 亦为 null（状态段不残留）");
 
-                // ---- 4. 墓地复活=即恢复保护（无状态：无配对可残留，无需重建）----
-                Assert(core.ZoneManager.TryMoveToBattlefield(guard, p1, Zone.Graveyard),
-                       "守护复活：苏生入场成功");
+                // ---- 4. 重新入场=即恢复保护（无状态：无配对可残留，无需重建）----
+                //      原「墓地复活（苏生）」口径已随 2026-12-25 定稿版墓地区移除作废：TryMoveToBattlefield
+                //      从除外区直入按来源区派生 Source=SummonedByEffect（效果召唤），引擎路径仍真实存在。
+                Assert(core.ZoneManager.TryMoveToBattlefield(guard, p1, Zone.Exile),
+                       "守护重新入场：除外区→战场直入成功");
                 Assert(ReferenceEquals(Attribute.GuardianRules.FindGuardian(p1), guard),
-                       "守护复活恢复：无状态实时扫描——入场即护（旧「重新弹选」步骤随配对制退役）");
+                       "守护重新入场恢复：无状态实时扫描——入场即护（旧「重新弹选」步骤随配对制退役）");
                 p1Life = p1.Life;
                 int guardLife = guard.GetLife();
                 Attribute.KeywordRules.ApplyDamage(null, p1, 1, false);
                 Assert(p1.Life == p1Life && guard.GetLife() == guardLife - 1,
-                       "守护复活后再挡：关键词在场即生效");
+                       "守护重新入场后再挡：关键词在场即生效");
 
                 // ---- 5. 单跳防链式：直接打守护者本身不再改写 ----
                 guardLife = guard.GetLife();
@@ -963,7 +968,7 @@ namespace CardCore.Editor
                 {
                     var owner = c.GetController() ?? p1;
                     core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Battlefield);
-                    core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Graveyard);
+                    core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Exile);
                 }
             }
         }
@@ -975,10 +980,10 @@ namespace CardCore.Editor
         /// 同价证明）；②同一效果同回合连续多次触发全部入栈、不静默丢弃；③用时台账既作读数
         ///（条件计数/卡面统计）又作**自馈闸门**计数——同一来源实例+效果 Id 每回合上限 30 次，
         /// 第 31 次截断（只防自循环，常规触发远低于此）；④自由分支引擎奖励 2026-11-13 起也取消每回合计数上限
-        ///（频率由结界耐久/生物横置/挂载价付费，见 TestBranchEngines 元素充盈段）。
-        /// 夹具宿主=**结界**（2026-12-03 宿主矩阵）：耐久买次数（每次触发扣 1），可跨批次连续触发；
+        ///（频率由建筑耐久/生物横置/挂载价付费，见 TestBranchEngines 元素充盈段）。
+        /// 夹具宿主=**建筑**（2026-12-03 宿主矩阵）：耐久买次数（每次触发扣 1），可跨批次连续触发；
         /// 生物宿主「同批全部入栈、批末横置」——横置后后续批次会被挡，本段含「排干后再发第 4 次」
-        /// 这类跨批断言，故统一用结界（生物横置行为另有 P9-6b 专测）。
+        /// 这类跨批断言，故统一用建筑（生物横置行为另有 P9-6b 专测）。
         /// </summary>
         private static void TestTriggerCap(GameCore core, Player p1, Player p2)
         {
@@ -1013,7 +1018,7 @@ namespace CardCore.Editor
             Assert(unlimited.TriggerLimitPerTurn == -1, "历史列：显式无限（-1）原样透传");
 
             // 历史档不再溢价：同一 OnDraw 伤害 5 在 limit 1/2/3/-1 下同价
-            //（2026-11-14 档位制：OnDraw=一回合多次，f=1（次数由结界耐久支付）；且 2026-11-13 起 f 不进锚价——
+            //（2026-11-14 档位制：OnDraw=一回合多次，f=1（次数由建筑耐久支付）；且 2026-11-13 起 f 不进锚价——
             //  锚价=原价红5。旧「f=1.2^3.8≈2.0 → 红10」/「两档 ×1 → 红5」的口径均作废，同价性断言不变）
             CardCore.EffectDefinition TrigDef(int limit) => CardEffectConverter.ConvertOne(new CardEffectData
             {
@@ -1030,8 +1035,8 @@ namespace CardCore.Editor
                    "历史次数档零消费：limit 1/2/3/-1 同价（OnDraw 一回合多次 f=1；锚价=原价红5）");
 
             // ---- 2. 运行时：同回合 3 次触发全部上栈（无闸门）----
-            // 宿主=结界：生物同批会全部入栈（批末才横置），但批后下一发会被横置挡；本段验的是
-            // 「次数计数闸门已删」，用耐久买次数的结界更直观（耐久 60 覆盖本段 37 次触发）。
+            // 宿主=建筑：生物同批会全部入栈（批末才横置），但批后下一发会被横置挡；本段验的是
+            // 「次数计数闸门已删」，用耐久买次数的建筑更直观（耐久 60 覆盖本段 37 次触发）。
             var src = SpawnCapEnchantSource(core, p1, 60);
             var queue = core.StackEngine;
             var cappedDef = normal;
@@ -1093,7 +1098,7 @@ namespace CardCore.Editor
             RetireCards(core, p1, src);
         }
 
-        /// <summary>触发次数段源卡=**结界**载体（2026-12-03 口径）：耐久买次数（每次触发扣 1），
+        /// <summary>触发次数段源卡=**建筑**载体（2026-12-03 口径）：耐久买次数（每次触发扣 1），
         /// 同一张卡可跨批次连续触发；生物宿主「批末横置」会挡住后续批次，无法承载本段的跨批断言
         ///（生物同批多触发/批后挡/重置续发另有 P9-6b 专测）。耐久按段内触发总次数配足
         ///（本段 4+30+3=37 次，取 60）。</summary>
@@ -1101,12 +1106,12 @@ namespace CardCore.Editor
         {
             var data = new CardData
             {
-                ID = "VERIFY_CAP_ENCH", CardName = "闸门结界", Supertype = Cardtype.Enchantment,
+                ID = "VERIFY_CAP_ENCH", CardName = "闸门建筑", Supertype = Cardtype.Enchantment,
                 Durability = durability,
             };
             var card = new CardWrapper(data);
             card.SetController(p1);
-            Assert(core.ZoneManager.TryAddToBattlefield(card, p1), "触发上限段：结界源入场");
+            Assert(core.ZoneManager.TryAddToBattlefield(card, p1), "触发上限段：建筑源入场");
             return card;
         }
 
@@ -1117,16 +1122,16 @@ namespace CardCore.Editor
         // ======================================== P9：时机档位（一回合一次/稀有/一回合多次）+ 效果适用卡型（2026-11-14 档位制） ========================================
 
         /// <summary>P9 断言（**2026-12-03 大改**）：
-        /// ①一回合多次（OnDraw 等）挂生物/结界→过（生物触发横置、结界扣耐久）、法术→拒；
-        /// ②生物动作族（攻/守/横置/重置 4 值）挂生物→过（一回合一次 ×1）、挂结界→拒（不横置）；
-        /// ③引擎载荷生物/结界都可挂；④双宿主 OnAttacked 生物/结界都过（一回合一次 ×1）；
-        /// ⑤稀有档（被破坏/被除外/占卜…）生物/结界都过（按概率计价）；
-        /// ⑥OnTurnStart 自本批起属一回合一次档：生物/结界可挂、法术拒；
+        /// ①一回合多次（OnDraw 等）挂生物/建筑→过（生物触发横置、建筑扣耐久）、奇迹→拒；
+        /// ②生物动作族（攻/守/横置/重置 4 值）挂生物→过（一回合一次 ×1）、挂建筑→拒（不横置）；
+        /// ③引擎载荷生物/建筑都可挂；④双宿主 OnAttacked 生物/建筑都过（一回合一次 ×1）；
+        /// ⑤稀有档（被破坏/被除外/占卜…）生物/建筑都过（按概率计价）；
+        /// ⑥OnTurnStart 自本批起属一回合一次档：生物/建筑可挂、奇迹拒；
         /// ⑦时机系数=档位制（一回合一次/主动/一回合多次恒 1，稀有=表 Factor 概率）；
         /// ⑧全链推导同证（效果锚价=原价；生物挂载：一回合一次×1、稀有×概率）；
         /// ⑨历史次数档 limit=2/3/-1 运行时不再拦；⑩内容审计（档位口径）+35 行时机×宿主矩阵；
-        /// ⑪光环开放生物载体（范围光环 2026-12-03、连接光环 2026-12-13）：生物过/结界过/法术拒，
-        /// 生物连接光环条目照常计价且与结界同价；且生物/结界同名范围光环在 DeckUniqueSlots 同键
+        /// ⑪光环开放生物载体（范围光环 2026-12-03、连接光环 2026-12-13）：生物过/建筑过/奇迹拒，
+        /// 生物连接光环条目照常计价且与建筑同价；且生物/建筑同名范围光环在 DeckUniqueSlots 同键
         /// （构筑限 1 张与唯一门同口）。</summary>
         private static void TestP9TimingTiersAndEligibility(GameCore core, Player p1)
         {
@@ -1162,13 +1167,13 @@ namespace CardCore.Editor
                 },
             };
 
-            // ---- 1. 一回合多次档：生物/结界都可挂（生物触发横置、结界扣耐久）；法术拒 ----
+            // ---- 1. 一回合多次档：生物/建筑都可挂（生物触发横置、建筑扣耐久）；奇迹拒 ----
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, multiDef) == null,
                    "P9-1 一回合多次时机（抽牌）挂生物：过（每次触发横置，横置即限频）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, multiDef) == null,
-                   "P9-1b 一回合多次时机挂结界：过（每次触发扣固定表值耐久，默认 1，耐久归零销毁）");
+                   "P9-1b 一回合多次时机挂建筑：过（每次触发扣固定表值耐久，默认 1，耐久归零销毁）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Spell, multiDef) != null,
-                   "P9-1c 一回合多次时机挂法术：拒（法术不驻场）");
+                   "P9-1c 一回合多次时机挂奇迹：拒（奇迹不驻场）");
             var repeatGraph = new SynergyUI.EffectGraphData("P9一回合多次")
             {
                 header = new CardEffectData
@@ -1184,31 +1189,31 @@ namespace CardCore.Editor
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, tapDef) == null,
                    "P9-1e 攻击（生物动作族）挂生物：过（一回合一次 ×1，横置限频）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, tapDef) != null,
-                   "P9-1e2 攻击（生物动作族）挂结界：拒（结界不横置、不宣言攻击）");
+                   "P9-1e2 攻击（生物动作族）挂建筑：拒（建筑不横置、不宣言攻击）");
             Assert(CardCore.EffectEligibility.HostCanTakeTiming(Cardtype.Creature, TriggerTiming.OnAttack)
                    && !CardCore.EffectEligibility.HostCanTakeTiming(Cardtype.Enchantment, TriggerTiming.OnAttack)
                    && !CardCore.EffectEligibility.HostCanTakeTiming(Cardtype.Spell, TriggerTiming.OnAttack),
                    "P9-1e3 合成器时机下拉宿主过滤：生物动作族仅生物可见");
-            // 引擎载荷（2026-12-03）：生物/结界都可挂——生物按自动效果横置、结界按耐久支付
+            // 引擎载荷（2026-12-03）：生物/建筑都可挂——生物按自动效果横置、建筑按耐久支付
             var engineReject = CardCore.EffectEligibility.RejectReason(Cardtype.Creature, engineDef);
             Assert(engineReject == null,
                    $"P9-1f 引擎载荷挂生物：过（每次奖励触发横置——实际 {engineReject ?? "过"}）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, engineDef) == null,
-                   "P9-1f2 引擎载荷挂结界：过（耐久买次数）");
+                   "P9-1f2 引擎载荷挂建筑：过（耐久买次数）");
             // ---- 1b. 档位制：双宿主 / 稀有档 / 一回合一次高频锚点 / OnTurnStart 解禁 ----
             var uniDef = Def(TriggerTiming.OnAttacked, CardCore.AtomicEffectType.DrawCard); // 双宿主（被攻击）
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, uniDef) == null
                    && CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, uniDef) == null,
-                   "P9-1g 双宿主时机 OnAttacked：生物/结界都过（一回合一次 ×1，无溢价）");
+                   "P9-1g 双宿主时机 OnAttacked：生物/建筑都过（一回合一次 ×1，无溢价）");
             Assert(CardCore.EffectEligibility.HostCanTakeTiming(Cardtype.Creature, TriggerTiming.OnAttacked)
                    && CardCore.EffectEligibility.HostCanTakeTiming(Cardtype.Enchantment, TriggerTiming.OnAttacked),
-                   "P9-1g2 合成器下拉：OnAttacked 生物/结界双宿主可见");
+                   "P9-1g2 合成器下拉：OnAttacked 生物/建筑双宿主可见");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, rareDef) == null
                    && CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, rareDef) == null
                    && CardCore.EffectEligibility.RejectReason(Cardtype.Creature,
                        Def(TriggerTiming.OnScry, CardCore.AtomicEffectType.DrawCard)) == null,
                    $"P9-1h 稀有档（被破坏×{CardCore.CostDerivationService.TimingCostFactorOf(TriggerTiming.OnDestroy):0.##}"
-                   + $" / 占卜×{CardCore.CostDerivationService.TimingCostFactorOf(TriggerTiming.OnScry):0.##}）：生物/结界都过（按概率计价）");
+                   + $" / 占卜×{CardCore.CostDerivationService.TimingCostFactorOf(TriggerTiming.OnScry):0.##}）：生物/建筑都过（按概率计价）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature,
                        Def(TriggerTiming.OnStandbyPhase, CardCore.AtomicEffectType.DrawCard)) == null,
                    "P9-1i 一回合一次档（OnStandbyPhase）挂生物：过（旧 E[N]>1 全拒口径作废——档位制按次数不按 E[N]）");
@@ -1218,15 +1223,15 @@ namespace CardCore.Editor
                    && CardCore.EffectEligibility.RejectReason(Cardtype.Spell, turnStartDef) != null
                    && CardCore.EffectEligibility.HostCanTakeTiming(Cardtype.Creature, TriggerTiming.OnTurnStart)
                    && CardCore.EffectEligibility.HostCanTakeTiming(Cardtype.Enchantment, TriggerTiming.OnTurnStart),
-                   "P9-1j OnTurnStart 一回合一次：生物/结界可挂、法术拒（2026-11-14 解禁——与准备阶段并列）");
+                   "P9-1j OnTurnStart 一回合一次：生物/建筑可挂、奇迹拒（2026-11-14 解禁——与准备阶段并列）");
 
             // ---- 2. 一次性触发（登场=施放即结算的一次性形态）三种卡型都通过 ----
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, onceDef) == null
                    && CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, onceDef) == null
                    && CardCore.EffectEligibility.RejectReason(Cardtype.Spell, onceDef) == null,
-                   "P9-2 一次性触发（登场）挂生物/结界/法术三卡型都通过");
+                   "P9-2 一次性触发（登场）挂生物/建筑/奇迹三卡型都通过");
 
-            // ---- 3. 关键词挂法术 → 拒（生物/结界印刷位不受影响）----
+            // ---- 3. 关键词挂奇迹 → 拒（生物/建筑印刷位不受影响）----
             var kwRow = CardCore.Attribute.AtomicEffectTable.GetAll()
                 .FirstOrDefault(r => CardCore.ComposerCatalog.HasMountBit(r, CardCore.MountKind.Keyword));
             CardCore.AtomicEffectType kwType = CardCore.AtomicEffectType.DrawCard;
@@ -1240,10 +1245,10 @@ namespace CardCore.Editor
                 Effects = new List<CardCore.AtomicEffectInstance> { new CardCore.AtomicEffectInstance { Type = kwType, Value = 1 } },
             };
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Spell, kwDef) != null,
-                   "P9-3 关键词挂法术：拒（效果层不得赋予关键词）");
+                   "P9-3 关键词挂奇迹：拒（效果层不得赋予关键词）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, kwDef) != null
                    && CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, kwDef) != null,
-                   "P9-3b 关键词挂生物/结界：同样拒（2026-12-03 只允许卡面本体/连接光环）");
+                   "P9-3b 关键词挂生物/建筑：同样拒（2026-12-03 只允许卡面本体/连接光环）");
 
             // ---- 3c. 范围光环开放生物载体（2026-12-03 用户定案）+ 构筑限量同口 ----
             // 表 EffectType 列尚未全量翻新（2026-12-03 实测仍=ModifyGameRule，str 承载规则短名）——
@@ -1260,19 +1265,19 @@ namespace CardCore.Editor
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, fieldAuraDef) == null,
                    "P9-11 范围光环挂生物：过（2026-12-03 开放生物载体；载体离场/被无效即失效）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, fieldAuraDef) == null,
-                   "P9-11b 范围光环挂结界：过（原载体）");
+                   "P9-11b 范围光环挂建筑：过（原载体）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Spell, fieldAuraDef) != null,
-                   "P9-11c 范围光环挂法术：拒（法术不驻场）");
-            // 连接光环 2026-12-13 开放生物载体（用户定案「光环可放生物和结界上」）：auraShape=true 且无
-            // 规则光环原子 → 生物/结界都过；法术仍拒
+                   "P9-11c 范围光环挂奇迹：拒（奇迹不驻场）");
+            // 连接光环 2026-12-13 开放生物载体（用户定案「光环可放生物和建筑上」）：auraShape=true 且无
+            // 规则光环原子 → 生物/建筑都过；奇迹仍拒
             var linkAuraProbe = Def(TriggerTiming.OnPlay, CardCore.AtomicEffectType.DealDamage);
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, linkAuraProbe, auraShape: true) == null,
-                   "P9-11d 连接光环挂生物：过（2026-12-13 连接光环开放生物载体——旧「专属结界」口径作废）");
+                   "P9-11d 连接光环挂生物：过（2026-12-13 连接光环开放生物载体——旧「专属建筑」口径作废）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, linkAuraProbe, auraShape: true) == null,
-                   "P9-11e 对照：连接光环挂结界：过");
+                   "P9-11e 对照：连接光环挂建筑：过");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Spell, linkAuraProbe, auraShape: true) != null,
-                   "P9-11e2 对照：连接光环挂法术：拒（法术不驻场——光环开放只到生物/结界）");
-            // 合成器候选分区谓词（HostRejectReason）：连接光环图可进生物候选、仍挡在法术候选外
+                   "P9-11e2 对照：连接光环挂奇迹：拒（奇迹不驻场——光环开放只到生物/建筑）");
+            // 合成器候选分区谓词（HostRejectReason）：连接光环图可进生物候选、仍挡在奇迹候选外
             var linkAuraGraph = new SynergyUI.EffectGraphData("P9连接光环")
             {
                 header = new CardEffectData
@@ -1286,8 +1291,8 @@ namespace CardCore.Editor
             Assert(SynergyUI.CardComposerScreen.HostRejectReason(Cardtype.Creature, linkAuraGraph) == null,
                    "P9-11f 合成器候选分区谓词：连接光环图可进生物候选（2026-12-13——旧口径被挡进隐藏段）");
             Assert(SynergyUI.CardComposerScreen.HostRejectReason(Cardtype.Spell, linkAuraGraph) != null,
-                   "P9-11g 合成器候选分区谓词：连接光环图仍挡在法术候选外");
-            // 卡组构筑限量：生物/结界载体同光环同键（与「唯一」门共用 DeckUniqueSlots 检测法）
+                   "P9-11g 合成器候选分区谓词：连接光环图仍挡在奇迹候选外");
+            // 卡组构筑限量：生物/建筑载体同光环同键（与「唯一」门共用 DeckUniqueSlots 检测法）
             var fieldAuraFx = new CardEffectData
             {
                 Id = "VERIFY_P9_AURA_FX",
@@ -1305,7 +1310,7 @@ namespace CardCore.Editor
             };
             var auraEnchantCard = new CardData
             {
-                ID = "VERIFY_P9_AURA_ENCH", CardName = "范围光环结界夹具", Supertype = Cardtype.Enchantment,
+                ID = "VERIFY_P9_AURA_ENCH", CardName = "范围光环建筑夹具", Supertype = Cardtype.Enchantment,
                 Effects = new List<CardEffectData> { fieldAuraFx },
             };
             var creatureSlots = CardCore.ComposerCatalog.DeckUniqueSlots(auraCreatureCard);
@@ -1315,7 +1320,7 @@ namespace CardCore.Editor
                    + $"：{(creatureSlots.Count > 0 ? creatureSlots[0].Key : "无")}）");
             Assert(enchantSlots.Count == 1 && creatureSlots.Count == 1
                    && enchantSlots[0].Key == creatureSlots[0].Key,
-                   "P9-12b 生物/结界同名范围光环同键——卡组构建用该键发添加警告（不再是硬限；与唯一门同口）");
+                   "P9-12b 生物/建筑同名范围光环同键——卡组构建用该键发添加警告（不再是硬限；与唯一门同口）");
             Assert(creatureSlots.Count == 1 && CardCore.ComposerCatalog.IsAuraSlot(creatureSlots[0].Key),
                    "P9-12c 范围光环键被 IsAuraSlot 识别——保存/联机提交按警告制放行");
             // 范围光环属性降低条目（LinkAuras.scope>0）与连接光环条目（scope=0）生物都可挂
@@ -1347,10 +1352,10 @@ namespace CardCore.Editor
                    "P9-13b 生物连接光环条目（scope=0）：形状校验过（2026-12-13 连接光环开放生物载体——旧「仍拒」断言翻转）");
             Assert(CardCore.CardCostService.LinkAuraPriceOf(linkAuraCreature) > 0f,
                    "P9-13c 生物连接光环条目：照常计价（不因生物宿主白送——旧「生物跳过箭头档」口径作废）");
-            // 同条目生物/结界同价：计价链不看载体卡型
+            // 同条目生物/建筑同价：计价链不看载体卡型
             var linkAuraEnchant = new CardData
             {
-                ID = "VERIFY_P9_LINK_STAT_ENCH", CardName = "连接光环结界夹具",
+                ID = "VERIFY_P9_LINK_STAT_ENCH", CardName = "连接光环建筑夹具",
                 Supertype = Cardtype.Enchantment,
                 ArrowDirections = HexDirection.Down,
                 LinkAuras = new List<LinkAuraData>
@@ -1360,7 +1365,7 @@ namespace CardCore.Editor
             };
             Assert(System.Math.Abs(CardCore.CardCostService.LinkAuraPriceOf(linkAuraCreature)
                                    - CardCore.CardCostService.LinkAuraPriceOf(linkAuraEnchant)) < 1e-5f,
-                   "P9-13d 生物/结界同一条连接光环条目同价（计价链不看载体卡型）");
+                   "P9-13d 生物/建筑同一条连接光环条目同价（计价链不看载体卡型）");
 
             // ---- 4. 时机系数（2026-11-14 档位制）：一回合一次/主动/一回合多次恒 1；
             //      稀有档=表 Factor（触发概率）。缺行/表不可读回落 TimingFactor.Once（安全侧）。----
@@ -1403,6 +1408,8 @@ namespace CardCore.Editor
             {
                 int per = 0, rare = 0, multi = 0, active = 0;
                 foreach (TriggerTiming t in System.Enum.GetValues(typeof(TriggerTiming)))
+                {
+                    if (RetiredTimings.Contains(t)) continue; // 墓碑时点不计档位（见 RetiredTimings 注释）
                     switch (CardCore.TimingWeights.TierOf(t))
                     {
                         case CardCore.TimingTier.PerTurn: per++; break;
@@ -1410,8 +1417,9 @@ namespace CardCore.Editor
                         case CardCore.TimingTier.Multi: multi++; break;
                         default: active++; break;
                     }
-                Assert(per == 9 && rare == 9 && multi == 14 && active == 3,
-                       $"P9-4b 档位归类：一回合一次 {per}/9、稀有 {rare}/9（含 2026-11-16 迁入的登场/进场）、一回合多次 {multi}/14、主动 {active}/3");
+                }
+                Assert(per == 9 && rare == 8 && multi == 14 && active == 3,
+                       $"P9-4b 档位归类：一回合一次 {per}/9、稀有 {rare}/8（含 2026-11-16 迁入的登场/进场；OnReturnFromGraveyard 墓碑已剔除）、一回合多次 {multi}/14、主动 {active}/3");
                 Assert(CardCore.TimingWeights.IsPerTurnTiming(TriggerTiming.OnAttack)
                        && CardCore.TimingWeights.IsPerTurnTiming(TriggerTiming.OnBlockDeclare)
                        && CardCore.TimingWeights.IsPerTurnTiming(TriggerTiming.OnTurnStart)
@@ -1423,9 +1431,9 @@ namespace CardCore.Editor
                        && CardCore.TimingWeights.IsRareTiming(TriggerTiming.OnDeath)
                        && CardCore.TimingWeights.IsRareTiming(TriggerTiming.OnDestroy)
                        && CardCore.TimingWeights.IsRareTiming(TriggerTiming.OnExile)
-                       && CardCore.TimingWeights.IsRareTiming(TriggerTiming.OnLeaveBattlefield)
-                       && CardCore.TimingWeights.IsRareTiming(TriggerTiming.OnReturnFromGraveyard)
-                       && CardCore.TimingWeights.IsRareTiming(TriggerTiming.OnRoleDeath)
+                        && CardCore.TimingWeights.IsRareTiming(TriggerTiming.OnLeaveBattlefield)
+                        // IsRareTiming(OnReturnFromGraveyard) 已随 2026-12-25 墓地区移除从稀有族剔除（枚举位 18 留墓碑）
+                        && CardCore.TimingWeights.IsRareTiming(TriggerTiming.OnRoleDeath)
                        && CardCore.TimingWeights.IsRareTiming(TriggerTiming.OnScry)
                        && CardCore.TimingWeights.IsMultiPerTurnTiming(TriggerTiming.OnDraw)
                        && CardCore.TimingWeights.IsMultiPerTurnTiming(TriggerTiming.OnDealDamage)
@@ -1439,7 +1447,7 @@ namespace CardCore.Editor
             }
 
             // ---- 5. 全链推导同证（2026-11-13 计价改版后）：效果锚价=原价（不带 f）；f 只在
-            //      卡层宿主挂载系数 HostMountFactor——生物×f、结界×1；档位制下一回合一次 f=1、
+            //      卡层宿主挂载系数 HostMountFactor——生物×f、建筑×1；档位制下一回合一次 f=1、
             //      稀有 f=概率、一回合多次 f=1（生成本不可挂）。----
             float WantF(TriggerTiming t) => F(t); // 当前档位系数（P9-4 已钉单源）
             CardCore.EffectDefinition TimingDef(TriggerTiming t) => CardEffectConverter.ConvertOne(new CardEffectData
@@ -1459,7 +1467,7 @@ namespace CardCore.Editor
                    && System.Math.Abs(MountOf(TimingDef(TriggerTiming.OnDestroy), Cardtype.Creature) - WantF(TriggerTiming.OnDestroy)) < 1e-4f
                    && System.Math.Abs(MountOf(TimingDef(TriggerTiming.OnDraw), Cardtype.Enchantment) - 1f) < 1e-4f
                    && System.Math.Abs(MountOf(TimingDef(TriggerTiming.OnDestroy), Cardtype.Enchantment) - 1f) < 1e-4f,
-                   $"P9-5a 宿主挂载：生物——一回合一次×1、稀有×概率（登场 {WantF(TriggerTiming.OnPlay):0.###}（2026-11-16 迁 Rare）/被破坏 {WantF(TriggerTiming.OnDestroy):0.###}）；结界×1");
+                   $"P9-5a 宿主挂载：生物——一回合一次×1、稀有×概率（登场 {WantF(TriggerTiming.OnPlay):0.###}（2026-11-16 迁 Rare）/被破坏 {WantF(TriggerTiming.OnDestroy):0.###}）；建筑×1");
             Assert(System.Math.Abs(MountOf(TimingDef(TriggerTiming.OnAttack), Cardtype.Creature) - 1f) < 1e-4f
                    && System.Math.Abs(MountOf(TimingDef(TriggerTiming.OnBlockDeclare), Cardtype.Creature) - 1f) < 1e-4f
                    && System.Math.Abs(MountOf(TimingDef(TriggerTiming.OnTap), Cardtype.Creature) - 1f) < 1e-4f
@@ -1467,7 +1475,7 @@ namespace CardCore.Editor
                    "P9-5b 生物动作族（攻/守/横置/重置）全部 f=1（一回合一次档，2026-11-14）");
 
             // ---- 6. 历史次数档 limit=2/3/-1 无运行时限流（同回合全部入栈）----
-            // 宿主=结界（2026-12-03）：结界耐久买次数，2 发/档 × 3 档取 12 点耐久；
+            // 宿主=建筑（2026-12-03）：建筑耐久买次数，2 发/档 × 3 档取 12 点耐久；
             // 生物横置行为（同批全入栈、批后挡、重置续发）另有 P9-6b 专测。
             CardCore.EffectDefinition RuntimeDef(int limit) => CardEffectConverter.ConvertOne(new CardEffectData
             {
@@ -1520,7 +1528,7 @@ namespace CardCore.Editor
 
             RetireCards(core, p1, src);
 
-            // ---- 7. 内容审计：教学/预组 + 训练全表——生物不挂周期/观察族；结界不挂攻/守/横置族 ----
+            // ---- 7. 内容审计：教学/预组 + 训练全表——生物不挂周期/观察族；建筑不挂攻/守/横置族 ----
             AssertHostTimingAudit();
 
             // ---- 8. 时机系数权重表对账 + 影子价差清单（2026-11-10 时机系数规格 §5/§7，只报不改）----
@@ -1532,9 +1540,9 @@ namespace CardCore.Editor
 
         /// <summary>内容审计（**2026-12-03 大改**）：教学/预组+训练全表——
         /// 生物可挂全部触发时机（含一回合多次/引擎载荷，触发即横置限频）；
-        /// 唯一宿主闸=结界 + 生物动作族（攻/守/横置/重置 4 值）→ Error。
+        /// 唯一宿主闸=建筑 + 生物动作族（攻/守/横置/重置 4 值）→ Error。
         /// 与装载期 CardLoader.ValidateCreatureShape / ValidateEnchantShape 同口径，命中点名。
-        /// 附「时机×生物/结界可挂」矩阵打印（CreatureCanTakeTiming / IsTapAnchoredTiming 单源）。</summary>
+        /// 附「时机×生物/建筑可挂」矩阵打印（CreatureCanTakeTiming / IsTapAnchoredTiming 单源）。</summary>
         private static void AssertHostTimingAudit()
         {
             var hits = new List<string>();
@@ -1565,10 +1573,10 @@ namespace CardCore.Editor
                             || t == (int)TriggerTiming.Activate_Response)
                             continue;
                         // 2026-12-03：生物触发时机全开（横置限频）——不再有「生物+一回合多次」违规面。
-                        // 结界 + 生物动作族 4 值
+                        // 建筑 + 生物动作族 4 值
                         if (enchant && CardCore.EffectEligibility.IsTapAnchoredTiming((TriggerTiming)t))
                             hits.Add($"{label} {(string)c["cardName"]}({(string)c["id"]}) 效果 {id} timing={(TriggerTiming)t}"
-                                     + "——结界+生物动作族（攻/守/横置/重置）");
+                                     + "——建筑+生物动作族（攻/守/横置/重置）");
                     }
                 }
             }
@@ -1579,18 +1587,18 @@ namespace CardCore.Editor
             foreach (var h in hits) Debug.LogError($"[P9-7 内容审计] 宿主+时机不合规：{h}");
             Assert(hits.Count == 0,
                    $"P9-7 内容审计（2026-12-03）：教学/训练全表"
-                   + $"无「结界+生物动作族 4 值」（违规 {hits.Count}）");
+                   + $"无「建筑+生物动作族 4 值」（违规 {hits.Count}）");
 
-            // ---- 「时机×宿主」可挂矩阵（CreatureCanTakeTiming / 结界=!生物动作族 单源） ----
+            // ---- 「时机×宿主」可挂矩阵（CreatureCanTakeTiming / 建筑=!生物动作族 单源） ----
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("[P9-7b 时机×宿主矩阵]（2026-12-03：生物=全部触发时机 ✓〔触发横置〕；"
-                          + "结界=非生物动作族；主动三档不经本闸；每回合≈=Expected 留档值）");
+                          + "建筑=非生物动作族；主动三档不经本闸；每回合≈=Expected 留档值）");
             foreach (TriggerTiming t in System.Enum.GetValues(typeof(TriggerTiming)))
             {
                 bool cr = CardCore.EffectEligibility.CreatureCanTakeTiming(t);
                 bool en = !CardCore.EffectEligibility.IsTapAnchoredTiming(t);
                 sb.AppendLine($"  {t,-26} {CardCore.TimingWeights.TierOf(t),-8} 生物 {(cr ? "✓" : "✗")}   "
-                              + $"结界 {(en ? "✓" : "✗")}   每回合≈{CardCore.TimingWeights.ExpectedOf(t):0.###}"
+                              + $"建筑 {(en ? "✓" : "✗")}   每回合≈{CardCore.TimingWeights.ExpectedOf(t):0.###}"
                               + $"   f={CardCore.CostDerivationService.TimingCostFactorOf(t):0.###}");
             }
             Debug.Log(sb.ToString());
@@ -1668,33 +1676,48 @@ namespace CardCore.Editor
 
         // ======================================== P9-9：时机档位表对账（2026-11-14 档位制，只报不改） ========================================
 
+        /// <summary>已退役留墓碑的触发时点（2026-12-25 定稿版墓地区移除）：OnReturnFromGraveyard=18 枚举位
+        /// 保留仅供 int 序列化——GetEventType 不再映射、RareFallback 已剔除。P9-4b/P9-9 对账一律跳过墓碑，
+        /// 避免 TimingWeights.json 的墓碑行存废（Assets/Configs 不在验证器写域）造成档位计数/镜像漂移误报。</summary>
+        private static readonly HashSet<TriggerTiming> RetiredTimings = new HashSet<TriggerTiming>
+        {
+            TriggerTiming.OnReturnFromGraveyard,
+        };
+
         /// <summary>P9-9（2026-11-14 档位制）：TimingWeights.json 对账——
-        /// ①表可读非空 35 行；②Timing 名与 TriggerTiming 枚举双射（无未知/重复/缺行）；
+        /// ①表可读、现行时点（剔除墓碑）每时点一行；②Timing 名与 TriggerTiming 枚举双射（无未知/重复/缺行；
+        ///   墓碑行 OnReturnFromGraveyard 存废均不判错，仍在表时只打提示）；
         /// ③Bucket 与内置档位镜像一致（PerTurn/Rare/Multi/Active——Bucket 只用于归类与宿主校验）；
         /// ④档位×系数自洽（行内）：PerTurn/Multi/Active 的 Factor 恒 1；Rare 的 Factor=触发概率
         ///   （0&lt;p≤1）且 Expected 同值；PerTurn 的 Expected=1、Multi 的 Expected=λ；
         ///   **全表 f 恒 ≤1**（2026-12-03 收尾：>1 指数/1.5 兜底已删；本段即闸门）；
-        /// ⑤35 行档位×f 表全量打印（λ/Expected 只作每回合频率留档）。
+        /// ⑤全表档位×f 打印（λ/Expected 只作每回合频率留档）。
         /// 结构断言只锁档位语义，不锁具体概率——稀有档改概率只改表 Factor。</summary>
         private static void TestP9TimingWeightTable()
         {
             CardCore.TimingWeights.Invalidate(); // 改表后重跑验证器免域重载即取新读数
             var rows = CardCore.TimingWeights.Rows;
+            var liveTimings = System.Enum.GetValues(typeof(TriggerTiming)).Cast<TriggerTiming>()
+                .Where(t => !RetiredTimings.Contains(t)).ToList();
+            var liveRows = rows?.Where(r => r != null && !string.IsNullOrEmpty(r.Timing)
+                && System.Enum.TryParse(r.Timing, out TriggerTiming rt) && !RetiredTimings.Contains(rt)).ToList() ?? new List<TimingWeightRow>();
 
-            // ---- ①② 双射 ----
-            Assert(rows != null && rows.Count == 35,
-                   $"P9-9a 权重表可读：35 行非空（实读 {rows?.Count ?? 0}——Assets/Configs/TimingWeights.json）");
+            // ---- ①② 双射（墓碑行不计：仍在表只提示，建议随墓地区移除删除）----
+            Assert(rows != null && liveRows.Count == liveTimings.Count,
+                   $"P9-9a 权重表可读：现行时点 {liveTimings.Count} 行（实读现行 {liveRows.Count} / 全表 {rows?.Count ?? 0}——Assets/Configs/TimingWeights.json）");
+            foreach (var r in rows ?? Enumerable.Empty<TimingWeightRow>())
+                if (r != null && System.Enum.TryParse(r.Timing ?? "", out TriggerTiming tr) && RetiredTimings.Contains(tr))
+                    Debug.LogWarning($"[P9-9a 墓碑行] TimingWeights.json 仍含 {r.Timing}（Bucket={r.Bucket}）——墓地区 2026-12-25 已移除，建议删行");
             var unknown = new List<string>();
             var seen = new HashSet<string>();
             var dup = new List<string>();
-            foreach (var r in rows)
+            foreach (var r in liveRows)
             {
                 if (r == null || string.IsNullOrEmpty(r.Timing)) { unknown.Add("<空行>"); continue; }
                 if (!System.Enum.TryParse(r.Timing, out TriggerTiming _)) unknown.Add(r.Timing);
                 if (!seen.Add(r.Timing)) dup.Add(r.Timing);
             }
-            var missing = System.Enum.GetValues(typeof(TriggerTiming)).Cast<TriggerTiming>()
-                .Where(t => !seen.Contains(t.ToString())).Select(t => t.ToString()).ToList();
+            var missing = liveTimings.Where(t => !seen.Contains(t.ToString())).Select(t => t.ToString()).ToList();
             foreach (var h in unknown) Debug.LogError($"[P9-9b 未知时机名] {h}（须为 TriggerTiming 枚举名）");
             foreach (var h in dup) Debug.LogError($"[P9-9b 重复行] {h}（首行优先，余行被忽略）");
             foreach (var h in missing) Debug.LogError($"[P9-9b 缺行] {h}（计价回落桶默认）");
@@ -1703,7 +1726,7 @@ namespace CardCore.Editor
 
             // ---- ③ Bucket 与内置档位镜像一致（表是单源，镜像兜底——两边必须同档）----
             var bucketHits = new List<string>();
-            foreach (var r in rows)
+            foreach (var r in liveRows)
             {
                 if (r == null || string.IsNullOrEmpty(r.Timing)
                     || !System.Enum.TryParse(r.Timing, out TriggerTiming t)) continue;
@@ -1716,7 +1739,7 @@ namespace CardCore.Editor
 
             // ---- ④ 档位×系数自洽 ----
             var formulaHits = new List<string>();
-            foreach (var r in rows)
+            foreach (var r in liveRows)
             {
                 if (r == null || string.IsNullOrEmpty(r.Timing)) continue;
                 string tag = r.Timing;
@@ -1745,12 +1768,14 @@ namespace CardCore.Editor
             Assert(formulaHits.Count == 0,
                    $"P9-9d 档位×系数自洽：PerTurn/Multi/Active=1、Rare=概率、PerTurn E=1、Multi E=λ（漂移 {formulaHits.Count}）");
 
-            // ---- ⑤ 35 行档位×f 表全量打印 ----
+            // ---- ⑤ 全表档位×f 打印（墓碑行加注）----
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("[P9-9e 档位表] TimingWeights.json（2026-11-14 档位制：一回合一次/稀有/一回合多次/主动）"
-                          + "——λ/Expected 只作每回合频率留档，计价读 Factor；耐久：结界每次触发扣表值（默认 1）");
+                          + "——λ/Expected 只作每回合频率留档，计价读 Factor；耐久：建筑每次触发扣表值（默认 1）");
             foreach (var r in rows)
-                sb.AppendLine($"  {r.Timing,-26} {r.Bucket,-8} λ={r.Lambda,6:0.###} 每回合≈{r.Expected,6:0.###} f={r.Factor,6:0.###}  {r.Note}");
+                if (r != null)
+                    sb.AppendLine($"  {r.Timing,-26} {r.Bucket,-8} λ={r.Lambda,6:0.###} 每回合≈{r.Expected,6:0.###} f={r.Factor,6:0.###}  {r.Note}"
+                                  + (System.Enum.TryParse(r.Timing ?? "", out TriggerTiming pr) && RetiredTimings.Contains(pr) ? "  ← 墓碑行（不计）" : ""));
             Debug.Log(sb.ToString());
         }
 

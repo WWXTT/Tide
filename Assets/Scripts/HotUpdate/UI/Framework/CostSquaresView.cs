@@ -11,7 +11,7 @@ namespace SynergyUI
     /// <summary>
     /// 费用色块视图（2026-11-03 双组改版）：根下两组色块——Cost1=费用组成（SetCosts）、
     /// Cost2=代价组成（SetPayloadCosts）。组标签节点按名解析（Cost1/Cost2，prefab 手摆）；
-        /// tpl-square 模板**按需复制**：色块克隆自模板，按 DisplayRank 色序（红蓝绿灰万能）
+        /// tpl-square 模板**按需复制**：色块克隆自模板，按 DisplayRank 色序（红蓝绿灰；万能位 2026-12-25 已删）
         /// 排序插到所属组标签之后；模板自身（含同名多块）恒失活永不显示；**有代价才显示
         /// Cost2**（无代价组恒藏，只显示 Cost1）；费用=0 显单块灰「0」占位（null 才清空，2026-11-03）。
     /// 本组件**不再控制色块尺寸/位置/字号**（2026-11-03 删除自动布局，含 2026-10-30
@@ -46,11 +46,11 @@ namespace SynergyUI
         private Group _feeGroup;      // 费用组成（SetCosts）
         private Group _payloadGroup;  // 代价组成（SetPayloadCosts；无 Cost2 容器时为 null）
 
-        /// <summary>色块生成序（2026-10-29 P4 五类定案：红→蓝→绿→灰→万能）。
-        /// 未知色与万能同档排末尾。</summary>
+        /// <summary>色块生成序（红→蓝→绿→灰；万能位已随 2026-12-25 彩元素移除删除）。
+        /// 未知色排末尾。</summary>
         private static readonly ManaType[] DisplayOrder =
         {
-            ManaType.Red, ManaType.Blue, ManaType.Green, ManaType.Gray, ManaType.Any,
+            ManaType.Red, ManaType.Blue, ManaType.Green, ManaType.Gray,
         };
 
         private static int DisplayRank(ManaType m)
@@ -117,8 +117,8 @@ namespace SynergyUI
 
         /// <summary>费用主口径（2026-10-04 位置数组：ElementCost，下标=ManaType 枚举序号）。
         /// null=清空**费用组**（不动代价组）；全零=单块灰「0」占位（2026-11-03——0费卡不再空白）。
-        /// 色块生成序=DisplayRank 定案序（红蓝绿灰
-        /// 万能），非枚举序。数量=真实小数直通（2026-10-30 定案——块上文本 0.## 直显，
+        /// 色块生成序=DisplayRank 定案序（红蓝绿灰；万能位 2026-12-25 已删），
+        /// 非枚举序。数量=真实小数直通（2026-10-30 定案——块上文本 0.## 直显，
         /// 支付终点才进1）。</summary>
         public void SetCosts(ElementCost costs)
         {
@@ -131,7 +131,7 @@ namespace SynergyUI
 
         /// <summary>瘦引用口径（ElementCostRef 列表）。空则清空费用组。
         /// 每色一个色块+块上数量文本（同色多条目合并数量，数量恒显示）；
-        /// 生成前按 DisplayRank 排序（红蓝绿灰万能——调用方传入序不保留）；
+        /// 生成前按 DisplayRank 排序（红蓝绿灰——调用方传入序不保留）；
         /// 色块=模板按需克隆，尺寸/排布本组件不管（归引用者）。</summary>
         public void SetCosts(IEnumerable<ElementCostRef> costs)
         {

@@ -335,8 +335,8 @@ namespace SynergyUI
             }
             if (!showValue) MakeHint(inject, "无数值参数（该原子 Value 不参与语义）");
         }
-        /// <summary>数值随机滑条（editor 的 slider-amp；2026-12-13 自 MakeAtomEditorInline 抽出，行为零漂移）：
-        /// uGUI Slider 静态绑定，0-100% → RandomAmplitude；不可随机的行（showAmp=false）隐藏。</summary>
+        /// <summary>数值随机开关（2026-12-26 改版：随机=单开关——原 0-100% 幅度滑条退役，区间固定走配置 RandomPercentMin/Max 默认 0%–200%）：
+        /// 复用 editor 的 slider-amp 节点作二态开关（0=关 / ≥1=开 → atom.amp 0/1）；不可随机的行（showAmp=false）隐藏。</summary>
         private void BindAtomAmpSlider(RectTransform sliderNode, AtomicEffectEntry atom, bool showAmp, Action refreshTexts)
         {
             if (sliderNode != null)
@@ -348,17 +348,17 @@ namespace SynergyUI
                     if (sl != null)
                     {
                         sl.minValue = 0;
-                        sl.maxValue = 100;
+                        sl.maxValue = 1; // 2026-12-26：随机开关（0=关/1=开）
                         sl.wholeNumbers = true;
-                        sl.SetValueWithoutNotify(Mathf.RoundToInt(atom.amp * 100f));
+                        sl.SetValueWithoutNotify(atom.amp > 0f ? 1f : 0f);
                         sl.onValueChanged.RemoveAllListeners();
                         sl.onValueChanged.AddListener(v =>
                         {
-                            atom.amp = v / 100f;
+                            atom.amp = v >= 0.5f ? 1f : 0f; // 2026-12-26：随机开关——开=原值 0%–200% 浮动（上下限走配置）
                             refreshTexts();
                         });
                         var slLbl = UiKit.FindDeep(sliderNode, "label")?.GetComponent<TMP_Text>();
-                        if (slLbl != null) slLbl.text = "数值随机 %";
+                        if (slLbl != null) slLbl.text = "数值随机（开=0%–200%）";
                         UiKit.Described(sl, AmpSliderDesc);
                     }
                 }

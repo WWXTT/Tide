@@ -44,16 +44,25 @@ namespace CardCore.Attribute
             public Entity Target;   // 承受者（替代件可改写：血偿转嫁）
             public int Amount;      // 当前伤害量
             public bool IsCombat;   // 战斗伤害路径
+            public bool IsHeavy;     // 蓄力重击（2026-12-25 定稿版）：击穿建筑减伤
             public int OldLife;     // 角色受伤前生命（生命变化播报用）
             public int Dealt;       // 实际扣除量（2026-10-31 阶段B）：事件链/吸血/系命/报复/剧毒/返回值统一口径
         }
+
+        /// <summary>蓄力重击作用域（2026-12-25 定稿版）：ChargeSystem 结算重型攻击期间置位——本次伤害
+        /// 视为「蓄力重击」，击穿建筑固有减伤（Legacy 与 Chain 两路同读，线程静态；finally 复位）。</summary>
+        [ThreadStatic] private static bool _heavyAttackScope;
+        /// <summary>当前是否处于蓄力重击作用域（KeywordRules.ClampByBuildingReduction / 管线 BuildingClampModifier 读）。</summary>
+        public static bool InHeavyAttackScope => _heavyAttackScope;
+        public static void BeginHeavyAttack() => _heavyAttackScope = true;
+        public static void EndHeavyAttack() => _heavyAttackScope = false;
 
         /// <summary>
         /// 统一伤害结算（Legacy 管线编排）：修正并施加伤害，返回实际造成的伤害量。
         /// 伤害事件链在落血后由本管线统一发布（见 <see cref="PublishDamageEvents"/>），调用方不再事后补发。
         /// （穿透档已删 2026-10-31：一切伤害照走防护层；绕过伤害的需求走 LifeDown 降上限。）
         /// dealt 口径（2026-10-31 阶段B）：实际扣除的生命/耐久——生命锁钳后、防护层与改写之后、
-        /// 满血溢出概念之前；角色与单位同式，结界=实际扣掉的耐久。DamageEvent/吸血/系命/报复/剧毒
+        /// 满血溢出概念之前；角色与单位同式，建筑=实际扣掉的耐久。DamageEvent/吸血/系命/报复/剧毒
         /// 与返回值统一按 dealt 结算，不再用钳前 amount（生命锁兜住时五者全按 0）。
         /// </summary>
         /// <remarks>2026-11-09 草案 Phase 1：原 ApplyDamage 实现整段平移改名，由 facade 经
@@ -65,11 +74,12 @@ namespace CardCore.Attribute
         /// <see cref="TryRedirectToGuardian"/>（递归①）、<see cref="ResolveRetaliationCounter"/>（递归②）、
         /// <see cref="ResolveRetaliate"/>（递归③）；收敛由规则自身保证（守护单跳 / 荆棘生效减半 /
         /// 报复重入门）。</remarks>
-        public static int ApplyDamageLegacy(Entity source, Entity target, int amount, bool isCombat, bool guardRerouted = false)
+        public static int ApplyDamageLegacy(Entity source, Entity target, int amount, bool isCombat, bool guardRerouted = false,
+            bool isHeavy = false)
         {
             if (amount <= 0 || target == null || !target.IsAlive) return 0;
 
-            var flow = new DamageFlow { Source = source, Target = target, Amount = amount, IsCombat = isCombat };
+            var flow = new DamageFlow { Source = source, Target = target, Amount = amount, IsCombat = isCombat, IsHeavy = isHeavy || _heavyAttackScope };
 
             // 取证（2026-10-17 反击丢失排查）：伤害管线入口快照（DealCombatDamage 之后、替代引擎之前）
             CardCore.GameActions.Crumb($"CF-apply src={(source as Card)?.ID ?? (source as Player)?.Name} tgt={(target as Card)?.ID ?? (target as Player)?.Name} amt={amount} combat={isCombat}");
@@ -87,8 +97,8 @@ namespace CardCore.Attribute
             if (ConvertCombatToVulnerable(in flow)) return 0;
 
             ClampBySpellban(ref flow); // 巨构：伤害固定钳 1
+            ClampByBuildingReduction(ref flow); // 建筑减伤（2026-12-25 定稿版）：常规生物即时普攻对建筑钳 1，蓄力重击击穿
             if (!ApplyDelayedProtection(ref flow)) return 0; // 延时保护：护盾层改写，全免出管线
-            ApplyCrit(ref flow); // 暴击：战斗伤害翻倍
             ApplyPreventionLayers(flow.Source, flow.Target, ref flow.Amount);
             if (flow.Amount <= 0) return 0;
 
@@ -176,7 +186,7 @@ namespace CardCore.Attribute
         /// 不再沾战斗路径）；守护改写之后——守护者承受的原额按守护者自己侧的光环判定（同无实体口径）。
         /// 全转换提前出管线：护甲/圣盾/坚韧不消耗、易损层不放大不消耗，击杀/吸血/系命/报复/剧毒
         /// 全链不触发（同无实体/全免口径）；效果伤害照常结算（照吃易损放大+生效后全移）。
-        /// 转换投放走 AddCounters 递归咽喉（铭刻 +1 照沾；绝缘体不拦易损层；带自动效果结界闸照拦）。
+        /// 转换投放走 AddCounters 递归咽喉（铭刻 +1 照沾；绝缘体不拦易损层；带自动效果建筑闸照拦）。
         /// 返回 true=已全转换（出管线）。</summary>
         private static bool ConvertCombatToVulnerable(in DamageFlow flow)
         {
@@ -232,27 +242,6 @@ namespace CardCore.Attribute
         {
             flow.Amount = ProtectionRules.ModifyDamage(flow.Target, flow.Amount);
             return flow.Amount > 0;
-        }
-
-        /// <summary>
-        /// 0. 暴击（2026-11-09 新增，红5 表行「暴击」879fe2c2）：来源造成的**战斗伤害**翻倍——
-        ///    延时保护之后、防护层之前（圣盾/护甲/坚韧吸收的是翻倍后的量；效果伤害不吃暴击；
-        ///    反击/碾压溅射同为战斗伤害，各发独立翻倍）。本口接 2026-11-09 易损移位后空出的
-        ///    数值修正臂（防护层前）。§11 高危关键词：过载不触发（结算后计）。</summary>
-        private static void ApplyCrit(ref DamageFlow flow)
-        {
-            if (!flow.IsCombat || flow.Source == null || !flow.Source.HasKeyword(Crit)
-                || !CardEffectBudget.KeywordAllowed(flow.Source)) return;
-
-            flow.Amount *= 2;
-            CardEffectBudget.CommitKeyword(flow.Source);
-            EventManager.Instance.Publish(new KeywordAppliedEvent
-            {
-                Target = flow.Source,
-                Keyword = Crit,
-                Detail = $"暴击：战斗伤害翻倍 → {flow.Amount} 点",
-                Source = flow.Source
-            });
         }
 
         /// <summary>
@@ -314,9 +303,10 @@ namespace CardCore.Attribute
         }
 
         /// <summary>
-        /// 无生命单位（战场结界，2026-10-02 定案）：伤害不落血——受击按伤害**全额**扣耐久
-        ///（2026-10-16 撤「有效伤害钳 1」：战斗/法术伤害同口径，与替代/防护层串行：
-        /// 完全挡住=不受击）；归零直送墓在 LoseDurability 内收口（Smashed 直毁，
+        /// 无生命单位（战场建筑，2026-10-02 定案）：伤害不落血——受击按伤害**全额**扣耐久
+        ///（2026-10-16 撤「有效伤害钳 1」：战斗/奇迹伤害同口径，与替代/防护层串行：
+        /// 完全挡住=不受击；2026-12-25 定稿版起「全额」指经建筑减伤钳 1 之后的量——蓄力重击/效果伤害不经钳）；
+        /// 归零直送除外区在 LoseDurability 内收口（Smashed 直毁，
         /// 不经死亡决策表；超扣按剩余钳 0）。dealt=耐久层实际扣掉量（2026-10-31 阶段B）。
         ///（场地受伤固定 1 耐久特判已删——2026-12-03「场地不再单独特殊加巨构效果」定案：
         ///  场地与普通无生命单位同口径**全额**扣耐久；要减伤走卡面印刷巨构/无实体关键词
@@ -328,6 +318,27 @@ namespace CardCore.Attribute
             CounterRules.LoseDurability(CardCore.GameCore.Instance, card, flow.Amount,
                 flow.IsCombat ? "战斗伤害" : "效果伤害");
             flow.Dealt = Math.Max(0, durBefore - card.GetCounterCount(CounterRules.DurabilityCounter));
+        }
+
+        /// <summary>
+        /// 建筑减伤（2026-12-25 定稿版：所有战场建筑固有免费内置特性，DamagePipeline 400 层 Amplify——
+        /// Legacy 同位段=巨构钳之后、延时保护/暴击之前）：**常规生物的即时普通攻击**对建筑造成的单次伤害
+        /// 钳制为 1；**蓄力重击**（破建筑关键词，IsHeavy）击穿此钳制造成全额伤害；奇迹与效果伤害
+        ///（非战斗路径）不受影响，照常全额扣耐久。无生命单位=耐久经济体（UsesDurabilityEconomy）。
+        /// </summary>
+        private static void ClampByBuildingReduction(ref DamageFlow flow)
+        {
+            if (!flow.IsCombat || flow.IsHeavy || flow.Amount <= 1) return;
+            if (!(flow.Target is Card building) || !building.HasKeyword(HeavyArmor)) return; // 固定建筑关键词「重型装甲」
+            if (!(flow.Source is Card src) || !src.IsLivingUnit()) return; // 只钳「常规生物」普攻——角色攻击/ retaliates 不在此
+            flow.Amount = 1;
+            EventManager.Instance.Publish(new KeywordAppliedEvent
+            {
+                Target = building,
+                Keyword = HeavyArmor,
+                Detail = "重型装甲：常规生物普通攻击对建筑单次伤害钳制为 1",
+                Source = flow.Source,
+            });
         }
 
         /// <summary>
@@ -771,8 +782,8 @@ namespace CardCore.Attribute
         // 独立抽取重取候选——中途死亡出局、对手全灭即余发空转；随机绕过潜行/不经帷幕收窄——与组合层
         // RandomTarget 绕选择口径一致）造成 1 点**效果伤害**、重复发动次数=自身攻击力（GetPower 含光环
         // 成分，散射时活读）。散射=非战斗路径递归（不再触发战斗法师；被无实体钳 1——单发本就 1 点=无感/
-        // 走易损与防护层）；改写只对活体/角色的原目标生效——无生命单位（结界）受击走耐久管线跳过改写
-        //（攻击结界不被散射化为无效）；持有者沉睡/被「失效」（原缄默，2026-10-31 改名）压制时不改写
+        // 走易损与防护层）；改写只对活体/角色的原目标生效——无生命单位（建筑）受击走耐久管线跳过改写
+        //（攻击建筑不被散射化为无效）；持有者沉睡/被「失效」（原缄默，2026-10-31 改名）压制时不改写
         //（战斗伤害照常结算——原 FindVictim 活性校验内联；2026-10-31 沉睡并入统一压制口 SuppressRules）。
         // if (isCombat && source != null && source.IsAlive
         //     && !(target is Card rwCard && rwCard.IsNonLivingUnit())

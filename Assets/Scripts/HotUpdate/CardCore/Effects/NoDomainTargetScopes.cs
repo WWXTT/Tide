@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace CardCore
 {
     /// <summary>无域原子的动作行模式（P0 2026-11-19 无域原子目标；A6 2026-11-24 起行形态统一）：
-    /// Subset=任意子集（既有 -1/-3 口径）；Prefix=牺牲/蛰伏前缀语义（候选序=HeroSkillTargetPolicy
+    /// Subset=任意子集（既有 -1/-3 口径）；Prefix=牺牲/蛰伏前缀语义（候选序=TargetOrderPolicy
     /// 共享序）。A6 起两者都改**可变数量拾取计划**（逐候选拾取+提交行；旧 AddSubsetRows/AddPrefixRows
     /// 组合行退役）——本枚举保留供作用域串分类（TryGet/IsPrefixAtom 消费——BuildPerAtomPlan 据此
     /// 走共享序候选），不再决定 LAE 行形。</summary>
@@ -23,7 +23,7 @@ namespace CardCore
     /// 未知无域原子保持原跳过（handler 自结算），不静默改行为。
     /// 域串必须用新语法（不能用 TargetKind.OwnLivingUnit 塞 kinds——那个枚举含「己方角色」，
     /// 而牺牲的作用域是「己方战场:生物」（不含角色），把英雄选进牺牲名单是数据错误）。
-        /// 候选顺序/排除规则单源在 CardCore.AI.HeroSkillTargetPolicy（LAE 与 GreenRampStrategy 共用）；
+        /// 候选顺序/排除规则单源在 CardCore.AI.TargetOrderPolicy（LAE 与 GreenRampStrategy 共用）；
         /// 蛰伏的「未横置」过滤也走 policy（池内地牌横置态在 PooledCard 包装上，TargetFilter 的
         /// Untapped token 读 Card._isTapped 对池地无效——本表 filter 恒空）。
         /// 2026-11-20 起声明窗 spec 与拒发闸候选口同走该过滤（EffectHandlerRegistry.NoDomainScopeCandidates）
@@ -31,8 +31,8 @@ namespace CardCore
     /// </summary>
     public static class NoDomainTargetScopes
     {
-        // 牺牲作用域（SacrificeHandler 头注同口径）：己方战场生物/结界 + 己方元素池卡（地牌入池 2026-11-03 扩定）。
-        private const string SacrificeDomain = "己方战场:生物;己方战场:结界;己方元素池:卡";
+        // 牺牲作用域（SacrificeHandler 头注同口径）：己方战场生物/建筑 + 己方元素池卡（地牌入池 2026-11-03 扩定）。
+        private const string SacrificeDomain = "己方战场:生物;己方战场:建筑;己方元素池:卡";
         // 蛰伏作用域（DormancyHandler 头注同口径）：己方元素池的卡；「未横置」由 OrderDormancy 过滤。
         private const string DormancyDomain = "己方元素池:卡";
 

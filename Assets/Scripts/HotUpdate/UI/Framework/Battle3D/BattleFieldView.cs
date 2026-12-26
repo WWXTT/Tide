@@ -15,13 +15,13 @@ namespace SynergyUI
     /// 战场单位摆位视图（2026-10-13 战场重做·原型）：消费 BattleViewData（渲染唯一输入，
     /// 本地/网络同轨）做幂等全量对账（键=引擎卡 RuntimeId，手牌扇同口径）。
     ///
-    /// 摆位形态：单位区卡（生物/结界/衍生物）→ 模型库模型站格
+    /// 摆位形态：单位区卡（生物/建筑/衍生物）→ 模型库模型站格
     /// （结构=wrapper[位姿] → 模型根[IUnitAnimator 动作驱动：人形=HumanoidUnitAnimator 播资源包片段，
     /// 2026-12-09 分流；非人形程序动画兜底已于 2026-12-13 退役，没挂人形控制器的模型不挂驱动]——wrapper 承载位移，
     /// 不触发 Recapture）；死亡→倒地（人形死亡片段）、复活→Revive；横置→仅脚下光波熄灭表达
     ///（2026-10-15 定案：呼吸不随横置停止，可行动性只看 BattleTileFx 光波）。
     /// 数值读数（2026-10-26 迁格定案）：不再上头顶——格面三槽平贴数据格 tile，
-    /// 槽位=旧格前三键位（生物=左攻/右血两侧、结界=中间耐久；中槽对生物暂无第三读数留着），
+    /// 槽位=旧格前三键位（生物=左攻/右血两侧、建筑=中间耐久；中槽对生物暂无第三读数留着），
     /// 节拍（冻结/滚动）/属性配色（低于印刷红·高于绿）随迁不变，箭头同口径钉格随迁。
     /// 地牌→无实体（2026-10-13 卡背退役定案；2026-10-14 按色叠格）：同色叠一格——格面元素图标+
     /// 「可用/上限」计数条（可用=未横置+钱包该色；上限=红蓝绿灰该色已放入地牌张数、黑白=地牌槽上限），
@@ -55,7 +55,7 @@ namespace SynergyUI
         // 旧 HashSet 单票制下第一场演出 finally 会偷走第二场的持有 → 死亡目标被 RemoveStale 提前销毁
         private readonly Dictionary<uint, int> _heldUnits = new Dictionary<uint, int>();
         /// <summary>效果死亡预持登记（2026-10-19 消灭表现）：CardDestroyEvent 引擎时点持票的尸体——
-        /// 快照对账只枚举 Battlefield，效果致死卡已入墓=不进快照，RemoveStale 会抢先销毁 wrapper
+        /// 快照对账只枚举 Battlefield，效果致死卡已入除外区（2026-12-25 墓地移除）=不进快照，RemoveStale 会抢先销毁 wrapper
         /// 致碎裂退场永不播（战斗击杀有编舞器持有兜底）。持票防抢，回放步放出时开演并弃票。</summary>
         private readonly HashSet<uint> _effectDeathHeld = new HashSet<uint>();
         /// <summary>生物箭头留存条目（2026-10-18 性能差量对账）：位次/朝向/方向集未变则整帧零操作。</summary>
@@ -65,7 +65,7 @@ namespace SynergyUI
             public int X, Z, Dirs, Owner;
         }
 
-        private readonly Dictionary<uint, ArrowEntry> _creatureArrows = new Dictionary<uint, ArrowEntry>(); // 连接箭头地格件（生物/结界，钉 tile，按单位 id 差量对账）
+        private readonly Dictionary<uint, ArrowEntry> _creatureArrows = new Dictionary<uint, ArrowEntry>(); // 连接箭头地格件（生物/建筑，钉 tile，按单位 id 差量对账）
         private readonly HashSet<uint> _arrowSeen = new HashSet<uint>();   // 本轮对账在场集合（stale 判定）
         private readonly List<uint> _arrowStale = new List<uint>();        // 离场单位回收清单（复用缓冲）
         private int _lastSkipLogFrame = -1;
@@ -77,7 +77,7 @@ namespace SynergyUI
 
         // 施放占格类型图标（2026-10-15 发动格拆除：整个 2×6 兼任发动区；2026-10-17 两改：
         // 立绘立牌→程序描边边框→Element 预制体平贴图标）：Element.prefab 面朝上平躺贴格面，
-        // 图标=三张卡类型图（结界 barrier / 生物 biology / 法术 spell·装备兜底，纯白不染色）——
+        // 图标=三张卡类型图（建筑 barrier / 生物 biology / 奇迹 spell·装备兜底，纯白不染色）——
         // 材质以 BattleCardBack_Elem_White_Mat（URP Unlit 透明·纯白）为模板运行时实例换贴图；
         // 材质以 BattleCardBack_Elem_White_Mat（URP Unlit 透明·纯白）为模板运行时实例换贴图；
         // 完整卡面呈现归连锁链舞台（BattleChainStage·2026-10-19：cast-stage 左上角卡面退役）。图标补挂 MeshCollider
@@ -88,7 +88,7 @@ namespace SynergyUI
         private GameObject _castIconPrefab; // Element 预制体（HotUpdateAssets 惰性加载，地牌元素图标同源）
         private readonly Dictionary<Cardtype, Material> _castTypeMats = new Dictionary<Cardtype, Material>(); // 类型→图标材质（运行时实例，随 Dispose 销毁）
 
-        // 声明期贴片预览（2026-10-20 法术发动流程改案）：法术目标收集期的占格贴片——
+        // 声明期贴片预览（2026-10-20 奇迹发动流程改案）：奇迹目标收集期的占格贴片——
         // 与正片同款外观；确认=PromoteCastingPreview 转正（无缝衔接），取消=HideCastingPreview 销毁。
         private GameObject _castPreview;
 
@@ -105,10 +105,10 @@ namespace SynergyUI
         private static readonly Color P1UnitColor = new Color(0.369f, 0.494f, 0.580f);
         private static readonly Color P2UnitColor = new Color(0.541f, 0.318f, 0.282f);
 
-        // 死亡退场（2026-10-17 定案：砍掉滚墓与墓上自旋两段，退场不再去墓地格）——
+        // 死亡退场（2026-10-17 定案：砍掉滚墓与墓上自旋两段，退场原地收——墓地格已于 2026-12-25 整删）——
         // 生物=倒地后驻留 IUnitAnimator.DeathHoldSeconds 即收（人形=死亡片段播完再停一拍，2026-12-09；
         // 模型没有死亡状态时驱动回落 RigMotionTuning.DeathRestSeconds）；
-        // 无驱动单位（结界等）没有倒地动作，整身原地沉降入板面（深度=模型顶高+余量）
+        // 无驱动单位（建筑等）没有倒地动作，整身原地沉降入板面（深度=模型顶高+余量）
         private const float DeathSinkSeconds = 0.5f; // 无驱动单位整身下沉时长
 
         /// <summary>攻击起手到命中的等待（毫秒）：驱动自报（IUnitAnimator.ImpactLeadSeconds——人形=资源包攻击
@@ -138,7 +138,7 @@ namespace SynergyUI
 
         /// <summary>战场数字统一配色（2026-12-14 用户定案）：等同原值=白、高于=绿、低于=红——
         /// 红绿沿用既有 StatDownColor/StatUpColor（与伤害/回复浮字同源，不另造色）；baseValue=null 恒白。
-        /// 生物攻/血/结界耐久传 BasePower/BaseLife，角色 HP 传 GameCore.InitialLife（初始生命原值）。</summary>
+        /// 生物攻/血/建筑耐久传 BasePower/BaseLife，角色 HP 传 GameCore.InitialLife（初始生命原值）。</summary>
         private static string StatSpan(int value, int? baseValue)
         {
             if (!baseValue.HasValue) return value.ToString();
@@ -248,7 +248,7 @@ namespace SynergyUI
             BattlePriorityGlow.SetVisible(!BattleRevealDirector.SuppressPriorityGlow); // 入场拆层闸收敛（2026-11-21）
             BattleHudRow.SetTimePriority(PrioritySeatOf(d));
 
-            // ---- 单位区（生物/结界/衍生物） ----
+            // ---- 单位区（生物/建筑/衍生物） ----
             // 教学介绍段单位闸（2026-10-19 教学二「生物出场」）：闸上=单位不出场（seen 空→存量全清，
             // 重置回介绍段同口径）；解闸后首次对账建单位=生物出场（入场演出随建触发）
             var seenUnits = new HashSet<uint>();
@@ -277,7 +277,7 @@ namespace SynergyUI
 
             // ---- 技能格（2026-10-16 撤销）：英雄技能不再占格——介绍=角色格悬停、发动=角色格三键 ----
 
-            // ---- 特殊格道具对账（卡组卡堆高度随牌库数 0..60 钳制；墓地/除外漩涡常驻自转） ----
+            // ---- 特殊格道具对账（卡组卡堆高度随牌库数 0..60 钳制；除外漩涡常驻自转——墓地漩涡 2026-12-25 已删） ----
             // 入场拆层闸收敛（2026-11-21）：scene 模式藏道具/解闸复原——每对账直写（幂等，
             // 闸开时与旧行为一致：卡堆随库数、漩涡常亮）
             BattleZoneProps.SetAllVisible(!BattleRevealDirector.SuppressZoneProps);
@@ -292,9 +292,8 @@ namespace SynergyUI
                       + $" 施放类型图标{d.CastingCards.Count}"
                       + $" 牌库 己{d.Self.DeckCount}/敌{d.Opp.DeckCount}"
                       + $" 生命 己{d.Self.Life}/敌{d.Opp.Life}"
-                      + $" 地牌上限 己{d.Self.LandCap}/敌{d.Opp.LandCap}"
-                      + $" 钱包(任意) 己{d.Self.WalletByColor[(int)ManaType.Any]}/敌{d.Opp.WalletByColor[(int)ManaType.Any]}");
-// 白/黑钱包读段已随 2026-10-28 P2 席位收缩删除（数组现 5 位）
+                       + $" 地牌上限 己{d.Self.LandCap}/敌{d.Opp.LandCap}");
+// 白/黑/任意钱包读段已随 2026-10-28 P2 / 2026-12-25 席位收缩删除（数组现 4 位）
 #endif
             _gazeVersion++; // 待机注视缓存作废：单位集合/位次可能已变（事件级重扫）
             return true;

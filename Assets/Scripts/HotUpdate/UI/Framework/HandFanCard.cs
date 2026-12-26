@@ -50,7 +50,7 @@ namespace SynergyUI
         /// <summary>手牌费用方格（btn/CostSquares，2026-10-30 定档：卡费只在手牌展示——卡面无费用）。</summary>
         [System.NonSerialized] public CostSquaresView CostSquares;
 
-        /// <summary>多主动法术当前选中效果行（2026-11-01 抉择上卡）：默认 0；点击卡面效果行切换
+        /// <summary>多主动奇迹当前选中效果行（2026-11-01 抉择上卡）：默认 0；点击卡面效果行切换
         ///（SelectEffectMode——Outline 选中边框+CostSquares 费用联动），「使用」按此模式直入施放
         ///（本地/网络的「选择要发动的效果」模式窗退役）。池复用换卡（对账键变更）归零。</summary>
         public int SelectedEffectMode;
@@ -99,8 +99,8 @@ namespace SynergyUI
 
         // ---- 离场演出（2026-12-13：放置/使用等结算移卡的对账瞬间起势，炉石三段取前两段） ----
         private RectTransform _frameCreature;     // 生物三角透明框（AHandCard/Frame_Creature，预制体烘焙）
-        private RectTransform _frameEnchantment;  // 结界圆透明框（AHandCard/Frame_Enchantment）
-        private RectTransform _frameSpell;        // 法术方透明框（AHandCard/Frame_Spell）
+        private RectTransform _frameEnchantment;  // 建筑圆透明框（AHandCard/Frame_Enchantment）
+        private RectTransform _frameSpell;        // 奇迹方透明框（AHandCard/Frame_Spell）
         private CanvasGroup _frameGroup;          // 本次离场所用透明框的独立透明度件（预制体烘焙，ignoreParentGroups）
         private bool _leaveFrameOnly;             // 只演框段（起势时卡处于隐藏：主体不回显）
         private float _leaveT;                    // 演出计时（秒）
@@ -288,7 +288,7 @@ namespace SynergyUI
         }
 
         /// <summary>手牌卡按钮文案+费用方格（2026-10-30 定案；2026-11-01 抉择上卡+SpUse 退役）：
-        /// 卡费只在手牌展示（btn/CostSquares，SetCards 对账时刷新；多主动法术=当前选中效果行费用）；
+        /// 卡费只在手牌展示（btn/CostSquares，SetCards 对账时刷新；多主动奇迹=当前选中效果行费用）；
         /// 使用钮文案=召唤/使用/发动。
         /// 按钮显隐不在此处——RefreshActionButtons 按钩子逐钮评估。效果行接线（点击切选/边框）同拍完成。</summary>
         public void SetHandChrome(CardOverlayItem item)
@@ -360,9 +360,9 @@ namespace SynergyUI
             UpdateEffectCost();
         }
 
-        /// <summary>费用方格刷新（对账/切行共用）：多主动法术=选中行 ActiveEffectCosts（净费口径）；
-        /// 单主动法术=该效果净费+代价组（2026-11-09 定案——法术卡面费构筑期不占、真账在锚价，
-        /// 卡净费恒 0 无信息量）；生物/结界=卡净费 Costs（旧口径）。
+        /// <summary>费用方格刷新（对账/切行共用）：多主动奇迹=选中行 ActiveEffectCosts（净费口径）；
+        /// 单主动奇迹=该效果净费+代价组（2026-11-09 定案——奇迹卡面费构筑期不占、真账在锚价，
+        /// 卡净费恒 0 无信息量）；生物/建筑=卡净费 Costs（旧口径）。
         /// 代价组（Cost2，2026-11-03 双组改版）=选中行效果级代价
         ///（ActiveEffectPayloadCosts，2026-11-06 逐行化），无则回落卡级 PayloadCost
         /// ——恒随卡（与费用行选择无关），无代价自动隐藏 Cost2。</summary>
@@ -383,7 +383,7 @@ namespace SynergyUI
                 }
                 else if (_chromeItem.Supertype == Cardtype.Spell && _chromeItem.ActiveEffectCost != null)
                 {
-                    // 单主动法术（2026-11-09）：费用组=该效果净费（发动费−抵扣）、
+                    // 单主动奇迹（2026-11-09）：费用组=该效果净费（发动费−抵扣）、
                     // 代价组=该效果级代价——与行级方格同源口径
                     cost = _chromeItem.ActiveEffectCost;
                     if (_chromeItem.ActiveEffectPayloadCost != null)
@@ -530,7 +530,7 @@ namespace SynergyUI
 
         /// <summary>离场演出起势（HandFanView 对账移除时调用＝引擎开始结算移卡的瞬间；确认使用/选格
         /// 阶段不经过对账移除，天然不触发）。按钮/边缘光同拍收起（悬停中的卡离场不残留交互件）、
-        /// 指针射线关闭、渲染置顶（邻卡合拢期透明框盖在其上）。起势时卡处于隐藏（法术声明期藏卡）
+        /// 指针射线关闭、渲染置顶（邻卡合拢期透明框盖在其上）。起势时卡处于隐藏（奇迹声明期藏卡）
         /// ＝复现后只演框段——主体不回闪（旧版演出跑在隐藏对象上=完全不可见）。
         /// 卡型透明框节点缺失（预制体未烘焙/非三型卡）＝只演主体渐消。</summary>
         public void BeginDissolve()
@@ -590,7 +590,7 @@ namespace SynergyUI
             }
         }
 
-        /// <summary>卡型→透明高光框的独立透明度件（生物=三角 / 结界=圆 / 法术=方；其余卡型无框）。
+        /// <summary>卡型→透明高光框的独立透明度件（生物=三角 / 建筑=圆 / 奇迹=方；其余卡型无框）。
         /// 框节点的 CanvasGroup 随预制体烘焙且 ignoreParentGroups——不受卡根 CanvasGroup 主体渐消
         /// 牵连；缺节点/缺组件=null 不报错。</summary>
         private CanvasGroup FrameOf(Cardtype type)

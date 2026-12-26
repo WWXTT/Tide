@@ -44,7 +44,7 @@ namespace CardCore.Attribute.Handlers
     /// 临时护甲原子（2026-12-03 新增，表行 c17568a9——绿 0.25/层）：为目标添加 {value} 层临时护甲指示物
     ///（KeywordRules.TempArmorCounter，Entity 级——角色可持有）。伤害结算时先于永久护甲逐点吸收
     ///（每层 1 点，吸收即消耗——KeywordRules.ApplyPreventionLayers 第 2 层），且**对手回合结束全部移除**
-    ///（2026-12-04 用户定案——CounterRules.OnTurnEnd ②c，TickPolicy=OpponentTurnEndRemove；持有者
+    ///（2026-12-04 用户定案——CounterRules.OnTurnEnd ②c，TickPolicy=OpponentTurnfndRemove；持有者
     /// 自己的回合末不动）。Exception 生效自减档（换区不清）、净化/解减益可清。与 AddArmor 的差异只在
         /// 「对手回合末整清」一条——计价 0.25=护甲 0.5 的半价（易逝资源）。后手开局补偿
         /// 2026-12-03~12-22 曾用本指示物（10 层），2026-12-23 D2 起改回 +5 永久护甲（ArmorCounter）。
@@ -524,7 +524,7 @@ namespace CardCore.Attribute.Handlers
     /// <summary>
     /// 重放原子（2026-11-02 改版：对玩家指示物，蓝5，表行 93648aa7）：对{target}（仅玩家——
     /// 表行域=双方单位 + 滤 Player，即双方角色）附加 {value} 层重放指示物（ReplayCounter，
-    /// Exception 生效自减、无回合限制）——该玩家使用的下一张法术/主动效果结算后自动消耗 1 层
+    /// Exception 生效自减、无回合限制）——该玩家使用的下一张奇迹/主动效果结算后自动消耗 1 层
     /// 并重复一轮（效果行+代价行——「包括效果和代价」；重放不触发重放；
     /// 消耗口=EffectExecutor.ExecuteAsync 结算段）。非玩家目标跳过；旧单位挂载口径
     ///（2026-10-09 白4，挂场上单位）已随改版退役。
@@ -554,7 +554,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "附加一层重放指示物（该玩家使用的下一张法术/主动效果将重复一次——包括效果和代价，重放不触发重放）";
+            => "附加一层重放指示物（该玩家使用的下一张奇迹/主动效果将重复一次——包括效果和代价，重放不触发重放）";
     }
 
     /// <summary>
@@ -604,7 +604,7 @@ namespace CardCore.Attribute.Handlers
     /// GetLandColorChoices 非空（卡面/各模式费 ∪ 主动效果锚价——单源，任意色费卡同入）；
     /// **2026-11-03 用户定案：按 value 一次拉多张**——value=2 就是 +2 上限并连拉 2 张（逐张走
     /// AddCardToPool 权威闸：禁地令/地牌资格/上限余位任一被拒即少拉，牌库无带费卡即停）。
-    /// 拉进来的地**横置入场**（本回合周期不再产色），**锁绿**。
+    /// 拉进来的地**体力入场**（本回合周期不再产色），**锁绿**。
     /// 无目标原子（作用=效果控制者）。
     /// </summary>
     public class IncreaseLandCapHandler : AtomicEffectHandlerBase
@@ -641,7 +641,7 @@ namespace CardCore.Attribute.Handlers
                 var pick = candidates[GameRng.Next(0, candidates.Count)];
                 if (!pool.AddCardToPool(pick, player, ManaType.Green)) return; // 2026-11-30：锁绿入场
 
-                // 横置入场：本回合周期不再产色
+                // 体力入场：本回合周期不再产色
                 var pooled = pool.GetPool(player).PooledCards.Find(pc => pc != null && pc.SourceCard == pick);
                 if (pooled != null) pooled.IsTapped = true;
 
@@ -680,7 +680,7 @@ namespace CardCore.Attribute.Handlers
 
     /// <summary>
     /// 耐久增加原子（2026-11-03 新增，蓝0.5/层 表行「耐久增加」·指示物表）：对无生命单位
-    ///（表域=双方无生命单位——结界/装备）附加 {value} 层耐久指示物（CounterRules.DurabilityCounter，
+    ///（表域=双方无生命单位——建筑/装备）附加 {value} 层耐久指示物（CounterRules.DurabilityCounter，
     /// Resident 常驻类）——耐久=受击/被动触发次数池（受击全额扣、归零送墓），加层即时扩池；
     /// 铭刻光环照沾 +1（非 System 类）；绝缘体清零闸不拦（耐久非沉睡/缄默/StatKind）。
     /// 非 Card 目标（角色等）跳过——表域已限无生命单位，此处防御双保险。
@@ -838,11 +838,12 @@ namespace CardCore.Attribute.Handlers
     }
 
     /// <summary>
-    /// 沉睡原子（2026-09-11 定案，绿1 中性；2026-10-08 层即持续定案）：赋予目标沉睡指示物并横置——
-    /// 层=持续回合数，持有者回合末 −1、归零解除（无法重置+效果无效期间持续）。
+    /// 沉睡原子（2026-09-11 定案，绿1 中性；2026-10-08 层即持续定案）：赋予目标沉睡指示物并体力——
+    /// 层=持续回合数，持有者回合末 −1、归零解除（锁定行动+效果封锁期间持续）。
     /// 效果/指示物分离原则：本原子只负责**赋予指示物**——持续规则由指示物自身承载
     ///（CounterRules.OnTurnEnd ③块倒数；TriggerEngine/CanActivate 拦效果）。
-    /// 2026-11-09 用户定案：绝缘体单位不横置、不拦重置、不压效果——层照常落账（死层）。
+    /// 2026-12-25 定稿版：沉睡=锁定行动（StaminaRules.hanAct）且封锁主动/自动效果；不再横置。
+    /// 2026-11-09 用户定案：绝缘体单位不拦行动、不压效果——层照常落账（死层）。
     /// 本原子 Value 未显式时一律兜底 1 层。
     /// </summary>
     public class SleepHandler : AtomicEffectHandlerBase
@@ -857,15 +858,11 @@ namespace CardCore.Attribute.Handlers
             {
                 if (target == null || !target.IsAlive) continue;
 
-                // 沉睡=横置进沉睡（横置即上限：不能攻击/守卫；重置被指示物拦）。
-                // 不走 ShouldTap（警戒 2026-09-10 已重定义为「横置也能反击」，无横置抵扣）。
-                // 2026-11-09 用户定案：绝缘体单位——沉睡层照常落账（可见、正常倒数），但零效果：
-                // 不横置（Tap 排在 AddCounters 之前，必须先判，否则会留下「层在、横置也吃」的错位）。
-                bool insulatorActive = InsulatorRules.IsActive(target);
-                if (!insulatorActive) target.Tap();
+                // 沉睡=锁定行动（不能耗体：不能攻击/守卫/发动/触发）——闸在 StaminaRules.hanAct 读层。
+                // 2026-11-09 用户定案：绝缘体单位——沉睡层照常落账（可见、正常倒数），但零效果（读数走效果口径）。
                 int actualDelta = target.AddCounters(KeywordRules.SleepCounter, amount, context.Source);
-                if (!insulatorActive)
-                    PublishEvent(new TapEvent { TappedEntity = target, IsUntapping = false });
+                if (actualDelta > 0 && target is Card slept && slept.GetEffectiveCounterCount(KeywordRules.SleepCounter) > 0)
+                    Effects.ChargeSystem.Interrupt(GameCore.Instance, slept, "蓄力者沉睡"); // 蓄力打断（2026-12-25 定稿版）
                 PublishEvent(new CounterChangedEvent
                 {
                     Target = target,
@@ -878,7 +875,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "赋予一层沉睡（横置无法重置，自动效果无效）";
+            => "赋予一层沉睡（无法行动，主动/自动效果封锁）";
     }
 
     //（无实体 GrantSpellbanHandler 已删——2026-12-03 关键词化回归：表行 6c38edaa ID 冻结随迁

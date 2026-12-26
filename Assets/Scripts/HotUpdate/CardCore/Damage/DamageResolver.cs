@@ -33,6 +33,7 @@ namespace CardCore.Damage
         Overwhelm   = 1 << 2, // 碾压
         Chain       = 1 << 3, // 链上的后续伤害
         NoLifesteal = 1 << 4, // 本事件不触发吸血（备用）
+        Heavy       = 1 << 5, // 蓄力重击（2026-12-25 定稿版）：击穿建筑减伤——常规生物即时普攻对建筑钳 1
     }
 
     /// <summary>单次伤害请求（草案 §3）。Origin 供日志与重放：攻击宣言/效果实例/触发事件。</summary>
@@ -44,6 +45,9 @@ namespace CardCore.Damage
         public DamageKind Kind;
         public DamageTags Tags;
         public object Origin;
+        /// <summary>蓄力重击（2026-12-25 定稿版）：由 ChargeSystem 结算重型攻击时置位（或 Tags.Heavy）——
+        /// 对建筑击穿固有建筑减伤；奇迹/效果伤害（Kind=Effect）天然不受建筑减伤影响。</summary>
+        public bool IsHeavy;
     }
 
     /// <summary>

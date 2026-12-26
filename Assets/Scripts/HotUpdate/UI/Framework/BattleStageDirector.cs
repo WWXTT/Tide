@@ -165,7 +165,7 @@ namespace SynergyUI
                     _boardRoot = board != null ? board.gameObject : _stageRoot;
                     BattleBoardGrid.Mount(_boardRoot.transform);
                     BattleBoardGrid.SelfCheck(); // 数据层自检（格数/mesh/材质/格心公式）
-                    BattleZoneProps.Mount(); // 特殊格道具：卡组卡堆+墓地/除外漩涡（挂 tile 下随浮起同走）
+                    BattleZoneProps.Mount(); // 特殊格道具：卡组卡堆+除外漩涡（挂 tile 下随浮起同走；墓地漩涡 2026-12-25 随墓地区移除删除）
                     BattleHudRow.Mount(); // 功能地块行（返回/结束回合，独立根）
                     BattleRevealDirector.PumpBoardReady(); // 显隐指令即时补拍（2026-11-21 教学一改版）
                     if (env != null) BattleArenaStage.Attach(env, stairs); // 预制体态：Env/Stairs 已烘焙

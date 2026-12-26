@@ -17,9 +17,11 @@ namespace CardCore.AI.NeuralEnv
     /// 逐步动作行——而 BC 的标签源正是脚本臂。本探针在**引擎事件层**只读订阅（零行为变化、
     /// 零 RNG 消耗），把脚本局（scriptVsScript）双方已应用的卡牌动作落成 jsonl 流：
     ///   {"rec":"act","game":N,"seat":0/1,"turn":T,"ot":OT,"kind":"PlayCard|PlayLand|Discard|
-    ///    Attack|HeroSkill","card":"归根","cardId":"C_…","mode":N,"respCast":0/1,
+    ///    Attack","card":"归根","cardId":"C_…","mode":N,"respCast":0/1,
     ///    "costT":8.0,"cost0..4":…（灰/红/蓝/绿/Any）,"wallet0..4":…,"lands":N,
     ///    "handGenel":N,"graveGenel":N}
+    ///    2026-12-25 定稿版：HeroSkill 行已随角色技能系统删除（kind 不再出现 HeroSkill）；
+    ///    graveGenel 键名沿用、改读**除外区**归根张数（墓地移除——旧日志里的同键按当时口径理解）。
     /// 每局首行 {"rec":"game",...} 记双方卡组归根张数（绿侧判据）、胜者、终局原因、回合数。
     ///
     /// S3-0b（T4 核对）与 S3-0c（BC shard 闸对账基准）用同一份流回答：
@@ -32,8 +34,8 @@ namespace CardCore.AI.NeuralEnv
     /// 生命周期：driver.ResetCore 的 scriptVsScript 分支 BeginGame / finally EndGame
     /// （覆盖 MaxTurns/GameTimeout 等无 GameOverEvent 的终局路径）。
     /// 事件覆盖说明：施放=CardPlayEvent（含响应窗出牌 IsResponseCast）、当地=ElementPoolAddEvent、
-    /// 弃牌=CardDiscardEvent（效果弃牌链；手牌上限弃牌是否走同事件以引擎发布点为准）、
-    /// 攻击=AttackDeclarationEvent、技能=HeroSkillActivatedEvent、潮痕碑衍生物=CardZoneChangeEvent
+    /// 弃牌=CardDiscardEvent（效果弃牌链；手牌上限弃牌整链已于 2026-12-25 删除，不再有该来源）、
+    /// 攻击=AttackDeclarationEvent、潮痕碑衍生物=CardZoneChangeEvent
     /// （入场战场，S3-3 蓝链里程碑同源）。费用=宣言时点 GameActions.GetCardCost（含动态数量——
     /// 经 StackEngine.GetEngagedEntryOf 取本次 cast 的 DynamicCounts；归根 run1 实测 6.0/8.0 并存）。
     /// </summary>
@@ -140,7 +142,6 @@ namespace CardCore.AI.NeuralEnv
             EventManager.Instance.Subscribe<ElementPoolAddEvent>(OnPoolAdd);
             EventManager.Instance.Subscribe<CardDiscardEvent>(OnDiscard);
             EventManager.Instance.Subscribe<AttackDeclarationEvent>(OnAttack);
-            EventManager.Instance.Subscribe<HeroSkillActivatedEvent>(OnHeroSkill);
             EventManager.Instance.Subscribe<CardZoneChangeEvent>(OnZoneChange);
             EventManager.Instance.Subscribe<GameOverEvent>(OnGameOver);
         }
@@ -154,7 +155,6 @@ namespace CardCore.AI.NeuralEnv
             EventManager.Instance.Unsubscribe<ElementPoolAddEvent>(OnPoolAdd);
             EventManager.Instance.Unsubscribe<CardDiscardEvent>(OnDiscard);
             EventManager.Instance.Unsubscribe<AttackDeclarationEvent>(OnAttack);
-            EventManager.Instance.Unsubscribe<HeroSkillActivatedEvent>(OnHeroSkill);
             EventManager.Instance.Unsubscribe<CardZoneChangeEvent>(OnZoneChange);
             EventManager.Instance.Unsubscribe<GameOverEvent>(OnGameOver);
             SafeCloseWriter();
@@ -199,12 +199,6 @@ namespace CardCore.AI.NeuralEnv
             //（0=打卡 1=打脸，攻击者=卡时;角色攻击恒 1）
             int mode = e.Attacker is Card ? (e.Target is Card ? 0 : 1) : 1;
             WriteAct(e.AttackingPlayer, "Attack", e.Attacker as Card, mode, false, null);
-        }
-
-        private static void OnHeroSkill(HeroSkillActivatedEvent e)
-        {
-            if (_writer == null || e?.Player == null) return;
-            WriteAct(e.Player, "HeroSkill", e.SkillCard, 0, false, null);
         }
 
         /// <summary>潮痕碑衍生物召唤（蓝链里程碑，S3-3 同源）：卡入场战场。只记名字命中的
@@ -302,7 +296,8 @@ namespace CardCore.AI.NeuralEnv
               .Append(",\"wallet4\":").Append(wAny);
         }
 
-        /// <summary>链上下文（S3-0 直接消费）：手牌归根张数 / 墓地归根张数 / 池地总数。</summary>
+        /// <summary>链上下文（S3-0 直接消费）：手牌归根张数 / 除外区归根张数（键名 graveGenel 沿用——
+        /// 2026-12-25 墓地移除，弃牌/死亡/结算完的法术全部进除外区，归根回收的正是这一区）/ 池地总数。</summary>
         private static void AppendGenelContext(StringBuilder sb, Player p)
         {
             int handG = 0, graveG = 0, lands = 0;
@@ -310,7 +305,7 @@ namespace CardCore.AI.NeuralEnv
             if (core != null)
             {
                 handG = ZoneCount(core, p, Zone.Hand, GenelCardId);
-                graveG = ZoneCount(core, p, Zone.Graveyard, GenelCardId);
+                graveG = ZoneCount(core, p, Zone.Exile, GenelCardId);
                 var pooled = core.ElementPool?.GetPooledCards(p);
                 lands = pooled?.Count ?? 0;
             }

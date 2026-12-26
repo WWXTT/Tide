@@ -32,7 +32,7 @@ namespace SynergyUI
             { "苦痛仪典", RuleAuraComponents.BloodPact },     // 2026-10-07 用户改名（原血偿仪典）
             { "丰盈仪典", RuleAuraComponents.HealOverflow },
             { "离散仪典", RuleAuraComponents.DamageCap },
-            { "归土仪典", RuleAuraComponents.GraveyardPlay },
+            // 归土仪典（GraveyardPlay）2026-12-25 定稿版随墓地区移除整链删除——表行 7e8d4aa8/常量/结算块同批退役
             // 疾风仪典已删（2026-10-31 整链退役——常量/枚举位/算速口同批）
             // 纳川仪典（HandLimitNoFatigue）2026-12-15 整链删除——表行 0df10778/常量/枚举位/
             // 类型映射/修改链注册/合成器映射/训练卡同批退役

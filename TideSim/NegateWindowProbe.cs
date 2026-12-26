@@ -9,11 +9,13 @@ namespace TideSim
 {
     /// <summary>
     /// 两层无效·入栈时机拆分 探针（2026-12-23 P3，Tide_无效设计检查「发动无效/效果无效一字之隔后果差一整笔费用」）：
-    /// ① 发动无效=发动时连锁（普通发动窗 PlayCardInResponse）：火球被无效——**对方费用照付**（旧「不付费」废止）、无伤害、入墓；
+    /// ① 发动无效=发动时连锁（普通发动窗 PlayCardInResponse）：火球被无效——**对方费用照付**（旧「不付费」废止）、无伤害、进除外区；
     /// ② 效果无效不能在发动窗打（拒绝：只能在结算时连锁）；
     /// ③ 效果无效在结算窗打（DrainStack→ResolveStack 弹栈前开窗，AiResponder 代选）：火球被无效、无伤害、双方费用照付；
-    /// ④ 结算窗内效果无效被对方「发动无效」反制（窗内转普通发动窗）：效果无效入墓无效，火球照常结算 1 伤；
+    /// ④ 结算窗内效果无效被对方「发动无效」反制（窗内转普通发动窗）：效果无效进除外区且无效，火球照常结算 1 伤；
     /// ⑤ 无效果无效候选时不开窗（行为与旧版一致：火球照常 1 伤）。
+    /// 落点口径（2026-12-25 定稿版）：墓地已移除，被无效/结算完毕的法术一律进 **Zone.Exile**（除外区）——
+    /// 本探针所有「入墓」断言改读除外区；Setup 清手牌改送除外区。
     /// 用法：dotnet run --project TideSim -- --negate-window-probe
     /// </summary>
     internal static class NegateWindowProbe
@@ -66,7 +68,7 @@ namespace TideSim
                 GameActions.DrainStack(core);
                 Assert(o2.Life == life0, $"① 发动无效：无伤害（life {life0}→{o2.Life}）");
                 Assert(w1.Values.Sum() == total1 - 1, $"① 发动无效：**对方费用照付**（火球 1 红实扣；钱包 {total1}→{w1.Values.Sum()}）");
-                Assert(core.ZoneManager.GetCards(o1, Zone.Graveyard).Contains(fbA), "① 火球入墓");
+                Assert(core.ZoneManager.GetCards(o1, Zone.Exile).Contains(fbA), "① 火球进除外区");
                 Teardown();
 
                 // ---------- ② 效果无效不能在发动窗打 ----------
@@ -77,7 +79,7 @@ namespace TideSim
                 Assert(GameActions.PlayCard(core, o1, fbB, new List<Entity> { o2 }), "② 火球B打出");
                 bool playedNe = GameActions.PlayCardInResponse(core, o2, neB, new List<Entity> { fbB }, 0, out var r2);
                 Assert(!playedNe && (r2 ?? "").Contains("结算时连锁"), $"② 发动窗内效果无效被拒（{r2 ?? "竟然成功"}）");
-                Assert(!core.ZoneManager.GetCards(o2, Zone.Graveyard).Contains(neB), "② 效果无效仍在手（未入栈）");
+                Assert(!core.ZoneManager.GetCards(o2, Zone.Exile).Contains(neB), "② 效果无效仍在手（未入栈）");
                 Teardown();
 
                 // ---------- ③ 效果无效在结算窗打 ----------
@@ -100,11 +102,11 @@ namespace TideSim
                 }
                 finally { ResponseWindowService.AiResponder = null; }
                 Assert(inquiries >= 1, $"③ 结算窗开过（询问 {inquiries} 次）");
-                Assert(core.ZoneManager.GetCards(o2, Zone.Graveyard).Contains(neC), "③ 效果无效已入栈结算入墓");
+                Assert(core.ZoneManager.GetCards(o2, Zone.Exile).Contains(neC), "③ 效果无效已入栈结算进除外区");
                 Assert(o2.Life == life0, $"③ 效果无效：无伤害（life {life0}→{o2.Life}）");
                 Assert(w1.Values.Sum() == total1 - 1, $"③ 对方费用照付（火球 1 红实扣）");
                 Assert(w2.Values.Sum() == total2 - 3, $"③ 效果无效自身费用照付（蓝3；钱包 {total2}→{w2.Values.Sum()}）");
-                Assert(core.ZoneManager.GetCards(o1, Zone.Graveyard).Contains(fbC), "③ 火球入墓");
+                Assert(core.ZoneManager.GetCards(o1, Zone.Exile).Contains(fbC), "③ 火球进除外区");
                 Teardown();
 
                 // ---------- ④ 结算窗内效果无效被「发动无效」反制 ----------
@@ -122,8 +124,8 @@ namespace TideSim
                     GameActions.DrainStack(core);
                 }
                 finally { ResponseWindowService.AiResponder = null; }
-                Assert(core.ZoneManager.GetCards(o2, Zone.Graveyard).Contains(neD), "④ 效果无效已入墓（被发动无效）");
-                Assert(core.ZoneManager.GetCards(o1, Zone.Graveyard).Contains(naD), "④ 发动无效已入墓");
+                Assert(core.ZoneManager.GetCards(o2, Zone.Exile).Contains(neD), "④ 效果无效已进除外区（被发动无效）");
+                Assert(core.ZoneManager.GetCards(o1, Zone.Exile).Contains(naD), "④ 发动无效已进除外区");
                 Assert(o2.Life == life0 - 1, $"④ 火球照常结算 1 伤（life {life0}→{o2.Life}）");
                 Teardown();
 
@@ -159,7 +161,7 @@ namespace TideSim
             foreach (var p in new[] { o1, o2 })
             {
                 foreach (var h in core.ZoneManager.GetCards(p, Zone.Hand).ToList())
-                    core.ZoneManager.MoveCard(h, p, Zone.Hand, Zone.Graveyard);
+                    core.ZoneManager.MoveCard(h, p, Zone.Hand, Zone.Exile); // 清手牌（2026-12-25：墓地移除→除外区）
                 var pool = core.ElementPool.GetPool(p);
                 foreach (ManaType t in Enum.GetValues(typeof(ManaType)))
                     pool.TempElements[t] = 99;

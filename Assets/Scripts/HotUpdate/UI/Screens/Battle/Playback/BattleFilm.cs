@@ -19,7 +19,7 @@ namespace SynergyUI
         PhaseWindow,       // 阶段窗（准备 / 主 / 结束等「…阶段开始窗口」：0 速伪栈对象，只开优先权窗）
         CardCast,          // 整卡施放（打进栈的牌）
         ActivatedAbility,  // 起动式异能（场上单位的主动效果）
-        StateAction,       // 状态动作（SBA 伪对象：尸体送墓 / 判负）
+        StateAction,       // 状态动作（SBA 伪对象：尸体送除外区 / 判负；2026-12-25 墓地移除）
         AttackDeclaration, // 攻击宣言（恒线上——战斗演出必须独占）
         GuardDeclaration,  // 守卫宣言（恒线上——同上）
         PhaseTriggered,    // 阶段 / 回合开始·结束时触发的效果（触发事件是 PhaseStart / PhaseEnd / TurnStart / TurnEnd）
@@ -100,7 +100,7 @@ namespace SynergyUI
         Death,         // 效果死亡演出（碎裂+消灭族飞行）
         DeathHold,     // 效果死亡预持（PreOps——防对账抢先销毁尸体）
         Arrival,       // 入场粒子汇聚（CastPlayed）
-        Paid,          // 法术扣费粒子（打出实付→施放者角色格）
+        Paid,          // 奇迹扣费粒子（打出实付→施放者角色格）
         Fatigue,       // 疲劳受击（红闪脉冲+浮字）
         CounterFloat,  // 属性指示物浮字（白名单在执行侧过滤）
         CounterBurst,  // 赋予指示物爆发粒子
@@ -111,7 +111,9 @@ namespace SynergyUI
         PhaseAnnounce, // 阶段播报（HUD 阶段格）
         DrawFlyIn,     // 抽卡飞入（卡堆脉冲+扇区起点武装——轮外自然抽/轮内效果抽都录；PreOps 先于 View 建 新卡）
         LandPulse,     // 放地入池短闪（L2-2·2026-11-13 阶段4）：对应元素地格顶面一枚小 Hit 件（Tint=锁定色）
-        Depart,        // 离场微拖尾（L2-2）：弃牌/牌库弃置/除外——起点（战场格/牌堆顶）→对应漩涡一枚灰 Orb（Reason 0=墓地 1=除外；战场→墓归死亡链不播）
+        Depart,        // 离场微拖尾（L2-2）：弃牌/牌库弃置/放逐——起点（战场格/牌堆顶）→除外漩涡一枚灰 Orb
+                        //（Reason 固定 1=除外；旧 0=墓地随 2026-12-25 墓地移除作废，执行端不再分流；
+                        //  战场→除外区的死亡移区归死亡链不播——投影器按 CardDestroyEvent 登记 Rid 防双播）
         ValueFloat,    // 值浮字统一入口（2026-11-13 战场数值 P2·§4.3）：Text=拼好的短标签（含符号），Amount=差值，Polarity=+1 增益/-1 减益/0 中性；不占视觉门
         Activate,      // 效果发动浮起扩张（2026-12-13）：Target=发动来源的场上单位（主动/触发效果结算步），单位整体浮起放大、
                        // 本帧效果演完落回。由 LocalFilmSource.OnStepResolved 按步帧挂（不出自投影器事件钩子）；
@@ -159,7 +161,7 @@ namespace SynergyUI
         public FxRef Source, Target;
         public int Amount;
         public int Tint = -1;                 // ManaType，-1=无（捕获时已解析好颜色）
-        public int CastX = -1, CastZ = -1;    // 法术位（-1=无）
+        public int CastX = -1, CastZ = -1;    // 奇迹位（-1=无）
         public int Reason;                    // DestroyReason / GameOverReason / PhaseType 等
         public bool Flag;                     // Success / blessing / debuff / IsAdd
         public int D1, D2, Threshold;         // 拼抢=双方舍弃费用 / 运势=骰值

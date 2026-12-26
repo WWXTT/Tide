@@ -15,15 +15,15 @@ namespace SynergyUI
     {
 
         /// <summary>死亡退场演出（战斗编舞与通用死亡同路径；2026-10-17 定案：砍掉滚墓与墓上
-        /// 自旋段，退场不再去墓地格）：生物=倒地（非人形=碎裂散落【部件抛物线散落】；人形=死亡片段，
-        /// 2026-12-09）后驻留 IUnitAnimator.DeathHoldSeconds 即收；无 rig 单位（结界等）暂无碎裂，
+        /// 自旋段，退场原地收——墓地格已于 2026-12-25 整删）：生物=倒地（非人形=碎裂散落【部件抛物线散落】；人形=死亡片段，
+        /// 2026-12-09）后驻留 IUnitAnimator.DeathHoldSeconds 即收；无 rig 单位（建筑等）暂无碎裂，
         /// 整身原地沉降入板面消失。人形的死亡片段按**最后一击的来向**选（2026-12-13 定向倒地：
         /// IUnitAnimator.PlayHitFrom 记下来向，DeathBlowMemorySeconds 内倒地沿用；没挨过击/隔太久=随机）。
         /// 中途复活
         /// （v.Dead 翻回）/拆屏即中止并释放 hold（体型朝向与站位复原交还对账）；退场完
         /// RetireUnit 自清。2026-10-17 可忽略表演定案：**纯装饰不占视觉在途门**——逻辑上卡早已
-        /// 入墓（SBA 结算即完成），退场动画期间玩家/AI 照常行动（立即发动墓地相关效果在墓地里
-        /// 找得到目标）；调用方 fire-and-forget。</summary>
+        /// 入除外区（SBA 结算即完成；2026-12-25 墓地移除），退场动画期间玩家/AI 照常行动（立即发动
+        /// 除外区相关效果在除外区找得到目标）；调用方 fire-and-forget。</summary>
         public async UniTask PlayDeathExitAsync(uint id, int owner)
         {
             // 可忽略表演：不 BeginVisual——不阻塞 AI 节奏等待/结束回合守卫（战斗主序列/受击等
@@ -43,7 +43,7 @@ namespace SynergyUI
             }
             else
             {
-                // 结界等无 rig 单位：暂无碎裂，整身沉降入板面后收
+                // 建筑等无 rig 单位：暂无碎裂，整身沉降入板面后收
                 finished = await SinkUnderBoardAsync(v, DeathSinkSeconds);
             }
             if (finished)

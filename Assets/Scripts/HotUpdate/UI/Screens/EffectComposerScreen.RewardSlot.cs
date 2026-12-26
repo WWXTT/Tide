@@ -453,7 +453,7 @@ namespace SynergyUI
             bg.color = UiStyle.PanelBg;
             UiKit.Size(badge, fw: 1f);
             var text = UiKit.Label("text", badge, step.kind == 2
-                ? $"抉择步骤（kind=2）——2026-10-31 P12 已退役：法术多主动效果在施放时择一，此遗留数据不生效"
+                ? $"抉择步骤（kind=2）——2026-10-31 P12 已退役：奇迹多主动效果在施放时择一，此遗留数据不生效"
                 : $"步骤 kind={step.kind}（只读）",
                 RowSmallSize, UiStyle.TextBody, wrap: true);
             UiKit.Size(text, fw: 1f);

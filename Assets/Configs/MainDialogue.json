@@ -10,7 +10,6 @@
         { "label": "我是谁？", "next": "who", "requires": "loggedOut", "once": true },
         { "label": "你是谁？", "next": "you", "once": true },
         { "label": "我应该做什么？", "next": "todo_start", "progress": [
-            { "when": "neuralBeaten", "nexts": ["todo_model", "todo_done"] },
             { "when": "tutorialDone", "next": "todo_done" },
             { "when": "tutorialGraduation", "next": "todo_stuck" },
             { "when": "tutorialEarly", "next": "todo_start" }

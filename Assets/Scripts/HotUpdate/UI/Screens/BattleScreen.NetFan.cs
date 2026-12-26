@@ -85,7 +85,7 @@ namespace SynergyUI
         /// <summary>网络逐卡可发动（2026-10-28 可用性精确化，取代「主阶段全亮」近似）：
         /// 费用任一模式可付（快照每色可用量）+ 永久物另需单位区空格——同本地 CardCastableNow
         /// 口径；数据源=快照（WalletByColor/单位占用），服务器仍真校验（Error+toast 兜底）。
-        /// 已知近似：法术锚价（SpellCastAnchor 绑引擎卡实例）未并入，法术显示偏亮由服务器拒兜底。</summary>
+        /// 已知近似：奇迹锚价（SpellCastAnchor 绑引擎卡实例）未并入，奇迹显示偏亮由服务器拒兜底。</summary>
         private bool NetCardCastableNet(BattleCardView card)
         {
             var data = DataOf(card);
@@ -96,13 +96,13 @@ namespace SynergyUI
                 ok = NetCanAfford(data, i);
             if (!ok) return false;
             if (data.Supertype != Cardtype.Spell)
-                return NetEmptyUnitCells().Count > 0; // 永久物=单位区空格（法术恒自动落位；2026-12-03 无场地豁免）
+                return NetEmptyUnitCells().Count > 0; // 永久物=单位区空格（奇迹恒自动落位；2026-12-03 无场地豁免）
             return true;
         }
 
         /// <summary>网络可付判定：恒推导费用账单 vs 快照每色可用量（WalletByColor=
-        /// GetAvailableManaCount：钱包+未横置地牌现取现用合计）。Any（万能货币）由付完
-        /// 本色后的盈余垫付（链尾垫付同口径）。</summary>
+        /// GetAvailableManaCount：钱包+未横置地牌现取现用合计）。逐色够付即可——
+        /// Any（万能货币）垫付已于 2026-12-25 随 ManaType.Any 删除，账单不再含「任意」位。</summary>
         private bool NetCanAfford(CardData data, int modeIndex)
         {
             var d = _view;
@@ -110,15 +110,12 @@ namespace SynergyUI
             var bill = ElementPaymentValidator.NormalizeBill(CardCostService.GetRuntimeCost(data, modeIndex));
             if (bill.Count == 0) return true;
             var avail = d.Self.WalletByColor;
-            int surplus = 0;
             foreach (var kv in bill)
             {
-                if (kv.Key == ManaType.Any) continue;
                 int have = (int)kv.Key >= 0 && (int)kv.Key < avail.Length ? avail[(int)kv.Key] : 0;
                 if (kv.Value > have) return false;
-                surplus += have - kv.Value;
             }
-            return !bill.TryGetValue(ManaType.Any, out var anyNeed) || anyNeed <= surplus;
+            return true; // 彩元素已删（2026-12-25）：无「任意」需求位，逐色够付即可
         }
 
         private bool NetFanCanPlaceLand(HandFanCard fan)
@@ -148,7 +145,7 @@ namespace SynergyUI
         }
 
         /// <summary>网络「使用」点击（2026-11-01 上卡·SpUse 退役）：
-        /// 多主动法术按卡面效果行选中模式（selectedMode 上行）。服务器终审一切。</summary>
+        /// 多主动奇迹按卡面效果行选中模式（selectedMode 上行）。服务器终审一切。</summary>
         private void NetOnFanUse(HandFanCard fan)
         {
             var card = NetHandViewOf(fan);
@@ -163,10 +160,10 @@ namespace SynergyUI
             NetUseCardAsync(card, fan.SelectedEffectMode).Forget();
         }
 
-        /// <summary>网络出牌：模式抉择（Region）→ 永久物（生物/结界）
+        /// <summary>网络出牌：模式抉择（Region）→ 永久物（生物/建筑）
         /// 棋盘选格（光圈候选，同本地交互——钉 NetCellPins 随快照生效）→ IntentPlayCard
-        ///（目标 null=结算期反问回弹）。法术恒自动落位（B4 定案）；选格钉=客户端表现层权威
-        ///（快照不承载坐标）。2026-11-01 抉择上卡：多主动法术不再弹
+        ///（目标 null=结算期反问回弹）。奇迹恒自动落位（B4 定案）；选格钉=客户端表现层权威
+        ///（快照不承载坐标）。2026-11-01 抉择上卡：多主动奇迹不再弹
         /// 「选择要发动的效果」Region 窗——模式=卡面效果行直选（selectedMode，同本地口径）；
         /// 永久物多模式照旧弹窗。）</summary>
         private async UniTaskVoid NetUseCardAsync(BattleCardView card, int selectedMode = 0)
@@ -197,12 +194,12 @@ namespace SynergyUI
                 }
             }
 
-            // 2026-12-03 场地概念移除：所有永久物（生物/结界）都走单位区选格，不再有场地卡固定落位。
-            // 永久物（2026-10-28 用户反馈：结界/生物不再 first-free 自动落位）——棋盘选格后发
+            // 2026-12-03 场地概念移除：所有永久物（生物/建筑）都走单位区选格，不再有场地卡固定落位。
+            // 永久物（2026-10-28 用户反馈：建筑/生物不再 first-free 自动落位）——棋盘选格后发
             if (data.Supertype != Cardtype.Spell && !await NetPickUnitCellAsync(card)) return;
 
             // v19 落格上行：选格结果（观察者坐标）→ 绝对坐标（ViewerSeat==1 镜像换算）随 intent 携带；
-            // 服务端校验（己方单位格+空格）后 PinCard 权威钉格、快照回传实际格。法术恒 -1。
+            // 服务端校验（己方单位格+空格）后 PinCard 权威钉格、快照回传实际格。奇迹恒 -1。
             int cellX = -1, cellZ = -1;
             if (_netPickX >= 0)
             {
@@ -211,7 +208,7 @@ namespace SynergyUI
                 if (viewerSeat == 1) (x, z) = BoardLayout.MirrorSeat(x, z); // 观察者→绝对
                 cellX = x; cellZ = z;
             }
-            _netPickX = _netPickZ = -1; // 消费即清（防下张法术误带）
+            _netPickX = _netPickZ = -1; // 消费即清（防下张奇迹误带）
 
             _netClient.Send(NetworkMessageType.IntentPlayCard, new MsgIntentPlayCard
             {

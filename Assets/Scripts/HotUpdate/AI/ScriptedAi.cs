@@ -20,7 +20,7 @@ namespace SynergyUI
     /// <summary>
     /// 教学固定策略驱动器（2026-10-02 教学模式）：按 TutorialConfig.aiScript 逐回合精确执行机器人动作——
     /// 与 SimpleAI 的动作耗尽相反：剧本说什么做什么，多余动作一概不做（教学节奏完全可控）。
-    /// 时序镜像 SimpleAI.TakeTurnAsync：跳产元素阶段 → 逐条执行剧本（出牌前横置全部元素；出牌默认
+    /// 时序镜像 SimpleAI.TakeTurnAsync：跳产元素阶段 → 逐条执行剧本（出牌费用由付费步系统自动横置地牌；出牌默认
     /// DrainStack 直接结算，action.awaitResponse=true 时改 await SettleResponseWindowAsync 给人类
     /// 响应窗——2026-12-15 教学二法术速度演示；攻击后 await SettleResponseWindowAsync）→ 排干栈 → 结束回合。
     /// 找牌口径：按 Card.ID 定位（实例 ID 唯一——教学同 id 多张经 Seeder 摆场唯一化
@@ -185,28 +185,13 @@ namespace SynergyUI
                         target = ResolveEntity(core, me, action.fallback); // 首选目标已死/离场回落（考验：6/6 死→转攻角色）
                     if (target == null) return LogResult(action, false, $"目标不可解析：{action.target}");
                     if (!GameActions.DeclareAttack(core, me, attacker, target))
-                        return LogResult(action, false, "攻击宣言被拒（资格/横置/守卫）");
+                        return LogResult(action, false, "攻击宣言被拒（资格/体力/守卫）");
                     await GameActions.SettleResponseWindowAsync(core); // 速度0开窗：人类玩家可响应
                     return true;
                 }
-                case "skill":
-                {
-                    // 2026-11-15 目标选择对齐：targets 与人类「结算帧选择窗」同口径下发——
-                    // 脚本可精确指定祭哪几张/选哪几个（缺省/"auto"=引擎按策略代选，行为同旧）。
-                    // mode=效果序号（法术多模式抉择；技能 2026-11-29 起恰好 1 效果，恒 0）；动态数量按目标张数计 N。
-                    var skillCard = HeroSkillSystem.ResolveSkillCard(core, me);
-                    var effects = skillCard != null ? HeroSkillSystem.SkillEffectsOf(skillCard) : null;
-                    var def = effects != null && effects.Count > 0
-                        ? effects[Math.Clamp(action.mode, 0, effects.Count - 1)] : null;
-                    var targets = ResolveTargets(core, me, action.targets, skillCard, def, out var zfSkill);
-                    if (zfSkill && (targets == null || targets.Count == 0))
-                        return LogResult(action, false, "区域令牌失败（组不存在/def 缺失）——不回落代选");
-                    var counts = BuildDynamicCounts(def, targets?.Count ?? 0);
-                    bool ok = GameActions.ActivateHeroSkill(core, me,
-                        Math.Max(0, action.mode), targets, counts, out var skillReason);
-                    if (ok) GameActions.DrainStack(core);
-                    return LogResult(action, ok, skillReason ?? "英雄技能被拒（费用/横置/沉默/已用）");
-                }
+                // case "skill"（英雄技能发动）已随 2026-12-25 定稿版移除角色技能系统删除
+                //（HeroSkillSystem / GameActions.ActivateHeroSkill 整链退役）；存量剧本无该动作，
+                // 万一出现落下方 default「未知动作类型」告警。
                 case "activate":
                 {
                     // 场上卡主动效果宣动（2026-10-19 第二课连锁教学）：card=场上卡 id（action.card 复用），
@@ -233,7 +218,7 @@ namespace SynergyUI
                         return LogResult(action, false, "区域令牌失败（组不存在/def 缺失）——不回落代选");
                     var actCounts = BuildDynamicCounts(def, actTargets?.Count ?? 0);
                     if (!GameActions.ActivateEffect(core, me, def, source, actTargets, actCounts, 0, out var actReason))
-                        return LogResult(action, false, actReason ?? "主动效果宣动被拒（主阶段/横置/速度门）");
+                        return LogResult(action, false, actReason ?? "主动效果宣动被拒（主阶段/体力/速度门）");
                     await GameActions.SettleResponseWindowAsync(core); // 连锁窗口：人类玩家可响应
                     return true;
                 }
@@ -244,7 +229,7 @@ namespace SynergyUI
                     var creature = FindOnBattlefield(core, me, action.card);
                     if (creature == null) return LogResult(action, false, $"场上无 {action.card}");
                     return LogResult(action, GameActions.TapCreatureForElement(core, me, creature),
-                        "生物产色被拒（横置/无地牌特性/引导闸）");
+                        "生物产色被拒（体力不足/无地牌特性/引导闸）");
                 }
                 // "playgrave" 已随 2026-10-30 归土改版整删（墓地视手牌使用退役——归土=回合末自动复活；
                 // 无存量教学脚本引用该动作）
@@ -341,7 +326,8 @@ namespace SynergyUI
     }
     /// <summary>
     /// 纯空过木桩驱动（2026-11-15 用户定案回滚：木桩 0 档=全让过——不动作、不产色、不响应）：
-    /// 回合=排干在途栈（双 Pass=自动拒绝连锁）→ 直接结束回合（引擎回合末自动弃牌到手牌上限）。
+    /// 回合=排干在途栈（双 Pass=自动拒绝连锁）→ 直接结束回合（原「引擎回合末自动弃牌到手牌上限」
+    /// 已随 2026-12-25 取消手牌上限删除）。
     /// 与 SimpleAI 的"动作耗尽启发"相对——本驱动一个动作都不做。
     /// </summary>
     public sealed class PassiveDummyAi : IAiTurnDriver

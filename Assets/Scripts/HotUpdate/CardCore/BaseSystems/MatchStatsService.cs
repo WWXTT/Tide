@@ -51,7 +51,7 @@ namespace CardCore
         public const string CardsPlayed = "CardsPlayed";                 // 使用卡牌次数（使用宣言）
         public const string EffectsStarted = "EffectsStarted";           // 已发动的效果数（主动+自动；
                                                                          // 2026-11-29「本回合的第一个效果」门读它）
-        public const string SpellsCast = "SpellsCast";                   // 施放法术次数
+        public const string SpellsCast = "SpellsCast";                   // 施放奇迹次数
         public const string DamageDealt = "DamageDealt";                 // 造成伤害量（点）
         public const string DamageTaken = "DamageTaken";                 // 受到伤害量（点）
         public const string ElementsSpent = "ElementsSpent";             // 支付元素总量
@@ -167,7 +167,7 @@ namespace CardCore
                && _standbyDrawn.TryGetValue(player, out var set) && set.Contains(card);
 
         /// <summary>记一次效果发动（2026-11-29「本回合的第一个效果」门的数据源）：
-        /// **主动与自动都算**（法术/激活/响应/事件触发各一次），一个 EffectInstance 恰好一次——
+        /// **主动与自动都算**（奇迹/激活/响应/事件触发各一次），一个 EffectInstance 恰好一次——
         /// 由 <c>EffectExecutor.ExecuteAsync</c> 在结算入口记，早于该效果自身的门判定（故门读到 1=自己
         /// 就是本回合第一个）。被发动无效（NegateActivation）的也记：发动本身已经发生。</summary>
         public void RecordEffectStarted(Player player) => Add(player, EffectsStarted, 1);

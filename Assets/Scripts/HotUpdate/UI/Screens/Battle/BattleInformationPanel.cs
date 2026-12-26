@@ -14,8 +14,8 @@ namespace SynergyUI
 {
     /// <summary>
     /// Information 区域卡查阅窗（2026-11-03 战场UI改版；2026-12-15 Select 浏览面板删除后统一承接
-    /// 全部区域查阅——墓地/除外/牌组/手牌、地牌格与发动中栈源）：BattleUI.prefab 的 Information 节点
-    /// （btn-hide + viewport/content/ACard 模板——用户烘焙，与 Select 同位同尺寸）。点墓地/除外/
+    /// 全部区域查阅——除外/牌组/手牌、地牌格与发动中栈源；墓地入口 2026-12-25 随墓地区移除）：BattleUI.prefab 的 Information 节点
+    /// （btn-hide + viewport/content/ACard 模板——用户烘焙，与 Select 同位同尺寸）。点除外/
     /// 有地牌的元素格列出该区域卡（非交互全卡面，BattleFaceScale 战场尺寸）：
     /// - btn-hide=整窗关闭（区别于 Select 的 btn-hide 收 viewport 不关窗）；
     /// - 与 Select 的互斥由屏侧收口（BattleScreen）：Select 被选择/文本/下拉/预览占用或
@@ -25,7 +25,7 @@ namespace SynergyUI
     /// </summary>
     internal sealed class BattleInformationPanel
     {
-        private readonly Func<GameCore> _core;                     // 区域卡重拉（墓地/除外）
+        private readonly Func<GameCore> _core;                     // 区域卡重拉（除外/牌组/手牌）
         private readonly Func<int, List<BattleCardView>> _landsOf; // ownerIdx→该方场上地牌（地牌格查阅）
         private readonly List<ACardView> _pool = new List<ACardView>();
 
@@ -96,7 +96,7 @@ namespace SynergyUI
             _node.gameObject.SetActive(false);
         }
 
-        /// <summary>开区域（墓地/除外）。重复开=按最新来源重列。</summary>
+        /// <summary>开区域（除外/牌组/手牌）。重复开=按最新来源重列。</summary>
         public void OpenZone(Zone zone, Player owner, bool ownerIsOpp)
         {
             if (_node == null || _content == null) return;
@@ -143,7 +143,7 @@ namespace SynergyUI
         }
 
         /// <summary>按来源重拉重列（屏侧 RefreshInformation 联动——查看期间区域变动对账；未开零开销）。
-        /// 正背面规则（2026-11-03 定案）：墓地/除外/己方手牌=正面；牌组（双方）与对方手牌=隐藏区，
+        /// 正背面规则（2026-11-03 定案）：除外/己方手牌=正面；牌组（双方）与对方手牌=隐藏区，
         /// 卡背展示——被展示卡（RevealRules.Exposed）翻正面含状态（指示物芯片随 ACardView 全卡面）。</summary>
         public void Refresh()
         {
@@ -221,8 +221,7 @@ namespace SynergyUI
         }
 
         private static string ZoneZh(Zone zone)
-            => zone == Zone.Graveyard ? "墓地"
-            : zone == Zone.Exile ? "除外区"
+            => zone == Zone.Exile ? "除外区" // Zone.Graveyard 墓碑位（2026-12-25 墓地移除）不再有卡落入，不设分支
             : zone == Zone.Deck ? "牌组"
             : zone == Zone.Hand ? "手牌"
             : zone.ToString();

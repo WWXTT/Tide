@@ -17,7 +17,7 @@ namespace SyntyModels
     /// （短柄贴柄尾 / 长柄握 60% 处 / 双头剑握中点），2026-12-09 用户定案全系列统一——相对 Hand_R 的本地位置
     /// <see cref="WeaponLocalPosition"/>、本地欧拉角 <see cref="WeaponLocalEuler"/>。
     ///
-    /// 材质：包里 Materials/Alts 的 Built-in Standard 材质在 URP 下渲染成粉色。修法同结界建筑
+    /// 材质：包里 Materials/Alts 的 Built-in Standard 材质在 URP 下渲染成粉色。修法同建筑建筑
     /// （BuildingLibraryBuilder）——变体渲染器的材质槽改指 URP Lit 副本（&lt;原名&gt;_URP.mat，目录
     /// BuildingLibraryBuilder.MaterialDir；已有则复用，同一材质全库只留一份副本）。只处理工程内 Assets/ 下的
     /// 材质；非活动渲染器上的空槽（Unity 默认材质）不渲染，不动，自检里只计数。
@@ -206,7 +206,7 @@ namespace SyntyModels
             public bool Reuse;
         }
 
-        /// <summary>逐个生物变体：渲染器材质槽里 URP 下不出图的工程内材质 → 改指 URP Lit 副本（同结界建筑的
+        /// <summary>逐个生物变体：渲染器材质槽里 URP 下不出图的工程内材质 → 改指 URP Lit 副本（同建筑建筑的
         /// ConvertMaterial：Building/&lt;原名&gt;_URP.mat 已有则复用，没有则按 Standard→URP Lit 新建）。
         /// 只写材质槽的覆盖项，不重存整份变体。</summary>
         public static string FixMaterials(bool apply)
@@ -402,7 +402,7 @@ namespace SyntyModels
 
         /// <summary>把 <see cref="BowAssignments"/> 里的模型换成弓：删掉手骨下已有的 Weapon，在 <see cref="BowHandBoneName"/>
         /// 下建 Weapon（弓体）+ WeaponString（弦）两个节点，位姿 = <see cref="BowLocalPosition"/> / <see cref="BowLocalEuler"/>，
-        /// 材质 = 弓包贴图的 URP Lit 副本（同结界建筑/生物材质的转法，Building/&lt;原名&gt;_URP.mat）。走
+        /// 材质 = 弓包贴图的 URP Lit 副本（同建筑建筑/生物材质的转法，Building/&lt;原名&gt;_URP.mat）。走
         /// PrefabUtility.LoadPrefabContents 隔离编辑 + SaveAsPrefabAsset 存回（原因同去武器）。幂等：已经是这把弓
         /// 且位姿到位的不动。</summary>
         public static string AssignBows(bool apply)
@@ -554,7 +554,7 @@ namespace SyntyModels
         [MenuItem("Tools/Synty模型/生物模型/11 Fantasy Rivals 整包入库（执行）")]
         public static void MenuPackApply() => Debug.Log(ImportPack(FantasyRivalsPlan, false, false));
 
-        /// <summary>按清单把源角色 prefab 做成库内变体（隔离预览场景里搭，不碰打开的场景；存法同结界建筑——
+        /// <summary>按清单把源角色 prefab 做成库内变体（隔离预览场景里搭，不碰打开的场景；存法同建筑建筑——
         /// InstantiatePrefab 后 SaveAsPrefabAsset，得到的是源 prefab 的变体）：
         ///   ① 摘掉别的角色的网格节点——这个包是「整套共用骨架」：每个角色 prefab 都带全组 10～11 个角色的蒙皮网格，
         ///      只激活自己那个。变体里把这些停用的根级网格节点摘掉，实例上就只有自己的网格（少 8～10 个停用的蒙皮渲染器）。
@@ -681,7 +681,7 @@ namespace SyntyModels
         public static void MenuPortraitApply() => Debug.Log(ImportPortraits(PortraitBatch, false, true));
 
         /// <summary>把 <see cref="PortraitSourceDir"/>/&lt;模型名&gt;.png 拷进各自的模型目录，导入设置对齐库里生物立绘
-        /// （模板与抄法同结界建筑：BuildingLibraryBuilder.PortraitTemplatePath / CopyPortraitSettings）。
+        /// （模板与抄法同建筑建筑：BuildingLibraryBuilder.PortraitTemplatePath / CopyPortraitSettings）。
         /// overwrite=false 时库里已有的只对齐设置、不覆盖图。</summary>
         public static string ImportPortraits(string[] names, bool dryRun, bool overwrite)
         {

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace SynergyUI
 {
     /// <summary>
-    /// 对战棋盘分区编码（2026-10-13 战场重做）：CellRole×Owner → 分区 id（0..15）。
+    /// 对战棋盘分区编码（2026-10-13 战场重做）：CellRole×Owner → 分区 id（0..24；墓地槽 2026-12-25 随墓地区移除停用）。
     /// 通路：BoardLayout → BattleHexBoard（运行时按 ZoneOf 取材质色逐格装配）→
     /// BattleStageDirector 装台 Mount。分区 id 语义在本类声明（单一事实源）；
     /// 配色=DefaultColor 运行时建 URP Lit 材质（后续材质资产化后归 Inspector 管）。
@@ -17,8 +17,10 @@ namespace SynergyUI
         /// 施放中的卡改在单位区空格落格呈现，固定发动格退役；原 Zone08/15 材质资产留盘不再消费）。</summary>
         public const byte EdgeRing = 1;
 
-        // 己方 P1(owner0)：2..8；对方 P2(owner1)：9..15。槽序=Unit/Land/Deck/Grave/Exile/Char/Act
-        //（Act 槽=8/15，2026-10-15 发动格拆除后无格映射，材质资产留盘不再消费、编号不回收）
+        // 己方 P1(owner0)：2..8；对方 P2(owner1)：9..15。槽序=Unit/Land/Deck/(Grave)/Exile/Char/Act
+        //（Act 槽=8/15，2026-10-15 发动格拆除后无格映射，材质资产留盘不再消费、编号不回收；
+        // Grave 槽=5/12，2026-12-25 定稿版墓地区移除后无格映射——ZoneOf 不再有 CellRole.Graveyard 分支，
+        // 材质资产 Zone05/12 留盘不再消费、编号不回收，Labels 位置保留防后续槽位错位）
         public const byte Owner0Base = 2;
         public const byte Owner1Base = 9;
 
@@ -53,13 +55,15 @@ namespace SynergyUI
         private static readonly string[] Labels =
         {
             "盘外背景", "边缘环",
-            "己方单位区", "己方地牌行", "己方卡组", "己方墓地", "己方除外", "己方角色", "己方发动",
-            "对方单位区", "对方地牌行", "对方卡组", "对方墓地", "对方除外", "对方角色", "对方发动",
+            "己方单位区", "己方地牌行", "己方卡组", "己方墓地(已删)", "己方除外", "己方角色", "己方发动",
+            "对方单位区", "对方地牌行", "对方卡组", "对方墓地(已删)", "对方除外", "对方角色", "对方发动",
             "己方临时元素", "对方临时元素",
             "己方技能格", "对方技能格", "中线行", "己方地牌上限", "对方地牌上限",
             "己方万能格(已删)", "对方万能格(已删)",
         };
 
+        // FileLabel 下标与分区号严格对位（材质资产 BattleTile_Zone{NN}_{段}.mat 文件名）：Grave 位保留字面
+        // "P1Grave"/"P2Grave" 仅为不再错位后段（Exile/Char/Act），该槽已无消费者——材质资产留盘待用户清理。
         private static readonly string[] FileLabels =
         {
             "Backdrop", "Edge",
@@ -112,7 +116,8 @@ namespace SynergyUI
         /// Extra 分支已随 CellRole.Extra 整删（2026-10-29 P11）——23/24 曾挂万能展示格（Any），
         /// 2026-12-23 D1 万能格整删后 23/24 无消费者；
         /// 场地格（Field）角色已随 2026-12-03 场地概念移除；2026-12-04 原 (1,2)/(6,4) 复用为单位格，
-        /// 走 CellRole.Unit → Zone02/Zone09 映射（25/26 编号留空不回收）。</summary>
+        /// 走 CellRole.Unit → Zone02/Zone09 映射（25/26 编号留空不回收）；
+        /// Graveyard 分支已随 2026-12-25 定稿版墓地区移除整删（枚举位已删；Zone05/12 无消费者）。</summary>
         public static byte ZoneOf(CellRole role, int owner)
         {
             if (role == CellRole.Edge) return EdgeRing;
@@ -123,7 +128,7 @@ namespace SynergyUI
                 case CellRole.Unit: slot = 0; break;
                 case CellRole.Land: slot = 1; break;
                 case CellRole.Deck: slot = 2; break;
-                case CellRole.Graveyard: slot = 3; break;
+                // slot 3（墓地）已随 2026-12-25 定稿版墓地区移除停用——Exile 仍固定 slot 4（Zone06/13 材质对位）
                 case CellRole.Exile: slot = 4; break;
                 case CellRole.Character: slot = 5; break;
                 default: return EdgeRing;

@@ -14,7 +14,7 @@ namespace SynergyUI
     /// 纯代码屏（PrefabName=null，UiKit 构建）——节点按名稳定（deck-row-*、btn-diff-*、
     /// lbl-preview 等），验证走层级/字符串断言（截图验收禁令口径）。
     /// 难度语义：电脑地牌槽曲线上移 N（封顶 10+N；2026-10-15 基值 7→10，旧「7+N 触顶14」废止）、
-    /// 电脑起手 = 起手基值+N（基值现 7：2026-11-15 定案 6→7；GameCore.InitGame 加成参数 +
+    /// 电脑起手 = 起手基值+N（基值=GameCore.OpeningHandSize 单源，2026-12-25 定稿版=5；GameCore.InitGame 加成参数 +
     /// ResourceCurve.ChallengeLandCurve）；九档全开自由选，战绩落 ChallengeProgressManager。
     /// </summary>
     public sealed class ChallengeScreen : UIScreen
@@ -112,7 +112,7 @@ namespace SynergyUI
             UiKit.Label("meta", row,
                 deck?.cardIds != null
                     ? DeckCountText(deck) + (tag.Length > 0 ? "·" + tag : "")
-                    : "30 张随机",
+                    : "40 张随机",
                 UiStyle.SmallSize, tag.Length > 0 ? UiStyle.DotRed : UiStyle.TextFaint);
 
             var rowBtn = row.gameObject.AddComponent<Button>();
@@ -172,8 +172,7 @@ namespace SynergyUI
         private void OnStart()
         {
             List<CardData> deck = null;
-            string skillCardId = null; // 玩家卡组的英雄技能标记（2026-10-07 卡牌化；随机兜底=null）
-            int skillEffectIndex = 0;
+            // 2026-12-25 定稿版：角色技能系统整链删除（原 skillCardId / skillEffectIndex 已无）
             List<DeckTokenBinding> tokenBindings = null; // P9b 衍生物槽绑定（随机兜底=null）
             if (_selectedDeckName != null)
             {
@@ -190,8 +189,6 @@ namespace SynergyUI
                 }
                 else
                 {
-                    skillCardId = data.skillCardId;
-                    skillEffectIndex = data.skillEffectIndex;
                     if (data.tokenBindings != null && data.tokenBindings.Count > 0)
                         tokenBindings = data.tokenBindings;
                 }
@@ -202,8 +199,6 @@ namespace SynergyUI
             BattleEntry.DummyTest = false;     // 同上清残留（防上次木桩局劫持挑战开局分支）
             BattleEntry.ChallengeDifficulty = _difficulty;
             BattleEntry.ChallengeDeck = deck; // null=StartLocalFan 兜底随机
-            BattleEntry.ChallengeSkillCardId = skillCardId;
-            BattleEntry.ChallengeSkillEffectIndex = skillEffectIndex;
             BattleEntry.ChallengeTokenBindings = tokenBindings; // P9b：与 ChallengeDeck 成对消费
             BattleStageDirector.EnterBattleAsync(() => Manager.Show<BattleScreen>()).Forget();
         }

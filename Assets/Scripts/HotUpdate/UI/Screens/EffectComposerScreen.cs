@@ -20,7 +20,7 @@ namespace SynergyUI
         /// 左=编辑栏（模式条+槽位区）/ 右=展示区（原子库 / 效果表双模式）+ 筛选。
         /// 2026-10-05 设置盒/数值区 prefab 静态化（tpl-slot 模板克隆）；2026-10-09 设置盒拆除：
         /// 发动参数=activate-bar 静态组（发动速度组 2026-10-15 退役删除——恒 0 不可改，速度语义
-        /// 移交法术提速份额/引擎光环），作用范围/目标数量/目标随机随逐原子目标制下沉每原子卡面行
+        /// 移交奇迹提速份额/引擎光环），作用范围/目标数量/目标随机随逐原子目标制下沉每原子卡面行
         ///（header.TargetKinds 恒空——各原子按自身表域独立解析）；选择模式/持续档/落区收口不再手编。
         /// 2026-10-07 持续行预制体化：atom-card/reward-slot 烘焙 aura-duration 行（「持续时间」+三档下拉），
         /// 仅赋予类（关键词/指示物原子）显示；代码生成 dd-dur 与光环槽持续回合数行退役。
@@ -289,25 +289,25 @@ namespace SynergyUI
         private static string TimingDescZh(TriggerTiming t) => t switch
         {
             TriggerTiming.OnPlay => "登场时：这张卡通过发动区检验、进入战场的那一刻（被无效则不触发）。",
-            TriggerTiming.OnDeath => "死亡时：这张卡死亡进墓地（亡语）。",
+            TriggerTiming.OnDeath => "死亡时：这张卡死亡进除外区（亡语；2026-12-25 定稿版墓地移除）。",
             TriggerTiming.OnDestroy => "被破坏时：这张卡因「破坏」死亡。",
             TriggerTiming.OnExile => "被除外时：这张卡被除外。",
-            TriggerTiming.OnReturnFromGraveyard => "从墓地回到战场时（复活）。",
+            // OnReturnFromGraveyard（18）2026-12-25 定稿版随墓地区移除删除——旧数据引用落默认文案
             TriggerTiming.OnLeaveBattlefield => "离场时：从战场去任何其他区域。",
-            TriggerTiming.OnDraw => $"抽牌时：你抽到牌的那一刻（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），结界每次扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）。",
+            TriggerTiming.OnDraw => $"抽牌时：你抽到牌的那一刻（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），建筑每次扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）。",
             TriggerTiming.OnStandbyPhase => "准备阶段：回合开始系统处理（自动抽牌/倒计时等）之后的第一个阶段——一回合一次，系数 1。",
-            TriggerTiming.OnDealDamage => $"造成伤害时：这张卡每次造成伤害（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），结界每次扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）。",
-            TriggerTiming.OnTakeDamage => $"受到伤害时：这张卡每次受到伤害（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），结界每次扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）。",
+            TriggerTiming.OnDealDamage => $"造成伤害时：这张卡每次造成伤害（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），建筑每次扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）。",
+            TriggerTiming.OnTakeDamage => $"受到伤害时：这张卡每次受到伤害（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），建筑每次扣 {CounterRules.AutoEffectDurabilityCost} 点耐久）。",
             TriggerTiming.OnTurnStart => "回合开始时：每回合的起点（早于准备阶段登记）——一回合一次，系数 1；与「准备阶段」同一回合窗口，先后不同。",
             TriggerTiming.OnTurnEnd => "回合结束时：每个回合结束的时点（一回合一次，系数 1）。",
             TriggerTiming.OnAttack => "攻击宣言时：这张卡宣言攻击（生物专属，一回合一次，系数 1）。",
-            TriggerTiming.OnAttacked => "被攻击时：这张卡被指定为攻击目标（生物/结界双宿主，一回合一次，系数 1）。",
+            TriggerTiming.OnAttacked => "被攻击时：这张卡被指定为攻击目标（生物/建筑双宿主，一回合一次，系数 1）。",
             TriggerTiming.OnBlockDeclare => "阻拦宣言时：阻拦被宣言（生物专属，一回合一次，系数 1）。",
-            TriggerTiming.OnCardPlayed => "使用卡牌时：使用宣言的时点（付费前，含法术；一回合多次——生物同批触发先入栈、批末横置（重置可再触发），结界扣耐久）。",
-            TriggerTiming.OnSpellCast => "施放法术时：有法术被使用（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），结界扣耐久）。",
+            TriggerTiming.OnCardPlayed => "使用卡牌时：使用宣言的时点（付费前，含奇迹；一回合多次——生物同批触发先入栈、批末横置（重置可再触发），建筑扣耐久）。",
+            TriggerTiming.OnSpellCast => "施放奇迹时：有奇迹被使用（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），建筑扣耐久）。",
             TriggerTiming.OnTap => "横置时：这张卡被横置（生物专属，一回合一次，系数 1）。",
             TriggerTiming.OnUntap => "重置时：这张卡被重置（生物专属，一回合一次，系数 1）。",
-            TriggerTiming.OnTargeted => "被指定为目标时：有效果以这张卡为目标（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），结界扣耐久）。",
+            TriggerTiming.OnTargeted => "被指定为目标时：有效果以这张卡为目标（一回合多次——生物同批触发先入栈、批末横置（重置可再触发），建筑扣耐久）。",
             TriggerTiming.OnOtherCreatureEnter => "其他生物进场时（这张卡自己进场不算）。",
             TriggerTiming.OnScry => "占卜时：任一玩家结算占卜（查看并排列牌库顶）的那一刻——双方占卜都触发。",
             TriggerTiming.OnCardCastSettled => "效果结算后：任一方施放的卡成功结算、且整条连锁结算完成的那一刻（双方施放都触发；被无效的施放不算）。",
@@ -317,10 +317,10 @@ namespace SynergyUI
         //（域内全取、费用×3=TargetCountAll；BindAtomTargetRow 按行域过滤 0——全域仅限战场/手牌）。
         // 选择模式由 目标数×各原子自身域 推导（CardEffectConverter）——不再手选。
         // 发动速度档 2023-10-15 退役：activate-bar/speed 组删除，新组合 BaseSpeed 恒 0
-        //（引擎 0 速语义完备见 SpeedSystem；速度>0 只剩法术提速份额与存量数据）
+        //（引擎 0 速语义完备见 SpeedSystem；速度>0 只剩奇迹提速份额与存量数据）
         // 2026-10-29 P9 作用次数下拉退役；2026-10-30 定案：效果无每回合生效次数上限，
         // 组合阶段不再有次数选项（take-effect 组隐藏）——2026-11-05 时机两档收敛（均 ×1），
-        // 2026-11-09 再拆生物专属档（攻/守/横置 ×1.5）；周期多次的价值由结界耐久经济承担，
+        // 2026-11-09 再拆生物专属档（攻/守/横置 ×1.5）；周期多次的价值由建筑耐久经济承担，
         // 生物专属多次由宿主自身行动承担，计价均不按次数加价。
         private static readonly int[] CountTiers = { 1, 2, 3, 0 };
         // 描述条文案（原子/奖励原子两处共用——面向新玩家白话口径，不谈名义值/锚点等内部概念）
@@ -346,4 +346,3 @@ namespace SynergyUI
                 || ComposerCatalog.IsDirectReferenceOnlyRow(r));
     }
 }
-

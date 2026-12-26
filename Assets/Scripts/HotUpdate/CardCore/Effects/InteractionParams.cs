@@ -35,7 +35,7 @@ namespace CardCore
         /// 直接进入墓地」，或玩家在落位窗主动选「直接进墓地（不选格）」——不弹/跳过选格、
         /// 不取消召唤/发动，结算期把本次召唤的衍生物直接放墓地。与 SummonCells 互斥：true 时
         /// handler 忽略落位计划。</summary>
-        public bool SummonToGrave;
+        public bool SummonToExile; // 原 SummonToGrave（2026-12-25 定稿版墓地移除：满场召唤直入除外区）
 
         /// <summary>宣言候选序号（动作特征 [16]，P1 v0.3）：DeclaredName 在该效果候选表的下标
         ///（0..15 钳位；-1=未设置）。由 LAE 展开时写入，仅随行特征消费（引擎不读）。</summary>

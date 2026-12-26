@@ -101,7 +101,7 @@ namespace CardCore
         {
             var copy = new Card { ID = GenerateCopyID(original.ID) };
 
-            // MTG：复制仅拷贝「可复制特征值」（印刷/基础特征），不含指示物、横置、伤害、控制权等运行时状态。
+            // MTG：复制仅拷贝「可复制特征值」（印刷/基础特征），不含指示物、体力、伤害、控制权等运行时状态。
             if (source.CopyStats)
             {
                 copy._power = original._power;

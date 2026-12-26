@@ -21,12 +21,12 @@ namespace CardCore
             _idMap = new Dictionary<string, EffectTemplate>();
             _allTemplates = new List<EffectTemplate>();
 
-            // --- 简单法术模板 ---
+            // --- 简单奇迹模板 ---
             AddTemplate(new EffectTemplate
             {
                 Id = "SimpleSpell",
-                DisplayName = "简单法术",
-                Description = "一张基础的法术卡效果，包含至少一个原子效果",
+                DisplayName = "简单奇迹",
+                Description = "一张基础的奇迹卡效果，包含至少一个原子效果",
                 RequiredSlots = new List<EffectTemplateSlot>
                 {
                     new EffectTemplateSlot

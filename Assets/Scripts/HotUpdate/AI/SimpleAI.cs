@@ -159,7 +159,7 @@ namespace SynergyUI
             // 治疗恢复族
             AtomicEffectType.Heal,
             AtomicEffectType.ReturnToHand, AtomicEffectType.SummonToken,
-            AtomicEffectType.ReturnFromGraveyard, AtomicEffectType.RecoverToHand,
+            AtomicEffectType.RecoverToDeck, // 苏生（ReturnFromGraveyard）2026-12-25 随墓地移除删除
             // 资源族（2026-10-11：Mine 已删；2026-10-23：Photosynthesis 已换 GainAnyElement——
             // 后者 2026-11-09 亦删，牺牲产出归临时元素族——2026-12-23 D1 起为临时灰）
             AtomicEffectType.Untap, AtomicEffectType.AddArmor, AtomicEffectType.AddTempArmor, // 临时护甲（2026-12-03）同护甲归有益
@@ -242,15 +242,13 @@ namespace SynergyUI
                 if (Environment.GetEnvironmentVariable("TIDE_DEBUG_LOOP") == "1")
                     Console.WriteLine($"[dbg-loop] T{core.TurnEngine.TurnNumber} round={i} pool={core.ElementPool.GetPooledCards(me).Count()} topUp={_strategy.WantsLandTopUp(core, me)}");
                 if (_strategy.WantsLandTopUp(core, me)) PlayLands(core, me);
-                // 出牌/技能源已 async 化（含出牌舞台等待）；`|` 非短路——每轮仍全试一遍再判进展
-                //（墓地出牌臂已随 2026-10-30 归土改版整删——归土=回合末自动复活，无 AI 动作位）
-                // 2026-11-01：绿套·成长期技能先于出牌（策略钩子 SkillBeforeCards）——1 费回春藤
-                // 会把绿地花光，技能（绿 3）就发不动了。
+                // 出牌源已 async 化（含出牌舞台等待）；`|` 非短路——每轮仍全试一遍再判进展
+                //（墓地出牌臂已随 2026-10-30 归土改版整删——归土=回合末自动复活，无 AI 动作位；
+                //  英雄技能臂 UseHeroSkillAsync 与策略钩子 SkillBeforeCards 已随 2026-12-25 定稿版
+                //  移除角色技能系统整链删除，本循环只剩 自愿桶/场上主动 + 出牌 两个动作源）
                 bool progress = DrainVoluntaryQueue(core)
                               | await ActivateBattlefieldAbilitiesAsync(core, me);
-                progress |= _strategy.SkillBeforeCards(core, me)
-                    ? (await UseHeroSkillAsync(core, me) | await PlayBestAffordableCardAsync(core, me))
-                    : (await PlayBestAffordableCardAsync(core, me) | await UseHeroSkillAsync(core, me));
+                progress |= await PlayBestAffordableCardAsync(core, me);
                 if (Environment.GetEnvironmentVariable("TIDE_DEBUG_LOOP") == "1")
                     Console.WriteLine($"[dbg-loop] T{core.TurnEngine.TurnNumber} round={i} progress={progress} pool={core.ElementPool.GetPooledCards(me).Count()}");
                 if (!progress) break;
@@ -302,31 +300,8 @@ namespace SynergyUI
                 }
             }
 
-            // 4.5 战斗间再动（2026-09-21 激励时机修复 + 2026-11-01 技能优先）：
-            //     先发动英雄技能（红=重整：解最高攻攻击者的横置，立刻再打一波），再补牌
-            //     （激励/火灵等只有在攻击者横置后才有候选）；随后第二波攻击让解横置者再动一次。
-            if (!core.IsGameOver)
-            {
-                bool actedAfterCombat = await UseHeroSkillAsync(core, me);
-                // 2026-11-15（用户口径）：技能发动成功后**回到主循环**——绿套 T3/T5 是
-                // 「牺牲 → 立刻补地 → 回收」，旧的「只补 3 张牌、不补地」会让回收永远差 1 费。
-                if (actedAfterCombat)
-                {
-                    for (int round = 0; round < MaxActionRounds && !core.IsGameOver; round++)
-                    {
-                        if (_strategy.WantsLandTopUp(core, me)) PlayLands(core, me);
-                        bool progress = DrainVoluntaryQueue(core) | await ActivateBattlefieldAbilitiesAsync(core, me);
-                        progress |= _strategy.SkillBeforeCards(core, me)
-                            ? (await UseHeroSkillAsync(core, me) | await PlayBestAffordableCardAsync(core, me))
-                            : (await PlayBestAffordableCardAsync(core, me) | await UseHeroSkillAsync(core, me));
-                        if (!progress) break;
-                        await SettleAfterAiActionAsync(core, me); // 阶段2：同主循环（A0）
-                        await PaceAsync();
-                    }
-                }
-                if (actedAfterCombat)
-                    await DoCombatAsync(core, me);
-            }
+            // 4.5 战斗间再动（原「先发动英雄技能 → 回主循环 → 第二波攻击」）已随 2026-12-25 定稿版
+            //     移除角色技能系统整链删除：该段的唯一触发源是英雄技能成功发动，技能退役后无入口。
 
             // 5. 收尾：排干栈（栈未空时 EndTurn 会被栈空守卫静默拒绝）→ 结束回合。
             //    游戏已结束则不再 EndTurn（避免"★ 游戏结束"之后又出现阶段推进）
@@ -515,56 +490,8 @@ namespace SynergyUI
             return true;
         }
 
-        /// <summary>英雄技能（2026-10-07 卡牌化：技能=构筑标记的结界卡）：在场/未横置/未沉默/
-        /// 费用可付由 HeroSkillSystem.ActivateAsync 统一守卫（含 lazy 回填）——此处只做策略筛选。
-        /// 2026-10-16 async 化：await 替代同步阻塞；技能非出牌——舞台仅 hold 1 秒节奏，无卡面/箭头。</summary>
-        private async Cysharp.Threading.Tasks.UniTask<bool> UseHeroSkillAsync(GameCore core, Player me)
-        {
-            bool want = _strategy.WantHeroSkill(core, me);
-            bool force = _strategy.ForceHeroSkill(core, me);
-            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
-                Console.WriteLine($"[dbg-skill] T{core.TurnEngine?.TurnNumber} want={want} force={force}");
-            if (!want && !force) return false;
-            bool allow = _strategy.AllowHeroSkillActivation(core, me);
-            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
-                Console.WriteLine($"[dbg-skill] T{core.TurnEngine?.TurnNumber} allow={allow}");
-            if (!allow) return false;
-
-            // 阶段4（2026-11-15 审计 §2.4）：技能效果恒 0（2026-11-29 起技能恰好 1 效果、不能抉择）；
-            // 阶段1闸（§1.2）改按**所选效果**判：含 AI 无法执行的原子（选格/无预置卡名）→ 不发动。
-            var skillCard2 = HeroSkillSystem.ResolveSkillCard(core, me);
-            var skillEffects = HeroSkillSystem.SkillEffectsOf(skillCard2);
-            int effectIndex = skillEffects.Count > 1 ? _strategy.PickHeroSkillEffect(core, me, skillEffects) : 0;
-            if (effectIndex < 0 || effectIndex >= skillEffects.Count) effectIndex = 0;
-            if (skillEffects.Count > 0 && UnsupportedForAi(skillEffects[effectIndex]))
-            {
-                LogUnsupportedSkip(skillEffects[effectIndex], $"skill#{effectIndex}");
-                return false;
-            }
-
-            // 2026-11-18 用户定案：技能目标由**策略**提供（绿套「牺牲」自管选牌）；SimpleAI 只做基础调用。
-            List<Entity> heroTargets = _strategy.HeroSkillTargets(core, me, effectIndex);
-            // P1 v0.3：技能含移动/宣言原子时构造交互参数（现役技能无此类原子，通道统一）
-            InteractionParams skillInter = null;
-            if (skillEffects.Count > 0
-                && !TryBuildInteraction(core, me, skillCard2, skillEffects[effectIndex], heroTargets, out skillInter))
-                return false;
-            var __bcSkill = ScriptBcRecorder.BeginAction(core, me, _board); // S3-2 拦截（未启用=null）
-            string skillFail = null;
-            var ok = heroTargets != null || skillInter != null
-                ? GameActions.ActivateHeroSkill(core, me, effectIndex, heroTargets, null, skillInter, out skillFail)
-                : await GameActions.ActivateHeroSkill(core, me, effectIndex);
-            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
-                Console.WriteLine($"[dbg-skill] T{core.TurnEngine?.TurnNumber} targets={heroTargets?.Count} ok={ok} reason={skillFail}");
-            ScriptBcRecorder.CommitHeroSkill(__bcSkill, me, effectIndex, heroTargets, ok); // S3-2（未启用=null 直通）
-            if (ok)
-            {
-                _strategy.OnHeroSkillActivated(core, me);
-                await StageHoldAsync(core);
-                await SettleAfterAiActionAsync(core, me); // 阶段2（2026-11-15 A0）：人类在场=开响应窗再结算
-            }
-            return ok;
-        }
+        // 英雄技能动作源（UseHeroSkillAsync）已随 2026-12-25 定稿版移除角色技能系统整链删除
+        //（HeroSkillSystem / GameActions.ActivateHeroSkill* / AiStrategy 八个技能虚钩同批退役）。
 
         /// <summary>发动引擎已入队的可选待发效果（触发式可选项，"把能发动的都发动"）。
         /// 控制器过滤（2026-10-20）：待发桶双方共享且 GetActivatableVoluntaryEffects 无视激活方——
@@ -824,13 +751,13 @@ namespace SynergyUI
                         if (spec.Atom != null && (spec.Atom.Type == AtomicEffectType.Sacrifice
                                                   || spec.Atom.Type == AtomicEffectType.Dormancy))
                         {
-                            // 候选先过**共享策略**（与 LAE/模型同一份 HeroSkillTargetPolicy）：
+                            // 候选先过**共享策略**（与 LAE/模型同一份 TargetOrderPolicy）：
                             // 牺牲排除归根 + 场上阿格洛斯；蛰伏只留池里未横置地。
                             // 不先过滤的话，策略拿到的原始候选会包含全池卡 → 实测把 12~21 张（含归根/
                             // 阿格洛斯）一起烧掉（2026-11-29 数据修复后首轮冒烟）。
                             var cands = spec.Atom.Type == AtomicEffectType.Sacrifice
-                                ? HeroSkillTargetPolicy.OrderSacrifice(core, me, spec.Candidates)
-                                : HeroSkillTargetPolicy.OrderDormancy(core, me, spec.Candidates);
+                                ? TargetOrderPolicy.OrderSacrifice(core, me, spec.Candidates)
+                                : TargetOrderPolicy.OrderDormancy(core, me, spec.Candidates);
                             var req = new TargetSelectionRequest
                             {
                                 Candidates = cands,
@@ -1047,7 +974,7 @@ namespace SynergyUI
             var opp = me.Opponent;
             if (opp == null) return;
             // 本回合整段跳过战斗（策略闸，默认 true 零变化；2026-12-04 红先手 T1 用法已于 2026-12-23 D2 撤销）。
-            // 三条调用路径（先手一波 / 主战斗 / 战后技能二波）都经本口，故只在这一处收口。
+            // 两条调用路径（先手一波 / 主战斗；战后技能二波已随 2026-12-25 英雄技能退役删除）都经本口，故只在这一处收口。
             if (!_strategy.WantCombat(core, me)) return;
             var battlefield = new List<Card>(core.ZoneManager.GetCards(me, Zone.Battlefield) ?? new List<Card>());
             // 攻击顺序（2026-11-01 解场定案）：按单位价值「(攻+血)/2」升序——便宜单位先动，
@@ -1143,7 +1070,8 @@ namespace SynergyUI
         // ======================================== 收尾 ========================================
 
         /// <summary>AI 动作后的结算（2026-11-15 审计 A0）：人类对手在场时走响应窗泵——人类可响应 AI 的
-        /// 出牌/场上主动/英雄技能（与攻击窗同权，修复「AI 排干栈跳过人类」的规则不对称）；无头/AI-vs-AI
+        /// 出牌/场上主动（与攻击窗同权，修复「AI 排干栈跳过人类」的规则不对称；英雄技能臂已随
+        /// 2026-12-25 定稿版退役）；无头/AI-vs-AI
         /// 仍走 DrainStack（同步、零行为变化——TakeTurn 同步路径不引入 await 死锁）。
         /// 泵因并发让路/异常未收口时兜底排干；别的泵在途时不抢排（ResponsePumpInFlight 闸）。</summary>
         private async Cysharp.Threading.Tasks.UniTask SettleAfterAiActionAsync(GameCore core, Player me)

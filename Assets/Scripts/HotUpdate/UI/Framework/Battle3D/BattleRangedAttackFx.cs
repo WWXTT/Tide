@@ -53,7 +53,7 @@ namespace SynergyUI
         // ---- 调参 ----
         /// <summary>箭矢飞行速度（世界米/秒）。棋盘邻格心距约 1.19 米。</summary>
         public const float BowSpeed = 22f;
-        /// <summary>法球飞行速度（世界米/秒）：比箭矢慢，同旧法术弹体 MagicOrb 的观感档。</summary>
+        /// <summary>法球飞行速度（世界米/秒）：比箭矢慢，同旧奇迹弹体 MagicOrb 的观感档。</summary>
         public const float StaffSpeed = 12f;
         /// <summary>飞行时长下限/上限（秒）：箭矢。近身不闪帧、远距不拖节拍。</summary>
         public const float BowFlyMin = 0.16f, BowFlyMax = 0.60f;
@@ -123,7 +123,7 @@ namespace SynergyUI
 
         /// <summary>按武器种类 + 模型名 + 攻击者主色认弹药（选型规则单源，编舞与回放同口径）。
         /// · 弓：先查 <see cref="BowArrowOverrides"/>；没点名的模型名含 scifi / junker = 科幻箭，其余 = 奇幻箭；
-        /// · 法杖：红 = 火焰、蓝 = 冰霜、绿 = 闪电、灰（或无主色）= 秘法——「颜色定效果本家」，与法术效果按
+        /// · 法杖：红 = 火焰、蓝 = 冰霜、绿 = 闪电、灰（或无主色）= 秘法——「颜色定效果本家」，与奇迹效果按
         ///   效果基准色/来源卡费用主色路由（BattleVfxFx）同一套四色口径；
         /// · 拳脚/剑 = None。</summary>
         public static RangedAmmo AmmoOf(WeaponKind weapon, string modelName, ManaType tint)
@@ -185,7 +185,7 @@ namespace SynergyUI
         }
 
         /// <summary>弹体飞行：在 from 放弹体（+Z 对准 to），匀速直线飞到 to 即销毁并返回 true——调用方到点结算
-        /// 命中。箭矢/法球不加速（与法术弹体 MagicOrb 的 easeIn 加速冲不是一个口径）。
+        /// 命中。箭矢/法球不加速（与奇迹弹体 MagicOrb 的 easeIn 加速冲不是一个口径）。
         /// scaledTime = true 走 Time.deltaTime（本地实时局：随 Time.timeScale，暂停系统生效）；false 走墙钟
         ///（回放：与 ArcMoveAsync 同为 realtime 驱动）。frozen 非空且返回 true 的帧不计时（编舞的连锁窗口期停帧）。
         /// 拆台/场景卸载（弹体已销）按已播返回 true——调用方照常结算命中，不触发双兜底。

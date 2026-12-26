@@ -196,7 +196,8 @@ namespace CardCore.Network
 
         // ======================================== 服务器侧 ========================================
 
-        /// <summary>校验客户端卡组提交：卡表全命中 + **唯一门**每卡组限 1 张（同名卡可重复——
+        /// <summary>校验客户端卡组提交：张数 40–60（2026-12-25 定稿版，GameCore.DeckMinCards/MaxCards 单源）+
+        /// 卡表全命中 + **唯一门**每卡组限 1 张（同名卡可重复——
         /// 2026-10-11 构筑规则③；同名范围光环 2026-12-03 起改警告制，不在服务器硬拦）+
         /// 效果/原子引用闭环 + 提交方摘要与服务器按同一卡组计算的摘要一致。失败返回 false，
         /// reason 为拒绝文案（Error 帧载荷）；成功 reason=null。</summary>
@@ -210,11 +211,15 @@ namespace CardCore.Network
 
             var problems = new List<string>();
 
+            // 张数闸（2026-12-25 定稿版：卡组 40–60 张——每回合抽 2 张下限自 30 上调；与构筑界面同源）
+            if (submit.CardIds.Length < GameCore.DeckMinCards || submit.CardIds.Length > GameCore.DeckMaxCards)
+                problems.Add($"卡组须 {GameCore.DeckMinCards}-{GameCore.DeckMaxCards} 张（提交 {submit.CardIds.Length} 张）");
+
             // 构筑限量键（规则②，2026-10-11；2026-11-29「唯一」改版；2026-12-03 光环改警告）：
             // **唯一门**仍每卡组 1 张；同名范围光环不再硬拦——服务器跳过 aura: 键，放行重复卡组
             //（添加口已弹窗警告；对局中由 RuleAuraSystem 同名闸封锁）。容量门（命运一抽「每 10 张
             // 1 张」）已于 2026-11-29 整族退役。
-            // 旧「卡组不重复」铁律已随 2026-10-11 构筑规则③（30-60 张、同名可重复）废止——
+            // 旧「卡组不重复」铁律已随 2026-10-11 构筑规则③（同名可重复；张数 2026-12-25 起 40-60）废止——
             // 2026-10-26 修复：预组副本类卡组（同名多册合法、构筑界全绿可保存）曾在此被拒，
             // 表现为「保存通过但联机提交不可用」的口径断裂。
             var slotCounts = new Dictionary<string, string>(); // key → 显示名（超额才留）
@@ -377,7 +382,7 @@ namespace CardCore.Network
             }
 
             // 引用卡ID 闭环（2026-10-13 定案；2026-11-18 用户定案模板放宽）：召唤衍生物/变形赋予的
-            // atom.str 须能解析到服务器端真实卡且类型合规——**生物或非场地结界**（潮痕碑等结界衍生物
+            // atom.str 须能解析到服务器端真实卡且类型合规——**生物或非场地建筑**（潮痕碑等建筑衍生物
             // 合法），与 CardLoader 构筑校验、DeckTokenSupport.ValidateDeck 同口径。本口原写「须生物」
             // 是 2026-11-18 放宽前的过时口径（注释与代码同批过时——2026-11-24 回环验证两条红由此而来）。
             // P9b（2026-10-29）：空 str = 卡组期绑定槽——不再是闭环错误，绑定完整性走
@@ -395,7 +400,7 @@ namespace CardCore.Network
             var super = referenced is IHasSupertype ht ? ht.Supertype : referenced.Supertype;
             bool typeOk = super == Cardtype.Creature || super == Cardtype.Enchantment;
             if (!typeOk)
-                missing.Add($"引用卡 {atom.str} 类型不符（须生物/结界"
+                missing.Add($"引用卡 {atom.str} 类型不符（须生物/建筑"
                             + $"{(isMorphRef ? "（变形赋予）" : "")}）");
         }
 

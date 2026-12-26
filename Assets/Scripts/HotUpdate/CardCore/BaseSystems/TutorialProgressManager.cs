@@ -29,8 +29,8 @@ namespace CardCore
 
         /// <summary>第二课·效果分类关卡 id（2026-11-09 建·2026-11-11 升格教学二·2026-12-15
         /// 教学二重做为主动效果分类课）：basics 之后、conditional_branching 之前的脚本化教学局
-        /// （TutorialConfig2.json 条目）——四段：①生物主动效果（扣费/横置/激励重置后再次发动）
-        /// ②法术速度（对手 2 速卡 → 寒冬连锁 → 冻结地导致支付失败）③法术抉择（教学法术·14
+        /// （TutorialConfig2.json 条目）——四段：①生物主动效果（扣费/体力/激励恢复体力后再次发动）
+        /// ②奇迹速度（对手 2 速卡 → 寒冬连锁 → 冻结地导致支付失败）③奇迹抉择（教学奇迹·14
         /// 三模式）④总结（completeOnConfirm 收尾）。原 17 关键词课已归档至
         /// TideSim/Fixtures/TutorialConfigKeywordLegacy.json（不随 TutorialLibrary 装载，仅回归）。
         /// 进 CourseOrder 后已通关老档 IsTutorialDone 翻回 false（教学按钮重现/联机重新门禁）——
@@ -58,7 +58,7 @@ namespace CardCore
 
         /// <summary>第三课·条件分支关卡 id（2026-10-19 建·2026-11-11 重编号教学二→教学三·2026-12-15
         /// 新五课制中位于效果分类之后，主标题改条件分支）：脚本化教学局教
-        /// 主动效果——消灭/封被动类法术、倒计时、运势、拼点、死亡计数、元素充盈、团结、诅咒/祝福、
+        /// 主动效果——消灭/封被动类奇迹、倒计时、运势、拼点、死亡计数、元素充盈、团结、诅咒/祝福、
         /// 有限分支（金框提示）（TutorialConfig3.json 条目，教学卡在 TutorialData；光环/规则光环内容
         /// 已移出五课序列，本课配置不含）。进度/语音标识 2026-12-15 改为 conditional_branching——旧档
         /// completed 残留旧标识失效（需重上本课）。</summary>
@@ -71,17 +71,18 @@ namespace CardCore
         ///（掷币+战场选卡组·BattleOpeningDirector），
         /// 三场全胜过课。2026-12-15 id 改为 graduation——旧档 completed 残留旧标识失效（需重上本课；
         /// 旧档残留的连战进行中键 2026-10-21 随判据退役，反序列化自动忽略）。</summary>
-        public const string GraduationId = "graduation";
+        // 2026-12-26：毕业连战 graduation 课程已移除（TutorialConfig5.json 删除、移出 CourseOrder）——常量留作墓碑，勿再引用。
+    public const string GraduationId = "graduation";
 
         /// <summary>新手课程序列（2026-12-15 新五课制：基础战斗 → 效果分类 → 条件分支 → 自研卡组 → 毕业连战；
         /// 自动效果课由课序移出）：
         /// basics 基础战斗 → effect_category 效果分类 → conditional_branching 条件分支 →
-        /// creation 自研卡组 → graduation 毕业连战，
+        /// creation 自研卡组（2026-12-26：毕业连战 graduation 移除——四课完成即教学整体完成），
         /// 全部完成=教学整体完成（IsTutorialDone）。
         /// 旧取消版创作课 id「chuangzuo」（2026-10-17 取消，2026-12-13 以 creation 重建）：旧档 completed
         /// 残留惰性、currentTutorial=chuangzuo 序列外自动作废（NextTutorialId 现行口径）。</summary>
         public static readonly string[] CourseOrder =
-            { BasicsId, EffectCategoryId, ConditionalBranchingId, CreationLessonId, GraduationId };
+            { BasicsId, EffectCategoryId, ConditionalBranchingId, CreationLessonId }; // 2026-12-26：毕业连战 graduation 移除（教学四完成即教学整体完成）
 
         private const string SAVE_FILE = "TutorialProgress.json";
 

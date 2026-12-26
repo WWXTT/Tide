@@ -30,7 +30,8 @@ namespace SynergyUI
         private readonly BattleFieldView _field;
         private readonly bool _graduation;      // 教学五毕业连战（2026-11-02 改版·2026-11-11 编为教学四·2026-12-13 挪为教学六·2026-12-15 顺延教学五）：段四单轮选我方（后续场沿用）、段五对手=预组序列
         private readonly bool _dummy;          // 木桩测试局（2026-10-23；2026-11-20 改序）：卡组与对手开局前已定（见 _dummyMyDeck/_dummyAiDeck），段四跳过
-        private readonly Action<List<CardData>, string, int, List<CardData>, string, int, bool?,
+        // 2026-12-25 定稿版：角色技能系统整链删除——交班签名不再带 skill / skillEffectIndex
+        private readonly Action<List<CardData>, List<CardData>, bool?,
             List<DeckTokenBinding>, List<DeckTokenBinding>> _engage;
         private readonly bool? _fixedPlayerFirst; // 木桩测试固定先后手（null=照常掷币）
         private readonly string _dummyMyDeck;     // 木桩局卡组（2026-11-20 改序：开局前 StartDummyOpeningAsync 弹窗选定；null=随机）
@@ -39,14 +40,14 @@ namespace SynergyUI
 
         // 联机五段式（2026-10-28 开局流程改版）：段三掷币结果=服务器权威注入（掷币模式照常演出/
         // 固定先后手模式快进直出浮字），段四=NetworkDeckPanel（30s 服务器权威倒计时+各自选卡组），
-        // 段五=netEngage(deckName, cardIds, skill, tokenCardIds, tokenBindings) 发 DeckSubmit 握手
+        // 段五=netEngage(deckName, cardIds, tokenCardIds, tokenBindings) 发 DeckSubmit 握手（2026-12-25：skill 已删）
         //（UI 关闭后、对局开始前——用户定案时序）。token 两块=P9b 衍生物区/槽绑定（随机预组=null
         //——模板仍在 cardIds 内随组直提）。deckName（2026-11-09 协议 v11）=真实卡组名（随机=null），
         // 随提交上送、终局摘要回显（对局记录 OwnDeckName）。
         private readonly bool _network;
         private readonly bool _netPlayerFirst;       // 服务器先手结果（FirstSeatThisMatch 对 own seat）
         private readonly bool _netCoinAnimation;     // true=掷币模式（演出）；false=固定先后手（快进）
-        private readonly Action<string, string[], string, int, string[], List<DeckTokenBinding>> _netEngage;
+        private readonly Action<string, string[], string[], List<DeckTokenBinding>> _netEngage;
         private readonly bool _netDeckSubmitted; // S7a：LobbyScreen 已提前提交 DeckSubmit——段四整段跳过
 
         private BattleDeckPickStage _pickStage;
@@ -61,13 +62,13 @@ namespace SynergyUI
         public bool Active { get; private set; }
 
         public BattleOpeningDirector(Func<bool> running, BattleFieldView field, bool graduation,
-            Action<List<CardData>, string, int, List<CardData>, string, int, bool?,
+            Action<List<CardData>, List<CardData>, bool?,
                 List<DeckTokenBinding>, List<DeckTokenBinding>> engage,
             bool? fixedPlayerFirst = null, bool dummy = false,
             string dummyMyDeck = null, string dummyAiDeck = null,
             RectTransform overlayParent = null,
             bool network = false, bool netPlayerFirst = false, bool netCoinAnimation = true,
-            Action<string, string[], string, int, string[], List<DeckTokenBinding>> netEngage = null,
+            Action<string, string[], string[], List<DeckTokenBinding>> netEngage = null,
             bool netDeckSubmitted = false)
         {
             _running = running;
@@ -151,10 +152,6 @@ namespace SynergyUI
                 var aiDeckName = _graduation ? GraduationGauntlet.OpponentName : aiName;
                 var myDeck = BuildDeckOf(myName, "我方");
                 var aiDeck = BuildDeckOf(aiDeckName, "对方");
-                var mySkill = myDeck != null ? SkillOf(myName) : null;
-                var aiSkill = aiDeck != null ? SkillOf(aiDeckName) : null;
-                int mySkillEffect = myDeck != null ? SkillEffectIndexOf(myName) : 0;
-                int aiSkillEffect = aiDeck != null ? SkillEffectIndexOf(aiDeckName) : 0;
                 // P9b 衍生物槽绑定随组交班（随机/预组=固定绑定 → null）
                 var myTokens = myDeck != null ? TokenBindingsOf(myName) : null;
                 var aiTokens = aiDeck != null ? TokenBindingsOf(aiDeckName) : null;
@@ -163,7 +160,7 @@ namespace SynergyUI
                     + (_graduation
                         ? $"（连战第 {GraduationGauntlet.Wins + 1} 场·已胜 {GraduationGauntlet.Wins}）"
                         : ""));
-                _engage(myDeck, mySkill, mySkillEffect, aiDeck, aiSkill, aiSkillEffect, playerFirst, myTokens, aiTokens);
+                _engage(myDeck, aiDeck, playerFirst, myTokens, aiTokens);
             }
             catch (Exception ex)
             {
@@ -252,13 +249,11 @@ namespace SynergyUI
             if (Dead || pick == null || pick.ServerClosed) return; // 服务器已代提——不再重复提交
 
             string[] cardIds;
-            string skill;
-            int skillEffectIndex = 0;
             string[] tokenIds = null;                  // P9b 衍生物区（随机预组=null——模板仍在 cardIds 内）
             List<DeckTokenBinding> tokenBindings = null; // P9b 槽绑定（预组固定绑定=null）
             if (pick.DeckName == null)
             {
-                cardIds = NetPresetDecks.RandomPreset(out skill, out skillEffectIndex);
+                cardIds = NetPresetDecks.RandomPreset();
                 if (cardIds == null)
                 {
                     Debug.LogError("[BattleOpening]（网络）随机预组不可读——等待服务器超时代提");
@@ -274,15 +269,13 @@ namespace SynergyUI
                     return;
                 }
                 cardIds = data.cardIds.ToArray();
-                skill = data.skillCardId;
-                skillEffectIndex = data.skillEffectIndex;
                 if (data.tokenCardIds != null && data.tokenCardIds.Count > 0)
                     tokenIds = data.tokenCardIds.ToArray();
                 if (data.tokenBindings != null && data.tokenBindings.Count > 0)
                     tokenBindings = data.tokenBindings;
             }
             Debug.Log($"[BattleOpening] 段五（网络）确认卡组「{pick.DeckName ?? "随机预组"}」（{cardIds.Length}张）——提交握手");
-            _netEngage?.Invoke(pick.DeckName, cardIds, skill, skillEffectIndex, tokenIds, tokenBindings);
+            _netEngage?.Invoke(pick.DeckName, cardIds, tokenIds, tokenBindings);
         }
 
         /// <summary>段四：候选卡组建堆 → 双选两轮/教学五连战单轮；返回卡组名（null=随机）。
@@ -387,15 +380,6 @@ namespace SynergyUI
             TideLog.Warn($"[BattleOpening] {side}卡组 {deckName} 缺卡/张数不足（{built?.Count ?? 0}）——回落随机");
             return null;
         }
-
-        private static string SkillOf(string deckName)
-        {
-            var data = deckName != null ? DeckCatalog.Load(deckName) : null;
-            return data?.skillCardId;
-        }
-
-        private static int SkillEffectIndexOf(string deckName)
-            => (deckName != null ? DeckCatalog.Load(deckName) : null)?.skillEffectIndex ?? 0;
 
         /// <summary>卡组名→衍生物槽绑定（P9b）：无绑定条目返回 null（固定绑定/预组/随机）。</summary>
         private static List<DeckTokenBinding> TokenBindingsOf(string deckName)
@@ -612,7 +596,7 @@ namespace SynergyUI
         {
             public readonly string MyDeckName;
             public readonly string AiDeckName;
-            public readonly int Difficulty;   // 0=木桩 1=脚本 2=AI
+    public readonly int Difficulty;   // 0=木桩 1=脚本（2026-12-26 模型难度 2=AI 已删）
             public readonly bool Cancelled;
             public Pick(string my, string ai, int difficulty, bool cancelled)
             {
@@ -623,8 +607,8 @@ namespace SynergyUI
             }
         }
 
-        // 2026-11-15 用户定案：0=全让过木桩（PassiveDummyAi）·1=脚本（AutoMatch 预组打法）·2=AI（训练后 NeuralAiDriver）
-        public static readonly string[] DifficultyLabels = { "木桩（全让过）", "脚本（预组打法）", "AI（训练后）" };
+    // 2026-11-15 用户定案：0=全让过木桩（PassiveDummyAi）·1=脚本（AutoMatch 预组打法）；2026-12-26 模型难度（2=AI）已删，仅留两档
+    public static readonly string[] DifficultyLabels = { "木桩（全让过）", "脚本（预组打法）" };
 
         private RectTransform _root;
         private Pick _result;
@@ -635,7 +619,7 @@ namespace SynergyUI
         private readonly List<string> _presetLabels = new List<string>();
         private TMPro.TMP_Dropdown _drpMy; // row-my 下拉
         private TMPro.TMP_Dropdown _drpAi; // row-ai 下拉（选项随难度分化）
-        private int _diff;                 // 难度档（0=木桩 1=脚本 2=AI）
+    private int _diff;                 // 难度档（0=木桩 1=脚本；2026-12-26 模型档已删）
 
         /// <summary>弹窗并等结果（dead=已死该退出；Cancelled=true=返回主菜单）。
         /// 30s 倒计时已随 2026-11-20 改序退役：原语义=超时以当前对方卡组+随机我方卡组直接开战，
@@ -763,9 +747,9 @@ namespace SynergyUI
         }
 
         /// <summary>对方卡组候选随难度分化：木桩/脚本=仅三套预组；AI=玩家牌库+预组（2026-10-24 定案）。</summary>
-        private List<string> CurrentAiNames() => _diff == 2 ? _openNames : _presetNames;
+    private List<string> CurrentAiNames() => _presetNames; // 2026-12-26：模型难度已删——对方固定三套预组
 
-        private List<string> CurrentAiLabels() => _diff == 2 ? _openLabels : _presetLabels;
+    private List<string> CurrentAiLabels() => _presetLabels;
 
         /// <summary>重建对方下拉选项；keepName 在新列表中同名保值、否则回 0。</summary>
         private void RebuildAiOptions(string keepName)

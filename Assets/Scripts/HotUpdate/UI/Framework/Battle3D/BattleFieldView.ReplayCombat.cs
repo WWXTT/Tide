@@ -130,7 +130,7 @@ namespace SynergyUI
                     HeroImpactPulseAsync(shot.Attacker.Seat).Forget(); // 英雄攻方立柱前扑脉冲（L3-3）
                 // 持握攻击（2026-12-13）：弹体从攻击者胸口前飞向目标，飞到即播命中件并进入逐笔命中——命中节拍 =
                 // 飞行时长（不出招，没有接触帧可等）。弹药按攻击者主色认（AttackerTint 捕获时写入；旧剧本/联机剧本
-                // 缺 = 灰）；弹体放不出来（落点取不到/弹药 None）回落下面的定时命中，缺件回落旧法术弹体。
+                // 缺 = 灰）；弹体放不出来（落点取不到/弹药 None）回落下面的定时命中，缺件回落旧奇迹弹体。
                 // 回放走墙钟（scaledTime=false），与 ArcMoveAsync 同为 realtime 驱动
                 int impactMs = ImpactDelayMsOf(attAnim);
                 bool ranged = false;

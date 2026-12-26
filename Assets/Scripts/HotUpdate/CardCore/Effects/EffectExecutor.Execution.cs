@@ -15,7 +15,15 @@ namespace CardCore
         /// 三阶段事件 per-target 发布，不进全局收尾发布）；其余主干整列表一次执行（旧扁平口径保持）；
         /// Gate（局面门）载荷在主干原子执行完毕后评估一次——达标→奖励，不达标→无事（2026-10-09 还原定案）。
         /// </summary>
-        private async UniTask ExecuteFlatAsync(EffectDefinition effect, EffectExecutionContext context,
+        /// <summary>2026-12-26 三改（连锁修订）：原子执行后把新触发的自动效果立即插入（见 StackEngine.ResolveInsertedTriggersAsync）。</summary>
+    private static async UniTask DrainInsertedTriggersAsync()
+    {
+        var core = GameCore.Instance;
+        if (core?.StackEngine == null || !core.StackEngine.IsResolving) return;
+        await core.StackEngine.ResolveInsertedTriggersAsync();
+    }
+
+    private async UniTask ExecuteFlatAsync(EffectDefinition effect, EffectExecutionContext context,
             List<string> fragments)
         {
             if (effect.Effects == null || effect.Effects.Count == 0)
@@ -118,6 +126,7 @@ namespace CardCore
 
                         PublishPhase(atomicEffect, AtomicEffectPhase.StartApplying, context);
                         await EffectHandlerRegistry.ExecuteEffectAsync(atomicEffect, context);
+                        await DrainInsertedTriggersAsync(); // 2026-12-26 三改（连锁修订）：原子执行后立即插入新触发的自动效果
                         context.TargetsResolvedBySpec = false;
                         CaptureDescription(atomicEffect, context, fragments);
                         PublishPhase(atomicEffect, AtomicEffectPhase.ResolutionComplete, context);
@@ -133,6 +142,7 @@ namespace CardCore
                         : new List<Entity>(originalTargets); // 恢复原始目标（产出条件原子可能改写）
                     context.TargetsResolvedBySpec = segAtom;
                     await EffectHandlerRegistry.ExecuteEffectAsync(atomicEffect, context);
+                    await DrainInsertedTriggersAsync(); // 2026-12-26 三改（连锁修订）：原子执行后立即插入新触发的自动效果
                     context.TargetsResolvedBySpec = false;
                     CaptureDescription(atomicEffect, context, fragments);
 
@@ -235,6 +245,7 @@ namespace CardCore
                     PublishPhase(atomic, AtomicEffectPhase.Activation, context);
                     PublishPhase(atomic, AtomicEffectPhase.StartApplying, context);
                     await EffectHandlerRegistry.ExecuteEffectAsync(atomic, context);
+                    await DrainInsertedTriggersAsync(); // 2026-12-26 三改（连锁修订）：原子执行后立即插入新触发的自动效果
                     context.TargetsResolvedBySpec = false;
                     CaptureDescription(atomic, context, fragments);
                     PublishPhase(atomic, AtomicEffectPhase.ResolutionComplete, context);
@@ -441,7 +452,7 @@ namespace CardCore
         /// EvaluateActiveCondition；死亡计数只读不清，团结读注入邻接数）→ 达标发放 Then 奖励
         ///（组合目标逐个适用，无组合目标回落奖励弹选），未达标落空播报。
         /// 附加诅咒·祝福=施放时已部署（OnCardCastResolved），手动发动为提示性空转（不重复部署）。
-        /// 不走引擎发射账——主动发动受横置/次数档自理（运势主动同口径）。</summary>
+        /// 不走引擎发射账——主动发动受体力/次数档自理（运势主动同口径）。</summary>
         private static async UniTask ApplyActiveEngineTrunkAsync(BranchPayload payload, BranchEngineKind kind,
             EffectExecutionContext context, List<string> fragments)
         {
@@ -676,8 +687,8 @@ namespace CardCore
 
         /// <summary>
         /// 重放开启口·先闸后付（2026-11-02 改版：对玩家指示物，蓝5 表行 93648aa7/GrantReplay；
-        /// 同日用户定案=代价支付失败时重复无效）：**发起方玩家**（Controller）使用的法术施放
-        /// （CastCard=法术卡——法术效果 Source=角色归因定案）或主动效果发动（非触发式·源卡在场
+        /// 同日用户定案=代价支付失败时重复无效）：**发起方玩家**（Controller）使用的奇迹施放
+        /// （CastCard=奇迹卡——奇迹效果 Source=角色归因定案）或主动效果发动（非触发式·源卡在场
         /// 存活）结算后，持重放层 → 先过代价可付闸（CostPayability.AllPayableForReplay 溢出制：
         /// 库存≥1 即可付；弃牌手牌0/磨牌牌库0/域候选空/自伤不足量=无支付目标）——
         /// **闸不过 → 返回 false：重复无效、层保留**（生效自减=真正生效才消耗，层等下一张）；
@@ -701,7 +712,7 @@ namespace CardCore
             var rows = ReplayCostRows(instance, specialCosts);
             if (rows.Count > 0 && !CostPayability.AllPayableForReplay(rows, ReplayCostContext(instance)))
             {
-                TideLog.Info("[EffectExecutor] 重放轮代价无支付目标——重复无效（层保留，等下一张法术/主动效果）");
+                TideLog.Info("[EffectExecutor] 重放轮代价无支付目标——重复无效（层保留，等下一张奇迹/主动效果）");
                 return false;
             }
 
@@ -710,13 +721,13 @@ namespace CardCore
             {
                 Target = player,
                 Keyword = Attribute.CounterRules.ReplayCounter,
-                Detail = $"重放发作：{EffectText.Name(player)} 使用的法术/主动效果再次执行（消耗 1 层，重放不触发重放）",
+                Detail = $"重放发作：{EffectText.Name(player)} 使用的奇迹/主动效果再次执行（消耗 1 层，重放不触发重放）",
                 Source = instance.Source,
             });
             return true;
         }
 
-        /// <summary>重放轮代价行全集（闸与付共源）：效果级代价行（specialCosts——法术所选主动行/
+        /// <summary>重放轮代价行全集（闸与付共源）：效果级代价行（specialCosts——奇迹所选主动行/
         /// 单位主动行/非主动行的原班）。卡级行已随 2026-11-08 代价效果级化整删——
         /// 施放期代价已并入 specialCosts 通道，重放轮不再另收。</summary>
         private List<CostInstance> ReplayCostRows(EffectInstance instance, List<CostInstance> specialCosts)

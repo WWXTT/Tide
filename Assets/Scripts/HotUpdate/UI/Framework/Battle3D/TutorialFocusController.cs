@@ -132,7 +132,7 @@ namespace SynergyUI
             var p = step?.pause;
             if (p == null || !p.on) return;
             // 自由步/交回合链强制无效（计划 §5.3-1/2——TideSim 审计同口径拦截，此处双保险）
-            if (step.type == "fieldclear" || step.type == "luckuse" || step.type == "deathtoll"
+            if (step.type == "fieldclear" || step.type == "luckuse"
                 || step.aiTurnOnConfirm)
             {
                 Debug.LogWarning($"[TutorialFocus] pause.on 被忽略（{step.type}{(step.aiTurnOnConfirm ? "+aiTurnOnConfirm" : "")}——锁住=死锁）");

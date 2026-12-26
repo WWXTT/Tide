@@ -36,7 +36,7 @@
     <!-- 2026-12-01 绿预组规划抽取：GreenRampStrategy 引用 GreenPlan（新件漏登记曾卡 CS0103，S1 补齐） -->
     <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\GreenPlan.cs" Link="Shared\AI\GreenPlan.cs" />
     <!-- P0 2026-11-19 无域原子目标：牺牲候选顺序单源（GreenRampStrategy 与 LAE 共用） -->
-    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\HeroSkillTargetPolicy.cs" Link="Shared\AI\HeroSkillTargetPolicy.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\TargetOrderPolicy.cs" Link="Shared\AI\TargetOrderPolicy.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\BlueControlStrategy.cs" Link="Shared\AI\BlueControlStrategy.cs" />
 
     <!-- NeuralEnv（训练侧同源编译，不复制「什么算合法动作/观测」；纯 C#，无 UnityEngine） -->
@@ -65,6 +65,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\CardPlayability.cs" Link="Shared\AI\NeuralEnv\CardPlayability.cs" />
     <!-- 2026-12-01 绿预组：LAE 引用 GreenOptionExecutor（绿 option 动作空间），S1 补齐 -->
     <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\GreenOptionExecutor.cs" Link="Shared\AI\NeuralEnv\GreenOptionExecutor.cs" />
+    <!-- 2026-12-25 补登记：GreenStepTeacher（GreenM3Step / GreenStepTeacher，7bbe2e647 巨型类拆分产物）
+         被 LegalActionEnumerator.GreenCycle.cs 引用但漏登记，无头两端 CS0103/CS0246 全链红 -->
+    <Compile Include="$(MSBuildThisFileDirectory)Assets\Scripts\HotUpdate\AI\NeuralEnv\GreenStepTeacher.cs" Link="Shared\AI\NeuralEnv\GreenStepTeacher.cs" />
   </ItemGroup>
 
 </Project>

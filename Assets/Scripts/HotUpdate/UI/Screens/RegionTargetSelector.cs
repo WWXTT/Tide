@@ -18,8 +18,9 @@ namespace SynergyUI
     /// btn 层；模板已无卡费方格）、label-num 写
     /// 「{选择提示全文}（x/y）」（2026-10-17 lbl-toast 退役并入：原 toast 面板挪入 Region 更名
     /// label-num——Image 底板+子节点 label(TMP)，开窗写选择目的/响应说明全文+计数同面板；
-    /// 提示空回落标题——标题即"在为什么选目标"，如回合末弃牌的「回合结束，手牌超出7张，
-    /// 请选择丢弃」，再空回落「目标数量」）、btn-select（确定）在 x 满足 min..max
+    /// 提示空回落标题——标题即"在为什么选目标"，如弃牌代价的「从手牌中自选弃掉 N 张牌」
+    ///（引擎 FirstBatchEffectHandlers 弃牌 Title；回合末手牌上限弃牌已随 2026-12-25 定稿版整链删除），
+    /// 再空回落「目标数量」）、btn-select（确定）在 x 满足 min..max
     /// 后显示，点击即确认收口。
     /// 实现 ITargetSelectorEx：SelectAsync 拿 Candidates 实体渲染 ACard 全卡面（FromLiveCard），
     /// 非卡实体/纯选项回落最小卡面（仅卡名）；超时自持（Ex 契约）——到点取当前有效选择，
@@ -36,7 +37,7 @@ namespace SynergyUI
     /// 关窗随面片一并逐格 ClearUnitGlow。候选提示=波、选中标记=红面片，两层各管各。
     /// 候选路由拆分（2026-12-20 用户定案）：战场候选（场上单位/施放立牌/角色——牌库折叠的区域格
     /// 同为角色实体，引擎口径「角色格即区域格」）走战场格点选（BoardSelectionActive，BattleScreen
-    /// 在普通格路由前喂 TryPickBoardTarget，非候选格吞掉）；**压缩区域**（墓地/元素池/手牌/除外等
+    /// 在普通格路由前喂 TryPickBoardTarget，非候选格吞掉）；**压缩区域**（元素池/手牌/除外等
     /// 多卡叠一格的区域，宿主 BoardCellOf 按 Zone.Battlefield 闸——元素池地牌在 BoardState 也有格但
     /// 同色叠一格不可点选分辨）仍走 ACard 列表行，行为不变。
     /// 战场目标箭头（2026-12-20 补充定案）：盘面候选窗=召唤选格同款交互——箭头自**效果发出者**
@@ -294,7 +295,7 @@ namespace SynergyUI
         {
             string prompt = _buildPrompt != null ? _buildPrompt(request) : request.Title;
             // 候选路由拆分（2026-12-20 用户定案）：战场候选（场上单位/施放立牌/角色格）整组切到
-            // 战场格点选；墓地/手牌等区域卡牌仍走 ACard 列表行；混合请求=同窗双入口（下标保序）。
+            // 战场格点选；手牌/除外区等区域卡牌仍走 ACard 列表行；混合请求=同窗双入口（下标保序）。
             if (request?.Candidates != null && request.Candidates.Count > 0 && labels != null
                 && request.Candidates.Count == labels.Count)
             {
@@ -329,8 +330,8 @@ namespace SynergyUI
                         continue;
                     }
                     var it = card != null ? CardOverlayItem.FromLiveCard(card) : null;
-                    // 墓地归属徽标（2026-11-02 洗回改版）：跨双方墓地的选择面按归属冠前缀（非墓地卡不动）
-                    if (it != null) PrefixGraveyardBadge(card, it, request.Chooser);
+                    // 墓地归属徽标（PrefixGraveyardBadge）已随 2026-12-25 定稿版墓地区移除删除：
+                    // TargetAxis 无 Graveyard token、Zone.Graveyard 无卡落入，跨双方墓地选择面不再存在。
                     items.Add(it ?? new CardOverlayItem { Key = "L" + i, Name = labels[i] });
                 }
                 var entries = BuildPickEntries(request, items); // Item=null 的战场候选不进列表行（下标保留）
@@ -485,20 +486,6 @@ namespace SynergyUI
         }
 
         // ==================== 基接口（纯选项/网络兜底路径：仅卡名最小卡面） ====================
-
-        /// <summary>墓地候选归属徽标：卡在任一侧墓地时给卡名冠【己方墓地】/【对方墓地】前缀
-        ///（按 Chooser 判侧；非墓地卡不动）。牌库域折叠（CollapseDeckZoneCells）不在此径——
-        /// 牌库卡在选择面前已折为角色区域格。</summary>
-        private static void PrefixGraveyardBadge(Card card, CardOverlayItem it, Player chooser)
-        {
-            var core = GameCore.Instance;
-            var zm = core?.ZoneManager;
-            if (card == null || zm == null || it == null) return;
-            if (zm.IsCardInZone(card, core.Player1, Zone.Graveyard))
-                it.Name = (core.Player1 == chooser ? "【己方墓地】" : "【对方墓地】") + it.Name;
-            else if (zm.IsCardInZone(card, core.Player2, Zone.Graveyard))
-                it.Name = (core.Player2 == chooser ? "【己方墓地】" : "【对方墓地】") + it.Name;
-        }
 
         public async UniTask<List<int>> SelectIndicesAsync(IReadOnlyList<string> labels,
             int min, int max, string title, string hint, bool allowCancel, float timeoutSeconds)
@@ -1103,7 +1090,7 @@ namespace SynergyUI
 
         /// <summary>箭头起点格=效果发出者（PromptSource）所在格：角色→角色格（roleCellOf）、场上卡→
         /// 所在格（boardCellOf，宿主按 Zone.Battlefield 闸）；无格（手牌施放/未定位）回落**选择方**
-        /// 角色格（法术从施放者拉出）；再缺（联机无角色格注入）回落本地己方角色格布局常量。</summary>
+        /// 角色格（奇迹从施放者拉出）；再缺（联机无角色格注入）回落本地己方角色格布局常量。</summary>
         private (int x, int z) ResolveAimOrigin(Entity source, Player chooser)
         {
             if (source is Player sp && _roleCellOf != null && _roleCellOf(sp) is { } spCell) return spCell;
@@ -1140,8 +1127,8 @@ namespace SynergyUI
 
         private void RefreshLabel()
         {
-            // 2026-10-17 提示并入：提示全文（效果文/响应说明）优先，空回落标题（如「回合结束，手牌超出
-            // 7张，请选择丢弃」——标题即"在为什么选目标"），再空回落通用文案；计数（x/y）同面板尾随
+            // 2026-10-17 提示并入：提示全文（效果文/响应说明）优先，空回落标题（如弃牌代价的
+            //「从手牌中自选弃掉 N 张牌」——标题即"在为什么选目标"），再空回落通用文案；计数（x/y）同面板尾随
             // 富文本（2026-11-30 着色定案）：提示可携带分支条件黄/奖励绿/代价红标签——写前确保 TMP 开富文本
             //（prefab 缺省不受控，UiKit.Label 关闭先例），关着会裸显 <color> 标签
             _labelNum.richText = true;

@@ -9,7 +9,8 @@ namespace CardCore.AI
 {
     /// <summary>
     /// 蓝套（2026-11-30 v4「5 地/5 费硬门槛 + 纯充盈保命」定案；卡组 潮起×12 / 深潭碑×8 / 潮落×6 / 寒冬×4，
-    /// 2026-11-30 改名潮汐→潮起、乱锋→潮落，潮落=抽1＋本回合首个效果→双方墓地各2张洗回）：
+    /// 2026-11-30 改名潮汐→潮起、乱锋→潮落，潮落=抽1＋本回合首个效果→双方除外区各2张洗回
+    /// 〔原双方墓地；2026-12-25 墓地整链移除，卡牌去向一律 Zone.Exile〕）：
     /// **纯充盈压制套**——卡组无生物、无任何控制对方生物的手段，唯一解场=深潭碑→潮痕碑的 2 点充盈伤害。
     /// · 地线 5（BlueLandStop/BlueLandTarget=5）：只有潮落(净费2)/寒冬(净费3) 可作地；寒冬余牌（手牌同名 ≥2）
     ///   可作地吃 1 留 1，单张不作地；
@@ -21,9 +22,8 @@ namespace CardCore.AI
     /// · 深潭碑触发召唤潮痕碑衍生物（4 耐久，本体不在卡组，只经召唤出现）=主保命/削场轴：
     ///   潮痕碑 2 伤优先解场（OrderDamageTargets 攻击力降序，没单位才打脸）；碑耐久每次触发扣固定表值
     ///   （ValueSystemConfig GameRules.AutoEffectDurabilityCost，默认 1）；
-    /// · 蛰伏（英雄技能，2026-11-18 替换隐匿）：各自第一个自己的回合固定「落满+蛰伏」；之后只在
-    ///   「本回合达不成充盈」且「手里没有可打的寒冬（HasPlayableWinter）」时蛰伏攒费——横置全部未横置地
-    ///   （不产元素），下个自己的准备阶段回本等量临时灰元素〔2026-12-23 D1 前为彩〕；旧「4 地+寒冬→蛰伏 8 费」「潮起优先」两闸删除；
+    /// · 蛰伏（原英雄技能）已随 2026-12-25 定稿版移除角色技能系统删除——「首回合落满+蛰伏 / 达不成充盈时
+    ///   蛰伏攒费」两条线同批退役，WantHeroSkill override 删除；HasPlayableWinter 仍供寒冬出牌序/留手判据；
     /// · T1/T2 类固定序判定统一走 IsFirstOwnTurn（自己的第一个回合）——蓝在 P2 时全局第 2 回合同样走固定序；
     /// · 2026-11-30 v4 死代码清理：弹回/紊乱/冻结响应/沉默/易伤/减半/重放/信息轴/回响复制等控制轴评分、
     ///   响应窗（PickResponse）与目标排序分支全删——本卡组已无对应原子来源；
@@ -35,7 +35,8 @@ namespace CardCore.AI
         public override string DisplayName => "蓝控制";
 
         // ==================== 基础运转（2026-11-30 v4） ====================
-        // 纯充盈节奏：各自第一个自己的回合=落满（每回合上限不变：全局 T1 最多 1 块、之后最多 2 块）+蛰伏；
+        // 纯充盈节奏：各自第一个自己的回合=落满（每回合上限不变：全局 T1 最多 1 块、之后最多 2 块）
+        //〔原「+蛰伏」随 2026-12-25 英雄技能退役删除〕；
         // 之后铺到 5 地 → 5 费线打寒冬（付 3 剩 2＋冻对面全部地=立即充盈）；达不成充盈时潮起/潮落过牌喂养。
         private readonly int[] _landTurnStamp = { -1, -1 };
         private readonly int[] _landCountAtTurnStart = { 0, 0 };
@@ -166,7 +167,7 @@ namespace CardCore.AI
         /// <summary>固定操作（2026-11-30 v4 四级序）：
         /// ① **5 费立即寒冬**（没碑先落碑）——必须先于潮落：潮落花 2 费会把 5 费线打断成「付完 0」，
         ///    丢失「付 3 剩 2＋冻地=立即充盈」（保命优先；潮落当年失去首效回收窗，2026-11-30 定案）；
-        /// ② 潮落首效回收：墓地（任一方）有卡时抢首张（回收窗要求它是本回合首个结算的效果；
+        /// ② 潮落首效回收：除外区（任一方）有卡时抢首张（回收窗要求它是本回合首个结算的效果；
         ///    4 费/5 费无寒冬可打时照吃回收窗）；
         /// ③ 5 地、达不成充盈、手里无寒冬 → 潮起过牌找寒冬；
         /// ④ 潮起：任何碑（永久或临时复制）先落地，再打潮起；
@@ -174,7 +175,7 @@ namespace CardCore.AI
         public override Card ForcePlayCard(GameCore core, Player me)
         {
             if (core?.TurnEngine == null || !ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return null;
-            // 自己的第一个回合：固定序=落满+蛰伏，不强制出牌。
+            // 自己的第一个回合：固定序=落满（原「+蛰伏」随 2026-12-25 英雄技能退役删除），不强制出牌。
             if (IsFirstOwnTurn(core, me)) return null;
             var hand = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
             bool steleOnBoard = HasOwnOverflowEnchantment(core, me);
@@ -195,9 +196,10 @@ namespace CardCore.AI
             }
 
             // ② 潮落首效回收
-            bool anyGraveCard = (core.ZoneManager.GetCards(me, Zone.Graveyard)?.Count ?? 0) > 0
-                             || (core.ZoneManager.GetCards(me.Opponent, Zone.Graveyard)?.Count ?? 0) > 0;
-            if (anyGraveCard)
+            // 2026-12-25 墓地整链移除：卡牌去向一律 Zone.Exile，原读 Zone.Graveyard 改读除外区。
+            bool anyExileCard = (core.ZoneManager.GetCards(me, Zone.Exile)?.Count ?? 0) > 0
+                             || (core.ZoneManager.GetCards(me.Opponent, Zone.Exile)?.Count ?? 0) > 0;
+            if (anyExileCard)
             {
                 var chaoluo = hand.FirstOrDefault(c => c != null && CardNameOf(c) == "潮落" && playable(core, c));
                 if (chaoluo != null) return chaoluo;
@@ -253,7 +255,7 @@ namespace CardCore.AI
             }
 
             if (HasBranchAtom(card, AtomicEffectType.ShuffleIntoDeck)
-                && CountGraveMonuments(core, me) > 0) score += 300f;  // 潮落回收碑的额外价值
+                && CountExileMonuments(core, me) > 0) score += 300f; // 潮落回收碑的额外价值
 
             score += totalCost(card); // 与默认同向：大费先出（资源花光）
             return score;
@@ -280,11 +282,12 @@ namespace CardCore.AI
             return false;
         }
 
-        /// <summary>己方墓地里的碑数量——潮落洗回价值（碑阵续航靠「洗回→再抽→再下」）。</summary>
-        private static int CountGraveMonuments(GameCore core, Player me)
+        /// <summary>己方除外区里的碑数量——潮落洗回价值（碑阵续航靠「洗回→再抽→再下」；
+        /// 原读墓地，2026-12-25 墓地整链移除后改读 Zone.Exile，方法名随之更名）。</summary>
+        private static int CountExileMonuments(GameCore core, Player me)
         {
             int n = 0;
-            foreach (var c in core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>())
+            foreach (var c in core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>())
                 if (HasBranchAtom(c, AtomicEffectType.EngineManaSurplus)) n++;
             return n;
         }
@@ -367,24 +370,9 @@ namespace CardCore.AI
             return false; // 潮起 0 费；本卡组其余无牌
         }
 
-        /// <summary>技能发动顺序：出牌优先（默认）——蛰伏在落满后、动作耗尽时发动。</summary>
-
-        /// <summary>蓝套英雄技能「蛰伏」（2026-11-30 v4 条件）：各自第一个自己的回合固定发动（落满后）；
-        /// 之后只在「本回合达不成充盈」且「手里没有可打的寒冬」时蛰伏攒费——横置全部未横置地
-        /// （不产元素），下个自己的准备阶段回本等量临时灰元素〔2026-12-23 D1 前为彩〕。达得到充盈=照常运转不蛰伏；
-        /// 有可打寒冬=先打寒冬不蛰伏；没有未横置地=白发动直接否。
-        /// 「没有寒冬」按「没有**可打的**寒冬」实现（HasPlayableWinter）：4 费握寒冬不可打也算没有，
-        /// 允许蛰伏攒费——按字面「有寒冬就不蛰伏」会在 4 费空过。
-        /// 旧「4 地+寒冬→蛰伏 8 费」（2026-11-18）与「潮起优先」闸随 5 费硬门槛口径删除。</summary>
-        public override bool WantHeroSkill(GameCore core, Player me)
-        {
-            if (!base.WantHeroSkill(core, me)) return false;
-            if (IsFirstOwnTurn(core, me))
-                return core.ElementPool.GetPooledCards(me).Any(pc => pc != null && !pc.IsTapped);
-            if (CanOverflowTrigger(core, me)) return false;      // 本回合达得到充盈：不蛰伏
-            if (HasPlayableWinter(core, me)) return false;       // 有可打寒冬：先打寒冬，不蛰伏
-            return core.ElementPool.GetPooledCards(me).Any(pc => pc != null && !pc.IsTapped);
-        }
+        // 蓝套英雄技能「蛰伏」的 WantHeroSkill override 已随 2026-12-25 定稿版移除角色技能系统删除
+        //（原条件：首回合固定发动 / 本回合达不成充盈且无寒冬时横置全部未横置地攒费）。
+        // IsFirstOwnTurn / CanOverflowTrigger / HasPlayableWinter 仍被出牌序与 ShouldHold 读，保留。
 
         /// <summary>法术目标预选（2026-11-30 v4）：只保潮落洗回——优先把**阵亡的碑**洗回牌库
         ///（碑=引擎，抽回来才能续循环），其次才洗寒冬/潮落/潮起这类消耗品（名单=当前卡名，
@@ -393,14 +381,14 @@ namespace CardCore.AI
         {
             if (HasBranchAtom(card, AtomicEffectType.ShuffleIntoDeck))
             {
-                var grave = core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>();
+                var exile = core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>(); // 原墓地（2026-12-25 改读除外区）
                 var picks = new List<Entity>();
                 foreach (var name in new[] { "寒冬", "潮落", "潮痕碑", "深潭碑", "潮起" })
                 {
-                    var c = grave.FirstOrDefault(x => x is IHasName n && n.CardName == name && !picks.Contains(x));
+                    var c = exile.FirstOrDefault(x => x is IHasName n && n.CardName == name && !picks.Contains(x));
                     if (c != null) picks.Add(c);
                 }
-                foreach (var c in grave)
+                foreach (var c in exile)
                 {
                     if (picks.Count >= 2) break;
                     if (!picks.Contains(c)) picks.Add(c);

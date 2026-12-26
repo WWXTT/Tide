@@ -10,7 +10,8 @@ namespace TideSim
     /// <summary>
     /// 沃土「代价：一个敌方单位获得 6 层护甲」探针（2026-11-15 临时，验完删）：
     /// P1 6 块绿地 + 手牌沃土（锚 9 绿 − 代价 3 = 净 6 绿）｜P2 场上 1 只小精灵。
-    /// 打出后应当：① 扣 6 绿；② 对方小精灵 +6 护甲；③ 成长 +3 块地；④ 沃土进墓地。
+    /// 打出后应当：① 扣 6 绿；② 对方小精灵 +6 护甲；③ 成长 +3 块地；④ 沃土进除外区
+    /// （2026-12-25 定稿版：墓地移除，结算完毕的法术进**除外区**——④ 断言读 Zone.Exile）。
     /// 反向：对方场上没有生物时，代价无目标 → 沃土不可施放。
     /// 用法：dotnet run --project TideSim -- --bloom-cost-probe
     /// </summary>
@@ -72,8 +73,8 @@ namespace TideSim
                 Assert(armor1 - armor0 == 6, $"A 对方小精灵 +6 护甲（{armor0} → {armor1}）");
                 int lands1 = core.ElementPool.GetPooledCards(p1).Count();
                 Assert(lands1 == 9, $"A 成长 +3 地（6 → {lands1}）");
-                Assert((core.ZoneManager.GetCards(p1, Zone.Graveyard) ?? new List<Card>()).Any(c => c.ID == BloomId),
-                    "A 沃土进墓地");
+                Assert((core.ZoneManager.GetCards(p1, Zone.Exile) ?? new List<Card>()).Any(c => c.ID == BloomId),
+                    "A 沃土进除外区（已结算）");
             }
             finally { Teardown(core); }
         }

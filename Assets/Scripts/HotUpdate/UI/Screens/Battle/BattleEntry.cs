@@ -13,7 +13,7 @@ namespace SynergyUI
         /// （ScriptedAi）、响应窗口全让过——渲染/交互与本地 AI 局完全同轨。</summary>
         Tutorial,
         /// <summary>挑战模式（2026-10-06）：玩家自选卡组，电脑按难度 N 获得非对称优势——
-        /// 地牌槽曲线上移 N（封顶 10+N；2026-10-15 基值 7→10，旧「7+N 触顶14」废止）、电脑起手 = 起手基值+N（基值现 7：2026-11-15 定案 6→7；InitGame 加成参数）。渲染/交互与本地 AI 局同轨。</summary>
+        /// 地牌槽曲线上移 N（封顶 10+N；2026-10-15 基值 7→10，旧「7+N 触顶14」废止）、电脑起手 = 起手基值+N（基值=GameCore.OpeningHandSize 单源，2026-12-25 定稿版=5；InitGame 加成参数）。渲染/交互与本地 AI 局同轨。</summary>
         Challenge,
         /// <summary>网络对局（P2P，2026-10-21 复活）：房主=进程内 NetSessionServer 权威服务器，
         /// 本端（房主/客人同一路径）以 NetGameClient 客户端运行——快照/事件流驱动渲染、intent 上行。
@@ -81,18 +81,15 @@ namespace SynergyUI
         /// 同用这份卡组开局（AI 操纵其镜像）。一次性消费防跨局残留（StartLocalFan 开局即置空）。</summary>
         public static List<CardData> MirrorDeck;
 
-        /// <summary>测试镜像局技能标记卡 ID：与 MirrorDeck 成对一次性消费——双方同用（镜像口径）；
-        /// null=镜像局无技能。</summary>
-        public static string MirrorSkillCardId;
-        /// <summary>测试镜像局技能预选效果序号（与 MirrorSkillCardId 成对一次性消费；0=首条）。</summary>
-        public static int MirrorSkillEffectIndex;
+        // 2026-12-25 定稿版：角色技能系统整链删除——MirrorSkillCardId / MirrorSkillEffectIndex /
+        // ChallengeSkillCardId / ChallengeSkillEffectIndex 四个入口字段随 HeroSkillSystem 一并退役。
 
         /// <summary>测试开局预设（2026-10-16）：非空=镜像局改走教学注入管线（InitGame 跳起手 +
         /// TutorialScenarioSeeder 静默铺场 + StartGame 起跳回合，StartNewGame scenario 分支）。
         /// 一次性消费防跨局残留（StartLocalFan 开局即置空）。注入方=TestStartFlow。</summary>
         public static TutorialScenario Scenario;
 
-        /// <summary>挑战模式难度（2026-10-06，1..9 单值联动）：电脑地牌槽曲线上移 N（封顶 10+N；2026-10-15 基值 7→10）、电脑起手 = 起手基值+N（基值现 7：2026-11-15 定案 6→7）。
+        /// <summary>挑战模式难度（2026-10-06，1..9 单值联动）：电脑地牌槽曲线上移 N（封顶 10+N；2026-10-15 基值 7→10）、电脑起手 = 起手基值+N（基值=GameCore.OpeningHandSize 单源，2026-12-25 定稿版=5）。
         /// 与 TutorialId 同口径：注入方设值后保持到终局（ReportBattleResult 读取落档），
         /// 每次进挑战模式都会重设，无跨局残留问题。</summary>
         public static int ChallengeDifficulty = 1;
@@ -100,12 +97,6 @@ namespace SynergyUI
         /// <summary>挑战模式玩家卡组（2026-10-06）：null=随机卡组（RandomDeckFrom 兜底）。
         /// 一次性消费防跨局残留（StartLocalFan 开局即置空）。</summary>
         public static List<CardData> ChallengeDeck;
-
-        /// <summary>挑战模式玩家技能标记卡 ID（2026-10-07 卡牌化）：与 ChallengeDeck 成对
-        /// 一次性消费；null=无技能。AI 侧随机卡组在 StartLocalFan 自动挑合格结界。</summary>
-        public static string ChallengeSkillCardId;
-        /// <summary>挑战模式玩家技能预选效果序号（与 ChallengeSkillCardId 成对一次性消费）。</summary>
-        public static int ChallengeSkillEffectIndex;
 
         /// <summary>挑战模式玩家卡组的衍生物槽绑定（P9b 2026-10-29）：与 ChallengeDeck 成对
         /// 一次性消费（StartLocalFan 开局即置空）；null/空=无绑定（固定绑定走原子 str）。</summary>
@@ -150,14 +141,11 @@ namespace SynergyUI
         /// false=常规开局。</summary>
         public static bool DummyFullPool;
 
-        /// <summary>木桩局对手难度（2026-11-15 用户定案）：0=木桩（PassiveDummyAi 纯空过——
-        /// 不动作/不产色/自动拒绝连锁/引擎自动弃牌）、1=脚本（预组主题策略：MakePacedAi+AutoMatch
-        /// 按对方预组 Theme 映射红快攻/蓝控制/绿慢速）、2=AI（训练后 NeuralAiDriver——tide_policy.onnx，
-        /// 模型缺失响亮回落 SimpleAI；2026-12-10 起外面包 RouteProxyAiDriver：AI 卡组为绿循环卡组时
-        /// 先由脚本代打 M1→M3 到阿格洛斯落地再交模型，判据 GreenPlan.RouteProxyDrives）。
-        /// 仅木桩分支消费（2026-11-20 改序：StartDummyOpeningAsync
-        /// 选卡组弹窗确认时写入、EngageLocalBattle 木桩分支消费——旧「段四弹窗写入」口径退役），
-        /// 其他模式不读无需入口清。</summary>
+    /// <summary>木桩局对手难度（2026-11-15 用户定案；2026-12-26 模型难度 2=AI 已删除，仅留两档）：
+    /// 0=木桩（PassiveDummyAi 纯空过——不动作/不产色/自动拒绝连锁/引擎自动弃牌）、
+    /// 1=脚本（预组主题策略：MakePacedAi+AutoMatch 按对方预组 Theme 映射红快攻/蓝控制/绿慢速）。
+    /// 仅木桩分支消费（2026-11-20 改序：StartDummyOpeningAsync 选卡组弹窗确认时写入、
+    /// EngageLocalBattle 木桩分支消费），其他模式不读无需入口清。</summary>
         public static int DummyDifficulty;
 
         /// <summary>木桩局随机种子钉子（2026-11-11 日志复现链）：DummyOptionsPanel「input-seed」

@@ -219,12 +219,12 @@ namespace SynergyUI
                 case CardKind.Creature:
                     _card.Supertype = Cardtype.Creature;
                     _card.AttackAbility = _card.GuardAbility = true; // 2026-12-14 攻/守固有（计价固定占 1 点底盘）
-                    _card.Durability = 0; // 耐久是结界专属
+                    _card.Durability = 0; // 耐久是建筑专属
                     _card.SpeedBonus = 0; // 字段已退役（2026-10-15 改版：速度动态算不落字段）
-                    if (_card.Illustration == "Title") _card.Illustration = null; // Title=法术/结界默认图，生物清回占位
-                    // 生物可挂连接光环/范围光环（2026-12-13 用户定案「光环可放生物和结界上」）：
+                    if (_card.Illustration == "Title") _card.Illustration = null; // Title=奇迹/建筑默认图，生物清回占位
+                    // 生物可挂连接光环/范围光环（2026-12-13 用户定案「光环可放生物和建筑上」）：
                     // 切到生物**保留**光环与箭头（旧「生物禁挂连接光环：切类型即清光环与箭头」作废——
-                    // 结界改生物时光环不丢；法术仍整清，见下一分支）
+                    // 建筑改生物时光环不丢；奇迹仍整清，见下一分支）
                     break;
                 case CardKind.Spell:
                     _card.Supertype = Cardtype.Spell;
@@ -233,18 +233,18 @@ namespace SynergyUI
                     _card.Durability = 0;
                     _card.AttackAbility = _card.GuardAbility = false; // 攻/守=生物固有（2026-12-14），非生物恒关
                     _card.SpeedBonus = 0;
-                    _card.Illustration = "Title"; // 2026-11-06 默认图定案：法术自动选 Title（占位项可清空）
-                    _card.LinkAuras = new List<LinkAuraData>(); // 法术只挂主动效果
+                    _card.Illustration = "Title"; // 2026-11-06 默认图定案：奇迹自动选 Title（占位项可清空）
+                    _card.LinkAuras = new List<LinkAuraData>(); // 奇迹只挂主动效果
                     _card.ArrowDirections = HexDirection.None;
                     _card.Keywords = new List<string>(); // 关键词=生物专属（2026-10-16 槽位化）
                     break;
                 case CardKind.Enchantment:
                     _card.Supertype = Cardtype.Enchantment;
                     _card.Power = null;
-                    _card.Life = null; // 结界=耐久体（2026-09-24 定案），不用攻/血
+                    _card.Life = null; // 建筑=耐久体（2026-09-24 定案），不用攻/血
                     _card.AttackAbility = _card.GuardAbility = false; // 攻/守=生物固有（2026-12-14），非生物恒关
-                    _card.SpeedBonus = 0; // 速度通道退役（2026-10-15 改版：结界禁主动，免费点全投耐久）
-                    _card.Illustration = "Title"; // 2026-11-06 默认图定案：结界自动选 Title（占位项可清空）
+                    _card.SpeedBonus = 0; // 速度通道退役（2026-10-15 改版：建筑禁主动，免费点全投耐久）
+                    _card.Illustration = "Title"; // 2026-11-06 默认图定案：建筑自动选 Title（占位项可清空）
                     _card.Keywords = new List<string>(); // 关键词=生物专属（2026-10-16 槽位化）
                     break;
             }
@@ -256,7 +256,7 @@ namespace SynergyUI
         // ======================================== 效果槽（effect 区=主动 / passives 区=其余） ========================================
 
         /// <summary>主动效果判据（CardOverlayItem.FromCardDataFull / FromHand 同源）：主动=时机 ∈
-        /// {Activate_Active, Activate_Instant}。预览侧多主动法术（≥2）逐效果成行（ActiveEffectLines），
+        /// {Activate_Active, Activate_Instant}。预览侧多主动奇迹（≥2）逐效果成行（ActiveEffectLines），
         /// 单主动卡才「首个上 effect 区」，其余（自动/触发）归被动。
         /// internal（2026-11-13）：DeckStatsAccountant 卡组统计口径复用。</summary>
         internal static bool IsActiveEffect(CardEffectData fx)
@@ -567,7 +567,7 @@ namespace SynergyUI
             if (kw == null || string.IsNullOrEmpty(kw.Id)) return;
             if (_kind != CardKind.Creature)
             {
-                ShowToast("关键词为生物专属——法术/结界不可装关键词");
+                ShowToast("关键词为生物专属——奇迹/建筑不可装关键词");
                 return;
             }
             bool replacing = _selType == ZoneId.Keys && _selIndex >= 0 && _selIndex < _card.Keywords.Count;

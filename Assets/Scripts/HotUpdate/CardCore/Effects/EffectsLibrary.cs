@@ -100,7 +100,6 @@ namespace CardCore
                 }
                 _mainStampUtc = File.GetLastWriteTimeUtc(path); // 解析成功才记账：坏 JSON 不落缓存态，下次调用重试
                 MergeTutorialEffects(); // 教学副表合并（2026-10-16）
-                MergeTrainingEffects(); // 训练副表合并（2026-11-03）：训练卡 effectIds 引用解析
                 MergePackEffects(); // 内容包效果合并（G2 2026-11-08）：装包效果并入解析面
                 MergeNetEffects(); // 瞬态网络内容（2026-11-09 协议 v11）：对局期对手自建效果并入解析面
             }
@@ -141,32 +140,7 @@ namespace CardCore
             }
         }
 
-        /// <summary>训练效果副表合并（2026-11-03 训练池分家）：重复 id 保先装表（主表>教学>训练）。
-        /// 文件缺失=玩家构建常态（训练表不随包下发），静默返回——与教学表 Warn 兜底不同口径。</summary>
-        private static void MergeTrainingEffects()
-        {
-            try
-            {
-                string rpath = SynergyUI.CardDataPaths.TrainingFileIn("TrainingEffects.json");
-                if (!File.Exists(rpath)) return;
-                var wrapper = TideJson.FromJson<Wrapper>(File.ReadAllText(rpath));
-                if (wrapper?.items != null)
-                {
-                    foreach (var it in wrapper.items)
-                    {
-                        if (it == null || string.IsNullOrEmpty(it.id)) continue;
-                        if (_byId.ContainsKey(it.id)) continue; // 重复 id 保首条（先装表）
-                        _byId[it.id] = it;
-                        _items.Add(it);
-                    }
-                }
-                _trainingStampUtc = File.GetLastWriteTimeUtc(rpath); // 解析成功才记账（与主表同口径）
-            }
-            catch (Exception e)
-            {
-                TideLog.Warn($"[EffectsLibrary] 加载 {TrainingConfigRelative} 失败: {e.Message}");
-            }
-        }
+
 
         /// <summary>内容包效果合并（G2 2026-11-08）：重复 id 保先装表（内置&gt;教学&gt;训练&gt;包——
         /// 装包校验已拒撞号，此处兜底）。注册表只做裸解析（防递归铁律），本口经 AllEffects 取数。</summary>

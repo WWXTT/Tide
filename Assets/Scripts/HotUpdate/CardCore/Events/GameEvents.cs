@@ -135,10 +135,9 @@ namespace CardCore
         public Player Player { get; set; }
         /// <summary>解横置的地牌张数（元素池——恢复可用支付容量）。</summary>
         public int UntappedLands { get; set; }
-        /// <summary>解横置的战场单位数（恢复可攻击/行动）。</summary>
+        /// <summary>解体力的战场单位数（恢复可攻击/行动）。</summary>
         public int UntappedUnits { get; set; }
-        /// <summary>英雄技能卡是否解横置（恢复可发动）。</summary>
-        public bool SkillReset { get; set; }
+        // SkillReset 已删（2026-12-25 定稿版移除角色技能系统——技能卡重置账目随 HeroSkillSystem 整链退役）
         /// <summary>本回合地牌槽上限（推进后值）。</summary>
         public int LandCap { get; set; }
         /// <summary>上限是否较上回合推进（封顶后恒 false——推进才入账）。</summary>
@@ -223,8 +222,8 @@ namespace CardCore
         public CardCore.Attribute.DeathCause Cause { get; set; }
         public DestroyReason Reason { get; set; }
         /// <summary>销毁时所在区（2026-11-04 日志口径修正）：战报渲染是**延迟**的（导出/订阅时才转文本，
-        /// 此刻卡已在墓地），仅凭 GetZone() 分不清「场上的结界」与「元素池里的地牌」——由发布点在移区
-        /// **之前**定格。null=旧发布点未记录（渲染侧按卡型兜底：无生命=结界、其余=地牌）。</summary>
+        /// 此刻卡已在墓地），仅凭 GetZone() 分不清「场上的建筑」与「元素池里的地牌」——由发布点在移区
+        /// **之前**定格。null=旧发布点未记录（渲染侧按卡型兜底：无生命=建筑、其余=地牌）。</summary>
         public Zone? FromZone { get; set; }
         /// <summary>是否由代价（CostType.Payload）结算触发（2026-11-04）：代价与效果同一执行口，
         /// 战报须能标出「这张卡是你为发牌付的代价，不是对手打死的」——由付费步上下文下发。</summary>
@@ -299,7 +298,7 @@ namespace CardCore
     {
         public Card Card { get; set; }
         public Player Controller { get; set; }
-        public bool Tapped { get; set; } // 是否横置入场（状态记录，非触发代价）
+        public bool Tapped { get; set; } // 墓碑载荷：生物横置已移除（2026-12-25 定稿版），恒 false
         /// <summary>来源区（发动区=打出结算、墓地=复活、None=token 新生）</summary>
         public Zone FromZone { get; set; }
         /// <summary>进场来源（区分手牌打出/效果召唤/复活/token/控制权变更）</summary>
@@ -443,7 +442,7 @@ namespace CardCore
 
     /// <summary>
     /// 攻击取消事件（宣言后重检失败）：
-    /// 宣言时点触发的效果抢先横置/消灭了攻击者（横置代价支付不出），或目标丢失——
+    /// 宣言时点触发的效果抢先体力/消灭了攻击者（体力代价支付不出），或目标丢失——
     /// 宣言回滚（不支付、不计数、不入队），上层应让玩家重新确认攻击目标。
     /// </summary>
     public class CombatCancelledEvent : GameEventBase
@@ -575,7 +574,7 @@ namespace CardCore
     ///（TryKill=false 逐目标）。正常结算路径不发（伤害/消灭事件自带飞行表现）。</summary>
     public class EffectFlightEvent : GameEventBase
     {
-        /// <summary>施法者（弹体色回落口径与法术位抓拍用）。</summary>
+        /// <summary>施法者（弹体色回落口径与奇迹位抓拍用）。</summary>
         public Entity Source { get; set; }
         /// <summary>施放宿主卡（日志/溯源）。</summary>
         public Card CastCard { get; set; }
@@ -626,22 +625,28 @@ namespace CardCore
     }
 
     /// <summary>
-    /// 横置事件
+    /// 体力消耗事件（2026-12-25 定稿版：取代生物横置——原 TapEvent 改义）。移动/普攻/守卫/主动/自动效果
+    /// 耗体时发布；Amount=本次消耗、Remaining=余额；Reason=用途文案。触发时点 OnTap 映射到本事件。
     /// </summary>
-    public class TapEvent : GameEventBase
+    public class StaminaSpentEvent : GameEventBase
     {
-        public Entity TappedEntity { get; set; }
-        public bool IsUntapping { get; set; }
+        public Entity TappedEntity { get; set; } // 字段名沿用（事件流消费方零改动）：=消耗体力的实体
+        public int Amount { get; set; }
+        public int Remaining { get; set; }
+        public string Reason { get; set; }
+        public bool IsUntapping { get; set; } // 墓碑字段（恒 false）——原 TapEvent 载荷兼容
     }
 
     /// <summary>
-    /// 横置恢复事件。IsTurnStartReset=true=回合开始自动化的批量重置（GameCore.OnTurnStarted——
-    /// 战报不出逐单位行，由 StandbyResetEvent 汇总承载，2026-10-26）；false=效果驱动的解横置
-    /// （Untap 原子等，照常出行）。
+    /// 体力恢复事件（2026-12-25 定稿版：原 UntapEvent 改义）。IsTurnStartReset=true=己方准备阶段
+    /// 全体生物恢复满额（GameCore.RunStandbyAutomation——战报不出逐单位行，由 StandbyResetEvent 汇总承载）；
+    /// false=效果驱动的恢复（激励原子等，照常出行）。触发时点 OnUntap 映射到本事件。
     /// </summary>
-    public class UntapEvent : GameEventBase
+    public class StaminaRestoredEvent : GameEventBase
     {
-        public Entity UntappedEntity { get; set; }
+        public Entity UntappedEntity { get; set; } // 字段名沿用：=恢复体力的实体
+        public int Amount { get; set; }
+        public int Current { get; set; }
         public bool IsTurnStartReset { get; set; }
     }
 
@@ -810,7 +815,7 @@ namespace CardCore
     /// <summary>
     /// 关键词生效事件：规则关键词产生实际作用的统一观察点
     /// （圣盾抵挡、护甲吸收、坚韧减免、剧毒致死、吸血/系命回复、守卫转移、
-    ///   潜行失效、警戒横置反击、复生回场、法术护盾挡效果等）。
+    ///   潜行失效、警戒体力反击、复生回场、法术护盾挡效果等）。
     /// 由 KeywordRules / CombatSystem / GameCore 的关键词结算点发布，
     /// 表现层（战报播报/UI 特效）据此呈现"关键词为什么改变了这次结算"。
     /// </summary>

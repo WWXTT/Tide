@@ -17,9 +17,7 @@ namespace TideSim
         /// 用来复现「固定起手」下的指定操作序列。</summary>
         public bool LockDeckOrder;
 
-        /// <summary>绿=通用 AI 诊断臂（2026-12-07 生存实验）：关闭英雄技能「牺牲」的自动发动，
-        /// 用来分离「通用 AI 不会铺场」与「通用 AI 用牺牲自毁」。只被 --green-general-survival 读取。</summary>
-        public bool NoGreenHeroSkill;
+        // --no-green-skill（绿英雄技能「牺牲」诊断臂）已删（2026-12-25 定稿版移除角色技能系统）
 
         public static SimOptions Parse(string[] args)
         {
@@ -37,7 +35,6 @@ namespace TideSim
                 else if (a == "--lock-order") o.LockDeckOrder = true;
                 // A 方案上限实验（2026-12-02）：固定段起点整段改走 GreenOptionExecutor
                 else if (a == "--green-opt") CardCore.AI.GreenRampStrategy.UseOptionExecutor = true;
-                else if (a == "--no-green-skill") o.NoGreenHeroSkill = true;
             }
             return o;
         }
@@ -92,7 +89,7 @@ namespace TideSim
             if (args.Length > 0 && args[0] == "--summon-placement-probe")
                 return SummonPlacementProbe.Run();
 
-            // 牺牲原子改版探针（2026-11-14 basics_10 修复验收）：域=候选声明 + handler 送墓入账
+            // 牺牲原子改版探针（2026-11-14 basics_10 修复验收；2026-12-25 对齐声明期给目标 + 落点除外区）：域=候选声明 + handler 规则放逐入账
             if (args.Length > 0 && args[0] == "--sacrifice-probe")
                 return SacrificeProbe.Run();
 
@@ -116,18 +113,12 @@ namespace TideSim
             if (args.Length > 0 && args[0] == "--dedupe-color-gate-probe")
                 return DedupeColorGateProbe.Run();
 
-            // 手牌上限基值 7 / 自己回合无上限（2026-11-18 规则改版验收）
-            if (args.Length > 0 && args[0] == "--hand-overflow-probe")
-                return HandOverflowProbe.Run();
+            // --hand-overflow-probe / --a0-discard-probe 已删（2026-12-25 定稿版「彻底取消手牌上限」：
+            // HandOverflowProbe / A0DiscardProbe 两个探针随机制整链退役）
             if (args.Length > 0 && args[0] == "--double-ko-probe")
                 return DoubleKoProbe.Run(); // 双杀=平局（2026-12-23 P4）
             if (args.Length > 0 && args[0] == "--negate-window-probe")
                 return NegateWindowProbe.Run(); // 两层无效·入栈时机拆分（2026-12-23 P3）
-
-            // A0 逐张弃探针（2026-11-24 回到一期训练目标·阶段 A0 验收，临时——B1 后删）：
-            // 模型座回合末 9/上限7 恰 2 个连续弃牌步 + 每步行集/特征/剩余张数断言
-            if (args.Length > 0 && args[0] == "--a0-discard-probe")
-                return A0DiscardProbe.Run();
 
             // A4 塑形单价探针（2026-11-24 回到一期训练目标·阶段 A4 验收，临时——B1 后删）：
             // 手牌 3 / 地牌 2 / 横置净 +1 / 第 8 张仍 +3 / Any 不溢价
@@ -226,6 +217,7 @@ namespace TideSim
             // 冻地不产色（付费规划跳过）/回合钩子（层>0 不恢复·回合末−1·归零恢复）
             if (args.Length > 0 && args[0] == "--freeze-land-probe")
                 return 0; // FreezeLandProbe 已随 2026-11-30 2.5b NarrowByKinds 退役删除（探针目标消失）
+            if (args.Length > 0 && args[0] == "--adj-diag") return AdjDiag.Run(); // 临时诊断（gy-tidesim-2）——用完即删
 
             var options = SimOptions.Parse(args);
             if (options.Games <= 0) { Console.WriteLine("--games 必须 > 0"); return 2; }
@@ -245,7 +237,6 @@ namespace TideSim
             Console.WriteLine("  TideSim --scenario            场景回归（红快攻策略闸门直调断言）");
             Console.WriteLine("  TideSim --red-lethal-ab       新旧红策略 A/B（同卡组，先后手各 100；--games 200）");
             Console.WriteLine("  TideSim --green-general-survival 绿=通用 general vs 红=RedAggro 生存实验（只测绿存活回合 Tx）");
-            Console.WriteLine("          [--no-green-skill] 诊断臂：关闭绿方英雄技能「牺牲」的自动发动");
             Console.WriteLine("  TideSim --blue-winter-check   蓝策略闸（2026-11-30 v4：5 地/5 费硬门槛 8 项判定断言）");
             Console.WriteLine("  TideSim --blue-winter-ab      新旧蓝策略 A/B（同卡组，先后手各 100；--games 200）");
             Console.WriteLine("  TideSim --tutorial-scenario   教学式固定盘面回归（红快攻7场景 + 蓝充盈9场景 + 自由分支10场景）");
@@ -258,15 +249,15 @@ namespace TideSim
             Console.WriteLine("  TideSim --chain-cast          连锁直伤探针（代价失败=效果无效 / 参照发动时快照 / 两张各付一次代价）");
             Console.WriteLine("  TideSim --deck-rule           卡组校验探针（代价×门奖励互斥；活体炸弹改版回归）");
             Console.WriteLine("  TideSim --data-hash <ids…>    数据内容指纹复算（手工改效果数据后回填 JSON hash 列）");
-            Console.WriteLine("  TideSim --hand-overflow-probe 手牌上限探针（任意回合可超限·仅自己回合末选弃入墓·除外区不增）");
+            // --hand-overflow-probe / --a0-discard-probe 已删（2026-12-25 定稿版彻底取消手牌上限）
             Console.WriteLine("  TideSim --double-ko-probe     双杀=平局探针（SBA 双 ZeroLife/兜底双亡→Draw；单杀照旧判负；复生先于平局计数）");
             Console.WriteLine("  TideSim --negate-window-probe 两层无效探针（发动无效=发动窗/效果无效=结算窗；两者都费用照付；结算窗内可被反制）");
             Console.WriteLine();
             Console.WriteLine("口径：");
             Console.WriteLine("  · 策略显式绑定：赤红→RedAggro / 翠绿→GreenRamp / 深蓝→BlueControl");
-            Console.WriteLine("  · 技能/衍生物：从预组 JSON 的 skillCardId/tokenBindings 传入 InitGame");
+            Console.WriteLine("  · 衍生物：从预组 JSON 的 tokenCardIds 传入 InitGame（英雄技能 skillCardId 2026-12-25 已随角色技能系统移除）");
             Console.WriteLine("  · 每局独立 seed；换边轮替先手；P2 后手护甲=GameCore.SecondPlayerArmorBonus（+5 永久护甲）");
-            Console.WriteLine("  · --detail 打印每回合手牌/出牌/技能/生命，用于和设计逐手对账");
+            Console.WriteLine("  · --detail 打印每回合手牌/出牌/生命，用于和设计逐手对账");
             Console.WriteLine();
             Console.WriteLine("示例（先跑一局 dry-run）：");
             Console.WriteLine("  TideSim --games 1 --matchup red-blue --detail --seed 20261104");

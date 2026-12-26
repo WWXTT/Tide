@@ -27,8 +27,8 @@ namespace CardCore.Editor.Tests
     /// ■ C 减费三选一：复用 EffectComposerScreen 单源判定（DiscountConflictOf / BranchRewardCapViolationOf）。
     /// ■ D 目标口径回归：自动构造对局——D1 诱敌 3 敌 LAE 组合枚举（夹具沿自已删的 LaeMultiTargetVerifier①，2026-12-08）；
     ///   D2 预组·22（冻结两个对方单位）3 敌施放后恰 2 横置。
-    /// ■ E 系统规则抽检：E1 全体消灭 handler 含结界分支（源码文本）；E2 代价栏两条拒绝文案存在；
-    ///   E3 SkillValueViolations 存在；E4 HasPlayableTargets 三态（0 敌 false / 1 敌 true，挂在 D1 对局内）。
+    /// ■ E 系统规则抽检：E1 全体消灭 handler 含建筑分支（源码文本）；E2 代价栏两条拒绝文案存在；
+    ///   E3 已退役（技能 value=1 校验随 2026-12-25 移除角色技能系统删除）；E4 HasPlayableTargets 三态（0 敌 false / 1 敌 true，挂在 D1 对局内）。
     /// 硬约束：全程只读——不写表、不改数据、不触发重推（AtomicEffectTable/EffectsLibrary.Reload 与
     /// RunColorAudit 同款「重读现值」；对局为内存态）。
     /// </summary>
@@ -253,7 +253,7 @@ namespace CardCore.Editor.Tests
                      + (c2.Fail ? "" : " 无越界"));
             c3.Line($"自由分支减费区间 0~{EffectComposerScreen.FreeBranchFeeCap}（同上单源）" + (c3.Fail ? "" : " 无越界"));
             c4.Line($"「并列两个效果/分支 + 代价」互斥（同一效果只能三选一）" + (c4.Fail ? "" : " 无违规"));
-            c5.Line($"光环类（生物/结界载体的范围光环/仪典行）+ 代价互斥" + (c5.Fail ? "" : " 无违规"));
+            c5.Line($"光环类（生物/建筑载体的范围光环/仪典行）+ 代价互斥" + (c5.Fail ? "" : " 无违规"));
         }
 
         // ======================================== D. 目标口径（自动构造对局） ========================================
@@ -300,7 +300,7 @@ namespace CardCore.Editor.Tests
                     int lands = 0;
                     foreach (var c in landFodder) { if (lands >= 2) break; pool.PooledCards.Add(new PooledCard(c, ManaType.Blue)); lands++; }
                     foreach (var c in zm.GetCards(p1, Zone.Hand).Where(c => IsName(c, LureName) && c != handLure).ToList())
-                        zm.MoveCard(c, p1, Zone.Hand, Zone.Graveyard);
+                        zm.MoveCard(c, p1, Zone.Hand, Zone.Exile);
                     // 夹具播种改直写钱包（2026-11-21 持有钳：AddMana 官方口每类型余额封顶地牌上限——播种绕钳走直写）
                     core.ElementPool.GetPool(p1).TempElements[ManaType.Red] += 10; // 诱敌 4.5 红 → 实付 5
 
@@ -311,7 +311,7 @@ namespace CardCore.Editor.Tests
                         while (zm.GetCards(p2, Zone.Battlefield).Count > scen)
                         {
                             var bf = zm.GetCards(p2, Zone.Battlefield);
-                            zm.MoveCard(bf[0], p2, Zone.Battlefield, Zone.Graveyard);
+                            zm.MoveCard(bf[0], p2, Zone.Battlefield, Zone.Exile);
                         }
                         lae.Enumerate(core, p1);
                         var rows = lae.Actions.Where(a => a.Type == TideActionType.PlayCard && ReferenceEquals(a.Card, handLure)).ToList();
@@ -412,11 +412,11 @@ namespace CardCore.Editor.Tests
                     int drain = 0;
                     while (ok && !core.StackEngine.IsEmpty && drain++ < 10) GameActions.DrainStack(core);
 
-                    int tapped = enemies.Count(e => ((Entity)e).IsTapped());
-                    var tapState = string.Join(",", enemies.Select(e => NameOf(e) + "=" + (((Entity)e).IsTapped() ? "横" : "竖")).ToArray());
+                    int tapped = enemies.Count(e => e is Card fz && !CardCore.Attribute.StaminaRules.CanAct(fz)); // 2026-12-25 体力规则：冻结/沉睡=CanAct 闸（旧横置化）
+                    var tapState = string.Join(",", enemies.Select(e => NameOf(e) + "=" + (e is Card fz2 && !CardCore.Attribute.StaminaRules.CanAct(fz2) ? "禁行动" : "可行动")).ToArray());
                     d2.Line($"施放返回={ok}（目标={NameOf(enemies[0])}+{NameOf(enemies[1])}）→ 三敌状态 [{tapState}]，横置数={tapped}");
                     if (ok && tapped == 2)
-                        d2.Line("3 敌施放后恰 2 个横置 ✓（Multiple count=2 逐目标结算）");
+                        d2.Line("3 敌施放后恰 2 个被冻结（CanAct=false）✓（Multiple count=2 逐目标结算）");
                     else
                         d2.FailWith($"[FAIL] {FreezeTwoName}（冻结两个对方单位）+3 敌+足够蓝 → 期望横置 2，实际 {tapped}（施放 ok={ok}；原因：多目标结算/冻结横置回归）");
                 }
@@ -459,18 +459,9 @@ namespace CardCore.Editor.Tests
             }
             catch (Exception ex) { e2.FailWith("[FAIL] E2 读取异常：" + ex.Message); }
 
-            // E3 SkillValueViolations 存在
-            var e3 = Of("E3");
-            try
-            {
-                var mi = typeof(HeroSkillSystem).GetMethod("SkillValueViolations", BindingFlags.Public | BindingFlags.Static);
-                string src = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "HotUpdate", "CardCore", "BaseSystems", "HeroSkillSystem.cs"));
-                bool rejects = src.Contains("e.value >= 2");
-                e3.Line($"HeroSkillSystem.SkillValueViolations 存在={mi != null}；value≥2 拒绝判定={rejects}");
-                if (mi == null || !rejects)
-                    e3.FailWith("[FAIL] 技能 value=1 校验缺失（SkillValueViolations 不存在或无 value≥2 拒绝）");
-            }
-            catch (Exception ex) { e3.FailWith("[FAIL] E3 读取异常：" + ex.Message); }
+            // E3 技能 value=1 校验（HeroSkillSystem.SkillValueViolations）已随 2026-12-25 定稿版「删角色技能系统」
+            // 退役：类整删、无替代规则——项位保留只记一行退役说明，不判过/不过。
+            Of("E3").Line("[RETIRED] E3 技能 value=1 校验已随 2026-12-25 英雄技能系统删除退役（HeroSkillSystem 整类删）");
 
             // E5 分支奖励 R4 数据面审计（2026-11-10 R4 双通道落地配套）：全卡宇宙扫 branch.effectId
             // 引用（Engine/Gate/Outcome 三 settle 通用）——须解析且过 BranchRewardRejectReason 单谓词
@@ -585,7 +576,7 @@ namespace CardCore.Editor.Tests
         /// <summary>诱敌夹具卡合成（2026-11-06·沿自已删的 LaeMultiTargetVerifier①，2026-12-08）：诱敌卡（C_AC7E3467，
         /// 卡级蓝抽卡代价×红效果=④同色违规）已删出教学池——D1 改从教学效果库取条目合成：效果 88C651B8
         ///（Multiple·count=2·两敌弹回）保留在库专供夹具，断言口径不变；「对方抽1」代价行
-        /// 2026-11-08 效果级化改挂该效果 Costs（主动行=法术施放净费账单——对局行为前提等价）。
+        /// 2026-11-08 效果级化改挂该效果 Costs（主动行=奇迹施放净费账单——对局行为前提等价）。
         /// ToGraph 不回填 header.Steps，手动接 graph.steps。
         /// 效果内容若改动换号，按显示名兜底。</summary>
         private static CardData LureFixture()
@@ -633,4 +624,3 @@ namespace CardCore.Editor.Tests
              : (e as IHasName)?.CardName ?? "?";
     }
 }
-

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cysharp.Threading.Tasks;
+using CardCore.Attribute;
 using GameBoard;
 using MemoryPack;
 
@@ -90,7 +91,7 @@ namespace CardCore.Network
                     if (blocker == null || attacker == null) { error = "格挡者/攻击者解析失败"; return false; }
 
                     // 2026-09-16 战斗接入栈机器：守卫=速度1响应——按攻击者寻址栈上的攻击宣言对象，
-                    // PushGuardDeclaration 入栈（结算期横置+攻击目标变更）。旧阻挡阶段 API 退役。
+                    // PushGuardDeclaration 入栈（结算期体力+攻击目标变更）。旧阻挡阶段 API 退役。
                     var attackInstance = core.StackEngine.GetStackContents()
                         .FirstOrDefault(o => o != null && o.IsAttackDeclaration && o.Source == attacker);
                     if (attackInstance == null)
@@ -98,6 +99,30 @@ namespace CardCore.Network
                     if (!core.StackEngine.PushGuardDeclaration(blocker, attackInstance, player, out var guardReason))
                     { error = guardReason ?? "守卫声明不合法（速度门/资格拒绝）"; return false; } // 2026-11-03 失败提示细化：引擎真因
                     return true;
+                }
+
+                // 移动（2026-12-25 定稿版体力规则）：主阶段 1 体力向相邻 1 格空位移动——合法性单源 GameActions.MoveUnit
+                case NetworkMessageType.IntentMoveUnit:
+                {
+                    var intent = MemoryPackSerializer.Deserialize<MsgIntentMoveUnit>(msg.Payload);
+                    if (intent == null) { error = "IntentMoveUnit 载荷损坏"; return false; }
+                    var unit = NetEntityDirectory.Resolve(core, intent.Unit) as Card;
+                    if (unit == null) { error = "移动单位解析失败"; return false; }
+                    var moved = GameActions.MoveUnit(core, player, unit, intent.CellX, intent.CellZ, out var moveReason);
+                    error = moved ? null : moveReason;
+                    return moved;
+                }
+
+                // 蓄力宣言（2026-12-25 定稿版「蓄力预警」）：锁格、下回合己方准备阶段自动结算
+                case NetworkMessageType.IntentDeclareCharge:
+                {
+                    var intent = MemoryPackSerializer.Deserialize<MsgIntentDeclareCharge>(msg.Payload);
+                    if (intent == null) { error = "IntentDeclareCharge 载荷损坏"; return false; }
+                    var charger = NetEntityDirectory.Resolve(core, intent.Charger) as Card;
+                    if (charger == null) { error = "蓄力者解析失败"; return false; }
+                    var charged = GameActions.DeclareCharge(core, player, charger, intent.CellX, intent.CellZ, out var chargeReason);
+                    error = charged ? null : chargeReason;
+                    return charged;
                 }
 
                 case NetworkMessageType.IntentActivateEffect:
@@ -118,7 +143,7 @@ namespace CardCore.Network
                     // 直接放行会按 base×1 少收 / 无域原子拿空目标只扣费空转——显式拒绝，待接线后开放。
                     if (CostDerivationService.HasDynamicAtom(effect)
                         || Attribute.EffectHandlerRegistry.HasNoDomainDeclarable(effect))
-                    { error = "该效果须在发动前选目标（动态数量/牺牲/蛰伏），联机单位效果暂不支持——请改用英雄技能或法术"; return false; }
+                    { error = "该效果须在发动前选目标（动态数量/牺牲/蛰伏），联机单位效果暂不支持——请改用英雄技能或奇迹"; return false; }
 
                     if (!NetEntityDirectory.TryResolveAll(core, intent.Targets, out var targets))
                     { error = "目标解析失败"; return false; }
@@ -128,16 +153,7 @@ namespace CardCore.Network
                         effectReason, out error); // 2026-11-03 失败提示细化：拒绝文案直读引擎闸门
                 }
 
-                case NetworkMessageType.IntentActivateHeroSkill:
-                {
-                    var intent = MemoryPackSerializer.Deserialize<MsgIntentActivateHeroSkill>(msg.Payload);
-                    if (intent == null) { error = "IntentActivateHeroSkill 载荷损坏"; return false; }
-
-                    // 技能发动全链同步（TryActivateSkill 同步核——2026-11-03 失败提示细化）：
-                    // 泵线程直调同步核，拒绝文案直读引擎闸门（时点/横置/沉默/费用/目标预检逐条可读）
-                    return Ok(GameActions.ActivateHeroSkill(core, player, intent.EffectIndex, out var skillReason),
-                        skillReason, out error);
-                }
+                // IntentActivateHeroSkill 分支已随 2026-12-25 定稿版移除角色技能系统删除（号位 112 不复用）
 
                 case NetworkMessageType.IntentPassPriority:
                     return Ok(GameActions.PassPriority(core, player), out error);
@@ -204,8 +220,9 @@ namespace CardCore.Network
             if (targets == null || targets.Count == 0)
                 return GameActions.ActivateEffect(core, player, effect, source, paidBoost, out reason);
 
-            // 2026-12-03：预选目标路径同样预检发动代价（结界耐久/生物横置）。
-            if (effect.IsActivatedEffect && !Attribute.CounterRules.CanPayActivationCost(source, out reason))
+            // 预选目标路径同样预检发动代价（2026-12-25 定稿版：建筑禁主动；生物体力 ≥ max(1, 格距)）。
+            if (effect.IsActivatedEffect && !Attribute.CounterRules.CanPayActivationCost(
+                    source, Attribute.StaminaRules.EffectStaminaCost(source, targets), out reason))
                 return false;
 
             // 有预选目标：走 PendingEffect 路径（与 RL 侧 Apply 的带目标激活口径一致）
@@ -215,16 +232,20 @@ namespace CardCore.Network
                 core.TurnEngine.CurrentPhase?.Phase ?? PhaseType.Standby,
                 paidBoost: paidBoost);
             pending.SelectedTargets = targets;
+            // 体力预付（与 GameActions.ActivateEffect 同口径）：声明期扣 1，结算期补差；入栈被拒退还
+            bool prepaidStamina = effect.IsActivatedEffect && source != null
+                                   && core.ZoneManager.IsCardInZone(source, source.GetController(), Zone.Battlefield)
+                                   && source.SpendStamina(1, "发动效果");
+            pending.StaminaPaidAtDeclaration = prepaidStamina;
             var activated = core.StackEngine.PlayerActivateVoluntary(pending);
             if (!activated) reason = "发动入栈被拒（速度门/栈结算中）";
-            if (activated && effect.IsActivatedEffect && source != null)
-                Attribute.CounterRules.PayActivationCost(core, source);
+            if (!activated && prepaidStamina) source.RestoreStamina(1, "入栈被拒退还");
             return activated;
         }
 
         // ======================================== 声明期动态数量预选（2026-11-14） ========================================
 
-        /// <summary>出牌前动态数量预选探测（服务器权威）：仅「法术 + 目标未预选 + 所选模式含动态数量原子」
+        /// <summary>出牌前动态数量预选探测（服务器权威）：仅「奇迹 + 目标未预选 + 所选模式含动态数量原子」
         /// 返回 true——NetBattleChannel 先走 CollectDeclarationTargetsAsync（经 SelectRequest 问客户端），
         /// 拿到「选了几个」再声明；普通出牌不改变既有「结算期反问」流程。</summary>
         public static bool TryBuildPlayCardPreselect(GameCore core, int seat, NetworkMessage msg,
@@ -255,38 +276,6 @@ namespace CardCore.Network
             return true;
         }
 
-        /// <summary>英雄技能发动前动态数量预选探测（同出牌口径；技能效果 Source=技能卡）。</summary>
-        public static bool TryBuildHeroSkillPreselect(GameCore core, int seat, NetworkMessage msg,
-            out MsgIntentActivateHeroSkill intent, out EffectDefinition effect, out EffectExecutionContext context)
-        {
-            intent = null; effect = null; context = null;
-            if (core == null || msg?.Type != NetworkMessageType.IntentActivateHeroSkill) return false;
-            intent = MemoryPackSerializer.Deserialize<MsgIntentActivateHeroSkill>(msg.Payload);
-            if (intent == null) return false;
-            var player = NetEntityDirectory.SeatToPlayer(core, seat);
-            if (player == null) return false;
-            var skillCard = HeroSkillSystem.ResolveSkillCard(core, player);
-            if (skillCard == null) return false;
-            var effects = HeroSkillSystem.SkillEffectsOf(skillCard);
-            if (effects == null || effects.Count == 0) return false;
-            var def = effects[Math.Clamp(intent.EffectIndex, 0, effects.Count - 1)];
-            // 2026-11-20：无域可声明原子（牺牲/蛰伏·任意数量档 -1）与动态数量（-3）同属
-            // 「结算期不弹选、必须声明期收目标」——联机英雄技能走服务器 SelectRequest 反问收集
-            // （PreselectHeroSkillAsync → CollectDeclarationTargetsAsync 的任意数量窗）。
-            if (def == null || !(CostDerivationService.HasDynamicAtom(def)
-                                 || Attribute.EffectHandlerRegistry.HasNoDomainDeclarable(def))) return false;
-            effect = def;
-            context = new EffectExecutionContext
-            {
-                Source = skillCard,
-                Controller = player,
-                ZoneManager = core.ZoneManager,
-                ElementPool = core.ElementPool,
-                ModeIndex = 0,
-            };
-            return true;
-        }
-
         /// <summary>预选结果落账：出牌（声明期选完目标/数量后再走完整 PlayCard 门禁）。</summary>
         public static bool ApplyPlayCardPreselected(GameCore core, int seat, MsgIntentPlayCard intent,
             DeclarationTargets decl, BoardState board, out string error)
@@ -297,16 +286,7 @@ namespace CardCore.Network
                 board, true, out error);
         }
 
-        /// <summary>预选结果落账：英雄技能（计数先落原子→预检/结算 base×N）。</summary>
-        public static bool ApplyHeroSkillPreselected(GameCore core, int seat, MsgIntentActivateHeroSkill intent,
-            DeclarationTargets decl, out string error)
-        {
-            var player = NetEntityDirectory.SeatToPlayer(core, seat);
-            if (player == null) { error = $"未知座位 {seat}"; return false; }
-            return Ok(GameActions.ActivateHeroSkill(core, player, intent.EffectIndex,
-                    decl?.Targets, decl?.DynamicCounts, out var reason),
-                reason, out error);
-        }
+        // TryBuildHeroSkillPreselect / ApplyHeroSkillPreselected 已随 2026-12-25 定稿版移除角色技能系统删除
 
         /// <summary>出牌核心（原 IntentPlayCard 分支体）：targets/dynamicCounts 显式给——普通 intent
         /// （结算期反问，null 计数）与声明期预选（动态数量）两路共用同一门禁/钉格/响应分派。</summary>
@@ -337,7 +317,7 @@ namespace CardCore.Network
 
             // v19 落格校验（声明期、出牌口之前——失败零副作用）：CellX/CellZ 为**绝对坐标**，
             // 须为请求者己方单位格且当前空格（占用真值=AutoResync 后的盘面）。
-            // -1=未指定（AI/法术），服务端按 first-free 落位（兼容路径）。
+            // -1=未指定（AI/奇迹），服务端按 first-free 落位（兼容路径）。
             if (board != null && intent.CellX >= 0
                 && !TryValidatePickCell(board, seat, intent.CellX, intent.CellZ, out error))
                 return false;
@@ -347,8 +327,10 @@ namespace CardCore.Network
             //   覆盖两种出牌时点；引擎入口仍有全部校验，分派错误只会得到 false）。
             bool ok;
             string reason;
+            // 2026-12-26 三改（核对建议 3）：响应出牌分派与 PlayCardInResponse 同门——结算中**结算窗在途**（NestedWindowActive）
+            // 也须走响应出牌口（旧条件要求 !IsResolving → 合法响应被分派给主阶段 PlayCard 被拒「现在不是你的回合」）。
             if (fromZone == Zone.Hand
-                && !core.StackEngine.IsEmpty && !core.StackEngine.IsResolving
+                && !core.StackEngine.IsEmpty && (!core.StackEngine.IsResolving || core.StackEngine.NestedWindowActive)
                 && core.StackEngine.CurrentPriorityHolder == player)
             {
                 ok = GameActions.PlayCardInResponse(core, player, card, targets, intent.ModeIndex,
@@ -362,8 +344,8 @@ namespace CardCore.Network
 
             // v19 声明成功即钉（本地局 PlayCardFinal 同款时点）：永久物钉玩家所选格——
             // S3b 后声明期卡留手牌，钉子活到 cast 结算入场（BoardState.Resync 钉优先）。
-            // 法术不落格；2026-12-03 场地概念移除后永久物全部由客户端送格/钉格。
-            // 响应出牌通常为法术（CellX=-1 不进此口），但永久物响应路径同样收口，不依赖该假设。
+            // 奇迹不落格；2026-12-03 场地概念移除后永久物全部由客户端送格/钉格。
+            // 响应出牌通常为奇迹（CellX=-1 不进此口），但永久物响应路径同样收口，不依赖该假设。
             if (ok && board != null && intent.CellX >= 0 && !card.IsSpellCard())
             {
                 board.PinCard(card, intent.CellX, intent.CellZ);
@@ -372,4 +354,3 @@ namespace CardCore.Network
         }
     }
 }
-

@@ -150,9 +150,9 @@ namespace CardCore
                 // 伤害落血即置 IsAlive=false（KeywordRules.ApplyDamage），一刀切会拦死全部亡语
                 //（TryKill 在发布 CardDestroyEvent 前已置 IsAlive=false）。
                 // 其后的无效指示物/沉睡/TriggerConditions 门禁照常拦截（蓝无效仍拦亡语）。
-                // 墓地亡灵闸（2026-11-05）：裸 MoveCard 入墓不清 IsAlive（验证器清理/部分工具口径），
-                // 已入墓的源不得再开火——同享亡语豁免（自己的摧毁事件放行）。
-                if (registered.Source is Card srcCard && srcCard.GetZone() == Zone.Graveyard
+                // 亡灵闸（2026-11-05 立；2026-12-25 墓地移除→改判除外区）：裸 MoveCard 入除外区不清 IsAlive
+                //（验证器清理/部分工具口径），已入除外区的源不得再开火——同享亡语豁免（自己的摧毁事件放行）。
+                if (registered.Source is Card srcCard && srcCard.GetZone() == Zone.Exile
                     && !(gameEvent is CardDestroyEvent deG && ReferenceEquals(deG.DestroyedCard, registered.Source)))
                     continue;
                 if (registered.Source != null && !registered.Source.IsAlive)
@@ -235,7 +235,7 @@ namespace CardCore
         /// 合成 RegisteredEffect{Effect=解析定义, Source=受益单位, Controller=受益者控制者}。
         /// Source=受益单位 ⇒ TriggerPayloadFilter 的 self 比对与 {target} 自参照零改动对准受益者。
         /// 重复授予（两条箭头/两个源授同一效果）=各一条候选（与关键词按箭头叠加口径一致）。
-        /// 结界耐久不消耗：光环=持续授予，非载体自身触发文（与光环计价「恒持续不收持续费」同口径）。
+        /// 建筑耐久不消耗：光环=持续授予，非载体自身触发文（与光环计价「恒持续不收持续费」同口径）。
         /// 结算计费：ConvertOne 对触发式设 ElementCostPrepaid=true——元素费不逐次向受益者控制者
         /// 收取（锚价×作用面已随载体卡价收讫，防双计；资格谓词已剔代价行，无特殊代价）。
         /// </summary>
@@ -329,7 +329,7 @@ namespace CardCore
         /// 已在授予枚举处剔除，见 LinkAuraSystem.GetGrantedEffectAuras）。</summary>
         public bool FromAuraGrant;
 
-        /// <summary>来源=关键词触发生成（KW_*，2026-12-03）：不参与「自动效果触发横置」。</summary>
+        /// <summary>来源=关键词触发生成（KW_*，2026-12-03）：不参与「自动效果触发耗体」。</summary>
         public bool FromKeyword;
     }
 }

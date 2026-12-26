@@ -8,7 +8,7 @@ namespace CardCore.Attribute.Handlers
 {
     // ================================================================
     // 信息族（蓝色）：宣言（当前猜当前验证）/ 预言（隐藏押注，延迟验证）
-    // 宣言对象两类（2026-10-29 阶段3c 定案）：类别=有限明确枚举域（生物/法术/结界 3 选 1）；
+    // 宣言对象两类（2026-10-29 阶段3c 定案）：类别=有限明确枚举域（生物/奇迹/建筑 3 选 1）；
     // 卡名=开放集（Name 维度，奖励预算随之放大——类别 ≤1 费、卡名 ≤3 费）。
     //（旧「卡名等开放集不可作为宣言对象」定案随之退役。）
     // 2026-10-30 族改版：箭头宣言（DeclareArrow）整体退役（表行、handler、枚举位同批删除）；
@@ -51,7 +51,7 @@ namespace CardCore.Attribute.Handlers
             switch (dimension)
             {
                 case Type:
-                    // 2026-10-29 阶段3c 收紧：类别猜法=生物/法术/结界 3 选 1
+                    // 2026-10-29 阶段3c 收紧：类别猜法=生物/奇迹/建筑 3 选 1
                     //（Artifact/Land 等超类型不入宣言域——猜中概率与奖励预算按 3 类校准）
                     return value.Equals(nameof(Cardtype.Creature), StringComparison.OrdinalIgnoreCase)
                            || value.Equals(nameof(Cardtype.Spell), StringComparison.OrdinalIgnoreCase)
@@ -306,7 +306,7 @@ namespace CardCore.Attribute.Handlers
 
     /// <summary>
     /// 预言（2026-10-30 改版，承旧「宣言·验牌库顶」槽位）：隐秘宣言一个类别（StringValue 构筑期
-    /// 预置，ProphecyDimension.Type 编码——生物/法术/结界 3 选 1），押注经 ProphecySystem 延迟
+    /// 预置，ProphecyDimension.Type 编码——生物/奇迹/建筑 3 选 1），押注经 ProphecySystem 延迟
     /// 验证：对手下回合**首张**出牌与宣言类别一致 → 该卡发动无效；不一致或整回合未出牌 = 落空。
     /// 命中奖励=内置发动无效原子（CardPlayEvent 时点被验证卡尚在发动区——施放路径送墓即
     /// cast 消费点中止，不付费不结算）。押注隐藏（ProphecyRegisteredEvent 不含宣言内容，
@@ -317,7 +317,7 @@ namespace CardCore.Attribute.Handlers
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.DeclareDeckTop;
 
-        /// <summary>结算期宣言反问（2026-10-31 阶段C）：弹类别三选一（生物/法术/结界——定案只收
+        /// <summary>结算期宣言反问（2026-10-31 阶段C）：弹类别三选一（生物/奇迹/建筑——定案只收
         /// 类别档）替换构筑期预置。隐秘性：押注内容只进 ProphecySystem（ProphecyRegisteredEvent
         /// 不含宣言）+ 请求只下发宣告方座位（MsgSelectRequest 定向），对手不可见。</summary>
         public override async UniTask ExecuteAsync(AtomicEffectInstance effect, EffectExecutionContext context)
@@ -558,8 +558,8 @@ namespace CardCore.Attribute.Handlers
         {
             var list = new List<(string, string, bool)>();
             list.Add(("Type:Creature", "类别：生物", false));
-            list.Add(("Type:Spell", "类别：法术", false));
-            list.Add(("Type:Enchantment", "类别：结界", false));
+            list.Add(("Type:Spell", "类别：奇迹", false));            // 2026-12-25 定稿版更名（编码键冻结不改）
+            list.Add(("Type:Enchantment", "类别：建筑", false));
             return list;
         }
 

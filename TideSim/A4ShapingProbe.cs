@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CardCore;
 using CardCore.AI.NeuralEnv;
+using CardCore.Attribute; // 体力规则扩展（StaminaRules：2026-12-25 横置改耗体，⑨ 力竭 −0.5 探针读数）
 using SynergyUI;
 
 namespace TideSim
@@ -10,15 +11,16 @@ namespace TideSim
     /// <summary>
     /// A4 塑形单价探针（2026-11-24 建；2026-11-29 v4 更新；2026-12-01 塑形收口更新）：
     /// 用户口径「手牌 3 / 地牌 2 / 横置净 +1；角色生命/护甲 0.6；生物属性走推导 0.5/点」——
-    /// ① 权重常量钉死（Hand=3/Land=2/Mana=1/Any=1/Life=0.6/Armor=0.6/CreatureStatUnit=0.5）；
-    /// ② 手牌项：7 张（上限）时 Φ 手牌项 = 21；第 8 张仍 +3（不翻倍，与「超出部分回合末
-    ///    先 +3 后 −3」自洽）；
-    /// ③ 地 +1 块 = +2；④ 横置产色 = +1（地价不变 + 元素 1.0）；⑤ Any 彩 +1（不溢价）；
+    /// ① 权重常量钉死（Hand=3/Land=2/Mana=1/WildMana=1（万能货币权重常量保留；Any 彩元素 2026-12-25 已删）/Life=0.6/Armor=0.6/CreatureStatUnit=0.5）；
+    /// ② 手牌项：7 张时 Φ 手牌项 = 21；第 8 张仍 +3（手牌无上限——2026-12-25 定稿版彻底取消，
+    ///    旧「超出部分回合末先 +3 后 −3」口径作废，线性不翻倍）；
+    /// ③ 地 +1 块 = +2；④ 横置产色 = +1（地价不变 + 元素 1.0）；⑤ 彩元素已删（2026-12-25，Any 不再溢价）；
     /// ⑥ 角色护甲 +1 层 = +0.6（v4.4）；
     /// ⑦ 耐久体（结界）满耐久 = 内容价（指示物不另计），耐久 −2 → −1.0（0.5/点）；
     /// ⑧ 易损 2 层 = −1.0（0.5/层，2026-12-01 起按层）；
     /// ⑨ 衍生物：收费 = 推导+2（卡价口径），**盘面值 = 推导**（+2 只是收费，+1 记在召唤行为上）；
-    /// ⑩ 横置进 Φ **−0.5**（2026-12-03 B 口径：状态价，重置自动回 +0.5；行为项 −1 已删）。
+    /// ⑩ **力竭**进 Φ **−0.5**（2026-12-03 B 口径：状态价；2026-12-25 横置改耗体后改读 IsExhausted——
+    ///    体力用尽才扣，准备阶段 RestoreToFull 自动回 +0.5；非生物体力上限 0 恒不扣；行为项 −1 已删）。
     /// 用法：dotnet run --project TideSim -- --a4-shaping-probe
     /// </summary>
     internal static class A4ShapingProbe
@@ -35,7 +37,7 @@ namespace TideSim
 
         public static int Run()
         {
-            Console.WriteLine("【A4 塑形单价探针：手牌 3 / 地牌 2 / 地横置净 +1 / 生物横置 −0.5】");
+            Console.WriteLine("【A4 塑形单价探针：手牌 3 / 地牌 2 / 地横置净 +1 / 生物力竭 −0.5】");
             var catalog = CardCatalog.LoadAll().ToList();
             var unit = catalog.First(c => c.CardName == "教学生物·2");
             var core = GameCore.Instance;
@@ -49,7 +51,7 @@ namespace TideSim
             Assert(Near(FieldValueReward.HandWeight) == 3f, $"HandWeight = {FieldValueReward.HandWeight}（期望 3）");
             Assert(Near(FieldValueReward.LandTokenWeight) == 2f, $"LandTokenWeight = {FieldValueReward.LandTokenWeight}（期望 2）");
             Assert(Near(FieldValueReward.ManaWeight) == 1f && Near(FieldValueReward.WildManaWeight) == 1f,
-                $"ManaWeight/Any = {FieldValueReward.ManaWeight}/{FieldValueReward.WildManaWeight}（期望 1/1 不溢价）");
+                $"ManaWeight/WildManaWeight = {FieldValueReward.ManaWeight}/{FieldValueReward.WildManaWeight}（期望 1/1 不溢价；彩元素已删、常量保留）");
             // 2026-11-29 v4.4：生命 0.6 / 护甲 0.6 / 生物属性走推导 0.5 费/点
             Assert(Near(FieldValueReward.LifeWeight) == 0.6f, $"LifeWeight = {FieldValueReward.LifeWeight}（期望 0.6）");
             Assert(Near(FieldValueReward.ArmorWeight) == 0.6f, $"ArmorWeight = {FieldValueReward.ArmorWeight}（期望 0.6）");
@@ -74,7 +76,7 @@ namespace TideSim
             float withHand7 = FieldValueReward.TotalValue(core, me, true);
             float noHand7 = FieldValueReward.TotalValue(core, me, false);
             Assert(hand7 == 7 && Near(withHand7 - noHand7) == 21f,
-                $"手牌 7 张（上限）→ Φ 手牌项 = {Near(withHand7 - noHand7)}（期望 21 = 7×3）");
+                $"手牌 7 张 → Φ 手牌项 = {Near(withHand7 - noHand7)}（期望 21 = 7×3）");
             float pot7 = FieldValueReward.ComputePotential(core, me, true);
             var extra = zm.GetCards(me, Zone.Deck).FirstOrDefault();
             zm.MoveCard(extra, me, Zone.Deck, Zone.Hand);
@@ -82,7 +84,7 @@ namespace TideSim
             float withHand8 = FieldValueReward.TotalValue(core, me, true);
             float noHand8 = FieldValueReward.TotalValue(core, me, false);
             Assert(Near(pot8 - pot7) == 3f,
-                $"第 8 张手牌 → ΔΦ = {Near(pot8 - pot7)}（期望 +3，不翻倍——回合末弃掉 −3 自洽）");
+                $"第 8 张手牌 → ΔΦ = {Near(pot8 - pot7)}（期望 +3，线性不翻倍——手牌无上限，2026-12-25 定稿版）");
             Assert(Near(withHand8 - noHand8) == 24f, $"8 张手牌项 = {Near(withHand8 - noHand8)}（期望 24）");
 
             // ── ③ 地 +1 块 = +2（直写 PooledCards = 夹具播种既定口径） ──
@@ -106,10 +108,8 @@ namespace TideSim
             Assert(Near(res4 - res3) == 1f,
                 $"横置产色（钱包 +1 红）→ Δ = {Near(res4 - res3)}（期望 +1——横置净 +1）");
 
-            // ── ⑤ Any 彩 +1（不溢价） ──
-            pool.TempElements[ManaType.Any] = pool.TempElements.GetValueOrDefault(ManaType.Any) + 1;
-            float res5 = FieldValueReward.ResourceValue(core, me, true);
-            Assert(Near(res5 - res4) == 1f, $"Any 彩 +1 → Δ = {Near(res5 - res4)}（期望 +1）");
+            // ── ⑤ 彩元素已删（2026-12-25 定稿版）：原「Any 彩 +1 不溢价」段退役，直接以 ④ 读数续算 ──
+            float res5 = res4;
 
             // ── ⑥ v4.4：角色护甲 1 层 = 0.6（与生命同价） ──
             float res6 = FieldValueReward.ResourceValue(core, me, true);
@@ -164,19 +164,35 @@ namespace TideSim
             Assert(Near(vPlain - vBrittle) == 1f,
                 $"易损 2 层 → 盘面值 −{Near(vPlain - vBrittle)}（期望 −1.0 = 0.5/层）");
 
-            // ── ⑨ 横置进 Φ **−0.5**（2026-12-03 B 口径：状态价，重置自动回；行为项 −1 已删） ──
+            // ── ⑨ 力竭进 Φ **−0.5**（2026-12-03 B 口径：状态价；2026-12-25 横置改耗体——
+            //    CardDynamicValue 末项改读 IsExhausted，SpendStamina 耗尽即扣，准备阶段恢复自动回） ──
             var tapUnit = new CardWrapper(vulnData);
             float untapped = FieldValueReward.CardDynamicValue(core, tapUnit);
-            tapUnit.Tap();
+            Assert(tapUnit.GetMaxStamina() > 0 && tapUnit.GetStamina() == tapUnit.GetMaxStamina(),
+                $"夹具前提：生物体力满额 {tapUnit.GetStamina()}/{tapUnit.GetMaxStamina()}");
+            Assert(tapUnit.SpendStamina(tapUnit.GetStamina(), "a4-probe 力竭") && tapUnit.IsExhausted(), "SpendStamina 耗尽 → IsExhausted");
             float tapped = FieldValueReward.CardDynamicValue(core, tapUnit);
             Assert(Near(tapped - untapped) == -0.5f,
-                $"横置 → 盘面值 {Near(tapped - untapped)}（期望 −0.5 = Φ 状态价；重置自动回 +0.5）");
+                $"力竭 → 盘面值 {Near(tapped - untapped)}（期望 −0.5 = Φ 状态价；准备阶段恢复自动回 +0.5）");
+            Assert(tapUnit.RestoreToFull(isTurnStartReset: false) == tapUnit.GetMaxStamina()
+                   && Near(FieldValueReward.CardDynamicValue(core, tapUnit) - untapped) == 0f,
+                "恢复满额 → 盘面值回满（+0.5 自动回）");
+            // 0 值生物力竭同样 −0.5（减在 Math.Max 之后，可为负）：用易损层（0.5/层）把盘面值压到恰 0 再耗尽。
+            // 2026-12-25 横置改耗体：非生物体力上限 0 不可力竭——原「潮痕碑横置 −0.5」不再成立，改断言其恒不扣。
+            int zeroLayers = (int)Math.Round(untapped / 0.5f);
+            var zeroUnit = new CardWrapper(vulnData);
+            zeroUnit.AddCounters(CardCore.Attribute.CounterRules.VulnerableCounter, zeroLayers);
+            float zeroBase = FieldValueReward.CardDynamicValue(core, zeroUnit);
+            Assert(Near(zeroBase) == 0f, $"易损 {zeroLayers} 层把盘面值压到 0（实际 {Near(zeroBase)}）");
+            zeroUnit.SpendStamina(zeroUnit.GetStamina(), "a4-probe 力竭");
+            Assert(Near(FieldValueReward.CardDynamicValue(core, zeroUnit) - zeroBase) == -0.5f,
+                "0 值生物力竭同样 −0.5（减在 Math.Max 之后，可为负）");
             var zeroTok = new CardWrapper(catalog.First(c => c.CardName == "潮痕碑"));
             zeroTok.AddCounters(CardCore.Attribute.CounterRules.DurabilityCounter, 4);
-            float tokUntapped = FieldValueReward.CardDynamicValue(core, zeroTok);
-            zeroTok.Tap();
-            Assert(Near(FieldValueReward.CardDynamicValue(core, zeroTok) - tokUntapped) == -0.5f,
-                "0 值衍生物横置同样 −0.5（减在 Math.Max 之后，可为负）");
+            float tokBefore = FieldValueReward.CardDynamicValue(core, zeroTok);
+            Assert(zeroTok.GetMaxStamina() == 0 && !zeroTok.SpendStamina(1, "a4-probe")
+                   && Near(FieldValueReward.CardDynamicValue(core, zeroTok) - tokBefore) == 0f,
+                "非生物（体力上限 0）不可耗体/力竭：盘面值恒不扣 −0.5（潮痕碑等衍生物建筑）");
 
             // ── ⑩ 场上无效只有「沉睡」：整卡自动效果不再纳入塑形价 → 扣印刷效果价 E ──
             var effUnitData = catalog.First(c => c.Supertype == Cardtype.Creature

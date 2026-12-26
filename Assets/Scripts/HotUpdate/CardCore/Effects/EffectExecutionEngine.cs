@@ -31,7 +31,7 @@ namespace CardCore
         /// <summary>自馈闸门（2026-10-30 用户定案：循环效果上限 30 次）：同一来源实例 + effect.Id
         /// 每回合最多入栈 N 次（表 GameRules.MaxTriggersPerTurnPerEffect，默认 30）——常规触发远低于此，
         /// 只截断自循环（抽牌时抽牌/受伤时造成伤害等）。引擎载荷不叠闸（2026-11-13 起引擎奖励也无每回合上限）；
-        /// 结界耐久经济不叠闸（耐久即次数池，耗尽自毁）。记账走既有效果用量台账（回合开始清零）。</summary>
+        /// 建筑耐久经济不叠闸（耐久即次数池，耗尽自毁）。记账走既有效果用量台账（回合开始清零）。</summary>
         public bool TriggerLoopGuardReached(EffectDefinition effect, Entity source = null)
         {
             if (effect == null) return false;
@@ -116,29 +116,14 @@ namespace CardCore
                 reason = "过载：本回合主动/自动效果已失效";
                 return false;
             }
-            // 0.45 技能效果数值上限（2026-11-02 定案）：技能源（技能栏法术）效果只允许 value=1——
-            // value≥2 的效果不可经技能栏发动。构筑期校验（CanBeSkillCard/SkillIneligibleReason）
-            // 同口径先行；此闸兜底数据被运行时改写/网络路径绕过构筑闸的情形，拒绝时报卡名+效果。
-            if (HeroSkillSystem.IsSkillSource(source))
-            {
-                var valueViolation = HeroSkillSystem.EffectValueViolation(effect);
-                if (valueViolation != null)
-                {
-                    reason = $"技能效果数值超限：{valueViolation}";
-                    TideLog.Error($"[HeroSkill] 技能发动被拒：{(source as CardWrapper)?.GetData()?.CardName} {valueViolation}");
-                    return false;
-                }
-            }
-
-            // 0. 发动代价预检（仅主动，2026-12-03 用户确认）：结界=拒发（禁主动）；
-            //    生物/技能区法术=未横置（发动成功横置，警戒不抵扣）。
-            //    触发式发动不消耗横置也不受此闸（触发消耗在入栈口，见 ProcessTriggeredEffects）。
+            // 0. 发动代价预检（仅主动，2026-12-03 用户确认）：建筑=拒发（禁主动）；
+            //    生物=未横置（发动成功横置，警戒不抵扣）。技能区已随 2026-12-25 定稿版移除角色技能系统删除。
+            //    触发式发动不消耗体力也不受此闸（触发消耗在入栈口，见 ProcessTriggeredEffects）。
             if (effect.IsActivatedEffect
                 && source is Card activateCard
-                && (_zoneManager.IsCardInZone(activateCard, activateCard.GetController(), Zone.Battlefield)
-                    || _zoneManager.IsCardInZone(activateCard, activateCard.GetController(), Zone.FieldZone)))
+                && _zoneManager.IsCardInZone(activateCard, activateCard.GetController(), Zone.Battlefield))
             {
-                // 2026-12-03 用户确认：结界=拒发；生物/技能区法术=未横置。
+                // 2026-12-03 用户确认：建筑=拒发；生物=有体力。
                 if (!Attribute.CounterRules.CanPayActivationCost(activateCard, out reason)) return false;
             }
 
@@ -184,7 +169,7 @@ namespace CardCore
             //（充能豁免段已随 2026-11-05 充能系统动作化改版删除——充能不再是卡上效果）
             var elementCosts = CostDerivationService.DeriveElementCosts(effect);
             // 技能发动费（2026-11-01 定案，推翻 2026-10-18「免锚价+抉择另收1灰」）：
-            // 技能源照走锚价预检（与法术施放/主动效果同价源；UI 技能栏费用显示同为锚价口径）；
+            // 技能源照走锚价预检（与奇迹施放/主动效果同价源；UI 技能栏费用显示同为锚价口径）；
             // 技能效果级代价=主动效果同口径（2026-11-29）：允许带代价，净费/代价执行走 EffectActivationGate。
             // 临摹/变形发动补价（2026-10-23 开放元素限制——并入灰档=任意颜色可垫付（2026-12-23 D1 起彩退役，灰档支付链四色皆可）；灰档支付链六色皆可垫付）：
             // 被变形卡的主动效果按变形前后声明费差额补差——预检与 ExecuteAsync 现付段同口径（付不出=不可发动）
@@ -253,7 +238,7 @@ namespace CardCore
         /// 原子效果通过 EffectHandlerRegistry.ExecuteEffectAsync 解析，交互 handler 可 await UI；
         /// 非交互 handler 即时完成，整体行为与原同步路径一致。
         /// skipElementCost：调用方已付过元素费时跳过执行器的元素支付（防双计费）——
-        /// PlayCard 打出法术即此情形（卡费已在打出时支付）；特殊代价仍由执行器支付。
+        /// PlayCard 打出奇迹即此情形（卡费已在打出时支付）；特殊代价仍由执行器支付。
         /// </summary>
         public async UniTask ExecuteAsync(EffectInstance instance, bool skipElementCost = false)
         {
@@ -340,7 +325,7 @@ namespace CardCore
             //（充能锚价豁免段已随 2026-11-05 充能系统动作化改版删除——充能不再是卡上效果）
             // 技能发动费（2026-11-01 定案）：锚价现付——照走通用 DeriveElementCosts（无专属豁免），
             // 与 CanActivate 预检同口径；抉择技能 instance.ModeIndex=所选效果序号，per-mode 计价天然成立
-            //（结界发动费抵扣臂已随 2026-10-15 拆分定案退役：免费点今折免费耐久底抵卡价
+            //（建筑发动费抵扣臂已随 2026-10-15 拆分定案退役：免费点今折免费耐久底抵卡价
             //——2026-11-04 碑族0费改版，旧 DurabilityBonusOf/EnchantSpeedBonusOf 两向落位均退役。）
             // 临摹/变形发动补价（2026-10-23 开放元素限制——并入灰档=任意颜色可垫付（2026-12-23 D1 起彩退役，灰档支付链四色皆可），落在底盘抵扣之后——底盘属原卡，
             // 不抵变形溢价）：被变形卡的主动效果按变形前后声明费差额补差并入本次账单；
@@ -357,7 +342,7 @@ namespace CardCore
             // P5（2026-10-29）：主动效果代价行=发动期抵扣——净费 = 发动费 − Σ代价价
             //（ReduceBuckets 先灰后最高费用色、逐色 ≥0、可归零；只读不改推导费）。
             // 净费先付、代价后执行（与卡层 cast 同序）；技能源同口径（2026-11-29 技能允许带代价）、
-            // 触发式（ElementCostPrepaid）不经此段、法术 cast（skipElementCost）元素费已在卡费扣讫。
+            // 触发式（ElementCostPrepaid）不经此段、奇迹 cast（skipElementCost）元素费已在卡费扣讫。
             var payBill = elementCosts;
             if (EffectActivationGate.Applies(effect, instance.Source, specialCosts))
                 payBill = EffectActivationGate.NetBill(elementCosts, specialCosts);
@@ -370,7 +355,7 @@ namespace CardCore
                     ZoneManager = _zoneManager,
                     ElementPool = _elementPool,
                     Source = instance.Source,
-                    // 2026-11-30 S3b 回归修复：施放中的卡（留手）不作代价目标——法术=CastCard，
+                    // 2026-11-30 S3b 回归修复：施放中的卡（留手）不作代价目标——奇迹=CastCard，
                     // 场上主动效果=源卡（不在手，排除自然空转）。
                     CastCard = instance.CastCard ?? instance.Source as Card
                 };
@@ -411,7 +396,7 @@ namespace CardCore
             }
 
             // 效果层无效（2026-10-04 两层无效定案；2026-12-23 P3 两层收敛）：发动无效/效果无效都在此跳过——
-            // 计费已付（不返还）、潜行已移除、横置不重置（声明期代价）；效果不结算，发动次数照记
+            // 计费已付（不返还）、潜行已移除、体力不恢复体力（声明期代价）；效果不结算，发动次数照记
             //（触发式入栈时已记一次——此处不补，防双记）。强制桶同走此门（受效果无效管制；发动无效豁免强制桶
             // 由 handler 侧不标保证）。
             if (instance.IsEffectNegated || instance.IsActivationNegated)
@@ -426,12 +411,32 @@ namespace CardCore
                 return;
             }
 
+            // 体力结算（2026-12-25 定稿版体力规则）：战场生物**自己挂的效果**（非关键词被动触发、
+            // 非连接光环授予）按 max(1, 六边形格距) 耗体——主动效果声明期已预付 1 点，此处按目标格距补差；
+            // 触发式全额在此扣（入栈口只闸「≥1」）。付不出 → 效果空转不回滚（沿用「余额不足=结算期
+            // 空转不回滚」先例）；力竭/冻结/沉睡中同样空转（CanSpendStamina 行动许可）。
+            if (instance.Source is Card staminaSrc && staminaSrc.IsLivingUnit()
+                && staminaSrc.GetZone() == Zone.Battlefield
+                && !instance.FromKeyword && !instance.FromAuraGrant)
+            {
+                int staminaCost = StaminaRules.EffectStaminaCost(staminaSrc, context.Targets ?? instance.Targets);
+                int due = staminaCost - (instance.StaminaPaidAtDeclaration ? 1 : 0);
+                if (due > 0 && !staminaSrc.SpendStamina(due, "效果结算"))
+                {
+                    TideLog.Warn($"[Stamina] 体力不足——效果空转：{effect.Id} 需 {staminaCost} 余 {staminaSrc.GetStamina()}（源 {staminaSrc.ID}）");
+                    instance.IsResolved = true;
+                    RecordActivationOnce(effect, instance);
+                    EventManager.Instance.Publish(new EffectResolveEvent { ResolvedEffect = instance.SourceEffect, Context = resolution });
+                    return;
+                }
+            }
+
             // 逐原子目标制（2026-10-09）：PerAtomTargets=无效果级作用范围声明——不做组合级共享解析；
             // 声明期预选目标保留透传（响应窗口指向性卡/教学与 AI 预选），由各原子在自身域内择取归属
             //（域外原子结算期自解析弹窗/AI 代选——见两路径循环与 ResolveAtomTargetsAsync 预选归属段）。
             //
             // 重放指示物（2026-11-02 改版：对玩家指示物，蓝5 表行 93648aa7）：**发起方玩家**使用的
-            // 法术施放（CastCard=法术卡）或主动效果发动（非触发式·源卡在场）结算后，持重放层 →
+            // 奇迹施放（CastCard=奇迹卡）或主动效果发动（非触发式·源卡在场）结算后，持重放层 →
             // **先闸后付**再执行一轮——代价可付闸（CostPayability.AllPayableForReplay 溢出制：
             // 库存≥1 即可付，无支付目标=失败）不过 → 重复无效、**层保留**等下一张；过 → 消耗 1 层、
             // 重放轮含代价行溢出执行（「包括效果和代价」，元素费用不重复；共享口径重解析组合目标；
@@ -466,7 +471,7 @@ namespace CardCore
                 if (replayed) break; // 重放轮不再消耗（重放不触发重放）
                 if (!TryBeginReplayRerun(instance, specialCosts)) break; // 先闸后付：层∧代价可付——闸不过=重复无效、层保留
                 replayed = true;
-                // 重放轮含代价（2026-11-02 改版「包括效果和代价」）：效果级代价行 + 法术卡级
+                // 重放轮含代价（2026-11-02 改版「包括效果和代价」）：效果级代价行 + 奇迹卡级
                 // PayloadCosts 行再执行一轮（元素费用不重复）；可付闸已过，此处溢出执行（弃不满弃光）
                 await PayReplayRoundCostsAsync(instance, specialCosts);
                 context.Targets = new List<Entity>(); // 清空触发下一轮组合目标重解析

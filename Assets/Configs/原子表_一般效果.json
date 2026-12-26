@@ -1,4 +1,4 @@
-[
+﻿[
   {
     "ID": "a4b823fc",
     "TextHash": "a4b823fc",
@@ -109,11 +109,11 @@
   },
   {
     "ID": "c03ef9fe",
-    "TextHash": "f7e42580",
-    "Domain": "双方墓地:卡",
+    "TextHash": "2c543330",
+    "Domain": "己方除外区:卡",
     "EnumName": "回收",
-    "DisplayName": "将{target}从墓地返回手牌",
-    "EffectType": "RecoverToHand",
+    "DisplayName": "从除外区回收{value}张卡回卡组",
+    "EffectType": "RecoverToDeck",
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "",
@@ -122,7 +122,7 @@
       0,
       0,
       0,
-      2
+      3
     ]
   },
   {
@@ -146,7 +146,7 @@
   {
     "ID": "9af09c90",
     "TextHash": "979b9562",
-    "Domain": "双方墓地:卡",
+    "Domain": "双方除外区:卡",
     "EnumName": "洗回",
     "DisplayName": "将{target}洗入牌库",
     "EffectType": "ShuffleIntoDeck",
@@ -180,24 +180,6 @@
     ]
   },
   {
-    "ID": "38c7d7a4",
-    "TextHash": "8f6b2e91",
-    "Domain": "己方墓地:生物",
-    "EnumName": "苏生",
-    "DisplayName": "将{target}从墓地返回到己方战场",
-    "EffectType": "ReturnFromGraveyard",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      0,
-      5
-    ]
-  },
-  {
     "ID": "361a6544",
     "TextHash": "361a6544",
     "Domain": "双方牌库:卡",
@@ -220,9 +202,9 @@
     "TextHash": "b79a3b11",
     "Domain": "双方战场:生物",
     "EnumName": "激励",
-    "DisplayName": "重置{target}的横置状态",
+    "DisplayName": "使{target}获得1点体力",
     "EffectType": "Untap",
-    "TargetFilter": "Tapped",
+    "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "",
     "Tags": null,
@@ -282,7 +264,7 @@
     "ManaList": [
       0,
       0,
-      2,
+      3,
       0
     ]
   },
@@ -449,7 +431,7 @@
     "ID": "84136d36",
     "TextHash": "6bc89fc0",
     "EnumName": "牺牲",
-    "DisplayName": "自行选择己方战场:生物; 己方战场:结界;己方元素池:卡规则送墓，每送墓一张卡，获得一点临时灰色元素（只能支付灰色费用）",
+    "DisplayName": "自行选择己方战场:生物; 己方战场:结界;己方元素池:卡规则放逐，每送墓一张卡，获得一点临时灰色元素（只能支付灰色费用）",
     "EffectType": "Sacrifice",
     "TargetFilter": null,
     "Polarity": 0,
@@ -467,7 +449,7 @@
     "TextHash": "5848518e",
     "Domain": "双方战场:生物",
     "EnumName": "操控",
-    "DisplayName": "改写{target}的持有者。永久改写控制权——弹回洗回回新主卡组手牌，死亡去新主墓地",
+    "DisplayName": "改写{target}的持有者。永久改写控制权——弹回洗回回新主卡组手牌，死亡去新主除外区",
     "EffectType": "ChangeOwner",
     "TargetFilter": null,
     "Polarity": -1,
@@ -484,7 +466,7 @@
     "TextHash": "69964b35",
     "Domain": "双方牌库:卡",
     "EnumName": "磨牌",
-    "DisplayName": "将牌库顶的{value}张牌送入墓地",
+    "DisplayName": "将牌库顶的{value}张牌送入除外区",
     "EffectType": "MillCard",
     "TargetFilter": null,
     "Polarity": -1,
@@ -585,24 +567,6 @@
       0,
       0,
       0
-    ]
-  },
-  {
-    "ID": "0afb06ce",
-    "TextHash": "fba3aef2",
-    "Domain": "己方除外区:卡",
-    "EnumName": "除外回收",
-    "DisplayName": "将{target}从除外区返回卡组",
-    "EffectType": "RecoverFromExile",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      0,
-      3
     ]
   },
   {
@@ -721,22 +685,6 @@
       0,
       0,
       1,
-      0
-    ]
-  },
-  {
-    "ID": "c69e2b96",
-    "TextHash": "01f6d44c",
-    "EnumName": "移动",
-    "DisplayName": "将己方战场上的生物移动到空格",
-    "EffectType": "MoveUnit",
-    "TargetFilter": null,
-    "Polarity": 0,
-    "Tags": "位置族",
-    "ManaList": [
-      1,
-      0,
-      0,
       0
     ]
   },

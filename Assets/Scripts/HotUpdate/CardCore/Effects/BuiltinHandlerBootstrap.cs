@@ -57,10 +57,8 @@ namespace CardCore
                 new SearchDeckHandler(),
                 new BounceToTopHandler(),
                 new BounceToBottomHandler(),
-                new ReturnFromGraveyardHandler(),
-                new RecoverToHandHandler(),
+                new RecoverToDeckHandler(),
                 // 除外回收（2026-10-29 阶段3a；2026-11-10 改版回牌库）：除外区目标卡洗回持有者牌库（域=己方除外区）
-                new RecoverFromExileHandler(),
                 new LookAtTopCardsHandler(),
 
                 // 第一批补齐 — 状态变更
@@ -117,7 +115,7 @@ namespace CardCore
                 new AddPowerDownHandler(),
                 new AddLifeUpHandler(),
                 new AddLifeDownHandler(),
-                // 耐久增加（2026-11-03 新增，蓝0.5/层）：无生命单位（结界/装备）耐久池 +value 层
+                // 耐久增加（2026-11-03 新增，蓝0.5/层）：无生命单位（建筑/装备）耐久池 +value 层
                 new AddDurabilityUpHandler(),
                 // 永久攻血四轴（2026-11-02 拆分定案，原双属性±X/±X 两行退役）：单轴直写字段——跨区保留、净化不清
                 new AddPermanentPowerUpHandler(),
@@ -143,7 +141,7 @@ namespace CardCore
                 // 反疗（2026-10-09，黑2，原名堕落·仅角色，同日放开）：任意有生命单位——
                 // 下一次受到的治疗改写为等量伤害并消耗 1 层（改写口=EntityEffectExtensions.Heal 咽喉）
                 new GrantDepravityHandler(),
-                // 重放（2026-11-02 改版：对玩家指示物，蓝5）：玩家使用的法术/主动效果结算后
+                // 重放（2026-11-02 改版：对玩家指示物，蓝5）：玩家使用的奇迹/主动效果结算后
                 // 消耗 1 层并再执行一轮（含代价行；重放不触发重放；消耗口=ExecuteAsync 结算段）
                 new GrantReplayHandler(),
 

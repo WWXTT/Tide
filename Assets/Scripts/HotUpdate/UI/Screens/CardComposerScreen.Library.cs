@@ -20,7 +20,7 @@ namespace SynergyUI
         private const float LibRowH = 56f;       // 效果/候选行高=模板行（56，2026-10-27 对齐 DeckUI 行规格）
 
         /// <summary>效果库刷新（2026-10-16 二次改版）：选中槽 → 按槽类型过滤候选——cost=原子表一般效果行直引
-        ///（2026-10-31 代价槽改版：单原子引用·色锁抵扣）/ effect=主动图 / passives=光环+自动图（结界分组）/
+        ///（2026-10-31 代价槽改版：单原子引用·色锁抵扣）/ effect=主动图 / passives=光环+自动图（建筑分组）/
         /// keys=关键词目录；未选槽=全量效果图。代价与关键词是两个原子表直加口。
         /// 颜色多选+模糊串搜索两列表通用（类别 chips 已退役）。2026-10-21 虚拟化：装配条目+SetItems，
         /// 行结构建一次（LibRowFactory）、数据反复绑（BindLibRow）。</summary>
@@ -180,7 +180,7 @@ namespace SynergyUI
             LibHeader(_kind switch
             {
                 CardKind.Spell => $"主动效果（{graphs.Count}）——点击=填入主动槽（1~3·施放时择一发动）",
-                CardKind.Enchantment => $"主动效果（{graphs.Count}）——结界禁主动",
+                CardKind.Enchantment => $"主动效果（{graphs.Count}）——建筑禁主动",
                 _ => $"主动效果（{graphs.Count}）——点击=填入主动槽（生物×1）",
             });
             if (graphs.Count == 0)
@@ -576,11 +576,11 @@ namespace SynergyUI
         /// <summary>右栏效果列表点选 → 填入对应槽（2026-10-16 二次改版：按选中槽类型路由）：
         /// 选中已填效果槽=整实例替换；选中空槽/未选=追加。形状闸（2026-12-03 用户确认；
         /// 2026-12-13 连接光环开放生物载体）：
-        /// 法术禁挂一切光环；法术只收主动；结界禁主动（只收自动/光环）——生物连接/范围光环都可挂。</summary>
+        /// 奇迹禁挂一切光环；奇迹只收主动；建筑禁主动（只收自动/光环）——生物连接/范围光环都可挂。</summary>
         private void FillSelectedSlot(EffectGraphData graph)
         {
             // 光环形态闸（2026-10-15 改版；2026-12-03 生物开放范围光环；2026-12-13 连接光环同开放）：
-            // 法术禁一切光环——判定单源 HostRejectReason（EffectEligibility.RejectReason + auraShape）。
+            // 奇迹禁一切光环——判定单源 HostRejectReason（EffectEligibility.RejectReason + auraShape）。
             if (EffectComposerScreen.IsAuraMode(EffectComposerScreen.InferMode(graph)))
             {
                 var auraReject = HostRejectReason(HostOf(_kind), graph);
@@ -590,18 +590,18 @@ namespace SynergyUI
                     return;
                 }
             }
-            // 时机形态闸：法术只收主动（Active/Instant）；结界禁主动（2026-12-03 用户确认）。
+            // 时机形态闸：奇迹只收主动（Active/Instant）；建筑禁主动（2026-12-03 用户确认）。
             int t = graph?.header?.TriggerTiming ?? -1;
             bool activated = t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
                              || t == (int)TriggerTiming.Activate_Response;
             if (_kind == CardKind.Enchantment && activated)
             {
-                ShowToast("结界禁主动效果（只挂自动/光环）");
+                ShowToast("建筑禁主动效果（只挂自动/光环）");
                 return;
             }
             if (_kind == CardKind.Spell && !activated)
             {
-                ShowToast("法术只挂主动效果（施放时择一发动）——自动/触发/响应式不收");
+                ShowToast("奇迹只挂主动效果（施放时择一发动）——自动/触发/响应式不收");
                 return;
             }
 

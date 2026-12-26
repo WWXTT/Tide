@@ -85,8 +85,14 @@ namespace GameBoard
             _occupant.Clear();
             _cellOf.Clear();
 
-            AssignCells(_p1, Zone.Battlefield, BoardLayout.UnitCells(0), prevCells);
-            AssignCells(_p2, Zone.Battlefield, BoardLayout.UnitCells(1), prevCells);
+            // 跨中线驻留（2026-12-25 定稿版）：先分 P1 再分 P2——后者以前者已占格为「外方占用」避让；
+            // P1 先避让 P2 的钉格（P2 钉子可能是上回合跨线站住的格，须保留）。
+            var p2Pins = new HashSet<int>();
+            foreach (var c in SafeGetCards(_p2, Zone.Battlefield) ?? new List<Card>())
+                if (c != null && _pinnedCells.TryGetValue(c, out int pi)) p2Pins.Add(pi);
+            AssignCells(_p1, Zone.Battlefield, BoardLayout.UnitCells(0), prevCells, p2Pins);
+            var foreign = new HashSet<int>(_occupant.Keys);
+            AssignCells(_p2, Zone.Battlefield, BoardLayout.UnitCells(1), prevCells, foreign);
             AssignCells(_p1, Zone.ElementPool, BoardLayout.LandCells(0));
             AssignCells(_p2, Zone.ElementPool, BoardLayout.LandCells(1));
 
@@ -111,7 +117,7 @@ namespace GameBoard
         }
 
         private void AssignCells(Player player, Zone zone, IReadOnlyList<(int x, int z)> cells,
-            Dictionary<Card, int> prev = null)
+            Dictionary<Card, int> prev = null, HashSet<int> foreignOccupied = null)
         {
             // 地牌走按色叠格（2026-10-14 定案：同色叠一格，颜色按首现序占格）——独立路径
             if (zone == Zone.ElementPool) { AssignLandCells(player, cells); return; }
@@ -123,21 +129,26 @@ namespace GameBoard
             // 落位钉子优先：本批带合法钉的卡占住钉格；其余卡先回自己上轮的格（位置粘滞，
             // 2026-10-16 死亡不挪位：同批死亡/离场只让出自己的格，其余单位不再顺移补空），
             // 回不上（新入场/格被钉占/换半场）才按列表序填剩余空格。
+            // 可驻留格域（2026-12-25 定稿版）：双方单位格全部可驻留——生物可跨过中线占据敌方部署空位；
+            // 钉子/粘滞可落任一侧单位格，first-free 兜底仍只填己方格（召唤仅限己方空位）。
             var cellIndex = new HashSet<int>();
-            foreach (var c in cells) cellIndex.Add(BoardMath.Index(c.x, c.z));
+            foreach (var c in BoardLayout.UnitCells(0)) cellIndex.Add(BoardMath.Index(c.x, c.z));
+            foreach (var c in BoardLayout.UnitCells(1)) cellIndex.Add(BoardMath.Index(c.x, c.z));
 
             var pinned = new Dictionary<int, Card>(); // cellIdx -> 卡（同批先到先得）
             var unpinned = new List<Card>();
             foreach (var card in cards)
             {
                 if (_pinnedCells.TryGetValue(card, out int idx)
-                    && cellIndex.Contains(idx) && !pinned.ContainsKey(idx))
+                    && cellIndex.Contains(idx) && !pinned.ContainsKey(idx)
+                    && (foreignOccupied == null || !foreignOccupied.Contains(idx)))
                     pinned[idx] = card;
                 else
                     unpinned.Add(card);
             }
 
-            var usage = new HashSet<int>(pinned.Keys);
+            var usage = foreignOccupied != null ? new HashSet<int>(foreignOccupied) : new HashSet<int>();
+            foreach (var k in pinned.Keys) usage.Add(k);
             // 两轮分配：先回座（位置粘滞），后 first-free——新入场者不挤已就座者
             var reseated = new HashSet<Card>();
             foreach (var card in unpinned)
@@ -322,7 +333,7 @@ namespace GameBoard
         }
 
         /// <summary>团结邻接计数（2026-11-16 用户口径）：**只数 6 邻格中的相邻己方生物，不包含自身**——
-        /// 敌方生物、结界、角色格、地牌格、非空地牌格一律不计；自身不计；未落格=0；六邻天然封顶 6。</summary>
+        /// 敌方生物、建筑、角色格、地牌格、非空地牌格一律不计；自身不计；未落格=0；六邻天然封顶 6。</summary>
         public int AdjacentOccupantCount(Card card)
         {
             if (!TryGetCell(card, out int x, out int z)) return 0;
@@ -340,7 +351,7 @@ namespace GameBoard
         }
 
         /// <summary>卡所在格左右同排（E/W 两向）邻格占用者（碾压 AdjacentResolver 接线用；
-        /// 未落格 = 空枚举）。2026-11-09 碾压溅射域改版：占用者不限类别——生物/结界照返，
+        /// 未落格 = 空枚举）。2026-11-09 碾压溅射域改版：占用者不限类别——生物/建筑照返，
         /// 邻格为角色格时返该方 Player（核心无角色卡实体，按格判归属）；地牌行与单位区
         /// 不同排，E/W 邻格天然不含地牌。</summary>
         public IEnumerable<Entity> FlankNeighbors(Card card)
@@ -354,7 +365,7 @@ namespace GameBoard
         }
 
         /// <summary>角色格左右同排（E/W 两向）邻格占用者（碾压 RoleAdjacentResolver 接线用，
-        /// 2026-11-09 溅射域改版：占用者不限类别——生物/结界照返，邻格为角色格返 Player）。
+        /// 2026-11-09 溅射域改版：占用者不限类别——生物/建筑照返，邻格为角色格返 Player）。
         /// 7×7 布局下角色格居侧列端头（P1=(0,1)/P2=(6,5)）——E/W 仅一格在盘
         ///（对方侧出界自然跳过），实际恒为防守方单位格。</summary>
         public IEnumerable<Entity> FlankNeighborsOfRole(Player player)
@@ -454,7 +465,8 @@ namespace GameBoard
     }
 
     /// <summary>
-    /// 移动原子规则单源（2026-10-31 场面轴3c MoveUnit）：合法性判定与执行。
+    /// 移动规则单源（2026-10-31 场面轴3c 立；**2026-12-25 定稿版体力规则**：移动=基础动作
+    /// `GameActions.MoveUnit`——消耗 1 点体力向相邻 1 格空位移动，原子 MoveUnit 退役）：合法性判定与执行。
     /// 执行=PinCard 钉格 + Resync 幂等全量重建——占用/邻接（碾压 FlankNeighbors）/箭头连接光环
     /// （LinkAuraSystem 活查）/攻击距离全部按新格即时派生；**不新增坐标系统、不写新状态字段**
     /// （Card 零坐标字段的架构铁律不变）。
@@ -476,23 +488,20 @@ namespace GameBoard
         /// <summary>宿主卸载（DetachBoard 调——静态不清理会指向过期占用层，S5 口径）。</summary>
         public static void Detach() => _board = null;
 
-        /// <summary>单位归属半场格集判定的属主（控制者优先、回落拥有者——与 AddCounters 咽喉同口径）。</summary>
-        private static Player OwnerOf(Card unit) => unit?.GetController() ?? unit?.GetOwner();
-
         /// <summary>
-        /// 合法落格：该单位所在方单位区内 · 空格（无单位）· 非原地。
-        /// 未装配/无属主/未落格单位照常返回其半场空格（未落格无原地排除）。
+        /// 合法落格（2026-12-25 定稿版体力规则）：当前位置相邻 1 格（含跨中线镜像配对格，中线透明）
+        /// · 双方任一单位格 · 空格（无单位）。未装配/未落格 → 空（无相邻可言）。
         /// </summary>
         public static List<(int x, int z)> LegalDestinations(Card unit)
         {
             var result = new List<(int x, int z)>();
             var board = _board;
-            var owner = OwnerOf(unit);
-            if (board == null || owner == null) return result;
-            board.TryGetCell(unit, out int ux, out int uz);
-            foreach (var cell in BoardLayout.UnitCells(board.PlayerIndex(owner)))
+            if (board == null || unit == null) return result;
+            if (!board.TryGetCell(unit, out int ux, out int uz)) return result;
+            foreach (var cell in AllUnitCells())
             {
                 if (cell.x == ux && cell.z == uz) continue;         // 原地不可
+                if (BoardMath.StepDistance(ux, uz, cell.x, cell.z) != 1) continue; // 相邻 1 格
                 if (board.CardAt(cell.x, cell.z) != null) continue; // 占用真值
                 result.Add((cell.x, cell.z));
             }
@@ -500,22 +509,30 @@ namespace GameBoard
         }
 
         /// <summary>
-        /// 执行移动：终检（己方单位区格集内 · 空格 · 非原地）后 PinCard（内含 Resync）。
+        /// 执行移动：终检（相邻 1 格 · 任一单位格 · 空格 · 非原地）后 PinCard（内含 Resync）。
         /// 通过返回 true；任何不合法返回 false 不动盘面。
         /// </summary>
         public static bool TryMove(Card unit, int x, int z)
         {
             var board = _board;
-            var owner = OwnerOf(unit);
-            if (board == null || owner == null || !BoardMath.InBounds(x, z)) return false;
-            if (board.TryGetCell(unit, out int ux, out int uz) && ux == x && uz == z) return false; // 原地
-            bool inZone = false;
-            foreach (var c in BoardLayout.UnitCells(board.PlayerIndex(owner)))
-                if (c.x == x && c.z == z) { inZone = true; break; }
-            if (!inZone) return false;                              // 须属该方单位区
+            if (board == null || unit == null || !BoardMath.InBounds(x, z)) return false;
+            if (!board.TryGetCell(unit, out int ux, out int uz)) return false;      // 未落格不可移动
+            if (ux == x && uz == z) return false;                   // 原地
+            if (BoardMath.StepDistance(ux, uz, x, z) != 1) return false; // 相邻 1 格（含跨中线）
+            if (!IsUnitCell(x, z)) return false;                    // 须为单位格（中线 HUD 行不可驻留）
             if (board.CardAt(x, z) != null) return false;           // 空格
             board.PinCard(unit, x, z);
             return true;
         }
+
+        /// <summary>双方单位格全集（可驻留域）。</summary>
+        private static IEnumerable<(int x, int z)> AllUnitCells()
+        {
+            foreach (var c in BoardLayout.UnitCells(0)) yield return c;
+            foreach (var c in BoardLayout.UnitCells(1)) yield return c;
+        }
+
+        private static bool IsUnitCell(int x, int z)
+            => BoardLayout.RoleOf(x, z) == CellRole.Unit;
     }
 }

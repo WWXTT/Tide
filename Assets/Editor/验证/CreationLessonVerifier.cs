@@ -121,17 +121,17 @@ namespace CardCore.Editor
         // ======================================== ① 课序与编号 ========================================
 
         private static readonly string[] ExpectedOrder =
-            { "basics", "effect_category", "conditional_branching", "creation", "graduation" };
+            { "basics", "effect_category", "conditional_branching", "creation" };
 
         private static void S1CourseOrder()
         {
             var order = TutorialProgressManager.CourseOrder;
             Assert(order.SequenceEqual(ExpectedOrder),
-                "CourseOrder = basics→effect_category→conditional_branching→creation→graduation（实际：" + string.Join(",", order) + "）");
+                "CourseOrder = basics→effect_category→conditional_branching→creation（毕业连战已移除；实际：" + string.Join(",", order) + "）");
             Assert(TutorialProgressManager.EffectCategoryId == "effect_category"
                    && TutorialProgressManager.ConditionalBranchingId == "conditional_branching"
                    && TutorialProgressManager.CreationLessonId == "creation"
-                   && TutorialProgressManager.GraduationId == "graduation", "关卡 id：effect_category / conditional_branching / creation / graduation");
+                   , "关卡 id：effect_category / conditional_branching / creation");
             Assert(!order.Contains(TutorialProgressManager.AutoEffectsId),
                 "auto_effects 已移出五课序列（配置保留，不在 CourseOrder）");
             int cat = Array.IndexOf(order, TutorialProgressManager.EffectCategoryId);
@@ -159,7 +159,7 @@ namespace CardCore.Editor
             var labels = new Dictionary<string, string>
             {
                 { "basics", "基础教学一" }, { "effect_category", "基础教学二" }, { "conditional_branching", "基础教学三" },
-                { "creation", "基础教学四" }, { "graduation", "基础教学五" },
+                { "creation", "基础教学四" },
             };
             foreach (var kv in labels)
                 Assert(MainMenuScreen.TeachingLabelOf(kv.Key) == kv.Value, $"文案映射 {kv.Key} → {kv.Value}");
@@ -170,9 +170,9 @@ namespace CardCore.Editor
             path = TempSavePath();
             try
             {
-                WriteSave(path, new List<string> { "basics", "basics_plus", "conditional_branching", "graduation" }, null);
+                WriteSave(path, new List<string> { "basics", "basics_plus", "conditional_branching" }, null);
                 var p = TutorialProgressManager.CreateForVerification(path);
-                Assert(!p.IsTutorialDone, "旧档（含旧 basics_plus 标识）：五课未齐，教学未完成");
+                Assert(!p.IsTutorialDone, "旧档（含旧 basics_plus 标识）：四课未齐，教学未完成");
                 Assert(p.NextTutorialId == "effect_category"
                        && MainMenuScreen.TeachingLabelOf(p.NextTutorialId) == "基础教学二",
                        "旧 basics_plus 不算 effect_category 完成→下一课=effect_category（基础教学二）");
@@ -181,7 +181,7 @@ namespace CardCore.Editor
                        && MainMenuScreen.TeachingLabelOf(p.NextTutorialId) == "基础教学四",
                        "补完教学二→下一课=creation（基础教学四）");
                 p.MarkTutorialCompleted("creation");
-                Assert(p.IsTutorialDone, "五课齐全即教学整体完成");
+                Assert(p.IsTutorialDone, "四课齐全（毕业连战已移除）即教学整体完成");
             }
             finally { SafeDelete(path); }
 
@@ -196,18 +196,6 @@ namespace CardCore.Editor
             }
             finally { SafeDelete(path); }
 
-            // 连战进行中残留（教学四之前就进过连战的老档）：进行中优先，连战打完再回到教学四
-            path = TempSavePath();
-            try
-            {
-                WriteSave(path, new List<string> { "basics", "effect_category", "conditional_branching" }, "graduation");
-                var p = TutorialProgressManager.CreateForVerification(path);
-                Assert(p.NextTutorialId == "graduation", "进行中标记=连战：下一课仍是连战（进行中优先）");
-                p.MarkTutorialCompleted("graduation");
-                Assert(p.NextTutorialId == "creation" && !p.IsTutorialDone,
-                    "连战打完→下一课=creation（教学四，按序列首门未完成）");
-            }
-            finally { SafeDelete(path); }
         }
 
         private static string TempSavePath()
@@ -437,9 +425,8 @@ namespace CardCore.Editor
             string gauntletBody = gauntlet >= 0 ? director.Substring(gauntlet) : "";
             Assert(gauntlet >= 0 && gauntletBody.Contains("你已完成第五课的教学") && !gauntletBody.Contains("第六课"),
                 "连战通关弹窗文案=你已完成第五课的教学（连战口方法体内无 第六课 旧值）");
-            string config5 = ReadProjectFile("Assets/Configs/TutorialConfig5.json");
-            Assert(config5 != null && config5.Contains("第五课·毕业连战") && config5.Contains("\"id\": \"graduation\""),
-                "TutorialConfig5.json 说明字段=第五课·毕业连战，id=graduation（2026-12-15 由旧标识改来）");
+string config5 = ReadProjectFile("Assets/Configs/TutorialConfig5.json");
+Assert(config5 == null, "TutorialConfig5.json 已删除（2026-12-26 毕业连战移除）");
         }
 
         private static string ReadProjectFile(string relativePath)
@@ -638,11 +625,7 @@ namespace CardCore.Editor
                 Assert(!TutorialCreationFlow.SessionActive && finished == 1, "整课收尾：会话结束 + 收尾事件恰一次");
                 Assert(progress.Creation.step == 3 && progress.CompletedTutorials.Contains("creation"), "检查点③→creation 落档完成");
                 Assert(progress.CurrentTutorial == null, "完成后进行中标记清除");
-                Assert(!progress.IsTutorialDone && progress.NextTutorialId == "graduation",
-                    "教学四完成后下一课=教学五（连战），教学整体未完成");
-                progress.MarkTutorialCompleted("graduation");
-                Assert(progress.IsTutorialDone && progress.NextTutorialId == null,
-                    "教学五也完成后=教学整体完成（主菜单教学按钮隐藏）");
+    Assert(progress.IsTutorialDone && progress.NextTutorialId == null, "教学四完成=教学整体完成（毕业连战已移除）");
                 Assert(progress.Creation.deckName == "我的卡组" && progress.Creation.cardId == "C_NEW_1" && progress.Creation.effectId == "E_NEW_1",
                     "检查点记档：效果/卡/卡组名");
 

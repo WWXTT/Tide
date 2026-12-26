@@ -146,7 +146,7 @@ namespace SynergyUI
         // ======================================== 格集合（zone/cell 词 → 格） ========================================
 
         /// <summary>zone/cell/board/units 词 → 格集合（分区口径沿用 BattleRevealDirector.Solo：
-        /// zone:role=己方角色格；zone:activation=己方单位区；zone:right=己方卡组/墓/除外；
+        /// zone:role=己方角色格；zone:activation=己方单位区；zone:right=己方卡组/除外两格（墓地格 2026-12-25 已删）；
         /// zone:mid=中线行；zone:p1-land=己方地牌行（2026-12-23 D1 起不含万能格——已删）（zone:p1-field 已随 2026-12-03 场地概念移除，不再识别）；
         /// board=全盘；units=双方单位区）。**非格群词（hero/unit:/tmp: 等）返回 null**（调用方分流）。</summary>
         public static List<(int x, int z)> CellsOf(string token)
@@ -175,7 +175,6 @@ namespace SynergyUI
                     return new List<(int, int)>
                     {
                         (BoardLayout.P1DeckX, BoardLayout.P1DeckZ),
-                        (BoardLayout.P1GraveX, BoardLayout.P1GraveZ),
                         (BoardLayout.P1ExileX, BoardLayout.P1ExileZ),
                     };
                 case "zone:mid":

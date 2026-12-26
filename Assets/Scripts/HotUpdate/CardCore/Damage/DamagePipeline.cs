@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using CardCore.Attribute;
@@ -393,28 +393,33 @@ namespace CardCore.Damage
         }
     }
 
-    /// <summary>暴击：来源的战斗伤害翻倍（延时保护之后→新层序=Amplify；圣盾/护甲吸收翻倍后的量）。</summary>
-    public sealed class CritModifier : IDamageModifier
+    /// <summary>重型装甲（2026-12-26 三改：原「建筑减伤」关键词更名；所有战场建筑固定拥有的关键词——免费不占槽、不设门槛；
+    /// Amplify 400 层——巨构钳之后、暴击之前；判定 `target.HasKeyword(KeywordRules.HeavyArmor)`）：
+    /// 常规生物的即时普通攻击（Kind=Combat ∧ 来源为活体生物 ∧ 非蓄力重击）对建筑单次伤害钳制为 1；
+    /// 蓄力重击（IsHeavy / Tags.Heavy / KeywordRules.InHeavyAttackScope）击穿；效果伤害不受影响。
+    /// 与 Legacy 段 ClampByBuildingReduction 同口径双写（golden 对拍）。</summary>
+    public sealed class BuildingClampModifier : IDamageModifier
     {
         public int Stage => DamageStageOrder.Amplify;
-        public int Priority => 20;
+        public int Priority => 15;
+
+        public static bool AppliesTo(DamageRequest req, Entity target)
+            => req != null && req.Kind == DamageKind.Combat
+               && !(req.IsHeavy || (req.Tags & DamageTags.Heavy) != 0 || KeywordRules.InHeavyAttackScope)
+               && req.Source is Card src && src.IsLivingUnit()
+               && target is Card building && building.HasKeyword(KeywordRules.HeavyArmor); // 固定建筑关键词「重型装甲」
 
         public bool Applies(DamageContext ctx)
-            => ctx.Request != null
-               && ctx.Request.Kind == DamageKind.Combat
-               && ctx.Source != null
-               && ctx.Source.HasKeyword(KeywordRules.Crit)
-               && CardEffectBudget.KeywordAllowed(ctx.Source); // §11 高危关键词：过载不触发
+            => ctx.Amount > 1 && AppliesTo(ctx.Request, ctx.Target);
 
         public void Apply(DamageContext ctx)
         {
-            ctx.Amount *= 2;
-            CardEffectBudget.CommitKeyword(ctx.Source); // 结算后计（§11.3——第 30 次本身照常翻倍）
+            ctx.Amount = 1;
             EventManager.Instance.Publish(new KeywordAppliedEvent
             {
-                Target = ctx.Source,
-                Keyword = KeywordRules.Crit,
-                Detail = $"暴击：战斗伤害翻倍 → {ctx.Amount} 点",
+                Target = ctx.Target,
+                Keyword = KeywordRules.HeavyArmor,
+                Detail = "重型装甲：常规生物普通攻击对建筑单次伤害钳制为 1",
                 Source = ctx.Source,
             });
         }
@@ -659,7 +664,7 @@ namespace CardCore.Damage
         }
     }
 
-    /// <summary>默认落血器：结界=耐久、单位=生命+生命锁+三轨制致死、角色=生命+生命锁（Legacy 逐行平移）。</summary>
+    /// <summary>默认落血器：建筑=耐久、单位=生命+生命锁+三轨制致死、角色=生命+生命锁（Legacy 逐行平移）。</summary>
     public sealed class DefaultDamageApplier : IDamageApplier
     {
         public AppliedDamage Apply(DamageContext ctx)
@@ -746,7 +751,7 @@ namespace CardCore.Damage
             var pipeline = new DamagePipeline(new DefaultTargetValidator());
             pipeline.Register(new ReplaceStage(new IDamageReplacement[] { new ReplacementEngineAdapter() }));
             pipeline.Register(new RedirectStage(new IDamageRedirect[] { new GuardianRedirect() }, new RedirectPolicy()));
-            pipeline.Register(new AmplifyStage(new IDamageModifier[] { new IncorporealZeroModifier(), new SpellbanClampModifier(), new CritModifier() }));
+            pipeline.Register(new AmplifyStage(new IDamageModifier[] { new IncorporealZeroModifier(), new SpellbanClampModifier(), new BuildingClampModifier() }));
             pipeline.Register(new PreventStage(new IPreventionLayer[]
             {
                 new NullShieldLayer(), new HalveShieldLayer(), new DivineShieldLayer(),

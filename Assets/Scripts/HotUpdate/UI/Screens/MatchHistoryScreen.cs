@@ -104,11 +104,10 @@ namespace SynergyUI
                 _detailTitle.text = $"{(r.draw ? "平局" : r.win ? "胜利" : "失败")}——vs {r.opponentName}「{r.opponentDeckName}」";
             if (_detailMeta != null)
             {
-                string skill = string.IsNullOrEmpty(r.opponentSkillCardId) ? "无" : "有";
                 string tokens = r.opponentTokenCardIds != null && r.opponentTokenCardIds.Length > 0
                     ? $"，衍生物 {r.opponentTokenCardIds.Length}" : "";
                 _detailMeta.text = $"时间：{FormatTime(r.finishedAtUnix)} · 我方卡组：{r.ownDeckName}"
-                    + $" · 对手 {r.opponentCardIds?.Length ?? 0} 张（技能 {skill}{tokens}）"
+                    + $" · 对手 {r.opponentCardIds?.Length ?? 0} 张{tokens}（2026-12-25 定稿版：角色技能已移除）"
                     + $" · 自建内容：卡 {r.cards?.Length ?? 0}/效果 {r.effects?.Length ?? 0}/词条 {r.atomRows?.Length ?? 0}";
             }
             if (_detailLog != null)

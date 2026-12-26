@@ -23,7 +23,7 @@ namespace SynergyUI
         public static bool Send(NetGameClient client, DeckData deck)
         {
             if (client == null || deck?.cardIds == null || deck.cardIds.Count == 0) return false;
-            return SendRaw(client, deck.name, deck.cardIds.ToArray(), deck.skillCardId, deck.skillEffectIndex,
+            return SendRaw(client, deck.name, deck.cardIds.ToArray(),
                 deck.tokenCardIds != null && deck.tokenCardIds.Count > 0 ? deck.tokenCardIds.ToArray() : null,
                 deck.tokenBindings);
         }
@@ -32,12 +32,12 @@ namespace SynergyUI
         /// digest+Added* 三载荷+DeckSubmit 一次组齐发送；Last* 三件随发记录（manifest 校验消费）。
         /// cardIds 空=no-op 返回 false。</summary>
         public static bool SendRaw(NetGameClient client, string deckName, string[] cardIds,
-            string skillCardId, int skillEffectIndex, string[] tokenCardIds, List<DeckTokenBinding> tokenBindings)
+            string[] tokenCardIds, List<DeckTokenBinding> tokenBindings)
         {
             if (client == null || cardIds == null || cardIds.Length == 0) return false;
             // 2026-11-11 顺序定案：先组载荷（只读）再算摘要——摘要必须与随提交下发的内容同源同一刻；
             // 反过来（旧序：先算摘要后组载荷）一旦载荷侧有任何归一化/落盘，两端摘要必分叉。
-            NetDeckPayload.BuildForDeck(cardIds, tokenCardIds, skillCardId,
+            NetDeckPayload.BuildForDeck(cardIds, tokenCardIds,
                 out var addedCards, out var addedEffects, out var addedRows);
             var digest = NetMatchHandshake.ComputeDeckDigest(cardIds, tokenCardIds, tokenBindings); // 主线程调用约定
             client.Send(NetworkMessageType.DeckSubmit, new MsgDeckSubmit
@@ -45,8 +45,6 @@ namespace SynergyUI
                 DeckName = string.IsNullOrEmpty(deckName) ? "未命名卡组" : deckName,
                 CardIds = cardIds,
                 Digest = digest,
-                SkillCardId = skillCardId,
-                SkillEffectIndex = skillEffectIndex,
                 TokenCardIds = tokenCardIds ?? Array.Empty<string>(),
                 TokenBindings = NetMatchHandshake.ToWireBindings(tokenBindings),
                 AddedCards = addedCards,

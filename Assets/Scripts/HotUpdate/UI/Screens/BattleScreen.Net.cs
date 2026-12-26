@@ -195,11 +195,11 @@ namespace SynergyUI
         }
         /// <summary>网络五段式段五（确认出战；S7a 后仅兜底路径可达——提前提交已跳过段四）：
         /// 发送逻辑已平移 NetDeckSubmit.SendRaw（两处共用单源），此处只留提交快照转正+提示。</summary>
-        private void NetEngageStaged(string deckName, string[] cardIds, string skillCardId, int skillEffectIndex,
+        private void NetEngageStaged(string deckName, string[] cardIds,
             string[] tokenCardIds, List<DeckTokenBinding> tokenBindings)
         {
             if (_netClient == null || cardIds == null || cardIds.Length == 0) return;
-            if (!NetDeckSubmit.SendRaw(_netClient, deckName, cardIds, skillCardId, skillEffectIndex, tokenCardIds, tokenBindings))
+            if (!NetDeckSubmit.SendRaw(_netClient, deckName, cardIds, tokenCardIds, tokenBindings))
                 return;
             _netSubmittedDeckIds = cardIds;
             _netSubmittedTokenIds = tokenCardIds;
@@ -316,8 +316,7 @@ namespace SynergyUI
                 ownDeckName = summary.OwnDeckName ?? "",
                 opponentDeckName = summary.OpponentDeckName ?? "",
                 opponentCardIds = summary.OpponentCardIds ?? Array.Empty<string>(),
-                opponentSkillCardId = summary.OpponentSkillCardId,
-                opponentSkillEffectIndex = summary.OpponentSkillEffectIndex,
+                // 2026-12-25 定稿版：角色技能系统整链删除——EncounterRecord.opponentSkill* 字段已删
                 opponentTokenCardIds = summary.OpponentTokenCardIds ?? Array.Empty<string>(),
                 opponentTokenBindings = summary.OpponentTokenBindings,
                 cards = summary.Cards,

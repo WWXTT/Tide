@@ -26,6 +26,10 @@ namespace CardCore.Serialization
         [MemoryPackOrder(TagTable.CardData_Power)]
         public int? Power;
 
+        /// <summary>体力（2026-12-25 定稿版新增基础属性；null=未填，装载侧生物按卡面下限 1 补）。协议 v22。</summary>
+        [MemoryPackOrder(TagTable.CardData_Stamina)]
+        public int? Stamina;
+
         [MemoryPackOrder(TagTable.CardData_Cost)]
         public CostEntryDTO[] Cost;
 
@@ -51,6 +55,7 @@ namespace CardCore.Serialization
                 Illustration = data.Illustration,
                 Life = data.Life,
                 Power = data.Power,
+                Stamina = data.Stamina,
                 CreationTicks = data.CreationTime.Ticks,
             };
 
@@ -82,6 +87,7 @@ namespace CardCore.Serialization
                 Illustration = Illustration,
                 Life = Life,
                 Power = Power,
+                Stamina = Stamina,
                 CreationTime = new DateTime(CreationTicks),
             };
 

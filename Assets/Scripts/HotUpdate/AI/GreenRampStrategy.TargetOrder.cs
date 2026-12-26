@@ -76,11 +76,12 @@ namespace CardCore.AI
                 // 旧实现固定凑 3 张，且无条件先烧 2 张地上小精灵——把 T5 的循环材料烧光（用户战报抓到）。
                 if (InScriptTurn(core, me, out int t3sac) && t3sac == 3)
                 {
-                    if (Environment.GetEnvironmentVariable("TIDE_DEBUG_SAC") == "1")
-                        Console.WriteLine($"[dbg-sac] T3 candidates={list.Count} cards={list.Count(e => e is Card)} tapped={list.Count(e => e is Card c0 && c0.IsTapped())} names={string.Join(",", list.OfType<Card>().Select(c1 => (NameOf(c1) ?? c1.ID) + (c1.IsTapped() ? "*" : "")))}");
                     // 张数 = 沃土/回收还差几点（最多 3）：差 1 点只祭 1 张，绝不多烧。
                     int t3Take = Math.Clamp(ShortfallNeed(core, me), 1, 3);
                     var tappedSet = TappedPoolCards(core, me);
+                    if (Environment.GetEnvironmentVariable("TIDE_DEBUG_SAC") == "1")
+                        // 横置态读池包装（TappedPoolCards）——Card.IsTapped 已随 2026-12-25 横置改耗体删除
+                        Console.WriteLine($"[dbg-sac] T3 candidates={list.Count} cards={list.Count(e => e is Card)} tapped={list.Count(e => e is Card c0 && tappedSet.Contains(c0))} names={string.Join(",", list.OfType<Card>().Select(c1 => (NameOf(c1) ?? c1.ID) + (tappedSet.Contains(c1) ? "*" : "")))}");
                     var spirits = list.Where(e => e is Card cs && cs.IsAlive && NameOf(cs) == NameSpirit).ToList();
                     // 绝不动：沃土（成长引擎）/归根（回收口，留在手里）/暗影豹 / 虚化（对手回合响应窗）。
                     var tapped = list.Where(e => poolSet.Contains(e) && e is Card c && tappedSet.Contains(c)
@@ -147,7 +148,7 @@ namespace CardCore.AI
                 return list.OrderBy(e => e is Card c ? DiscardKeepScore(NameOf(c)) : 0f).ToList();
 
             // 回收（归根）：核心组件 > 小精灵 > 成长 > 其他
-            if (atom == AtomicEffectType.RecoverToHand)
+            if (atom == AtomicEffectType.RecoverToDeck)
                 return list.OrderByDescending(e => e is Card c ? RecoverScore(core, me, c) : 0f)
                            .ThenByDescending(e => e is Card c2 ? core.LayerEngine.CalculatePower(c2) : 0)
                            .ToList();

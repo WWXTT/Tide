@@ -6,7 +6,7 @@ using CardCore.Attribute;
 namespace CardCore
 {
     /// <summary>
-    /// 费用自动推导服务 —— 效果「锚价」（即时价，法术定价：第 1 回合立刻打出来的价格）。
+    /// 费用自动推导服务 —— 效果「锚价」（即时价，奇迹定价：第 1 回合立刻打出来的价格）。
     /// 由效果配置表（AttributeValueConfig.json 的 ManaList 位置数组，下标=ManaType 枚举序号）推导出
     /// 「元素消耗代价」，使费用成为配置表唯一权威：费用 = round(份额 × CostMultiplier × 效果值) 按色分配。
     /// 卡牌仍可在 effect.Costs 中声明效果型代价（Payload 原子——弃牌/送墓/流失等资源支付，付费步执行+补偿）。
@@ -46,7 +46,7 @@ namespace CardCore
         /// 同色多笔代价会按颜色合并为一笔，便于上层抵消按颜色聚合处理。
         /// modeIndex：抉择（Choice）步骤只计所选模式的原子（per-mode 独立计价定案）；
         /// 无抉择卡恒 0，既有调用点零改动。
-        /// priceAsPermanent（三轨制 2026-09-09）：法术宿主置 true——魔法卡赋予全是设置类
+        /// priceAsPermanent（三轨制 2026-09-09）：奇迹宿主置 true——魔法卡赋予全是设置类
         /// （永久直改），**计价按永久效果档估算**；运行时支付路径不传（默认 false，按实例持续）。
         /// </summary>
         /// <summary>分支结构硬闸（2026-11-18）：一条效果最多一个分支（自由/有限互斥），
@@ -284,7 +284,7 @@ namespace CardCore
         /// 折扣 = D(def.Duration)/D(Once)——**Once 为绝对锚**（Once 族系数恒 1，
         /// 锚点 1 伤害=1 元素不漂移）；配置表数值不动，比值的分母从「各原子表默认」
         /// 固定为 Once（旧相对口径随表 Duration 列消亡）。
-        /// 法术宿主永久档语义由迁移回填承载（赋予族效果 Duration=Permanent）。
+        /// 奇迹宿主永久档语义由迁移回填承载（赋予族效果 Duration=Permanent）。
         /// </summary>
         /// <summary>全部档（TargetCount≤0）的期望目标数（2026-09-13 用户定案：少了亏多了赚，
         /// 前期很难超过 4 个生物同时存活）。</summary>
@@ -527,11 +527,10 @@ namespace CardCore
         /// <summary>效果是否携带引擎载荷（settle=Engine——扁平 Effects 与节点化 Steps 双扫）。
         /// 引擎效果头被 EngineHeaderPresetOf 归一为无限档（-1），但主干原子部署单发、奖励由引擎
         /// 自平衡付费——不适用触发限流（2026-10-09 修复；2026-10-30 起仅供时机系数豁免——
-        /// 奖励发射 2026-11-13 起无每回合计数上限（结界宿主耐久付费；生物宿主触发横置限频）。</summary>
+        /// 奖励发射 2026-11-13 起无每回合计数上限（建筑宿主耐久付费；生物宿主触发耗体限频）。</summary>
         internal static bool HasEnginePayload(EffectDefinition def)
         {
-            bool Of(AtomicEffectInstance a) => a?.Branch != null && a.Branch.Settle == BranchSettleKind.Engine
-                && a.Branch.EngineKind != BranchEngineKind.DeathToll; // 增幅标记不是奖励载荷，宿主仍吃时机系数
+            bool Of(AtomicEffectInstance a) => a?.Branch != null && a.Branch.Settle == BranchSettleKind.Engine;
             if (def.Effects != null)
                 foreach (var a in def.Effects)
                     if (Of(a)) return true;
@@ -541,14 +540,14 @@ namespace CardCore
             return false;
         }
 
-        /// <summary>发动速度计价已退役（2026-10-19 定案：三类卡分类改版把发动速度特化为法术专属
-        ///——速度=3−槽数是法术的类特性而非可购溢价，旧规给速 2 效果 ×2 属历史遗留多收；
+        /// <summary>发动速度计价已退役（2026-10-19 定案：三类卡分类改版把发动速度特化为奇迹专属
+        ///——速度=3−槽数是奇迹的类特性而非可购溢价，旧规给速 2 效果 ×2 属历史遗留多收；
         /// 其余主动效果速度已全归默认 0。SpeedFactor/SpeedTier 配置位同批整删。）</summary>
 
         /// <summary>发动时机计价系数（2026-11-14 档位制）：档位见 <see cref="TimingWeights.TierOf"/>——
-        /// **一回合一次（PerTurn）恒 1**（攻击/守卫/回合开始/回合结束/登场…＝等效一张法术）；
+        /// **一回合一次（PerTurn）恒 1**（攻击/守卫/回合开始/回合结束/登场…＝等效一张奇迹）；
         /// **稀有（Rare）读表 Factor**（被破坏 0.55 / 被除外 0.12…沿用之前按概率得到的系数）；
-        /// **一回合多次（Multi）恒 1**（次数由结界耐久支付——每次触发扣固定表值，默认 1）；
+        /// **一回合多次（Multi）恒 1**（次数由建筑耐久支付——每次触发扣固定表值，默认 1）；
         /// 主动（Active）恒 1。
         /// 引擎载荷豁免：重复性属引擎通道，效果头时机=奖励发射窗，不代表主干发射次数；
         /// 非触发式（主动现付）不乘（恒 1）。</summary>
@@ -559,12 +558,12 @@ namespace CardCore
             return TimingCostFactorOf(def.TriggerTiming);
         }
 
-        /// <summary>宿主挂载系数（2026-11-13 定案：「法术买速度 / 结界买次数」）：自动效果的时机系数 f
-        /// 只对**生物宿主**计费——生物用元素买频率（卡层价=原价×f，无发动上限）；结界宿主价=原价，
+        /// <summary>宿主挂载系数（2026-11-13 定案：「奇迹买速度 / 建筑买次数」）：自动效果的时机系数 f
+        /// 只对**生物宿主**计费——生物用元素买频率（卡层价=原价×f，无发动上限）；建筑宿主价=原价，
         /// 频率改由耐久支付（每次触发扣表值固定耐久，默认 1，见 <see cref="Attribute.CounterRules.AutoEffectDurabilityCost"/>）。
-        /// 生物可挂全部触发时机；自动触发批末横置（横置即限频），因此 Multi 不再额外乘 f。
+        /// 生物可挂全部触发时机；自动触发结算耗体（体力即限频），因此 Multi 不再额外乘 f。
         /// 生物挂载价只对**稀有档**打折，一回合一次/一回合多次按原价（2026-12-03 大改）。
-        /// 主动/非触发效果恒 1（现付不进时序；法术速度是类特性不入价）。</summary>
+        /// 主动/非触发效果恒 1（现付不进时序；奇迹速度是类特性不入价）。</summary>
         public static float HostMountFactor(EffectDefinition def, Cardtype hostType)
         {
             if (hostType != Cardtype.Creature) return 1f;
@@ -575,7 +574,7 @@ namespace CardCore
         /// <summary>时机系数单口（计价 TimingCostFactor 与时机下拉档位展示同源）：
         /// **2026-11-14 档位制**——PerTurn/Multi/Active 恒 1；Rare 读权重表行 <c>Factor</c>
         ///（=触发概率，沿续 2026-11-10 之前的概率口径；缺行/表不可读回落 TimingFactor 桶默认）。
-        /// **2026-12-03 收尾：f 恒 ≤1**——次数已由横置（生物）/耐久（结界）在运行时支付，
+        /// **2026-12-03 收尾：f 恒 ≤1**——次数已由体力（生物）/耐久（建筑）在运行时支付，
         /// >1 溢价是双计；旧 f=1.2^(E[N]−1) 指数曲线、CreatureOnly=1.5 兜底均已删。
         /// Rare 直接按概率折算，改表 Factor 即同步改计价与展示（仅 Rare 档行 Factor 进计价——
         /// PerTurn/Multi 恒 1，改非 Rare 行 Factor 不生效）。</summary>
@@ -592,31 +591,20 @@ namespace CardCore
             return Math.Min(1f, f.Once);
         }
 
-        /// <summary>一回合多次档判定（2026-12-03：生物/结界都可挂；合成器宿主过滤/装载校验/验证器共用）：
+        /// <summary>一回合多次档判定（2026-12-03：生物/建筑都可挂；合成器宿主过滤/装载校验/验证器共用）：
         /// <see cref="TimingWeights.TierOf"/>==Multi——抽牌/伤害/使用卡牌/结算观察/原子三阶段/
-        /// 阶段起止/其他生物进出场/施放法术。生物每次触发横置，结界每次触发扣固定表值耐久
-        /// （<see cref="Attribute.CounterRules.AutoEffectDurabilityCost"/>，默认 1）；法术拒。
+        /// 阶段起止/其他生物进出场/施放奇迹。生物每次触发耗体，建筑每次触发扣固定表值耐久
+        /// （<see cref="Attribute.CounterRules.AutoEffectDurabilityCost"/>，默认 1）；奇迹拒。
         /// 一回合一次（PerTurn）与稀有（Rare）两档见 <see cref="TimingWeights.IsPerTurnTiming"/>/
         /// <see cref="TimingWeights.IsRareTiming"/>。</summary>
         public static bool IsMultiPerTurnTiming(TriggerTiming t)
             => TimingWeights.TierOf(t) == TimingTier.Multi;
 
-        /// <summary>死亡计数开启费（2026-11-24 用户定案）：在原子固定 value 基价之上 **+2 平费**——
-        /// 「开启死亡计数」这个开关本身的价格，不随目标数/时机系数缩放（平费加在系数链之后）。
-        /// 旧「×4 总费」（<c>DeathTollAmplificationMultiplier</c>，2026-11-10）与更早的「引擎零计价」
-        /// 均已退役；同批手牌累计上限取消（BranchEngines 无满值）。</summary>
-        public const float DeathTollEnableFee = 2f;
 
-        /// <summary>死亡计数增幅标记（2026-11-20 原子属性化）：原子属性 <see cref="AtomicEffectInstance.DeathToll"/>
-        /// 即计价标记。旧判据（settle=Engine ∧ engine=DeathToll ∧ engineParam≥9 分支载荷）随分支挂载退役
-        /// ——计价侧 2026-11-24 迁到属性口径（此前漏迁：属性化后所有死亡计数原子都没吃到加价）。</summary>
-        private static bool IsAmplifiedDeathToll(AtomicEffectInstance atom)
-            => atom != null && atom.DeathToll;
         private static float ComputeAtomCost(AtomicEffectInstance atom, EffectDefinition def, TargetAxis domain, AtomicEffectConfig cfg)
         {
             // 系数链全程不取整（2026-10-12 起）——效果出口逐色取整见 DeriveElementCosts 头注（2026-10-18）。
             float amount = ComputeAtomBaseAmount(atom, def, cfg);
-            bool amp = IsAmplifiedDeathToll(atom);
             if (amount <= 0f) return 0f;
 
             // 错边拆分已删（2026-10-28 P1 定案）：黑白获得经济退役——极性不再参与计价拆分，
@@ -635,27 +623,19 @@ namespace CardCore
                 amount *= n;
 
             // 发动时机计价（2026-11-13 定案改版）：**时机系数 f 不再进效果锚价（锚价=原价）**——
-            // 生物宿主在卡层按「原价×f」收（宿主用元素买频率，无发动上限）；结界宿主的频率由耐久支付
+            // 生物宿主在卡层按「原价×f」收（宿主用元素买频率，无发动上限）；建筑宿主的频率由耐久支付
             //（卡层价=原价，每次触发扣固定表值（ValueSystemConfig GameRules.AutoEffectDurabilityCost，默认 1），
             //  见 CounterRules.ConsumeTriggerDurability）。
             // f 单口仍在 HostMountFactor/TimingCostFactor 保留，供卡层挂载与展示消费。
 
-            // 发动速度计价已退役（2026-10-19：速度特化法术专属=类特性非溢价——旧 ×1.5/×2 档随拆）。
+            // 发动速度计价已退役（2026-10-19：速度特化奇迹专属=类特性非溢价——旧 ×1.5/×2 档随拆）。
 
             // 死亡计数开启费（2026-11-24 用户定案）：固定 value 基价之上 +2 平费——开关本身的价格，
             // 放在系数链末端（不随目标数/时机缩放）；旧 ×4 总费口径退役。
-            if (amp) amount += DeathTollEnableFee;
 
             return amount;
         }
 
-        /// <summary>死亡计数的开启费（2026-11-24 用户定案）：+2 平费（=同原子开/关 deathToll 的总费差）。
-        /// UI 费用构成/测试共用。旧「+3×正常总费」口径退役。</summary>
-        public static float AmplificationFeeOf(AtomicEffectInstance atom, EffectDefinition def, TargetAxis domain)
-        {
-            if (!IsAmplifiedDeathToll(atom) || def == null) return 0f;
-            return DeathTollEnableFee;
-        }
         /// <summary>遗忘行（GrantTemporary·极性−1·白2）——衍生物召唤「负面指示物补偿」的表驱动真源
         ///（2026-10-12 裁决：补偿=该行**单层基准费用**/只，原写死 −1灰 退役；后续遗忘改价自动跟随；
         /// 行缺失=null → 补偿 0）。计价与公式展开（ComputeAtomBaseAmount / BaseExprOf）共用此口。</summary>
@@ -814,6 +794,9 @@ namespace CardCore
             // 数据侧正确写法：目标数写 count，value 保持 1（handler 按 Targets 结算）。
             if (cfg != null && (cfg.Description ?? "").IndexOf("{value}", StringComparison.Ordinal) < 0)
                 magnitude = 1;
+            // 2026-12-26 三改·用户定案：回收（RecoverToDeck）按 value 张数取但**不按张计价**——固定 3 绿（表行 ManaList
+            // 0,0,0,3），不乘 value（value=99 全部 也只 3 绿；模板带 {value} 仅用于文案）。
+            if (atom.Type == AtomicEffectType.RecoverToDeck) magnitude = 1;
 
             var attrCfg = ValueSystemConfigManager.Instance.GetOrCreateConfig().AttributeValueConfig;
             float durationFactor = attrCfg.GetDurationDiscount(def.Duration)
@@ -907,7 +890,7 @@ namespace CardCore
         ///（BaseExprOf 各分档 / QuantityFactor），不另立计价口径。
         /// 系数顺序与 ComputeAtomCost 管线一致：基准内系（量级/表乘数/持续/控制/赋予档）→数量档
         ///（触发档已随 2026-10-30 无上限定案删除；时机档随 2026-11-13 宿主分叉改版退出锚价——
-        /// 生物宿主挂载时由卡层 ×f，结界宿主改由耐久 −固定表值（默认 1）/次；错边拆分已随黑白获得经济删除，2026-10-28 P1）。
+        /// 生物宿主挂载时由卡层 ×f，建筑宿主改由耐久 −固定表值（默认 1）/次；错边拆分已随黑白获得经济删除，2026-10-28 P1）。
         /// 基准内的乘法在数值侧折叠为一次 round（ComputeAtomBaseAmount），展开链只作显示——
         /// 末端结果由调用方取 DeriveElementCosts 实值，不重算。</summary>
         public static (string baseExpr, List<string> factorExprs) AtomCostFormula(
@@ -931,7 +914,7 @@ namespace CardCore
             }
             else AddFactor(factors, "数量档", n);
             // 时机档已随 2026-11-13 定案退出效果锚价：锚价=原价；f 只在**生物卡挂载**时由卡层乘
-            //（HostMountFactor），结界卡改由耐久每次触发扣固定表值（默认 1）——本展开不再列时机档。
+            //（HostMountFactor），建筑卡改由耐久每次触发扣固定表值（默认 1）——本展开不再列时机档。
             return (baseExpr, factors);
         }
 
@@ -1176,7 +1159,7 @@ namespace CardCore
             { AtomicEffectType.DiscardCard, a => EffectDomainResolver.ContainsZone(a, Zone.Hand, RegionSide.Own) },                     // 弃牌@己方手牌
             { AtomicEffectType.DealDamage, a => EffectDomainResolver.HasSelf(a) || ContainsOwnUnit(a) },                                 // 自伤（角色=Self/己方生物）
             { AtomicEffectType.Devour, ContainsOwnUnit },                                                                                // 消灭己方生物
-            { AtomicEffectType.Smash, ContainsOwnEnchant },                                                                              // 摧毁己方结界
+            { AtomicEffectType.Smash, ContainsOwnEnchant },                                                                              // 摧毁己方建筑
             { AtomicEffectType.MillCard, a => EffectDomainResolver.ContainsZone(a, Zone.Deck, RegionSide.Own) },                         // 磨己方牌库
             { AtomicEffectType.LifeLoss, a => EffectDomainResolver.HasSelf(a) || ContainsOwnUnit(a) },                                   // 己方生命流失
             { AtomicEffectType.AddPermanentPowerDown, ContainsOwnUnit },                                                                 // 永久攻减@己方
@@ -1198,7 +1181,7 @@ namespace CardCore
             return shapePred(axis);
         }
 
-        /// <summary>己方生物形状（战场己侧 selector 不含结界类别，或己侧角色）。</summary>
+        /// <summary>己方生物形状（战场己侧 selector 不含建筑类别，或己侧角色）。</summary>
         private static bool ContainsOwnUnit(TargetAxis axis)
             => axis != null && axis.Selectors.Any(s => s != null
                && ((TargetRegionRules.ZoneOf(s.Region) == Zone.Battlefield
@@ -1209,7 +1192,7 @@ namespace CardCore
                        && (TargetRegionRules.SideOf(s.Region) == RegionSide.Own
                            || TargetRegionRules.SideOf(s.Region) == RegionSide.Both))));
 
-        /// <summary>己方结界形状（战场己侧 selector 含结界类别）。</summary>
+        /// <summary>己方建筑形状（战场己侧 selector 含建筑类别）。</summary>
         private static bool ContainsOwnEnchant(TargetAxis axis)
             => axis != null && axis.Selectors.Any(s => s != null
                && TargetRegionRules.ZoneOf(s.Region) == Zone.Battlefield
@@ -1360,7 +1343,7 @@ namespace CardCore
             return AtomicEffectTable.GetByType(atom.Type);
         }
 
-        /// <summary>卡是否多模式（2026-10-31 P12 抉择默认化：仅法术可 &gt;1——模式=非充能主动效果数；
+        /// <summary>卡是否多模式（2026-10-31 P12 抉择默认化：仅奇迹可 &gt;1——模式=非充能主动效果数；
         /// 旧「内嵌 Choice 步骤」整链退役，本口=GetModeCount&gt;1 语义不变）。</summary>
         public static bool HasChoiceEffect(CardData card)
         {
@@ -1368,8 +1351,8 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 法术模式数（抉择=默认使用方式）：法术=主动效果数（1~3），Math.Max(1, n)；
-        /// 单主动法术=1（跳过模式窗直放）。非法术恒 1（生物/结界无模式；旧 Choice 步骤通道退役）。
+        /// 奇迹模式数（抉择=默认使用方式）：奇迹=主动效果数（1~3），Math.Max(1, n)；
+        /// 单主动奇迹=1（跳过模式窗直放）。非奇迹恒 1（生物/建筑无模式；旧 Choice 步骤通道退役）。
         /// 不再扫描 EffectStepData.choices。
         ///（P12「非充能」限定已随 2026-11-05 充能系统动作化改版失效——充能不再是卡上效果。）
         /// </summary>
@@ -1383,9 +1366,9 @@ namespace CardCore
             return Math.Max(1, n);
         }
 
-        /// <summary>法术可施放效果列表（序=Effects 声明序——模式序号 modeIndex 索引本列表；
+        /// <summary>奇迹可施放效果列表（序=Effects 声明序——模式序号 modeIndex 索引本列表；
         /// SpellCastAnchor/ResolveSpellEffects/模式窗/AI 全消费面同源）。
-        /// 非法术返回原列表；空表安全。
+        /// 非奇迹返回原列表；空表安全。
         ///（P12「过滤充能效果」已随 2026-11-05 充能系统动作化改版失效——充能不再是卡上效果。）</summary>
         public static List<CardEffectData> GetCastableEffects(CardData card)
         {

@@ -156,7 +156,7 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>v22 S2a（时域/粒度修复，docs/二期训练架构_实施计划.md（已删 2026-12-07） §4）：选项提交行
         /// （PickMode=1，Targets=null）的一次性完成——开闸后按计划序用**候选快照序**自动选满：
         /// Fixed=前 K 个候选；Variable=全选（动态可付不满足时从尾裁剪，留 ≥1 交引擎终审）。
-        /// 候选序=计划构建时的 HeroSkillTargetPolicy 共享序（牺牲/蛰伏 OrderSacrifice/OrderDormancy
+        /// 候选序=计划构建时的 TargetOrderPolicy 共享序（牺牲/蛰伏 OrderSacrifice/OrderDormancy
         /// 与脚本 GreenRampStrategy 同源）——**不新写选目标策略**，「选哪几张」=共享序前缀。
         /// BuildFinal 后调用方必须 <see cref="ConsumeParked"/> 取停靠来源并清闸。
         /// 返回开闸失败防御：原行直发（引擎终审拒绝 → 驱动重观测）。</summary>

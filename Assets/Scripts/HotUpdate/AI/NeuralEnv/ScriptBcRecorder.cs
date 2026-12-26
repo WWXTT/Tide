@@ -15,7 +15,8 @@ namespace CardCore.AI.NeuralEnv
     /// 可行标签源；用户 2026-11-26「s3全面执行」指令下按 (a) 定案）。
     ///
     /// 架构（**拦截匹配**，不改脚本行为）：SimpleAI 的引擎调用点（PlayLands/PlayBestAffordableCard/
-    /// UseHeroSkill/ActivateEffect/DoCombat/DrainVoluntary/EndTurn）在**调用前**调 BeginAction——
+    /// ActivateEffect/DoCombat/DrainVoluntary/EndTurn；原 UseHeroSkill 拦截点随 2026-12-25 英雄技能退役删除）
+    /// 在**调用前**调 BeginAction——
     /// 此刻枚举 LAE + 建 TideObservation（决策点前置状态，与驱动器 Main 停靠同式）；调用返回后
     /// CommitXxx(success)——成功才按 (Type, Card, ModeIndex, Targets/Effect/Pending) 匹配动作行，
     /// 写出 (obs, 全行特征, chosen)。引擎拒绝的尝试不落标签（只计 attempts），SimpleAI 行为零变化。
@@ -26,8 +27,9 @@ namespace CardCore.AI.NeuralEnv
     /// 输出（每局一段）：`bc_<gameId>.bin`（记录流）+ `bc_<gameId>.meta.json`（局元数据）。
     /// 记录（小端）：int32 chosen(-1=未匹配) / int32 nActions / int32 turn / int32 ot / int32 seat /
     /// int32 type / int32 mode / 16B cardId(ASCII 补零) / float32 cards(193×160〔v25〕) /
-    /// float32 globals(100) / float32 行特征(nActions×26)。维度由 Python 侧
-    /// tide_features 常量对账（MAX_CARDS=193/N_CARD_FEATURES=160/N_GLOBAL=110/N_ACTION=26，v25）。
+    /// float32 globals(115) / float32 行特征(nActions×26)。维度由 Python 侧
+    /// tide_features 常量对账（MAX_CARDS=193/N_CARD_FEATURES=160/N_GLOBAL=115/N_ACTION=26——维度自 v26
+    /// 不变，v27〔2026-12-25〕只改语义：除外区跨段/技能块与手牌上限位置零/[6]力竭，旧 shard 按 LAYOUT 作废）。
     /// 覆盖说明（v1 限制）：只录 Main 相 SimpleAI 调用点；响应窗动作走 AiResponder/
     /// TryApplyAiResponse（D2c 链）不在拦截面——meta.responseSkipped 不计、绿套无响应卡，
     /// 记录于此供后续扩展判读。
@@ -55,8 +57,8 @@ namespace CardCore.AI.NeuralEnv
         private static int _gameId;
         private static BinaryWriter _bin;         // 本局记录流（BeginGame 开 / EndGame 收）
         private static bool _greenCycleTested;    // 2026-11-29：执行器验证每局只演一次
-        private static int _forcedRow = -1;       // 2026-11-29 教师标定：本步强制落的行下标（复合行）
-        private static int _suppressGenelTurn = -1; // 2026-11-29 教师标定：该回合的归根步不落标（复合行已含）
+        // _forcedRow / _suppressGenelTurn（2026-11-29 教师标定：牺牲步改标 mode0 复合行、同回合归根不落标）
+        // 已随 2026-12-25 英雄技能退役删除——标定唯一写入方 CommitHeroSkill 与 mode 0 行都不复存在。
         private static int _steps, _unmatched, _attemptsFailed;
         private static int _p1Genel, _p2Genel;    // 双方卡组归根张数（绿侧判据，与探针同式）
         private static int? _seed;
@@ -75,7 +77,6 @@ namespace CardCore.AI.NeuralEnv
                 _seed = seed;
                 _steps = _unmatched = _attemptsFailed = 0;
                 _greenCycleTested = false;   // 2026-11-29：执行器验证「每局最多一次」，须按局复位
-                _forcedRow = -1; _suppressGenelTurn = -1;
                 _gateTurn[0] = _gateTurn[1] = -1;
                 _p1Genel = deck1?.Count(cd => cd != null && cd.CardName == "归根") ?? 0;
                 _p2Genel = deck2?.Count(cd => cd != null && cd.CardName == "归根") ?? 0;
@@ -155,19 +156,18 @@ namespace CardCore.AI.NeuralEnv
                         ProbeLog($"[GreenCycleProbe] rows={legal.Actions.Count} hasGc=True valid={valid} turn={core.TurnEngine.TurnNumber}");
                         int handBefore = CountGenel(core.ZoneManager.GetCards(me, Zone.Hand));
                         int poolBefore = CountGenel(core.ZoneManager.GetCards(me, Zone.ElementPool));
-                        int gyBefore = core.ZoneManager.GetCards(me, Zone.Graveyard)?.Count ?? -1;
-                        var gyNamesBefore = Names(core.ZoneManager.GetCards(me, Zone.Graveyard));
-                        int sacRows = legal.Actions.FindAll(x => x.Type == TideActionType.HeroSkill).Count;
+                        int exBefore = core.ZoneManager.GetCards(me, Zone.Exile)?.Count ?? -1; // 原墓地计数（2026-12-25 改读除外区）
+                        var exNamesBefore = Names(core.ZoneManager.GetCards(me, Zone.Exile));
                         bool ok = LegalActionEnumerator.Apply(core, me, legal.Actions[gi]);
                         int handAfter = CountGenel(core.ZoneManager.GetCards(me, Zone.Hand));
                         int poolAfter = CountGenel(core.ZoneManager.GetCards(me, Zone.ElementPool));
-                        int gyAfter = core.ZoneManager.GetCards(me, Zone.Graveyard)?.Count ?? -1;
-                        var gyNamesAfter = Names(core.ZoneManager.GetCards(me, Zone.Graveyard));
-                        ProbeLog($"[GreenCycleTest] ok={ok} sacRows={sacRows} " +
+                        int exAfter = core.ZoneManager.GetCards(me, Zone.Exile)?.Count ?? -1;
+                        var exNamesAfter = Names(core.ZoneManager.GetCards(me, Zone.Exile));
+                        ProbeLog($"[GreenCycleTest] ok={ok} " +
                             $"genelHand {handBefore}->{handAfter} genelPool {poolBefore}->{poolAfter} " +
-                            $"grave {gyBefore}->{gyAfter} turn={core.TurnEngine.TurnNumber} " +
+                            $"exile {exBefore}->{exAfter} turn={core.TurnEngine.TurnNumber} " +
                             $"stackEmpty={core.StackEngine.IsEmpty}");
-                        ProbeLog($"[GreenCycleSac] graveBefore=[{gyNamesBefore}] graveAfter=[{gyNamesAfter}]");
+                        ProbeLog($"[GreenCycleSac] exileBefore=[{exNamesBefore}] exileAfter=[{exNamesAfter}]");
                         if (!ok)
                         {
                             // 2026-11-29 失败诊断：牺牲成功而归根失败时，看「归根行还在不在」与「谁的回合/什么阶段」
@@ -176,14 +176,13 @@ namespace CardCore.AI.NeuralEnv
                             int genelRows = en3.Actions.FindAll(x =>
                                 x.Type == TideActionType.PlayCard && x.Card != null &&
                                 x.Card.ID == LegalActionEnumerator.GreenReturnCardId).Count;
-                            int skillRows = en3.Actions.FindAll(x => x.Type == TideActionType.HeroSkill).Count;
                             float genelCost = -1f;
                             for (int k = 0; k < en3.Actions.Count; k++)
                                 if (en3.Actions[k].Type == TideActionType.PlayCard && en3.Actions[k].Card != null &&
                                     en3.Actions[k].Card.ID == LegalActionEnumerator.GreenReturnCardId)
                                 { genelCost = en3.Features[k * TideObservation.NAction + 5]; break; }
                             ProbeLog($"[GreenCycleFail] rowsAfter={en3.Actions.Count} genelRows={genelRows} " +
-                                $"genelCost={genelCost} skillRows={skillRows} phase={core.TurnEngine.CurrentPhase?.Phase} " +
+                                $"genelCost={genelCost} phase={core.TurnEngine.CurrentPhase?.Phase} " +
                                 $"meIsTurnPlayer={ReferenceEquals(core.TurnEngine.TurnPlayer, me)} " +
                                 $"stackEmpty={core.StackEngine.IsEmpty}");
                             // 2026-11-29 第二轮诊断：失败时到底剩哪些行、手里/池里是什么
@@ -225,14 +224,6 @@ namespace CardCore.AI.NeuralEnv
         public static void CommitPlayCard(Pending p, Player me, Card card, int mode,
             List<Entity> targets, bool success)
         {
-            // 2026-11-29 教师标定：复合行（献 N + 归根）落标后，同回合的归根施放不再单独落标——
-            // 复合行已包含这一步，否则模型会学到「献完再打一次归根」。
-            if (_suppressGenelTurn >= 0 && p != null && p.Turn == _suppressGenelTurn
-                && card != null && (ScriptActionProbe.CardNameOf(card) ?? "") == "归根")
-            {
-                _suppressGenelTurn = -1;
-                return;
-            }
             if (Environment.GetEnvironmentVariable("TIDE_KEY_PROBE") == "1" && card != null)
             {
                 var nm = ScriptActionProbe.CardNameOf(card) ?? card.ID;
@@ -253,41 +244,8 @@ namespace CardCore.AI.NeuralEnv
             => Commit(p, me, TideActionType.Attack, attackerCard, 0, null, null, target,
                 attackerCard == null, success);
 
-        /// <summary>英雄技能（UseHeroSkill）。TIDE_SAC_PROBE=1 时额外记录「献了几张、献了谁」。
-        /// 2026-11-29 教师标定：牺牲成功且该步存在 K 与之相等的复合行（GreenCycle）→ **改标复合行**，
-        /// 并把同回合紧随的归根步从录制里丢掉（复合行已包含归根，否则模型会学到「献完再打一次归根」）。</summary>
-        public static void CommitHeroSkill(Pending p, Player me, int effectIndex,
-            List<Entity> targets, bool success)
-        {
-            if (Environment.GetEnvironmentVariable("TIDE_SAC_PROBE") == "1")
-                ProbeLog($"[HeroSkill] turn={(p != null ? p.Turn : -1)} idx={effectIndex} ok={success} " +
-                         $"n={(targets != null ? targets.Count : 0)} " +
-                         $"names=[{string.Join("、", (targets ?? new List<Entity>()).ConvertAll(t => t is Card c ? (ScriptActionProbe.CardNameOf(c) ?? c.ID) : "?"))}]");
-            if (success && p != null)
-            {
-                int gc = FindGreenCycleRow(p, targets != null ? targets.Count : 0);
-                if (gc >= 0)
-                {
-                    _forcedRow = gc;
-                    _suppressGenelTurn = p.Turn;
-                }
-            }
-            Commit(p, me, TideActionType.HeroSkill, null, effectIndex, targets, null, null, false, success);
-        }
-
-        /// <summary>找 PicksRemaining==n 的复合行（K 变体；-1=没有）。
-        /// v24（2026-12-01 P2）：钉 <see cref="TideActionType.GreenCycle"/> 的 ModeIndex==0（旧两步——
-        /// mode 1..3 的 option 行 PicksRemaining 恒 0，理论不撞号，显式钉住防未来档位扩展误并）。</summary>
-        private static int FindGreenCycleRow(Pending p, int n)
-        {
-            if (n <= 0) return -1;
-            for (int i = 0; i < p.ValidRows; i++)
-            {
-                var a = p.Rows[i];
-                if (a.Type == TideActionType.GreenCycle && a.ModeIndex == 0 && a.PicksRemaining == n) return i;
-            }
-            return -1;
-        }
+        // CommitHeroSkill（英雄技能拦截落标）与 FindGreenCycleRow（牺牲步改标 mode0 复合行）已随
+        // 2026-12-25 英雄技能退役删除：SimpleAI 无 UseHeroSkillAsync 调用点，LAE 无 HeroSkill/mode0 行。
 
         /// <summary>G1 闸位标签（2026-12-02 §5A.2）：绿座位在自有回合 T1/T3/T5，若该回合的 option 行
         /// （GreenCycle mode 1/2/3）在列，返回行下标并记账（每回合只落一次）。非绿座位/非闸位回合 →
@@ -350,14 +308,6 @@ namespace CardCore.AI.NeuralEnv
             {
                 int chosen = -1;
                 int forcedType = -1;
-                // 2026-11-29 教师标定：复合行（GreenCycle）标定命中时直接用该行下标落标，
-                // 并把写出的类型改成行真实类型（14），否则 shard 里 type 仍是 HeroSkill(5)。
-                if (_forcedRow >= 0 && _forcedRow < p.ValidRows)
-                {
-                    chosen = _forcedRow;
-                    forcedType = (int)p.Rows[chosen].Type;
-                }
-                _forcedRow = -1;
                 // G1（2026-12-02 §5A.2）：闸位标签——绿座位在 T1/T3/T5 本回合首个带 option 行的动作处，
                 // 落标为该 option 行（mode 1=OpenT2 / 2=OpenT4 / 3=Payoff）；不做逐行克隆，每回合只一条。
                 if (chosen < 0 && TryGateLabel(p, me, out int gateRow, out int gateMode))
@@ -394,9 +344,6 @@ namespace CardCore.AI.NeuralEnv
                             if (heroAttacker != a.HeroAttacker) continue;
                             if (!heroAttacker && !ReferenceEquals(a.Card, card)) continue;
                             if (!ReferenceEquals(a.Target, target)) continue;
-                            break;
-                        case TideActionType.HeroSkill:
-                            if (a.ModeIndex != mode || !SeqEqual(a.Targets, targets)) continue;
                             break;
                         case TideActionType.Activate:
                             if (!ReferenceEquals(a.Card, card) || !ReferenceEquals(a.Effect, effect)) continue;

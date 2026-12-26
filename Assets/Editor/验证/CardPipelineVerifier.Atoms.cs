@@ -68,8 +68,8 @@ namespace CardCore.Editor
 
             var saveP1Field = new List<Card>(core.ZoneManager.GetCards(p1, Zone.Battlefield));
             var saveP2Field = new List<Card>(core.ZoneManager.GetCards(p2, Zone.Battlefield));
-            foreach (var c in saveP1Field) core.ZoneManager.MoveCard(c, p1, Zone.Battlefield, Zone.Graveyard);
-            foreach (var c in saveP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Battlefield, Zone.Graveyard);
+            foreach (var c in saveP1Field) core.ZoneManager.MoveCard(c, p1, Zone.Battlefield, Zone.Exile);
+            foreach (var c in saveP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Battlefield, Zone.Exile);
             var pool1 = core.ElementPool.GetPool(p1);
             var snap = new Dictionary<ManaType, int>(pool1.TempElements);
             try
@@ -165,9 +165,9 @@ namespace CardCore.Editor
                 foreach (var kv in snap) pool1.TempElements[kv.Key] = kv.Value;
                 var kill = new List<Card>(core.ZoneManager.GetCards(p1, Zone.Battlefield).Concat(
                     core.ZoneManager.GetCards(p2, Zone.Battlefield)));
-                foreach (var c in kill) core.ZoneManager.MoveCard(c, c.GetController(), Zone.Battlefield, Zone.Graveyard);
-                foreach (var c in saveP1Field) core.ZoneManager.MoveCard(c, p1, Zone.Graveyard, Zone.Battlefield);
-                foreach (var c in saveP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Graveyard, Zone.Battlefield);
+                foreach (var c in kill) core.ZoneManager.MoveCard(c, c.GetController(), Zone.Battlefield, Zone.Exile);
+                foreach (var c in saveP1Field) core.ZoneManager.MoveCard(c, p1, Zone.Exile, Zone.Battlefield);
+                foreach (var c in saveP2Field) core.ZoneManager.MoveCard(c, p2, Zone.Exile, Zone.Battlefield);
             }
             // ---- 6. 并集 >4 装载兜底（合成器加入门的 backstop） ----
             // 2026-11-30 域解析单一化后 kinds 收窄到**行域并集内**——超限须靠多原子并集构造：
@@ -231,10 +231,10 @@ namespace CardCore.Editor
                    "沉睡域=双方战场:生物（B1 硬切·Domain 迁移；类别滤角色——NoRole 已随类别语义退役；"
                    + "2.5b kinds 退场后域=Domain 唯一声明）");
 
-            // ---- 0b. 域兜底断言（2026-10-31 沉睡只能以生物为目标定案）：结界=无生命建筑，词义上不可沉睡。
+            // ---- 0b. 域兜底断言（2026-10-31 沉睡只能以生物为目标定案）：建筑=无生命建筑，词义上不可沉睡。
             // 目标域由表保证（沉睡行只列双方有生命单位 {1,2}+NoRole，无「无生命单位」{3,4}）——
             // 此处只做现场解析断言，不加代码特判：用沉睡表行 Domain+filter 解析候选（kinds 已退场），
-            // 结界与角色不得在列、生物在列（正向对照防候选空转伪绿）。
+            // 建筑与角色不得在列、生物在列（正向对照防候选空转伪绿）。
             {
                 var probeCreature = InjectCard(core, p1, new CardData
                 {
@@ -242,13 +242,13 @@ namespace CardCore.Editor
                 });
                 var probeEnchant = InjectCard(core, p1, new CardData
                 {
-                    ID = "VERIFY_SLEEP_PROBE_ENCH", CardName = "验证沉睡域结界", Supertype = Cardtype.Enchantment,
+                    ID = "VERIFY_SLEEP_PROBE_ENCH", CardName = "验证沉睡域建筑", Supertype = Cardtype.Enchantment,
                 });
                 core.ZoneManager.TryMoveToBattlefield(probeCreature, p1, Zone.Hand);
                 core.ZoneManager.TryMoveToBattlefield(probeEnchant, p1, Zone.Hand);
                 Assert(core.ZoneManager.IsCardInZone(probeCreature, p1, Zone.Battlefield)
                        && core.ZoneManager.IsCardInZone(probeEnchant, p1, Zone.Battlefield),
-                       "沉睡域前置：对照生物与结界均已入场");
+                       "沉睡域前置：对照生物与建筑均已入场");
                 var domainCtx = new EffectExecutionContext
                 {
                     Controller = p1, Source = p1, ZoneManager = core.ZoneManager, ElementPool = core.ElementPool,
@@ -258,10 +258,10 @@ namespace CardCore.Editor
                     sleepDomainAxis, sleepCfg.TargetFilter, domainCtx);
                 Assert(domain != null && domain.Contains(probeCreature), "沉睡域正向对照：生物在候选内");
                 Assert(domain.All(e => !(e is Card c && c.IsNonLivingUnit())),
-                       "沉睡域不含无生命单位（结界不可沉睡——2026-10-31 定案）");
+                       "沉睡域不含无生命单位（建筑不可沉睡——2026-10-31 定案）");
                 Assert(domain.All(e => !(e is Player)), "沉睡域不含角色（NoRole 现场解析）");
-                core.ZoneManager.MoveCard(probeCreature, p1, Zone.Battlefield, Zone.Graveyard);
-                core.ZoneManager.MoveCard(probeEnchant, p1, Zone.Battlefield, Zone.Graveyard);
+                core.ZoneManager.MoveCard(probeCreature, p1, Zone.Battlefield, Zone.Exile);
+                core.ZoneManager.MoveCard(probeEnchant, p1, Zone.Battlefield, Zone.Exile);
             }
 
             var pool1 = core.ElementPool.GetPool(p1);
@@ -390,8 +390,8 @@ namespace CardCore.Editor
                 // 2026-11-05 删除「定长卡推导含灰费」断言：卡费恒推导，端到端不替代码验算推导公式
                 int grayBefore4 = pool1.TempElements[ManaType.Gray];
                 // B2 后行 Domain（双方战场:生物）接管目标域，生物 OnPlay 不吃 cast 预选（永久物
-                // 入场走触发路径）——醒转的沉睡生物先行送墓，场上唯一候选=自身，自动代选不漂移
-                core.ZoneManager.MoveCard(sleepCard, p1, Zone.Battlefield, Zone.Graveyard);
+                // 入场走触发路径）——醒转的沉睡生物先行送除外区，场上唯一候选=自身，自动代选不漂移
+                core.ZoneManager.MoveCard(sleepCard, p1, Zone.Battlefield, Zone.Exile);
                 Assert(GameActions.PlayCard(core, p1, fixedCard), "打出定长沉睡生物");
                 GameActions.DrainStack(core);
                 Assert(pool1.TempElements[ManaType.Gray] == grayBefore4 - grayExpect4,
@@ -402,11 +402,11 @@ namespace CardCore.Editor
             finally
             {
                 foreach (var kv in snapBank) pool1.TempElements[kv.Key] = kv.Value;
-                // 战场残留（沉睡生物/同伴/靶子）送墓清理，不污染后续段落
+                // 战场残留（沉睡生物/同伴/靶子）送除外区清理，不污染后续段落
                 foreach (var pl in new[] { p1, p2 })
                     foreach (var c in core.ZoneManager.GetCards(pl, Zone.Battlefield)
                                  .Where(c => c.ID.StartsWith("VERIFY_SLEEP")).ToList())
-                        core.ZoneManager.MoveCard(c, pl, Zone.Battlefield, Zone.Graveyard);
+                        core.ZoneManager.MoveCard(c, pl, Zone.Battlefield, Zone.Exile);
             }
         }
 

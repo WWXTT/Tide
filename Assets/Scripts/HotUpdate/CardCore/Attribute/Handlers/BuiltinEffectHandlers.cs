@@ -83,7 +83,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "效果控制者的对手获得胜利";
+           =>"效果控制者的对手获得胜利";
     }
 
     // ================================================================
@@ -147,13 +147,13 @@ namespace CardCore.Attribute.Handlers
         public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
         {
             // 复制源=结算期所选目标卡（2026-10-22 改版：旧版取施放宿主卡/Source=恒以自己为目标，
-            // 现由表行域解析弹选——生物带回响仍可选自身，法术则任选场上卡）
+            // 现由表行域解析弹选——生物带回响仍可选自身，奇迹则任选场上卡）
             var data = (context.Targets?.OfType<CardWrapper>().FirstOrDefault())?.GetData();
             TempCopyRules.CreateTemporaryCopy(data, null, null, null, context.Controller, context.ZoneManager);
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "将所选卡的临时复制加入手牌";
+           =>"将所选卡的临时复制加入手牌";
     }
 
     /// <summary>弹回手牌</summary>
@@ -189,7 +189,7 @@ namespace CardCore.Attribute.Handlers
     }
 
     /// <summary>冻结（2026-11-02 回退指示物版·表行 973884b1 回指示物表，费用 1→2 蓝）：
-    /// 横置 + 挂冻结指示物（层=持续回合，持有期间无法重置，持有者回合末 −1 归零解除）。</summary>
+    /// 体力 + 挂冻结指示物（层=持续回合，持有期间无法恢复体力，持有者回合末 −1 归零解除）。</summary>
     public class FreezeHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.Freeze;
@@ -198,7 +198,7 @@ namespace CardCore.Attribute.Handlers
         {
             foreach (var target in context.Targets)
             {
-                // 冻结（衰退类，2026-10-08 层即持续定案）：层=持续回合数——强制横置 + 持有期间无法重置
+                // 冻结（衰退类，2026-10-08 层即持续定案）：层=持续回合数——强制体力 + 持有期间无法恢复体力
                 //（BlocksUntap），持有者回合末 −1、归零解除（叠加=延长）。效果级持续档不参与
                 //（旧 duration 死参数已随层即持续定案删除）。
                 // 2026-10-31 晚定案：一次发动按 value 给层（层=持续回合数，≤0/未填=1）
@@ -241,7 +241,7 @@ namespace CardCore.Attribute.Handlers
     /// <summary>蛰伏（2026-11-18 蓝技能改版·表行 EnumName=蛰伏）：横置所选己方元素池地牌——
     /// 此横置**不产生元素**（非支付横置，走冻地同款直写池内包装口）；每张叠 1 层蛰伏，
     /// 持有者自己的下个准备阶段（ElementPool.OnTurnStart 解横置后）每层兑现 1 点临时灰元素（2026-12-23 D1 前为彩）。
-    /// 已横置的地（本回合已付过费）跳过——再横置无意义也不重复计层。</summary>
+    /// 力竭的地（本回合已付过费）跳过——再体力无意义也不重复计层。</summary>
     public class DormancyHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.Dormancy;
@@ -273,7 +273,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "横置所选己方地牌（不产生元素），自己的下个准备阶段每张获得1点临时灰色元素（只能支付灰色费用）";
+           =>"横置所选己方地牌（不产生元素），自己的下个准备阶段每张获得1点临时灰色元素（只能支付灰色费用）";
     }
 
     // ================================================================
@@ -376,7 +376,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => $"攻击力永久+{effect.Value}";
+           =>$"攻击力永久+{effect.Value}";
     }
 
     /// <summary>永久攻击力减少（表行 8ae22c02）：攻击力永久 −{value} 直写；value 为负时反向按增轴写。</summary>
@@ -407,7 +407,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => $"攻击力永久−{effect.Value}";
+           =>$"攻击力永久−{effect.Value}";
     }
 
     /// <summary>永久生命值增加（表行 0afd7173）：生命上限与当前各永久 +{value} 直写。</summary>
@@ -438,7 +438,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => $"生命值永久+{effect.Value}";
+           =>$"生命值永久+{effect.Value}";
     }
 
     /// <summary>永久生命值减少（表行 e97b8001）：上限永久 −{value}（削至 0 止）、有效生命归零
@@ -470,7 +470,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => $"生命值永久−{effect.Value}";
+           =>$"生命值永久−{effect.Value}";
     }
 
     // ================================================================
@@ -478,11 +478,11 @@ namespace CardCore.Attribute.Handlers
     // ================================================================
 
     /// <summary>临摹（2026-10-13 重做：原「变形」改名，行价 0·后付补价）：
-    /// 自身（效果源卡，须在场）以效果目标（场上生物/结界）为模板——连身份一起复制
+    /// 自身（效果源卡，须在场）以效果目标（场上生物/建筑）为模板——连身份一起复制
     ///（卡名/ID/类别/攻血费/印刷关键词），以其文本效果取代自身文本效果（跳过其规则光环步），
-    /// 附加 1 层变形指示物（中性 Resident）：换区/净化解除即**纯回滚**原形态（含横置态）；
-    /// 变为结界形态自动非横置+初始化耐久；变为生物形态发动主动效果时按变形前后声明费差额以灰色元素补差（任意颜色可垫付）
-    ///（结界形态禁主动，2026-12-03 用户确认）。</summary>
+    /// 附加 1 层变形指示物（中性 Resident）：换区/净化解除即**纯回滚**原形态（含体力态）；
+    /// 变为建筑形态自动非力竭+初始化耐久；变为生物形态发动主动效果时按变形前后声明费差额以灰色元素补差（任意颜色可垫付）
+    ///（建筑形态禁主动，2026-12-03 用户确认）。</summary>
     public class MorphHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.Morph;
@@ -500,14 +500,14 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "模拟目标：以其文本效果取代自身（跳过其范围光环），附加一层变形指示物，解除时还原；发动主动效果按变形前后费差以灰色元素补差（任意颜色可垫付）";
+           =>"模拟目标：以其文本效果取代自身（跳过其范围光环），附加一层变形指示物，解除时还原；发动主动效果按变形前后费差以灰色元素补差（任意颜色可垫付）";
     }
 
     /// <summary>变形赋予（2026-10-13 新增，引用卡ID 形式·行价 0·同临摹后付）：
-    /// 将效果目标（场上生物/结界）变成引用卡（StringValue=真实卡 ID，经
+    /// 将效果目标（场上生物/建筑）变成引用卡（StringValue=真实卡 ID，经
     /// SummonTokenHandler.ResolveTemplate 解析——与召唤衍生物共用引用卡ID 解析器）；
     /// 复制面与临摹完全一致（身份/属性/关键词/文本效果·跳规则光环+变形指示物+解除纯回滚+
-    /// 结界形态非横置/耐久初始化+发动差额灰色元素补差）；数量恒 1。</summary>
+    /// 建筑形态非力竭/耐久初始化+发动差额灰色元素补差）；数量恒 1。</summary>
     public class GrantMorphHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.GrantMorph;
@@ -531,11 +531,11 @@ namespace CardCore.Attribute.Handlers
                 return;
             }
 
-            // 引用卡类型闸（构筑校验兜底）：生物或结界——其余形态不可作变形模板
+            // 引用卡类型闸（构筑校验兜底）：生物或建筑——其余形态不可作变形模板
             var supertype = form is IHasSupertype ht ? ht.Supertype : form.Supertype;
             if (supertype != Cardtype.Creature && supertype != Cardtype.Enchantment)
             {
-                TideLog.Warn($"[GrantMorphHandler] 引用卡 {refId} 不是生物/结界，跳过");
+                TideLog.Warn($"[GrantMorphHandler] 引用卡 {refId} 不是生物/建筑，跳过");
                 return;
             }
 
@@ -547,7 +547,7 @@ namespace CardCore.Attribute.Handlers
         }
 
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "将目标变成引用卡（复制其身份/属性/文本效果，跳过其范围光环），附加一层变形指示物，解除时还原；发动主动效果按变形前后费差以灰色元素补差（任意颜色可垫付）";
+           =>"将目标变成引用卡（复制其身份/属性/文本效果，跳过其范围光环），附加一层变形指示物，解除时还原；发动主动效果按变形前后费差以灰色元素补差（任意颜色可垫付）";
     }
 
     // ============ 战斗底盘（2026-09-10 攻击/守卫效果化） ============
@@ -567,12 +567,12 @@ namespace CardCore.Attribute.Handlers
             TideLog.Warn("[Attack] 攻击原子不应经常规原子路径执行（战斗流程走 CombatSystem）");
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "攻击（速度0·结算期横置）";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => "攻击（速度0·结算期耗体 1）";
     }
 
     /// <summary>
     /// 守卫原子（速度1响应拦截，2026-09-16）：底盘能力的计价/组合锚。
-    /// 拦截流程由 CombatSystem 目标确认段消费（友方被指→横置自身→转移目标），
+    /// 拦截流程由 CombatSystem 目标确认段消费（友方被指→体力自身→转移目标），
     /// 本 handler 仅满足注册完整性，直调为防御性空转。
     /// </summary>
     public class GuardHandler : AtomicEffectHandlerBase

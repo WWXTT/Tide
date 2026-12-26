@@ -57,7 +57,7 @@ namespace CardCore
             return groups;
         }
 
-        /// <summary>区域组序（规格 §4.2）：同归属内 角色→战场→元素池→手牌→墓地→牌库→除外→
+        /// <summary>区域组序（规格 §4.2）：同归属内 角色→战场→元素池→手牌→牌库→除外→
         /// 技能栏→发动区→其他；None/Extra 等未知落「其他」末组（标签由 ZoneZh 直出）。</summary>
         public static int ZoneRankOf(Zone zone)
             => zone switch
@@ -65,7 +65,6 @@ namespace CardCore
                 Zone.Battlefield => 1,
                 Zone.ElementPool => 2,
                 Zone.Hand => 3,
-                Zone.Graveyard => 4,
                 Zone.Deck => 5,
                 Zone.Exile => 6,
                 Zone.FieldZone => 7,
@@ -172,7 +171,7 @@ namespace CardCore
             }
 
             // 候选=spec 计划（与人类窗口同源）；ctx 来源归因镜像 SimpleAI.BuildTargetCtx
-            //（法术效果来源=角色、场上卡效果来源=该卡）
+            //（奇迹效果来源=角色、场上卡效果来源=该卡）
             var ctx = new EffectExecutionContext
             {
                 Source = sourceCard != null && sourceCard.IsSpellCard() ? (Entity)me : (Entity)sourceCard,

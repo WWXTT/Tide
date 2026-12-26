@@ -50,7 +50,7 @@ namespace CardCore.AI
     /// 脚本基线需重采。
     ///
     /// 打法口径（用户 2026-11-02 四条，2026-11-13 随代价改版收缩）：
-    /// ① 对手**有可阻拦生物**时，加攻/激励优先给**高生命**的己方单位（1 点伤害就能点掉 1 命攻兵）；
+    /// ① 对手**有可阻拦生物**时，加攻优先给**高生命**的己方单位（1 点伤害就能点掉 1 命攻兵）；
     /// ② **斩杀线 = 单张血偿 5 伤/回合 + 战后收尾的 5 点**——每张血偿各吃一只己方生物；
     /// ③ **只带守卫的火灵**留着保护大哥——场上还没有大哥（攻击 ≥4：2026-11-30 火苗拆型后
     ///    = 3/1 火苗 +2 → 5 攻；1/3 火苗 +2 只到 3 攻不算大哥）之前不打；
@@ -88,7 +88,7 @@ namespace CardCore.AI
             if (cost != null)
             {
                 foreach (var color in cost.NonzeroColors())
-                    if (color != ManaType.Gray && color != ManaType.Any && color != ManaType.Red)
+                    if (color != ManaType.Gray && color != ManaType.Red)
                         return false;
             }
             return true;
@@ -321,7 +321,7 @@ namespace CardCore.AI
             return false;
         }
 
-        /// <summary>有未横置、可宣言攻击的己方单位（响应窗的价值前提）。</summary>
+        /// <summary>有可宣言攻击（含体力/次数/登场回合闸）的己方单位（响应窗的价值前提）。</summary>
         private static bool HasReadyAttacker(GameCore core, Player me)
         {
             foreach (var c in OwnLivingUnits(core, me))
@@ -329,13 +329,15 @@ namespace CardCore.AI
             return false;
         }
 
-        /// <summary>对手有未横置守卫（能被守卫生效拦下——只有带守卫的关键词单位可拦截）。</summary>
+        /// <summary>对手有能拦截的守卫（带守卫关键词且 CanSpendStamina(GuardCost)——镜像
+        /// CombatSystem / StackEngine 守卫资格：2026-12-25 横置改耗体，守卫耗 1 体力，力竭/冻结不可拦）。</summary>
         private static bool EnemyCanBlock(GameCore core, Player me)
         {
             var opp = me?.Opponent;
             if (opp == null) return false;
             foreach (var c in core.ZoneManager.GetCards(opp, Zone.Battlefield) ?? new List<Card>())
-                if (c != null && c.IsAlive && !c.IsTapped() && c.HasKeyword(KeywordRules.Guardian)) return true;
+                if (c != null && c.IsAlive && c.CanSpendStamina(StaminaRules.GuardCost)
+                    && c.HasKeyword(KeywordRules.Guardian)) return true;
             return false;
         }
 
@@ -352,7 +354,7 @@ namespace CardCore.AI
         {
             var opp = me?.Opponent;
             if (opp == null) return false;
-            // 拆波触发条件（用户 2026-11-04）：对手**有未横置守卫** 或 **留费 ≥4**——两条都是"对手能回应"的公开信号
+            // 拆波触发条件（用户 2026-11-04）：对手**有能拦截的守卫** 或 **留费 ≥4**——两条都是"对手能回应"的公开信号
             if (!EnemyCanBlock(core, me) && core.ElementPool.GetRemainingElementTotal(opp) < 4) return false;
 
             int power = -1, count = 0;
@@ -370,51 +372,9 @@ namespace CardCore.AI
         // 先手 T1 战斗闸（WantCombat 覆写 + IsFirstPlayerOpeningTurn）已于 2026-12-23 D2 删除：
         // 后手补偿改回 +5 永久护甲后 T1 攻击有真实推进，闸的前提不成立（见类注）。
 
-        /// <summary>英雄技能=激励（重置一个己方单位）：
-        /// ① 常规：只为一只能再打一波的攻击单位发动（已横置、有效伤害 ≥4——被 +2 攻养过），不空放；
-        /// ② 2026-11-14 用户定案：**手里还有余费、但没有任何能花掉它的牌**时绕开 ≥4 门槛——
-        ///    费反正要浪费，重置任意已横置攻击手（哪怕 2 伤）再打一波都是净赚。
-        ///    （0 费牌不花余费——它们照打，不算「有牌可用」；否则红套永远有 0 费火苗挡着，规则等于空转。
-        ///    余费 1 点或 2+ 都算：只看「技能付得起 + 没有 >0 费牌可出」，不再限定恰好 1 费。）</summary>
-        public override bool WantHeroSkill(GameCore core, Player me)
-        {
-            if (!base.WantHeroSkill(core, me)) return false;
-            if (BestUntapTarget(core, me) != null) return true;
-            return RemainingElements(core, me) >= 1
-                   && !HasAffordableManaCard(core, me)
-                   && BestTappedAttacker(core, me) != null;
-        }
-
-        /// <summary>剩余元素总量（钱包+未横置地牌，与支付同口径）——「还有余费」判据。</summary>
-        private static int RemainingElements(GameCore core, Player me)
-            => core?.ElementPool?.GetRemainingElementTotal(me) ?? 0;
-
-        /// <summary>手里是否还有**能花掉这 1 费**的牌：可支付且总费 &gt;0（0 费牌不挡技能）。</summary>
-        private static bool HasAffordableManaCard(GameCore core, Player me)
-        {
-            foreach (var c in HandCards(core, me))
-            {
-                if (c == null) continue;
-                var cost = GameActions.GetCardCost(c, 0);
-                if (cost == null || cost.IsZero) continue;
-                if (GameActions.CanAffordCast(core, me, c, 0)) return true;
-            }
-            return false;
-        }
-
-        /// <summary>任意已横置攻击手（有效伤害最高）——绕开 ≥4 门槛的兜底重置目标。</summary>
-        private static Card BestTappedAttacker(GameCore core, Player me)
-        {
-            Card best = null;
-            int bestDmg = 0;
-            foreach (var c in OwnLivingUnits(core, me))
-            {
-                if (!c.IsTapped() || !c.HasAttackAbility()) continue;
-                int dmg = EffectiveDamage(core, c);
-                if (dmg > bestDmg) { best = c; bestDmg = dmg; }
-            }
-            return best;
-        }
+        // 红套英雄技能「激励」（重置一个己方单位）的 WantHeroSkill override 及其专用判据
+        // RemainingElements / HasAffordableManaCard / BestTappedAttacker 已随 2026-12-25 定稿版
+        // 移除角色技能系统删除（原条件：为已横置高伤攻击手再打一波，或余费无处可花时兜底重置）。
 
         // ======================================== 连锁响应（2026-11-02 用户新定案） ========================================
 
@@ -526,7 +486,7 @@ namespace CardCore.AI
         ///   （挑最痛的地），本口不重复插手（req.IsCostTarget 直通）；
         /// · 血偿直伤效果 → 直接打脸（角色优先，不可指才回落敌方生物）；
         /// · 加攻 → 见 <see cref="BuffScore"/>（有阻拦给高生命 / 无阻拦分散）；
-        /// · 激励（重置）→ 先挑已横置、有效伤害最高的攻击手。
+        /// · 激励（Untap 原子=恢复体力）→ 先挑缺体力最多、有效伤害最高的攻击手（OrderUntapTargets）。
         /// </summary>
         public override List<Entity> OrderTargetCandidates(GameCore core, Player me, TargetSelectionRequest req)
         {
@@ -656,11 +616,12 @@ namespace CardCore.AI
             return null;
         }
 
-        /// <summary>激励（重置）目标：已横置的攻击手优先，其次有效伤害最高。</summary>
+        /// <summary>激励（Untap=恢复体力）目标：缺体力最多的己方攻击手优先（恢复收益最大），同档按有效伤害。
+        /// 原口径「已横置优先」（2026-12-25 横置改耗体后改义：已横置 → 体力缺口 &gt;0）。</summary>
         private static List<Entity> OrderUntapTargets(GameCore core, Player me, List<Entity> list)
             => list.OrderByDescending(e =>
                     e is Card c && c.IsAlive && ReferenceEquals(c.GetController(), me) && c.HasAttackAbility()
-                        ? (c.IsTapped() ? 1000 : 0) + EffectiveDamage(core, c)
+                        ? (c.GetMaxStamina() - c.GetStamina()) * 100 + EffectiveDamage(core, c)
                         : -1)
                 .ToList();
 
@@ -758,21 +719,7 @@ namespace CardCore.AI
 
         private static bool HasBigBrother(GameCore core, Player me) => BigBrother(core, me) != null;
 
-        /// <summary>值得用激励重置的单位：已横置、可攻击、有效伤害 ≥4（被火灵养过）。</summary>
-        private static Card BestUntapTarget(GameCore core, Player me)
-        {
-            Card best = null;
-            int bestDmg = 3; // 有效伤害 ≥4 才值得再打一波
-            foreach (var c in OwnLivingUnits(core, me))
-            {
-                if (!c.IsTapped() || !c.HasAttackAbility()) continue;
-                int dmg = EffectiveDamage(core, c);
-                if (dmg > bestDmg) { best = c; bestDmg = dmg; }
-            }
-            return best;
-        }
-
-        /// <summary>本回合能否斩杀（攻击宣言目标用，2026-11-30 炸弹出组后口径）：场上未横置
+        /// <summary>本回合能否斩杀（攻击宣言目标用，2026-11-30 炸弹出组后口径）：场上可宣言攻击的
         /// 攻击手的伤害合计 + 手里付得起的**至多一张血偿**（主阶段净红最多付一张），≥ 对手生命。
         /// 血偿须有代价生物（≥1 只）才成立。法术斩杀成功率高于生物攻击（结算即中、不会被守卫
         /// 改道），故把法术打脸值算满。战后收尾（0–2 块补地的 5 点）不参与本判定——由

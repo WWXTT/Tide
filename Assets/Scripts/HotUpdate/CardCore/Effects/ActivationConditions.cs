@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -40,7 +40,7 @@ namespace CardCore
         MinCardsOnField,
         /// <summary>场上卡牌数量上限</summary>
         MaxCardsOnField,
-        /// <summary>坟墓场卡牌数量条件</summary>
+        /// <summary>墓碑：墓地卡牌数量条件（2026-12-25 定稿版墓地区移除，求值分支删除——位留空防旧档错位）</summary>
         CardsInGraveyard,
         /// <summary>牌库数量条件</summary>
         CardsInDeck,
@@ -59,9 +59,9 @@ namespace CardCore
         CardHasType,
         /// <summary>法力颜色条件</summary>
         CardHasManaType,
-        /// <summary>卡牌已横置</summary>
+        /// <summary>卡牌力竭（2026-12-25 定稿版：原「已横置」改义——体力为 0）</summary>
         CardIsTapped,
-        /// <summary>卡牌未横置</summary>
+        /// <summary>卡牌可行动（原「有体力」改义——体力 &gt; 0）</summary>
         CardIsUntapped,
         /// <summary>卡牌攻击力条件</summary>
         CardHasPower,
@@ -99,7 +99,7 @@ namespace CardCore
         OpponentFieldHasCardType,
         /// <summary>手牌中有特定类型的卡</summary>
         HandHasCardType,
-        /// <summary>墓地中有特定类型的卡</summary>
+        /// <summary>墓碑：墓地中有特定类型的卡（2026-12-25 定稿版墓地区移除，求值分支删除）</summary>
         GraveyardHasCardType,
         #endregion
 
@@ -195,7 +195,7 @@ namespace CardCore
                 ConditionType.MaxCardsInHand => $"手牌{Value}张以下",
                 ConditionType.MinCardsOnField => $"场上{Value}张以上",
                 ConditionType.MaxCardsOnField => $"场上{Value}张以下",
-                ConditionType.CardsInGraveyard => $"墓地{Value}张以上",
+                ConditionType.CardsInGraveyard => "（墓地条件已退役）",
                 ConditionType.CardsInDeck => $"牌库{Value}张以上",
                 ConditionType.MinManaAvailable => $"可用元素{Value}以上",
                 ConditionType.SpecificManaTypeAvailable => $"需要{ManaTypeParam}元素",
@@ -205,8 +205,8 @@ namespace CardCore
                 ConditionType.OpponentHasLife => $"对手生命值{Value}以下",
                 ConditionType.CardHasType => $"卡牌类型为{SupertypeParam}",
                 ConditionType.CardHasManaType => $"法力类型为{ManaTypeParam}",
-                ConditionType.CardIsTapped => "已横置",
-                ConditionType.CardIsUntapped => "未横置",
+                ConditionType.CardIsTapped => "力竭",
+                ConditionType.CardIsUntapped => "可行动",
                 ConditionType.CardHasPower => $"攻击力{Value}以上",
                 ConditionType.CardHasLife => $"生命值{Value}以上",
                 ConditionType.HasKeyword => $"拥有「{StringValue ?? "关键词"}」",
@@ -226,7 +226,7 @@ namespace CardCore
                 ConditionType.FieldHasCardType => $"场上有{SupertypeParam}",
                 ConditionType.OpponentFieldHasCardType => $"对手场上有{SupertypeParam}",
                 ConditionType.HandHasCardType => $"手牌中有{SupertypeParam}",
-                ConditionType.GraveyardHasCardType => $"墓地中有{SupertypeParam}",
+                ConditionType.GraveyardHasCardType => "（墓地条件已退役）",
 
                 // 伤害条件
                 ConditionType.DamageDealtThisTurn => $"本回合造成{Value}点以上伤害",
@@ -312,13 +312,13 @@ namespace CardCore
         };
 
 
-        /// <summary>卡牌已横置</summary>
+        /// <summary>卡牌力竭（体力 0；方法名沿用）</summary>
         public static ActivationCondition IsTapped() => new()
         {
             Type = ConditionType.CardIsTapped
         };
 
-        /// <summary>卡牌未横置</summary>
+        /// <summary>卡牌可行动（体力 &gt; 0；方法名沿用）</summary>
         public static ActivationCondition IsUntapped() => new()
         {
             Type = ConditionType.CardIsUntapped
@@ -600,12 +600,8 @@ namespace CardCore
                         return container.GetCount(Zone.Battlefield) <= condition.Value;
                     }
 
-                case ConditionType.CardsInGraveyard:
-                    {
-                        var container = _zoneManager.GetZoneContainer(context.Activator);
-                        return container.GetCount(Zone.Graveyard) >= condition.Value;
-                    }
-
+                // CardsInGraveyard / GraveyardHasCardType 求值分支已删（2026-12-25 定稿版墓地区移除）——
+                // 落 default（恒 false）
                 case ConditionType.CardsInDeck:
                     {
                         var container = _zoneManager.GetZoneContainer(context.Activator);
@@ -654,11 +650,11 @@ namespace CardCore
                     return false;
 
                 case ConditionType.CardIsTapped:
-                    // 横置状态经扩展方法读取（Card 不实现 ITappable——该接口仅地牌池卡实现）
-                    return context.Source is Card c0 && c0.IsTapped();
+                    // 2026-12-25 定稿版体力规则：力竭=体力为 0
+                    return context.Source is Card c0 && Attribute.StaminaRules.IsExhausted(c0);
 
                 case ConditionType.CardIsUntapped:
-                    return !(context.Source is Card c1 && c1.IsTapped());
+                    return !(context.Source is Card c1 && Attribute.StaminaRules.IsExhausted(c1));
 
                 case ConditionType.CardHasPower:
                     if (context.Source is Card c2 && c2 is IHasPower hasPower)
@@ -729,12 +725,6 @@ namespace CardCore
                         return cards.Any(c => c is IHasSupertype ct && ct.Supertype == condition.SupertypeParam);
                     }
 
-                case ConditionType.GraveyardHasCardType:
-                    {
-                        var container = _zoneManager.GetZoneContainer(context.Activator);
-                        var cards = container.GetCards(Zone.Graveyard);
-                        return cards.Any(c => c is IHasSupertype ct && ct.Supertype == condition.SupertypeParam);
-                    }
                 #endregion
 
                 #region 伤害条件

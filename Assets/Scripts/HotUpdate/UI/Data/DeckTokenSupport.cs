@@ -214,7 +214,7 @@ namespace SynergyUI
 
         /// <summary>合成期衍生物模板候选过滤（2026-11-18 放宽后；2026-11-20 加奖励位 cap）：
         /// ①不带代价（TemplateRestrictionsOk 同源）；②不嵌套——候选自身不得再含引用卡槽原子
-        ///（SummonToken/GrantMorph，衍生物套衍生物禁）；③卡型——召唤/变形均可生物或结界；
+        ///（SummonToken/GrantMorph，衍生物套衍生物禁）；③卡型——召唤/变形均可生物或建筑；
         /// 模板卡、教学/训练卡不再排除（用户定案 7/8 去掉）；
         /// ④奖励位召唤（summonRewardCap ≥ 0 时）——单只计价 SummonUnitPrice（=推导费+2）须 ≤
         /// 分支奖励上限（门槛 Budget=1 恒放不下——最低 2 费，选卡器空候选+提示，不放宽）。
@@ -230,8 +230,8 @@ namespace SynergyUI
         /// <summary>整套卡组衍生物区/绑定校验（2026-11-13 自动引用改版）：返回人读错误串（空=通过）。
         /// · 区（=自动引用派生）无重复、每项可解析——类型/无代价改到引用粒度报（能点名引用卡）；
         /// · 模板限制（2026-11-18）：不携带代价——绑定目标与固定 str 引用同口径；
-        /// · str 空槽（仅旧档）须有兜底绑定、绑定值 ∈ 衍生物区、类型合规（召唤/变形均为生物或结界）；
-        /// · 固定 str 引用补类型检查（召唤/变形均为生物或结界）。</summary>
+        /// · str 空槽（仅旧档）须有兜底绑定、绑定值 ∈ 衍生物区、类型合规（召唤/变形均为生物或建筑）；
+        /// · 固定 str 引用补类型检查（召唤/变形均为生物或建筑）。</summary>
         public static List<string> ValidateDeck(List<string> cardIds, List<string> tokenCardIds,
             List<DeckTokenBinding> tokenBindings)
         {
@@ -289,7 +289,7 @@ namespace SynergyUI
                                   && (super == Cardtype.Creature || super == Cardtype.Enchantment);
                     if (!typeOk)
                         errors.Add($"「{slot.CardName}」效果{slot.EffectIndex + 1} 绑定的 {NameOf(templateId)}"
-                                   + " 类型不符（模板须为生物/结界）");
+                                   + " 类型不符（模板须为生物/建筑）");
                     else if (CardCostService.HasPayloadCost(tpl))
                         errors.Add($"「{slot.CardName}」效果{slot.EffectIndex + 1} 绑定的 {NameOf(templateId)}"
                                    + " 携带代价——模板不能携带代价（请改卡移除代价栏）");
@@ -305,7 +305,7 @@ namespace SynergyUI
                     bool typeOk = super == Cardtype.Creature || super == Cardtype.Enchantment;
                     if (!typeOk)
                         errors.Add($"「{slot.CardName}」效果{slot.EffectIndex + 1} 引用的 {NameOf(slot.FixedTemplateId)}"
-                                   + " 类型不符（模板须为生物/结界）");
+                                   + " 类型不符（模板须为生物/建筑）");
                     else if (CardCostService.HasPayloadCost(fixedTpl))
                         errors.Add($"「{slot.CardName}」效果{slot.EffectIndex + 1} 引用的 {NameOf(slot.FixedTemplateId)}"
                                    + " 携带代价——模板不能携带代价");

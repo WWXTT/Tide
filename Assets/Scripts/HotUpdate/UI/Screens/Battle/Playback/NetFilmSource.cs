@@ -323,7 +323,7 @@ namespace SynergyUI
                         Target = FxRefOf(RefOf(e, "Target"), viewSeatOf),
                         Amount = IntOf(e, "Damage"),
                         Tint = TintOf(e, "EffectTint"),
-                        CastX = -1, CastZ = -1, // 事件流无法术位坐标——弹体自来源锚起飞
+                        CastX = -1, CastZ = -1, // 事件流无奇迹位坐标——弹体自来源锚起飞
                     });
                 }
                 case nameof(CombatDamageEvent):

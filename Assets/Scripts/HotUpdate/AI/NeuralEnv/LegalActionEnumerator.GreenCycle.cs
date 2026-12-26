@@ -6,7 +6,10 @@ using CardCore.Attribute;
 
 namespace CardCore.AI.NeuralEnv
 {
-        // D4 拆分（2026-12-02）：绿线复合动作辅助：牺牲候选/可付性/ApplyGreenCycle；类本体、字段与枚举入口仍在 LegalActionEnumerator.cs。
+        // D4 拆分（2026-12-02）：绿线复合动作引导收表（P0 四段 / M1 / M2 / M3）；类本体、字段与枚举入口仍在 LegalActionEnumerator.cs。
+        // 2026-12-25 定稿版：英雄技能「牺牲」退役——原牺牲臂（第三段裸牺牲引导 / GreenCycleCandidates /
+        // PickGreenSacrifice / FindSacrificeRow / GreenCycleAffordable / ApplyGreenCycle 旧两步）整段删除，
+        // 文内「牺牲步」相关分支一律不可达（表里没有 HeroSkill 行）。
     public sealed partial class LegalActionEnumerator
     {
         /// <summary>P0 引导（2026-12-04 §16，**早期课程、可退火**）：T5 窗口把「沃土 → 铺到 11」摆到模型面前。
@@ -138,25 +141,8 @@ namespace CardCore.AI.NeuralEnv
                     return;
                 }
             }
-            // 第三段（2026-12-05）：池够献、归根在手 → 只露裸牺牲行（不露合并行——
-            // 合并行在池 10 被引擎 Rejected：献了但归根不在一次 Apply 内结算）。
-            if (GreenPlan.SacrificeGuideWanted(core, me))
-            {
-                var sacs = new List<TideAction>();
-                foreach (var a in legal.Actions)
-                    if (a.Type == TideActionType.HeroSkill) sacs.Add(a);
-                if (sacs.Count > 0)
-                {
-                    legal.Actions.Clear();
-                    legal.Actions.AddRange(sacs);
-                    legal.RebuildFeatures();
-                    if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
-                        Console.WriteLine($"[green-guide-sac] t={GreenPlan.TurnScale(core, me)}"
-                            + $" pool={GreenPlan.TotalLands(core, me)} cap={core.ElementPool.GetLandCap(me)}"
-                            + $" rows={legal.Actions.Count}");
-                    return;
-                }
-            }
+            // 第三段（2026-12-05：池够献、归根在手 → 只露裸牺牲行）已随 2026-12-25 英雄技能退役删除——
+            // 牺牲行=HeroSkill 行，枚举器不再产生；判据 GreenPlan.SacrificeGuideWanted 同批删除。
             // 第四段（2026-12-05）：裸牺牲后池已清空、本回合还没归根 → 只露归根行（动作对的第二半）。
             // 主表与**响应停靠**共用（响应窗里行类型是 RespondPlay）；见 ApplyGreenReturnGuide。
             if (ApplyGreenReturnGuide(core, me, legal)) return;
@@ -250,9 +236,10 @@ namespace CardCore.AI.NeuralEnv
 
         /// <summary>M3 完整引导档（GuideMode=4，2026-12-10 两段课程）：**按 M3 单步教师的「下一步」收表**。
         /// 刻度 ≥5 的模型主表（以及教师下一步=归根时的响应表）只露「教师此刻所在的那一段」的行：
-        /// 沃土行 / 非 key 铺地行 / 牺牲技能行 / 归根行 / 尾段 阿格洛斯行 或 小精灵行。
+        /// 沃土行 / 非 key 铺地行 / 归根行 / 尾段 阿格洛斯行 或 小精灵行（牺牲步 2026-12-25 退役——
+        /// 教师对该步恒给 row=-1，见 GreenStepTeacher.TryNextM3）。
         /// 与 1/2/3 档的差别：那几档按各自的段判据收表（判据与教师可能不一致，例：池够 11 就只露牺牲行，
-        /// 哪怕这条献下去尾段付不出）；这一档收的永远是教师放行的那一步所在的段——教师给不出步
+        /// 哪怕这条献下去尾段付不出——该例是退役前的历史口径）；这一档收的永远是教师放行的那一步所在的段——教师给不出步
         /// （局面已偏离 / 闸不过 / 行匹配不上）就**不收表**，原表交回。于是：
         /// · 绝不造空表（教师行本身就在留下的行里；下方 Count==0 只是防御）；
         /// · 收表后 BuildResult 再在最终表上问一次教师，CE 标签与模型看到的表恒是同一张；
@@ -291,7 +278,7 @@ namespace CardCore.AI.NeuralEnv
                     case GreenM3Step.Return: hit = a.Type == playType && GreenPlan.Is(a.Card, GreenPlan.NameReturn); break;
                     case GreenM3Step.Panther: hit = a.Type == playType && GreenPlan.Is(a.Card, GreenPlan.NamePanther); break;
                     case GreenM3Step.Spirit: hit = a.Type == playType && GreenPlan.Is(a.Card, GreenPlan.NameSpirit); break;
-                    case GreenM3Step.Sacrifice: hit = a.Type == TideActionType.HeroSkill; break;
+                    case GreenM3Step.Sacrifice: hit = false; break; // 2026-12-25 退役：表里没有 HeroSkill 行（教师对本步恒 -1，实际到不了这里）
                     case GreenM3Step.Lay:
                         // 非 key 铺地行：macro 色行（Card=null）+ 逐张行里的非「最后一张归根/阿格洛斯」；
                         // 后手保最后一只小精灵（同第二段旧口径：T6 的 −2 载体）
@@ -318,7 +305,7 @@ namespace CardCore.AI.NeuralEnv
         }
 
         /// <summary>M2 引导档（GuideMode=5，2026-12-10）：刻度 3 的模型主表按 M2 单步教师的「下一步」收表——
-        /// 沃土 / 非 key 铺地 / 牺牲 / 归根 / 小精灵（−2 载体）那一类行；教师无步/行不匹配就不收表。
+        /// 沃土 / 非 key 铺地 / 归根 / 小精灵（−2 载体）那一类行（牺牲行 2026-12-25 退役）；教师无步/行不匹配就不收表。
         /// 与 M3 档同一思路；M2 的献是全献 macro 行（教师只教集合匹配的提交行）。</summary>
         public static bool ApplyGreenM2Guide(GameCore core, Player me, LegalActionEnumerator legal,
             bool responseStop = false)
@@ -337,8 +324,8 @@ namespace CardCore.AI.NeuralEnv
             foreach (var a in legal.Actions)
             {
                 bool hit;
-                if (want.Type == TideActionType.HeroSkill) hit = a.Type == TideActionType.HeroSkill;
-                else if (want.Type == TideActionType.PlayLand)
+                // want 取自 legal.Actions：表里没有 HeroSkill 行（2026-12-25 退役），原「牺牲行同类全留」分支删除。
+                if (want.Type == TideActionType.PlayLand)
                     hit = a.Type == TideActionType.PlayLand
                           && (a.Card == null
                               || (!GreenPlan.IsKeyForLandFold(core, me, a.Card, null)
@@ -360,169 +347,18 @@ namespace CardCore.AI.NeuralEnv
             return true;
         }
 
-        /// <summary>P7（2026-12-04 §16）：手牌上限弃牌的 keep 过滤（只在**模型弃牌停靠**生效）。
-        /// 手牌超上限时，非保留牌够张数就只露非保留行（保留 = keep 集 ∪ 任意沃土 ∪ 最后一张归根/阿格洛斯）；
-        /// 不够（要弃到保留牌）时保留行排在末尾兜底——绝不让表变空（引擎弃牌闸不许空表）。</summary>
-        public static void ApplyGreenDiscardKeep(List<TideAction> rows, GameCore core, Player me,
-            IReadOnlyList<Card> hand)
-        {
-            if (rows == null || rows.Count <= 1 || core == null || me == null) return;
-            if (!GreenPlan.IsLoopDeck(core, me)) return;
-            int over = Math.Max(0, (hand?.Count ?? 0) - RuleHooks.GetHandLimit(me));
-            var keep = GreenPlan.BuildKeepSet(core, me);
-            var dump = new List<TideAction>(rows.Count);
-            var hold = new List<TideAction>(rows.Count);
-            foreach (var a in rows)
-            {
-                var c = a.Targets != null && a.Targets.Count == 1 ? a.Targets[0] as Card : null;
-                if (GreenPlan.IsHandKeepForDiscard(core, me, c, keep)) hold.Add(a); else dump.Add(a);
-            }
-            if (dump.Count == 0 || hold.Count == 0) return; // 全保留/全可弃：原样（不造空表）
-            if (dump.Count < over) dump.AddRange(hold); // 非保留不够 → 保留行垫后兜底
-            rows.Clear();
-            rows.AddRange(dump);
-            if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1")
-                Console.WriteLine($"[green-discard] over={over} dump={dump.Count} hold={hold.Count}");
-        }
+        // P7（2026-12-04 §16）手牌上限弃牌的 keep 过滤 ApplyGreenDiscardKeep 已于 2026-12-25 定稿版
+        // 随「彻底取消手牌上限」删除（GreenPlan.BuildKeepSet / IsHandKeepForDiscard 随之无消费方）。
 
         /// <summary>绿「归根」卡 ID（与 TideHeadlessDriver.IdGreenRecall / ScriptActionProbe.GenelCardId 同源）。</summary>
         public const string GreenReturnCardId = "C_D1A00009";
 
-        /// <summary>绿线兑现生物「系命者 阿格洛斯」卡 ID（2026-11-29 可行性检测：牺牲目标排除表）。
-        /// 它 12/6 是这条线的兑现点，被「牺牲」送墓等于自己把线掐死。</summary>
-        public const string GreenPayoffCardId = "C_B0EF3C08";
-
-        /// <summary>绿线牺牲材料「小精灵」卡名（脚本 GreenRampStrategy.NameSpirit 同源）：
-        /// 它既是产费单位也是 T5 的送墓材料，允许进复合行的牺牲集合；其它战场单位是战力，不进。</summary>
-        public const string GreenSpiritCardName = "小精灵";
-
-        /// <summary>GreenCycle 的牺牲候选（2026-11-29 04:3x 按用户口径收紧）：
-        /// **只收「资源」**——己方元素池卡 + 场上的小精灵（送墓材料）；**其它战场单位是战力，不进集合**
-        /// （用户原话：献全部只在 T5 对，后续把场上战力也献祭肯定不对）。
-        /// 顺序仍走 `HeroSkillTargetPolicy.OrderSacrifice`（与脚本/普通行同一份）。</summary>
-        private static List<Card> GreenCycleCandidates(GameCore core, Player me)
-        {
-            var zm = core.ZoneManager;
-            var cands = new List<Entity>();
-            foreach (var c in BattlefieldUnits(zm, me))
-                if (c != null && (c as IHasName)?.CardName == GreenSpiritCardName) cands.Add(c);
-            var poolCards = zm.GetCards(me, Zone.ElementPool);
-            if (poolCards != null) cands.AddRange(poolCards);
-
-            var ordered = HeroSkillTargetPolicy.OrderSacrifice(core, me, cands);
-            var result = new List<Card>(ordered.Count);
-            foreach (var e in ordered)
-                if (e is Card c) result.Add(c);
-            return result;
-        }
-
-        /// <summary>复合法的最低成本目标（K=1 口径的展示/校验用）：共享序里第一个非地特性候选，
-        /// 没有就第一个。带地特性的单位同时是产费来源，K=1 时送掉它容易让 8 费归根付不出。</summary>
-        private static Card PickGreenSacrifice(GameCore core, Player me)
-        {
-            var ordered = GreenCycleCandidates(core, me);
-            foreach (var c in ordered)
-                if (!c.HasKeyword(Attribute.KeywordRules.LandTrait)) return c;
-            return ordered.Count > 0 ? ordered[0] : null;
-        }
-
-        /// <summary>找「牺牲」技能行（效果名以「牺牲」开头；退路=第一个 HeroSkill 行）。
-        /// v24：internal——GreenOptionExecutor 复用（option 段内的牺牲图元同源找行）。</summary>
-        internal static TideAction? FindSacrificeRow(List<TideAction> actions)
-        {
-            TideAction? fallback = null;
-            foreach (var a in actions)
-            {
-                if (a.Type != TideActionType.HeroSkill) continue;
-                if (a.Effect != null && (a.Effect.DisplayName ?? "").StartsWith("牺牲")) return a;
-                if (fallback == null) fallback = a;
-            }
-            return fallback;
-        }
-
-        /// <summary>复合动作的总价是否付得出：**归根费 + 牺牲技能费**（2026-11-29 实测：
-        /// 牺牲技能要 2 费，只查「归根现在付得出」会在技能扣费后剩 6 费、归根当场付不出
-        /// ——6 局里 2 局如此，且牺牲不可回滚）。用引擎自己的付费规划（含自动横置补足）
-        /// 判，不自己算颜色。</summary>
-        private static bool GreenCycleAffordable(GameCore core, Player me, TideAction genel, TideAction sac)
-        {
-            if (core?.ElementPool == null || genel.Card == null || sac.Effect == null) return false;
-            var bill = GameActions.GetCardCost(genel.Card, genel.ModeIndex, null).Clone();
-            bill.Add(CostDerivationService.DeriveElementCosts(sac.Effect, 0, null));
-            return core.ElementPool.CanPayCostWithAutoTap(bill, me);
-        }
-
-        /// <summary>GreenCycle 执行（2026-11-29 首版 → 当晚按可行性检测结论重写）。
-        ///
-        /// 流程：选牺牲目标（见 <see cref="PickGreenSacrifice"/>）→ 找牺牲技能的效果序号 →
-        /// 显式目标 `GameActions.ActivateHeroSkill` → `GameActions.DrainStack` → 重枚举 → 归根行 Apply。
-        ///
-        /// 与首版的两处实质差别：
-        /// 1) **牺牲目标由本方法给定**，不再取技能行的 `Targets`——macro 选项行 Targets 为空，
-        ///    首版等价于「共享序第一只」，会把阿格洛斯送墓；
-        /// 2) **两步之间必须 DrainStack**：技能发动入栈后栈非空，主阶段直接再出牌会被引擎拒，
-        ///    首版在这里会呈现「牺牲成功、归根失败」。
-        ///
-        /// 牺牲已执行而归根失败时返回 **true**（2026-12-05 改）：牺牲已经生效、状态已变，
-        /// 不该让 driver 把整行当 Rejected 摘除；下一次决策会重建表，归根行仍在，模型可补。
-        /// 返回 false 只用于「牺牲之前」的失败（无可献材料/找不到行/付不起）。
-        /// 回收的牌铺地（PlayLand）不在此执行，仍由模型逐张决定。</summary>
-        private static bool ApplyGreenCycle(GameCore core, Player me)
-        {
-            bool dbg = Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1";
-            // 2026-11-29 04:3x：集合已收紧为「资源」（池卡 + 场上小精灵），一次全献；
-            // 不再有 K 档位（用户口径：献几张不是模型要学的）。
-            var cands = GreenCycleCandidates(core, me);
-            if (cands.Count == 0) { if (dbg) Console.WriteLine("[green-cycle] fail=no-cands"); return false; }
-            var sacTargets = new List<Entity>(cands.Count);
-            foreach (var c in cands) sacTargets.Add(c);
-            if (sacTargets.Count == 0) { if (dbg) Console.WriteLine("[green-cycle] fail=no-targets"); return false; }
-
-            var en = new LegalActionEnumerator();
-            en.Enumerate(core, me);
-            var sacRow = FindSacrificeRow(en.Actions);
-            if (sacRow == null) { if (dbg) Console.WriteLine("[green-cycle] fail=no-sacrow"); return false; }
-            TideAction? genelRow = null;
-            foreach (var a in en.Actions)
-            {
-                if (a.Type == TideActionType.PlayCard && a.Card != null && a.Card.ID == GreenReturnCardId)
-                {
-                    genelRow = a;
-                    break;
-                }
-            }
-            if (genelRow == null) { if (dbg) Console.WriteLine("[green-cycle] fail=no-returnrow"); return false; }
-            // 付不起「归根 + 牺牲」就别动——牺牲不可回滚（2026-11-29 实测 2/5 局在这里翻车）
-            if (!GreenCycleAffordable(core, me, genelRow.Value, sacRow.Value))
-            {
-                if (dbg) Console.WriteLine("[green-cycle] fail=unaffordable");
-                return false;
-            }
-
-            if (!GameActions.ActivateHeroSkill(core, me, sacRow.Value.ModeIndex,
-                    sacTargets, null, null, out _))
-            {
-                if (dbg) Console.WriteLine("[green-cycle] fail=sac-apply");
-                return false;
-            }
-            if (!core.StackEngine.IsEmpty) GameActions.DrainStack(core, 32); // 技能在栈上→先结算再出归根
-            if (dbg)
-                Console.WriteLine($"[green-cycle] sac-ok pool={GreenPlan.TotalLands(core, me)}"
-                    + $" stack={(core.StackEngine.IsEmpty ? 0 : 1)}"
-                    + $" phase={core.TurnEngine.CurrentPhase?.Phase}");
-
-            var en2 = new LegalActionEnumerator();
-            en2.Enumerate(core, me);
-            foreach (var a in en2.Actions)
-            {
-                if (a.Type != TideActionType.PlayCard || a.Card == null || a.Card.ID != GreenReturnCardId) continue;
-                bool ok = Apply(core, me, a);
-                if (ok && !core.StackEngine.IsEmpty) GameActions.DrainStack(core, 32); // 归根也在栈上
-                if (dbg) Console.WriteLine($"[green-cycle] return-in-same-apply={ok}");
-                return true; // 牺牲已生效：归根成/不成都由下一次决策接（见方法头注释）
-            }
-            if (dbg) Console.WriteLine("[green-cycle] return-row-missing-after-sac");
-            return true; // 牺牲已生效；下次决策补归根
-        }
+        // ---- 2026-12-25 退役（英雄技能「牺牲」整链删除，引擎无牺牲入口）----
+        // 已删成员（全文见 git 历史）：GreenPayoffCardId / GreenSpiritCardName 两个常量（仅牺牲候选收集读）、
+        // GreenCycleCandidates（牺牲候选=池卡+场上小精灵，OrderSacrifice 排序）、PickGreenSacrifice（K=1 目标）、
+        // FindSacrificeRow（找「牺牲」HeroSkill 行；原 internal 供 GreenOptionExecutor 复用——其牺牲图元
+        // 现已恒 false）、GreenCycleAffordable（归根费+牺牲技能费可付性）、ApplyGreenCycle（mode 0 旧两步
+        // 「牺牲→归根」：ActivateHeroSkill → DrainStack → 重枚举 → 归根行 Apply）。
+        // mode 0 行自 2026-12-07 起不再枚举，Apply 对该档直接返回 false。
     }
 }

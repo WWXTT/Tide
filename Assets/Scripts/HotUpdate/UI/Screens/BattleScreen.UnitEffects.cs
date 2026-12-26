@@ -31,7 +31,7 @@ namespace SynergyUI
         private static List<EffectDefinition> UnitActivatedEffects(BattleCardView card)
         {
             if (card?.CoreCard == null) return new List<EffectDefinition>();
-            // 结界禁主动（2026-12-03 用户确认）：来源闸镜像——防御旧数据/运行时改写，不亮死按钮。
+            // 建筑禁主动（2026-12-03 用户确认）：来源闸镜像——防御旧数据/运行时改写，不亮死按钮。
             if (CardCore.Attribute.CounterRules.UsesDurabilityEconomy(card.CoreCard))
                 return new List<EffectDefinition>();
             return GameActions.GetCardEffectDefinitions(card.CoreCard)
@@ -113,7 +113,7 @@ namespace SynergyUI
 
         /// <summary>结算期召唤落位（2026-12-14 用户定案）：SummonTokenHandler.ExecuteAsync 在触发式/
         /// 奖励式召唤（无声明期计划）时回调——**等同手卡召唤生物的选格**：直接开 BattleCellPicker，
-        /// 无入口菜单、不可取消/回退（右键/ESC=自动落位），战场满=直接进墓地。返回 SummonPlacementPlan；
+        /// 无入口菜单、不可取消/回退（右键/ESC=自动落位），战场满=直接进除外区（2026-12-25 墓地移除）。返回 SummonPlacementPlan；
         /// null=取消/无棋盘（引擎回落默认计划）。非己方控制者=null（对手/AI 召唤照默认）。</summary>
         private async UniTask<SummonPlacementPlan> PickSummonPlacementForEffectAsync(EffectExecutionContext context, int count)
         {
@@ -124,11 +124,11 @@ namespace SynergyUI
             {
                 var source = context.Source as Card ?? context.CastCard;
                 var plan = await PickSummonCellForEffectAsync(source, count);
-                if (plan != null) return plan; // 玩家点了格，或满场=Grave 计划
+                if (plan != null) return plan; // 玩家点了格，或满场=Grave 计划（直送除外区）
                 var board = _ctrl?.Board;
                 if (board == null) return null;
                 var free = GameBoard.SummonPlacementRules.FreeCells(board, P1);
-                if (free.Count == 0) return SummonPlacementPlan.Grave(); // 满场：触发式召唤也直进墓地
+                if (free.Count == 0) return SummonPlacementPlan.Grave(); // 满场：触发式召唤也直进除外区（Grave=CardCore 命名沿用）
                 return new SummonPlacementPlan
                 {
                     Cells = GameBoard.SummonPlacementRules.BuildAnchorPlan(board, P1, free[0], count),
@@ -141,7 +141,7 @@ namespace SynergyUI
         }
 
         /// <summary>发动单位主动效果（本地局）：入栈后无响应候选自动双 Pass（技能发动同款）；
-        /// 生物横置/结界耐久消耗随 RefreshField 对账刷新。
+        /// 生物横置/建筑耐久消耗随 RefreshField 对账刷新。
         /// 2026-11-14 动态数量：含动态原子的效果发动前先选目标（1..候选数，可取消=不发动），
         /// 选中数量随 ActivateEffect 落原子——结算扣费 base×N、执行按 N 消费预选。</summary>
         private async UniTask ActivateUnitEffectAsync(BattleCardView card, EffectDefinition def)
@@ -173,7 +173,7 @@ namespace SynergyUI
                     summonInteraction = new InteractionParams
                     {
                         SummonCells = plan.ToGrave ? null : plan.Cells,
-                        SummonToGrave = plan.ToGrave,
+                        SummonToExile = plan.ToGrave,
                     };
                 }
                 targets = decl.Targets;

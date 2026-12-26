@@ -83,7 +83,7 @@ namespace CardCore.Editor
         ///   OwnRuntimeIds/ZoneCards(Hand)/BuildLocal.SelfHand/观测 g[5]）+重复施放拒+施放卡不投影战场格；
         /// ②牌库顶施放+响应窗抽/磨——牌库顶锁（IsDeckLocked：跳过 pending 取下一张）；
         /// ③永久物入场——Source=CastPlayed、FromZone=Hand、Resync 落格；
-        /// ④法术 Hand→Graveyard 直达。附 Zone=8 存档迁移断言。
+        /// ④奇迹 Hand→Exile 直达（2026-12-25 墓地区移除后终态改除外区）。附 Zone=8 存档迁移断言。
         /// Enter/Leave Activation 事件类型已随区退役**删除**（订阅口无法写出——编译即证明无生产点）。
         /// </summary>
         private static void TestS3bActivationRemoval(GameCore core, Player p1, Player p2)
@@ -94,7 +94,7 @@ namespace CardCore.Editor
             try
             {
                 // ---- ① 手牌施放：卡留手牌 / 口径一致 / 重复施放拒 / 不投影战场格 ----
-                var s3bSpellData = new CardData { ID = "VERIFY_S3B_SPELL", CardName = "S3b法术" };
+                var s3bSpellData = new CardData { ID = "VERIFY_S3B_SPELL", CardName = "S3b奇迹" };
                 s3bSpellData.Supertype = Cardtype.Spell;
                 var s3bSpell = InjectCard(core, p1, s3bSpellData);
                 int handBase = core.ZoneManager.GetCards(p1, Zone.Hand).Count;
@@ -129,11 +129,11 @@ namespace CardCore.Editor
                 Assert(castingViews.Any(v => v != null && v.RuntimeId == s3bSpell.RuntimeId && v.X < 0 && v.Z < 0),
                        "S3b①：视图施放列表从栈来且恒悬浮（X/Z=-1，不占格呈现）");
 
-                // ---- ④（并①）法术 Hand→Graveyard 直达 ----
+                // ---- ④（并①）奇迹 Hand→Exile 直达 ----
                 GameActions.DrainStack(core);
                 if (!core.StackEngine.IsEmpty) core.StackEngine.Clear();
-                Assert(core.ZoneManager.IsCardInZone(s3bSpell, p1, Zone.Graveyard),
-                       "S3b④：法术结算 Hand→Graveyard 直达（不经发动区）");
+                Assert(core.ZoneManager.IsCardInZone(s3bSpell, p1, Zone.Exile),
+                       "S3b④：奇迹结算 Hand→Exile 直达（不经发动区）");
                 Assert(!core.StackEngine.IsPendingCast(s3bSpell), "S3b④：结算后 IsPendingCast=false（cast 条目已消费）");
 
                 // ---- ② 牌库顶施放 + 响应窗抽/磨：牌库顶锁 ----
@@ -146,7 +146,7 @@ namespace CardCore.Editor
                 core.ZoneManager.GetZoneContainer(p1).Add(auraCarrier, Zone.Battlefield);
                 RuleAuraSystem.Activate(RuleAuraComponents.TopDeckAsHandAura, auraCarrier, p1);
 
-                var deckSpellData = new CardData { ID = "VERIFY_S3B_DECK", CardName = "S3b牌库顶法术" };
+                var deckSpellData = new CardData { ID = "VERIFY_S3B_DECK", CardName = "S3b牌库顶奇迹" };
                 deckSpellData.Supertype = Cardtype.Spell;
                 var deckSpell = new CardWrapper(deckSpellData);
                 deckSpell.SetController(p1);
@@ -170,8 +170,8 @@ namespace CardCore.Editor
 
                 GameActions.DrainStack(core);
                 if (!core.StackEngine.IsEmpty) core.StackEngine.Clear();
-                Assert(core.ZoneManager.IsCardInZone(deckSpell, p1, Zone.Graveyard),
-                       "S3b②：牌库顶法术结算 Deck→Graveyard（cast 消费点从真实所在区入墓）");
+                Assert(core.ZoneManager.IsCardInZone(deckSpell, p1, Zone.Exile),
+                       "S3b②：牌库顶奇迹结算 Deck→Exile（cast 消费点从真实所在区入除外区）");
                 // 光环回收：载体撤场（活性=载体在场，撤场即失效——不污染后续段落）
                 core.ZoneManager.GetZoneContainer(p1)?.Remove(auraCarrier, Zone.Battlefield);
 
@@ -230,7 +230,8 @@ namespace CardCore.Editor
         }
 
         /// <summary>
-        /// 进场来源三通道（P0）：手牌打出 CastPlayed / 墓地复活 Revived / token 生成 TokenSpawned。
+        /// 进场来源双通道（P0）：手牌打出 CastPlayed / token 生成 TokenSpawned。
+        /// 原「墓地复活 Revived」通道已随 2026-12-25 定稿版墓地区移除删除（EnterSource.Revived 留墓碑不再产生）。
         /// </summary>
         private static void TestEntrySources(GameCore core, Player p1, Player p2)
         {
@@ -260,13 +261,8 @@ namespace CardCore.Editor
                        "打出入场 Source=CastPlayed、FromZone=Hand（S3b：不经发动区）");
                 Assert(core.ZoneManager.IsCardInZone(a, p1, Zone.Battlefield), "打出后已入场");
 
-                // ② 墓地复活：Source=Revived
-                var b = InjectCard(core, p1, TrigData("VERIFY_ES_REVIVED"));
-                core.ZoneManager.GetZoneContainer(p1).Add(b, Zone.Graveyard);
-                enterEvents.Clear();
-                Assert(core.ZoneManager.TryMoveToBattlefield(b, p1, Zone.Graveyard), "来源②：复活入场成功");
-                Assert(enterEvents.Count == 1 && enterEvents[0].Source == EnterSource.Revived,
-                       "复活入场 Source=Revived");
+                // ② 墓地复活段（Source=Revived）已随 2026-12-25 定稿版墓地区移除删除——
+                //    除外区直入现派生 Source=SummonedByEffect，由 TestTriggerPayloadFilters「效果召唤直入」段覆盖。
 
                 // ③ token/新生：Source=TokenSpawned、FromZone=None
                 var c = new CardWrapper(new CardData { ID = "VERIFY_ES_TOKEN", CardName = "来源token", Supertype = Cardtype.Creature, Power = 1, Life = 1 });
@@ -276,7 +272,7 @@ namespace CardCore.Editor
                        && enterEvents[0].FromZone == Zone.None,
                        "token 入场 Source=TokenSpawned、FromZone=None（TryAddToBattlefield 补发已接通）");
 
-                RetireCards(core, p1, a, b, c);
+                RetireCards(core, p1, a, c);
             }
             finally
             {
@@ -307,7 +303,7 @@ namespace CardCore.Editor
 
                 // D：同卡挂 OnPlay + OnSummon 双效果——打出两触发（+2），观察者 +1
                 //（2026-12-03 横置规则：同一批触发先全部入栈、批末才横置，故双时点不会被横置闸截断；
-                //  横置只挡「后续事件」——复活段观察者需复位横置，见下）
+                //  横置只挡「后续事件」——效果召唤直入段观察者需复位横置，见下）
                 var d = InjectCard(core, p1, TrigData("VERIFY_TPF_BOTH", TriggerTiming.OnPlay, TriggerTiming.OnSummon));
                 // 牌库保底：净抽 3（双时点+观察者），抽干则断言测的是牌库见底而非触发（根因 D 修复）
                 PadDeck(core, p1, 3, "VERIFY_TPF_BOTHPAD");
@@ -317,7 +313,8 @@ namespace CardCore.Editor
                 Assert(Hand() == h1 - 1 + 2 + 1,
                        "打出：登场+1、进场+1（超集语义）、观察者 +1（净 +2）");
 
-                // 复活 D：OnPlay 不触发（Source=Revived）、OnSummon 触发、观察者 +1
+                // 效果召唤直入 D（除外区→战场，TryMoveToBattlefield 按来源区派生 Source=SummonedByEffect；
+                // 原「复活 Revived」路径已随 2026-12-25 墓地区移除删除）：OnPlay 不触发、OnSummon 触发、观察者 +1
                 // 2026-09-13 修复：前面累计抽牌可能已抽干牌库——补保底（下方 G 段同款），
                 // 否则抽不到=净 0，断言测的是牌库见底而非触发
                 while (core.ZoneManager.GetCards(p1, Zone.Deck).Count < 2)
@@ -325,22 +322,22 @@ namespace CardCore.Editor
                     var deckFiller = new CardWrapper(new CardData
                     {
                         ID = "VERIFY_TPF_FILLR" + core.ZoneManager.GetCards(p1, Zone.Deck).Count,
-                        CardName = "复活前填充", Supertype = Cardtype.Creature, Power = 1, Life = 1,
+                        CardName = "直入前填充", Supertype = Cardtype.Creature, Power = 1, Life = 1,
                     });
                     deckFiller.SetController(p1);
                     core.ZoneManager.GetZoneContainer(p1).Add(deckFiller, Zone.Deck);
                 }
                 // 2026-12-03 横置规则：观察者 F 是生物，打出 D 时首次观察已横置——本段只验
-                // 「复活事件的 payload 过滤」，先复位横置做隔离（横置闸本身由 P9 内容审计/自馈段覆盖）。
+                // 「非打出入场事件的 payload 过滤」，先复位横置做隔离（横置闸本身由 P9 内容审计/自馈段覆盖）。
                 f.Untap();
-                core.ZoneManager.MoveCard(d, p1, Zone.Battlefield, Zone.Graveyard);
+                core.ZoneManager.MoveCard(d, p1, Zone.Battlefield, Zone.Exile);
                 int h2 = Hand();
-                Assert(core.ZoneManager.TryMoveToBattlefield(d, p1, Zone.Graveyard), "复活双时点卡");
+                Assert(core.ZoneManager.TryMoveToBattlefield(d, p1, Zone.Exile), "效果召唤直入双时点卡");
                 GameActions.DrainStack(core);
                 Assert(Hand() == h2 + 1 + 1,
-                       "复活：登场不触发、进场 +1、观察者 +1（净 +2）");
+                       "效果召唤直入：登场不触发（Source≠CastPlayed）、进场 +1、观察者 +1（净 +2）");
 
-                // OnCardPlayed 观察者 G：使用宣言时点（含法术）——与 OnPlay 分工
+                // OnCardPlayed 观察者 G：使用宣言时点（含奇迹）——与 OnPlay 分工
                 var g = InjectCard(core, p1, TrigData("VERIFY_TPF_DECL", TriggerTiming.OnCardPlayed));
                 Assert(GameActions.PlayCard(core, p1, g), "宣言观察者打出声明");
                 GameActions.DrainStack(core);
@@ -361,16 +358,16 @@ namespace CardCore.Editor
                 }
                 var spell = InjectCard(core, p1, new CardData
                 {
-                    ID = "VERIFY_TPF_SPELL", CardName = "宣言测法术", Supertype = Cardtype.Spell,
+                    ID = "VERIFY_TPF_SPELL", CardName = "宣言测奇迹", Supertype = Cardtype.Spell,
                     Cost = CostOf((ManaType.Gray, 1)),
                 });
                 int h3 = Hand(); // 注入后稳态基线（原版在注入前测，漏算注入+1——账错）
-                Assert(GameActions.PlayCard(core, p1, spell), "打出无效果法术");
+                Assert(GameActions.PlayCard(core, p1, spell), "打出无效果奇迹");
                 GameActions.DrainStack(core);
-                UnityEngine.Debug.Log($"[TPFDBG] OnCardPlayed 法术宣言：净 {Hand() - h3}（期望 0）"
+                UnityEngine.Debug.Log($"[TPFDBG] OnCardPlayed 奇迹宣言：净 {Hand() - h3}（期望 0）"
                     + $" 牌库余 {core.ZoneManager.GetCards(p1, Zone.Deck).Count}"
                     + $" 注册数 {core.TriggerEngine.RegisteredEffects.Count(r => r.Effect?.Id != null && r.Effect.Id.StartsWith("VERIFY_TPF_DECL"))}");
-                Assert(Hand() == h3 - 1 + 1, "OnCardPlayed 在法术使用宣言触发（净 0，与登场分工）");
+                Assert(Hand() == h3 - 1 + 1, "OnCardPlayed 在奇迹使用宣言触发（净 0，与登场分工）");
 
                 RetireCards(core, p1, f, d, g);
             }
@@ -391,8 +388,7 @@ namespace CardCore.Editor
                    "映射：OnAttacked → AttackDeclarationEvent");
             Assert(TriggerTimingDefaults.GetEventType(TriggerTiming.OnExile) == typeof(CardCore.Attribute.CardExileEvent),
                    "映射：OnExile → CardExileEvent");
-            Assert(TriggerTimingDefaults.GetEventType(TriggerTiming.OnReturnFromGraveyard) == typeof(CardPutToBattlefieldEvent),
-                   "映射：OnReturnFromGraveyard → CardPutToBattlefieldEvent");
+            // OnReturnFromGraveyard 映射断言已随 2026-12-25 定稿版墓地区移除删除（枚举位 18 留墓碑，GetEventType 不再映射）
             Assert(TriggerTimingDefaults.GetEventType(TriggerTiming.OnTargeted) == typeof(AtomicEffectPhaseEvent),
                    "映射：OnTargeted → AtomicEffectPhaseEvent");
 
@@ -468,7 +464,7 @@ namespace CardCore.Editor
         /// 记速器抬到1、开响应窗口（回合方≥1 / 非回合方严格&gt;1 可连锁）、LIFO 救场效果先结算、
         /// SBA 到点重查（被救回则空转、亡语不触发——与预言延迟验证同哲学）。
         /// 覆盖：T1 时点过滤单测（OnDeath/OnOtherCreatureDeath payload）；
-        /// T2 亡语真实管线（门禁自身死亡豁免后 OnDeath 经 SBA 送墓真实触发）；
+        /// T2 亡语真实管线（门禁自身死亡豁免后 OnDeath 经 SBA 送除外区真实触发）；
         /// T4a 速度2治疗在 SBA 窗口救回标死宿主（亡语「对手获得胜利」不触发）；
         /// T4c 速度1治疗非回合方连锁被拒（1 不&gt;1）；
         /// T3 无人救场 → SBA 结算 → 亡语 DeclareVictory 宣告对手胜利（EffectVictory 终局）。
@@ -513,7 +509,7 @@ namespace CardCore.Editor
                 return data;
             }
 
-            // 定速法术（BaseSpeed 声明卡面速度）：domain 实例域声明（2.5c kinds 退场）+ 选一/全取选择
+            // 定速奇迹（BaseSpeed 声明卡面速度）：domain 实例域声明（2.5c kinds 退场）+ 选一/全取选择
             CardData SpeedSpellData(string id, int baseSpeed, AtomicEffectType atom, int value,
                 string domain, CardCore.SelectionMode mode = CardCore.SelectionMode.Single)
             {
@@ -530,7 +526,7 @@ namespace CardCore.Editor
                 return data;
             }
 
-            // AoE 法术：对全体敌人（domain=对方战场:生物）value 伤
+            // AoE 奇迹：对全体敌人（domain=对方战场:生物）value 伤
             CardData AoEData(string id, int value = 1)
             {
                 var data = new CardData { ID = id, CardName = id, Supertype = Cardtype.Spell };
@@ -588,10 +584,10 @@ namespace CardCore.Editor
                         new CardDestroyEvent { DestroyedCard = stubSelf }, regOtherDeath),
                    "SBA·T1 OnOtherCreatureDeath 过滤：自己死 → 拒绝");
 
-            // ---- T2 亡语真实管线（门禁豁免后：OnDeath 经 SBA 送墓真实触发）----
+            // ---- T2 亡语真实管线（门禁豁免后：OnDeath 经 SBA 送除外区真实触发）----
             // 2026-09-21 契约对齐：内容契约（2026-09-13）效果栏不可挂「有害原子+己方域」——
             // 原版域=己方直伤打己方宿主被 converter 剔除成白板（宿主不死）。改为宿主在 p2 侧、
-            // p1 以「对方战场:生物」直伤对方宿主；仍测「1速直伤致死→SBA 真实送墓→亡语真实触发」。
+            // p1 以「对方战场:生物」直伤对方宿主；仍测「1速直伤致死→SBA 真实送除外区→亡语真实触发」。
             // 账目修正：原 h0 在注入前取，「打出-1+亡语+1=持平」在亡语未触发时才成立（反账）；
             // 现亡语抽牌归宿主持有者 p2，断言 p2 净 +1。
             EnsureMainPhase(core, p1);
@@ -603,8 +599,8 @@ namespace CardCore.Editor
                     SpeedSpellData("VERIFY_SBA_T2BOLT", 1, AtomicEffectType.DealDamage, 1, "对方战场:生物"));
                 int h2 = Hand(p2);
                 Assert(PlayCardSync(core, p1, bolt, new List<Entity> { host2 }), "SBA·T2 直伤打出（打对方宿主）");
-                Assert(!host2.IsAlive && core.ZoneManager.IsCardInZone(host2, p2, Zone.Graveyard),
-                       "SBA·T2 门禁豁免后亡语宿主真实送墓（SBA 轮对 DrainStack 透明）");
+                Assert(!host2.IsAlive && core.ZoneManager.IsCardInZone(host2, p2, Zone.Exile),
+                       "SBA·T2 门禁豁免后亡语宿主真实送除外区（SBA 轮对 DrainStack 透明）");
                 Assert(Hand(p2) == h2 + 1, "SBA·T2 OnDeath 亡语经真实管线结算（宿主方抽 +1）");
                 RetireCards(core, p2, host2);
                 RetireCards(core, p1, bolt);
@@ -614,7 +610,7 @@ namespace CardCore.Editor
             // ---- T4a 速度2治疗在 SBA 窗口救回（核心新语义）----
             // P2 回合：P1 是非回合方（响应门槛=速度严格 >1）；P1 场上 3×1/1 + 亡语宿主，
             // P1 手持速度2治疗。AoE 结算后全场归 0 → SBA 入栈开窗 → 2 速治疗 LIFO 先结（解标死）
-            // → SBA 到点重查：宿主已活（空转不送墓、亡语不触发）、三个无辜生物照旧送墓。
+            // → SBA 到点重查：宿主已活（空转不送除外区、亡语不触发）、三个无辜生物照旧送除外区。
             EnsureMainPhase(core, p2);
             var banks4a = FillBanks(core, p1, p2);
             try
@@ -636,7 +632,7 @@ namespace CardCore.Editor
                        "SBA·T4a SBA 轮：回合方先持优先权");
                 Assert(core.StackEngine.SpeedCounter.CurrentSpeed == 1,
                        "SBA·T4a 记速器被 SBA 抬到 1");
-                Assert(!hero.IsAlive, "SBA·T4a 宿主伤害落血即标死（未送墓——等 SBA 到点）");
+                Assert(!hero.IsAlive, "SBA·T4a 宿主伤害落血即标死（未送除外区——等 SBA 到点）");
 
                 GameActions.PassPriority(core, p2); // 回合方让权 → holder=p1
                 bool healRespOk = GameActions.PlayCardInResponse(core, p1, heal2,
@@ -649,10 +645,10 @@ namespace CardCore.Editor
                        $"SBA·T4a 宿主被救回（治疗解标死，SBA 重查空转）——实际 alive={hero.IsAlive} " +
                        $"life={hero.GetLife()} zone={hero.GetZone()} top={TopState(core)}");
                 Assert(!core.IsGameOver, $"SBA·T4a 亡语「对手获得胜利」未触发（无终局）——实际 gameOver={core.IsGameOver}");
-                Assert(core.ZoneManager.IsCardInZone(m1, p1, Zone.Graveyard)
-                           && core.ZoneManager.IsCardInZone(m2, p1, Zone.Graveyard)
-                           && core.ZoneManager.IsCardInZone(m3, p1, Zone.Graveyard),
-                       "SBA·T4a 三个无辜生物照旧送墓（SBA 批内各自结算）");
+                Assert(core.ZoneManager.IsCardInZone(m1, p1, Zone.Exile)
+                           && core.ZoneManager.IsCardInZone(m2, p1, Zone.Exile)
+                           && core.ZoneManager.IsCardInZone(m3, p1, Zone.Exile),
+                       "SBA·T4a 三个无辜生物照旧送除外区（SBA 批内各自结算）");
                 RetireCards(core, p1, m1, m2, m3, hero, heal2, aoe);
             }
             finally { RestoreBanks(core, p1, p2, banks4a); }
@@ -664,7 +660,7 @@ namespace CardCore.Editor
             {
                 var m4c = Spawn(p1, Vanilla("VERIFY_SBA_T4C_M"));
                 var hero4c = Spawn(p1, DeathrattleData("VERIFY_SBA_T4C_HERO", AtomicEffectType.DeclareVictory));
-                // 速度1探针（2026-10-15 改版：法术施放速度=效果 BaseSpeed+底盘剩余提速=3−槽数）——
+                // 速度1探针（2026-10-15 改版：奇迹施放速度=效果 BaseSpeed+底盘剩余提速=3−槽数）——
                 // 双效果（2 槽）+ BaseSpeed 0 → 速度恰 1（旧「BaseSpeed 1+提速2=3」恒过门槛，测不出拒绝）
                 var heal1Data = new CardData { ID = "VERIFY_SBA_HEAL1", CardName = "速1治疗", Supertype = Cardtype.Spell };
                 for (int h = 0; h < 2; h++)
@@ -685,13 +681,13 @@ namespace CardCore.Editor
                 GameActions.PassPriority(core, p1);
                 GameActions.PassPriority(core, p2);
                                 // 2026-11-05 口径：无人可响应时引擎自动双 Pass，SBA 窗口的「栈顶中间态」不再可观测——
-                // 这里降级为诊断日志；本段真正的验收在下方最终态（拒绝/救回/送墓/终局）。
+                // 这里降级为诊断日志；本段真正的验收在下方最终态（拒绝/救回/送除外区/终局）。
                 if (core.StackEngine.Peek()?.IsSBA != true)
                     Debug.LogWarning($"[SBA] 双 Pass 后栈顶非 SBA（{TopState(core)}）——按自动 Pass 语义属正常");
 
                 GameActions.PassPriority(core, p2); // holder → p1
                 Assert(!GameActions.PlayCardInResponse(core, p1, heal1, new List<Entity> { hero4c }),
-                       "SBA·T4c 非回合方速度1响应被拒（法术速度=3−槽数=1，1 不> 1——记速器已被 SBA 抬到 1）");
+                       "SBA·T4c 非回合方速度1响应被拒（奇迹速度=3−槽数=1，1 不> 1——记速器已被 SBA 抬到 1）");
                 Assert(core.ZoneManager.GetCards(p1, Zone.Hand).Contains(heal1),
                        "SBA·T4c 治疗卡留在手中（声明失败退回手）");
                 
@@ -738,7 +734,7 @@ namespace CardCore.Editor
                 GameActions.PassPriority(core, p1);
                 GameActions.PassPriority(core, p2);
                                 // 2026-11-05 口径：无人可响应时引擎自动双 Pass，SBA 窗口的「栈顶中间态」不再可观测——
-                // 这里降级为诊断日志；本段真正的验收在下方最终态（拒绝/救回/送墓/终局）。
+                // 这里降级为诊断日志；本段真正的验收在下方最终态（拒绝/救回/送除外区/终局）。
                 if (core.StackEngine.Peek()?.IsSBA != true)
                     Debug.LogWarning($"[SBA] 双 Pass 后栈顶非 SBA（{TopState(core)}）——按自动 Pass 语义属正常");
 
@@ -751,15 +747,15 @@ namespace CardCore.Editor
 
                 Assert(p1.Life == 2, $"SBA·T4d 角色被救回（Life=2，宣判未发生）——实际 life={p1.Life} gameOver={core.IsGameOver}");
                 Assert(!core.IsGameOver, "SBA·T4d 无终局（角色亡语未宣告）");
-                Assert(core.ZoneManager.IsCardInZone(m4d, p1, Zone.Graveyard),
-                       $"SBA·T4d 无辜生物照旧送墓——实际 zone={m4d.GetZone()} alive={m4d.IsAlive}");
+                Assert(core.ZoneManager.IsCardInZone(m4d, p1, Zone.Exile),
+                       $"SBA·T4d 无辜生物照旧送除外区——实际 zone={m4d.GetZone()} alive={m4d.IsAlive}");
                 RetireCards(core, p1, heal2d, aoe4d);
             }
             finally { RestoreBanks(core, p1, p2, banks4d); }
 
             // ---- T5 角色亡语宣告终局（判负效果化，本段最后）----
             // AoE(30) 连角色一并归零 → SBA 批 [ZeroLife, ZeroToughness×4] 到点：
-            // 先宣判（RoleDeathEvent → 内置角色亡语入队）→ 四尸送墓（宿主卡亡语入队）→
+            // 先宣判（RoleDeathEvent → 内置角色亡语入队）→ 四尸送除外区（宿主卡亡语入队）→
             // 亡语轮：角色亡语 DeclareVictory 宣告 P2 胜（宣判即终局，宿主卡亡语同轮幂等空转）。
             EnsureMainPhase(core, p2);
             var banks3 = FillBanks(core, p1, p2);
@@ -781,17 +777,17 @@ namespace CardCore.Editor
                 GameActions.PassPriority(core, p1);
                 GameActions.PassPriority(core, p2);
                                 // 2026-11-05 口径：无人可响应时引擎自动双 Pass，SBA 窗口的「栈顶中间态」不再可观测——
-                // 这里降级为诊断日志；本段真正的验收在下方最终态（拒绝/救回/送墓/终局）。
+                // 这里降级为诊断日志；本段真正的验收在下方最终态（拒绝/救回/送除外区/终局）。
                 if (core.StackEngine.Peek()?.IsSBA != true)
                     Debug.LogWarning($"[SBA] 双 Pass 后栈顶非 SBA（{TopState(core)}）——按自动 Pass 语义属正常");
 
-                GameActions.DrainStack(core); // SBA 轮 → 宣判+送墓 → 亡语轮（角色亡语先宣）→ 终局
+                GameActions.DrainStack(core); // SBA 轮 → 宣判+送除外区 → 亡语轮（角色亡语先宣）→ 终局
 
-                Assert(core.ZoneManager.IsCardInZone(n1, p1, Zone.Graveyard)
-                           && core.ZoneManager.IsCardInZone(n2, p1, Zone.Graveyard)
-                           && core.ZoneManager.IsCardInZone(n3, p1, Zone.Graveyard)
-                           && core.ZoneManager.IsCardInZone(hero3, p1, Zone.Graveyard),
-                       $"SBA·T5 四具尸体全部送墓（三生物 + 亡语宿主）——实际 n1={n1.GetZone()} n2={n2.GetZone()} " +
+                Assert(core.ZoneManager.IsCardInZone(n1, p1, Zone.Exile)
+                           && core.ZoneManager.IsCardInZone(n2, p1, Zone.Exile)
+                           && core.ZoneManager.IsCardInZone(n3, p1, Zone.Exile)
+                           && core.ZoneManager.IsCardInZone(hero3, p1, Zone.Exile),
+                       $"SBA·T5 四具尸体全部送除外区（三生物 + 亡语宿主）——实际 n1={n1.GetZone()} n2={n2.GetZone()} " +
                        $"n3={n3.GetZone()} hero={hero3.GetZone()} gameOver={core.IsGameOver}");
                 Assert(core.IsGameOver, "SBA·T5 游戏终局");
                 Assert(goEvt != null && goEvt.Winner == p2 && goEvt.Reason == GameOverReason.EffectVictory,
@@ -807,22 +803,23 @@ namespace CardCore.Editor
 
         /// <summary>
         /// 三类卡型定案回归（2026-10-02，与 TideServer verify V9 段同口径）：
-        /// ①法术全额计价——延迟折 f=d(Ĉ) 已随 2026-10-31 阶梯减价删除整链退役（旧「法术同折/法术豁免」
+        /// ①奇迹全额计价——延迟折 f=d(Ĉ) 已随 2026-10-31 阶梯减价删除整链退役（旧「奇迹同折/奇迹豁免」
         ///   两代口径均废；S+E+K 全额，三类卡型同价式）；
-        /// ②域数据——伤害族开放无生命域 3,4（法术伤害可消耐久）；冻结域 2026-12-02 拆两行（生物/元素池）；
-        /// ③结界耐久战斗侧——入场初始化耐久、受击（战斗/法术同管线）恒 -1 不落血、
-        ///   归零直送墓（Smashed 直毁不经死亡决策表）、SBA 生命管线不扫无生命单位；
-        /// ④攻击目标显式化——结界=合法攻击目标；非战场卡（FieldZone 英雄技能卡）不可被攻击。
+        /// ②域数据——伤害族开放无生命域 3,4（奇迹伤害可消耐久）；冻结域 2026-12-02 拆两行（生物/元素池）；
+        /// ③建筑耐久战斗侧——入场初始化耐久、受击（战斗/奇迹同管线）恒 -1 不落血、
+        ///   归零直送除外区（Smashed 直毁不经死亡决策表）、SBA 生命管线不扫无生命单位；
+        /// ④攻击目标显式化——建筑=合法攻击目标；非战场卡（FieldZone 区卡）不可被攻击
+        ///（FieldZone 自 2026-12-25 移除角色技能系统后为墓碑区、无生产写入——该循环现为空转回归锚）。
         /// 自开新局（合成卡组），不依赖卡表数据。
         /// </summary>
         private static void TestThreeCardTypes(GameCore core, Player p1, Player p2)
         {
-            // ---- ① 法术/生物全额计价（纯函数；2026-10-22 恒推导定案：档位=推导总额所在档 Ĉ，不经存档 costList）----
+            // ---- ① 奇迹/生物全额计价（纯函数；2026-10-22 恒推导定案：档位=推导总额所在档 Ĉ，不经存档 costList）----
             CardCore.CardCostResult Probe(Cardtype type, int dmg)
             {
                 var d = new CardData { ID = $"TT_probe_{type}_{dmg}", CardName = "三类定案计价探针", Supertype = type };
                 // 2026-11-06 opt-in：生物探针补攻守资格=恢复改版前计价口径（无资格免费属性底抬升、
-                // 2/2 身材零费 → D 漂移）；法术探针不带（本断言锚生物全额档）
+                // 2/2 身材零费 → D 漂移）；奇迹探针不带（本断言锚生物全额档）
                 if (type == Cardtype.Creature) { d.AttackAbility = true; d.GuardAbility = true; d.Power = 2; d.Life = 2; }
                 d.Effects.Add(new CardEffectData
                 {
@@ -837,9 +834,9 @@ namespace CardCore.Editor
             var spellCheap = Probe(Cardtype.Spell, 1);   // Ĉ=E1→档1
             var spell9 = Probe(Cardtype.Spell, 9);       // Ĉ=E9→档9
             var creature9 = Probe(Cardtype.Creature, 9); // Ĉ=S2+E9=11→档帽后 10
-            Assert(spellCheap.DerivedTotal == 1, $"三类定案：法术低档全额 D(1伤)={spellCheap.DerivedTotal}=1");
+            Assert(spellCheap.DerivedTotal == 1, $"三类定案：奇迹低档全额 D(1伤)={spellCheap.DerivedTotal}=1");
             Assert(spell9.DerivedTotal == 9,
-                   $"三类定案：法术高档全额 D(9伤)={spell9.DerivedTotal}=9（2026-10-31 阶梯减价删除——不再 ×d(Ĉ) 打折）");
+                   $"三类定案：奇迹高档全额 D(9伤)={spell9.DerivedTotal}=9（2026-10-31 阶梯减价删除——不再 ×d(Ĉ) 打折）");
             Assert(creature9.DerivedTotal == 11 && creature9.DerivedTier == 10,
                    $"三类定案：生物全额 D(2/2+9伤)={creature9.DerivedTotal}=11（S2 计入 Ĉ；档帽=LandCurveCap 地牌封顶 2026-11-03 起单源；实际 D={creature9.DerivedTotal} Ĉ={creature9.DerivedTier}）");
             Assert(spell9.DerivedTotal > spellCheap.DerivedTotal,
@@ -856,7 +853,7 @@ namespace CardCore.Editor
                          && domAxis.Zh == expect;
                 Assert(ok, $"{what}：Domain=[{row?.Domain ?? "<null>"}] Zh=[{domAxis?.Zh ?? "?"}] ≠ 期望 [{expect}]");
             }
-            AssertDomains(AtomicEffectType.DealDamage, "双方战场:生物；双方战场:结界；双方角色", "伤害族行域（未折叠表级声明）");
+            AssertDomains(AtomicEffectType.DealDamage, "双方战场:生物；双方战场:建筑；双方角色", "伤害族行域（未折叠表级声明）");
             // 2026-12-02 用户定案：冻结拆两行——生物冻结（1 蓝，Domain 双方战场:生物）与
             // 寒冬（2 蓝，Domain 双方元素池:卡；承接 2026-11-16「可指地牌」裁定与表行特殊裁定）。
             // GetByType(Freeze) 取表内后置的既有生物行（新行插在其前，保持旧口径末行覆盖）。
@@ -871,7 +868,7 @@ namespace CardCore.Editor
                    && winterAxis.Zh == "双方元素池:卡",
                    "寒冬 Domain=双方元素池:卡（2026-12-02 拆行：2 蓝；承接可指地牌裁定/特殊裁定）");
 
-            // ---- ③④ 结界耐久全流程（自开新局，合成卡组） ----
+            // ---- ③④ 建筑耐久全流程（自开新局，合成卡组） ----
             var filler = Enumerable.Range(0, 8).Select(i => new CardData
             {
                 ID = $"TT_fill_{i}", CardName = "三类填充" + i, Supertype = Cardtype.Creature, Power = 1, Life = 1,
@@ -883,39 +880,39 @@ namespace CardCore.Editor
 
             var ench = InjectCard(core, p1, new CardData
             {
-                ID = "TT_ench", CardName = "耐久结界", Supertype = Cardtype.Enchantment, Durability = 3,
+                ID = "TT_ench", CardName = "耐久建筑", Supertype = Cardtype.Enchantment, Durability = 3,
             });
             // 碑族0费改版（2026-11-04）：0 槽 → 免费点 3 → 免费耐久底 6 ≥ 印刷 3 → 0 费打出（免备元素）
             core.ElementPool.GetPool(p1).GlobalTurnIndex = 9;
-            Assert(GameActions.PlayCard(core, p1, ench), "结界0费打出（免费耐久底6≥印刷3——2026-11-04 碑族0费改版）");
+            Assert(GameActions.PlayCard(core, p1, ench), "建筑0费打出（免费耐久底6≥印刷3——2026-11-04 碑族0费改版）");
             GameActions.DrainStack(core);
             Assert((int)core.ElementPool.GetPool(p1).TempElements[ManaType.Gray] == 0,
-                   "0 费结界无扣费（旧耐久账单随免费耐久底改版退役）");
-            Assert(ench.GetZone() == Zone.Battlefield, "结界两步式：发动区→进入战场");
+                   "0 费建筑无扣费（旧耐久账单随免费耐久底改版退役）");
+            Assert(ench.GetZone() == Zone.Battlefield, "建筑两步式：发动区→进入战场");
             // 2026-11-04 碑族0费改版：入场耐久=印刷值（免费点折底抵卡价，旧 3+3=6 堆叠退役）
             Assert(ench.GetCounterCount(CardCore.Attribute.CounterRules.DurabilityCounter) == 3,
-                   "结界入场初始化耐久=3（印刷值——CardPutToBattlefieldEvent 驱动）");
+                   "建筑入场初始化耐久=3（印刷值——CardPutToBattlefieldEvent 驱动）");
             core.SBAEngine.ExecuteAll();
             Assert(ench.IsAlive && ench.GetZone() == Zone.Battlefield,
-                   "SBA 不扫无生命单位（旧「结界被当 0 防御送墓」bug 回归锚）");
+                   "SBA 不扫无生命单位（旧「建筑被当 0 防御直毁离场」bug 回归锚）");
 
             int lifeBefore = core.LayerEngine.CalculateToughness(ench); // 公开口径读有效生命（internal _life 编辑器程序集不可见）
             int dealt = CardCore.Attribute.KeywordRules.ApplyDamage(p2, ench, 2, isCombat: true);
-            Assert(dealt == 2, $"战斗伤害对结界全额返回（实际 {dealt}——2026-10-16 撤钳 1）");
+            Assert(dealt == 2, $"战斗伤害对建筑全额返回（实际 {dealt}——2026-10-16 撤钳 1）");
             Assert(ench.GetCounterCount(CardCore.Attribute.CounterRules.DurabilityCounter) == 1,
                    "2 点战斗伤害全额扣 2 耐久（3→1）");
-            Assert(core.LayerEngine.CalculateToughness(ench) == lifeBefore, "结界受击不落血（绕过生命管线）");
+            Assert(core.LayerEngine.CalculateToughness(ench) == lifeBefore, "建筑受击不落血（绕过生命管线）");
 
             CardCore.DestroyReason? reason = null;
             System.Action<CardCore.CardDestroyEvent> onDest = e => { if (e.DestroyedCard == ench) reason = e.Reason; };
             EventManager.Instance.Subscribe(onDest);
             try
             {
-                // 剩 1 耐久吃 3 伤：法术伤害同管线全额扣（超扣按剩余钳 0）→ 直毁
+                // 剩 1 耐久吃 3 伤：奇迹伤害同管线全额扣（超扣按剩余钳 0）→ 直毁
                 CardCore.Attribute.KeywordRules.ApplyDamage(p1, ench, 3, isCombat: false);
                 Assert(ench.GetCounterCount(CardCore.Attribute.CounterRules.DurabilityCounter) == 0,
-                       "法术伤害同耐久管线全额扣（1−3 超扣钳 0）");
-                Assert(ench.GetZone() == Zone.Graveyard, "结界耐久归零直送墓");
+                       "奇迹伤害同耐久管线全额扣（1−3 超扣钳 0）");
+                Assert(ench.GetZone() == Zone.Exile, "建筑耐久归零直送除外区");
                 Assert(reason == CardCore.DestroyReason.Smashed,
                        $"死因=Smashed 无生命直毁（实际 {reason}），不经死亡决策表");
             }
@@ -930,13 +927,13 @@ namespace CardCore.Editor
             attacker.Untap();
             var ench2 = new CardWrapper(new CardData
             {
-                ID = "TT_ench2", CardName = "耐久结界2", Supertype = Cardtype.Enchantment, Durability = 2,
+                ID = "TT_ench2", CardName = "耐久建筑2", Supertype = Cardtype.Enchantment, Durability = 2,
             });
             ench2.SetController(p1);
-            Assert(core.ZoneManager.TryAddToBattlefield(ench2, p1), "第二张结界入场");
-            Assert(core.CombatSystem.CanAttackTarget(attacker, ench2, p2), "结界=合法攻击目标");
+            Assert(core.ZoneManager.TryAddToBattlefield(ench2, p1), "第二张建筑入场");
+            Assert(core.CombatSystem.CanAttackTarget(attacker, ench2, p2), "建筑=合法攻击目标");
             foreach (var fc in core.ZoneManager.GetCards(p1, Zone.FieldZone))
-                Assert(!core.CombatSystem.CanAttackTarget(attacker, fc, p2), "非战场卡（技能卡）不可被攻击");
+                Assert(!core.CombatSystem.CanAttackTarget(attacker, fc, p2), "非战场卡（FieldZone 区卡）不可被攻击");
 
             var victim = new CardWrapper(new CardData
             {
@@ -947,7 +944,7 @@ namespace CardCore.Editor
             CardCore.Attribute.KeywordRules.ApplyDamage(attacker, victim, 1, isCombat: true);
             Assert(!victim.IsAlive, "生物 1 伤致死：标死路径不变（回归锚）");
             core.SBAEngine.ExecuteAll();
-            Assert(victim.GetZone() == Zone.Graveyard, "生物死亡经 SBA 送墓（回归锚）");
+            Assert(victim.GetZone() == Zone.Exile, "生物死亡经 SBA 送除外区（回归锚）");
 
             // ---- ⑤ 主动效果计价口径（2026-10-02 定案，与 TideServer V9.d 同口径） ----
             var actCard = new CardData { ID = "TT_act", CardName = "主动探针", Supertype = Cardtype.Creature, Power = 1, Life = 1 };
@@ -1136,7 +1133,7 @@ namespace CardCore.Editor
                 // 2026-10-09 清理：落手牌/落牌组两段删除——衍生物落区已写死=战场
                 //（2026-10-05 效果通用属性定案），手牌/牌库落区路径退役
 
-                // ④ 满场：入墓 + 失败事件
+                // ④ 满场：入除外区 + 失败事件
                 var filler = new List<Card>();
                 while (core.ZoneManager.HasBattlefieldSpace(p1))
                 {
@@ -1147,11 +1144,11 @@ namespace CardCore.Editor
                 var failed = new List<CardActivationFailedEvent>();
                 void OnFail(CardActivationFailedEvent e) => failed.Add(e);
                 EventManager.Instance.Subscribe<CardActivationFailedEvent>(OnFail);
-                int gy0 = core.ZoneManager.GetCards(p1, Zone.Graveyard).Count;
+                int gy0 = core.ZoneManager.GetCards(p1, Zone.Exile).Count;
                 SummonTokenHandlerUtil.Run(core, p1, Zone.Battlefield, 1);
                 EventManager.Instance.Unsubscribe<CardActivationFailedEvent>(OnFail);
-                Assert(failed.Count == 1 && failed[0].Reason == "BattlefieldFull", "满场：token 入墓 + 失败事件");
-                Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Count == gy0 + 1, "满场 token 落墓");
+                Assert(failed.Count == 1 && failed[0].Reason == "BattlefieldFull", "满场：token 入除外区 + 失败事件");
+                Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Count == gy0 + 1, "满场 token 落除外区");
                 RetireCards(core, p1, filler.ToArray());
 
                 // ⑤ 计价随模板（2026-10-31 动态费用改版：总价=本体锚价（表行·恒收）＋模板单价×数量，
@@ -1227,10 +1224,10 @@ namespace CardCore.Editor
                 int played0 = stats.GetStat(p1, MatchStatsService.CardsPlayed);
                 var spell = InjectCard(core, p1, new CardData
                 {
-                    ID = "VERIFY_MS_SPELL", CardName = "计数法术", Supertype = Cardtype.Spell,
+                    ID = "VERIFY_MS_SPELL", CardName = "计数奇迹", Supertype = Cardtype.Spell,
                     Cost = CostOf((ManaType.Gray, 1)),
                 });
-                Assert(GameActions.PlayCard(core, p1, spell), "打出计数法术");
+                Assert(GameActions.PlayCard(core, p1, spell), "打出计数奇迹");
                 GameActions.DrainStack(core);
                 Assert(stats.GetStat(p1, MatchStatsService.CardsPlayed) == played0 + 1,
                        "CardsPlayed 使用宣言计数 +1");

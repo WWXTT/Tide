@@ -148,7 +148,7 @@ namespace SynergyUI
             }
 
             _poolItems.Clear();
-            // 排序仍按组分（生物前/法术后·2024-09-24 口径）；分组标题 UI 已删（2024-10-21）
+            // 排序仍按组分（生物前/奇迹后·2024-09-24 口径）；分组标题 UI 已删（2024-10-21）
             foreach (var c in sorted.Where(c => c.Supertype == Cardtype.Creature))
                 _poolItems.Add(new PoolRowData { Kind = 1, Card = c, H = PoolRowH });
             foreach (var c in sorted.Where(c => c.Supertype != Cardtype.Creature))

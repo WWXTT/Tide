@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
@@ -125,7 +125,7 @@ namespace CardCore.Editor
                 // 直接 TryAddToBattlefield 是 TokenSpawned，冲锋/突袭的登场效果（OnPlay）不会触发
                 // （锚在 f1eb82c 写下时即用错路径，存量修正）
                 core.ZoneManager.GetZoneContainer(p1).Add(card, Zone.Activation);
-                // 入场结果显式断言：满场入墓会静默断链登场效果（OnPlay 依赖 CastPlayed 入场事件）
+                // 入场结果显式断言：满场入除外区会静默断链登场效果（OnPlay 依赖 CastPlayed 入场事件）
                 Assert(core.ZoneManager.TryMoveToBattlefield(card, p1, Zone.Activation),
                        $"经发动区入场成功（{data.CardName}）");
                 used.Add(card);
@@ -320,8 +320,10 @@ namespace CardCore.Editor
             var vigilant = Make(p1, 3, 3, "Vigilance");
             GameActions.DeclareAttack(core, p1, vigilant, p2);
             GameActions.DrainStack(core);
-            Assert(vigilant.IsTapped(), "警戒重定义：攻击结算期照常横置（不再代替横置扣除）");
-            Assert(CardCore.Attribute.KeywordRules.ShouldTap(vigilant), "警戒重定义：横置代价恒支付");
+            // 2026-12-25 体力规则：生物不再横置；警戒=攻击不耗体（ShouldTap 已删）。旧「横置代价恒支付」断言改为体力读数。
+            Assert(!CardCore.Attribute.StaminaRules.IsExhausted(vigilant)
+                && CardCore.Attribute.StaminaRules.GetStamina(vigilant) == CardCore.Attribute.StaminaRules.GetMaxStamina(vigilant),
+                "警戒（体力规则）：攻击不耗体——攻击后体力仍满（不横置）");
             // 横置持警戒反击：已横置防守者被攻击仍反击（见 TestAttackGuard 2b；2026-10-15 起
             // 拦截守卫战斗期间可用，反击不再依赖警戒）
 
@@ -381,19 +383,19 @@ namespace CardCore.Editor
             GameActions.DrainStack(core);
             Assert(tank.GetLife() == 1 && doubleS.IsAlive, "连击：伤害结算两次（5命 −2×2 = 1）");
 
-            // ---- 11. 碾压（2026-11-09 溅射域改版）：邻格占用者不限类别——生物/结界/角色照打 ----
+            // ---- 11. 碾压（2026-11-09 溅射域改版）：邻格占用者不限类别——生物/建筑/角色照打 ----
             ResetField(); // 段界清场（容量 9）
             var hammer = Make(p1, 4, 9, "Overwhelm");
             var pivot = Make(p2, 1, 9);
             var neighbor = Make(p2, 1, 9);
-            // 相邻结界（无生命单位）：溅射全额扣耐久（旧「只打生物 IsLivingUnit」口径退役）。
-            // 耐久垫高到 9+（铭刻光环 +1 时基线 10）——避免归零直送墓干扰断言锚
+            // 相邻建筑（无生命单位）：溅射全额扣耐久（旧「只打生物 IsLivingUnit」口径退役）。
+            // 耐久垫高到 9+（铭刻光环 +1 时基线 10）——避免归零直送除外区干扰断言锚
             var wardStone = new CardWrapper(new CardData
             {
-                ID = "VERIFY_KW_ENCH", CardName = "侧翼结界", Supertype = Cardtype.Enchantment,
+                ID = "VERIFY_KW_ENCH", CardName = "侧翼建筑", Supertype = Cardtype.Enchantment,
             });
             wardStone.SetController(p2);
-            Assert(core.ZoneManager.TryAddToBattlefield(wardStone, p2), "侧翼结界入场成功");
+            Assert(core.ZoneManager.TryAddToBattlefield(wardStone, p2), "侧翼建筑入场成功");
             wardStone.AddCounters(CardCore.Attribute.CounterRules.DurabilityCounter, 9);
             // 基线快照（铭刻光环在场时指示物添加 +1——9 或 10 均为合法基线）
             int wardBase = wardStone.GetCounterCount(CardCore.Attribute.CounterRules.DurabilityCounter);
@@ -406,7 +408,7 @@ namespace CardCore.Editor
             Assert(pivot.GetLife() == 5 && neighbor.GetLife() == 5, "碾压：目标与相邻随从各受 4 点");
             Assert(wardStone.IsAlive
                    && wardStone.GetCounterCount(CardCore.Attribute.CounterRules.DurabilityCounter) == wardBase - 4,
-                   $"碾压：相邻结界吃溅射——耐久全额扣（{wardBase}→{wardBase - 4}）——实际 alive={wardStone.IsAlive} " +
+                   $"碾压：相邻建筑吃溅射——耐久全额扣（{wardBase}→{wardBase - 4}）——实际 alive={wardStone.IsAlive} " +
                    $"耐久={wardStone.GetCounterCount(CardCore.Attribute.CounterRules.DurabilityCounter)} " +
                    $"区={wardStone.GetZone()}");
             Assert(p2.Life == p2LifeTrample - 4, "碾压：邻格=防守方角色格——溅射直伤角色 4 点");
@@ -467,7 +469,7 @@ namespace CardCore.Editor
             var venomFang = Make(p1, 2, 9, "Venom");
             var bigPrey = Make(p2, 3, 10);
             CardCore.Attribute.KeywordRules.ApplyDamage(venomFang, bigPrey, 2, true);
-            Assert(!bigPrey.IsAlive || bigPrey.GetZone() == Zone.Graveyard,
+            Assert(!bigPrey.IsAlive || bigPrey.GetZone() == Zone.Exile,
                    "剧毒关键词：受其战斗伤害的生物被消灭（2 伤落定→TryKill，剩余生命无关）");
             var shieldPrey = Make(p2, 1, 9, CardCore.Attribute.CounterRules.DivineShieldCounter);
             CardCore.Attribute.KeywordRules.ApplyDamage(venomFang, shieldPrey, 4, true);
@@ -634,7 +636,7 @@ namespace CardCore.Editor
             {
                 CardCore.RuleAuraSystem.Reset(); // 还原（同破败段惯例：整槽清空+按存档回挂）
                 if (noHealSaveId != null) CardCore.RuleAuraSystem.Activate(noHealSaveId, noHealSaveCarrier, noHealSaveCtrl);
-                core.ZoneManager.MoveCard(noHealCarrier, p1, Zone.Battlefield, Zone.Graveyard);
+                core.ZoneManager.MoveCard(noHealCarrier, p1, Zone.Battlefield, Zone.Exile);
             }
 
             // ---- 15. 不灭 / 复生（毁灭原子已删除——用吞噬路径验证不灭拦截） ----
@@ -726,7 +728,7 @@ namespace CardCore.Editor
                 });
             Assert(drainEvt != null && drainEvt.Cause == CardCore.Attribute.DeathCause.LifeLoss
                    && drainEvt.Source == drainSource && !drainVictim.IsAlive
-                   && core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(drainVictim),
+                   && core.ZoneManager.GetCards(p2, Zone.Exile).Contains(drainVictim),
                    "生命流失：即时决策表死亡（Cause=LifeLoss，死亡来源=效果来源，不走伤害管线）");
 
             // ② 伤害致死：SBA 收尸归因不丢（DamageLethal + 伤害来源）
@@ -739,8 +741,8 @@ namespace CardCore.Editor
             core.SBAEngine.CheckAndExecute();
             Assert(combatEvt != null && combatEvt.Cause == CardCore.Attribute.DeathCause.DamageLethal
                    && combatEvt.Source == killer && !slain.IsAlive
-                   && core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(slain),
-                   "伤害致死：归因随尸体留档，SBA 送墓上事件（Cause=DamageLethal，死亡来源=伤害来源）");
+                   && core.ZoneManager.GetCards(p2, Zone.Exile).Contains(slain),
+                   "伤害致死：归因随尸体留档，SBA 送除外区上事件（Cause=DamageLethal，死亡来源=伤害来源）");
 
             // ③ 剧毒关键词消灭：死亡来源=剧毒持有者（伤害来源归因；Cause=DestroyEffect 消灭口径）
             var venomKiller = Make(p1, 3, 3, "Venom");
@@ -823,7 +825,7 @@ namespace CardCore.Editor
                    && buffed.GetPower() == 2 && buffed.GetMaxLife() == 5,
                    "换区清除：攻击力/生命值指示物离场消失（反向回写）");
 
-            // ---- 18b. 削减类归零：生命值减少层到 0 标死（送墓交 SBA） ----
+            // ---- 18b. 削减类归零：生命值减少层到 0 标死（送除外区交 SBA） ----
             var frail = Make(p2, 2, 3);
             CardCore.Attribute.CounterRules.AddStatCounter(frail, CardCore.Attribute.CounterRules.LifeDownCounter, 3);
             Assert(!frail.IsAlive, "生命值减少层：上限归零标死（SBA 收尸）");
@@ -917,35 +919,8 @@ namespace CardCore.Editor
             {
                 CardCore.RuleAuraSystem.Reset(); // 还原（同丰盈段惯例：整槽清空+按存档回挂）
                 if (decaySaveId != null) CardCore.RuleAuraSystem.Activate(decaySaveId, decaySaveCarrier, decaySaveCtrl);
-                core.ZoneManager.MoveCard(decayCarrier, p1, Zone.Battlefield, Zone.Graveyard);
+                core.ZoneManager.MoveCard(decayCarrier, p1, Zone.Battlefield, Zone.Exile);
             }
-
-            // ---- 18d-3. 暴击（2026-11-09 新增，红5 表行「暴击」879fe2c2）：战斗伤害翻倍——
-            //      延时保护后、防护层前（圣盾/护甲吸收翻倍后的量）；效果伤害不吃暴击 ----
-            ResetField(); // 段界清场（P11 容量 9——本段 5 张新卡）
-            var critter = Make(p1, 3, 5, CardCore.Attribute.KeywordRules.Crit);
-            var critPrey = Make(p2, 1, 15);
-            Attribute.KeywordRules.ApplyDamage(critter, critPrey, 3, false);
-            Assert(critPrey.GetLife() == 12, "暴击：效果伤害（isCombat=false）不翻倍");
-            Attribute.KeywordRules.ApplyDamage(critter, critPrey, 3, true);
-            Assert(critPrey.GetLife() == 6, "暴击：战斗伤害翻倍（12 − 3×2 = 6）");
-            var critWarded = Make(p2, 1, 15, CardCore.Attribute.CounterRules.DivineShieldCounter);
-            Attribute.KeywordRules.ApplyDamage(critter, critWarded, 3, true);
-            Assert(critWarded.GetLife() == 15
-                   && critWarded.GetCounterCount(CardCore.Attribute.CounterRules.DivineShieldCounter) == 0,
-                   "暴击×圣盾：圣盾挡下翻倍后的 6 点（防护层前翻倍）、照常消耗");
-            var critArmored = Make(p2, 1, 15);
-            critArmored.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter, 2);
-            Attribute.KeywordRules.ApplyDamage(critter, critArmored, 3, true);
-            Assert(critArmored.GetLife() == 11
-                   && critArmored.GetCounterCount(CardCore.Attribute.KeywordRules.ArmorCounter) == 0,
-                   "暴击×护甲：护甲吸收翻倍后的量（3×2−2=4 落血，15→11）");
-            var critBrittle = Make(p2, 1, 15);
-            critBrittle.AddCounters(CardCore.Attribute.CounterRules.VulnerableCounter, 2);
-            Attribute.KeywordRules.ApplyDamage(critter, critBrittle, 3, true);
-            Assert(critBrittle.GetLife() == 7,
-                   "暴击×易损：先翻倍 3×2=6，防护层后易损再 +2 → 8 伤（15→7）");
-            ResetField(); // 段界清场（本段 5 张常驻卡——还后续段原始起步容量）
 
             // ---- 18e. 紊乱原子：附加后不能以玩家为目标（攻击与效果同口径） ----
             var dizzy = Make(p2, 2, 5);

@@ -7,11 +7,15 @@ using CardCore.Attribute;
 namespace CardCore.AI
 {
         // D4 拆分（2026-12-02）：固定线执行 ForcePlayCard（T2/T4/T5）与出牌评分 CardPlayScore；类本体、字段与枚举入口仍在 GreenRampStrategy.cs。
+        // 2026-12-25 定稿版：英雄技能「牺牲」已随角色技能系统退役——下列固定线里的「献」步
+        //（`if (!_t2Sacrificed) return null;` 等）所读的「已献」进度位自此**无写入方（恒 false）**，
+        // 线走到献步即回落权重出牌，「献后」的归根/回铺/阿格洛斯固定序不可达。线路原样保留待重接。
     public sealed partial class GreenRampStrategy : AiStrategy
     {
         /// <summary>A 方案入口闸（2026-12-02 单源）：脚本判固定段时机 + 执行器可完成性（CanStart）。
-        /// ForcePlayCard 进段与 Want/ForceHeroSkill「先别抢技能」共用同一判定——旧版两处各写一份，
-        /// 脚本技能在 ForcePlayCard 之前横置，执行器到牺牲图元时已无技能行（sac:norow 15/200）。</summary>
+        /// 原由 ForcePlayCard 进段与 Want/ForceHeroSkill「先别抢技能」共用；技能侧调用方已随 2026-12-25
+        /// 角色技能系统退役删除，现只剩 ForcePlayCard 一处。执行器 M1/M2/Payoff 段都含献图元、
+        /// CanStart 自 2026-12-25 起恒 false（sac:retired），本闸实际不再放行。</summary>
         private bool OptionGateReady(GameCore core, Player me, int turn)
         {
             if (turn != 1 && turn != 3 && turn != 5) return false;
@@ -53,7 +57,8 @@ namespace CardCore.AI
                 ? core.TurnEngine.TurnNumber
                 : core.TurnEngine.TurnNumber - 1;
             if (turn < 1) return null;
-            // 2026-12-01：新局判定见 EnsureTurnState——用原始回合号回退（重置必回 1）清固定步。
+            // 2026-12-01：新局判定——用原始回合号回退（重置必回 1）清固定步（EnsureTurnState 的同款逻辑，
+            // 该方法已随 WantHeroSkill 退役删除，这里是唯一副本）。
             if (CoreTurn(core) < _lastRawTurn) { _fixedTurn = 0; _fixedStep = 0; _optionApplied = false; _optionTried = false; _payoffPending = false; _payoffFailLogged = false; _segT1Done = _segT2Done = _segT3Done = _segT4Done = false; }
             _lastRawTurn = CoreTurn(core);
             if (_fixedTurn != turn)
@@ -122,7 +127,7 @@ namespace CardCore.AI
             if (UseOptionExecutor && !_optionTried && (turn == 1 || turn == 3 || turn == 5))
             {
                 bool first = ReferenceEquals(core.Player1, me);
-                // 2026-12-02：入口闸单源（时机 + 执行器可完成性）——Want/ForceHeroSkill 共用同一个判定。
+                // 2026-12-02：入口闸单源（时机 + 执行器可完成性）。
                 bool gate = OptionGateReady(core, me, turn);
                 if (gate)
                 {
@@ -155,8 +160,8 @@ namespace CardCore.AI
                     {
                         ok = NeuralEnv.GreenOptionExecutor.Apply(core, me, mode);
                     }
-                    // 2026-12-02 修复（P3 失败语义）：只有**整段成功**才封本回合脚本固定步与技能插入；
-                    // 失败（无论 Aborted 献前中止 / Broken 献后损局）都不封——脚本 step 机/技能闸照常接管，
+                    // 2026-12-02 修复（P3 失败语义）：只有**整段成功**才封本回合脚本固定步；
+                    // 失败（无论 Aborted 献前中止 / Broken 献后损局）都不封——脚本 step 机照常接管，
                     // 避免实验期「全献后失败 + 脚本被封锁」的自杀局（docs/GreenOption执行器修复计划_2026-12.md（已删 2026-12-07） §R5）。
                     _optionApplied = ok;
                     string dump = "";
@@ -170,7 +175,7 @@ namespace CardCore.AI
                              + $" pay={core.ElementPool.GetRemainingElementTotal(me)}"
                              + $" pool={PoolCount(core, me)}/{core.ElementPool.GetLandCap(me)}"
                              + $" lay={NeuralEnv.GreenOptionExecutor.LastLayStop ?? "-"}:{NeuralEnv.GreenOptionExecutor.LastNoPickDetail ?? "-"}"
-                             + $" det={NeuralEnv.GreenOptionExecutor.LastFailDetail ?? "-"} gy={GyCount(core, me)} hand=[{string.Join(",", h)}]";
+                             + $" det={NeuralEnv.GreenOptionExecutor.LastFailDetail ?? "-"} exile={GyCount(core, me)} hand=[{string.Join(",", h)}]";
                     }
                     Console.WriteLine($"[green-opt] game={_statGameSeq} turn={turn} p{(first ? 1 : 2)} " +
                                       $"mode={mode}{(turn == 5 ? "-setup" : "")} ok={ok} fail={NeuralEnv.GreenOptionExecutor.LastFail ?? "-"}{dump}");
@@ -197,7 +202,9 @@ namespace CardCore.AI
                     }
                     if (_fixedStep == 1)
                     {
-                        if (!_t2Sacrificed) return null;      // 牺牲由 ForceHeroSkill 插入
+                        // 献步：原由 ForceHeroSkill 插入牺牲后置 _t2Sacrificed 放行；2026-12-25 英雄技能退役后
+                        // 该位无写入方，T1 线在此止步（回落权重），下两步不可达。
+                        if (!_t2Sacrificed) return null;
                         _fixedStep = 2;
                     }
                     if (_fixedStep == 2)
@@ -208,7 +215,8 @@ namespace CardCore.AI
                     }
                     return null;
                 }
-                // T2 启动（后手）：小精灵×2 → 沃土（两只小精灵之后的牺牲由 ForceHeroSkill 插入）
+                // T2 启动（后手）：小精灵×2 → 沃土（两只小精灵之后的「献 2」原由 ForceHeroSkill 插入；
+                // 2026-12-25 英雄技能退役后 _t2Sacrificed 无写入方，沃土步不可达，线在两只精灵后止步）
                 if (_fixedStep <= 1)
                 {
                     var s = Find(NameSpirit);
@@ -249,7 +257,8 @@ namespace CardCore.AI
                     }
                     if (_fixedStep == 2)
                     {
-                        if (!_t4Sacrificed) return null;      // 牺牲由 ForceHeroSkill 插入
+                        // 献步（同 T1：2026-12-25 起无写入方，T3 先手线在此止步）。
+                        if (!_t4Sacrificed) return null;
                         _fixedStep = 3;
                     }
                     if (_fixedStep == 3)
@@ -260,10 +269,10 @@ namespace CardCore.AI
                     }
                     if (_fixedStep == 4)
                     {
-                        // 只打印「归根已结算」的样本（墓地清空才算回收完成），避免拿到结算前的旧手牌。
+                        // 只打印「归根已结算」的样本（除外区清空才算回收完成），避免拿到结算前的旧手牌。
                         if (Environment.GetEnvironmentVariable("TIDE_DEBUG_GREEN") == "1"
-                            && (core.ZoneManager.GetCards(me, Zone.Graveyard)?.Count ?? 0) <= 1)
-                            Console.WriteLine("[dbg-t3rec] gy=" + (core.ZoneManager.GetCards(me, Zone.Graveyard)?.Count ?? 0)
+                            && (core.ZoneManager.GetCards(me, Zone.Exile)?.Count ?? 0) <= 1)
+                            Console.WriteLine("[dbg-t3rec] exile=" + (core.ZoneManager.GetCards(me, Zone.Exile)?.Count ?? 0)
                                 + " hand=" + (core.ZoneManager.GetCards(me, Zone.Hand)?.Count ?? 0)
                                 + " pool=" + PoolCount(core, me) + "/" + core.ElementPool.GetLandCap(me)
                                 + " L=" + TotalLands(core, me)
@@ -301,7 +310,7 @@ namespace CardCore.AI
                     }
                     return null;
                 }
-                // 后手 T4：落 2 地（ShouldLand 铺）→ 沃土#2 → 全献 8 地（ForceHeroSkill）→ 归根
+                // 后手 T4：落 2 地（ShouldLand 铺）→ 沃土#2 → 全献 8 地（原 ForceHeroSkill；2026-12-25 起不可达）→ 归根
                 if (_fixedStep == 0)
                 {
                     // 地还没铺到 6 或沃土不在手：不推进 step，下一轮再看（不要永久放弃；
@@ -342,10 +351,9 @@ namespace CardCore.AI
             {
                 // 2026-12-01 用户口径（固定序）：**沃土 → 2 小精灵 → 牺牲 → 归根 → 阿格洛斯**。
                 // 需要牌集由 IsKeyNeeded 保护，这里直接消费自己的牌。
-                // 2026-12-01：`EnsureTurnState` 只在 `WantHeroSkill` 里调用；出牌路径若先到 ForcePlayCard，
-                // 回合标记已被上面的 turn 切换分支重置成 false，T6 固定段就会整段空转（实测阿格洛斯 0 的
-                // 直接原因之一：`[dbg-skill] force=False`）。这里补一次锁存——回合刚开始、还没出过牌，
-                // 与「回合开始锁存」等价；已锁存则不重算（牺牲会把池里的阿格洛斯清空，重算会误关）。
+                // T6 key 锁存（2026-12-01）：回合刚开始、还没出过牌时在这里锁存一次，已锁存则不重算
+                //（原 EnsureTurnState 的回合开始锁存已随 WantHeroSkill 退役删除，这里是唯一锁存点；
+                // 「不重算」的来由：牺牲会把池里的阿格洛斯清空，重算会误关——献机制退役后暂不触发）。
                 if (!_t6KeyOk) _t6KeyOk = T6KeyReady(core, me);
                 if (!_t6KeyOk) return null;
                 if (ReferenceEquals(core.Player1, me))
@@ -361,7 +369,8 @@ namespace CardCore.AI
                     }
                     if (_t6Step == 1)
                     {
-                        if (!_loopSacrificedThisTurn) return null;    // 牺牲由 ForceHeroSkill / WantHeroSkill 插入
+                        // 献步：2026-12-25 起无写入方，先手 T5 线在沃土后止步（回落权重）。
+                        if (!_loopSacrificedThisTurn) return null;
                         _t6Step = 2;
                     }
                     if (_t6Step == 2)
@@ -423,7 +432,8 @@ namespace CardCore.AI
                 }
                 if (_t6Step == 2)
                 {
-                    if (!_loopSacrificedThisTurn) return null;   // 牺牲由 ForceHeroSkill / WantHeroSkill 插入
+                    // 献步：2026-12-25 起无写入方，后手 T6 线在 2 小精灵后止步（回落权重）。
+                    if (!_loopSacrificedThisTurn) return null;
                     _t6Step = 3;
                 }
                 if (_t6Step == 3)
@@ -541,8 +551,8 @@ namespace CardCore.AI
             // 2026-11-30 取反：固定步骤需要牌集里的牌不被权重出牌，只由 ForcePlayCard 按固定序消费。
             if (IsKeyNeeded(core, me, card)) return 0f;
 
-            // T5 标记：只要沃土进入候选/被评分，就认为本回合的沃土环节已经开始，
-            // 后续技能闸（牺牲）不再依赖 ForcePlayCard 是否亲手打出它。
+            // T5 标记：只要沃土进入候选/被评分，就认为本回合的沃土环节已经开始（原供技能闸判「沃土后
+            // 才许献」；2026-12-25 英雄技能退役后只作状态读数）。
             if (IsLoopT5(core, me) && name == NameBloom) _loopT5Bloom = true;
 
             // 归根每回合只允许一张。
@@ -637,12 +647,14 @@ namespace CardCore.AI
             if (name == NameReturn)
             {
                 // 2026-11-30 用户口径：T5 起先牺牲再归根，不能拆；没牺牲前归根不打（0 分闸）。
+                // 2026-12-25：英雄技能退役后 _loopSacrificedThisTurn 无写入方——本闸在刻度 ≥5 恒 0 分，
+                // 即权重路径在 T5+ 不再主动打归根（固定线的归根步同样不可达）；待牺牲回归后一并重接。
                 if (TurnScale(core, me) >= 5 && !_loopSacrificedThisTurn) return 0f;
                 // 归根=轮转的回收口（2026-11-15 用户口径）：**只要费够，穿插回收是纯收益**——
                 // 「回收 + 牺牲 + 生物」能整链打出来时，回收排到最前（6500），让这一手既捞牌又凑费。
                 if (CanChainReturnBeast(core, me)) return 6500f;
-                int gy = GyCount(core, me);
-                // 全取归根（净 5 绿）：墓地 ≥5 张就是循环收益峰值，优先于普通铺场。
+                int gy = GyCount(core, me); // GyCount：2026-12-25 起读除外区（归根=除外区全部回手）
+                // 全取归根（净 5 绿）：除外区 ≥5 张就是循环收益峰值，优先于普通铺场。
                 if (gy >= 5) return 7600f;
                 int coreGy = CoreInGraveyard(core, me);
                 if (coreGy > 0) return 3400f;

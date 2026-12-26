@@ -28,6 +28,10 @@ namespace TideSim
     ///
     /// 与既有口径的一致性：InitGame/后手临时护甲/End→Standby 补泵/响应窗全部复用
     /// AiDuelRunner（与 TideSim DeckSim、Unity 单局同一执行器），不另写推进逻辑。
+    ///
+    /// 2026-12-25 定稿版「移除角色技能系统」：绿方英雄技能「牺牲」连同技能臂一起退役——
+    /// 旧 `--no-green-skill` 诊断臂（GeneralNoHeroSkill）、`[skill]` 行解析与「牺牲」统计列同批删除；
+    /// 现实验只比「绿=通用 General vs 红=RedAggro」下的绿方存活回合。
     /// </summary>
     internal static class GreenGeneralSurvival
     {
@@ -37,11 +41,9 @@ namespace TideSim
         /// <summary>`[turn] T7 翠绿 地3 血24/30 手[...]`（AiDuelRunner.LogTurnStart）。</summary>
         private static readonly Regex TurnLine =
             new Regex(@"^\[turn\] T(\d+) (.+?) 地(-?\d+) 血(-?\d+)/(-?\d+) ", RegexOptions.Compiled);
-        /// <summary>`[play] T2 翠绿 火苗` / `[skill] T1 翠绿 发动技能 牺牲（第 1 次）`。</summary>
+        /// <summary>`[play] T2 翠绿 火苗`。</summary>
         private static readonly Regex PlayLine =
             new Regex(@"^\[play\] T(\d+) (.+?) ", RegexOptions.Compiled);
-        private static readonly Regex SkillLine =
-            new Regex(@"^\[skill\] T(\d+) (.+?) 发动技能", RegexOptions.Compiled);
 
         private sealed class GameRow
         {
@@ -56,7 +58,6 @@ namespace TideSim
             public int GreenCompletedTurns; // 死亡前完整走完的己方回合数 k
             public bool DiedInOwnTurn;
             public int GreenPlays;      // 绿方主动出牌次数（[play] 行）
-            public int GreenSkillUses;  // 绿方英雄技能发动次数（[skill] 行）
             public Dictionary<string, int> GreenPlayCards = new Dictionary<string, int>(); // 出牌构成
             public List<int> OwnTurnTurns = new List<int>();   // 每个己方回合的全局回合号
             public List<int> OwnTurnLives = new List<int>();   // 每个己方回合开始时的生命
@@ -71,14 +72,10 @@ namespace TideSim
             if (green == null || red == null) return 1;
 
             // 实验自变量：绿=通用（General），红=专属（RedAggro）。覆盖 LoadDeck 的默认绑定。
-            // --no-green-skill = 诊断臂：只关掉通用 AI 对绿英雄技能「牺牲」的自动发动，
-            // 其余（铺地/出牌/攻击/目标排序）仍是通用行为。
-            AiStrategy greenStrategy = o.NoGreenHeroSkill
-                ? (AiStrategy)new GeneralNoHeroSkill()
-                : AiStrategy.General;
+            AiStrategy greenStrategy = AiStrategy.General;
             green.Strategy = greenStrategy;
             red.Strategy = AiStrategy.RedAggro;
-            string arm = o.NoGreenHeroSkill ? "通用（关闭英雄技能·诊断臂）" : "通用（默认含英雄技能启发式）";
+            string arm = "通用（默认通用启发）";
 
             int perSide = o.Games; // --games = 每一边的局数（先手 N + 后手 N）
             Console.WriteLine($"[green-general] 绿策略={greenStrategy.Key}（{arm}，无 GreenRamp）｜" +
@@ -98,7 +95,7 @@ namespace TideSim
                 }
             }
 
-            WriteReports(rows, o, perSide, arm, o.NoGreenHeroSkill);
+            WriteReports(rows, o, perSide, arm);
             return rows.Any(r => r.Outcome == "error") ? 1 : 0;
         }
 
@@ -110,10 +107,7 @@ namespace TideSim
             {
                 Deck1 = d1.Cards,
                 Deck2 = d2.Cards,
-                SkillCardId1 = d1.SkillCardId,
-                SkillCardId2 = d2.SkillCardId,
-                SkillEffectIndex1 = d1.SkillEffectIndex,
-                SkillEffectIndex2 = d2.SkillEffectIndex,
+                // （2026-12-25 移除角色技能系统：DuelConfig 不再收 skillCardId/skillEffectIndex）
                 Strategy1 = d1.Strategy,
                 Strategy2 = d2.Strategy,
                 Seed = seed,
@@ -166,7 +160,7 @@ namespace TideSim
             return row;
         }
 
-        // 解析 `[turn]` / `[play]` / `[skill]` 行：只取绿方（label 等于绿预组名）。
+        // 解析 `[turn]` / `[play]` 行：只取绿方（label 等于绿预组名）。
         private static void ParseTurnLines(GameRow row, List<string> lines)
         {
             if (lines == null) return;
@@ -194,8 +188,6 @@ namespace TideSim
                     }
                     continue;
                 }
-                var skill = SkillLine.Match(line);
-                if (skill.Success && skill.Groups[2].Value == DeckGreen) row.GreenSkillUses++;
             }
             row.GreenTurnRows = row.OwnTurnTurns.Count;
         }
@@ -219,7 +211,7 @@ namespace TideSim
 
         // ======================================== 报告 ========================================
 
-        private static void WriteReports(List<GameRow> rows, SimOptions o, int perSide, string arm, bool noSkill)
+        private static void WriteReports(List<GameRow> rows, SimOptions o, int perSide, string arm)
         {
             // TideSim 的 cwd 通常是仓库根（dotnet run）或 bin/Debug/net10.0（直接跑 dll）；
             // 统一以工程根（含 TideSim/TideSim.csproj）为准，找不到就落当前目录（见 FindRepoZtmp）。
@@ -228,13 +220,13 @@ namespace TideSim
             string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
 
             var csv = new StringBuilder();
-            csv.AppendLine("seed,green_first,outcome,reason,tx,green_completed_turns,green_turn_rows,died_in_own_turn,green_life,red_life,green_plays,green_skill_uses,turn_lives,turn_lands,error");
+            csv.AppendLine("seed,green_first,outcome,reason,tx,green_completed_turns,green_turn_rows,died_in_own_turn,green_life,red_life,green_plays,turn_lives,turn_lands,error");
             foreach (var r in rows)
                 csv.AppendLine($"{r.Seed},{(r.GreenFirst ? 1 : 0)},{r.Outcome},{r.Reason},{r.Tx}," +
                                $"{r.GreenCompletedTurns},{r.GreenTurnRows},{(r.DiedInOwnTurn ? 1 : 0)}," +
-                               $"{r.GreenLife},{r.RedLife},{r.GreenPlays},{r.GreenSkillUses}," +
+                               $"{r.GreenLife},{r.RedLife},{r.GreenPlays}," +
                                $"{string.Join("|", r.OwnTurnLives)},{string.Join("|", r.OwnTurnLands)},{r.Error ?? ""}");
-            string prefix = noSkill ? "green_general_noskill" : "green_general_survival";
+            string prefix = "green_general_survival";
             string csvPath = Path.Combine(dir, $"{prefix}_{stamp}.csv");
             File.WriteAllText(csvPath, csv.ToString(), new UTF8Encoding(true));
 
@@ -242,8 +234,7 @@ namespace TideSim
             md.AppendLine($"# 绿预组·通用脚本 AI 生存实验（TideSim --green-general-survival，{DateTime.Now:yyyy-MM-dd HH:mm}）");
             md.AppendLine();
             md.AppendLine($"**口径**：绿座位策略=**{arm}**（SimpleAI 通用启发，卡组无关，不使用 GreenRampStrategy）；" +
-                          $"红座位策略=**{AiStrategy.RedAggro.Key}**（红预组专属）。不测胜率，只测绿方存活回合。" +
-                          (noSkill ? "**本文件是诊断臂：绿方英雄技能「牺牲」不自动发动。**" : ""));
+                          $"红座位策略=**{AiStrategy.RedAggro.Key}**（红预组专属）。不测胜率，只测绿方存活回合。");
             md.AppendLine();
             md.AppendLine($"**Tx 定义**：绿方生命归零时所在的全局回合号（AiDuelRunner.TotalTurns）——" +
                           $"绿方活到了 T(Tx−1)、在 Tx 被打死。**k 定义**：死亡前完整走完的绿方己方回合数。");
@@ -265,7 +256,6 @@ namespace TideSim
                     md.AppendLine($"| {OutcomeLabel(g.Key)} | {g.Count()} |");
                 md.AppendLine();
                 md.AppendLine($"**绿方行为签名（均值/局）**：主动出牌 {rs.Average(r => r.GreenPlays):0.00} 次｜" +
-                              $"英雄技能「牺牲」发动 {rs.Average(r => r.GreenSkillUses):0.00} 次｜" +
                               $"终局剩血 {rs.Average(r => r.GreenLife):0.00}");
                 var cardCounts = rs.SelectMany(r => r.GreenPlayCards)
                     .GroupBy(kv => kv.Key)
@@ -325,12 +315,12 @@ namespace TideSim
 
             md.AppendLine("## 逐局明细");
             md.AppendLine();
-            md.AppendLine("| seed | 绿先手 | 结果 | 终局原因 | Tx | k | 绿血 | 红血 | 出牌 | 牺牲 | 己方回合生命 | 己方回合池地 |");
-            md.AppendLine("|---:|---|---|---|---:|---:|---:|---:|---:|---:|---|---|");
+            md.AppendLine("| seed | 绿先手 | 结果 | 终局原因 | Tx | k | 绿血 | 红血 | 出牌 | 己方回合生命 | 己方回合池地 |");
+            md.AppendLine("|---:|---|---|---|---:|---:|---:|---:|---:|---|---|");
             foreach (var r in rows.OrderBy(r => r.Seed).ThenByDescending(r => r.GreenFirst))
                 md.AppendLine($"| {r.Seed} | {(r.GreenFirst ? "是" : "否")} | {OutcomeLabel(r.Outcome)} | {r.Reason} | " +
                               $"{r.Tx} | {r.GreenCompletedTurns} | {r.GreenLife} | {r.RedLife} | " +
-                              $"{r.GreenPlays} | {r.GreenSkillUses} | " +
+                              $"{r.GreenPlays} | " +
                               $"{string.Join("/", r.OwnTurnLives)} | {string.Join("/", r.OwnTurnLands)} |");
             md.AppendLine();
             md.AppendLine("> 复现：`dotnet TideSim\\bin\\Debug\\net10.0\\TideSim.dll --green-general-survival " +
@@ -388,17 +378,5 @@ namespace TideSim
             int i = (int)Math.Floor(p * (ordered.Count - 1));
             return ordered[Math.Clamp(i, 0, ordered.Count - 1)];
         }
-    }
-
-    /// <summary>
-    /// 诊断臂：完全沿用 General 的通用启发，只把英雄技能「牺牲」的自动发动关掉。
-    /// 用于分离「通用 AI 不会铺场/防守」与「通用 AI 用牺牲把自己的地/生物献掉」两条成因；
-    /// 不是主实验口径（主口径=未改动的 AiStrategy.General）。
-    /// </summary>
-    internal sealed class GeneralNoHeroSkill : AiStrategy
-    {
-        public override string Key => "general-noskill";
-        public override string DisplayName => "通用（关闭英雄技能，诊断臂）";
-        public override bool WantHeroSkill(GameCore core, Player me) => false;
     }
 }

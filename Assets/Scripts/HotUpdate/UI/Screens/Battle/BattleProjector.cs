@@ -36,6 +36,13 @@ namespace SynergyUI
         private readonly List<Action> _unsubscribers = new List<Action>();
         private int _lastCoreNullLogFrame = -999; // 核心未就绪跳过的节流日志帧
 
+        /// <summary>死亡链覆盖集（2026-12-25 墓地移除配套）：<see cref="CardDestroyEvent"/> 发布时登记 Rid——
+        /// 死亡移区（战场→除外区）随后经 SBA 补发 CardZoneChangeEvent，命中本集=死亡链演出（碎裂/沉降/
+        /// 消灭飞行体）已覆盖，不另播离场拖尾（防双播——沿用旧「战场→墓不播」口径，旧版靠 NewZone=Graveyard
+        /// 判别，墓地删除后死亡也落 Exile，须改按事件登记判别）；未命中（如牺牲规则放逐：不发
+        /// CardDestroyEvent 的战场→除外区）照常播拖尾。命中即移除；随屏 Dispose 不跨局。</summary>
+        private readonly HashSet<uint> _deathChainRids = new HashSet<uint>();
+
         /// <summary>当前视图（渲染唯一输入——一写多读，写点只在 RefreshField/RefreshLocal 构建）。</summary>
         public BattleViewData View { get; private set; }
 
@@ -87,8 +94,8 @@ namespace SynergyUI
             // 早于旧门 DrawnInStandbyThisTurn 的登记（CardDrawEvent——MatchStats 订阅在 GameCore 构造期，
             // 同一分派内先跑）——门卡首评恒绿；抽牌事件（此刻登记已完成）补一次刷扇重评即金。
             On<CardDrawEvent>(_ => QueueFans());
-            On<CardZoneChangeEvent>(e => // 离场微拖尾（L2-2·阶段4）：弃牌/牌库弃置/除外——起点→对应
-            {                                  // 漩涡一枚灰 Orb；战场→墓不走此口（死亡链演出已覆盖，防双播）
+            On<CardZoneChangeEvent>(e => // 离场微拖尾（L2-2·阶段4）：弃牌/牌库弃置/放逐——起点→除外
+            {                                  // 漩涡一枚灰 Orb；战场→除外区的死亡移区不走此口（死亡链演出已覆盖，防双播）
                 PresentDepart(e);
                 QueueFans(); QueueField();
             });
@@ -97,8 +104,9 @@ namespace SynergyUI
             {                          // DeathHold 引擎时点即时持票（防对账抢先销毁尸体），死亡演出轮内挂帧/轮外即时
                 if (e != null && e.DestroyedCard != null)
                 {
-                    // 发动位抓拍须在事件期（回放期法术卡已入墓离区——事件期它还在发动区）：
-                    // 死亡时序定案（2026-10-20）——消灭飞行体从法术位起飞、先等费用粒子到位
+                    _deathChainRids.Add(e.DestroyedCard.RuntimeId); // 死亡链覆盖登记（见 PresentDepart）
+                    // 发动位抓拍须在事件期（回放期奇迹卡已入除外区离区——事件期它还在发动区）：
+                    // 死亡时序定案（2026-10-20）——消灭飞行体从奇迹位起飞、先等费用粒子到位
                     var castCell = ResolveCastFxCell(e.Source);
                     _film?.Present(new BattleFxOp { Kind = BattleFxKind.DeathHold, Target = FxRef.Of(e.DestroyedCard, SeatOf) }, pre: true);
                     _film?.Present(new BattleFxOp
@@ -124,7 +132,7 @@ namespace SynergyUI
             // CardLeaveActivationEvent 已随 S3b 删发动区退役——结算离区刷新改由
             // StackResolutionEndEvent（步出栈）+ CardActivationFailedEvent（失败）双口驱动
             On<StackResolutionEndEvent>(_ => { QueueFans(); QueueField(); }); // 结算步完成：图标/卡面转 linger
-            On<CardActivationFailedEvent>(e => // 发动失败（阻拦无效/费用/代价异常+满场入墓口）：展示即清不等 linger
+            On<CardActivationFailedEvent>(e => // 发动失败（阻拦无效/费用/代价异常+满场入除外区口）：展示即清不等 linger
             {
                 _onActivationFailed(e);
                 QueueFans(); QueueField();
@@ -254,10 +262,10 @@ namespace SynergyUI
                 if (e != null)
                     _film?.Present(new BattleFxOp { Kind = BattleFxKind.Fatigue, Seat = SeatOf(e.Player), Amount = e.Damage });
             });
-            On<AtomicDamageEvent>(e => // 效果伤害演出（2026-10-19：法术/效果伤害此前零专属表现——教学二 1 伤卡根因）；
+            On<AtomicDamageEvent>(e => // 效果伤害演出（2026-10-19：奇迹/效果伤害此前零专属表现——教学二 1 伤卡根因）；
             {                            // IsCombatDamage 过滤防与战斗编舞双播（战斗伤害走 CombatChoreographer 受击节拍）
-                // 发动位抓拍须在事件期（回放期法术卡已入墓离区——事件期它还在发动区）：
-                // 费用粒子→弹体从法术位起飞→目标受击/死亡的时序链（2026-10-20 用户定案）
+                // 发动位抓拍须在事件期（回放期奇迹卡已入除外区离区——事件期它还在发动区）：
+                // 费用粒子→弹体从奇迹位起飞→目标受击/死亡的时序链（2026-10-20 用户定案）
                 if (!e.IsCombatDamage)
                 {
                     var castCell = ResolveCastFxCell(e.Source);
@@ -289,7 +297,7 @@ namespace SynergyUI
             });
             On<EffectFlightEvent>(e => // 效果飞行演出（2026-10-20 定案：效果无效/不适用≠发动无效——
             {                          // 费已付弹体照飞；发动无效在 ResolveCardCastAsync 早退=零表现零事件）
-                var castCell = ResolveCastFxCell(e.Source); // 事件期抓拍（回放期法术卡已入墓）
+                var castCell = ResolveCastFxCell(e.Source); // 事件期抓拍（回放期奇迹卡已入除外区）
                 _film?.Present(new BattleFxOp
                 {
                     Kind = BattleFxKind.Flight,
@@ -304,7 +312,7 @@ namespace SynergyUI
             On<ElementPoolGainEvent>(_ => QueueField());
             On<ElementPoolPayEvent>(e => // 最近实付账单（入场演出颜色口径——须与入场载荷同步，防后步付费覆写前步颜色）
             {
-                _film?.OnPaid(e); // 记账本+打出法术扣费粒子 op（Present 路由）
+                _film?.OnPaid(e); // 记账本+打出奇迹扣费粒子 op（Present 路由）
                 QueueField();
             });
             // 放地入池（2026-10-14）：入池路径只发本事件（移区不发 CardMove/ZoneChange）——手牌收卡+地格计数即时对账
@@ -346,15 +354,17 @@ namespace SynergyUI
             return p == null || core == null ? -1 : p == core.Player2 ? 1 : 0;
         }
 
-        /// <summary>离场微拖尾 op 构造（L2-2·阶段4）：NewZone∈{墓地,除外} 且非「战场→墓」（死亡链
-        /// 演出已覆盖）→ Depart op。战场来源除外：起点格**捕获时定格**（回放期实体已亡查不到格）——
-        /// 从当前对账 View 按 Rid 查；手牌/牌库来源不带格（执行端回落牌堆顶锚近似）。</summary>
+        /// <summary>离场微拖尾 op 构造（L2-2·阶段4）：NewZone=除外区（2026-12-25 墓地移除：弃牌/无效牌/
+        /// 结算完奇迹/死亡统一进 Exile，旧 Graveyard 分支删除）且非死亡移区（战场→除外区且 Rid 命中
+        /// <see cref="_deathChainRids"/>——死亡链演出已覆盖）→ Depart op，Reason 恒 1（除外漩涡；旧 0=墓地作废）。
+        /// 战场来源：起点格**捕获时定格**（回放期实体已亡查不到格）——从当前对账 View 按 Rid 查；
+        /// 手牌/牌库来源不带格（执行端回落牌堆顶锚近似）。</summary>
         private void PresentDepart(CardZoneChangeEvent e)
         {
             if (e?.Card == null || _film == null) return;
-            bool grave = e.NewZone == Zone.Graveyard, exile = e.NewZone == Zone.Exile;
-            if (!grave && !exile) return;
-            if (grave && e.OldZone == Zone.Battlefield) return; // 死亡链（碎裂+沉降）已覆盖——防双播
+            if (e.NewZone != Zone.Exile) return;
+            if (e.OldZone == Zone.Battlefield && _deathChainRids.Remove(e.Card.RuntimeId))
+                return; // 死亡链（碎裂/沉降/消灭飞行体）已覆盖——防双播（非死亡的战场直送除外区不在此列，照播）
             int x = -1, z = -1;
             if (e.OldZone == Zone.Battlefield && View != null)
             {
@@ -369,7 +379,7 @@ namespace SynergyUI
                 Kind = BattleFxKind.Depart,
                 Target = FxRef.Of(e.Card, SeatOf),
                 Seat = SeatOf(e.Controller),
-                Reason = exile ? 1 : 0,
+                Reason = 1, // 1=除外漩涡（旧 0=墓地随 2026-12-25 墓地移除作废，执行端不再分流）
                 CastX = x,
                 CastZ = z,
             });
@@ -381,10 +391,10 @@ namespace SynergyUI
             _unsubscribers.Add(() => EventManager.Instance.Unsubscribe(handler));
         }
 
-        /// <summary>法术伤害表现的发动位抓拍（2026-10-20 时序定案；S3b A 切源读栈）：
-        /// 伤害来源=角色（法术效果来源归因）且其栈上有施放中法术 → 弹体自施放者角色格起飞
+        /// <summary>奇迹伤害表现的发动位抓拍（2026-10-20 时序定案；S3b A 切源读栈）：
+        /// 伤害来源=角色（奇迹效果来源归因）且其栈上有施放中奇迹 → 弹体自施放者角色格起飞
         ///（S3b 收口 2026-11-05：施放贴片格已随「栈没有实体」退役——起点改角色格）；
-        /// 否则 null——单位来源/技能/触发效果照旧从来源锚点起飞。**事件期求值**：回放期卡已入墓。</summary>
+        /// 否则 null——单位来源/技能/触发效果照旧从来源锚点起飞。**事件期求值**：回放期卡已入除外区。</summary>
         private (int x, int z)? ResolveCastFxCell(Entity source)
         {
             if (!(source is Player p)) return null;

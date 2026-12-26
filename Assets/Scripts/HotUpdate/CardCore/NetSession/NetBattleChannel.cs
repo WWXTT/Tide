@@ -43,11 +43,7 @@ namespace CardCore.Network
         private readonly int? _seed;
 
         private readonly string[][] _deckIds = new string[2][];
-        // 英雄技能标记卡（2026-10-07 卡牌化）：按椅位随卡组提交存；开局前宽松校验
-        //（须 ∈ CardIds 且 HeroSkillSystem.CanBeSkillCard——否则置 null 按无技能开局，不拒握手）
-        private readonly string[] _skillIds = new string[2];
-        // 英雄技能预选主动效果序号（2026-12-15）：与 _skillIds 成对提交/校验/开局注入
-        private readonly int[] _skillEffectIndexes = new int[2];
+        // 英雄技能标记卡（_skillIds / _skillEffectIndexes）已随 2026-12-25 定稿版移除角色技能系统删除
 
         // 衍生物区/槽绑定（P9b 2026-10-29 协议 v5）：按椅位随卡组提交存；开局组卡时模板随组入局
         //（落额外区）+ 绑定盖到卡实例（DeckTokenSupport.Apply）。随机预组代提=两块空（模板在
@@ -189,9 +185,6 @@ namespace CardCore.Network
             }
 
             _deckIds[conn.ChairSeat] = submit.CardIds;
-            _skillIds[conn.ChairSeat] = SanitizeSkillCardId(submit.SkillCardId, submit.SkillEffectIndex,
-                submit.CardIds, conn.ChairSeat, out var skillEffectIndex);
-            _skillEffectIndexes[conn.ChairSeat] = skillEffectIndex;
             _deckTokens[conn.ChairSeat] = submit.TokenCardIds ?? Array.Empty<string>();
             _deckTokenBindings[conn.ChairSeat] = NetMatchHandshake.FromWireBindings(submit.TokenBindings);
             _submits[conn.ChairSeat] = submit;
@@ -203,23 +196,7 @@ namespace CardCore.Network
             }
         }
 
-        /// <summary>技能标记宽松校验（2026-10-15 改版：技能=任选一张法术，**不要求在卡组内**）：
-        /// 非空须为卡池内合格技能引用卡且预选效果合法（2026-12-15：任意带主动效果整卡 +
-        /// skillEffectIndex 指定效果）；不合格置 null 按无技能开局（摘要口径不含技能标记，不构成拒握手理由）。</summary>
-        private string SanitizeSkillCardId(string skillCardId, int skillEffectIndex, string[] cardIds, int seat,
-            out int validEffectIndex)
-        {
-            validEffectIndex = 0;
-            if (string.IsNullOrEmpty(skillCardId)) return null;
-            var data = CardCatalog.GetById(skillCardId);
-            if (data == null || HeroSkillSystem.SkillIneligibleReason(data, skillEffectIndex) != null)
-            {
-                TideLog.Warn($"[NetRoom] 座位 {seat} 技能引用 {skillCardId} 效果#{skillEffectIndex} 资格不符——按无技能开局");
-                return null;
-            }
-            validEffectIndex = skillEffectIndex;
-            return skillCardId;
-        }
+        // SanitizeSkillCardId（技能标记宽松校验）已随 2026-12-25 定稿版移除角色技能系统删除
 
         /// <summary>目标反问应答：座位校验在 <see cref="NetworkTargetSelector.TryComplete(MsgSelectResponse, int, out string)"/> 内
         ///（2026-12-13 用户定案：效果目标由发动方自己选、代价目标由对手选；错座应答**忽略**——在途条目保留，
@@ -273,21 +250,16 @@ namespace CardCore.Network
                 return;
             }
 
-            // 声明期预选（2026-11-14 动态数量）：法术/英雄技能含动态数量原子且目标未预选——
+            // 声明期预选（2026-11-14 动态数量）：奇迹/英雄技能含动态数量原子且目标未预选——
             // 服务器先经 SelectRequest 问客户端「选几个目标」（候选集服务器权威），拿到数量再声明；
-            // 普通出牌/技能仍走原「结算期反问」流程（TryBuild* 只在动态数量时返回 true）。
+            // 普通出牌仍走原「结算期反问」流程（TryBuild* 只在动态数量时返回 true）。
             if (NetworkIntentApplier.TryBuildPlayCardPreselect(core, conn.MatchSeat, msg,
                     out var playIntent, out var playEffect, out var playCtx))
             {
                 PreselectPlayCardAsync(core, conn, msg, playIntent, playEffect, playCtx).Forget();
                 return;
             }
-            if (NetworkIntentApplier.TryBuildHeroSkillPreselect(core, conn.MatchSeat, msg,
-                    out var skillIntent, out var skillEffect, out var skillCtx))
-            {
-                PreselectHeroSkillAsync(core, conn, msg, skillIntent, skillEffect, skillCtx).Forget();
-                return;
-            }
+            // 技能声明预选（TryBuildHeroSkillPreselect）已随 2026-12-25 定稿版移除角色技能系统删除
 
             if (!NetworkIntentApplier.Apply(core, conn.MatchSeat, msg, out var error, _board)) // v19：传宿主棋盘（落格校验+钉格）
             {
@@ -300,7 +272,7 @@ namespace CardCore.Network
         /// <summary>声明期预选在途（单飞闸）。</summary>
         private bool _declarationPending;
 
-        /// <summary>动态数量·法术声明：服务器先收集目标/数量（可取消=撤销发动），再走完整出牌门禁。</summary>
+        /// <summary>动态数量·奇迹声明：服务器先收集目标/数量（可取消=撤销发动），再走完整出牌门禁。</summary>
         private async UniTaskVoid PreselectPlayCardAsync(GameCore core, INetChannel conn, NetworkMessage msg,
             MsgIntentPlayCard intent, EffectDefinition effect, EffectExecutionContext ctx)
         {
@@ -330,34 +302,7 @@ namespace CardCore.Network
             finally { _declarationPending = false; }
         }
 
-        /// <summary>动态数量·英雄技能声明：同出牌口径（先选目标/数量，再预检+声明）。</summary>
-        private async UniTaskVoid PreselectHeroSkillAsync(GameCore core, INetChannel conn, NetworkMessage msg,
-            MsgIntentActivateHeroSkill intent, EffectDefinition effect, EffectExecutionContext ctx)
-        {
-            _declarationPending = true;
-            try
-            {
-                var decl = await Attribute.EffectHandlerRegistry.CollectDeclarationTargetsAsync(effect, ctx);
-                if (_room.Phase != NetRoomPhase.Playing) return; // 选择期间终局/退房：放弃声明
-                if (decl == null)
-                {
-                    _room.SendError(conn, "已取消发动（目标选择取消）", msg.Type.ToString(), NetworkChannel.Battle);
-                    return;
-                }
-                if (!NetworkIntentApplier.ApplyHeroSkillPreselected(core, conn.MatchSeat, intent, decl, out var error))
-                {
-                    _room.SendError(conn, error, msg.Type.ToString(), NetworkChannel.Battle);
-                    return;
-                }
-                _room.MarkSnapshotDirty();
-            }
-            catch (Exception ex)
-            {
-                TideLog.Error($"[NetRoom] 动态数量声明预选异常（技能）：{ex}");
-                _room.SendError(conn, "目标选择异常——本次发动取消", msg.Type.ToString(), NetworkChannel.Battle);
-            }
-            finally { _declarationPending = false; }
-        }
+        // PreselectHeroSkillAsync（动态数量·英雄技能声明）已随 2026-12-25 定稿版移除角色技能系统删除
 
         // ============================================================ 开局 / 终局 ============================================================
 
@@ -423,9 +368,7 @@ namespace CardCore.Network
             }
             core.InitGame(CardLoader.BuildDeck(deckFirst, 1, _deckTokenBindings[_firstSeat]),
                 CardLoader.BuildDeck(deckSecond, 1, _deckTokenBindings[1 - _firstSeat]), _matchSeed,
-                lockDeckOrder: lockDeckOrder,
-                skillCardId1: _skillIds[_firstSeat], skillCardId2: _skillIds[1 - _firstSeat],
-                skillEffectIndex1: _skillEffectIndexes[_firstSeat], skillEffectIndex2: _skillEffectIndexes[1 - _firstSeat]);
+                lockDeckOrder: lockDeckOrder);
             core.Player1.IsAI = false; // 人类在环：反问走 NetworkTargetSelector
             core.Player2.IsAI = false;
 
@@ -446,6 +389,7 @@ namespace CardCore.Network
             CombatSystem.AdjacentResolver = _board.FlankNeighbors; // 碾压=左右同排生物（2026-10-04 语义修订）
             CombatSystem.RoleAdjacentResolver = _board.FlankNeighborsOfRole; // 碾压攻角色=角色格左右邻格（2026-10-16 改版）
             GameBoard.LinkAuraSystem.Attach(_board);
+            GameBoard.MoveUnitRules.Attach(_board); // 移动基础动作（2026-12-25 定稿版体力规则）：联机落格校验+钉格
 
             // 反问桥：SendAsync = 按 ChooserSeat 定向出队（返回已完成任务——实际字节由泵的出队段写）；
             // 文本反问同构第二条通道（2026-10-31 阶段C：预言类隐秘宣言只在 Chooser 座位连接下发）
@@ -564,8 +508,6 @@ namespace CardCore.Network
                     OwnDeckName = _deckNames[chair] ?? "",
                     OpponentDeckName = _deckNames[opp] ?? "",
                     OpponentCardIds = _deckIds[opp] ?? Array.Empty<string>(),
-                    OpponentSkillCardId = _skillIds[opp],
-                    OpponentSkillEffectIndex = _skillEffectIndexes[opp],
                     OpponentTokenCardIds = _deckTokens[opp] ?? Array.Empty<string>(),
                     OpponentTokenBindings = oppSubmit?.TokenBindings,
                     Cards = oppSubmit?.AddedCards,
@@ -596,6 +538,7 @@ namespace CardCore.Network
             CombatSystem.RoleAdjacentResolver = null;
             GameBoard.LinkAuraSystem.Detach();
             _board?.Dispose();
+            GameBoard.MoveUnitRules.Detach(); // 移动规则随棋盘卸载（2026-12-25 定稿版）
             _board = null;
             if (_projectorHeld)
             {
@@ -692,8 +635,6 @@ namespace CardCore.Network
         private void ResetSeatDeck(int seat)
         {
             _deckIds[seat] = null;
-            _skillIds[seat] = null;
-            _skillEffectIndexes[seat] = 0;
             _deckTokens[seat] = null;
             _deckTokenBindings[seat] = null;
             _submits[seat] = null;
@@ -1040,7 +981,7 @@ namespace CardCore.Network
             {
                 var conn = _room.Chairs[seat];
                 if (conn == null || _deckIds[seat] != null) continue;
-                var ids = NetPresetDecks.RandomPreset(out var skill, out var presetSkillEffect);
+                var ids = NetPresetDecks.RandomPreset();
                 if (ids == null)
                 {
                     // 预组全缺（数据异常）：不开局，广播错误等手动提交兜底
@@ -1050,8 +991,6 @@ namespace CardCore.Network
                     return;
                 }
                 _deckIds[seat] = ids;
-                _skillIds[seat] = SanitizeSkillCardId(skill, presetSkillEffect, ids, seat, out var validEffectIndex);
-                _skillEffectIndexes[seat] = validEffectIndex;
                 TideLog.Info($"[NetRoom] 座位 {seat}（{conn.Nickname}）选卡组超时——已替落随机预组");
             }
             _room.MarkRoomStateDirty();

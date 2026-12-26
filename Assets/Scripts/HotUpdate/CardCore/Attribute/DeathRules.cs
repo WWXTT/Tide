@@ -21,7 +21,7 @@ namespace CardCore.Attribute
     /// · 湮灭：彻底移除，死亡，不可被复活，直接送到除外区
     ///
     /// ── 非死亡移除族（不触发死亡，不经本决策表）────────────────────
-    /// · 牺牲（2026-11-03 改版）：以角色为目标，持有者自选 {value} 个场上单位（生物+结界+
+    /// · 牺牲（2026-11-03 改版）：以角色为目标，持有者自选 {value} 个场上单位（生物+建筑+
     ///   地牌）规则送墓，每个 +1 临时灰元素（SacrificeHandler；2026-12-23 D1 前为彩）——非效果死亡，
     ///   不发 CardDestroyEvent
     /// · 弹回：移回手牌        · 变形：变成其他卡
@@ -97,10 +97,11 @@ namespace CardCore.Attribute
         /// <summary>
         /// 死亡全流程（效果驱动路径的统一入口）：护盾判定 →
         /// 复生替代（湮灭不可复活）→ CardDestroyEvent（Reason 按死因映射，经路由发布——
-        /// OnDeath 触发时点可见）→ 按控制者落墓（湮灭直送除外区；移区再发离场事件）。
-        /// true = 已死亡落葬。
-        /// 事件序定案（2026-10-20 用户）：**先死亡后移墓**——逻辑因果=死亡在先、进入墓地在后、
-        /// 离场随移区发布；旧序（先移墓后发死亡事件）致日志/表现层离场先于死亡，靠展示层配对
+        /// OnDeath 触发时点可见）→ 按持有者送除外区（2026-12-25 定稿版：墓地移除，一切死亡统一
+        /// 进 Exile；战场原格留纯视觉残骸由 View 层承担；移区再发离场事件）。
+        /// true = 已死亡离场。
+        /// 事件序定案（2026-10-20 用户）：**先死亡后移区**——逻辑因果=死亡在先、进入除外区在后、
+        /// 离场随移区发布；旧序（先移区后发死亡事件）致日志/表现层离场先于死亡，靠展示层配对
         /// 补救被否——引擎侧正本清源。OnDeath 触发此刻见卡仍在场（IsAlive 已 false）。
         /// </summary>
         public static bool TryKill(Card card, DeathCause cause, Entity source, ZoneManager zoneManager = null,
@@ -120,15 +121,16 @@ namespace CardCore.Attribute
             card._delayedDeath = false;
 
             card.IsAlive = false;
+            Effects.ChargeSystem.Interrupt(GameCore.Instance, card, "蓄力者被击杀"); // 蓄力打断（2026-12-25 定稿版）
             // 归因消费：进入死亡流程即清档（含复生替代——回场后死亡需重新归因，不沿尸旧来源）
             card._pendingDeathCause = null;
             card._pendingDeathSource = null;
 
-            // 复生：死亡替代（1 血回场，消耗 1 层复生指示物——多层=多次替代；2026-10-19 起回场不横置）——湮灭不可被复活
+            // 复生：死亡替代（1 血回场，消耗 1 层复生指示物——多层=多次替代；2026-10-19 起回场不耗体）——湮灭不可被复活
             if (cause != DeathCause.Annihilate && KeywordRules.TryReborn(card))
                 return false;
 
-            // 销毁前定格区域（2026-11-04 日志口径）：战报延迟渲染，此刻不记就只剩墓地
+            // 销毁前定格区域（2026-11-04 日志口径）：战报延迟渲染，此刻不记就只剩除外区
             var from = card.GetZone();
             var e = new CardDestroyEvent
             {
@@ -143,9 +145,10 @@ namespace CardCore.Attribute
             if (GameCore.Instance != null) GameCore.Instance.PublishEvent(e);
             else EventManager.Instance.Publish(e);
 
-            var destination = cause == DeathCause.Annihilate ? Zone.Exile : Zone.Graveyard;
-            // 归属路由（2026-09-13 定案：死亡去**持有者**的墓地）——临时偷取的单位死在对手场
-            // 上也回原主墓地；改写持有者（ChangeOwner/GainControl Permanent）后归新主。
+            // 2026-12-25 定稿版：墓地移除——湮灭/普通死亡同落持有者除外区
+            var destination = Zone.Exile;
+            // 归属路由（2026-09-13 定案：死亡去**持有者**的除外区）——临时偷取的单位死在对手场
+            // 上也回原主除外区；改写持有者（ChangeOwner/GainControl Permanent）后归新主。
             var manager = zoneManager ?? GameCore.Instance?.ZoneManager;
             var owner = card.GetOwner() ?? card.GetController();
             if (manager != null && owner != null)

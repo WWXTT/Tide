@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cysharp.Threading.Tasks;
+using CardCore.Attribute;
 
 namespace CardCore
 {
@@ -12,7 +13,7 @@ namespace CardCore
         /// 主阶段：宣言攻击（2026-09-16 战斗接入栈机器定案：攻击=速度0栈对象，逐攻击开窗）。
         /// 资格（CanDeclareAttack+CanAttackTarget）→ StackEngine.PushAttackDeclaration
         /// （宣言期零支付，防守方获响应窗口——发动弹窗候选：守卫速度1/响应卡）→
-        /// 双 Pass 结算（重检+横置支付→战斗三段，死亡处理走栈机器 SBA 轮）。
+        /// 双 Pass 结算（重检+体力支付→战斗三段，死亡处理走栈机器 SBA 轮）。
         /// 主阶段+回合方在此把守；速度门（0≥计数器）在 PushAttackDeclaration。
         /// </summary>
         public static bool DeclareAttack(GameCore core, Player player, Entity attacker, Entity target)
@@ -67,6 +68,79 @@ namespace CardCore
                 CardEffectBudget.CommitKeyword(tgtCard);
             RuleHooks.OnTutorialAttackDeclared?.Invoke(player, attacker, target);
             return true;
+        }
+
+        /// <summary>移动（2026-12-25 定稿版·基础动作）：主阶段回合方消耗 1 点体力将己方战场上生物移动到
+        /// **相邻 1 格空位**（含跨中线镜像配对格，中线透明——可进入敌方控制区域占据其部署空位）；
+        /// 不消耗元素费用、不走效果栈（原「移动」原子退役）。合法性=GameBoard.MoveUnitRules 单源
+        ///（TryMove 终检：相邻·单位格·空格·非原地）；体力闸=行动许可 ∧ 余额 ≥1；棋盘未装配（联机早期/
+        /// 纯核心夹具）→ 拒绝「未装配棋盘」。</summary>
+        public static bool MoveUnit(GameCore core, Player player, Card unit, int x, int z)
+            => MoveUnit(core, player, unit, x, z, out _);
+
+        public static bool MoveUnit(GameCore core, Player player, Card unit, int x, int z, out string reason)
+        {
+            reason = null;
+            if (RejectIfPaused(core, out reason)) return false;
+            if (core == null || player == null || unit == null) { reason = "内部错误：空参数"; return false; }
+            if (!core.TurnEngine.CanCombatAction())
+            {
+                reason = core.TurnEngine.CurrentPhase?.Phase != PhaseType.Main
+                    ? $"移动只能在你的主阶段（当前：{core.TurnEngine.CurrentPhase?.Phase}）"
+                    : "当前不可移动（阶段非激活态/结算中）";
+                return false;
+            }
+            if (core.TurnEngine.TurnPlayer != player) { reason = "现在不是你的回合"; return false; }
+            if (RejectIfTurnLocked(core, player, out reason)) return false;
+            if (!core.ZoneManager.IsCardInZone(unit, player, Zone.Battlefield) || unit.GetController() != player)
+            { reason = "只能移动己方战场上的单位"; return false; }
+            if (unit.GetMaxStamina() <= 0) { reason = "该单位没有体力（非生物不可移动）"; return false; }
+            if (!unit.CanAct()) { reason = unit.IsFrozen() ? "冻结中无法移动" : "沉睡/失效中无法移动"; return false; }
+            if (unit.GetStamina() < StaminaRules.MoveCost) { reason = "力竭：体力不足"; return false; }
+            if (GameBoard.MoveUnitRules.Current == null) { reason = "未装配棋盘"; return false; }
+            if (Attribute.SuppressRules.IsOverloaded(unit)) { reason = "过载：本回合无法行动"; return false; }
+
+            // 终检在 TryMove（相邻·单位格·空格·非原地）；成功后扣体（不动盘面即不扣）
+            if (!GameBoard.MoveUnitRules.TryMove(unit, x, z))
+            {
+                reason = "目标格不合法（须相邻 1 格的空单位格）";
+                return false;
+            }
+            unit.SpendStamina(StaminaRules.MoveCost, "移动");
+            Effects.ChargeSystem.Interrupt(core, unit, "蓄力者被位移"); // 自主移动亦中断蓄力（位移检测口径，2026-12-25 定稿版）
+            CardEffectBudget.Instance.Commit(unit, CardEffectCommitKind.Attack, out _); // 计入每卡 30 次过载保底
+            core.PublishEvent(new KeywordAppliedEvent
+            {
+                Target = unit,
+                Keyword = "移动",
+                Detail = $"移动到 ({x},{z})",
+                Source = unit,
+            });
+            return true;
+        }
+
+        /// <summary>蓄力宣言（2026-12-25 定稿版「蓄力预警」）：主阶段回合方消耗 1 点体力向锁定格宣言蓄力
+        ///（须持重型关键词 破建筑/横扫/贯穿；锁格范围 2 步；锁格不锁人）；至下回合己方准备阶段自动结算
+        ///（ChargeSystem.ResolvePending）。资格/范围单源 ChargeSystem.CanDeclareCharge。</summary>
+        public static bool DeclareCharge(GameCore core, Player player, Card charger, int x, int z)
+            => DeclareCharge(core, player, charger, x, z, out _);
+
+        public static bool DeclareCharge(GameCore core, Player player, Card charger, int x, int z, out string reason)
+        {
+            reason = null;
+            if (RejectIfPaused(core, out reason)) return false;
+            if (core == null || player == null || charger == null) { reason = "内部错误：空参数"; return false; }
+            if (!core.TurnEngine.CanCombatAction())
+            {
+                reason = core.TurnEngine.CurrentPhase?.Phase != PhaseType.Main
+                    ? $"蓄力只能在你的主阶段（当前：{core.TurnEngine.CurrentPhase?.Phase}）"
+                    : "当前不可蓄力（阶段非激活态/结算中）";
+                return false;
+            }
+            if (core.TurnEngine.TurnPlayer != player) { reason = "现在不是你的回合"; return false; }
+            if (RejectIfTurnLocked(core, player, out reason)) return false;
+            if (Attribute.SuppressRules.IsOverloaded(charger)) { reason = "过载：本回合无法行动"; return false; }
+            return Effects.ChargeSystem.Declare(core, player, charger, x, z, out reason);
         }
 
         // ======================================== 回合控制 ========================================
@@ -171,8 +245,8 @@ namespace CardCore
         /// 发动代价 + 现付元素锚价 + 选定目标（元素费经 ElementCostPrepaid=false 由执行器结算路径扣除；
         /// CanActivate 预检可付性）；只能在自己的主要阶段以速度1使用（记速器须低于1，即栈空）。
         /// 触发式效果不走本入口的代价与付费。发动代价按宿主分域（2026-12-03 用户确认）：
-        /// 结界（战场/技能栏）= **拒发**（禁主动，只挂自动/光环）；生物 = 横置
-        ///（恒横置，警戒不抵扣）；技能区法术（英雄技能载体）= 横置（每回合一次闸门）。
+        /// 建筑（战场/技能栏）= **拒发**（禁主动，只挂自动/光环）；生物 = 体力
+        ///（恒体力，警戒不抵扣）；技能区奇迹（英雄技能载体）= 体力（每回合一次闸门）。
         /// </summary>
         public static bool ActivateEffect(GameCore core, Player player, EffectDefinition effect, Card source, int paidBoost = 0)
             => ActivateEffect(core, player, effect, source, paidBoost, out _);
@@ -239,7 +313,7 @@ namespace CardCore
             // TriggerEngine.FindMatchingEffects，触发式不经网络 intent，无对应硬闸）。
 
             // 教学引导闸（2026-10-23 元素合成步）：资源步期间拦截玩家侧主动效果发动——
-            // 防把后续步骤要用的效果提前烧掉（横置后步骤软锁）；AI 侧与响应路径不经此口
+            // 防把后续步骤要用的效果提前烧掉（体力后步骤软锁）；AI 侧与响应路径不经此口
             var guideReject = RuleHooks.TutorialActivateGate?.Invoke(player, source, effect);
             if (guideReject != null)
             {
@@ -248,13 +322,13 @@ namespace CardCore
                 return false;
             }
 
-            // 发动代价预检（仅主动；战场/技能栏源卡，手牌/墓地施放不适用）：
-            // 2026-12-03 用户确认：结界=拒发；生物/技能区法术=未横置。
+            // 发动代价预检（仅主动；战场源卡，手牌施放不适用）：
+            // 2026-12-25 定稿版体力规则：建筑=拒发；生物=体力 ≥ max(1, 格距)（按声明期目标算，无目标按 1）。
+            int staminaCost = Attribute.StaminaRules.EffectStaminaCost(source, targets);
             if (effect.IsActivatedEffect && source != null
-                && (core.ZoneManager.IsCardInZone(source, source.GetController(), Zone.Battlefield)
-                    || core.ZoneManager.IsCardInZone(source, source.GetController(), Zone.FieldZone)))
+                && core.ZoneManager.IsCardInZone(source, source.GetController(), Zone.Battlefield))
             {
-                if (!Attribute.CounterRules.CanPayActivationCost(source, out reason))
+                if (!Attribute.CounterRules.CanPayActivationCost(source, staminaCost, out reason))
                 {
                     Crumb($"CF-activate-reject def={effect.Id} reason={reason} src={source.ID}");
                     return false;
@@ -283,11 +357,19 @@ namespace CardCore
                 return false;
             }
 
+            // 体力预付（2026-12-25 定稿版）：主动效果发动=声明期扣 1 点（min 单价，不退——与「发动无效
+            // 扣费照付」同口径）；结算期按 max(1, 格距) 补差（EffectExecutor）。入栈被拒则退还。
+            bool prepaidStamina = effect.IsActivatedEffect && source != null
+                                   && core.ZoneManager.IsCardInZone(source, source.GetController(), Zone.Battlefield)
+                                   && source.SpendStamina(1, "发动效果");
+            pending.StaminaPaidAtDeclaration = prepaidStamina;
+
             var activated = core.StackEngine.PlayerActivateVoluntary(pending);
             if (!activated)
             {
-                reason = $"发动入栈被拒（速度门/栈结算中，记速器 {core.StackEngine.SpeedCounter.CurrentSpeed}）";
-                Crumb($"CF-activate-reject def={effect.Id} reason=速度门或入栈失败 ctr={core.StackEngine.SpeedCounter.CurrentSpeed} stack={core.StackEngine.StackSize}");
+                reason = $"发动入栈被拒（速度门/栈结算中，记速器 {core.StackEngine.SpeedCounter.DeclaredSpeed}）";
+                Crumb($"CF-activate-reject def={effect.Id} reason=速度门或入栈失败 ctr={core.StackEngine.SpeedCounter.DeclaredSpeed} stack={core.StackEngine.StackSize}");
+                if (prepaidStamina) source.RestoreStamina(1, "入栈被拒退还");
             }
 
             // §11.3：主动/自愿触发在成功入栈后计数（本次结算不受自己刚挂的过载影响）
@@ -295,10 +377,7 @@ namespace CardCore
                 CardEffectBudget.Instance.Commit(source,
                     effect.IsActivatedEffect ? CardEffectCommitKind.Active : CardEffectCommitKind.Triggered, out _);
 
-            // 发动成功 → 消耗发动代价（仅主动；固定代价，不发不扣）：生物/技能区法术=横置；
-            // 结界已在预检拒发（禁主动），不会到达支付。
-            if (activated && effect.IsActivatedEffect && source != null)
-                Attribute.CounterRules.PayActivationCost(core, source);
+            // 发动代价已在上文预付（体力 1 点；结算期补差）；建筑已在预检拒发（禁主动），不会到达支付。
 
             if (activated)
                 RuleHooks.OnTutorialEffectActivated?.Invoke(player, source); // 教学探针（2026-10-23 activate 步完成信号）
@@ -312,7 +391,7 @@ namespace CardCore
         /// 速度 &gt; 记速器在攻宣窗口连锁 2 速主动效果正是本口要放行的场景），改设栈上下文守卫
         /// （有对象可响应且不在结算中——泵上下文天然满足，防御性保留）。
         /// 速度门权威仍在 StackEngine.TryActivateEffect（回合方 ≥ / 非回合方严格大于）。
-        /// 发动代价同口径：结界拒发（禁主动）；生物/技能区法术=源横置；发动成功支付。
+        /// 发动代价同口径：建筑拒发（禁主动）；生物/技能区奇迹=源体力；发动成功支付。
         /// </summary>
         public static bool ActivateEffectInResponse(GameCore core, Player player, EffectDefinition effect, Card source)
             => ActivateEffectInResponse(core, player, effect, source, out _);
@@ -368,21 +447,25 @@ namespace CardCore
                 return false;
             }
 
+            // 体力预付（与 ActivateEffect 同口径；结算期按格距补差）——响应路径无预选目标按 1 预付；
+            // 入栈被拒则退还
+            bool prepaidStamina = effect.IsActivatedEffect && source is Card respCard
+                                   && core.ZoneManager.IsCardInZone(respCard, respCard.GetController(), Zone.Battlefield)
+                                   && respCard.SpendStamina(1, "发动效果");
+            pending.StaminaPaidAtDeclaration = prepaidStamina;
+
             var activated = core.StackEngine.PlayerActivateVoluntary(pending);
             if (!activated)
             {
-                reason = $"发动入栈被拒（速度门/栈结算中，记速器 {core.StackEngine.SpeedCounter.CurrentSpeed}）";
-                Crumb($"CF-activate-reject def={effect.Id} reason=速度门或入栈失败 ctr={core.StackEngine.SpeedCounter.CurrentSpeed} stack={core.StackEngine.StackSize}");
+                reason = $"发动入栈被拒（速度门/栈结算中，记速器 {core.StackEngine.SpeedCounter.DeclaredSpeed}）";
+                Crumb($"CF-activate-reject def={effect.Id} reason=速度门或入栈失败 ctr={core.StackEngine.SpeedCounter.DeclaredSpeed} stack={core.StackEngine.StackSize}");
+                if (prepaidStamina && source is Card refundCard) refundCard.RestoreStamina(1, "入栈被拒退还");
                 return false;
             }
 
             // §11.3：成功入栈后计数
             CardEffectBudget.Instance.Commit(source,
                 effect.IsActivatedEffect ? CardEffectCommitKind.Active : CardEffectCommitKind.Triggered, out _);
-
-            // 发动成功 → 消耗发动代价（与 ActivateEffect 同口径：生物横置 / 结界扣耐久）
-            if (effect.IsActivatedEffect)
-                Attribute.CounterRules.PayActivationCost(core, source);
 
             return true;
         }

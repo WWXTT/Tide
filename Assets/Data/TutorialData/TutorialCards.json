@@ -737,46 +737,6 @@
       "hash": "FF87731C"
     },
     {
-      "id": "C_CC0DE003",
-      "cardName": "教学结界·52",
-      "supertype": "Enchantment",
-      "durability": 2,
-      "illustration": "SM_Bld_Shrine_02",
-      "costList": [
-        0.0,
-        0.0,
-        2.0,
-        0.0
-      ],
-      "tags": [
-        "教学"
-      ],
-      "effectIds": [
-        "CC0DE005"
-      ],
-      "hash": "984887AE"
-    },
-    {
-      "id": "C_E84B9F8A",
-      "cardName": "教学结界·27",
-      "supertype": "Enchantment",
-      "durability": 2,
-      "illustration": "SM_Prop_Statue_Angel_01",
-      "costList": [
-        0.0,
-        6.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "教学"
-      ],
-      "effectIds": [
-        "07F57EE1"
-      ],
-      "hash": "CC834194"
-    },
-    {
       "id": "C_95187C1C",
       "cardName": "教学法术·11",
       "supertype": "Spell",

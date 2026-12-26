@@ -6,53 +6,13 @@ using CardCore.Attribute;
 
 namespace CardCore.AI.NeuralEnv
 {
-        // D4 拆分（2026-12-02）：弃牌选择/拾取步/交互变体/召唤交互行；类本体、字段与枚举入口仍在 LegalActionEnumerator.cs。
+        // D4 拆分（2026-12-02）：拾取步/交互变体/召唤交互行；类本体、字段与枚举入口仍在 LegalActionEnumerator.cs。
+        // 手牌上限弃牌枚举口 EnumerateDiscardChoices 已于 2026-12-25 定稿版随「彻底取消手牌上限」删除
+        //（TideActionType.DiscardChoice=13 保留为墓碑位，号位不复用）。
     public sealed partial class LegalActionEnumerator
     {
-        /// <summary>P3（2026-11-19 §4.1 建）手牌上限弃牌行——**独立枚举口**（非主动作流）：
-        /// 驱动（TideHeadlessDriver）在 HandLimitDiscardGate 挂起时停靠调用。A0（2026-11-24
-        /// 回到一期训练目标·逐张弃）改为**每张手牌一行**（Targets=单卡、特征 [10]=1、[3]=该卡槽、
-        /// [14..17]=-1）；原「over 张组合行 + MaxDiscardRows=24 截断 + 默认组兜底」随
-        /// 「一次选完 over 张」旧语义废弃（over→剩余张数只剩引擎侧元数据，不再进枚举签名）。
-        /// 恒至少一行（空手防御行：无目标，交引擎兜底弃第一张）。</summary>
-        public static LegalActionEnumerator EnumerateDiscardChoices(GameCore core, Player me,
-            IReadOnlyList<Card> hand)
-        {
-            var lae = new LegalActionEnumerator { _core = core, _me = me };
-            var cards = new List<Card>();
-            if (hand != null)
-                foreach (var c in hand)
-                    // 不滤 IsAlive：枚举不设这道多余的闸。旧注释「手牌卡 IsAlive=false 是常态」已废弃（2026-12-09）——
-                    // 那只是死过 / 被献过又被回收回手的牌；同日引擎修复后卡进手牌一律复位 IsAlive=true（Zones.cs 进手牌复位）。
-                    if (c != null) cards.Add(c);
-            if (cards.Count == 0)
-            {
-                lae.Actions.Add(new TideAction { Type = TideActionType.DiscardChoice, SourceIndex = -1, TargetIndex = -1, PicksRemaining = 0 });
-                return lae;
-            }
-
-            foreach (var c in cards)
-            {
-                lae.Actions.Add(new TideAction
-                {
-                    Type = TideActionType.DiscardChoice,
-                    Targets = new List<Entity> { c },
-                    SourceIndex = -1,
-                    TargetIndex = TideObservation.IndexOfCard(core, me, c),
-                    TargetKindCode = 1,
-                    PicksRemaining = 1, // A6：每步弃 1 张（构造点不走 BuildTargetedRow，显式哨兵）
-                });
-            }
-            // P7（2026-12-04 §16）：绿循环卡组的手牌上限弃牌加 keep 判据——非保留牌够张数时
-            // 只露非保留行（沃土/最后一张归根·阿格洛斯/当前段 keep 集不会被随机弃掉）。
-            // 必须在 BuildFeatures 之前（行序确定后一次性建特征，避免重建错位）。
-            ApplyGreenDiscardKeep(lae.Actions, core, me, cards);
-            lae.BuildFeatures();
-            return lae;
-        }
-
-        /// <summary>A6（2026-11-24 逐目标单选）闸内拾取步行枚举——**独立枚举口**（镜像
-        /// EnumerateDiscardChoices 的停靠生命周期）：驱动 BuildResult 在 TargetPickGate.HasPending
+        /// <summary>A6（2026-11-24 逐目标单选）闸内拾取步行枚举——**独立枚举口**（停靠生命周期同原弃牌
+        /// 枚举口）：驱动 BuildResult 在 TargetPickGate.HasPending
         /// 时调用。行集=当前 spec 的**剩余候选**（1 目标/行；[10]=计划含可变=-1 / 否则 Fixed 剩余
         /// 总数）+（Variable 且已选≥1 且定格后可付完成）**提交行**（Targets=规范化已选、[10]=0、
         /// [5]=当前选择实价 base×N）。不折叠/不摘除/无兜底行；闸内表恒非空（防御性强制提交行保底）。

@@ -8,12 +8,15 @@ namespace CardCore.AI.NeuralEnv
 {
     /// <summary>动作类型（离散下标 → 桥接映射回 GameActions.*）。
     /// v2（2026-09-30 动作空间二期契约）：新增 HeroSkill/VoluntaryTrigger/PassPriority/
-    /// RespondPlay/RespondActivate/Guard——模型获得效果发动时机（自愿桶/英雄技能）
+    /// RespondPlay/RespondActivate/Guard——模型获得效果发动时机（自愿桶）
     /// 与对方回合响应窗口（守卫/响应出牌/响应发动/让过）的决策点；
     /// 指向性目标 = 同表逐目标展开（动作行=(卡,模式,目标)，与攻击动作同构，单步 argmax）。
     /// v3（2026-10-14 契约）：补漏 TapCreature 横置地牌特性生物产元素。
     /// 2026-11-06 墓碑清理：历史空洞（墓地出牌 2 / 立约 13）移除，枚举连续重排 0..12——
-    /// 动作类型号全线漂移，旧模型权重作废（与 LAYOUT_VERSION 12 同批重训）。</summary>
+    /// 动作类型号全线漂移，旧模型权重作废（与 LAYOUT_VERSION 12 同批重训）。
+    /// 2026-12-25 定稿版（LAYOUT_VERSION 27）：HeroSkill=5 / DiscardChoice=13 退为墓碑号位——
+    /// 角色技能系统整链删除、手牌上限彻底取消，枚举器不再产生这两类行、Apply 不再分派；
+    /// 编号不复用（保持其余类型号稳定，Python 侧 ACTION_TYPES 同步标注）。</summary>
     public enum TideActionType : int
     {
         PlayCard = 0,            // 手牌打出（含抉择模式 + 指向目标展开）
@@ -21,17 +24,17 @@ namespace CardCore.AI.NeuralEnv
         Activate = 2,            // 效果发动：战场卡的主动（Activate_*）能力（含目标展开）
         Attack = 3,              // 攻击宣言（attacker → 对方随从 / 对方玩家）
         EndTurn = 4,             // 结束回合
-        HeroSkill = 5,           // 己方回合主阶段发动英雄技能（2026-10-07 卡牌化：技能=结界卡，Card 承载）
+        HeroSkill = 5,           // 墓碑位（2026-12-25 定稿版移除角色技能系统，不复用编号；枚举器不产生、Apply 不分派）
         VoluntaryTrigger = 6,    // 发动自愿桶待发效果（触发式可选项；响应窗口内同类型复用）
         PassPriority = 7,        // 响应窗口让过/放弃（仅响应窗口出现，Main 阶段不出现）
         RespondPlay = 8,         // 响应出牌（带目标展开；速度门/费用/优先权全检）
         RespondActivate = 9,     // 响应发动（主动；镜像 NetworkIntentApplier.ActivateWithTargets）
         Guard = 10,              // 守卫宣言（拦截栈上的攻击宣言对象）
-        TapCreature = 11,        // 横置带地牌特性(LandTrait)的生物产 1 元素进临时钱包（主阶段；产色自动=费用首色）
+        TapCreature = 11,        // 带地牌特性(LandTrait)的生物耗 1 体力产 1 元素进临时钱包（主阶段；产色自动=费用首色；
+                                 // 2026-12-25 横置改耗体，类型号/方法名沿用）
         Charge = 12,             // 墓碑位（2026-11-15 充能整链删除，不复用编号；枚举器不再产生本动作）
-        DiscardChoice = 13,      // 手牌上限弃牌（P3 2026-11-19 §4.1 建；A0 2026-11-24 逐张弃：每步
-                                 // Targets=选中 1 张；独立枚举口 EnumerateDiscardChoices，随
-                                 // HandLimitDiscardGate 生命周期）
+        DiscardChoice = 13,      // 墓碑位（2026-12-25 定稿版彻底取消手牌上限：HandLimitDiscardGate /
+                                 // EnumerateDiscardChoices 已删，不复用编号；枚举器不产生、Apply 不分派）
         GreenCycle = 14,         // 绿线复合动作（2026-11-29 用户定；v24 2026-12-01 P2 扩 [4]modeIndex 档）。
                                  // 2026-12-07 P1/P2 路线宏教师：mode 0（旧两步）/1（OpenT2）/2（OpenT4）行
                                  // 已从枚举表删除（模型侧不再有绿宏入口）；Apply 分发保留作兼容。
@@ -71,14 +74,14 @@ namespace CardCore.AI.NeuralEnv
         /// -1=非召唤/不可估）。动作特征 [19]——与 [5]actionCost 同层非观测泄露（2026-11-20 拍板保留）。</summary>
         public int SummonUnityHits;
         public EffectDefinition Effect;   // Activate/RespondActivate/VoluntaryTrigger 的效果定义
-        public int ModeIndex;             // 抉择模式下标（非抉择恒 0；HeroSkill 行恒 0——技能卡在 Card 上）
+        public int ModeIndex;             // 抉择模式下标（非抉择恒 0；PlayLand 行复用=锁色、GreenCycle 行复用=option 档位）
         public PendingEffect Pending;     // VoluntaryTrigger/RespondActivate 的待发对象（引擎队列实例）
         public EffectInstance AttackInstance; // Guard 行：被拦截的攻击宣言栈对象
         /// <summary>守卫者（2026-11-15 审计 §2.2 角色守卫入动作空间）：生物=SourceCard；
         /// 角色守卫=Player（Card 为 null、SourceIndex=-1——TargetKindCode 已表达类别）。</summary>
         public Entity Guarder;
 
-        /// <summary>来源卡在 cards_ 中的槽位（-1 = 无 / 未编码区如 FieldZone 技能卡）。</summary>
+        /// <summary>来源卡在 cards_ 中的槽位（-1 = 无 / 未编码区）。</summary>
         public int SourceIndex;
         /// <summary>目标在 cards_ 中的槽位（-1 = 无 / 玩家目标——由 TargetKindCode 区分）。</summary>
         public int TargetIndex;
@@ -98,7 +101,7 @@ namespace CardCore.AI.NeuralEnv
         /// <summary>响应窗口动作（签名区分上下文：同一动作在 Main 与响应窗口不互相摘除）。</summary>
         public bool ResponseContext;
         /// <summary>A6（2026-11-24 逐目标单选）：剩余待选目标数（含本步），特征 [10]。
-        /// 默认=构造点口径（BuildTargetedRow：单步行有目标=1、无目标=0；DiscardChoice 行=1）；
+        /// 默认=构造点口径（BuildTargetedRow：单步行有目标=1、无目标=0）；
         /// 多步计划首步行=计划需选总数（≥2）或 **-1**（计划含可变数量 spec——开放步数无法编码为定值）；
         /// 提交行=0（Targets=规范化已选集合——「本步不选目标，只提交」）。
         /// 旧口径（[10]=nTargets 目标数）随组合/子集/前缀行退役废止。</summary>
@@ -183,7 +186,7 @@ namespace CardCore.AI.NeuralEnv
     ///
     /// 两个枚举入口（v2，2026-09-30 契约）：
     ///  - <see cref="Enumerate"/>：己方回合主阶段（回合玩家）——PlayLand/PlayCard/Activate/Attack/
-    ///    HeroSkill/VoluntaryTrigger + EndTurn 恒末位；
+    ///    VoluntaryTrigger/TapCreature/GreenCycle + EndTurn 恒末位（HeroSkill 行 2026-12-25 退役）；
     ///  - <see cref="EnumerateResponses"/>：响应窗口（优先权持有者，栈非空）——GameActions.CollectAvailableResponses
     ///    映射（守卫/自愿桶/主动）+ 手牌响应卡（RespondPlay，速度门全检）+ PassPriority 恒末位。
     ///
@@ -199,10 +202,8 @@ namespace CardCore.AI.NeuralEnv
     /// </summary>
     public sealed partial class LegalActionEnumerator
     {
-        /// <summary>2026-12-04 B 阶段：绿「沃土先于牺牲」顺序闸只作用于**模型主表**；
-        /// 执行器（GreenOptionExecutor）内部临时 new 后置 false——它要用 HeroSkill 行做 Setup，
-        /// 否则模式 3/1/2 会因行被闸掉而 sac:norow（实测 8 次/3 update）。</summary>
-        public bool SuppressGreenSacrificeBeforeBloom = true;
+        // SuppressGreenSacrificeBeforeBloom（2026-12-04 绿「沃土先于牺牲」主表顺序闸开关）已随 2026-12-25
+        // 英雄技能退役删除：闸只作用于 HeroSkill 行，行源消失后无读者。
 
         // A6（2026-11-24 逐目标单选）：MaxTargetCombos=24 / MaxSubsetRows=64 / MaxPrefixRows=24 /
         // MaxExpansionRows=128 四常量随组合/子集/前缀行退役删除——动作表不再按目标组合爆炸，
@@ -276,7 +277,7 @@ namespace CardCore.AI.NeuralEnv
             EnumeratePlayCard(core, me, zm);
             EnumerateActivate(core, me, zm);
             EnumerateAttack(core, me, opp, zm);
-            EnumerateHeroSkill(core, me);
+            // EnumerateHeroSkill（英雄技能行）已随 2026-12-25 定稿版移除角色技能系统删除。
             EnumerateVoluntaryTriggers(core, me);
             EnumerateTapCreatures(core, me, zm);
             EnumerateGreenCycle(core, me);   // 2026-11-29 绿线复合行（须在 EndTurn 前加；内部插到最前防火）
@@ -526,7 +527,7 @@ namespace CardCore.AI.NeuralEnv
         /// CardWrapper 构造 ID=data.ID（模板 ID，BuildDeck 副本共享；Entity.RuntimeId 注释明示
         /// 不能复用），首版并 Card.ID 后同卡多张仍同键折成 1 行（⑩ 夹具：4 张同卡 开折叠 1 行
         /// vs 关折叠 4 行——计划 §4 B1b「行数==可当地张数」判据红）。改并 RuntimeId 后逐实例
-        /// 可分（手牌上限 12 ⇒ 放地行峰值 ≤12，远低于 512 上限；同种子对拍确定性不受影响——
+        /// 可分（放地行数=手牌中可作地的张数——2026-12-25 起无手牌上限，实战峰值远低于 512 上限；同种子对拍确定性不受影响——
         /// RuntimeId 按实体构造序自增，重放口径同源）。</summary>
         private string FeatureKeyExceptSource(int k)
         {

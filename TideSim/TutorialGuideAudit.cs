@@ -21,7 +21,7 @@ namespace TideSim
     ///   v0.3 定案每步一窗）；mask 块存在但 target 空=报红；
     /// · highlight：style 仅 outline（元素池行环已常驻化——LandsHeroes 对账落地，不再走教学
     ///   高亮）、color #RRGGBB、width 1..8、hdr&gt;0.8（bloom 阈值）、pulse none/slow/fast；
-    /// · pause：resumeBy confirm/window/windowOrConfirm；自由步（fieldclear/luckuse/deathtoll）与
+    /// · pause：resumeBy confirm/window/windowOrConfirm；自由步（fieldclear/luckuse）与
     ///   aiTurnOnConfirm=true 步 on=true 报红（锁住=死锁，计划 §5.3-1/2 强制无效）。
     /// 旧档缺三块=零报红零变化（缺字段=不启用）。
     /// 用法：dotnet run --project TideSim -- --tutorial-guide-audit
@@ -49,7 +49,7 @@ namespace TideSim
 
         private static readonly HashSet<string> PulseValues = new HashSet<string> { "none", "slow", "fast" };
         private static readonly HashSet<string> ResumeByValues = new HashSet<string> { "confirm", "window", "windowOrConfirm" };
-        private static readonly HashSet<string> FreeStepTypes = new HashSet<string> { "fieldclear", "luckuse", "deathtoll" };
+        private static readonly HashSet<string> FreeStepTypes = new HashSet<string> { "fieldclear", "luckuse" };
 
         private static void Fail(string what)
         {

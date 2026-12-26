@@ -17,11 +17,15 @@ namespace CardCore.AI
     /// · 全部函数**只读 GameCore**、不持有跨回合状态（策略的状态机字段 `_fixedStep`/`_t6Step` 等不搬）；
     /// · 改这里的判定 = 同批改脚本行为 + 模型观测，交付前必须过脚本镜像 A/B 零漂移；
     /// · 资源口径与脚本同源：可付总额走 `ElementPool.GetRemainingElementTotal`（不另写近似）。
+    /// 2026-12-25 定稿版：① 墓地整链移除——原读 Zone.Graveyard 的判据（TotalReturnCopies/GyCount/
+    /// HasPantherInGrave/GraveCopies）改读 Zone.Exile，方法名沿用；② 英雄技能「牺牲」退役——卡组内无牺牲
+    /// 手段，SacrificeCap 只剩只读消费方（执行器候选/教师预估），「献」这一图元在执行器/教师侧恒不可达。
     /// </summary>
     public static class GreenPlan
     {
         /// <summary>B 阶段尾段判据（2026-12-04）：**该玩家**归根从手牌打出后置位（Setup 完成），新局清零。
-        /// 尾段 option 用它代替「墓地里有归根」——后者会被牺牲送进墓地的池内归根副本误命中，
+        /// 尾段 option 用它代替「除外区里有归根」——后者会被送进除外区的归根副本误命中
+        /// （原文「牺牲送墓」；墓地 2026-12-25 移除后改读除外区，判据来由不变），
         /// 把尾段提前到 pre-return 状态（pool 7/hand 3）导致重铺无牌、必失败。
         /// 存 Player 引用而不是 bool：绿镜像里对手的归根不能点亮模型侧的尾段。</summary>
         public static Player ReturnCastPlayer;
@@ -31,9 +35,10 @@ namespace CardCore.AI
         /// 「上一回合的归根」；P0 引导第二段要判后者，故单独记回合号（新局清零）。</summary>
         public static int ReturnCastTurn;
 
-        /// <summary>该玩家本回合发动过牺牲的回合号（0=本局未发动；2026-12-05 加）。
+        /// <summary>该玩家本回合「献」发生过的回合号（0=本局未发生；2026-12-05 加）。2026-12-25 英雄技能退役后
+        /// 无写入方（原由 TrackModelBehavior 在 HeroSkill 行应用成功后写），恒 0——读它的判据退化为恒「本回合未献」。
         /// 引导用：区分「献完归根后的铺地」与「没献就先归根（pre-return）」——后者不强制铺地。
-        /// 只在模型侧动作应用成功后写（TrackModelBehavior）；新局清零。</summary>
+        /// 新局清零照旧（驱动 ResetCore）。</summary>
         public static int SacrificeCastTurn;
 
         /// <summary>P0 引导（2026-12-04）：绿 T5 窗口「先打沃土」的引导档（0=关 / 1=沃土首步 / 2=四段全程 /
@@ -275,7 +280,7 @@ namespace CardCore.AI
                 if (returnUsedThisTurn && name == NamePanther
                     && HandCopies(core, me, NamePanther) > 0) return 140f;
                 // T5 固定序（脚本座）：沃土在手里 → 折扣给沃土（6→4，腾出 4 费给归根）；
-                // 沃土在墓地、要靠归根捞 → 折扣给归根（4→2，先让回收转起来）。
+                // 沃土在除外区（原墓地）、要靠归根捞 → 折扣给归根（4→2，先让回收转起来）。
                 // 模型座差异（2026-12-09，returnFirst=true，用户原话「先给归根、归根用过才给阿格洛斯」）：
                 // 不看手里有没有沃土，一律走「给归根」那一档（归根 130 / 沃土 60；归根已打则阿格洛斯 140
                 // 在上）；手里没有归根时沃土只有 60，落到下面的阿格洛斯档（≥6 地 120）。
@@ -315,8 +320,8 @@ namespace CardCore.AI
         public const string NameSpirit = "小精灵";   // 2/2；1 绿；登场己方角色 +4 临时护甲（FXGREEN09 value=4）；专一（恒触发）→ 手牌 −2 绿
         public const string NameSprout = "萌芽";     // 成长 1 + 首卡减费（历史卡名，现卡组无）
         public const string NameBloom = "沃土";      // 6 绿；地牌上限 +2 + 从牌库拉 2 张带元素费用的卡入池（锁绿）
-        public const string NameReturn = "归根";     // 推导 6 绿；墓地全部回手（D1A00020；target=全域 count=0）
-        public const string NameRecycle = "回收";    // 全墓地回手（历史卡名）
+        public const string NameReturn = "归根";     // 推导 6 绿；除外区全部回手（D1A00020；target=全域 count=0——2026-12-25 定稿版：墓地移除，回收源改除外区）
+        public const string NameRecycle = "回收";    // 全除外区回手（历史卡名；原「全墓地回手」）
         public const string NameSeal = "封印";       // 历史卡名（现卡组无）
         public const string NameWitheredGuard = "枯木守卫"; // 历史卡名（现卡组无）
         public const string NameEraseLand = "枯竭";  // 历史卡名（现卡组无）
@@ -367,15 +372,15 @@ namespace CardCore.AI
                     ? core.TurnEngine.TurnNumber
                     : core.TurnEngine.TurnNumber - 1;
 
-        /// <summary>全取循环卡组识别：牌库/手牌/墓地里的「归根」总数 ≥5（本卡组 11 张；旧卡组 0）。</summary>
+        /// <summary>全取循环卡组识别：牌库/手牌/除外区里的「归根」总数 ≥5（本卡组 11 张；旧卡组 0）。</summary>
         public static bool IsLoopDeck(GameCore core, Player me)
             => TotalReturnCopies(core, me) >= 5;
 
-        /// <summary>归根总册数（牌库/手牌/墓地）。</summary>
+        /// <summary>归根总册数（牌库/手牌/除外区——2026-12-25 起原墓地位读除外区）。</summary>
         public static int TotalReturnCopies(GameCore core, Player me)
         {
             int n = 0;
-            foreach (Zone z in new[] { Zone.Deck, Zone.Hand, Zone.Graveyard })
+            foreach (Zone z in new[] { Zone.Deck, Zone.Hand, Zone.Exile })
                 foreach (var c in core.ZoneManager.GetCards(me, z) ?? new List<Card>())
                     if (c != null && NameOf(c) == NameReturn) n++;
             return n;
@@ -389,8 +394,10 @@ namespace CardCore.AI
         public static int PoolCount(GameCore core, Player me)
             => core.ElementPool.GetPooledCards(me).Count();
 
+        /// <summary>除外区张数（方法名沿用 Gy=grave；2026-12-25 墓地移除后改读 Zone.Exile——
+        /// 弃牌/死亡/结算完的法术/磨牌全部进除外区，归根回收的正是这一区）。</summary>
         public static int GyCount(GameCore core, Player me)
-            => (core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>()).Count;
+            => (core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>()).Count;
 
         public static int CountLands(GameCore core, Player me, ManaType color)
             => core.ElementPool.GetPooledCards(me).Count(pc => pc != null && pc.LockedColor == color);
@@ -403,9 +410,9 @@ namespace CardCore.AI
             return false;
         }
 
-        /// <summary>墓地里是否有阿格洛斯（v24 Payoff option 前置「池/墓有阿格洛斯」的墓侧）。</summary>
+        /// <summary>除外区里是否有阿格洛斯（v24 Payoff option 前置「池/墓有阿格洛斯」的墓侧；2026-12-25 起读除外区）。</summary>
         public static bool HasPantherInGrave(GameCore core, Player me)
-            => (core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>())
+            => (core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>())
                 .Any(c => c != null && NameOf(c) == NamePanther);
 
         /// <summary>元素池里同名卡张数（2026-12-04「池/墓也算存在」判据的池侧）。</summary>
@@ -417,17 +424,18 @@ namespace CardCore.AI
             return n;
         }
 
-        /// <summary>墓地里同名卡张数（同上，墓侧）。</summary>
+        /// <summary>除外区里同名卡张数（同上，墓侧；2026-12-25 起读除外区，方法名沿用）。</summary>
         public static int GraveCopies(GameCore core, Player me, string name)
-            => (core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>())
+            => (core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>())
                 .Count(c => c != null && NameOf(c) == name);
 
-        /// <summary>回收在手：己方手牌里有归根（本组唯一的「墓→手」入口）。</summary>
+        /// <summary>回收在手：己方手牌里有归根（本组唯一的「除外区→手」入口）。</summary>
         public static bool ReturnInHand(GameCore core, Player me)
             => HandCopies(core, me, NameReturn) > 0;
 
-        /// <summary>key 牌的「手外可用张数」（2026-12-04 用户口径）：**有回收在手时，元素池/墓地里的
-        /// 同名 key 记作仍存在**——牺牲把元素池送墓、归根把墓地整批回手，池里那份只是绕了一圈，不算丢。
+        /// <summary>key 牌的「手外可用张数」（2026-12-04 用户口径）：**有回收在手时，元素池/除外区里的
+        /// 同名 key 记作仍存在**——原「牺牲把元素池送墓、归根把墓地整批回手」；2026-12-25 墓地移除后读除外区，
+        /// 池里那份是否还能绕回来取决于牺牲是否回归，判据本身不动。
         /// 本条只对**终端**阿格洛斯生效：沃土/小精灵/归根必须从手牌打出，池里那份在本回合的固定序里
         /// 捞不回来（归根排在它们之后），仍按手牌计数。</summary>
         public static int KeyCopiesOutsideHand(GameCore core, Player me, string name)
@@ -603,13 +611,14 @@ namespace CardCore.AI
             => M1Window(core, me) && StartupKeyReady(core, me);
 
         /// <summary>T6 key：阿格洛斯在元素池里（Payoff option 的池侧材料判据同源）。
-        /// 2026-12-04 用户口径：**有归根在手时，墓里的阿格洛斯也算存在**（归根把墓地整批回手）；
+        /// 2026-12-04 用户口径：**有归根在手时，除外区里的阿格洛斯也算存在**（归根把除外区整批回手；原「墓里/墓地」，2026-12-25 改）；
         /// 手牌那份仍不算——2026-12-01 实测「手里有阿格洛斯 + 归根」放宽会让固定线在弱局里空转，已回退。</summary>
         public static bool T6KeyReady(GameCore core, Player me)
             => HasPantherInPool(core, me)
                || (ReturnInHand(core, me) && HasPantherInGrave(core, me));
 
-        /// <summary>牺牲技能张数上限（原样提取自策略 HeroSkillTargetCap）：
+        /// <summary>献祭张数上限（原样提取自策略 HeroSkillTargetCap——该 override 已随 2026-12-25 英雄技能退役删除；
+        /// 本方法只剩只读消费方 GreenOptionExecutor.PlanPayoffSacrifice / GreenStepTeacher.PlanM3，用于候选截断预估）：
         /// tScale≤1 先手 1/后手 2；tScale==3 或 <7 全献（-1）；tScale≥7 按「归根+阿格洛斯费用缺口」算。</summary>
         public static int SacrificeCap(GameCore core, Player me)
         {
@@ -698,7 +707,9 @@ namespace CardCore.AI
             return keep != null && keep.Contains(card) ? 1 : 0;
         }
 
-        // ===== P0 引导 / P7 弃牌保留（2026-12-04 晚，§16 问题清单） =====
+        // ===== P0 引导（2026-12-04 晚，§16 问题清单）=====
+        // P7 弃牌保留判据 IsHandKeepForDiscard 已于 2026-12-25 定稿版随「彻底取消手牌上限」删除
+        //（消费方 LegalActionEnumerator.ApplyGreenDiscardKeep 同批退役）。
 
         /// <summary>P0 引导判据（2026-12-04）：绿 T5 窗口是否该把「沃土」摆到模型面前。
         /// 只在**刻度 5 的第一动作**生效（先手全局 T5 / 后手全局 T6），且同时满足：
@@ -764,26 +775,8 @@ namespace CardCore.AI
             return core.ElementPool.GetLandCap(me) > TotalLands(core, me);
         }
 
-        /// <summary>P0 引导·第三段（2026-12-05）：T5 窗口先强制「牺牲」这一动作。
-        /// 理由：牺牲（HeroSkill）与合并行同时可出时，策略会把动作对拆开——先献后铺地/先归根后献都必空
-        /// （§16 P6；旧日志 24/44 裸牺牲后把归根铺成地）。**不露合并行**——合并行在池 10 被引擎
-        /// Rejected（§19.2 断点②：献了但归根没在一次 Apply 内结算），裸牺牲 + 下一次决策的归根行才可靠。
-        /// 判据：刻度 5 ∧ 归根在手 ∧ 本回合还没归根 ∧ 池地够献（先手 11 / 后手 10）。
-        /// 本段只在牺牲行存在时生效；不在表里（无材料/被闸）→ 回全表。</summary>
-        public static bool SacrificeGuideWanted(GameCore core, Player me)
-        {
-            // 2026-12-06：只在 GuideMode=2 生效；GuideMode=3（只教 M1/M2）时 T5 献祭不引导。
-            if (GuideMode != 2) return false;
-            if (core?.TurnEngine == null || me == null) return false;
-            if (!IsLoopDeck(core, me)) return false;
-            if (TurnScale(core, me) != 5) return false;
-            if (!ReturnInHand(core, me)) return false;
-            if (ReferenceEquals(ReturnCastPlayer, me)
-                && ReturnCastTurn == core.TurnEngine.TurnNumber) return false;
-            if (SacrificeCastTurn == core.TurnEngine.TurnNumber) return false; // 本回合已献过：不再引导第二次
-            int need = ReferenceEquals(core.Player1, me) ? 11 : 10;
-            return TotalLands(core, me) >= need;
-        }
+        // P0 引导·第三段（2026-12-05：T5 窗口先强制「牺牲」动作，SacrificeGuideWanted）已随 2026-12-25
+        // 英雄技能退役删除——它只收 HeroSkill 行，LAE 不再枚举该行，段判据与收表分支同批退役。
 
         /// <summary>P0 引导·M1 段（2026-12-05）：刻度 1（先手 T1 / 后手 T2）把 M1 option 摆到模型面前。
         /// M1 的固定线（先手：1 地→精灵→献 1→精灵#2；后手：2 地→精灵×2→献 2→沃土）由
@@ -817,7 +810,8 @@ namespace CardCore.AI
         }
 
         /// <summary>P0 引导·第四段（2026-12-05）：裸牺牲后（池已清空）、本回合还没归根 → 只露归根行。
-        /// 这是「牺牲 + 归根」动作对的第二半；池 0 时没有别的正收益动作，强制归根把献掉的池牌整批捞回。
+        /// 这是「牺牲 + 归根」动作对的第二半；池 0 时没有别的正收益动作，强制归根把送进除外区的牌整批捞回
+        /// （2026-12-25：英雄技能退役后「献清池」不再发生，本段实际只在池被其它效果清空时触发）。
         /// 归根已打 / 付不出 → 本段不生效、回全表。</summary>
         public static bool ReturnGuideWanted(GameCore core, Player me)
         {
@@ -841,17 +835,5 @@ namespace CardCore.AI
                      && ReturnCastTurn == core.TurnEngine.TurnNumber);
         }
 
-        /// <summary>P7（2026-12-04）：手牌上限弃牌的「保留」判据（与 keep 集单源）。
-        /// 手牌超上限时优先弃非保留牌；保留 = 当前段 keep 集 ∪ 任意沃土（地牌上限 +2 的唯一来源）
-        /// ∪ 手里最后一张归根/阿格洛斯。非「永不可弃」——非保留牌不够张数时仍会露出保留行兜底。</summary>
-        public static bool IsHandKeepForDiscard(GameCore core, Player me, Card card, HashSet<Card> keep)
-        {
-            if (card == null) return false;
-            if (keep != null && keep.Contains(card)) return true;
-            string name = NameOf(card);
-            if (name == NameBloom) return true;
-            if (name == NameReturn || name == NamePanther) return HandCopies(core, me, name) <= 1;
-            return false;
-        }
     }
 }

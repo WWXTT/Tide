@@ -139,6 +139,7 @@ namespace CardCore.Tools
                 // ---- CardData ----
                 ("CardData", "ID"), ("CardData", "Supertype"), ("CardData", "CardName"),
                 ("CardData", "Illustration"), ("CardData", "Life"), ("CardData", "Power"),
+                ("CardData", "Stamina"), // 体力数据层（2026-12-25 定稿版）：CardData_Stamina=1930654898（StableTag 配方，TagTable 已手工写入）
                 ("CardData", "Cost"), ("CardData", "Effects"), ("CardData", "CreationTicks"),
                 ("CardData", "Tags"), ("CardData", "Keywords"),
 
@@ -173,7 +174,9 @@ namespace CardCore.Tools
 
                 // ---- RuntimeCardState ----
                 ("RuntimeCardState", "ID"), ("RuntimeCardState", "Power"), ("RuntimeCardState", "Life"),
-                ("RuntimeCardState", "MaxLife"), ("RuntimeCardState", "BaseCost"), ("RuntimeCardState", "CostModifier"),
+                ("RuntimeCardState", "MaxLife"), ("RuntimeCardState", "Stamina"), ("RuntimeCardState", "MaxStamina"),
+                // ↑ 体力数据层（2026-12-25）：RCS_Stamina=145781861 / RCS_MaxStamina=192648151（短别名 RuntimeCardState→RCS，StableTag 配方）
+                ("RuntimeCardState", "BaseCost"), ("RuntimeCardState", "CostModifier"),
                 ("RuntimeCardState", "Armor"), ("RuntimeCardState", "DamagePrevention"),
                 ("RuntimeCardState", "IsTapped"), ("RuntimeCardState", "IsFrozen"),
                 ("RuntimeCardState", "IsNegated"), ("RuntimeCardState", "IsNullified"),
@@ -248,7 +251,7 @@ namespace CardCore.Tools
                 ("PlayerState", "GraveyardCount"), ("PlayerState", "ExileCount"),
                 // 角色指示物（2026-10-10 角色参战遗留收口：角色攻击弹药等 Player 层指示物同步）
                 ("PlayerState", "Counters"),
-                ("PlayerState", "HeroSkillEffectIndex"), // 2026-12-15 技能预选主动效果序号（错数=按首条兼容）
+                // PlayerState.HeroSkillEffectIndex 已随 2026-12-25 定稿版移除角色技能系统删除（TagTable 常量同批手工删）
 
                 // ---- M1 网络协议（2026-09-10，详见 根目录 网络协议.md）----
 
@@ -273,6 +276,8 @@ namespace CardCore.Tools
                 ("MsgGameStateSync", "Hands"), ("MsgGameStateSync", "StackV2"),
                 ("MsgGameStateSync", "RevealedZoneCards"), // 展示卡·信息轴（2026-10-31 阶段D：手工定值退役并入哈希）
                 ("MsgGameStateSync", "TurnSecondsLeft"), // v14 服务器权威回合计时（HUD 可用时间倒计时）
+                ("MsgGameStateSync", "ChargeLocks"), // v22 蓄力锁格（2026-12-25 定稿版「蓄力预警」）
+                ("NetChargeLock", "Charger"), ("NetChargeLock", "CellX"), ("NetChargeLock", "CellZ"), ("NetChargeLock", "Keywords"),
 
                 // ---- StackItemDTO（栈条目：EffectInstance 投影。EffectDisplayName/旧 Stack 字段
                 //      已删（2026-09-22 线上去文本，墓碑 2026-10-10 清理）；显示名客户端按 EffectId 查表）----
@@ -299,10 +304,13 @@ namespace CardCore.Tools
                 ("MsgIntentAddToElementPool", "ModeIndex"), // 抉择放地模式（2026-10-31 阶段D：手工定值退役并入哈希）
                 ("MsgIntentDeclareAttack", "Attacker"), ("MsgIntentDeclareAttack", "Target"),
                 ("MsgIntentDeclareBlock", "Blocker"), ("MsgIntentDeclareBlock", "Attacker"),
+                // v22（2026-12-25 定稿版体力规则）：移动 / 蓄力宣言
+                ("MsgIntentMoveUnit", "Unit"), ("MsgIntentMoveUnit", "CellX"), ("MsgIntentMoveUnit", "CellZ"),
+                ("MsgIntentDeclareCharge", "Charger"), ("MsgIntentDeclareCharge", "CellX"), ("MsgIntentDeclareCharge", "CellZ"),
                 ("MsgIntentActivateEffect", "SourceCardRuntimeId"), ("MsgIntentActivateEffect", "EffectId"),
                 ("MsgIntentActivateEffect", "Targets"), ("MsgIntentActivateEffect", "PaidBoost"),
                 ("MsgIntentActivateEffect", "References"), // 参照选位（2026-11-08 目标选择重构·协议 v10）
-                ("MsgIntentActivateHeroSkill", "EffectIndex"),
+                // MsgIntentActivateHeroSkill（EffectIndex）已随 2026-12-25 移除角色技能系统删除（NetworkMessageType 位 112 留墓碑）
 
                 // ---- 反问请求/应答 ----
                 ("MsgSelectRequest", "RequestId"), ("MsgSelectRequest", "ChooserSeat"),
@@ -335,8 +343,7 @@ namespace CardCore.Tools
                 ("NetDeckDigest", "TokenSig"), // 2026-10-29 P9b 衍生物区/槽绑定摘要（协议 v5）
                 ("NetDeckDigest", "ContentSig"), // 2026-11-05 ID 冻结收口：卡/效果层内容指纹摘要（协议 v8）
                 ("MsgDeckSubmit", "DeckName"), ("MsgDeckSubmit", "CardIds"), ("MsgDeckSubmit", "Digest"),
-                ("MsgDeckSubmit", "SkillCardId"), // 英雄技能标记卡（2026-10-31 阶段D：手工定值退役并入哈希；不参与 Digest）
-                ("MsgDeckSubmit", "SkillEffectIndex"), // 2026-12-15 技能预选主动效果序号
+                // MsgDeckSubmit.SkillCardId / SkillEffectIndex 已随 2026-12-25 移除角色技能系统删除
                 ("MsgDeckSubmit", "TokenCardIds"), ("MsgDeckSubmit", "TokenBindings"), // P9b 两块（协议 v5）
                 ("MsgDeckSubmit", "AddedCards"), ("MsgDeckSubmit", "AddedEffects"),
                 ("MsgDeckSubmit", "AddedRows"), // v11 自建内容三载荷（当时手加未登记——S5 补登）
@@ -358,8 +365,8 @@ namespace CardCore.Tools
                 ("MsgMatchSummary", "OpponentName"), ("MsgMatchSummary", "OpponentOpenId"),
                 ("MsgMatchSummary", "Win"), ("MsgMatchSummary", "OwnDeckName"),
                 ("MsgMatchSummary", "OpponentDeckName"), ("MsgMatchSummary", "OpponentCardIds"),
-                ("MsgMatchSummary", "OpponentSkillCardId"), ("MsgMatchSummary", "OpponentTokenCardIds"),
-                ("MsgMatchSummary", "OpponentSkillEffectIndex"), // 2026-12-15 对手技能预选效果序号（导入卡组同口径）
+                ("MsgMatchSummary", "OpponentTokenCardIds"),
+                // MsgMatchSummary.OpponentSkillCardId / OpponentSkillEffectIndex 已随 2026-12-25 移除角色技能系统删除
                 ("MsgMatchSummary", "OpponentTokenBindings"), ("MsgMatchSummary", "Cards"),
                 ("MsgMatchSummary", "Effects"), ("MsgMatchSummary", "AtomRows"),
                 ("MsgMatchSummary", "Log"),

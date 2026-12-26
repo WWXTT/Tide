@@ -109,7 +109,7 @@ namespace CardCore
         public static ITargetSelector Current { get; set; }
 
         /// <summary>AI 候选排序钩子（2026-11-01）：仅 AI/无头自动选择路径生效——AutoSelect 取前 N 前
-        /// 先由钩子重排候选（策略决定：解横置选最高攻、代价选低攻/已横置、加攻集中同一生物……）。
+        /// 先由钩子重排候选（策略决定：解体力选最高攻、代价选低攻/力竭、加攻集中同一生物……）。
         /// 由 SimpleAI 在自己回合开始时注入（闭包到当回合策略）；null=保持原序（旧行为）。
         /// 返回 null/空 = 不改动。</summary>
         public static Func<TargetSelectionRequest, List<Entity>> AiOrder { get; set; }

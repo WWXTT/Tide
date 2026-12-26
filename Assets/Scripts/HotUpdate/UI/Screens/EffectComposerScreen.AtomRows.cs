@@ -157,7 +157,7 @@ namespace SynergyUI
             }
         }
         /// <summary>数量档判定用有效轴（2026-11-30 阶段2 单源化；2026-12-02 全取不钉域）：resolver 轴
-        ///（实例域→行域、极性折叠——与显示/运行时候选同源）；全域只看区域（战场/手牌 vs 牌库/墓地/
+        ///（实例域→行域、极性折叠——与显示/运行时候选同源）；全域只看区域（战场/手牌 vs 牌库/
         /// 除外区/元素池），侧别收窄不改区域。</summary>
         private static TargetAxis CountAxisOf(AtomicEffectConfig cfg, AtomicEffectEntry atom)
             => EffectDomainResolver.Resolve(cfg, atom).Axis;
@@ -173,7 +173,7 @@ namespace SynergyUI
         /// 2026-11-14 动态数量（用户定案）：dd-num 在 1/2/3/全部 之外增「动态」档——仅**主干原子**
         /// 开放（allowDynamic=true 由槽位传入；奖励/代价原子不收）；动态=任意数量目标窗（1..候选数），
         /// 费用=基准×实际目标数（不享数量档减免）。选中时若效果还是自动，自动切「主动」并提示
-        /// （动态必须发动时计费；结界/光环/引擎钉档拒绝）。allowDynamic=false 不出现该档。
+        /// （动态必须发动时计费；建筑/光环/引擎钉档拒绝）。allowDynamic=false 不出现该档。
         /// 2026-11-29 代价门数量收口（用户定案）：代价原子推导价必须 ≤CostDiscountCap(3)——代价=消灭
         /// 目标数量恒 1（单原子价 3 已是上限，多目标无价差）；造成伤害的数值上限 3 在参数编辑器收口
         /// （见 BindRewardValueInput，EffectComposerScreen.RewardSlot.cs）。
@@ -216,7 +216,7 @@ namespace SynergyUI
             }
 
             // 「全部」档开放面（2026-12-02 用户定案：全取=全部列出的 Domain）：域含至少一个面积
-            // selector（战场/手牌/墓地/除外区/元素池）且**不含牌库 selector** 即允许 1/2/3/全部；
+            // selector（战场/手牌/除外区/元素池）且**不含牌库 selector** 即允许 1/2/3/全部；
             // 角色 selector 不阻断且纳入全取（旧「执行期剔角色实体」退役——不希望命中的旧卡
             // 由数据拆原子修正）；牌库 selector 直接阻断（整库全取超模，拆原子表达）。
             // 见 TargetAxisRules.AllowsAllTarget。指示物/关键词/一般效果同口径。
@@ -227,7 +227,7 @@ namespace SynergyUI
             // 动态数量开放面（2026-11-14）：主干原子（槽位 allowDynamic）+ 非召唤行
             //（召唤数量由 derivative 行的 value 输入承载——不是 target count 档）。无域行不显示本面板，无需行标拦全取。
             // 是否「主动效果」不在选项面拦——选中动态时若效果还是自动，自动切主动并提示
-            //（动态数量必须发动时计费；结界宿主的宿主形状闸仍会拒绝）。
+            //（动态数量必须发动时计费；建筑宿主的宿主形状闸仍会拒绝）。
             bool summonRow = cfg.EnumName == nameof(AtomicEffectType.SummonToken);
             bool dynamicAllowed = allowDynamic && !summonRow
                                   && !IsAuraMode(_mode) // 光环载体入场即生效，无发动时计费
@@ -275,7 +275,7 @@ namespace SynergyUI
             if (!allowsAll && atom.count == 0)
             {
                 Debug.LogWarning($"[EffectComposer] 原子 {cfg.EnumName}（{atom.refId}）不可开「全部」档"
-                               + "（全取需至少一个战场/手牌/墓地/除外区/元素池 selector，且不得含牌库 selector"
+                               + "（全取需至少一个战场/手牌/除外区/元素池 selector，且不得含牌库 selector"
                                + "——2026-12-02 定案）：数量已收为 1");
                 atom.count = 1;
             }
@@ -332,7 +332,7 @@ namespace SynergyUI
                 optionDesc: v => v switch
                 {
                     AtomicEffectInstance.DynamicTargetCount =>
-                        "动态数量：发动时弹窗自由选 1~候选数个目标，选几个就收几份基础费（1:1，不享数量档减免）；仅主动效果（法术/主动技能）可用。",
+                        "动态数量：发动时弹窗自由选 1~候选数个目标，选几个就收几份基础费（1:1，不享数量档减免）；仅主动效果（奇迹/主动技能）可用。",
                     0 => "域内全取：不弹窗，取全部列出的 Domain（面积域+角色；牌库域不可全取；费用 3 倍）。",
                     1 => "发动时弹窗由你选 1 个目标（基础价）。",
                     2 => "弹窗由你选 2 个目标（费用 1.5 倍）。",
@@ -483,7 +483,7 @@ namespace SynergyUI
             if (ddDefer != null) ddDefer.interactable = !hiddenDomain && atom.rand != 1 && !whole && !dynamic;
         }
         /// <summary>每原子引用卡行（derivative）——按原子表「参数」列分流：
-        /// CardRef（召唤衍生物）＝「选择卡牌」控件（点按开搜索+列表弹层，生物/结界模板
+        /// CardRef（召唤衍生物）＝「选择卡牌」控件（点按开搜索+列表弹层，生物/建筑模板
         /// ——2026-11-18 放宽），选中写卡 ID 进 str、已选显卡名缩略；
         /// CardRef 的变形/模拟（2026-10-30 定案·2026-11-08 落地）＝行隐藏——引用卡与发动时机
         /// 都在卡牌合成界面设置（本屏动态主干提示已注明），效果组合期不填；

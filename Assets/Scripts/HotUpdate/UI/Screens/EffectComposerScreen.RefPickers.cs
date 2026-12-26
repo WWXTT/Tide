@@ -73,9 +73,9 @@ namespace SynergyUI
             BindInputFieldTap(idField, () => OpenCardRefPicker(atom, creatureOnly,
                 () => RefreshCardRefField(idField, atom.str, creatureOnly)));
             UiKit.Described(idField, creatureOnly
-                ? "选择卡牌（召唤衍生物）：指向一张真实生物/结界卡——实例=该卡全参数复制、恒落战场。"
+                ? "选择卡牌（召唤衍生物）：指向一张真实生物/建筑卡——实例=该卡全参数复制、恒落战场。"
                   + "未选则保存被拦（与装载期校验同口径）。"
-                : "选择卡牌（变形/模拟/诅咒/祝福载荷）：指向一张真实生物或结界卡——选中写卡 ID 进原子。"
+                : "选择卡牌（变形/模拟/诅咒/祝福载荷）：指向一张真实生物或建筑卡——选中写卡 ID 进原子。"
                   + "未选则保存被拦（与装载期校验同口径）。");
         }
 
@@ -88,12 +88,12 @@ namespace SynergyUI
                 : "");
             if (field.placeholder is TMP_Text ph)
                 ph.text = string.IsNullOrEmpty(str)
-                    ? (creatureOnly ? "（未选——点此选择生物/结界卡）" : "（未选——点此选择生物/结界卡）")
+                    ? (creatureOnly ? "（未选——点此选择生物/建筑卡）" : "（未选——点此选择生物/建筑卡）")
                     : (picked == null ? $"[断链] {str}" : $"（点此重选·现 {str}）");
         }
 
         /// <summary>卡牌选择弹层（2026-10-31 阶段C；2026-11-18 放宽）：
-        /// 召唤/变形模板可生物或结界；模板不再排除衍生物模板/教学/训练，费用不再要求 ≥1；
+        /// 召唤/变形模板可生物或建筑；模板不再排除衍生物模板/教学/训练，费用不再要求 ≥1；
         /// 仍要求不带代价且不嵌套引用卡槽（TokenTemplateCandidateOk 单源）。</summary>
         private UiKit.Modal _cardRefModal;
 
@@ -102,7 +102,7 @@ namespace SynergyUI
             if (_cardRefModal != null) { _cardRefModal.Close(); _cardRefModal = null; } // 重复点开=换卡窗
             bool tokenSlotAtom = IsSummonTokenEntry(atom) || IsGrantMorphEntry(atom);
             var rowName = AtomicEffectTable.GetByHashId(atom?.refId)?.DisplayName ?? "引用卡";
-            var modal = UiKit.ModalBox(Root, $"选择卡牌——{rowName}（{(tokenSlotAtom ? "生物/结界" : (creatureOnly ? "仅生物" : "生物/结界"))}）",
+            var modal = UiKit.ModalBox(Root, $"选择卡牌——{rowName}（{(tokenSlotAtom ? "生物/建筑" : (creatureOnly ? "仅生物" : "生物/建筑"))}）",
                 width: 660f, height: 600f);
             _cardRefModal = modal;
 
@@ -345,7 +345,7 @@ namespace SynergyUI
         private static string CardRefMetaOf(CardData card)
             => card.Supertype == Cardtype.Creature
                 ? $"生物 {(card.Power.HasValue ? card.Power.Value.ToString() : "?")}/{(card.Life.HasValue ? card.Life.Value.ToString() : "?")}"
-                : card.Supertype == Cardtype.Enchantment ? "结界" : card.Supertype.ToString();
+                : card.Supertype == Cardtype.Enchantment ? "建筑" : card.Supertype.ToString();
 
         // ======================================== 分支奖励效果（2026-11-07 分支奖励效果化） ========================================
 

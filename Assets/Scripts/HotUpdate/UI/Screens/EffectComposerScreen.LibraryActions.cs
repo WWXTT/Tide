@@ -121,11 +121,11 @@ namespace SynergyUI
                 "有限分支：一颗主干原子加一个局面门槛，当前局面达标时发放 Then 奖励——不达标不奖励也不惩罚（奖励免费）");
             MakeModeChip(ComposeMode.LinkAura,
                 "连接光环：只放增益条目（属性/关键词），效果挂在连接箭头指向的单位上——箭头必选（至少一支），在光环槽底部选；"
-                + "载体可为生物/结界（2026-12-13）");
+                + "载体可为生物/建筑（2026-12-13）");
             MakeModeChip(ComposeMode.RangeAura,
                 "范围光环：挂一条仪典或属性降低条目持续生效——卡组可带多张同名（添加仅弹窗警告），"
                 + "场上同名光环生效时双方都无法使用带该光环的卡；"
-                + "载体可为生物/结界（2026-12-03）；作用面随极性钉死（增益仅己方、减益仅对方），属性降低双方可叠加");
+                + "载体可为生物/建筑（2026-12-03）；作用面随极性钉死（增益仅己方、减益仅对方），属性降低双方可叠加");
 
             // 卡编辑模式提示（常驻节点按名绑定——非编辑时隐藏；新建才定宽，烘焙宽以节点为准）
             bool tagExisted = _modeBar.Find("editing-tag") != null;
@@ -220,8 +220,8 @@ namespace SynergyUI
                     if (s.atomic != null
                         && !(s.atomic.branch != null
                              && (BranchSettleKind)s.atomic.branch.settle == BranchSettleKind.Engine
-                             && (BranchEngineKind)s.atomic.branch.engine == BranchEngineKind.DeathToll))
-                        s.atomic.branch = null; // 2026-11-10：DeathToll 增幅标记保留
+                             ))
+                        s.atomic.branch = null; // 2026-12-26：死亡计数开关清除——引擎载荷一律剥除
                 }
                 kept.Add(s);
             }

@@ -59,6 +59,28 @@ namespace CardCore.Network
         /// 负数=无计时（未开局/终局）。</summary>
         [MemoryPackOrder(TagTable.MGSS_TurnSecondsLeft)]
         public int TurnSecondsLeft = -1;
+
+        /// <summary>蓄力锁格（2026-12-25 定稿版「蓄力预警」，协议 v22）：当前全部待结算蓄力——客户端据此
+        /// 高亮预警（红环，锁格不锁人）。空数组=无蓄力。</summary>
+        [MemoryPackOrder(TagTable.MGSS_ChargeLocks)]
+        public NetChargeLock[] ChargeLocks;
+    }
+
+    /// <summary>蓄力锁格条目（快照）：蓄力者、锁定格、承载的重型关键词（逗号分隔）。</summary>
+    [MemoryPackable]
+    public partial class NetChargeLock
+    {
+        [MemoryPackOrder(TagTable.NCL_Charger)]
+        public NetEntityRef Charger;
+
+        [MemoryPackOrder(TagTable.NCL_CellX)]
+        public int CellX;
+
+        [MemoryPackOrder(TagTable.NCL_CellZ)]
+        public int CellZ;
+
+        [MemoryPackOrder(TagTable.NCL_Keywords)]
+        public string Keywords;
     }
 
     /// <summary>玩家状态（公开面 + 己方私密面经 Hands 单独承载）。</summary>
@@ -110,14 +132,11 @@ namespace CardCore.Network
         /// 键排序后序列化（字节稳定，同卡侧 ToSortedCardState 口径）。</summary>
         [MemoryPackOrder(TagTable.PS_Counters)]
         public CounterEntryDTO[] Counters;
-
-        /// <summary>英雄技能预选主动效果序号（0 基准，序=主动效果序；2026-12-15）。</summary>
-        [MemoryPackOrder(TagTable.PS_HeroSkillEffectIndex)]
-        public int HeroSkillEffectIndex;
+        // HeroSkillEffectIndex 已随 2026-12-25 定稿版移除角色技能系统删除（协议 v22）
     }
 
     /// <summary>栈条目：栈上是 EffectInstance（源卡+目标+modeIndex），不是效果定义。
-    /// 法术效果的归因 Source=Player（GameActions 定案）——NetEntityRef 双轨天然覆盖。</summary>
+    /// 奇迹效果的归因 Source=Player（GameActions 定案）——NetEntityRef 双轨天然覆盖。</summary>
     [MemoryPackable]
     public partial class StackItemDTO
     {

@@ -14,7 +14,7 @@ namespace SynergyUI
         Barrier,
     }
 
-    /// <summary>对象池里的世界跟随读数（角色生命=文本标签；生物攻血/结界耐久=ACard 风格图标徽章，
+    /// <summary>对象池里的世界跟随读数（角色生命=文本标签；生物攻血/建筑耐久=ACard 风格图标徽章，
     /// 2026-12-14）。界面件来自烘焙 prefab WorldStatLabel / WorldStatBadge，代码只取件/改文字/换
     /// 徽章底图/投影；不运行时拼 UI 节点。</summary>
     public sealed class BattleWorldStatLabel
@@ -22,7 +22,7 @@ namespace SynergyUI
         internal RectTransform Rect;
         internal TMP_Text Text;
         internal GameObject Root;
-        internal Image Plate;           // 徽章底图（生物攻血/结界耐久；角色文本标签=null）
+        internal Image Plate;           // 徽章底图（生物攻血/建筑耐久；角色文本标签=null）
         internal bool IsBadge;
         internal Func<Vector3?> Anchor;
         internal Vector2 Offset;
@@ -111,13 +111,13 @@ namespace SynergyUI
     }
 
     /// <summary>
-    /// 战场世界跟随 UI（2026-12-14）：把原先平铺/头顶的 3D 显示（角色 HP、生物攻血、结界耐久、
+    /// 战场世界跟随 UI（2026-12-14）：把原先平铺/头顶的 3D 显示（角色 HP、生物攻血、建筑耐久、
     /// 攻/发动/守卫三按钮）改成 BattleUI 内的 uGUI 跟随层。所有标签与按钮走对象池：
     /// 单位/角色离场归还，复用不 Destroy/Instantiate；每帧把世界锚点投到对应层局部坐标。
     /// 2026-12-15 分层：属性读数在 world-ui-layer，功能按钮在独立的 world-action-layer
     ///（BattleUI 根下紧跟 world-ui-layer 的兄弟层，烘焙保证绘制在属性值上方；缺层回落旧层兼容）。
     /// 世界锚点由 BattleFieldView 提供（单位 wrapper / 角色柱 / 头顶高度），界面件只读。
-    /// 2026-12-14 追加：生物攻血/结界耐久改用 WorldStatBadge（StatPlate_* 底图 + 数字），
+    /// 2026-12-14 追加：生物攻血/建筑耐久改用 WorldStatBadge（StatPlate_* 底图 + 数字），
     /// 角色生命仍用 WorldStatLabel（长文本）。两类共用 _statActive 投影队列、各回各的池。
     /// 2026-12-14：WorldStatBadge 外框由 56 缩到 28（数字字号不变），避免攻/血/耐久徽章相互重叠。
     /// </summary>
@@ -257,7 +257,7 @@ namespace SynergyUI
             return s;
         }
 
-        /// <summary>生物攻血/结界耐久徽章（WorldStatBadge 池；ACard 的 StatPlate_* 底图 + 数字）。
+        /// <summary>生物攻血/建筑耐久徽章（WorldStatBadge 池；ACard 的 StatPlate_* 底图 + 数字）。
         /// 徽章 prefab 缺失时降级到文本标签，保证数字仍显示（图标缺失只丢视觉）。</summary>
         public static BattleWorldStatLabel AcquireBadge(BattleStatKind kind, Func<Vector3?> anchor, Vector2 offset = default)
         {

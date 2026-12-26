@@ -268,16 +268,6 @@ namespace CardCore.Editor
                 },
                 b => new Entity[] { b.Made[0], b.Made[1] });
 
-            // G8 暴击（战斗翻倍，效果不吃）
-            DamageChainGolden(core, p1, p2, "暴击战斗翻倍", true, 3,
-                b =>
-                {
-                    var s = b.Make(p1, "暴攻", 3, 5);
-                    s.AddKeyword(KeywordRules.Crit, CardCore.KeywordLane.Status);
-                    b.Make(p2, "暴靶", 2, 8);
-                },
-                b => new Entity[] { b.Made[0], b.Made[1] });
-
             // G9 巨构钳 1（原无实体；2026-12-03 更名+关键词化，表行 6c38edaa ID 冻结沿用）
             DamageChainGolden(core, p1, p2, "巨构钳1", false, 5,
                 b =>
@@ -328,8 +318,8 @@ namespace CardCore.Editor
                 },
                 b => new Entity[] { b.Made[0], b.Made[1] });
 
-            // G13 结界耐久
-            DamageChainGolden(core, p1, p2, "结界耐久", false, 3,
+            // G13 建筑耐久
+            DamageChainGolden(core, p1, p2, "建筑耐久", false, 3,
                 b =>
                 {
                     b.Make(p1, "界攻", 3, 5);
@@ -462,31 +452,6 @@ namespace CardCore.Editor
 
         private static void TestDamageChainRecordedDiffs(GameCore core, Player p1, Player p2)
         {
-            // D1 暴击×减半取整（§2.4）：Legacy=减半(ceil)→暴击翻倍；Chain=暴击→减半(ceil)
-            //   3 点：L ceil(3/2)=2→4；C 3→6→3。
-            ResetDamageChainField(core, p1, p2);
-            var dA1 = new DamageChainBoard { Core = core, P1 = p1, P2 = p2 };
-            var critL = dA1.Make(p1, "取整攻", 3, 5);
-            critL.AddKeyword(KeywordRules.Crit, CardCore.KeywordLane.Status);
-            var halfL = dA1.Make(p2, "取整靶", 2, 8);
-            halfL.AddCounters(CounterRules.HalveShieldCounter, 1);
-            int dealtL = KeywordRules.ApplyDamageLegacy(critL, halfL, 3, true);
-            core.SBAEngine.ExecuteAll();
-
-            ResetDamageChainField(core, p1, p2);
-            var dA2 = new DamageChainBoard { Core = core, P1 = p1, P2 = p2 };
-            var critC = dA2.Make(p1, "取整攻", 3, 5);
-            critC.AddKeyword(KeywordRules.Crit, CardCore.KeywordLane.Status);
-            var halfC = dA2.Make(p2, "取整靶", 2, 8);
-            halfC.AddCounters(CounterRules.HalveShieldCounter, 1);
-            int dealtC = ChainDamageResolver.Instance.Resolve(new DamageRequest
-            {
-                Source = critC, Target = halfC, Amount = 3, Kind = DamageKind.Combat, Tags = DamageTags.None,
-            }, ChainDamageResolver.OneBouncePolicy()).Dealt;
-
-            Assert(dealtL == 4 && dealtC == 3,
-                   $"伤害链差异记录①（§2.4 已裁决：Amplify 先于 Prevent）：暴击×减半 L={dealtL}（减半→翻倍） C={dealtC}（翻倍→减半）");
-
             // D2 守护改写后不重跑替代：替代件只匹配「目标为卡」——Legacy 守护递归整段重入
             //（改写后目标=守护者卡→替代再命中钳 2）；Chain Redirect 不重跑 Replace（吃满 5）。
             var cap = new CardTargetCapReplacement();
@@ -528,7 +493,7 @@ namespace CardCore.Editor
             var d3Live = dC1.Make(p2, "替死活靶", 2, 5);
             var d3Corpse = dC1.Make(p2, "替死尸", 2, 5);
             KeywordRules.ApplyDamageLegacy(p1, d3Corpse, 99, false); // 预杀
-            core.SBAEngine.ExecuteAll(); // 尸体先行入墓（否则链内 checkpoint 送墓的 CardDestroyEvent 会进录制窗口——非伤害路径事件）
+            core.SBAEngine.ExecuteAll(); // 尸体先行入除外区（否则链内 checkpoint 送除外区的 CardDestroyEvent 会进录制窗口——非伤害路径事件）
             var retarget = new RetargetToReplacement(d3Corpse);
             core.ReplacementEngine.RegisterReplacementEffect(retarget, typeof(DamageEvent));
             try
@@ -748,7 +713,7 @@ namespace CardCore.Editor
                    $"伤害链C10：溅射边内受害者报复收敛（受害死={spVictim.IsAlive==false}，攻血={spAtk.GetLife()}（9−反噬5））");
 
             // C11 不连通（§8）：溅射伤害不再触发碾压——双关键词攻击者各边只打各自域、各目标恰一次。
-            //     邻格=结界（碾压不限类别照打；溅射池只选生物→池唯一候选=双池，RNG 确定化）
+            //     邻格=建筑（碾压不限类别照打；溅射池只选生物→池唯一候选=双池，RNG 确定化）
             ResetDamageChainField(core, p1, p2);
             var c11 = new DamageChainBoard { Core = core, P1 = p1, P2 = p2 };
             var dualAtk = c11.Make(p1, "双攻", 3, 9);
@@ -773,7 +738,7 @@ namespace CardCore.Editor
             int poolHits = DamageHitsOf(rec11, dualPool);
             Assert(neighborHits == 1 && poolHits == 1 && !dualPool.IsAlive
                    && dualNeighbor.GetCounterCount(CounterRules.DurabilityCounter) == dualDurBase - 3,
-                   $"伤害链C11：不连通——溅射不再触发碾压（结界邻格命中={neighborHits}（=1，碾压域），池靶命中={poolHits}（=1，仅溅射），结界耐久 {dualDurBase}→{dualNeighbor.GetCounterCount(CounterRules.DurabilityCounter)}（−3））");
+                   $"伤害链C11：不连通——溅射不再触发碾压（建筑邻格命中={neighborHits}（=1，碾压域），池靶命中={poolHits}（=1，仅溅射），建筑耐久 {dualDurBase}→{dualNeighbor.GetCounterCount(CounterRules.DurabilityCounter)}（−3））");
 
             // C12 碾压 Visited 去重：同一邻格重复出现在域快照中只打一次（每目标每链一次）
             ResetDamageChainField(core, p1, p2);
@@ -870,14 +835,6 @@ namespace CardCore.Editor
             // E3 高危关键词压制（§11.5：过载期间自动触发型关键词不触发；指示物不压）
             ResetDamageChainField(core, p1, p2);
             var e3 = new DamageChainBoard { Core = core, P1 = p1, P2 = p2 };
-            var critAtk = e3.Make(p1, "暴载", 3, 5);
-            critAtk.AddKeyword(KeywordRules.Crit, CardCore.KeywordLane.Status);
-            OverloadFixture(critAtk);
-            var critTgt = e3.Make(p2, "暴靶", 2, 8);
-            KeywordRules.ApplyDamageLegacy(critAtk, critTgt, 3, true);
-            Assert(critTgt.GetLife() == 5,
-                   $"过载E3a：过载暴击不翻倍（靶血={critTgt.GetLife()}（8−3，非 −6））");
-
             var stealAtk = e3.Make(p1, "吸载", 3, 5);
             stealAtk.AddKeyword(KeywordRules.Lifesteal, CardCore.KeywordLane.Status);
             OverloadFixture(stealAtk);

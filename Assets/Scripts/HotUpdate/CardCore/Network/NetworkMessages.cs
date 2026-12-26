@@ -26,10 +26,12 @@ namespace CardCore.Network
         SelectResponse = 109,        // 反问应答（MsgSelectResponse）
         DeckSubmit = 110,            // 开局握手：卡组提交（MsgDeckSubmit，见 网络协议.md §11）
         JoinRoom = 111,              // 会话层：进房分座/观战登记（MsgJoinRoom，见 网络协议.md §12）
-        IntentActivateHeroSkill = 112, // 英雄技能发动（MsgIntentActivateHeroSkill——2026-10-21 协议补课；离散位在会话层消息之后）
+        // 112 = 已删除（原 IntentActivateHeroSkill 英雄技能发动；2026-12-25 定稿版移除角色技能系统，号位不复用）
         // 113 = 已删除（原 IntentBuildCard 充能；2026-11-15 充能整链删除，号位不复用）
         TextResponse = 114,          // 文本反问应答（MsgTextResponse——2026-10-31 阶段C：卡名宣言开放集输入）
         RankedAck = 134,             // 上行：排位接受应答（MsgRankedAck——S8 排位：椅子位各自上报，双 true 服务器开局；上行段尾追加）
+        IntentMoveUnit = 138,        // 上行：移动（MsgIntentMoveUnit——2026-12-25 定稿版体力规则：消耗 1 点体力向相邻 1 格空位移动）
+        IntentDeclareCharge = 139,   // 上行：蓄力宣言（MsgIntentDeclareCharge——2026-12-25 定稿版「蓄力预警」：锁定格、下回合准备阶段结算）
 
         // ---- 下行（服务器→客户端）----
         SelectRequest = 115,         // 反问请求（MsgSelectRequest）
@@ -129,10 +131,12 @@ namespace CardCore.Network
             }
         }
 
-        /// <summary>intent 段（100..108 连续九连 + 离散位 112；分派口 NetRoom→对战通道同口径）。</summary>
+        /// <summary>intent 段（100..108 连续九连 + 离散位 138 移动 / 139 蓄力——2026-12-25 定稿版体力规则；
+        /// 112 已随移除角色技能系统删除）。</summary>
         public static bool IsIntent(NetworkMessageType type)
             => (type >= NetworkMessageType.IntentPlayCard && type <= NetworkMessageType.IntentConcede)
-               || type == NetworkMessageType.IntentActivateHeroSkill;
+               || type == NetworkMessageType.IntentMoveUnit
+               || type == NetworkMessageType.IntentDeclareCharge;
 
         public static bool IsRoom(NetworkMessageType type) => Of(type) == NetworkChannel.Room;
         public static bool IsBattle(NetworkMessageType type) => Of(type) == NetworkChannel.Battle;
@@ -203,10 +207,14 @@ namespace CardCore.Network
     ///（MsgSelectZoneGroup{Label,Start,Count}——服务端把引擎 TargetZoneGrouping 分组投影成连续段
     /// 下发，客户端选择窗同款分组渲染；null/空=不分组旧行为）。布局变更，新旧端互拒（无兼容层）。
     /// v21（2026-12-23 P4 双杀=平局）：MsgMatchSummary 新增 Draw（平局时 Win 恒 false——对局记录显示「平」、
-    /// 排位不记胜负）。布局变更，新旧端互拒（无兼容层）。</summary>
+    /// 排位不记胜负）。布局变更，新旧端互拒（无兼容层）。
+    /// v22（2026-12-25 定稿版）：移除角色技能系统——MsgIntentActivateHeroSkill(112) / MsgDeckSubmit.SkillCardId+SkillEffectIndex /
+    /// MsgMatchStart.OpponentSkillCardId+OpponentSkillEffectIndex / PlayerState.HeroSkillEffectIndex 删除；
+    /// 墓地移除（PublicZones 无 Graveyard、GraveyardCount 恒 0）；彩元素移除（BuildPaid/钱包数组 5 位→4 位）。
+    /// 布局变更，新旧端互拒（无兼容层）。</summary>
     public static class NetworkProtocol
     {
-        public const ushort Version = 21;
+        public const ushort Version = 22;
 
         /// <summary>接收侧版本闸（v8 起）：信封版本与本端不符 = 新旧端互拒（无兼容层）。
         /// 0=legacy 草稿期数据，同样失配。</summary>

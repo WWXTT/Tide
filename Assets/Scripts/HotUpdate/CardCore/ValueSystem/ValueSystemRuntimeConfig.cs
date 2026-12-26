@@ -55,10 +55,10 @@ namespace CardCore
     /// **作用次数档已退役**（2026-10-30 定案）：效果不再有每回合生效次数上限，
     /// TriggerLimit1/2/3/Infinite 与 TriggerLimitFactor 整删（此前已零消费，TriggerCostFactor 恒 1）。
     /// **发动时机系数已迁出本段**：2026-10-30 起配在 Category=TimingFactor——2026-11-05 收敛为
-    /// 单次/多次两档，2026-11-09 再拆出生物专属档（攻/守/横置 ×1.5，仅生物可挂），
+    /// 单次/多次两档，2026-11-09 再拆出生物专属档（攻/守/体力 ×1.5，仅生物可挂），
     /// 2026-11-14 改为档位制（一回合一次/稀有/一回合多次，见 TimingFactorConfig），
     /// 旧 TimingOnceFactor×0.8 / TimingRepeatFactor×1 两档与 31 行期望次数表先后删除。
-    /// 速度档已随 2026-10-19 速度计价退役整删——三类卡分类把发动速度特化为法术专属类特性
+    /// 速度档已随 2026-10-19 速度计价退役整删——三类卡分类把发动速度特化为奇迹专属类特性
     ///（速度=3−槽数、其余主动默认 0），不再是可购溢价轴。
     /// </summary>
     [Serializable]
@@ -88,7 +88,7 @@ namespace CardCore
     /// 发动时机系数桶（表 Category=TimingFactor）——**2026-11-14 档位制后只作兜底**：
     /// 计价读 TimingWeights.json 的 Bucket（TimingTier）+ Factor；本段仅在权重表不可读/缺行时
     /// 给**稀有档**回落 Once（一回合一次/一回合多次/主动三档恒 1，不经本段）。
-    /// 档位语义：PerTurn 一回合一次=1；Rare 稀有=触发概率；Multi 一回合多次=1（生物触发横置/结界耐久每次 −1）；
+    /// 档位语义：PerTurn 一回合一次=1；Rare 稀有=触发概率；Multi 一回合多次=1（生物触发耗体/建筑耐久每次 −1）；
     /// Active 主动=1（现付不进时序）。
     /// 历史：2026-11-05 收敛单次/多次两档 ×1；2026-11-09 拆生物专属档 ×1.5；2026-11-10 由
     /// TimingWeights.json 逐时机表接管；2026-11-14 改档位制（一回合一次/稀有/一回合多次）。
@@ -157,26 +157,36 @@ namespace CardCore
     // CardTypeValue 对应的卡型价值未使用）；ValueSystemConfig.json 同批清理 33 行死行。
     // 2026-10-16 修订：时机轴已接入计价——走 PricingTierConfig.TimingOnceFactor 单值（一发时机 ×0.8）。
     // 2026-10-30 再修订：两档合表改为逐时机期望触发次数（TimingFactorConfig，Category=TimingFactor）。
-    // 2026-11-05 定案：期望次数口径退役——收敛为单次/多次两档且均 ×1（多次成本由结界耐久承担），
+    // 2026-11-05 定案：期望次数口径退役——收敛为单次/多次两档且均 ×1（多次成本由建筑耐久承担），
     // TimingFactorConfig 缩为 Once/Repeat 两字段，31 行逐时机表整删。
-    // 2026-11-09 修订：攻/守/横置族为生物专属状态（结界不横置、法术不驻场），从多次档拆出
+    // 2026-11-09 修订：攻/守/体力族为生物专属状态（建筑不耗体、奇迹不驻场），从多次档拆出
     // 2026-11-14 修订：改档位制（一回合一次/稀有/一回合多次），本段只留稀有档兜底
-    // CreatureOnly（历史 1.5→1.0，2026-12-03 收尾；留档无消费方）；Repeat 回归周期/观察族结界专属口径。
+    // CreatureOnly（历史 1.5→1.0，2026-12-03 收尾；留档无消费方）；Repeat 回归周期/观察族建筑专属口径。
 
     /// <summary>
     /// 开局/全局规则数值（表 Category=GameRules，2026-10-13 迁表定案：逻辑不动、数值出代码——
-    /// 审计裁定硬编码数值不留在引擎）。消费方：GameCore（InitialLife/OpeningHandSize）、
-    /// RuleHooks（DefaultHandLimit）、ZoneManager（BattlefieldCapacityPerPlayer）、
+    /// 审计裁定硬编码数值不留在引擎）。消费方：GameCore（InitialLife/OpeningHandSize/DrawPerTurn）、
+    /// ZoneManager（BattlefieldCapacityPerPlayer）、
     /// ElementPool/ResourceCurveModel（LandCurveCap=自然上限）、EffectExecutor（MaxTriggersPerTurnPerEffect=
-    /// 自馈闸门）、CounterRules（AutoEffectDurabilityCost=结界自动效果每次触发扣的固定耐久）。
-    /// MaxStackedLandCap 已删（2026-10-15：成长叠加无封顶）。
+    /// 自馈闸门）、CounterRules（AutoEffectDurabilityCost=建筑自动效果每次触发扣的固定耐久）。
+    /// MaxStackedLandCap 已删（2026-10-15：成长叠加无封顶）；DefaultHandLimit 已删（2026-12-25 定稿版：
+    /// 手牌上限彻底取消，RuleHooks 修改链同批删除）。
     /// </summary>
     [Serializable]
     public class GameRulesConfig
     {
         public float InitialLife = 30f;                  // 初始生命（Reset 跨局复位同用）
-        public float OpeningHandSize = 6f;               // 起手手牌数（双方对称抽满；引擎不补抽）
-        public float DefaultHandLimit = 7f;             // 手牌上限基值（2026-11-18 定案 7；**2026-12-23 D3 改版**：任意回合中均无上限，自己回合结束超 7 弃墓——旧「对手回合中超 7 入除外区」退役；2026-12-15 删纳川仪典后无现役修改器）
+        public float OpeningHandSize = 5f;               // 起手手牌数（双方对称抽满；引擎不补抽；2026-12-25 定稿版 7→5）
+        // 每回合准备阶段抽牌数（2026-12-26 改版：地牌槽自然增长期间（全局回合 1–10）抽 2，增长结束后（第 11 回合起）抽 1；
+        // 只由自然增长进度决定——「成长」带来的额外槽位不改变曲线；消费口 GameCore.DrawPerTurnForTurn 单源）
+        public float DrawPerTurnWhileGrows = 2f;        // 自然增长期间（全局回合 ≤ LandCurveCap）每次准备阶段抽牌数
+        public float DrawPerTurnAfterGrowth = 1f;       // 自然增长结束后（全局回合 > LandCurveCap）每次准备阶段抽牌数
+        public float DeckMinCards = 40f;                // 卡组张数下限（2026-12-25 定稿版 30→40：每回合抽 2 张下限上调；GameCore.DeckMinCards 单源，构筑界面/联机提交闸同读）
+        public float DeckMaxCards = 60f;                // 卡组张数上限（不变；GameCore.DeckMaxCards 单源）
+        // 数值随机（2026-12-26 改版：随机=单开关；开启后数值在原值 RandomPercentMin%–RandomPercentMax% 区间内浮动——默认 0%–200%；
+        // 上下限只走本表；GameRng.RollValue 单源消费；原子 amp 退化为 0/1 开关）
+        public float RandomPercentMin = 0f;
+        public float RandomPercentMax = 200f;
         public float BattlefieldCapacityPerPlayer = 10f;  // 每玩家战场单位容量（=单位区 5+5；2026-12-04 原场地格 (1,2)/(6,4) 复用为第 10 格；BoardLayout.UnitCellsPerPlayer 单源引用）
         public float LandCurveCap = 10f;                 // 标准地牌槽曲线自然封顶 [1..cap]（2026-10-15：7→10，每次回合开始双方同步 +1；成长等效果增加在此之外无限制）
         public float SecondPlayerArmorBonus = 5f;        // 后手开局**永久护甲**补偿层数（ArmorCounter；2026-12-23 D2 回迁：2026-12-03 的「10 层临时护甲、对手回合末整清」
@@ -185,10 +195,10 @@ namespace CardCore
                                                         // GameCore.SecondPlayerArmorBonus 单口；临时护甲原子（AddTempArmor/TempArmorCounter）本身保留供卡牌投放）
         /// <summary>自馈闸门（2026-10-30 用户定案）：同一来源实例+效果 Id 每回合最多触发次数——
         /// 效果已无「一回合一次」限制，本值只用于截断自循环（抽牌时抽牌/受伤时造成伤害等）。
-        /// 常规触发远低于 30；引擎载荷与结界耐久经济不叠闸（各自天然上限）。</summary>
+        /// 常规触发远低于 30；引擎载荷与建筑耐久经济不叠闸（各自天然上限）。</summary>
         public float MaxTriggersPerTurnPerEffect = 30f;
 
-        /// <summary>结界自动效果**每次触发**扣的固定耐久（整数值；2026-11-20 定案：简化为单值配置，
+        /// <summary>建筑自动效果**每次触发**扣的固定耐久（整数值；2026-11-20 定案：简化为单值配置，
         /// 默认 1——把原先写死在扣减口的「每次 −1」搬进表，改表即改数值）。消费方仅
         /// <see cref="CardCore.Attribute.CounterRules.ConsumeTriggerDurability"/>（被动触发 + 引擎奖励同口），
         /// 读取口 <see cref="CardCore.Attribute.CounterRules.AutoEffectDurabilityCost"/> 对 ≤0 兜底 1。
@@ -245,6 +255,10 @@ namespace CardCore
     public class CardCostConfig
     {
         public float StatUnit = 2f;                     // 1费=StatUnit点属性（灰；0.5 灰 = 1 点——2026-11-14 攻/血/耐久同锚）
+        /// <summary>体力单价（2026-12-26 改版【暂定】1 灰/点）：体力在己方准备阶段恢复（可反复使用），建筑耐久不自动恢复，
+        /// 故体力单价高于耐久。白板最低身材 0/1/1 = 0.5 + 1.0 = 1.5 灰，余 1.5 灰自由分配（攻/血按 StatUnit=2 即 0.5 灰/点）。
+        /// 实际单价待原型实测；消费口 CardCostService.ComputeStatValue / StatBucketsOf。</summary>
+        public float StaminaUnitCost = 1f;
         // MaxTier 已删（2026-11-03）：档帽=GameRules.LandCurveCap 单源（CardCostService.Derive 直读）——
         // 旧独立值 14 是地牌封顶 14 时代的残留（池侧 2026-10-15 已退役，本字段是最后一处）。
         /// <summary>属性锚：0.5 灰 = 1 点数值（攻/血/耐久同锚；2026-10-05 自 CostDerivation 常量迁表；

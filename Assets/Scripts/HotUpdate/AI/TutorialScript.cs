@@ -141,10 +141,10 @@ namespace SynergyUI
 
     /// <summary>
     /// 教学配置库（仿 AtomicEffectTable 惯例：静态表 + TidePaths.ReadConfigText + Reload 免重启）。
-    /// 按课拆档（2026-12-15 新五课制：基础战斗→效果分类→条件分支→自研卡组→毕业连战；自动效果课移出序列
+    /// 按课拆档（2026-12-15 新五课制；2026-12-26 毕业连战移除 → 四课制：基础战斗→效果分类→条件分支→自研卡组；自动效果课移出序列
     /// 但配置保留装载）：
     /// 教学一 TutorialConfig1.json + 教学二 TutorialConfig2.json + 教学三 TutorialConfig3.json +
-    /// 教学四 TutorialConfig4.json + 教学五 TutorialConfig5.json（+ auto_effects 旧配置保留），
+    /// 教学四 TutorialConfig4.json（+ auto_effects 旧配置保留；教学五 graduation 毕业连战 2026-12-26 移除），
     /// 六档合并装载进同一 id 表——消费方
     ///（BattleScreen/TutorialFlow/CreationGuide 按 id Get）零改动；跨档重复 id 保先装档并 Warn
     ///（与 EffectsLibrary 教学副表合并同口径）。
@@ -158,7 +158,6 @@ namespace SynergyUI
             "Configs/TutorialConfig2.json", // 教学二（effect_category 效果分类·2026-12-15）
             "Configs/TutorialConfig3.json", // 教学三（conditional_branching 条件分支·2026-12-15）
             "Configs/TutorialConfig4.json", // 教学四（creation 自研卡组·2026-12-15 由第五课提前）
-            "Configs/TutorialConfig5.json", // 教学五（graduation 毕业连战·2026-12-15 顺延）
             "Configs/TutorialConfigAutoEffects.json", // auto_effects 自动效果（2026-12-15 移出五课序列，配置保留）
         };
 

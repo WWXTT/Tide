@@ -68,8 +68,8 @@ namespace SynergyUI
                 AttackerOwner = _attackingIsSelf ? 0 : 1,
                 AttackerDead = _attackerEntity is Card ac && !ac.IsAlive,
                 TargetDead = _targetEntity is Card tc && !tc.IsAlive,
-                AttackerTapped = _attackerEntity != null && _attackerEntity.IsTapped(),
-                TargetTapped = _targetEntity != null && _targetEntity.IsTapped(),
+                AttackerTapped = _attackerEntity is Card acEx && CardCore.Attribute.StaminaRules.IsExhausted(acEx), // 2026-12-25 体力规则：力竭（原横置）
+                TargetTapped = _targetEntity is Card tcEx && CardCore.Attribute.StaminaRules.IsExhausted(tcEx),
                 Blocked = _blocked,
                 ReticleSubjectId = _declaredTargetId,
                 AttackerTint = BattleFieldView.DominantCostMana(_attackerEntity),

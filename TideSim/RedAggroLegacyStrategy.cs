@@ -3,6 +3,11 @@
 // 仅做三处改名（类名/Key/DisplayName），除改名外零逻辑改动，不要同步修改本文件。
 // 用途：TideSim --red-lethal-ab 新旧红策略 200 局对照（红预组已无炸弹，炸弹分支
 // 在 A/B 中是死代码，旧行为与改前一致）。仅 TideSim 编译，不进游戏包（Assets 外）。
+// 【2026-12-25 定稿版同步】移除角色技能系统：激励英雄技能臂（WantHeroSkill 覆写及其专属判据）
+// 随 HeroSkillSystem 整链删除——非逻辑改版，只为在现行引擎下可编译且保持其余冻结语义。
+// 同批体力规则同步（横置改耗体）：IsTapped 读数三处按新口径改义——守卫拦截资格=CanSpendStamina(守卫价)、
+// 可攻判定并入 CanDeclareAttack 体力闸、激励目标「已横置优先」→「体力缺口最大优先」，与工作区
+// RedAggroStrategy 同式（仍属冻结副本：只换读数口径，不改决策结构）。
 // ============================================================================
 
 using System;
@@ -72,7 +77,7 @@ namespace CardCore.AI
             if (cost != null)
             {
                 foreach (var color in cost.NonzeroColors())
-                    if (color != ManaType.Gray && color != ManaType.Any && color != ManaType.Red)
+                    if (color != ManaType.Gray && color != ManaType.Red)
                         return false;
             }
             return true;
@@ -240,7 +245,7 @@ namespace CardCore.AI
             return false;
         }
 
-        /// <summary>有未横置、可宣言攻击的己方单位（响应窗的价值前提）。</summary>
+        /// <summary>有可宣言攻击（含体力闸：力竭/冻结/沉睡不可攻）的己方单位（响应窗的价值前提）。</summary>
         private static bool HasReadyAttacker(GameCore core, Player me)
         {
             foreach (var c in OwnLivingUnits(core, me))
@@ -248,13 +253,15 @@ namespace CardCore.AI
             return false;
         }
 
-        /// <summary>对手有未横置守卫（能被守卫生效拦下——只有带守卫的关键词单位可拦截）。</summary>
+        /// <summary>对手有能拦截的守卫（带守卫关键词且 CanSpendStamina(守卫价)——镜像 CombatSystem /
+        /// StackEngine 守卫资格：2026-12-25 横置改耗体，守卫耗 1 体力，力竭/冻结不可拦）。</summary>
         private static bool EnemyCanBlock(GameCore core, Player me)
         {
             var opp = me?.Opponent;
             if (opp == null) return false;
             foreach (var c in core.ZoneManager.GetCards(opp, Zone.Battlefield) ?? new List<Card>())
-                if (c != null && c.IsAlive && !c.IsTapped() && c.HasKeyword(KeywordRules.Guardian)) return true;
+                if (c != null && c.IsAlive && c.CanSpendStamina(StaminaRules.GuardCost)
+                    && c.HasKeyword(KeywordRules.Guardian)) return true;
             return false;
         }
 
@@ -271,7 +278,7 @@ namespace CardCore.AI
         {
             var opp = me?.Opponent;
             if (opp == null) return false;
-            // 拆波触发条件（用户 2026-11-04）：对手**有未横置守卫** 或 **留费 ≥4**——两条都是"对手能回应"的公开信号
+            // 拆波触发条件（用户 2026-11-04）：对手**有能拦截的守卫** 或 **留费 ≥4**——两条都是"对手能回应"的公开信号
             if (!EnemyCanBlock(core, me) && core.ElementPool.GetRemainingElementTotal(opp) < 4) return false;
 
             int power = -1, count = 0;
@@ -286,51 +293,9 @@ namespace CardCore.AI
             return count >= 2 && power >= 2;
         }
 
-        /// <summary>英雄技能=激励（重置一个己方单位）：
-        /// ① 常规：只为一只能再打一波的攻击单位发动（已横置、有效伤害 ≥4——被 +2 攻养过），不空放；
-        /// ② 2026-11-14 用户定案：**手里还有余费、但没有任何能花掉它的牌**时绕开 ≥4 门槛——
-        ///    费反正要浪费，重置任意已横置攻击手（哪怕 2 伤）再打一波都是净赚。
-        ///    （0 费牌不花余费——它们照打，不算「有牌可用」；否则红套永远有 0 费火苗挡着，规则等于空转。
-        ///    余费 1 点或 2+ 都算：只看「技能付得起 + 没有 >0 费牌可出」，不再限定恰好 1 费。）</summary>
-        public override bool WantHeroSkill(GameCore core, Player me)
-        {
-            if (!base.WantHeroSkill(core, me)) return false;
-            if (BestUntapTarget(core, me) != null) return true;
-            return RemainingElements(core, me) >= 1
-                   && !HasAffordableManaCard(core, me)
-                   && BestTappedAttacker(core, me) != null;
-        }
-
-        /// <summary>剩余元素总量（钱包+未横置地牌，与支付同口径）——「还有余费」判据。</summary>
-        private static int RemainingElements(GameCore core, Player me)
-            => core?.ElementPool?.GetRemainingElementTotal(me) ?? 0;
-
-        /// <summary>手里是否还有**能花掉这 1 费**的牌：可支付且总费 &gt;0（0 费牌不挡技能）。</summary>
-        private static bool HasAffordableManaCard(GameCore core, Player me)
-        {
-            foreach (var c in HandCards(core, me))
-            {
-                if (c == null) continue;
-                var cost = GameActions.GetCardCost(c, 0);
-                if (cost == null || cost.IsZero) continue;
-                if (GameActions.CanAffordCast(core, me, c, 0)) return true;
-            }
-            return false;
-        }
-
-        /// <summary>任意已横置攻击手（有效伤害最高）——绕开 ≥4 门槛的兜底重置目标。</summary>
-        private static Card BestTappedAttacker(GameCore core, Player me)
-        {
-            Card best = null;
-            int bestDmg = 0;
-            foreach (var c in OwnLivingUnits(core, me))
-            {
-                if (!c.IsTapped() || !c.HasAttackAbility()) continue;
-                int dmg = EffectiveDamage(core, c);
-                if (dmg > bestDmg) { best = c; bestDmg = dmg; }
-            }
-            return best;
-        }
+        // （激励英雄技能臂已删——2026-12-25 定稿版移除角色技能系统：旧 WantHeroSkill 覆写及其四个
+        //  专属判据（BestUntapTarget / BestTappedAttacker / RemainingElements / HasAffordableManaCard）
+        //  随 HeroSkillSystem 整链退役；A/B 对照口径只剩铺场/拆波/斩杀/响应。）
 
         // ======================================== 连锁响应（2026-11-02 用户新定案） ========================================
 
@@ -428,7 +393,7 @@ namespace CardCore.AI
         }
 
         /// <summary>直伤开路（守卫死亡、攻击回到原目标）后，本回合剩余伤害是否足以斩杀：
-        /// 这一击的打脸值 + 其它未横置攻击手的有效伤害 + 手里其它可付直伤/活体炸弹
+        /// 这一击的打脸值 + 其它可宣攻攻击手（CanDeclareAttack 含体力闸）的有效伤害 + 手里其它可付直伤/活体炸弹
         /// （排除刚用的这张；血偿已吃掉首卡，活体炸弹不再计首卡奖励）。</summary>
         private static bool CanFinishAfterOpen(GameCore core, Player me, int thisHit, Card exclude)
         {
@@ -441,7 +406,8 @@ namespace CardCore.AI
                 if (c == null || !c.HasAttackAbility()) continue;
                 if (stack.Any(e => e != null && e.IsAttackDeclaration && ReferenceEquals(e.Source, c)))
                     continue; // 已在栈上的这次攻击已计入 thisHit
-                if (!c.IsTapped() && core.CombatSystem.CanDeclareAttack(c, me))
+                // 2026-12-25 体力规则：原「未横置」前置读数并入 CanDeclareAttack 的体力闸（力竭/冻结/沉睡不可攻）
+                if (core.CombatSystem.CanDeclareAttack(c, me))
                     burst += EffectiveDamage(core, c);
             }
             foreach (var c in HandCards(core, me))
@@ -474,7 +440,7 @@ namespace CardCore.AI
         ///   （挑最痛的地），本口不重复插手（req.IsCostTarget 直通）；
         /// · 血偿直伤效果 → 直接打脸（角色优先，不可指才回落敌方生物）；
         /// · 加攻 → 见 <see cref="BuffScore"/>（有阻拦给高生命 / 无阻拦分散）；
-        /// · 激励（重置）→ 先挑已横置、有效伤害最高的攻击手。
+        /// · 激励（Untap 原子=恢复体力）→ 先挑体力缺口最大、有效伤害最高的攻击手。
         /// </summary>
         public override List<Entity> OrderTargetCandidates(GameCore core, Player me, TargetSelectionRequest req)
         {
@@ -620,11 +586,12 @@ namespace CardCore.AI
             return null;
         }
 
-        /// <summary>激励（重置）目标：已横置的攻击手优先，其次有效伤害最高。</summary>
+        /// <summary>激励（Untap=恢复体力）目标：体力缺口最大的己方攻击手优先（恢复收益最大），同档按有效伤害。
+        /// 原口径「已横置优先」（2026-12-25 横置改耗体后改义：已横置 → 体力缺口 &gt;0）。</summary>
         private static List<Entity> OrderUntapTargets(GameCore core, Player me, List<Entity> list)
             => list.OrderByDescending(e =>
                     e is Card c && c.IsAlive && ReferenceEquals(c.GetController(), me) && c.HasAttackAbility()
-                        ? (c.IsTapped() ? 1000 : 0) + EffectiveDamage(core, c)
+                        ? (c.GetMaxStamina() - c.GetStamina()) * 100 + EffectiveDamage(core, c)
                         : -1)
                 .ToList();
 
@@ -752,21 +719,9 @@ namespace CardCore.AI
 
         private static bool HasBigBrother(GameCore core, Player me) => BigBrother(core, me) != null;
 
-        /// <summary>值得用激励重置的单位：已横置、可攻击、有效伤害 ≥4（被火灵养过）。</summary>
-        private static Card BestUntapTarget(GameCore core, Player me)
-        {
-            Card best = null;
-            int bestDmg = 3; // 有效伤害 ≥4 才值得再打一波
-            foreach (var c in OwnLivingUnits(core, me))
-            {
-                if (!c.IsTapped() || !c.HasAttackAbility()) continue;
-                int dmg = EffectiveDamage(core, c);
-                if (dmg > bestDmg) { best = c; bestDmg = dmg; }
-            }
-            return best;
-        }
+        // （BestUntapTarget——激励重置目标判据——已随 2026-12-25 移除角色技能系统删除）
 
-        /// <summary>本回合能否斩杀（2026-11-13 削弱版口径）：场上未横置攻击手的伤害合计
+        /// <summary>本回合能否斩杀（2026-11-13 削弱版口径）：场上可宣攻攻击手（CanDeclareAttack 含体力闸）的伤害合计
         /// + 手里付得起的直伤/活体炸弹，≥ 对手生命。口径按引擎实测（--chain-cast）：
         /// · 血偿 = 5 伤；活体炸弹 = 参照攻；**两张各吃一只己方生物**（代价在结算期执行，
         ///   代价失败=该张效果无效）——所以 1 只生物时两张只能成一张，取更高的那张；

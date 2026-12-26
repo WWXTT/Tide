@@ -67,7 +67,7 @@ namespace CardCore
         #region 元数据
         public bool IsOptional = false;
         // 未声明持续回退 Once（2026-09-10 上移定案：与 CardEffectData 哨兵口径一致——
-        // 旧默认 Permanent 是「法术宿主永久档」旧口径残留，会让裸构造 def 意外走永久层/×2 计价）
+        // 旧默认 Permanent 是「奇迹宿主永久档」旧口径残留，会让裸构造 def 意外走永久层/×2 计价）
         public DurationType Duration = DurationType.Once;
         public List<AtomicEffectInstance> Effects = new List<AtomicEffectInstance>();
 
@@ -194,19 +194,21 @@ namespace CardCore
         public int PaidSpeedBoost { get; set; }
         public bool IsOnStack { get; set; }
 
-        /// <summary>来源=关键词触发生成（KW_*，2026-12-03）：不参与「自动效果触发横置」。
-        /// 关键词的触发不横置、横置也能发动。</summary>
+        /// <summary>来源=关键词触发生成（KW_*，2026-12-03；2026-12-25 定稿版体力规则）：关键词被动触发不耗体力。</summary>
         public bool FromKeyword { get; set; }
 
-        /// <summary>来源=连接光环授予的合成条目（2026-12-03）：不横置受益者（不是生物自己挂的
-        /// 自动效果）。</summary>
+        /// <summary>来源=连接光环授予的合成条目（2026-12-03）：不耗受益者体力（不是生物自己挂的自动效果）。</summary>
         public bool FromAuraGrant { get; set; }
+
+        /// <summary>声明期已预付 1 点体力（主动效果发动成功即扣；2026-12-25 定稿版体力规则）——
+        /// 结算期按 max(1, 格距) 补差。</summary>
+        public bool StaminaPaidAtDeclaration { get; set; }
 
         /// <summary>
         /// 创建待发效果
         /// 条件发动 speed=Max 绕过速度检查
         /// 速度发动 = BaseSpeed + paidBoost（2026-09-13：无基础速度；疾风场上加成 2026-10-31 整链删除）。
-        /// 技能栏法术源（英雄技能）基速恒 0（2026-10-18 深夜修订：技能可反复发动，不吃法术槽位
+        /// 技能栏奇迹源（英雄技能）基速恒 0（2026-10-18 深夜修订：技能可反复发动，不吃奇迹槽位
         /// 盈余——转换器烘焙进 BaseSpeed 的加成整体不取；付费提速照常叠加）。
         /// </summary>
         public static PendingEffect Create(
@@ -220,8 +222,7 @@ namespace CardCore
         {
             int speed = (effect.ActivationType != EffectActivationType.Voluntary)
                 ? int.MaxValue
-                : SpeedCalculator.CalculateSpeed(
-                    (HeroSkillSystem.IsSkillSource(source) ? 0 : effect.BaseSpeed), paidBoost);
+                : SpeedCalculator.CalculateSpeed(effect.BaseSpeed, paidBoost);
 
             return new PendingEffect
             {
@@ -399,7 +400,7 @@ namespace CardCore
                 TriggerTiming.OnPlay => typeof(CardPutToBattlefieldEvent),
                 TriggerTiming.OnSummon => typeof(CardPutToBattlefieldEvent),
                 TriggerTiming.OnOtherCreatureEnter => typeof(CardPutToBattlefieldEvent),
-                TriggerTiming.OnReturnFromGraveyard => typeof(CardPutToBattlefieldEvent),
+                // OnReturnFromGraveyard（18）已随 2026-12-25 墓地区移除删除——不在映射表（旧数据引用落 null）
 
                 // 死亡/离场/除外族
                 TriggerTiming.OnDeath => typeof(CardDestroyEvent),
@@ -434,8 +435,9 @@ namespace CardCore
                 // 使用结算观察族（2026-11-06 判据七）：连锁终点稳定点补发
                 TriggerTiming.OnCardCastSettled => typeof(CardCastSettledEvent),
 
-                TriggerTiming.OnTap => typeof(TapEvent),
-                TriggerTiming.OnUntap => typeof(UntapEvent),
+                // OnTap/OnUntap（14/15）2026-12-25 定稿版改锚体力消耗/恢复事件（枚举位不变）
+                TriggerTiming.OnTap => typeof(StaminaSpentEvent),
+                TriggerTiming.OnUntap => typeof(StaminaRestoredEvent),
 
                 // 信息轴（2026-10-29 阶段3c）：占卜结算观察——LookAtTopCards 同步/异步两路发布
                 TriggerTiming.OnScry => typeof(ScryEvent),
@@ -589,17 +591,16 @@ namespace CardCore
         /// <summary>拼抢（2026-11-18 改版）：攻击宣言时双方各从手牌暗选舍弃一张卡（可拒绝=费用0），
         /// 同时公示落墓后比费用——己方舍弃费用 − 对手 ≥ 门槛（=奖励锚价合计，封顶6；抉择卡取最高分支费用）→ 执行奖励</summary>
         Clash = 3,
-        /// <summary>**已退役（2026-11-20 原子属性化）**：死亡计数不再是事件引擎——增幅开关改为原子属性
-        /// <see cref="AtomicEffectEntry.deathToll"/>（与 rand/defer 同级，见 AtomicEffectInstance.DeathToll）。
-        /// 枚举位保留兼容旧档序号（=4），数据/代码不再产生该分支：装载侧 CardEffectConverter 遇
-        /// engine=DeathToll 残留分支即剥离告警。历史口径（2026-09-22 定案→2026-11-10 改 value 增幅→
-        /// 本日属性化）：双方生物死亡计数、满值 6、{value} 原子增幅。</summary>
+        /// <summary>**已清除（2026-12-26：死亡计数开关整体清除；原 2026-11-20 原子属性化）**：
+        /// 死亡计数引擎、原子属性 deathToll、DeathTollCounter、增幅计费全部删除；两张承载教学卡（教学结界·27/52）
+        /// 及对应教学效果/教学段一并移除。枚举位保留 =4 仅作旧档序号兼容（数据/代码不再产生/消费该分支）。
+        /// 历史口径（2026-09-22 定案→2026-11-10 改 value 增幅→2026-11-20 属性化→2026-12-26 清除）。</summary>
         DeathToll = 4,
         /// <summary>元素充盈（2026-09-22 定案；2026-11-06 判据七·充盈改造；2026-11-13 条件开放为 ≥）：
         /// **只能是自动效果**——任一方施放的卡成功结算、且整条连锁结算完成后（连锁终点稳定点补发
         /// CardCastSettledEvent），双方各自评估己方场上引擎：比较双方剩余元素总量（未横置地牌+钱包）——
         /// 己方与对手的差（封顶 6）**达到或超过** x 即执行奖励（≥x）；无每回合计数上限（2026-11-13；
-        /// 频率由结界耐久 / 生物触发横置 / 挂载价付费）；
+        /// 频率由建筑耐久 / 生物触发耗体 / 挂载价付费）；
         /// 奖励恒直发，目标由控制者结算期弹选；门槛=Then 锚价推导。</summary>
         ManaSurplus = 5,
         // 2026-10-31 墓碑清理：原位 6（手牌序位·2026-10-19 退役）与位 7（Grant 赋予引擎·2026-10-05 解体）
@@ -613,7 +614,7 @@ namespace CardCore
         /// 抽到该卡时执行祝福分支效果并消层（一次性）。x∈[1,3]。</summary>
         BlessingOnDraw = 7,
         /// <summary>团结（2026-10-20 效果序位换轴定案·第6种改空间轴）：与此卡**相邻的单位数** ≥ x 时执行
-        /// 奖励——计数口径：生物/结界占格各 1、角色格恒 1（角色无卡实体按格计）、非空地牌格 1
+        /// 奖励——计数口径：生物/建筑占格各 1、角色格恒 1（角色无卡实体按格计）、非空地牌格 1
         ///（同色组首张占格=非空；空地牌格不计）；施放占位卡非在场单位不计（同战斗邻接口径）；六邻天然
         /// 封顶 6。评估口=己方每次出牌施放结算完成后（OnCardCastSettled 直调时点；元素充盈已于
         /// 2026-11-06 判据七迁往连锁终点 flush，两者拆拍）——只观察己方场上引擎卡（手牌无格），每次达标
@@ -666,14 +667,7 @@ namespace CardCore
         /// 结算期必须选不可取消（类自动效果）。声明期收集器与预选归属段双消费。</summary>
         public int DeferSelect;
 
-        /// <summary>死亡计数增幅开关（2026-11-20 原子属性化定案）：entry.deathToll 直通——与
-        /// RandomTarget/DeferSelect 同级的原子属性。开=宿主卡手牌累计 DeathTollCounter（无上限
-        /// （2026-11-24 取消满值），进战场冻结/离场清零），该卡 {value} 原子结算吃增幅
-        /// （EffectHandlerRegistry.DeathTollBonusOf）。原 settle=3 engine=DeathToll 分支挂载同日退役
-        /// （枚举位保留为 dead）。</summary>
-        public bool DeathToll;
-
-        /// <summary>声明数量（含动态哨兵 -3；不解析已选值）：声明期收集器用它区分「动态=任意数量窗」。</summary>
+            /// <summary>声明数量（含动态哨兵 -3；不解析已选值）：声明期收集器用它区分「动态=任意数量窗」。</summary>
         public int DeclaredTargetCount(EffectDefinition def)
             => TargetCount != -2 ? TargetCount : (def != null ? def.TargetCount : 1);
 
@@ -740,7 +734,7 @@ namespace CardCore
         /// <summary>结算期掷值（2026-09-13 数值随机定案）：幅度&gt;0 时名义值 ±span 均匀随机
         /// （每调用一次掷一次——handler 在 per-target 循环里读即每目标独立掷）；幅度 0 恒名义值。
         /// 只有效果结算读它；计价/构筑/描述读 Value 名义值。</summary>
-        public int GetRolledValue() => RandomAmplitude > 0f ? GameRng.RollValue(Value, RandomAmplitude) : Value;
+        public int GetRolledValue() => RandomAmplitude > 0f ? GameRng.RollValue(Value) : Value;
     }
 
     #endregion

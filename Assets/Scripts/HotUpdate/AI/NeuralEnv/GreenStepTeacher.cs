@@ -9,9 +9,11 @@ namespace CardCore.AI.NeuralEnv
     /// <summary>M3 单步教师的「下一步」档（2026-12-10）。None=无步可教（给 -1）；
     /// 其余 = setup 链上的一个图元：Bloom 沃土 / Lay 铺地（献前垫到地牌上限、归根后回铺）/
     /// Sacrifice 全献 / Return 归根 / Panther 直接出阿格洛斯 / Spirit 先出小精灵（−2 落阿格洛斯）。
+    /// 2026-12-25 定稿版：英雄技能「牺牲」已随角色技能系统退役——LAE 不再枚举 HeroSkill 行，
+    /// Sacrifice 档的行匹配（SacrificeRow）恒失败（why=sac:retired），该档实际教不出标签。
     /// 引导档 GuideMode=4 按「教师下一步的档」收表（LegalActionEnumerator.ApplyGreenM3Guide），
     /// 所以档名同时是引导段的段名。</summary>
-    public enum GreenM3Step { None = 0, Bloom, Lay, Sacrifice, Return, Panther, Spirit }
+    public enum GreenM3Step { None = 0, Bloom, Lay, Sacrifice, Return, Panther, Spirit } // Sacrifice：墓碑档位（2026-12-25 起教不出，见 GreenStepTeacher 头注；编号不复用）
 
     /// <summary>P2 单步教师（2026-12-07，docs/绿预组策略执行.md §4.2；原《绿预组_P2_单步教师_20261207》，协议细节只在旧文，2026-12-13 并入，旧文全文在提交 `84f17de5`）：
     /// 把 P1 的「脚本代跑 M1/M2」换成**单步教师**——模型逐步执行，教师只给「路线下一步」的
@@ -107,7 +109,7 @@ namespace CardCore.AI.NeuralEnv
             int lands = GreenPlan.TotalLands(core, me);
             int gy = GreenPlan.GyCount(core, me);
             int spirits = GreenPlan.SpiritsOnField(core, me);
-            // 后手「已打出精灵」= 站场 + 墓地精灵（献掉的算已打出——计划 §1.2 口径）
+            // 后手「已打出精灵」= 站场 + 除外区精灵（献掉的算已打出——计划 §1.2 口径；GraveCopies 2026-12-25 起读除外区）
             int playedSpirits = spirits + GreenPlan.GraveCopies(core, me, GreenPlan.NameSpirit);
             bool bloomCastThisTurn = ReferenceEquals(GreenPlan.BloomCastPlayer, me)
                 && GreenPlan.BloomCastTurn == core.TurnEngine.TurnNumber;
@@ -300,53 +302,23 @@ namespace CardCore.AI.NeuralEnv
             return row >= 0;
         }
 
-        /// <summary>图元·牺牲（Sacrifice 的行匹配版）：教师想要的 = M1 时 **场上刚放下去的生物**
+        /// <summary>图元·牺牲（Sacrifice 的行匹配版）——**2026-12-25 起退役**：英雄技能系统整链移除后 LAE 不再
+        /// 枚举 HeroSkill 行，本方法恒 false（why=`&lt;where&gt;:sac:retired`），教师给不出「献」的标签；M1/M2/M3 状态机
+        /// 走到这一步即止步（模型自由选）。原口径（供牺牲回归时重接）：教师想要的 = M1 时 **场上刚放下去的生物**
         /// （M1SacrificeCandidates 前 cap；cap=1/2），M2 全献 = OrderedSacrificeCandidates（cap=-1）。
-        /// 表内 HeroSkill 行三种形态：
+        /// 原表内 HeroSkill 行三种形态：
         /// ① Targets=显式集合 → 集合相等才收；
         /// ② macro 提交行（PickMode=1/Targets=null/PickPlan≠null）→ 自动补全=**全部**候选，
         ///    只在「想要的集合 == 计划候选集合」时收（M2 全献成立；M1 献 1/2 需要 step 行/pick 分支）；
-        /// ③ 其它（空 default 行等）→ -1。绝不近似（计划 §1.4）。</summary>
+        /// ③ 其它（空 default 行等）→ -1。绝不近似（计划 §1.4）。
+        /// 候选集单源仍在 GreenOptionExecutor.M1SacrificeCandidates / OrderedSacrificeCandidates。</summary>
         private static bool SacrificeRow(GameCore core, Player me, LegalActionEnumerator legal,
             int cap, string where, out int row, out string why)
         {
             row = -1;
-            // M1 献 1/2：只能献场上刚放下去的生物；M2 全献：宽表（含池/元素区）。
-            var desired = cap > 0
-                ? GreenOptionExecutor.M1SacrificeCandidates(core, me)
-                : GreenOptionExecutor.OrderedSacrificeCandidates(core, me);
-            if (desired.Count == 0) { why = $"{where}:no-cands"; return false; }
-            var wantSet = new HashSet<Entity>(cap < 0 ? desired : desired.Take(cap));
-
-            for (int i = 0; i < legal.Actions.Count; i++)
-            {
-                var a = legal.Actions[i];
-                if (a.Type != TideActionType.HeroSkill) continue;
-                // ① 显式目标集合：逐元素同引用、个数一致（顺序无关）
-                if (a.Targets != null && a.Targets.Count > 0)
-                {
-                    if (a.Targets.Count == wantSet.Count && a.Targets.All(wantSet.Contains))
-                    { row = i; why = null; return true; }
-                    continue;
-                }
-                // ② macro 提交行：自动补全集合 == 教师想要集合才收（全献档）
-                if (a.PickMode == 1 && a.PickPlan != null)
-                {
-                    var auto = new HashSet<Entity>();
-                    foreach (var s in a.PickPlan.Specs)
-                    {
-                        if (s.Kind == TargetPickPlan.SpecKind.Forced)
-                        {
-                            if (s.ForcedTargets != null) auto.UnionWith(s.ForcedTargets);
-                            continue;
-                        }
-                        if (s.Candidates != null) auto.UnionWith(s.Candidates); // macro 自动补全=全选
-                    }
-                    if (auto.SetEquals(wantSet)) { row = i; why = null; return true; }
-                    continue;
-                }
-            }
-            why = cap < 0 ? $"{where}:macro-set-mismatch" : $"{where}:subset-unsupported(cap={cap})";
+            // 2026-12-25：英雄技能「牺牲」已退役（HeroSkillSystem / GameActions.ActivateHeroSkill 删除，
+            // LAE.EnumerateHeroSkill 同批删除）——表里没有 HeroSkill 行，任何 cap 都匹配不到。
+            why = $"{where}:sac:retired";
             return false;
         }
 
@@ -475,7 +447,7 @@ namespace CardCore.AI.NeuralEnv
         ///    直接教 → 付不出且手里有小精灵教「精灵」（专一 −2 落阿格洛斯，落点由驱动的模型座钩子定，见
         ///    <see cref="TideHeadlessDriver.ModelSeatTargetOrder"/>）。这一条同时覆盖方案表的「先手直接 /
         ///    后手先精灵」和脚本固定线自己的回退分支（阿格洛斯差 1~2 费时小精灵才是减费载体，付得出就先出）。
-        ///    **必须排在沃土规则前面**：归根会把墓地里的沃土全捞回手，旧序在这里又去教沃土（池已空付不出
+        ///    **必须排在沃土规则前面**：归根会把除外区里的沃土全捞回手，旧序在这里又去教沃土（池已空付不出
         ///    → 缺行 → 整回合空转；对拍实测后手 51 局栽在这一条）。
         /// ② 已献未归根：归根在手 → 归根；不在手（被献/被烧）→ None，链已断。
         /// ③ 开链前：归根不在手 / 阿格洛斯手·池·墓都没有 → None。
@@ -487,6 +459,8 @@ namespace CardCore.AI.NeuralEnv
         ///    再没牌可烧——献 9 张只有 9 彩、尾段差 1（对拍实测先手 16/83 局）；先铺则它当地进池，照样是
         ///    献候选（同局面脚本代打 97.6% 落地的序就是这个）。
         /// ⑥ 献：只教模型表达得了的「全献」（macro 表只有一条全选提交行）∧ <see cref="M3SacFeasible"/>。
+        ///    **2026-12-25 起本档教不出**：英雄技能退役后表里无 HeroSkill 行，SacrificeRow 恒 -1
+        ///   （sac:retired）——判定链原样保留，到这一步教师自然止步，模型自由选。
         ///    全献走不完、手里还有一张付得出的沃土、而**献前补打它**能走完 → 回到沃土。脚本先手线是
         ///    「牺牲后补打沃土」；这里挪到献前是因为沃土全价 6 点，献前由地付、付费用掉的地献掉照样 +1 彩，
         ///    献后再打就得从彩里扣——留痕在 `[m3-teach]` 行的 gapbloom[...] >>[...]，落地率由对拍实测；
@@ -576,10 +550,10 @@ namespace CardCore.AI.NeuralEnv
         /// 预演「全献 → 归根 → 回铺 → [精灵 −2] → 阿格洛斯」：
         /// · 献：每张 +1 彩，持有钳 = 地牌上限（`wild1 = min(现有彩 + 献张数, 上限)`）；被献的未横置地不再产费；
         /// · 归根：取最低实付册；先由**剩下的未横置绿地**付，差额吃彩；
-        /// · 回铺：归根把整墓地回手——可铺 = 当前手牌 + 墓地里的牌 + **这次要献掉的牌**（献后进墓地、
+        /// · 回铺：归根把整除外区回手——可铺 = 当前手牌 + 除外区里的牌 + **这次要献掉的牌**（献后进除外区、
         ///   一样被捞回）里「可作地 ∧ 无绿折扣层」的牌（后手保 2 只小精灵不当土地，同 keep 集口径），
         ///   张数钳到地牌上限；新铺的地本回合可横置。只留终端：阿格洛斯一共留 1 张施放、归根留手里那 1 张
-        ///   施放——铺在地里/躺在墓地里的归根、阿格洛斯被捞回手后，多出来的册同样能铺（2026-12-10 对拍：
+        ///   施放——铺在地里/躺在除外区的归根、阿格洛斯被捞回手后，多出来的册同样能铺（2026-12-10 对拍：
         ///   首版按卡名整类排除，池里有 2 张归根地时预算少算 2 点，能走完的线被判死）；
         /// · 阿格洛斯：彩 + 剩余未横置地 + 回铺 ≥ 15 直接出；否则手里还有小精灵时 ≥ 14 即可
         ///   （精灵 1 费、−2 层 = 阿格洛斯绿费 3→1）。另查彩色缺口：红 2 / 绿 3（精灵路线绿 1）须由
@@ -633,14 +607,14 @@ namespace CardCore.AI.NeuralEnv
             int untapped2 = untapped - payGreen;
             int greenLeft = untappedGreen - payGreen;
 
-            // 回铺可铺（手牌 + 归根将捞回的墓地牌）
+            // 回铺可铺（手牌 + 归根将捞回的除外区牌——2026-12-25 墓地移除后改读 Zone.Exile）
             var hand = core.ZoneManager.GetCards(me, Zone.Hand) ?? new List<Card>();
-            var grave = core.ZoneManager.GetCards(me, Zone.Graveyard) ?? new List<Card>();
+            var grave = core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>();
             int spiritHand = GreenPlan.HandCopies(core, me, GreenPlan.NameSpirit);
             int keptSpirits = !first && scale < 7 ? Math.Min(2, spiritHand) : 0; // 后手 keep 集：2 只小精灵留手
             int placeable = 0, coverRed = 0, coverGreen = 0;
             int returnKeep = 1;    // 手里留 1 张归根施放（多出的册可铺）
-            int pantherKeep = 1;   // 阿格洛斯一共留 1 张当终端（手里的、铺在地里的、墓地里的一样算）
+            int pantherKeep = 1;   // 阿格洛斯一共留 1 张当终端（手里的、铺在地里的、除外区里的一样算）
             void Tally(Card c, bool inHand)
             {
                 if (c == null || !ElementPoolSystem.CanPlaceAsLand(c)) return;
@@ -661,7 +635,7 @@ namespace CardCore.AI.NeuralEnv
                 Tally(c, true);
             }
             foreach (var c in grave) Tally(c, false);
-            // 这次要献掉的牌：献后进墓地、归根一样捞回——首版漏了这一项（实测 place=3 → 预算 8/11，
+            // 这次要献掉的牌：献后进除外区、归根一样捞回——首版漏了这一项（实测 place=3 → 预算 8/11，
             // 标准先手/后手线全被判死），加上才是「归根回手后能铺多少」。
             foreach (var e in cands) Tally(e as Card, false);
             if (bloom2) placeable += 2;           // 沃土拉进池的 2 张地，献后同样被归根捞回

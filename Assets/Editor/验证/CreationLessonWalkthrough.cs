@@ -332,7 +332,7 @@ namespace CardCore.Editor
         {
             var mgr = UIBootstrap.ActiveManager;
             var p = TutorialProgressManager.Instance;
-            bool gauntletDoneBefore = p.CompletedTutorials.Contains(TutorialProgressManager.GraduationId); // 结课预期按开课前的存档分叉
+        bool gauntletDoneBefore = true; // 2026-12-26：毕业连战移除——教学四完成即教学整体完成（原按存档分叉）
 
             // ======== A. 开课 / 全屏解说步 ========
             w.Note("A. 主菜单教学按钮开课");

@@ -29,10 +29,10 @@ namespace SynergyUI
         private void RefreshAuraLibrary()
         {
             // 宿主光环闸（2026-10-15 改版；2026-12-03 生物开放范围光环；2026-12-13 连接光环开放
-            // 生物载体）：现只剩法术禁一切光环——生物/结界两种形态都出库。
+            // 生物载体）：现只剩奇迹禁一切光环——生物/建筑两种形态都出库。
             if (HostBlocksAura)
             {
-                AddTableHint(_atomItems, _libraryList, "法术只挂主动效果（施放时抉择其一），不可挂光环");
+                AddTableHint(_atomItems, _libraryList, "奇迹只挂主动效果（施放时抉择其一），不可挂光环");
                 return;
             }
 
@@ -101,7 +101,7 @@ namespace SynergyUI
                 AddAuraLibraryRow($"范围光环·{rule.DisplayName}",
                     $"{rule.Description}——{RuleAuraScopeOf(rule)}，卡组可带多张同名（添加仅警告）；"
                     + "场上同名光环生效时双方都无法使用带该光环的卡（异名可共存），"
-                    + "载体离场/被无效即失效（载体可为生物/结界）",
+                    + "载体离场/被无效即失效（载体可为生物/建筑）",
                     ColorFilter.OfTagsCsv(rule.Tags),
                     () => ApplyRuleAuraSelection(rule));
             }

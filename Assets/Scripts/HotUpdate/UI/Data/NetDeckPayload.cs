@@ -21,7 +21,7 @@ namespace SynergyUI
         /// <summary>构建闭包载荷（卡/效果/词条三组；闭包内本地解析不到的 ID 静默跳过——缺卡由
         /// 既有握手校验显性报告）。</summary>
         public static void BuildForDeck(
-            IReadOnlyList<string> cardIds, IReadOnlyList<string> tokenCardIds, string skillCardId,
+            IReadOnlyList<string> cardIds, IReadOnlyList<string> tokenCardIds,
             out MsgCardPayload[] cards, out MsgEffectPayload[] effects, out MsgAtomRowPayload[] atomRows)
         {
             var cardList = new List<MsgCardPayload>();
@@ -31,7 +31,6 @@ namespace SynergyUI
             var seenEffects = new HashSet<string>(StringComparer.Ordinal);
             var seenAtoms = new HashSet<string>(StringComparer.Ordinal);
 
-            CollectCard(skillCardId, cardList, effectList, atomList, seenCards, seenEffects, seenAtoms);
             if (cardIds != null)
                 foreach (var id in cardIds)
                     CollectCard(id, cardList, effectList, atomList, seenCards, seenEffects, seenAtoms);

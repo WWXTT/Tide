@@ -174,7 +174,7 @@ namespace CardCore
         public bool IsResolved { get; set; }
 
         /// <summary>发动层无效（NegateActivation 原子标记；**发动时连锁**——2026-12-23 P3：与效果无效同后果
-        /// =**发动方扣费且无效**：费用/代价照付（2026-12-02「不付费」口径废止）、不结算原子；横置为声明期代价不重置；
+        /// =**发动方扣费且无效**：费用/代价照付（2026-12-02「不付费」口径废止）、不结算原子；体力为声明期代价不恢复体力；
         /// 潜行属效果侧消耗随效果跳过；
         /// 发动次数照记（首效门/OncePerTurn 读数不退还——触发式入栈已记一次）。
         /// 强制桶（Mandatory）不可被标记（不受发动无效管制）。</summary>
@@ -250,9 +250,9 @@ namespace CardCore
         /// 攻击宣言标记（2026-09-16 战斗接入栈机器定案）：本实例代表一次攻击宣言——
         /// 速度0栈对象（逐攻击开窗），Source=攻击者、Targets=[宣言目标]、Controller=攻击方；
         /// 由 StackEngine.PushAttackDeclaration 创建、ResolveStack 的 IsAttackDeclaration 分支
-        /// 交 CombatSystem.ResolveAttackDeclaration 消费（重检→战斗结算→战斗后横置支付；死亡
-        /// 处理由栈机器 SBA 轮统一接管）。横置/扣费在**结算时**支付（到点重查，宣言期零支付）——
-        /// 2026-10-15 起攻击者以可用状态完成战斗，横置移到战斗结算完成后支付。
+        /// 交 CombatSystem.ResolveAttackDeclaration 消费（重检→战斗结算→战斗后体力支付；死亡
+        /// 处理由栈机器 SBA 轮统一接管）。体力/扣费在**结算时**支付（到点重查，宣言期零支付）——
+        /// 2026-10-15 起攻击者以可用状态完成战斗，体力移到战斗结算完成后支付。
         /// </summary>
         public bool IsAttackDeclaration { get; set; }
 
@@ -260,8 +260,8 @@ namespace CardCore
         /// 守卫拦截宣言标记（2026-09-16 定案）：守卫=速度1响应（原2速阻挡阶段退役）——
         /// Source=守卫者、Targets=[被拦截的攻击宣言对象]、Controller=防守方；
         /// ResolveStack 交 CombatSystem.ResolveGuardDeclaration 消费：重检→攻击目标变更
-        ///（改写攻击宣言对象的 Targets[0]=守卫者+登记 GuardBlocker）。守卫横置不再在此支付——
-        /// 2026-10-15 定案：战斗期间守卫可用（照常反击），横置随攻击结算在战斗完成后统一支付。
+        ///（改写攻击宣言对象的 Targets[0]=守卫者+登记 GuardBlocker）。守卫体力不再在此支付——
+        /// 2026-10-15 定案：战斗期间守卫可用（照常反击），体力随攻击结算在战斗完成后统一支付。
         /// </summary>
         public bool IsGuardDeclaration { get; set; }
 
@@ -270,7 +270,7 @@ namespace CardCore
         public EffectInstance InterceptedAttack { get; set; }
 
         /// <summary>拦截本攻击宣言的守卫者（ResolveGuardDeclaration 登记；多次拦截只记
-        /// 最后一位=最终目标，前序拦截者未参战不支付）：攻击结算在战斗完成后据此给守卫补横置。
+        /// 最后一位=最终目标，前序拦截者未参战不支付）：攻击结算在战斗完成后据此给守卫补体力。
         /// 攻击落空（重检失败）时守卫未参战——不支付。</summary>
         public Entity GuardBlocker { get; set; }
 
@@ -278,6 +278,15 @@ namespace CardCore
         /// 2026-10-16 碾压改版——溅射枢轴恒取原目标（战斗发生在原被攻击者那一格，守卫赴挡只拦
         /// 主战斗伤害、不改溅射域）；攻角色时原目标=角色（Player），溅射域=角色格左右邻格生物。</summary>
         public Entity OriginalAttackTarget { get; set; }
+
+        /// <summary>来源出处（2026-12-25 定稿版体力规则）：关键词触发的效果不耗体力；连接光环授予的效果
+        /// 由受益者视为持有、不走源卡体力（耗体口 EffectExecutor 对 FromAuraGrant 不扣）。</summary>
+        public bool FromKeyword { get; set; }
+        public bool FromAuraGrant { get; set; }
+
+        /// <summary>声明期已预付 1 点体力（主动效果发动成功即扣 min 1；结算期按 max(1, 格距) 补差）。
+        /// 触发式不在声明期扣——结算期全额扣。</summary>
+        public bool StaminaPaidAtDeclaration { get; set; }
 
         /// <summary>
         /// 抉择模式索引（2026-09-07 定案）：整卡施放声明期选定（先选择再定费用），
@@ -366,6 +375,9 @@ namespace CardCore
                 // 并列免疫（2026-12-02）：随效果定义派生——触发式/主动同口径
                 ImmuneToActivationNegate = pending.Effect?.ImmuneToActivationNegate == true,
                 ImmuneToEffectNegate = pending.Effect?.ImmuneToEffectNegate == true,
+                FromKeyword = pending.FromKeyword,
+                FromAuraGrant = pending.FromAuraGrant,
+                StaminaPaidAtDeclaration = pending.StaminaPaidAtDeclaration,
             };
         }
     }

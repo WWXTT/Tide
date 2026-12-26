@@ -128,7 +128,7 @@ namespace SynergyUI
                 if (_oppLife != null) _oppLife.text = $"生命 {lifeShown}/{p.MaxHealth}";
                 if (_oppDeck != null) _oppDeck.text = $"牌库 {p.DeckCount}";
                 if (_oppHand != null) _oppHand.text = $"手牌 {p.HandCount}";
-                if (_oppGrave != null) _oppGrave.text = $"墓地 {p.GraveyardCount}";
+                if (_oppExile != null) _oppExile.text = $"除外 {p.ExileCount}"; // 2026-12-25 墓地移除：读 ExileCount
                 if (_oppFatigue != null) _oppFatigue.text = p.FatigueCount > 0 ? $"疲劳 {p.FatigueCount}" : "";
                 if (_oppBank != null) _oppBank.text = $"地牌上限 {p.LandCap} · 临时元素 {p.BankText}";
             }
@@ -138,7 +138,7 @@ namespace SynergyUI
                 if (_selfLife != null) _selfLife.text = $"生命 {lifeShown}/{p.MaxHealth}";
                 if (_selfDeck != null) _selfDeck.text = $"牌库 {p.DeckCount}";
                 if (_selfHandCount != null) _selfHandCount.text = $"手牌 {p.HandCount}";
-                if (_selfGrave != null) _selfGrave.text = $"墓地 {p.GraveyardCount}";
+                if (_selfExile != null) _selfExile.text = $"除外 {p.ExileCount}"; // 2026-12-25 墓地移除：读 ExileCount
                 if (_selfFatigue != null) _selfFatigue.text = p.FatigueCount > 0 ? $"疲劳 {p.FatigueCount}" : "";
                 if (_selfBank != null) _selfBank.text = $"地牌上限 {p.LandCap} · 临时元素 {p.BankText}";
             }

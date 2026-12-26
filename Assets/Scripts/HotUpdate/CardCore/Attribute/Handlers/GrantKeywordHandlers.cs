@@ -40,7 +40,6 @@ namespace CardCore.Attribute.Handlers
             (AtomicEffectType.GrantRetaliate, "Retaliate", "赋予报复（受到伤害时，对伤害来源造成等量伤害）"),
             // 暴击（2026-11-09 新增，红5）：造成的战斗伤害翻倍（改写口=ApplyDamage 延时保护后、
             // 防护层前——圣盾/护甲吸收翻倍后的量；效果伤害不翻倍）
-            (AtomicEffectType.GrantCrit, "Crit", "赋予暴击（造成的战斗伤害翻倍）"),
 
             // 蓝色 - 规避/控制
             (AtomicEffectType.GrantVigilance, "Vigilance", "赋予警戒"),
@@ -98,12 +97,23 @@ namespace CardCore.Attribute.Handlers
             // 复生已移出关键词族（2026-10-08 指示物化）：GrantReborn 原子改由 GrantRebornHandler
             // 执行（挂 RebornCounter 层）——refId 已重推 502be10d→94f6a32d（2026-10-08 全量 ID 重推）
             (AtomicEffectType.GrantIndestructible, "Indestructible", "赋予不灭"),
-            // 狩猎（2026-11-01，绿3；2026-11-14 重做；2026-11-15 改目标）：回合结束时不管横置态
+            // 狩猎（2026-11-01，绿3；2026-11-14 重做；2026-11-15 改目标）：回合结束时不管体力态
             // 强行攻击防守方生命值最少的目标（生物∪角色一起比；同血角色优先；耐久体不算），
             // 击杀防守方单位则重置自身——
             // 行为口=CombatSystem.ResolveHuntAttacks（GameCore.OnTurnEnded 首位显式调）；
-            // 攻击不吃横置代价，战斗计算/事件链与普通攻击同口径
+            // 攻击不吃体力代价，战斗计算/事件链与普通攻击同口径
             (AtomicEffectType.GrantHunt, "Hunt", "赋予狩猎（回合结束时，攻击对手生命值最少的目标（生物或角色）；若击杀对方单位，则重置自身）"),
+            // ---- 2026-12-25 定稿版「关键词属性门槛 1/3/6 与低费有色重定价」新增六行 ----
+            // 突袭（红1，攻≥3）：登场回合闸例外（CombatSystem.TryDeclareAttack）
+            (AtomicEffectType.GrantRush, "Rush", "赋予突袭（登场回合即可主动宣攻单位与建筑）"),
+            // 不可指定（蓝3，攻≥6）：效果不可选（TargetResolver.ExcludeUnselectable），攻击不受限
+            (AtomicEffectType.GrantUntargetable, "Untargetable", "赋予不可指定（不能被对手的效果指定）"),
+            // 强袭（红2，攻≥6）：登场回合闸例外且可直攻角色
+            (AtomicEffectType.GrantAssault, "Assault", "赋予强袭（登场回合即可主动宣攻含角色）"),
+            // 重型蓄力系（红2，攻≥6；需蓄力 1 回合锁格预警）：行为口=ChargeSystem
+            (AtomicEffectType.GrantSiege, "Siege", "赋予破建筑（蓄力1回合后对锁定格建筑击穿建筑减伤）"),
+            (AtomicEffectType.GrantSweep, "Sweep", "赋予横扫（蓄力1回合后对锁定格及相邻格重型攻击）"),
+            (AtomicEffectType.GrantPierce, "Pierce", "赋予贯穿（蓄力1回合后对锁定格直线方向重型攻击）"),
         };
 
         /// <summary>落点为减益的关键词（2026-11-01 赋予粒子极性单源）：与指示物 CounterPolarity

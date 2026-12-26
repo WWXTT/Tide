@@ -843,8 +843,9 @@ namespace TideSim
             => OnField(core, p, id) ?? OnField(core, p.Opponent, id);
 
         /// <summary>一侧各卡的实例 id（镜像 TutorialScenarioSeeder.UniquifyDeckCardIds：按 DeckIdsOf 序
-        ///〔手牌→地牌→单位→墓地→牌库〕同模板第 2 张起 `id#N`，首张保留裸 id）。onlyKind 非空=只取该区
-        ///（hand/land/unit/grave/deck）。</summary>
+        ///〔手牌→地牌→单位→grave→牌库〕同模板第 2 张起 `id#N`，首张保留裸 id）。onlyKind 非空=只取该区
+        ///（hand/land/unit/grave/deck）。grave=引擎侧 TutorialSideState.grave 字段（2026-12-25 墓地移除后
+        /// seeder 仍把它落在墓碑位 Zone.Graveyard——现有教学配置均为空数组，仅作结构镜像保留）。</summary>
         private static List<string> InstanceIdsOf(TutorialSideState side, string onlyKind = null)
         {
             var result = new List<string>();

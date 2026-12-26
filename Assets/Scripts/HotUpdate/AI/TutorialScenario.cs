@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CardCore;
+using CardCore.Attribute; // 体力规则扩展（StaminaRules——教学预设「已横置」单位改力竭，2026-12-25 横置改耗体）
 using GameBoard;
 
 namespace SynergyUI
@@ -12,7 +13,8 @@ namespace SynergyUI
     /// 挂在 TutorialConfig.scenario（null=旧口径从第 1 回合正常开局，完全兼容）。
     /// 数据口径：id 引用即是卡组——同一 id 出现多次即多张（2026-10-17 用户定案：教学不再要求
     /// 每卡 1 张）；deck 列表序=剩余牌库序（牌库顶在前）；bank 数组下标=ManaType 枚举序
-    /// [灰,红,蓝,绿,白,黑]。同 id 多张在摆场前经 UniquifyDeckCardIds 唯一化为衍生物式
+    /// [灰,红,蓝,绿]（白/黑 2026-10-28 P2 删、Any 彩 2026-12-25 删；配置里多余的尾位按 SeedSide 的 i&lt;6 循环
+    /// 落到无枚举名的槽位，不进观测）。同 id 多张在摆场前经 UniquifyDeckCardIds 唯一化为衍生物式
     /// 实例 ID（首张裸 id、第 2 张起 `id#N`，按 P1→P2 牌库序分配）——units.card 写模板 id
     /// 逐条取实例；aiScript 要指名同 id 的某一只时写实例 ID（如 `C_xxx#2`）。
     /// </summary>
@@ -35,7 +37,7 @@ namespace SynergyUI
         public bool FirstIsPlayer1
             => !string.Equals(firstPlayer, "P2", StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>一侧的全部卡 id 并集（InitGame 组卡用）：手牌+地牌+单位+墓地+剩余牌库。
+    /// <summary>一侧的全部卡 id 并集（InitGame 组卡用）：手牌+地牌+单位+除外区（原墓地）+剩余牌库。
         /// 顺序无语义——注入器按 id 从牌库取卡分配，剩余牌库保持 deck 列表自身顺序。</summary>
         public static List<string> DeckIdsOf(TutorialSideState side)
         {
@@ -44,10 +46,15 @@ namespace SynergyUI
             ids.AddRange(side.hand ?? new List<string>());
             ids.AddRange((side.lands ?? new List<TutorialLandSpec>()).Select(l => l?.card).Where(c => c != null));
             ids.AddRange((side.units ?? new List<TutorialUnitSpec>()).Select(u => u?.card).Where(c => c != null));
-            ids.AddRange(side.grave ?? new List<string>());
+            ids.AddRange(ExileIdsOf(side));
             ids.AddRange(side.deck ?? new List<string>());
             return ids;
         }
+
+        /// <summary>预置「墓地区/除外区」卡 id 读取口（2026-12-25 墓地整链移除）：优先新键 <see cref="TutorialSideState.exile"/>，
+        /// 为 null 才回落旧键 <see cref="TutorialSideState.grave"/>——现有配置 100 处 `"grave": []` 全空，不要求批量改配置。</summary>
+        public static List<string> ExileIdsOf(TutorialSideState side)
+            => side == null ? new List<string>() : (side.exile ?? side.grave ?? new List<string>());
     }
 
     /// <summary>教学预设场面·单侧初始状态（缺省值=引擎常规开局口径）。</summary>
@@ -85,7 +92,11 @@ namespace SynergyUI
         /// <summary>剩余牌库卡 id 序（牌库顶在前；不含手牌/场面上的卡）。</summary>
         public List<string> deck;
 
-        /// <summary>墓地卡 id。</summary>
+        /// <summary>除外区卡 id（2026-12-25 墓地整链移除：预置「墓地区」一律落 Zone.Exile）。</summary>
+        public List<string> exile;
+
+        /// <summary>旧键兼容（原「墓地卡 id」）：配置口径已改名 <see cref="exile"/>；本字段保留只为旧 JSON
+        /// 可直接读入（全空），读取经 TutorialScenario.ExileIdsOf 回落，播种同样落除外区。</summary>
         public List<string> grave;
     }
 
@@ -95,7 +106,7 @@ namespace SynergyUI
     {
         public string card;
 
-        /// <summary>是否已横置（本回合已产过元素）。</summary>
+        /// <summary>是否已横置（本回合已产过元素）——地牌横置=资源机制，不受 2026-12-25 生物耗体规则影响。</summary>
         public bool tapped;
 
         /// <summary>已退役（2026-10-11 指示物删除）——保留字段兼容旧配置，读取忽略。</summary>
@@ -116,7 +127,8 @@ namespace SynergyUI
     {
         public string card;
 
-        /// <summary>是否已横置（本回合不可再攻击）。</summary>
+        /// <summary>教学预设「已横置」=**力竭**（2026-12-25 横置改耗体：播种时把体力余额扣到 0——不可主动宣攻/
+        /// 守卫/发动，受击仍反击；准备阶段照常恢复）。字段名保留兼容现有配置。</summary>
         public bool tapped;
 
         /// <summary>落位格 x（己方单位区列 1..7；-1=自动）。</summary>
@@ -153,7 +165,7 @@ namespace SynergyUI
     /// BoardState.PinCard 落位钉子（钉格优先、其余填空）。
     /// 时序契约：先 InitGame(双方全卡并集入牌库, lockDeckOrder, skipOpeningDraw, deferStart) →
     /// AttachBoard（棋盘在场才能钉格）→ 本 Apply → core.StartGame()。被 PrepareScenarioStart
-    /// 跳过的推进量（地牌槽曲线/解横置）由本注入器显式预置（GlobalTurnIndex=startTurn）。
+    /// 跳过的推进量（地牌槽曲线/体力恢复）由本注入器显式预置（GlobalTurnIndex=startTurn）。
     /// </summary>
     public static class TutorialScenarioSeeder
     {
@@ -249,7 +261,7 @@ namespace SynergyUI
             var container = core.ZoneManager?.GetZoneContainer(owner);
             if (container == null) return;
 
-            foreach (var zone in new[] { Zone.Battlefield, Zone.ElementPool, Zone.Hand, Zone.Deck, Zone.Graveyard, Zone.Exile })
+            foreach (var zone in new[] { Zone.Battlefield, Zone.ElementPool, Zone.Hand, Zone.Deck, Zone.Exile })
             {
                 var cards = core.ZoneManager.GetCards(owner, zone) ?? new List<Card>(); // GetCards=副本，遍历安全
                 foreach (var card in cards)
@@ -278,7 +290,7 @@ namespace SynergyUI
                 }
             }
 
-            // 临时钱包清零（回合末清空同款——归一口径不留余额；枚举全遍历含 Any）
+            // 临时钱包清零（回合末清空同款——归一口径不留余额；枚举全遍历四色——Any 彩 2026-12-25 已删）
             var pool = core.ElementPool.GetPool(owner);
             if (pool != null)
                 foreach (ManaType t in System.Enum.GetValues(typeof(ManaType)))
@@ -348,8 +360,8 @@ namespace SynergyUI
 
             var container = core.ZoneManager.GetZoneContainer(owner);
 
-            // 墓地 → 手牌（顺序=配置序）
-            MoveByIds(core, container, owner, side.grave, Zone.Graveyard, "墓地");
+            // 除外区（原「墓地」——2026-12-25 墓地整链移除，预置一律落 Zone.Exile）→ 手牌（顺序=配置序）
+            MoveByIds(core, container, owner, TutorialScenario.ExileIdsOf(side), Zone.Exile, "除外区");
             MoveByIds(core, container, owner, side.hand, Zone.Hand, "手牌");
 
             // 单位（配置序入场；显式落位经 BoardState 落位钉子——钉格优先、其余按列表序填空）
@@ -370,7 +382,10 @@ namespace SynergyUI
                 CardCore.Attribute.KeywordRules.RefreshPrintedKeywordsOnEntry(card);
                 // 守护（2026-11-05 简化定案）：固定保护己方角色、关键词在场即生效——静默播种
                 // 无需任何补调（旧配对制的弹选补调已随配对表退役）。
-                if (unit.tapped) card.Tap();
+                // 教学预设「已横置」=力竭：体力余额扣到 0（Card.Tap 已随 2026-12-25 横置改耗体删除）。
+                // SpendStamina 走官方口（发 StaminaSpentEvent，OnTap 时点钩子可见）；刚播种单位 IsAlive=true
+                // 且无冻结，CanAct 必过；体力上限 0 的卡（非生物）不可力竭，调用无效果。
+                if (unit.tapped) card.SpendStamina(card.GetStamina(), "教学预设力竭");
                 // 带伤开局（2026-11-09 教学一·进阶）：currentLife 钳在 (0, 卡面最大生命)——
                 // 满血/越界不写（卡面原值口径不变）；须在关键词补齐后（光环改最大生命的情形取活值）。
                 if (unit.currentLife > 0 && unit.currentLife < card.GetMaxLife())

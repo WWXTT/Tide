@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using CardCore;
@@ -17,7 +17,7 @@ namespace TideSim
     ///   折叠后签名互异（FoldEquivalentRows 在 Enumerate 内已跑）。
     /// B Apply 锚点计划：锚点 8 计划 Apply → 逐只按序落位（TokenCreated 序=计划序）。
     /// C 默认计划（无 SummonCells）：与 SummonPlacementRules.DefaultCell 逐格一致（旧行为 A/B）。
-    /// D 观测 v25：NCard=160/NGlobal=110/NAction=26/LayoutVersion=25；g[70..79] 占用码、
+    /// D 观测 v26（2026-12-07 起；2026-12-25 探针对齐）：NCard=160/NGlobal=115/NAction=26/LayoutVersion=26；g[70..79] 占用码、
     ///   g[79..87] 生物口径邻接、[153] 邻接维、EngineRewardOf 摘要（深潭碑 then 召唤）。
     /// 用法：dotnet run --project TideSim -- --summon-placement-probe
     /// 未覆盖（需编辑器/Play）：§7 第 3/4 项人类取消 0 事件、事件先于 TokenCreatedEvent。
@@ -152,11 +152,12 @@ namespace TideSim
                 Assert(tokenCells.Distinct().Count() == tokenCells.Count, "每格一卡（Resync 钉格唯一性）");
             }
 
-            Console.WriteLine("—— D 观测（v25 当前布局：160/110/26 + v20 占用码/邻接/奖励摘要语义不变）");
-            // v25（2026-12-04）复核：v20 加的 g 己方格块语义未变（9→10 格），常量随版本前移；
-            // 旧值 157/88/20/v20 在此断言会恒红（v21→22→23 一路加维），故改按当前契约断言。
-            Assert(TideObservation.NCard == 160 && TideObservation.NGlobal == 110
-                   && TideObservation.NAction == 26 && TideObservation.LayoutVersion == 25,
+            Console.WriteLine("—— D 观测（v26 当前布局：160/115/26 + v20 占用码/邻接/奖励摘要语义不变）");
+            // v26（2026-12-07：globals 110→115，+3 key 计数 + M1Done + M2KeyReady）复核：v20 加的 g 己方格块
+            // 语义未变（9→10 格），常量随版本前移；旧值在此断言会恒红（v21→…→26 一路加维），故按当前契约断言。
+            // 布局再升版时本断言必须同批改。
+            Assert(TideObservation.NCard == 160 && TideObservation.NGlobal == 115
+                   && TideObservation.NAction == 26 && TideObservation.LayoutVersion == 27,
                 $"常量 NCard={TideObservation.NCard} NGlobal={TideObservation.NGlobal} "
                 + $"NAction={TideObservation.NAction} Layout={TideObservation.LayoutVersion}");
             var obs = TideObservation.Build(core, core.Player1, false, _board);

@@ -29,7 +29,7 @@ namespace CardCore
         }
 
         // ---- 战斗底盘能力（2026-09-10 攻/守效果化；2026-12-14 攻/守固有能力）：生物恒定具备 ----
-        // 扩展方法口径（与 IsTapped 同款）：CombatSystem/AI 拿到的是 Card 基类引用。
+        // 扩展方法口径（与体力读数同款）：CombatSystem/AI 拿到的是 Card 基类引用。
         // 裸 Card（衍生物/临时卡，无卡数据）从严 = 无攻无守。
 
         /// <summary>攻击资格（速度0主动效果，2026-09-16 战斗接入栈机器）：2026-12-14 起为生物固有，
@@ -146,7 +146,7 @@ namespace CardCore
 
                 // SBA 窗口救回（2026-09-15）：战场标死卡（伤害致死未送墓）治疗回到有效生命 >0 → 撤销标死，
                 // SBA 到点重查两类捕获（!IsAlive / toughness≤0）均不命中 → 不送墓、亡语不触发。
-                // 口径对齐 KeywordRules.TryReborn（不横置——未离场过）；清归因档防陈旧死因残留。
+                // 口径对齐 KeywordRules.TryReborn（不耗体——未离场过）；清归因档防陈旧死因残留。
                 // 连锁内 LIFO 的后置治疗救回先置伤害的标死单位，正是「到点重查」的规则语义。
                 if (!card.IsAlive
                     && card._life + GameBoard.LinkAuraSystem.GetLifeBonus(card) > 0
@@ -189,34 +189,10 @@ namespace CardCore
 
         #endregion
 
-        #region 横置状态
-
-        /// <summary>是否已横置</summary>
-        public static bool IsTapped(this Entity entity)
-        {
-            if (entity is Card card) return card._isTapped;
-            return false;
-        }
-
-        /// <summary>是否可以横置</summary>
-        public static bool CanTap(this Entity entity)
-        {
-            if (entity is Card card) return !card._isTapped && entity.IsAlive;
-            return false;
-        }
-
-        /// <summary>横置</summary>
-        public static void Tap(this Entity entity)
-        {
-            if (entity is Card card) card._isTapped = true;
-        }
-
-        /// <summary>重置</summary>
-        public static void Untap(this Entity entity)
-        {
-            if (entity is Card card) card._isTapped = false;
-        }
-
+        #region 横置状态（已删）
+        // IsTapped / CanTap / Tap / Untap 已随 2026-12-25 定稿版体力规则删除——生物不再横置，
+        // 行动许可与消耗统一走 StaminaRules（CanAct / CanSpendStamina / SpendStamina / RestoreStamina）；
+        // 地牌（元素池 PooledCard）的横置/恢复是资源机制，仍在 PooledCard.IsTapped 上。
         #endregion
 
         #region 属性修改
@@ -405,16 +381,23 @@ namespace CardCore
         /// 光环域整体退出压制（2026-10-31 失效改名定案：来源/受益者两侧都不压）。
         /// 2026-11-09 用户定案：绝缘体在场的失效/沉睡层=死层（不参与压制），故绝缘体单位
         /// 的关键词恒读真——判定在 SuppressRules，本口不另设分支。</summary>
+        /// 2026-12-25 定稿版：属性门槛（KeywordThreshold）——持有者当前基础攻/血跌破门槛时关键词
+        /// **暂时休眠**（读假），恢复后重新激活；印刷轨与光环轨同过此闸。</summary>
         public static bool HasKeyword(this Entity entity, string keyword)
         {
             if (entity == null) return false;
-            if (entity._keywords.Contains(keyword)
-                && !Attribute.SuppressRules.IsAutoSuppressed(entity)) return true;
-            if (entity is Card card) return GameBoard.LinkAuraSystem.HasAuraKeyword(card, keyword);
+            // 重型装甲（2026-12-26 三改）：所有战场建筑固定拥有——不在 _keywords、不占槽、不设门槛（建筑固有免费特性）。
+            if (keyword == Attribute.KeywordRules.HeavyArmor)
+                return entity is Card armorCard && armorCard.GetZone() == Zone.Battlefield
+                       && Attribute.CounterRules.UsesDurabilityEconomy(armorCard);
+            bool has = entity._keywords.Contains(keyword)
+                       && !Attribute.SuppressRules.IsAutoSuppressed(entity);
+            if (!has && entity is Card card) has = GameBoard.LinkAuraSystem.HasAuraKeyword(card, keyword);
+            if (!has) return false;
+            return Attribute.KeywordThreshold.Met(entity, keyword);
             // —— 2026-11-05 关键词生物专属定案：角色光环读数注释下线（LinkAuraSystem 角色投递
             //    入口同批注释；部分关键词不适合角色，无工期逐条筛选，恢复时两处同步解开）——
             // if (entity is Player player) return GameBoard.LinkAuraSystem.HasAuraKeyword(player, keyword);
-            return false;
         }
 
         #endregion
@@ -440,7 +423,7 @@ namespace CardCore
                 var side = entity is Player p ? p : (entity as Card)?.GetController() ?? (entity as Card)?.GetOwner();
                 var spec = Attribute.CounterRules.Find(counterType);
 
-                // 带自动效果的结界（2026-11-29 定案；2026-12-03 场地概念移除后只保留这一条）：
+                // 带自动效果的建筑（2026-11-29 定案；2026-12-03 场地概念移除后只保留这一条）：
                 // 效果类正量指示物一律 0 落账（护甲/圣盾/耐久增加等同收）；引擎初始化（Init：入场耐久）
                 // 与负量（移除/扣耐久）不拦。必须排在禁疗令/绝缘体/铭刻之前（否则铭刻 +1 先落账）。
                 if (kind == Attribute.CounterGrantKind.Effect && CardCore.EnchantmentRules.BlocksCounterGrant(entity))
@@ -462,7 +445,7 @@ namespace CardCore
                 // 圣盾/保护/失效/沉睡…）**层一律照常落账**（铭刻 +1 同沾、事件报真实增量），
                 // 效果走读数压制：常规指示物读 GetEffectiveCounterCount；失效/沉睡两个压制源
                 // 的特殊性在 SuppressRules.IsAutoSuppressed——绝缘体在场时它们是死层（不压
-                // 自动效果、不横置、不拦主动）。负量（移除）不拦；系统指示物
+                // 自动效果、不耗体、不拦主动）。负量（移除）不拦；系统指示物
                 //（CounterClass.System——引擎主干内部驱动，如耐久）豁免。作用面=战场单位
                 //（「持有单位」——手牌卡（含印刷绝缘体）不拦费用指示物投放）；生效判定走
                 // InsulatorRules.IsActive（只读本体关键词，不读压制读数，防递归）。
@@ -474,7 +457,7 @@ namespace CardCore
                     && spec.StatKind != Attribute.StatCounterKind.None)
                     return 0;
 
-                // 铭刻（2026-10-31）：只作用于**场上单位**（战场卡——生物+结界）：受光环影响一方的
+                // 铭刻（2026-10-31）：只作用于**场上单位**（战场卡——生物+建筑）：受光环影响一方的
                 // 场上单位被添加指示物时层数+1；角色/手牌/牌库的指示物不受影响。排在绝缘体压制闸
                 // 之后——被清零的投放（沉睡/缄默/属性类）不进铭刻 +1，其余照常；系统指示物不加深
                 //（特殊裁定终稿：系统指示物不受影响——倒计时/死亡计数等引擎主干层不沾）。
@@ -562,6 +545,12 @@ namespace CardCore
                      || controller.HasKeyword(Attribute.KeywordRules.Concealed));
         }
 
+        /// <summary>不可指定（2026-12-25 定稿版 6 档关键词，蓝3）：**不能被对手的效果指定**——
+        /// 只作用于效果候选（TargetResolver.ExcludeUnselectable），攻击不受限（与潜行/隐密的
+        /// 「不可被攻击和效果指定」区分）。</summary>
+        public static bool IsUntargetableByEffects(this Entity entity)
+            => entity != null && entity.HasKeyword(Attribute.KeywordRules.Untargetable);
+
         /// <summary>移除指示物（计数下限 0）</summary>
         public static void RemoveCounters(this Entity entity, string counterType, int amount)
         {
@@ -576,8 +565,9 @@ namespace CardCore
         #region 特殊状态
 
         /// <summary>
-        /// 冻结（2026-09-13 定案；2026-10-08 层即持续定案）：强制横置（一次性动作）+ 放置冻结指示物——
-        /// 层=持续回合数，持有者回合末 −1、归零解除（叠加=延长）；持有期间无法重置（BlocksUntap）。
+        /// 冻结（2026-09-13 定案；2026-10-08 层即持续；**2026-12-25 定稿版改版**）：放置冻结指示物——
+        /// 层=持续回合数，持有者回合末 −1、归零解除（叠加=延长）；持有期间**无法消耗体力行动**
+        ///（StaminaRules.CanAct）并打断蓄力；不再体力（生物体力已移除）。
         /// layers：指示物层数=回合数（Value 掷值，缺省 1）。
         /// source = 施加方。
         /// </summary>
@@ -585,8 +575,9 @@ namespace CardCore
         {
             if (entity is Card card)
             {
-                card._isTapped = true;
                 card.AddCounters(Attribute.KeywordRules.FreezeCounter, System.Math.Max(1, layers), source);
+                // 蓄力打断（2026-12-25 定稿版）：冻结中的蓄力者蓄力中断
+                Effects.ChargeSystem.Interrupt(GameCore.Instance, card, "蓄力者被冻结");
             }
         }
 
@@ -596,7 +587,7 @@ namespace CardCore
             return entity is Card card && card.GetEffectiveCounterCount(Attribute.KeywordRules.FreezeCounter) > 0;
         }
 
-        /// <summary>移除所有减益：清空全部负面指示物（CounterRules 极性口径；横置不在此恢复）。
+        /// <summary>移除所有减益：清空全部负面指示物（CounterRules 极性口径；体力不在此恢复）。
         /// 系统指示物不清（2026-12-13：系统指示物不受净化与驱散影响，如负面极性的过载）。
         /// 旧 Silenced/Weakened 减益关键词死行已删（2026-10-08）——负面状态统一走指示物（沉默=SilenceCounter）。</summary>
         public static void RemoveAllDebuffs(this Entity entity)
@@ -681,11 +672,15 @@ namespace CardCore
         internal int _power = 0;
         internal int _life = 1;
         internal int _maxLife = 1;
+        /// <summary>体力（2026-12-25 定稿版：取代生物横置驱动一切行动——移动/普攻/守卫各 1 点，
+        /// 主动/自动效果 max(1, 六边形格距)；己方准备阶段恢复至 _maxStamina）。生物卡面下限 1；
+        /// 非生物（奇迹/建筑/地牌）恒 0。进网络快照（SerializableRuntimeCardState.Stamina/MaxStamina）。</summary>
+        internal int _stamina = 0;
+        internal int _maxStamina = 0;
         internal int _baseCost = 0;
         internal int _costModifier = 0;
 
-        // 状态
-        internal bool _isTapped = false;
+        // 状态（_isTapped 已随 2026-12-25 定稿版体力规则删除）
         internal bool _isNegated = false;
         internal bool _isNullified = false;
         internal Zone _zone = Zone.None;
@@ -729,13 +724,18 @@ namespace CardCore
 
         // ===== 战斗状态（关键词行为；核心规则字段，非棋盘坐标） =====
 
-        // 【定案】随从状态规范为两档：可用/横置（_isTapped）：入场即可用（2026-10-17 取消横置入场，
-        // 召唤失调退役；复生横置例外也已退役——2026-10-19 死亡替代回场即可用），
-        // 攻击与发动效果各消耗一次横置，己方回合开始（地牌重置后）转为可用——不另设召唤失调标记。
+        // 【定案·2026-12-25 定稿版】随从状态由体力（_stamina/_maxStamina）驱动：移动/普攻/守卫各 1 点、
+        // 效果 max(1, 格距)，己方准备阶段恢复满额；力竭（体力 0）不死亡不离场仅不能耗体行动；
+        // 登场回合不可主动宣攻（EnteredTurn 记账，突袭例外）。生物体力整链退役。
 
-        /// <summary>本回合已攻击次数台账（纯统计：2026-09-10 横置即上限定案后非发动门槛，
+        /// <summary>本回合已攻击次数台账（纯统计：2026-09-10 体力即上限定案后非发动门槛，
         /// CardPipelineVerifier 激励再攻锚消费此计数；己方回合开始清零）</summary>
         public int AttacksThisTurn { get; set; } = 0;
+
+        /// <summary>登场回合号（2026-12-25 定稿版「登场回合不可主动宣攻」）：入战场时写当前全局回合号
+        ///（Zones.TryMoveToBattlefield/TryAddToBattlefield），-1=未登场/未知。运行时瞬态，不序列化
+        ///（快照恢复的卡视为可攻——以本局回合推进为准，联机两端由服务端裁决）。</summary>
+        public int EnteredTurn { get; set; } = -1;
 
         // IsTemporary 已删（2026-10-10 回响临时指示物化）：临时卡=持 1 层 CounterRules.TempCounter
         //（临时指示物）——回合末例程/地牌资格守卫一律读指示物（GetCounterCount(TempCounter) > 0）。
@@ -759,8 +759,8 @@ namespace CardCore.Attribute
     {
         /// <summary>常规投放（默认档）：过全部获得闸</summary>
         Effect,
-        /// <summary>引擎初始化（2026-12-03 场地概念移除后只保留「带自动效果结界」闸）：入场耐久等
-        /// 引擎主干驱动——不属「赋予」，不过结界效果闸/禁疗令等（EquipRules.OnEnterBattlefield /
+        /// <summary>引擎初始化（2026-12-03 场地概念移除后只保留「带自动效果建筑」闸）：入场耐久等
+        /// 引擎主干驱动——不属「赋予」，不过建筑效果闸/禁疗令等（EquipRules.OnEnterBattlefield /
         /// MorphSystem 初始化走此档）。</summary>
         Init,
     }

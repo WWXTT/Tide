@@ -81,16 +81,20 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 数值随机（2026-09-13 定案）：名义 value ± 幅度——span = round(|value| × amplitude)，
-        /// 返回 [value − span, value + span] 均匀整数（3 伤 ±100% → 0..6）。
-        /// amplitude ≤ 0 恒返回名义值（计价锚点不漂移：构筑/计价/描述读名义 Value，只有结算读掷值）。
+        /// 数值随机（2026-12-26 改版：随机=单开关）：开启随机后，数值在原值的
+        /// [RandomPercentMin%, RandomPercentMax%] 区间内均匀取整——默认 0%–200%（3 伤 → 0..6 点）。
+        /// 上下限只读 ValueSystemConfig GameRules（RandomPercentMin/Max），不再有每原子幅度档。
+        /// 计价锚点不漂移：构筑/计价/描述读名义 Value，只有结算读掷值。
         /// </summary>
-        public static int RollValue(int value, float amplitude)
+        public static int RollValue(int value)
         {
-            if (amplitude <= 0f) return value;
-            int span = (int)Math.Round(Math.Abs(value) * amplitude, MidpointRounding.AwayFromZero);
-            if (span <= 0) return value;
-            return value + Next(-span, span + 1);
+            var gr = ValueSystemConfigManager.Instance.GetOrCreateConfig().GameRulesConfig;
+            float pMin = Math.Min(gr.RandomPercentMin, gr.RandomPercentMax);
+            float pMax = Math.Max(gr.RandomPercentMin, gr.RandomPercentMax);
+            int lo = (int)Math.Round(value * pMin / 100f, MidpointRounding.AwayFromZero);
+            int hi = (int)Math.Round(value * pMax / 100f, MidpointRounding.AwayFromZero);
+            if (lo == hi) return value; // 上下限重合=无浮动（回到名义值）
+            return Next(lo, hi + 1);
         }
     }
 }

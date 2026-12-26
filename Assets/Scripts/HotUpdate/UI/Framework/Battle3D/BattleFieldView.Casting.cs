@@ -17,7 +17,7 @@ namespace SynergyUI
 
         /// <summary>施放卡类型图标对账（发动区占格卡 × 单位区空格——整个 2×6 兼任发动区）。
         /// 2026-10-17 时序定案：离区不即清——转正在场（同帧已入 _units，Apply 单位先于本段）=
-        /// linger 至登场演出完成（≈1.15s）；其余（法术结算）=1s 等待期；被阻拦失败=
+        /// linger 至登场演出完成（≈1.15s）；其余（奇迹结算）=1s 等待期；被阻拦失败=
         /// InterruptCasting 即清（CardActivationFailedEvent）；新卡占同格=顶掉旧 linger。
         /// **S3b 收口（2026-11-05）「栈没有实体」**：CastingCards 恒 X/Z=-1（施放卡不落单位区格）
         /// → 本段不再立任何图标（X<0 continue 全滤），施放呈现由链 UI（StackLines）承载；
@@ -51,9 +51,9 @@ namespace SynergyUI
                 _castingCells.Remove(id);
                 if (go == null) continue;
                 _castingLingers[id] = go; // linger 登记（InterruptCasting/同格顶替可提前清）
-            bool arrived = _units.ContainsKey(id); // 成功转正：登场演出档；否则=法术结算档
-            // 法术结算档 3s（2026-10-20 时序定案）：覆盖全程 粒子1.05s+弹体0.35s+浮字0.9s+碎裂开演余量
-            //——旧 1s 在弹体起飞前就收贴片（法术位裸奔）；生物登场档不动。
+            bool arrived = _units.ContainsKey(id); // 成功转正：登场演出档；否则=奇迹结算档
+            // 奇迹结算档 3s（2026-10-20 时序定案）：覆盖全程 粒子1.05s+弹体0.35s+浮字0.9s+碎裂开演余量
+            //——旧 1s 在弹体起飞前就收贴片（奇迹位裸奔）；生物登场档不动。
             LingerCastingAsync(id, go, arrived ? 1.15f : 3.0f).Forget();
             }
         }
@@ -83,9 +83,9 @@ namespace SynergyUI
             }
         }
 
-        // ---- 声明期贴片预览 + 法术扣费粒子（2026-10-20 法术发动流程改案） ----
+        // ---- 声明期贴片预览 + 奇迹扣费粒子（2026-10-20 奇迹发动流程改案） ----
 
-        /// <summary>施放贴片预览：法术声明期目标收集的占格贴片（CreateCastingCard 同款外观/落位）。
+        /// <summary>施放贴片预览：奇迹声明期目标收集的占格贴片（CreateCastingCard 同款外观/落位）。
         /// 预览名 castprev-{rid} 不占 cast-{rid} 射线路由、碰撞体禁用（预览非正片不可点——
         /// 禁用而非销毁：转正只需回启，规避 Destroy 延迟/假 null 重挂一整类坑）。
         /// 返回 false=无空格/缺件——调用方照常走收集（无贴片不阻塞流程）。</summary>
@@ -134,10 +134,10 @@ namespace SynergyUI
             _castPreview = null;
         }
 
-        /// <summary>法术扣费粒子（2026-10-20）：实付色粒子自地格汇聚至施放贴片格——复用出场粒子链
+        /// <summary>奇迹扣费粒子（2026-10-20）：实付色粒子自地格汇聚至施放贴片格——复用出场粒子链
         /// 无模型档（BattleCastArrival.Play modelTemplate=null：跳过消融只播地格→目标汇聚段）。
         /// 零费/无落格跳过；生物不动（CastPlayed 入场汇聚 EnqueueArrival 已覆盖，防双份）。
-        /// 同时登记该 seat 的粒子到位时刻——法术伤害演出等它后才从法术位起飞（时序定案）。</summary>
+        /// 同时登记该 seat 的粒子到位时刻——奇迹伤害演出等它后才从奇迹位起飞（时序定案）。</summary>
         public void PlayCastPay(int seat, Dictionary<int, float> paid, int x, int z)
         {
             if (paid == null || paid.Count == 0 || x < 0 || z < 0) return;
@@ -146,11 +146,11 @@ namespace SynergyUI
         }
 
         /// <summary>扣费粒子飞行时长（BattleCastArrival.LandPhase=1s 地格→目标 + 到位余量）——
-        /// 法术伤害弹体起飞前等待上限。</summary>
+        /// 奇迹伤害弹体起飞前等待上限。</summary>
         private const float CastPayFlightSeconds = 1.05f;
         private readonly Dictionary<int, float> _castPayArriveAt = new Dictionary<int, float>(); // seat → 粒子到位时刻
 
-        /// <summary>等待该 seat 的扣费粒子到位于法术位（时序链第 1→2 步）：未登记（零费法术）或
+        /// <summary>等待该 seat 的扣费粒子到位于奇迹位（时序链第 1→2 步）：未登记（零费奇迹）或
         /// 已过期立即返回；等待期间视觉门保持占用（回放导演逐步等待不抢步）。</summary>
         private async UniTask WaitCastPayArrived(int seat)
         {
@@ -230,7 +230,7 @@ namespace SynergyUI
             return go;
         }
 
-        /// <summary>卡类型→图标材质：三图（结界 barrier / 生物 biology / 法术 spell·装备兜底）纯白——
+        /// <summary>卡类型→图标材质：三图（建筑 barrier / 生物 biology / 奇迹 spell·装备兜底）纯白——
         /// 以元素图标白模板（URP Unlit 透明·_BaseColor 恒白）运行时实例换 _BaseMap/_MainTex；
         /// 实例随 BattleFieldView.Dispose 销毁（跨局不缓存——跨域 fake-null 防口）。</summary>
         private Material CastTypeMaterialOf(Cardtype t)
@@ -260,7 +260,7 @@ namespace SynergyUI
         private static Vector3 CastingAnchor(int x, int z)
             => BattleBoardGrid.WorldPositionOf(x, z) + new Vector3(0f, 0.012f, 0f);
 
-        /// <summary>场上卡占格查询（2026-10-16 目标选择红瞄准面片）：单位（生物/结界/衍生物）
+        /// <summary>场上卡占格查询（2026-10-16 目标选择红瞄准面片）：单位（生物/建筑/衍生物）
         /// 与施放占格类型图标都算「在场上」——命中返回其数据格坐标；不在场/未落格=false。
         /// 只读对账记账（_units/_castingCells），不触引擎。</summary>
         public bool TryGetOnBoardCell(uint runtimeId, out int x, out int z)

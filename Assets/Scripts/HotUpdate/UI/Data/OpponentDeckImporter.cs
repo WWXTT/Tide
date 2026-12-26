@@ -134,8 +134,7 @@ namespace SynergyUI
             var deck = new DeckData(deckName)
             {
                 cardIds = record.opponentCardIds.ToList(),
-                skillCardId = string.IsNullOrEmpty(record.opponentSkillCardId) ? null : record.opponentSkillCardId,
-                skillEffectIndex = record.opponentSkillEffectIndex,
+                // 2026-12-25 定稿版：角色技能系统整链删除（EncounterRecord.opponentSkill* 字段已删）
                 tokenCardIds = record.opponentTokenCardIds != null && record.opponentTokenCardIds.Length > 0
                     ? record.opponentTokenCardIds.ToList() : null,
                 tokenBindings = NetMatchHandshake.FromWireBindings(record.opponentTokenBindings),

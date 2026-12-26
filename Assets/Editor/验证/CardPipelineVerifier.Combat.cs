@@ -136,8 +136,8 @@ namespace CardCore.Editor
                 Assert(core.ZoneManager.GetCards(p1, Zone.Deck).Count == deckBefore, "模式0：不抽牌（只执行所选）");
                 Assert(pool1.TempElements[ManaType.Red] == redBefore - mode0Bill[ManaType.Red],
                        $"模式0实付红 {mode0Bill[ManaType.Red]}（GetCardCost 单源账单——先选择模式再定费用；实际扣 {redBefore - pool1.TempElements[ManaType.Red]}）");
-                Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(modal0)
-                       && core.ZoneManager.GetCards(p1, Zone.Activation).Count == 0, "抉择法术结算后入墓、发动区清空");
+                Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Contains(modal0)
+                       && core.ZoneManager.GetCards(p1, Zone.Activation).Count == 0, "抉择奇迹结算后入除外区、发动区清空");
 
                 // ---- 4. 模式1端到端：只抽不伤 ----
                 p2Life = p2.Life;
@@ -232,7 +232,7 @@ namespace CardCore.Editor
         /// - 双向结算基线（2026-10-15）：双方以可用状态完成战斗——守卫照常反击，战斗后才横置；
         /// - 警戒：已横置防守者仍反击（拦截局战斗期间本就可用，反击不再依赖警戒）；
         /// - 速度门槛：标准速度门（0≥计数器）——连锁开启时攻击不可宣言；
-        /// - 法术底盘剩余提速（2026-10-10 可支配底盘）：SpeedBonus 卡级增量与全部效果 BaseSpeed 加和。
+        /// - 奇迹底盘剩余提速（2026-10-10 可支配底盘）：SpeedBonus 卡级增量与全部效果 BaseSpeed 加和。
         /// </summary>
         private static void TestAttackGuard(GameCore core, Player p1, Player p2)
         {
@@ -343,7 +343,7 @@ namespace CardCore.Editor
             Assert(GameActions.DeclareAttack(core, p1, runner, p2), "速度门槛：连锁闭合后攻击恢复（0≥0）");
             GameActions.DrainStack(core);                    // 攻击收口（3 攻打脸）
 
-            // ---- 4. 法术速度=5−槽数（2026-10-29 P6c 修订；旧 3−N 于 2026-10-15 定案——槽含抉择分支与代价行，动态算不落字段）----
+            // ---- 4. 奇迹速度=5−槽数（2026-10-29 P6c 修订；旧 3−N 于 2026-10-15 定案——槽含抉择分支与代价行，动态算不落字段）----
             var swiftData = new CardData
             {
                 ID = "VERIFY_AG_SWIFT", CardName = "疾风术", Supertype = Cardtype.Spell,
@@ -360,14 +360,14 @@ namespace CardCore.Editor
             var swift = new CardWrapper(swiftData);
             var swiftDefs = GameActions.GetCardEffectDefinitions(swift);
             Assert(swiftDefs.Count == 1 && swiftDefs[0].BaseSpeed == 2,
-                   $"法术 1 槽=速2（实际 {swiftDefs[0].BaseSpeed}；2026-10-31 P12 回归 3−槽·下限0，SpeedBonus 脏数据无效）");
+                   $"奇迹 1 槽=速2（实际 {swiftDefs[0].BaseSpeed}；2026-10-31 P12 回归 3−槽·下限0，SpeedBonus 脏数据无效）");
             var plainData = new CardData
             {
                 ID = "VERIFY_AG_PLAIN", CardName = "平风术", Supertype = Cardtype.Spell,
                 Effects = new List<CardEffectData> { swiftData.Effects[0] },
             };
             Assert(GameActions.GetCardEffectDefinitions(new CardWrapper(plainData))[0].BaseSpeed == 2,
-                   "法术缺省 1 槽=速2（3−槽数，下限 0——P6c 5−槽已废）");
+                   "奇迹缺省 1 槽=速2（3−槽数，下限 0——P6c 5−槽已废）");
             var dualSlot = new CardData
             {
                 ID = "VERIFY_AG_DUAL", CardName = "双策术", Supertype = Cardtype.Spell,
@@ -375,7 +375,7 @@ namespace CardCore.Editor
             };
             var dualDefs = GameActions.GetCardEffectDefinitions(new CardWrapper(dualSlot));
             Assert(dualDefs.Count == 2 && dualDefs[0].BaseSpeed == 1,
-                   $"法术 2 槽=速1（3−槽数，实际 {dualDefs[0].BaseSpeed}）");
+                   $"奇迹 2 槽=速1（3−槽数，实际 {dualDefs[0].BaseSpeed}）");
             var tripleSlot = new CardData
             {
                 ID = "VERIFY_AG_TRIPLE", CardName = "三策术", Supertype = Cardtype.Spell,
@@ -383,7 +383,7 @@ namespace CardCore.Editor
             };
             var tripleDefs = GameActions.GetCardEffectDefinitions(new CardWrapper(tripleSlot));
             Assert(tripleDefs.Count == 3 && tripleDefs[0].BaseSpeed == 0,
-                   $"法术 3 槽=速0（3−槽数下限 0，实际 {tripleDefs[0].BaseSpeed}）");
+                   $"奇迹 3 槽=速0（3−槽数下限 0，实际 {tripleDefs[0].BaseSpeed}）");
             // 4 槽 = 3 效果 + 代价（2026-11-08 效果级化：代价行挂第三效果 Costs——「3 效果其一带代价」
             // 与旧「3 效果+卡级代价行」同槽位口径，代价行不计槽）
             var quadSlot = new CardData
@@ -401,7 +401,7 @@ namespace CardCore.Editor
             };
             var quadDefs = GameActions.GetCardEffectDefinitions(new CardWrapper(quadSlot));
             Assert(quadDefs.Count == 3 && quadDefs[0].BaseSpeed == 0,
-                   $"法术 4 槽（3 效果+代价行）=速0（代价行不计槽、3 槽已触底，实际 {quadDefs[0].BaseSpeed}）");
+                   $"奇迹 4 槽（3 效果+代价行）=速0（代价行不计槽、3 槽已触底，实际 {quadDefs[0].BaseSpeed}）");
             var bioSwiftData = new CardData
             {
                 ID = "VERIFY_AG_BIO_SWIFT", CardName = "疾风兽", Supertype = Cardtype.Creature, Power = 1, Life = 1,
@@ -409,7 +409,7 @@ namespace CardCore.Editor
                 Effects = new List<CardEffectData> { swiftData.Effects[0] },
             };
             Assert(GameActions.GetCardEffectDefinitions(new CardWrapper(bioSwiftData))[0].BaseSpeed == 0,
-                   "生物无提速通道：SpeedBonus 仅法术生效（生物速度只由效果组合阶段 BaseSpeed 决定）");
+                   "生物无提速通道：SpeedBonus 仅奇迹生效（生物速度只由效果组合阶段 BaseSpeed 决定）");
 
             RetireCards(core, p1, wall, hitter, striker, raider, charger2, runner, a1, a2);
             RetireCards(core, p2, shield, valiant, pacifist, gatekeeper);
@@ -420,8 +420,8 @@ namespace CardCore.Editor
         /// <summary>
         /// 使用时点 + 响应窗口端到端（Option Y 定案；合成卡驱动，不依赖卡表）：
         /// - 打出即声明上栈（声明期不付费），对手获得优先权；
-        /// - 发动无效（**2026-12-23 P3：发动时连锁**；后果与效果无效一致=对方费用照付）：cast 付费后跳效果入墓；
-        /// - 效果无效（**结算时连锁**——只能在结算窗打，发动窗拒绝；承接旧标记实现）：cast 照常付费但跳效果入墓，费用不退；
+        /// - 发动无效（**2026-12-23 P3：发动时连锁**；后果与效果无效一致=对方费用照付）：cast 付费后跳效果入除外区；
+        /// - 效果无效（**结算时连锁**——只能在结算窗打，发动窗拒绝；承接旧标记实现）：cast 照常付费但跳效果入除外区，费用不退；
         /// - 声明超发保护：同笔 bank 已被在栈 cast 占用时拒绝新声明（防超发，不回卷）。
         /// </summary>
         private static void TestCounterWindow(GameCore core, Player p1, Player p2)
@@ -431,7 +431,7 @@ namespace CardCore.Editor
             // 栈上开窗（记速器=1）——先排干再开始本段，否则 0 速火球过不了速度门、响应窗口错乱
             GameActions.DrainStack(core);
 
-            // 合成法术：显式灰 1 费（绕开推导），原子由参数给定
+            // 合成奇迹：显式灰 1 费（绕开推导），原子由参数给定
             // 2026-09-13 修复：反制卡（发动无效/效果无效）须配 2 速——速度峰值模型下非回合方过门槛
             // 要求严格 > 记速器（0>0 恒假，0 速响应全被拒）；主动出的火球保持 0 速（不抬记速器）
             CardData SpellData(string id, string name, int baseSpeed = 0, params AtomicEffectEntry[] atoms)
@@ -486,17 +486,17 @@ namespace CardCore.Editor
 
                 // 已知残留（2026-09-21 数据扩池后漂移）：段内会产生一个空目标的速度1 SBA 窗口
                 // （DrainStack 双 Pass 排不掉，疑似记帐型 SBA 入栈后窗口未闭合——待夹具二期深挖）。
-                // 收口排空防污染下段（同 Equipment/HeroSkills 段尾惯例）。
+                // 收口排空防污染下段（同 Equipment 段尾惯例）。
                 GameActions.DrainStack(core);
                 if (!core.StackEngine.IsEmpty)
                     core.StackEngine.Clear();
                 Assert(core.StackEngine.IsEmpty, "栈已排干");
-                Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(fireball), "火球被送墓（发动层无效达成）");
+                Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Contains(fireball), "火球送入除外区（发动层无效达成）");
                 Assert(p2.Life == p2Life, "被中止的 cast 不结算效果（伤害 0）");
                 Assert(pool1.TempElements[ManaType.Red] == red1 - (int)GameActions.GetCardCost(fireball, 0)[ManaType.Red]
                         && pool1.TempElements[ManaType.Gray] == gray1,
                        $"发动无效：对方费用照付（2026-12-23 P3；红 {red1}→{pool1.TempElements[ManaType.Red]}）");
-                Assert(core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(knock), "发动无效牌结算后入墓");
+                Assert(core.ZoneManager.GetCards(p2, Zone.Exile).Contains(knock), "发动无效牌结算后入除外区");
 
                 // ---- 2. 效果无效（结算时连锁——2026-12-23 P3）：发动窗拒绝；结算窗（弹栈前开窗）打出 → 付费但跳效果 ----
                 var fireball2 = InjectCard(core, p1, SpellData("VERIFY_CAST_FB2", "验证火球二", 0, Atom("DealDamage", 4)));
@@ -519,12 +519,12 @@ namespace CardCore.Editor
                 if (!core.StackEngine.IsEmpty) core.StackEngine.Clear(); // 段内 SBA 窗口收口（同上小节）
 
                 Assert(p2.Life == p2Life, "被无效的 cast 跳过效果（伤害 0）");
-                Assert(core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(negate), "效果无效牌在结算窗入栈并结算入墓");
+                Assert(core.ZoneManager.GetCards(p2, Zone.Exile).Contains(negate), "效果无效牌在结算窗入栈并结算入除外区");
                 // 恒推导账单对账（火球=DealDamage4；效果无效=锚价结算时现付照付，费用不退）
                 Assert(pool1.TempElements[ManaType.Red] == red1b - (int)GameActions.GetCardCost(fireball2, 0)[ManaType.Red]
                         && pool1.TempElements[ManaType.Gray] == gray1b,
                        $"无效路径照常付费（窗口后扣锚价不退——实际红{red1b}→{pool1.TempElements[ManaType.Red]} 灰{gray1b}→{pool1.TempElements[ManaType.Gray]}）");
-                Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(fireball2), "被无效的卡入墓");
+                Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Contains(fireball2), "被无效的卡入除外区");
 
                 // ---- 3. 声明超发保护：同笔 bank 不重复承诺 ----
                 var a = InjectCard(core, p1, SpellData("VERIFY_CAST_A", "验证超发A", 0, Atom("DealDamage", 1)));
@@ -559,8 +559,8 @@ namespace CardCore.Editor
 
         /// <summary>
         /// 死亡原子端到端（DeathRules 死因的原子层落地；合成随从驱动，不依赖卡表）：
-        /// - 牺牲（2026-10-09 舍弃并档定案）：持有者自选单位直送墓——非效果死亡，不发 CardDestroyEvent；
-        /// - 消灭（2026-10-09 吞噬机制移除）：纯效果死亡入墓，无回复无吸收——不灭拦（消灭类）；
+        /// - 牺牲（2026-10-09 舍弃并档定案）：持有者自选单位直送除外区——非效果死亡，不发 CardDestroyEvent；
+        /// - 消灭（2026-10-09 吞噬机制移除）：纯效果死亡入除外区，无回复无吸收——不灭拦（消灭类）；
         /// - 抹除（2026-10-13 湮灭退役承接）：非死亡直接消失——不走换区、无 CardDestroyEvent，复生不可救；不灭不拦。
         /// </summary>
         private static void TestDeathAtoms(GameCore core, Player p1, Player p2)
@@ -587,7 +587,7 @@ namespace CardCore.Editor
                 {
                     var owner = c.GetController() ?? p1;
                     core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Battlefield);
-                    core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Graveyard);
+                    core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Exile);
                     core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Exile);
                 }
             }
@@ -613,15 +613,15 @@ namespace CardCore.Editor
 
             try
             {
-                // ---- 牺牲（2026-11-14 域=候选声明）：目标卡直送墓·非死亡（不发 CardDestroyEvent=死亡时点不触发）----
+                // ---- 牺牲（2026-11-14 域=候选声明）：目标卡直送除外区·非死亡（不发 CardDestroyEvent=死亡时点不触发）----
                 var victim = Make(p1, 2, 3);
                 int destroyEvents = 0;
                 void OnDeathAtomDestroy(CardDestroyEvent e) => destroyEvents++;
                 EventManager.Instance.Subscribe<CardDestroyEvent>(OnDeathAtomDestroy);
                 Atom(AtomicEffectType.Sacrifice, p1, p1, victim); // 2026-11-14：handler 目标=卡（旧 Player 目标作废）
                 EventManager.Instance.Unsubscribe<CardDestroyEvent>(OnDeathAtomDestroy);
-                Assert(!victim.IsAlive && core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(victim),
-                       "牺牲：目标卡直送墓（非死亡定案；域=候选声明后目标为卡）");
+                Assert(!victim.IsAlive && core.ZoneManager.GetCards(p1, Zone.Exile).Contains(victim),
+                       "牺牲：目标卡直送除外区（非死亡定案；域=候选声明后目标为卡）");
                 Assert(destroyEvents == 0,
                        "牺牲非死亡：不发 CardDestroyEvent（OnDeath/亡语/消灭替代/统计全不触发）");
 
@@ -636,8 +636,8 @@ namespace CardCore.Editor
                 EventManager.Instance.Subscribe<CardDestroyEvent>(OnKillDestroy);
                 Atom(AtomicEffectType.Devour, p1, slayer, prey); // 消灭（原吞噬行改名，EffectType 沿用）
                 EventManager.Instance.Unsubscribe<CardDestroyEvent>(OnKillDestroy);
-                Assert(!prey.IsAlive && core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(prey),
-                       "消灭：目标生物经 DestroyEffect 死因入墓");
+                Assert(!prey.IsAlive && core.ZoneManager.GetCards(p2, Zone.Exile).Contains(prey),
+                       "消灭：目标生物经 DestroyEffect 死因入除外区");
                 Assert(slayer.GetLife() == 2, "消灭无吞噬：不按目标生命回复（机制已删）");
                 Assert(killEvents == 1, "消灭=效果死亡：恰发一次 CardDestroyEvent（与牺牲直送相对）");
 
@@ -658,9 +658,9 @@ namespace CardCore.Editor
                 EventManager.Instance.Unsubscribe<CardDestroyEvent>(OnEraseDestroy);
                 Assert(!phoenix.IsAlive
                        && !core.ZoneManager.GetCards(p2, Zone.Battlefield).Contains(phoenix)
-                       && !core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(phoenix)
-                       && !core.ZoneManager.GetCards(p2, Zone.Exile).Contains(phoenix),
-                       "抹除：非死亡直接消失（不入墓不除外——从本局移除）");
+                       && !core.ZoneManager.GetCards(p2, Zone.Exile).Contains(phoenix)
+                       && phoenix.GetZone() != Zone.Exile,
+                       "抹除：非死亡直接消失（不进除外区——容器直删、从本局移除；原「不入墓不除外」双区断言随 2026-12-25 墓地区移除并为除外区单判）");
                 Assert(!core.ZoneManager.GetCards(p2, Zone.Battlefield).Contains(phoenix) && eraseDestroys == 0,
                        "抹除：复生不可救（未回场）、不发 CardDestroyEvent（非死亡路径）");
 

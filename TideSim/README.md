@@ -11,8 +11,8 @@ Unity 窗口 `Tools/AI 自动对战（选卡组）` 的**单局与批量**、以
 
 它统一负责：
 
-- `InitGame`：卡组顺序、`skillCardId`、`tokenBindings`、**seed**
-- 双方 `IsAI=true`、P2 后手临时护甲（回合末整清）
+- `InitGame`：卡组顺序、`tokenBindings`、**seed**（英雄技能 `skillCardId` 参数 2026-12-25 随定稿版移除角色技能系统删除）
+- 双方 `IsAI=true`、P2 后手护甲（`GameCore.SecondPlayerArmorBonus`，+5 永久护甲——2026-12-23 D2）
 - `AiStrategyRegistry.Bind` + `ResponseWindowService.AiResponder`（响应窗策略）
 - `SimpleAI` 回合循环 + `TurnEngine.CheckPhaseTransition()`（End→Standby 补泵）
 - 收尾：解绑策略、清响应窗、清 `TargetSelectionService.AiOrder`、清召唤模板、拆棋盘
@@ -76,13 +76,13 @@ dotnet run --project TideSim -- --freeze-land-probe # 冻结扩地牌探针
 ## 预检（跑批量前自动执行）
 
 - 三套预组可读、卡表 ID 全部解析
-- 技能卡解析（红=激励 / 蓝=蛰伏〔2026-11-18 替换隐匿〕 / 绿=牺牲〔旧称回收〕）
+- 衍生物模板解析（`tokenCardIds`；英雄技能卡解析随 2026-12-25 移除角色技能系统退役）
 - 策略**按预组名显式绑定**（红→RedAggro / 绿→GreenRamp / 蓝→BlueControl），不走 AutoMatch 猜测
 - 单色套非主色费告警（例如某张牌实际费用落在套牌付不起的颜色）
 
 ## 产物
 
-- `Logs/TideSim_<时间>.csv`：逐局 seed / 双方卡组 / 策略 / 技能 / 胜者 / 回合 / 生命 / 技能发动 / 出牌数
+- `Logs/TideSim_<时间>.csv`：逐局 seed / 双方卡组 / 策略 / 胜者 / 回合 / 生命 / 出牌数（「技能发动」列 2026-12-25 随角色技能系统删除）
 - `Logs/TideSim_<时间>.md`：预检 + 汇总 + 逐局表
 - `Logs/MatchLog_*.md`：Unity 端单局战报（由窗口驱动导出）
 
