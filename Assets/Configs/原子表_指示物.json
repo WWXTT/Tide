@@ -36,24 +36,6 @@
     ]
   },
   {
-    "ID": "2b5fb180",
-    "TextHash": "2b5fb180",
-    "Domain": "双方战场:生物",
-    "EnumName": "复生",
-    "DisplayName": "对{target}附加{value}层复生指示物，每层在死亡结算时以1生命留场复活一次（不离场）",
-    "EffectType": "GrantReborn",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "指示物",
-    "Tags": "生效自减型",
-    "ManaList": [
-      0,
-      0,
-      0,
-      3
-    ]
-  },
-  {
     "ID": "98f36a22",
     "TextHash": "98f36a22",
     "Domain": "双方战场:生物; 双方角色",

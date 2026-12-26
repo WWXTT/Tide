@@ -574,20 +574,20 @@ namespace CardCore.Editor.Tests
         private static bool IsName(Card c, string name) => c is IHasName n && n.CardName == name;
 
         /// <summary>诱敌夹具卡合成（2026-11-06·沿自已删的 LaeMultiTargetVerifier①，2026-12-08）：诱敌卡（C_AC7E3467，
-        /// 卡级蓝抽卡代价×红效果=④同色违规）已删出教学池——D1 改从教学效果库取条目合成：效果 88C651B8
-        ///（Multiple·count=2·两敌弹回）保留在库专供夹具，断言口径不变；「对方抽1」代价行
+        /// 卡级蓝抽卡代价×红效果=④同色违规）已删出教学池——D1 改从教学效果库取条目合成：效果 972C6301
+        ///（Multiple·count=2·冻结两个对方单位；原 88C651B8 弹回夹具已随 2026-12-26 第 1 组删除）专供夹具，断言口径不变；「对方抽1」代价行
         /// 2026-11-08 效果级化改挂该效果 Costs（主动行=奇迹施放净费账单——对局行为前提等价）。
         /// ToGraph 不回填 header.Steps，手动接 graph.steps。
         /// 效果内容若改动换号，按显示名兜底。</summary>
         private static CardData LureFixture()
         {
             var graphs = EffectLibrarySerializer.LoadAll(tutorial: true);
-            var g = graphs.FirstOrDefault(x => x != null && x.id == "88C651B8")
+            var g = graphs.FirstOrDefault(x => x != null && x.id == "972C6301")
                  ?? graphs.FirstOrDefault(x => x?.header != null
-                      && x.header.DisplayName == "将两个对方单位弹回手牌");
+                      && x.header.DisplayName == "冻结两个对方单位");
             if (g?.header == null)
                 throw new InvalidOperationException(
-                    "教学效果库缺诱敌夹具条目（id=88C651B8 / 将两个对方单位弹回手牌）——卡已删，效果条目须保留");
+                    "教学效果库缺多目标夹具条目（id=972C6301 / 冻结两个对方单位）——D1 夹具须更新");
             g.header.Steps = g.steps != null && g.steps.Count > 0 ? g.steps : null;
             g.header.Costs = new List<CostEntry>
             {

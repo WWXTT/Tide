@@ -46,7 +46,7 @@ namespace CardCore
 
         /// <summary>
         /// 注册效果（时点接线定案：统一出口在 TryMoveToBattlefield/TryAddToBattlefield，
-        /// 经 GameActions.RegisterCardTriggeredEffects 调入；幂等去重防回手重打/二次复活重复注册）
+    /// 经 GameActions.RegisterCardTriggeredEffects 调入；幂等去重防重复注册）
         /// </summary>
         public void RegisterEffect(EffectDefinition effect, Entity source, Player controller,
             bool fromKeyword = false)

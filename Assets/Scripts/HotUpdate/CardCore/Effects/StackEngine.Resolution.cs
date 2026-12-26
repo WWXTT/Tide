@@ -334,7 +334,7 @@ namespace CardCore
         {
             // 2026-12-26 三改（核对建议）：去掉速度 1 的「状态检查」伪条目——状态检查不是两种无效的对象、也不开响应窗；
             // 直接执行关键 SBA（送墓/判负等）→ 判负 → 回到循环顶部再查触发式/SBA（亡语等新待发）。
-            // 旧「PushStateAction 伪栈对象 → 双 Pass → 到点重查」路径退役（保留 ExecuteAll / 复生 / 死亡事件 / CheckLifeGameOver）。
+            // 旧「PushStateAction 伪栈对象 → 双 Pass → 到点重查」路径退役（保留 ExecuteAll / 死亡事件 / CheckLifeGameOver；复生 2026-12-26 已删）。
             GameActions.Crumb("[SBA] critical pending → 直接执行（2026-12-26 三改：无伪条目）");
             core.SBAEngine.ClearCriticalPending();
             core.SBAEngine.ExecuteAll();

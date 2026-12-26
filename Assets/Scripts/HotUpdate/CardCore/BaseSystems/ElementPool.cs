@@ -285,7 +285,7 @@ namespace CardCore
         /// 将手牌作为地牌放入元素池（主阶段调用，可用/未横置状态入场，不限张数/次数）。
         /// 张数受**各自**地牌槽上限约束（2026-10-15：全局同步曲线 min(全局回合,10)+成长加值，效果增加无封顶）。
         /// colorChoice：从 GetLandColorChoices 中自选锁定产色；null=缺省主色（份额最多色）。
-        /// 地牌不消耗不耗竭；离池（弹回手等）后可再入池重新选色。
+        /// 地牌不消耗不耗竭；离池（效果移出等）后可再入池重新选色。
         /// </summary>
         public bool AddCardToPool(Card card, Player owner, ManaType? colorChoice = null)
             => TryAddToPool(card, owner, colorChoice, out _);
@@ -347,7 +347,7 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 将池内地牌移出元素池（弹回手等效果使用）。地牌无余量状态——再入池重新选色。
+        /// 将池内地牌移出元素池（移区/放逐等效果使用）。地牌无余量状态——再入池重新选色。
         /// 只移除池内记录，不动区域 —— 区域移动由调用方完成。
         /// </summary>
         public bool RemoveCardFromPool(Card card, Player owner)
@@ -669,7 +669,7 @@ namespace CardCore
 
             // 蛰伏发款（2026-11-18 蓝技能改版；2026-12-23 D1 改产临时灰）：准备阶段解体力后，逐张兑现蛰伏层——
             // 每层 1 点临时**灰**元素（AddMana Gray 落临时钱包，本回合可用、回合末清空；原为临时彩，Any 退役）。
-            // 地牌中途出池/回手
+            // 地牌中途出池/移区
             // 的层随载体消失（蛰伏登记不另立台账）。
             int dormancyDue = 0;
             foreach (var pc in turnPool.PooledCards)

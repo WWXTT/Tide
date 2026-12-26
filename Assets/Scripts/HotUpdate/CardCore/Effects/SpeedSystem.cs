@@ -220,12 +220,9 @@ namespace CardCore
             var data = (card as CardWrapper)?.GetData();
             if (data?.Effects == null || data.Effects.Count == 0)
                 return 0; // 裸卡/无效果卡基速 0
-            // 2026-12-26 三改（连锁修订·核对建议 2）：「效果无效」独立奇迹**固定 2 速**、不叠加底盘提速——
-            // 全卡仅此一个 NegateEffect 原子（f1cf5ce6）的奇迹恒返 2（旧 3−槽数 公式对它不适用；独立性由装载/构筑校验拦截）。
-            if (data.Supertype == Cardtype.Spell && data.Effects.Count == 1 && data.Effects[0] != null
-                && data.Effects[0].AtomicEffects != null && data.Effects[0].AtomicEffects.Count > 0
-                && data.Effects[0].AtomicEffects.All(a => a != null && a.refId == "f1cf5ce6"))
-                return 2;
+            // 2026-12-26 用户定案：含不可组合原子的独立奇迹**固定 2 速**、不叠加底盘提速——
+            // 旧「仅效果无效 f1cf5ce6 固定2」特例已泛化为 MountKinds.NoCompose 谓词。
+            if (EffectEligibility.HasNoComposeMiracleAtom(data)) return 2;
             int max = 0;
             foreach (var effect in data.Effects)
                 if (effect != null && effect.BaseSpeed > max)
@@ -233,7 +230,7 @@ namespace CardCore
             if (data.Supertype == Cardtype.Spell)
             {
                 max += CardCompositionCost.KindSpeedBonusOf(data); // 奇迹提速计入整卡施放速度门
-                // 2026-12-26 三改：主动速度限 0/1/2——普通奇迹 = 3 − 槽数（BaseSpeed 必须 0，由装载/构筑校验拦截；此处钳 2 兜底）
+                // 2026-12-26：主动速度限 0/1/2——普通奇迹 = 3 − 槽数（BaseSpeed 必须 0；不可组合独立奇迹上面的固定2已直返）
                 if (max > 2) max = 2;
             }
             return max;

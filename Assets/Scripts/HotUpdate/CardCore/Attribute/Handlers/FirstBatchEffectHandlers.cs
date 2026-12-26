@@ -15,43 +15,7 @@ namespace CardCore.Attribute.Handlers
     // 穿透伤害 handler（PierceDamageHandler）已删（2026-10-31 定案）：穿透档整体退役——
     // 一切伤害照走防护层，「绕过伤害」的需求由 LifeDown 生命上限降低（非伤害路径）承担。
 
-    /// <summary>吸取生命（对目标造成伤害，控制者回复等量生命）</summary>
-    public class DrainLifeHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.DrainLife;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            int drained = 0;
-            foreach (var target in context.Targets)
-            {
-                // 2026-09-13 数值随机：每目标独立掷（吸取量按各目标实扣累计）
-                int dmg = context.GetValueAfterModifiers(effect.GetRolledValue());
-                int lifeBefore = target.GetLife();
-                target.TakeDamage(dmg, context.Source); // 关键词管线
-                int actual = System.Math.Max(0, lifeBefore - target.GetLife());
-                drained += actual;
-                context.LastOutcome.RecordDamage(target, lifeBefore, actual);
-                PublishEvent(new AtomicDamageEvent
-                {
-                    Source = context.Source,
-                    Target = target,
-                    Damage = dmg,
-                    IsCombatDamage = false,
-                    DamageType = DamageType.LifeLoss,
-                    EffectTint = effect.AnchorTint()
-                });
-            }
-
-            if (context.Controller != null && drained > 0)
-            {
-                // HealEvent 已收口 Entity.Heal 单点发布（2026-11-13 A4：实际回血量口径）
-                context.Controller.Heal(drained);
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => $"吸取 {effect.Value} 点生命";
-    }
+    // DrainLifeHandler（吸取）已于 2026-12-26 随表行 af7bd26e 删除（枚举/Bootstrap/色表/AI 同批退役）。
 
     // PoisonHandler（剧毒指示物原子）已删（2026-10-08 剧毒转关键词 GrantVenom·落定追加式消灭）——
     // 表行 20c06d52 改挂 GrantVenom，回合末死亡裁决随 CounterRules.PoisonCounter 一并退役。
@@ -181,32 +145,8 @@ namespace CardCore.Attribute.Handlers
         protected override string DescribeTemplate(AtomicEffectInstance effect) => "将目标除外";
     }
 
-    /// <summary>洗入牌库（将目标随机洗回拥有者牌库）。2026-12-25 定稿版：墓地区移除，表行域改「双方除外区:卡」
-    ///（除外区→牌库的资源回收，与除外回收同落位、域不同——除外回收仅己方）；handler 域驱动不写死来源区。</summary>
-    public class ShuffleIntoDeckHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.ShuffleIntoDeck;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            foreach (var target in context.Targets)
-            {
-                if (target is Card card)
-                {
-                    var owner = card.GetOwner() ?? card.GetController();
-                    var fromZone = card.GetZone();
-                    if (context.ZoneManager != null && owner != null)
-                    {
-                        context.ZoneManager.GetZoneContainer(owner).Move(card, fromZone, Zone.Deck);
-                        context.ZoneManager.ShuffleDeck(owner);
-                    }
-                    PublishEvent(new CardShuffleIntoDeckEvent { Card = card, Source = context.Source });
-                }
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "将目标洗入牌库";
-    }
+    // ShuffleIntoDeckHandler（洗回）已于 2026-12-26 第 1 组整链删除：
+    // 表行 9af09c90 / 事件 / 引用卡与教学数据同批退役。
 
     /// <summary>
     /// 检索牌库（定案改语义）：宣言一个卡名（StringValue 构筑期预置），从牌库检索对应的卡入手。
@@ -267,87 +207,14 @@ namespace CardCore.Attribute.Handlers
         protected override string DescribeTemplate(AtomicEffectInstance effect) => $"宣言「{effect.StringValue}」并从牌库检索对应的卡";
     }
 
-    /// <summary>弹回牌库顶</summary>
-    public class BounceToTopHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.BounceToTop;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            foreach (var target in context.Targets)
-            {
-                if (target is Card card)
-                {
-                    var owner = card.GetOwner() ?? card.GetController();
-                    var fromZone = card.GetZone();
-                    if (context.ZoneManager != null && owner != null)
-                        context.ZoneManager.GetZoneContainer(owner).Move(card, fromZone, Zone.Deck, DeckPosition.Top);
-                    PublishEvent(new CardReturnToHandEvent { Card = card, Source = context.Source });
-                }
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "将目标放回牌库顶";
-    }
-
-    /// <summary>弹回牌库底</summary>
-    public class BounceToBottomHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.BounceToBottom;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            foreach (var target in context.Targets)
-            {
-                if (target is Card card)
-                {
-                    var owner = card.GetOwner() ?? card.GetController();
-                    var fromZone = card.GetZone();
-                    if (context.ZoneManager != null && owner != null)
-                        context.ZoneManager.GetZoneContainer(owner).Move(card, fromZone, Zone.Deck, DeckPosition.Bottom);
-                    PublishEvent(new CardReturnToHandEvent { Card = card, Source = context.Source });
-                }
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "将目标放回牌库底";
-    }
+    // BounceToTopHandler / BounceToBottomHandler（弹回牌库顶/底）已于 2026-12-26 第 1 组整链删除：
+    // 弹回族（回手/牌库顶/牌库底）表行、handler、枚举与引用数据同批退役。
 
     // ReturnFromGraveyardHandler（苏生）已于 2026-12-25 定稿版随墓地区移除整链删除：
     // 表行 38c7d7a4 / AtomicEffectType.ReturnFromGraveyard 墓碑位 / Bootstrap 注册同批退役。
 
-    /// <summary>回收（2026-12-26 三改·用户定案）：**从除外区回收只能回卡组**（洗回其持有者牌库并洗牌），
-    /// 费用 3 绿；**只能按 value 取**——不弹目标选择，直接取**己方除外区**前 `value` 张（`value ≥ 99` = 全部），
-    /// 逐张洗回其持有者牌库（拥有者缺省=控制者）。原「回手牌」/按目标/按 count 口径退役（枚举 RecoverToDeck）。
-    /// 对应表行 c03ef9fe（回收，DisplayName「从除外区回收{value}张卡回卡组」，ManaList 0,0,0,3，域 己方除外区:卡）。</summary>
-    public class RecoverToDeckHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.RecoverToDeck;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            if (context.ZoneManager == null || context.Controller == null) return;
-
-            var controller = context.Controller;
-            int want = effect.Value > 0 ? context.GetValueAfterModifiers(effect.Value) : 1;
-            var exile = context.ZoneManager.GetCards(controller, Zone.Exile).ToList();
-            if (exile.Count == 0) return;
-            var toRecover = effect.Value >= 99 ? exile : exile.Take(want).ToList();
-            if (toRecover.Count == 0) return;
-
-            foreach (var card in toRecover)
-            {
-                var owner = card.GetOwner() ?? card.GetController() ?? controller;
-                context.ZoneManager.GetZoneContainer(owner).Move(card, Zone.Exile, Zone.Deck);
-            }
-            foreach (var owner in toRecover.Select(c => c.GetOwner() ?? c.GetController() ?? controller).Distinct().ToList())
-                context.ZoneManager.ShuffleDeck(owner);
-            foreach (var card in toRecover)
-                PublishEvent(new CardShuffleIntoDeckEvent { Card = card, Source = context.Source });
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "从除外区回收{value}张卡回卡组";
-    }
+    // RecoverToDeckHandler（回收：除外区→牌库）已于 2026-12-26 第 1 组整链删除：
+    // 表行 c03ef9fe / 枚举 / 计费特例 / 引用卡与教学数据同批退役。
 
     /// <summary>
     /// 占卜（2026-09-11 排列实现；2026-10-08 并入刺探为单行）：查看牌库顶 {value} 张并任意排列——
@@ -508,58 +375,7 @@ namespace CardCore.Attribute.Handlers
         protected override string DescribeTemplate(AtomicEffectInstance effect) => $"将生命值设为 {effect.Value}";
     }
 
-    /// <summary>
-    /// 攻守互换（2026-11-09 新增，蓝2 表行 b5998037）：将{target}（双方战场生物）的攻击力与
-    /// 生命值上限两值互换——走系统的设置属性路径（Set 族：直写本体、跨区保留、净化不清）。
-    /// 读数走系统读数（GetPower/GetMaxLife 含连接光环——交换当前值后光环照常叠加）；
-    /// 当前生命保持不动、超出新上限钳至新上限（LifeDown 同款钳口——只压不抬），
-    /// 有效生命（含光环）归零标死交 SBA、死亡来源=施加方（对齐 LifeDown/永久血减归因口径）。
-    /// </summary>
-    public class SwapPowerLifeHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.SwapPowerLife;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            foreach (var target in context.Targets)
-            {
-                if (!(target is Card card) || !card.IsAlive) continue;
-
-                int oldPower = card.GetPower();
-                int oldMax = card.GetMaxLife();
-                int oldLife = card.GetLife();
-
-                card.SetPower(oldMax);      // 新攻=旧上限（系统设置属性路径）
-                card._maxLife = oldPower;   // 新上限=旧攻（上限直写=系统惯例，SetLifeHandler 同款）
-                if (card._life > card._maxLife) card._life = card._maxLife;
-                if (card._life + GameBoard.LinkAuraSystem.GetLifeBonus(card) <= 0)
-                {
-                    // 归零标死交 SBA——死亡来源=施加方（AddPermanentLifeDown 同口径）
-                    card._pendingDeathSource = context.Source;
-                    card.IsAlive = false;
-                }
-
-                PublishEvent(new StatSetEvent
-                {
-                    Target = card,
-                    StatType = StatType.Power,
-                    OldValue = oldPower,
-                    NewValue = card.GetPower(),
-                    Source = context.Source
-                });
-                PublishEvent(new StatSetEvent
-                {
-                    Target = card,
-                    StatType = StatType.Life,
-                    OldValue = oldLife,
-                    NewValue = card.GetLife(),
-                    Source = context.Source
-                });
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "将攻击力与生命值上限互换";
-    }
+    // SwapPowerLifeHandler（攻守互换，表行 b5998037）已于 2026-12-26 随表行删除（枚举/Bootstrap/色表同批退役）。
 
     /// <summary>
     /// 设置费用（新增原子）：直接改卡的基本费用（_baseCost），持续到游戏结束——

@@ -15,9 +15,8 @@ namespace TideSim
     /// 5 费寒冬在 ForcePlayCard 四级序里的最高位。
     /// 用法：dotnet run --project TideSim -- --blue-winter-check
     /// 盘面构造走 TutorialScenarioSeeder（教学 scenario 同构、代码内构造 TutorialScenario）。
-    /// 2026-12-25 定稿版同步：① 墓地移除——闸 8「回收窗成立」的碑改放 **Zone.Exile**（seeder.grave 入场后
-    /// ParkInExile 挪位），并加 8b 对照（无寒冬时回收窗应把潮落抢首张）；② 移除角色技能系统——蛰伏
-    /// 技能卡播种与 WantHeroSkill 断言（5b/5c/6b 的技能半句）删除，只留寒冬可打性判定。
+    /// 2026-12-26 第 1 组：潮落（洗回/回收）随对应卡删除，原闸 8 回收窗对照与潮落夹具同批移除；
+    /// 保留 5 地/5 费硬门槛、寒冬留手/作地与首回合固定序断言。
     /// </summary>
     internal static class BlueWinterStrategyCheck
     {
@@ -25,10 +24,8 @@ namespace TideSim
         private const string LandCarrier = "C_11B82155";   // 教学生物·35：地牌载体，tokenType 锁色
         private const string Winter = "C_7A11E001";        // 寒冬（净费蓝3+弃1）
         private const string ChaoQi = "C_DDB09243";        // 潮起（0费抽1）
-        private const string ChaoLuo = "C_F604F751";       // 潮落（2蓝抽1+首效回收——自除外区回收，2026-12-25）
         private const string Stele = "C_2BD6EDE2";         // 深潭碑（充盈召唤潮痕碑）
         private const string Filler = "C_DA499FAE";        // 【教学生物·3】（1灰填充/弃牌料）
-        private const string ExiledMonument = "C_DF45065E"; // 闸 8 放进除外区的碑（回收窗前提）
 
         private static int _fail;
 
@@ -45,7 +42,7 @@ namespace TideSim
             var strat = new BlueControlStrategy();
             try
             {
-                Console.WriteLine("【蓝策略闸】5 地/5 费硬门槛 + 纯充盈保命（8 项，直调判定口）");
+                Console.WriteLine("【蓝策略闸】5 地/5 费硬门槛 + 纯充盈保命（保留判定，直调判定口）");
 
                 // —— 闸 1：5 费正证全套 ——
                 {
@@ -115,12 +112,11 @@ namespace TideSim
                 {
                     var (core, _, p2) = BuildFixture(blueLands: 0, hand: Array.Empty<string>(),
                         deck: new[] { Filler }, units: Array.Empty<string>(),
-                        redLands: 2, aiHand: new[] { ChaoQi, ChaoLuo },
+                        redLands: 2, aiHand: new[] { ChaoQi },
                         startTurn: 2, firstPlayer: "P2");
                     var q = HandCard(core, p2, "潮起");
-                    var l = HandCard(core, p2, "潮落");
-                    Assert(strat.ShouldHold(core, p2, q) && strat.ShouldHold(core, p2, l),
-                        "6a ShouldHold(潮起/潮落)=true（自己的第一个回合全留手）");
+                    Assert(strat.ShouldHold(core, p2, q),
+                        "6a ShouldHold(潮起)=true（自己的第一个回合全留手）");
                     Assert(strat.ForcePlayCard(core, p2) == null, "6c ForcePlayCard=null（T1/T2 不强制出牌）");
                 }
 
@@ -137,29 +133,7 @@ namespace TideSim
                     Assert(!strat.ShouldLand(core2, p1b, w1), "7b 手 1 张寒冬：ShouldLand=false（单张不作地）");
                 }
 
-                // —— 闸 8：5 费寒冬优先于潮落首效回收 ——
-                // 2026-12-25 定稿版：墓地移除——潮落「首效回收」的域是除外区，回收窗成立与否看 Zone.Exile；
-                // 夹具经 seeder.grave 把碑送入场再 ParkInExile 挪进除外区（seeder 的 grave 字段仍落墓碑位）。
-                {
-                    var (core, p1, _) = BuildFixture(blueLands: 5, hand: new[] { Winter, ChaoLuo },
-                        deck: new[] { Filler, Filler }, units: new[] { Stele }, redLands: 5,
-                        blueGrave: new[] { ExiledMonument });
-                    ParkInExile(core, p1, ExiledMonument);
-                    Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Any(c => c.ID == ExiledMonument),
-                        "8pre 除外区有碑（潮落回收窗前提成立）");
-                    Assert(NameOf(strat.ForcePlayCard(core, p1)) == "寒冬",
-                        "8a 除外区有卡时 ForcePlayCard 仍先返寒冬（5 费立即 > 潮落首效回收）");
-                }
-                {
-                    // 8b 对照：手里没有寒冬、除外区有卡 → 回收窗成立，潮落抢首张。
-                    // 若此处返回 null：说明被测策略的回收窗判定仍在读已退役的 Zone.Graveyard（引擎侧残留）。
-                    var (core, p1, _) = BuildFixture(blueLands: 5, hand: new[] { ChaoLuo },
-                        deck: new[] { Filler, Filler }, units: new[] { Stele }, redLands: 5,
-                        blueGrave: new[] { ExiledMonument });
-                    ParkInExile(core, p1, ExiledMonument);
-                    Assert(NameOf(strat.ForcePlayCard(core, p1)) == "潮落",
-                        "8b 除外区有卡、手里无寒冬 → ForcePlayCard=潮落（回收窗按除外区判定）");
-                }
+                // 闸 8（潮落首效回收窗）已随 2026-12-26 第 1 组删除潮落/洗回/回收原子与卡而退役。
             }
             finally
             {
@@ -167,21 +141,18 @@ namespace TideSim
             }
 
             Console.WriteLine();
-            Console.WriteLine(_fail == 0 ? "蓝策略闸：通过（8 项，含 8pre/8b 除外区回收窗对照）" : $"蓝策略闸：失败 {_fail} 项");
+            Console.WriteLine(_fail == 0 ? "蓝策略闸：通过（保留项；潮落回收窗闸已随卡删除退役）" : $"蓝策略闸：失败 {_fail} 项");
             return _fail == 0 ? 0 : 1;
         }
 
         // ======================================== 夹具 ========================================
 
         /// <summary>构造固定盘面（TutorialScenarioSeeder 注入）。蓝(P1)=blueLands 蓝地+units+hand+deck；
-        /// 红(P2)=redLands 红地+aiHand。startTurn/firstPlayer 可调（闸 6 用 P2 起跳）。
-        /// blueGrave：经 seeder.grave 入场的卡（seeder 仍把它落在墓碑位 Zone.Graveyard——引擎侧字段
-        /// 保留；探针口径一律随后 ParkInExile 挪到除外区）。</summary>
+        /// 红(P2)=redLands 红地+aiHand。startTurn/firstPlayer 可调（闸 6 用 P2 起跳）。</summary>
         private static (GameCore core, Player p1, Player p2) BuildFixture(
             int blueLands, string[] hand, string[] deck, string[] units,
             int redLands = 0, int[] blueBank = null, int[] redBank = null,
-            string[] aiHand = null, int startTurn = 10, string firstPlayer = "P1",
-            string[] blueGrave = null)
+            string[] aiHand = null, int startTurn = 10, string firstPlayer = "P1")
         {
             var scenario = new TutorialScenario
             {
@@ -195,7 +166,7 @@ namespace TideSim
                     units = (units ?? Array.Empty<string>()).Select(u => new TutorialUnitSpec { card = u }).ToList(),
                     hand = (hand ?? Array.Empty<string>()).ToList(),
                     deck = (deck ?? Array.Empty<string>()).ToList(),
-                    grave = (blueGrave ?? Array.Empty<string>()).ToList(),
+                    grave = new List<string>(),
                 },
                 ai = new TutorialSideState
                 {
@@ -237,20 +208,6 @@ namespace TideSim
         }
 
         // （AssignDormancy——播种蛰伏英雄技能卡——已随 2026-12-25 移除角色技能系统删除）
-
-        /// <summary>把某卡静默放进除外区（夹具用）：seeder.grave 落在墓碑位 Zone.Graveyard（2026-12-25 定稿版
-        /// 墓地移除，引擎不再有生产代码写入该区），探针口径一律除外区——从墓碑位摘出后容器直写 Exile
-        ///（与 seeder 同款静默口径：不发区域事件；已在除外区则不动）。</summary>
-        private static void ParkInExile(GameCore core, Player p, string id)
-        {
-            var container = core.ZoneManager.GetZoneContainer(p);
-            var card = (core.ZoneManager.GetCards(p, Zone.Graveyard) ?? new List<Card>())
-                .Concat(core.ZoneManager.GetCards(p, Zone.Exile) ?? new List<Card>())
-                .FirstOrDefault(x => x.ID == id);
-            if (card == null || card.GetZone() == Zone.Exile) return;
-            container.Remove(card, Zone.Graveyard);
-            container.Add(card, Zone.Exile);
-        }
 
         private static Card HandCard(GameCore core, Player p, string name)
             => (core.ZoneManager.GetCards(p, Zone.Hand) ?? new List<Card>())

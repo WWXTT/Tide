@@ -60,8 +60,7 @@ dotnet run --project TideSim -- --red-lethal-ab     # 新旧红策略 A/B（同�
 dotnet run --project TideSim -- --green-general-survival --games 200 --seed 20261207
                                                     # 绿=通用 general（无 GreenRamp）vs 红=RedAggro：只测绿先/后手存活回合 Tx（2026-12-07）
                                                     # 加 --no-green-skill = 诊断臂（绿英雄技能「牺牲」不自动发动）
-dotnet run --project TideSim -- --blue-winter-check # 蓝策略闸（2026-11-30 v4：5 地/5 费硬门槛 8 项判定断言）
-dotnet run --project TideSim -- --blue-winter-ab    # 新旧蓝策略 A/B（2026-11-30 v4：同卡组先后手各 100；寒冬/充盈/潮痕碑读数）
+dotnet run --project TideSim -- --blue-winter-check # 蓝策略闸（保留项；潮落首效回收窗闸已随 2026-12-26 第 1 组删卡退役）
 dotnet run --project TideSim -- --chain-cast        # 连锁直伤：两张法术各付一次代价（1 生物时第二张效果无效）+ 参照快照
 dotnet run --project TideSim -- --deck-rule         # 卡组校验：代价×门奖励互斥（含改版前活体炸弹负例）
 dotnet run --project TideSim -- --keyword-scenario  # 旧关键词课归档回归口（keyword_legacy，不随教学二装载）
@@ -69,6 +68,8 @@ dotnet run --project TideSim -- --aura-scenario    # 教学四光环课常驻回
 dotnet run --project TideSim -- --hunt-reset        # 狩猎击杀重置探针
 dotnet run --project TideSim -- --freeze-land-probe # 冻结扩地牌探针
 ```
+
+> **2026-12-26 第 1 组删卡退役**：`--blue-winter-ab`（旧策略 A/B 依赖已删潮落）、`--panther-probe`（整条依赖已删归根）已删除；`--green-probe` 缺省卡表去掉归根；`--blue-winter-check` 去掉潮落回收窗夹具。
 
 > 另有若干**临时探针参数**（`--cost-audit` / `--data-hash` / `--price-anchor` / `--green-probe` /
 > `--bloom-cost-probe` 等，标注「跑完删」），以 `TideSim/Program.cs` 实际注册为准，不在此登记。

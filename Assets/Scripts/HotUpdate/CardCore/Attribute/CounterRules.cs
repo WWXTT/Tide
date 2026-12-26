@@ -23,7 +23,7 @@ namespace CardCore.Attribute
     /// 指示物分类（2026-10-08 终版定案；同日晚补裁决：换区口径按型翻转）——主轴，注册行必须显式选择：
     /// Resident 常驻=不随时间衰退，**换区清**（技能计数/耐久等消费型由各自事件消耗）；
     /// Decay 自然衰退=**层即剩余回合**，持有者回合结束 −1 层、归零即消失，**换区清**（战场减益不跟卡走）；
-    /// Exception 生效自减=生效时自减消耗（护甲吸收/圣盾挡伤/复生替死/潜行失效/毒素发作减半/
+    /// Exception 生效自减=生效时自减消耗（护甲吸收/圣盾挡伤/潜行失效/毒素发作减半/
     /// 角色攻击烧光/诅咒祝福抽到消层），**换区不清**（跨区存活——诅咒须活过牌库→手牌正依赖此档）；
     /// System 系统=引擎主干（BranchEngines）内部投放与消耗，不给玩家用（倒计时——换区清，
     /// 重入场经引擎兜底重挂）。
@@ -36,7 +36,7 @@ namespace CardCore.Attribute
         Resident,
         /// <summary>自然衰退：层=剩余回合，持有者回合末 −1，归零消失，换区清</summary>
         Decay,
-        /// <summary>生效自减：生效时自减消耗，换区不清（护甲/圣盾/复生/潜行/毒素/角色攻击/诅咒/祝福）</summary>
+    /// <summary>生效自减：生效时自减消耗，换区不清（护甲/圣盾/潜行/毒素/角色攻击/诅咒/祝福；复生 2026-12-26 已删）</summary>
         Exception,
         /// <summary>系统：引擎主干内部驱动，不给玩家用（倒计时）；换区清（引擎重挂兜底）</summary>
         System,
@@ -138,7 +138,7 @@ namespace CardCore.Attribute
     ///   **对手**回合末整清、持有者自己回合末不动（临时护甲专用）；其余=不降层。
     ///   Duration 概念已由层数全面取代（UntilEndOfTurn 整清/永久档/三轨永久层均已退役）。
     /// - 换区口径按型（2026-10-08 晚补裁决）：Resident/Decay/System **换区清**（战场减益与常驻层
-    ///   不跟卡走；倒计时引擎重挂兜底）；Exception 生效自减**换区不清**（护甲/圣盾/复生/潜行/毒素/
+    ///   不跟卡走；倒计时引擎重挂兜底）；Exception 生效自减**换区不清**（护甲/圣盾/潜行/毒素/
     ///   坚韧/易损/角色攻击/诅咒/祝福跨区存活——诅咒活过牌库→手牌正依赖此档；
     ///   坚韧/易损 2026-10-09 自 Resident/Decay 迁入：生效=受伤拦减/放大——坚韧生效后减半 floor，
     ///   易损 2026-11-09 改全部移除）。
@@ -204,15 +204,8 @@ namespace CardCore.Attribute
         /// 挡下口=ApplyPreventionLayers 第 1 层；换区不清（生效自减档）、净化可清。
         /// </summary>
         public const string DivineShieldCounter = "DivineShield";
-        /// <summary>
-        /// 复生（2026-10-08 指示物化，表行 94f6a32d/GrantReborn）：每层一次死亡替代——
-        /// 不进墓不离场、生命变 1，消耗 1 层；湮灭不可救。Entity 级（2026-10-19 角色复生）：
-        /// 角色归零宣判前消耗（StateBasedActions.ExecuteZeroLife 闸）——回 1 血、不发角色死亡事件。
-        /// 体力平衡阀已退役（2026-10-19）——复生回场即可用，与「入场即可用」口径统一。
-        /// 消耗口=KeywordRules.TryReborn（卡牌死亡路径送墓前 / 角色 SBA 宣判前调用）；
-        /// 换区不清（生效自减档）、净化可清。
-        /// </summary>
-        public const string RebornCounter = "Reborn";
+        // RebornCounter（复生指示物）已于 2026-12-26 第 1 组随复生机制整链删除：
+        // 指示物注册 / GrantReborn 原子 / 死亡替代（TryReborn）/ 引用卡与教学数据同批退役。
         /// <summary>
         /// 潜行（2026-10-08 指示物化，表行 2addfe0c/GrantStealth；2026-10-19 Entity 级——角色可持有）：
         /// 持有层数 &gt;0 且己方场上另有未潜行/未隐密友方实体（战场单位或角色）期间不可被攻击/效果
@@ -353,7 +346,7 @@ namespace CardCore.Attribute
         /// 持有者回合结束时该卡**不在战场则从游戏中移除**（消失，不进墓）。2026-10-12 生效自减改稿：
         /// 在战场**不生效也不倒数**（旧「衰退−1层转正」路径退役——挂标卡在场持续保有遗忘，
         /// 一旦离场即于回合末出局，永不转为可入元素池的真卡）。Exception 档换区不清——标记须跟卡
-        /// 进墓地/牌库，回合末检查才可及（复制体沉墓/洗回牌库同样到期出局）；回合末例程=OnTurnEnd ②块
+    /// 进除外区/牌库，回合末检查才可及（复制体离手/入牌库同样到期出局）；回合末例程=OnTurnEnd ②块
         /// （不进 ③通用倒数——避免双扣）。施加口=TempCopyRules.CreateTemporaryCopy（回响复制体恒 1 层）
         /// + GrantTemporaryHandler（白2/层）。
         /// </summary>
@@ -381,10 +374,9 @@ namespace CardCore.Attribute
             // 「生效消耗 + 对手回合末整清」（OpponentTurnEndRemove，OnTurnEnd ②c）——不再在持有者自己
             // 回合末自然解除；小精灵等护甲投放也走临时护甲。Exception 换区不清、净化/解减益可清（正极性）
             Register(new CounterSpec { Id = KeywordRules.TempArmorCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Exception, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.OpponentTurnEndRemove, DisplayName = "临时护甲" });
-            // 圣盾/复生/潜行（2026-10-08 指示物化，生效自减类）：每层一份效果、由各自事件消耗 1 层
-            //（圣盾挡伤/复生替死/潜行失效口各 −1；External），换区不清、净化可清
+            // 圣盾/潜行（2026-10-08 指示物化，生效自减类；复生 2026-12-26 删除）：每层一份效果、
+            // 由各自事件消耗 1 层（圣盾挡伤/潜行失效口各 −1；External），换区不清、净化可清
             Register(new CounterSpec { Id = DivineShieldCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Exception, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "圣盾" });
-            Register(new CounterSpec { Id = RebornCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Exception, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "复生" });
             Register(new CounterSpec { Id = StealthCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Exception, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "潜行" });
             // 法术护盾（2026-10-09 指示物化，生效自减类收官）：每层抵消一次对手效果的作用
             //（消耗口=ConsumeSpellShields 效果执行前置过滤）；关键词族消耗型成员就此清零
@@ -417,7 +409,7 @@ namespace CardCore.Attribute
             Register(new CounterSpec { Id = ReplayCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Exception, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "重放" });
             // 临时（2026-10-10 回响临时指示物化，白2）：持有者回合末不在战场→从游戏中移除；
             // 2026-10-12 生效自减改稿——在战场不生效也不倒数（旧 Clock 场上倒数/转正退役，
-            // 同档对齐圣盾/复生等「生效才消耗」形状）；Exception 换区不清——
+            // 同档对齐圣盾/潜行等「生效才消耗」形状）；Exception 换区不清——
             // 标记跟卡跨区（沉墓/洗牌库的复制体同样到期出局）；负面极性——净化/解减益可清
             //（净化救临时卡=统一指示物的交互点）
             Register(new CounterSpec { Id = TempCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Exception, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "临时" });
@@ -802,7 +794,7 @@ namespace CardCore.Attribute
         /// <summary>
         /// 换区清除（ZoneContainer.Move 调用；发动区豁免由调用方保证）：清**非 Exception** 类
         ///（Resident 常驻 / Decay 衰减 / System 倒计时——属性层先反向回写；战场减益不跟卡走）；
-        /// **Exception 生效自减不清**（护甲/圣盾/复生/潜行/毒素/坚韧/易损/角色攻击/诅咒/祝福跨区存活
+        /// **Exception 生效自减不清**（护甲/圣盾/潜行/毒素/坚韧/易损/角色攻击/诅咒/祝福跨区存活；复生 2026-12-26 已删
         /// ——诅咒活过牌库→手牌正依赖此档；坚韧/易损 2026-10-09 迁入，消耗在伤害管线内——坚韧减半、
         /// 易损 2026-11-09 改全部移除）。
         /// </summary>

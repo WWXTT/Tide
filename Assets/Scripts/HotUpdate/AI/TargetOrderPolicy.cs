@@ -11,12 +11,12 @@ namespace CardCore.AI
     /// **共用本类**决定「哪些候选可进名单、按什么顺序」，不得各写一份。
     /// 顺序语义：场上段在前、池段在后，组内保持传入（引擎解析）序——与 GreenRampStrategy
     /// HeroSkillTargets 2026-11-18 定案的顺序逐行等价（A/B 200 局验证口径）。
-    /// 卡名常量依赖（归根/阿格洛斯）：卡改名时须同批改常量并全仓 grep（AGENTS.md 数值/常量纪律）。
+    /// 卡名常量依赖（阿格洛斯现行；归根 2026-12-26 已随删卡退役为哨兵）：卡改名时须同批改常量并全仓 grep。
     /// </summary>
     public static class TargetOrderPolicy
     {
-        /// <summary>归根（牺牲名单排除——回收引擎核心，无论在场与否不献）。</summary>
-        private const string NameReturn = "归根";
+        /// <summary>已删除的归根（2026-12-26 第 1 组）改用不可命中的墓碑哨兵，与 GreenPlan 同源。</summary>
+        private const string NameReturn = GreenPlan.NameReturn;
 
         /// <summary>系命者 阿格洛斯（**场上的**不献=站场单位；池里的照献，献进除外区〔原墓地〕由归根回收当回合再打出——牺牲技能 2026-12-25 退役，本序仍供蛰伏/教师只读消费）。</summary>
         private const string NamePanther = "系命者 阿格洛斯";

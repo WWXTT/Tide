@@ -25,7 +25,8 @@ namespace TideSim
         {
             var all = CardCatalog.LoadAll();
             Console.WriteLine($"【蓝套可作地探针】卡表 {all.Count} 张");
-            foreach (var name in new[] { "潮起", "回潮", "潮落", "潮痕碑", "深潭碑" })
+            // 回潮/潮落（洗回/回收）已于 2026-12-26 第 1 组随对应卡删除，不再列入探针。
+            foreach (var name in new[] { "潮起", "潮痕碑", "深潭碑" })
             {
                 var data = all.FirstOrDefault(c => c.CardName == name);
                 if (data == null) { Console.WriteLine($"  ✗ {name} 未找到"); _fail++; continue; }

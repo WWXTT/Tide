@@ -6,13 +6,12 @@ namespace CardCore
     /// <summary>
     /// 效果适用卡型单源（2026-10-29 P9 定案；**2026-11-14 档位制**；**2026-12-03 大改**）：
     /// 输入效果定义（激活方式 + 触发时机 + 原子构成），输出可挂载的卡型集合与逐卡型拒绝原因。
-    /// 2026-12-03 新口径：
-    /// · 生物/建筑都能挂**范围光环**（原场地光环）与**一回合多次**自动效果；
-    ///   生物每次自动触发耗体（见 StackEngine），建筑每次触发扣耐久。
-    /// · 连接光环/范围光环**生物、建筑都可挂**（2026-12-13 用户定案「光环可放生物和建筑上」——
-    ///   旧「连接光环专属建筑」（2026-10-15 改版）口径作废；奇迹仍禁一切光环）。
+    /// 2026-12-26 关键词系统改版：
+    /// · **生物不可挂光环效果**（连接光环与范围光环都拒；旧 12-13「光环可放生物和建筑上」作废）。
+    /// · 生物可挂**一回合多次**自动效果（每次自动触发耗体，见 StackEngine）；自动效果至多 1 个、主动至多 1 个。
+    /// · 建筑只挂自动/光环（两者合计固定 1 个，二选一）；奇迹仍禁一切光环、只挂主动。
     /// · 奇迹专属能力=可挂**速度 &gt;0 的主动效果**；生物主动速度必须为 0，**建筑禁主动**。
-    /// · 生物主动仍体力；奇迹主动按施放速度门；建筑只挂自动/光环。
+    /// · 生物主动仍体力；奇迹主动按施放速度门。
     /// · 关键词（表行 Keyword 挂位 ∪ Grant* 域恰 {Self}）：生物✓ 建筑✓ 奇迹✗；
     /// · 一回合一次（PerTurn）/稀有（Rare）/一回合多次（Multi）：生物✓ 建筑✓；
     ///   奇迹仅「登场」通过（施放即结算的一次性形态）。
@@ -189,49 +188,83 @@ namespace CardCore
         /// 卡型判定（保留形参稳住调用方签名）。OnTurnStart 已随档位制开放（一回合一次，与
         /// OnStandbyPhase 并列，不再系统专用）。</summary>
 
-    // ================= 2026-12-26 三改（连锁修订·核对建议 4）：独立奇迹 / 无效原子规则 =================
+    // ================= 2026-12-26：不可组合 → 独立奇迹规则（原三改无效原子特例已泛化） =================
 
     /// <summary>「效果无效」原子 refId（f1cf5ce6）。</summary>
     public const string NegateEffectAtomRef = "f1cf5ce6";
     /// <summary>「发动无效」原子 refId（c3d65a3d）。</summary>
     public const string NegateActivationAtomRef = "c3d65a3d";
 
-    /// <summary>2026-12-26 三改（连锁修订 · 核对建议 4）：独立奇迹与无效原子规则（构筑/装载/对局统一校验）。
-    /// 设计：**「效果无效」只能单独制成一张奇迹**——全卡仅此一个原子、无其他抉择模式、不得挂分支/代价/步骤，
-    /// 也不能作为生物、建筑的能力；「发动无效」只能制成奇迹（但可作为普通奇迹的一个模式，遵循普通发动速度规则）。
-    /// 返回 null=合规；否则人读错误串。</summary>
-    public static string NegateMiracleRejectReason(CardData card)
+    /// <summary>原子条目是否为表行标「不可组合」（MountKinds.NoCompose）：按 refId 查现行表。</summary>
+    public static bool IsNoComposeAtomEntry(AtomicEffectEntry entry)
+    {
+        if (entry == null || string.IsNullOrEmpty(entry.refId)) return false;
+        var row = Attribute.AtomicEffectTable.GetByHashId(entry.refId);
+        return row != null && ComposerCatalog.HasMountBit(row, MountKind.NoCompose);
+    }
+
+    /// <summary>卡牌是否在奇迹中使用了「不可组合」原子（用于速度/槽位读取；合法性另见
+    /// <see cref="UncombinableMiracleRejectReason"/>）。</summary>
+    public static bool HasNoComposeMiracleAtom(CardData card)
+    {
+        if (card?.Effects == null || card.Supertype != Cardtype.Spell) return false;
+        foreach (var fx in card.Effects)
+            if (fx != null && CardLoader.EnumerateAtomEntries(fx).Any(IsNoComposeAtomEntry)) return true;
+        return false;
+    }
+
+    /// <summary>2026-12-26 用户定案：「不可组合」原子（MountKinds.NoCompose）原本不出现在原子组合界面，
+    /// 现在还意味着**制作奇迹时不能和别的效果并列——固定一个槽、2 速**（速度/槽位另由
+    /// SpeedCalculator/CardCompositionCost/CostDerivation 按同一谓词读 2 / 1）。
+    /// 本口校验奇迹独立形态：全卡仅 1 个效果槽、该槽仅承载这 1 个不可组合原子、无其他并列原子/
+    /// 分支/步骤/代价。Steps 单步形态（现行 Dormancy/Sacrifice 卡）与扁平 AtomicEffects 单原子形态
+    /// 同权放行。非奇迹仍沿用「发动无效/效果无效只能制成奇迹」的宿主限制（其他 NoCompose 行在
+    /// 生物/建筑上仍可作能力）。返回 null=合规；否则人读错误串。</summary>
+    public static string UncombinableMiracleRejectReason(CardData card)
     {
         if (card?.Effects == null) return null;
-        bool hasEff = false, hasAct = false;
-        int effAtomCount = 0;
-        foreach (var fx in card.Effects)
+        bool hasNegate = card.Effects.Any(fx => fx != null
+            && CardLoader.EnumerateAtomEntries(fx).Any(a => a != null
+                && (a.refId == NegateEffectAtomRef || a.refId == NegateActivationAtomRef)));
+        if (card.Supertype != Cardtype.Spell)
         {
-            if (fx?.AtomicEffects == null) continue;
-            foreach (var a in fx.AtomicEffects)
-            {
-                if (a == null) continue;
-                if (a.refId == NegateEffectAtomRef) { hasEff = true; effAtomCount++; }
-                if (a.refId == NegateActivationAtomRef) hasAct = true;
-            }
+            return hasNegate
+                ? "「效果无效」/「发动无效」只能制成奇迹（不能作为生物/建筑的能力）"
+                : null;
         }
-        if (hasEff)
+
+        if (!HasNoComposeMiracleAtom(card)) return null;
+        if (card.Effects.Count != 1)
+            return "不可组合原子只能单独制成奇迹（固定一个槽：全卡仅 1 个效果）";
+        var fx = card.Effects[0];
+        if (fx == null) return "不可组合原子只能单独制成奇迹（效果为空）";
+        if (fx.Costs != null && fx.Costs.Count > 0)
+            return "不可组合原子制成的奇迹不得挂代价（固定一个槽的独立奇迹）";
+
+        bool stepForm = fx.Steps != null && fx.Steps.Count > 0;
+        if (stepForm)
         {
-            if (card.Supertype != Cardtype.Spell)
-                return "「效果无效」只能单独制成一张奇迹（不能作为生物/建筑的能力）";
-            if (card.Effects.Count != 1)
-                return "「效果无效」只能单独制成一张奇迹（全卡仅此一个原子、无其他抉择模式）";
-            var fx = card.Effects[0];
-            if (fx?.Steps != null && fx.Steps.Count > 0)
-                return "「效果无效」一卡仅此一个原子（不得挂分支/步骤）";
-            if (fx?.Costs != null && fx.Costs.Count > 0)
-                return "「效果无效」一卡仅此一个原子（不得挂代价）";
-            if (fx?.AtomicEffects == null || fx.AtomicEffects.Count != 1 || effAtomCount != 1)
-                return "「效果无效」一卡仅此一个原子（不得并列其他原子）";
-            return null;
+            if (fx.Steps.Count != 1)
+                return "不可组合原子只能单独制成奇迹（固定一个槽：不得挂多步/其他效果）";
+            var step = fx.Steps[0];
+            if (step == null || step.kind != 0 || step.atomic == null
+                || step.atomic.branch != null
+                || (step.choices != null && step.choices.Count > 0)
+                || (step.thenSteps != null && step.thenSteps.Count > 0)
+                || (step.elseSteps != null && step.elseSteps.Count > 0)
+                || !string.IsNullOrEmpty(step.conditionId))
+                return "不可组合原子只能单独制成奇迹（固定一个槽：不得挂分支/其他步骤）";
         }
-        if (hasAct && card.Supertype != Cardtype.Spell)
-            return "「发动无效」只能制成奇迹（不能作为生物/建筑的能力）";
+        else
+        {
+            if (fx.AtomicEffects == null || fx.AtomicEffects.Count != 1
+                || fx.AtomicEffects[0] == null || fx.AtomicEffects[0].branch != null)
+                return "不可组合原子只能单独制成奇迹（全卡仅此一个原子，不得并列其他原子/分支）";
+        }
+
+        var entries = CardLoader.EnumerateAtomEntries(fx).ToList();
+        if (entries.Count != 1 || !IsNoComposeAtomEntry(entries[0]))
+            return "不可组合原子只能单独制成奇迹（全卡仅此一个原子，不得并列其他效果）";
         return null;
     }
 
@@ -266,13 +299,25 @@ namespace CardCore
                            + "（2026-11-14 档位制；被攻击 OnAttacked 仍为双宿主）";
                 return null; // 一回合一次/稀有/一回合多次=都放行（多次=耐久即次数池）
             }
-            // 生物（及其他无耐久宿主）：2026-12-03 起一回合多次可挂——每次自动触发耗体，
-            // 体力即天然限频（见 StackEngine.ProcessTriggeredEffects）；主动效果速度必须为 0。
-            // 连接光环（LinkAura）/范围光环（RangeAura）生物都可挂（2026-12-13 用户定案——
-            // 旧「连接光环专属建筑」拒绝分支删除）。
+            // 生物（及其他无耐久宿主）：一回合多次可挂——每次自动触发耗体，体力即天然限频
+            //（见 StackEngine.ProcessTriggeredEffects）；主动效果速度必须为 0。
+            // 2026-12-26 关键词系统改版：生物不可添加光环效果（连接/范围都拒；旧 12-13 开放口径作废）。
+            if (auraShape || rangeAuraShape || HasRuleAuraAtom(def))
+                return "生物不可挂光环效果（连接/范围光环均不再开放）";
             if (def.IsActivatedEffect && def.BaseSpeed > 0)
                 return "速度大于 0 的主动效果为奇迹专属（生物主动效果只能速度 0）";
             return null;
+        }
+
+        /// <summary>2026-12-26：数据侧是否为光环形态效果——连接光环（箭头/条目）或范围光环
+        /// （含规则光环原子步）。供卡面保存闸/装载校验统一判定「生物不可挂光环」。</summary>
+        public static bool IsAuraShape(CardEffectData data)
+        {
+            if (data == null) return false;
+            if (data.ArrowDirections != 0) return true;
+            if (data.LinkAuras != null && data.LinkAuras.Count > 0) return true;
+            var def = CardEffectConverter.ConvertOne(data, data.Id ?? "");
+            return def != null && HasRuleAuraAtom(def);
         }
 
         /// <summary>生物可挂时机判定（2026-12-03 起全部触发时机开放——一回合多次由「触发即耗体」

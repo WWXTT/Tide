@@ -58,7 +58,7 @@ namespace CardCore.Attribute.Handlers
 
     /// <summary>改写持有者（2026-09-13 定案升级，黑2 锚 ×3.0）：永久换手 + owner 改写——
     /// 经 HandlerHelpers.ChangeControl(permanent:true) 迁场换控并改写 owner；
-        /// 此后弹回/洗回回新主的卡组手牌、死亡去新主除外区（GainControl+Permanent 同语义，构筑显式可挂）。</summary>
+    /// 此后死亡去新主除外区（GainControl+Permanent 同语义，构筑显式可挂；弹回/洗回 2026-12-26 已删）。</summary>
     public class ChangeOwnerHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.ChangeOwner;
@@ -71,7 +71,7 @@ namespace CardCore.Attribute.Handlers
                     HandlerHelpers.ChangeControl(context, card, context.Controller, permanent: true);
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "改写目标的持有者（含控制权；弹回/洗回/死亡均归新主）";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => "改写目标的持有者（含控制权；死亡归新主）";
     }
 
     // ---------------- 死亡原子（消灭 / 湮灭；牺牲 2026-10-09 转直送非死亡） ----------------
@@ -80,8 +80,8 @@ namespace CardCore.Attribute.Handlers
     /// （己方战场:生物; 己方战场:建筑;己方元素池:卡——地牌入池 2026-11-03 扩定照旧），
     /// 数量档走原子 TargetCount，落点由解析层选定（结算期弹窗 / AI 与无头代选 / 超时兜底
     /// ——全局选择口径，handler 不再自建弹窗、不再自收集候选池）。handler 只做直送除外区+入账。
-    /// 裁定：**非效果死亡**——不经 DeathRules、不发 CardDestroyEvent（OnDeath/亡语/消灭替代/
-    /// 击杀统计全不触发），不灭/复生无从拦截（非死亡路径天然绕过）；地牌先出池（余量写回卡
+    /// 裁定：**非效果死亡**——不经 DeathRules、不发 CardDestroyEvent（OnDeath/亡语/击杀统计全不触发），
+    /// 不灭无从拦截（非死亡路径天然绕过）；地牌先出池（余量写回卡
     /// ——摧毁/抹除同口）再入除外区（2026-12-25 定稿版：墓地移除）；放逐归属=卡牌持有者。
     /// 每放逐一张，其归属者临时钱包 +1 **临时灰**元素（AddMana 官方口，任一回合结束清空；
     /// 2026-12-23 D1 前为 +1 彩——彩退役为无生产者后改灰，只能付灰费）——
@@ -130,8 +130,8 @@ namespace CardCore.Attribute.Handlers
     }
 
     /// <summary>消灭（2026-10-09 吞噬机制移除定案：原吞噬行改名，EffectType 沿用 Devour 枚举位）——
-    /// 纯消灭：效果死亡（DestroyEffect 死因），无回复无吸收。不灭拦（消灭类）、复生可替代
-    ///（表 filter NoRole 在目标层滤角色——2026-10-13 神佑删除后角色不被效果处决全靠此层）；
+    /// 纯消灭：效果死亡（DestroyEffect 死因），无回复无吸收。不灭拦（消灭类；复生 2026-12-26 已删）；
+    /// （表 filter NoRole 在目标层滤角色——2026-10-13 神佑删除后角色不被效果处决全靠此层）；
     /// 来源=效果来源。</summary>
     public class DevourHandler : AtomicEffectHandlerBase
     {
@@ -155,7 +155,7 @@ namespace CardCore.Attribute.Handlers
             }
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "消灭目标生物（效果死亡；不灭可拦、复生可替代）";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => "消灭目标生物（效果死亡；不灭可拦）";
     }
 
     // 全体消灭 DevourAllEnemiesHandler 已随 2026-11-05 硬切 B2 删除（用户定案：删除全体原子——
@@ -210,7 +210,7 @@ namespace CardCore.Attribute.Handlers
     /// 抹除（白5，2026-10-10）：将目标（场上生物/建筑/地牌——表域六类 + NotRole 滤角色）
     /// 从本局游戏中除去——同遗忘指示物到期移除口径（CounterRules.OnTurnEnd ② 例程）：
     /// **不走换区、直接消失**（不进墓/不进除外区），不发 CardDestroyEvent（死亡时点/
-    /// 亡语/击杀统计全不触发），不灭/复生无从拦截（非死亡路径天然绕过）。
+    /// 亡语/击杀统计全不触发），不灭无从拦截（非死亡路径天然绕过；复生 2026-12-26 已删）。
     /// 地牌先出池（余量写回卡，同摧毁口）再消失；战场单位容器直删后补发离场事件
     ///（棋盘位/UI 扇面同步），CardMoveEvent To=None 作「消失」信号。
     /// </summary>
@@ -267,8 +267,8 @@ namespace CardCore.Attribute.Handlers
     /// 「一字之隔后果差一整笔费用读不懂」）。体力=声明期代价不退、发动次数照记（首效门不退还）。
     /// 无目标选择器——读 context.RespondedEntry（本条目入栈时绑定的当时栈顶）：
     /// **跟谁发动就反制谁**。RespondedEntry 为空 / 系统条目（SBA/阶段窗/攻击·守卫宣言）/ 已标
-    /// IsActivationNegated / 场上强制桶（Mandatory，cast 条目豁免——整卡施放永远是玩家行为）/
-    /// 并列免疫原子（条目旗标 ImmuneToActivationNegate，2026-12-02）→ no-op。cast 条目由消费点
+    /// IsActivationNegated / 场上强制桶（Mandatory，cast 条目豁免——整卡施放永远是玩家行为）→ no-op。
+    /// （原并列免疫原子 2026-12-26 已随表行删除。）cast 条目由消费点
     /// ResolveCardCastAsync 付费后收口（入墓+Failed）；非 cast 条目由 EffectExecutor 付费后跳过原子。
     /// NegateEvent.Target=条目源卡。
     /// </summary>
@@ -283,12 +283,11 @@ namespace CardCore.Attribute.Handlers
                 || entry.IsAttackDeclaration || entry.IsGuardDeclaration) return; // 无响应对象/系统条目
             if (entry.IsActivationNegated) return;                                // 不可双重无效
             if (!entry.IsCardCast && entry.ActivationType == EffectActivationType.Mandatory) return; // 强制桶不受管制
-            if (NegateImmunity.BlocksActivation(entry)) return;                     // 并列免疫原子（2026-12-02）：发动不会被无效
             entry.IsActivationNegated = true;
             PublishEvent(new NegateEvent { Target = entry.Source as Card, IsActivation = true, Source = context.Source });
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "发动时连锁：无效化其发动（对方费用照付、效果不结算；发动次数照记；强制效果与并列免疫不受管制）";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => "发动时连锁：无效化其发动（对方费用照付、效果不结算；发动次数照记；强制效果不受管制）";
     }
 
     /// <summary>
@@ -296,7 +295,7 @@ namespace CardCore.Attribute.Handlers
     /// 只能在**结算窗**（对方效果即将结算前，StackEngine.ResolveStack 弹栈前开窗）打出；后果=发动方扣费且无效。
     /// 与发动无效同构读 context.RespondedEntry（结算窗内入栈=绑即将结算的目标条目）——差别：
     /// **入栈时机**（发动时 vs 结算时）与**强制桶同样受管制**（可标记）；cast 条目消费点付费后入墓、费用不退。
-    /// RespondedEntry 为空/系统条目/已标/并列免疫 → no-op。
+    /// RespondedEntry 为空/系统条目/已标 → no-op（原并列免疫 2026-12-26 已随表行删除）。
     /// </summary>
     public class NegateEffectHandler : AtomicEffectHandlerBase
     {
@@ -308,50 +307,16 @@ namespace CardCore.Attribute.Handlers
             if (entry == null || entry.IsSBA || entry.IsPhaseWindow
                 || entry.IsAttackDeclaration || entry.IsGuardDeclaration) return;
             if (entry.IsActivationNegated) return; // 发动无效后不可再被效果无效指
-            if (NegateImmunity.BlocksEffect(entry)) return; // 并列免疫原子（2026-12-02）：执行不会被无效
             entry.IsEffectNegated = true;
             // 2026-12-26 三改（核对建议）：效果无效的 NegateEvent 标 IsActivation=false（旧误写 true——与发动无效同标，回放/战报无法区分）
         PublishEvent(new NegateEvent { Target = entry.Source as Card, IsActivation = false, Source = context.Source });
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "结算时连锁：无效化其发动的效果（对方费用照付，效果不结算；强制效果同受管制、并列免疫不受管制）";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => "结算时连锁：无效化其发动的效果（对方费用照付，效果不结算；强制效果同受管制）";
     }
 
-    /// <summary>并列免疫原子（2026-12-02 用户定案）：效果的发动/执行不会被无效——**声明式原子、
-    /// 无结算行为**（免疫判定=栈条目旗标 EffectInstance.ImmuneTo*，由组合派生）。注册处理器
-    /// 只为通过覆盖自检与避免"未注册处理器"告警。</summary>
-    public class NegateImmunityHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.NegateActivationImmune;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            // 声明式：无结算行为（免疫在反制 handler 读栈条目旗标时生效）
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect) =>
-            "并列免疫（不会被无效化）";
-    }
-
-    /// <summary>并列免疫判定（2026-12-02 用户定案）：按**效果组合**判定——非整卡施放读实例旗标
-    /// （FromPendingEffect 从效果定义派生）；整卡施放现场解析所选模式定义（反制是低频口，不做缓存）。
-    /// 免疫只覆盖该条组合，不是整卡（同卡其它效果/后续发动不受保护）。</summary>
-    internal static class NegateImmunity
-    {
-        public static bool BlocksActivation(EffectInstance entry)
-            => entry != null && (entry.ImmuneToActivationNegate || CastDef(entry)?.ImmuneToActivationNegate == true);
-
-        public static bool BlocksEffect(EffectInstance entry)
-            => entry != null && (entry.ImmuneToEffectNegate || CastDef(entry)?.ImmuneToEffectNegate == true);
-
-        private static EffectDefinition CastDef(EffectInstance entry)
-        {
-            if (entry == null || !entry.IsCardCast || !(entry.Source is Card card)) return null;
-            var defs = GameActions.GetCastableEffectDefinitions(card);
-            if (defs == null || defs.Count == 0) return null;
-            return defs[Math.Clamp(entry.ModeIndex, 0, defs.Count - 1)];
-        }
-    }
+    // NegateImmunityHandler / NegateImmunity（并列免疫，2026-12-02）已于 2026-12-26 随
+    // NegateActivationImmune / NegateEffectImmune 两行原子表删除而整链退役——反制不再有并列免疫分支。
 
     /// <summary>
     /// 沉默指示物（定案，原"无效效果"改名改语义）：对目标附加 {value} 层沉默指示物——
@@ -742,9 +707,7 @@ namespace CardCore.Attribute.Handlers
                 new NegateActivationHandler(),
                 new NegateEffectHandler(),
                 new SilenceHandler(),
-                // 并列免疫（2026-12-02）：声明式原子、无结算行为——两个免疫类型共用一个 handler
-                new NegateImmunityHandler { OverrideEffectType = AtomicEffectType.NegateActivationImmune },
-                new NegateImmunityHandler { OverrideEffectType = AtomicEffectType.NegateEffectImmune },
+                // 并列免疫两个 handler 注册已于 2026-12-26 随原子表行删除退役
 
                 // 参照族（2026-10-31）：迸发=参照攻击力打随机对手；活体护甲=参照生命给己方角色；
                 // 护盾猛击（2026-11-02）=移除参照全部护甲、反问受害者等量伤害

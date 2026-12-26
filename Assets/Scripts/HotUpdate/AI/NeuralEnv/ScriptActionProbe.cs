@@ -58,8 +58,7 @@ namespace CardCore.AI.NeuralEnv
         // 每局双方卡组归根张数（绿侧判据：绿预组 11 张归根，红蓝 0）
         private static int _p1GenelInDeck, _p2GenelInDeck;
 
-        // 归根卡 ID（与 TideHeadlessDriver.IdGreenRecall 同值——探针不引 driver 私有常量，独立声明）
-        internal const string GenelCardId = "C_D1A00009";
+        // 归根卡 ID C_D1A00009 已于 2026-12-26 第 1 组删除——Genel 计数键保留但恒 0。
 
         /// <summary>卡名读取（与 driver.CardNameOf 同口径：包装数据卡名，无名回退 "?"）。</summary>
         internal static string CardNameOf(Card c)
@@ -123,8 +122,7 @@ namespace CardCore.AI.NeuralEnv
             _writer = null;
         }
 
-        private static int CountGenel(List<CardData> deck)
-            => deck?.Count(cd => cd != null && cd.CardName == "归根") ?? 0;
+        private static int CountGenel(List<CardData> deck) => 0;
 
         private static int SeatOf(Player p)
             => p != null && GameCore.Instance != null && ReferenceEquals(p, GameCore.Instance.Player1) ? 0 : 1;
@@ -304,8 +302,9 @@ namespace CardCore.AI.NeuralEnv
             var core = GameCore.Instance;
             if (core != null)
             {
-                handG = ZoneCount(core, p, Zone.Hand, GenelCardId);
-                graveG = ZoneCount(core, p, Zone.Exile, GenelCardId);
+                // 归根/回收 2026-12-26 删除：旧观测键保留、值恒 0（避免下游读键缺失）。
+                handG = 0;
+                graveG = 0;
                 var pooled = core.ElementPool?.GetPooledCards(p);
                 lands = pooled?.Count ?? 0;
             }

@@ -9,7 +9,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "1档",
     "ManaList": [
       0,
       0,
@@ -27,7 +27,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "2档",
     "ManaList": [
       0,
       0,
@@ -45,7 +45,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "2档",
     "ManaList": [
       0,
       0,
@@ -63,7 +63,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "2档",
     "ManaList": [
       0,
       2,
@@ -81,29 +81,11 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "3档",
     "ManaList": [
       0,
       5,
       0,
-      0
-    ]
-  },
-  {
-    "ID": "4cf22304",
-    "TextHash": "954bd74b",
-    "EnumName": "警戒",
-    "DisplayName": "赋予{target}警戒：战斗结算时，横置状态也会触发战斗伤害",
-    "EffectType": "GrantVigilance",
-    "Domain": "己方战场:生物",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "关键词",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      1,
       0
     ]
   },
@@ -117,7 +99,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "2档",
     "ManaList": [
       0,
       2,
@@ -135,7 +117,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "3档",
     "ManaList": [
       0,
       0,
@@ -153,7 +135,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "1档",
     "ManaList": [
       0,
       0,
@@ -171,7 +153,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "2档",
     "ManaList": [
       0,
       0,
@@ -189,7 +171,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "3档",
     "ManaList": [
       0,
       0,
@@ -207,7 +189,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "2档",
     "ManaList": [
       0,
       0,
@@ -225,7 +207,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "3档",
     "ManaList": [
       0,
       3,
@@ -243,7 +225,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "1档",
     "ManaList": [
       0,
       1,
@@ -262,7 +244,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "3档",
     "ManaList": [
       6,
       0,
@@ -281,7 +263,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "3档",
     "ManaList": [
       0,
       3,
@@ -299,7 +281,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "2档",
     "ManaList": [
       0,
       2,
@@ -318,7 +300,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "3档",
     "ManaList": [
       0,
       5,
@@ -328,15 +310,15 @@
   },
   {
     "ID": "6c38edaa",
-    "TextHash": "cd3be212",
-    "EnumName": "巨构",
-    "DisplayName": "赋予{target}巨构：每次受到的伤害固定变为1",
+    "TextHash": "5c178619",
+    "EnumName": "重甲",
+    "DisplayName": "赋予{target}重甲：受到的普通攻击，伤害限制到1",
     "EffectType": "GrantSpellban",
-    "Domain": "己方战场:生物; 双方角色",
+    "Domain": "己方战场:生物",
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "3档",
     "ManaList": [
       0,
       0,
@@ -355,7 +337,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "3档",
     "ManaList": [
       0,
       0,
@@ -365,117 +347,57 @@
     "特殊裁定": "只免战斗伤害（效果伤害照常结算）；全免提前出管线——击杀/吸血/系命/报复/剧毒全链不触发"
   },
   {
-    "ID": "795ca174",
-    "TextHash": "795ca174",
-    "EnumName": "突袭",
-    "DisplayName": "赋予{target}突袭：登场回合即可主动宣攻单位与建筑（角色仍待下回合）",
-    "EffectType": "GrantRush",
-    "Domain": "己方战场:生物",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "关键词",
-    "Tags": null,
-    "ManaList": [
-      0,
-      1,
-      0,
-      0
-    ],
-    "特殊裁定": "3 档（攻≥3）；登场回合闸例外——仍不能以角色为目标"
-  },
-  {
-    "ID": "0224187d",
-    "TextHash": "0224187d",
-    "EnumName": "不可指定",
-    "DisplayName": "赋予{target}不可指定：不能被对手的效果指定",
-    "EffectType": "GrantUntargetable",
-    "Domain": "己方战场:生物",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "关键词",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      3,
-      0
-    ],
-    "特殊裁定": "6 档（攻≥6）；高阶封锁——对手效果不可指定（攻击不受限）"
-  },
-  {
-    "ID": "7bb7e796",
-    "TextHash": "7bb7e796",
-    "EnumName": "强袭",
-    "DisplayName": "赋予{target}强袭：登场回合即可主动宣攻含角色",
-    "EffectType": "GrantAssault",
-    "Domain": "己方战场:生物",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "关键词",
-    "Tags": null,
-    "ManaList": [
-      0,
-      2,
-      0,
-      0
-    ],
-    "特殊裁定": "6 档（攻≥6）；登场回合闸例外且可直攻角色"
-  },
-  {
     "ID": "56a67952",
-    "TextHash": "56a67952",
-    "EnumName": "破建筑",
-    "DisplayName": "赋予{target}破建筑：蓄力1回合后向锁定格发动重型攻击，对建筑击穿建筑减伤造成全额伤害",
+    "TextHash": "21407ec8",
+    "EnumName": "重击",
+    "DisplayName": "赋予{target}重击：蓄力1回合后向锁定格发动重型攻击（重型攻击无视重甲减伤造成全额伤害）",
     "EffectType": "GrantSiege",
     "Domain": "己方战场:生物",
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "3档",
     "ManaList": [
       0,
-      2,
+      1,
       0,
       0
-    ],
-    "特殊裁定": "6 档（攻≥6）；重型蓄力——主阶段耗体宣言蓄力锁格，下回合己方准备阶段自动结算；需先挂本关键词"
-  },
-  {
-    "ID": "352693d1",
-    "TextHash": "352693d1",
-    "EnumName": "横扫",
-    "DisplayName": "赋予{target}横扫：蓄力1回合后向锁定格及其相邻格发动重型攻击",
-    "EffectType": "GrantSweep",
-    "Domain": "己方战场:生物",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "关键词",
-    "Tags": null,
-    "ManaList": [
-      0,
-      2,
-      0,
-      0
-    ],
-    "特殊裁定": "6 档（攻≥6）；重型蓄力——锁格及六邻格全部受击"
+    ]
   },
   {
     "ID": "0b6cef4c",
-    "TextHash": "0b6cef4c",
+    "TextHash": "68149521",
     "EnumName": "贯穿",
-    "DisplayName": "赋予{target}贯穿：蓄力1回合后向锁定格方向直线发动重型攻击",
+    "DisplayName": "赋予{target}贯穿：蓄力1回合后向锁定格，及其后方1格发动重型攻击",
     "EffectType": "GrantPierce",
     "Domain": "己方战场:生物",
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": null,
+    "Tags": "3档",
     "ManaList": [
       0,
       2,
       0,
       0
-    ],
-    "特殊裁定": "6 档（攻≥6）；重型蓄力——锁定格及其正后方同直线格全部受击"
+    ]
+  },
+  {
+    "ID": "352693d1",
+    "TextHash": "93b927d1",
+    "EnumName": "横扫",
+    "DisplayName": "赋予{target}横扫：蓄力1回合后向锁定格，及其相邻左右4格发动重型攻击",
+    "EffectType": "GrantSweep",
+    "Domain": "己方战场:生物",
+    "TargetFilter": null,
+    "Polarity": 1,
+    "MountKinds": "关键词",
+    "Tags": "3档",
+    "ManaList": [
+      0,
+      3,
+      0,
+      0
+    ]
   }
 ]

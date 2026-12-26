@@ -39,17 +39,17 @@ namespace CardCore.Effects
     /// <summary>
     /// 蓄力预警系统（2026-12-25 定稿版「生物行动、移动、蓄力与残骸」§2，取代旧战场横置的重型攻击口径）。
     /// <list type="bullet">
-    /// <item><b>触发前提</b>：生物必须先挂载对应重型关键词（破建筑 Siege / 横扫 Sweep / 贯穿 Pierce——
-    ///   6 档攻≥6，KeywordThreshold 休眠闸同生效）方可宣言蓄力。</item>
+    /// <item><b>触发前提</b>：生物必须先挂载对应重型关键词（重击 Siege / 横扫 Sweep / 贯穿 Pierce）方可宣言蓄力
+    ///   （2026-12-26 关键词系统改版：旧 6 档攻≥6 与局内休眠闸退役，档位只作构筑期属性点预算）。</item>
     /// <item><b>锁格预警与释放</b>：己方主阶段消耗 <see cref="StaminaCost"/> 点体力宣言蓄力（不入效果栈），
     ///   棋盘锁定受击六边形格并高亮预警（锁格不锁人）；对手拥有完整 1 回合通过 1 体力移动躲避或反制；
     ///   至<b>下一回合己方准备阶段</b>自动向锁定格结算重型攻击（GameCore.RunStandbyAutomation 抽牌前）。</item>
     /// <item><b>物理打断</b>：蓄力期间蓄力者被击杀、冻结/沉睡、强制位移（格位变动），或攻击力跌破关键词门槛
-    ///   → 本次蓄力直接中断失效（到点重检口径，同 SBA「窗口内可救」哲学）。</item>
-    /// <item><b>重型攻击形态</b>：破建筑=锁定格单体，对建筑击穿建筑减伤全额伤害；横扫=锁定格及其六邻格；
-    ///   贯穿=自蓄力者经锁定格的直线方向到棋盘边缘。伤害=蓄力者当前攻击力的战斗伤害（isHeavy：击穿建筑减伤；
+    ///   → 本次蓄力直接中断失效（到点重检口径，同 SBA「窗口内可救」哲学；2026-12-26 起不再因减攻门槛休眠中断）。</item>
+    /// <item><b>重型攻击形态</b>：重击=锁定格单体，无视重甲减伤（并击穿建筑重型装甲）；横扫=锁定格及其相邻左右4格；
+    ///   贯穿=锁定格及其后方1格。伤害=蓄力者当前攻击力的战斗伤害（重击 isHeavy：击穿减伤；
     ///   吸血/剧毒等战斗后果照常）。只打对方控制者一侧的单位与角色（不误伤己方）。</item>
-    /// <item><b>范围</b>：<see cref="ChargeRange"/>=2 步距（含跨中线）——对手 1 步可躲出单体破建筑格，但可能仍在横扫域内。</item>
+    /// <item><b>范围</b>：<see cref="ChargeRange"/>=2 步距（含跨中线）——对手 1 步可躲出单体重击格，但可能仍在横扫域内。</item>
     /// </list>
     /// 运行时状态（每蓄力者至多一条）为引擎内存态；联机经事件流（ChargeDeclared/Interrupted/Resolved）下行，
     /// 快照锁格字段见 NetSnapshotBuilder.ChargeLocks。
@@ -105,7 +105,7 @@ namespace CardCore.Effects
             if (!core.ZoneManager.IsCardInZone(charger, player, Zone.Battlefield) || charger.GetController() != player)
             { reason = "只能以己方战场单位蓄力"; return false; }
             var keywords = HeavyKeywordsOf(charger);
-            if (keywords.Count == 0) { reason = "该单位未挂载重型蓄力关键词（破建筑/横扫/贯穿）"; return false; }
+            if (keywords.Count == 0) { reason = "该单位未挂载重型蓄力关键词（重击/横扫/贯穿）"; return false; }
             if (_pending.Any(r => ReferenceEquals(r.Charger, charger))) { reason = "该单位已在蓄力中"; return false; }
             if (!charger.CanSpendStamina(StaminaCost)) { reason = charger.IsExhausted() ? "力竭：体力不足" : "冻结/沉睡：无法蓄力"; return false; }
             if (GameBoard.LinkAuraSystem.TryGetCellOf == null) { reason = "未装配棋盘"; return false; }
@@ -150,8 +150,8 @@ namespace CardCore.Effects
         }
 
         /// <summary>即时打断（2026-12-26 改版「攻击看当前攻击力…攻击力降到 5 会使关键词休眠并立即打断这次蓄力」）：
-        /// 每次状态事件派发后到点重检全部待结算蓄力——攻跌破门槛（或死亡/冻结/沉睡/离场/位移）立即中断并清记录；
-        /// 之后即使攻击力恢复也不会补发，须重新宣言（同「即使关键词在结算前重新激活，也须重新宣言蓄力」）。
+        /// 每次状态事件派发后到点重检全部待结算蓄力——失去/压制重型关键词（或死亡/冻结/沉睡/离场/位移）
+        /// 立即中断并清记录；之后即使恢复也不会补发，须重新宣言。2026-12-26 起不再因攻击力下降触发休眠中断。
         /// 由 GameCore.PublishEventRouted 尾部调用（`_validating` 防重入）。</summary>
         public static void ValidatePending(GameCore core)
         {
@@ -195,7 +195,7 @@ namespace CardCore.Effects
             }
         }
 
-        /// <summary>到点重检：存活在场、未冻结/沉睡、未位移、仍持有该关键词（含攻≥6 门槛）。</summary>
+        /// <summary>到点重检：存活在场、未冻结/沉睡、未位移、仍持有该关键词（未被压制/清除）。</summary>
         private static bool Recheck(GameCore core, ChargeRecord rec, out string reason)
         {
             reason = null;
@@ -205,7 +205,7 @@ namespace CardCore.Effects
             if (c.GetEffectiveCounterCount(Attribute.KeywordRules.SleepCounter) > 0) { reason = "蓄力者沉睡"; return false; }
             var cell = Attribute.StaminaRules.CellOf(c);
             if (cell == null || cell.Value.x != rec.FromX || cell.Value.z != rec.FromZ) { reason = "蓄力者被位移"; return false; }
-            if (rec.Keywords.Any(k => !c.HasKeyword(k))) { reason = "攻击力跌破关键词门槛"; return false; }
+            if (rec.Keywords.Any(k => !c.HasKeyword(k))) { reason = "失去重型关键词（被清除或压制）"; return false; }
             return true;
         }
 
@@ -217,8 +217,8 @@ namespace CardCore.Effects
             int hits = 0;
             var opponent = rec.Controller?.Opponent;
             if (opponent == null) return 0;
-            // 2026-12-26 三改（核对建议）：**只有「破建筑」重击击穿重型装甲**——横扫/贯穿仍受建筑减伤（单次钳 1）；
-            // 旧「所有重击共用 isHeavy 标记 → 横扫/贯穿也穿甲」口径作废。
+            // 2026-12-26：**只有「重击」为击穿减伤的重型攻击**——横扫/贯穿是范围/直线战斗攻击，
+            // 仍受建筑重型装甲与重甲关键词减伤（单次钳 1）；旧「所有重击共用 isHeavy → 横扫/贯穿也穿甲」口径作废。
             bool pierceBuilding = keyword == Attribute.KeywordRules.Siege;
             if (pierceBuilding) Attribute.KeywordRules.BeginHeavyAttack();
             try
@@ -250,37 +250,46 @@ namespace CardCore.Effects
             return hits;
         }
 
-        /// <summary>重型攻击覆盖格：破建筑=锁定格；横扫=锁定格+六邻格；贯穿=自蓄力者经锁定格直线到边缘。</summary>
+        /// <summary>重型攻击覆盖格（2026-12-26 用户表文）：重击=锁定格；横扫=锁定格及其相邻左右4格
+        /// （以蓄力者→锁定格方向为朝向，取锁定格除正前/正后外的4邻格；锁定自身格时无朝向，保守取六邻格）；
+        /// 贯穿=锁定格及其后方1格（沿同一朝向继续1步）。</summary>
         private static List<(int x, int z)> HeavyAttackCells(ChargeRecord rec, string keyword)
         {
             var cells = new List<(int x, int z)> { (rec.CellX, rec.CellZ) };
+            BoardDirection? facing = FacingOf(rec);
             if (keyword == Attribute.KeywordRules.Sweep)
             {
                 foreach (BoardDirection dir in Enum.GetValues(typeof(BoardDirection)))
                 {
+                    if (facing.HasValue && (dir == facing.Value
+                        || dir == GameBoard.BoardMath.Opposite(facing.Value))) continue;
                     var (nx, nz) = GameBoard.BoardMath.Neighbor(rec.CellX, rec.CellZ, dir);
                     if (GameBoard.BoardMath.InBounds(nx, nz) && !cells.Contains((nx, nz))) cells.Add((nx, nz));
                 }
             }
             else if (keyword == Attribute.KeywordRules.Pierce)
             {
-                // 直线：从蓄力者格沿某一方向步进 1/2 可达锁定格 → 沿该方向继续到棋盘边缘
-                foreach (BoardDirection dir in Enum.GetValues(typeof(BoardDirection)))
+                if (facing.HasValue)
                 {
-                    var (s1x, s1z) = GameBoard.BoardMath.Neighbor(rec.FromX, rec.FromZ, dir);
-                    var (s2x, s2z) = GameBoard.BoardMath.Neighbor(s1x, s1z, dir);
-                    if (!((s1x, s1z) == (rec.CellX, rec.CellZ) || (s2x, s2z) == (rec.CellX, rec.CellZ))) continue;
-                    var (cx, cz) = GameBoard.BoardMath.Neighbor(rec.CellX, rec.CellZ, dir);
-                    while (GameBoard.BoardMath.InBounds(cx, cz))
-                    {
-                        if (!cells.Contains((cx, cz))) cells.Add((cx, cz));
-                        var (nx2, nz2) = GameBoard.BoardMath.Neighbor(cx, cz, dir);
-                        cx = nx2; cz = nz2;
-                    }
-                    break;
+                    var (bx, bz) = GameBoard.BoardMath.Neighbor(rec.CellX, rec.CellZ, facing.Value);
+                    if (GameBoard.BoardMath.InBounds(bx, bz) && !cells.Contains((bx, bz))) cells.Add((bx, bz));
                 }
             }
             return cells;
+        }
+
+        /// <summary>蓄力者→锁定格的六向朝向（距 1 或 2 步可识别；锁自身格返回 null）。</summary>
+        private static BoardDirection? FacingOf(ChargeRecord rec)
+        {
+            if (rec.FromX == rec.CellX && rec.FromZ == rec.CellZ) return null;
+            foreach (BoardDirection dir in Enum.GetValues(typeof(BoardDirection)))
+            {
+                var (x1, z1) = GameBoard.BoardMath.Neighbor(rec.FromX, rec.FromZ, dir);
+                if (x1 == rec.CellX && z1 == rec.CellZ) return dir;
+                var (x2, z2) = GameBoard.BoardMath.Neighbor(x1, z1, dir);
+                if (x2 == rec.CellX && z2 == rec.CellZ) return dir;
+            }
+            return null;
         }
     }
 }

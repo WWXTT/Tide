@@ -125,7 +125,7 @@ namespace CardCore.Attribute.Handlers
     /// 强夺（2026-10-30 改版，承旧「宣言·确认手牌」槽位）：宣言一个卡名（StringValue 构筑期
     /// 预置，ProphecyDimension.Name 编码——卡名或卡 ID 双写口径同源），从对手手牌获得该卡。
     /// 命中 = 匹配卡跨玩家迁移进己方手牌并**永久改写持有者**（ChangeOwner 同款定案：此后
-    /// 弹回/洗回进新主卡组手牌、死亡去新主墓地）；未命中（对手手牌无该卡/空手/非法编码）=
+    /// 死亡去新主除外区；弹回/洗回 2026-12-26 已删）；未命中（对手手牌无该卡/空手/非法编码）=
     /// 空手而归，DeclareHit=false 供紧邻分支判定。宣言与夺取结果公开（DeclareResolvedEvent
     /// 全量回执）。旧「系统随机翻牌验证/逐张递进揭示/Exposed 展示态」链路随改版整体退役。
     /// </summary>
@@ -188,7 +188,7 @@ namespace CardCore.Attribute.Handlers
             {
                 context.ZoneManager.GetZoneContainer(opponent)?.Remove(found, Zone.Hand);
                 found.SetController(me);
-                found._owner = me;             // 永久获得：归属随迁（弹回/洗回/死亡归新主）
+            found._owner = me;             // 永久获得：归属随迁（死亡归新主；弹回/洗回已删）
                 found._isRevealed = false;     // 入手重置宣言已展示标记（OnCardMoved 同款）
                 context.ZoneManager.GetZoneContainer(me)?.Add(found, Zone.Hand);
                 PublishEvent(new CardEnterHandEvent
@@ -278,7 +278,7 @@ namespace CardCore.Attribute.Handlers
             {
                 context.ZoneManager.GetZoneContainer(opponent)?.Remove(found, Zone.Deck);
                 found.SetController(me);
-                found._owner = me;             // 永久获得：归属随迁（弹回/洗回/死亡归新主）
+            found._owner = me;             // 永久获得：归属随迁（死亡归新主；弹回/洗回已删）
                 found._isRevealed = false;     // 牌库隐蔽无展示态，入手归零（强夺同款）
                 context.ZoneManager.GetZoneContainer(me)?.Add(found, Zone.Hand);
                 PublishEvent(new CardEnterHandEvent

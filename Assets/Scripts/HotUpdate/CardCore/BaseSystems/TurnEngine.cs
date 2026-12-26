@@ -498,6 +498,7 @@ namespace CardCore
         /// <summary>
         /// 授予额外回合（仅支持当前回合玩家）。2026-11-02 表行「额外回合（不可叠加）」定案：
         /// 至多挂起一个——同回合多次授予不累积；额外回合进行中再次授予照常串行接续（非叠加）。
+        /// ⚠ 2026-12-26 用户裁定：**额外回合高危、与现有回合/响应框架有冲突，不删，仅注释**。
         /// </summary>
         public void GrantExtraTurn(Player player)
         {
@@ -520,6 +521,7 @@ namespace CardCore
         /// 全程无法进行任何主动操作，主阶段由帧泵自动结束回合（木桩 AI 行为）。
         /// 挂起集不可叠加（重复施放同一目标不累积）；标记存活到该玩家下一次 StartNewTurn 消费。
         /// 消费口/生效面见 _lockNextTurn 字段注。
+        /// ⚠ 2026-12-26 用户裁定：**心智冻结（整回合档）高危、与现有框架有冲突，不删，仅注释**。
         /// </summary>
         public void LockNextTurnFor(Player player)
         {
@@ -535,6 +537,7 @@ namespace CardCore
         /// Main 档在 AdvanceFromStandby 消费（准备阶段后直进结束阶段）；
         /// End 档在 OnEndPhaseStarted 消费（进入即折返，不发 TurnEndEvent）。
         /// Whole 档 2026-11-30 起仅为兼容保留（SkipTurn 整回合档已改挂 LockNextTurnFor，现无调用方）。
+        /// ⚠ 2026-12-26 用户裁定：**Standby（跳过准备阶段）、Main（跳过主要阶段）、End（跳过结束阶段）高危、与现有框架有冲突，仅注释**（End 表行 0da83d4b 已删，代码暂留）。
         /// </summary>
         public void SkipNextTurnFor(Player player, TurnSkipMode mode)
         {

@@ -350,8 +350,7 @@ namespace CardCore.AI.NeuralEnv
         // P7（2026-12-04 §16）手牌上限弃牌的 keep 过滤 ApplyGreenDiscardKeep 已于 2026-12-25 定稿版
         // 随「彻底取消手牌上限」删除（GreenPlan.BuildKeepSet / IsHandKeepForDiscard 随之无消费方）。
 
-        /// <summary>绿「归根」卡 ID（与 TideHeadlessDriver.IdGreenRecall / ScriptActionProbe.GenelCardId 同源）。</summary>
-        public const string GreenReturnCardId = "C_D1A00009";
+        // 绿「归根」卡 ID C_D1A00009 及 GreenReturnCardId 常量已于 2026-12-26 第 1 组随删卡退役。
 
         // ---- 2026-12-25 退役（英雄技能「牺牲」整链删除，引擎无牺牲入口）----
         // 已删成员（全文见 git 历史）：GreenPayoffCardId / GreenSpiritCardName 两个常量（仅牺牲候选收集读）、

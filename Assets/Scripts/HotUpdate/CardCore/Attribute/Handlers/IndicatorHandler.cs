@@ -150,40 +150,8 @@ namespace CardCore.Attribute.Handlers
             => "附加一层圣盾指示物（抵挡一次任意伤害后消耗）";
     }
 
-    /// <summary>
-    /// 复生原子（2026-10-08 指示物化，表行 94f6a32d——原子类型沿用 GrantReborn；
-    /// refId 已重推 502be10d→94f6a32d，2026-10-08 全量 ID 重推·卡数据随后重建）：
-        /// 对目标附加 {value} 层复生指示物（CounterRules.RebornCounter）——每层一次死亡替代
-        ///（1 血回场，TryReborn 消耗 1 层；2026-10-19 起 Entity 级——角色归零宣判前消耗）；
-        /// 可叠加；换区不清（生效自减档）、净化可清。
-    /// </summary>
-    public class GrantRebornHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.GrantReborn;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            // 2026-10-31 晚定案：一次发动按 value 给层（≤0/未填=1；CounterRules.ResolveLayers）
-            int stacks = CounterRules.ResolveLayers(CounterRules.RebornCounter, context.GetValueAfterModifiers(effect.Value));
-
-            foreach (var target in context.Targets)
-            {
-                if (target == null || !target.IsAlive) continue;
-                int actualDelta = target.AddCounters(CounterRules.RebornCounter, stacks, context.Source);
-                PublishEvent(new CounterChangedEvent
-                {
-                    Target = target,
-                    CounterType = CounterRules.RebornCounter,
-                    Amount = actualDelta,
-                    Source = context.Source,
-                    EffectTint = effect.AnchorTint(), // 赋予粒子（2026-11-01）：表现层以非 null 识别「赋予」并按极性×颜色播爆发
-                });
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "附加一层复生指示物（死亡时以1生命留场复活一次）";
-    }
+    // GrantRebornHandler（复生指示物）已于 2026-12-26 第 1 组随复生机制整链删除：
+    // 表行 2b5fb180 / CounterRules.RebornCounter / KeywordRules.TryReborn / 引用数据同批退役。
 
     /// <summary>
     /// 潜行原子（2026-10-08 指示物化，表行 2addfe0c——原子类型沿用 GrantStealth）：
@@ -679,7 +647,7 @@ namespace CardCore.Attribute.Handlers
     }
 
     /// <summary>
-    /// 耐久增加原子（2026-11-03 新增，蓝0.5/层 表行「耐久增加」·指示物表）：对无生命单位
+        /// 维修原子（原「耐久增加」，2026-11-03 新增，蓝0.5/层 表行现名「维修」·一般效果表）：对无生命单位
     ///（表域=双方无生命单位——建筑/装备）附加 {value} 层耐久指示物（CounterRules.DurabilityCounter，
     /// Resident 常驻类）——耐久=受击/被动触发次数池（受击全额扣、归零送墓），加层即时扩池；
     /// 铭刻光环照沾 +1（非 System 类）；绝缘体清零闸不拦（耐久非沉睡/缄默/StatKind）。

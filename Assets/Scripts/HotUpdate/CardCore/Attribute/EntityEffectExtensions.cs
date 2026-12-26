@@ -146,7 +146,7 @@ namespace CardCore
 
                 // SBA 窗口救回（2026-09-15）：战场标死卡（伤害致死未送墓）治疗回到有效生命 >0 → 撤销标死，
                 // SBA 到点重查两类捕获（!IsAlive / toughness≤0）均不命中 → 不送墓、亡语不触发。
-                // 口径对齐 KeywordRules.TryReborn（不耗体——未离场过）；清归因档防陈旧死因残留。
+                // 清归因档防陈旧死因残留。
                 // 连锁内 LIFO 的后置治疗救回先置伤害的标死单位，正是「到点重查」的规则语义。
                 if (!card.IsAlive
                     && card._life + GameBoard.LinkAuraSystem.GetLifeBonus(card) > 0
@@ -381,8 +381,8 @@ namespace CardCore
         /// 光环域整体退出压制（2026-10-31 失效改名定案：来源/受益者两侧都不压）。
         /// 2026-11-09 用户定案：绝缘体在场的失效/沉睡层=死层（不参与压制），故绝缘体单位
         /// 的关键词恒读真——判定在 SuppressRules，本口不另设分支。</summary>
-        /// 2026-12-25 定稿版：属性门槛（KeywordThreshold）——持有者当前基础攻/血跌破门槛时关键词
-        /// **暂时休眠**（读假），恢复后重新激活；印刷轨与光环轨同过此闸。</summary>
+        /// 2026-12-26 关键词系统改版：旧「属性门槛跌破即休眠」退役——构筑期属性点预算由
+        /// KeywordThreshold.BudgetError 在装载/保存时拦截，运行时只读持有/压制/光环投递。</summary>
         public static bool HasKeyword(this Entity entity, string keyword)
         {
             if (entity == null) return false;
@@ -393,8 +393,7 @@ namespace CardCore
             bool has = entity._keywords.Contains(keyword)
                        && !Attribute.SuppressRules.IsAutoSuppressed(entity);
             if (!has && entity is Card card) has = GameBoard.LinkAuraSystem.HasAuraKeyword(card, keyword);
-            if (!has) return false;
-            return Attribute.KeywordThreshold.Met(entity, keyword);
+            return has;
             // —— 2026-11-05 关键词生物专属定案：角色光环读数注释下线（LinkAuraSystem 角色投递
             //    入口同批注释；部分关键词不适合角色，无工期逐条筛选，恢复时两处同步解开）——
             // if (entity is Player player) return GameBoard.LinkAuraSystem.HasAuraKeyword(player, keyword);
@@ -424,7 +423,7 @@ namespace CardCore
                 var spec = Attribute.CounterRules.Find(counterType);
 
                 // 带自动效果的建筑（2026-11-29 定案；2026-12-03 场地概念移除后只保留这一条）：
-                // 效果类正量指示物一律 0 落账（护甲/圣盾/耐久增加等同收）；引擎初始化（Init：入场耐久）
+            // 效果类正量指示物一律 0 落账（护甲/圣盾/维修〔原耐久增加〕等同收）；引擎初始化（Init：入场耐久）
                 // 与负量（移除/扣耐久）不拦。必须排在禁疗令/绝缘体/铭刻之前（否则铭刻 +1 先落账）。
                 if (kind == Attribute.CounterGrantKind.Effect && CardCore.EnchantmentRules.BlocksCounterGrant(entity))
                     return 0;
@@ -545,11 +544,7 @@ namespace CardCore
                      || controller.HasKeyword(Attribute.KeywordRules.Concealed));
         }
 
-        /// <summary>不可指定（2026-12-25 定稿版 6 档关键词，蓝3）：**不能被对手的效果指定**——
-        /// 只作用于效果候选（TargetResolver.ExcludeUnselectable），攻击不受限（与潜行/隐密的
-        /// 「不可被攻击和效果指定」区分）。</summary>
-        public static bool IsUntargetableByEffects(this Entity entity)
-            => entity != null && entity.HasKeyword(Attribute.KeywordRules.Untargetable);
+        // 不可指定（Untargetable）已于 2026-12-26 随关键词表删行清除（IsUntargetableByEffects 同批删除）。
 
         /// <summary>移除指示物（计数下限 0）</summary>
         public static void RemoveCounters(this Entity entity, string counterType, int amount)

@@ -277,16 +277,7 @@ namespace CardCore.Editor
             Assert(!striker.IsAlive, "守卫反击：3 反伤致死 4/2 攻击者（不计关键词的基线=双向结算）");
             Assert(p2.Life == p2Life0, "守卫拦截：玩家未被击中（目标已转移）");
 
-            // ---- 2b. 警戒（2026-10-15 现职责）：已横置防守者被攻击仍反击 ----
-            //（拦截局守卫战斗期间本就可用、反击不依赖警戒；普通横置不反击见 8c 对照）
-            var raider = Spawn(p1, 4, 2);
-            var valiant = Spawn(p2, 3, 6, false, false, CardCore.Attribute.KeywordRules.Vigilance);
-            valiant.Tap(); // 模拟已横置（刚攻击过/被冻结）
-            Assert(GameActions.DeclareAttack(core, p1, raider, valiant), "警戒段：攻击已横置警戒者宣言上栈");
-            GameActions.DrainStack(core);
-            Assert(valiant.IsTapped() && valiant.IsAlive && valiant.GetLife() == 2,
-                   "警戒：已横置防守者吃伤存活（6−4=2）");
-            Assert(!raider.IsAlive, "警戒：已横置防守者仍反击（3 反伤致死 4/2 攻击者）");
+            // ---- 2b.（2026-12-26 删除）警戒关键词已随表删行清除，不再有「攻击不耗体」例外 ----
 
             // ---- 2c. NoGuard 不能拦（守卫入栈资格闸） ----
             var charger2 = Spawn(p1, 4, 2);
@@ -649,8 +640,9 @@ namespace CardCore.Editor
                        "不灭拦下消灭（消灭类死因）");
 
                 // ---- 抹除（2026-10-13 湮灭残壳清理：Annihilate 行/handler 已删，Erase 承接语义——
-                //      非死亡直接消失：不走换区、无 CardDestroyEvent，复生不可救、不灭不拦）----
-                var phoenix = Make(p2, 2, 2, CardCore.Attribute.CounterRules.RebornCounter);
+                //      非死亡直接消失：不走换区、无 CardDestroyEvent、不灭不拦）----
+                //（复生 2026-12-26 已整链删除，原「复生不可救」的夹具层同时移除）
+                var phoenix = Make(p2, 2, 2);
                 int eraseDestroys = 0;
                 void OnEraseDestroy(CardDestroyEvent e) => eraseDestroys++;
                 EventManager.Instance.Subscribe<CardDestroyEvent>(OnEraseDestroy);
@@ -662,7 +654,7 @@ namespace CardCore.Editor
                        && phoenix.GetZone() != Zone.Exile,
                        "抹除：非死亡直接消失（不进除外区——容器直删、从本局移除；原「不入墓不除外」双区断言随 2026-12-25 墓地区移除并为除外区单判）");
                 Assert(!core.ZoneManager.GetCards(p2, Zone.Battlefield).Contains(phoenix) && eraseDestroys == 0,
-                       "抹除：复生不可救（未回场）、不发 CardDestroyEvent（非死亡路径）");
+                       "抹除：非死亡路径（未回场）、不发 CardDestroyEvent");
 
                 var adamant = Make(p2, 1, 4, CardCore.Attribute.KeywordRules.Indestructible);
                 Atom(AtomicEffectType.Erase, p1, p1, adamant);

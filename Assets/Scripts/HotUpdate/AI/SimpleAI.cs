@@ -127,7 +127,7 @@ namespace SynergyUI
         {
             // 伤害族（解场优先——穿透档已删 2026-10-31）
             AtomicEffectType.DealDamage, AtomicEffectType.DealCombatDamage, AtomicEffectType.LifeLoss,
-            AtomicEffectType.DrainLife,
+            // DrainLife（吸取）2026-12-26 随表行 af7bd26e 删除
             // 参照族直伤不在此列（G6 收口 2026-11-08）：走 IsHarmfulAtom 的 ReferenceAxis×负极性
             // 数据臂——分段原子（活体炸弹/护盾猛击等）不再按枚举点名
             // 指示物妨害族（毒素：回合末持续毒伤；易损：受伤+1/层；剧毒已转关键词 GrantVenom）
@@ -137,9 +137,8 @@ namespace SynergyUI
             AtomicEffectType.AddCostUpGray, AtomicEffectType.AddCostUpRed,
             AtomicEffectType.AddCostUpBlue, AtomicEffectType.AddCostUpGreen,
             AtomicEffectType.Weaken, AtomicEffectType.RushSickness,
-            // 破坏/移除族
+            // 破坏/移除族（弹回/弹回牌库顶/底已于 2026-12-26 第 1 组整链删除）
             AtomicEffectType.Exile, AtomicEffectType.DiscardCard, AtomicEffectType.MillCard,
-            AtomicEffectType.BounceToTop, AtomicEffectType.BounceToBottom,
             AtomicEffectType.Smash, // 摧毁：打对方地牌（无生命值单位）
             AtomicEffectType.SealUnit, // 封印：对方单位封为对手地牌（解场；域=敌方带费生物，滤口已收窄）
             // 死亡原子族（牺牲目标己方友军，目标偏好对该原子无实际影响；湮灭已删 2026-10-13）
@@ -158,8 +157,8 @@ namespace SynergyUI
         {
             // 治疗恢复族
             AtomicEffectType.Heal,
-            AtomicEffectType.ReturnToHand, AtomicEffectType.SummonToken,
-            AtomicEffectType.RecoverToDeck, // 苏生（ReturnFromGraveyard）2026-12-25 随墓地移除删除
+            AtomicEffectType.SummonToken,
+            // 回手/回收 2026-12-26 第 1 组整链删除；苏生（ReturnFromGraveyard）2026-12-25 随墓地移除删除
             // 资源族（2026-10-11：Mine 已删；2026-10-23：Photosynthesis 已换 GainAnyElement——
             // 后者 2026-11-09 亦删，牺牲产出归临时元素族——2026-12-23 D1 起为临时灰）
             AtomicEffectType.Untap, AtomicEffectType.AddArmor, AtomicEffectType.AddTempArmor, // 临时护甲（2026-12-03）同护甲归有益
@@ -180,8 +179,9 @@ namespace SynergyUI
             AtomicEffectType.GrantDivineShield, AtomicEffectType.GrantOverwhelm, AtomicEffectType.GrantToughness,
             AtomicEffectType.GrantRetaliation,
             AtomicEffectType.GrantFirstStrike,
-            AtomicEffectType.GrantVigilance, AtomicEffectType.GrantRegeneration,
-            AtomicEffectType.GrantReborn, AtomicEffectType.GrantIndestructible,
+            AtomicEffectType.GrantRegeneration, // 警戒（GrantVigilance）2026-12-26 随表删行
+
+            AtomicEffectType.GrantIndestructible,
             AtomicEffectType.GrantLifelink,
             AtomicEffectType.DiscoverCard, AtomicEffectType.GrantGuardian,
             // 展开族
@@ -875,7 +875,7 @@ namespace SynergyUI
         /// <summary>该卡第一个带域原子（仅作有害/有益目标偏好的参考；域/数量/模式判定已由
         /// FirstDomainEffect 的组合域口径承担）。modeIndex：抉择卡按所选模式扫描（主序列+
         /// 所选 choice 内原子，跳过分支奖励）。
-        /// 无表行 fallback 原子（BounceToTop/Bottom 等读心预言先例）：converter 已把实例域
+        /// 无表行 fallback 原子（旧读心预言等）：converter 已把实例域
         ///（条目声明 ?? 表级默认）解析进 atomic.Axis——实例带域同样参与偏好判定，
         /// 否则这类原子目标偏好失效回落引擎序（候选首位常=自己，观测到自指空放）。</summary>
         private static AtomicEffectInstance FirstTargetingAtomic(Card card, int modeIndex, out AtomicEffectConfig cfg)

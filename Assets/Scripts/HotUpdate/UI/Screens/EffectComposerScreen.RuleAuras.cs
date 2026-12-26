@@ -81,6 +81,8 @@ namespace SynergyUI
         /// <summary>跳过三阶段行 EnumName（=装载后 DisplayName）→ 相位档 str（2026-10-29 阶段3a，
         /// 同 RuleAuraIds 做法）：SkipTurnHandler 按 str 分派 Whole/Standby/Main/End 档；
         /// 整回合行「跳过回合」不在字典——str 空=Whole 档。</summary>
+        // ⚠ 2026-12-26 用户裁定：心智冻结 / 跳过主要阶段 / 跳过准备阶段 / 跳过结束阶段 高危、与现有框架有冲突——仅注释；
+        // 跳过结束阶段原子表行已删，本映射与 handler 暂留（其余四项表行/handler 也全部保留）。
         private static readonly Dictionary<string, string> SkipTurnIds = new Dictionary<string, string>
         {
             { "跳过结束阶段", "End" },

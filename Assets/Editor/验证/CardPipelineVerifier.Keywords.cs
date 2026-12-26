@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
@@ -77,17 +77,14 @@ namespace CardCore.Editor
             p2.Life = p2.GetMaxLife();
 
             // ---- 1. 表与工厂 ----
-            Assert(CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantReborn") != null
-                   && CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantIndestructible") != null
+            Assert(CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantIndestructible") != null
                    && CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantLifelink") != null
                    && CardCore.Attribute.AtomicEffectTable.GetByEnumName("AddArmor") != null,
-                   "新关键词（复生/不灭/系命）与护甲原子已入表");
-            // 复生 2026-10-08 指示物化：GrantReborn 行存续（refId 已重推 502be10d→94f6a32d）但退出关键词工厂——
-            // 指示物处理器族接管（GrantRebornHandler 挂 RebornCounter 层）
-            string rebornId;
-            Assert(!CardCore.Attribute.Handlers.GrantKeywordHandlerFactory.TryGetKeywordId(AtomicEffectType.GrantReborn, out rebornId)
-                   && CardCore.Attribute.CounterRules.RebornCounter == "Reborn",
-                   "复生已退关键词族：工厂不再登记（指示物处理器接管，counter id 承接运行时字符串）");
+                   "关键词（不灭/系命）与护甲原子已入表");
+            // 2026-12-26 第 1 组整链删除复生：原子表行、指示物注册、死亡替代方法全部退役。
+            Assert(CardCore.Attribute.AtomicEffectTable.GetByEnumName("GrantReborn") == null
+                   && CardCore.Attribute.CounterRules.Find("Reborn").DisplayName == "Reborn",
+                   "复生已整链删除：GrantReborn 表行不存在、Reborn 指示物未注册（回落未登记规格）");
             // 法术护盾 2026-10-09 指示物化：同口径收官——行存续（refId 重推 a3ad6a04→7270df35）退关键词工厂
             string spellShieldId;
             Assert(!CardCore.Attribute.Handlers.GrantKeywordHandlerFactory.TryGetKeywordId(AtomicEffectType.GrantSpellShield, out spellShieldId)
@@ -315,17 +312,7 @@ namespace CardCore.Editor
             Assert(warden.GetCounterCount(CardCore.Attribute.CounterRules.StealthCounter) == 0,
                 "潜行：守卫拦截后消耗 1 层（2026-11-02 终版失效口）");
 
-            // ---- 6. 警戒（2026-09-10 重定义）：攻击照常横置；横置也能造成战斗伤害 ----
-            ResetField(); // 段界清场（P11 容量 9：2-5 段 p1 侧已满 9——警戒/横置/激励/先攻段独立清场起步）
-            var vigilant = Make(p1, 3, 3, "Vigilance");
-            GameActions.DeclareAttack(core, p1, vigilant, p2);
-            GameActions.DrainStack(core);
-            // 2026-12-25 体力规则：生物不再横置；警戒=攻击不耗体（ShouldTap 已删）。旧「横置代价恒支付」断言改为体力读数。
-            Assert(!CardCore.Attribute.StaminaRules.IsExhausted(vigilant)
-                && CardCore.Attribute.StaminaRules.GetStamina(vigilant) == CardCore.Attribute.StaminaRules.GetMaxStamina(vigilant),
-                "警戒（体力规则）：攻击不耗体——攻击后体力仍满（不横置）");
-            // 横置持警戒反击：已横置防守者被攻击仍反击（见 TestAttackGuard 2b；2026-10-15 起
-            // 拦截守卫战斗期间可用，反击不再依赖警戒）
+            // ---- 6.（2026-12-26 删除）警戒关键词已随表删行清除；生物普攻恒按 StaminaRules.AttackCost 耗体 ----
 
             // ---- 7. 横置即上限（2026-09-10 定案：计数/会话门槛均已撤，激励可再动；逐攻击开窗）----
             var loneWolf = Make(p1, 1, 9);
@@ -657,39 +644,19 @@ namespace CardCore.Editor
             }, skipElementCost: true).Forget();
             Assert(eternal.IsAlive, "不灭：吞噬类消灭无效（毁灭原子已删除，不灭拦消灭族）");
 
-            var phoenix = Make(p1, 2, 5, CardCore.Attribute.CounterRules.RebornCounter);
-            phoenix.IsAlive = false;
-            Assert(CardCore.Attribute.KeywordRules.TryReborn(phoenix)
-                   && phoenix.IsAlive && phoenix.GetLife() == 1 && !phoenix.IsTapped()
-                   && phoenix.GetCounterCount(CardCore.Attribute.CounterRules.RebornCounter) == 0,
-                   "复生：1 血回场（2026-10-19 起不横置）、消耗 1 层");
-
             // ---- 15b. 死亡决策表（DeathRules）：死因×护盾 定案断言（DeathCause.Poison 列已随
             //      2026-10-08 剧毒转关键词删除——消灭统一走 DestroyEffect） ----
             var stoneGiant = Make(p2, 2, 9, "Indestructible");
             Assert(!CardCore.Attribute.DeathRules.TryKill(stoneGiant, CardCore.Attribute.DeathCause.DestroyEffect, p1, core.ZoneManager)
                    && stoneGiant.IsAlive,
                    "决策表：不灭拦截摧毁效果死因");
-            var ironReborn = Make(p2, 2, 9, CardCore.Attribute.CounterRules.RebornCounter);
-            Assert(!CardCore.Attribute.DeathRules.TryKill(ironReborn, CardCore.Attribute.DeathCause.DestroyEffect, p1, core.ZoneManager)
-                   && ironReborn.IsAlive && ironReborn.GetLife() == 1,
-                   "决策表：复生对摧毁效果死因生效（消耗回场，TryKill 返回未死）");
-
-            // ---- 15b2. 角色复生/角色潜行（2026-10-19 Entity 化：表行去 NoRole 后对角色全通） ----
-            int p2LifeBackup = p2.Life;
-            p2.AddCounters(CardCore.Attribute.CounterRules.RebornCounter, 1);
-            p2.Life = 0;
-            core.SBAEngine.ExecuteAll();
-            Assert(p2.Life == 1 && !core.IsGameOver
-                   && p2.GetCounterCount(CardCore.Attribute.CounterRules.RebornCounter) == 0,
-                   "角色复生：归零宣判前消耗 1 层回 1 血，不宣判不终局");
-            p2.Life = p2LifeBackup;
-
+            // ---- 15b2. 角色潜行（2026-10-19 Entity 化；复生 2026-12-26 已整链删除——原 15/15b 复生断言同批移除） ----
+            var stealthProbe = Make(p1, 2, 5);
             p2.AddCounters(CardCore.Attribute.CounterRules.StealthCounter, 1);
-            Assert(!core.CombatSystem.CanAttackTarget(phoenix, p2, p1),
+            Assert(!core.CombatSystem.CanAttackTarget(stealthProbe, p2, p1),
                    "角色潜行：持层期间不可被指定为攻击目标");
-            var shown = TargetResolver.ExcludeUnselectable(new List<Entity> { phoenix, p2 }, p1);
-            Assert(!shown.Contains(p2) && shown.Contains(phoenix),
+            var shown = TargetResolver.ExcludeUnselectable(new List<Entity> { stealthProbe, p2 }, p1);
+            Assert(!shown.Contains(p2) && shown.Contains(stealthProbe),
                    "角色潜行：选择域隐藏对方角色、己方单位照常可选");
             p2.AddCounters(CardCore.Attribute.CounterRules.StealthCounter, -1);
 
@@ -1021,7 +988,7 @@ namespace CardCore.Editor
             var cursed = Make(p2, 3, 6, "Taunt"); // Taunt=Printed（CardWrapper 构造注入）
             cursed.AddCounters(CardCore.Attribute.CounterRules.StealthCounter, 1);       // 潜行指示物（2026-10-08 指示物化）
             cursed.AddKeyword("Indestructible", CardCore.KeywordLane.Temp);             // 临时轨（净化清）
-            cursed.AddKeyword("Vigilance", CardCore.KeywordLane.Setting);               // 设置类（视同本体）
+            cursed.AddKeyword("Lifesteal", CardCore.KeywordLane.Setting);               // 设置类（视同本体；2026-12-26 警戒已删，换存活词）
             cursed.AddCounters(CardCore.Attribute.CounterRules.ToxinCounter, 2); // 毒素统一档：无时钟（Turns 字段已随 2026-10-08 CounterSpec 改造删除）
             cursed.AddCounters(CardCore.Attribute.KeywordRules.ArmorCounter, 3);
             var purifyDef = new EffectDefinition
@@ -1037,7 +1004,7 @@ namespace CardCore.Editor
                 Controller = p1,
                 Targets = new List<Entity> { cursed },
             }, skipElementCost: true).Forget();
-            Assert(cursed.HasKeyword("Taunt") && cursed.HasKeyword("Vigilance")
+            Assert(cursed.HasKeyword("Taunt") && cursed.HasKeyword("Lifesteal")
                    && cursed.GetCounterCount(CardCore.Attribute.CounterRules.StealthCounter) == 0
                    && !cursed.HasKeyword("Indestructible"),
                    "净化轨矩阵：本体与设置类保留，临时赋予清除（潜行已指示物化随层清）");
@@ -1047,11 +1014,11 @@ namespace CardCore.Editor
 
             // ---- 19b. 换区清除：Temp 关键词轨换区清、Printed 留；生效自减指示物（Exception）换区不清 ----
             var zoneKw = Make(p2, 2, 4, "Taunt");
-            zoneKw.AddKeyword("Vigilance", CardCore.KeywordLane.Temp); // 临时轨占位
+            zoneKw.AddKeyword("Venom", CardCore.KeywordLane.Temp); // 临时轨占位（2026-12-26 警戒已删，换存活词）
             zoneKw.AddCounters(CardCore.Attribute.CounterRules.StealthCounter, 1); // 潜行指示物层（生效自减档）
             zoneKw.AddKeyword("FirstStrike", CardCore.KeywordLane.Setting); // 设置轨（视同本体，换区不清）
             core.ZoneManager.MoveCard(zoneKw, p2, Zone.Battlefield, Zone.Hand);
-            Assert(!zoneKw.HasKeyword("Vigilance")
+            Assert(!zoneKw.HasKeyword("Venom")
                    && zoneKw.GetCounterCount(CardCore.Attribute.CounterRules.StealthCounter) == 1
                    && zoneKw.HasKeyword("Taunt") && zoneKw.HasKeyword("FirstStrike"),
                    "换区清除：Temp 轨清除；潜行指示物层换区不清（生效自减档·2026-10-08 晚补裁决）；"
@@ -1059,24 +1026,18 @@ namespace CardCore.Editor
 
             // ---- 19c.（已删 2026-10-08：生物轨永久档属性层随四永久 id 退役——换区保留语义并入 18g 设置轨锚） ----
 
-            // ---- 19d. 入场刷新（2026-09-09 定案；2026-10-08 圣盾/复生/潜行指示物化）：真实入场补回
+            // ---- 19d. 入场刷新（2026-09-09 定案；2026-10-08 圣盾/潜行指示物化）：真实入场补回
             //      被消耗的卡面消耗项（关键词走 Printed 差集、指示物走补 1 层）；
-            //      复生（原地留场）与控制权变更（容器直移）不经统一出口，天然不触发 ----
+            //      控制权变更（容器直移）不经统一出口，天然不触发 ----
             var refreshShield = Make(p2, 2, 5, CardCore.Attribute.CounterRules.DivineShieldCounter);
             CardCore.Attribute.KeywordRules.ApplyDamage(p1, refreshShield, 1, false);
             Assert(refreshShield.GetCounterCount(CardCore.Attribute.CounterRules.DivineShieldCounter) == 0
                    && refreshShield.GetLife() == 5,
                    "入场刷新前置：圣盾挡一次伤害后消耗（层数归零、伤害被完全挡下）");
-            core.ZoneManager.MoveCard(refreshShield, p2, Zone.Battlefield, Zone.Hand); // 弹回手
+            core.ZoneManager.MoveCard(refreshShield, p2, Zone.Battlefield, Zone.Hand); // 换区到手牌（夹具直移）
             core.ZoneManager.TryAddToBattlefield(refreshShield, p2);                   // 真实入场（统一出口）
             Assert(refreshShield.GetCounterCount(CardCore.Attribute.CounterRules.DivineShieldCounter) == 1,
-                   "入场刷新：弹回重打补回被消耗的卡面圣盾（印刷路径=补 1 层指示物）");
-
-            var refreshReborn = Make(p2, 2, 5, CardCore.Attribute.CounterRules.RebornCounter);
-            CardCore.Attribute.DeathRules.TryKill(refreshReborn, CardCore.Attribute.DeathCause.DamageLethal, p1, core.ZoneManager);
-            Assert(refreshReborn.IsAlive && refreshReborn.GetLife() == 1
-                   && refreshReborn.GetCounterCount(CardCore.Attribute.CounterRules.RebornCounter) == 0,
-                   "复生不触发刷新：死亡替代原地留场（不经入场口），消耗后不自我补回（无无限复生）");
+                   "入场刷新：换区后真实入场补回被消耗的卡面圣盾（印刷路径=补 1 层指示物；原「弹回重打」夹具现为直接移区）");
 
             var refreshStolen = Make(p1, 2, 5, CardCore.Attribute.CounterRules.DivineShieldCounter);
             CardCore.Attribute.KeywordRules.ApplyDamage(p2, refreshStolen, 1, false); // 消耗圣盾

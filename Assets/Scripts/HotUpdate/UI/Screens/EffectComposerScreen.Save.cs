@@ -107,12 +107,11 @@ namespace SynergyUI
             // 宿主时机档位闸（2026-12-03）：生物=全部触发时机（触发横置）、建筑=非生物动作族、
             // 奇迹=仅登场；一回合多次=生物横置/建筑耐久——违规=保存禁用
             //（卡编辑模式兜载入旧数据/直改 JSON；效果库模式无宿主不查）。
-            // 2026-12-03 追加宿主×光环形态闸：奇迹禁一切光环（2026-12-13 连接光环开放生物载体——
-            // 生物两种光环形态都可挂，不再只限范围光环）。
+            // 2026-12-26 关键词系统改版：只有建筑可挂光环——生物/奇迹均禁连接/范围光环。
             string timingTierErr = HostTimingTierError();
             if (timingTierErr != null) errs.Add(timingTierErr);
 
-            // 宿主×光环形态闸（2026-12-03；2026-12-13 收窄为奇迹禁一切光环）——载入旧数据/切宿主兜底
+            // 宿主×光环形态闸（2026-12-26：只有建筑可挂光环）——载入旧数据/切宿主兜底
             string hostAuraErr = HostAuraShapeError();
             if (hostAuraErr != null) errs.Add(hostAuraErr);
 

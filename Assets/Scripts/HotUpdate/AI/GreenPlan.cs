@@ -20,6 +20,8 @@ namespace CardCore.AI
     /// 2026-12-25 定稿版：① 墓地整链移除——原读 Zone.Graveyard 的判据（TotalReturnCopies/GyCount/
     /// HasPantherInGrave/GraveCopies）改读 Zone.Exile，方法名沿用；② 英雄技能「牺牲」退役——卡组内无牺牲
     /// 手段，SacrificeCap 只剩只读消费方（执行器候选/教师预估），「献」这一图元在执行器/教师侧恒不可达。
+    /// **2026-12-26 第 1 组：归根/回收 及其回收/洗回原子整链删除**——原读归根的卡名常量改为不可命中的
+    /// 墓碑哨兵（见 NameReturn/NameRecycle），依赖它的判据全部走假分支；绿套待重做时再清死分支。
     /// </summary>
     public static class GreenPlan
     {
@@ -320,8 +322,10 @@ namespace CardCore.AI
         public const string NameSpirit = "小精灵";   // 2/2；1 绿；登场己方角色 +4 临时护甲（FXGREEN09 value=4）；专一（恒触发）→ 手牌 −2 绿
         public const string NameSprout = "萌芽";     // 成长 1 + 首卡减费（历史卡名，现卡组无）
         public const string NameBloom = "沃土";      // 6 绿；地牌上限 +2 + 从牌库拉 2 张带元素费用的卡入池（锁绿）
-        public const string NameReturn = "归根";     // 推导 6 绿；除外区全部回手（D1A00020；target=全域 count=0——2026-12-25 定稿版：墓地移除，回收源改除外区）
-        public const string NameRecycle = "回收";    // 全除外区回手（历史卡名；原「全墓地回手」）
+        // 2026-12-26 第 1 组：归根（C_60D27A90）/回收（C_6CE54813）卡及其效果、回收原子已删——
+        // 以下两常量改为不可命中的墓碑哨兵，避免旧卡名与任何现行卡误配（旧语义作废，绿套重做时清分支）。
+        public const string NameReturn = "__已删除卡·归根__";
+        public const string NameRecycle = "__已删除卡·回收__";
         public const string NameSeal = "封印";       // 历史卡名（现卡组无）
         public const string NameWitheredGuard = "枯木守卫"; // 历史卡名（现卡组无）
         public const string NameEraseLand = "枯竭";  // 历史卡名（现卡组无）

@@ -151,7 +151,7 @@ namespace CardCore
                         Description = "战斗中执行的主要效果",
                         SuggestedEffectTypes = new List<string>
                         {
-                            "DealDamage", "DrainLife", "ModifyPower"
+                            "DealDamage", "LifeLoss", "ModifyPower"
                         }
                     },
                     new EffectTemplateSlot

@@ -27,6 +27,10 @@ namespace CardCore
         public int value;               // 触发效果数值
         public int value2;              // 触发效果第二数值
         public string duration;         // DurationType 枚举名
+        /// <summary>关键词档位 1..3（2026-12-26：读原子表行 Tags 的「1档/2档/3档」；0=未声明=不计属性预算）。</summary>
+        public int tier;
+        /// <summary>属性点轨道：'L'=最大生命（绿主色/生存类），'P'=攻击力（其余）。</summary>
+        public char attributeStat;
     }
 
     /// <summary>
@@ -127,7 +131,7 @@ namespace CardCore
         /// 加载关键词定义 —— 关键词本身即原子效果（GrantXxx），不单独开表：
         /// 直接从原子效果表（AtomicEffectTable ← 原子表五分文件）的 Grant* 条目合成。
         /// 中文名/描述/颜色取自表内字段；id 取 GrantKeywordHandlerFactory 登记的运行时关键词 id
-        /// （与写入 IHasKeywords 的字符串同源，如 GrantReborn → Reborn）。
+        /// （与写入 IHasKeywords 的字符串同源，如 GrantStealth → Stealth；GrantReborn 已于 2026-12-26 删除）。
         /// 2026-12-03 起关键词只由**卡面本体**（effectIds 直引 Grant 原子）与**连接光环 keyword 条目**
         /// 提供——效果层赋予通道已删；Grant 行仍留表作目录/计价/卡面直引。
         /// 未登记 Specs 的 Grant 行**跳过**（2026-10-08 坚韧指示物化：GrantToughness 行已非关键词——
@@ -159,28 +163,42 @@ namespace CardCore
                     int colon = keywordDesc.IndexOf('：');
                     if (colon >= 0) keywordDesc = keywordDesc.Substring(colon + 1);
                 }
+                // 2026-12-26 关键词系统改版：档位放 Tags（1档/2档/3档），属性点要求读 KeywordTier 配置表。
+                // 缺档位不静默兜底——装载期点名（该关键词不计属性预算，直至补 Tag）。
+                if (!Attribute.KeywordThreshold.TryParseTierTag(atom.Tags, out int keywordTier))
+                {
+                    keywordTier = 0;
+                    TideLog.Error($"[CardLoader] 关键词行 {atom.HashId}（{atom.EnumName}）Tags 未声明唯一档位"
+                                  + "（应为 1档/2档/3档之一）——该关键词不计属性点预算，补表后重载");
+                }
+                var primaryColor = ElementAffinities.GetAffinityForEffect(type).PrimaryColor;
                 _keywordCache[keywordId] = new KeywordDefinition
                 {
                     id = keywordId,
                     nameZh = atom.DisplayName,      // 中文短名（冲锋/突袭…）
                     nameEn = atom.EnumName,
-                    color = ElementAffinities.GetAffinityForEffect(type).PrimaryColor.ToString(), // 源自表 ManaList 主色（装载时并入 Tags 色名；旧 EffectColor 列已删）
+                    color = primaryColor.ToString(), // 源自表 ManaList 主色（装载时并入 Tags 色名；旧 EffectColor 列已删）
                     description = keywordDesc,      // 效果说明（已去「赋予{target}X：」前缀）
                     isPassive = true,
                     atomicEffect = atom.EnumName,   // 被动授予的原子效果（GrantXxx）
+                    tier = keywordTier,
+                    // 绿主色=生存类 → 最大生命；红/蓝/灰（进攻/行动/干扰/规则类）→ 攻击力。
+                    attributeStat = primaryColor == ManaType.Green ? 'L' : 'P',
                 };
             }
             // 重型装甲（2026-12-26 三改）：建筑固定关键词——无 Grant 原子行（不占槽、不设门槛、不单独计价：
-            // 建筑固定成本 BuildingArmorCost 2.5 灰已并入 CardCompositionCost 的身材/结构价）。
+            // 建筑固定成本 BuildingArmorCost 2.5 灰已并入 CardCompositionCost 的身材价；不写 Keywords、不占属性预算）。
             _keywordCache[Attribute.KeywordRules.HeavyArmor] = new KeywordDefinition
             {
                 id = Attribute.KeywordRules.HeavyArmor,
                 nameZh = "重型装甲",
                 nameEn = "HeavyArmor",
                 color = "Gray",
-                description = "所有战场建筑固定拥有：常规生物的即时普通攻击对其单次伤害钳制为 1；蓄力重击（破建筑）与效果伤害不受影响。",
+                description = "所有战场建筑固定拥有：常规生物的即时普通攻击对其单次伤害钳制为 1；蓄力重击与效果伤害不受影响。",
                 isPassive = true,
                 atomicEffect = null,
+                tier = 0,
+                attributeStat = 'P',
             };
             return _keywordCache;
         }
@@ -231,7 +249,7 @@ namespace CardCore
             ValidateCreatureShape(result);
             ValidateAtomParams(result);
             ValidateKeywordGrants(result);
-            ValidateKeywordThresholds(result); // 2026-12-25 定稿版：关键词属性门槛构筑期强制校验
+            ValidateKeywordThresholds(result); // 2026-12-26：关键词档位属性点预算构筑期强制校验
             var g4Broken = ValidateCompositeAtoms(result); // G4 展开后校验：违规整卡剔除（不静默降级）
             g4Broken.UnionWith(ValidateValueBounds(result)); // §4.3 上界拒绝=整卡剔除（与 G4 同权·一次 RemoveAll）
             if (g4Broken.Count > 0) result.RemoveAll(c => g4Broken.Contains(c.ID));
@@ -251,15 +269,15 @@ namespace CardCore
             foreach (var card in cards)
             {
                 if (card == null) continue;
-            // 2026-12-26 三改（连锁修订·核对建议 4）：独立奇迹与无效原子规则——非奇迹载体 / 「效果无效」非独立形态一律点名拦截
-            var negateReason = EffectEligibility.NegateMiracleRejectReason(card);
-            if (negateReason != null)
-                TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：{negateReason}——构筑期拦截");
+            // 2026-12-26：不可组合原子 → 独立奇迹规则（固定一个槽/2 速；无效原子宿主角逐保留）——非法形态点名拦截
+            var uncombinableReason = EffectEligibility.UncombinableMiracleRejectReason(card);
+            if (uncombinableReason != null)
+                TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：{uncombinableReason}——构筑期拦截");
             if (card.Supertype != Cardtype.Spell || card.Effects == null) continue;
-            // 2026-12-26 三改：奇迹速度 = 3 − 槽位（「效果无效」固定 2 速）——基础速度 BaseSpeed 必须 0
+            // 2026-12-26：普通奇迹速度 = 3 − 槽位；不可组合原子独立奇迹固定 2 速 ——基础速度 BaseSpeed 必须 0
             foreach (var e0 in card.Effects)
                 if (e0 != null && e0.BaseSpeed != 0)
-                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：奇迹效果 {e0.Id} BaseSpeed={e0.BaseSpeed} 非法——奇迹速度=3−槽位（「效果无效」固定 2 速），基础速度必须 0——构筑期拦截");
+                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：奇迹效果 {e0.Id} BaseSpeed={e0.BaseSpeed} 非法——奇迹速度=3−槽位（不可组合独立奇迹固定 2 速），基础速度必须 0——构筑期拦截");
                 int count = card.Effects.Count;
                 if (count < 1 || count > 4)
                     TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：奇迹须挂 1~4 个主动效果" +
@@ -279,16 +297,23 @@ namespace CardCore
             }
         }
 
-        /// <summary>建筑形态校验（2026-10-15 深夜三类卡改版；2026-11-14 档位制；**2026-12-03 大改**）：
-        /// 可挂自动/范围光环/连接光环；**主动效果全拒**（用户 2026-12-03 确认「建筑仍禁主动」）。
-        /// 攻/守/体力/恢复体力（4 值——生物动作族，被攻击 OnAttacked 属双宿主不在此列）为生物专属
-        /// → Error 点名；一回合一次/稀有/一回合多次三档全开（多次=耐久即次数池）。
+        /// <summary>建筑形态校验（2026-12-26 关键词系统改版）：建筑**固定只有 1 个效果**——
+        /// 1 个自动效果或 1 个光环效果（二选一，不能同时挂两个；重甲/重型装甲是固定关键词不占此项）。
+        /// **主动效果全拒**；攻/守/体力/恢复体力（4 值——生物动作族）为生物专属 → Error 点名。
         /// 可见不炸——坏卡点名。</summary>
         private static void ValidateEnchantShape(List<CardData> cards)
         {
             foreach (var card in cards)
             {
-                if (card?.Supertype != Cardtype.Enchantment || card.Effects == null) continue;
+                if (card?.Supertype != Cardtype.Enchantment) continue;
+                int effectCount = card.Effects?.Count ?? 0;
+                // 旧卡兼容：光环条目可能直接写在卡面 LinkAuras/箭头（无 Effects 条目）——计作 1 个光环效果。
+                bool legacyCardAura = effectCount == 0
+                                      && (card.ArrowDirections != HexDirection.None
+                                          || (card.LinkAuras != null && card.LinkAuras.Count > 0));
+                if (effectCount != 1 && !legacyCardAura)
+                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：建筑固定只能有 1 个自动效果或 1 个光环效果（现 {effectCount} 个）——构筑期拦截");
+                if (card.Effects == null) continue;
                 foreach (var e in card.Effects)
                 {
                     if (e == null) continue;
@@ -308,30 +333,39 @@ namespace CardCore
             }
         }
 
-        /// <summary>生物形态校验（**2026-12-03 大改**）：生物可挂全部触发时机（一回合多次也行——
-        /// 每次自动触发耗体，体力即限频）；主动效果仅允许速度 0（速度&gt;0 为奇迹专属）。
-        /// 连接光环/范围光环生物都可挂（2026-12-13 用户定案「光环可放生物和建筑上」——旧「连接光环
-        /// 仍由卡面 LinkAuras 闸拦」口径作废；卡面闸现只查「连接光环须有箭头」，生物/建筑同规）；
-        /// 本闸不拦光环原子。可见不炸——坏卡点名。</summary>
+        /// <summary>生物形态校验（2026-12-26 关键词系统改版）：生物**不可挂光环效果**（连接/范围均拒），
+        /// 主动效果至多 1 个（不含攻/守系统动作）、自动效果至多 1 个；主动仅允许速度 0（速度&gt;0 为奇迹专属）。
+        /// 触发时机不设额外限制（一回合多次也可，每次触发耗体）。可见不炸——坏卡点名。</summary>
         private static void ValidateCreatureShape(List<CardData> cards)
         {
             foreach (var card in cards)
             {
-                if (card?.Supertype != Cardtype.Creature || card.Effects == null) continue;
-                foreach (var e in card.Effects)
+                if (card?.Supertype != Cardtype.Creature) continue;
+                bool hasAura = card.ArrowDirections != HexDirection.None
+                               || (card.LinkAuras != null && card.LinkAuras.Count > 0);
+                int activeCount = 0, autoCount = 0;
+                foreach (var e in card.Effects ?? new List<CardEffectData>())
                 {
                     if (e == null) continue;
                     int t = e.TriggerTiming;
+                    if (EffectEligibility.IsAuraShape(e)) { hasAura = true; continue; }
                     if (t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
                         || t == (int)TriggerTiming.Activate_Response)
                     {
+                        activeCount++;
                         if (e.BaseSpeed > 0)
                             TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：效果 {e.Id} 为速度"
                                           + $"{e.BaseSpeed} 主动——速度大于 0 的主动效果为奇迹专属（生物只能速度 0）");
                         continue; // 主动档无时机（现付）
                     }
-                    // 触发式全部合法（含 Multi/引擎载荷：每次触发耗体限频）。
+                    autoCount++;
                 }
+                if (hasAura)
+                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：生物不可挂光环效果（连接/范围均不再开放）——构筑期拦截");
+                if (activeCount > 1)
+                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：生物主动效果至多 1 个（现 {activeCount} 个）——构筑期拦截");
+                if (autoCount > 1)
+                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：生物自动效果至多 1 个（现 {autoCount} 个）——构筑期拦截");
             }
         }
 
@@ -362,22 +396,19 @@ namespace CardCore
             }
         }
 
-        /// <summary>关键词属性门槛·构筑期强制校验（2026-12-25 定稿版）：卡面本体印刷的关键词（Keywords，
-        /// 由 effectIds 直引 Grant 原子装载）要求印刷攻/血 ≥ 门槛（Attribute.KeywordThreshold：进攻型绑攻击、
-        /// 生存型绑生命，1/3/6 档）——不达=Error 点名（构筑期拦截，运行时该关键词休眠读假）。
-        /// 潜行（指示物 GrantStealth，非关键词轨）门槛在 ValidateStealthThreshold 同批查；非生物卡不查。</summary>
+        /// <summary>关键词属性点预算·构筑期强制校验（2026-12-26 关键词系统改版）：卡面本体印刷的关键词
+        /// 按原子表 Tags 的档位扣属性点（KeywordTier 配置表：暂定 1/3/6 点；绿主色扣最大生命、其余扣攻击），
+        /// 每条轨道的点数和不得超过印刷属性——超支=Error 点名。旧「每词门槛 + 局内休眠」已退役。
+        /// 潜行（指示物 GrantStealth，非关键词轨）的旧门槛另在 CreateCardData 里查；非生物卡不查。</summary>
         private static void ValidateKeywordThresholds(List<CardData> cards)
         {
             foreach (var card in cards)
             {
                 if (card?.Supertype != Cardtype.Creature) continue;
-                foreach (var kw in card.Keywords)
-                {
-                    if (string.IsNullOrEmpty(kw) || Attribute.KeywordThreshold.PrintedMeets(card, kw)) continue;
-                    Attribute.KeywordThreshold.TryGet(kw, out var req);
-                    TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：关键词「{kw}」属性门槛未达"
-                                  + $"（需 {req.Describe}，印刷 攻{card.Power ?? 0}/血{card.Life ?? 0}）——构筑期拦截，局内该关键词休眠");
-                }
+                var err = Attribute.KeywordThreshold.BudgetError(card);
+                if (err == null) continue;
+                TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：{err}"
+                              + $"（印刷 攻{card.Power ?? 0}/血{card.Life ?? 0}）——构筑期拦截");
             }
         }
 
@@ -896,21 +927,19 @@ namespace CardCore
                 }
                 // 自带关键词回响（printed）：2026-09-13 生物和奇迹通用——不再限制宿主类型
 
-                // 光环载体（2026-12-13 用户定案「光环可放生物和建筑上」）：连接光环（箭头档/scope=0 条目）
-                // 与范围光环（scope>0）生物、建筑都可携带——旧「生物禁挂连接光环（2026-10-15 改版）」
-                // 构筑期拦截整条删除（它拦的是合法卡；装载侧聚合后卡面直书+效果携带同口径）。
+                // 2026-12-26 关键词系统改版：生物不可挂光环效果（连接/范围都拒）——ValidateCreatureShape 点名；
+                // 建筑仍可挂自动或光环（固定 1 个，见 ValidateEnchantShape）。
 
                 // 奇迹不驻场：连接光环/范围光环都不允许（2026-12-03：奇迹的唯一特殊=速度>0 主动）。
                 if (card.Supertype == Cardtype.Spell
                     && (card.ArrowDirections != HexDirection.None
                         || (card.LinkAuras != null && card.LinkAuras.Count > 0)))
                     TideLog.Error($"[CardLoader] 卡 {card.ID}({card.CardName})：奇迹不得挂光环"
-                                  + "（连接/范围光环专属生物/建筑）——构筑期拦截");
+                                  + "（光环只能挂建筑）——构筑期拦截");
 
                 // 连接光环须有箭头（2026-09-13 坚韧光环定案：搭载连接光环必须声明箭头——
                 // 无箭头光环永远无受益者，属数据错误；箭头数=光环受益面与计价乘数）。
-                // 生物/建筑同规（2026-12-13 连接光环开放生物载体——旧「生物已在上方拦连接光环」
-                // 拦截已删，本闸恢复覆盖生物）；范围光环条目（scope>0）不需要箭头。
+                // 2026-12-26：生物已禁光环；本闸实际覆盖建筑；范围光环条目（scope>0）不需要箭头。
                 if (card.Supertype != Cardtype.Spell
                     && card.LinkAuras != null && card.LinkAuras.Any(a => a != null && a.scope <= 0)
                     && card.ArrowDirections == HexDirection.None)
@@ -1317,7 +1346,7 @@ namespace CardCore
             ValidateCreatureShape(result);
             ValidateAtomParams(result);
             ValidateKeywordGrants(result);
-            ValidateKeywordThresholds(result); // 2026-12-25 定稿版：关键词属性门槛构筑期强制校验
+            ValidateKeywordThresholds(result); // 2026-12-26：关键词档位属性点预算构筑期强制校验
             var g4Broken = ValidateCompositeAtoms(result); // G4 展开后校验：违规整卡剔除（不静默降级）
             g4Broken.UnionWith(ValidateValueBounds(result)); // §4.3 上界拒绝=整卡剔除（与 G4 同权·一次 RemoveAll）
             if (g4Broken.Count > 0) result.RemoveAll(c => g4Broken.Contains(c.ID));

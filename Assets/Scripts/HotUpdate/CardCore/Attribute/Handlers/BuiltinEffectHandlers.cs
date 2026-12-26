@@ -156,37 +156,8 @@ namespace CardCore.Attribute.Handlers
            =>"将所选卡的临时复制加入手牌";
     }
 
-    /// <summary>弹回手牌</summary>
-    public class ReturnToHandHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.ReturnToHand;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            foreach (var target in context.Targets)
-            {
-                if (target is Card card)
-                {
-                    // 归属路由（2026-09-13 定案：弹回回**持有者**手牌）——临时偷取的单位被弹回原主手牌；
-                    // 改写持有者后归新主。与弹回牌库/洗回同口径。
-                    var owner = card.GetOwner() ?? card.GetController();
-                    if (context.ZoneManager != null && owner != null)
-                        context.ZoneManager.MoveCard(card, owner, Zone.Battlefield, Zone.Hand);
-
-                    PublishEvent(new CardReturnToHandEvent
-                    {
-                        Card = card,
-                        Source = context.Source
-                    });
-                }
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect)
-        {
-            return "将目标移回手牌";
-        }
-    }
+    // ReturnToHandHandler（弹回手牌）已于 2026-12-26 第 1 组整链删除：
+    // 表行 c3673dae / AtomicEffectType.ReturnToHand / 事件 / 引用卡与教学数据同批退役。
 
     /// <summary>冻结（2026-11-02 回退指示物版·表行 973884b1 回指示物表，费用 1→2 蓝）：
     /// 体力 + 挂冻结指示物（层=持续回合，持有期间无法恢复体力，持有者回合末 −1 归零解除）。</summary>

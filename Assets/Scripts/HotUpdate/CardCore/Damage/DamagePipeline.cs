@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using CardCore.Attribute;
@@ -370,15 +370,19 @@ namespace CardCore.Damage
         }
     }
 
-    /// <summary>巨构（原无实体；Spellban 关键词，2026-12-03 更名+关键词化回归）：受到的伤害固定为 1
-    ///（防护层之前的数值改写，Legacy 段序平移）。</summary>
+    /// <summary>重甲（原巨构；Spellban 关键词；2026-12-26 更名并收窄）：受到的普通攻击（战斗伤害且非重型攻击）
+    /// 固定为 1；效果伤害与重型攻击（重击）不受影响（防护层之前的数值改写，Legacy 段序平移）。</summary>
     public sealed class SpellbanClampModifier : IDamageModifier
     {
         public int Stage => DamageStageOrder.Amplify;
         public int Priority => 10;
 
         public bool Applies(DamageContext ctx)
-            => ctx.Amount > 1 && ctx.Target.HasKeyword(KeywordRules.Spellban);
+            => ctx.Amount > 1 && ctx.Request != null
+               && ctx.Request.Kind == DamageKind.Combat
+               && !(ctx.Request.IsHeavy || (ctx.Request.Tags & DamageTags.Heavy) != 0
+                    || KeywordRules.InHeavyAttackScope)
+               && ctx.Target.HasKeyword(KeywordRules.Spellban);
 
         public void Apply(DamageContext ctx)
         {
@@ -387,14 +391,14 @@ namespace CardCore.Damage
             {
                 Target = ctx.Target,
                 Keyword = KeywordRules.Spellban,
-                Detail = "巨构：受到的伤害固定为 1",
+                Detail = "重甲：受到的普通攻击伤害限制为 1",
                 Source = ctx.Source,
             });
         }
     }
 
     /// <summary>重型装甲（2026-12-26 三改：原「建筑减伤」关键词更名；所有战场建筑固定拥有的关键词——免费不占槽、不设门槛；
-    /// Amplify 400 层——巨构钳之后、暴击之前；判定 `target.HasKeyword(KeywordRules.HeavyArmor)`）：
+    /// Amplify 400 层——重甲钳之后、暴击之前；判定 `target.HasKeyword(KeywordRules.HeavyArmor)`）：
     /// 常规生物的即时普通攻击（Kind=Combat ∧ 来源为活体生物 ∧ 非蓄力重击）对建筑单次伤害钳制为 1；
     /// 蓄力重击（IsHeavy / Tags.Heavy / KeywordRules.InHeavyAttackScope）击穿；效果伤害不受影响。
     /// 与 Legacy 段 ClampByBuildingReduction 同口径双写（golden 对拍）。</summary>
@@ -713,7 +717,7 @@ namespace CardCore.Damage
                         card._life = 0;
                         card._pendingDeathCause = DeathCause.DamageLethal;
                         card._pendingDeathSource = source;
-                        card.IsAlive = false; // 死亡决策/送墓交 SBA checkpoint（复生/落墓由 DeathRules 处理）
+    card.IsAlive = false; // 死亡决策/送除外区交 SBA checkpoint（DeathRules 处理；复生 2026-12-26 已删）
                         lethal = true;
                     }
                 }

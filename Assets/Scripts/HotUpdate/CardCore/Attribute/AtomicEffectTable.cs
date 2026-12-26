@@ -449,6 +449,7 @@ namespace CardCore.Attribute
             // ---- 可装载范围（2026-09-11 定案；2026-10-06 中文化）：主动效果/关键词/指示物/分支位置/赋予目标，显性化 ----
             public string MountKinds;     // 逗号分隔 MountKind 中文名（解析双轨兼容序号；空 = 未声明，消费方兜底=不限）
             public string Tags;           // 逗号分隔中文标签（2026-10-06 产出族迁表中文化：伤害产出族/诅咒产出族 等；
+                                          // 2026-12-26 五改：关键词行写档位 1档/2档/3档——KeywordThreshold 读取为属性点预算；
                                           // 表色由 BuildConfig 在标签后追加中文色名，ElementAffinity 扫标签取色）
         public string ID;             // 表首列：8 位 hex 描述哈希（原子引用键——EffectSlim.AtomRef.refId）
 

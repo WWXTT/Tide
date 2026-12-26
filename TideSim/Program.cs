@@ -77,12 +77,8 @@ namespace TideSim
             if (args.Length > 0 && args[0] == "--blue-winter-check")
                 return BlueWinterStrategyCheck.Run();
 
-            // 新旧蓝策略 A/B（2026-11-30 蓝预组 v4 验收）：同卡组先后手各半，寒冬/充盈/潮痕碑读数计数
-            if (args.Length > 0 && args[0] == "--blue-winter-ab")
-            {
-                var blueAb = SimOptions.Parse(args);
-                return BlueWinterAbCheck.Run(blueAb.Games, blueAb.Seed, blueAb.MaxTurns, blueAb.Detail);
-            }
+            // --blue-winter-ab / --panther-probe 已随 2026-12-26 第 1 组删卡退役：
+            // 前者 A/B 依赖已删潮落，后者整条探针依赖已删归根（卡/效果/原子均删除）。
 
             // 召唤落位专项探针（2026-11-20 计划 §7-5/6/8）：LAE 计划行/特征/折叠、Apply 逐只落位、
             // 默认计划 A/B、观测 v20 常量与数值——命令行可跑的自动化证据
@@ -92,10 +88,6 @@ namespace TideSim
             // 牺牲原子改版探针（2026-11-14 basics_10 修复验收；2026-12-25 对齐声明期给目标 + 落点除外区）：域=候选声明 + handler 规则放逐入账
             if (args.Length > 0 && args[0] == "--sacrifice-probe")
                 return SacrificeProbe.Run();
-
-            // T7 暗影豹线探针（2026-11-15）：8/10 地盘面走完整一回合 → 牺牲 4/2 → 补地 → 豹落地
-            if (args.Length > 0 && args[0] == "--panther-probe")
-                return PantherLineProbe.Run();
 
             // 红套改版取证（2026-11-13）：己方仅 1 生物时两张直伤法术的连锁 + 代价只付一次
             if (args.Length > 0 && args[0] == "--chain-cast")
@@ -237,8 +229,7 @@ namespace TideSim
             Console.WriteLine("  TideSim --scenario            场景回归（红快攻策略闸门直调断言）");
             Console.WriteLine("  TideSim --red-lethal-ab       新旧红策略 A/B（同卡组，先后手各 100；--games 200）");
             Console.WriteLine("  TideSim --green-general-survival 绿=通用 general vs 红=RedAggro 生存实验（只测绿存活回合 Tx）");
-            Console.WriteLine("  TideSim --blue-winter-check   蓝策略闸（2026-11-30 v4：5 地/5 费硬门槛 8 项判定断言）");
-            Console.WriteLine("  TideSim --blue-winter-ab      新旧蓝策略 A/B（同卡组，先后手各 100；--games 200）");
+            Console.WriteLine("  TideSim --blue-winter-check   蓝策略闸（2026-11-30 v4：5 地/5 费硬门槛判定断言；潮落回收窗已随删卡退役）");
             Console.WriteLine("  TideSim --tutorial-scenario   教学式固定盘面回归（红快攻7场景 + 蓝充盈9场景 + 自由分支10场景）");
             Console.WriteLine("  TideSim --keyword-scenario    旧关键词课归档回归（keyword_legacy 结构 + 11 段引擎断言）");
             Console.WriteLine("  TideSim --aura-scenario       光环课回归（auto_effects 结构 + 连接光环/全局光环引擎断言；配置保留）");
@@ -250,12 +241,13 @@ namespace TideSim
             Console.WriteLine("  TideSim --deck-rule           卡组校验探针（代价×门奖励互斥；活体炸弹改版回归）");
             Console.WriteLine("  TideSim --data-hash <ids…>    数据内容指纹复算（手工改效果数据后回填 JSON hash 列）");
             // --hand-overflow-probe / --a0-discard-probe 已删（2026-12-25 定稿版彻底取消手牌上限）
-            Console.WriteLine("  TideSim --double-ko-probe     双杀=平局探针（SBA 双 ZeroLife/兜底双亡→Draw；单杀照旧判负；复生先于平局计数）");
+            Console.WriteLine("  TideSim --double-ko-probe     双杀=平局探针（SBA 双 ZeroLife/兜底双亡→Draw；单杀照旧判负）");
             Console.WriteLine("  TideSim --negate-window-probe 两层无效探针（发动无效=发动窗/效果无效=结算窗；两者都费用照付；结算窗内可被反制）");
             Console.WriteLine();
             Console.WriteLine("口径：");
             Console.WriteLine("  · 策略显式绑定：赤红→RedAggro / 翠绿→GreenRamp / 深蓝→BlueControl");
             Console.WriteLine("  · 衍生物：从预组 JSON 的 tokenCardIds 传入 InitGame（英雄技能 skillCardId 2026-12-25 已随角色技能系统移除）");
+            Console.WriteLine("  · 2026-12-26 第 1 组：--blue-winter-ab（依赖潮落）与 --panther-probe（依赖归根）已随对应卡删除退役");
             Console.WriteLine("  · 每局独立 seed；换边轮替先手；P2 后手护甲=GameCore.SecondPlayerArmorBonus（+5 永久护甲）");
             Console.WriteLine("  · --detail 打印每回合手牌/出牌/生命，用于和设计逐手对账");
             Console.WriteLine();

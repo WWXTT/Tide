@@ -222,9 +222,11 @@ namespace SynergyUI
                     _card.Durability = 0; // 耐久是建筑专属
                     _card.SpeedBonus = 0; // 字段已退役（2026-10-15 改版：速度动态算不落字段）
                     if (_card.Illustration == "Title") _card.Illustration = null; // Title=奇迹/建筑默认图，生物清回占位
-                    // 生物可挂连接光环/范围光环（2026-12-13 用户定案「光环可放生物和建筑上」）：
-                    // 切到生物**保留**光环与箭头（旧「生物禁挂连接光环：切类型即清光环与箭头」作废——
-                    // 建筑改生物时光环不丢；奇迹仍整清，见下一分支）
+                    // 2026-12-26 关键词系统改版：生物不可挂光环（连接/范围都拒）——切到生物时
+                    // 清掉与生物类型不匹配的光环形态效果/箭头/条目（旧 12-13「切到生物保留光环」作废）。
+                    _card.LinkAuras = new List<LinkAuraData>();
+                    _card.ArrowDirections = HexDirection.None;
+                    _card.Effects?.RemoveAll(fx => IsAuraEffect(fx));
                     break;
                 case CardKind.Spell:
                     _card.Supertype = Cardtype.Spell;
@@ -466,6 +468,8 @@ namespace SynergyUI
             if (id == ZoneId.Keys)
             {
                 body = KeywordZh(_card.Keywords[dataIndex]);
+                var costZh = KeywordThreshold.Describe(_card.Keywords[dataIndex]);
+                if (!string.IsNullOrEmpty(costZh)) body = $"[{costZh}] {body}";
             }
             else
             {
@@ -489,7 +493,7 @@ namespace SynergyUI
             ? $"选中这个空{TypeZh(id)}槽：右栏自动按「{TypeZh(id)}」过滤候选，点选填入此槽"
             : id switch
             {
-                ZoneId.Keys => "关键词槽：选中后右栏列出关键词目录（点选=替换）",
+                ZoneId.Keys => "关键词：选中后右栏列出关键词目录（点选=替换；无槽位数量上限，受属性点预算约束）",
                 _ => "效果槽：选中后右栏列出对应形态的效果（点选=整实例替换此槽）",
             };
 
@@ -555,13 +559,13 @@ namespace SynergyUI
             return total;
         }
 
-        // ======================================== 关键词（keys 槽；生物专属） ========================================
+        // ======================================== 关键词（keys 行；生物专属；2026-12-26 无槽位数量上限，按属性点预算） ========================================
 
-        // 关键词区随 2026-10-16 二次改版并入统一槽行渲染（tpl-kwchip chip 模板已随 prefab 消失）：
-        // 关键词=keys 类型槽行（克隆 keys 模板），删除走槽行 delete，添加走 addkeys 新建空槽+右栏目录点选。
+        // 关键词区并入统一槽行渲染（克隆 keys 模板），删除走槽行 delete，添加走 addkeys 进入关键词目录。
+        // 2026-12-26 关键词系统改版：不再有「关键词槽位费/至多3个」——可加数量由 KeywordThreshold 档位属性点预算决定。
 
-        /// <summary>右栏关键词候选行点击 → 填入选中关键词槽（选中已填槽=替换；空槽/未选=追加；
-        /// 去重+容量闸；保存时以 effectIds 直接引用原子 refId）。</summary>
+        /// <summary>右栏关键词候选行点击 → 填入关键词列表（选中已填关键词=替换；未选=追加；
+        /// 去重+档位属性点预算闸；保存时以 effectIds 直接引用原子 refId）。</summary>
         private void FillKeyword(KeywordCatalogEntry kw)
         {
             if (kw == null || string.IsNullOrEmpty(kw.Id)) return;
@@ -576,18 +580,18 @@ namespace SynergyUI
                 ShowToast($"已有关键词：{kw.DisplayName}");
                 return;
             }
-            if (!replacing && _card.Keywords.Count + 1 > KeywordCapacity)
+            int replaceIndex = replacing ? _selIndex : -1;
+            if (!KeywordThreshold.CanConfigure(_card, kw.Id, replaceIndex, out var budgetReason))
             {
-                ShowToast($"关键词槽已满（{_card.Keywords.Count}/{KeywordCapacity}）——可关闭攻击/守卫资格腾出槽位");
+                ShowToast($"无法添加「{kw.DisplayName}」：{budgetReason}");
                 return;
             }
             if (replacing) _card.Keywords[_selIndex] = kw.Id;
             else _card.Keywords.Add(kw.Id);
             _card.ResetCache();
-            ConsumeEmptySlot(ZoneId.Keys);
             RefreshSlots();
             Recalculate();
-            ShowToast(replacing ? $"已替换关键词槽 {_selIndex + 1}：{kw.DisplayName}" : $"已添加：{kw.DisplayName}");
+            ShowToast(replacing ? $"已替换关键词 {_selIndex + 1}：{kw.DisplayName}" : $"已添加关键词：{kw.DisplayName}");
         }
 
         // ========================================（系统效果直加段已删 2026-11-05） ========================================

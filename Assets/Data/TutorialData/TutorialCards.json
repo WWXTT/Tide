@@ -10,7 +10,7 @@
       "power": 1,
       "life": 1,
       "costList": [
-        0.0,
+        1.0,
         0.0,
         0.0,
         0.0
@@ -37,7 +37,7 @@
       "power": 1,
       "life": 1,
       "costList": [
-        0.0,
+        1.0,
         0.0,
         0.0,
         0.0
@@ -57,7 +57,7 @@
       "power": 3,
       "life": 2,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -78,7 +78,7 @@
       "power": 2,
       "life": 2,
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -98,7 +98,7 @@
       "power": 7,
       "life": 7,
       "costList": [
-        5.0,
+        7.0,
         0.0,
         0.0,
         0.0
@@ -118,7 +118,7 @@
       "power": 8,
       "life": 8,
       "costList": [
-        6.0,
+        8.0,
         0.0,
         0.0,
         0.0
@@ -138,7 +138,7 @@
       "power": 6,
       "life": 1,
       "costList": [
-        2.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -214,7 +214,7 @@
       "power": 8,
       "life": 9,
       "costList": [
-        7.0,
+        8.0,
         0.0,
         0.0,
         0.0
@@ -234,10 +234,10 @@
       "power": 3,
       "life": 3,
       "costList": [
-        2.0,
+        4.0,
         0.0,
         0.0,
-        2.0
+        3.0
       ],
       "keywords": [
         "Indestructible"
@@ -257,7 +257,7 @@
       "power": 2,
       "life": 2,
       "costList": [
-        1.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -496,10 +496,10 @@
       "power": 2,
       "life": 7,
       "costList": [
-        4.0,
+        5.0,
         0.0,
         0.0,
-        1.0
+        2.0
       ],
       "tags": [
         "教学"
@@ -519,7 +519,7 @@
       "power": 1,
       "life": 2,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -530,7 +530,7 @@
       "effectIds": [
         "61D64777"
       ],
-      "hash": "1936630E"
+      "hash": "6191242E"
     },
     {
       "id": "C_FFDF953C",
@@ -542,7 +542,7 @@
       "power": 2,
       "life": 3,
       "costList": [
-        2.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -565,7 +565,7 @@
       "power": 1,
       "life": 2,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -588,7 +588,7 @@
       "power": 1,
       "life": 2,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -611,7 +611,7 @@
       "power": 1,
       "life": 2,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -634,7 +634,7 @@
       "power": 1,
       "life": 2,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -657,7 +657,7 @@
       "power": 1,
       "life": 2,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -680,7 +680,7 @@
       "power": 1,
       "life": 2,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -703,7 +703,7 @@
       "power": 1,
       "life": 1,
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -723,7 +723,7 @@
       "durability": 2,
       "illustration": "SM_Prop_Statue_01_Knights",
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -818,7 +818,7 @@
       "power": 1,
       "life": 2,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -841,13 +841,10 @@
       "power": 1,
       "life": 1,
       "costList": [
+        3.0,
         1.0,
-        1.0,
-        4.0,
+        2.0,
         0.0
-      ],
-      "keywords": [
-        "Vigilance"
       ],
       "tags": [
         "教学"
@@ -862,7 +859,7 @@
       "cardName": "预组·17",
       "supertype": "Enchantment",
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -883,7 +880,7 @@
       "cardName": "预组·18",
       "supertype": "Enchantment",
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -904,7 +901,7 @@
       "cardName": "预组·19",
       "supertype": "Enchantment",
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -925,7 +922,7 @@
       "cardName": "预组·20",
       "supertype": "Enchantment",
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -983,26 +980,6 @@
       "hash": "2EC687C0"
     },
     {
-      "id": "C_2B79CDB1",
-      "cardName": "预组·23",
-      "supertype": "Spell",
-      "tags": [
-        "ThemeBlueSurplus",
-        "教学"
-      ],
-      "effectIds": [
-        "09A6106C"
-      ],
-      "speedBonus": 2,
-      "costList": [
-        0.0,
-        2.0,
-        0.0,
-        0.0
-      ],
-      "hash": "41983EF6"
-    },
-    {
       "id": "C_0AD56075",
       "cardName": "预组·24",
       "supertype": "Spell",
@@ -1052,7 +1029,7 @@
       "illustration": "SM_Chr_Robot_Mercenary_01",
       "life": 5,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -1073,7 +1050,7 @@
       "power": 2,
       "life": 4,
       "costList": [
-        1.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -1094,7 +1071,7 @@
       "power": 4,
       "life": 5,
       "costList": [
-        3.0,
+        4.0,
         0.0,
         0.0,
         0.0
@@ -1132,7 +1109,7 @@
       "attackAbility": true,
       "guardAbility": true,
       "costList": [
-        4.0,
+        6.0,
         0.0,
         0.0,
         0.0
@@ -1156,10 +1133,10 @@
       "attackAbility": true,
       "guardAbility": true,
       "costList": [
-        1.0,
+        3.0,
         0.0,
         0.0,
-        1.0
+        2.0
       ],
       "tags": [
         "ThemeGreenCountdown",
@@ -1180,10 +1157,10 @@
       "attackAbility": true,
       "guardAbility": true,
       "costList": [
-        5.0,
+        6.0,
         0.0,
         0.0,
-        6.0
+        4.0
       ],
       "tags": [
         "ThemeGreenCountdown",
@@ -1254,10 +1231,10 @@
         "教学"
       ],
       "costList": [
-        3.0,
+        5.0,
         0.0,
         0.0,
-        1.0
+        2.0
       ],
       "hash": "C4A9FF45"
     },
@@ -1278,7 +1255,7 @@
         "AF36EA72"
       ],
       "costList": [
-        1.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -1322,7 +1299,7 @@
         "D0C61A63"
       ],
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         1.0
@@ -1346,7 +1323,7 @@
         "E404DB9B"
       ],
       "costList": [
-        2.0,
+        4.0,
         0.0,
         0.0,
         0.0
@@ -1434,7 +1411,7 @@
       "cardName": "窥手碑",
       "supertype": "Enchantment",
       "costList": [
-        0.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -1455,7 +1432,7 @@
       "cardName": "汲涌碑",
       "supertype": "Enchantment",
       "costList": [
-        0.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -1476,7 +1453,7 @@
       "cardName": "回春碑",
       "supertype": "Enchantment",
       "costList": [
-        0.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -1497,7 +1474,7 @@
       "cardName": "霜降碑",
       "supertype": "Enchantment",
       "costList": [
-        0.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -1512,27 +1489,6 @@
       "durability": 4,
       "illustration": "SM_Veh_Beacon_01",
       "hash": "20AD043D"
-    },
-    {
-      "id": "C_40F826F1",
-      "cardName": "退潮碑",
-      "supertype": "Enchantment",
-      "costList": [
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "tags": [
-        "ThemeBlueSurplus",
-        "教学"
-      ],
-      "effectIds": [
-        "735B2360"
-      ],
-      "durability": 4,
-      "illustration": "SM_Prop_Powerpole_01",
-      "hash": "F28E7372"
     },
     {
       "id": "C_F65A8F31",
@@ -1570,7 +1526,7 @@
       "effectIds": [
         "84969C65"
       ],
-      "hash": "67A60CD1"
+      "hash": "E397903D"
     },
     {
       "id": "C_FBECD5BF",
@@ -1620,10 +1576,10 @@
       "power": 0,
       "life": 6,
       "costList": [
-        2.0,
+        4.0,
         0.0,
         0.0,
-        1.0
+        2.0
       ],
       "tags": [
         "ThemeBlueSurplus",
@@ -1651,7 +1607,7 @@
       "effectIds": [
         "91133E76"
       ],
-      "hash": "08A6C858"
+      "hash": "563AFCED"
     },
     {
       "id": "C_FD7387F5",
@@ -1673,30 +1629,11 @@
       "hash": "ECDE5208"
     },
     {
-      "id": "C_F604F751",
-      "cardName": "潮落",
-      "supertype": "Spell",
-      "costList": [
-        0.0,
-        0.0,
-        2.0,
-        0.0
-      ],
-      "tags": [
-        "ThemeBlueSurplus",
-        "教学"
-      ],
-      "effectIds": [
-        "EA8346E6"
-      ],
-      "hash": "C6013B26"
-    },
-    {
       "id": "C_DF45065E",
       "cardName": "潮痕碑",
       "supertype": "Enchantment",
       "costList": [
-        0.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -1718,7 +1655,7 @@
       "cardName": "深潭碑",
       "supertype": "Enchantment",
       "costList": [
-        0.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -1735,63 +1672,6 @@
       "hash": "1A188F03"
     },
     {
-      "id": "C_AAA266D0",
-      "cardName": "洗回",
-      "supertype": "Spell",
-      "costList": [
-        0.0,
-        0.0,
-        0.0,
-        2.0
-      ],
-      "tags": [
-        "ThemeBlueSurplus",
-        "教学"
-      ],
-      "effectIds": [
-        "13DF0561"
-      ],
-      "hash": "4ABBC775"
-    },
-    {
-      "id": "C_6CE54813",
-      "cardName": "回收",
-      "supertype": "Spell",
-      "costList": [
-        0.0,
-        0.0,
-        0.0,
-        2.0
-      ],
-      "tags": [
-        "ThemeGreenCountdown",
-        "教学"
-      ],
-      "effectIds": [
-        "F1C619E7"
-      ],
-      "hash": "1F0E07BD"
-    },
-    {
-      "id": "C_8A2A1F78",
-      "cardName": "回潮",
-      "supertype": "Spell",
-      "costList": [
-        0.0,
-        0.0,
-        2.0,
-        0.0
-      ],
-      "tags": [
-        "ThemeBlueSurplus",
-        "教学"
-      ],
-      "effectIds": [
-        "6AAD18EB"
-      ],
-      "hash": "F1878584"
-    },
-    {
       "id": "C_57BA44EC",
       "cardName": "火灵",
       "supertype": "Creature",
@@ -1799,7 +1679,7 @@
       "guardAbility": true,
       "illustration": "SM_Chr_BR_BigAlien_02",
       "costList": [
-        0.0,
+        2.0,
         1.0,
         0.0,
         0.0
@@ -1823,7 +1703,7 @@
       "guardAbility": true,
       "illustration": "SM_Chr_BR_BigAlien_01",
       "costList": [
-        0.0,
+        2.0,
         1.0,
         0.0,
         0.0
@@ -1854,7 +1734,7 @@
       "power": 2,
       "life": 2,
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -1947,7 +1827,7 @@
       "power": 4,
       "life": 2,
       "costList": [
-        2.0,
+        4.0,
         2.0,
         0.0,
         0.0
@@ -1970,8 +1850,8 @@
       "power": 4,
       "life": 2,
       "costList": [
-        2.0,
-        6.0,
+        4.0,
+        3.0,
         0.0,
         0.0
       ],
@@ -1993,7 +1873,7 @@
       "power": 2,
       "life": 8,
       "costList": [
-        3.0,
+        5.0,
         0.0,
         0.0,
         0.0
@@ -2013,8 +1893,8 @@
       "power": 6,
       "life": 2,
       "costList": [
-        3.0,
         5.0,
+        2.0,
         0.0,
         0.0
       ],
@@ -2036,7 +1916,7 @@
       "power": 6,
       "life": 3,
       "costList": [
-        4.0,
+        5.0,
         5.0,
         0.0,
         0.0
@@ -2059,7 +1939,7 @@
       "power": 2,
       "life": 6,
       "costList": [
-        2.0,
+        4.0,
         0.0,
         0.0,
         0.0
@@ -2079,7 +1959,7 @@
       "durability": 6,
       "illustration": "SM_Env_Stone_Statue_01",
       "costList": [
-        0.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -2096,7 +1976,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        2.0,
+        4.0,
         0.0,
         6.0,
         0.0
@@ -2119,13 +1999,10 @@
       "power": 4,
       "life": 4,
       "costList": [
-        3.0,
+        5.0,
         0.0,
-        3.0,
+        1.0,
         0.0
-      ],
-      "keywords": [
-        "Vigilance"
       ],
       "tags": [
         "教学"
@@ -2142,7 +2019,7 @@
       "power": 4,
       "life": 8,
       "costList": [
-        5.0,
+        7.0,
         2.0,
         0.0,
         0.0
@@ -2165,8 +2042,8 @@
       "power": 2,
       "life": 8,
       "costList": [
-        4.0,
         6.0,
+        3.0,
         0.0,
         0.0
       ],
@@ -2188,9 +2065,9 @@
       "power": 2,
       "life": 2,
       "costList": [
-        1.0,
+        3.0,
         0.0,
-        5.0,
+        2.0,
         0.0
       ],
       "keywords": [
@@ -2211,9 +2088,9 @@
       "power": 2,
       "life": 7,
       "costList": [
-        4.0,
+        5.0,
         0.0,
-        3.0,
+        2.0,
         0.0
       ],
       "keywords": [
@@ -2234,10 +2111,10 @@
       "power": 3,
       "life": 3,
       "costList": [
-        2.0,
+        4.0,
         0.0,
         0.0,
-        3.0
+        1.0
       ],
       "keywords": [
         "Lifesteal"
@@ -2257,10 +2134,10 @@
       "power": 3,
       "life": 3,
       "costList": [
-        2.0,
+        4.0,
         0.0,
         0.0,
-        3.0
+        1.0
       ],
       "keywords": [
         "Lifelink"
@@ -2280,7 +2157,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        1.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -2300,8 +2177,8 @@
       "power": 2,
       "life": 2,
       "costList": [
-        1.0,
         3.0,
+        1.0,
         0.0,
         0.0
       ],
@@ -2323,10 +2200,10 @@
       "power": 8,
       "life": 8,
       "costList": [
-        7.0,
+        9.0,
         0.0,
         0.0,
-        2.0
+        3.0
       ],
       "keywords": [
         "Indestructible"
@@ -2346,10 +2223,10 @@
       "power": 3,
       "life": 5,
       "costList": [
-        3.0,
+        5.0,
         0.0,
         0.0,
-        5.0
+        2.0
       ],
       "keywords": [
         "Regeneration"
@@ -2369,10 +2246,10 @@
       "power": 2,
       "life": 7,
       "costList": [
-        4.0,
+        5.0,
         0.0,
         0.0,
-        1.0
+        2.0
       ],
       "keywords": [
         "Guardian"
@@ -2392,7 +2269,7 @@
       "power": 4,
       "life": 2,
       "costList": [
-        2.0,
+        4.0,
         2.0,
         0.0,
         0.0
@@ -2415,10 +2292,10 @@
       "power": 4,
       "life": 2,
       "costList": [
-        3.0,
+        5.0,
         2.0,
         0.0,
-        3.0
+        1.0
       ],
       "keywords": [
         "Hunt",
@@ -2439,7 +2316,7 @@
       "power": 2,
       "life": 4,
       "costList": [
-        2.0,
+        4.0,
         3.0,
         0.0,
         0.0
@@ -2462,8 +2339,8 @@
       "power": 1,
       "life": 3,
       "costList": [
-        1.0,
-        6.0,
+        3.0,
+        3.0,
         0.0,
         0.0
       ],
@@ -2503,7 +2380,7 @@
       "power": 4,
       "life": 4,
       "costList": [
-        9.0,
+        11.0,
         0.0,
         0.0,
         0.0
@@ -2532,7 +2409,7 @@
         }
       ],
       "costList": [
-        11.0,
+        13.0,
         0.0,
         0.0,
         0.0
@@ -2603,7 +2480,7 @@
       "power": 1,
       "life": 1,
       "costList": [
-        0.0,
+        1.0,
         0.0,
         0.0,
         0.0
@@ -2650,25 +2527,6 @@
         6.0
       ],
       "hash": "BC3478C2"
-    },
-    {
-      "id": "C_60D27A90",
-      "cardName": "归根",
-      "supertype": "Spell",
-      "tags": [
-        "ThemeGreenCountdown",
-        "教学"
-      ],
-      "effectIds": [
-        "FXGREEN03"
-      ],
-      "costList": [
-        0.0,
-        0.0,
-        0.0,
-        4.0
-      ],
-      "hash": "0458274F"
     },
     {
       "id": "C_21E4EAC1",
@@ -2765,10 +2623,10 @@
       ],
       "effectIds": [],
       "costList": [
-        5.0,
+        7.0,
         0.0,
-        3.0,
-        1.0
+        2.0,
+        2.0
       ],
       "hash": "26428440"
     },
@@ -2791,10 +2649,10 @@
       ],
       "effectIds": [],
       "costList": [
-        10.0,
+        12.0,
         2.0,
         0.0,
-        3.0
+        1.0
       ],
       "hash": "114109F2"
     },
@@ -2815,7 +2673,7 @@
         0.0,
         0.0
       ],
-      "hash": "0D2B4EE6"
+      "hash": "F4F8CB3B"
     },
     {
       "id": "C_F245F2F9",
@@ -2834,7 +2692,7 @@
         "FXGREEN09"
       ],
       "costList": [
-        1.0,
+        3.0,
         0.0,
         0.0,
         1.0
@@ -2851,7 +2709,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        2.0,
+        4.0,
         0.0,
         0.0,
         0.0
@@ -2875,7 +2733,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        2.0,
+        4.0,
         0.0,
         0.0,
         0.0
@@ -2899,7 +2757,7 @@
       "power": 1,
       "life": 1,
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -2924,10 +2782,10 @@
       "power": 1,
       "life": 1,
       "costList": [
+        2.0,
         0.0,
         0.0,
-        0.0,
-        3.0
+        1.0
       ],
       "tags": [
         "ThemeGreenCountdown",
@@ -2949,7 +2807,7 @@
       "power": 3,
       "life": 3,
       "costList": [
-        2.0,
+        4.0,
         0.0,
         0.0,
         0.0
@@ -2973,7 +2831,7 @@
       "power": 1,
       "life": 1,
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -3003,7 +2861,7 @@
       ],
       "effectIds": [],
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -3025,31 +2883,12 @@
       ],
       "effectIds": [],
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
       ],
       "hash": "8437571E"
-    },
-    {
-      "id": "C_D1A00009",
-      "cardName": "归根",
-      "supertype": "Spell",
-      "tags": [
-        "ThemeGreenCountdown",
-        "教学"
-      ],
-      "effectIds": [
-        "D1A00020"
-      ],
-      "costList": [
-        0.0,
-        0.0,
-        0.0,
-        6.0
-      ],
-      "hash": "941254F9"
     },
     {
       "id": "C_D1A00010",
@@ -3089,10 +2928,10 @@
       ],
       "effectIds": [],
       "costList": [
-        5.0,
+        7.0,
         0.0,
-        3.0,
-        1.0
+        2.0,
+        2.0
       ],
       "hash": "6DD75E8A"
     },
@@ -3144,7 +2983,7 @@
       "power": 2,
       "life": 3,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -3164,7 +3003,7 @@
       "power": 1,
       "life": 2,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -3187,7 +3026,7 @@
       "power": 1,
       "life": 3,
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -3208,7 +3047,7 @@
       "power": 2,
       "life": 4,
       "costList": [
-        1.0,
+        3.0,
         0.0,
         0.0,
         0.0
@@ -3235,7 +3074,7 @@
         }
       ],
       "costList": [
-        0.0,
+        1.0,
         1.0,
         0.0,
         0.0
@@ -3262,7 +3101,7 @@
         }
       ],
       "costList": [
-        0.0,
+        1.0,
         2.0,
         0.0,
         0.0
@@ -3282,7 +3121,7 @@
       "power": 0,
       "life": 4,
       "costList": [
-        0.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -3302,7 +3141,7 @@
         "192F85E9"
       ],
       "costList": [
-        7.0,
+        9.0,
         0.0,
         0.0,
         0.0
@@ -3322,7 +3161,7 @@
       "power": 4,
       "life": 4,
       "costList": [
-        2.0,
+        4.0,
         0.0,
         0.0,
         0.0
@@ -3342,7 +3181,7 @@
       "power": 1,
       "life": 2,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0
@@ -3365,7 +3204,7 @@
       "power": 1,
       "life": 2,
       "costList": [
-        1.0,
+        2.0,
         0.0,
         0.0,
         0.0

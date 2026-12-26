@@ -256,7 +256,7 @@ namespace CardCore.AI.NeuralEnv
         // 与 Python 侧 action_usage_stats 的「选中了某行」口径互补：那边回答「采样有没有覆盖」，
         // 这边回答「真的落地没有」。每局 ResetCore 清零，随 info 回传（协议 mSac/mRec/mChain/…）。
         private const string IdGreenSacrifice = "C_AC7FC01F"; // 绿英雄技能「牺牲」
-        private const string IdGreenRecall = "C_D1A00009";    // 绿「归根」（牌库 11 张，8 费）
+        // 绿「归根」C_D1A00009 已于 2026-12-26 第 1 组删除（对应仪表分支同批移除）。
         private const string IdGreenAgros = "C_B0EF3C08";     // 绿「系命者 阿格洛斯」（14 费）
         private int _mSac, _mRec, _mAgros, _mAgrosTurnMin, _mChain;
         // G2-a（2026-12-02）：前缀读数——payoff 前置态交棒 / 上限兜底 二选一
@@ -553,8 +553,8 @@ namespace CardCore.AI.NeuralEnv
             if (e.Target is Card tc)
             {
                 bool tapped = CardCore.Attribute.StaminaRules.IsExhausted(tc); // 原目标横置态（2026-12-25 横置改耗体 → 力竭；本文件无 using CardCore.Attribute，全限定）
-                bool vigilant = tc.HasKeyword(CardCore.Attribute.KeywordRules.Vigilance);
-                if (tapped && !vigilant) _mAtkSafe++;
+                // 2026-12-26：警戒关键词已删除（不再有攻而不倦），力竭目标恒安全。
+                if (tapped) _mAtkSafe++;
                 else _mAtkRisky++;
             }
             else if (e.Target is Player) _mAtkFace++;
@@ -1308,7 +1308,7 @@ namespace CardCore.AI.NeuralEnv
             {
                 // 2026-11-29 用户定案：链④「阿格洛斯落地」只认**真正入场**（OnChainZoneChange 的
                 // Battlefield 跃迁）——宣言不算：被反制/未结算/当土地打出都不该算链通。
-                if (NameHas(card, "归根"))
+                if (NameHas(card, GreenPlan.NameReturn))
                 {
                     LatchChain(seat, 1);
                     // 2026-12-04 B 阶段：归根从手牌打出 = Setup 完成 → 尾段 option（重铺+大哥）可出。
@@ -1411,7 +1411,7 @@ namespace CardCore.AI.NeuralEnv
             {
                 var n = cd?.CardName;
                 if (string.IsNullOrEmpty(n)) continue;
-                if (n.Contains("归根")) return "green";
+                if (n.Contains("沃土")) return "green"; // 归根 2026-12-26 已删，绿套改用现存签名卡「沃土」
                 if (n.Contains("深潭碑")) return "blue";
                 if (n.Contains("血偿")) return "red";
             }
@@ -1580,12 +1580,7 @@ namespace CardCore.AI.NeuralEnv
                 // 也防止同回合铺回后再次被牺牲引导拉去献第二遍）。
                 GreenPlan.SacrificeCastTurn = _core.TurnEngine.TurnNumber;
             }
-            else if (id == IdGreenRecall)
-            {
-                if (!asCard) return;           // 归根当地落不算「回收」
-                _mRec++;
-                if (_mSacSeen) _mChain = 1;    // 先牺牲 → 后归根 = 走通回收链
-            }
+            // （原 id == IdGreenRecall「先牺牲→后归根」仪表已随归根删卡退役；_mRec/_mChain 恒 0）
             else if (id == IdGreenAgros)
             {
                 // 2026-11-29 用户定案：召唤计数改由 OnChainZoneChange（真正入场）计——

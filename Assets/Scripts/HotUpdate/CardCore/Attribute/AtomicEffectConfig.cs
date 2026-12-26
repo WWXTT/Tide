@@ -115,7 +115,8 @@ namespace CardCore.Attribute
         public int Priority;
 
         /// <summary>效果标签（逗号分隔；2026-10-06 中文化——产出族词表：伤害产出族/宣言产出族/
-        /// 预言产出族/诅咒产出族，表色由加载器追加中文色名）</summary>
+        /// 预言产出族/诅咒产出族；2026-12-26 五改起关键词行另须写唯一档位标签「1档/2档/3档」，
+        /// 由 KeywordThreshold 解析为属性点预算；表色由加载器追加中文色名）</summary>
         public string Tags;
 
         /// <summary>门槛语义 id（2026-10-23 有限分支入表）：仅 MountKinds 含「有限分支」位的门槛行有意义

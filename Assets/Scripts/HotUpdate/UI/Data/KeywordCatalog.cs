@@ -11,6 +11,9 @@ namespace SynergyUI
         public string DisplayName;   // 中文名
         public string AtomicEffect;  // 被动授予的原子效果枚举名（GrantXxx）
         public UIColor Color;        // 颜色分类
+        public int Tier;             // 2026-12-26：档位 1..3（原子表关键词行 Tags）
+        public char AttributeStat;   // 'P'=占攻击点，'L'=占最大生命点
+        public int AttributeCost;    // 该档位每词占用点数（KeywordTier 配置表）
     }
 
     /// <summary>
@@ -57,6 +60,9 @@ namespace SynergyUI
                     DisplayName = string.IsNullOrEmpty(def.nameZh) ? def.id : def.nameZh,
                     AtomicEffect = def.atomicEffect,
                     Color = ColorFilter.OfKeyword(def.id),
+                    Tier = def.tier,
+                    AttributeStat = def.attributeStat,
+                    AttributeCost = CardCore.Attribute.KeywordThreshold.CostOfTier(def.tier),
                 });
             }
             return result.OrderBy(e => e.Color).ThenBy(e => e.DisplayName).ToList();

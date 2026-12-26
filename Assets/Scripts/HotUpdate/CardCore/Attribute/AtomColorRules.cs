@@ -27,7 +27,7 @@ namespace CardCore.Attribute
     {
         /// <summary>EffectType → 应得色，**硬编码**（README 落地条款：不新开配置表）。
         /// **作为对账基准**：验证器拿本表算应得色，与表内显式 ManaList 比对（色差 Fail）；
-        /// 多色 Flags（吸取红|绿）直接写 ManaList 双色位，不经本表生成。
+        /// 多色 Flags 直接写 ManaList 双色位，不经本表生成（原吸取红|绿示例已随 2026-12-26 删行退役）。
         /// 系统表不计价行（引擎主干/门槛/Attack 族，ManaList null 或全零）装载后不参与比对，
         /// 下列对应条目仅为行将来计价时预留的口径。</summary>
         public static readonly Dictionary<CardCore.AtomicEffectType, SpecColor> SpecColorOf =
@@ -36,15 +36,13 @@ namespace CardCore.Attribute
             // ---- 场面（红）：改变场上数字（存亡/移场；文本级攻/血/耐久 2026-11-14 归灰——指示物版四行 11-30 起回彩色，12-01 用户定案再修（攻增红/攻减蓝/血减蓝·血增仍绿·原子表权威夹具跟表走），见各条）----
             { CardCore.AtomicEffectType.DealDamage, SpecColor.Red },
             { CardCore.AtomicEffectType.LifeLoss, SpecColor.Red },                    // 流失=扣上限直伤（伤害族；表 2026-11-05 回红定案，11-03 绿口径作废）
-            { CardCore.AtomicEffectType.DrainLife, SpecColor.Red | SpecColor.Green }, // 特例：吸取=伤害(红)+回复(绿) 双色
+            // 吸取（DrainLife，表行 af7bd26e）已于 2026-12-26 随表行删除
             { CardCore.AtomicEffectType.AddHeroAttack, SpecColor.Gray },              // 2026-11-14 基础属性归灰：角色攻击力=灰（原红）
             { CardCore.AtomicEffectType.Devour, SpecColor.Red },                      // 消灭=红
             { CardCore.AtomicEffectType.Smash, SpecColor.Red },                       // 摧毁=场面移除
             { CardCore.AtomicEffectType.Sacrifice, SpecColor.Gray },                  // 2026-11-29 用户定案：牺牲=1 灰（原红作废——牺牲是资源转换不是场面移除）
             { CardCore.AtomicEffectType.Exile, SpecColor.Red },                       // 特例：除外=红（从场上移除=场面）
-            { CardCore.AtomicEffectType.ReturnToHand, SpecColor.Red },                // 弹回=从场上移除（除外同口径；表 2026-11-05 回红定案，11-04 蓝口径作废）
-            { CardCore.AtomicEffectType.BounceToTop, SpecColor.Red },
-            { CardCore.AtomicEffectType.BounceToBottom, SpecColor.Red },
+            // 弹回 / 弹回牌库顶 / 弹回牌库底 已于 2026-12-26 第 1 组整链删除
             { CardCore.AtomicEffectType.GainControl, SpecColor.Red },
             { CardCore.AtomicEffectType.ChangeOwner, SpecColor.Red },
             { CardCore.AtomicEffectType.AddPowerUp, SpecColor.Red },                   // 2026-12-01 用户定案：攻击力增加=红（0.5 红/层；原子表权威·夹具跟表走——11-30 蓝、11-14 归灰口径均作废）
@@ -75,10 +73,9 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.DrawCard, SpecColor.Green },                   // 特例：抽卡=绿（行级定案蓝见 SpecRowOverrides）
             { CardCore.AtomicEffectType.DiscardCard, SpecColor.Green },                // 特例：弃牌=绿（行级定案蓝见 SpecRowOverrides）
             { CardCore.AtomicEffectType.MillCard, SpecColor.Green },                   // 特例：磨牌=绿（行级定案蓝见 SpecRowOverrides）
-            { CardCore.AtomicEffectType.RecoverToDeck, SpecColor.Green },              // 特例：回收=绿（2026-12-26 三改：只能回卡组/3绿/按value）
-            { CardCore.AtomicEffectType.ShuffleIntoDeck, SpecColor.Green },            // 特例：洗回=绿
             // 元素合成（GainAnyElement）2026-11-09 整链删除——教学二改挂牺牲，零消费者
             // 苏生（ReturnFromGraveyard）2026-12-25 定稿版随墓地区移除删除
+            // 回收（RecoverToDeck）/洗回 2026-12-26 第 1 组整链删除
             { CardCore.AtomicEffectType.IncreaseLandCap, SpecColor.Green },            // 成长=资源（地牌槽）
             { CardCore.AtomicEffectType.RemoveDebuffs, SpecColor.Green },              // 净化=解除负面（2026-10-28 P2a 先例）
             { CardCore.AtomicEffectType.AddLifeUp, SpecColor.Green },                  // 2026-11-30 指示物行回彩色：生命值增加=绿（0.5 绿/层；回复 Heal 仍绿；2026-11-14 归灰口径该行作废）
@@ -87,7 +84,7 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.GrantToughness, SpecColor.Green },             // 坚韧=减伤=生存（减半同口径）
             { CardCore.AtomicEffectType.ProtectionHalve, SpecColor.Green },            // 减半指示物=生存减伤（2026-11-15 用户定案绿，与坚韧同轴；11-05 灰口径作废）
             { CardCore.AtomicEffectType.GrantProtection, SpecColor.Green },            // 特例：减半=生存减伤（2026-11-15 随 ProtectionHalve 同批归绿；11-05 灰/更早绿蓝反复作废）
-            { CardCore.AtomicEffectType.GrantReborn, SpecColor.Green },                // 复生=生存
+            // 复生（GrantReborn）2026-12-26 第 1 组整链删除
             { CardCore.AtomicEffectType.GrantDivineShield, SpecColor.Green },          // 圣盾=生存
             { CardCore.AtomicEffectType.GrantGuardian, SpecColor.Green },              // 守护=拦截保护
             { CardCore.AtomicEffectType.GrantIndestructible, SpecColor.Green },        // 不灭=生存
@@ -109,8 +106,7 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.LockCard, SpecColor.Blue },                    // 锁定=无法使用（行动许可）
             { CardCore.AtomicEffectType.NegateActivation, SpecColor.Blue },            // 反制打断=节奏
             { CardCore.AtomicEffectType.NegateEffect, SpecColor.Blue },
-            { CardCore.AtomicEffectType.NegateActivationImmune, SpecColor.Blue },      // 发动无效免疫=并列免疫族（2026-12-02 用户定案蓝1，与反制打断同轴；枚举注释/缺陷自检修复_2026-12.md 同口径）
-            { CardCore.AtomicEffectType.NegateEffectImmune, SpecColor.Blue },          // 执行无效免疫=并列免疫族（2026-12-02 用户定案蓝1，同上）
+            // 并列免疫两行（NegateActivationImmune / NegateEffectImmune）已于 2026-12-26 随表行删除
             { CardCore.AtomicEffectType.TakeExtraTurn, SpecColor.Blue },               // 额外回合=节奏
             { CardCore.AtomicEffectType.SkipTurn, SpecColor.Blue },                    // 跳过阶段/回合=节奏（四相位档同）
             { CardCore.AtomicEffectType.GrantStealth, SpecColor.Blue },                // 特例：潜行=蓝
@@ -123,27 +119,24 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.GrantReplay, SpecColor.Blue },                 // 重放=节奏（重复施放）
             { CardCore.AtomicEffectType.Sleep, SpecColor.Blue },                       // 沉睡=行动封锁
             { CardCore.AtomicEffectType.GrantSpellShield, SpecColor.Blue },            // 法术护盾=反制
-            { CardCore.AtomicEffectType.GrantVigilance, SpecColor.Blue },              // 警戒=攻击不耗体（行动许可；2026-12-25 定稿版）
-            // 2026-12-25 定稿版新增：突袭/强袭/破建筑/横扫/贯穿=红（进攻），不可指定=蓝（干扰）
-            { CardCore.AtomicEffectType.GrantRush, SpecColor.Red },
-            { CardCore.AtomicEffectType.GrantAssault, SpecColor.Red },
+            // 2026-12-26：警戒/突袭/强袭/不可指定已随关键词表删行清除（色表同批）。
+            // 重击/横扫/贯穿=红（进攻）
             { CardCore.AtomicEffectType.GrantSiege, SpecColor.Red },
             { CardCore.AtomicEffectType.GrantSweep, SpecColor.Red },
             { CardCore.AtomicEffectType.GrantPierce, SpecColor.Red },
-            { CardCore.AtomicEffectType.GrantUntargetable, SpecColor.Blue },
             { CardCore.AtomicEffectType.GrantDisarm, SpecColor.Blue },                 // 缴械=压制反击（行动许可）
             { CardCore.AtomicEffectType.GrantTaunt, SpecColor.Blue },                  // 帷幕=指定限制（能否被指定）
             { CardCore.AtomicEffectType.AddDurabilityUp, SpecColor.Gray },             // 2026-11-14 基础属性归灰：耐久=灰（2026-11-03「耐久=蓝」作废；0.5 灰/点）
             { CardCore.AtomicEffectType.SealUnit, SpecColor.Blue },                    // 封印（2026-11-16 用户定案蓝；11-05 红「场面移除」、11-15 绿试、11-03 蓝3 旧口径均作废；教学行绿钉价同批解除随推导）
-            { CardCore.AtomicEffectType.SwapPowerLife, SpecColor.Gray },               // 2026-11-14 基础属性归灰：攻守互换=灰（原 2026-11-09 蓝2 作废——属性重排归基础属性轴）
+            // 攻守互换（SwapPowerLife，表行 b5998037）已于 2026-12-26 随表行删除
             // ---- 场面/生存双成分（红|绿）----
             { CardCore.AtomicEffectType.GrantLifesteal, SpecColor.Green },                // 吸血=绿（2026-11-14 用户定案：与系命同属生命回复；表侧行已改绿，旧红口径作废）
             { CardCore.AtomicEffectType.GrantLifelink, SpecColor.Red | SpecColor.Green },   // 系命=伤害+回复 双色（行级定案绿见 SpecRowOverrides）
             // ---- 规则/工具（灰）：规则改写·属性定义·纯工具 ----
             { CardCore.AtomicEffectType.ModifyGameRule, SpecColor.Gray },              // 特例：各仪典/各禁令=灰（行级细化见 SpecRowOverrides）
             { CardCore.AtomicEffectType.Erase, SpecColor.Gray },                       // 特例：通用抹除=灰
-            { CardCore.AtomicEffectType.GrantSpellban, SpecColor.Green },              // 特例：巨构（原无实体）=生存减伤（2026-11-15 用户定案绿，与坚韧/减半同轴；11-05 灰、11-03 蓝5 口径作废；2026-12-03 更名巨构+关键词化，色不变）
-            { CardCore.AtomicEffectType.GrantIncorporeal, SpecColor.Green },          // 特例：无实体（2026-12-03 新增）=生存减伤（战斗伤害清零，与巨构同轴——用户定案绿8）
+            { CardCore.AtomicEffectType.GrantSpellban, SpecColor.Green },              // 特例：重甲（原巨构）=生存减伤（2026-11-15 定绿，色不变；2026-12-26 更名重甲并收窄为普通攻击钳1）
+            { CardCore.AtomicEffectType.GrantIncorporeal, SpecColor.Green },          // 特例：无实体（2026-12-03 新增）=生存减伤（战斗伤害清零，与重甲同轴）
             { CardCore.AtomicEffectType.GrantInsulator, SpecColor.Gray },              // 绝缘体=拦获得（规则改写，无实体同口径）
             { CardCore.AtomicEffectType.SummonToken, SpecColor.Gray },                 // 第三步：衍生物=纯工具
             { CardCore.AtomicEffectType.EchoCopy, SpecColor.Blue },                   // 回响=复制重演=节奏（2026-11-05 定案蓝；旧灰「纯工具」作废）

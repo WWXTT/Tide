@@ -12,7 +12,7 @@ namespace CardCore
     /// 磨牌→牌库张数、有域原子→目标候选非空）；目标候选复用 EffectHandlerRegistry.ResolveCandidates
     /// （支付者视角，与 GameActions.EvaluatePayloadGate 目标门槛同源）。
     /// 资敌臂（2026-10-28 P1b，p&gt;0 锁对方）：判定 = 域内有合法目标，且该目标**确实会被改变**——
-    /// 治疗（Damaged）须对方有受伤单位；防护类（圣盾/复生/不灭/帷幕…）须对方有未持有同名
+    /// 治疗（Damaged）须对方有受伤单位；防护类（圣盾/不灭/帷幕…；复生 2026-12-26 已删）须对方有未持有同名
     /// 指示物/关键词的单位；抽牌恒可付（2026-11-02 满手概念删除——上限只是回合结束闸门）；
     /// 禁止「能付但无效果」白嫖减费。
     /// 结算期目标失效（响应窗口内全灭）的回退仍由 PayloadTargetsAllLost 承担——本闸不替代。
@@ -176,7 +176,6 @@ namespace CardCore
             new Dictionary<AtomicEffectType, string>
             {
                 { AtomicEffectType.GrantDivineShield, Attribute.CounterRules.DivineShieldCounter },
-                { AtomicEffectType.GrantReborn, Attribute.CounterRules.RebornCounter },
                 { AtomicEffectType.GrantStealth, Attribute.CounterRules.StealthCounter },
                 { AtomicEffectType.GrantSpellShield, Attribute.CounterRules.SpellShieldCounter },
                 { AtomicEffectType.GrantToughness, Attribute.CounterRules.ToughnessCounter },

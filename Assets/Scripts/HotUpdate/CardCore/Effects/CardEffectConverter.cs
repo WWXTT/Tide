@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -691,7 +691,8 @@ namespace CardCore
             // 目标域解析单源（2026-11-30 域解析单一化；2026-11-30 2.5c kinds 退场）：基底域选择
             //（entry.domain→行 Domain）、FilterConflicts 拦截、极性单侧折叠（p≠0 无条件），
             // 全部收敛 EffectDomainResolver.Resolve——本口不再出现第二份收窄实现
-            //（原「kinds 显式则跳过极性折叠」的双实现歧义随 kinds 退场删除；洗回 p=+1 因不变量
+            //（原「kinds 显式则跳过极性折叠」的双实现歧义随 kinds 退场删除；旧洗回 p=+1 因不变量
+            //  而保留的通用折叠规则继续适用于抽卡等 p=+1 原子——洗回本身 2026-12-26 已删）
             // 自然落己方，无 refId 特判）。2026-12-02 起 count=0 不再钉域——全取=全部 selector。
             // 豁免（resolver 内判）：光环行不产轴（方向由 RuleAuraScope 承载）；参照行受体域不走
             // 本口（参照轴仍由下方 RefDomain 独立产轴）；代价 payload 锁侧走 PayloadCostDomain。

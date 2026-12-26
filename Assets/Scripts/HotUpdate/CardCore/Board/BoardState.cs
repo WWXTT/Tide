@@ -102,7 +102,7 @@ namespace GameBoard
             // 判据按卡 Zone 字段、非本轮 _cellOf（v19 联机落格权威化修正）：声明期即钉的卡
             //（出牌选格后尚未入场——S3b 后卡留手牌，牌库顶施放同理，入场发生在 cast 结算）
             // 不落格但仍在局，钉子必须活到入场 Resync 才能钉优先生效；旧判据（不在 _cellOf
-            // 即清）会在每次 Resync 尾部把声明期钉子洗掉（回退 first-free）。回手卡钉子保留
+            // 即清）会在每次 Resync 尾部把声明期钉子洗掉（回退 first-free）。已离场回的卡钉子保留
             //（重打出落旧格=粘滞语义）；墓/除外/无区=离场，清。
             if (_pinnedCells.Count > 0)
             {
@@ -431,7 +431,7 @@ namespace GameBoard
             }
 
             Hook<CardPutToBattlefieldEvent>();
-            Hook<CardLeaveBattlefieldEvent>(); // 战场离场（死亡/放逐/回手）同步事件——容器层直发；
+            Hook<CardLeaveBattlefieldEvent>(); // 战场离场（死亡/放逐/移区等）同步事件——容器层直发；
             // 2026-09-26 补钩（BattlefieldVerifier S2 发现）：漏钩时离场只能等 SBA 快照扫描
             // 补发 CardZoneChangeEvent 才追上，窗口期内棋盘留幽灵占用（HUD/碾压邻接过期）
             Hook<CardZoneChangeEvent>();

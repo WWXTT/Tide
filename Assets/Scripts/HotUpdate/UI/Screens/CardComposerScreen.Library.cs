@@ -209,12 +209,12 @@ namespace SynergyUI
                 var autos = graphs.Where(g => !Aura(g) && !IsActiveGraph(g)).ToList();
                 PartitionByHost(auras, host, out var aurasOk);
                 PartitionByHost(autos, host, out var autosOk);
-                LibHeader($"光环（{aurasOk.Count}）——必填·恰好 1（规则或连接）");
+                LibHeader($"光环（{aurasOk.Count}）——建筑自动或光环二选一·固定 1 个（规则或连接）");
                 if (aurasOk.Count == 0) LibHint("库中没有光环形态的效果——「新建效果」在效果合成器里做光环");
                 foreach (var g in aurasOk) LibEffect(g);
                 LibHiddenSection();
                 AppendPresetEffects(Aura, "预设·光环", partitionByHost: true);
-                LibHeader($"自动效果（{autosOk.Count}）——至多 2（每槽占 1 点免费预算，盈余转入场耐久）");
+                LibHeader($"自动效果（{autosOk.Count}）——建筑自动或光环二选一·固定 1 个（已挂任一种即不可再加）");
                 if (autosOk.Count == 0) LibHint("库中没有自动/触发形态的效果");
                 foreach (var g in autosOk) LibEffect(g);
                 LibHiddenSection();
@@ -222,20 +222,17 @@ namespace SynergyUI
             }
             else
             {
-                // 生物（2026-12-03 开放范围光环；2026-12-13 连接光环同开放）：光环 0~1（连接/范围）+ 自动 0~1。
+                // 2026-12-26 关键词系统改版：生物不可挂光环（连接/范围都拒）；自动效果至多 1 个。
                 if (_kind == CardKind.Creature)
                 {
                     var auras = graphs.Where(Aura).ToList();
-                    PartitionByHost(auras, host, out var aurasOk);
-                    LibHeader($"光环（{aurasOk.Count}）——可挂 0~1（连接/范围；载体离场/被无效即失效）");
-                    if (aurasOk.Count == 0) LibHint("库中没有光环形态的效果——「新建效果」在效果合成器里做连接/范围光环");
-                    foreach (var g in aurasOk) LibEffect(g);
+                    PartitionByHost(auras, host, out _);
                     LibHiddenSection();
                     AppendPresetEffects(Aura, "预设·光环", partitionByHost: true);
                 }
                 var autos = graphs.Where(g => !Aura(g) && !IsActiveGraph(g)).ToList();
                 PartitionByHost(autos, host, out var autosOk);
-                LibHeader($"自动效果（{autosOk.Count}）——点击=填入自动槽（生物×1）");
+                LibHeader($"自动效果（{autosOk.Count}）——点击=添加（生物自动效果至多 1 个；不可光环）");
                 if (autosOk.Count == 0) LibHint("库中没有自动/触发形态的效果");
                 foreach (var g in autosOk) LibEffect(g);
                 LibHiddenSection();
@@ -299,7 +296,8 @@ namespace SynergyUI
         private void BuildLibraryKeywordsView()
         {
             var catalog = KeywordCatalog.LoadAll();
-            LibHeader($"关键词目录（{catalog.Count}）——点击=填入关键词槽（生物专属·至多 {KeywordCapacity}）");
+            CardCore.Attribute.KeywordThreshold.UsedPoints(_card.Keywords, out int usedAtk, out int usedLife);
+            LibHeader($"关键词目录（{catalog.Count}）——点击=添加（生物专属·按档位占属性点）｜攻击点 {usedAtk}/{_card.Power ?? 0}，最大生命点 {usedLife}/{_card.Life ?? 0}");
             if (catalog.Count == 0)
             {
                 LibHint("关键词目录为空——检查原子表 Grant 族行");
@@ -308,7 +306,10 @@ namespace SynergyUI
             foreach (var kw in catalog)
             {
                 var captured = kw;
-                LibCandidate(captured.DisplayName, "", () => FillKeyword(captured), "关键词");
+                string cost = kw.Tier > 0
+                    ? $"（{kw.Tier}档·{kw.AttributeCost}点{(kw.AttributeStat == 'L' ? "最大生命" : "攻击")}）"
+                    : "（未定档）";
+                LibCandidate(captured.DisplayName + cost, "", () => FillKeyword(captured), "关键词");
             }
         }
 
@@ -574,13 +575,12 @@ namespace SynergyUI
         }
 
         /// <summary>右栏效果列表点选 → 填入对应槽（2026-10-16 二次改版：按选中槽类型路由）：
-        /// 选中已填效果槽=整实例替换；选中空槽/未选=追加。形状闸（2026-12-03 用户确认；
-        /// 2026-12-13 连接光环开放生物载体）：
-        /// 奇迹禁挂一切光环；奇迹只收主动；建筑禁主动（只收自动/光环）——生物连接/范围光环都可挂。</summary>
+        /// 选中已填效果槽=整实例替换；选中空槽/未选=追加。形状闸（2026-12-26 关键词系统改版）：
+        /// 只有建筑可挂光环；生物不可光环；奇迹只收主动；建筑禁主动（自动或光环二选一固定1个）。</summary>
         private void FillSelectedSlot(EffectGraphData graph)
         {
-            // 光环形态闸（2026-10-15 改版；2026-12-03 生物开放范围光环；2026-12-13 连接光环同开放）：
-            // 奇迹禁一切光环——判定单源 HostRejectReason（EffectEligibility.RejectReason + auraShape）。
+            // 光环形态闸（2026-12-26：只有建筑可挂光环；生物/奇迹均拒）——
+            // 判定单源 HostRejectReason（EffectEligibility.RejectReason + auraShape）。
             if (EffectComposerScreen.IsAuraMode(EffectComposerScreen.InferMode(graph)))
             {
                 var auraReject = HostRejectReason(HostOf(_kind), graph);
@@ -608,7 +608,6 @@ namespace SynergyUI
             // 槽类型路由：选中效果槽按槽型对表（主动槽只收主动图；自动槽不收主动图）；
             // 未选/非效果槽（右栏视图本就按槽过滤，走不到）按形状归类
             bool activeGraph = IsActiveEffect(graph?.header);
-            bool auraGraph = EffectComposerScreen.IsAuraMode(EffectComposerScreen.InferMode(graph));
             bool slotTargeted = _selType == ZoneId.Effect || _selType == ZoneId.Passives;
             var target = slotTargeted ? _selType.Value : (activeGraph ? ZoneId.Effect : ZoneId.Passives);
             if (target == ZoneId.Effect && !activeGraph)
@@ -622,19 +621,11 @@ namespace SynergyUI
                 return;
             }
 
-            // 容量闸（按型槽上限——替换已选槽放行，追加须有空位）
+            // 容量闸（2026-12-26 关键词系统改版：按型被动槽上限 1；光环/自动共用；替换已选槽放行，追加须有空位）
             bool replacing = slotTargeted && _selIndex >= 0 && _selIndex < _card.Effects.Count;
             if (!replacing)
             {
-                if (auraGraph)
-                {
-                    if (AuraEffectCount >= AuraSlotCapacity)
-                    {
-                        ShowToast("光环槽 1/1 已满——先删除现有光环，或选中该槽后替换");
-                        return;
-                    }
-                }
-                else if (activeGraph)
+                if (activeGraph)
                 {
                     if (ActiveEffectCount >= ActiveSlotCapacity)
                     {
@@ -642,9 +633,9 @@ namespace SynergyUI
                         return;
                     }
                 }
-                else if (AutoEffectCount >= AutoSlotCapacity)
+                else if (AuraEffectCount + AutoEffectCount >= PassiveSlotCapacity)
                 {
-                    ShowToast($"自动槽已满（{AutoEffectCount}/{AutoSlotCapacity}）——先删除现有效果，或选中槽位后替换");
+                    ShowToast($"自动/光环槽已满（{AuraEffectCount + AutoEffectCount}/{PassiveSlotCapacity}）——先删除现有效果，或选中槽位后替换");
                     return;
                 }
             }

@@ -77,12 +77,7 @@ namespace CardCore.Attribute
         public Entity Source { get; set; }
     }
 
-    /// <summary>返回手牌事件</summary>
-    public class CardReturnToHandEvent : GameEventBase
-    {
-        public Card Card { get; set; }
-        public Entity Source { get; set; }
-    }
+    // CardReturnToHandEvent（回手事件）已于 2026-12-26 第 1 组随回手/弹回族整链删除。
 
     /// <summary>流放事件（处理器版，含来源区域）</summary>
     public class CardExileEvent : GameEventBase
@@ -92,12 +87,7 @@ namespace CardCore.Attribute
         public Zone FromZone { get; set; }
     }
 
-    /// <summary>洗入牌库事件</summary>
-    public class CardShuffleIntoDeckEvent : GameEventBase
-    {
-        public Card Card { get; set; }
-        public Entity Source { get; set; }
-    }
+    // CardShuffleIntoDeckEvent（洗入牌库事件）已于 2026-12-26 第 1 组随洗回/回收整链删除。
 
     /// <summary>疲劳事件</summary>
     public class FatigueEvent : GameEventBase

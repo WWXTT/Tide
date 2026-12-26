@@ -473,7 +473,7 @@ namespace CardCore.Attribute
                 }
                 if (kept.Count > 0)
                 {
-                    // 预选欠额补足（2026-11-02 洗回改版）：AI/无头按**效果级**数量预选
+                    // 预选欠额补足（历史洗回改版引入的通用补足；洗回原子 2026-12-26 已删）：AI/无头按**效果级**数量预选
                     //（SimpleAI 读 header count），而每原子数量档 effCount 压过缺省——
                     // 人类路径声明期收集器本就按 effCount 问满，此口把未填满的 quota 按
                     // 选择层同口径过滤后的候选序补足（跨双方墓地选 N 等逐原子多目标卡）。
@@ -801,7 +801,7 @@ namespace CardCore.Attribute
         /// ① Reference spec 前置（RefDomain 分段原子，候选=ResolveReferenceCandidates 可见性口径，
         ///    AiMode=Enumerate——参照是唯一有意义的决策维度）；
         /// ② Target spec：非分段交互原子按**同受体域分组共享**（沉默+消灭同域→单 spec 单窗同目标；
-        ///    弹回+回收跨域→各自 spec——跨域并列卡的分段选目标语义保持）。计划原文的「全体原子域
+        ///    跨域并列（例：抽牌+磨牌）→各自 spec——跨域并列卡的分段选目标语义保持；原「弹回+回收」示例已随 2026-12-26 删原子作废）。计划原文的「全体原子域
         ///    交集」按此分组口径落地（全体交集会把跨域并列卡判空，与既有断言冲突）；
         /// ③ 分段受体 spec 尾置（AiMode=Auto——LAE 不展开，结算期引擎/AiOrder 代选：打脸/取首）。
         /// 顺序固定 Reference→Target（人类窗口序）；SpecKey 全局唯一（§3.3）。</summary>
@@ -923,11 +923,6 @@ namespace CardCore.Attribute
             // 在收集口直接拦下（调用方读到 Blocked 中止发动，不扣费不入栈）。
             var blockReason = NoDomainDeclarableBlockReason(def, context);
             if (blockReason != null) return DeclarationTargets.Refused(atomCount, blockReason);
-
-            // 2026-12-26 三改·用户定案：回收（RecoverToDeck）按 value 取、**不弹目标选择**——声明期不收集（保留按数量回收与洗牌；
-            // 旧「先选一张、再按 value 回收」的无效选择退役）。
-            if (def.Effects != null && def.Effects.Any(a => a != null && a.Type == AtomicEffectType.RecoverToDeck))
-                return DeclarationTargets.Empty(atomCount);
 
             // header 域（PerAtomTargets=false）：组合目标共享一次问选
             if (!def.PerAtomTargets)

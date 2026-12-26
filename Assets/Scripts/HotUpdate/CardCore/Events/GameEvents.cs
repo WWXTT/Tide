@@ -511,7 +511,7 @@ namespace CardCore
 
     /// <summary>生命变更来源（2026-11-13）：None=未标注；Damage/Heal/Fatigue=管线事件链伴随；
     /// LifeLoss=流失；Lifelink=系命；Modify/Set=属性修改/设置（StatModify/StatSet 同源）；
-    /// Lock=生命锁钳制；Reborn=复生回 1。</summary>
+    /// Lock=生命锁钳制。（原 Reborn=复生回 1 已随 2026-12-26 复生机制删除退役。）</summary>
     public enum LifeChangeCause
     {
         None = 0,
@@ -523,7 +523,6 @@ namespace CardCore
         Modify,
         Set,
         Lock,
-        Reborn,
     }
 
     /// <summary>
@@ -815,7 +814,7 @@ namespace CardCore
     /// <summary>
     /// 关键词生效事件：规则关键词产生实际作用的统一观察点
     /// （圣盾抵挡、护甲吸收、坚韧减免、剧毒致死、吸血/系命回复、守卫转移、
-    ///   潜行失效、警戒体力反击、复生回场、法术护盾挡效果等）。
+    ///   潜行失效、警戒体力反击、法术护盾挡效果等；复生回场 2026-12-26 已删）。
     /// 由 KeywordRules / CombatSystem / GameCore 的关键词结算点发布，
     /// 表现层（战报播报/UI 特效）据此呈现"关键词为什么改变了这次结算"。
     /// </summary>

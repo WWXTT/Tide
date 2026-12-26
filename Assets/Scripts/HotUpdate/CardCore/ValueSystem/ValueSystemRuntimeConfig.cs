@@ -21,6 +21,7 @@ namespace CardCore
         public AttributeValueConfig AttributeValueConfig = new AttributeValueConfig();
         public CardCostConfig CardCostConfig = new CardCostConfig();
         public CardCompositionConfig CardCompositionConfig = new CardCompositionConfig();
+        public KeywordTierConfig KeywordTierConfig = new KeywordTierConfig();
         public PricingTierConfig PricingTierConfig = new PricingTierConfig();
         public TimingFactorConfig TimingFactorConfig = new TimingFactorConfig();
         public AtomTierConfig AtomTierConfig = new AtomTierConfig();
@@ -36,17 +37,39 @@ namespace CardCore
     // 注：Synergy（同类递减罚重复/多样协同奖多样）已删除——单卡计价由规则一（CardCostService）完整承担。
 
     /// <summary>
-    /// 卡层组合费用配置（表 Category=CardComposition）——「效果→卡」组合层的额外费用参数。
-    /// 与原子层（CostDerivation：原子→效果锚价）、规则一（CardCostService.Derive）正交：
-    /// 本层只对「卡的结构性弹性」收税，独立演进。
+    /// 卡层底盘配置（表 Category=CardComposition）。
+    /// 2026-12-26 五改：**槽位费退役**——效果槽/印刷关键词槽不再占底盘、不再收灰；
+    /// ChassisBudget=3 灰底盘只作身材免费额度（生物属性/建筑装甲+最低耐久/地牌抵价），
+    /// 奇迹速度仍按自身效果槽数 3−槽 另算（CardCompositionCost.KindSpeedBonusOf）。
+    /// 旧 ChassisItemRate 字段随槽位费退役删除（表内同名行不得再加回）。
     /// </summary>
     [Serializable]
     public class CardCompositionConfig
     {
-        /// <summary>底盘预算（2026-09-10 攻/守效果化）：免费额度覆盖 攻+守+1 效果槽（默认 3）。</summary>
+        /// <summary>3 灰底盘免费额度（不再扣效果槽/关键词槽；生物、建筑、地牌共用）。</summary>
         public float ChassisBudget = 3f;
-        /// <summary>底盘单项费率：攻/守/每个效果槽各占 1。</summary>
-        public float ChassisItemRate = 1f;
+    }
+
+    /// <summary>
+    /// 关键词档位配置（表 Category=KeywordTier，2026-12-26 用户定案）：
+    /// 每个档位配置 1 个关键词需要的属性点数，暂定 1 / 3 / 6。
+    /// 档位标签在原子表_关键词.json 的 Tags 列（「1档/2档/3档」）；
+    /// 消费口=KeywordThreshold（构筑期属性预算校验 + UI 标价）。
+    /// 绿主色（生存类）扣最大生命，其余（进攻/行动/干扰/规则类）扣攻击力。
+    /// </summary>
+    [Serializable]
+    public class KeywordTierConfig
+    {
+        public float Tier1Points = 1f;
+        public float Tier2Points = 3f;
+        public float Tier3Points = 6f;
+
+        /// <summary>档位（1..3）→ 属性点数；越界/0 返回 0（视为无档位，不计属性预算）。</summary>
+        public int PointsForTier(int tier)
+        {
+            float v = tier == 1 ? Tier1Points : tier == 2 ? Tier2Points : tier == 3 ? Tier3Points : 0f;
+            return v > 0f ? (int)Math.Round(v) : 0;
+        }
     }
 
     /// <summary>
@@ -105,8 +128,8 @@ namespace CardCore
     /// <summary>
     /// 原子档位公式（表 Category=AtomTier，2026-11-10 双轨定案；2026-11-29 用户定案 Tier 降级为检测列）
     /// ——价格 = Base + Slope × d（d=档位位移）。**档位名直接用 d 值**（Dm1/D0/Dp1…），
-    /// 不用语义名——同一档位会被不同语义共用（伤害 1 与洗回 1 都是 P=1，一个是「数值」一个是
-    /// 「循环」），语义名会误导；同档异语义不是巧合：1 伤害 = 1 费 = 洗回 1 张 都在「比基准低
+    /// 不用语义名——同一档位会被不同语义共用（伤害 1 与激励 1 都是 P=1，一个是「数值」一个是
+    /// 「循环」），语义名会误导；同档异语义不是巧合：1 伤害 = 1 费 = 激励 1 点 都在「比基准低
     /// 1 档」的位置上。一档一价全行共享：调一个档位 = 改 ValueSystemConfig 一行，全档跟随。
     /// **2026-11-29 起本段不参与定价**：原子表各计价行显式写 ManaList（可读、可 diff，价与色唯一权威；
     /// 本段公式作为**对账基准**——验证器 P9-8 反推「该行应得价 / 应得色」，与显式值比对：
@@ -125,10 +148,10 @@ namespace CardCore
         public float Slope = 2f;     // 每档位移价（1 档 d = 2 费）
         public float Dm1_5 = -1.5f;  // P=0：载体（模拟/变形/牺牲/预言）
         public float Dm1_25 = -1.25f; // P=0.5：数值增量（回血/护甲/攻/血/耐久/毒素/易损/展示；永久属性基础单价×2后=1）
-        public float Dm1 = -1f;      // P=1：数值 1 点、回到循环起点（伤害/洗回/激励/占卜/锁定/静默/坚韧=2×0.5）
-        public float Dm0_5 = -0.5f;  // P=2：恢复可用性（抽/回收/磨/窃取/发动无效/移动/筛选展示/回响/流失/攻守互换）
-        public float D0 = 0f;        // P=3：等价交换（消灭/摧毁/弹回/弃牌/封印/强夺/驱散/净化/效果无效/跳过结束阶段）
-        public float Dp1 = 1f;       // P=5：不可逆/获得资产（除外/控制/苏生/检索/跳过准备/主要阶段）
+        public float Dm1 = -1f;      // P=1：数值 1 点、回到循环起点（伤害/激励/占卜/锁定/静默/坚韧=2×0.5）
+        public float Dm0_5 = -0.5f;  // P=2：恢复可用性（抽/磨/窃取/发动无效/移动/筛选展示/回响/流失/攻守互换）
+        public float D0 = 0f;        // P=3：等价交换（消灭/摧毁/弃牌/封印/强夺/驱散/净化/效果无效）
+        public float Dp1 = 1f;       // P=5：不可逆/获得资产（除外/控制/检索/跳过准备/主要阶段）
         public float Dp1_5 = 1.5f;   // P=6：永久移除/归属改写（抹除/操控）
         public float Dp3 = 3f;       // P=9：整回合（跳过回合/额外回合）
 

@@ -71,16 +71,8 @@ namespace CardCore
         public DurationType Duration = DurationType.Once;
         public List<AtomicEffectInstance> Effects = new List<AtomicEffectInstance>();
 
-        /// <summary>并列免疫（2026-12-02 用户定案）：组合内含「效果的发动不会被无效」原子——
-        /// 本次发动不能被「发动无效」标记。派生只读（原子本身在 Effects 里，正常参与计价/执行）；
-        /// **按效果组合（整条效果）判定，不按卡**。</summary>
-        public bool ImmuneToActivationNegate
-            => Effects != null && Effects.Any(a => a != null && a.Type == AtomicEffectType.NegateActivationImmune);
-
-        /// <summary>并列免疫（2026-12-02）：组合内含「效果的执行不会被无效」原子——
-        /// 本次执行不能被「效果无效」标记。派生只读，按效果组合判定。</summary>
-        public bool ImmuneToEffectNegate
-            => Effects != null && Effects.Any(a => a != null && a.Type == AtomicEffectType.NegateEffectImmune);
+        // 并列免疫派生属性 ImmuneToActivationNegate / ImmuneToEffectNegate 已于 2026-12-26
+        // 随两行原子表（a7f3c1d9 / b2e94f60）删除而退役。
         public List<CostInstance> Costs = new List<CostInstance>();
         public List<string> Tags = new List<string>();
         public string SourceCardId;

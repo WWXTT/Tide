@@ -223,11 +223,11 @@ namespace SynergyUI
         {
             // addcost 已随 2026-11-06 代价挪构筑期退役（prefab 同批删除；既有代价行编辑口=效果合成器）
             BindAddSlot(ZoneId.Effect, "addeffect", "添加主动效果",
-                "新建空主动槽（生物×1·横置 / 奇迹×1~3·施放时择一发动；建筑禁主动）");
+                "添加主动效果（生物至多1 / 奇迹1~3·施放时择一发动；建筑禁主动）");
             BindAddSlot(ZoneId.Passives, "addpassives", "添加自动效果",
-                "新建空自动槽（生物=自动×1；建筑=光环恰好 1〔必填〕+自动×2；奇迹无）");
+                "添加自动/光环效果（生物只可自动×1、不可光环；建筑自动或光环固定1个；奇迹无）");
             BindAddSlot(ZoneId.Keys, "addkeys", "添加关键词",
-                "新建空关键词槽（生物专属·至多 3，每关掉一个攻击/守卫能力 +1）");
+                "添加关键词（生物专属；不再按槽位限数量，按档位消耗攻击/最大生命属性点）");
         }
 
         private void BindAddSlot(ZoneId id, string node, string label, string desc)
@@ -241,6 +241,22 @@ namespace SynergyUI
         /// <summary>新建空槽：容量闸（已用=已填+空槽）；新建即选中（右栏自动过滤到该类型）。</summary>
         private void AddEmptySlot(ZoneId id)
         {
+            // 2026-12-26 关键词系统改版：关键词不再有固定槽位数/空占位——按钮只进入「添加关键词」选择态，
+            // 通过 KeywordThreshold.CanConfigure 的属性点预算校验决定能否加入。
+            if (id == ZoneId.Keys)
+            {
+                if (_kind != CardKind.Creature)
+                {
+                    ShowToast("关键词为生物专属——奇迹/建筑不可装关键词");
+                    return;
+                }
+                _selType = ZoneId.Keys;
+                _selIndex = -1;
+                ShowRightView(false);
+                RefreshSlots();
+                RefreshLibrary();
+                return;
+            }
             int cap = SlotCapacity(id);
             if (cap <= 0)
             {
@@ -257,14 +273,17 @@ namespace SynergyUI
             SelectSlot(id, -1);
         }
 
-        /// <summary>add 三钮显隐/可用随卡型与容量（容量 0 整钮隐藏；满槽禁用）。</summary>
+        /// <summary>add 三钮显隐/可用随卡型与容量（容量 0 整钮隐藏；有上限的槽满时禁用）。
+        /// 关键词无固定上限：生物恒可用，点选后按属性点预算校验。</summary>
         private void SyncAddSlotButtons()
         {
             foreach (var kv in _addButtons)
             {
                 int cap = SlotCapacity(kv.Key);
                 kv.Value.gameObject.SetActive(cap > 0);
-                kv.Value.interactable = FilledSlotCount(kv.Key) + EmptySlotCount(kv.Key) < cap;
+                kv.Value.interactable = kv.Key == ZoneId.Keys
+                    ? cap > 0
+                    : FilledSlotCount(kv.Key) + EmptySlotCount(kv.Key) < cap;
             }
         }
 
@@ -377,18 +396,16 @@ namespace SynergyUI
             _ => "关键词",
         };
 
-        /// <summary>槽容量按型（单源：add 四钮/填入闸/保存闸共用同一口径）。
-        /// 建筑 passives=范围光环1+自动2 合一（光环恰好 1 由保存闸拦截——填入时不强分）；
-        /// 生物 passives=光环0~1（连接/范围）+自动1 合一（2026-12-03 生物开放范围光环；
-        /// 2026-12-13 连接光环同开放——旧「连接光环另拦」作废）。
-        /// 代价槽已随 2026-11-08 代价效果级化整退役（容量 0=全区隐藏）——代价编辑口=
-        /// 效果合成器有限分支「支付代价」门（代价行挂 CardEffectData.Costs）。</summary>
+        /// <summary>槽容量按型（单源：add 钮/填入闸共用；保存闸同口径）——2026-12-26 关键词系统改版：
+        /// 生物主动 1、被动（自动）1，**不可光环**；建筑主动 0、被动（自动或光环二选一）固定 1；
+        /// 奇迹主动 1~3（3 槽口径不变）、被动 0；关键词生物专属但不设槽位上限（int.MaxValue），
+        /// 实际数量由 KeywordThreshold 的属性点预算校验。代价槽已退役（容量 0）。</summary>
         private int SlotCapacity(ZoneId id) => id switch
         {
             ZoneId.Cost => 0, // 代价槽退役（2026-11-08 效果级化）——编辑走效果合成器
             ZoneId.Effect => ActiveSlotCapacity,
-            ZoneId.Passives => _kind == CardKind.Spell ? 0 : AuraSlotCapacity + AutoSlotCapacity,
-            _ => KeywordCapacity,
+            ZoneId.Passives => PassiveSlotCapacity,
+            _ => _kind == CardKind.Creature ? int.MaxValue : 0,
         };
 
         /// <summary>该类型已填槽数（数据侧计数；空槽另计 EmptySlotCount）。</summary>
@@ -488,29 +505,17 @@ namespace SynergyUI
                 _card.AttackAbility = _card.GuardAbility = false;
         }
 
-        // ---- 容量与效果分型（单源：保存闸/槽行/右栏过滤共用） ----
+        // ---- 容量与效果分型（单源：保存闸/槽行/右栏过滤共用；2026-12-26 关键词系统改版） ----
 
-        //（P12「建筑主动槽 1（只收充能）/奇迹主动槽 4（含充能位）」已随 2026-11-05 充能系统动作化
-        //  改版收回——充能不再是卡上效果：奇迹主动槽=1~3（与 CardLoader「总效果数 ≤4」含自动位
-        //  同口径），建筑禁主动（容量 0），生物照旧 ×1。）
+        // 生物：主动1 + 自动1（不可光环）；建筑：被动槽固定1（自动或光环二选一，禁主动）；奇迹主动 1~3。
         private int ActiveSlotCapacity => _kind == CardKind.Spell ? 3 : (_kind == CardKind.Creature ? 1 : 0);
-        private int AutoSlotCapacity => _kind == CardKind.Enchantment ? 2 : (_kind == CardKind.Creature ? 1 : 0);
-        /// <summary>光环槽容量（2026-12-03：生物/建筑开放放置**范围光环**，仍恒 1；2026-12-13 连接光环
-        /// 同开放——旧「连接光环由 FillSelectedSlot/HostRejectReason 单独拦」作废，连接/范围共用这 1 个
-        /// 容量口径）。奇迹 0。</summary>
-        private int AuraSlotCapacity => _kind == CardKind.Spell ? 0 : 1;
-
-        /// <summary>关键词上限（生物专属）：攻/守 2026-12-14 起固有、合占 1 点底盘，
-        /// 不再有「资格缺位各 +1 槽」的浮动——生物恒 3。</summary>
-        private int KeywordCapacity => _kind == CardKind.Creature ? 3 : 0;
+        /// <summary>自动/光环被动槽容量（2026-12-26 改版）：生物 1（仅自动；光环被 HostRejectReason 拒）、
+        /// 建筑 1（自动或光环二选一）、奇迹 0。</summary>
+        private int PassiveSlotCapacity => _kind == CardKind.Spell ? 0 : 1;
 
         /// <summary>光环形态判据（与效果合成器 InferMode 同源）：连接/规则光环都走光环形态效果图（IsAuraMode）。</summary>
         private static bool IsAuraEffect(CardEffectData fx)
-        {
-            if (fx == null) return false;
-            var graph = new EffectGraphData(fx.DisplayName ?? "") { header = fx, steps = fx.Steps };
-            return EffectComposerScreen.IsAuraMode(EffectComposerScreen.InferMode(graph));
-        }
+            => EffectEligibility.IsAuraShape(fx);
 
         private static bool IsActiveGraph(EffectGraphData g)
         {
@@ -531,8 +536,7 @@ namespace SynergyUI
 
         /// <summary>宿主×图 适用判定的**唯一分区谓词**（效果库槽视图过滤与「隐藏计数行」共用；
         /// 验证器按此断言「反复触发图不在生物候选里出现」）。null=可挂；非空=拒绝原因。
-        /// 2026-12-13：连接光环（LinkAura）与范围光环（RangeAura）对生物同放行
-        ///（用户定案「光环可放生物和建筑上」——旧「LinkAura 仍为建筑专属」口径作废）。</summary>
+        /// 2026-12-26 关键词系统改版：生物不可挂光环（连接/范围均拒）；只有建筑可挂光环。</summary>
         public static string HostRejectReason(Cardtype host, EffectGraphData g)
         {
             var mode = EffectComposerScreen.InferMode(g);

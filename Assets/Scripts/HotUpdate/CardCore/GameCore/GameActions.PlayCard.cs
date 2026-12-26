@@ -777,7 +777,7 @@ namespace CardCore
             // 结算完成 → 入除外区（2026-12-25 定稿版：结算完毕的奇迹统一进除外区；S3b：从来源区
             // [手牌/牌库顶]起跳；Leave 事件随区退役）。
             // 同区幂等（2026-11-05 收口）：结算有效性只取决于效果目标，源卡所在区域不参与结算
-            //（S3b 后卡留来源区，可能在任何时机被移走——效果结算期间被放逐/回手/弹牌库均合法），
+            //（S3b 后卡留来源区，可能在任何时机被移走——效果结算期间被放逐/移区均合法），
             // 结算尾卡已在除外区则跳过移动，防 ZoneOperationException。
             if (card.GetZone() != Zone.Exile)
                 core.ZoneManager.MoveCard(card, player, card.GetZone(), Zone.Exile);

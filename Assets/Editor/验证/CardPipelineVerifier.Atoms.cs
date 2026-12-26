@@ -171,7 +171,8 @@ namespace CardCore.Editor
             }
             // ---- 6. 并集 >4 装载兜底（合成器加入门的 backstop） ----
             // 2026-11-30 域解析单一化后 kinds 收窄到**行域并集内**——超限须靠多原子并集构造：
-            // 5 原子各声明落在自身行域内的区级 kind（伤害[2]/[4]、弃牌[6]、磨牌[8]、洗回[9]）
+            // 5 原子各声明落在自身行域内的区级 kind（伤害[2]/[4]、弃牌[6]、磨牌[8]、占卜[9]）
+            //（原第 5 项「洗回」已随 2026-12-26 第 1 组删除，改用同为双方牌库域的占卜）
             // → 效果级并集 5 > 4 触发兜底；各原子单侧反/正向均过效果栏契约（p>0 锁己方侧合法）。
             string RowId(CardCore.AtomicEffectType t) => CardCore.Attribute.AtomicEffectTable.GetByType(t)?.HashId;
             var overAtoms = "\"atomicEffects\":["
@@ -179,7 +180,7 @@ namespace CardCore.Editor
                 + $"{{\"refId\":\"{RowId(CardCore.AtomicEffectType.DealDamage)}\",\"value\":1,\"kinds\":[4]}},"
                 + $"{{\"refId\":\"{RowId(CardCore.AtomicEffectType.DiscardCard)}\",\"value\":1,\"kinds\":[6]}},"
                 + $"{{\"refId\":\"{RowId(CardCore.AtomicEffectType.MillCard)}\",\"value\":1,\"kinds\":[8]}},"
-                + $"{{\"refId\":\"{RowId(CardCore.AtomicEffectType.ShuffleIntoDeck)}\",\"value\":1,\"kinds\":[9]}}]";
+                + $"{{\"refId\":\"{RowId(CardCore.AtomicEffectType.LookAtTopCards)}\",\"value\":1,\"kinds\":[9]}}]";
             var prevSink = TideLog.Sink;
             var errs = new List<string>();
             TideLog.Sink = (level, msg) =>

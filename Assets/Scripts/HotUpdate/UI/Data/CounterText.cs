@@ -17,7 +17,6 @@ namespace SynergyUI
             // ---- 生效自减（Exception：生效消耗层，跨区存活）----
             { KeywordRules.ArmorCounter, "每层吸收 1 点受到的伤害（逐点消耗层）；生效时消耗，不随换区清除，净化可清" },
             { CounterRules.DivineShieldCounter, "每层完全抵挡一次任意伤害（战斗与效果）并消耗 1 层" },
-            { CounterRules.RebornCounter, "每层替代一次死亡——不离场不进除外区，生命变为 1 并横置，消耗 1 层；湮灭不可拦" },
             { CounterRules.StealthCounter, "不可被攻击、不可被指定为效果目标（须己方场上另有未潜行/未隐密的友方单位或角色，全员隐藏时失效）；宣言攻击、守卫拦截或主动发动效果后各消耗 1 层（受到伤害不消耗）" },
             { CounterRules.SpellShieldCounter, "每层抵消一次对手效果对自身的作用（效果执行时被移出目标列表），消耗 1 层" },
             { CounterRules.ToughnessCounter, "每次受到伤害时每层使伤害 −1；实际拦到即生效，随后层数减半（向下取整）" },

@@ -216,20 +216,19 @@ namespace CardCore.Attribute
         }
 
         /// <summary>
-        /// 巨构（原无实体，2026-12-03 更名+关键词化回归；沿革：禁魔石→2026-10-31 关键词化→
-        /// 2026-11-02 指示物化→本日回归关键词，表行 6c38edaa ID 冻结随迁关键词表）：
-        /// 持有期间每次受到的伤害固定变为 1——战斗+非战斗同口。守护改写**之后**生效：伤害真正落到
-        /// 持有者头上才钳 1（守护者承受的仍是原额，不沾持有者减免）；替代引擎之后（伤害封顶类替代件
-        /// 先算，本口后钳）。关键词全轨取代不叠加；沉睡/失效期间 HasKeyword 读假=不生效。
+        /// 重甲（原巨构；表行 6c38edaa ID 冻结沿用；2026-12-26 更名并收窄）：
+        /// 持有期间受到的**普通攻击**（战斗伤害且非重型攻击）固定变为 1；效果伤害与重型攻击（重击）不受影响。
+        /// 守护改写**之后**生效：伤害真正落到持有者头上才钳 1（守护者承受的仍是原额，不沾持有者减免）；
+        /// 替代引擎之后（伤害封顶类替代件先算，本口后钳）。关键词全轨取代不叠加；沉睡/失效期间 HasKeyword 读假=不生效。
         /// 钳后照走延时保护/暴击翻倍/防护层/易损放大/落血（易损在防护层后放大剩余量，可把 1 抬回——
-        /// 层效果照计；护甲/圣盾照常吸收钳后余量。改写类与旧禁魔石归零同口径，非防护层）。</summary>
+        /// 层效果照计；护甲/圣盾照常吸收钳后余量）。</summary>
         private static void ClampBySpellban(ref DamageFlow flow)
         {
-            if (flow.Amount <= 1 || !flow.Target.HasKeyword(Spellban)) return;
+            if (flow.Amount <= 1 || !flow.IsCombat || flow.IsHeavy || !flow.Target.HasKeyword(Spellban)) return;
 
             flow.Amount = 1;
             EventManager.Instance.Publish(new KeywordAppliedEvent
-            { Target = flow.Target, Keyword = Spellban, Detail = "巨构：受到的伤害固定为 1", Source = flow.Source });
+            { Target = flow.Target, Keyword = Spellban, Detail = "重甲：受到的普通攻击伤害限制为 1", Source = flow.Source });
         }
 
         /// <summary>
@@ -280,7 +279,7 @@ namespace CardCore.Attribute
         /// <summary>
         /// 4. 落血：产出 flow.Dealt（实际扣除量）与 flow.OldLife（角色受伤前生命，播报用）。
         /// Card 到 0 标记死亡；Player 直接扣。
-        /// 死亡决策走决策表（当前无护盾拦 DamageLethal；复生/落墓由 SBA 泵自发连锁处理）。
+    /// 死亡决策走决策表（当前无护盾拦 DamageLethal；死亡后的 SBA 处理由 SBA 泵负责，复生 2026-12-26 已删）。
         /// 死亡归因（2026-09-07）：伤害来源随尸体留档，SBA 送墓时经 TryKill 上 CardDestroyEvent。
         /// 三轨制（2026-09-09）：归零判定按**有效生命**（_life + 连接光环加成）——
         /// 生命光环垫着的单位要先吃穿光环加成才死；断链回落由 SBA 收尾。

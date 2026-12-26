@@ -18,20 +18,18 @@ namespace CardCore
         DealCombatDamage,
         LifeLoss,
         Heal,
-        DrainLife,
+        // DrainLife（吸取）已于 2026-12-26 随表行 af7bd26e 删除（handler/色表/AI 引用同批退役）。
         // 穿透伤害（PierceDamage）已删（2026-10-31 定案）：「绕过防护」生态位由 LifeDown
         // 生命上限降低（非伤害路径）承担——伤害族不再分穿透档，枚举位随惯例直接移除。
 
         // ============ 卡牌移动 ============
+        // 2026-12-26 定案删除：回手（弹回）/弹回牌库顶/弹回牌库底/洗回/回收（RecoverToDeck）——
+        // 表行、handler、Bootstrap、色表、事件与引用卡/教学数据同批退役（原子枚举不留墓碑）。
         DrawCard,
         DiscardCard,
         MillCard,
-        ReturnToHand,
         Exile,
-        ShuffleIntoDeck,
         SearchDeck,
-        BounceToTop,
-        BounceToBottom,
 
         // ============ 状态变更 ============
         Tap,
@@ -78,9 +76,7 @@ namespace CardCore
 
         // ============ 移动补充 ============
         ReturnFromGraveyard, // 墓碑：苏生 2026-12-25 定稿版随墓地区移除删除（handler/表行/注册同批退役）
-        /// <summary>回收（2026-12-26 三改·用户定案：从除外区回收**只能回卡组**、费用 3 绿、**只能按 value 取**（value 张；≥99=全部）——
-        /// 原「回手牌」语义退役，枚举名 RecoverToHand → RecoverToDeck）。</summary>
-        RecoverToDeck,
+        // 回收（RecoverToDeck）/洗回/弹回/弹回牌库顶/底 已于 2026-12-26 第 1 组整链删除。
         LookAtTopCards,
 
         // ============ 状态补充 ============
@@ -106,12 +102,17 @@ namespace CardCore
         GrantDisarm,
         // 额外元素（AdditionalEnergy）2026-10-11 资源重做退役（凭空产元素违背费用规则；
         // handler 同批已删，接替=GainAnyElement）——枚举位已随 2026-10-30 枚举收拢删除。
-        GrantVigilance,
+        // GrantVigilance（警戒）已于 2026-12-26 随关键词表删行移除（枚举/映射/色表/耗体规则同批清除）。
         GrantRegeneration,
         // GrantGrowth（成长）已删（2026-10-08 机制删除 + 全量底层改造不留墓碑）
 
         // ============ 控制补充 ============
+        // ⚠ 2026-12-26 用户裁定（高危·与现有框架有冲突·不删，仅注释）：
+        // 额外回合（表行 5756fa58）与当前回合/响应框架存在冲突；保留枚举、表行与 runtime 行为。
         TakeExtraTurn,
+        // ⚠ 同上（高危·与现有框架有冲突·不删，仅注释）：旧共享 EffectType=SkipTurn 当前承载
+        // 心智冻结（799fb440）、跳过主要阶段（7d1275e9）、跳过准备阶段（0c2e45ba）；
+        // 跳过结束阶段（0da83d4b）高危仅注释，其原子表行已按用户指令删除（handler/枚举暂留，不删代码）。
         SkipTurn,
 
         // ============ 信息族（宣言/预言——有限域押注，产出命中与否） ============
@@ -125,7 +126,7 @@ namespace CardCore
         ProphecyNextCard,
 
         // ============ 关键词补充 + 指示物原子 ============
-        GrantReborn,
+        // GrantReborn（复生）已于 2026-12-26 随复生机制删除（表行/handler/指示物/死亡替代同批退役）。
         GrantIndestructible,
         GrantLifelink,
         AddArmor,
@@ -219,11 +220,10 @@ namespace CardCore
         // 全域语义由组合期 TargetKinds+全取档表达（2026-09-21 退役定案，此番连墓碑一并清除）。
         // 摒弃（Abandon）2026-10-09 并入牺牲退役；冰晶（GrantIceCrystal）/梦魇（GrantNightmare）
         // 分别 2026-10-15/13 印刷关键词路径退役——三者枚举位已随 2026-10-30 枚举收拢删除。
-        /// <summary>巨构（原无实体；沿革：禁魔石→2026-10-31 关键词化→2026-11-02 指示物化→
-        /// 2026-12-03 回归关键词，表行 6c38edaa ID 冻结随迁关键词表、运行时 id 仍 Spellban）：
-        /// 为目标赋予巨构关键词（关键词目录 GrantSpellban；2026-12-03 起效果层通道已删，
-        /// 仅卡面本体/光环条目）——持有期间每次受到的伤害
-        /// 固定变为 1（战斗+非战斗同口；钳口=KeywordRules.ApplyDamage 守护改写之后、
+        /// <summary>重甲（原巨构；表行 6c38edaa ID 冻结、运行时 id 仍 Spellban；2026-12-26 更名并收窄）：
+        /// 为目标赋予重甲关键词（关键词目录 GrantSpellban；2026-12-03 起效果层通道已删，
+        /// 仅卡面本体）——持有期间受到的普通攻击（战斗伤害且非重型攻击）固定钳为 1；
+        /// 重型攻击（重击）与效果伤害不受影响（钳口=KeywordRules.ApplyDamage 守护改写之后、
         /// 延时保护/易损/防护层之前）。</summary>
         GrantSpellban,
         /// <summary>无实体（2026-12-03 新增，绿8 关键词表行 78d75f5e）：为目标赋予无实体关键词
@@ -339,7 +339,7 @@ namespace CardCore
         /// <summary>抹除（2026-10-10，白5，表行 fbe5ad81）：将目标（场上生物/建筑/地牌，双方——
         /// 表域六类 + filter NotRole 剔除角色）**从本局游戏中除去**——同遗忘到期移除口径：
         /// 不走换区（不进墓/不进除外区）、不触发死亡时点（OnDeath/亡语/击杀统计全哑）、
-        /// 不灭/复生无从拦截（非死亡路径）。地牌先出池（余量写回）再消失。
+        /// 不灭无从拦截（非死亡路径；复生 2026-12-26 已删）。地牌先出池（余量写回）再消失。
         /// 消费口=EraseHandler。</summary>
         Erase,
 
@@ -390,8 +390,8 @@ namespace CardCore
         // 教学二改挂牺牲（84136d36 送墓产彩）后零消费者——彩元素产出归牺牲/效果授予族，
         // 不再单列「生成彩元素」资源原子。handler/注册/AI 白名单/验证器色表同批清。
 
-        // 除外回收（RecoverFromExile，表行 0afb06ce）2026-12-26 三改删除："从除外区回收只能回卡组、3 绿、按 value 取"
-        // ——与「回收」（RecoverToDeck / c03ef9fe）语义合一，整行/handler/Bootstrap/ATO 色表同批退役（枚举位不复用）。
+        // 除外回收（RecoverFromExile，表行 0afb06ce）2026-12-26 三改先删；其余「回收」语义并入 RecoverToDeck，
+        // 随后 RecoverToDeck/洗回/弹回族 2026-12-26 第 1 组一并整链删除（handler/行/色表同批）。
 
         /// <summary>筛选展示（2026-10-29 阶段3c 信息轴，蓝3——表行「筛选展示」）：按宣言维度
         ///（StringValue="维度:值"，ProphecyDimension 编码——Type/Color/CostParity/CostExact/
@@ -459,11 +459,14 @@ namespace CardCore
         // 表 EffectType 列翻新后成为无行死名，可按墓碑惯例删除。
         // 过渡兼容（表列未翻新期间）：handler/计价/识别口对旧共享类型保留 str 回落，行翻新即自动走类型派生。
 
-        /// <summary>跳过回合·整回合档——沿用原名（str 空=Whole，历史行为不变）。</summary>
+        /// <summary>跳过回合·只跳结束阶段（handler 映射 TurnSkipMode.End；进入即折返下一回合，不发 TurnEndEvent）。
+        /// ⚠ 2026-12-26 用户裁定：**高危、与现有框架存在冲突，仅注释；对应原子表行 0da83d4b 已删除，枚举/handler 代码暂留不删**。</summary>
         SkipTurnEnd,
-        /// <summary>跳过回合·只跳结束阶段（进入即折返下一回合，不发 TurnEndEvent）。</summary>
+        /// <summary>跳过回合·只跳准备阶段自动化（抽牌/重置/地牌推进——与 ITurnStartInterceptor 同口）。
+        /// ⚠ 2026-12-26 用户裁定：**高危、与现有框架存在冲突，不删，仅注释**（对应表行 0c2e45ba「跳过准备阶段」）。</summary>
         SkipTurnStandby,
-        /// <summary>跳过回合·只跳准备阶段自动化（抽牌/重置/地牌推进——与 ITurnStartInterceptor 同口）。</summary>
+        /// <summary>跳过回合·只跳主要阶段（准备阶段后直进结束，无出牌/攻击窗口）。
+        /// ⚠ 2026-12-26 用户裁定：**高危、与现有框架存在冲突，不删，仅注释**（对应表行 7d1275e9「跳过主要阶段」）。</summary>
         SkipTurnMain,
 
         /// <summary>延时保护·减半（HalveShield——伤害减半取整向上；原 GrantProtection str=Halve 行）。</summary>
@@ -553,7 +556,7 @@ namespace CardCore
         ///（不移除不出伤）。LastOutcome.RecordDamage 记账——可挂「消灭目标时」产出条件。</summary>
         ShieldSlam,
 
-        /// <summary>耐久增加（2026-11-03 新增，灰0.5/层 表行「耐久增加」·指示物表；2026-11-14 归灰）：对无生命单位
+        /// <summary>维修（原「耐久增加」；2026-11-03 新增，灰0.5/层 表行现名「维修」；2026-11-14 归灰）：对无生命单位
         ///（表域=双方无生命单位——建筑/装备）附加 {value} 层耐久指示物（CounterRules.DurabilityCounter，
         /// Resident 常驻类——受击/被动触发消耗、归零送墓；加层即时扩池）。一次发动按 value 给层
         ///（≤0/未填=1，ResolveLayers 单源）；铭刻光环照沾 +1（非 System 类，绝缘体清零闸不拦——
@@ -570,14 +573,7 @@ namespace CardCore
         /// Battlefield→ElementPool 走 ZoneManager，入池事件 PublishPoolAdd。</summary>
         SealUnit,
 
-        /// <summary>攻守互换（2026-11-09 新增，蓝2 表行 b5998037「攻守互换」·一般效果表）：
-        /// 将{target}（表域=双方战场:生物，极性 0 中性）的攻击力与生命值上限**两值互换**——
-        /// 走系统的设置属性路径（Set 族口径：SetPower 直写本体 + _maxLife 直写，本局永久、
-        /// 跨区保留、净化不清）。读数走系统读数（GetPower/GetMaxLife 含连接光环——交换当前值
-        /// 后光环照常叠加，SetPowerHandler 同款口径）；当前生命保持不动、超出新上限钳至新上限
-        ///（LifeDown 同款钳口——只压不抬），有效生命（含光环）归零标死交 SBA、死亡来源=施加方。
-        /// 消费口=SwapPowerLifeHandler。</summary>
-        SwapPowerLife,
+        // SwapPowerLife（攻守互换，表行 b5998037）已于 2026-12-26 随表行删除（handler/色表同批退役）。
 
         /// <summary>破败仪典（2026-11-09 新增；2026-12-03 改版，范围光环族——RuleAuraComponents.ArmorDecay）：
         /// 受光环影响一方的单位与角色**受到的战斗伤害**全转换为等量易损指示物（不落生命损失）。
@@ -604,30 +600,16 @@ namespace CardCore
         /// 登记）。</summary>
         GrantRetaliate,
 
-        // ---- 并列免疫（2026-12-02 用户定案，蓝1；**仅并列位**——与主效果并列声明，不是按卡/关键词）----
-        /// <summary>效果的发动不会被无效（2026-12-02，蓝1；仅并列槽 2）：本效果（整条组合）的**发动**
-        /// 不能被「发动无效」标记。声明式原子、无结算行为；免疫判定=栈条目旗标
-        /// EffectInstance.ImmuneToActivationNegate（PushCardCast / FromPendingEffect 从原子组合派生）。</summary>
-        NegateActivationImmune,
-        /// <summary>效果的执行不会被无效（2026-12-02，蓝1；仅并列槽 2）：本效果（整条组合）的**执行**
-        /// 不能被「效果无效」标记。声明式原子、无结算行为；判定同上。</summary>
-        NegateEffectImmune,
+        // NegateActivationImmune / NegateEffectImmune（并列免疫，2026-12-02）已于 2026-12-26 随表行
+        // a7f3c1d9 / b2e94f60 删除（NegateImmunityHandler、条目旗标、反制免疫分支同批退役）。
 
-        // ---- 关键词 Grant（2026-12-25 定稿版「关键词属性门槛 1/3/6 与低费有色重定价」新增六行）----
-        /// <summary>突袭（红1，3 档攻≥3，表行 795ca174）：登场回合即可主动宣攻单位与建筑（角色仍待下回合）——
-        /// CombatSystem 登场回合闸的例外关键词。</summary>
-        GrantRush,
-        /// <summary>不可指定（蓝3，6 档攻≥6，表行 0224187d；「高阶封锁」）：不能被对手的效果指定——
-        /// TargetResolver.ExcludeUnselectable 经 IsUntargetableByEffects 剔除；攻击不受限。</summary>
-        GrantUntargetable,
-        /// <summary>强袭（红2，6 档攻≥6，表行 7bb7e796）：登场回合即可主动宣攻含角色。</summary>
-        GrantAssault,
-        /// <summary>破建筑（红2，6 档攻≥6，表行 56a67952；重型蓄力）：需蓄力 1 回合锁格预警发动——
-        /// 至下回合己方准备阶段对锁定格结算重型攻击，对建筑击穿建筑减伤（全额伤害）。行为口=ChargeSystem。</summary>
+        // ---- 关键词 Grant（2026-12-26：突袭/强袭/不可指定/警戒随表行删除，枚举同批清除）----
+        /// <summary>重击（原破建筑；表行 56a67952；重型蓄力）：需蓄力 1 回合锁格预警发动——
+        /// 至下回合己方准备阶段对锁定格结算重型攻击（单格），无视重甲减伤造成全额伤害。行为口=ChargeSystem。</summary>
         GrantSiege,
-        /// <summary>横扫（红2，6 档攻≥6，表行 352693d1；重型蓄力）：锁定格及其六邻格全部受击。</summary>
+        /// <summary>横扫（表行 352693d1；重型蓄力）：锁定格及其相邻左右4格受击。</summary>
         GrantSweep,
-        /// <summary>贯穿（红2，6 档攻≥6，表行 0b6cef4c；重型蓄力）：锁定格及其正后方同直线格全部受击。</summary>
+        /// <summary>贯穿（表行 0b6cef4c；重型蓄力）：锁定格及其后方1格受击。</summary>
         GrantPierce,
     }
 

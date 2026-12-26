@@ -270,7 +270,8 @@ namespace CardCore
         // 攻/守 = 生物**固有**的两系统动作资格：装载端按卡型强制 true（CardLoader），
         // 组合界面不再提供开关（basicability ac/dc 已退役）。字段保留 = 序列化兼容 +
         // 引擎资格闸（EntityEffectExtensions）仍按标志判定，非生物恒 false。
-        // 计价（2026-12-26 二改）：攻/守合占 1 点底盘结构项（CardCompositionCost.CreatureCombatChassisItems=1）——生物最低基准 攻守 1 + 体 1 + 血 1。
+        // 计价（2026-12-26 五改最终口径）：攻能/守能各 0.75 灰按项计入身材（CardCompositionCost.AbilityUnitCost），
+        // 生物最低基准 攻能0.75+守能0.75+1体1灰+1血0.5灰=3 灰；槽位费已退役，不再占结构项。
         // 资格见 EntityEffectExtensions / CombatSystem / EffectExecutionEngine。
         [TideSerialized]
         private bool _attackAbility;

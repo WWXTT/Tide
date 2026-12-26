@@ -123,12 +123,12 @@ namespace CardCore
             _layerEngine = layerEngine;
         }
 
-        /// <summary>攻击闸（2026-12-25 定稿版·体力规则）：相邻 1 格 + 体力 ≥1（警戒 0）+ 每回合最多主动宣攻 1 次
-        ///（连击 2 次；AttacksThisTurn 升硬闸）+ 登场回合不可主动宣攻（突袭例外）。旧「体力即上限」口径作废。</summary>
+        /// <summary>攻击闸（2026-12-25 定稿版·体力规则；2026-12-26 关键词系统改版去警戒/突袭）：相邻 1 格 + 体力 ≥1
+        /// + 每回合最多主动宣攻 1 次（连击 2 次；AttacksThisTurn 升硬闸）+ 登场回合不可主动宣攻（无例外）。</summary>
 
-        /// <summary>普攻体力单价：警戒=0（攻而不倦——原「体力仍反击」改义），其余 1。</summary>
+        /// <summary>普攻体力单价：恒为 StaminaRules.AttackCost（警戒关键词已删除，旧 0 耗口径退役）。</summary>
         public static int AttackStaminaCost(Entity attacker)
-            => attacker is Card c && c.HasKeyword(KeywordRules.Vigilance) ? 0 : StaminaRules.AttackCost;
+            => StaminaRules.AttackCost;
 
         /// <summary>每回合主动宣攻上限：连击 2（2026-12-25 定稿版改义：原「一次攻击两段伤害」作废），其余 1。</summary>
         public static int MaxAttacksPerTurn(Entity attacker)
@@ -172,10 +172,9 @@ namespace CardCore
                 if (card.AttacksThisTurn >= MaxAttacksPerTurn(card))
                 { reason = card.HasKeyword(KeywordRules.DoubleStrike) ? "本回合已宣攻 2 次（连击）" : "本回合已主动宣攻"; return false; }
 
-                // 登场回合不可主动宣攻（可立即守卫）——突袭例外（登场可打）
+                // 登场回合不可主动宣攻（可立即守卫）——2026-12-26：突袭/强袭已删除，无例外。
                 var turnEngine = GameCore.Instance?.TurnEngine;
-                if (turnEngine != null && card.EnteredTurn == turnEngine.TurnNumber
-                    && !card.HasKeyword(KeywordRules.Rush) && !card.HasKeyword(KeywordRules.Assault))
+                if (turnEngine != null && card.EnteredTurn == turnEngine.TurnNumber)
                 { reason = "登场回合不可主动宣攻"; return false; }
             }
 
@@ -241,13 +240,6 @@ namespace CardCore
             // 突袭紊乱（负面指示物，持续一回合）：期间不准以玩家为目标——只能攻随从
             if (target is Player && KeywordRules.HasRushSickness(attacker))
             { reason = "突袭紊乱——本回合不能以角色为目标"; return false; }
-
-            // 突袭（2026-12-25 定稿版，红1）：登场回合可打单位/建筑——**角色仍待下回合**；强袭（红2）无此限
-            if (target is Player && attacker is Card rushCard && rushCard.HasKeyword(KeywordRules.Rush)
-                && !rushCard.HasKeyword(KeywordRules.Assault)
-                && GameCore.Instance?.TurnEngine != null
-                && rushCard.EnteredTurn == GameCore.Instance.TurnEngine.TurnNumber)
-            { reason = "突袭：登场回合不能以角色为目标（强袭可）"; return false; }
 
             // 帷幕（原嘲讽，2026-09-13 更名定案）：**不拦攻击**——只吸引效果目标
             // （TargetResolver.ApplyTauntRestriction）；攻击侧的目标强制由守卫拦截承担。

@@ -48,7 +48,7 @@ namespace CardCore
         /// 2026-11-05 色锁收口定案（对齐卡层 ApplyCastDeduction/ApplyPayloadDeduction 同口径）：
         /// 抵扣单位=单个代价行（行序=声明序），每行只在自身原子**可产出色**（行 ManaList 非零色）
         /// 内逐点扣（先灰后该集合内最高费用色——<see cref="CardCostService.ApplyLockedDeduction"/> 单源）；
-        /// 跨色不抵、溢出丢弃——蓝代价抵不了红/灰账（弹回红色化后蓝套代价跨色案定案）。
+    /// 跨色不抵、溢出丢弃——蓝代价抵不了红/灰账（历史弹回红色化案定下的跨色口径；弹回 2026-12-26 已删）。
         /// 2026-10-30 真实小数定案：抵扣直接在 float 桶上逐点进行（每点至多减 1.0、下限 0、
         /// ≤1e-4 视为空桶），净费保留真值小数——取整只在支付终点 NormalizeBill（逐色进1）。</summary>
         public static ElementCost NetBill(ElementCost elementCosts, List<CostInstance> specialCosts)

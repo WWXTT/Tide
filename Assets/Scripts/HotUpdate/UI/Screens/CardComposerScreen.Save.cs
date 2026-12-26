@@ -302,6 +302,15 @@ namespace SynergyUI
             ApplyTextLists();
             EnsureCardLists();
 
+            // 不可组合原子 → 独立奇迹（2026-12-26 用户定案）：不可与别的效果并列，固定一个槽、2 速。
+            // 与 CardLoader/DeckCompositionValidator/对局速度读取同一谓词，保存期先拦。
+            string uncombinableReason = EffectEligibility.UncombinableMiracleRejectReason(_card);
+            if (uncombinableReason != null)
+            {
+                ShowToast(uncombinableReason);
+                return;
+            }
+
             // 减费三选一保存闸（2026-11-02 定案·单源=EffectComposerScreen.DiscountConflictOf）：
             // ① 同一效果只能三选一（有限分支/自由分支/代价）；② 并列两效果禁代价；
             // ③ 光环类（生物/建筑载体的范围光环/连接光环/仪典行）禁代价；④ 代价行全价 ≤3
@@ -368,33 +377,34 @@ namespace SynergyUI
                 }
             }
 
-            // 奇迹禁挂光环（2026-10-15 改版；2026-12-13 连接光环开放生物载体）：聚合后卡面带光环
-            //（箭头/scope=0 连接条目）的只有奇迹不准保存——生物与建筑同规放行。
+            // 奇迹禁挂光环（2026-10-15 定案；2026-12-26：生物同样禁挂——只有建筑可挂光环）。
             bool hasConnectionAura = _card.ArrowDirections != HexDirection.None
                 || (_card.LinkAuras != null && _card.LinkAuras.Any(a => a != null && a.scope <= 0));
-            if (_kind == CardKind.Spell && hasConnectionAura)
+            if (_kind == CardKind.Spell && (hasConnectionAura || AuraEffectCount > 0))
             {
                 ShowToast("奇迹只挂主动效果——移除光环后保存");
                 return;
             }
 
-            // 槽位容量闸（2026-10-16 槽位化定案：生物 主动1/光环0~1（连接或范围）/自动1/关键词3+攻守开关；
-            // 建筑 光环恰好1/自动2——2026-12-03 生物开放范围光环，2026-12-13 连接光环同开放）
+            // 2026-12-26 关键词系统改版容量闸：槽位只作数量限制（槽位费已退役）；
+            // 生物 主动≤1 / 自动≤1 / 不可光环 / 关键词按档位属性点预算；
+            // 建筑 自动或光环二选一·固定1个（禁主动）；奇迹仍 1~3 个主动槽。
             if (_kind == CardKind.Creature)
             {
-                if (ActiveEffectCount > 1)
+                if (AuraEffectCount > 0 || _card.ArrowDirections != HexDirection.None
+                    || (_card.LinkAuras != null && _card.LinkAuras.Count > 0))
                 {
-                    ShowToast($"生物主动槽 0~1（现 {ActiveEffectCount} 个）——删除多余主动效果后保存");
+                    ShowToast($"生物不可挂光环效果（当前光环 {Math.Max(AuraEffectCount, 1)} 个）——删除光环/箭头后保存");
                     return;
                 }
-                if (AuraEffectCount > 1)
+                if (ActiveEffectCount > 1)
                 {
-                    ShowToast($"生物光环槽 0~1（现 {AuraEffectCount} 个）——删除多余光环效果后保存");
+                    ShowToast($"生物主动效果至多 1 个（现 {ActiveEffectCount} 个）——删除多余主动效果后保存");
                     return;
                 }
                 if (AutoEffectCount > 1)
                 {
-                    ShowToast($"生物自动槽 0~1（现 {AutoEffectCount} 个）——删除多余自动效果后保存");
+                    ShowToast($"生物自动效果至多 1 个（现 {AutoEffectCount} 个）——删除多余自动效果后保存");
                     return;
                 }
                 if (string.IsNullOrWhiteSpace(_attackInput?.text) || string.IsNullOrWhiteSpace(_lifeInput?.text))
@@ -407,29 +417,26 @@ namespace SynergyUI
                     ShowToast($"生物基础属性上限 {MaxCreatureStat}——攻/血至多 {MaxCreatureStat}，调整后保存");
                     return;
                 }
+                var keywordBudget = KeywordThreshold.BudgetError(_card);
+                if (keywordBudget != null)
+                {
+                    ShowToast(keywordBudget + "——按关键词档位占用攻击/最大生命属性点，删关键词或调高属性后保存");
+                    return;
+                }
                 // 2026-11-14 免费属性自由分配定案：**取消属性下限闸**——免费点数改成池子
                 //（底盘剩余×2，攻/血任意分配，未用完作废），不再强制攻/血各 ≥n。
             }
             else if (_kind == CardKind.Enchantment)
             {
-                if (AuraEffectCount == 0)
-                {
-                    ShowToast("建筑必须恰好 1 个光环效果（规则或连接）——点被动区选中后从右栏挂载");
-                    return;
-                }
-                if (AuraEffectCount > 1)
-                {
-                    ShowToast($"建筑光环槽恰好 1（现 {AuraEffectCount} 个）——删除多余光环后保存");
-                    return;
-                }
-                if (AutoEffectCount > 2)
-                {
-                    ShowToast($"建筑自动槽 0~2（现 {AutoEffectCount} 个）——删除多余自动效果后保存");
-                    return;
-                }
                 if (ActiveEffectCount > 0)
                 {
                     ShowToast($"建筑禁主动（现 {ActiveEffectCount} 个主动效果）——删除后保存");
+                    return;
+                }
+                int passiveCount = AuraEffectCount + AutoEffectCount;
+                if (passiveCount != 1)
+                {
+                    ShowToast($"建筑固定只能有 1 个自动效果或 1 个光环效果（现 {passiveCount} 个）——二选一后保存");
                     return;
                 }
             }

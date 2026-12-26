@@ -42,7 +42,6 @@ namespace CardCore.Attribute.Handlers
             // 防护层前——圣盾/护甲吸收翻倍后的量；效果伤害不翻倍）
 
             // 蓝色 - 规避/控制
-            (AtomicEffectType.GrantVigilance, "Vigilance", "赋予警戒"),
             // 潜行已移出关键词族（2026-10-08 指示物化）：GrantStealth 原子改由 GrantStealthHandler
             // 执行（挂 StealthCounter 层，EffectExecutionEngine 指示物原子区注册）——refId 已重推
             // a16f1e55→8f84641e（2026-10-08 全量 ID 重推·卡数据随后重建）
@@ -76,11 +75,10 @@ namespace CardCore.Attribute.Handlers
             // 剧毒（2026-10-08 指示物转关键词·落定追加式）：受到其战斗伤害的生物被消灭；
             // 表行 20c06d52（原 Poison 原子）改挂 GrantVenom——病原体（改写挂剧毒指示物）随之退役
             (AtomicEffectType.GrantVenom, "Venom", "赋予剧毒（受到其战斗伤害的生物被消灭）"),
-            // 巨构（原无实体；沿革 2026-10-31 关键词化→2026-11-02 指示物化→2026-12-03 回归关键词，
-            // 表行 6c38edaa ID 冻结随迁关键词表、运行时 id 仍 Spellban——同帷幕更名先例）：
-            // 每次受到的伤害固定变为 1（战斗+非战斗同口；钳口=KeywordRules.ApplyDamage
-            // 守护改写之后、延时保护/易损/防护层之前）
-            (AtomicEffectType.GrantSpellban, "Spellban", "赋予巨构（每次受到的伤害固定变为1）"),
+            // 重甲（原巨构；表行 6c38edaa ID 冻结、运行时 id 仍 Spellban；2026-12-26 更名收窄）：
+            // 受到的普通攻击（非重型战斗伤害）固定钳 1；效果伤害与重型攻击不在此列
+            //（钳口=KeywordRules.ApplyDamage 守护改写之后、延时保护/易损/防护层之前）
+            (AtomicEffectType.GrantSpellban, "Spellban", "赋予重甲（受到的普通攻击，伤害限制到1）"),
             // 无实体（2026-12-03 新增，绿8 表行 78d75f5e）：受到的战斗伤害为 0（效果伤害照常；
             // 全免提前出管线——击杀/吸血/系命/报复/剧毒全链不触发）
             (AtomicEffectType.GrantIncorporeal, "Incorporeal", "赋予无实体（受到的战斗伤害为0）"),
@@ -94,8 +92,7 @@ namespace CardCore.Attribute.Handlers
             // 触发口=KeywordRules.ApplyDamage 管线尾段（实际落定才触发，同荆棘/报复口径；
             // 旧病原体=战斗伤害改写挂剧毒，2026-10-08 退役，本位全新语义复活·id 复用）
             (AtomicEffectType.GrantPathogen, "Pathogen", "赋予病原体（受到伤害时，对伤害来源附加一层毒素）"),
-            // 复生已移出关键词族（2026-10-08 指示物化）：GrantReborn 原子改由 GrantRebornHandler
-            // 执行（挂 RebornCounter 层）——refId 已重推 502be10d→94f6a32d（2026-10-08 全量 ID 重推）
+    // 复生（GrantReborn / RebornCounter / TryReborn）已于 2026-12-26 第 1 组整链删除（旧 2026-10-08 指示物化口径作废）。
             (AtomicEffectType.GrantIndestructible, "Indestructible", "赋予不灭"),
             // 狩猎（2026-11-01，绿3；2026-11-14 重做；2026-11-15 改目标）：回合结束时不管体力态
             // 强行攻击防守方生命值最少的目标（生物∪角色一起比；同血角色优先；耐久体不算），
@@ -104,16 +101,10 @@ namespace CardCore.Attribute.Handlers
             // 攻击不吃体力代价，战斗计算/事件链与普通攻击同口径
             (AtomicEffectType.GrantHunt, "Hunt", "赋予狩猎（回合结束时，攻击对手生命值最少的目标（生物或角色）；若击杀对方单位，则重置自身）"),
             // ---- 2026-12-25 定稿版「关键词属性门槛 1/3/6 与低费有色重定价」新增六行 ----
-            // 突袭（红1，攻≥3）：登场回合闸例外（CombatSystem.TryDeclareAttack）
-            (AtomicEffectType.GrantRush, "Rush", "赋予突袭（登场回合即可主动宣攻单位与建筑）"),
-            // 不可指定（蓝3，攻≥6）：效果不可选（TargetResolver.ExcludeUnselectable），攻击不受限
-            (AtomicEffectType.GrantUntargetable, "Untargetable", "赋予不可指定（不能被对手的效果指定）"),
-            // 强袭（红2，攻≥6）：登场回合闸例外且可直攻角色
-            (AtomicEffectType.GrantAssault, "Assault", "赋予强袭（登场回合即可主动宣攻含角色）"),
-            // 重型蓄力系（红2，攻≥6；需蓄力 1 回合锁格预警）：行为口=ChargeSystem
-            (AtomicEffectType.GrantSiege, "Siege", "赋予破建筑（蓄力1回合后对锁定格建筑击穿建筑减伤）"),
-            (AtomicEffectType.GrantSweep, "Sweep", "赋予横扫（蓄力1回合后对锁定格及相邻格重型攻击）"),
-            (AtomicEffectType.GrantPierce, "Pierce", "赋予贯穿（蓄力1回合后对锁定格直线方向重型攻击）"),
+            // 重型蓄力系（需蓄力 1 回合锁格预警；行为口=ChargeSystem）
+            (AtomicEffectType.GrantSiege, "Siege", "赋予重击（蓄力1回合后向锁定格发动重型攻击，无视重甲减伤）"),
+            (AtomicEffectType.GrantSweep, "Sweep", "赋予横扫（蓄力1回合后向锁定格及其相邻左右4格发动重型攻击）"),
+            (AtomicEffectType.GrantPierce, "Pierce", "赋予贯穿（蓄力1回合后向锁定格及其后方1格发动重型攻击）"),
         };
 
         /// <summary>落点为减益的关键词（2026-11-01 赋予粒子极性单源）：与指示物 CounterPolarity

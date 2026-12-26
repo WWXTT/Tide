@@ -90,15 +90,14 @@ namespace CardCore.Editor
             RetireCards(core, p2, armoredTgt);
             RetireCards(core, p1, stingSrc);
 
-            // 巨构（原无实体；2026-12-03 更名+关键词化回归，表行 6c38edaa ID 冻结随迁关键词表）：
-            // 持有期间每次受到的伤害固定变为 1——战斗+非战斗同口；关键词全轨取代不叠加
+            // 重甲（原巨构；2026-12-26 更名并收窄）：普通攻击（非重型战斗伤害）固定钳 1；效果伤害不减免。
             var wardUnit = SpawnTier(core, p1, 2, 5);
             wardUnit.AddKeyword(CardCore.Attribute.KeywordRules.Spellban, CardCore.KeywordLane.Temp, wardUnit);
             int wardLife = wardUnit.GetLife();
             CardCore.Attribute.KeywordRules.ApplyDamage(p2, wardUnit, 3, false);
-            Assert(wardUnit.GetLife() == wardLife - 1, "巨构：非战斗伤害变为 1");
+            Assert(wardUnit.GetLife() == wardLife - 3, "重甲：效果伤害不减免（全额 3）");
             CardCore.Attribute.KeywordRules.ApplyDamage(p2, wardUnit, 3, true);
-            Assert(wardUnit.GetLife() == wardLife - 2, "巨构：战斗伤害同为 1（累计 -2）");
+            Assert(wardUnit.GetLife() == wardLife - 4, "重甲：普通战斗攻击钳 1（累计 -4）");
             RetireCards(core, p1, wardUnit);
 
             // 无实体（2026-12-03 新关键词，绿8 表行 78d75f5e）：受到的**战斗伤害**为 0（效果伤害照常）
@@ -978,12 +977,10 @@ namespace CardCore.Editor
                 AtomicEffects = new List<AtomicEffectEntry>
                 {
                     AtomRefs.New(AtomicEffectType.GrantTaunt),
-                    AtomRefs.New(AtomicEffectType.GrantVigilance),
                 },
             };
             var grantDef = CardEffectConverter.ConvertOne(grantFx, "VERIFY_KW_SRC");
-            Assert(!grantDef.Effects.Any(a => a.Type == AtomicEffectType.GrantTaunt
-                                              || a.Type == AtomicEffectType.GrantVigilance),
+            Assert(!grantDef.Effects.Any(a => a.Type == AtomicEffectType.GrantTaunt),
                    "效果层关键词赋予：Grant 原子被转换器整颗剔除（2026-12-03 通道删除）");
             var printedKw = new CardWrapper(new CardData
             {
@@ -998,7 +995,7 @@ namespace CardCore.Editor
             // 2026-10-09 清理：计价梯三族（控制权 1.2/1.6/3.0、Grant 四档、费用修改两档）断言删除——
             // Duration 档计价已随 2026-10-05 三轨统一 + 2026-10-08 指示物化退役（价梯以 CounterSpec 为准）
 
-            // ---- 改写持有者归属路由端到端：偷取→死亡/弹回均归新主 ----
+            // ---- 改写持有者归属路由端到端：偷取→死亡归新主 ----
             var stealTgt = SpawnTier(core, p2, 2, 3);
             var stealAtom = new CardCore.AtomicEffectInstance { Type = AtomicEffectType.ChangeOwner, Value = 1 };
             var stealCtx = new EffectExecutionContext
@@ -1013,18 +1010,7 @@ namespace CardCore.Editor
                    && !core.ZoneManager.GetCards(p2, Zone.Exile).Contains(stealTgt),
                    "归属路由：改写后死亡进**新主**除外区");
 
-            var stealTgt2 = SpawnTier(core, p2, 2, 3);
-            stealCtx.Targets = new List<Entity> { stealTgt2 };
-            CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(stealAtom, stealCtx);
-            var bounceAtom = new CardCore.AtomicEffectInstance { Type = AtomicEffectType.ReturnToHand, Value = 1 };
-            var bounceCtx = new EffectExecutionContext
-            {
-                Source = p1, Controller = p1, ZoneManager = core.ZoneManager, ElementPool = core.ElementPool,
-                Targets = new List<Entity> { stealTgt2 },
-            };
-            CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(bounceAtom, bounceCtx);
-            Assert(core.ZoneManager.GetCards(p1, Zone.Hand).Contains(stealTgt2),
-                   "归属路由：改写后弹回进**新主**手牌");
+            // 原「改写后弹回进新主手牌」断言已随 2026-12-26 第 1 组删除回手/弹回族移除。
 
             // 对照：临时控制（非改写）死亡回原主除外区
             var tempTgt = SpawnTier(core, p2, 2, 3);

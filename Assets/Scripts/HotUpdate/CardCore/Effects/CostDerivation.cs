@@ -734,7 +734,7 @@ namespace CardCore
 
             // 控制权三档（2026-09-13 定案）：回合级临时（UET/UNT/ForTurns≤2）×1.2 /
             // 持续到离场（ULB/WhileCondition）×1.6 / 改写持有者（Permanent——控制+owner 换写，
-            // 弹回洗回死亡都归新主）×3.0。ChangeOwner 显式原子恒 ×3.0（同第三档）。
+            // 死亡归新主）×3.0。ChangeOwner 显式原子恒 ×3.0（同第三档）。
             if (atom.Type == AtomicEffectType.GainControl || atom.Type == AtomicEffectType.ChangeOwner)
             {
                 float ctrlMult = def.Duration == DurationType.Permanent || atom.Type == AtomicEffectType.ChangeOwner ? 3f
@@ -744,7 +744,7 @@ namespace CardCore
             }
 
             // Grant 关键词梯（2026-09-13 定案；2026-09-16 统一档：UNT≡UET 计价并入 1.2 档）：
-            // 一次性（Once，圣盾/复生式消耗）×1.0 / 临时（UET/UNT——持续到持有者回合结束）×1.2 /
+            // 一次性（Once，圣盾式消耗）×1.0 / 临时（UET/UNT——持续到持有者回合结束）×1.2 /
             // 换区持续（ULB/WhileCondition）×1.6 / 永久（Permanent——Setting 回填）×2.0。
             if (atom.Type.ToString().StartsWith("Grant"))
             {
@@ -788,15 +788,12 @@ namespace CardCore
             // CostMultiplier 在表加载时默认 1.0；目标范围等可在配置中放大费用。
             float multiplier = cfg.CostMultiplier > 0f ? cfg.CostMultiplier : 1f;
             int magnitude = Math.Max(1, atom.Value);
-            // 2026-11-14 修复（回收类表病）：**表行模板不带 {value} 的原子，value 不是量级**——
+            // 2026-11-14 修复：**表行模板不带 {value} 的原子，value 不是量级**——
             // 「取几张/几个」属于目标数量，已由 QuantityFactor（数量档）计过；再乘 value 就是重复计费
-            //（例：回收「将{target}从墓地返回手牌」+ value=3 + 3 个目标，旧口径 2×3×2=12，应为 2×2=4）。
+            //（例：控制类两目标原子 + value=3 + 2 个目标，旧口径 2×3×2=12，应为 2×2=4）。
             // 数据侧正确写法：目标数写 count，value 保持 1（handler 按 Targets 结算）。
             if (cfg != null && (cfg.Description ?? "").IndexOf("{value}", StringComparison.Ordinal) < 0)
                 magnitude = 1;
-            // 2026-12-26 三改·用户定案：回收（RecoverToDeck）按 value 张数取但**不按张计价**——固定 3 绿（表行 ManaList
-            // 0,0,0,3），不乘 value（value=99 全部 也只 3 绿；模板带 {value} 仅用于文案）。
-            if (atom.Type == AtomicEffectType.RecoverToDeck) magnitude = 1;
 
             var attrCfg = ValueSystemConfigManager.Instance.GetOrCreateConfig().AttributeValueConfig;
             float durationFactor = attrCfg.GetDurationDiscount(def.Duration)
@@ -1382,18 +1379,18 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 效果槽位数（2026-09-21 抉择分支计槽定案）：每个效果 1 槽，Choice 步骤每多一个分支再 +1 槽
-        /// （抉择装两个效果，收两次槽位费）。供 CardCompositionCost 底盘结构项消费。
-        /// 主动照常计槽（2026-10-02 用户定案：「不占费用，占技能挂载」维持——效果槽是 AI 侧
-        /// 每卡最大原子数限制的可见性锚，免槽会让 AI 看不见超限的主动堆叠）；
-        /// 主动占用的只是底盘免费额度抵扣位，元素锚价仍构筑期全免（运行时现付）。
-        /// **印刷关键词也占一个效果槽（2026-11-28 用户定案）**：效果槽=「卡面能力位」，关键词与效果同权
-        /// 占底盘预算（12/10 + 攻 + 效果1 + 关键词系命 = 3 项 → 无剩余、无超槽）。
-        /// 代价行不计槽（代价已效果级化；2026-11-28 确认删除旧「代价栏占 1 槽」口径）。
+        /// 效果槽位数：每个效果 1 槽（Choice 分支计槽已随 kind==2 退役）。
+        /// 2026-12-26 关键词系统改版：**槽位费退役**——本口只服务「槽位数量」口径（奇迹速度 3−槽数、
+        /// 卡型槽容量/保存闸可数效果条数），不再进入 CardCompositionCost 计费；
+        /// **印刷关键词不占效果槽**（旧 2026-11-28「关键词也占一个效果槽/底盘预算」口径作废），
+        /// 关键词数量改由 KeywordThreshold 的档位属性点预算约束。代价行仍不计槽。
         /// </summary>
         public static int CountEffectSlots(CardData card)
         {
             if (card == null) return 0;
+            // 2026-12-26 用户定案：含不可组合原子的奇迹固定一个槽（合法性/固定2速见
+            // EffectEligibility.UncombinableMiracleRejectReason / CardCompositionCost.KindSpeedBonusOf）。
+            if (card.Supertype == Cardtype.Spell && EffectEligibility.HasNoComposeMiracleAtom(card)) return 1;
             int slots = 0;
             if (card.Effects != null)
             {
@@ -1402,12 +1399,6 @@ namespace CardCore
                     if (eff == null) continue;
                     slots += 1; // 每效果 1 槽（Choice 分支计槽已随 kind==2 退役删除）
                 }
-            }
-            // 印刷关键词各占 1 槽（2026-11-28）：空串/空表安全。
-            if (card.Keywords != null)
-            {
-                foreach (var kw in card.Keywords)
-                    if (!string.IsNullOrEmpty(kw)) slots += 1;
             }
             return slots;
         }

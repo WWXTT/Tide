@@ -285,7 +285,7 @@ namespace CardCore
         /// 不改变范围本身（Full/Random 从完整候选域结算，照常命中）。
         /// 2026-11-02 潜行改版：判定单源 EntityEffectExtensions.IsHiddenFromTargeting——
         /// 潜行须己方场上另有未潜行友方单位/角色才生效（全员隐藏时不再隐藏，可被选中）。
-        /// 2026-11-02 洗回改版：隐藏只作用**场上**单位/角色——区域卡（墓地/手牌/除外等）
+    /// 2026-11-02 区域目标过滤改版（原洗回夹具；洗回原子 2026-12-26 已删）：隐藏只作用**场上**单位/角色——区域卡（手牌/除外等）
         /// 不带潜伏语义，照常可选（跨双方墓地指向依赖此口径）。
         /// 2026-11-02 审计补：**对方手牌卡**例外——手牌是隐藏信息，混合域（双方手牌等）
         /// 弹选会泄露对方手牌内容；隐藏区消费应走 handler 自结算/宣言/随机。已展示
@@ -304,7 +304,7 @@ namespace CardCore
                     && handCard.GetEffectiveCounterCount(CounterRules.ExposedCounter) <= 0)
                     return false; // 对方手牌未展示：弹窗不显示（隐藏信息不进选择面）
                 return (c is Card zoneCard && zoneCard.GetZone() != Zone.Battlefield) // 区域卡不隐藏
-                    || (!c.IsHiddenFromTargeting() && !c.IsUntargetableByEffects()); // 不可指定：效果不可选（攻击不受限）
+                    || !c.IsHiddenFromTargeting(); // 潜行/隐密：效果不可选（2026-12-26 不可指定关键词已删除）
             }).ToList();
         }
 
@@ -340,7 +340,7 @@ namespace CardCore
         /// edictExempt：牺牲类（选择权在目标方）豁免——帷幕=对手无法选择，不包括持有者自选。
         /// 攻击侧由守卫拦截承担（CombatSystem），帷幕不经此口。
         /// 碾压已重定义为攻击溅射（2026-09-13），不再无视帷幕。
-        /// 2026-11-02 洗回改版：帷幕护的是场上（角色/随从/建筑）——区域卡（墓地/手牌/除外等）
+    /// 2026-11-02 区域目标过滤改版（原洗回夹具；洗回原子 2026-12-26 已删）：帷幕护的是场上（角色/随从/建筑）——区域卡（手牌/除外等）
         /// 不经战场拦截照常可选（跨双方墓地指向依赖此口径）。
         /// </summary>
         public static List<Entity> ApplyTauntRestriction(List<Entity> candidates, EffectExecutionContext context, bool edictExempt = false)

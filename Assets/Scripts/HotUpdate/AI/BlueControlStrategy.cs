@@ -8,11 +8,10 @@ using CardCore.AI.NeuralEnv; // 2026-12-01 解场对齐：目标序按键 = 场�
 namespace CardCore.AI
 {
     /// <summary>
-    /// 蓝套（2026-11-30 v4「5 地/5 费硬门槛 + 纯充盈保命」定案；卡组 潮起×12 / 深潭碑×8 / 潮落×6 / 寒冬×4，
-    /// 2026-11-30 改名潮汐→潮起、乱锋→潮落，潮落=抽1＋本回合首个效果→双方除外区各2张洗回
-    /// 〔原双方墓地；2026-12-25 墓地整链移除，卡牌去向一律 Zone.Exile〕）：
+    /// 蓝套（2026-11-30 v4「5 地/5 费硬门槛 + 纯充盈保命」定案；深蓝现由潮起/深潭碑/寒冬组成，
+    /// 潮落随 2026-12-26 第 1 组删除洗回/回收整链一并移除）：
     /// **纯充盈压制套**——卡组无生物、无任何控制对方生物的手段，唯一解场=深潭碑→潮痕碑的 2 点充盈伤害。
-    /// · 地线 5（BlueLandStop/BlueLandTarget=5）：只有潮落(净费2)/寒冬(净费3) 可作地；寒冬余牌（手牌同名 ≥2）
+    /// · 地线 5（BlueLandStop/BlueLandTarget=5）：寒冬(净费3) 可作地；寒冬余牌（手牌同名 ≥2）
     ///   可作地吃 1 留 1，单张不作地；
     /// · **5 费硬门槛**：可用费（未横置地+钱包）&lt;5 一律不打寒冬——4 费打了付 3 剩 1，冻地后差 1&lt;2 不触发
     ///   （蓝充盈场景⑧负证）；≥5 打寒冬付 3 剩 ≥2，冻地后对面只剩钱包（通常 0）→ 充盈立即触发（场景⑦正证）；
@@ -27,7 +26,7 @@ namespace CardCore.AI
     /// · T1/T2 类固定序判定统一走 IsFirstOwnTurn（自己的第一个回合）——蓝在 P2 时全局第 2 回合同样走固定序；
     /// · 2026-11-30 v4 死代码清理：弹回/紊乱/冻结响应/沉默/易伤/减半/重放/信息轴/回响复制等控制轴评分、
     ///   响应窗（PickResponse）与目标排序分支全删——本卡组已无对应原子来源；
-    ///   保留潮痕碑 2 伤解场排序（DealDamage/Dormancy）与潮落洗碑选牌（ShuffleIntoDeck）。
+    ///   保留潮痕碑 2 伤解场排序（DealDamage/Dormancy）。
     /// </summary>
     public sealed class BlueControlStrategy : AiStrategy
     {
@@ -37,7 +36,7 @@ namespace CardCore.AI
         // ==================== 基础运转（2026-11-30 v4） ====================
         // 纯充盈节奏：各自第一个自己的回合=落满（每回合上限不变：全局 T1 最多 1 块、之后最多 2 块）
         //〔原「+蛰伏」随 2026-12-25 英雄技能退役删除〕；
-        // 之后铺到 5 地 → 5 费线打寒冬（付 3 剩 2＋冻对面全部地=立即充盈）；达不成充盈时潮起/潮落过牌喂养。
+        // 之后铺到 5 地 → 5 费线打寒冬（付 3 剩 2＋冻对面全部地=立即充盈）；达不成充盈时潮起过牌喂养。
         private readonly int[] _landTurnStamp = { -1, -1 };
         private readonly int[] _landCountAtTurnStart = { 0, 0 };
 
@@ -145,7 +144,7 @@ namespace CardCore.AI
 
         /// <summary>铺地节奏（2026-11-30 v4）：停手线 5（BlueLandStop）；每回合上限不变
         /// （2026-11-18 三段式：全局 T1 最多 1 块、T2 起最多 2 块）；潮起/深潭碑净 0 费作不了地
-        /// （全局规则，策略无需按名挡）；可作地的只有潮落(2)/寒冬(3)——寒冬余牌（手牌同名 ≥2）
+        /// （全局规则，策略无需按名挡）；可作地的只有寒冬(3)——寒冬余牌（手牌同名 ≥2）
         /// 吃 1 留 1，单张不作地（它是 5 费硬门槛的启动件，当肥料吃光就永远打不出）。</summary>
         public override bool ShouldLand(GameCore core, Player me, Card card)
         {
@@ -164,14 +163,11 @@ namespace CardCore.AI
             return base.ShouldLand(core, me, card);
         }
 
-        /// <summary>固定操作（2026-11-30 v4 四级序）：
-        /// ① **5 费立即寒冬**（没碑先落碑）——必须先于潮落：潮落花 2 费会把 5 费线打断成「付完 0」，
-        ///    丢失「付 3 剩 2＋冻地=立即充盈」（保命优先；潮落当年失去首效回收窗，2026-11-30 定案）；
-        /// ② 潮落首效回收：除外区（任一方）有卡时抢首张（回收窗要求它是本回合首个结算的效果；
-        ///    4 费/5 费无寒冬可打时照吃回收窗）；
-        /// ③ 5 地、达不成充盈、手里无寒冬 → 潮起过牌找寒冬；
-        /// ④ 潮起：任何碑（永久或临时复制）先落地，再打潮起；
-        /// ⑤ 没潮起：只清临时复制碑（回合末移除），永久碑留在手里不当废牌打。</summary>
+        /// <summary>固定操作（2026-11-30 v4 序；潮落首效回收步已于 2026-12-26 随回收整链删除）：
+        /// ① **5 费立即寒冬**（没碑先落碑）；
+        /// ② 5 地、达不成充盈、手里无寒冬 → 潮起过牌找寒冬；
+        /// ③ 潮起：任何碑（永久或临时复制）先落地，再打潮起；
+        /// ④ 没潮起：只清临时复制碑（回合末移除），永久碑留在手里不当废牌打。</summary>
         public override Card ForcePlayCard(GameCore core, Player me)
         {
             if (core?.TurnEngine == null || !ReferenceEquals(core.TurnEngine.TurnPlayer, me)) return null;
@@ -195,17 +191,7 @@ namespace CardCore.AI
                 return winter;
             }
 
-            // ② 潮落首效回收
-            // 2026-12-25 墓地整链移除：卡牌去向一律 Zone.Exile，原读 Zone.Graveyard 改读除外区。
-            bool anyExileCard = (core.ZoneManager.GetCards(me, Zone.Exile)?.Count ?? 0) > 0
-                             || (core.ZoneManager.GetCards(me.Opponent, Zone.Exile)?.Count ?? 0) > 0;
-            if (anyExileCard)
-            {
-                var chaoluo = hand.FirstOrDefault(c => c != null && CardNameOf(c) == "潮落" && playable(core, c));
-                if (chaoluo != null) return chaoluo;
-            }
-
-            // ③ 潮起过牌找寒冬
+            // ② 潮起过牌找寒冬
             if ((core.ElementPool.GetPooledCards(me)?.Count ?? 0) >= BlueLandStop && !CanOverflowTrigger(core, me)
                 && !hand.Any(c => c != null && CardNameOf(c) == "寒冬"))
             {
@@ -213,7 +199,7 @@ namespace CardCore.AI
                 if (drawTide != null) return drawTide;
             }
 
-            // ④ 潮起（碑先落地）
+            // ③ 潮起（碑先落地）
             var chaoshi = hand.FirstOrDefault(c => c != null && CardNameOf(c) == "潮起" && playable(core, c));
             if (chaoshi != null)
             {
@@ -222,7 +208,7 @@ namespace CardCore.AI
                 return chaoshi;
             }
 
-            // ⑤ 只清临时复制碑
+            // ④ 只清临时复制碑
             var tempStele = hand.FirstOrDefault(c => IsStele(c) && IsTemp(c) && playable(core, c));
             return tempStele;
         }
@@ -230,7 +216,7 @@ namespace CardCore.AI
         public override float CardPlayScore(GameCore core, Player me, Card card,
             Func<Card, bool> containsHarmfulAtom, Func<Card, float> totalCost)
         {
-            // 蓝套 2026-11-30 v4：只保留充盈轴——寒冬（5 费立即 2200）> 潮起/潮落过牌（有碑 1800）
+            // 蓝套 2026-11-30 v4：只保留充盈轴——寒冬（5 费立即 2200）> 潮起过牌（有碑 1800）
             // > 深潭碑（没碑 1500 先铺、有碑 −600 别叠）。控制轴/保护/重放/信息轴/回响复制评分随
             // 死代码清理删除（本卡组无对应原子来源）；寒冬不再吃「对面有战场单位」加分
             //（它冻的是地，不是生物）。
@@ -248,14 +234,11 @@ namespace CardCore.AI
             {
                 score += steleOnBoard ? -600f : 1500f;
             }
-            else if (HasBranchAtom(card, AtomicEffectType.DrawCard))   // 潮起/潮落
+            else if (HasBranchAtom(card, AtomicEffectType.DrawCard))   // 潮起
             {
                 score += steleOnBoard ? 1800f : 200f;
                 if (hand <= 4) score += 120f;
             }
-
-            if (HasBranchAtom(card, AtomicEffectType.ShuffleIntoDeck)
-                && CountExileMonuments(core, me) > 0) score += 300f; // 潮落回收碑的额外价值
 
             score += totalCost(card); // 与默认同向：大费先出（资源花光）
             return score;
@@ -280,16 +263,6 @@ namespace CardCore.AI
             foreach (var atom in ModeAtoms(card, 0))
                 if (atom != null && atom.Type == AtomicEffectType.EngineManaSurplus) return true;
             return false;
-        }
-
-        /// <summary>己方除外区里的碑数量——潮落洗回价值（碑阵续航靠「洗回→再抽→再下」；
-        /// 原读墓地，2026-12-25 墓地整链移除后改读 Zone.Exile，方法名随之更名）。</summary>
-        private static int CountExileMonuments(GameCore core, Player me)
-        {
-            int n = 0;
-            foreach (var c in core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>())
-                if (HasBranchAtom(c, AtomicEffectType.EngineManaSurplus)) n++;
-            return n;
         }
 
         /// <summary>潮痕碑 2 伤的目标（2026-11-18 用户定案）：**优先解场**——对方场上单位按攻击力
@@ -325,7 +298,7 @@ namespace CardCore.AI
                    && CountLands(core, me, ManaType.Blue) < BlueLandTarget;
         }
 
-        /// <summary>地牌锁色：能锁蓝恒锁蓝（引擎费灰由灰地承担，蓝地专供寒冬/潮落的蓝色费用）。</summary>
+        /// <summary>地牌锁色：能锁蓝恒锁蓝（引擎费灰由灰地承担，蓝地专供寒冬的蓝色费用）。</summary>
         public override ManaType? LandColorChoice(GameCore core, Player me, Card card)
         {
             var choices = ElementPoolSystem.GetLandColorChoices(card);
@@ -333,7 +306,7 @@ namespace CardCore.AI
         }
 
         /// <summary>铺地优先级（2026-11-30 v4）：可锁蓝且蓝地未到目标 → 10000 置顶；
-        /// 余牌寒冬作地 3000（低于潮落/蓝地补足——吃 1 留 1 的「余」张，ShouldLand 已保证同名 ≥2）。
+        /// 余牌寒冬作地 3000（吃 1 留 1 的「余」张，ShouldLand 已保证同名 ≥2）。
         /// 旧「冻结类控制 key 20000」随控制轴删除（IsControlKey 已删）。</summary>
         public override float LandPriority(GameCore core, Player me, Card card, Func<Card, float> totalCost)
         {
@@ -355,8 +328,9 @@ namespace CardCore.AI
 
         /// <summary>留手闸（2026-11-30 v4 简化）：自己的第一个回合全部留手（固定序=落满+蛰伏）；
         /// 寒冬只认「5 费立即充盈」（WinterPlayable）——4 费留手等第 5 块地/蛰伏攒临时费。
-        /// 旧「踩档带」留费公式、冻结响应留手、保护/重放/洗回牌库闸整段删除：本卡组只剩
-        /// 潮落(2)/寒冬(3) 两张非 0 费牌、无 instant 控制件，不再为对手回合响应留费。</summary>
+        /// 旧「踩档带」留费公式、冻结响应留手、保护/重放/洗回牌库闸整段删除；潮落也随
+        /// 2026-12-26 删除洗回/回收整链移除。本卡组只剩寒冬(3) 一张非 0 费牌、无 instant 控制件，
+        /// 不再为对手回合响应留费。</summary>
         public override bool ShouldHold(GameCore core, Player me, Card card)
         {
             if (IsFirstOwnTurn(core, me)) return true;
@@ -365,7 +339,6 @@ namespace CardCore.AI
             if (name == "寒冬")
                 return !WinterPlayable(core, me, card);   // 5 费立即才放行；4 费留手
 
-            if (HasBranchAtom(card, AtomicEffectType.ShuffleIntoDeck)) return false;       // 潮落：拿到就用
             if (CardHasAtom(core, card, AtomicEffectType.EngineManaSurplus)) return false; // 深潭碑：照常铺
             return false; // 潮起 0 费；本卡组其余无牌
         }
@@ -374,34 +347,13 @@ namespace CardCore.AI
         //（原条件：首回合固定发动 / 本回合达不成充盈且无寒冬时横置全部未横置地攒费）。
         // IsFirstOwnTurn / CanOverflowTrigger / HasPlayableWinter 仍被出牌序与 ShouldHold 读，保留。
 
-        /// <summary>法术目标预选（2026-11-30 v4）：只保潮落洗回——优先把**阵亡的碑**洗回牌库
-        ///（碑=引擎，抽回来才能续循环），其次才洗寒冬/潮落/潮起这类消耗品（名单=当前卡名，
-        /// 旧「回潮」退役）。旧「弹回 ReturnToHand」分支随控制件出组删除。</summary>
-        public override List<Entity> PickSpellTargets(GameCore core, Player me, Card card, int modeIndex)
-        {
-            if (HasBranchAtom(card, AtomicEffectType.ShuffleIntoDeck))
-            {
-                var exile = core.ZoneManager.GetCards(me, Zone.Exile) ?? new List<Card>(); // 原墓地（2026-12-25 改读除外区）
-                var picks = new List<Entity>();
-                foreach (var name in new[] { "寒冬", "潮落", "潮痕碑", "深潭碑", "潮起" })
-                {
-                    var c = exile.FirstOrDefault(x => x is IHasName n && n.CardName == name && !picks.Contains(x));
-                    if (c != null) picks.Add(c);
-                }
-                foreach (var c in exile)
-                {
-                    if (picks.Count >= 2) break;
-                    if (!picks.Contains(c)) picks.Add(c);
-                }
-                return picks;
-            }
-            return null;
-        }
+        // PickSpellTargets 的「洗回选牌」覆写已随 2026-12-26 第 1 组删除洗回/回收整链退役
+        //（原目标清单是已关闭的除外区→牌库通道）。
 
-        /// <summary>响应出牌/效果结算期目标排序（2026-11-30 v4 只保两轴）：
-        /// 潮痕碑 2 伤=优先解场（DealDamage→OrderDamageTargets）；蛰伏=截断到己方未横置地牌
-        ///（已横置的再蛰伏无收益，handler 也会跳过）。弹回/冻结/紊乱/回响复制/生命类分支随
-        /// 控制件出组删除（本卡组已无对应原子来源）。</summary>
+        /// <summary>响应出牌/效果结算期目标排序（2026-11-30 v4）：潮痕碑 2 伤=优先解场
+        ///（DealDamage→OrderDamageTargets）；蛰伏=截断到己方未横置地牌。
+        /// 弹回/冻结/紊乱/回响复制/生命类分支随控制件出组删除；弹回族本身亦于
+        /// 2026-12-26 第 1 组整链删除（本卡组已无对应原子来源）。</summary>
         public override List<Entity> OrderTargetCandidates(GameCore core, Player me, TargetSelectionRequest req)
         {
             var list = req?.Candidates;

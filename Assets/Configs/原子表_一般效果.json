@@ -1,8 +1,8 @@
-﻿[
+[
   {
     "ID": "a4b823fc",
     "TextHash": "a4b823fc",
-    "Domain": "双方战场:生物;双方战场:结界; 双方角色",
+    "Domain": "双方战场:生物;双方战场:建筑; 双方角色",
     "EnumName": "造成伤害",
     "DisplayName": "对{target}造成{value}点伤害",
     "EffectType": "DealDamage",
@@ -36,24 +36,6 @@
     ]
   },
   {
-    "ID": "af7bd26e",
-    "TextHash": "af7bd26e",
-    "Domain": "双方战场:生物; 双方角色",
-    "EnumName": "吸取",
-    "DisplayName": "吸取{target}{value}点生命（造成伤害并回复生命）",
-    "EffectType": "DrainLife",
-    "TargetFilter": null,
-    "Polarity": -1,
-    "MountKinds": "",
-    "Tags": "伤害产出族",
-    "ManaList": [
-      0,
-      1,
-      0,
-      0.5
-    ]
-  },
-  {
     "ID": "03c85bc4",
     "TextHash": "d9756250",
     "Domain": "双方牌库:卡",
@@ -73,10 +55,10 @@
   },
   {
     "ID": "43ac095e",
-    "TextHash": "61e1a892",
+    "TextHash": "a65d3c8b",
     "Domain": "双方手牌:卡",
     "EnumName": "弃牌",
-    "DisplayName": "从手牌中弃掉{target}",
+    "DisplayName": "从手牌将{target}弃至除外区",
     "EffectType": "DiscardCard",
     "TargetFilter": null,
     "Polarity": -1,
@@ -87,42 +69,6 @@
       0,
       3,
       0
-    ]
-  },
-  {
-    "ID": "c3673dae",
-    "TextHash": "aae02093",
-    "Domain": "双方战场:生物;双方战场:结界",
-    "EnumName": "弹回",
-    "DisplayName": "将{target}从场上返回手牌",
-    "EffectType": "ReturnToHand",
-    "TargetFilter": null,
-    "Polarity": -1,
-    "MountKinds": "",
-    "Tags": null,
-    "ManaList": [
-      0,
-      2,
-      0,
-      0
-    ]
-  },
-  {
-    "ID": "c03ef9fe",
-    "TextHash": "2c543330",
-    "Domain": "己方除外区:卡",
-    "EnumName": "回收",
-    "DisplayName": "从除外区回收{value}张卡回卡组",
-    "EffectType": "RecoverToDeck",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      0,
-      3
     ]
   },
   {
@@ -141,24 +87,6 @@
       5,
       0,
       0
-    ]
-  },
-  {
-    "ID": "9af09c90",
-    "TextHash": "979b9562",
-    "Domain": "双方除外区:卡",
-    "EnumName": "洗回",
-    "DisplayName": "将{target}洗入牌库",
-    "EffectType": "ShuffleIntoDeck",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      0,
-      1
     ]
   },
   {
@@ -199,7 +127,7 @@
   },
   {
     "ID": "473d915e",
-    "TextHash": "b79a3b11",
+    "TextHash": "852187a4",
     "Domain": "双方战场:生物",
     "EnumName": "激励",
     "DisplayName": "使{target}获得1点体力",
@@ -253,13 +181,13 @@
   },
   {
     "ID": "c3d65a3d",
-    "TextHash": "85fb1f07",
+    "TextHash": "b9326c91",
     "EnumName": "发动无效",
-    "DisplayName": "对方发动效果时连锁：使其发动的效果无效化（对方费用照付，效果不结算；发动次数照记）",
+    "DisplayName": "对方发动效果时连锁：使其发动的效果无效化",
     "EffectType": "NegateActivation",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": null,
+    "MountKinds": "不可组合",
     "Tags": null,
     "ManaList": [
       0,
@@ -270,13 +198,13 @@
   },
   {
     "ID": "f1cf5ce6",
-    "TextHash": "00e38fe5",
+    "TextHash": "10b20b7e",
     "EnumName": "效果无效",
-    "DisplayName": "对方效果结算时连锁：使其发动的效果无效化（对方费用照付，效果不结算）",
+    "DisplayName": "对方效果结算时连锁：使其发动的效果无效化",
     "EffectType": "NegateEffect",
     "TargetFilter": null,
     "Polarity": -1,
-    "MountKinds": null,
+    "MountKinds": "不可组合",
     "Tags": null,
     "ManaList": [
       0,
@@ -334,7 +262,7 @@
     "ManaList": [
       0,
       0,
-      12,
+      10,
       0
     ]
   },
@@ -358,10 +286,10 @@
   },
   {
     "ID": "70150d27",
-    "TextHash": "dd4b2698",
-    "Domain": "双方战场:结界; 双方战场:结界",
+    "TextHash": "72370c14",
+    "Domain": "双方战场:建筑",
     "EnumName": "摧毁",
-    "DisplayName": "摧毁{target}（仅结界）",
+    "DisplayName": "摧毁{target}（仅建筑）",
     "EffectType": "Smash",
     "TargetFilter": null,
     "Polarity": -1,
@@ -376,10 +304,10 @@
   },
   {
     "ID": "96155537",
-    "TextHash": "96155537",
-    "Domain": "双方战场:生物; 双方战场:结界; 双方元素池:卡",
+    "TextHash": "2fb9b92f",
+    "Domain": "双方战场:生物; 双方战场:建筑; 双方元素池:卡",
     "EnumName": "抹除",
-    "DisplayName": "将{target}从本局游戏中除去",
+    "DisplayName": "将{target}从本局游戏中抹除",
     "EffectType": "Erase",
     "TargetFilter": null,
     "Polarity": -1,
@@ -394,9 +322,9 @@
   },
   {
     "ID": "cab6ae97",
-    "TextHash": "391b47ed",
+    "TextHash": "c08a60cc",
     "EnumName": "成长",
-    "DisplayName": "地牌上限+{value}（无上限），并从卡组随机将{value}张卡横置加入绿元素池",
+    "DisplayName": "地牌上限+{value}（无上限），并从卡组随机将{value}张卡横置加入元素池",
     "EffectType": "IncreaseLandCap",
     "TargetFilter": null,
     "Polarity": 1,
@@ -412,7 +340,7 @@
   {
     "ID": "85b7e5ac",
     "TextHash": "d49541c9",
-    "Domain": "双方战场:生物; 双方战场:结界",
+    "Domain": "双方战场:生物; 双方战场:建筑",
     "EnumName": "回响",
     "DisplayName": "选择{target}，将{value}张具有一层遗忘指示物的复制加入手牌",
     "EffectType": "EchoCopy",
@@ -429,9 +357,9 @@
   },
   {
     "ID": "84136d36",
-    "TextHash": "6bc89fc0",
+    "TextHash": "eb8de4c1",
     "EnumName": "牺牲",
-    "DisplayName": "自行选择己方战场:生物; 己方战场:结界;己方元素池:卡规则放逐，每送墓一张卡，获得一点临时灰色元素（只能支付灰色费用）",
+    "DisplayName": "自行选择己方战场:生物; 己方战场:建筑;己方元素池:卡规则放逐，每送墓一张卡，获得一点临时灰色元素",
     "EffectType": "Sacrifice",
     "TargetFilter": null,
     "Polarity": 0,
@@ -446,7 +374,7 @@
   },
   {
     "ID": "9d6b3aef",
-    "TextHash": "5848518e",
+    "TextHash": "957e8ef0",
     "Domain": "双方战场:生物",
     "EnumName": "操控",
     "DisplayName": "改写{target}的持有者。永久改写控制权——弹回洗回回新主卡组手牌，死亡去新主除外区",
@@ -463,7 +391,7 @@
   },
   {
     "ID": "e81b5f7e",
-    "TextHash": "69964b35",
+    "TextHash": "c6630875",
     "Domain": "双方牌库:卡",
     "EnumName": "磨牌",
     "DisplayName": "将牌库顶的{value}张牌送入除外区",
@@ -476,24 +404,6 @@
       0,
       0,
       2,
-      0
-    ]
-  },
-  {
-    "ID": "831af31d",
-    "TextHash": "df31e8c5",
-    "Domain": "双方战场:生物;双方战场:结界",
-    "EnumName": "弹回牌库顶",
-    "DisplayName": "将{target}放回持有者牌库顶",
-    "EffectType": "BounceToTop",
-    "TargetFilter": null,
-    "Polarity": -1,
-    "MountKinds": "",
-    "Tags": null,
-    "ManaList": [
-      0,
-      3,
-      0,
       0
     ]
   },
@@ -587,23 +497,6 @@
     ]
   },
   {
-    "ID": "0da83d4b",
-    "TextHash": "0da83d4b",
-    "EnumName": "跳过结束阶段",
-    "DisplayName": "跳过对手的下个结束阶段（不可叠加）",
-    "EffectType": "SkipTurn",
-    "TargetFilter": null,
-    "Polarity": -1,
-    "MountKinds": "不可组合",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      3,
-      0
-    ]
-  },
-  {
     "ID": "0c2e45ba",
     "TextHash": "0c2e45ba",
     "EnumName": "跳过准备阶段",
@@ -673,9 +566,9 @@
   },
   {
     "ID": "f9848d5e",
-    "TextHash": "f9848d5e",
+    "TextHash": "12593c16",
     "EnumName": "静默",
-    "DisplayName": "隐秘宣言一个类别的卡，下个回合中对手使用的第一张卡与宣言类别一致，则发动的卡无效",
+    "DisplayName": "隐秘宣言一个类别的卡，下个回合中对手使用的第一张卡与宣言类别一致，则发动的卡无效（宣言会背新的相同原子的宣言覆盖）",
     "EffectType": "DeclareDeckTop",
     "TargetFilter": null,
     "Polarity": 1,
@@ -684,14 +577,14 @@
     "ManaList": [
       0,
       0,
-      1,
+      2,
       0
     ]
   },
   {
     "ID": "2cca9b23",
     "TextHash": "03a64775",
-    "Domain": "双方战场:生物;双方战场:结界; 双方角色",
+    "Domain": "双方战场:生物;双方战场:建筑; 双方角色",
     "RefDomain": "己方战场:生物",
     "RefPick": "Cast",
     "RefRequired": true,
@@ -732,7 +625,7 @@
   {
     "ID": "247c2ae1",
     "TextHash": "083d361f",
-    "Domain": "对方战场:结界;对方战场:生物; 对方角色",
+    "Domain": "对方战场:建筑;对方战场:生物; 对方角色",
     "RefDomain": "己方战场:生物; 己方角色",
     "RefFilter": "Armored",
     "RefPick": "Cast",
@@ -753,10 +646,10 @@
   },
   {
     "ID": "c336be8f",
-    "TextHash": "c336be8f",
+    "TextHash": "05decdc9",
     "Domain": "双方战场:生物",
     "EnumName": "封印",
-    "DisplayName": "将{target}封印为对手的地牌，按其最高费用放入对应地牌格（不能对0费单位使用）",
+    "DisplayName": "将{target}封印为对手的地牌，按其最高费用放入对应地牌格（不能对无法作为地牌的卡使用）",
     "EffectType": "SealUnit",
     "TargetFilter": "Landable",
     "Polarity": -1,
@@ -770,28 +663,10 @@
     ]
   },
   {
-    "ID": "b5998037",
-    "TextHash": "b5998037",
-    "Domain": "双方战场:生物",
-    "EnumName": "攻守互换",
-    "DisplayName": "将{target}的攻击力与生命值上限互换",
-    "EffectType": "SwapPowerLife",
-    "TargetFilter": null,
-    "Polarity": 0,
-    "MountKinds": "不可作为连接光环,不可随机",
-    "Tags": null,
-    "ManaList": [
-      1,
-      0,
-      0,
-      0
-    ]
-  },
-  {
     "ID": "b55fddb8",
     "TextHash": "b55fddb8",
-    "Domain": "双方战场:结界",
-    "EnumName": "耐久增加",
+    "Domain": "双方战场:建筑",
+    "EnumName": "维修",
     "DisplayName": "为{target}增加{value}点耐久",
     "EffectType": "AddDurabilityUp",
     "TargetFilter": null,
@@ -807,48 +682,14 @@
   },
   {
     "ID": "8d37285d",
-    "TextHash": "b5133162",
+    "TextHash": "10660ce4",
     "EnumName": "蛰伏",
-    "DisplayName": "横置己方元素池:卡且不产生元素，每横置一张地牌，自己的下个准备阶段获得1点临时灰色元素（只能支付灰色费用）",
+    "DisplayName": "横置己方元素池:卡且不产生元素，每横置一张地牌，自己的下个准备阶段获得1点临时灰色元素",
     "EffectType": "Dormancy",
     "TargetFilter": null,
     "Polarity": 0,
     "MountKinds": "不可组合",
     "Tags": null,
     "ManaList": null
-  },
-  {
-    "ID": "a7f3c1d9",
-    "TextHash": "43c54fa3",
-    "EnumName": "效果的发动不会被无效",
-    "DisplayName": "与并列原子组成的效果：发动不会被无效化",
-    "EffectType": "NegateActivationImmune",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "仅并列",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      1,
-      0
-    ]
-  },
-  {
-    "ID": "b2e94f60",
-    "TextHash": "12575aa4",
-    "EnumName": "效果的执行不会被无效",
-    "DisplayName": "与并列原子组成的效果：执行（结算）不会被无效化",
-    "EffectType": "NegateEffectImmune",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "仅并列",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      1,
-      0
-    ]
   }
 ]

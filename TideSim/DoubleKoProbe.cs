@@ -10,8 +10,8 @@ namespace TideSim
     /// 双杀=平局 探针（2026-12-23 P4，Tide_无效设计检查「双杀→先手负只在设计文稿里」）：
     /// ① 双方同时归 0 → SBA 同批双 ZeroLife → GameOverEvent{Winner=null, Reason=Draw}（不分先后手、不宣判亡语）；
     /// ② 单方归 0 照旧宣判→亡语宣告对手胜（LifeZero/EffectVictory）——平局不误伤；
-    /// ③ 复生救回一方 → 另一方照旧宣判（复生闸先于平局计数）；
-    /// ④ 兜底口同口径：CheckLifeGameOver 双亡=平局。
+    /// ③ 兜底口同口径：CheckLifeGameOver 双亡=平局。
+    /// （原「复生救回一方」③ 已随 2026-12-26 第 1 组删除复生机制移除。）
     /// 用法：dotnet run --project TideSim -- --double-ko-probe
     /// </summary>
     internal static class DoubleKoProbe
@@ -65,26 +65,13 @@ namespace TideSim
                     $"② 兜底判负后 P1 胜（Reason={_lastOver?.Reason}）——平局不误伤单杀");
                 Teardown();
 
-                // ③ 复生救回 P2 → 只剩 P1 归零 → 只宣判 P1（复生闸先于平局计数）
-                _lastOver = null;
-                core = Setup();
-                core.Player1.Life = 0;
-                core.Player2.Life = 0;
-                core.Player2.AddCounters(CounterRules.RebornCounter, 1, core.Player2);
-                core.SBAEngine.CheckAndExecute();
-                Assert(core.Player2.Life > 0, $"③ 复生消耗后 P2 回血（实际 {core.Player2.Life}）");
-                Assert(_lastOver == null || !_lastOver.IsDraw, "③ 不判平局");
-                Assert(core.SBAEngine.IsProclaimed(core.Player1) && !core.SBAEngine.IsProclaimed(core.Player2),
-                    "③ 只宣判 P1");
-                Teardown();
-
-                // ④ 兜底口：CheckLifeGameOver 双亡=平局（internal 口经反射调）
+                // ③ 兜底口：CheckLifeGameOver 双亡=平局（internal 口经反射调）
                 _lastOver = null;
                 core = Setup();
                 core.Player1.Life = 0;
                 core.Player2.Life = 0;
                 checkGameOver?.Invoke(core, null);
-                Assert(_lastOver != null && _lastOver.IsDraw, "④ CheckLifeGameOver 双亡 → 平局");
+                Assert(_lastOver != null && _lastOver.IsDraw, "③ CheckLifeGameOver 双亡 → 平局");
                 Teardown();
             }
             finally

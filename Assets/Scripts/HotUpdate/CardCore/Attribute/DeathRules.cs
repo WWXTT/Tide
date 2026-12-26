@@ -18,14 +18,14 @@ namespace CardCore.Attribute
     ///   原「吞噬」行 2026-10-09 改纯消灭——消灭原子（EffectType=Devour）同走本死因；
     ///   摧毁 Smash=无生命直毁不经本表，但处理器显式走 IsShielded 同拦——
     ///   2026-10-09 三口裁定：不灭免疫=剧毒/消灭/摧毁）
-    /// · 湮灭：彻底移除，死亡，不可被复活，直接送到除外区
+    /// · 湮灭：彻底移除，死亡，直接送到除外区（复生 2026-12-26 已整链删除）
     ///
     /// ── 非死亡移除族（不触发死亡，不经本决策表）────────────────────
     /// · 牺牲（2026-11-03 改版）：以角色为目标，持有者自选 {value} 个场上单位（生物+建筑+
     ///   地牌）规则送墓，每个 +1 临时灰元素（SacrificeHandler；2026-12-23 D1 前为彩）——非效果死亡，
     ///   不发 CardDestroyEvent
-    /// · 弹回：移回手牌        · 变形：变成其他卡
-    /// · 放逐：移动到除外区    · 相位：暂移除外区，回归时无格则触发死亡
+    /// · 变形：变成其他卡      · 放逐：移动到除外区
+    /// · 相位：暂移除外区，回归时无格则触发死亡（弹回/回手 2026-12-26 已整链删除）
     /// · 封印：翻面覆盖占格，效果无效，卡不可成为目标、封印格可作为目标
     ///   （封印需要「卡与格子两种目标」的目标系统扩展——未实装，定案先记录）
     /// </summary>
@@ -44,9 +44,9 @@ namespace CardCore.Attribute
         // ── 效果死亡族（神佑全拦；湮灭另改葬除外区）──
         // Poison（剧毒）/Sacrifice（牺牲）/Devour（吞噬）三死因已分别随 2026-10-08 剧毒转关键词、
         // 2026-10-09 牺牲/吞噬转直送非死亡退役（零调用方）——枚举位已随 2026-10-30 枚举收拢删除。
-        /// <summary>消灭：效果死亡，默认进墓（不灭拦）</summary>
+        /// <summary>消灭：效果死亡，直送除外区（不灭拦）</summary>
         DestroyEffect,
-        /// <summary>湮灭：彻底移除，死亡，不可被复活，直送除外区</summary>
+        /// <summary>湮灭：彻底移除，死亡，直送除外区（复生已删，无死亡替代）</summary>
         Annihilate,
     }
 
@@ -64,7 +64,7 @@ namespace CardCore.Attribute
     /// │ 护盾＼死因    │ DamageLethal │ DestroyEffect │ Annihilate│ 归零族其余 │
     /// ├─────────────┼──────────────┼──────────────┼───────────┼───────────┤
     /// │ 不灭          │      ✗       │      ✓       │     ✗     │     ✗     │
-    /// │ 复生（替代）   │      所有死因消耗回场；唯湮灭不可复活              │
+    /// │（复生行已删）  │      2026-12-26 第 1 组：复生死亡替代整链退役            │
     /// └─────────────┴──────────────┴──────────────┴───────────┴───────────┘
     ///
     /// 新护盾/新死因 = 加一行/一列注册，不改既有代码（OCP）；
@@ -96,7 +96,7 @@ namespace CardCore.Attribute
 
         /// <summary>
         /// 死亡全流程（效果驱动路径的统一入口）：护盾判定 →
-        /// 复生替代（湮灭不可复活）→ CardDestroyEvent（Reason 按死因映射，经路由发布——
+        /// CardDestroyEvent（Reason 按死因映射，经路由发布——
         /// OnDeath 触发时点可见）→ 按持有者送除外区（2026-12-25 定稿版：墓地移除，一切死亡统一
         /// 进 Exile；战场原格留纯视觉残骸由 View 层承担；移区再发离场事件）。
         /// true = 已死亡离场。
@@ -122,13 +122,9 @@ namespace CardCore.Attribute
 
             card.IsAlive = false;
             Effects.ChargeSystem.Interrupt(GameCore.Instance, card, "蓄力者被击杀"); // 蓄力打断（2026-12-25 定稿版）
-            // 归因消费：进入死亡流程即清档（含复生替代——回场后死亡需重新归因，不沿尸旧来源）
+            // 归因消费：进入死亡流程即清档（不沿旧来源）
             card._pendingDeathCause = null;
             card._pendingDeathSource = null;
-
-            // 复生：死亡替代（1 血回场，消耗 1 层复生指示物——多层=多次替代；2026-10-19 起回场不耗体）——湮灭不可被复活
-            if (cause != DeathCause.Annihilate && KeywordRules.TryReborn(card))
-                return false;
 
             // 销毁前定格区域（2026-11-04 日志口径）：战报延迟渲染，此刻不记就只剩除外区
             var from = card.GetZone();
@@ -198,7 +194,7 @@ namespace CardCore.Attribute
             => !card._delayedDeath
                && RuleAuraSystem.ScopeHits(RuleAuraComponents.DelayedDeathAura, card.GetController());
 
-        /// <summary>登记待死条目并存活恢复（镜像复生口径）：伤害/归零路径进本口时卡已标死
+        /// <summary>登记待死条目并存活恢复：伤害/归零路径进本口时卡已标死
         ///（IsAlive=false/生命≤0）→ 回 1 血存活（否则 SBA 泵仍见尸体反复送葬）；消灭/湮灭路径
         ///（卡还活着）保持现血。归因档清空——到点死亡经条目重新归因（Source=原死亡来源）。</summary>
         private static void TryDelayDeath(Card card, DeathCause cause, Entity source, ManaType? effectTint)
@@ -231,7 +227,7 @@ namespace CardCore.Attribute
 
         /// <summary>回合末消费（GameCore.OnTurnEnded 调）：登记于更早回合的条目到点执行死亡
         ///（原死因/原来源归因，走 TryKill 常规流程——标记在位不再改写）；卡已离场/死亡/不在战场
-        /// （被弹回/被移除等——标记经换区钩已清）→ 撤销条目。</summary>
+        /// （被移出战场等——标记经换区钩已清）→ 撤销条目。</summary>
         public static void OnTurnEndDelayedDeaths(int turnNumber)
         {
             if (_delayedDeaths.Count == 0) return;
@@ -254,7 +250,7 @@ namespace CardCore.Attribute
         }
 
         /// <summary>换区钩（ZoneContainer.OnCardMoved 直调，发动区豁免由调用方把关）：
-        /// 离开战场（弹回/入墓/除外等）= 不再待死——清标记并撤销条目；再入场是新的一命可再延迟。</summary>
+        /// 离开战场（入除外区等）= 不再待死——清标记并撤销条目；再入场是新的一命可再延迟。</summary>
         public static void OnZoneChanged(Card card)
         {
             if (card == null || !card._delayedDeath) return;

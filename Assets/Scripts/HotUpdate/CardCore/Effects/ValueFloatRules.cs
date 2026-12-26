@@ -27,7 +27,6 @@ namespace CardCore.Effects
             { KeywordRules.FreezeCounter, "冻结" },
             { CounterRules.VulnerableCounter, "易损" },
             { CounterRules.DurabilityCounter, "耐久" },
-            { CounterRules.RebornCounter, "复生" },
             { CounterRules.StealthCounter, "潜行" },
             { CounterRules.SpellShieldCounter, "法术护盾" },
             { CounterRules.RetaliationCounter, "荆棘" },

@@ -78,8 +78,9 @@ namespace CardCore.AI.NeuralEnv
                 _steps = _unmatched = _attemptsFailed = 0;
                 _greenCycleTested = false;   // 2026-11-29：执行器验证「每局最多一次」，须按局复位
                 _gateTurn[0] = _gateTurn[1] = -1;
-                _p1Genel = deck1?.Count(cd => cd != null && cd.CardName == "归根") ?? 0;
-                _p2Genel = deck2?.Count(cd => cd != null && cd.CardName == "归根") ?? 0;
+                // 归根已于 2026-12-26 第 1 组删除：旧 Genel 判据/日志键保留，计数恒 0。
+                _p1Genel = 0;
+                _p2Genel = 0;
                 _bin = new BinaryWriter(new FileStream(Path.Combine(OutputDir, $"bc_{_gameId}.bin"),
                     FileMode.Create, FileAccess.Write, FileShare.Read));
             }
@@ -171,16 +172,11 @@ namespace CardCore.AI.NeuralEnv
                         if (!ok)
                         {
                             // 2026-11-29 失败诊断：牺牲成功而归根失败时，看「归根行还在不在」与「谁的回合/什么阶段」
+                            // 2026-12-26 第 1 组：归根卡删除 → 旧诊断字段恒 rows=0 / cost=-1。
                             var en3 = new LegalActionEnumerator();
                             en3.Enumerate(core, me);
-                            int genelRows = en3.Actions.FindAll(x =>
-                                x.Type == TideActionType.PlayCard && x.Card != null &&
-                                x.Card.ID == LegalActionEnumerator.GreenReturnCardId).Count;
+                            int genelRows = 0;
                             float genelCost = -1f;
-                            for (int k = 0; k < en3.Actions.Count; k++)
-                                if (en3.Actions[k].Type == TideActionType.PlayCard && en3.Actions[k].Card != null &&
-                                    en3.Actions[k].Card.ID == LegalActionEnumerator.GreenReturnCardId)
-                                { genelCost = en3.Features[k * TideObservation.NAction + 5]; break; }
                             ProbeLog($"[GreenCycleFail] rowsAfter={en3.Actions.Count} genelRows={genelRows} " +
                                 $"genelCost={genelCost} phase={core.TurnEngine.CurrentPhase?.Phase} " +
                                 $"meIsTurnPlayer={ReferenceEquals(core.TurnEngine.TurnPlayer, me)} " +
@@ -220,14 +216,14 @@ namespace CardCore.AI.NeuralEnv
         }
 
         /// <summary>出牌（PlayBestAffordableCard / 战前法术）：成功才落标签。
-        /// TIDE_KEY_PROBE=1 时把关键牌（归根/阿格洛斯/沃土/小精灵）的出牌记到 probe 日志（T5 线验收用）。</summary>
+        /// TIDE_KEY_PROBE=1 时把关键牌（阿格洛斯/沃土/小精灵）的出牌记到 probe 日志（T5 线验收用；归根已删）。</summary>
         public static void CommitPlayCard(Pending p, Player me, Card card, int mode,
             List<Entity> targets, bool success)
         {
             if (Environment.GetEnvironmentVariable("TIDE_KEY_PROBE") == "1" && card != null)
             {
                 var nm = ScriptActionProbe.CardNameOf(card) ?? card.ID;
-                if (nm == "归根" || nm == "系命者 阿格洛斯" || nm == "沃土" || nm == "小精灵")
+                if (nm == "系命者 阿格洛斯" || nm == "沃土" || nm == "小精灵")
                     ProbeLog($"[Key] g={_gameId} turn={(p != null ? p.Turn : -1)} seat={SeatOf(me)} " +
                              $"card={nm} ok={success}");
             }
@@ -433,15 +429,8 @@ namespace CardCore.AI.NeuralEnv
         private static string Names(List<Card> cards)
             => cards == null ? "" : string.Join("、", cards.ConvertAll(c => ScriptActionProbe.CardNameOf(c) ?? "?"));
 
-        /// <summary>2026-11-29 执行器验证用：某区里「归根」张数（按 CardName 计，与探针同式）。</summary>
-        private static int CountGenel(List<Card> cards)
-        {
-            if (cards == null) return -1;
-            int n = 0;
-            foreach (var c in cards)
-                if (c != null && (ScriptActionProbe.CardNameOf(c) ?? "") == "归根") n++;
-            return n;
-        }
+        /// <summary>2026-11-29 执行器验证用：原「归根」张数（该卡 2026-12-26 已删，查询恒 0；空列表仍返回 -1 的旧哨值）。</summary>
+        private static int CountGenel(List<Card> cards) => cards == null ? -1 : 0;
 
         private static int OwnTurnOf(Player p, int turn)
             => ReferenceEquals(p, GameCore.Instance.Player1) ? (turn + 1) / 2 : turn / 2;

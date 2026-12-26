@@ -30,9 +30,9 @@ namespace CardCore.Attribute.Handlers
     /// - 在场按生物规则，离场即出局（2026-10-12 推翻 2026-10-10「生成后完全按生物规则」口径——
     ///   当年为让衍生物填平快攻地牌缺口而让渡，地牌经济改版后衍生物不进地牌，理由消失）：
     ///   入场即可用（2026-10-17 取消体力入场）/回合恢复体力/攻守能力/触发式/被指在场期间全同普通生物；每只挂 1 层遗忘
-    ///  （TempCounter 生效自减）——离场（死亡/弹回/洗回）后于持有者回合末从游戏中移除，
+    ///  （TempCounter 生效自减）——离场（死亡等）后于持有者回合末从游戏中移除，
     ///   不滞留墓地（表行「并赋予一层遗忘指示物」就此兑现）；
-    ///   不作地牌（CanServeAsLand 拒绝 IsToken——2026-10-03 反白嫖定案，弹回手牌也不可入元素池）。
+    ///   不作地牌（CanServeAsLand 拒绝 IsToken——2026-10-03 反白嫖定案，入手的衍生物也不可入元素池）。
     ///
     /// 落战场的进场事件（Source=TokenSpawned）与触发式注册由 TryAddToBattlefield 统一出口承担；
     /// 入手走区域容器（禁止 Player.AddToHand 旧列表），非抽牌入手（IsDraw=false）喂 NonDrawDrawAccum。
@@ -185,7 +185,7 @@ namespace CardCore.Attribute.Handlers
 
             int count = effect.Value <= 0 ? 1 : effect.Value;
             // 2026-10-05 落区写死定案：衍生物恒落战场（组合层 SummonDropZone 三档退役——
-            // 临时卡类落手牌、毁灭/除外/弹回/洗回去向原生固定，均不经组合层落区）。
+    // 临时卡类落手牌、毁灭/除外去向原生固定，均不经组合层落区；弹回/洗回已于 2026-12-26 删除）。
             // 2026-12-14：声明期/触发式落位窗判定「战场已满」时 SummonToExile=true——按规则
             // 「还尝试入场的生物直接进入除外区」（2026-12-25 定稿版：墓地移除），不弹选格、不取消召唤。
             bool summonToGrave = context.Interaction != null && context.Interaction.SummonToExile;

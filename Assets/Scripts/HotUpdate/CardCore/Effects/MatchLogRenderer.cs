@@ -17,7 +17,7 @@ namespace CardCore
     /// 角色实体=【己方/对方角色】——本地局人类恒 P1）。
     ///
     /// 信息可见性原则：抽牌只报数量（抽到的卡是私有信息，战报不指名）；起手逐张由 GameStart
-    /// 开局块（导出口径）呈现；效果获得的公开区来卡（回手/弃置等）指名。
+    /// 开局块（导出口径）呈现；效果获得的公开区来卡（来自除外区等）指名。
     ///
     /// 出行过滤决策（null=不出行，附录统计仍可见原始类型）：
     /// - CardZoneChange：区域流转已由入场/离场/打出/弃置等专门行呈现（去重）；
@@ -38,7 +38,7 @@ namespace CardCore
         /// <summary>数值关键词白名单（2026-11-13 P1 附录 A 扩表）：有数值产出的 KeywordAppliedEvent
         /// 才出行——消耗/回复/放大类 Detail 自带数值与去向；其余关键词仍由结先行覆盖（防刷屏口径不变）。
         /// 覆盖：防护三消耗（圣盾/护甲/坚韧）+ 易损 + 反噬二（荆棘/报复）+ 回复二（吸血/系命）
-        /// + 病原体 + 复生 + 法术护盾 + 潜行失效 + 生命锁 + 破败/放血光环 + 重放 + 旧三样
+        /// + 病原体 + 法术护盾 + 潜行失效 + 生命锁 + 破败/放血光环 + 重放 + 旧三样
         ///（守护/运势/耐久）。毒素发作不入（回合末 TurnEndCounterSummaryEvent 汇总行承载，防双行）。</summary>
         private static readonly HashSet<string> NumericKeywordWhitelist = new HashSet<string>
         {
@@ -56,7 +56,6 @@ namespace CardCore
             KeywordRules.Lifesteal,
             KeywordRules.Lifelink,
             KeywordRules.Pathogen,
-            CounterRules.RebornCounter,
             CounterRules.SpellShieldCounter,
             CounterRules.StealthCounter,
             "延时保护",
@@ -77,7 +76,6 @@ namespace CardCore
             CounterRules.VulnerableCounter,
             KeywordRules.Lifesteal,
             KeywordRules.Lifelink,
-            CounterRules.RebornCounter,
             CounterRules.SpellShieldCounter,
             CounterRules.StealthCounter,
         };
@@ -199,17 +197,13 @@ namespace CardCore
                 case CardZoneChangeEvent:
                     return Empty; // 去重（专门行已呈现）
 
-                // ==== 区域移动全景（B1 补缺：弃置/磨牌/除外/回手/洗回） ====
+                // ==== 区域移动全景（B1 补缺：弃置/磨牌/除外；回手/洗回 2026-12-26 第 1 组整链删除） ====
                 case CardDiscardEvent disc:
                     return new Line($"{Who(disc.Player, isSelf)} 弃置 {Name(disc.Card)}", "log-line--card");
                 case CardMillEvent mill:
                     return new Line($"{Who(mill.Player, isSelf)} 磨牌 {Name(mill.Card)}（牌库顶入除外区）", "log-line--card");
                 case CardExileEvent exile:
                     return new Line($"{Name(exile.Card)} 被除外（来自 {ZoneZh(exile.FromZone)}）", "log-line--card");
-                case CardReturnToHandEvent ret:
-                    return new Line($"{Name(ret.Card)} 回到手牌", "log-line--card");
-                case CardShuffleIntoDeckEvent shuf:
-                    return new Line($"{Name(shuf.Card)} 洗入牌库", "log-line--card");
                 case TokenCreatedEvent token:
                     return new Line($"{Who(token.Controller, isSelf)} 生成衍生物 {Name(token.Card)}（{ZoneZh(token.DropZone)}）",
                         "log-line--card");

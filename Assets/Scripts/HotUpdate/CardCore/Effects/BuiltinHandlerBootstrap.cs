@@ -32,7 +32,7 @@ namespace CardCore
                 new DrawCardHandler(),
                 // 回响（2026-10-07 关键词→普通效果改版）：复制施放卡入手（完全复制，连锁保留）
                 new EchoCopyHandler(),
-                new ReturnToHandHandler(),
+                // ReturnToHandHandler 已随 2026-12-26 第 1 组（删回手/弹回）退役
                 new FreezeHandler(),
                 // 蛰伏（2026-11-18 蓝技能改版）：横置己方池地不产元素，下个自己准备阶段每张
                 // 兑现 1 点临时灰元素（ElementPool.OnTurnStart 发款；2026-12-23 D1 前为彩）
@@ -46,19 +46,15 @@ namespace CardCore
                 // 终局原子（2026-09-15：宣告胜利——亡语「对手获得胜利」载体）
                 new DeclareVictoryHandler(),
 
-                // 第一批补齐 — 伤害类（PierceDamageHandler 已删 2026-10-31：穿透档整体退役）
-                new DrainLifeHandler(),
+                // 第一批补齐 — 伤害类（PierceDamageHandler 已删 2026-10-31；DrainLifeHandler 2026-12-26 随表行 af7bd26e 删除）
                 // PoisonHandler 已删（2026-10-08 剧毒转关键词 GrantVenom）
 
                 // 第一批补齐 — 卡牌移动 / 牌库
                 new DiscardCardHandler(),
                 new ExileHandler(),
-                new ShuffleIntoDeckHandler(),
                 new SearchDeckHandler(),
-                new BounceToTopHandler(),
-                new BounceToBottomHandler(),
-                new RecoverToDeckHandler(),
-                // 除外回收（2026-10-29 阶段3a；2026-11-10 改版回牌库）：除外区目标卡洗回持有者牌库（域=己方除外区）
+                // ShuffleIntoDeck / BounceToTop / BounceToBottom / RecoverToDeck（含旧除外回收）
+                // 已于 2026-12-26 第 1 组整链删除——注册同批退役
                 new LookAtTopCardsHandler(),
 
                 // 第一批补齐 — 状态变更
@@ -68,8 +64,7 @@ namespace CardCore
                 new SetPowerHandler(),
                 new SetLifeHandler(),
                 new SetCostHandler(),
-                // 攻守互换（2026-11-09 新增，蓝2）：攻击力与生命值上限两值互换——Set 系同款直写口径
-                new SwapPowerLifeHandler(),
+                // 攻守互换（SwapPowerLife，2026-11-09 新增）已于 2026-12-26 随表行 b5998037 整链删除
                 new ModifyCostHandler(),
 
                 // 信息族 — 强夺（宣言卡名夺对手手牌）/ 窃取（宣言卡名夺对手牌库·2026-10-31）/
@@ -92,10 +87,9 @@ namespace CardCore
                 //——触发口=KeywordRules.ApplyDamage 尾段
                 new GrantRetaliationHandler(),
 
-                // 圣盾/复生/潜行（2026-10-08 指示物化）：GrantXxx 原子类型与 refId 不变，
+                // 圣盾/潜行（2026-10-08 指示物化；复生 2026-12-26 整链删除）：GrantXxx 原子类型与 refId 不变，
                 // 执行改挂对应指示物层（每层一份、事件消耗），退出关键词处理器族
                 new GrantDivineShieldHandler(),
-                new GrantRebornHandler(),
                 new GrantStealthHandler(),
                 // 法术护盾（2026-10-09 指示物化收官）：同上——执行改挂 SpellShieldCounter 层，
                 // ConsumeSpellShields 效果执行前置过滤逐层消耗
@@ -115,7 +109,7 @@ namespace CardCore
                 new AddPowerDownHandler(),
                 new AddLifeUpHandler(),
                 new AddLifeDownHandler(),
-                // 耐久增加（2026-11-03 新增，蓝0.5/层）：无生命单位（建筑/装备）耐久池 +value 层
+                // 维修（原耐久增加，2026-11-03 新增，蓝0.5/层；EnumName 已随表改名）：无生命单位（建筑/装备）耐久池 +value 层
                 new AddDurabilityUpHandler(),
                 // 永久攻血四轴（2026-11-02 拆分定案，原双属性±X/±X 两行退役）：单轴直写字段——跨区保留、净化不清
                 new AddPermanentPowerUpHandler(),

@@ -34,7 +34,7 @@ namespace CardCore
     /// ■ 不变量：Polarity != 0 的效果，最终受体轴必须单侧——p&gt;0 → 己方侧、p&lt;0 → 对方侧，
     ///   最终 Axis 不得残留任何 Both selector（2026-11-30 2.5c kinds 退场——原「显式 kinds 收窄/
     ///   双侧集 [9,10]」机制已删，单侧不变量只由极性折叠承担）；Polarity == 0 允许双方（占卜/展示）。
-    ///   （洗回缺省作用侧=己方即由 p=+1 自然落得，禁止任何 refId/枚举特判。）
+    ///   （旧洗回已随 2026-12-26 第 1 组删除；等价的正极性缺省作用侧折叠仍适用于抽卡等原子，禁止 refId/枚举特判。）
     /// ■ 豁免（不纳入不变量）：范围光环/连接光环行不产目标轴（方向由 RuleAuraScope 承载）；
     ///   RefDomain 参照轴独立（参照行 receptor 轴按行 Domain 产轴，极性折叠照常——entry.kinds 已退场）；
     ///   代价 payload 锁侧走 CostDerivationService.PayloadCostDomain（wantEnemy 口径，单侧原样）。

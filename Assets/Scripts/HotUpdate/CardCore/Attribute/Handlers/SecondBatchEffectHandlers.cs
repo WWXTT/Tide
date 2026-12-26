@@ -53,8 +53,8 @@ namespace CardCore.Attribute.Handlers
             card.SetZone(Zone.Battlefield);
 
             // 2026-09-13 定案（控制权第三档=改写持有者）：永久控制换手同时**改写 owner**——
-            // 此后弹回/洗回回持有者的卡组手牌、死亡去持有者的墓地（临时档不改写：到期归还，
-            // 弹回死亡仍回原持有者）。
+            // 此后死亡去持有者的除外区（临时档不改写：到期归还；弹回/洗回 2026-12-26 已删，
+            // 墓地 2026-12-25 已改除外区）。
             if (permanent)
                 card._owner = newController;
 
@@ -412,7 +412,8 @@ namespace CardCore.Attribute.Handlers
     /// <summary>额外回合（2026-10-29 阶段3a 表行补齐 7da143c9——蓝9「额外回合」，此前长期能力侧
     /// 无表行不可配置）：TurnEngine.GrantExtraTurn 只对当前回合玩家挂起额外回合
     ///（2026-11-02 表行补「不可叠加」：至多挂起一个，同回合多次发动不累积；额外回合中
-    /// 再次发动照常串行接续），非当前回合玩家静默忽略。</summary>
+    /// 再次发动照常串行接续），非当前回合玩家静默忽略。
+    /// ⚠ 2026-12-26 用户裁定：**高危、与现有框架有冲突，不删，仅注释**（现行表行 5756fa58「额外回合」）。</summary>
     public class TakeExtraTurnHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.TakeExtraTurn;
@@ -440,6 +441,10 @@ namespace CardCore.Attribute.Handlers
     /// 结果重复（都是让对方少一个/自己多一个回合），故废弃。Standby 只跳其下回合准备阶段自动化
     /// （抽牌/重置/地牌推进，与 ITurnStartInterceptor 同口）；Main 只跳主要阶段（准备后直进
     /// 结束，无出牌/攻击窗口）；End 只跳结束阶段（进入即折返下一回合，不发 TurnEndEvent）。</summary>
+    /// <remarks>⚠ 2026-12-26 用户裁定（高危·与现有框架有冲突·仅注释）：本 handler 承载的
+    /// 心智冻结（旧共享类型 SkipTurn + Whole/操控回合锁）、跳过准备阶段（Standby）、跳过主要阶段（Main）
+    /// 均保留表行、handler 与运行时行为不改；跳过结束阶段（End）同样高危仅注释，其原子表行 0da83d4b
+    /// 已按用户指令删除，handler/枚举代码暂留不删。</remarks>
     public class SkipTurnHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.SkipTurn;
@@ -516,6 +521,8 @@ namespace CardCore.Attribute.Handlers
                 new LifeLossHandler(),
 
                 // 特殊
+                // ⚠ 2026-12-26 用户裁定：额外回合 / 心智冻结 / 跳过主要阶段 / 跳过准备阶段 / 跳过结束阶段
+                // 高危、与现有框架有冲突——仅注释；跳过结束阶段表行已删但以下 handler 注册与运行时行为暂留。
                 new TakeExtraTurnHandler(),
                 new SkipTurnHandler(),
                 // 阶段D（2026-10-31）EffectType 唯一化：跳过三相位新型别名注册（同一 handler 分派）

@@ -147,11 +147,7 @@ namespace CardCore.AI
             if (atom == AtomicEffectType.DiscardCard)
                 return list.OrderBy(e => e is Card c ? DiscardKeepScore(NameOf(c)) : 0f).ToList();
 
-            // 回收（归根）：核心组件 > 小精灵 > 成长 > 其他
-            if (atom == AtomicEffectType.RecoverToDeck)
-                return list.OrderByDescending(e => e is Card c ? RecoverScore(core, me, c) : 0f)
-                           .ThenByDescending(e => e is Card c2 ? core.LayerEngine.CalculatePower(c2) : 0)
-                           .ToList();
+            // 回收（RecoverToDeck / 归根/回收 卡）已于 2026-12-26 第 1 组整链删除，不再有该原子的目标排序。
 
             // 抹除（枯竭·全取）：对方元素池地牌全抹，目标顺序无所谓（只影响日志）
             if (atom == AtomicEffectType.Erase)

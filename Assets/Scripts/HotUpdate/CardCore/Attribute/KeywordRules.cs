@@ -19,7 +19,7 @@ namespace CardCore.Attribute
     ///
     /// 伤害结算管线（效果 TakeDamage 与战斗 CombatSystem 两条路径都经 ApplyDamage）自 2026-12-13 起
     /// 住分部文件 KeywordRules.Damage.cs——现行主路径 Legacy 实现（ApplyDamageLegacy）、段序、防护层
-    /// 与退役记录都在那里。本文件=关键词 id 目录 + 轨别台账 + 入口 facade（ApplyDamage）+ 复生/法术护盾结算。
+    /// 与退役记录都在那里。本文件=关键词 id 目录 + 轨别台账 + 入口 facade（ApplyDamage）+ 法术护盾结算。
     /// </summary>
     public static partial class KeywordRules
     {
@@ -62,13 +62,10 @@ namespace CardCore.Attribute
         ///（战斗伤害照常结算，实际落定 &gt;0 且目标为生物 → DeathRules.TryKill 消灭口径，不灭可拦；
         /// 对角色照常落血）。表行 20c06d52（原 Poison 原子行）改挂 GrantVenom。</summary>
         public const string Venom = "Venom";
-        /// <summary>巨构（原无实体，2026-12-03 更名+关键词化回归；沿革：禁魔石→2026-10-31 关键词化
-        /// →2026-11-02 指示物化→本日回归关键词。运行时 id 仍 Spellban、原子表行 6c38edaa ID 冻结沿用
-        /// 随迁关键词表——同帷幕先例，更名只改中文文案）：持有者每次受到的伤害固定变为 1
-        ///（战斗+非战斗同口；amount&gt;1 才触发；钳口=ApplyDamage 守护改写之后、延时保护/易损/
-        /// 防护层之前）。关键词目录=GrantSpellban（GrantKeywordHandlerFactory.Specs）；2026-12-03
-        /// 起效果层赋予通道已删（只走卡面本体/光环条目）。指示物
-        /// SpellbanCounter 已同日退役（见 CounterRules 墓碑注释）。</summary>
+        /// <summary>重甲（原巨构；2026-12-26 更名并收窄；运行时 id 仍 Spellban、原子表行 6c38edaa ID 冻结沿用）：
+        /// 持有者受到的**普通攻击**（战斗伤害且非重型攻击）固定变为 1；重型攻击（重击）与效果伤害不受影响
+        ///（amount&gt;1 才触发；钳口=ApplyDamage 守护改写之后、延时保护/易损/防护层之前）。
+        /// 关键词目录=GrantSpellban；效果层赋予通道已删（只走卡面本体）。</summary>
         public const string Spellban = "Spellban";
         /// <summary>无实体（2026-12-03 新增，绿8 关键词表行 78d75f5e·GrantIncorporeal）：
         /// 持有者受到的**战斗伤害**为 0（效果伤害照常结算）。改写口=ApplyDamage 守护改写之后
@@ -103,26 +100,17 @@ namespace CardCore.Attribute
         public const string LandTrait = "LandTrait";
         public const string Lifesteal = "Lifesteal";
         public const string Lifelink = "Lifelink";
-        /// <summary>警戒（2026-12-25 定稿版改义）：普通攻击不消耗体力（攻而不倦）。旧「横置仍反击」作废
-        ///（力竭仍反击已成通则）。</summary>
-        public const string Vigilance = "Vigilance";
-        /// <summary>突袭（2026-12-25 定稿版新增，红1，攻≥3）：登场回合可主动宣攻单位/建筑（角色仍待下回合）。
-        /// CombatSystem 登场回合闸的例外关键词；Grant 原子行见 Phase 7 登记。</summary>
-        public const string Rush = "Rush";
-        /// <summary>强袭（2026-12-25 定稿版新增，红2，攻≥6）：登场回合可直攻含角色。</summary>
-        public const string Assault = "Assault";
-        /// <summary>重型蓄力系（2026-12-25 定稿版新增，红2，攻≥6，需蓄力 1 回合锁格预警发动）：
-        /// 破建筑=对建筑击穿建筑减伤（全额伤害）；横扫=锁定格及六邻格；贯穿=锁定格直线方向。
+        // 警戒（Vigilance）、突袭（Rush）、强袭（Assault）、不可指定（Untargetable）已于 2026-12-26
+        // 随关键词表删行清除（常量/枚举/Grant 映射/色表/战斗分支同批移除）。
+        /// <summary>重型蓄力系（2026-12-26：重击/横扫/贯穿，需蓄力 1 回合锁格预警发动）：
+        /// 重击=锁定格单体，无视重甲减伤；横扫=锁定格及其相邻左右4格；贯穿=锁定格及其后方1格。
         /// 行为口=ChargeSystem（主阶段耗体宣言→下回合己方准备阶段自动结算）。</summary>
         public const string Siege = "Siege";
         public const string Sweep = "Sweep";
         public const string Pierce = "Pierce";
-        /// <summary>不可指定（2026-12-25 定稿版新增「高阶封锁」，蓝3，攻≥6）：不能被对手的效果指定——
-        /// 只作用于效果候选（IsUntargetableByEffects），攻击不受限。</summary>
-        public const string Untargetable = "Untargetable";
         /// <summary>重型装甲（**2026-12-26 三改**·用户定案：原「建筑减伤」关键词更名；「建筑」是卡的类型名）：
         /// **所有战场建筑固定拥有**（不占效果槽、不写入 `_keywords`、不设属性门槛、不在原子表另立 Grant 行）——
-        /// 常规生物的即时普通攻击对其单次伤害钳制为 1；蓄力重击（破建筑）与效果伤害不受影响。
+        /// 常规生物的即时普通攻击对其单次伤害钳制为 1；蓄力重击与效果伤害不受影响。
         /// 定价=建筑固定成本 `CardCompositionCost.BuildingArmorCost`（2.5 灰，+ 最低 1 耐久 0.5 灰 = 3 灰底盘用光）。</summary>
         public const string HeavyArmor = "HeavyArmor";
         // 潜行关键词 id "Stealth" 已删（2026-10-08 指示物化）：改走 CounterRules.StealthCounter
@@ -145,8 +133,7 @@ namespace CardCore.Attribute
         /// <summary>溅射（2026-11-01 新增，红3；2026-11-09 连锁改版）：战斗结算时，对对手随机单位
         /// 造成溢出的战斗伤害；溅射伤害再次溢出则连锁再溅（结算见 CombatSystem.ResolvePair）。</summary>
         public const string Splash = "Splash";
-        // 复生关键词 id "Reborn" 已删（2026-10-08 指示物化）：改走 CounterRules.RebornCounter
-        //（GrantRebornHandler 挂层；TryReborn 每层一次死亡替代，消耗 1 层）
+        // 复生（Reborn / RebornCounter / GrantReborn / TryReborn）已于 2026-12-26 第 1 组整链删除。
         public const string Indestructible = "Indestructible";
         public const string Regeneration = "Regeneration";
         // 法术护盾关键词 id "SpellShield" 已删（2026-10-09 指示物化）：改走 CounterRules.SpellShieldCounter
@@ -176,8 +163,8 @@ namespace CardCore.Attribute
         // 关键词都是持续性特征，无「一次性生效后消失/重新入场刷新」的说法：
         // · 冲锋/突袭：改由卡的登场效果表达（OnPlay+激励自己恢复体力，突袭另自上紊乱指示物
         //   作代价减费——见 CostDerivationService 的 Self 紊乱对冲）；
-        // · 「生效后移除」型（圣盾/复生/潜行/法术护盾）：2026-10-08 起指示物化（法术护盾 10-09 收官）——
-        //   每层一份、事件消耗 1 层（CounterRules 四常量），关键词族不再有消耗型成员。
+        // · 「生效后移除」型（圣盾/潜行/法术护盾；复生 2026-12-26 已整链删除）：2026-10-08 起指示物化
+        //   （法术护盾 10-09 收官）——每层一份、事件消耗 1 层，关键词族不再有消耗型成员。
 
         /// <summary>
         /// 突袭紊乱指示物名（衰退类，2026-10-08 层即持续定案）：持有期间不能以玩家为目标
@@ -221,17 +208,17 @@ namespace CardCore.Attribute
         /// <summary>
         /// 入场刷新（2026-09-09 定案；2026-10-08 不叠加改单份）：**真实入场**时对 Printed 轨做
         /// 卡面差集补齐——卡面（CardData.Keywords）有而该实例 Printed 轨没有的关键词补回一份
-        ///（卡面重复同名=单份，不叠加）；**指示物化印刷项**（圣盾/复生/潜行/法术护盾——2026-10-08/09）
+        ///（卡面重复同名=单份，不叠加）；**指示物化印刷项**（圣盾/潜行/法术护盾——2026-10-08/09；
+        /// 复生已随 2026-12-26 删除）
         /// 不走台账，层数=0 时补 1 层对应指示物（生效自减档换区不清——未消耗层跨区保留，>0 不补防重复；
         /// 消耗归零后经真实入场恢复卡面份）。
         ///
         /// 挂载红线：只挂在 TryMoveToBattlefield / TryAddToBattlefield 统一出口（真换区才算入场）——
-        /// · 复生（TryReborn）是死亡替代原地留场，不经出口 → 消耗掉的复生层不会自我补回（无无限复生）；
         /// · 控制权变更（ChangeControl）走容器直移 + 补发 CardPutToBattlefieldEvent——
         ///   ⚠ 因此**绝不能**把刷新挂到 CardPutToBattlefieldEvent 事件上（偷取不刷新消耗项）。
         ///
         /// 差集安全性：Printed 轨已无消耗型移除（法术护盾 2026-10-09 指示物化后清零）；
-        /// 圣盾/复生/潜行/法术护盾走指示物差集（层数>0 判断）；净化保留本体、无任何效果可剥
+        /// 圣盾/潜行/法术护盾走指示物差集（层数>0 判断）；净化保留本体、无任何效果可剥
         /// Printed——差集补回的必然只是被消耗项。
         /// </summary>
         public static void RefreshPrintedKeywordsOnEntry(Card card)
@@ -244,10 +231,9 @@ namespace CardCore.Attribute
             {
                 if (string.IsNullOrEmpty(kw)) continue;
 
-                // 指示物化印刷项（2026-10-08 圣盾/复生/潜行；10-09 法术护盾）：补 1 层指示物
+                // 指示物化印刷项（2026-10-08 圣盾/潜行；10-09 法术护盾；复生 2026-12-26 删除）：补 1 层指示物
                 //（Distinct 单份；消耗后层数=0 才需补）
                 if (kw == CounterRules.DivineShieldCounter
-                    || kw == CounterRules.RebornCounter
                     || kw == CounterRules.StealthCounter
                     || kw == CounterRules.SpellShieldCounter)
                 {
@@ -336,46 +322,8 @@ namespace CardCore.Attribute
         // ShouldTap 已删（2026-12-25 定稿版体力规则：生物不再横置——攻击/发动代价=体力，
         // 见 StaminaRules / CombatSystem.AttackStaminaCost）
 
-        /// <summary>
-        /// 复生结算（死亡替代定案；2026-10-08 指示物化）：死亡时的离场效果被替代——不进除外区、不离场，
-        /// 生命值变成 1，消耗 1 层复生指示物（多层=多次死亡替代）。
-        /// Entity 级（2026-10-19 角色复生）：卡牌由死亡路径（SBA 零防御 / 摧毁效果）送墓前调用；
-        /// 角色由 SBA ExecuteZeroLife 宣判前消耗——归零回 1 血、不发 RoleDeathEvent。
-        /// 复生体力平衡阀已退役（2026-10-19）：与「入场即可用」口径统一，回场即可用。
-        /// </summary>
-        public static bool TryReborn(Entity entity)
-        {
-            int layers = entity?.GetEffectiveCounterCount(CounterRules.RebornCounter) ?? 0;
-            if (layers <= 0) return false;
-
-            entity.AddCounters(CounterRules.RebornCounter, -1);
-            if (entity is Card card)
-            {
-                card._life = 1;
-                if (card._maxLife < 1) card._maxLife = 1;
-                card.IsAlive = true;
-            }
-            else if (entity is Player role)
-            {
-                int oldLife = role.Life;
-                role.Life = 1;
-                if (role.MaxHealth < 1) role.IncreaseMaxHealth(1 - role.MaxHealth); // 上限地板，镜像生物 maxLife
-                // Player.Life 是裸属性无事件——手动播报驱动生命柱/UI 刷新（与 ApplyDamage 落血口径一致）
-                EventManager.Instance.Publish(new LifeChangeEvent
-                {
-                    Player = role,
-                    OldLife = oldLife,
-                    NewLife = role.Life
-                });
-            }
-            EventManager.Instance.Publish(new KeywordAppliedEvent
-            {
-                Target = entity,
-                Keyword = CounterRules.RebornCounter,
-                Detail = $"复生：死亡替代——生命变 1 留场（不进墓；余 {layers - 1} 层）"
-            });
-            return true;
-        }
+        // TryReborn（复生死亡替代）已于 2026-12-26 第 1 组整链删除：
+        // 死亡不再有原地复生替代——卡牌死亡一律走死亡流程（湮灭进除外区，不记入格死亡档案）。
 
         /// <summary>
         /// 法术护盾结算（2026-10-09 指示物化，表行 7270df35）：目标列表中带护盾的对手随从——

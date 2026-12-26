@@ -28,11 +28,10 @@ namespace SynergyUI
         /// <see cref="ApplyAuraSelection"/> / <see cref="ApplyRuleAuraSelection"/>（原局部函数转正）。</summary>
         private void RefreshAuraLibrary()
         {
-            // 宿主光环闸（2026-10-15 改版；2026-12-03 生物开放范围光环；2026-12-13 连接光环开放
-            // 生物载体）：现只剩奇迹禁一切光环——生物/建筑两种形态都出库。
+            // 宿主光环闸（2026-12-26 关键词系统改版：只有建筑可挂光环；生物与奇迹都禁连接/范围光环）。
             if (HostBlocksAura)
             {
-                AddTableHint(_atomItems, _libraryList, "奇迹只挂主动效果（施放时抉择其一），不可挂光环");
+                AddTableHint(_atomItems, _libraryList, "光环效果只能挂在建筑上（生物/奇迹均不可挂光环）");
                 return;
             }
 

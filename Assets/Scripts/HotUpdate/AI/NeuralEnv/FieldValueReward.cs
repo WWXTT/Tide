@@ -311,7 +311,6 @@ namespace CardCore.AI.NeuralEnv
                 [KeywordRules.ArmorCounter] = AtomicEffectType.AddArmor,
                 [KeywordRules.TempArmorCounter] = AtomicEffectType.AddTempArmor,   // 2026-12-03 随临时护甲新增
                 [CounterRules.DivineShieldCounter] = AtomicEffectType.GrantDivineShield,
-                [CounterRules.RebornCounter] = AtomicEffectType.GrantReborn,
                 [CounterRules.StealthCounter] = AtomicEffectType.GrantStealth,
                 [CounterRules.SpellShieldCounter] = AtomicEffectType.GrantSpellShield,
                 [CounterRules.ToughnessCounter] = AtomicEffectType.GrantToughness,

@@ -268,8 +268,8 @@ namespace CardCore.Editor
                 },
                 b => new Entity[] { b.Made[0], b.Made[1] });
 
-            // G9 巨构钳 1（原无实体；2026-12-03 更名+关键词化，表行 6c38edaa ID 冻结沿用）
-            DamageChainGolden(core, p1, p2, "巨构钳1", false, 5,
+            // G9 重甲钳 1（原巨构；2026-12-26 收窄为普通攻击钳1——此处传 isCombat=true）
+            DamageChainGolden(core, p1, p2, "重甲钳1(普攻)", true, 5,
                 b =>
                 {
                     b.Make(p1, "钳攻", 3, 5);
@@ -870,14 +870,14 @@ namespace CardCore.Editor
             //     高危关键词/攻守宣言——HasKeyword 照真、守护改写照常（对照 E2c：守卫**宣言**仍被拒）
             var staticUnit = e4.Make(p1, "静载", 2, 5);
             staticUnit.AddKeyword(KeywordRules.Guardian, CardCore.KeywordLane.Status);
-            staticUnit.AddKeyword(KeywordRules.Vigilance, CardCore.KeywordLane.Status);
+            staticUnit.AddKeyword(KeywordRules.Lifesteal, CardCore.KeywordLane.Status); // 2026-12-26 警戒已删，换存活词
             staticUnit.AddKeyword(KeywordRules.FirstStrike, CardCore.KeywordLane.Status);
             OverloadFixture(staticUnit);
-            Assert(staticUnit.HasKeyword(KeywordRules.Guardian) && staticUnit.HasKeyword(KeywordRules.Vigilance)
+            Assert(staticUnit.HasKeyword(KeywordRules.Guardian) && staticUnit.HasKeyword(KeywordRules.Lifesteal)
                    && staticUnit.HasKeyword(KeywordRules.FirstStrike)
                    && !Attribute.SuppressRules.IsAutoSuppressed(staticUnit)
                    && Attribute.SuppressRules.IsOverloaded(staticUnit),
-                   "过载E6：静态关键词读数不被过载压（守护/警戒/先攻照真；IsAutoSuppressed 回归纯沉睡/失效口径）——过载不走 HasKeyword 全局读");
+                   "过载E6：静态关键词读数不被过载压（守护/吸血/先攻照真；IsAutoSuppressed 回归纯沉睡/失效口径）——过载不走 HasKeyword 全局读");
             int staticLife = staticUnit.GetLife();
             KeywordRules.ApplyDamageLegacy(p2, p1, 3, false); // p2 打 p1 角色 → 守护改写到 p1 的过载守护者
             Assert(staticUnit.GetLife() == staticLife - 3,

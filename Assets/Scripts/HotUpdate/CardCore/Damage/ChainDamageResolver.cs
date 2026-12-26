@@ -242,7 +242,6 @@ namespace CardCore.Damage
                 CounterRules.HalveShieldCounter,
                 CounterRules.NullShieldCounter,
                 CounterRules.LifeFloorCounter,
-                CounterRules.RebornCounter,
             };
 
             public string Hash(ChainContext ctx)

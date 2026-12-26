@@ -179,8 +179,7 @@ namespace CardCore
     /// <summary>
     /// 效果明细折叠器（2026-11-17 用户定案：单个效果触发的重复影响行折叠成一行）。
     /// 背景：效果执行摘要行（EffectExecutionSummaryEvent「　→ …」）已完整描述效果内容与逐目标
-    /// 清单，同一效果内逐原子重复行（「获得 1 个任意临时元素（来自 牺牲）」×12、墓地回收
-    /// 「获得 X（来自 墓地）+X 回到手牌」对×15）只刷屏不增信息。
+    /// 清单，同一效果内逐原子重复行（如「获得 1 个任意临时元素（来自 牺牲）」×12）只刷屏不增信息。
     ///
     /// 规则定义（先定义后改码）：
     /// - 折叠窗口=一次栈结算：StackResolutionStart（非阶段窗）开窗；EffectExecutionSummary /
@@ -190,9 +189,9 @@ namespace CardCore
     ///      「获得 12 个任意临时元素（来自 牺牲）」；
     ///   ② CardEnterHandEvent（非抽牌且来区为公开区——牌库/无之外的区，天然不涉 R1 遮蔽）——
     ///      同 (Player, FromZone) 聚合卡清单（DescribeCards 同名聚合）：
-    ///      「获得 沃土×4、小精灵×5（来自 墓地）」；其配对 CardReturnToHandEvent（同卡同组）一并
-    ///      吸收——聚合时「回到手牌」行不再单出（获得行已完整表达去向）。
-    /// - 单例不折叠：组内仅 1 条时原行原样冲出（含配对回手行）——单效果单目标的战报逐字不变。
+    ///      「获得 沃土×4、小精灵×5（来自 除外区）」。回手/弹回事件及其配对吸收行
+    ///      已于 2026-12-26 第 1 组整链删除（不再有该事件）。
+    /// - 单例不折叠：组内仅 1 条时原行原样冲出——单效果单目标的战报逐字不变。
     /// - 聚合行文本由 MatchLogRenderer 公共辅助按消费方观侧（isSelf）现拼，与 RenderCore 同式；
     ///   EventId=组内末条事件 id（对拍锚口径）；不携时序旗标。
     ///
@@ -262,9 +261,6 @@ namespace CardCore
                     grp.LastEventId = eventId;
                     return true;
                 }
-                case CardCore.Attribute.CardReturnToHandEvent r when _windowOpen && HandGroupOf(r.Card, out var owner):
-                    owner.HeldReturns.Add(ToLine(rendered, eventId)); // 单例冲出时原样还原（逐字不变）
-                    return true;
                 default:
                     return false;
             }
@@ -296,7 +292,6 @@ namespace CardCore
                 if (h.Cards.Count == 1)
                 {
                     emits.Add(h.First);
-                    for (int i = 0; i < h.HeldReturns.Count; i++) emits.Add(h.HeldReturns[i]);
                 }
                 else
                 {
@@ -308,7 +303,6 @@ namespace CardCore
                         Kind = (byte)MatchLogLineKind.Effect,
                         EventId = h.LastEventId,
                     });
-                    // 聚合时「回到手牌」配对行不再单出——获得行已完整表达去向
                 }
             }
             _gains.Clear();
@@ -321,17 +315,6 @@ namespace CardCore
             _windowOpen = false;
             _gains.Clear();
             _hands.Clear();
-        }
-
-        /// <summary>卡→所属入手组（引用相等——配对判定只用同效果内同卡实例）。</summary>
-        private bool HandGroupOf(Card card, out HandGroup owner)
-        {
-            for (int i = 0; i < _hands.Count; i++)
-            {
-                if (_hands[i].Cards.Contains(card)) { owner = _hands[i]; return true; }
-            }
-            owner = null;
-            return false;
         }
 
         private static MatchLogLine ToLine(MatchLogRenderer.Line rendered, uint eventId) => new MatchLogLine
@@ -360,7 +343,6 @@ namespace CardCore
             public readonly List<Card> Cards = new List<Card>(8);
             public MatchLogLine First;
             public uint LastEventId;
-            public readonly List<MatchLogLine> HeldReturns = new List<MatchLogLine>(8); // 吸收的配对回手行
         }
     }
 }

@@ -8,13 +8,14 @@ namespace TideSim
     /// <summary>
     /// 绿预组数据探针（2026-11-15 临时，跑完删）：打印指定卡的推导费 / 效果选择模式 / 效果推导价 /
     /// 内容指纹——用于手改绿卡效果（枯竭全取、删附加步）后回填 cost 与 hash 列。
-    /// 用法：dotnet run --project TideSim -- --green-probe [卡 id…]（缺省=绿预组 11 卡）
+    /// 用法：dotnet run --project TideSim -- --green-probe [卡 id…]（缺省=绿预组关键卡；已删卡不列）
     /// </summary>
     internal static class GreenDeckProbe
     {
         private static readonly string[] DefaultIds =
         {
-            "C_F245F2F9", "C_C3B25F32", "C_A92F5E99", "C_60D27A90", "C_21E4EAC1",
+            // C_60D27A90（归根）已于 2026-12-26 第 1 组随回收/洗回删除
+            "C_F245F2F9", "C_C3B25F32", "C_A92F5E99", "C_21E4EAC1",
             "C_EEF587D5", "C_91CE77A8", "C_D1D6C529", "C_B0EF3C08", "C_AC7FC01F",
         };
 
