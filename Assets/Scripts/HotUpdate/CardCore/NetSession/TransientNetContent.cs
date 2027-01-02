@@ -45,20 +45,44 @@ namespace CardCore.Network
         /// 握手闭环校验显性拒绝）。返回是否实际新增（新增才失效缓存）。</summary>
         public static bool Install(
             MsgCardPayload[] cards, MsgEffectPayload[] effects, MsgAtomRowPayload[] atomRows)
+            => Install(cards, effects, atomRows, null, null);
+
+        /// <summary>服务器按提交批次安装并校验。被拒或异常仅撤回本批新增，保留已通过座位的内容，
+        /// 允许修订后用原 ID 重试。由房间泵串行调用。</summary>
+        internal static bool TryInstallDeck(MsgDeckSubmit submit, out string reason)
         {
-            bool added = false;
-            if (cards != null)
+            if (submit.AddedCards == null && submit.AddedEffects == null && submit.AddedRows == null)
+                return NetMatchHandshake.ValidateDeckSubmit(submit, out reason);
+            int start = _cards.Count;
+            var effects = new List<string>();
+            var atoms = new List<string>();
+            bool accepted = false;
+            try
             {
-                foreach (var p in cards)
+                Install(submit.AddedCards, submit.AddedEffects, submit.AddedRows, effects, atoms);
+                accepted = NetMatchHandshake.ValidateDeckSubmit(submit, out reason);
+                return accepted;
+            }
+            finally
+            {
+                if (!accepted && (_cards.Count > start || effects.Count > 0 || atoms.Count > 0))
                 {
-                    var card = ParseCard(p);
-                    if (card == null || string.IsNullOrEmpty(card.ID)) continue;
-                    if (_cardsById.ContainsKey(card.ID)) continue;
-                    _cardsById[card.ID] = card;
-                    _cards.Add(card);
-                    added = true;
+                    for (int i = _cards.Count - 1; i >= start; i--)
+                    {
+                        _cardsById.Remove(_cards[i].ID);
+                        _cards.RemoveAt(i);
+                    }
+                    foreach (var id in effects) _effectsById.Remove(id);
+                    foreach (var id in atoms) _atomDefsById.Remove(id);
+                    InvalidateLookups();
                 }
             }
+        }
+
+        private static bool Install(MsgCardPayload[] cards, MsgEffectPayload[] effects, MsgAtomRowPayload[] atomRows,
+            List<string> addedEffects, List<string> addedAtoms)
+        {
+            bool added = false;
             if (effects != null)
             {
                 foreach (var p in effects)
@@ -74,6 +98,7 @@ namespace CardCore.Network
                     if (dto == null || string.IsNullOrEmpty(dto.id)) continue;
                     if (_effectsById.ContainsKey(dto.id)) continue;
                     _effectsById[dto.id] = dto;
+                    addedEffects?.Add(dto.id);
                     added = true;
                 }
             }
@@ -92,10 +117,28 @@ namespace CardCore.Network
                     if (def == null || string.IsNullOrEmpty(def.id) || def.body == null) continue;
                     if (_atomDefsById.ContainsKey(def.id)) continue;
                     _atomDefsById[def.id] = def;
+                    addedAtoms?.Add(def.id);
                     added = true;
                 }
             }
+            // 卡按 effectIds 即时物化，必须先让同批效果和词条进入解析索引。
+            // 否则新建奇迹第一次跨端时会被误读为空卡，重试也会命中错误缓存。
             if (added) InvalidateLookups();
+            bool cardsAdded = false;
+            if (cards != null)
+            {
+                foreach (var p in cards)
+                {
+                    var card = ParseCard(p);
+                    if (card == null || string.IsNullOrEmpty(card.ID)) continue;
+                    if (_cardsById.ContainsKey(card.ID)) continue;
+                    _cardsById[card.ID] = card;
+                    _cards.Add(card);
+                    cardsAdded = true;
+                }
+            }
+            if (cardsAdded) SynergyUI.CardCatalog.Invalidate();
+            added |= cardsAdded;
             return added;
         }
 

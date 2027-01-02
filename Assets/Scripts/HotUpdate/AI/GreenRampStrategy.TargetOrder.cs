@@ -181,9 +181,10 @@ namespace CardCore.AI
                 return own.OrderByDescending(e => e is Player).ToList();
             }
 
-            // 系命 / 狩猎（荒原猎兽登场赋予）：**贴己方最能打的生物**（通常就是它自己）——
+            // 系命：**贴己方最能打的生物**（通常就是它自己）——
             // 之前落到默认的「对方威胁优先」，把系命贴给了对手，攻击自然一点血都吸不到（2026-11-15）。
-            if (atom == AtomicEffectType.GrantLifelink || atom == AtomicEffectType.GrantHunt)
+            // 狩猎（GrantHunt）分支 2026-12-26 随关键词表删行 a81e2068 清除。
+            if (atom == AtomicEffectType.GrantLifelink)
             {
                 var ownUnits = list.Where(e => e is Card c && c.IsAlive
                         && ReferenceEquals(c.GetController(), me))

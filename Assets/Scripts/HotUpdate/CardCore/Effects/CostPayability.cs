@@ -120,7 +120,7 @@ namespace CardCore
         }
 
         /// <summary>给 UI/AI 的拒绝原因串（可支付返回 null）：手牌不足/生命不足/牌库不足/无合法目标
-        /// /资敌无有效目标（对方满血·已持有防护等；满手不拒——2026-11-02 满手概念删除）。</summary>
+        /// /资敌无有效目标（满血且绝缘·已持有防护等；满手不拒——2026-11-02 满手概念删除）。</summary>
         public static string RejectReason(IEnumerable<CostInstance> costs, CostContext ctx)
         {
             if (costs == null) return null;
@@ -182,7 +182,7 @@ namespace CardCore
             };
 
         /// <summary>资敌原子可支付判定（P1b §2.3）：域内有合法目标，且该目标**确实会被改变**——
-        /// 禁止「能付但无效果」白嫖减费（治疗满血单位、给已持圣盾者再赋圣盾都不算可付）。
+        /// 禁止「能付但无效果」白嫖减费（治疗满血绝缘单位、给已持圣盾者再赋圣盾都不算可付）。
         /// 返回 true = 拒绝（reason 非空）；无域原子区域自结算，不作资敌检查（可付）。</summary>
         private static bool TryRejectBenefitEnemy(AtomicEffectInstance atom, Player payer, ZoneManager zm,
             CostContext ctx, out string reason)
@@ -203,7 +203,7 @@ namespace CardCore
             }
 
             // 治疗：须存在会被改变的受伤目标（行 Damaged 滤通常已收窄，此处按 DamagedFilter
-            // 同口径兜底——反疗改写/丰盈溢出目标视为会被改变：治疗转伤害或溢出加上限恒非白嫖）。
+            // 同口径兜底——反疗改写/溢出加层目标视为会被改变：治疗转伤害或溢出加上限恒非白嫖）。
             if (atom.Type == AtomicEffectType.Heal && !candidates.Any(IsHealChangeable))
             {
                 reason = $"资敌代价无目标：对方无受伤单位（{atom.Type} 治疗满血=白嫖）——卡的发动无效";
@@ -239,7 +239,7 @@ namespace CardCore
                && TargetRegionRules.ZoneOf(s.Region) is not Zone.None and not Zone.Battlefield);
 
         /// <summary>治疗会被改变（与 DamagedFilter 同口径：未满血，或满血仍有实得——反疗改写/
-        /// 丰盈溢出，单源 RuleAuraComponents.IsHealMeaningfulAtFullHp，2026-11-02 补丰盈支）。</summary>
+        /// 溢出可增加一层上限，单源 RuleAuraComponents.IsHealMeaningfulAtFullHp）。</summary>
         private static bool IsHealChangeable(Entity e)
             => e.GetLife() < e.GetMaxLife() || RuleAuraComponents.IsHealMeaningfulAtFullHp(e);
 

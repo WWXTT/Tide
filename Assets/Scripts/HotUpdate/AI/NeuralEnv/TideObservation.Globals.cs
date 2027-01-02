@@ -97,7 +97,7 @@ namespace CardCore.AI.NeuralEnv
             // v24（2026-12-01 P2）绿计划量八槽（v25 起 g[102..109]）：判据走 GreenPlan 共享单源——与脚本
             // 固定段同判据（相位刻度=ForcePlayCard turn==1/3/5 激活；可付总额=GetRemainingElementTotal
             // 与 g[58..69] 元素块同源；缺口基准=GreenPlan 常量 LandTarget 11 / ReturnBaseCost 6 /
-            // PantherMinTotal 15）。非循环卡组（归根<5）：相位恒自由段（g[105]=1），四量全 0。
+            // PantherMinTotal 11〔2026-12-26 删狩猎红2 后重算，--cost-audit 实测〕）。非循环卡组（归根<5）：相位恒自由段（g[105]=1），四量全 0。
             if (GreenPlan.IsLoopDeck(core, me))
             {
                 int phase = GreenPlan.PlanPhase(core, me);
@@ -105,7 +105,7 @@ namespace CardCore.AI.NeuralEnv
                 int payable = ep.GetRemainingElementTotal(me); // 钱包 TempElements 总和 + 未横置地牌张数
                 g[LandGapSlot] = Clamp((GreenPlan.LandTarget - GreenPlan.TotalLands(core, me)) / 11f, 0f, 1f);
                 g[ReturnGapSlot] = Clamp((GreenPlan.ReturnBaseCost - payable) / 6f, 0f, 1f);
-                g[PantherGapSlot] = Clamp((GreenPlan.PantherMinTotal - payable) / 15f, 0f, 1f);
+                g[PantherGapSlot] = Clamp((GreenPlan.PantherMinTotal - payable) / 11f, 0f, 1f);
                 var keep = GreenPlan.BuildKeepSet(core, me);
                 g[KeepSizeSlot] = keep != null ? Math.Min(keep.Count, 5) / 5f : 0f;
                 // 2026-12-07 判别闸可读特征（给状态不给答案）：key 计数 + M1Done + M2Key。

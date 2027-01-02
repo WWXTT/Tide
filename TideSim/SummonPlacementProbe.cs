@@ -271,6 +271,10 @@ namespace TideSim
                 },
             };
             TutorialScenarioSeeder.Apply(core, scenario, _board);
+            // 仅调整测试实例为无战斗权限的主动宿主。
+            var caster = (CardWrapper)core.ZoneManager.GetCards(core.Player1, Zone.Battlefield).First(c => c.ID == HiveId);
+            var data = caster.GetWritableData();
+            data.AttackAbility = data.GuardAbility = false;
             core.StartGame();
             return core;
         }

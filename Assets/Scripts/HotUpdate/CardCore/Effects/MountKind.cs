@@ -26,8 +26,8 @@ namespace CardCore
     /// </summary>
     public enum MountKind
     {
-        /// <summary>关键词行（仅可）：卡面印刷+授予双通道，目标侧仅生物（表行 TargetFilter=NoRole 表达）；
-        /// 授予形态入效果栏由派生主干资格承载，落槽域=行默认域（entry 不写 kinds/domain，2026-11-07 起）。
+        /// <summary>生物印刷关键词。关键词位与 Grant 登记共同决定目录资格，目标域不参与；
+        /// 效果主干、奖励和代价均不能赋予关键词。
         /// 关键词**默认可作连接光环**（ComposerCatalog.CanMountAsAura），
         /// 黑名单走位 7（名单在表：守护/再生/绝缘体——与光环 live-query 持续语义冲突）。</summary>
         Keyword = 0,

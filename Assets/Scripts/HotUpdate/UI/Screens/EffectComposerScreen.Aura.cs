@@ -12,24 +12,13 @@ using UInputField = TMPro.TMP_InputField;
 
 namespace SynergyUI
 {
-    /// <summary>
-    /// EffectComposerScreen·光环面板：面板装配、箭头选择器、光环规则卡与条目卡。类总览见 EffectComposerScreen.cs。
-    /// </summary>
+    /// <summary>建筑光环界面绑定。局部固定距离一，全局按阵营和目标域。</summary>
     public sealed partial class EffectComposerScreen : UIScreen
     {
-        // ======================================== 光环模式（箭头+条目随效果合成，挂卡并集） ========================================
+        // 光环模式随效果保存。
 
-        // 箭头计数标签（就地刷新防输入丢焦；光环条目费用由顶栏 AuraTopCostText 同源独占——面板行已退役）
-        private TMP_Text _arrowCountLabel;
 
-        /// <summary>光环编辑面板（2026-10-23 五分类双面；2026-10-30 改版）：
-        /// 连接光环=光环槽（增益条目卡——aura-card 克隆、编辑走卡内 editor，恒箭头档无作用面下拉）
-        /// + 槽底连接箭头盒（arrow-picker 预制体实例，必选≥1 支），条目库点击整组替换；
-        /// 范围光环=范围光环槽（仪典卡+属性降低条目卡——作用面随极性钉死/属性降低恒对方）——无箭头。
-        /// 两面共用 tpl-aura-slot 模板；单槽单选——库点击即替换上一个选中。
-        /// 2026-12-13 结构重排（行为零漂移）：本方法只留槽骨架（克隆/标题/选中）与连接面内容校验，
-        /// 两面分区下沉——范围面=<see cref="BuildRangeAuraFace"/>、连接面条目段=
-        /// <see cref="BuildLinkAuraEntries"/>、连接箭头盒=<see cref="BuildAuraArrowBox"/>。</summary>
+        /// <summary>从已有模板绑定光环编辑控件，局部光环无需选择方向。</summary>
         private void MakeAuraPanel(RectTransform parent)
         {
             var h = _graph.header;
@@ -44,7 +33,7 @@ namespace SynergyUI
             if (slotImg != null) slotImg.raycastTarget = true; // 整槽可点（选中）
             var auraTitle = UiKit.FindDeep(slot, "slot-title")?.GetComponent<TMP_Text>();
             if (auraTitle == null) Debug.LogError("[EffectComposer] tpl-aura-slot 缺 slot-title——检查 EffectUI.prefab");
-            else { auraTitle.text = _mode == ComposeMode.RangeAura ? "范围光环（仪典/属性降低）" : "光环槽（增益条目）"; UiKit.Size(auraTitle, fw: 1f); }
+            else { auraTitle.text = _mode == ComposeMode.RangeAura ? "全局光环（仪典/属性降低）" : "光环槽（增益条目）"; UiKit.Size(auraTitle, fw: 1f); }
             MarkSelected(slot, SelKind.Parallel, 0);
             SelectOnClick(slot, SelKind.Parallel, 0, false);
 
@@ -54,19 +43,20 @@ namespace SynergyUI
                 return;
             }
             BuildLinkAuraEntries(parent, slot, h);
-            BuildAuraArrowBox(slot, h);
+            h.ArrowDirections = 0;
             // 校验：至少一条有效光环内容 + 关键词条目须位 5 可挂 + 效果引用须可授予（仪典唯一性属规则光环面）
             _slotZones.Add(MakeZone(slot, () =>
             {
                 if (ValidAuraCount(h.LinkAuras) == 0)
-                    return "无有效光环内容——至少配一条条目（空条目保存时剔除）";
+                    return "请选择一项局部光环";
+                if (ValidAuraCount(h.LinkAuras) > 1) return "每个建筑只能选择一项光环";
                 foreach (var a in h.LinkAuras)
                 {
                     if (a == null) continue;
                     if (!string.IsNullOrEmpty(a.keyword)
                         && !ComposerCatalog.IsAuraMountableKeyword(a.keyword))
-                        return $"关键词「{a.keyword}」不可作光环——表行标「不可作为连接光环」"
-                             + "（真消耗型生效后移除，与光环 live-query 持续语义冲突）；请改选下拉中的可挂关键词";
+                        return $"关键词「{a.keyword}」不可作光环——表行标「不可作为局部光环」"
+                             + "，请改选其他关键词";
                     // 效果引用条目（2026-11-05）：悬空/资格不符拦截（AuraGrantRejectReason 单源；
                     // Get 不告警防校验循环刷屏，装载闸有 Warn 兜底）
                     if (!string.IsNullOrEmpty(a.effectRef))
@@ -81,13 +71,13 @@ namespace SynergyUI
                 return null;
             }));
         }
-        /// <summary>范围光环面（MakeAuraPanel 的 RangeAura 分支；2026-10-30 属性降低入范围光环）：仪典步 +
+        /// <summary>全局光环面（MakeAuraPanel 的 RangeAura 分支；2026-10-30 属性降低入全局光环）：仪典步 +
         /// 负属性条目（无箭头）。</summary>
         private void BuildRangeAuraFace(RectTransform parent, RectTransform slot, CardEffectData h)
         {
-            h.ArrowDirections = 0; // 范围光环恒无箭头（仪典按作用面、属性降低按对方侧——写盘一致）
+            h.ArrowDirections = 0; // 全局光环恒无箭头（仪典按作用面、属性降低按对方侧——写盘一致）
             h.LinkAuras ??= new List<LinkAuraData>();
-            // 条目归属归一：本面只留负属性条目（增益/关键词条目属连接光环——防御旧档/旁路），
+            // 条目归属归一：本面只留负属性条目（增益/关键词条目属局部光环——防御旧档/旁路），
             // scope 恒对方（3）——极性 −1 单侧口径
             if (h.LinkAuras.Count > 0)
             {
@@ -95,11 +85,7 @@ namespace SynergyUI
                     && !string.IsNullOrEmpty(a.stat) && a.value < 0).ToList();
                 foreach (var a in h.LinkAuras) a.scope = 3;
             }
-            MakeHint(parent, "范围光环＝仪典/属性降低：载体入场即挂，离场/被无效即失效——不占连接位；"
-                + "载体可为生物/建筑（2026-12-03），卡组可带多张同名（添加仅弹窗警告），"
-                + "场上同名光环生效时双方都无法使用带该光环的卡"
-                + "（作用面随极性钉死：增益仅己方、减益仅对方，单侧档计价 ×1.5）；"
-                + "属性降低仅对方生物生效，双方各挂一份可叠加");
+            MakeHint(parent, "全局光环由建筑提供，按规定阵营生效。建筑离场时失效");
             int ritual = 0, foreign = 0;
             foreach (var s in _graph.steps ?? new List<EffectStepData>())
             {
@@ -118,19 +104,15 @@ namespace SynergyUI
             if (foreign > 0)
                 MakeHint(slot, $"另有 {foreign} 步非仪典内容（历史数据）——本面不展示，保存时原样保留");
             _slotZones.Add(MakeZone(slot, () => RuleAtomCount(_graph) == 0 && ValidAuraCount(h.LinkAuras) == 0
-                ? "范围光环至少配一条仪典或属性降低条目——右侧点击选择" : null));
+                ? "全局光环至少配一条仪典或属性降低条目——右侧点击选择" : null));
         }
-        /// <summary>连接光环面条目段（MakeAuraPanel 的连接面；2026-10-30 只留增益）：增益/关键词/效果条目卡
-        ///（仪典/属性降低不入——切「范围光环」配）。</summary>
+        /// <summary>局部光环面条目段（MakeAuraPanel 的连接面；2026-10-30 只留增益）：增益/关键词/效果条目卡
+        ///（仪典/属性降低不入——切「全局光环」配）。</summary>
         private void BuildLinkAuraEntries(RectTransform parent, RectTransform slot, CardEffectData h)
         {
-            MakeHint(parent, "光环＝持续增益：作用对象=箭头指向格的当前占据者（断链/离场即失效）——"
-                + "无作用面档/全体档；关键词条目恒含角色（指向角色格=投递角色），属性条目只作用于生物；"
-                + "效果条目=箭头指向的单位视为持有该触发效果（仅生物可挂的一回合一次/稀有档·无代价效果可授予，2026-11-05；"
-                + "一回合多次不可授予——受益者不横置，次数无法限流，2026-12-03）。");
+            MakeHint(parent, "建筑周围六个相邻格中的己方生物获得增益。移出范围或建筑离场时失去增益");
             h.LinkAuras ??= new List<LinkAuraData>();
-            // 条目归属归一：本面只留增益/关键词条目（负属性条目属范围光环——防御旧档/旁路），
-            // 恒箭头档（scope=0，作用范围下拉已随 2026-10-30 删退役）；空条目一并剔除
+            // 局部固定距离一，按六邻格内合法目标投递。
             if (h.LinkAuras.Count > 0)
             {
                 h.LinkAuras = h.LinkAuras.Where(a => a != null
@@ -139,49 +121,13 @@ namespace SynergyUI
             }
             foreach (var s in _graph.steps ?? new List<EffectStepData>())
                 if (s?.kind == 0 && s.atomic != null)
-                    MakeReadonlyStepBadge(slot, s); // 历史仪典/原子步只读（连接面不编辑——切范围光环处理）
+                    MakeReadonlyStepBadge(slot, s); // 历史仪典/原子步只读（连接面不编辑——切全局光环处理）
             for (int i = 0; i < h.LinkAuras.Count; i++)
                 MakeAuraEntryCard(slot, i);
             if (h.LinkAuras.Count == 0)
                 MakeHint(slot, "尚无光环——右侧增益库点击选择（属性/关键词/效果；新选即替换旧选）");
-            MakeHint(slot, "条目费=行锚×量级×目标数量档（1/1.5/2/3——2 支×1.5、3 支×2、4 支×3；"
-                + "关键词条目恒含角色=5 档按 3；效果条目=效果锚价×同档，触发不另收元素费）；光环默认持续——不收持续费");
+            MakeHint(slot, "局部光环覆盖六个相邻格内的合法目标，按覆盖范围和内容计费");
         }
-        /// <summary>连接箭头盒（2026-10-09 迁入光环槽底部；存在连接方向档条目才显示，作用面档条目不依赖箭头）：
-        /// 跨级克隆 tpl-arrows 进 slot，含箭头计数标签、方向选择与两道校验区。</summary>
-        private void BuildAuraArrowBox(RectTransform slot, CardEffectData h)
-        {
-            _arrowCountLabel = null; // 随面板重建作废（防悬挂引用写已销毁对象）
-            if (AnyArrowModeEntry(h))
-            {
-                var arrowsBox = UiKit.CloneTemplateFrom(_slotArea.Content, "tpl-arrows", slot);
-                if (arrowsBox == null)
-                    Debug.LogError("[EffectComposer] 槽区缺 arrows 烘焙节点（2026-10-06 箭头预制体化）——检查 EffectUI.prefab");
-                else
-                {
-                    UiKit.Size(arrowsBox, fw: 1f); // 槽内铺满宽（高度仍由模板接管）
-                    var title = UiKit.FindDeep(arrowsBox, "title")?.GetComponent<TMP_Text>();
-                    if (title != null) title.text = "连接箭头";
-                    var head = UiKit.FindDeep(arrowsBox, "head");
-                    if (head == null)
-                        Debug.LogError("[EffectComposer] arrows 盒缺 head 行——箭头计数标签不显示；检查 EffectUI.prefab");
-                    _arrowCountLabel = head != null
-                        ? UiKit.Label("count", head, ArrowCountText(), UiStyle.MiniSize, UiStyle.TextHint)
-                        : null;
-                    var picker = BindArrowPicker(arrowsBox);
-                    UiKit.Described(picker.GetComponent<Button>() ?? picker.gameObject.AddComponent<Button>(),
-                        "连接箭头：光环的作用方向。点击某个方向点亮或取消（白=已选），"
-                        + "光环持续作用于箭头所指格子上的单位。方向以这张卡持有者的视角为准，"
-                        + "至少要选一个方向；最多 4 支（第 5 支会自动顶掉最早选的一支），费用按 1/1.5/2/3 档上涨。");
-                    // 校验：连接光环必须搭配至少一支箭头（无箭头=永无受益者；2026-10-30 条目恒箭头档——必选）
-                    _slotZones.Add(MakeZone(arrowsBox, () => (HexDirection)h.ArrowDirections == HexDirection.None
-                        ? "未选箭头——连接光环必须搭配至少一支箭头（无箭头=永无受益者）；范围光环（仪典/属性降低）则不需要箭头" : null));
-                    _slotZones.Add(MakeZone(arrowsBox, () => CountArrowBits((HexDirection)h.ArrowDirections) > MaxLinkArrows
-                        ? $"连接箭头最多 {MaxLinkArrows} 支（一个单位相邻生物最多 {MaxLinkArrows} 个——第 5 支会自动顶掉最早选的一支）" : null));
-                }
-            }
-        }
-
         /// <summary>steps 中的规则光环原子数（光环槽内仪典计数——全局唯一提醒用）。</summary>
         private static int RuleAtomCount(EffectGraphData g)
         {
@@ -189,95 +135,6 @@ namespace SynergyUI
             foreach (var s in g?.steps ?? new List<EffectStepData>())
                 if (s?.kind == 0 && s.atomic != null && IsRuleAuraRow(AtomicEffectTable.GetByHashId(s.atomic.refId))) n++;
             return n;
-        }
-
-        /// <summary>是否存在连接方向档条目（2026-10-08 条目级作用面）：箭头盒显隐与箭头校验的适用条件
-        ///——全部条目走作用面档时无箭头语义（空条目表=默认箭头档，保旧默认视图）。</summary>
-        private static bool AnyArrowModeEntry(CardEffectData h)
-            => h.LinkAuras == null || h.LinkAuras.All(a => a == null || a.scope == 0);
-
-        /// <summary>六向箭头绑定（2026-10-06 arrow-picker 预制体化）：按钮名 T/D/L/R=上/下/左/右
-        ///（L-T=左上…R-D=右下——见 ArrowButtons 表）；三角朝向/间距/底格由预制体烘焙，代码只挂
-        /// 选中态变色——未选 #A1A1A1、选中纯白。</summary>
-        private RectTransform BindArrowPicker(RectTransform arrowsBox)
-        {
-            var h = _graph.header;
-            var picker = UiKit.FindDeep(arrowsBox, "arrow-picker");
-            if (picker == null)
-            {
-                Debug.LogError("[EffectComposer] arrows 盒缺 arrow-picker 预制体实例——检查 EffectUI.prefab");
-                return arrowsBox;
-            }
-            // 选择顺序（2026-12-03）：重建时按按钮表序恢复已有箭头；≤MaxLinkArrows 支。
-            // 旧数据若 >4 支，按按钮表序截到 4（与「一个单位相邻生物最多 4 个」同口径）。
-            _arrowSelectionOrder.Clear();
-            var normalized = (HexDirection)h.ArrowDirections;
-            foreach (var (d, _) in ArrowButtons)
-            {
-                if (!normalized.HasFlag(d)) continue;
-                if (_arrowSelectionOrder.Count < MaxLinkArrows) _arrowSelectionOrder.Add(d);
-                else normalized &= ~d;
-            }
-            h.ArrowDirections = (int)normalized;
-            var syncAll = new List<Action>();
-            foreach (var (dir, nodeName) in ArrowButtons)
-            {
-                var node = UiKit.FindDeep(picker, nodeName);
-                var btn = node?.GetComponent<Button>();
-                // 变色目标=按钮自身的底格 Image（方向标注层）；tri 子节点（DropdownArrow 刻痕）保持预制体
-                // 烘焙色只作方向标记——2026-10-06 实测定案：刻痕太小，选中态亮底格才可见
-                var padImg = node?.GetComponent<Image>();
-                if (btn == null || padImg == null)
-                {
-                    Debug.LogError($"[EffectComposer] arrow-picker 缺按钮「{nodeName}」或其底格 Image——检查 arrow-picker.prefab");
-                    continue;
-                }
-                void Sync()
-                {
-                    bool on = ((HexDirection)h.ArrowDirections).HasFlag(dir);
-                    padImg.color = on ? Color.white
-                        : new Color(161f / 255f, 161f / 255f, 161f / 255f); // 未选 #A1A1A1
-                    // [ArrowDebug] 变色排查临时日志：面板构建×6 + 每次点击各打一条（按钮名+写入色）
-                    Debug.Log($"[ArrowDebug] {nodeName} 选中={on} 底格写入=#{ColorUtility.ToHtmlStringRGB(padImg.color)}"
-                        + $" Arrows={(HexDirection)h.ArrowDirections}");
-                }
-                Sync();
-                syncAll.Add(Sync);
-                btn.onClick.RemoveAllListeners();
-                btn.onClick.AddListener(() =>
-                {
-                    var cur = (HexDirection)h.ArrowDirections;
-                    if (cur.HasFlag(dir))
-                    {
-                        cur &= ~dir;
-                        _arrowSelectionOrder.Remove(dir);
-                    }
-                    else
-                    {
-                        // 第 5 支：顶掉最早选的一支（FIFO）——上限 4，对齐「一个单位相邻生物最多 4 个」。
-                        if (_arrowSelectionOrder.Count >= MaxLinkArrows)
-                        {
-                            var oldest = _arrowSelectionOrder[0];
-                            _arrowSelectionOrder.RemoveAt(0);
-                            cur &= ~oldest;
-                        }
-                        cur |= dir;
-                        _arrowSelectionOrder.Add(dir);
-                    }
-                    h.ArrowDirections = (int)cur;
-                    foreach (var sync in syncAll) sync(); // 顶掉旧箭头时其它按钮也要灭
-                    if (_arrowCountLabel != null) _arrowCountLabel.text = ArrowCountText();
-                    RefreshName();
-                    ValidateZones();
-                });
-            }
-            return picker;
-        }
-
-        private string ArrowCountText()
-        {
-            int n = CountArrowBits((HexDirection)_graph.header.ArrowDirections);
-            return n == 0 ? "（未选）" : $"（已选 {n}/{MaxLinkArrows} 支）";
         }
 
         /// <summary>有效光环条目数（stat/keyword/effectRef 至少一项非空——2026-11-05 效果光环扩三空）。</summary>
@@ -377,21 +234,16 @@ namespace SynergyUI
             BindAtomDes(card, AtomicEffectTable.GetByHashId(atom?.refId), atom);
         }
 
-        /// <summary>光环条目卡（2026-10-07 光环专用卡；2026-10-30 作用范围退役）：aura-card 直编辑——
-        /// head 摘要+删除；field-value=属性数值（关键词条目隐藏）。连接光环面：条目恒箭头档
-        ///（scope=0，作用对象=箭头指向格占据者）、数值恒正（只留增益）；范围光环面（2026-10-30
-        /// 属性降低挪入）：条目恒仅对方（scope=3）、数值恒负可调。作用范围下拉行两面皆隐藏；
-        /// 条目种类（攻/生/属性、关键词选择）随 2026-10-08 定案在右栏库行细分。</summary>
+        /// <summary>局部光环不保存方向。</summary>
         private void MakeAuraEntryCard(RectTransform slot, int index)
         {
             var aura = _graph.header.LinkAuras[index];
             var card = CloneAuraCard(slot);
             if (card == null) return;
             bool isStat = !string.IsNullOrEmpty(aura.stat);
-            bool field = _mode == ComposeMode.RangeAura; // 范围光环面：属性降低条目（恒负·恒对方）
+            bool field = _mode == ComposeMode.RangeAura; // 全局光环面：属性降低条目（恒负·恒对方）
 
-            // 光环条目不读 Domain（2026-11-07 定案）：连接光环=箭头指向单位（不指对手战场）、
-            // 范围光环属性降低=恒对方——des 统一隐藏，避免把源行的战场域显示成作用范围。
+            // 局部按阵营过滤，全局按作用域。
             UiKit.FindDeep(card, "des")?.gameObject.SetActive(false);
 
             var head = UiKit.FindDeep(card, "head");
@@ -440,14 +292,12 @@ namespace SynergyUI
                         UiKit.Described(input, field
                             ? "数值：受光环影响的对方生物持续降低的量——恒为负数（至少 −1），数值越大降得越多；"
                               + "双方各挂一份时叠加生效。"
-                            : "数值：光环给箭头指向单位的属性加成——恒为正数（只留增益），数值越大费用越高。"
-                              + "多支箭头指向同一个单位时，每一支都各自生效一次。");
+                            : "相邻己方生物获得的属性加成。不同来源可叠加");
                     }
                 }
             }
 
-            // ---- 作用面（2026-10-30 下拉退役）：连接面恒箭头档（scope=0）、场地面恒仅对方（scope=3）——
-            //      行隐藏；数值钳制已保证极性不翻转（无门控收敛需求） ----
+            // 局部范围码为零，全局使用非零阵营码。
             aura.scope = field ? 3 : 0;
             UiKit.FindDeep(card, "actuating-range")?.gameObject.SetActive(false);
         }
@@ -468,9 +318,7 @@ namespace SynergyUI
             return $"{scopeZh}关键词：{c.label ?? aura.keyword ?? "？"}";
         }
 
-        /// <summary>光环计价预览卡：效果级光环无宿主卡——临时 CardData 承条目＋预选箭头
-        ///（2026-10-12 裁定翻转旧「预览不计箭头」口径：箭头档条目在预览同样按箭头位数计费）。
-        /// 顶栏 AuraTopCostText 同源只读（2026-10-07 面板 aura-cost 行退役）。</summary>
+        /// <summary>切换光环类型时重置旧范围数据。</summary>
         private CardData AuraPreviewCard()
         {
             var h = _graph.header;
@@ -478,18 +326,10 @@ namespace SynergyUI
             {
                 CardName = "AURA_PREVIEW",
                 Supertype = Cardtype.Enchantment,
-                ArrowDirections = (HexDirection)h.ArrowDirections,
+                ArrowDirections = HexDirection.None,
                 LinkAuras = h.LinkAuras != null && h.LinkAuras.Count > 0
                     ? new List<LinkAuraData>(h.LinkAuras) : new List<LinkAuraData>(),
             };
         }
-
-        private static int CountArrowBits(HexDirection d)
-        {
-            int n = 0, v = (int)d;
-            while (v != 0) { n += v & 1; v >>= 1; }
-            return n;
-        }
-
     }
 }

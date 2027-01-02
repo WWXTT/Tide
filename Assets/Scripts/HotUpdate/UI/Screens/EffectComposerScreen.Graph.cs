@@ -225,8 +225,7 @@ namespace SynergyUI
         {
             // 主干>2 截断（两槽定案：截断显示前 2 + 告警）——仅并列形态；
             // 光环图（箭头/条目/规则光环步）不占两槽，规则仪典原子可多行，不截断
-            bool auraGraph = g.header.ArrowDirections != 0
-                || (g.header.LinkAuras != null && g.header.LinkAuras.Count > 0)
+            bool auraGraph = (g.header.LinkAuras != null && g.header.LinkAuras.Count > 0)
                 || HasRuleAuraStep(g);
             int trunks = steps.Count(s => s?.kind == 0);
             if (!auraGraph && trunks > ParallelSlotCount)
@@ -263,7 +262,7 @@ namespace SynergyUI
             // 防御：UI 恒载荷形态（载入已归一化）——此处仍滤掉任何残留 kind=1 门步骤与空步
             var saved = (_graph.steps ?? new List<EffectStepData>())
                 .Where(s => s != null && s.kind != 1).ToList();
-            // 形态防御（2026-10-23 五分类）：并列=纯两原子（分支载荷一律拆）；连接光环=steps 恒空
+            // 形态防御（2026-10-23 五分类）：并列=纯两原子（分支载荷一律拆）；局部光环=steps 恒空
             //（条目在 LinkAuras）；规则光环=只留仪典步（条目/杂步属其他形态）
             if (_mode == ComposeMode.Parallel)
                 foreach (var s in saved)

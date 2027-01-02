@@ -107,7 +107,7 @@ namespace SynergyUI
             // 宿主时机档位闸（2026-12-03）：生物=全部触发时机（触发横置）、建筑=非生物动作族、
             // 奇迹=仅登场；一回合多次=生物横置/建筑耐久——违规=保存禁用
             //（卡编辑模式兜载入旧数据/直改 JSON；效果库模式无宿主不查）。
-            // 2026-12-26 关键词系统改版：只有建筑可挂光环——生物/奇迹均禁连接/范围光环。
+            // 2026-12-26 关键词系统改版：只有建筑可挂光环——生物/奇迹均禁连接/全局光环。
             string timingTierErr = HostTimingTierError();
             if (timingTierErr != null) errs.Add(timingTierErr);
 
@@ -150,9 +150,10 @@ namespace SynergyUI
             _graph.header.DisplayName = _graph.name;
             if (IsAuraMode(_mode))
             {
-                // 空条目剔除（stat/keyword 双空=无效——与装载期过滤同口径）
+                // 空条目剔除（stat/keyword/effectRef 三空=无效——与装载期过滤同口径）
                 _graph.header.LinkAuras?.RemoveAll(a =>
-                    a == null || (string.IsNullOrEmpty(a.stat) && string.IsNullOrEmpty(a.keyword)));
+                    a == null || (string.IsNullOrEmpty(a.stat) && string.IsNullOrEmpty(a.keyword)
+                                  && string.IsNullOrEmpty(a.effectRef)));
             }
 
             // 代价门反向回写（2026-11-08 代价效果级化）：哨兵分支不落 Steps——then 原样回写本效果

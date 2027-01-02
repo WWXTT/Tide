@@ -109,7 +109,8 @@ namespace SynergyUI
             }
 
             // 紧凑发射（2026-10-13 对齐 EffectSlim.EmitCompact 按值省略定案）：只写偏离默认的增量列
-            //（illustration 立绘/模型检索名非空必写）；读侧 JsonUtility/TideJson 缺字段回落默认，旧全量共存互读。
+            //（illustration 立绘/模型检索名非空必写）；读侧 TideJson 缺字段回落默认，旧全量共存互读。
+            // 例外：生物恒写 attackAbility/guardAbility 两列（2026-12-26 D1，false 可持久化）。
             File.WriteAllText(path, CardConfigCompact.EmitCompact(wrapper.cards, wrapper.deckConfig));
             return path;
         }
@@ -208,17 +209,19 @@ namespace SynergyUI
                     : null,
                 effects = null, // 效果引用化（2026-09-14）：不内嵌——经 effectIds 引用 Effects.json
                 effectIds = effectIds,
-                arrows = card.ArrowDirections.ToString(),
+                // 效果库光环在读卡时聚合，不能同时写成第二份卡级能力。
                 linkAuras = card.LinkAuras != null && card.LinkAuras.Count > 0
+                    && card.Effects?.Any(f => f?.LinkAuras?.Count > 0) != true
                     ? new List<LinkAuraData>(card.LinkAuras)
                     : null, // 空表不写列（向后兼容旧 JSON）
                 durability = card.Durability,
                 // 场地标记 isField 已随 2026-12-03 场地概念移除：不再发射/读取
                 speedBonus = card.SpeedBonus, // 卡型速度：奇迹提速份额（2026-10-15 缺省 2=剩余全投提速；建筑/生物恒 0）
-                // 系统动作资格位（2026-11-06 opt-in 改版）：攻/守正向拷贝——漏拷则 Save 后
-                // 永远 false，资格/计价全错。
+                // 布尔权限必须独立保留 false，方式按枚举名存储。
                 attackAbility = card.AttackAbility,
                 guardAbility = card.GuardAbility,
+                attackStyle = card.AttackStyle == AttackStyle.None ? null : card.AttackStyle.ToString(),
+                defenseStyle = card.DefenseStyle == DefenseStyle.None ? null : card.DefenseStyle.ToString(),
                 //（卡级代价列 payloads/payload/costRows 已随 2026-11-08 代价效果级化整删——
                 //  代价唯一形态=效果级 Costs，随效果序列化；卡表不再落代价列。）
             };
@@ -240,7 +243,10 @@ namespace SynergyUI
             {
                 return null;
             }
-            return JsonUtility.FromJson<TestCardsConfigWrapper>(File.ReadAllText(path));
+            // 2026-12-26 D1：读侧改用 TideJson（Newtonsoft，与 CardLoader 同源）——GameData 的
+            // attackAbility/guardAbility 已改可空 bool?（区分缺字段与 false），JsonUtility 不支持 Nullable
+            // 会把两列读丢 → 写回时被当缺字段/丢开关态。TideJson 对 public 字段（含 bool?）缺列=null。
+            return TideJson.FromJson<TestCardsConfigWrapper>(File.ReadAllText(path));
         }
     }
 }

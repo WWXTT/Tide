@@ -75,8 +75,8 @@
     "ID": "63a5dc1a",
     "TextHash": "62131ab7",
     "Domain": "双方战场:生物 ",
-    "EnumName": "除外",
-    "DisplayName": "将{target}从场上除外",
+    "EnumName": "湮灭",
+    "DisplayName": "消灭{target}并除外",
     "EffectType": "Exile",
     "TargetFilter": null,
     "Polarity": -1,
@@ -192,7 +192,7 @@
     "ManaList": [
       0,
       0,
-      3,
+      2,
       0
     ]
   },
@@ -247,23 +247,6 @@
       0,
       0,
       2
-    ]
-  },
-  {
-    "ID": "799fb440",
-    "TextHash": "fbed4f71",
-    "EnumName": "心智冻结",
-    "DisplayName": "对手下个回合无法进行任何操作，自动结束回合（不可叠加）",
-    "EffectType": "SkipTurn",
-    "TargetFilter": null,
-    "Polarity": -1,
-    "MountKinds": "不可组合",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      10,
-      0
     ]
   },
   {
@@ -357,9 +340,9 @@
   },
   {
     "ID": "84136d36",
-    "TextHash": "eb8de4c1",
+    "TextHash": "4a37a803",
     "EnumName": "牺牲",
-    "DisplayName": "自行选择己方战场:生物; 己方战场:建筑;己方元素池:卡规则放逐，每送墓一张卡，获得一点临时灰色元素",
+    "DisplayName": "将自行选择的己方战场生物、建筑或地牌直接除外，每除外一张，获得一点临时灰色元素",
     "EffectType": "Sacrifice",
     "TargetFilter": null,
     "Polarity": 0,
@@ -476,57 +459,6 @@
       1,
       0,
       0,
-      0
-    ]
-  },
-  {
-    "ID": "5756fa58",
-    "TextHash": "5756fa58",
-    "EnumName": "额外回合",
-    "DisplayName": "只能在自己回合发动：自己获得一个额外回合（不可叠加）",
-    "EffectType": "TakeExtraTurn",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "不可组合",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      15,
-      0
-    ]
-  },
-  {
-    "ID": "0c2e45ba",
-    "TextHash": "0c2e45ba",
-    "EnumName": "跳过准备阶段",
-    "DisplayName": "跳过对手的下个准备阶段（不可叠加）",
-    "EffectType": "SkipTurn",
-    "TargetFilter": null,
-    "Polarity": -1,
-    "MountKinds": "不可组合",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      5,
-      0
-    ]
-  },
-  {
-    "ID": "7d1275e9",
-    "TextHash": "7d1275e9",
-    "EnumName": "跳过主要阶段",
-    "DisplayName": "跳过对手的下个主要阶段（不可叠加）",
-    "EffectType": "SkipTurn",
-    "TargetFilter": null,
-    "Polarity": -1,
-    "MountKinds": "不可组合",
-    "Tags": null,
-    "ManaList": [
-      0,
-      0,
-      5,
       0
     ]
   },
@@ -691,5 +623,23 @@
     "MountKinds": "不可组合",
     "Tags": null,
     "ManaList": null
+  },
+  {
+    "ID": "5a67c4e5",
+    "TextHash": "5a67c4e5",
+    "Domain": "己方墓地:生物",
+    "EnumName": "复活",
+    "DisplayName": "复活目标单位",
+    "EffectType": "Revive",
+    "TargetFilter": "Revivable",
+    "Polarity": 1,
+    "MountKinds": "",
+    "Tags": null,
+    "ManaList": [
+      0,
+      0,
+      0,
+      5
+    ]
   }
 ]

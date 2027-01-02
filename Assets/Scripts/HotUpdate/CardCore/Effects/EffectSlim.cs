@@ -90,7 +90,7 @@ namespace CardCore
         public int count = -2;         // TargetCount（>0=N；0=全部；-1=任意[玩家自选数量=0费]；-3=动态数量[base×N，仅主动效果]；-2=未声明）——初始值=省略哨兵
         public int random;             // RandomTarget（0/1——目标随机正交标志，与"选多少"无关）
         public int dropZone;           // SummonDropZone
-        public int arrows;             // 光环形态（2026-09-23）：HexDirection Flags——箭头随效果合成，挂卡并集
+        public int arrows;             // 旧文件兼容位，不参与局部范围判定
         public List<LinkAuraData> linkAuras;  // 光环条目（非光环效果 null——空列不写，向后兼容）
 
         // 效果锚价（2026-09-23；2026-10-04 位置数组化）：**float 位置数组**（下标=ManaType 枚举序号
@@ -291,7 +291,7 @@ namespace CardCore
                 TargetCount = dto.count,
                 RandomTarget = dto.random,
                 SummonDropZone = dto.dropZone,
-                ArrowDirections = dto.arrows,
+                ArrowDirections = 0,
                 LinkAuras = dto.linkAuras != null && dto.linkAuras.Count > 0
                     ? dto.linkAuras.Where(a => a != null
                         && (!string.IsNullOrEmpty(a.stat) || !string.IsNullOrEmpty(a.keyword)
@@ -344,7 +344,7 @@ namespace CardCore
             if (d.count != -2) o["count"] = d.count;
             if (d.random != 0) o["random"] = d.random;
             if (d.dropZone != 0) o["dropZone"] = d.dropZone;
-            if (d.arrows != 0) o["arrows"] = d.arrows;
+            // 兼容读取旧方向，保存时省略。
             if (d.linkAuras != null && d.linkAuras.Count > 0)
             {
                 var auras = new JArray(d.linkAuras.Where(a => a != null).Select(EmitLinkAura).Where(x => x != null));

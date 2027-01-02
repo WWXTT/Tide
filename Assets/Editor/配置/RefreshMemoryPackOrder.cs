@@ -173,6 +173,27 @@ namespace CardCore.Tools
                 ("CostEntryDTO", "ManaType"), ("CostEntryDTO", "Value"),
 
                 // ---- RuntimeCardState ----
+                ("RuntimeCardState", "AttackStyle"),
+                ("RuntimeCardState", "DefenseStyle"),
+                ("RuntimeCardState", "Stance"),
+                ("RuntimeCardState", "DeathRecordId"),
+                ("NetChargeLock", "FromX"),
+                ("NetChargeLock", "FromZ"),
+                ("NetChargeLock", "HitCells"),
+                ("NetChargeLock", "Protected"),
+                ("NetChargeLock", "Protectors"),
+                ("MsgIntentDefense", "Unit"),
+                ("MsgIntentDefense", "Charger"),
+                ("MsgIntentDefense", "Victim"),
+                ("MsgGameStateSync", "DeathHistory"),
+                ("NetDeathRecord", "Id"),
+                ("NetDeathRecord", "X"),
+                ("NetDeathRecord", "Z"),
+                ("NetDeathRecord", "CardId"),
+                ("NetDeathRecord", "OwnerSeat"),
+                ("NetDeathRecord", "Consumed"),
+                ("NetDeathRecord", "Creature"),
+                ("RuntimeCardState", "CombatAbility"), // v23
                 ("RuntimeCardState", "ID"), ("RuntimeCardState", "Power"), ("RuntimeCardState", "Life"),
                 ("RuntimeCardState", "MaxLife"), ("RuntimeCardState", "Stamina"), ("RuntimeCardState", "MaxStamina"),
                 // ↑ 体力数据层（2026-12-25）：RCS_Stamina=145781861 / RCS_MaxStamina=192648151（短别名 RuntimeCardState→RCS，StableTag 配方）
@@ -238,6 +259,12 @@ namespace CardCore.Tools
                 ("MsgActivateEffect", "ActivationSpeed"), ("MsgActivateEffect", "TargetIDs"),
 
                 // ---- MsgGameStateSync ----
+                ("MsgGameStateSync", "DeclaredSpeed"), // v23
+                ("MsgGameStateSync", "ProcessingSpeed"), // v23
+                ("MsgGameStateSync", "IsResolving"), // v23
+                ("MsgGameStateSync", "ResolutionMode"), // v23
+                ("MsgGameStateSync", "WaitingForPlayer"), // v23
+                ("MsgGameStateSync", "ProcessingStack"), // v23
                 ("MsgGameStateSync", "CurrentTurn"), ("MsgGameStateSync", "CurrentPhase"),
                 ("MsgGameStateSync", "Players"), ("MsgGameStateSync", "BattlefieldCards"),
                 ("MsgGameStateSync", "Stack"),
@@ -281,6 +308,8 @@ namespace CardCore.Tools
 
                 // ---- StackItemDTO（栈条目：EffectInstance 投影。EffectDisplayName/旧 Stack 字段
                 //      已删（2026-09-22 线上去文本，墓碑 2026-10-10 清理）；显示名客户端按 EffectId 查表）----
+                ("StackItemDTO", "ControllerSeat"), // v23
+                ("StackItemDTO", "ProcessingSpeed"), // v23
                 ("StackItemDTO", "Source"), ("StackItemDTO", "IsCardCast"), ("StackItemDTO", "EffectId"),
                 ("StackItemDTO", "ModeIndex"),
                 ("StackItemDTO", "Targets"), ("StackItemDTO", "ActivationSpeed"),
@@ -487,6 +516,7 @@ namespace CardCore.Tools
         {
             return className switch
             {
+                "NetChargeLock" => "NCL",
                 "RuntimeCardState" => "RCS",
                 "AtomicEffectInstance" => "AEI",
                 "SerializableAtomicEffectEntry" => "AEI", // 沿用 AEI_ 前缀（旧线格式命名承袭，2026-10-31 阶段D 起哈希生成）

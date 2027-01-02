@@ -34,7 +34,7 @@ namespace CardCore.Network
         /// <summary>同上并计入衍生物区/槽绑定（P9b v5）：TokenSig = 区列表 + 绑定三元组（排序后哈希）
         /// ——效果 ID 不含绑定，同卡表不同绑定的两套牌在此摘要上分叉（互不同步）。
         /// null 与空等价（归一化后参与哈希——两侧口径恒一致）。
-        /// ContentSig（v8）：闭包卡（C:卡ID|ConfigHash）+ 引用效果（E:效果ID|hash）——排序后哈希。
+        /// ContentSig（v8）：闭包卡（C:卡ID|ConfigHash|行为封印，v23 起）+ 引用效果（E:效果ID|hash）——排序后哈希。
         /// 指纹列旧档可为 null（空串参与，两侧同版本口径一致；跨版本由协议号闸拦截）。</summary>
         public static NetDeckDigest ComputeDeckDigest(IReadOnlyList<string> cardIds,
             IReadOnlyList<string> tokenCardIds, IReadOnlyList<DeckTokenBinding> tokenBindings)
@@ -47,7 +47,8 @@ namespace CardCore.Network
                 if (string.IsNullOrEmpty(id)) return;
                 var card = CardCatalog.GetById(id);
                 if (card == null) return; // 缺卡由 ValidateDeckSubmit 显性报告，此处只算摘要
-                cardLines.Add($"C:{card.ID}|{card.ConfigHash ?? ""}");
+                // 旧 ID 和存档 hash 保持原样；按物化内容追加行为封印，覆盖战斗能力、体力、耐久。
+                cardLines.Add($"C:{card.ID}|{card.ConfigHash ?? ""}|{ContentHasher.SealCard(card)}");
                 if (card.Effects != null)
                     foreach (var fx in card.Effects)
                     {
@@ -264,6 +265,15 @@ namespace CardCore.Network
             var missingCards = submit.CardIds.Where(id => CardCatalog.GetById(id) == null).Distinct().ToList();
             if (missingCards.Count > 0)
                 problems.Add($"卡表缺失 {missingCards.Count} 张（如 {missingCards[0]}——本端 Cards.json 无此 ID）");
+
+            // 只在整套载荷安装完毕后校验，避免跨表引用尚未装完时误拒；每种卡只检查一次。
+            foreach (var id in submit.CardIds.Concat(submit.TokenCardIds ?? Array.Empty<string>()).Distinct())
+            {
+                var card = CardCatalog.GetById(id);
+                if (card == null) continue; // 缺卡分别由主卡表和衍生物校验报告
+                problems.AddRange(DeckCompositionValidator.CheckShape(card));
+                problems.AddRange(DeckCompositionValidator.CheckEffectLegality(card));
+            }
 
             // 效果/原子引用闭环（引用化三层的缺行在装载期是静默告警，此处显性拦截）
             var missingRefs = new List<string>();

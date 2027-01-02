@@ -54,7 +54,7 @@ namespace SynergyUI
                 }
                 if (HostForbidsVoluntary && pick.value == (int)EffectActivationType.Voluntary)
                 {
-                    ShowToast("建筑只挂自动/光环——主动效果已退役（2026-12-03 用户确认）");
+                    ShowToast("建筑只能选择自动效果或光环");
                     SyncActivationVisibility();
                     return;
                 }

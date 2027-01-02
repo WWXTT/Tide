@@ -62,7 +62,7 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.GrantSplash, SpecColor.Red },                  // 溅射=战斗场面
             { CardCore.AtomicEffectType.GrantFirstStrike, SpecColor.Red },             // 先攻=战斗顺序（场面）
             { CardCore.AtomicEffectType.GrantDoubleStrike, SpecColor.Red },            // 连击=战斗场面
-            { CardCore.AtomicEffectType.GrantHunt, SpecColor.Red },                    // 狩猎=回合末攻击（场面）
+            // 狩猎（GrantHunt）色表行已删（2026-12-26 用户定案全链清理：表行 a81e2068 删除）
             { CardCore.AtomicEffectType.AddVulnerable, SpecColor.Red },                // 特例：易损=红
             { CardCore.AtomicEffectType.BurstDamage, SpecColor.Red },
             { CardCore.AtomicEffectType.ShieldSlam, SpecColor.Red },                   // 护盾猛击=护甲转伤害（伤害产出族）
@@ -70,6 +70,7 @@ namespace CardCore.Attribute
             { CardCore.AtomicEffectType.Attack, SpecColor.Gray },                      // 系统行（预留；2026-11-14 攻击族归灰）
             // ---- 资源/生存（绿）：手牌/牌库/除外区/元素池/生命总量/减伤/防护 ----
             { CardCore.AtomicEffectType.Heal, SpecColor.Green },
+            { CardCore.AtomicEffectType.Revive, SpecColor.Green },                     // 复活（2026-12-26 D7 新增，绿5）：拉回阵亡生物=生存轴
             { CardCore.AtomicEffectType.DrawCard, SpecColor.Green },                   // 特例：抽卡=绿（行级定案蓝见 SpecRowOverrides）
             { CardCore.AtomicEffectType.DiscardCard, SpecColor.Green },                // 特例：弃牌=绿（行级定案蓝见 SpecRowOverrides）
             { CardCore.AtomicEffectType.MillCard, SpecColor.Green },                   // 特例：磨牌=绿（行级定案蓝见 SpecRowOverrides）

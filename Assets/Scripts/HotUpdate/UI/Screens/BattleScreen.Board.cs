@@ -302,6 +302,14 @@ namespace SynergyUI
                 OpenInformationLands(landOwnerIdx, x, z);
                 return;
             }
+            // 阵亡档案（2026-12-26 D7）：无活体、无地牌的空格，若该格有双方阵亡记录 → 开 Information 阵亡格详情
+            // （全卡面复用 ACard 模板）。优先级：有活体优先活体（上面的 unit 分支 return）→ 有地牌优先地牌 →
+            // 本分支；阵亡卡不占格，活体可站上原格，站上后本分支不触发（残骸同时让位）。
+            if (HasDeathViewsAt(x, z))
+            {
+                OpenInformationDeaths(x, z);
+                return;
+            }
             CloseRegion();
         }
         /// <summary>特殊格点击：除外/发动区/卡组/额外区→Information 查阅窗；角色格→技能详情+操作组。

@@ -74,6 +74,37 @@ namespace SynergyUI
             _infoCtl?.OpenLands(ownerIdx, x, z, ownerIdx != 0);
         }
 
+        /// <summary>阵亡格残骸视图（2026-12-26 D7）：该格（观察者坐标）的阵亡记录全卡面——本地/网络同源
+        /// =BattleViewData.DeadUnits（仅阵亡档案有原格且原格当前为空的记录；点格与 Information 展示共用）。</summary>
+        private List<BattleCardView> DeathViewsAt(int x, int z)
+        {
+            var all = _view?.DeadUnits;
+            if (all == null) return new List<BattleCardView>();
+            var result = new List<BattleCardView>(2);
+            foreach (var c in all)
+                if (c != null && c.X == x && c.Z == z) result.Add(c);
+            return result;
+        }
+
+        /// <summary>该格当前是否有可查的阵亡记录（无活体/无地牌时点格入口判据）。</summary>
+        private bool HasDeathViewsAt(int x, int z)
+        {
+            var all = _view?.DeadUnits;
+            if (all == null) return false;
+            foreach (var c in all)
+                if (c != null && c.X == x && c.Z == z) return true;
+            return false;
+        }
+
+        /// <summary>开阵亡格 Information（2026-12-26 D7）：列该格双方阵亡记录全卡面（复用既有 ACard 模板，
+        /// 不运行时拼 UI；有活体优先活体、有地牌优先地牌，本入口仅由空格且有阵亡记录时调用）。</summary>
+        private void OpenInformationDeaths(int x, int z)
+        {
+            if (!InformationAllowed()) return;
+            CloseRegion();
+            _infoCtl?.OpenDeaths(x, z);
+        }
+
         /// <summary>Select 占窗（选择/文本/下拉/预览/btn-hide 切回显示）让位回调收口（需求4/7）。</summary>
         private void CloseInformation() => _infoCtl?.Close();
 

@@ -9,13 +9,13 @@ namespace CardCore.Network
     /// 快照构造器（M1 协议下行）：GameCore → MsgGameStateSync（viewerSeat 视角）。
     ///
     /// - 隐藏信息：己方手牌传 RuntimeId（CardHandInfo.OwnRuntimeIds）、对方只数量；
-    ///   牌库只数量；坟场/除外/战场/元素池/发动区/场地区/**额外区**全量公开。
+    ///   牌库只数量；阵亡档案(Graveyard)/除外/战场/元素池/**额外区**全量公开。
+    ///   阵亡档案（2026-12-26 D7）：普通死亡卡进 ZoneCards(Graveyard)，CellX/CellZ 携带阵亡原格
+    ///   （供客户端点格 Information 与残骸显示）；原格被活体占用时由客户端视图让位；仅湮灭进 Exile 不记档。
     ///   例外（信息轴 2026-10-02 定案）：隐藏区中被展示（Exposed 指示物）的卡经 RevealedZoneCards
     ///   恒全量下发——持续暴露对双方可见。
     /// - 字节稳定：Counters 按键排序后序列化（同状态两次序列化 byte[] 相等——确定性回归断言用）。
-    /// - 时点约束（M1 记录、M2 服务器收口）：人局 EndTurn 后可能赶上半完成结算
-    ///   （EnforceHandLimitAsync / PassPriority 内部 .Forget() 异步）——服务器侧快照
-    ///   前置静默检查（StackEngine.IsResolving + 栈空 + 无 pending）再取样。
+    /// - 时点约束：常规快照在稳定点下发；有响应反问时允许在等待点投影双速与暂停条目。
     /// - 手牌口径（S3b 收口 2026-11-05 定案·五处同源）：施放中的卡留手牌区但**不算手牌**——
     ///   HandCount / CardHandInfo(Count+OwnRuntimeIds) / viewer 手牌 ZoneCards 一律剔除
     ///   （IsPendingCast 单口）。同口径：观测 g[5]/g[6]、手牌上限、UI 手牌扇（BuildLocal/RefreshFans）。
@@ -34,11 +34,12 @@ namespace CardCore.Network
         }
         /// <summary>公开区域（进 ZoneCards 全量）；Hand/Deck 不在此列——隐私经 CardHandInfo/Count 承载。
         /// Extra=额外区（衍生物模板区，2026-10-22 补入快照）：双方可见，客户端按格位识别。
-        /// Graveyard 2026-12-25 定稿版移除——不再进快照区列表（PlayerState.GraveyardCount 留 tag 恒 0）。
+        /// Graveyard 2026-12-26 D7 恢复为阵亡档案容器（公开：双方阵亡记录都可见）——进快照区列表，
+        /// 阵亡原格经 CellX/CellZ 下发（PlayerState.GraveyardCount 恢复为实际档案卡数）。
         /// S3b（2026-11-04 删发动区）：Activation 退役——施放卡由 StackV2 承载（客户端读栈）。</summary>
         private static readonly Zone[] PublicZones =
         {
-            Zone.Battlefield, Zone.Exile,
+            Zone.Battlefield, Zone.Exile, Zone.Graveyard,
             Zone.ElementPool, Zone.FieldZone, Zone.Extra,        };
 
         public static MsgGameStateSync Build(GameCore core, int viewerSeat)
@@ -69,14 +70,29 @@ namespace CardCore.Network
                 PrioritySeat = NetEntityMapper.SeatOf(core.StackEngine?.CurrentPriorityHolder),
                 Players = BuildPlayers(core),
                 Hands = BuildHands(core, viewerSeat, fullInfo),
-                StackV2 = BuildStack(core),
+                StackV2 = BuildStack(core.StackEngine?.GetStackContents()),
+                ProcessingStack = BuildStack(core.StackEngine?.ProcessingStack),
+                DeclaredSpeed = core.StackEngine?.SpeedCounter.DeclaredSpeed ?? 0,
+                ProcessingSpeed = core.StackEngine?.SpeedCounter.ProcessingSpeed ?? 0,
+                IsResolving = core.StackEngine?.IsResolving == true,
+                ResolutionMode = core.StackEngine?.ResolutionMode == true,
+                WaitingForPlayer = core.StackEngine?.WaitingForPlayer == true,
                 // 蓄力锁格（2026-12-25 定稿版「蓄力预警」）：当前全部待结算蓄力，客户端据此高亮预警
+                DeathHistory = Attribute.DeathArchive.History.Select(r => new NetDeathRecord
+                {
+                    Id = r.Id, X = r.X, Z = r.Z, OwnerSeat = NetEntityMapper.FromPlayer(r.Owner).Seat,
+                    CardId = r.CardId, Creature = r.Creature, Consumed = r.Consumed
+                }).ToArray(),
                 ChargeLocks = Effects.ChargeSystem.Pending
                     .Select(r => new NetChargeLock
                     {
                         Charger = NetEntityMapper.FromCard(r.Charger),
                         CellX = r.CellX, CellZ = r.CellZ,
                         Keywords = string.Join(",", r.Keywords),
+                        FromX = r.FromX, FromZ = r.FromZ,
+                        HitCells = r.Cells.Select(c => GameBoard.BoardMath.Index(c.x, c.z)).ToArray(),
+                        Protected = r.Assists.Keys.Select(NetEntityMapper.FromEntity).ToArray(),
+                        Protectors = r.Assists.Values.Select(NetEntityMapper.FromCard).ToArray(),
                     })
                     .ToArray(),
             };
@@ -137,7 +153,7 @@ namespace CardCore.Network
                     FatigueCount = player.FatigueCount,
                     LandCap = core.ElementPool.GetLandCap(player),
                     ElementBank = bank.ToArray(),
-                    GraveyardCount = 0, // 墓碑字段（2026-12-25 墓地移除）：tag 位保留恒 0，客户端读 ExileCount
+                    GraveyardCount = core.ZoneManager.GetCards(player, Zone.Graveyard)?.Count ?? 0, // 阵亡档案张数（D7 复义；含无原格的地牌阵亡）
                     ExileCount = core.ZoneManager.GetCards(player, Zone.Exile)?.Count ?? 0,
                     Counters = ToSortedCounters(player),
                     // HeroSkillEffectIndex 已随 2026-12-25 定稿版移除角色技能系统删除（协议 v22）
@@ -168,9 +184,9 @@ namespace CardCore.Network
             return hands.ToArray();
         }
 
-        private static StackItemDTO[] BuildStack(GameCore core)
+        // 等待栈和已弹出的执行记录用同一投影，均按外层到内层传输。
+        private static StackItemDTO[] BuildStack(System.Collections.Generic.IReadOnlyList<EffectInstance> contents)
         {
-            var contents = core.StackEngine?.GetStackContents();
             if (contents == null || contents.Count == 0) return Array.Empty<StackItemDTO>();
 
             // 栈顶在数组尾（LIFO 结算）——按下标原序传输，客户端取末尾即栈顶
@@ -185,7 +201,9 @@ namespace CardCore.Network
                 References = instance.Refs != null && instance.Refs.Count > 0
                     ? instance.Refs.Select(NetEntityMapper.FromEntity).ToArray()
                     : null,
-                ActivationSpeed = instance.ActivationSpeed,
+                ActivationSpeed = instance.DeclaredSpeed,
+                ProcessingSpeed = instance.ProcessingSpeed,
+                ControllerSeat = NetEntityMapper.SeatOf(instance.Controller),
                 StackObjectType = (int)instance.Type,
             }).ToArray();
         }
@@ -211,6 +229,20 @@ namespace CardCore.Network
                     {
                         states[i].CellX = cx;
                         states[i].CellZ = cz;
+                    }
+                }
+            }
+            // 阵亡档案（2026-12-26 D7）：阵亡原格走 CellX/CellZ（绝对坐标，客户端按 ViewerSeat 镜像）——
+            // 只有持原格的阵亡记录才写（元素池地牌阵亡无原格保持 -1）。点格 Information 与残骸按此还原格位。
+            else if (zone == Zone.Graveyard)
+            {
+                for (int i = 0; i < cards.Count; i++)
+                {
+                    if (cards[i] == null || states[i] == null) continue;
+                    if (Attribute.DeathArchive.TryGetDeathCell(cards[i], out int dx, out int dz))
+                    {
+                        states[i].CellX = dx;
+                        states[i].CellZ = dz;
                     }
                 }
             }

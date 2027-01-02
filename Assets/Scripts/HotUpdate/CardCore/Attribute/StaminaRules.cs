@@ -4,23 +4,7 @@ using GameBoard;
 
 namespace CardCore.Attribute
 {
-    /// <summary>
-    /// 体力规则（2026-12-25 定稿版「物理战棋规则」）：全面移除战场生物「横置」，由新基础属性「体力」驱动一切行动——
-    /// <list type="bullet">
-    /// <item>移动：消耗 1 点体力向相邻 1 格空位移动（不消耗元素费用）；</item>
-    /// <item>普通攻击：消耗 1 点体力（警戒 0），只能打相邻 1 格；登场回合不可主动宣攻（可立即守卫）；
-    ///       每回合最多主动宣攻 1 次（连击 2 次）；</item>
-    /// <item>守卫拦截：消耗 1 点体力；</item>
-    /// <item>主动 / 自身自动效果：消耗 max(1, 六边形格距) 点体力（作用于自身或无目标时最低 1；
-    ///       关键词被动触发不耗体力）；</item>
-    /// <item>体力恢复：己方准备阶段己方场上全部生物恢复满额（对手回合不恢复——「进攻耗尽 vs 留体守卫」博弈）；</item>
-    /// <item>力竭：体力归 0 不死亡不离场，仅无法消耗体力行动；被动光环与受击常规反击保留；</item>
-    /// <item>冻结=锁定目标本回合无法消耗体力行动（并打断蓄力）；沉睡=锁定行动且封锁主动/自动效果。</item>
-    /// </list>
-    /// 地牌（元素池 PooledCard）的「横置/恢复」不受影响——那是资源机制，不走本类。
-    /// 格距：六边形距离，中线（HUD 状态行）透明——双方近中线行镜像配对格视为相邻（跨中线距离 −1），
-    /// 见 <see cref="BoardMath.StepDistance"/>。
-    /// </summary>
+    /// <summary>体力是跨回合的行动余额。轻击、移动、援护和自动各 1，远程与主动按距离。</summary>
     public static class StaminaRules
     {
         /// <summary>普攻体力单价</summary>
@@ -29,8 +13,7 @@ namespace CardCore.Attribute
         public const int GuardCost = 1;
         /// <summary>移动体力单价</summary>
         public const int MoveCost = 1;
-        /// <summary>每回合主动宣攻上限（连击 ×2）</summary>
-        public const int AttacksPerTurn = 1;
+
 
         // ---- 余额 / 上限 ----
 
@@ -44,8 +27,7 @@ namespace CardCore.Attribute
         public static bool IsExhausted(this Card card)
             => card != null && card._maxStamina > 0 && card._stamina <= 0;
 
-        /// <summary>行动许可（冻结/沉睡/失效/死亡/力竭均 false）——移动/普攻/守卫/主动发动/自动触发的统一闸。
-        /// 冻结=本回合无法消耗体力行动；沉睡=锁定行动且封锁主动/自动效果；两者读数经 SuppressRules 效果口径。</summary>
+        /// <summary>状态许可独立于体力余额，耗体行动还需通过 CanSpendStamina。</summary>
         public static bool CanAct(this Entity entity)
         {
             if (!(entity is Card card) || !card.IsAlive) return false;
@@ -65,7 +47,17 @@ namespace CardCore.Attribute
         {
             if (card == null || amount < 0) return false;
             if (!card.CanAct() || card._stamina < amount) return false;
+            return Debit(card, amount, reason);
+        }
+
+        // 攻击命中前已核验反击资格，致死伤害不能撤销本次支付。
+        internal static bool SpendCounterStamina(this Card card)
+            => card._stamina > 0 && Debit(card, 1, "反击");
+
+        private static bool Debit(Card card, int amount, string reason)
+        {
             card._stamina -= amount;
+            if (card._stamina == 0 && card.Stance != DefenseStyle.None) Effects.ChargeSystem.ClearStance(card);
             if (amount > 0 || card._maxStamina > 0)
             {
                 var e = new StaminaSpentEvent
@@ -128,7 +120,7 @@ namespace CardCore.Attribute
             return null;
         }
 
-        /// <summary>两实体六边形步距（中线透明）；任一未落格 → -1。</summary>
+        /// <summary>真实六边形距离。任一未落格返回负值。</summary>
         public static int StepDistance(Entity a, Entity b)
         {
             var ca = CellOf(a);
@@ -137,10 +129,27 @@ namespace CardCore.Attribute
             return BoardMath.StepDistance(ca.Value.x, ca.Value.z, cb.Value.x, cb.Value.z);
         }
 
-        /// <summary>是否相邻 1 格（含跨中线镜像配对格）。</summary>
+        /// <summary>前排直接相邻，双方均按一步距离判定。</summary>
         public static bool AreAdjacent(Entity a, Entity b) => StepDistance(a, b) == 1;
 
         /// <summary>主动/自动效果的体力单价：作用于自身或无目标 → 1；有目标 → max(1, 到最远目标的格距)。</summary>
+        /// <summary>自动效果只能作用于自己、邻格或不在棋盘上的合法目标。主动与奇迹不受此限制。</summary>
+        public static bool InEffectRange(EffectExecutionContext context, Entity target)
+        {
+            if (!(context?.Source is Card source) || target == source || target == null
+                || source.IsSpellCard() || (target is Card c && c.GetZone() != Zone.Battlefield)) return true;
+            if (!CounterRules.UsesDurabilityEconomy(source)
+                && (context.ResolvingEffect?.IsActivatedEffect == true
+                    || (context.ResolvingEffect == null && context.TriggeringEvent == null))) return true;
+            if (GameBoard.MoveUnitRules.Current == null) return true;
+            if (source.GetZone() == Zone.Battlefield) return AreAdjacent(source, target);
+            // 最后一次扣耐久可能令建筑在自动效果执行前损毁。仍按损毁格筛选，不能因此取得全局射程。
+            if (!DeathArchive.TryGetDeathCell(source, out int x, out int z)) return true;
+            var to = CellOf(target);
+            return to.HasValue && BoardMath.StepDistance(x,z,to.Value.x,to.Value.z) == 1;
+        }
+
+        /// <summary>主动效果取最远目标距离，至少一体。</summary>
         public static int EffectStaminaCost(Entity source, IReadOnlyList<Entity> targets)
         {
             int cost = 1;

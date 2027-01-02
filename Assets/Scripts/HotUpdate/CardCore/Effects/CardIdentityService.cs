@@ -96,16 +96,7 @@ namespace CardCore
                 types.ToArray(), parms.ToArray());
         }
 
-        /// <summary>战斗底盘原子入身份（v21 2026-11-24）：卡面声明的攻击/守卫资格是「带发动条件的
-        /// 主动效果」（AtomicEffects 战斗底盘段——攻击=主要阶段主动、守卫=对手攻击宣言时的响应拦截；
-        /// 计价侧这些能力各按 0.75 灰计入身材；2026-12-26 五改后槽位费已退役），但它们靠卡面
-        /// AttackAbility/GuardAbility 声明、不是效果表行，此前身份推导只遍历 card.Effects → 三条
-        /// 通路全盲：火灵·攻/火灵·守（仅攻守资格不同）原子哈希/结构哈希/类型下标逐位相同，模型在
-        /// 手牌/战场/牌库都无法分辨（牌库块按「特征行全同」分组时还会并成一种卡）。
-        /// 补法：按效果行同构合成（<see cref="ChassisEffect"/>）走同一套 CollectAtoms——原子哈希=
-        /// 冻结表行（攻击 cc6d592f / 守卫 23a06182，原子表_系统）+ 实例参数，类型下标=
-        /// AtomTypeIndex("Attack"/"Guard")：有攻击资格的生物共享同一 embedding 行。
-        /// 槽位：效果原子先截到 ChassisAttackSlot 个、补零对齐，攻/守固定落 [10]/[11]；生物恒 12 长。</summary>
+        /// <summary>按实际购入的攻防权限分别补入底盘原子。</summary>
         private static void AppendChassisAtoms(CardData card, List<ulong> atoms, List<int> types, List<float> parms)
         {
             if (card.Supertype != Cardtype.Creature) return;
@@ -446,6 +437,7 @@ namespace CardCore
             {
                 if (card.AttackAbility) AppendEffectSkeleton(sb, ChassisEffect(AtomicEffectType.Attack));
                 if (card.GuardAbility) AppendEffectSkeleton(sb, ChassisEffect(AtomicEffectType.Guard));
+                sb.Append(card.AttackStyle).Append('/').Append(card.DefenseStyle);
             }
             return Fnv1a(sb.ToString()); // 2026-11-05 ID 冻结收口：拆整表盐（结构身份锚定冻结编排）
         }

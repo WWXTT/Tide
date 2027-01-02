@@ -28,7 +28,6 @@ namespace CardCore.Attribute.Handlers
         private static readonly (AtomicEffectType type, string keywordId, string description)[] Specs =
         {
             // 红色 - 攻击性
-            (AtomicEffectType.GrantDoubleStrike, "DoubleStrike", "赋予连击"),
             (AtomicEffectType.GrantFirstStrike, "FirstStrike", "赋予先攻"),
             (AtomicEffectType.GrantOverwhelm, "Overwhelm", "赋予碾压"),
             (AtomicEffectType.GrantSplash, "Splash", "赋予溅射"),
@@ -82,29 +81,13 @@ namespace CardCore.Attribute.Handlers
             // 无实体（2026-12-03 新增，绿8 表行 78d75f5e）：受到的战斗伤害为 0（效果伤害照常；
             // 全免提前出管线——击杀/吸血/系命/报复/剧毒全链不触发）
             (AtomicEffectType.GrantIncorporeal, "Incorporeal", "赋予无实体（受到的战斗伤害为0）"),
-            // 绝缘体（2026-10-31，绿3）：持有单位不受指示物的效果影响——特殊裁定改版
-            //（同日「不拦指示物添加」）：层照常落账+效果走 GetEffectiveCounterCount 读数压制；
-            // 沉睡/缄默（压制型）与 StatKind 属性类（回写式）在 AddCounters 咽喉清零
-            //（时序互压/账目安全），系统指示物豁免。表行 MountKinds 带
-            //「不可作为连接光环」（免疫洞防线，同守护）。
-            (AtomicEffectType.GrantInsulator, "Insulator", "赋予绝缘体（不受指示物的效果影响）"),
+            (AtomicEffectType.GrantInsulator, "Insulator", "赋予绝缘"),
             // 病原体（2026-10-31 复活改版，绿5）：受到伤害时对伤害来源附加 1 层毒素——
             // 触发口=KeywordRules.ApplyDamage 管线尾段（实际落定才触发，同荆棘/报复口径；
             // 旧病原体=战斗伤害改写挂剧毒，2026-10-08 退役，本位全新语义复活·id 复用）
             (AtomicEffectType.GrantPathogen, "Pathogen", "赋予病原体（受到伤害时，对伤害来源附加一层毒素）"),
     // 复生（GrantReborn / RebornCounter / TryReborn）已于 2026-12-26 第 1 组整链删除（旧 2026-10-08 指示物化口径作废）。
             (AtomicEffectType.GrantIndestructible, "Indestructible", "赋予不灭"),
-            // 狩猎（2026-11-01，绿3；2026-11-14 重做；2026-11-15 改目标）：回合结束时不管体力态
-            // 强行攻击防守方生命值最少的目标（生物∪角色一起比；同血角色优先；耐久体不算），
-            // 击杀防守方单位则重置自身——
-            // 行为口=CombatSystem.ResolveHuntAttacks（GameCore.OnTurnEnded 首位显式调）；
-            // 攻击不吃体力代价，战斗计算/事件链与普通攻击同口径
-            (AtomicEffectType.GrantHunt, "Hunt", "赋予狩猎（回合结束时，攻击对手生命值最少的目标（生物或角色）；若击杀对方单位，则重置自身）"),
-            // ---- 2026-12-25 定稿版「关键词属性门槛 1/3/6 与低费有色重定价」新增六行 ----
-            // 重型蓄力系（需蓄力 1 回合锁格预警；行为口=ChargeSystem）
-            (AtomicEffectType.GrantSiege, "Siege", "赋予重击（蓄力1回合后向锁定格发动重型攻击，无视重甲减伤）"),
-            (AtomicEffectType.GrantSweep, "Sweep", "赋予横扫（蓄力1回合后向锁定格及其相邻左右4格发动重型攻击）"),
-            (AtomicEffectType.GrantPierce, "Pierce", "赋予贯穿（蓄力1回合后向锁定格及其后方1格发动重型攻击）"),
         };
 
         /// <summary>落点为减益的关键词（2026-11-01 赋予粒子极性单源）：与指示物 CounterPolarity

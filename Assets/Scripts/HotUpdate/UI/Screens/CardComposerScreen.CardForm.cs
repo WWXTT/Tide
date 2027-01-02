@@ -55,13 +55,29 @@ namespace SynergyUI
 
             _attributeZone = UiKit.FindDeep(_fields, "attribute");
             _attackInput = BindIntInput(_attributeZone, "attack",
-                v => { _card.Power = ClampStat(v, _attackInput); Recalculate(); },
-                $"生物攻击力——计入自动算费（区间 [0, {MaxCreatureStat}]；底盘剩余点×2 免费、攻/血自由分配，动态）", MaxCreatureStat);
+                v => { _card.Power = ClampStat(v, _attackInput); RefreshKeywordBudget(); Recalculate(); },
+                $"攻击力为 0 至 {MaxCreatureStat}，每点 0.5 灰。攻击和防御权限各 0.75 灰，每个效果槽 1 灰，共用 3 灰底盘", MaxCreatureStat);
             _lifeInput = BindIntInput(_attributeZone, "life",
-                v => { _card.Life = ClampStat(v, _lifeInput); Recalculate(); },
-                $"生物生命值——计入自动算费（区间 [0, {MaxCreatureStat}]；底盘剩余点×2 免费、攻/血自由分配，动态）", MaxCreatureStat);
+                v => { _card.Life = ClampLife(v, _lifeInput); RefreshKeywordBudget(); Recalculate(); },
+                $"生物生命值——计入自动算费（区间 [{MinCreatureLife}, {MaxCreatureStat}]，生命最低 1=0.5 灰；0.5 灰/点，从 3 灰底盘抵扣）", MaxCreatureStat);
+            // 2026-12-26 D1：烘焙「耐久」输入行复用为生物「体力」输入（建筑时仍是耐久）——不新建任何节点。
+            // 同一 onValueChanged 按当前卡型路由：生物写 Stamina（区间 1..99，缺省 1），建筑写 Durability。
             _durabilityInput = BindIntInput(_attributeZone, "durability",
-                v => { _card.Durability = v; Recalculate(); }, "建筑耐久——免费点全投耐久，装/卸效果时即时重算");
+                v =>
+                {
+                    if (_kind == CardKind.Creature)
+                    {
+                        _card.Stamina = ClampStamina(v, _durabilityInput);
+                        Recalculate();
+                        return;
+                    }
+                    _card.Durability = Math.Max(1, v);
+                    if (v < 1) _durabilityInput.SetTextWithoutNotify("1");
+                    Recalculate();
+                },
+                $"生物体力为 {MinCreatureStamina} 至 {MaxCreatureStat}，每点 1 灰。建筑耐久至少为 1，每点 0.5 灰。能力槽另计 1 灰");
+            _staminaInput = _durabilityInput; // 同一烘焙输入框双用（生物=体力 / 建筑=耐久）
+            BindSpareAttrRowVisuals();
 
             // 场地开关已随 2026-12-03 场地概念移除（不再有 isField 标记/场地卡）。
 
@@ -128,7 +144,7 @@ namespace SynergyUI
             Describe(btn, (target.IsMorph ? "变形" : "召唤衍生物") + "槽：点按从卡表选模板卡——候选须"
                     + "生物/建筑·不带代价、自身不含衍生物/变形（不可嵌套）；选中即写进效果引用"
                     + (target.IsReward && !target.IsMorph
-                        ? "。本槽在奖励位（2026-11-20 定案）：数量恒 1，模板单只计价=推导费+2"
+                        ? "。本槽在奖励位：数量恒 1，模板单只计价=推导费+2"
                           + (target.RewardCap >= 0 ? $" 须 ≤ 分支上限 {target.RewardCap}" : "（本分支无费用上限）")
                         : ""));
         }
@@ -223,11 +239,11 @@ namespace SynergyUI
         {
             // addcost 已随 2026-11-06 代价挪构筑期退役（prefab 同批删除；既有代价行编辑口=效果合成器）
             BindAddSlot(ZoneId.Effect, "addeffect", "添加主动效果",
-                "添加主动效果（生物至多1 / 奇迹1~3·施放时择一发动；建筑禁主动）");
+                "无攻守权限的生物可安装一个主动效果。奇迹可装一到三个，施放时选择一个");
             BindAddSlot(ZoneId.Passives, "addpassives", "添加自动效果",
-                "添加自动/光环效果（生物只可自动×1、不可光环；建筑自动或光环固定1个；奇迹无）");
+                "生物可装一个自动效果。建筑须选一个自动效果、局部光环或全局光环");
             BindAddSlot(ZoneId.Keys, "addkeys", "添加关键词",
-                "添加关键词（生物专属；不再按槽位限数量，按档位消耗攻击/最大生命属性点）");
+                "添加生物关键词，按各词消耗攻击或最大生命预算");
         }
 
         private void BindAddSlot(ZoneId id, string node, string label, string desc)
@@ -274,6 +290,7 @@ namespace SynergyUI
         }
 
         /// <summary>add 三钮显隐/可用随卡型与容量（容量 0 整钮隐藏；有上限的槽满时禁用）。
+        /// 2026-12-26 D4：生物主动/自动两钮共用「合计 3 槽」总闸（已填+空槽），满 3 后两钮均禁用；
         /// 关键词无固定上限：生物恒可用，点选后按属性点预算校验。</summary>
         private void SyncAddSlotButtons()
         {
@@ -281,9 +298,10 @@ namespace SynergyUI
             {
                 int cap = SlotCapacity(kv.Key);
                 kv.Value.gameObject.SetActive(cap > 0);
-                kv.Value.interactable = kv.Key == ZoneId.Keys
-                    ? cap > 0
-                    : FilledSlotCount(kv.Key) + EmptySlotCount(kv.Key) < cap;
+                if (kv.Key == ZoneId.Keys)
+                    kv.Value.interactable = cap > 0;
+                else
+                    kv.Value.interactable = FilledSlotCount(kv.Key) + EmptySlotCount(kv.Key) < cap;
             }
         }
 
@@ -336,9 +354,8 @@ namespace SynergyUI
             if (_nameInput != null) _nameInput.SetTextWithoutNotify(_card.CardName ?? "");
         }
 
-        /// <summary>生物属性输入钳制（2026-11-14 免费属性自由分配定案）：区间=[0, MaxCreatureStat]。
-        /// 免费属性=底盘剩余点数×2，可在攻/血间任意分配（不再强制 n/n 底、也不设单边下限）；
-        /// 未用完的免费点在计价侧作废。越界输入即时钳制回写。非生物不钳。</summary>
+        /// <summary>生物攻击输入钳制（2026-12-26 D1 最低身材）：区间=[0, MaxCreatureStat]（攻击最低 0）。
+        /// 越界输入即时钳制回写；费用由 CardCostService 统一推导（3 灰底盘抵扣，未用完不返还）。非生物不钳。</summary>
         private int ClampStat(int v, UInputField field)
         {
             if (_kind != CardKind.Creature) return v;
@@ -348,8 +365,65 @@ namespace SynergyUI
             return clamped;
         }
 
+        /// <summary>生物生命输入钳制（2026-12-26 D1 最低身材）：区间 [MinCreatureLife(1), MaxCreatureStat(99)]——
+        /// 生命最低 1（0.5 灰）；越界即时钳制回写。非生物不钳（建筑/奇迹无此输入）。</summary>
+        private int ClampLife(int v, UInputField field)
+        {
+            if (_kind != CardKind.Creature) return v;
+            int clamped = Math.Max(MinCreatureLife, Math.Min(MaxCreatureStat, v));
+            if (clamped != v && field != null)
+                field.SetTextWithoutNotify(clamped.ToString());
+            return clamped;
+        }
+
+        /// <summary>生物体力输入钳制（2026-12-26 D1）：区间 [MinCreatureStamina(1), MaxCreatureStat(99)]，
+        /// 越界立即钳制回写；空串/非法输入不即时改数据（保存闸按缺省 1 收口）。</summary>
+        private int ClampStamina(int v, UInputField field)
+        {
+            int clamped = Math.Max(MinCreatureStamina, Math.Min(MaxCreatureStat, v));
+            if (clamped != v && field != null)
+                field.SetTextWithoutNotify(clamped.ToString());
+            return clamped;
+        }
+
+        /// <summary>当前生物体力（CardData.Stamina 缺省=1；与费用/引擎口径 Math.Max(1, Stamina ?? 1) 一致）。</summary>
+        private int EffectiveStamina() => Math.Max(MinCreatureStamina, _card.Stamina ?? MinCreatureStamina);
+
+        /// <summary>生物生命下限（CardData.Life 缺省=1；与费用推导 Math.Max(1, Life) 同口径）。</summary>
+        private int EffectiveLife() => Math.Max(MinCreatureLife, _card.Life ?? MinCreatureLife);
+
+        /// <summary>复用烘焙「耐久」属性行做体力输入的视觉对账（2026-12-26 D1）：只改烘焙节点上的文案/图标
+        /// （label、Placeholder、icon），不新建任何 UI 节点；建筑时还原为耐久文案与原图标。</summary>
+        private void BindSpareAttrRowVisuals()
+        {
+            if (_durabilityInput == null) return;
+            var row = _durabilityInput.transform.parent as RectTransform;
+            if (row == null) return;
+            _spareAttrLabel = UiKit.FindDeep(row, "label")?.GetComponent<TMP_Text>();
+            _spareAttrPlaceholder = UiKit.FindDeep(row, "Placeholder")?.GetComponent<TMP_Text>();
+            _spareAttrIcon = UiKit.FindDeep(row, "icon")?.GetComponent<Image>();
+            if (_spareAttrIcon != null)
+            {
+                _spareAttrIconOriginal = _spareAttrIcon.sprite;
+                var lifeRow = _lifeInput != null ? _lifeInput.transform.parent as RectTransform : null;
+                _staminaIconSprite = lifeRow != null
+                    ? UiKit.FindDeep(lifeRow, "icon")?.GetComponent<Image>()?.sprite : null;
+            }
+        }
+
+        /// <summary>生物时该行=「体力」（图标借用生命行）、建筑时=「耐久」（原图标/文案）。</summary>
+        private void SyncSpareAttrRowVisuals()
+        {
+            bool staminaMode = _kind == CardKind.Creature;
+            if (_spareAttrLabel != null) _spareAttrLabel.text = staminaMode ? "体力" : "耐久";
+            if (_spareAttrPlaceholder != null) _spareAttrPlaceholder.text = staminaMode ? "点击输入体力" : "点击输入耐久";
+            if (_spareAttrIcon != null)
+                _spareAttrIcon.sprite = staminaMode && _staminaIconSprite != null ? _staminaIconSprite : _spareAttrIconOriginal;
+        }
+
         /// <summary>属性输入框显隐+回写（生物=攻/血、建筑=耐久、奇迹=attribute 整区隐藏）。
-        /// 攻/血文本回显收窄到 SetAttrTexts（留空=未填，保存闸口径）；耐久恒回显数字。
+        /// 攻/血文本回显收窄到 SetAttrTexts（留空=未填，保存闸口径）；生物第三行=体力（复用烘焙耐久行）、
+        /// 建筑第三行=耐久，恒回显数字。
         /// v2：输入在表单网格行壳内（icon+label+input）——行壳随输入一起显隐。</summary>
         private void SyncAttributeInputs()
         {
@@ -357,9 +431,12 @@ namespace SynergyUI
                 _attributeZone.gameObject.SetActive(HasStats || HasDurability);
             SetAttrActive(_attackInput, HasStats);
             SetAttrActive(_lifeInput, HasStats);
-            SetAttrActive(_durabilityInput, HasDurability);
+            // 2026-12-26 D1：第三行生物=体力 / 建筑=耐久（同一烘焙行双用）
+            SetAttrActive(_durabilityInput, HasStats || HasDurability);
+            SyncSpareAttrRowVisuals();
             if (_durabilityInput != null)
-                _durabilityInput.SetTextWithoutNotify(_card.Durability.ToString());
+                _durabilityInput.SetTextWithoutNotify(
+                    (_kind == CardKind.Creature ? EffectiveStamina() : _card.Durability).ToString());
         }
 
         /// <summary>输入框连同其行壳显隐（行壳=输入的直接父级，若非 attribute 区本身）。</summary>
@@ -383,6 +460,9 @@ namespace SynergyUI
             if (_lifeInput != null)
                 _lifeInput.SetTextWithoutNotify(
                     _kind == CardKind.Creature && _card.Life.HasValue ? _card.Life.Value.ToString() : "");
+            if (_durabilityInput != null)
+                _durabilityInput.SetTextWithoutNotify(
+                    (_kind == CardKind.Creature ? EffectiveStamina() : _card.Durability).ToString());
         }
 
         // ======================================== 槽位选中制（2026-10-16 二次改版） ========================================
@@ -396,10 +476,7 @@ namespace SynergyUI
             _ => "关键词",
         };
 
-        /// <summary>槽容量按型（单源：add 钮/填入闸共用；保存闸同口径）——2026-12-26 关键词系统改版：
-        /// 生物主动 1、被动（自动）1，**不可光环**；建筑主动 0、被动（自动或光环二选一）固定 1；
-        /// 奇迹主动 1~3（3 槽口径不变）、被动 0；关键词生物专属但不设槽位上限（int.MaxValue），
-        /// 实际数量由 KeywordThreshold 的属性点预算校验。代价槽已退役（容量 0）。</summary>
+        /// <summary>生物主动与自动各至多一槽，具任一攻防权限不能装主动。建筑一槽。奇迹一至三槽。</summary>
         private int SlotCapacity(ZoneId id) => id switch
         {
             ZoneId.Cost => 0, // 代价槽退役（2026-11-08 效果级化）——编辑走效果合成器
@@ -464,55 +541,59 @@ namespace SynergyUI
             if (_selType != null && SlotCapacity(_selType.Value) == 0) DeselectSlot();
         }
 
-        // ---- basicability（2026-12-14 用户定案：攻/守是生物固有能力，**不再可配置**） ----
-        // ac/dc 两个开关整区退役：节点留在 prefab 里但不绑 Toggle、整区隐藏；生物的攻/守恒 true，
-        // 计价侧按项计（2026-12-26 三改：攻能/守能各 0.75 灰计入身材，AbilityUnitCost；3 灰底盘 = 攻能 0.75+守能 0.75+体 1+血 1(0.5) 用光）。
-
         private void BindBasicAbility()
         {
             _basicAbilityZone = UiKit.FindDeep(_fields, "basicability");
-            if (_basicAbilityZone != null) _basicAbilityZone.gameObject.SetActive(false);
+            foreach (var key in new[] { "Siege", "Pierce", "Sweep", "Ranged", "Parry", "Counter" })
+            {
+                var toggle = UiKit.FindDeep(_basicAbilityZone, key)?.GetComponent<Toggle>();
+                if (toggle == null) { Debug.LogError($"[CardComposer] 缺少战斗方式 {key}"); continue; }
+                _combatStyles[key] = toggle;
+                bool attack = System.Enum.TryParse<AttackStyle>(key, out var style);
+                Describe(toggle, attack ? "攻击权限包含轻击与一种固定攻击方式，消耗 0.75 灰。再次点击取消"
+                    : "防御权限包含援护与一种固定姿态，消耗 0.75 灰。再次点击取消");
+                toggle.onValueChanged.RemoveAllListeners();
+                toggle.onValueChanged.AddListener(on =>
+                {
+                    if (_kind != CardKind.Creature) return;
+                    if (on && ActiveEffectCount > 0)
+                    {
+                        ShowToast("请先移除主动效果");
+                        SyncBasicAbility();
+                        return;
+                    }
+                    if (attack)
+                    {
+                        _card.AttackAbility = on;
+                        _card.AttackStyle = on ? style : AttackStyle.None;
+                    }
+                    else
+                    {
+                        _card.GuardAbility = on;
+                        _card.DefenseStyle = on ? (DefenseStyle)System.Enum.Parse(typeof(DefenseStyle), key) : DefenseStyle.None;
+                    }
+                    if (on) _emptySlots[ZoneId.Effect] = 0;
+                    _card.ResetCache();
+                    SyncBasicAbility();
+                    DeselectSlot();
+                    Recalculate();
+                });
+            }
             SyncBasicAbility();
         }
 
-        /// <summary>legacy Text 标签运行时换装 TMP（cardtype 换装先例）：沿用原 rect，只换文本组件。</summary>
-        private static void ConvertLegacyLabelToTmp(RectTransform toggleRt, string text)
-        {
-            var legacy = toggleRt.GetComponentInChildren<UnityEngine.UI.Text>(true);
-            if (legacy == null) return;
-            var src = legacy.rectTransform;
-            var anchors = (src.anchorMin, src.anchorMax, src.pivot, src.sizeDelta, src.anchoredPosition);
-            UnityEngine.Object.Destroy(legacy);
-            var label = UiKit.Label("label", toggleRt, text, UiStyle.SmallSize, UiStyle.TextBody);
-            var rt = label.rectTransform;
-            rt.anchorMin = anchors.Item1;
-            rt.anchorMax = anchors.Item2;
-            rt.pivot = anchors.Item3;
-            rt.sizeDelta = anchors.Item4;
-            rt.anchoredPosition = anchors.Item5;
-        }
-
-        /// <summary>攻/守固有化（2026-12-14）后不再有开关回显：这里只负责把标志位钉成
-        /// 「生物 true / 非生物 false」并把退役的 basicability 区收起。</summary>
         private void SyncBasicAbility()
         {
-            if (_basicAbilityZone != null) _basicAbilityZone.gameObject.SetActive(false);
-            if (_attackToggle != null) _attackToggle.gameObject.SetActive(false);
-            if (_guardToggle != null) _guardToggle.gameObject.SetActive(false);
-            if (_kind == CardKind.Creature)
-                _card.AttackAbility = _card.GuardAbility = true;
-            else
-                _card.AttackAbility = _card.GuardAbility = false;
+            bool creature = _kind == CardKind.Creature;
+            if (_basicAbilityZone != null) _basicAbilityZone.gameObject.SetActive(creature);
+            foreach (var pair in _combatStyles)
+                pair.Value.SetIsOnWithoutNotify(creature && (pair.Key == _card.AttackStyle.ToString()
+                    || pair.Key == _card.DefenseStyle.ToString()));
         }
 
-        // ---- 容量与效果分型（单源：保存闸/槽行/右栏过滤共用；2026-12-26 关键词系统改版） ----
-
-        // 生物：主动1 + 自动1（不可光环）；建筑：被动槽固定1（自动或光环二选一，禁主动）；奇迹主动 1~3。
-        private int ActiveSlotCapacity => _kind == CardKind.Spell ? 3 : (_kind == CardKind.Creature ? 1 : 0);
-        /// <summary>自动/光环被动槽容量（2026-12-26 改版）：生物 1（仅自动；光环被 HostRejectReason 拒）、
-        /// 建筑 1（自动或光环二选一）、奇迹 0。</summary>
+        // 生物主动与攻守权限互斥，自动独立占一槽。
+        private int ActiveSlotCapacity => _kind == CardKind.Spell ? 3 : (_kind == CardKind.Creature && !_card.CombatAbility ? 1 : 0);
         private int PassiveSlotCapacity => _kind == CardKind.Spell ? 0 : 1;
-
         /// <summary>光环形态判据（与效果合成器 InferMode 同源）：连接/规则光环都走光环形态效果图（IsAuraMode）。</summary>
         private static bool IsAuraEffect(CardEffectData fx)
             => EffectEligibility.IsAuraShape(fx);
@@ -535,7 +616,7 @@ namespace SynergyUI
         };
 
         /// <summary>宿主×图 适用判定的**唯一分区谓词**（效果库槽视图过滤与「隐藏计数行」共用；
-        /// 验证器按此断言「反复触发图不在生物候选里出现」）。null=可挂；非空=拒绝原因。
+        /// 验证器按此断言「光环图不在生物候选里出现」）。null=可挂；非空=拒绝原因。
         /// 2026-12-26 关键词系统改版：生物不可挂光环（连接/范围均拒）；只有建筑可挂光环。</summary>
         public static string HostRejectReason(Cardtype host, EffectGraphData g)
         {
@@ -545,13 +626,14 @@ namespace SynergyUI
             return EffectEligibility.RejectReason(host, EligibilityProbeDef(g), auraShape, rangeAuraShape);
         }
 
-        /// <summary>图 → 适用判定探针 def（只装激活方式/时机/原子类型——不跑完整装载转换，
+        /// <summary>图 → 适用判定探针 def（只装激活方式/时机/基础速度/原子类型——不跑完整装载转换，
         /// 不触发费用/校验副作用；原子来自 steps 优先、扁平 AtomicEffects 兜底）。</summary>
         private static CardCore.EffectDefinition EligibilityProbeDef(EffectGraphData g)
         {
             var def = new CardCore.EffectDefinition
             {
                 Id = "ELIG_PROBE",
+                BaseSpeed = g?.header?.BaseSpeed ?? 0,
                 TriggerTiming = (TriggerTiming)(g?.header?.TriggerTiming ?? 0),
                 ActivationType = (EffectActivationType)(g?.header?.ActivationType ?? 0),
                 Effects = new List<CardCore.AtomicEffectInstance>(),

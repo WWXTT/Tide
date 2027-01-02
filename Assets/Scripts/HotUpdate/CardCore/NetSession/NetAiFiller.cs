@@ -65,19 +65,13 @@ namespace CardCore.Network
             _digest = NetMatchHandshake.ComputeDeckDigest(deckIds, tokenCardIds, tokenBindings);
         }
 
-        /// <summary>便捷工厂：随机预组一套（NetPresetDecks 三选一，恒过校验；2026-10-28「不选=随机」同源）。
-        /// 预组全缺回落全池前 40（LoadAll 教学卡已并入全池，闭包校验可过）。</summary>
+        /// <summary>便捷工厂：随机预组一套（NetPresetDecks 过滤不合规预组；2026-10-28「不选=随机」同源）。
+        /// 预组全缺回落全池合规卡（LoadAll 教学卡已并入全池，闭包校验可过）。</summary>
         public static NetAiFiller FromPlayPool(string nickname)
         {
             var deckIds = NetPresetDecks.RandomPreset();
-            if (deckIds != null)
-                return new NetAiFiller(nickname, deckIds);
-            // 2026-10-22 三套主题卡组迁教学：本类在 TideServer 共享编译（CardCore 目录），
-            // 不能引用 UI 层 DeckCatalog——统一用 CardCatalog.LoadAll（教学卡已并入全池）。
-            var pool = SynergyUI.CardCatalog.LoadAll();
-            var fallback = pool.Select(c => c.ID).Distinct().Take(40).ToArray(); // 2026-12-25 定稿版：卡组下限 40
-            if (fallback.Length == 0) return null;
-            return new NetAiFiller(nickname, fallback);
+            // 随机预组也使用同一份备用组合规检查。
+            return deckIds == null ? null : new NetAiFiller(nickname, deckIds);
         }
 
         public void Start(int port)

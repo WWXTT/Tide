@@ -36,17 +36,11 @@ namespace CardCore
     // CostDerivationService.EffectiveTargetCountForCost）；范围/Scope 仅是目标选取元数据，不参与计价。
     // 注：Synergy（同类递减罚重复/多样协同奖多样）已删除——单卡计价由规则一（CardCostService）完整承担。
 
-    /// <summary>
-    /// 卡层底盘配置（表 Category=CardComposition）。
-    /// 2026-12-26 五改：**槽位费退役**——效果槽/印刷关键词槽不再占底盘、不再收灰；
-    /// ChassisBudget=3 灰底盘只作身材免费额度（生物属性/建筑装甲+最低耐久/地牌抵价），
-    /// 奇迹速度仍按自身效果槽数 3−槽 另算（CardCompositionCost.KindSpeedBonusOf）。
-    /// 旧 ChassisItemRate 字段随槽位费退役删除（表内同名行不得再加回）。
-    /// </summary>
+    /// <summary>生物和建筑底盘均为 3 灰。攻防各 0.75 灰，每个已用能力槽 1 灰。建筑固有双词合计 2.5 灰，耐久每点 0.5 灰。奇迹按槽数决定速度。</summary>
     [Serializable]
     public class CardCompositionConfig
     {
-        /// <summary>3 灰底盘免费额度（不再扣效果槽/关键词槽；生物、建筑、地牌共用）。</summary>
+        /// <summary>3 灰底盘额度（生物=战斗能力+属性+效果槽的免费抵消池；建筑=装甲+最低耐久；地牌抵价）。</summary>
         public float ChassisBudget = 3f;
     }
 

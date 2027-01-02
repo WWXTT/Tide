@@ -6,10 +6,13 @@ using CardCore.Attribute;
 namespace CardCore
 {
     /// <summary>
-    /// 目标区域（目标域重做 P0，2026-11-05 定案·docs/目标域契约.md）：19 token（2026-12-25 墓地三 token 删除后）=
-    /// 自己 + 3侧"角色" + 3侧×6区。2026-12-03 场地概念移除：场地三 token 已删。**无发动区**
+    /// 目标区域（目标域重做 P0，2026-11-05 定案·docs/目标域契约.md）：22 token（2026-12-26 D7 复活原子
+    /// 恢复墓地三 token：己方/对方/双方墓地）＝自己 + 3侧"角色" + 3侧×6区 + 3侧墓地。
+    /// 2026-12-03 场地概念移除：场地三 token 已删。**无发动区**
     ///（E1-1/S3b：反制=响应绑定栈顶，不走目标域）。角色是**区域**（Player 实体），
     /// 不是类别；枚举不参与序列化；只许尾部追加、永不重排。
+    /// 墓地 = 阵亡档案容器（死亡档案见 <see cref="Attribute.DeathArchive"/>；取件仍然走 Zone.Graveyard，
+    /// 只有持原格的阵亡生物可被复活——由 Revivable 过滤器按原格是否为空收窄）。
     /// </summary>
     public enum TargetRegion
     {
@@ -38,6 +41,13 @@ namespace CardCore
         /// <summary>双方角色</summary>
         BothCharacter = 21,
         // 22..24 场地区域已随 2026-12-03 场地概念移除（不再有场地卡/场地区域词元）。
+        // 2026-12-26 D7：墓地区域三 token 以新枚举位追加（旧 10..12 的墓地历史位已随 12-25 删除，不回收旧号）。
+        /// <summary>己方阵亡档案（Zone.Graveyard——2026-12-26 D7 复活原子目标域）</summary>
+        OwnGraveyard = 22,
+        /// <summary>对方阵亡档案（Zone.Graveyard）</summary>
+        EnemyGraveyard = 23,
+        /// <summary>双方阵亡档案（Zone.Graveyard）</summary>
+        BothGraveyard = 24,
     }
 
     /// <summary>区域侧别（角色/区域的分解维；四人局扩展位=Opposing 的席位解析，非新增侧别）。</summary>
@@ -73,7 +83,7 @@ namespace CardCore
             { Region = region; Zh = zh; Zone = zone; Side = side; Slot = slot; }
         }
 
-        // ---- 唯一真相表（19 token（2026-12-25 墓地三 token 删除后）= 自己 + 3侧角色 + 3侧×6区；无发动区；
+        // ---- 唯一真相表（22 token = 自己 + 3侧角色 + 3侧×6区 + 3侧墓地（2026-12-26 D7 复活原子）；无发动区；
         //      2026-12-03 场地概念移除：场地三 token 已删）----
         private static readonly Row[] Rows =
         {
@@ -96,6 +106,10 @@ namespace CardCore
             new Row(TargetRegion.OwnCharacter,     "己方角色",   Zone.None,         RegionSide.Own,     RegionSlot.Character), // 角色=区域（Player 实体）
             new Row(TargetRegion.EnemyCharacter,   "对方角色",   Zone.None,         RegionSide.Opposing, RegionSlot.Character),
             new Row(TargetRegion.BothCharacter,    "双方角色",   Zone.None,         RegionSide.Both,    RegionSlot.Character),
+            // 2026-12-26 D7：墓地区域 token 恢复（取件=Zone.Graveyard 阵亡档案；复活原子域=己方墓地:生物）
+            new Row(TargetRegion.OwnGraveyard,     "己方墓地",   Zone.Graveyard,    RegionSide.Own),
+            new Row(TargetRegion.EnemyGraveyard,   "对方墓地",   Zone.Graveyard,    RegionSide.Opposing),
+            new Row(TargetRegion.BothGraveyard,    "双方墓地",   Zone.Graveyard,    RegionSide.Both),
         };
 
         private static readonly Dictionary<string, Row> ByZh = new Dictionary<string, Row>(StringComparer.Ordinal);
@@ -432,7 +446,8 @@ namespace CardCore
             || type == AtomicEffectType.AddCostDownBlue
             || type == AtomicEffectType.AddCostDownGreen;
 
-        /// <summary>全取开放区域（2026-11-29 用户定案）：战场/手牌/除外区/元素池——
+        /// <summary>全取开放区域（2026-11-29 用户定案）：战场/手牌/除外区/元素池（墓地 2026-12-26 D7
+        /// 恢复为档案容器，不开放「全取」——复活目标恒为单目标由行模板/数量档锁定）——
         /// 这些区域初始可为 0、对局推进才慢慢积累（如「回收除外区全部」、蓝预组「冻结全部地牌」）；
         /// 牌库是完整牌库、整库全取超模（2026-12-02 起牌库 selector **阻断**全取——含牌库的域请拆原子）；
         /// 角色/场地每侧至多 1 个，2026-12-02 起纳入全取（「全取=全部列出的 Domain」）。
@@ -444,7 +459,7 @@ namespace CardCore
         /// <summary>全域（count=0）合法域（2026-12-02 用户定案：**全取=全部列出的 Domain**，
         /// 推翻 2026-11-29「全取单域化」）：解析轴原样保留全部 selector，执行期逐 selector 全取——
         /// 不再钉到第一个域、不再剔除角色/场地实体。
-        /// 开放面：①至少一个面积 selector（战场/手牌/除外区/元素池）——纯角色/场地/Self 无
+        /// 开放面：①至少一个面积 selector（战场/手牌/除外区/元素池）——纯角色/场地/墓地/Self 无
         /// 面积目标，仍收 1；②**不得含牌库 selector**——整库全取超模且隐藏区不可逐张指定，
         /// 含牌库的混合域请拆原子（牌库 selector 直接判否，不再「不阻断但执行剔除」）。
         /// 角色/场地/Self selector 不阻断且参与全取；未知区域保守拒绝。
@@ -535,7 +550,6 @@ namespace CardCore
             var result = new List<Entity>();
             if (axis == null || context == null || context.Controller == null || context.ZoneManager == null)
                 return result;
-            bool anyBattlefieldSelector = false; // 建筑相邻箭头约束启用条件（2026-12-25 定稿版）
 
             foreach (var selector in axis.Selectors)
             {
@@ -552,7 +566,6 @@ namespace CardCore
                     continue;
                 }
                 var zone = TargetRegionRules.ZoneOf(selector.Region);
-                if (zone == Zone.Battlefield) anyBattlefieldSelector = true;
                 // 施放中的卡不得成为任何手牌域目标（含自己的代价）——单口同口径：
                 // TargetFilterSystem.GetZoneCards（旧 kinds 路径）同款剔除（IsPendingCast 单口）。
                 // 语义：施放中的卡在规则上已不在手牌（相当于已上链），不可被任何手牌域目标指到
@@ -573,12 +586,8 @@ namespace CardCore
                 }
             }
             result = result.Distinct().ToList();
-
-            // 建筑相邻箭头约束（2026-12-25 定稿版）：普通建筑（自动效果）严格只作用于相邻箭头指向的格子
-            //——来源为声明了箭头的战场建筑时，战场区域候选只保留箭头指向格的单位/角色；
-            // 范围光环仪典（规则改写，域空）不经此口、保持全场生效。
-            if (anyBattlefieldSelector && GameBoard.LinkAuraSystem.BuildingArrowConstraintApplies(context.Source))
-                result.RemoveAll(e => !GameBoard.LinkAuraSystem.IsInArrowReach(context.Source as Card, e));
+            // 仅过滤战场实体，手牌、牌库等无格区域保持其自身合法域。
+            result.RemoveAll(e => !Attribute.StaminaRules.InEffectRange(context, e));
 
             // 类别过滤（契约 §1：类别只作用于卡区域 selector 的取件）——角色实体不经类别；
             // 源卡仅当 axis **含 Self selector** 时豁免（Self=源卡不看类别——无 Self selector 的域

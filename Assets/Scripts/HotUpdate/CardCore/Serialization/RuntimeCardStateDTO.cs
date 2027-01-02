@@ -27,6 +27,19 @@ namespace CardCore.Serialization
         [MemoryPackOrder(TagTable.RCS_MaxStamina)]
         public int MaxStamina;
 
+        /// <summary>印刷战斗能力开关。仅导出供观察，实际攻守资格仍须检查状态与光环。</summary>
+        [MemoryPackOrder(TagTable.RCS_CombatAbility)]
+        public bool CombatAbility;
+        // 固定方式与当前姿态独立传输，死亡序号只指向尚可引用的一条记录。
+        [MemoryPackOrder(TagTable.RCS_AttackStyle)]
+        public int AttackStyle;
+        [MemoryPackOrder(TagTable.RCS_DefenseStyle)]
+        public int DefenseStyle;
+        [MemoryPackOrder(TagTable.RCS_Stance)]
+        public int Stance;
+        [MemoryPackOrder(TagTable.RCS_DeathRecordId)]
+        public int DeathRecordId;
+
         [MemoryPackOrder(TagTable.RCS_BaseCost)]
         public int BaseCost;
 
@@ -103,6 +116,8 @@ namespace CardCore.Serialization
                 MaxLife = card._maxLife,
                 Stamina = card._stamina,
                 MaxStamina = card._maxStamina,
+                CombatAbility = card is CardWrapper wrapper && wrapper.GetData() is CardData data
+                                && data.Supertype == Cardtype.Creature && data.CombatAbility,
                 BaseCost = card._baseCost,
                 CostModifier = card._costModifier,
                 IsTapped = false, // 生物横置已移除；地牌由 NetSnapshotBuilder 按 PooledCard 覆盖
@@ -119,7 +134,14 @@ namespace CardCore.Serialization
             // 建造已建额 legacy（2026-10-31 P12）：恒写全零（卡实例 BuildPaid 已删；费用降低进度走 Counters）
             dto.BuildPaid = new float[ElementCost.Length];
 
-            dto.Keywords = card._keywords?.ToArray() ?? Array.Empty<string>();
+            var printed = (card as CardWrapper)?.GetData();
+            dto.AttackStyle = (int)(printed?.AttackStyle ?? CardCore.AttackStyle.None);
+            dto.DefenseStyle = (int)(printed?.DefenseStyle ?? CardCore.DefenseStyle.None);
+            dto.Stance = (int)card.Stance;
+            dto.DeathRecordId = Attribute.DeathArchive.CurrentId(card);
+            dto.Keywords = printed?.Supertype == Cardtype.Enchantment
+                ? new[] { Attribute.KeywordRules.Spellban, Attribute.KeywordRules.Insulator }
+                : card._keywords?.ToArray() ?? Array.Empty<string>();
             dto.Counters = card._counters?.Select(kvp => new CounterEntryDTO { Key = kvp.Key, Value = kvp.Value }).ToArray()
                            ?? Array.Empty<CounterEntryDTO>();
 

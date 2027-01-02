@@ -36,6 +36,10 @@ namespace CardCore.AI.NeuralEnv
         DiscardChoice = 13,      // 墓碑位（2026-12-25 定稿版彻底取消手牌上限：HandLimitDiscardGate /
                                  // EnumerateDiscardChoices 已删，不复用编号；枚举器不产生、Apply 不分派）
         GreenCycle = 14,         // 绿线复合动作（2026-11-29 用户定；v24 2026-12-01 P2 扩 [4]modeIndex 档）。
+        MoveUnit = 15,
+        DeclareCharge = 16,
+        TakeStance = 17,
+        ReserveAssist = 18,
                                  // 2026-12-07 P1/P2 路线宏教师：mode 0（旧两步）/1（OpenT2）/2（OpenT4）行
                                  // 已从枚举表删除（模型侧不再有绿宏入口）；Apply 分发保留作兼容。
                                  // 现行档：3=Payoff / 4=尾段 PayoffCast = GreenOptionExecutor 整段内部执行
@@ -50,6 +54,9 @@ namespace CardCore.AI.NeuralEnv
     public struct TideAction
     {
         public TideActionType Type;
+        // 坐标按权威绝对格；预约使用独立的蓄力者引用。
+        public int CellX, CellZ;
+        public Card Charger;
         public Card Card;                 // 来源卡（PlayCard/PlayLand/Activate/Guard 等；EndTurn/PassPriority 为 null）
         public Entity Target;             // 攻击目标（=Targets[0] 的兼容别名）；其余为 null
         public List<Entity> Targets;      // 展开的目标组合（null = 无目标/随机 → 引擎自动解析；任意数量/动态数量现在也展开成显式目标集）
@@ -142,7 +149,7 @@ namespace CardCore.AI.NeuralEnv
 
         /// <summary>
         /// 动作签名（Type|来源卡|效果Id|目标集|模式|上下文|尾段恒 -）：跨枚举稳定（EffectDefinition 每次枚举都是新对象，
-        /// 引用判等不可用；Id 是转换自卡表的稳定键）。供「本回合摘除无效动作」判重。
+        /// 不同目的格或援护预约必须分开判重。引用判等不可用；Id 是转换自卡表的稳定键）。供「本回合摘除无效动作」判重。
         /// </summary>
         public string Signature
         {
@@ -162,7 +169,7 @@ namespace CardCore.AI.NeuralEnv
                     ? "-"
                     : $"{Interaction.DeclaredName ?? "-"}@{Interaction.MoveX},{Interaction.MoveZ}"
                       + (Interaction.HasSummonCells ? "@" + string.Join(".", Interaction.SummonCells) : "");
-                return $"{(int)Type}|{Card?.ID ?? "-"}|{Effect?.Id ?? "-"}|{t}|{ModeIndex}|{ctx}|{d}|{i}|{PlacementCell}|{SummonPlan}|{PickMode}";
+                return $"{(int)Type}|{Card?.ID ?? "-"}|{Effect?.Id ?? "-"}|{t}|{ModeIndex}|{ctx}|{d}|{i}|{PlacementCell}|{SummonPlan}|{PickMode}|{CellX},{CellZ},{Charger?.RuntimeId}";
             }
         }
 

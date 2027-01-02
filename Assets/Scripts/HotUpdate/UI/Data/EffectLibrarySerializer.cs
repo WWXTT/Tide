@@ -185,13 +185,13 @@ namespace SynergyUI
                 count = h.TargetCount,
                 random = h.RandomTarget,
                 dropZone = h.SummonDropZone,
-                arrows = h.ArrowDirections,
+                arrows = 0,
                 linkAuras = h.LinkAuras != null && h.LinkAuras.Count > 0
                     ? new List<LinkAuraData>(h.LinkAuras) : null, // 空表不写列（2026-09-23 向后兼容）
                 costPin = h.AnchorCostPinned != 0 ? 1 : 0, // 锚价钉死（2026-11-02 保真接线）：pin 行直出，不走推导
                 cost = h.AnchorCostPinned != 0 && h.AnchorCost != null
                     ? new List<float>(h.AnchorCost.v) // 钉死行：手作 cost 列为权威——重推/落盘不覆盖（DeriveElementCosts 同口）
-                    : DeriveAnchorCost(graph), // 效果锚价（2026-09-23）：纯表累加实时推导——与合成器费用预览同口径
+                    : DeriveAnchorCost(graph)?.v.ToList(), // 效果锚价（2026-09-23）：纯表累加实时推导——与合成器费用预览同口径
                 costs = h.Costs != null && h.Costs.Count > 0
                     ? h.Costs.Select(EffectSlim.ToCostRef).Where(c => c != null).ToList() : null,
                 steps = new List<StepRef>(),
@@ -236,7 +236,7 @@ namespace SynergyUI
                     TargetCount = dto.count,
                     RandomTarget = dto.random,
                     SummonDropZone = dto.dropZone,
-                    ArrowDirections = dto.arrows,
+                    ArrowDirections = 0,
                     LinkAuras = dto.linkAuras != null && dto.linkAuras.Count > 0
                         ? new List<LinkAuraData>(dto.linkAuras) : null,
                     AnchorCost = dto.cost != null && dto.cost.Count > 0
@@ -248,27 +248,25 @@ namespace SynergyUI
                     ? dto.steps.Select(EffectSlim.ToStep).Where(st => st != null).ToList()
                     : new List<EffectStepData>(),
             };
+            // 库列表按当前原子、代价及光环计价，避免载入的旧 cost 快照污染徽标、排序和筛选。
+            // 已钉死的历史效果保留其显式契约。只更新内存，不写文件或改变内容标识。
+            if (graph.header.AnchorCostPinned == 0) graph.header.AnchorCost = DeriveAnchorCost(graph);
             return graph;
         }
 
-        /// <summary>效果锚价（2026-09-23 定案；2026-10-04 位置数组化）：**效果组合阶段=纯表累加、
-        /// 无减免抵消**——ConvertOne+DeriveElementCosts 实时推导（与合成器费用预览 AutoCostText 同一口径），
-        /// 代价不参与（代价已上移卡组合层，效果层不存在费用减免抵消）。
-        /// 光环条目费（2026-10-05 补）：条目存 header.LinkAuras——原子口径不经过；并入
-        /// CardCostService Stage A（与合成器 AuraCostText 同口径：箭头恒 None，条目平价），
-        /// 否则光环形态效果存库 cost 恒空 → 效果表行费用方格不生成。
-        /// 输出=float 位置数组（下标=ManaType 枚举序号；空费用返回 null 空列不写）。
-        /// 派生数据不入内容哈希（HashEffect 不读 cost 列——原子表调价重算不换效果 id）。
-        /// 编辑中间态转换失败/无费返回 null（空列不写）。</summary>
-        private static List<float> DeriveAnchorCost(EffectGraphData graph)
+        /// <summary>效果库读写共用实时推导。光环按预选箭头追加 Stage A，
+        /// 无费用或编辑中间态无法推导时不显示费用徽标。</summary>
+        private static ElementCost DeriveAnchorCost(EffectGraphData graph)
         {
             try
             {
                 var h = graph.header;
                 // 与合成器 BuildCardEffect 同构：Steps 优先、并列扁平投影
                 var fx = JsonUtility.FromJson<CardEffectData>(JsonUtility.ToJson(h));
-                fx.Steps = graph.steps != null && graph.steps.Count > 0 ? graph.steps : null;
-                fx.AtomicEffects = ProjectLinear(graph.steps);
+                // ConvertOne 可能规范化步骤，使用独立副本，不修改目录原图。
+                fx.Steps = graph.steps != null && graph.steps.Count > 0
+                    ? TideJson.FromJson<List<EffectStepData>>(TideJson.ToJson(graph.steps)) : null;
+                fx.AtomicEffects = ProjectLinear(fx.Steps);
                 var def = CardEffectConverter.ConvertOne(fx, "ANCHOR_COST_DERIVE");
                 var costs = def != null ? CostDerivationService.DeriveElementCosts(def, 0) : null;
                 costs ??= new ElementCost();
@@ -280,7 +278,7 @@ namespace SynergyUI
                         Supertype = Cardtype.Enchantment,
                         // 2026-10-12 裁定翻转：预览卡携带预选箭头（与合成器 AuraPreviewCard 同口径——
                         // 箭头档条目按箭头位数计费，不再恒 None 漏计）
-                        ArrowDirections = (HexDirection)h.ArrowDirections,
+                        ArrowDirections = HexDirection.None,
                         LinkAuras = new List<LinkAuraData>(h.LinkAuras),
                     };
                     foreach (var line in CardCostService.Derive(preview).Breakdown)
@@ -288,7 +286,7 @@ namespace SynergyUI
                             costs[line.Color.Value] += line.Value;
                 }
                 if (costs.IsZero) return null;
-                return costs.v.ToList();
+                return costs;
             }
             catch
             {

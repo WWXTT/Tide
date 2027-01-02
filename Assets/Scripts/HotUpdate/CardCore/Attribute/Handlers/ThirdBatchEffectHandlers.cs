@@ -79,14 +79,7 @@ namespace CardCore.Attribute.Handlers
     /// <summary>牺牲（2026-11-14 域=候选声明改版，0费，edict 形态）：行域即牺牲候选
     /// （己方战场:生物; 己方战场:建筑;己方元素池:卡——地牌入池 2026-11-03 扩定照旧），
     /// 数量档走原子 TargetCount，落点由解析层选定（结算期弹窗 / AI 与无头代选 / 超时兜底
-    /// ——全局选择口径，handler 不再自建弹窗、不再自收集候选池）。handler 只做直送除外区+入账。
-    /// 裁定：**非效果死亡**——不经 DeathRules、不发 CardDestroyEvent（OnDeath/亡语/击杀统计全不触发），
-    /// 不灭无从拦截（非死亡路径天然绕过）；地牌先出池（余量写回卡
-    /// ——摧毁/抹除同口）再入除外区（2026-12-25 定稿版：墓地移除）；放逐归属=卡牌持有者。
-    /// 每放逐一张，其归属者临时钱包 +1 **临时灰**元素（AddMana 官方口，任一回合结束清空；
-    /// 2026-12-23 D1 前为 +1 彩——彩退役为无生产者后改灰，只能付灰费）——
-    /// 入账方按卡归属逐张计（双方域下各自按实交数入账）。
-    /// 候选空/解析空=空转（不空发整卡、不入账——CanExecute 缺目标拦）。</summary>
+    /// <summary>牺牲己方场上单位或地牌直接除外，每张取得一点临时灰色元素。</summary>
     public class SacrificeHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.Sacrifice;
@@ -101,7 +94,13 @@ namespace CardCore.Attribute.Handlers
                 if (!card.IsAlive && card.GetZone() != Zone.ElementPool) continue;
                 var owner = card.GetOwner() ?? card.GetController();
                 if (owner == null) continue;
-                SendToExile(card, context);
+                // 地牌先出池（无原格；区域移动交给 TryKill 统一按持有者归入阵亡档案）。
+                if (card.GetZone() == Zone.ElementPool)
+                    context.ElementPool?.RemoveCardFromPool(card, owner);
+                // 牺牲直送除外，不产生可复活记录。
+                if (!DeathRules.TryKill(card, DeathCause.Sacrifice, context.Source, context.ZoneManager,
+                        effect.AnchorTint(), context.IsCostPayload))
+                    continue; // 未死亡（如延迟死亡改写/护盾等）→ 不入账
                 if (context.ElementPool == null) continue;
                 // 每放逐一张 +1 **临时灰元素**（落临时钱包，任一回合结束清空；只能沿灰链付灰费——
                 // 2026-12-23 D1 前为临时彩/万能货币，Any 退役）。AddMana 官方口（ElementPoolGainEvent 可观测），入账方=交出方
@@ -110,23 +109,8 @@ namespace CardCore.Attribute.Handlers
             }
         }
 
-        /// <summary>规则放逐（非效果死亡，2026-12-25 定稿版：墓地移除→除外区）：地牌先出池 + 落死档 + 按持有者归属入除外区——不发
-        /// CardDestroyEvent（死亡时点/消灭替代/统计不触发）；换区清理（指示物/变形解除/
-        /// 临时关键词）由 ZoneContainer.OnCardMoved 统一承担，与死亡离场同款。</summary>
-        private static void SendToExile(Card card, EffectExecutionContext context)
-        {
-            var owner = card.GetOwner() ?? card.GetController();
-            if (owner == null) return;
-            var from = card.GetZone();
-            if (from == Zone.ElementPool)
-                context.ElementPool?.RemoveCardFromPool(card, owner); // 地牌：余量写回卡再入除外区（摧毁同口）
-            card.IsAlive = false;
-            if (context.ZoneManager != null && from != Zone.Exile)
-                context.ZoneManager.MoveCard(card, owner, from, Zone.Exile);
-        }
-
         protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => "自行选择场上单位（含地牌）规则放逐；每放逐一个单位，获得一点临时灰色元素（只能支付灰色费用；非效果死亡，不触发死亡时点）";
+            => "自行选择己方场上单位（含地牌）牺牲；每牺牲一个单位，获得一点临时灰色元素（只能支付灰色费用）";
     }
 
     /// <summary>消灭（2026-10-09 吞噬机制移除定案：原吞噬行改名，EffectType 沿用 Devour 枚举位）——
@@ -180,6 +164,10 @@ namespace CardCore.Attribute.Handlers
                     context.ElementPool.RemoveCardFromPool(card, owner);
                 }
 
+                // 2026-12-26 D7：摧毁=普通死亡（无生命值单位不走 DeathRules；定格原格入阵亡档案
+                // Zone.Graveyard，不占格、可点格查看；不再进除外区）。元素池来源仍无原格入档。
+                DeathArchive.CaptureDeath(card);
+                card.IsAlive = false;
                 // 事件序定案（2026-10-20 用户：先死亡后移区）：摧毁事件先发（此刻卡仍在场），
                 // 移区随后发离场——旧序（先移后发）日志离场先于死亡。
                 PublishEvent(new CardDestroyEvent
@@ -192,13 +180,12 @@ namespace CardCore.Attribute.Handlers
                     IsCost = context.IsCostPayload,
                 });
 
-                // 直送除外区（无生命值单位不走 DeathRules；2026-12-25 定稿版：墓地移除）
                 var cardOwner = card.GetOwner() ?? card.GetController();
                 if (context.ZoneManager != null && cardOwner != null)
                 {
                     var from = card.GetZone();
-                    if (from != Zone.Exile)
-                        context.ZoneManager.MoveCard(card, cardOwner, from, Zone.Exile);
+                    if (from != Zone.Graveyard)
+                        context.ZoneManager.MoveCard(card, cardOwner, from, Zone.Graveyard);
                 }
             }
         }
@@ -209,7 +196,8 @@ namespace CardCore.Attribute.Handlers
     /// <summary>
     /// 抹除（白5，2026-10-10）：将目标（场上生物/建筑/地牌——表域六类 + NotRole 滤角色）
     /// 从本局游戏中除去——同遗忘指示物到期移除口径（CounterRules.OnTurnEnd ② 例程）：
-    /// **不走换区、直接消失**（不进墓/不进除外区），不发 CardDestroyEvent（死亡时点/
+    /// **不走换区、直接消失**（2026-12-26 D7 确认：不进阵亡档案、不进除外区、不留残骸；
+    /// 若目标已有阵亡档案记录一并清理），不发 CardDestroyEvent（死亡时点/
     /// 亡语/击杀统计全不触发），不灭无从拦截（非死亡路径天然绕过；复生 2026-12-26 已删）。
     /// 地牌先出池（余量写回卡，同摧毁口）再消失；战场单位容器直删后补发离场事件
     ///（棋盘位/UI 扇面同步），CardMoveEvent To=None 作「消失」信号。
@@ -226,12 +214,14 @@ namespace CardCore.Attribute.Handlers
                 var owner = card.GetOwner() ?? card.GetController();
                 if (owner == null) continue;
                 var from = card.GetZone();
+                // 抹除：不进档案、不留残骸——若已有阵亡记录（如档案卡被抹除）一并清理。
+                DeathArchive.ClearRecord(card);
 
                 // 地牌：先出池（余量写回卡、清池内记录——区域移动由下方直删完成）
                 if (from == Zone.ElementPool)
                     context.ElementPool?.RemoveCardFromPool(card, owner);
 
-                // 直接消失：容器删除（无目标区）；战场单位落死档（牺牲非死亡直送同款）
+                // 直接消失：容器删除（无目标区，不进阵亡档案/除外区）
                 context.ZoneManager?.GetZoneContainer(owner)?.Remove(card, from);
                 if (from == Zone.Battlefield)
                 {
@@ -267,7 +257,7 @@ namespace CardCore.Attribute.Handlers
     /// 「一字之隔后果差一整笔费用读不懂」）。体力=声明期代价不退、发动次数照记（首效门不退还）。
     /// 无目标选择器——读 context.RespondedEntry（本条目入栈时绑定的当时栈顶）：
     /// **跟谁发动就反制谁**。RespondedEntry 为空 / 系统条目（SBA/阶段窗/攻击·守卫宣言）/ 已标
-    /// IsActivationNegated / 场上强制桶（Mandatory，cast 条目豁免——整卡施放永远是玩家行为）→ no-op。
+    /// IsActivationNegated / 自动或强制触发（施放属于主动声明）→ no-op。
     /// （原并列免疫原子 2026-12-26 已随表行删除。）cast 条目由消费点
     /// ResolveCardCastAsync 付费后收口（入墓+Failed）；非 cast 条目由 EffectExecutor 付费后跳过原子。
     /// NegateEvent.Target=条目源卡。
@@ -281,8 +271,8 @@ namespace CardCore.Attribute.Handlers
             var entry = context.RespondedEntry;
             if (entry == null || entry.IsSBA || entry.IsPhaseWindow
                 || entry.IsAttackDeclaration || entry.IsGuardDeclaration) return; // 无响应对象/系统条目
-            if (entry.IsActivationNegated) return;                                // 不可双重无效
-            if (!entry.IsCardCast && entry.ActivationType == EffectActivationType.Mandatory) return; // 强制桶不受管制
+            if (!StackEngine.IsNegatableForResolution(entry)) return;
+            if (entry.IsAutomaticEntry) return; // 触发式只接受效果无效
             entry.IsActivationNegated = true;
             PublishEvent(new NegateEvent { Target = entry.Source as Card, IsActivation = true, Source = context.Source });
         }
@@ -306,7 +296,7 @@ namespace CardCore.Attribute.Handlers
             var entry = context.RespondedEntry;
             if (entry == null || entry.IsSBA || entry.IsPhaseWindow
                 || entry.IsAttackDeclaration || entry.IsGuardDeclaration) return;
-            if (entry.IsActivationNegated) return; // 发动无效后不可再被效果无效指
+            if (!StackEngine.IsNegatableForResolution(entry)) return;
             entry.IsEffectNegated = true;
             // 2026-12-26 三改（核对建议）：效果无效的 NegateEvent 标 IsActivation=false（旧误写 true——与发动无效同标，回放/战报无法区分）
         PublishEvent(new NegateEvent { Target = entry.Source as Card, IsActivation = false, Source = context.Source });

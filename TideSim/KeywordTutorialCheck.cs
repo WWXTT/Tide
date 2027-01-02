@@ -14,14 +14,17 @@ namespace TideSim
     /// 旧关键词课（keyword_legacy，2026-11-09 建·2026-12-15 从教学二归档、不随 TutorialLibrary 装载）
     /// 配置与引擎回归：
     /// · 结构校验：TideSim/Fixtures/TutorialConfigKeywordLegacy.json 装载（本地 DTO 镜像——不引 UI 侧 TutorialScript/TutorialGuide）、
-    ///   43 步 / 10 换场 / 11 段盘面 / completeOnConfirm 收尾、全部引用卡 id 在教学卡表、
-    ///   guide 攻击步 attacker/target 落在所属段盘面、aiScript 5 回合的 attacker/target 可解析。
-    /// · 引擎断言：11 段逐段重开（TutorialScenarioSeeder 静默注入同口径），按引导步/aiScript 直驱
+    ///   41 步 / 9 换场 / 10 段盘面 / completeOnConfirm 收尾、全部引用卡 id 在教学卡表、
+    ///   guide 攻击步 attacker/target 落在所属段盘面、aiScript 7 回合的 attacker/target 可解析。
+    /// · 引擎断言：10 段逐段重开（TutorialScenarioSeeder 静默注入同口径），按引导步/aiScript 直驱
     ///   GameActions.DeclareAttack/PlayCard/EndTurn（回合间补 TurnEngine.CheckPhaseTransition 泵）。
     ///   断言按 2026-11-09 修订后的设计文本写：段1 连击与 2/8 同归、段2 溢出连锁三杀、
-    ///   段5 吸血活/死双演示+系命反击回血、段8 守护吃 8 点溢出、段9 狩猎+吸血组合、
-    ///   段10 三来源染毒（连击 2 层/普攻 1 层/法术 1 层）。
-    ///   其中「段10 法术伤害来源染毒且回合末发作」按文本断言 AI 角色 29——引擎对效果伤害 source
+    ///   段5 吸血活/死双演示+系命反击回血、段8 守护吃 8 点溢出、
+    ///   段9 三来源染毒（连击 2 层/普攻 1 层/法术 1 层）。
+    ///   2026-12-26 用户定案删狩猎（Hunt 全链清理）：原段9 狩猎段整段删除（盘面/引导步/aiScript 回合/
+    ///   断言同批移除），绝缘体段改用非狩猎夹具（吸血甲/系命甲）；总步数 43→41、段数 11→10、
+    ///   关键词 17→16。
+    ///   其中「段9 法术伤害来源染毒且回合末发作」按文本断言 AI 角色 29——引擎对效果伤害 source
     ///   的归属若与文本不符会在此显红（不符清单条目，补齐后应转绿）。
     /// 用法：dotnet run --project TideSim -- --keyword-scenario
     /// </summary>
@@ -96,12 +99,12 @@ namespace TideSim
                 return 1;
             }
 
-            Console.WriteLine("【旧关键词课归档回归】keyword_legacy：结构校验 + 11 段引擎断言（不随教学二装载）");
+            Console.WriteLine("【旧关键词课归档回归】keyword_legacy：结构校验 + 10 段引擎断言（不随教学二装载）");
             ValidateStructure(course);
 
             var segments = BuildSegments(course);
             // 段序：0 先攻/连击 1 碾压/溅射 2 缴械/警戒 3 隐密/帷幕 4 吸血/系命 5 剧毒/不灭
-            //       6 再生 7 守护 8 狩猎 9 病原体 10 绝缘体
+            //       6 再生 7 守护 8 病原体 9 绝缘体（原 8 狩猎 段 2026-12-26 删除）
             RunSeg0(segments[0]);
             RunSeg1(segments[1]);
             RunSeg2(segments[2]);
@@ -112,7 +115,6 @@ namespace TideSim
             RunSeg7(segments[7]);
             RunSeg8(segments[8]);
             RunSeg9(segments[9]);
-            RunSeg10(segments[10]);
 
             Console.WriteLine();
             Console.WriteLine(_fail == 0 ? "旧关键词课归档回归：通过" : $"旧关键词课归档回归：失败 {_fail} 项");
@@ -125,14 +127,14 @@ namespace TideSim
         {
             Console.WriteLine("  —— 结构校验");
             Assert(course.scenario != null && course.skipScenario != null, "scenario/skipScenario 在位");
-            Assert(course.phaseScenarios != null && course.phaseScenarios.Count == 9, $"phaseScenarios=9（实际 {course.phaseScenarios?.Count ?? -1}）");
-            Assert(course.guide != null && course.guide.Count == 43, $"guide 43 步（实际 {course.guide?.Count ?? -1}）");
+            Assert(course.phaseScenarios != null && course.phaseScenarios.Count == 8, $"phaseScenarios=8（实际 {course.phaseScenarios?.Count ?? -1}）");
+            Assert(course.guide != null && course.guide.Count == 41, $"guide 41 步（实际 {course.guide?.Count ?? -1}）");
             int midCount = course.guide.Count(s => s?.reveal == "midTransition");
-            Assert(midCount == 10, $"midTransition 换场步 10 个（实际 {midCount}）");
+            Assert(midCount == 9, $"midTransition 换场步 9 个（实际 {midCount}）");
             var last = course.guide.LastOrDefault();
             Assert(last != null && last.type == "intro" && last.completeOnConfirm, "收尾步=intro+completeOnConfirm");
-            Assert(course.guide.Count(s => s?.type == "end" && s.waitTurnStart) == 8, "end+waitTurnStart 8 步（段5/7/8/9/10×3）");
-            Assert(course.aiScript != null && course.aiScript.Select(t => t.turn).OrderBy(v => v).SequenceEqual(new[] { 1, 2, 3, 4, 5, 6, 7, 8 }), "aiScript 回合 1..8");
+            Assert(course.guide.Count(s => s?.type == "end" && s.waitTurnStart) == 7, "end+waitTurnStart 7 步（段5/7/8/9/10×3）");
+            Assert(course.aiScript != null && course.aiScript.Select(t => t.turn).OrderBy(v => v).SequenceEqual(new[] { 1, 2, 3, 5, 6, 7, 8 }), "aiScript 回合 1,2,3,5,6,7,8");
 
             // 引用卡 id 全在教学卡表
             var segments = BuildSegments(course);
@@ -176,8 +178,9 @@ namespace TideSim
             }
             Assert(bad == 0, $"guide 攻击步 attacker/target 全部落段（异常 {bad} 处）");
 
-            // aiScript：回合→段映射（turn1→段4 吸血/系命、turn2→段6 再生、turn3→段7 守护、turn4→段8 狩猎、turn5→段9 病原体、turn6/7/8→段10 绝缘体）
-            var turnSeg = new Dictionary<int, int> { { 1, 4 }, { 2, 6 }, { 3, 7 }, { 4, 8 }, { 5, 9 }, { 6, 10 }, { 7, 10 }, { 8, 10 } };
+            // aiScript：回合→段映射（turn1→段4 吸血/系命、turn2→段6 再生、turn3→段7 守护、turn5→段8 病原体、turn6/7/8→段9 绝缘体；
+            // 2026-12-26 删狩猎段后原 turn4→狩猎段 一并移除）
+            var turnSeg = new Dictionary<int, int> { { 1, 4 }, { 2, 6 }, { 3, 7 }, { 5, 8 }, { 6, 9 }, { 7, 9 }, { 8, 9 } };
             int badAi = 0;
             foreach (var t in course.aiScript)
             {
@@ -540,34 +543,11 @@ namespace TideSim
             finally { EndSegment(core); }
         }
 
-        // ---------- 段8：狩猎 ----------
+        // ---------- 段9：病原体（原段10；2026-12-26 删狩猎段后前移） ----------
 
         private static void RunSeg8(TutorialScenario sc)
         {
-            Console.WriteLine("  —— 段9 狩猎 + 关键词组合（回合末自动出击）");
-            var core = StartSegment(sc);
-            try
-            {
-                var p1 = core.Player1; var p2 = core.Player2;
-                GameActions.EndTurn(core, p1); // 回合末：两只狩猎自动出击（AI 空场=只打角色）
-                Assert(p2.Life == 22, $"回合末狩猎双出击：AI 30→22（4+4，实际 {p2.Life}）");
-                var huntA = OnField(core, p1, "C_030E8991");
-                var huntB = OnField(core, p1, "C_59A3BB05");
-                // 2026-12-25 体力规则：狩猎不吃体力不计次（ResolveHuntAttacks payStamina:false）——
-                // 旧「两只仍未横置」改读「体力未扣」（余额=上限）
-                Assert(huntA != null && huntA.GetStamina() == huntA.GetMaxStamina()
-                       && huntB != null && huntB.GetStamina() == huntB.GetMaxStamina(),
-                    $"狩猎攻击不吃体力代价（两只体力未扣：{huntA?.GetStamina()}/{huntA?.GetMaxStamina()}、{huntB?.GetStamina()}/{huntB?.GetMaxStamina()}）");
-                Assert(huntB != null && huntB.GetLife() == 2, $"狩猎+吸血组合：1 血出击咬 4 回满 2（实际 {huntB?.GetLife() ?? -1}）");
-            }
-            finally { EndSegment(core); }
-        }
-
-        // ---------- 段9：病原体 ----------
-
-        private static void RunSeg9(TutorialScenario sc)
-        {
-            Console.WriteLine("  —— 段10 病原体（普攻 1 层/连击 2 层/主动效果 1 层）");
+            Console.WriteLine("  —— 段9 病原体（普攻 1 层/连击 2 层/主动效果 1 层）");
             var core = StartSegment(sc);
             try
             {
@@ -603,79 +583,77 @@ namespace TideSim
         }
 
         // ---------- 段10：绝缘体（2026-12-03 改：印刷本体 + 连接光环；法术赋予通道已删） ----------
+        // 2026-12-26 删狩猎后夹具：吸血甲(2,2)=沉睡目标；系命甲(3,2)=失效目标+光环授予；绝缘体本体(1,1) 照旧。
 
-        private static void RunSeg10(TutorialScenario sc)
+        private static void RunSeg9(TutorialScenario sc)
         {
-            Console.WriteLine("  —— 段11 绝缘体（印刷死层 + 连接光环授予 + 驱散/无效拆通道）");
+            Console.WriteLine("  —— 段10 绝缘体（印刷死层 + 连接光环授予 + 驱散/无效拆通道）");
             var core = StartSegment(sc);
             try
             {
                 var p1 = core.Player1; var p2 = core.Player2;
-                var hunter = OnField(core, p1, "C_030E8991");   // 狩猎（沉睡；无第二条赋予通道）
-                var vamp = OnField(core, p1, "C_59A3BB05");     // 狩猎吸血（连接光环授予）
+                var sleeper = OnField(core, p1, "C_E8B8EE22");  // 教学·吸血甲 3/3 印刷吸血（沉睡；无第二条赋予通道）
+                var vamper = OnField(core, p1, "C_E5D9D557");   // 教学·系命甲 3/3 印刷系命（失效；连接光环授予绝缘体）
                 var innate = OnField(core, p1, "C_7FD01D48");   // 印刷绝缘体本体
-                Assert(hunter != null && vamp != null && innate != null, "三只己方生物在位（狩猎/狩猎吸血/印刷绝缘体）");
+                Assert(sleeper != null && vamper != null && innate != null, "三只己方生物在位（吸血甲/系命甲/印刷绝缘体）");
 
                 // —— AI turn6：沉睡/失效四连（本体=印刷死层） ——
-                GameActions.EndTurn(core, p1); // 段首回合末：两只狩猎播种「已横置」（现行=力竭）→2026-11-14 重做后力竭也强行出击
-                Console.WriteLine($"    [段首回合末AI生命] {p2.Life}");
-                Assert(p2.Life == 22, "段首回合末狩猎双出击（力竭也强行出击：4+4，AI 30→22；无单位可杀=不恢复体力，仍力竭）");
-                Assert(hunter.IsExhausted() && vamp.IsExhausted(),
-                    $"无单位击杀：狩猎后不恢复体力（两只仍力竭：{hunter.GetStamina()}/{hunter.GetMaxStamina()}、{vamp.GetStamina()}/{vamp.GetMaxStamina()}）");
+                GameActions.EndTurn(core, p1); // P1 结束回合 → AI turn6 挂出四个指示物法术
                 Pump(core);
+                Assert(p2.Life == 30, $"回合末不再有狩猎自动攻击（AI 生命保持 30，实际 {p2.Life}）");
                 core.ElementPool.AddMana(p2, ManaType.Blue, null, 15);
-                Assert(Cast(core, p2, "C_BA2BFFAD", new List<Entity> { OnField(core, p1, "C_030E8991") }), "AI 沉睡→狩猎 成功");
-                Assert(Cast(core, p2, "C_3AC147C9", new List<Entity> { OnField(core, p1, "C_59A3BB05") }), "AI 失效→狩猎吸血 成功");
+                Assert(Cast(core, p2, "C_BA2BFFAD", new List<Entity> { OnField(core, p1, "C_E8B8EE22") }), "AI 沉睡→吸血甲 成功");
+                Assert(Cast(core, p2, "C_3AC147C9", new List<Entity> { OnField(core, p1, "C_E5D9D557") }), "AI 失效→系命甲 成功");
                 Assert(Cast(core, p2, "C_BA2BFFAD#2", new List<Entity> { OnField(core, p1, "C_7FD01D48") }), "AI 沉睡→绝缘体本体 成功");
                 Assert(Cast(core, p2, "C_3AC147C9#2", new List<Entity> { OnField(core, p1, "C_7FD01D48") }), "AI 失效→绝缘体本体 成功");
-                Assert(hunter.GetCounterCount(KeywordRules.SleepCounter) == 1, "狩猎挂 1 层沉睡（层照落）");
-                Assert(vamp.GetCounterCount(CounterRules.NullifyCounter) == 1, "狩猎吸血挂 1 层失效");
-                Assert(SuppressRules.IsAutoSuppressed(hunter), "未绝缘：沉睡压制生效（狩猎关键词被压）");
+                Assert(sleeper.GetCounterCount(KeywordRules.SleepCounter) == 1, "吸血甲挂 1 层沉睡（层照落）");
+                Assert(vamper.GetCounterCount(CounterRules.NullifyCounter) == 1, "系命甲挂 1 层失效");
+                Assert(SuppressRules.IsAutoSuppressed(sleeper), "未绝缘：沉睡压制生效（吸血关键词被压）");
                 Assert(innate.GetCounterCount(KeywordRules.SleepCounter) == 1 && innate.GetCounterCount(CounterRules.NullifyCounter) == 1,
                     "本体印刷绝缘：沉睡/失效层照落账（1+1）");
                 Assert(!SuppressRules.IsAutoSuppressed(innate), "本体印刷绝缘：层是死层——压制无效");
                 Assert(innate.GetEffectiveCounterCount(KeywordRules.SleepCounter) == 0, "本体效果口径读数=0");
 
-                // —— 玩家回合 N+1：连接光环授予（狩猎吸血，地牌自动付费） ——
+                // —— 玩家回合 N+1：连接光环授予（系命甲，地牌自动付费） ——
                 GameActions.EndTurn(core, p2);
                 Pump(core); // N+1 准备阶段：体力无差别恢复满额（2026-12-25 体力规则：冻结/沉睡不阻止恢复，
                             // 在消耗口 CanAct 设闸）——旧「沉睡拦住重置 / 失效不拦重置」改读「体力回满 + 能否行动」
-                var hunterN1 = OnField(core, p1, "C_030E8991");
-                Assert(hunterN1 != null && hunterN1.GetStamina() == hunterN1.GetMaxStamina(),
-                    $"N+1 准备阶段：狩猎体力照常回满（沉睡不阻止恢复；实际 {hunterN1?.GetStamina()}/{hunterN1?.GetMaxStamina()}）");
-                Assert(hunterN1 != null && !hunterN1.CanAct(),
+                var sleeperN1 = OnField(core, p1, "C_E8B8EE22");
+                Assert(sleeperN1 != null && sleeperN1.GetStamina() == sleeperN1.GetMaxStamina(),
+                    $"N+1 准备阶段：吸血甲体力照常回满（沉睡不阻止恢复；实际 {sleeperN1?.GetStamina()}/{sleeperN1?.GetMaxStamina()}）");
+                Assert(sleeperN1 != null && !sleeperN1.CanAct(),
                     "未绝缘：沉睡生效——锁行动（不可消耗体力，对应旧「拦住重置」）");
-                Assert(vamp.GetStamina() == vamp.GetMaxStamina(),
-                    $"失效不拦恢复：狩猎吸血体力照常回满（实际 {vamp.GetStamina()}/{vamp.GetMaxStamina()}）");
-                Assert(Cast(core, p1, "C_12705A5A", null), "结界【绝缘光环】打出成功（灰9 由地牌自动横置支付；自动落位首空格=仅邻狩猎吸血）");
+                Assert(vamper.GetStamina() == vamper.GetMaxStamina(),
+                    $"失效不拦恢复：系命甲体力照常回满（实际 {vamper.GetStamina()}/{vamper.GetMaxStamina()}）");
+                Assert(Cast(core, p1, "C_12705A5A", null), "结界【绝缘光环】打出成功（灰9 由地牌自动横置支付；自动落位首空格=仅邻系命甲）");
                 DumpField(core, p1, "光环后P1");
-                Assert(GameBoard.LinkAuraSystem.HasAuraKeyword(vamp, KeywordRules.Insulator),
-                    "光环授予：狩猎吸血获得绝缘体");
-                GameActions.EndTurn(core, p1); // 回合末：狩猎被沉睡压住；狩猎吸血的光环绝缘暂未解除失效（已知缺口）
+                Assert(GameBoard.LinkAuraSystem.HasAuraKeyword(vamper, KeywordRules.Insulator),
+                    "光环授予：系命甲获得绝缘体");
+                GameActions.EndTurn(core, p1); // 回合末：吸血甲被沉睡压住；系命甲的光环绝缘暂未解除失效（已知缺口）
                 Console.WriteLine($"    [AI生命] {p2.Life}");
-                Assert(p2.Life == 22, $"两只狩猎都被压住哑火（实际 {p2.Life}；光环绝缘未接入失效压制=已知缺口）");
-                Assert(hunter.GetCounterCount(KeywordRules.SleepCounter) == 0, $"层的倒数照常结算：狩猎沉睡 1→0（实际 {hunter.GetCounterCount(KeywordRules.SleepCounter)}）");
-                Assert(vamp.GetCounterCount(CounterRules.NullifyCounter) == 1,
-                    $"失效不自动倒数（非衰退档，账面保持——驱散才清；实际 {vamp.GetCounterCount(CounterRules.NullifyCounter)}）");
+                Assert(p2.Life == 30, $"回合末无狩猎自动攻击（AI 生命保持 30，实际 {p2.Life}）");
+                Assert(sleeper.GetCounterCount(KeywordRules.SleepCounter) == 0, $"层的倒数照常结算：吸血甲沉睡 1→0（实际 {sleeper.GetCounterCount(KeywordRules.SleepCounter)}）");
+                Assert(vamper.GetCounterCount(CounterRules.NullifyCounter) == 1,
+                    $"失效不自动倒数（非衰退档，账面保持——驱散才清；实际 {vamper.GetCounterCount(CounterRules.NullifyCounter)}）");
 
                 // —— AI turn7：再沉睡×2（光环覆盖=死层：不锁行动、不压制） ——
                 Pump(core);
                 core.ElementPool.AddMana(p2, ManaType.Blue, null, 8);
-                Assert(Cast(core, p2, "C_BA2BFFAD#3", new List<Entity> { OnField(core, p1, "C_030E8991") }), "AI 再沉睡→狩猎 成功");
-                Assert(Cast(core, p2, "C_BA2BFFAD#4", new List<Entity> { OnField(core, p1, "C_59A3BB05") }), "AI 再沉睡→狩猎吸血 成功");
+                Assert(Cast(core, p2, "C_BA2BFFAD#3", new List<Entity> { OnField(core, p1, "C_E8B8EE22") }), "AI 再沉睡→吸血甲 成功");
+                Assert(Cast(core, p2, "C_BA2BFFAD#4", new List<Entity> { OnField(core, p1, "C_E5D9D557") }), "AI 再沉睡→系命甲 成功");
                 DumpField(core, p1, "回合7后P1");
-                Assert(hunter.GetCounterCount(KeywordRules.SleepCounter) == 1 && vamp.GetCounterCount(KeywordRules.SleepCounter) == 1,
+                Assert(sleeper.GetCounterCount(KeywordRules.SleepCounter) == 1 && vamper.GetCounterCount(KeywordRules.SleepCounter) == 1,
                     "沉睡层照挂（账面 1+1）");
                 GameActions.EndTurn(core, p2);
-                Pump(core); // 玩家回合 N+2 准备阶段：体力回满；狩猎的沉睡仍活（锁行动+压住）；狩猎吸血的光环绝缘=死层
+                Pump(core); // 玩家回合 N+2 准备阶段：体力回满；吸血甲的沉睡仍活（锁行动+压住）；系命甲的光环绝缘=死层
                 DumpField(core, p1, "N+2准备后P1");
-                var hunterN2 = OnField(core, p1, "C_030E8991");
-                var vampN2 = OnField(core, p1, "C_59A3BB05");
-                Assert(hunterN2 != null && hunterN2.GetStamina() == hunterN2.GetMaxStamina() && !hunterN2.CanAct(),
-                    $"沉睡仍活：狩猎体力回满但被锁行动（无第二条赋予通道；{hunterN2?.GetStamina()}/{hunterN2?.GetMaxStamina()}）");
-                Assert(vampN2 != null && vampN2.GetStamina() == vampN2.GetMaxStamina() && vampN2.CanAct(),
-                    "狩猎吸血照常恢复且可行动（光环绝缘=死层）");
-                Assert(!OnField(core, p1, "C_030E8991").HasKeyword(KeywordRules.Hunt), "沉睡压制：狩猎关键词读假");
+                var sleeperN2 = OnField(core, p1, "C_E8B8EE22");
+                var vamperN2 = OnField(core, p1, "C_E5D9D557");
+                Assert(sleeperN2 != null && sleeperN2.GetStamina() == sleeperN2.GetMaxStamina() && !sleeperN2.CanAct(),
+                    $"沉睡仍活：吸血甲体力回满但被锁行动（无第二条赋予通道；{sleeperN2?.GetStamina()}/{sleeperN2?.GetMaxStamina()}）");
+                Assert(vamperN2 != null && vamperN2.GetStamina() == vamperN2.GetMaxStamina() && vamperN2.CanAct(),
+                    "系命甲照常恢复且可行动（光环绝缘=死层）");
+                Assert(!OnField(core, p1, "C_E8B8EE22").HasKeyword(KeywordRules.Lifesteal), "沉睡压制：吸血甲关键词读假");
 
                 // —— AI turn8：驱散/无效拆通道（印刷 vs 光环）——直接执行原子，避开 AI 手牌/费用噪声 ——
                 GameActions.EndTurn(core, p1);
@@ -684,21 +662,21 @@ namespace TideSim
                 {
                     Source = p2, Controller = p2, ZoneManager = core.ZoneManager, ElementPool = core.ElementPool,
                 };
-                debuffCtx.Targets = new List<Entity> { hunter };
+                debuffCtx.Targets = new List<Entity> { sleeper };
                 Assert(CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(
                            new CardCore.AtomicEffectInstance { Type = AtomicEffectType.Purify, Value = 1 }, debuffCtx),
-                    "AI 驱散→狩猎（清沉睡）");
-                Assert(hunter.GetCounterCount(KeywordRules.SleepCounter) == 0, "驱散清光狩猎身上的指示物（沉睡 0）");
-                Assert(!hunter.HasKeyword(KeywordRules.Insulator), "狩猎没有绝缘体（法术赋予通道已删）");
+                    "AI 驱散→吸血甲（清沉睡）");
+                Assert(sleeper.GetCounterCount(KeywordRules.SleepCounter) == 0, "驱散清光吸血甲身上的指示物（沉睡 0）");
+                Assert(!sleeper.HasKeyword(KeywordRules.Insulator), "吸血甲没有绝缘体（法术赋予通道已删）");
                 var auraSrc = OnField(core, p1, "C_12705A5A");
                 debuffCtx.Targets = auraSrc != null ? new List<Entity> { auraSrc } : null;
                 Assert(CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(
                            new CardCore.AtomicEffectInstance { Type = AtomicEffectType.AddNullify, Value = 1 }, debuffCtx),
                     "AI 无效→绝缘光环来源（光环结界）");
-                Assert(!GameBoard.LinkAuraSystem.HasAuraKeyword(vamp, KeywordRules.Insulator),
+                Assert(!GameBoard.LinkAuraSystem.HasAuraKeyword(vamper, KeywordRules.Insulator),
                     "光环来源被无效→光环赋予的绝缘体失效");
-                Assert(SuppressRules.IsAutoSuppressed(vamp),
-                    "光环失效后失效层重新生效：狩猎吸血被自己的失效压住（层一直挂在账上）");
+                Assert(SuppressRules.IsAutoSuppressed(vamper),
+                    "光环失效后失效层重新生效：系命甲被自己的失效压住（层一直挂在账上）");
                 debuffCtx.Targets = new List<Entity> { innate };
                 Assert(CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(
                            new CardCore.AtomicEffectInstance { Type = AtomicEffectType.Purify, Value = 1 }, debuffCtx),

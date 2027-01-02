@@ -169,12 +169,12 @@ namespace CardCore
 
             // 效果层关键词赋予通道删除（2026-12-03 定案）：不论主动/自动/倒计时，一律剔除
             // Grant 关键词原子（含槽级 Branch.Then 奖励与代价 payload）。关键词唯一合法口=
-            // 卡面本体 effectIds 直引（CardLoader 装载为 Printed）与连接光环 keyword 条目。
+            // 卡面本体 effectIds 直引（CardLoader 装载为 Printed）与建筑光环 keyword 条目。
             int removedKeywordGrants = RemoveKeywordGrants(data);
             if (removedKeywordGrants > 0)
                 TideLog.Warn($"[CardEffectConverter] 卡 {sourceCardId} 效果 {data.Id}：" +
                              $"已剔除 {removedKeywordGrants} 个效果层关键词赋予原子" +
-                             "（2026-12-03 定案——关键词只能由卡面本体/连接光环提供）");
+                             "（2026-12-03 定案——关键词只能由卡面本体/建筑光环提供）");
 
             // 主序列通道裁决（2026-10-05 双通道翻倍修复）：Steps 非空=节点化主序列为唯一来源——
             // AtomicEffects 只是它的扁平投影（合成器 BuildCardEffect 同源双写），两通道并载时
@@ -528,7 +528,7 @@ namespace CardCore
 
         /// <summary>剔除效果内的关键词 Grant 条目：AtomicEffects（含槽级 Branch.Then 递归）+
         /// Steps 全树（原子步骤整步移除、then/else 列表移除、抉择分支递归）+ 代价 payloads。
-        /// 返回剔除数。关键词唯一合法口=卡面本体/连接光环——效果层不再有赋予通道。</summary>
+        /// 返回剔除数。关键词唯一合法口=卡面本体/建筑光环——效果层不再有赋予通道。</summary>
         private static int RemoveKeywordGrants(CardEffectData data)
         {
             if (data == null) return 0;
@@ -678,13 +678,13 @@ namespace CardCore
             }
 
             // 关键词赋予通道删除（2026-12-03 定案，取代 2026-11-07「效果层=赋予通道」）：
-            // 关键词只能由卡面本体（effectIds 直引 Grant）或连接光环 keyword 条目提供——
+            // 关键词只能由卡面本体（effectIds 直引 Grant）或建筑光环 keyword 条目提供——
             // 效果层任何位置（主序列/Steps/奖励/代价）出现 Grant 关键词一律剔除。
             // 这是最后一道防御：上方 RemoveKeywordGrants 已按结构剔除，此处兜住未来新增路径。
             if (Attribute.Handlers.GrantKeywordHandlerFactory.TryGetKeywordId(type, out var keywordId))
             {
                 TideLog.Warn($"[CardEffectConverter] 原子 {type}（关键词 {keywordId}）：效果层不得赋予关键词" +
-                             "（2026-12-03 定案——只允许卡面本体/连接光环），已剔除");
+                             "（2026-12-03 定案——只允许卡面本体/建筑光环），已剔除");
                 return null;
             }
 

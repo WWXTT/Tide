@@ -256,7 +256,7 @@ namespace SynergyUI
             // Select 只作目标选择/文本/下拉/预览宿主——Build 期隐藏，开窗由 RegionTargetSelector 自管）
             _selectNode = FindOptional("Select");
             if (_selectNode != null) _selectNode.gameObject.SetActive(false);
-            _infoCtl = new BattleInformationPanel(() => Core, LandsOfOwnerIdx); // 区域卡查阅窗（Information 节点——同日改版；
+            _infoCtl = new BattleInformationPanel(() => Core, LandsOfOwnerIdx, deathsAt: DeathViewsAt); // 区域卡查阅窗（Information 节点；D7 阵亡格=DeadUnits 同源）
             // 2026-11-15 地牌改版 §15-4：【生成】按钮退役——canGenerateLand/generateLand 不再接线，
             // 主动产色唯一入口=长条面片直点，避免两入口多色选色体验不一致）
             _infoCtl.Build(FindOptional("Information"));

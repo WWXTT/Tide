@@ -335,14 +335,9 @@ namespace CardCore.Editor
                    && wardedTank.GetCounterCount(CardCore.Attribute.CounterRules.DivineShieldCounter) == 0,
                    "穿透退役回归：伤害照走防护层——圣盾挡下一次并消耗（不再有绕防护的伤害档）");
 
-            // ---- 8. 先攻：目标死亡不反击 ----
-            var first = Make(p1, 5, 3, "FirstStrike");
-            var bulky = Make(p2, 4, 3);
-            bool declared8 = GameActions.DeclareAttack(core, p1, first, bulky);
-            UnityEngine.Debug.Log($"[CMBTDBG] declared={declared8} stack={core.StackEngine.StackSize} first._power={first.GetPower()} layerPower={core.LayerEngine.CalculatePower(first)} firstTapped={first.IsTapped()} bulkyAlive={bulky.IsAlive} bulkyLife={bulky.GetLife()}");
-            GameActions.DrainStack(core);
-            UnityEngine.Debug.Log($"[CMBTDBG] after ExecuteDamage: bulkyAlive={bulky.IsAlive} bulkyLife={bulky.GetLife()} firstLife={first.GetLife()}");
-            Assert(!bulky.IsAlive && first.GetLife() == 3, "先攻：目标死于先攻步，不反击");
+            // 先攻旧义与致死反击冲突，在规则未确定前禁止作为印刷词。
+            Assert(!CardCore.Attribute.KeywordThreshold.TryGet("FirstStrike", out _, out _, out _),
+                   "旧先攻暂不进入印刷目录");
 
             // ---- 8b. 缴械：被攻击的目标无法反击 ----
             ResetField(); // 段界清场（P11 容量 9：本段合成量大，逐段清防溢出）
@@ -362,13 +357,10 @@ namespace CardCore.Editor
             Assert(aggressor.GetLife() == 5 && tired.GetLife() == 6,
                    "反击资格：已横置目标（4 攻）不反击，攻击者无伤");
 
-            // ---- 9. 连击：两步各结算一次 ----
-            ResetField(); // 段界清场（容量 9）
+            // 连击只用于识别旧卡，不再提供额外段数。
+            ResetField();
             var doubleS = Make(p1, 2, 9, "DoubleStrike");
-            var tank = Make(p2, 1, 5);
-            GameActions.DeclareAttack(core, p1, doubleS, tank);
-            GameActions.DrainStack(core);
-            Assert(tank.GetLife() == 1 && doubleS.IsAlive, "连击：伤害结算两次（5命 −2×2 = 1）");
+            Assert(!doubleS.HasKeyword("DoubleStrike"), "旧连击不可重新激活");
 
             // ---- 11. 碾压（2026-11-09 溅射域改版）：邻格占用者不限类别——生物/建筑/角色照打 ----
             ResetField(); // 段界清场（容量 9）
@@ -456,8 +448,8 @@ namespace CardCore.Editor
             var venomFang = Make(p1, 2, 9, "Venom");
             var bigPrey = Make(p2, 3, 10);
             CardCore.Attribute.KeywordRules.ApplyDamage(venomFang, bigPrey, 2, true);
-            Assert(!bigPrey.IsAlive || bigPrey.GetZone() == Zone.Exile,
-                   "剧毒关键词：受其战斗伤害的生物被消灭（2 伤落定→TryKill，剩余生命无关）");
+            Assert(!bigPrey.IsAlive || bigPrey.GetZone() == Zone.Graveyard,
+                   "剧毒关键词：受其战斗伤害的生物被消灭入阵亡档案（D7；2 伤落定→TryKill，剩余生命无关）");
             var shieldPrey = Make(p2, 1, 9, CardCore.Attribute.CounterRules.DivineShieldCounter);
             CardCore.Attribute.KeywordRules.ApplyDamage(venomFang, shieldPrey, 4, true);
             Assert(shieldPrey.IsAlive && shieldPrey.GetLife() == 9
@@ -695,8 +687,8 @@ namespace CardCore.Editor
                 });
             Assert(drainEvt != null && drainEvt.Cause == CardCore.Attribute.DeathCause.LifeLoss
                    && drainEvt.Source == drainSource && !drainVictim.IsAlive
-                   && core.ZoneManager.GetCards(p2, Zone.Exile).Contains(drainVictim),
-                   "生命流失：即时决策表死亡（Cause=LifeLoss，死亡来源=效果来源，不走伤害管线）");
+                   && core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(drainVictim),
+                   "生命流失：即时决策表死亡入阵亡档案（D7；Cause=LifeLoss，死亡来源=效果来源，不走伤害管线）");
 
             // ② 伤害致死：SBA 收尸归因不丢（DamageLethal + 伤害来源）
             var killer = Make(p1, 5, 5);
@@ -708,8 +700,8 @@ namespace CardCore.Editor
             core.SBAEngine.CheckAndExecute();
             Assert(combatEvt != null && combatEvt.Cause == CardCore.Attribute.DeathCause.DamageLethal
                    && combatEvt.Source == killer && !slain.IsAlive
-                   && core.ZoneManager.GetCards(p2, Zone.Exile).Contains(slain),
-                   "伤害致死：归因随尸体留档，SBA 送除外区上事件（Cause=DamageLethal，死亡来源=伤害来源）");
+                   && core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(slain),
+                   "伤害致死：归因随尸体留档，SBA 入阵亡档案（D7）上事件（Cause=DamageLethal，死亡来源=伤害来源）");
 
             // ③ 剧毒关键词消灭：死亡来源=剧毒持有者（伤害来源归因；Cause=DestroyEffect 消灭口径）
             var venomKiller = Make(p1, 3, 3, "Venom");
@@ -792,7 +784,7 @@ namespace CardCore.Editor
                    && buffed.GetPower() == 2 && buffed.GetMaxLife() == 5,
                    "换区清除：攻击力/生命值指示物离场消失（反向回写）");
 
-            // ---- 18b. 削减类归零：生命值减少层到 0 标死（送除外区交 SBA） ----
+            // ---- 18b. 削减类归零：生命值减少层到 0 标死（D7：交 SBA 入阵亡档案） ----
             var frail = Make(p2, 2, 3);
             CardCore.Attribute.CounterRules.AddStatCounter(frail, CardCore.Attribute.CounterRules.LifeDownCounter, 3);
             Assert(!frail.IsAlive, "生命值减少层：上限归零标死（SBA 收尸）");

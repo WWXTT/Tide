@@ -71,7 +71,7 @@ namespace CardCore
         }
 
         /// <summary>移动（2026-12-25 定稿版·基础动作）：主阶段回合方消耗 1 点体力将己方战场上生物移动到
-        /// **相邻 1 格空位**（含跨中线镜像配对格，中线透明——可进入敌方控制区域占据其部署空位）；
+        /// **相邻 1 格空位**（可进入敌方控制区域占据其部署空位）；
         /// 不消耗元素费用、不走效果栈（原「移动」原子退役）。合法性=GameBoard.MoveUnitRules 单源
         ///（TryMove 终检：相邻·单位格·空格·非原地）；体力闸=行动许可 ∧ 余额 ≥1；棋盘未装配（联机早期/
         /// 纯核心夹具）→ 拒绝「未装配棋盘」。</summary>
@@ -94,7 +94,8 @@ namespace CardCore
             if (RejectIfTurnLocked(core, player, out reason)) return false;
             if (!core.ZoneManager.IsCardInZone(unit, player, Zone.Battlefield) || unit.GetController() != player)
             { reason = "只能移动己方战场上的单位"; return false; }
-            if (unit.GetMaxStamina() <= 0) { reason = "该单位没有体力（非生物不可移动）"; return false; }
+            if (unit.GetMaxStamina() <= 0 || !unit.IsLivingUnit()) { reason = "仅生物可移动"; return false; }
+            if (Effects.ChargeSystem.ActionLocked(unit)) { reason = "蓄力或防御姿态中不能移动"; return false; }
             if (!unit.CanAct()) { reason = unit.IsFrozen() ? "冻结中无法移动" : "沉睡/失效中无法移动"; return false; }
             if (unit.GetStamina() < StaminaRules.MoveCost) { reason = "力竭：体力不足"; return false; }
             if (GameBoard.MoveUnitRules.Current == null) { reason = "未装配棋盘"; return false; }
@@ -107,7 +108,6 @@ namespace CardCore
                 return false;
             }
             unit.SpendStamina(StaminaRules.MoveCost, "移动");
-            Effects.ChargeSystem.Interrupt(core, unit, "蓄力者被位移"); // 自主移动亦中断蓄力（位移检测口径，2026-12-25 定稿版）
             CardEffectBudget.Instance.Commit(unit, CardEffectCommitKind.Attack, out _); // 计入每卡 30 次过载保底
             core.PublishEvent(new KeywordAppliedEvent
             {
@@ -118,10 +118,34 @@ namespace CardCore
             });
             return true;
         }
+        private static bool DefenseWindow(GameCore core, Player player, Card card)
+            => core != null && player != null && card != null && !RejectIfPaused(core, out _)
+                && !RejectIfTurnLocked(core, player, out _) && core.TurnEngine.TurnPlayer == player
+                && core.TurnEngine.CanCombatAction() && core.StackEngine.IsEmpty
+                && core.ZoneManager.IsCardInZone(card, player, Zone.Battlefield) && card.GetController() == player;
 
-        /// <summary>蓄力宣言（2026-12-25 定稿版「蓄力预警」）：主阶段回合方消耗 1 点体力向锁定格宣言蓄力
-        ///（须持重型关键词 破建筑/横扫/贯穿；锁格范围 2 步；锁格不锁人）；至下回合己方准备阶段自动结算
-        ///（ChargeSystem.ResolvePending）。资格/范围单源 ChargeSystem.CanDeclareCharge。</summary>
+        /// <summary>己方主要阶段免费开启印刷防御姿态，之后不得主动行动。</summary>
+        public static bool TakeStance(GameCore core, Player player, Card card, out string reason)
+        {
+            if (!DefenseWindow(core, player, card) || !Effects.ChargeSystem.CanTakeStance(card))
+            { reason = "当前不能开启防御姿态"; return false; }
+            Effects.ChargeSystem.TakeStance(card);
+            reason = null;
+            return true;
+        }
+
+        /// <summary>对手预警期间指定一个被保护者，真正代受该份伤害时再扣体。</summary>
+        public static bool ReserveAssist(GameCore core, Player player, Card protector, Card charger, Entity victim, out string reason)
+        {
+            var rec = Effects.ChargeSystem.Pending.FirstOrDefault(r => r.Charger == charger);
+            if (!DefenseWindow(core, player, protector) || !Effects.ChargeSystem.CanReserve(rec, protector, victim))
+            { reason = "无法为该预警预约援护"; return false; }
+            rec.Assists.Add(victim, protector);
+            reason = null;
+            return true;
+        }
+
+        /// <summary>锁定邻格蓄力。</summary>
         public static bool DeclareCharge(GameCore core, Player player, Card charger, int x, int z)
             => DeclareCharge(core, player, charger, x, z, out _);
 
@@ -269,8 +293,14 @@ namespace CardCore
         /// 条件/费用/时机不满足都算失败。事件只做表现，不改任何区域/光环判定。</summary>
         public static bool ActivateEffect(GameCore core, Player player, EffectDefinition effect, Card source,
             List<Entity> targets, IReadOnlyList<int> dynamicCounts, int paidBoost, InteractionParams interaction, out string reason)
+            => ActivateEffect(core, player, effect, source, targets, dynamicCounts, paidBoost, interaction, null, out reason);
+
+        /// <summary>带声明期参照的完整入口。网络选位与本地预选共用预检、预付、过载计数和失败事件。</summary>
+        public static bool ActivateEffect(GameCore core, Player player, EffectDefinition effect, Card source,
+            List<Entity> targets, IReadOnlyList<int> dynamicCounts, int paidBoost, InteractionParams interaction,
+            List<Entity> references, out string reason)
         {
-            bool ok = ActivateEffectCore(core, player, effect, source, targets, dynamicCounts, paidBoost, interaction, out reason);
+            bool ok = ActivateEffectCore(core, player, effect, source, targets, dynamicCounts, paidBoost, interaction, references, out reason);
             if (!ok && source != null && !string.IsNullOrEmpty(reason))
             {
                 EventManager.Instance.Publish(new EffectActivationRejectedEvent
@@ -284,7 +314,8 @@ namespace CardCore
         }
 
         private static bool ActivateEffectCore(GameCore core, Player player, EffectDefinition effect, Card source,
-            List<Entity> targets, IReadOnlyList<int> dynamicCounts, int paidBoost, InteractionParams interaction, out string reason)
+            List<Entity> targets, IReadOnlyList<int> dynamicCounts, int paidBoost, InteractionParams interaction,
+            List<Entity> references, out string reason)
         {
             reason = null;
             if (RejectIfPaused(core, out reason)) return false; // 暂停闸（2026-11-21 通用暂停系统）
@@ -345,6 +376,8 @@ namespace CardCore
             // 动态数量（2026-11-14）：声明期预选目标随待发入栈（结算期有序消费，不再弹窗）
             if (targets != null && targets.Count > 0)
                 pending.SelectedTargets = new List<Entity>(targets);
+            if (references != null && references.Count > 0)
+                pending.SelectedReferences = new List<Entity>(references);
             // 声明期交互参数（P1 2026-11-19 v0.3）：移动格/宣言名随待发入栈（null=无）
             if (interaction != null)
                 pending.Interaction = interaction;
@@ -476,7 +509,8 @@ namespace CardCore
         public static bool PassPriority(GameCore core, Player player)
         {
             if (core == null || player == null) return false;
-            if (core.StackEngine.CurrentPriorityHolder != player) return false;
+            // 逐条处理窗由 RegisterNestedWindowPass 推进，禁止同步排栈再次启动结算。
+            if (core.StackEngine.IsResolving || core.StackEngine.CurrentPriorityHolder != player) return false;
 
             // Pass 可能触发结算，结算含异步原子效果（await UI）。
             // 本入口返回校验结果，结算在后台推进（StackEngine.IsResolving 阻止主循环重入）。

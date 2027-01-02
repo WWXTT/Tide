@@ -151,13 +151,15 @@ namespace CardCore
         // AddCostUp/AddCostDown（通用费用增减指示物）2026-10-31 四色化退役——表行随批换 8 行
         //（AddCostUpGray..Green / AddCostDownGray..Green），枚举位直接删（int 不进存储）。
 
-        // ============ 死亡原子（DeathRules 死因已有，补原子层；牺牲 2026-10-09 转直送非死亡——见 SacrificeHandler） ============
+        // 死亡原子。牺牲直接除外，不进入死亡判定。
         Sacrifice,
         /// <summary>消灭（2026-10-09 吞噬机制移除改名：表行 EnumName=消灭，EffectType 沿用本位；
         /// 纯消灭无回复——DestroyEffect 死因，见 DevourHandler）。</summary>
         Devour,
         // 湮灭原子（Annihilate）2026-10-13 退役（引擎层 DeathCause.Annihilate 仍活；表行无引用）——
         // 枚举位已随 2026-10-30 枚举收拢删除。
+        // 2026-12-26 D7：「湮灭」表行 63a5dc1a 的 EffectType 仍为 Exile（ExileHandler 走
+        // DeathCause.Annihilate 死亡入除外区、不记档）；Revive（绿5）为本轮新增的复活原子，见枚举尾。
 
         // ============ 反制原子（使用时点/响应窗口——指向发动区；2026-10-04 两层无效定案） ============
         /// <summary>发动无效（原打落 KnockDown 承接改名，枚举位不变；**2026-12-23 P3：发动时连锁**——普通发动窗打出）：
@@ -279,10 +281,7 @@ namespace CardCore
         // 手牌序位（EngineNthHandCard）2026-10-19 效果序位改案退役——表行 83c150f2 改挂团结
         //（EngineUnity）；枚举位已随 2026-10-30 枚举收拢删除。
 
-        /// <summary>角色攻击力增加（2026-10-07 角色参战定案，弹药原子）：给己方角色附加 {value} 层
-        /// 角色攻击指示物（HeroAttackCounter）——角色攻击力读数=层数；**攻击或反击结算后全部移除**
-        ///（攻击与反击共用同一份弹药，烧完即止——弹药即闸门，无专用次数计数器）。
-        /// 一般效果原子（可挂主动/被动/奖励任意时机，"回合开始"只是示例挂载）；不走光环。</summary>
+        /// <summary>旧角色攻击弹药，仅保留枚举序号，不再注册或配卡。</summary>
         AddHeroAttack,
 
         /// <summary>引擎主干·附加诅咒（2026-10-08 自由分支化）：此卡施放结算时给对手牌库随机 x 张卡
@@ -387,7 +386,7 @@ namespace CardCore
         SituationGate,
 
         // 元素合成（GainAnyElement）2026-11-09 整链删除（原子行 6d711f7a/教学条目 F660BB7F 同批退役）：
-        // 教学二改挂牺牲（84136d36 送墓产彩）后零消费者——彩元素产出归牺牲/效果授予族，
+        // 旧教学引用已迁走。牺牲直接除外并产临时灰。
         // 不再单列「生成彩元素」资源原子。handler/注册/AI 白名单/验证器色表同批清。
 
         // 除外回收（RecoverFromExile，表行 0afb06ce）2026-12-26 三改先删；其余「回收」语义并入 RecoverToDeck，
@@ -453,9 +452,9 @@ namespace CardCore
         AddCostDownGreen,
 
         // ============ 阶段D·EffectType 唯一化（2026-10-31）：每行一型，行固定参数从枚举名派生 ============
-        // 原四组共享 EffectType 的行族（SkipTurn×4 / GrantProtection×3 / SituationGate×11 /
+        // 历史共享 EffectType 的行族（SkipTurn×4 / GrantProtection×3 / SituationGate×11 /
         // ModifyGameRule×29）逐行拆独立枚举；str 只保留给真正的实例参数（CardRef/CardName/Dimension）。
-        // 枚举 int 不进存储（refId 引用惯例不变）；旧共享成员（SkipTurn 除外——整回合行沿用）在
+        // 枚举 int 不进存储（refId 引用惯例不变）；旧共享成员（含已下线的 SkipTurn）在
         // 表 EffectType 列翻新后成为无行死名，可按墓碑惯例删除。
         // 过渡兼容（表列未翻新期间）：handler/计价/识别口对旧共享类型保留 str 回落，行翻新即自动走类型派生。
 
@@ -535,18 +534,9 @@ namespace CardCore
         /// 仅卡面本体/光环条目使用。</summary>
         GrantPathogen,
 
-        /// <summary>狩猎（2026-11-01 新增，绿3 表行「狩猎」6eaa0d3f·关键词表；2026-11-14 重做；
-        /// 2026-11-15 改目标）：授予「狩猎」关键词——回合结束时，持有单位**不管体力态**（有体力闸已删）
-        /// 强行**自动攻击防守方生命值最少的目标**（生物与角色一起按当前生命取最低——同血角色优先，
-        /// 生物同血取战场序最左；建筑等无生命耐久体不参与）；本次战斗击杀防守方任一单位（直杀/
-        /// 溅射/碾压同认，击杀角色不算）则恢复体力自身（恢复体力，发 UntapEvent）。
-        /// 攻击不吃体力代价（出击不改变自身体力态——恢复体力只经击杀奖励口）；战斗计算与事件链
-        /// 与普通攻击同口径（潜行消耗/ResolvePair 关键词管线/AttackResolvedEvent 照常）；
-        /// 回合末同步结算、无守卫响应窗口。
-        /// 触发口=CombatSystem.ResolveHuntAttacks（GameCore.OnTurnEnded 系统区首位显式调）。
-        /// 关键词目录映射（GrantKeywordHandlerFactory.Specs）——效果层通道已删（2026-12-03），
-        /// 仅卡面本体/光环条目使用。</summary>
-        GrantHunt,
+        // 狩猎（GrantHunt）已于 2026-12-26 用户定案随关键词表行 a81e2068 整链删除
+        //（枚举/映射/色表/KeywordRules.Hunt/CombatSystem.ResolveHuntAttacks/GameCore.OnTurnEnded 调用/
+        //  AI 分支/教学卡与旧夹具/探针同批清除；旧别名 775f1e3f 一并删除）。
 
         /// <summary>护盾猛击（2026-11-02 新增；2026-11-03 单目标改版，红3 表行 247c2ae1·参照族；
         /// 2026-12-03 临时护甲并入）：移除参照（RefFilter=Armored，含临时护甲）全部护甲**与临时护甲**
@@ -611,6 +601,11 @@ namespace CardCore
         GrantSweep,
         /// <summary>贯穿（表行 0b6cef4c；重型蓄力）：锁定格及其后方1格受击。</summary>
         GrantPierce,
+
+        /// <summary>复活（2026-12-26 D7 新增，绿5，表行 5a67c4e5·一般效果表）：复活{target}——
+        /// 目标=己方阵亡生物（死亡档案内、带原格、原格当前为空；域=己方墓地:生物，Filter=Revivable）。
+        /// 回原格、回满生命/体力、清空指示物、保留关键词、移出死亡档案。执行=ReviveHandler/DeathArchive.TryRevive。</summary>
+        Revive,
     }
 
     /// <summary>
@@ -702,6 +697,7 @@ namespace CardCore
     /// </summary>
     public class EffectExecutionContext
     {
+        internal Dictionary<Card, int> DeathTargets; // 原格复活的声明记录号
         /// <summary>效果来源实体</summary>
         public Entity Source { get; set; }
 

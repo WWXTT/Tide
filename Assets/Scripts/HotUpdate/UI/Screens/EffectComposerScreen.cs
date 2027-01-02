@@ -31,7 +31,7 @@ namespace SynergyUI
         /// 复合检索退役（BindDropdown 单名 TMP、BindableButton 单名、
         /// row 模板单名、FillRowParts 按名不按位、费用/计数不再父级回退）。
         /// 2026-10-08 右栏行定案不显示名字：FillRowParts 只填 meta 单列（name 节点绑定与 title 形参退役）。
-    /// 2026-10-23 五分类定案：并列/自由分支/有限分支/连接光环/规则光环 五形态（ComposeMode 五值）——
+    /// 2026-10-23 五分类定案：并列/自由分支/有限分支/局部光环/规则光环 五形态（ComposeMode 五值）——
     /// 分支两形态从并列槽级载荷升为独立形态（并列回归纯两原子）；有限分支门槛卡=克隆 aura-card 点选
     ///（dd-trunk 下拉路径退役删除）；产出条件不再提供新建入口（历史 settle=2 载入只读展示）；
     /// 光环拆连接（箭头+条目）/范围（仪典步）两面，aura 判定统一走 IsAuraMode。
@@ -59,7 +59,7 @@ namespace SynergyUI
         // ======================================== 组合形态 ========================================
 
         /// <summary>组合形态（2026-10-23 五分类定案）：并列（两原子）/ 自由分支（引擎主干+Then 奖励）/
-        /// 有限分支（普通原子+局面门槛+Then 奖励）/ 连接光环（箭头+条目）/ 规则光环（仪典步）。
+        /// 有限分支（普通原子+局面门槛+Then 奖励）/ 局部光环（箭头+条目）/ 规则光环（仪典步）。
         /// 前三类共享槽级 branch 载荷（settle=Engine/Gate/Outcome），后两类共享光环面板。</summary>
         public enum ComposeMode { Parallel, FreeBranch, LimitedBranch, LinkAura, RangeAura }
         /// <summary>光环双形态统一判定（连接∪范围）——本屏显隐与 CardComposerScreen 五处调用共用。</summary>
@@ -68,22 +68,21 @@ namespace SynergyUI
         /// <summary>右栏双模式：原子库（点击装配）/ 效果表（点击载入编辑）。</summary>
         private enum RightMode { Atoms, Effects }
         /// <summary>由数据推断组合形态（2026-10-23 五分类，先光环后分支）：
-        /// ①箭头/增益·关键词条目→连接光环；②仪典步或属性降低条目（2026-10-30 入范围光环）→范围光环；
+        /// ①箭头/增益·关键词条目→局部光环；②仪典步或属性降低条目（2026-10-30 入全局光环）→全局光环；
         /// ③首原子引擎主干行→自由分支（模拟/变形 2026-11-08 退役出组合——挂「系统」位整库隐藏，
         /// 引用卡绑定走卡牌组合界面）；
         /// ④首原子 Gate/历史 Outcome 载荷→有限分支（产出条件不再新建，载入只读保留）；
         /// ⑤非引擎行挂引擎载荷→并列单行只读（2026-10-26 定案：五分类前旧形状——现值=关键词获得
         /// 「自由分支·拼抢→奖励」三条；自由分支主干已收窄为引擎行，此形状入自由分支必报
         /// 「主干必须是引擎行」——改按并列单行展示不报错，载荷不拆（摘要照显奖励段，保存原样往返））；
-        /// ⑥其余→并列。条目归属（2026-10-30）：负属性条目=范围光环数据、其余=连接光环——
+        /// ⑥其余→并列。条目归属（2026-10-30）：负属性条目=全局光环数据、其余=局部光环——
         /// 单槽整组替换制下新数据不混合；混合旧档以连接内容优先。</summary>
         public static ComposeMode InferMode(EffectGraphData g)
         {
             if (g?.header == null) return ComposeMode.Parallel;
             bool hasFieldStat = g.header.LinkAuras != null && g.header.LinkAuras.Any(
                 a => a != null && !string.IsNullOrEmpty(a.stat) && a.value < 0);
-            bool hasLinkContent = g.header.ArrowDirections != 0
-                || (g.header.LinkAuras != null && g.header.LinkAuras.Any(
+            bool hasLinkContent = (g.header.LinkAuras != null && g.header.LinkAuras.Any(
                     a => a != null && (string.IsNullOrEmpty(a.stat) || a.value > 0)));
             if (hasLinkContent) return ComposeMode.LinkAura;
             if (HasRuleAuraStep(g) || hasFieldStat) return ComposeMode.RangeAura;
@@ -111,8 +110,8 @@ namespace SynergyUI
             {
                 case ComposeMode.FreeBranch: return "自由分支";
                 case ComposeMode.LimitedBranch: return "有限分支";
-                case ComposeMode.LinkAura: return "连接光环";
-                case ComposeMode.RangeAura: return "范围光环";
+                case ComposeMode.LinkAura: return "局部光环";
+                case ComposeMode.RangeAura: return "全局光环";
                 default: return "并列";
             }
         }
@@ -192,17 +191,6 @@ namespace SynergyUI
         private RectTransform _descStripNode;
         // 光环箭头六按钮表（2026-10-06 arrow-picker 预制体化）：按钮简称 T/D/L/R=上/下/左/右，
         // 映射=棋盘六邻接方位名（持卡者视角）：Up=右上(R-T)、UpperRight=右(R)、LowerRight=右下(R-D)、
-        // Down=左下(L-D)、LowerLeft=左(L)、UpperLeft=左上(L-T)；三角朝向已按方位烘焙在预制体内
-        private static readonly (HexDirection dir, string node)[] ArrowButtons =
-        {
-            (HexDirection.Up, "R-T"), (HexDirection.UpperRight, "R"),
-            (HexDirection.LowerRight, "R-D"), (HexDirection.Down, "L-D"),
-            (HexDirection.LowerLeft, "L"), (HexDirection.UpperLeft, "L-T"),
-        };
-        // 连接箭头上限（2026-12-03 用户定案）：一个单位相邻生物最多 4 个——第 5 支自动顶掉最早选的一支。
-        // _arrowSelectionOrder 记点击顺序（FIFO）；≤4 支，重建时按按钮表序恢复。
-        private const int MaxLinkArrows = 4;
-        private readonly List<HexDirection> _arrowSelectionOrder = new List<HexDirection>();
         // ---- UI 引用 ----
         private UiKit.Scroll _slotArea, _libraryList, _effectsList;
         // ---- 右栏两列表（2026-10-21 回收式虚拟化）：条目装配 + 行池复用 ----
@@ -289,7 +277,7 @@ namespace SynergyUI
         private static string TimingDescZh(TriggerTiming t) => t switch
         {
             TriggerTiming.OnPlay => "登场时：这张卡通过发动区检验、进入战场的那一刻（被无效则不触发）。",
-            TriggerTiming.OnDeath => "死亡时：这张卡死亡进除外区（亡语；2026-12-25 定稿版墓地移除）。",
+            TriggerTiming.OnDeath => "这张卡死亡时触发。",
             TriggerTiming.OnDestroy => "被破坏时：这张卡因「破坏」死亡。",
             TriggerTiming.OnExile => "被除外时：这张卡被除外。",
             // OnReturnFromGraveyard（18）2026-12-25 定稿版随墓地区移除删除——旧数据引用落默认文案
@@ -336,7 +324,7 @@ namespace SynergyUI
         /// + 直接引用专属行（2026-11-20：动态费用位——模拟/变形自系统位摘除后由本口隐藏，卡直接引用照旧）
         /// + 位 10 不可组合行（2026-11-29：牺牲/蛰伏/额外回合/跳过回合/召唤衍生物等——显式禁组合）。
         /// 关键词行**不在此处统一隐藏**（2026-12-03）：效果槽资格由 `CanBeTrunkRow` 排除，
-        /// 连接光环面的关键词条目走 `ComposerCatalog.AuraKeywordChoices()` 独立数据源——
+        /// 局部光环面的关键词条目走 `ComposerCatalog.AuraKeywordChoices()` 独立数据源——
         /// 保证「效果槽不列关键词、光环槽照常显示关键词」两条路径互不牵连。
         /// 引擎主干行（位 5，2026-10-05 回表）**不在锁定期**——玩家直接在原子库选，填槽即自由分支。</summary>
         private static bool IsLockedKeywordRow(AtomicEffectConfig r)

@@ -3,23 +3,7 @@ using System.Collections.Generic;
 
 namespace CardCore.Attribute
 {
-    /// <summary>
-    /// 关键词档位与属性点预算（**2026-12-26 关键词系统改版**，取代 12-25「每词属性门槛 + 局内实时休眠」）。
-    ///
-    /// **档位参数放在原子表_关键词.json 的 `Tags` 列**（「1档」「2档」「3档」三选一），不放在 MountKinds：
-    /// MountKinds 是挂载资格位集（关键词/指示物/可选连接光环/不可组合…，参与合成器库与装载资格判定），
-    /// 档位是关键词的数据档位，不决定能不能挂，只被构筑期属性点预算与 UI 标价消费。
-    ///
-    /// **三档属性点要求走配置表**（`ValueSystemConfig.json` → KeywordTier → `Tier1Points/Tier2Points/Tier3Points`），
-    /// 暂定 **1 / 3 / 6**。添加规则：配置 1 个该档位关键词要占用 x 点属性；x=该档位表值。
-    /// · 绿主色（生存类）关键词占**最大生命**；其余（进攻/行动/干扰/规则类）占**攻击力**；
-    /// · 一只生物的全部印刷关键词在每条轨道上的点数和不得超过印刷属性（Power / Life）；
-    /// · 槽位费已退役：关键词不再占效果槽、不再限制为 3 个，数量完全由属性点预算决定。
-    ///
-    /// 旧「攻击看当前攻击力、生命看最大生命值，跌破门槛即休眠」**已退役**：本类只做构筑期/制卡期预算，
-    /// 运行时 `HasKeyword` 不再调用门槛读数——印刷关键词入场即生效，属性变化不会使其休眠。
-    /// 构筑期违规由 `CardLoader.ValidateKeywordBudgets` 报 Error、卡面保存闸拦截。
-    /// </summary>
+    /// <summary>印刷时同轴累计，战中每个印刷词按当前属性独立校验。档位和属性轴取自逐行配置。</summary>
     public static class KeywordThreshold
     {
         /// <summary>Tags 列里的三个档位标签（与原子表_关键词.json 数据同字面）。</summary>
@@ -28,6 +12,14 @@ namespace CardCore.Attribute
         public const string Tier3Tag = "3档";
 
         /// <summary>从表行 Tags（CSV）解析档位；无档位、未知或自相矛盾返回 false。</summary>
+        public static bool MeetsCurrent(Card card, string id)
+        {
+            if (!(card is CardWrapper wrapper) || !(wrapper.GetData() is CardData data)
+                || data.Supertype != Cardtype.Creature || data.Keywords?.Contains(id) != true) return true;
+            if (!TryGet(id, out _, out char stat, out int cost)) return false;
+            return (stat == 'L' ? card.GetMaxLife() : card.GetPower()) >= cost;
+        }
+
         public static bool TryParseTierTag(string tags, out int tier)
         {
             tier = 0;
@@ -63,9 +55,9 @@ namespace CardCore.Attribute
                 CardLoader.LoadKeywords();
                 def = CardLoader.GetKeywordDefinition(keywordId);
             }
-            if (def == null || def.tier <= 0) return false;
+            if (def == null || def.tier <= 0 || (def.attributeStat != 'L' && def.attributeStat != 'P')) return false;
             tier = def.tier;
-            stat = def.attributeStat == 'L' ? 'L' : 'P';
+            stat = def.attributeStat;
             cost = CostOfTier(tier);
             return cost > 0;
         }
@@ -81,23 +73,34 @@ namespace CardCore.Attribute
             return $"{tier}档·{cost}点{(stat == 'L' ? "最大生命" : "攻击")}";
         }
 
-        /// <summary>一组关键词占用的属性点数（攻/最大生命；未知词不计）。</summary>
+        /// <summary>按关键词 ID 去重统计攻/生命点。无有效档位的词由 BudgetError 拒绝。</summary>
         public static void UsedPoints(IEnumerable<string> keywords, out int attack, out int life)
+            => CountPoints(keywords, out attack, out life);
+
+        private static string CountPoints(IEnumerable<string> keywords, out int attack, out int life)
         {
-            attack = 0;
-            life = 0;
-            if (keywords == null) return;
+            attack = life = 0;
+            if (keywords == null) return null;
+            string error = null;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var kw in keywords)
             {
-                if (!TryGet(kw, out _, out char stat, out int cost)) continue;
+                if (!seen.Add(kw)) continue;
+                if (!TryGet(kw, out _, out char stat, out int cost))
+                {
+                    error ??= $"关键词「{CardLoader.GetKeywordDefinition(kw ?? "")?.nameZh ?? kw}」缺少有效档位";
+                    continue;
+                }
                 if (stat == 'L') life += cost; else attack += cost;
             }
+            return error;
         }
 
-        /// <summary>构筑期属性预算错误串：null=合规；否则指出哪条属性超支（含已用/印刷值）。</summary>
+        /// <summary>印刷预算须同时有有效档位且两项用量不超印刷属性。</summary>
         public static string BudgetError(IEnumerable<string> keywords, int power, int life)
         {
-            UsedPoints(keywords, out int usedAttack, out int usedLife);
+            string error = CountPoints(keywords, out int usedAttack, out int usedLife);
+            if (error != null) return error;
             int p = Math.Max(0, power), l = Math.Max(0, life);
             if (usedAttack <= p && usedLife <= l) return null;
             var parts = new List<string>();
@@ -114,12 +117,18 @@ namespace CardCore.Attribute
         }
 
         /// <summary>把候选关键词加入/替换进当前列表后是否仍在属性点预算内
-        /// （replaceIndex&lt;0=追加；调用方已做重复检查；未知词按 0 点）。</summary>
+        /// （replaceIndex&lt;0=追加；重复、缺档及超支均拒绝）。</summary>
         public static bool CanConfigure(CardData card, string candidateKeywordId, int replaceIndex, out string reason)
         {
             reason = null;
             if (card == null) return true;
             var list = card.Keywords != null ? new List<string>(card.Keywords) : new List<string>();
+            for (int i = 0; i < list.Count; i++)
+                if (i != replaceIndex && list[i] == candidateKeywordId)
+                {
+                    reason = "已配置该关键词";
+                    return false;
+                }
             if (replaceIndex >= 0 && replaceIndex < list.Count) list[replaceIndex] = candidateKeywordId;
             else list.Add(candidateKeywordId);
             reason = BudgetError(list, card.Power ?? 0, card.Life ?? 0);

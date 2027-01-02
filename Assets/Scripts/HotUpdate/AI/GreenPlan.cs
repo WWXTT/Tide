@@ -27,7 +27,7 @@ namespace CardCore.AI
     {
         /// <summary>B 阶段尾段判据（2026-12-04）：**该玩家**归根从手牌打出后置位（Setup 完成），新局清零。
         /// 尾段 option 用它代替「除外区里有归根」——后者会被送进除外区的归根副本误命中
-        /// （原文「牺牲送墓」；墓地 2026-12-25 移除后改读除外区，判据来由不变），
+        /// （原文「牺牲直接除外」；墓地 2026-12-25 移除后改读除外区，判据来由不变），
         /// 把尾段提前到 pre-return 状态（pool 7/hand 3）导致重铺无牌、必失败。
         /// 存 Player 引用而不是 bool：绿镜像里对手的归根不能点亮模型侧的尾段。</summary>
         public static Player ReturnCastPlayer;
@@ -298,8 +298,8 @@ namespace CardCore.AI
                     if (name == NameBloom) return 60f;
                 }
             }
-            // 7 地之后手里有阿格洛斯/荒原猎兽 → 折扣优先给终端（阿格洛斯 15→13 正好是「9 地 + 牺牲3 + 补1地」
-            // 能凑到的数）；否则走成长/回收的旧口径。
+            // 7 地之后手里有阿格洛斯/荒原猎兽 → 折扣优先给终端（阿格洛斯当前推导总费 11：灰10+绿1，
+            // 折扣后 9；2026-12-26 删狩猎后重算）；否则走成长/回收的旧口径。
             if (name == NamePanther && HandCopies(core, me, NamePanther) > 0
                 && TotalLands(core, me) >= 6) return 120f;
             if (name == NameBeast && HandCopies(core, me, NameBeast) > 0
@@ -329,9 +329,10 @@ namespace CardCore.AI
         public const string NameSeal = "封印";       // 历史卡名（现卡组无）
         public const string NameWitheredGuard = "枯木守卫"; // 历史卡名（现卡组无）
         public const string NameEraseLand = "枯竭";  // 历史卡名（现卡组无）
-        public const string NamePanther = "系命者 阿格洛斯"; // 12/8；推导费 15（灰10红2绿3）；系命+狩猎
+        // 12/8；系命（旧口径另有狩猎，2026-12-26 随关键词表删行清除，推导费见 PantherMinTotal）
+        public const string NamePanther = "系命者 阿格洛斯";
         public const string NameVeil = "虚化";       // 3 费保命件（钳伤害到 1，响应窗贴自己）
-        public const string NameBeast = "荒原猎兽";  // 5/5 攻击 系命+狩猎
+        public const string NameBeast = "荒原猎兽";  // 历史卡名（现行教学/预组卡表无此卡；旧描述 5/5 系命+狩猎，狩猎已删）
         public const string NameBattleNest = "战斗母巢";   // 召唤 5 个 1/1 攻击守卫（团结4）
         public const string NameLifelinkNest = "系命母巢"; // 召唤 3 个 1/1 攻击守卫（团结3：回合末赋予系命）
         public const string NameWorkerNest = "工蜂母巢";   // 召唤 2 个 3/1 攻击
@@ -349,8 +350,9 @@ namespace CardCore.AI
         public const int LandTarget = 11;
         /// <summary>地牌上限（11 起步 + 沃土抽牌继续涨；封顶 16）。</summary>
         public const int LandMidCap = 16;
-        /// <summary>阿格洛斯总费 15（灰10+红2+绿3；2 小精灵减绿后 13）。</summary>
-        public const int PantherMinTotal = 15;
+        /// <summary>阿格洛斯当前推导总费 11（灰10+绿1；2 小精灵减绿后 10）——2026-12-26 删狩猎（红2）后重算，
+        /// 数值取 `TideSim --cost-audit` 实测（D1/D3 计价口径再调时须同步）。</summary>
+        public const int PantherMinTotal = 11;
         /// <summary>归根推导费 6 绿（v24 观测 g[105] 归根缺口的基准）。</summary>
         public const int ReturnBaseCost = 6;
 
@@ -438,7 +440,7 @@ namespace CardCore.AI
             => HandCopies(core, me, NameReturn) > 0;
 
         /// <summary>key 牌的「手外可用张数」（2026-12-04 用户口径）：**有回收在手时，元素池/除外区里的
-        /// 同名 key 记作仍存在**——原「牺牲把元素池送墓、归根把墓地整批回手」；2026-12-25 墓地移除后读除外区，
+        /// 同名 key 记作仍存在**——原「历史回收策略已失效，牺牲直接除外」；2026-12-25 墓地移除后读除外区，
         /// 池里那份是否还能绕回来取决于牺牲是否回归，判据本身不动。
         /// 本条只对**终端**阿格洛斯生效：沃土/小精灵/归根必须从手牌打出，池里那份在本回合的固定序里
         /// 捞不回来（归根排在它们之后），仍按手牌计数。</summary>

@@ -460,9 +460,7 @@ namespace CardCore.Editor
         {
             // refId 动态解析（2026-10-16 教训：原子表行换号（DrawCard 120ad4d1→e5e2e116）会令夹具悬空
             // ——原子被剔、断言级联。占位符 @枚举名 装载前替换现行 HashId，免疫再换号。
-            // 2026-11-06 卫生：costList 全部 4 位现行格式；链接光环测试=Enchantment（2026-10-15
-            // 连接光环专属建筑定案时 Creature 形态会被构筑期拦截报 Error；2026-12-13 连接光环已开放
-            // 生物载体、该拦截删除——夹具维持 Enchantment 不动，规则断言见 P9-11d/P9-13b）。
+            // 链接光环夹具用建筑，生物不可挂载（P9-11d/P9-13b）。
             // 2026-12-01：DealDamage 实例域改「对方角色」（模式0打 p2——旧「对方战场:生物」在 2.5c
             // 域严格校验下与声明目标 p2 错配，「无合法目标」被拒）。
             var json = @"{
@@ -478,10 +476,12 @@ namespace CardCore.Editor
     },
     {
       ""cardName"": ""古树守卫"", ""supertype"": ""Creature"", ""power"": 1, ""life"": 1,
+      ""attackAbility"": true, ""guardAbility"": true,
       ""costList"": [ 1.0, 0.0, 0.0, 0.0 ], ""keywords"": [], ""effects"": []
     },
     {
       ""cardName"": ""灰色哨兵"", ""supertype"": ""Creature"", ""power"": 1, ""life"": 1,
+      ""attackAbility"": true, ""guardAbility"": true,
       ""costList"": [ 1.0, 0.0, 0.0, 0.0 ], ""keywords"": [], ""effects"": []
     },
     {
@@ -1051,6 +1051,7 @@ namespace CardCore.Editor
             //    计价色随 P2a 原子表改面漂移（表为单一来源，不钉色）。
             var bwJson = "{\"cards\":[{\"id\":\"VERIFY_BW_KW\",\"cardName\":\"多关键词印制验证\","
                        + "\"supertype\":\"Creature\",\"power\":2,\"life\":2,"
+                       + "\"attackAbility\":true,\"guardAbility\":true," // 2026-12-26 D1：生物两列必填（缺列整条丢弃）
                        + "\"keywords\":[\"DivineShield\",\"Lifesteal\",\"Taunt\",\"Armor\"]}]}";
             var bwCards = CardLoader.LoadCardsFromText(bwJson);
             Assert(bwCards.Count == 1

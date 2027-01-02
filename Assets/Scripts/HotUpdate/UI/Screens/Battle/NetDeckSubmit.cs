@@ -30,7 +30,7 @@ namespace SynergyUI
 
         /// <summary>提交核心（S7a 自 BattleScreen.NetEngageStaged 平移——两处共用单源）：
         /// digest+Added* 三载荷+DeckSubmit 一次组齐发送；Last* 三件随发记录（manifest 校验消费）。
-        /// cardIds 空=no-op 返回 false。</summary>
+        /// 不合规牌组在本端即拒绝，服务端独立复核。</summary>
         public static bool SendRaw(NetGameClient client, string deckName, string[] cardIds,
             string[] tokenCardIds, List<DeckTokenBinding> tokenBindings)
         {
@@ -40,7 +40,7 @@ namespace SynergyUI
             NetDeckPayload.BuildForDeck(cardIds, tokenCardIds,
                 out var addedCards, out var addedEffects, out var addedRows);
             var digest = NetMatchHandshake.ComputeDeckDigest(cardIds, tokenCardIds, tokenBindings); // 主线程调用约定
-            client.Send(NetworkMessageType.DeckSubmit, new MsgDeckSubmit
+            var submit = new MsgDeckSubmit
             {
                 DeckName = string.IsNullOrEmpty(deckName) ? "未命名卡组" : deckName,
                 CardIds = cardIds,
@@ -50,7 +50,13 @@ namespace SynergyUI
                 AddedCards = addedCards,
                 AddedEffects = addedEffects,
                 AddedRows = addedRows,
-            });
+            };
+            if (!NetMatchHandshake.ValidateDeckSubmit(submit, out var reason))
+            {
+                Debug.LogWarning($"[NetDeckSubmit] {reason}");
+                return false;
+            }
+            client.Send(NetworkMessageType.DeckSubmit, submit);
             LastCardIds = cardIds;
             LastTokenIds = tokenCardIds;
             LastTokenBindings = tokenBindings;

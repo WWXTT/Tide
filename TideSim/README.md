@@ -2,6 +2,8 @@
 
 2026-11-04 新建，用来替代旧的 `Tools/AI 自动对战` 作为**批量统计**入口。
 
+> 现行规则（[Tide v2](../docs/Tide_v2.md)，2026-12-30 基线；原 v3 文档已并入）的攻防、光环、费用推导和原格复活使用共享引擎。旧卡表含待重制项，`--cost-audit` 仅比较缓存，不写回旧卡。
+
 ## 一致性约定（重要）
 
 Unity 窗口 `Tools/AI 自动对战（选卡组）` 的**单局与批量**、以及本工程的**批量**，
@@ -59,17 +61,21 @@ dotnet run --project TideSim -- --tutorial-scenario # 固定盘面（红快攻7�
 dotnet run --project TideSim -- --red-lethal-ab     # 新旧红策略 A/B（同卡组先后手各 100；--games 200）
 dotnet run --project TideSim -- --green-general-survival --games 200 --seed 20261207
                                                     # 绿=通用 general（无 GreenRamp）vs 红=RedAggro：只测绿先/后手存活回合 Tx（2026-12-07）
-                                                    # 加 --no-green-skill = 诊断臂（绿英雄技能「牺牲」不自动发动）
 dotnet run --project TideSim -- --blue-winter-check # 蓝策略闸（保留项；潮落首效回收窗闸已随 2026-12-26 第 1 组删卡退役）
-dotnet run --project TideSim -- --chain-cast        # 连锁直伤：两张法术各付一次代价（1 生物时第二张效果无效）+ 参照快照
-dotnet run --project TideSim -- --deck-rule         # 卡组校验：代价×门奖励互斥（含改版前活体炸弹负例）
-dotnet run --project TideSim -- --keyword-scenario  # 旧关键词课归档回归口（keyword_legacy，不随教学二装载）
+dotnet run --project TideSim -- --chain-cast          # 连锁直伤的代价、参照与伤害，明确选择对方角色
+dotnet run --project TideSim -- --negate-window-probe # 两层无效、错座拒绝、嵌套触发、逐项降速和致死状态检查
+dotnet run --project TideSim -- --deck-rule           # 组合互斥、印刷关键词预算、攻守与体力存档、生物槽数
+dotnet run --project TideSim -- --death-revive-probe  # 死亡格、复活消费、历史保留与牺牲直接除外
+dotnet run --project TideSim -- --sacrifice-probe     # 牺牲的死亡事件和临时元素
+dotnet run --project TideSim -- --price-anchor        # 费用锚点
+dotnet run --project TideSim -- --cost-audit          # 逐卡核对推导费用与存档缓存
+dotnet run --project TideSim -- --keyword-scenario  # 旧关键词课归档回归口（keyword_legacy，不随教学二装载；2026-12-26 删狩猎段后 10 段）
 dotnet run --project TideSim -- --aura-scenario    # 教学四光环课常驻回归口（2026-12-13：结构 + 数据对账 + 三段引擎断言）
-dotnet run --project TideSim -- --hunt-reset        # 狩猎击杀重置探针
 dotnet run --project TideSim -- --freeze-land-probe # 冻结扩地牌探针
 ```
 
-> **2026-12-26 第 1 组删卡退役**：`--blue-winter-ab`（旧策略 A/B 依赖已删潮落）、`--panther-probe`（整条依赖已删归根）已删除；`--green-probe` 缺省卡表去掉归根；`--blue-winter-check` 去掉潮落回收窗夹具。
+> **2026-12-26 删卡退役**：`--blue-winter-ab`（旧策略 A/B 依赖已删潮落）、`--panther-probe`（整条依赖已删归根）已删除；`--green-probe` 缺省卡表去掉归根；`--blue-winter-check` 去掉潮落回收窗夹具。
+> **2026-12-26 D2 删狩猎**：`--hunt-reset` 探针已删除（关键词表行 a81e2068 / GrantHunt / CombatSystem.ResolveHuntAttacks / 教学·狩猎卡 全链清理）；`--keyword-scenario` 同步删段（11→10 段）+ 绝缘体段改用非狩猎夹具。
 
 > 另有若干**临时探针参数**（`--cost-audit` / `--data-hash` / `--price-anchor` / `--green-probe` /
 > `--bloom-cost-probe` 等，标注「跑完删」），以 `TideSim/Program.cs` 实际注册为准，不在此登记。

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
@@ -464,7 +464,7 @@ namespace CardCore.Editor
         /// 记速器抬到1、开响应窗口（回合方≥1 / 非回合方严格&gt;1 可连锁）、LIFO 救场效果先结算、
         /// SBA 到点重查（被救回则空转、亡语不触发——与预言延迟验证同哲学）。
         /// 覆盖：T1 时点过滤单测（OnDeath/OnOtherCreatureDeath payload）；
-        /// T2 亡语真实管线（门禁自身死亡豁免后 OnDeath 经 SBA 送除外区真实触发）；
+        /// T2 亡语真实管线（门禁自身死亡豁免后 OnDeath 经 SBA 入阵亡档案（D7）真实触发）；
         /// T4a 速度2治疗在 SBA 窗口救回标死宿主（亡语「对手获得胜利」不触发）；
         /// T4c 速度1治疗非回合方连锁被拒（1 不&gt;1）；
         /// T3 无人救场 → SBA 结算 → 亡语 DeclareVictory 宣告对手胜利（EffectVictory 终局）。
@@ -584,10 +584,10 @@ namespace CardCore.Editor
                         new CardDestroyEvent { DestroyedCard = stubSelf }, regOtherDeath),
                    "SBA·T1 OnOtherCreatureDeath 过滤：自己死 → 拒绝");
 
-            // ---- T2 亡语真实管线（门禁豁免后：OnDeath 经 SBA 送除外区真实触发）----
+            // ---- T2 亡语真实管线（门禁豁免后：OnDeath 经 SBA 入阵亡档案（D7）真实触发）----
             // 2026-09-21 契约对齐：内容契约（2026-09-13）效果栏不可挂「有害原子+己方域」——
             // 原版域=己方直伤打己方宿主被 converter 剔除成白板（宿主不死）。改为宿主在 p2 侧、
-            // p1 以「对方战场:生物」直伤对方宿主；仍测「1速直伤致死→SBA 真实送除外区→亡语真实触发」。
+            // p1 以「对方战场:生物」直伤对方宿主；仍测「1速直伤致死→SBA 真实入阵亡档案（D7）→亡语真实触发」。
             // 账目修正：原 h0 在注入前取，「打出-1+亡语+1=持平」在亡语未触发时才成立（反账）；
             // 现亡语抽牌归宿主持有者 p2，断言 p2 净 +1。
             EnsureMainPhase(core, p1);
@@ -599,8 +599,8 @@ namespace CardCore.Editor
                     SpeedSpellData("VERIFY_SBA_T2BOLT", 1, AtomicEffectType.DealDamage, 1, "对方战场:生物"));
                 int h2 = Hand(p2);
                 Assert(PlayCardSync(core, p1, bolt, new List<Entity> { host2 }), "SBA·T2 直伤打出（打对方宿主）");
-                Assert(!host2.IsAlive && core.ZoneManager.IsCardInZone(host2, p2, Zone.Exile),
-                       "SBA·T2 门禁豁免后亡语宿主真实送除外区（SBA 轮对 DrainStack 透明）");
+                Assert(!host2.IsAlive && core.ZoneManager.IsCardInZone(host2, p2, Zone.Graveyard),
+                       "SBA·T2 门禁豁免后亡语宿主真实送阵亡档案（D7 普通死亡；SBA 轮对 DrainStack 透明）");
                 Assert(Hand(p2) == h2 + 1, "SBA·T2 OnDeath 亡语经真实管线结算（宿主方抽 +1）");
                 RetireCards(core, p2, host2);
                 RetireCards(core, p1, bolt);
@@ -610,7 +610,7 @@ namespace CardCore.Editor
             // ---- T4a 速度2治疗在 SBA 窗口救回（核心新语义）----
             // P2 回合：P1 是非回合方（响应门槛=速度严格 >1）；P1 场上 3×1/1 + 亡语宿主，
             // P1 手持速度2治疗。AoE 结算后全场归 0 → SBA 入栈开窗 → 2 速治疗 LIFO 先结（解标死）
-            // → SBA 到点重查：宿主已活（空转不送除外区、亡语不触发）、三个无辜生物照旧送除外区。
+            // → SBA 到点重查：宿主已活（空转不入阵亡档案（D7）、亡语不触发）、三个无辜生物照旧入阵亡档案（D7）。
             EnsureMainPhase(core, p2);
             var banks4a = FillBanks(core, p1, p2);
             try
@@ -632,7 +632,7 @@ namespace CardCore.Editor
                        "SBA·T4a SBA 轮：回合方先持优先权");
                 Assert(core.StackEngine.SpeedCounter.CurrentSpeed == 1,
                        "SBA·T4a 记速器被 SBA 抬到 1");
-                Assert(!hero.IsAlive, "SBA·T4a 宿主伤害落血即标死（未送除外区——等 SBA 到点）");
+                Assert(!hero.IsAlive, "SBA·T4a 宿主伤害落血即标死（尚未入阵亡档案（D7）——等 SBA 到点）");
 
                 GameActions.PassPriority(core, p2); // 回合方让权 → holder=p1
                 bool healRespOk = GameActions.PlayCardInResponse(core, p1, heal2,
@@ -645,10 +645,10 @@ namespace CardCore.Editor
                        $"SBA·T4a 宿主被救回（治疗解标死，SBA 重查空转）——实际 alive={hero.IsAlive} " +
                        $"life={hero.GetLife()} zone={hero.GetZone()} top={TopState(core)}");
                 Assert(!core.IsGameOver, $"SBA·T4a 亡语「对手获得胜利」未触发（无终局）——实际 gameOver={core.IsGameOver}");
-                Assert(core.ZoneManager.IsCardInZone(m1, p1, Zone.Exile)
-                           && core.ZoneManager.IsCardInZone(m2, p1, Zone.Exile)
-                           && core.ZoneManager.IsCardInZone(m3, p1, Zone.Exile),
-                       "SBA·T4a 三个无辜生物照旧送除外区（SBA 批内各自结算）");
+                Assert(core.ZoneManager.IsCardInZone(m1, p1, Zone.Graveyard)
+                           && core.ZoneManager.IsCardInZone(m2, p1, Zone.Graveyard)
+                           && core.ZoneManager.IsCardInZone(m3, p1, Zone.Graveyard),
+                       "SBA·T4a 三个无辜生物照旧送阵亡档案（D7 普通死亡；SBA 批内各自结算）");
                 RetireCards(core, p1, m1, m2, m3, hero, heal2, aoe);
             }
             finally { RestoreBanks(core, p1, p2, banks4a); }
@@ -681,7 +681,7 @@ namespace CardCore.Editor
                 GameActions.PassPriority(core, p1);
                 GameActions.PassPriority(core, p2);
                                 // 2026-11-05 口径：无人可响应时引擎自动双 Pass，SBA 窗口的「栈顶中间态」不再可观测——
-                // 这里降级为诊断日志；本段真正的验收在下方最终态（拒绝/救回/送除外区/终局）。
+                // 这里降级为诊断日志；本段真正的验收在下方最终态（拒绝/救回/入阵亡档案（D7）/终局）。
                 if (core.StackEngine.Peek()?.IsSBA != true)
                     Debug.LogWarning($"[SBA] 双 Pass 后栈顶非 SBA（{TopState(core)}）——按自动 Pass 语义属正常");
 
@@ -734,7 +734,7 @@ namespace CardCore.Editor
                 GameActions.PassPriority(core, p1);
                 GameActions.PassPriority(core, p2);
                                 // 2026-11-05 口径：无人可响应时引擎自动双 Pass，SBA 窗口的「栈顶中间态」不再可观测——
-                // 这里降级为诊断日志；本段真正的验收在下方最终态（拒绝/救回/送除外区/终局）。
+                // 这里降级为诊断日志；本段真正的验收在下方最终态（拒绝/救回/入阵亡档案（D7）/终局）。
                 if (core.StackEngine.Peek()?.IsSBA != true)
                     Debug.LogWarning($"[SBA] 双 Pass 后栈顶非 SBA（{TopState(core)}）——按自动 Pass 语义属正常");
 
@@ -747,15 +747,15 @@ namespace CardCore.Editor
 
                 Assert(p1.Life == 2, $"SBA·T4d 角色被救回（Life=2，宣判未发生）——实际 life={p1.Life} gameOver={core.IsGameOver}");
                 Assert(!core.IsGameOver, "SBA·T4d 无终局（角色亡语未宣告）");
-                Assert(core.ZoneManager.IsCardInZone(m4d, p1, Zone.Exile),
-                       $"SBA·T4d 无辜生物照旧送除外区——实际 zone={m4d.GetZone()} alive={m4d.IsAlive}");
+                Assert(core.ZoneManager.IsCardInZone(m4d, p1, Zone.Graveyard),
+                       $"SBA·T4d 无辜生物照旧送阵亡档案（D7）——实际 zone={m4d.GetZone()} alive={m4d.IsAlive}");
                 RetireCards(core, p1, heal2d, aoe4d);
             }
             finally { RestoreBanks(core, p1, p2, banks4d); }
 
             // ---- T5 角色亡语宣告终局（判负效果化，本段最后）----
             // AoE(30) 连角色一并归零 → SBA 批 [ZeroLife, ZeroToughness×4] 到点：
-            // 先宣判（RoleDeathEvent → 内置角色亡语入队）→ 四尸送除外区（宿主卡亡语入队）→
+            // 先宣判（RoleDeathEvent → 内置角色亡语入队）→ 四尸入阵亡档案（D7）（宿主卡亡语入队）→
             // 亡语轮：角色亡语 DeclareVictory 宣告 P2 胜（宣判即终局，宿主卡亡语同轮幂等空转）。
             EnsureMainPhase(core, p2);
             var banks3 = FillBanks(core, p1, p2);
@@ -777,17 +777,17 @@ namespace CardCore.Editor
                 GameActions.PassPriority(core, p1);
                 GameActions.PassPriority(core, p2);
                                 // 2026-11-05 口径：无人可响应时引擎自动双 Pass，SBA 窗口的「栈顶中间态」不再可观测——
-                // 这里降级为诊断日志；本段真正的验收在下方最终态（拒绝/救回/送除外区/终局）。
+                // 这里降级为诊断日志；本段真正的验收在下方最终态（拒绝/救回/入阵亡档案（D7）/终局）。
                 if (core.StackEngine.Peek()?.IsSBA != true)
                     Debug.LogWarning($"[SBA] 双 Pass 后栈顶非 SBA（{TopState(core)}）——按自动 Pass 语义属正常");
 
-                GameActions.DrainStack(core); // SBA 轮 → 宣判+送除外区 → 亡语轮（角色亡语先宣）→ 终局
+                GameActions.DrainStack(core); // SBA 轮 → 宣判+入阵亡档案（D7） → 亡语轮（角色亡语先宣）→ 终局
 
-                Assert(core.ZoneManager.IsCardInZone(n1, p1, Zone.Exile)
-                           && core.ZoneManager.IsCardInZone(n2, p1, Zone.Exile)
-                           && core.ZoneManager.IsCardInZone(n3, p1, Zone.Exile)
-                           && core.ZoneManager.IsCardInZone(hero3, p1, Zone.Exile),
-                       $"SBA·T5 四具尸体全部送除外区（三生物 + 亡语宿主）——实际 n1={n1.GetZone()} n2={n2.GetZone()} " +
+                Assert(core.ZoneManager.IsCardInZone(n1, p1, Zone.Graveyard)
+                           && core.ZoneManager.IsCardInZone(n2, p1, Zone.Graveyard)
+                           && core.ZoneManager.IsCardInZone(n3, p1, Zone.Graveyard)
+                           && core.ZoneManager.IsCardInZone(hero3, p1, Zone.Graveyard),
+                       $"SBA·T5 四具尸体全部送阵亡档案（D7 普通死亡；三生物 + 亡语宿主）——实际 n1={n1.GetZone()} n2={n2.GetZone()} " +
                        $"n3={n3.GetZone()} hero={hero3.GetZone()} gameOver={core.IsGameOver}");
                 Assert(core.IsGameOver, "SBA·T5 游戏终局");
                 Assert(goEvt != null && goEvt.Winner == p2 && goEvt.Reason == GameOverReason.EffectVictory,
@@ -807,7 +807,7 @@ namespace CardCore.Editor
         ///   两代口径均废；S+E+K 全额，三类卡型同价式）；
         /// ②域数据——伤害族开放无生命域 3,4（奇迹伤害可消耐久）；冻结域 2026-12-02 拆两行（生物/元素池）；
         /// ③建筑耐久战斗侧——入场初始化耐久、受击（战斗/奇迹同管线）恒 -1 不落血、
-        ///   归零直送除外区（Smashed 直毁不经死亡决策表）、SBA 生命管线不扫无生命单位；
+        ///   归零入阵亡档案（D7）（Smashed 直毁不经死亡决策表）、SBA 生命管线不扫无生命单位；
         /// ④攻击目标显式化——建筑=合法攻击目标；非战场卡（FieldZone 区卡）不可被攻击
         ///（FieldZone 自 2026-12-25 移除角色技能系统后为墓碑区、无生产写入——该循环现为空转回归锚）。
         /// 自开新局（合成卡组），不依赖卡表数据。
@@ -833,12 +833,12 @@ namespace CardCore.Editor
             }
             var spellCheap = Probe(Cardtype.Spell, 1);   // Ĉ=E1→档1
             var spell9 = Probe(Cardtype.Spell, 9);       // Ĉ=E9→档9
-            var creature9 = Probe(Cardtype.Creature, 9); // Ĉ=S2+E9=11→档帽后 10
+            var creature9 = Probe(Cardtype.Creature, 9); // Ĉ=S3+E9=12→档帽后 10（D1/D3：战斗能力1.5+攻1+血1+体1+槽1=5.5 −3=2.5→灰3）
             Assert(spellCheap.DerivedTotal == 1, $"三类定案：奇迹低档全额 D(1伤)={spellCheap.DerivedTotal}=1");
             Assert(spell9.DerivedTotal == 9,
                    $"三类定案：奇迹高档全额 D(9伤)={spell9.DerivedTotal}=9（2026-10-31 阶梯减价删除——不再 ×d(Ĉ) 打折）");
-            Assert(creature9.DerivedTotal == 11 && creature9.DerivedTier == 10,
-                   $"三类定案：生物全额 D(2/2+9伤)={creature9.DerivedTotal}=11（S2 计入 Ĉ；档帽=LandCurveCap 地牌封顶 2026-11-03 起单源；实际 D={creature9.DerivedTotal} Ĉ={creature9.DerivedTier}）");
+            Assert(creature9.DerivedTotal == 12 && creature9.DerivedTier == 10,
+                   $"三类定案：生物全额 D(2/2+9伤)={creature9.DerivedTotal}=12（S3 含 1 效果槽计入 Ĉ；档帽=LandCurveCap 地牌封顶；实际 D={creature9.DerivedTotal} Ĉ={creature9.DerivedTier}）");
             Assert(spell9.DerivedTotal > spellCheap.DerivedTotal,
                    $"三类定案：内容决定价 D(9伤)={spell9.DerivedTotal} > D(1伤)={spellCheap.DerivedTotal}");
 
@@ -912,7 +912,7 @@ namespace CardCore.Editor
                 CardCore.Attribute.KeywordRules.ApplyDamage(p1, ench, 3, isCombat: false);
                 Assert(ench.GetCounterCount(CardCore.Attribute.CounterRules.DurabilityCounter) == 0,
                        "奇迹伤害同耐久管线全额扣（1−3 超扣钳 0）");
-                Assert(ench.GetZone() == Zone.Exile, "建筑耐久归零直送除外区");
+                Assert(ench.GetZone() == Zone.Graveyard, "建筑耐久归零入阵亡档案（D7：普通死亡，不进除外区）");
                 Assert(reason == CardCore.DestroyReason.Smashed,
                        $"死因=Smashed 无生命直毁（实际 {reason}），不经死亡决策表");
             }
@@ -944,7 +944,7 @@ namespace CardCore.Editor
             CardCore.Attribute.KeywordRules.ApplyDamage(attacker, victim, 1, isCombat: true);
             Assert(!victim.IsAlive, "生物 1 伤致死：标死路径不变（回归锚）");
             core.SBAEngine.ExecuteAll();
-            Assert(victim.GetZone() == Zone.Exile, "生物死亡经 SBA 送除外区（回归锚）");
+            Assert(victim.GetZone() == Zone.Graveyard, "生物死亡经 SBA 入阵亡档案（D7 回归锚）");
 
             // ---- ⑤ 主动效果计价口径（2026-10-02 定案，与 TideServer V9.d 同口径） ----
             var actCard = new CardData { ID = "TT_act", CardName = "主动探针", Supertype = Cardtype.Creature, Power = 1, Life = 1 };

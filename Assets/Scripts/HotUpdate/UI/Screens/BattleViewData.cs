@@ -115,6 +115,9 @@ namespace SynergyUI
         public List<BattleCardView> OppUnits = new List<BattleCardView>();
         public List<BattleCardView> SelfLands = new List<BattleCardView>();
         public List<BattleCardView> OppLands = new List<BattleCardView>();
+        // 阵亡残骸（2026-12-26 D7）：阵亡档案（Zone.Graveyard）中带原格且原格当前为空的记录——
+        // 仅表现层驻留（不占格；活体/地牌占住原格时残骸让位）；点原格开阵亡 Information 亦读同一来源。
+        public List<BattleCardView> DeadUnits = new List<BattleCardView>();
         public List<BattleCardView> SelfHand = new List<BattleCardView>(); // 己方手牌（正面）
         public List<string> StackLines = new List<string>();               // 栈条目摘要
         public List<BattleCardView> CastingCards = new List<BattleCardView>(); // 施放占格卡
@@ -283,6 +286,7 @@ namespace SynergyUI
 
             FillLandsLocal(d.SelfLands, core, board, self, ownerIsOpponent: false);
             FillLandsLocal(d.OppLands, core, board, opp, ownerIsOpponent: true);
+            FillDeadUnitsLocal(d, core, board, self, opp);
 
             // S3b：手牌扇剔除施放中的卡（IsPendingCast 单口——卡留手牌但不可见/不可用）
             var stackEngine = core.StackEngine;
@@ -437,6 +441,32 @@ namespace SynergyUI
             }
         }
 
+        /// <summary>本地方阵亡残骸（D7）：双方阵亡档案中「有原格 + 原格当前为空」的记录——X/Z=原格、
+        /// IsDead=true（建筑等无生命单位也强制标死=残骸）。活体/地牌占住原格时不入列（活体优先）。
+        /// 复活离档后该卡自动从列表消失（回战场走正常单位对账）。</summary>
+        private static void FillDeadUnitsLocal(BattleViewData d, GameCore core, BoardState board,
+            Player self, Player opp)
+        {
+            if (core == null || board == null) return;
+            foreach (var pair in new[] { (owner: self, opp: false), (owner: opp, opp: true) })
+            {
+                if (pair.owner == null) continue;
+                var cards = core.ZoneManager.GetCards(pair.owner, Zone.Graveyard);
+                if (cards == null) continue;
+                foreach (var card in cards)
+                {
+                    if (card == null) continue;
+                    if (!CardCore.Attribute.DeathArchive.TryGetDeathCell(card, out int x, out int z)) continue;
+                    if (board.CardAt(x, z) != null) continue; // 原格被占：残骸让位（活体/地牌优先）
+                    var view = FromRuntime(SerializableRuntimeCardState.FromCard(card), card, pair.opp);
+                    view.X = x;
+                    view.Z = z;
+                    view.IsDead = true;
+                    d.DeadUnits.Add(view);
+                }
+            }
+        }
+
         private static int Count(GameCore core, Player p, Zone z)
             => core.ZoneManager.GetCards(p, z)?.Count ?? 0;
 
@@ -503,6 +533,7 @@ namespace SynergyUI
             FillLandsNet(d.SelfLands, snap, me, ownerIsOpponent: false, viewerSeat: me);
             FillLandsNet(d.OppLands, snap, them, ownerIsOpponent: true, viewerSeat: me);
             FillHandNet(d.SelfHand, snap, me);
+            FillDeadUnitsNet(d, snap, me);
 
             // 施放卡（S3b 收口 2026-11-05「栈没有实体」）：网络侧读 StackV2 施放条目源卡
             //（IsCardCast）——X/Z 恒 -1（悬浮语义，呈现走链 UI；旧单位区格投影已退役）
@@ -697,6 +728,33 @@ namespace SynergyUI
             foreach (var rid in own)
                 if (byId.TryGetValue(rid, out var s))
                     list.Add(FromRuntime(s, null, false));
+        }
+
+        /// <summary>网络方阵亡残骸（D7）：快照 ZoneCards(Graveyard) 中 CellX/CellZ≥0 的记录（服务端已写
+        /// 阵亡绝对原格）；按观察者镜像；原格被本快照内活体/地牌占用时让位（活体优先）。</summary>
+        private static void FillDeadUnitsNet(BattleViewData d, MsgGameStateSync snap, int me)
+        {
+            var occupied = new HashSet<int>();
+            foreach (var u in d.SelfUnits) if (u != null && u.X >= 0 && u.Z >= 0) occupied.Add(u.X * 100 + u.Z);
+            foreach (var u in d.OppUnits) if (u != null && u.X >= 0 && u.Z >= 0) occupied.Add(u.X * 100 + u.Z);
+            foreach (var l in d.SelfLands) if (l != null && l.X >= 0 && l.Z >= 0) occupied.Add(l.X * 100 + l.Z);
+            foreach (var l in d.OppLands) if (l != null && l.X >= 0 && l.Z >= 0) occupied.Add(l.X * 100 + l.Z);
+            foreach (var seat in new[] { me, 1 - me })
+            {
+                bool ownerOpp = seat != me;
+                foreach (var s in ZoneCardsNet(snap, seat, Zone.Graveyard))
+                {
+                    if (s == null || s.CellX < 0 || s.CellZ < 0) continue;
+                    int x = s.CellX, z = s.CellZ;
+                    if (me == 1) (x, z) = BoardLayout.MirrorSeat(x, z); // 已算成观察者视角时 me 为观察者座位
+                    if (occupied.Contains(x * 100 + z)) continue;
+                    var view = FromRuntime(s, null, ownerOpp);
+                    view.X = x;
+                    view.Z = z;
+                    view.IsDead = true;
+                    d.DeadUnits.Add(view);
+                }
+            }
         }
 
         private static SerializableRuntimeCardState[] ZoneCardsNet(MsgGameStateSync snap, int seat, Zone zone)

@@ -94,9 +94,8 @@ namespace CardCore.Editor
                 Assert(r1.PayloadPrice == price,
                        $"代价锚价单源：SumPayloadPrice 与转换件 PayloadUnitGrant 同锚（{r1.PayloadPrice} vs {price}）");
 
-                // 净费基准 = 抵扣前留影 PrePayloadCost（P7 单源）：卡层代价栏计 1 槽（2026-10-04 定案
-                //「代价也是效果栏」+ 2026-10-22 结构项>3 差额入灰）→ 抵扣前费 ≠ 无代价推导费，
-                // 差额=超槽加价（下方断言钉死），净费 = 抵扣前费 − 代价价（**逐行色锁**、每色 ≥0）。
+                // 净费基准 = 抵扣前留影 PrePayloadCost（P7 单源）：2026-12-26 D3/D4 起代价行不计效果槽、
+                // 不收费（超槽加价已不存在）→ 有/无代价的抵扣前费同价；净费 = 抵扣前费 − 代价价（**逐行色锁**、每色 ≥0）。
                 var pre = new Dictionary<ManaType, int>();
                 foreach (var c in r1.PrePayloadCost.NonzeroColors()) pre[c] = (int)r1.PrePayloadCost[c];
                 var blueOnly = new HashSet<ManaType> { ManaType.Blue }; // 弃1=蓝（原子表 ManaList——跨色面）
@@ -127,11 +126,9 @@ namespace CardCore.Editor
                 Assert(dRed.Count == expectRed.Count && !dRed.Except(expectRed).Any(),
                        $"净费色内抵扣：红代价 {dmgPts} 点只扣红桶 [{Dump(preRed)}] → 期望 [{Dump(expectRed)}]"
                        + $"（灰桶原样），实际 [{Dump(dRed)}]");
-                int surcharge = (int)r1.Breakdown.Where(l => l.Stage == "C" && l.Value > 0).Sum(l => l.Value);
-                Assert(surcharge >= 0 && System.Math.Abs(r1.PrePayloadCost.Total - (r0.DerivedTotal + surcharge)) < 1e-4f,
-                       $"代价栏计1槽（2026-10-04/10-22 定案）：抵扣前费 {r1.PrePayloadCost.Total}"
-                       + $" = 无代价推导费 {r0.DerivedTotal} + 超槽差额入灰 {surcharge}"
-                       + "（2026-11-03 底盘改版后夹具槽位可全落免费底——0 亦合法）");
+                Assert(System.Math.Abs(r1.PrePayloadCost.Total - r0.DerivedTotal) < 1e-4f,
+                       $"代价行不计槽不收费（2026-12-26 D3/D4）：抵扣前费 {r1.PrePayloadCost.Total}"
+                       + $" = 无代价推导费 {r0.DerivedTotal}（旧「代价栏计 1 槽 / 超槽差额入灰」已废）");
                 Assert(r1.Breakdown.Any(l => l.Stage == "P") && r0.Breakdown.All(l => l.Stage != "P"),
                        "P 行明细：有代价才出现（代价抵扣行）");
                 // 无代价卡 → 净费 = 推导费（对照恒等：同数据重推导稳定）
@@ -387,8 +384,8 @@ namespace CardCore.Editor
             }
 
             int NetTotal(CardData d) => (int)System.Math.Round((double)CardCostService.Derive(d).DerivedTotal);
-            // 抵扣前留影总量（P7 口径）：卡层代价栏计 1 槽（2026-10-04/10-22 定案）→ 结构项 4>3
-            // 差额 +1 灰不吃折——净费=抵扣前费−代价价，而非无代价版−代价价（同 TestCostDeductionAndPayability ①）
+            // 抵扣前留影总量（P7 口径）：2026-12-26 D3/D4 起代价行不计槽、不收超槽费——抵扣前费=推导费
+            //（+ 代价色锁抵扣作用前）；净费=抵扣前费−实抵代价价。
             int PreTotal(CardData d) => (int)System.Math.Round((double)CardCostService.Derive(d).PrePayloadCost.Total);
 
             try
@@ -719,8 +716,8 @@ namespace CardCore.Editor
                 Supertype = Cardtype.Creature, AttackAbility = true, GuardAbility = true, Power = 2, Life = 2 };
             half.ResetCache();
             var hr = CardCostService.Derive(half);
-            Assert(hr.DerivedCost[ManaType.Gray] == 1f && hr.DerivedTotal == 1,
-                $"逐色进位不是总额进位：2/2（免费底1）→ 灰1 D=1（攻/血同入灰桶 0.5+0.5 合并只进一次——2026-11-14 基础属性归灰；实际 {hr.DerivedCost}）");
+            Assert(hr.DerivedCost[ManaType.Gray] == 2f && hr.DerivedTotal == 2,
+                $"逐色进位不是总额进位：2/2/1+战斗能力 = 1.5+1+1+1 = 4.5 − 3 = 1.5 → 灰2 D=2（攻/血/体/战斗能力同入灰桶一次进位；实际 {hr.DerivedCost}）");
             // ③ 效果费两侧口径
             var fx = new CardEffectData { Id = "VERIFY_CEIL_HEAL", TriggerTiming = (int)TriggerTiming.Activate_Active,
                 ActivationType = (int)EffectActivationType.Voluntary,

@@ -181,7 +181,7 @@ namespace SynergyUI
             {
                 CardKind.Spell => $"主动效果（{graphs.Count}）——点击=填入主动槽（1~3·施放时择一发动）",
                 CardKind.Enchantment => $"主动效果（{graphs.Count}）——建筑禁主动",
-                _ => $"主动效果（{graphs.Count}）——点击=填入主动槽（生物×1）",
+                _ => $"主动效果（{graphs.Count}）——仅无攻守权限的生物可安装一个",
             });
             if (graphs.Count == 0)
             {
@@ -222,7 +222,8 @@ namespace SynergyUI
             }
             else
             {
-                // 2026-12-26 关键词系统改版：生物不可挂光环（连接/范围都拒）；自动效果至多 1 个。
+                // 2026-12-26 D4：生物不可挂光环（连接/范围都拒）；自动效果数量不限（逻辑层无容量），
+                // 生物的主动和自动各限一项，主动还需无攻防权限。
                 if (_kind == CardKind.Creature)
                 {
                     var auras = graphs.Where(Aura).ToList();
@@ -232,7 +233,7 @@ namespace SynergyUI
                 }
                 var autos = graphs.Where(g => !Aura(g) && !IsActiveGraph(g)).ToList();
                 PartitionByHost(autos, host, out var autosOk);
-                LibHeader($"自动效果（{autosOk.Count}）——点击=添加（生物自动效果至多 1 个；不可光环）");
+                LibHeader($"自动效果（{autosOk.Count}）——生物限一个自动效果");
                 if (autosOk.Count == 0) LibHint("库中没有自动/触发形态的效果");
                 foreach (var g in autosOk) LibEffect(g);
                 LibHiddenSection();
@@ -293,14 +294,23 @@ namespace SynergyUI
             }
         }
 
+        // 攻/血输入及槽位增删改都会改变剩余额度和替换候选；只重绑现有槽与目录。
+        private void RefreshKeywordBudget()
+        {
+            if (_card.Keywords?.Count > 0) RefreshSlots();
+            else if (_selType == ZoneId.Keys) RefreshLibrary();
+        }
+
         private void BuildLibraryKeywordsView()
         {
             var catalog = KeywordCatalog.LoadAll();
             CardCore.Attribute.KeywordThreshold.UsedPoints(_card.Keywords, out int usedAtk, out int usedLife);
-            LibHeader($"关键词目录（{catalog.Count}）——点击=添加（生物专属·按档位占属性点）｜攻击点 {usedAtk}/{_card.Power ?? 0}，最大生命点 {usedLife}/{_card.Life ?? 0}");
+            LibHeader($"关键词（{catalog.Count}）  攻击点 {usedAtk}/{_card.Power ?? 0}，最大生命点 {usedLife}/{_card.Life ?? 0}");
+            string error = KeywordThreshold.BudgetError(_card);
+            if (error != null) LibHint(error);
             if (catalog.Count == 0)
             {
-                LibHint("关键词目录为空——检查原子表 Grant 族行");
+                LibHint("暂无可用关键词");
                 return;
             }
             foreach (var kw in catalog)
@@ -309,7 +319,9 @@ namespace SynergyUI
                 string cost = kw.Tier > 0
                     ? $"（{kw.Tier}档·{kw.AttributeCost}点{(kw.AttributeStat == 'L' ? "最大生命" : "攻击")}）"
                     : "（未定档）";
-                LibCandidate(captured.DisplayName + cost, "", () => FillKeyword(captured), "关键词");
+                bool allowed = KeywordThreshold.CanConfigure(_card, kw.Id, _selIndex, out var reason);
+                LibCandidate(captured.DisplayName + cost, reason, allowed ? () => FillKeyword(captured) : (Action)null,
+                    allowed ? "关键词" : _card.Keywords.Contains(kw.Id) ? "已配置" : "点数不足");
             }
         }
 
@@ -435,7 +447,7 @@ namespace SynergyUI
                     if (nameT != null)
                     {
                         nameT.text = title;
-                        nameT.color = new Color(0.88f, 0.9f, 0.93f);
+                        nameT.color = item.ClickAction == null ? new Color(0.62f, 0.66f, 0.7f) : new Color(0.88f, 0.9f, 0.93f);
                     }
                     var metaT = UiKit.FindDeep(row, "meta")?.GetComponent<TMP_Text>();
                     if (metaT != null) metaT.text = item.Tag ?? "";
@@ -445,7 +457,8 @@ namespace SynergyUI
                     if (btn != null)
                     {
                         btn.onClick.RemoveAllListeners();
-                        btn.onClick.AddListener(() => { Debug.Log("[UI点击] 候选行 " + title); act?.Invoke(); });
+                        btn.interactable = act != null;
+                        if (act != null) btn.onClick.AddListener(() => act());
                     }
                     Describe(row, $"点击=填入当前选中区/槽：{title}"
                         + (string.IsNullOrEmpty(item.SummaryOverride) ? "" : "\n" + item.SummaryOverride));
@@ -621,7 +634,7 @@ namespace SynergyUI
                 return;
             }
 
-            // 容量闸（2026-12-26 关键词系统改版：按型被动槽上限 1；光环/自动共用；替换已选槽放行，追加须有空位）
+            // 追加依据卡型与当前权限检查容量，替换沿用原槽。
             bool replacing = slotTargeted && _selIndex >= 0 && _selIndex < _card.Effects.Count;
             if (!replacing)
             {
@@ -677,7 +690,7 @@ namespace SynergyUI
                 TargetCount = src.TargetCount,
                 RandomTarget = src.RandomTarget,
                 TriggerLimitPerTurn = src.TriggerLimitPerTurn,
-                ArrowDirections = src.ArrowDirections, // 箭头随效果快照
+                ArrowDirections = 0,
                 LinkAuras = src.LinkAuras != null && src.LinkAuras.Count > 0
                     ? new List<LinkAuraData>(src.LinkAuras) : null,
                 ActivationConditions = src.ActivationConditions,

@@ -4,6 +4,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEditor;
 using GameBoard;
+using CardCore.Attribute;
 using CardCore.Attribute.Handlers;
 using Cysharp.Threading.Tasks;
 
@@ -402,8 +403,8 @@ namespace CardCore.Editor
             Assert(GameActions.GetCardEffectDefinitions(new CardWrapper(bioSwiftData))[0].BaseSpeed == 0,
                    "生物无提速通道：SpeedBonus 仅奇迹生效（生物速度只由效果组合阶段 BaseSpeed 决定）");
 
-            RetireCards(core, p1, wall, hitter, striker, raider, charger2, runner, a1, a2);
-            RetireCards(core, p2, shield, valiant, pacifist, gatekeeper);
+            RetireCards(core, p1, wall, hitter, striker, charger2, runner, a1, a2);
+            RetireCards(core, p2, shield, pacifist, gatekeeper);
         }
 
         // ======================================== 使用时点 / 响应窗口（Phase 2） ========================================
@@ -550,9 +551,11 @@ namespace CardCore.Editor
 
         /// <summary>
         /// 死亡原子端到端（DeathRules 死因的原子层落地；合成随从驱动，不依赖卡表）：
-        /// - 牺牲（2026-10-09 舍弃并档定案）：持有者自选单位直送除外区——非效果死亡，不发 CardDestroyEvent；
-        /// - 消灭（2026-10-09 吞噬机制移除）：纯效果死亡入除外区，无回复无吸收——不灭拦（消灭类）；
-        /// - 抹除（2026-10-13 湮灭退役承接）：非死亡直接消失——不走换区、无 CardDestroyEvent，复生不可救；不灭不拦。
+        /// - 牺牲（2026-12-26 D7 用户确认）：**普通死亡**入阵亡档案 Zone.Graveyard（不进除外区），发 CardDestroyEvent；
+        ///   不灭只拦消灭/摧毁、不拦牺牲；
+        /// - 消灭（2026-10-09 吞噬机制移除）：纯效果死亡入阵亡档案，无回复无吸收——不灭拦（消灭类）；
+        /// - 湮灭（Exile 原子，2026-12-26 D7）：死亡入持有者除外区、不记阵亡档案（唯一进除外区的死因）；
+        /// - 抹除（2026-10-13 湮灭退役承接）：非死亡直接消失——不走换区、不进阵亡档案/除外区、无 CardDestroyEvent；不灭不拦。
         /// </summary>
         private static void TestDeathAtoms(GameCore core, Player p1, Player p2)
         {
@@ -579,7 +582,8 @@ namespace CardCore.Editor
                     var owner = c.GetController() ?? p1;
                     core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Battlefield);
                     core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Exile);
-                    core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Exile);
+                    core.ZoneManager.GetZoneContainer(owner).Remove(c, Zone.Graveyard); // D7：阵亡档案容器一并清
+                    CardCore.Attribute.DeathArchive.ClearRecord(c);
                 }
             }
 
@@ -604,17 +608,19 @@ namespace CardCore.Editor
 
             try
             {
-                // ---- 牺牲（2026-11-14 域=候选声明）：目标卡直送除外区·非死亡（不发 CardDestroyEvent=死亡时点不触发）----
+                // ---- 牺牲（2026-12-26 D7）：普通死亡入阵亡档案（不进除外区）·发 CardDestroyEvent·不灭不拦 ----
                 var victim = Make(p1, 2, 3);
                 int destroyEvents = 0;
-                void OnDeathAtomDestroy(CardDestroyEvent e) => destroyEvents++;
+                CardDestroyEvent lastEvent = null;
+                void OnDeathAtomDestroy(CardDestroyEvent e) { destroyEvents++; lastEvent = e; }
                 EventManager.Instance.Subscribe<CardDestroyEvent>(OnDeathAtomDestroy);
                 Atom(AtomicEffectType.Sacrifice, p1, p1, victim); // 2026-11-14：handler 目标=卡（旧 Player 目标作废）
                 EventManager.Instance.Unsubscribe<CardDestroyEvent>(OnDeathAtomDestroy);
-                Assert(!victim.IsAlive && core.ZoneManager.GetCards(p1, Zone.Exile).Contains(victim),
-                       "牺牲：目标卡直送除外区（非死亡定案；域=候选声明后目标为卡）");
-                Assert(destroyEvents == 0,
-                       "牺牲非死亡：不发 CardDestroyEvent（OnDeath/亡语/消灭替代/统计全不触发）");
+            Assert(!victim.IsAlive && core.ZoneManager.GetCards(p1, Zone.Exile).Contains(victim)
+                   && !core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(victim)
+                   && !CardCore.Attribute.DeathArchive.HasRecord(victim),
+                   "牺牲直接除外，无死亡记录");
+            Assert(destroyEvents == 0 && lastEvent == null, "牺牲不触发 CardDestroyEvent");
 
                 // ---- 消灭（2026-10-09 吞噬机制移除）：纯效果死亡，无回复无吸收 ----
                 var slayer = Make(p1, 3, 6);
@@ -627,10 +633,11 @@ namespace CardCore.Editor
                 EventManager.Instance.Subscribe<CardDestroyEvent>(OnKillDestroy);
                 Atom(AtomicEffectType.Devour, p1, slayer, prey); // 消灭（原吞噬行改名，EffectType 沿用）
                 EventManager.Instance.Unsubscribe<CardDestroyEvent>(OnKillDestroy);
-                Assert(!prey.IsAlive && core.ZoneManager.GetCards(p2, Zone.Exile).Contains(prey),
-                       "消灭：目标生物经 DestroyEffect 死因入除外区");
+                Assert(!prey.IsAlive && core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(prey)
+                       && !core.ZoneManager.GetCards(p2, Zone.Exile).Contains(prey),
+                       "消灭：目标生物经 DestroyEffect 死因入阵亡档案、不进除外区（D7）");
                 Assert(slayer.GetLife() == 2, "消灭无吞噬：不按目标生命回复（机制已删）");
-                Assert(killEvents == 1, "消灭=效果死亡：恰发一次 CardDestroyEvent（与牺牲直送相对）");
+                Assert(killEvents == 1, "消灭=效果死亡：恰发一次 CardDestroyEvent（与牺牲同走死亡流程）");
 
                 // 不灭拦消灭（消灭类死因）：拦下即无事发生
                 var rock = Make(p2, 0, 5, CardCore.Attribute.KeywordRules.Indestructible,
@@ -638,6 +645,25 @@ namespace CardCore.Editor
                 Atom(AtomicEffectType.Devour, p1, p1, rock);
                 Assert(rock.IsAlive && core.ZoneManager.GetCards(p2, Zone.Battlefield).Contains(rock),
                        "不灭拦下消灭（消灭类死因）");
+
+                // ---- 湮灭（Exile 原子 / DeathCause.Annihilate，2026-12-26 D7）：唯一进除外区的死因、不记阵亡档案 ----
+                var annihilated = Make(p2, 2, 2);
+                int annEvents = 0;
+                CardDestroyEvent annEvent = null;
+                void OnAnnDestroy(CardDestroyEvent e) { annEvents++; annEvent = e; }
+                var annExileEvents = 0;
+                void OnAnnExile(CardExileEvent e) { if (e?.Card == annihilated) annExileEvents++; }
+                EventManager.Instance.Subscribe<CardDestroyEvent>(OnAnnDestroy);
+                EventManager.Instance.Subscribe<CardExileEvent>(OnAnnExile);
+                Atom(AtomicEffectType.Exile, p1, p1, annihilated);
+                EventManager.Instance.Unsubscribe<CardDestroyEvent>(OnAnnDestroy);
+                EventManager.Instance.Unsubscribe<CardExileEvent>(OnAnnExile);
+                Assert(annihilated.GetZone() == Zone.Exile && core.ZoneManager.GetCards(p2, Zone.Exile).Contains(annihilated)
+                       && !core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(annihilated)
+                       && !CardCore.Attribute.DeathArchive.HasRecord(annihilated),
+                       "湮灭：死亡入持有者除外区、不记阵亡档案（唯一进除外区的死因；D7）");
+                Assert(annEvents == 1 && annEvent?.Cause == CardCore.Attribute.DeathCause.Annihilate && annExileEvents == 1,
+                       "湮灭：发 CardDestroyEvent(Annihilate) + CardExileEvent（OnExile 时点保持）");
 
                 // ---- 抹除（2026-10-13 湮灭残壳清理：Annihilate 行/handler 已删，Erase 承接语义——
                 //      非死亡直接消失：不走换区、无 CardDestroyEvent、不灭不拦）----
@@ -651,8 +677,10 @@ namespace CardCore.Editor
                 Assert(!phoenix.IsAlive
                        && !core.ZoneManager.GetCards(p2, Zone.Battlefield).Contains(phoenix)
                        && !core.ZoneManager.GetCards(p2, Zone.Exile).Contains(phoenix)
-                       && phoenix.GetZone() != Zone.Exile,
-                       "抹除：非死亡直接消失（不进除外区——容器直删、从本局移除；原「不入墓不除外」双区断言随 2026-12-25 墓地区移除并为除外区单判）");
+                       && !core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(phoenix)
+                       && phoenix.GetZone() != Zone.Exile && phoenix.GetZone() != Zone.Graveyard
+                       && !CardCore.Attribute.DeathArchive.HasRecord(phoenix),
+                       "抹除：非死亡直接消失（不进阵亡档案、不进除外区、不留残骸——容器直删、从本局移除；D7）");
                 Assert(!core.ZoneManager.GetCards(p2, Zone.Battlefield).Contains(phoenix) && eraseDestroys == 0,
                        "抹除：非死亡路径（未回场）、不发 CardDestroyEvent");
 

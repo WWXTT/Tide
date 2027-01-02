@@ -412,7 +412,7 @@ namespace CardCore.Attribute
             // 同档对齐圣盾/潜行等「生效才消耗」形状）；Exception 换区不清——
             // 标记跟卡跨区（沉墓/洗牌库的复制体同样到期出局）；负面极性——净化/解减益可清
             //（净化救临时卡=统一指示物的交互点）
-            Register(new CounterSpec { Id = TempCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Exception, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "临时" });
+            Register(new CounterSpec { Id = TempCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.System, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "遗忘" });
             // 过载（2026-11-09 §11 裁定）：每卡 30 次预算挂载的系统冻结指示物——不可净化/换区清
             //（ClearCounters 开例外），下回合开始由 CardEffectBudget.OnNewTurn 移除
             Register(new CounterSpec { Id = OverloadCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.System, LayerRole = CounterLayerRole.Display, TickPolicy = CounterTickPolicy.External, DisplayName = "过载" });
@@ -424,7 +424,7 @@ namespace CardCore.Attribute
             Register(new CounterSpec { Id = SilenceCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Resident, LayerRole = CounterLayerRole.Display, TickPolicy = CounterTickPolicy.None, DisplayName = "沉默" });
             Register(new CounterSpec { Id = NullifyCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Resident, LayerRole = CounterLayerRole.Display, TickPolicy = CounterTickPolicy.None, DisplayName = "失效" });
             // 耐久（2026-09-13 装备系统）：常驻层——使用消耗（EquipRules.LoseDurability），归零销毁
-            Register(new CounterSpec { Id = DurabilityCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Resident, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "耐久" });
+            Register(new CounterSpec { Id = DurabilityCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.System, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.External, DisplayName = "耐久" });
             Register(new CounterSpec { Id = PowerUpCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Resident, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.None, DisplayName = "攻击力增加", StatKind = StatCounterKind.PowerUp });
             Register(new CounterSpec { Id = PowerDownCounter, Polarity = CounterPolarity.Negative, Class = CounterClass.Resident, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.None, DisplayName = "攻击力减少", StatKind = StatCounterKind.PowerDown });
             Register(new CounterSpec { Id = LifeUpCounter, Polarity = CounterPolarity.Positive, Class = CounterClass.Resident, LayerRole = CounterLayerRole.Strength, TickPolicy = CounterTickPolicy.None, DisplayName = "生命值增加", StatKind = StatCounterKind.LifeUp });
@@ -493,13 +493,14 @@ namespace CardCore.Attribute
         /// 一切发动以耐久为次数池——主动已禁（2026-10-15 起建筑不发动主动）；场上非光环被动触发
         /// =每次扣 <see cref="AutoEffectDurabilityCost"/>（表值，默认 1）；
         /// 生物维持体力经济（KeywordRules.ShouldTap），奇迹一次性（施放即发动）。
-        /// 归零语义：战场=销毁入除外区（本方法）；技能栏已随 2026-12-25 定稿版移除角色技能系统删除。</summary>
+        /// 归零语义：战场=普通死亡（2026-12-26 D7：定格原格入阵亡档案 Zone.Graveyard，不占格、可点格查看；
+        /// 非湮灭不进除外区；本方法）；技能栏已随 2026-12-25 定稿版移除角色技能系统删除。</summary>
         public static bool UsesDurabilityEconomy(Card card)
             => card is IHasSupertype st && st.Supertype == Cardtype.Enchantment;
 
         /// <summary>
-        /// 耐久消耗公共路径：建筑与装备一套耐久语义（-N 层并播报；归零 → 直送除外区 +
-        /// CardDestroyEvent(Smashed)——「无生命直毁」惯例，不经死亡决策表）。
+        /// 耐久消耗公共路径：建筑与装备一套耐久语义（-N 层并播报；归零 → 普通死亡入阵亡档案 +
+        /// CardDestroyEvent(Smashed)——「无生命直毁」惯例，不经死亡决策表；2026-12-26 D7 起不再进除外区）。
         /// 原实现自 EquipRules.LoseDurability 迁入（装备侧调用点转发至此）。
         /// 无耐久层（cur ≤ 0，如持续型装备）不消耗。
         /// 技能栏（FieldZone）归零休眠回充分支已随 2026-12-25 定稿版移除角色技能系统删除。
@@ -521,6 +522,10 @@ namespace CardCore.Attribute
             if (durable.GetCounterCount(DurabilityCounter) <= 0)
             {
                 var owner = durable.GetOwner() ?? durable.GetController();
+                // 阵亡档案（D7）：建筑耐久归零按普通死亡留档（定格原格；不占格，可点格查看）——
+                // 先于离场事件/换区定格，与 DeathRules.TryKill 同口径。
+                DeathArchive.CaptureDeath(durable);
+                durable.IsAlive = false;
                 // 事件序定案（2026-10-20 用户：先死亡后移区）：摧毁事件先发（此刻卡仍在场），
                 // 移区随后发离场——旧序（先移后发）日志离场先于死亡。
                 EventManager.Instance.Publish(new CardDestroyEvent
@@ -532,14 +537,14 @@ namespace CardCore.Attribute
                 if (owner != null)
                 {
                     var from = durable.GetZone();
-                    if (from != Zone.Exile) // 2026-12-25 定稿版：耐久归零直送除外区（墓地移除）
-                        core.ZoneManager.MoveCard(durable, owner, from, Zone.Exile);
+                    if (from != Zone.Graveyard) // 2026-12-26 D7：耐久归零=普通死亡→阵亡档案（不再进除外区）
+                        core.ZoneManager.MoveCard(durable, owner, from, Zone.Graveyard);
                 }
                 EventManager.Instance.Publish(new KeywordAppliedEvent
                 {
                     Target = durable,
                     Keyword = DurabilityCounter,
-                    Detail = "耐久归零——销毁入除外区",
+                    Detail = "耐久归零——销毁入阵亡档案",
                 });
             }
         }
@@ -589,6 +594,9 @@ namespace CardCore.Attribute
             if (source == null) { reason = "内部错误：无发动源"; return false; }
             if (UsesDurabilityEconomy(source))
             { reason = "建筑不能主动发动效果（只挂自动/光环）"; return false; }
+            if (source.HasAttackAbility() || (source as CardWrapper)?.GetData()?.GuardAbility == true
+                || CardCore.Effects.ChargeSystem.ActionLocked(source))
+            { reason = "具备战斗权限或正在防御、蓄力的生物不可发动主动效果"; return false; }
             if (source.IsFrozen()) { reason = "该卡被冻结（本回合无法行动）"; return false; }
             if (source.GetEffectiveCounterCount(KeywordRules.SleepCounter) > 0) { reason = "该卡沉睡中（无法行动）"; return false; }
             if (source._stamina < staminaCost) { reason = $"体力不足（需 {staminaCost}，余 {source._stamina}）"; return false; }
@@ -611,7 +619,7 @@ namespace CardCore.Attribute
         /// 引擎主干内部驱动，如倒计时）恒 1 层不叠加；其余指示物一次发动按 value 给层
         ///（≤0 或未填兜底 1 层——叠加为默认行为，表文案已回 {value}层口径）。</summary>
         public static int ResolveLayers(string counterId, int value)
-            => Find(counterId).Class == CounterClass.System ? 1 : Math.Max(1, value);
+            => counterId != DurabilityCounter && Find(counterId).Class == CounterClass.System ? 1 : Math.Max(1, value);
 
         public static bool IsNegative(string id) => Find(id).Polarity == CounterPolarity.Negative;
 
@@ -823,7 +831,7 @@ namespace CardCore.Attribute
                 if (kv.Key == OverloadCounter)
                     continue; // 过载=系统冻结（§11.4）：换区/净化/驱散都不清，只由 CardEffectBudget.OnNewTurn 移除
                 var spec = Find(kv.Key);
-                if (!purgeAll && spec.Class == CounterClass.Exception)
+                if (!purgeAll && (spec.Class == CounterClass.Exception || kv.Key == TempCounter))
                     continue; // 生效自减类跨区存活
                 if (purgeAll && spec.Class == CounterClass.System)
                     continue; // 系统指示物不受驱散影响（2026-12-07 实现；口径见类注释「系统指示物」条）：

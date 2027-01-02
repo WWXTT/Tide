@@ -63,7 +63,7 @@ namespace SynergyUI
         /// 只差攻/守资格的同身材卡不是「一模一样」（火灵·攻/守实测同封印的误报源）；
         /// ③**补 D（建筑耐久）/SPD（奇迹提速）段**：同样是功能字段且 HashCard 未含——耐久 2/4 的
         /// 两张碑不是同一张卡（2026-11-13 全库清重复时补：否则会把「同效果不同耐久」误判成重复）。
-        /// HashCard 口径零改动（卡 id / 存量身份不漂移）；SealCard 不落盘，仅查重比对用。</summary>
+        /// HashCard 口径零改动（卡 id / 存量身份不漂移）；SealCard 不落盘，用于查重及联机 ContentSig。</summary>
         public static string SealCard(CardData card)
         {
             var sb = new StringBuilder();
@@ -94,7 +94,9 @@ namespace SynergyUI
             sb.Append("ST:").Append((int)card.Supertype).Append('|');
             sb.Append("P:").Append(card.Power ?? 0).Append('|');
             sb.Append("L:").Append(card.Life ?? 0).Append('|');
-            sb.Append("AR:").Append((int)card.ArrowDirections).Append('|');
+            if (card.Supertype == Cardtype.Creature)
+                sb.Append("B:").Append(card.PermissionCount).Append('|').Append(card.AttackStyle)
+                    .Append('|').Append(card.DefenseStyle).Append('|').Append(Math.Max(1, card.Stamina ?? 1)).Append('|');
             // 场地标记 FLD 段已随 2026-12-03 场地概念移除（旧卡 ID 冻结，不重算存量）。
 
             sb.Append("KW:");
@@ -179,9 +181,9 @@ namespace SynergyUI
                 AppendOrchestration(sb, h, graph.steps);
                 AppendCosts(sb, h.Costs);
                 // 光环段（2026-09-23 效果级）：箭头/光环条目随效果哈希——空声明不写段（存量效果 id 零漂移）
-                if (h.ArrowDirections != 0 || (h.LinkAuras != null && h.LinkAuras.Count > 0))
+                if ((h.LinkAuras != null && h.LinkAuras.Count > 0))
                 {
-                sb.Append("AUR:").Append(h.ArrowDirections).Append(';');
+                sb.Append("AUR:").Append(0).Append(';');
                 foreach (var aura in h.LinkAuras)
                 {
                     if (aura == null) continue;

@@ -466,13 +466,14 @@ namespace SynergyUI
             RefreshNormalGate(); // 排位须登录——登录态变化联动按钮门禁
         }
 
-        /// <summary>卡组池刷新（S6a ④；OnEnter 调）：DeckCatalog 全量过滤预组、按名排序、
+        /// <summary>卡组池刷新（S6a ④；OnEnter 调）：DeckCatalog 排除预组及构筑不合规的卡组、按名排序、
         /// 重建行（名字+9 柱费用图）；空态=提示行+三按钮置灰（无可用卡组不能建房/加入/排位）；
         /// 选中按静态记住的名字恢复。</summary>
         private void RefreshDeckPool()
         {
             _decks = DeckCatalog.LoadAll()
                 .Where(d => d != null && !string.IsNullOrEmpty(d.name) && !DeckCatalog.IsPreset(d.name))
+                .Where(DeckCompositionValidator.Usable)
                 .OrderBy(d => d.name, StringComparer.CurrentCulture)
                 .ToList();
             SelectedDeck = _decks.FirstOrDefault(d => d.name == _lastSelectedDeckName);

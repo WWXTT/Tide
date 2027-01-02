@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CardCore;
+using CardCore.Attribute;
 
 namespace GameBoard
 {
@@ -11,28 +12,11 @@ namespace GameBoard
         Flat,
     }
 
-    /// <summary>
-    /// 对战棋盘的派生状态层：占用 = 核心区域列表的确定性纯函数。
-    ///
-    /// 【架构铁律】核心数据不与棋盘绑定（方便传输与断线重连）：
-    /// - 单向引用：本类只读 GameCore 的区域列表，CardCore 不感知棋盘；
-    /// - 占用分配确定性：钉优先→上轮格粘滞（2026-10-16 死亡不挪位：离场只让出自己的格，
-    ///   其余单位不顺移补空）→first-free；Resync 幂等，连续两次结果逐格一致；全新实例
-    ///   无上轮落位=纯 first-free，重连/late-join 零字节重建不受影响；
-    /// - 重连/观战 late-join：核心状态同步完成后调一次 Resync() 即重建全部占用，
-    ///   棋盘零字节上线；Card 零坐标字段、GameCore 零装配改动。
-    ///
-    /// 战棋预留（Phase A 只有数据与公式，无玩法接线）：默认攻击距离 2、
-    /// 攻击距离 = 六距 + (Tactical ? |落差| : 0)；随从移动/飞行/远程加程/地形增益
-    /// 等玩法落地时在本层加卡牌维度的覆盖表（或迁关键词系统），不上 Card 核心字段。
-    ///
-    /// 控制权变更（场内迁移）不受容量闸门：满场偷取仍生效，占用按新归属重排（见
-    /// SecondBatchEffectHandlers.ChangeControl 的定案注释）。
-    /// </summary>
+    /// <summary>权威棋盘占用与格位。四排单位格连续，角色固定。移动后按新格重算光环和攻击距离。</summary>
     public class BoardState : IDisposable
     {
         /// <summary>默认攻击距离（平地 2 格 / 落差 1 的 1 格——两组设计示例都恰好取等）</summary>
-        public const int DefaultAttackRange = 2;
+        public const int DefaultAttackRange = 1;
 
         public BoardRulesMode Mode { get; set; } = BoardRulesMode.Flat;
 
@@ -61,6 +45,19 @@ namespace GameBoard
         private bool _autoResync;
         private readonly List<IDisposable> _subscriptions = new List<IDisposable>();
 
+        // 在役棋盘登记（阵亡档案按 GameCore 找宿主：DeathArchive.TryRevive / Revivable 过滤用）。
+        // 只做静态查找，不参与规则真源；Dispose 注销；同一 core 多棋盘取最近构造者。
+        private static readonly List<BoardState> _instances = new List<BoardState>();
+
+        /// <summary>按对局核心找宿主棋盘（最近构造的在役实例；未装配=null）。</summary>
+        public static BoardState FindForGame(GameCore core)
+        {
+            if (core == null) return null;
+            for (int i = _instances.Count - 1; i >= 0; i--)
+                if (ReferenceEquals(_instances[i]._core, core)) return _instances[i];
+            return null;
+        }
+
         public BoardState(GameCore core, Player p1, Player p2,
             HalfFieldData half1 = null, HalfFieldData half2 = null)
         {
@@ -68,6 +65,7 @@ namespace GameBoard
             _p1 = p1;
             _p2 = p2;
             Field = ComposedField.Compose(half1, half2);
+            _instances.Add(this);
         }
 
         // ======================================== 重建（重连即重建） ========================================
@@ -81,6 +79,11 @@ namespace GameBoard
         {
             // 上一轮落位快照（位置粘滞用）：先留档再清表——无钉单位优先回自己上轮的格
             var prevCells = _cellOf.Count > 0 ? new Dictionary<Card, int>(_cellOf) : null;
+            // 阵亡档案（D7）：清上一轮落格提示——死亡瞬间的定格在 DeathArchive.CaptureDeath（先于离场事件），
+            // 本处只维护「当前在单位格」的只读镜像，不碰档案原格。
+            if (_cellOf.Count > 0)
+                foreach (var prevCard in _cellOf.Keys)
+                    DeathArchive.SetBoardCell(prevCard, DeathArchive.NoCell, DeathArchive.NoCell);
 
             _occupant.Clear();
             _cellOf.Clear();
@@ -95,6 +98,15 @@ namespace GameBoard
             AssignCells(_p2, Zone.Battlefield, BoardLayout.UnitCells(1), prevCells, foreign);
             AssignCells(_p1, Zone.ElementPool, BoardLayout.LandCells(0));
             AssignCells(_p2, Zone.ElementPool, BoardLayout.LandCells(1));
+            // 阵亡档案（D7）：把本轮单位格落位镜像到卡上（死亡瞬间定格原格用；元素池地牌不登记=无原格）
+            foreach (var player in new[] { _p1, _p2 })
+            {
+                var onBoard = SafeGetCards(player, Zone.Battlefield);
+                if (onBoard == null) continue;
+                foreach (var bc in onBoard)
+                    if (bc != null && _cellOf.TryGetValue(bc, out int bci) && cellOfUnit(bci))
+                        DeathArchive.SetBoardCell(bc, bci % BoardMath.Width, bci / BoardMath.Width);
+            }
 
             // 施放占格投影已退役（S3b 收口 2026-11-05）：Resync 不再把施放卡落单位区格
 
@@ -149,10 +161,25 @@ namespace GameBoard
 
             var usage = foreignOccupied != null ? new HashSet<int>(foreignOccupied) : new HashSet<int>();
             foreach (var k in pinned.Keys) usage.Add(k);
+            // 阵亡档案复活回原格（D7）：持阵亡原格的卡（Graveyard→Battlefield 归来）优先回原格——
+            // 仅当原格是单位格且本轮尚未被占（原格当前必须为空）。未获原格的卡照常走粘滞/first-free；
+            // 落位成功的卡在下方统一清档（离档=不再是阵亡档案）。
+            var origPlaced = new HashSet<Card>();
+            foreach (var card in unpinned)
+            {
+                if (!DeathArchive.TryGetDeathCell(card, out int ox, out int oz)) continue;
+                int oidx = BoardMath.Index(ox, oz);
+                if (!cellIndex.Contains(oidx) || usage.Contains(oidx)) continue;
+                usage.Add(oidx);
+                _occupant[oidx] = card;
+                _cellOf[card] = oidx;
+                origPlaced.Add(card);
+            }
             // 两轮分配：先回座（位置粘滞），后 first-free——新入场者不挤已就座者
             var reseated = new HashSet<Card>();
             foreach (var card in unpinned)
             {
+                if (origPlaced.Contains(card)) continue;
                 if (prev != null && prev.TryGetValue(card, out int old)
                     && cellIndex.Contains(old) && !usage.Contains(old))
                 {
@@ -186,7 +213,13 @@ namespace GameBoard
                 _occupant[kv.Key] = kv.Value;
                 _cellOf[kv.Value] = kv.Key;
             }
+            // 落位即离档：本批已在战场的卡清掉阵亡档案身份（原格信息不再保留；再次死亡重新定格）。
+            foreach (var placedCard in _cellOf.Keys) DeathArchive.ClearRecord(placedCard);
         }
+
+        /// <summary>格 index 是否单位格（双方单位区；地牌行不登记原格）。</summary>
+        private static bool cellOfUnit(int idx)
+            => BoardLayout.RoleOf(idx % BoardMath.Width, idx / BoardMath.Width) == CellRole.Unit;
 
         /// <summary>地牌固定元素格（2026-10-14 晚定案·2026-10-28 元素缩编）：第 i 格元素身份=
         /// BoardLayout.LandCellElementOrder[i]（红蓝绿——2026-12-23 D1 灰格整删）——颜色直接落自己的格（同色全部叠进同一格）。
@@ -248,8 +281,11 @@ namespace GameBoard
         public void PinCard(Card card, int x, int z)
         {
             if (card == null || !BoardMath.InBounds(x, z)) return;
+            if (TryGetCell(card, out int oldX, out int oldZ) && (oldX != x || oldZ != z))
+                CardCore.Effects.ChargeSystem.OnDisplaced(_core, card);
             _pinnedCells[card] = BoardMath.Index(x, z);
             Resync();
+            LinkAuraSystem.InvalidateCache(); // 钉格/移动不会换区，也必须立刻撤销已离开范围的授予。
         }
 
         /// <summary>
@@ -299,16 +335,9 @@ namespace GameBoard
 
         public int PlayerIndex(Player player) => player == _p2 ? 1 : 0;
 
-        // ======================================== 战棋预留（距离公式，无玩法接线） ========================================
-
-        /// <summary>攻击距离 = 六距 + (Tactical ? |落差| : 0)。Flat 档落差恒视为 0（P2P 完全平面）</summary>
+        /// <summary>作战距离只按格心坐标计算，视觉高度不参与。</summary>
         public int AttackDistance(int x1, int z1, int x2, int z2)
-        {
-            int dist = BoardMath.HexDistance(x1, z1, x2, z2);
-            if (Mode == BoardRulesMode.Tactical)
-                dist += Math.Abs(Field.ElevationAt(x1, z1) - Field.ElevationAt(x2, z2));
-            return dist;
-        }
+            => BoardMath.StepDistance(x1, z1, x2, z2);
 
         /// <summary>两张在场卡是否在攻击距离内（未落格 = false）</summary>
         public bool InAttackRange(Card a, Card b, int range = DefaultAttackRange)
@@ -364,10 +393,7 @@ namespace GameBoard
             }
         }
 
-        /// <summary>角色格左右同排（E/W 两向）邻格占用者（碾压 RoleAdjacentResolver 接线用，
-        /// 2026-11-09 溅射域改版：占用者不限类别——生物/建筑照返，邻格为角色格返 Player）。
-        /// 7×7 布局下角色格居侧列端头（P1=(0,1)/P2=(6,5)）——E/W 仅一格在盘
-        ///（对方侧出界自然跳过），实际恒为防守方单位格。</summary>
+        /// <summary>枚举角色格的真实六邻格。</summary>
         public IEnumerable<Entity> FlankNeighborsOfRole(Player player)
         {
             var (x, z) = CharacterCell(player);
@@ -450,6 +476,7 @@ namespace GameBoard
 
         public void Dispose()
         {
+            _instances.Remove(this);
             foreach (var sub in _subscriptions) sub.Dispose();
             _subscriptions.Clear();
             _autoResync = false;
@@ -464,17 +491,7 @@ namespace GameBoard
         }
     }
 
-    /// <summary>
-    /// 移动规则单源（2026-10-31 场面轴3c 立；**2026-12-25 定稿版体力规则**：移动=基础动作
-    /// `GameActions.MoveUnit`——消耗 1 点体力向相邻 1 格空位移动，原子 MoveUnit 退役）：合法性判定与执行。
-    /// 执行=PinCard 钉格 + Resync 幂等全量重建——占用/邻接（碾压 FlankNeighbors）/箭头连接光环
-    /// （LinkAuraSystem 活查）/攻击距离全部按新格即时派生；**不新增坐标系统、不写新状态字段**
-    /// （Card 零坐标字段的架构铁律不变）。
-    /// 装配同 LinkAuraSystem 范式：宿主（BattleController.AttachBoard）Attach；未装配=无棋盘
-    /// 环境（服务器早期/纯核心测试），TryMove 恒 false、LegalDestinations 恒空。
-    /// 联机 TODO（2026-10-31）：联机快照不承载坐标，本阶段只保证单机/本地对局——协议承载
-    /// 选格参数后由双端各自 Apply，NetRoom 暂不 Attach 本类（移动在联机局恒走空转支路）。
-    /// </summary>
+    /// <summary>移动合法性与执行共用当前棋盘。主阶段耗一体移至任一相邻空单位格，钉格并刷新占用和局部光环。</summary>
     public static class MoveUnitRules
     {
         private static BoardState _board;
@@ -488,15 +505,13 @@ namespace GameBoard
         /// <summary>宿主卸载（DetachBoard 调——静态不清理会指向过期占用层，S5 口径）。</summary>
         public static void Detach() => _board = null;
 
-        /// <summary>
-        /// 合法落格（2026-12-25 定稿版体力规则）：当前位置相邻 1 格（含跨中线镜像配对格，中线透明）
-        /// · 双方任一单位格 · 空格（无单位）。未装配/未落格 → 空（无相邻可言）。
-        /// </summary>
+        /// <summary>相邻的空单位格，含对方部署区。未落格、体力不足或行动被锁时无目的格。</summary>
         public static List<(int x, int z)> LegalDestinations(Card unit)
         {
             var result = new List<(int x, int z)>();
             var board = _board;
-            if (board == null || unit == null) return result;
+            if (board == null || unit == null || !unit.CanSpendStamina(StaminaRules.MoveCost)
+                || CardCore.Effects.ChargeSystem.ActionLocked(unit)) return result;
             if (!board.TryGetCell(unit, out int ux, out int uz)) return result;
             foreach (var cell in AllUnitCells())
             {

@@ -228,7 +228,27 @@ namespace CardCore.AI.NeuralEnv
             for (int i = 0; i < bf.Count; i++)
             {
                 var atk = bf[i];
-                if (Attribute.SuppressRules.IsOverloaded(atk)) continue; // §11 预检：过载卡拒绝宣言——不入动作空间（不记账）
+                if (Attribute.SuppressRules.IsOverloaded(atk)) continue;
+                if (GameBoard.MoveUnitRules.Current != null)
+                {
+                    foreach (var cell in GameBoard.MoveUnitRules.LegalDestinations(atk))
+                        Actions.Add(new TideAction { Type = TideActionType.MoveUnit, Card = atk, CellX = cell.x, CellZ = cell.z });
+                    if (Effects.ChargeSystem.CanTakeStance(atk))
+                        Actions.Add(new TideAction { Type = TideActionType.TakeStance, Card = atk });
+                    foreach (var rec in Effects.ChargeSystem.Pending)
+                        foreach (var victim in bf.Cast<Entity>().Append(me))
+                            if (Effects.ChargeSystem.CanReserve(rec, atk, victim))
+                                Actions.Add(new TideAction { Type = TideActionType.ReserveAssist, Card = atk,
+                                    Charger = rec.Charger, Target = victim });
+                    var from = Attribute.StaminaRules.CellOf(atk);
+                    if (from.HasValue && Effects.ChargeSystem.HeavyKeywordsOf(atk).Count > 0)
+                        for (int d = 0; d < 6; d++)
+                        {
+                            var cell = GameBoard.BoardMath.Neighbor(from.Value.x, from.Value.z, (GameBoard.BoardDirection)d);
+                            if (Effects.ChargeSystem.CanDeclareCharge(core, me, atk, cell.x, cell.z, out _))
+                                Actions.Add(new TideAction { Type = TideActionType.DeclareCharge, Card = atk, CellX = cell.x, CellZ = cell.z });
+                        }
+                }
                 if (!core.CombatSystem.CanDeclareAttack(atk, me)) continue;
 
                 for (int j = 0; j < oppBf.Count; j++)
@@ -258,42 +278,6 @@ namespace CardCore.AI.NeuralEnv
                         TargetKindCode = 2,
                     });
                 }
-            }
-
-            // 角色攻击行（2026-10-10 角色参战遗留收口）：弹药=HeroAttackCounter 层数（CanDeclareAttack
-            // 的 GetPower 分支同门），无卡槽 → Card=null/SourceIndex=-1；Apply 按 HeroAttacker 分流。
-            if (core.CombatSystem.CanDeclareAttack(me, me))
-            {
-                for (int j = 0; j < oppBf.Count; j++)
-                {
-                    var t = oppBf[j];
-                    if (!core.CombatSystem.CanAttackTarget(me, t, me)) continue;
-                    Actions.Add(new TideAction
-                    {
-                        Type = TideActionType.Attack,
-                        Card = null,
-                        HeroAttacker = true,
-                        Target = t,
-                        SourceIndex = -1,
-                        TargetIndex = TideObservation.CardIndex(me, opp, Zone.Battlefield, j),
-                        TargetKindCode = 1,
-                    });
-                }
-
-                if (core.CombatSystem.CanAttackTarget(me, opp, me))
-                {
-                    Actions.Add(new TideAction
-                    {
-                        Type = TideActionType.Attack,
-                        Card = null,
-                        HeroAttacker = true,
-                        Target = opp,
-                        SourceIndex = -1,
-                        TargetIndex = -1,
-                        TargetKindCode = 2,
-                    });
-                }
-
             }
         }
     }

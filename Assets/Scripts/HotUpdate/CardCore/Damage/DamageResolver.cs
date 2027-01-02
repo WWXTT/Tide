@@ -90,7 +90,7 @@ namespace CardCore.Damage
         public DamageResult Resolve(DamageRequest request)
         {
             int dealt = CardCore.Attribute.KeywordRules.ApplyDamageLegacy(
-                request.Source, request.Target, request.Amount, request.Kind == DamageKind.Combat);
+                request.Source, request.Target, request.Amount, request.Kind == DamageKind.Combat, isHeavy: request.IsHeavy);
             return new DamageResult
             {
                 Source = request.Source,

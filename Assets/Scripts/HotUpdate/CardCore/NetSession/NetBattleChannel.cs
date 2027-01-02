@@ -173,12 +173,8 @@ namespace CardCore.Network
             var submit = NetworkSerializer.DeserializePayload<MsgDeckSubmit>(msg);
             if (submit == null) { _room.SendError(conn, "DeckSubmit 载荷损坏", "DeckSubmit", NetworkChannel.Battle); return; }
 
-            // v11 自建内容跨端：先装瞬态覆盖层再校验——提交方随卡组携带非基础池卡/效果/词条的
-            // 完整内容，校验/摘要按「本地表+覆盖层」计算（此前对端缺卡恒拒局，自建卡无法跨玩家
-            // 对战）。被拒提交的残留载荷无害（add-if-missing 不覆盖本地、不落盘，Teardown 统一清）。
-            TransientNetContent.Install(submit.AddedCards, submit.AddedEffects, submit.AddedRows);
-
-            if (!NetMatchHandshake.ValidateDeckSubmit(submit, out var reason))
+            // 自建内容先解析依赖再验卡。拒绝时撤回本批，修正同 ID 后可以直接重提。
+            if (!TransientNetContent.TryInstallDeck(submit, out var reason))
             {
                 _room.SendError(conn, reason, "DeckSubmit", NetworkChannel.Battle); // 拒绝后保持等该座位重提
                 return;
@@ -214,7 +210,11 @@ namespace CardCore.Network
                     NetworkChannel.Battle);
                 return;
             }
-            if (_selector.TryComplete(resp, conn.MatchSeat, out var reject)) return;
+            if (_selector.TryComplete(resp, conn.MatchSeat, out var reject))
+            {
+                _room.MarkSnapshotDirty();
+                return;
+            }
 
             // 迟到/未知 RequestId / 错座应答：静默忽略之外再给一次可诊断回执（引擎侧已按空应答/超时兜底）
             _room.SendError(conn, reject ?? $"反问应答未知 RequestId={resp.RequestId}（迟到或已作废）", "SelectResponse",
@@ -242,15 +242,16 @@ namespace CardCore.Network
             if (conn.MatchSeat < 0)
             { _room.SendError(conn, "观战连接不能发 intent", msg.Type.ToString(), NetworkChannel.Battle); return; }
 
-            // 动态数量声明预选在途：独占声明线（客户端处于选目标窗，正常不会再发 intent——
+            // 声明预选、响应泵和结算反问独占声明线（客户端处于选目标窗，正常不会再发 intent——
             // 此闸只兜并发双击/迟到消息，防两次声明竞态）。投降仍放行（终局优先）。
-            if (_declarationPending && msg.Type != NetworkMessageType.IntentConcede)
+            if ((_declarationPending || core.ResponsePumpInFlight || core.StackEngine.IsResolving
+                 || _selector?.HasPending == true) && msg.Type != NetworkMessageType.IntentConcede)
             {
                 _room.SendError(conn, "目标选择中——请先完成当前选择", msg.Type.ToString(), NetworkChannel.Battle);
                 return;
             }
 
-            // 声明期预选（2026-11-14 动态数量）：奇迹/英雄技能含动态数量原子且目标未预选——
+            // 声明期预选（2026-11-14 动态数量）：奇迹含动态数量原子且目标未预选——
             // 服务器先经 SelectRequest 问客户端「选几个目标」（候选集服务器权威），拿到数量再声明；
             // 普通出牌仍走原「结算期反问」流程（TryBuild* 只在动态数量时返回 true）。
             if (NetworkIntentApplier.TryBuildPlayCardPreselect(core, conn.MatchSeat, msg,
@@ -398,6 +399,8 @@ namespace CardCore.Network
             {
                 SendAsync = request =>
                 {
+                    // 反问是稳定等待点。候选只发给答题者，双方快照只带栈状态。
+                    _room.MarkSnapshotDirty();
                     var target = _room.SeatConnection(request.ChooserSeat);
                     target?.SendPayload(NetworkMessageType.SelectRequest, request);
                     return Cysharp.Threading.Tasks.UniTask.CompletedTask;
@@ -711,10 +714,8 @@ namespace CardCore.Network
         /// <summary>
         /// 引擎推进（逻辑线程每 tick）。**不调 GameCore.Update**——其空栈分支会连发
         /// CheckPhaseTransition 自由滑阶段（真实对局的相位推进本就靠玩家 intent 驱动，
-        /// 与全部无头驱动器同口径）：出牌/攻击/过优先权全部来自 intent；本方法只做两件事——
-        /// ① 栈上响应窗口：优先权持有者有真实响应候选 → 不排干，等客户端
-        ///   （IntentPlayCard/ActivateEffect 响应 或 IntentPassPriority 让行）；
-        /// ② End→Standby 折返（镜像 RunIntentSection/AiBattleDriver 驱动侧职责）。
+        /// 与全部无头驱动器同口径）。声明走 intent，连锁交给共享响应泵，
+        /// 人类候选由 SelectRequest 定向发送；结束阶段空栈再推进。
         /// </summary>
         public void PumpEngine(GameCore core)
         {
@@ -723,18 +724,16 @@ namespace CardCore.Network
             //（栈排干/相位折返/计时全停；GameCore.Update 同口径被 CanPerformGameActions 拦）
             if (core.StateManager.CurrentState == GameState.Paused) return;
             var engine = core.StackEngine;
-            if (engine == null || engine.IsResolving) return;
+            if (engine == null || engine.IsResolving || core.ResponsePumpInFlight
+                || _declarationPending || _selector?.HasPending == true) return;
 
             PumpTurnClock(core); // 回合计时（v14）：到点代打——真人/AI 同口径
 
             bool stackSettled = engine.IsEmpty && !engine.HasPendingEffects;
             if (!stackSettled)
             {
-                var holder = engine.CurrentPriorityHolder;
-                if (holder != null && GameActions.CollectAvailableResponses(core, holder).Count > 0)
-                    return; // 网络响应窗口：超时无响应的兜底属 M4（服务器主动代打）
-
-                GameActions.DrainStack(core, 32);
+                // 逐席询问。当前座位无候选只让过一次，不能替下一座位一起让过。
+                PumpResponsesAsync(core).Forget();
                 return;
             }
 
@@ -744,6 +743,13 @@ namespace CardCore.Network
             {
                 core.TurnEngine.CheckPhaseTransition();
             }
+        }
+
+        // 响应泵遇到网络选择会挂起；超时、正常结算、异常都要让下一拍刷新快照。
+        private async UniTask PumpResponsesAsync(GameCore core)
+        {
+            try { await GameActions.SettleResponseWindowAsync(core); }
+            finally { _room.MarkSnapshotDirty(); }
         }
 
         /// <summary>回合计时泵（每 tick，PumpEngine 头部）：回合号/回合方变化 → 重置满时长；
@@ -901,12 +907,10 @@ namespace CardCore.Network
             }
             if (sentAnyLines) _room.MarkSnapshotDirty();
 
-            // ---- 快照：稳定决策点取样（§7 时点约束收口：不在结算中 + 无未决反问——
-            // 栈非空但优先权等待是稳定决策点，快照含 StackV2/PrioritySeat 正是客户端的让行依据）----
+            // 响应反问是稳定停点，允许同步在处理中的栈和速度。选项只发给实际持有者。
             bool stable = _room.Phase == NetRoomPhase.Finished
-                || (core != null && core.StackEngine != null
-                    && !core.StackEngine.IsResolving
-                    && (_selector == null || !_selector.HasPending));
+                || (core?.StackEngine != null && ((!core.StackEngine.IsResolving && _selector?.HasPending != true)
+                    || (core.StackEngine.WaitingForPlayer && _selector?.HasPending == true)));
             if (!stable) return;
 
             // 快照缓存懒建（2026-12-13）：本拍没有任何成员待发快照时不分配（此前稳定帧每帧 new 一个字典）
@@ -985,7 +989,7 @@ namespace CardCore.Network
                 if (ids == null)
                 {
                     // 预组全缺（数据异常）：不开局，广播错误等手动提交兜底
-                    _room.BroadcastError("选卡组超时且随机预组不可用（预组文件缺失）——请手动提交卡组",
+                    _room.BroadcastError("选卡组超时且没有可用的预组——请手动提交卡组",
                         "Room", NetworkChannel.Battle);
                     _room.MarkRoomStateDirty();
                     return;

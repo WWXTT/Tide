@@ -22,7 +22,6 @@ namespace SynergyUI
         // 引擎合约=ModifyGameRule 原子挂载体登场效果（str=规则短名），不占 LinkAura 连接位、不写 arrows） ----
 
         /// <summary>仪典表行 EnumName → 规则短名（RuleAuraComponents 常量，与原子表规则光环族行一一对应；
-        /// 2026-10-04 光环改造：丰盈→HealOverflow、蚕褪承接 DamageCap；
         /// 蚕褪→离散改名（2026-10-04 伤害二值离散化，短名承袭）；舍身仪典 2026-10-16 关键词化出族；
         /// 时光仪典（原轮回，DoubleTurn）2026-10-29 阶段3a 删除——额外回合改 TakeExtraTurn 原子行）。
         /// 疾风仪典 2026-10-31 整链删除。</summary>
@@ -30,7 +29,6 @@ namespace SynergyUI
         {
             { "三相仪典", RuleAuraComponents.ElementConversion },
             { "苦痛仪典", RuleAuraComponents.BloodPact },     // 2026-10-07 用户改名（原血偿仪典）
-            { "丰盈仪典", RuleAuraComponents.HealOverflow },
             { "离散仪典", RuleAuraComponents.DamageCap },
             // 归土仪典（GraveyardPlay）2026-12-25 定稿版随墓地区移除整链删除——表行 7e8d4aa8/常量/结算块同批退役
             // 疾风仪典已删（2026-10-31 整链退役——常量/枚举位/算速口同批）

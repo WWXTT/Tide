@@ -952,7 +952,7 @@ namespace CardCore
             // 则不发射；耗体在 EffectExecutor 结算期按 max(1, 格距) 扣。
             bool creatureSource = source != null && source.IsLivingUnit()
                                   && source.GetZone() == Zone.Battlefield;
-            if (creatureSource && !source.CanSpendStamina(StaminaRules.AttackCost)) return;
+            if (creatureSource && (Effects.ChargeSystem.Charging(source) || !source.CanSpendStamina(StaminaRules.AttackCost))) return;
             // 建筑宿主：每次触发扣表值耐久（2026-11-14 档位制；2026-11-20 简化——默认 1）。
             if (payDurability && source != null)
             {

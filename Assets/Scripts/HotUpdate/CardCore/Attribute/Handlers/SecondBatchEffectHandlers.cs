@@ -203,7 +203,7 @@ namespace CardCore.Attribute.Handlers
 
     // 采掘（Mine）2026-10-11 资源重做退役（表行 4fd4c954 同批删除）；光合作用
     // 元素合成（GainAnyElementHandler）2026-11-09 整链删除：原子行 6d711f7a 与教学条目
-    // F660BB7F 同批退役（教学二改挂牺牲 84136d36 送墓产彩，零消费者）——枚举位/注册/AI 白名单
+    // F660BB7F 同批退役（教学二改挂牺牲 84136d36 直接除外产灰，零消费者）——枚举位/注册/AI 白名单
     // （SimpleAI）/验证器色表（CardPipelineVerifier.Regen）同批清理。
 
     // ======================= 控制相关 =======================
@@ -407,94 +407,6 @@ namespace CardCore.Attribute.Handlers
         protected override string DescribeTemplate(AtomicEffectInstance effect) => $"失去 {effect.Value} 点生命";
     }
 
-    // ======================= 特殊 =======================
-
-    /// <summary>额外回合（2026-10-29 阶段3a 表行补齐 7da143c9——蓝9「额外回合」，此前长期能力侧
-    /// 无表行不可配置）：TurnEngine.GrantExtraTurn 只对当前回合玩家挂起额外回合
-    ///（2026-11-02 表行补「不可叠加」：至多挂起一个，同回合多次发动不累积；额外回合中
-    /// 再次发动照常串行接续），非当前回合玩家静默忽略。
-    /// ⚠ 2026-12-26 用户裁定：**高危、与现有框架有冲突，不删，仅注释**（现行表行 5756fa58「额外回合」）。</summary>
-    public class TakeExtraTurnHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.TakeExtraTurn;
-
-        public override bool CanExecute(AtomicEffectInstance effect, EffectExecutionContext context) => context != null;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            var player = (context.PrimaryTarget as Player) ?? context.Controller;
-            if (player == null) return;
-            player.AddExtraTurn();
-            PublishEvent(new ExtraTurnEvent { Player = player, Source = context.Source });
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "获得额外回合";
-    }
-
-    /// <summary>跳过回合（2026-10-29 阶段3a 三相位行入表；2026-10-31 阶段D EffectType 唯一化）：
-    /// **相位档改从行类型派生**——SkipTurn（整回合档，沿用原名）/SkipTurnStandby/SkipTurnMain/
-    /// SkipTurnEnd → TurnSkipMode，StringValue 相位分派退役（表 EffectType 列未翻新期间行仍
-    /// =SkipTurn，按 str 回落过渡；旧卡带 str=End/Standby/Main 新链路忽略）。
-    /// **整回合档 2026-11-30 用户定案改为「操控回合锁」**（TurnEngine.LockNextTurnFor）：对手
-    /// 下回合完整走完每个阶段（重置/抽牌/地牌推进/各相位事件照常）但无法进行任何操作并自动
-    /// 结束回合（木桩 AI 行为）——旧「整回合作废顺延」与 TakeExtraTurn「获得额外回合」执行
-    /// 结果重复（都是让对方少一个/自己多一个回合），故废弃。Standby 只跳其下回合准备阶段自动化
-    /// （抽牌/重置/地牌推进，与 ITurnStartInterceptor 同口）；Main 只跳主要阶段（准备后直进
-    /// 结束，无出牌/攻击窗口）；End 只跳结束阶段（进入即折返下一回合，不发 TurnEndEvent）。</summary>
-    /// <remarks>⚠ 2026-12-26 用户裁定（高危·与现有框架有冲突·仅注释）：本 handler 承载的
-    /// 心智冻结（旧共享类型 SkipTurn + Whole/操控回合锁）、跳过准备阶段（Standby）、跳过主要阶段（Main）
-    /// 均保留表行、handler 与运行时行为不改；跳过结束阶段（End）同样高危仅注释，其原子表行 0da83d4b
-    /// 已按用户指令删除，handler/枚举代码暂留不删。</remarks>
-    public class SkipTurnHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.SkipTurn;
-
-        public override bool CanExecute(AtomicEffectInstance effect, EffectExecutionContext context) => context != null;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            var player = (context.PrimaryTarget as Player) ?? context.Controller?.Opponent;
-            if (player == null) return;
-            var engine = CardCore.GameCore.Instance?.TurnEngine;
-            if (engine == null) return;
-            if (ModeOf(effect) == TurnSkipMode.Whole)
-                engine.LockNextTurnFor(player); // 整回合档=操控回合锁（2026-11-30 改版，见类注）
-            else
-                engine.SkipNextTurnFor(player, ModeOf(effect));
-            PublishEvent(new SkipTurnEvent { Player = player, Source = context.Source });
-        }
-
-        /// <summary>相位档解析（阶段D：类型派生优先；旧共享型 SkipTurn 回落 str 相位档）。</summary>
-        internal static TurnSkipMode ModeOf(AtomicEffectInstance effect)
-        {
-            switch (effect.Type)
-            {
-                case AtomicEffectType.SkipTurnEnd: return TurnSkipMode.End;
-                case AtomicEffectType.SkipTurnStandby: return TurnSkipMode.Standby;
-                case AtomicEffectType.SkipTurnMain: return TurnSkipMode.Main;
-                default: return effect.Type == AtomicEffectType.SkipTurn ? LegacyModeOf(effect.StringValue) : TurnSkipMode.Whole;
-            }
-        }
-
-        /// <summary>旧 str 相位档（仅未翻新行/旧实例数据走到）。</summary>
-        private static TurnSkipMode LegacyModeOf(string str)
-        {
-            switch (str)
-            {
-                case "Standby": return TurnSkipMode.Standby;
-                case "Main": return TurnSkipMode.Main;
-                case "End": return TurnSkipMode.End;
-                default: return TurnSkipMode.Whole;
-            }
-        }
-
-        /// <summary>整回合档=操控回合锁（2026-11-30 改版）：描述回落表行短名（操控心智）；
-        /// 相位档仍「跳过回合」。</summary>
-        protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => ModeOf(effect) == TurnSkipMode.Whole
-                ? GetConfig(effect.Type)?.DisplayName ?? "操控回合"
-                : "跳过回合";
-    }
 
     /// <summary>第二批 handler 工厂</summary>
     public static class SecondBatchHandlerFactory
@@ -519,16 +431,6 @@ namespace CardCore.Attribute.Handlers
                 // 战斗 / 伤害
                 new DealCombatDamageHandler(),
                 new LifeLossHandler(),
-
-                // 特殊
-                // ⚠ 2026-12-26 用户裁定：额外回合 / 心智冻结 / 跳过主要阶段 / 跳过准备阶段 / 跳过结束阶段
-                // 高危、与现有框架有冲突——仅注释；跳过结束阶段表行已删但以下 handler 注册与运行时行为暂留。
-                new TakeExtraTurnHandler(),
-                new SkipTurnHandler(),
-                // 阶段D（2026-10-31）EffectType 唯一化：跳过三相位新型别名注册（同一 handler 分派）
-                new SkipTurnHandler { OverrideEffectType = AtomicEffectType.SkipTurnEnd },
-                new SkipTurnHandler { OverrideEffectType = AtomicEffectType.SkipTurnStandby },
-                new SkipTurnHandler { OverrideEffectType = AtomicEffectType.SkipTurnMain },
             };
         }
     }

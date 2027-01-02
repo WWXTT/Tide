@@ -47,6 +47,8 @@ namespace CardCore
             rejectReason = null;
             if (RejectIfPaused(core, out rejectReason)) return false; // 暂停闸（2026-11-21 通用暂停系统）
             if (core == null || player == null || card == null) { rejectReason = "内部错误：空参数"; return false; }
+            if (EffectEligibility.HasInvalidSpellSpeed(card))
+            { rejectReason = "奇迹效果的基础速度必须为 0"; return false; }
             if (core.TurnEngine.TurnPlayer != player) { rejectReason = "现在不是你的回合"; return false; }
             if (RejectIfTurnLocked(core, player, out rejectReason)) return false; // 操控回合锁闸（2026-11-30）
             if (core.TurnEngine.CurrentPhase?.Phase != PhaseType.Main)
@@ -54,8 +56,9 @@ namespace CardCore
 
             // 反制卡响应闸（E1-1 2026-11-04 定案）：含反制原子的卡**只能走 PlayCardInResponse**
             //（反制=响应绑定栈顶——主阶段空栈发动无响应对象）。引擎拒绝，非仅 UI 藏按钮。
-            // 2026-12-26 三改（连锁修订·核对建议 3）：反制判定**按所选模式**（不再整卡判）——
-            // 「伤害/发动无效」这类普通双模式奇迹选伤害模式在主阶段照常可打（旧整卡判反制把普通模式一并拦了）。
+            // 2026-12-26 三改（连锁修订·核对建议 3）：反制判定**按所选模式**（保留模式级兼容）；
+            // 2026-12-26 六改 D9：所有 NoCompose 原子只能单独制成奇迹（固定单槽 2 速、不能并列/分支/步骤/代价），
+            // 因此合规数据里不再存在「普通模式 + 发动无效」同卡；此模式级判定只作旧数据/响应窗口的兼容分支，不开放新卡面。
             if (ModeHasAtom(card, modeIndex, AtomicEffectType.NegateActivation)
                 || ModeHasAtom(card, modeIndex, AtomicEffectType.NegateEffect))
             { rejectReason = "反制必须响应栈顶（连锁中跟谁发动就反制谁）——主阶段不可直接打出"; return false; }
@@ -110,7 +113,7 @@ namespace CardCore
             bool isSpell = card.IsSpellCard();
 
             // 永久物：战场容量预检（满场不允许发动，SimpleAI 依赖 false 跳过；
-            // 「结算时入场满则失败入墓」由 TryMoveToBattlefield 承担）。
+            // 「结算时入场满则失败进除外区」由 TryMoveToBattlefield 承担）。
             // 2026-12-03 场地概念移除：不再有场地卡容量豁免。
             if (!isSpell && !core.ZoneManager.HasBattlefieldSpace(player))
             { rejectReason = "战场已满（永久物无处入场）"; return false; }
@@ -118,7 +121,7 @@ namespace CardCore
             // 费用预检（不支付——扣费在响应窗口之后的 cast 结算；抉择卡按所选模式取费——先选择再定费用）。
             // 2026-09-14 代价强制：撤销「按最大减免放行」——声明期即按**原价账单**预检，
             // 混付口径与结算一致（同色→灰→黑白，见 ElementPool.CanPayCost）；
-            // 同玩家已声明的施放费用一并计入，防同笔 bank 超发——结算付不出只入墓、不回卷；
+            // 同玩家已声明的施放费用一并计入，防同笔 bank 超发——结算付不出只进除外区、不回卷；
             // 2026-10-16 恢复旧序（回调 10-11「补偿先付垫本卡」）：代价补偿黑/白不预计算垫本卡
             //——CanAffordCast 不虚拟并入，补偿须本卡发动成功、代价强制执行完成后才入账
             var cost = GetCardCost(card, modeIndex, dynamicCounts);
@@ -184,6 +187,8 @@ namespace CardCore
             rejectReason = null;
             if (RejectIfPaused(core, out rejectReason)) return false; // 暂停闸（2026-11-21 通用暂停系统）
             if (core == null || player == null || card == null) { rejectReason = "内部错误：空参数"; return false; }
+            if (EffectEligibility.HasInvalidSpellSpeed(card))
+            { rejectReason = "奇迹效果的基础速度必须为 0"; return false; }
             if (RejectIfTurnLocked(core, player, out rejectReason)) return false; // 操控回合锁闸（2026-11-30）
             if (core.StackEngine.IsEmpty || (core.StackEngine.IsResolving && !core.StackEngine.NestedWindowActive))
             { rejectReason = "响应窗口已关闭（无可响应对象或结算中）"; return false; } // 结算窗在途时放行（2026-12-23 P3）
@@ -195,28 +200,16 @@ namespace CardCore
 
             // 2026-12-26 三改（连锁修订·核对建议 3）：按**当前窗口 + 响应条目 + 优先权 + 所选模式**统一裁决（候选/本地提交/联机意图同口）：
             //  · 结算窗（ResolutionMode）只收「效果无效」模式——普通奇迹/其他模式一律拒绝（旧口只在整卡是反制卡时查）；
-            //  · 普通发动窗：「效果无效」模式不可打（只能结算窗）；「发动无效」与普通模式照常（普通模式仅可响应新声明）；
+            //  · 普通发动窗：「效果无效」模式不可打（只能结算窗）；「发动无效」照常（合规 NoCompose 独立奇迹只有该单模式；普通模式分支仅兼容旧数据）；
             //  · 「无效」只能针对**对方**的条目（旧口可无效自己的效果）；
-            //  · 模式级判定：同一张「伤害/发动无效」奇迹选伤害模式时按普通模式处理。
+            //  · 模式级判定保留兼容；但 D9 之后「发动无效」不能与伤害等别的效果同卡，新合规卡走不到多模式分支。
             bool negateAct = ModeHasAtom(card, modeIndex, AtomicEffectType.NegateActivation);
             bool negateEff = ModeHasAtom(card, modeIndex, AtomicEffectType.NegateEffect);
-            bool negateMode = negateAct || negateEff;
-            bool resolutionWindow = core.StackEngine.ResolutionMode;
-            if (resolutionWindow && !negateEff)
-            { rejectReason = "结算窗只能打出「效果无效」（普通奇迹/发动无效只能在发动时连锁）"; return false; }
-            if (!resolutionWindow && negateEff && !negateAct)
-            { rejectReason = "「效果无效」只能在结算时连锁（等对方效果即将结算的结算窗）"; return false; }
-            if (negateMode)
-            {
-            var top = core.StackEngine.PeekStack();
-            bool topNegatable = top != null && !top.IsSBA && !top.IsPhaseWindow
-            && !top.IsAttackDeclaration && !top.IsGuardDeclaration
-            && !top.IsActivationNegated;
-            if (!topNegatable)
-            { rejectReason = "反制必须响应栈顶（当前栈顶不可反制——系统条目或已被无效）"; return false; }
-            if (top.Controller == player)
-            { rejectReason = "「无效」只能针对对方发动的效果（不能无效自己的条目）"; return false; }
-            }
+            rejectReason = ResponseModeRejectReason(core.StackEngine.PeekStack(), player,
+                core.StackEngine.ResolutionMode, negateAct, negateEff);
+            if (rejectReason != null) return false;
+            if (core.StackEngine.IsPendingCast(card))
+            { rejectReason = "该卡已在施放中"; return false; }
 
             // 规则扩展点（OCP）：出牌限制经注册表询问（响应出牌同样受限，如信息轴锁定）
             if (!RuleHooks.CanPlay(core, player, card, Zone.Hand))
@@ -246,13 +239,10 @@ namespace CardCore
             card._pendingCastFromZone = Zone.Hand; // 回退锚（S3b 后卡留手牌——回退=零移动）
 
             // 重复施放闸（S3b）：卡已在栈上施放中（hand.Contains 恒真失效后的新防线）
-            if (core.StackEngine.GetPendingCastCards(player).Contains(card))
-            { rejectReason = "该卡已在施放中（连锁上待结算——不可二次声明）"; return false; }
-
             if (!core.StackEngine.PushCardCast(card, player, targets, modeIndex, references, dynamicCounts, interaction))
             {
                 // S3b：零移动回退（卡留手牌，Push 失败不动卡）
-                rejectReason = "速度门拒绝（响应卡速度须高于记速器）";
+                rejectReason = "速度门拒绝（响应卡至少 1 速且不低于当前发动速度）";
                 return false;
             }
 
@@ -275,7 +265,7 @@ namespace CardCore
         /// <summary>
         /// 主阶段：将牌库顶的卡当手牌使用（2026-10-29 阶段3b，TopDeckAsHandAura 光环授权——
         /// TopDeckPlaySource/IPlaySource 放行、不限额；声明失败回退回牌库**顶**原位）。
-        /// 打出后牌库顶自动前移（换新虚拟手牌）；结算/入墓/入场照常。
+        /// 打出后牌库顶自动前移（换新虚拟手牌）；结算/进除外区/入场照常。
         /// （旧 PlayCardFromGraveyard 墓地出牌口已随 2026-10-30 归土改版整删——
         /// 归土不再授权墓地施放，IPlaySource 墓地来源无注册即恒拒。）
         /// </summary>
@@ -295,7 +285,20 @@ namespace CardCore
         return false;
     }
 
-    /// <summary>反制卡判定（E1-1 2026-11-04 定案；2026-12-23 P3 拆为 IsNegateActivationCard/IsNegateEffectCard 两口）：
+        /// <summary>候选枚举和实际提交按同一模式、窗口与控制者裁决。</summary>
+        private static string ResponseModeRejectReason(EffectInstance top, Player player,
+            bool resolution, bool negateAct, bool negateEff)
+        {
+            if (resolution && !negateEff) return "结算窗只能打出「效果无效」";
+            if (!resolution && top?.IsAutomaticEntry == true) return "自动效果不开放发动时连锁";
+            if (!resolution && negateEff && !negateAct) return "「效果无效」只能在结算时连锁";
+            if (!negateAct && !negateEff) return null;
+            if (!StackEngine.IsNegatableForResolution(top)) return "当前栈顶不可反制";
+            if (top.Controller == player) return "「无效」只能针对对方发动的效果";
+            return null;
+        }
+
+        /// <summary>反制卡判定（E1-1 2026-11-04 定案；2026-12-23 P3 拆为 IsNegateActivationCard/IsNegateEffectCard 两口）：
         /// 卡的任意可施放效果含 NegateActivation/NegateEffect
         /// 原子——此类卡只能走 PlayCardInResponse（响应绑定栈顶，主阶段 PlayCard 拒绝）。
         /// 与 CardEffectConverter.ContainsAtom 同构的浅扫（Effects+Steps 首层；奖励原子不扫——
@@ -338,9 +341,9 @@ namespace CardCore
         /// 发动无效=发动时连锁（普通发动窗），效果无效=结算时连锁（结算窗））：
         /// 1. 付费（扣费在响应窗口之后，从 bank 扣）——被「发动无效」打标**照付**（旧 2026-12-02「不付费」口径废止：
         ///    一字之差后果差一整笔费用读不懂——Tide_无效设计检查 P3）；
-        /// 2. cast.IsEffectNegated / cast.IsActivationNegated（任一被打标）→ 移入墓地、跳过效果、费用不退；
-        /// 3. 否则结算卡效果并离开发动区（奇迹入墓 / 永久物入场）。
-        /// 支付失败（窗口内其他支付挤占 bank，不回卷）→ 发动失败入墓。
+        /// 2. cast.IsEffectNegated / cast.IsActivationNegated（任一被打标）→ 移入除外区、跳过效果、费用不退；
+        /// 3. 否则结算卡效果并离开发动区（奇迹进除外区 / 永久物入场）。
+        /// 支付失败（窗口内其他支付挤占 bank，不回卷）→ 发动失败进除外区。
         /// 由 StackEngine 结算整卡施放对象时调用（PlayCard / PlayCardInResponse 声明的消费端）。
         /// </summary>
         internal static async Cysharp.Threading.Tasks.UniTask ResolveCardCastAsync(EffectInstance cast)
@@ -356,7 +359,7 @@ namespace CardCore
             // ① 代价目标存活校验——预选目标响应窗口内全灭/离场/不可指定 → 发动失败，
             //    卡回退声明来源区（手牌路径回手牌），不付费、不执行；
             // ② 先扣卡费（净费=推导费−代价抵扣，已并入 GetCardCost）——现取现用
-            //    （钱包优先消耗+系统自动横置地牌补足）；付不出 → 入墓不回卷；
+            //    （钱包优先消耗+系统自动横置地牌补足）；付不出 → 进除外区不回卷；
             // ③ 代价强制执行（只执行、不发放）。
             // 被「效果无效」/「发动无效」都只跳效果、已付费用与代价不回卷（2026-12-23 P3 两层收敛）。
             var specialCosts = CollectCardSpecialCosts(card);
@@ -398,7 +401,7 @@ namespace CardCore
                 return;
             }
 
-            // 2. 无效（S3a：cast 标记替代 card._isNegated——卡字段 cast 用法退役）：付了但被否定 → 入墓、
+            // 2. 无效（S3a：cast 标记替代 card._isNegated——卡字段 cast 用法退役）：付了但被否定 → 进除外区、
             //    跳过效果、费用不退。发动无效（2026-12-23 起同样照付）与效果无效同路。
             // 发动表演照播（2026-10-20 用户定案：效果无效≠发动无效——费已付，弹体照飞到预选目标；
             // 效果不结算=无伤害/死亡事件，表现层仅飞行+到达）。发动无效自 2026-12-23 起费用照付，
@@ -427,7 +430,7 @@ namespace CardCore
             // 无效已在上游拦截（效果不结算）。手牌序位/效果序位引擎均已退役（后者 2026-10-20 换轴为团结——评估走 OnCardCastSettled，不走此口）。
             BranchEngines.OnCardCastResolved(card, player);
 
-            // 4. 结算：奇迹 → 效果全结算后离区入墓；永久物 → 登记触发式 + 入场
+            // 4. 结算：奇迹 → 效果全结算后离区进除外区；永久物 → 登记触发式 + 入场
             if (card.IsSpellCard())
             {
                 await ResolveSpellEffectsAsync(core, player, card, cast.Targets, cast.ModeIndex, cast, cast.Refs,
@@ -438,7 +441,7 @@ namespace CardCore
                 ResolvePermanentEntry(core, player, card);
             }
 
-            // 成功路径复位回退锚（S3b 收口 2026-11-05）：cast 结算完成（入墓/入场已发生），
+            // 成功路径复位回退锚（S3b 收口 2026-11-05）：cast 结算完成（进除外区/入场已发生），
             // _pendingCastFromZone 使命结束——残留会让下一轮（同卡实例复用/验证器夹具）读到过期来源。
             card._pendingCastFromZone = Zone.None;
 
@@ -564,11 +567,11 @@ namespace CardCore
         /// </summary>
         private static void ResolvePermanentEntry(GameCore core, Player player, Card card)
         {
-            // 发动通过 → 入场（声明期预检已过；满则入墓的兜底在 helper 内）。
+            // 发动通过 → 入场（声明期预检已过；满则进除外区的兜底在 helper 内）。
             // S3b：卡在**来源区**（手牌/牌库顶）——入场起点=真实所在区；EnterSource 显式 CastPlayed
             //（旧口径 fromZone==Activation 派生已废——卡不在 Activation）。
             if (!core.ZoneManager.TryMoveToBattlefield(card, player, card.GetZone(), EnterSource.CastPlayed))
-                return; // 入场失败（满场兜底入墓）
+                return; // 入场失败（满场兜底进除外区）
         }
 
         /// <summary>
@@ -722,7 +725,7 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 结算奇迹的施放效果（经本核心的 EffectExecutor），完成后离开发动区入墓。
+        /// 结算奇迹的施放效果（经本核心的 EffectExecutor），完成后离开发动区进除外区。
         /// 2026-10-15 深夜三类卡改版：奇迹=1~3 个主动效果——施放时弹窗抉择其一（modeIndex=效果序号，
         /// 声明期随 CardPlayEvent 公开），此处只执行所选那条；锚价已并入 cast 账单
         /// （GetCardCost→SpellCastAnchor，付费步统一扣）——skipElementCost:true 防双计。
@@ -758,6 +761,7 @@ namespace CardCore
                 await executor.ExecuteAsync(new EffectInstance
                 {
                     Definition = chosen,
+                    DeathTargets = castEntry?.DeathTargets,
                     // 来源归因定案（2026-09-09 规则②）：所有魔法卡的效果来源=角色（Player）——
                     // 伤害/死亡/指示物/三轨判轨的归因都指向施法者；cast 对象的 Source 仍是卡
                     //（发动区付费/无效裁决/离区依赖它，见 ResolveCardCastAsync）。

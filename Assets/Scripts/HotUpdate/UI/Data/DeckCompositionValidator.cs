@@ -30,8 +30,9 @@ namespace SynergyUI
         {
             public string DeckName;
             public List<string> MissingIds = new List<string>();
-            /// <summary>类型×形状违规（2026-12-26 五改：生物禁一切光环/主动≤1/自动≤1、关键词属性点预算；
-            /// 建筑自动或光环二选一固定1个且禁主动；奇迹1~3主动槽）。</summary>
+            /// <summary>类型×形状违规（2026-12-26 D4：生物禁一切光环、**不设效果数量容量**（主动/自动任意数量，
+            /// 逻辑层不引用 UI 的 3 槽上限）、关键词属性点预算；建筑自动或光环二选一固定1个且禁主动；
+            /// 奇迹1~3主动槽）。</summary>
             public List<string> ShapeErrors = new List<string>();
             /// <summary>衍生物区/槽绑定违规（P9b 2026-10-29：空槽未绑定/绑定不在区/类型不符/区超容
             /// 或重复——不过不可保存）。仅 Check(DeckData) 口径（绑定数据随 DeckData 携带）。</summary>
@@ -132,86 +133,14 @@ namespace SynergyUI
             return report;
         }
 
-        /// <summary>类型×形状校验（2026-12-26 关键词系统改版，与 CardLoader 各 Shape 校验同口径）：
-        /// · 生物**不可挂光环效果**；主动效果至多 1 个、自动效果至多 1 个（不含攻/守系统动作）；
+        /// <summary>类型×形状校验（2026-12-26 D4 修订，与 CardLoader 各 Shape 校验同口径）：
+        /// · 生物**不可挂光环效果**；**不设效果数量容量**——主动/自动任意数量均合法（允许任意混合；
+        ///   UI 制卡上限 3 只属 UI 层，组牌/装载逻辑层不引用、不因数量拒）；
         /// · 建筑**固定只有 1 个效果**——1 个自动效果或 1 个光环效果（二选一）；禁主动；
         /// · 奇迹=1~3 个主动效果、禁内嵌抉择分支（3 槽口径不变）；
         /// · 生物印刷关键词按档位属性点预算校验（KeywordThreshold.BudgetError）。
         /// 返回人读错误串（空=合规）。</summary>
-        public static List<string> CheckShape(CardData card)
-        {
-            var errors = new List<string>();
-            if (card == null) return errors;
-            string name = string.IsNullOrEmpty(card.CardName) ? card.ID : card.CardName;
-        // 2026-12-26：不可组合原子 → 独立奇迹规则（与 CardLoader/卡牌合成保存同源 EffectEligibility.UncombinableMiracleRejectReason）
-        var uncombinableReason = EffectEligibility.UncombinableMiracleRejectReason(card);
-        if (uncombinableReason != null) errors.Add($"{name}：{uncombinableReason}");
-        // 2026-12-26：普通奇迹速度 = 3 − 槽位；不可组合独立奇迹固定 2 速——基础速度 BaseSpeed 必须 0（非法值即拒绝）
-        if (card.Supertype == Cardtype.Spell && card.Effects != null)
-            foreach (var e in card.Effects)
-                if (e != null && e.BaseSpeed != 0)
-                    errors.Add($"{name}：奇迹效果「{e.DisplayName ?? e.Id}」BaseSpeed={e.BaseSpeed} 非法——奇迹速度=3−槽位（不可组合独立奇迹固定 2 速），基础速度必须 0");
-
-            if (card.Supertype == Cardtype.Creature)
-            {
-                bool hasAura = card.ArrowDirections != HexDirection.None
-                               || (card.LinkAuras != null && card.LinkAuras.Count > 0)
-                               || (card.Effects != null && card.Effects.Any(EffectEligibility.IsAuraShape));
-                if (hasAura)
-                    errors.Add($"{name}：生物不可挂光环效果（连接/范围均不再开放）");
-                int active = 0, auto = 0;
-                foreach (var e in card.Effects ?? new List<CardEffectData>())
-                {
-                    if (e == null) continue;
-                    int t = e.TriggerTiming;
-                    if (t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
-                        || t == (int)TriggerTiming.Activate_Response) active++;
-                    else auto++;
-                }
-                if (active > 1) errors.Add($"{name}：生物主动效果至多 1 个（现 {active} 个）");
-                if (auto > 1) errors.Add($"{name}：生物自动效果至多 1 个（现 {auto} 个）");
-                var keywordBudget = CardCore.Attribute.KeywordThreshold.BudgetError(card);
-                if (keywordBudget != null) errors.Add($"{name}：{keywordBudget}");
-            }
-
-            if (card.Supertype == Cardtype.Enchantment)
-            {
-                int effectCount = card.Effects?.Count ?? 0;
-                bool legacyCardAura = effectCount == 0
-                                      && (card.ArrowDirections != HexDirection.None
-                                          || (card.LinkAuras != null && card.LinkAuras.Count > 0));
-                if (effectCount != 1 && !legacyCardAura)
-                    errors.Add($"{name}：建筑固定只能有 1 个自动效果或 1 个光环效果（现 {effectCount} 个）");
-                foreach (var e in card.Effects ?? new List<CardEffectData>())
-                {
-                    int t = e?.TriggerTiming ?? -1;
-                    if (t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
-                        || t == (int)TriggerTiming.Activate_Response)
-                        errors.Add($"{name}：建筑效果「{e.DisplayName ?? e.Id}」为主动效果（建筑只挂自动/光环）");
-                }
-            }
-
-            if (card.Supertype == Cardtype.Spell)
-            {
-                int count = card.Effects?.Count ?? 0;
-                if (count < 1 || count > 3)
-                    errors.Add($"{name}：奇迹须挂 1~3 个主动效果（现 {count} 个）");
-                if (card.Effects != null)
-                {
-                    foreach (var e in card.Effects)
-                    {
-                        int t = e?.TriggerTiming ?? -1;
-                        if (t != (int)TriggerTiming.Activate_Active && t != (int)TriggerTiming.Activate_Instant)
-                            errors.Add($"{name}：奇迹效果「{e.DisplayName ?? e.Id}」须为主动效果");
-                        if (e?.Steps != null)
-                            foreach (var s in e.Steps)
-                                if (s?.choices != null && s.choices.Count > 1)
-                                    errors.Add($"{name}：奇迹效果「{e.DisplayName ?? e.Id}」内嵌抉择分支（modeIndex 已被效果抉择占用）");
-                    }
-                }
-            }
-            return errors;
-        }
+        public static List<string> CheckShape(CardData card) => EffectEligibility.CardShapeErrors(card);
 
         // ======================================== 效果组合合法性（2026-11-13 硬约束） ========================================
 

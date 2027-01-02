@@ -24,11 +24,11 @@ namespace TideSim
     {
         private const int RngSeed = 20261113;
 
-        // 卡 id（赤红预组 / 教学卡表）
-        private const string BloodId = "C_E105FABA";   // 血偿：红3 净费（锚红6−代价红3），对敌方单位 5 伤
-        private const string BombId = "C_5705F9FE";    // 活体炸弹：锚红3−代价红3 = 净 0；参照己方生物当前攻
-        private const string KindlingId = "C_138CE290";// 火苗 2/2 0 费（参照/牺牲位）
-        private const string BigId = "C_FFF2FD83";     // 预组·28 4/5 0 费（更高价值 → 对手代价优先杀它）
+        // 卡 id（存量卡表，费用由当前原子与代价推导）
+        private const string BloodId = "C_E105FABA";   // 血偿：对敌方单位 5 伤
+        private const string BombId = "C_5705F9FE";    // 活体炸弹：参照己方生物当前攻
+        private const string KindlingId = "C_138CE290";// 火苗 2/2（参照/牺牲位）
+        private const string BigId = "C_FFF2FD83";     // 预组·28 4/5（更高价值 → 对手代价优先杀它）
         private const string LandId = "C_11B82155";    // 教学生物·35 地牌载体（tokenType=Red）
         private const string FillerId = "C_DA499FAE";  // 【教学生物·3】 1/1（牌库填充 / 对手场面）
 
@@ -122,13 +122,18 @@ namespace TideSim
             core.Player1.IsAI = true;
             core.Player2.IsAI = true;
             AttachBoard(core);
-            // 受测方=红快攻（炸弹受害者/血偿目标排序都走策略口径），对手=通用策略
-            //（代价选位走「对手视角最大化损失」——真实对局口径）
+            // 炸弹已退出红套，通用排序可能选中己方。此探针固定受害者为对方角色，
+            // 参照与代价仍分别经真实声明和对手排序，避免把 AI 的选敌偏好当作伤害结算规则。
             AiStrategyRegistry.Bind(core.Player1, AiStrategy.RedAggro);
             AiStrategyRegistry.Bind(core.Player2, AiStrategy.General);
-            TargetSelectionService.AiOrder = req => AiStrategy.DispatchOrder(
-                ReferenceEquals(req?.Chooser, core.Player1) ? AiStrategy.RedAggro : AiStrategy.General,
-                core, req?.Chooser, req);
+            TargetSelectionService.AiOrder = req =>
+            {
+                if (req?.PromptAtom == AtomicEffectType.BurstDamage && req.SpecRole == TargetSpecRole.Target)
+                    return req.Candidates.OrderByDescending(e => e == core.Player2).ToList();
+                return AiStrategy.DispatchOrder(
+                    ReferenceEquals(req?.Chooser, core.Player1) ? AiStrategy.RedAggro : AiStrategy.General,
+                    core, req?.Chooser, req);
+            };
             ResponseWindowService.AiResponder = null; // AI 回合驱动不经本探针
 
             var costLines = new List<string>();
@@ -148,7 +153,7 @@ namespace TideSim
                 player = new TutorialSideState
                 {
                     life = 30,
-                    bank = new[] { 0, 3, 0, 0, 0, 0 }, // 3 红：血偿 3 + 活体炸弹净 0 够付
+                    bank = new[] { 0, 3, 0, 0, 0, 0 }, // 固定钱包，实际支付按推导
                     lands = new List<TutorialLandSpec>
                     {
                         new TutorialLandSpec { card = LandId, tokenType = "Red" },

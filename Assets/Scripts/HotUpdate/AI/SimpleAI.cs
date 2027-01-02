@@ -158,6 +158,7 @@ namespace SynergyUI
             // 治疗恢复族
             AtomicEffectType.Heal,
             AtomicEffectType.SummonToken,
+            AtomicEffectType.Revive, // 2026-12-26 D7：复活己方阵亡生物（阵亡档案原格）——有益族目标偏好
             // 回手/回收 2026-12-26 第 1 组整链删除；苏生（ReturnFromGraveyard）2026-12-25 随墓地移除删除
             // 资源族（2026-10-11：Mine 已删；2026-10-23：Photosynthesis 已换 GainAnyElement——
             // 后者 2026-11-09 亦删，牺牲产出归临时元素族——2026-12-23 D1 起为临时灰）
@@ -172,13 +173,11 @@ namespace SynergyUI
             AtomicEffectType.AddCostDownGray, AtomicEffectType.AddCostDownRed,
             AtomicEffectType.AddCostDownBlue, AtomicEffectType.AddCostDownGreen,
             AtomicEffectType.Inspire,
-            AtomicEffectType.GrantDoubleStrike,
             AtomicEffectType.GrantSpellShield,
             AtomicEffectType.GrantLifesteal,
             AtomicEffectType.GrantStealth, AtomicEffectType.GrantConcealed, AtomicEffectType.GrantTaunt,
             AtomicEffectType.GrantDivineShield, AtomicEffectType.GrantOverwhelm, AtomicEffectType.GrantToughness,
             AtomicEffectType.GrantRetaliation,
-            AtomicEffectType.GrantFirstStrike,
             AtomicEffectType.GrantRegeneration, // 警戒（GrantVigilance）2026-12-26 随表删行
 
             AtomicEffectType.GrantIndestructible,

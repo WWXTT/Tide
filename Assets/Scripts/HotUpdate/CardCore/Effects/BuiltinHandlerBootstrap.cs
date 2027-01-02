@@ -52,6 +52,8 @@ namespace CardCore
                 // 第一批补齐 — 卡牌移动 / 牌库
                 new DiscardCardHandler(),
                 new ExileHandler(),
+                // 复活（2026-12-26 D7 新增，绿5）：己方阵亡生物回原格（死亡档案 DeathArchive）
+                new ReviveHandler(),
                 new SearchDeckHandler(),
                 // ShuffleIntoDeck / BounceToTop / BounceToBottom / RecoverToDeck（含旧除外回收）
                 // 已于 2026-12-26 第 1 组整链删除——注册同批退役
@@ -128,10 +130,6 @@ namespace CardCore
 
                 //（充能处理器注册已删：2026-11-05 改版退役、2026-11-15 充能整链删除。）
 
-                // 角色攻击弹药（2026-10-07 角色参战定案，Entity 级）：给角色附加攻击指示物，
-                // 攻击/反击结算后烧除（CounterRules.RemoveHeroAttackAmmo）
-                new AddHeroAttackHandler(),
-
                 // 反疗（2026-10-09，黑2，原名堕落·仅角色，同日放开）：任意有生命单位——
                 // 下一次受到的治疗改写为等量伤害并消耗 1 层（改写口=EntityEffectExtensions.Heal 咽喉）
                 new GrantDepravityHandler(),
@@ -157,7 +155,7 @@ namespace CardCore
                 new SummonTokenHandler(),
 
                 // 元素合成（GainAnyElementHandler）2026-11-09 整链删除：表行/教学条目零消费者
-                //（教学二改挂牺牲送墓产彩）——枚举位/AI 白名单/验证器色表同批清理。
+                //（教学二改挂牺牲直接除外产灰）——枚举位/AI 白名单/验证器色表同批清理。
                 // 资源族 — 成长（2026-10-11：灵气复苏改+1，绿3，各自池可无限重复；2026-10-15 封顶退役）
                 new IncreaseLandCapHandler(),
 
@@ -195,7 +193,7 @@ namespace CardCore
                 EffectHandlerRegistry.Register(new ModifyGameRuleHandler { OverrideEffectType = t });
 
             // 关键词授予处理器不再注册（2026-12-03 定案）：关键词只能由卡面本体（effectIds 直引
-            // Grant 原子，CardLoader 写 Printed 轨）或连接光环 keyword 条目提供；效果层赋予通道
+            // Grant 原子，CardLoader 写 Printed 轨）或建筑光环 keyword 条目提供；效果层赋予通道
             // 已在 CardEffectConverter/CardLoader/EffectEligibility 三处封死，运行时无 Grant 入口。
 
             // 注册第二批规则原语处理器（状态/控制/净化/战斗/特殊）

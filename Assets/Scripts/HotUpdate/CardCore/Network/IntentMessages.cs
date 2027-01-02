@@ -17,6 +17,18 @@ namespace CardCore.Network
     /// 2026-10-28 旧案「位置权威=客户端表现层、选格钉 NetCellPins」随之退役为快照无坐标时的
     /// fallback（详见 网络协议.md v19）。</summary>
     [MemoryPackable]
+    public partial class MsgIntentDefense
+    {
+        // 只传 Unit 开启印刷姿态。同时指定预警来源和受击者即为预约援护。
+        [MemoryPackOrder(TagTable.MsgIntentDefense_Unit)]
+        public NetEntityRef Unit;
+        [MemoryPackOrder(TagTable.MsgIntentDefense_Charger)]
+        public NetEntityRef Charger;
+        [MemoryPackOrder(TagTable.MsgIntentDefense_Victim)]
+        public NetEntityRef Victim;
+    }
+
+    [MemoryPackable]
     public partial class MsgIntentPlayCard
     {
         [MemoryPackOrder(TagTable.MsgIntentPlayCard_CardRuntimeId)]
@@ -99,6 +111,7 @@ namespace CardCore.Network
         [MemoryPackOrder(TagTable.MsgIntentActivateEffect_Targets)]
         public NetEntityRef[] Targets;
 
+        /// <summary>保留线字段。单位主动效果不可自行提速，必须填 0。</summary>
         [MemoryPackOrder(TagTable.MsgIntentActivateEffect_PaidBoost)]
         public int PaidBoost;
 
@@ -110,7 +123,7 @@ namespace CardCore.Network
     // MsgIntentActivateHeroSkill 已随 2026-12-25 定稿版移除角色技能系统删除（协议 v22；号位 112 留空不复用）
 
     /// <summary>移动（2026-12-25 定稿版体力规则·基础动作，协议 v22）：主阶段消耗 1 点体力将己方战场生物
-    /// 移动到相邻 1 格空位（含跨中线镜像配对格）。合法性单源 GameActions.MoveUnit → MoveUnitRules.TryMove。</summary>
+    /// 移动到相邻 1 格空位。合法性单源 GameActions.MoveUnit → MoveUnitRules.TryMove。</summary>
     [MemoryPackable]
     public partial class MsgIntentMoveUnit
     {
@@ -124,9 +137,7 @@ namespace CardCore.Network
         public int CellZ;
     }
 
-    /// <summary>蓄力宣言（2026-12-25 定稿版「蓄力预警」，协议 v22）：主阶段消耗 1 点体力向锁定格宣言蓄力
-    ///（须持破建筑/横扫/贯穿；锁格范围 2 步、锁格不锁人）；至下回合己方准备阶段自动结算。
-    /// 合法性单源 ChargeSystem.CanDeclareCharge。</summary>
+    /// <summary>己方主阶段花一体锁定相邻格，固定重击、穿刺或横扫。由 ChargeSystem 判定并在下次己方准备结算。</summary>
     [MemoryPackable]
     public partial class MsgIntentDeclareCharge
     {

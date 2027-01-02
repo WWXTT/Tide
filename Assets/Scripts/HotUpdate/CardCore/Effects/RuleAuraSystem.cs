@@ -220,7 +220,7 @@ namespace CardCore
         // ---- 规则短名（str 合法值——与原子表规则光环族行对应；2026-10-04 光环改造后 9 行） ----
         public const string ElementConversion = "ElementConversion"; // 三相仪典
         public const string BloodPact = "BloodPact";                 // 血偿仪典（2026-10-04 改造：己方回合角色受伤→对手角色承担）
-        public const string HealOverflow = "HealOverflow";           // 丰盈仪典（2026-10-04 改造：回复溢出→生命上限+1）
+        public const string HealOverflow = "HealOverflow";           // 旧丰盈仪典的兼容键。溢出已并入基础治疗。
         public const string DamageCap = "DamageCap";                 // 离散仪典（2026-10-04 蚕褪改版：单次伤害>5→5、<5→3；短名承袭存量卡数据）
         // 窥渊仪典（LockRevealed：回合末随机展示对手手牌+锁定）2026-11-02 用户定案整链删除——
         // 常量/枚举位/类型映射/回合末结算块/GameCore 调用点/合成器映射同批退役
@@ -477,17 +477,9 @@ namespace CardCore
             return side != null && RuleAuraSystem.ScopeHits(HealInversion, side);
         }
 
-        /// <summary>满血治疗仍有实得（2026-11-02 跨极性满血豁免）：反疗改写（放血仪典/反疗指示物
-        ///——治疗转伤害）或丰盈溢出（满血回复溢出→生命上限+1、当前+1，Heal 咽喉同口径）。
-        /// 消费方：TargetFilterSystem.DamagedFilter 与 CostPayability.IsHealChangeable——两极性
-        /// 光环任一命中，满血单位即合法治疗目标（治疗恒非白嫖）。同侧并存时 Heal 咽喉反疗优先，
-        /// 但本查询只判「治疗会不会有实得」，两支任一为真即真。</summary>
+        /// <summary>反疗会转伤害。其余满血目标仅在能获得生命上限指示物时有实得。</summary>
         public static bool IsHealMeaningfulAtFullHp(Entity target)
-        {
-            if (IsHealInverted(target)) return true;
-            var side = target is Player p ? p : (target as Card)?.GetController();
-            return side != null && RuleAuraSystem.ScopeHits(HealOverflow, side);
-        }
+            => target != null && (IsHealInverted(target) || !Attribute.InsulatorRules.IsActive(target));
 
         // 重入闸：改写产生的伤害若再触发治疗（吸血等回环），嵌套治疗不再改写——封死自递归
         private static bool _inHealRewrite;

@@ -581,9 +581,9 @@ namespace CardCore.Editor
         /// 牺牲原子端到端（2026-11-19 P0 无域化）：①表行锚=0费 Pol=0、**无 Domain/TargetKinds**
         ///（候选域不在行——写死在 NoDomainTargetScopes 白名单：己方战场:生物/建筑+己方元素池:卡，
         /// Prefix 行模式，与 LAE/声明期闸同源）；②候选域=白名单域串产轴解析（对手单位不入候选）；
-        /// ③行为：目标卡**规则送除外区**（非效果死亡：不发 CardDestroyEvent，不灭无从拦），
-        /// 每张按归属者 +1 临时灰元素（2026-12-23 D1 前为万能彩）；地牌先出池再入除外区。
-        /// 数量档由解析层选定，handler 逐目标送除外区（不再自建弹窗/自收集候选）。
+        /// ③ 牺牲直接除外，不记档，不触发死亡，不灭不能拦截。
+        /// 每张按归属者 +1 临时灰元素（2026-12-23 D1 前为万能彩）。
+        /// 数量档由解析层选定，handler 逐目标送阵亡档案（不再自建弹窗/自收集候选）。
         /// </summary>
         private static void TestSacrificeAtom(GameCore core, Player p1, Player p2)
         {
@@ -636,7 +636,7 @@ namespace CardCore.Editor
                 ElementPool = core.ElementPool,
             };
 
-            // ---- 3. 行为：目标卡规则送除外区（非死亡；不灭无从拦）——每张按归属者 +1 临时灰元素（D1 前为彩） ----
+            // ---- 3. 行为（D7）：目标卡普通死亡入阵亡档案（不走除外区）；发 CardDestroyEvent；每张 +1 临时灰 ----
             int seq = 0;
             Card Spawn(Player owner, int power, int life, params string[] keywords)
             {
@@ -686,7 +686,7 @@ namespace CardCore.Editor
                    && !rowCandidates.Contains(foeUnit) && !rowCandidates.Contains(foeEnchant),
                    "牺牲候选域：己方生物/建筑/池内地牌入候选，对手单位不入（无域白名单轴=己方三区，2026-11-19 P0）");
 
-            // 行为：目标卡规则送除外区（非死亡；不灭无从拦）——每张按归属者 +1 临时灰元素（D1 前为彩）
+            // 行为（D7）：目标卡普通死亡入阵亡档案 Zone.Graveyard——每张按归属者 +1 临时灰元素（D1 前为彩）
             var atom = new CardCore.AtomicEffectInstance { Type = AtomicEffectType.Sacrifice, Value = 1 };
             var execCtx = new EffectExecutionContext
             {
@@ -707,14 +707,17 @@ namespace CardCore.Editor
             Assert(!mine.IsAlive && core.ZoneManager.IsCardInZone(mine, p1, Zone.Exile)
                    && !mineEnchant.IsAlive && core.ZoneManager.IsCardInZone(mineEnchant, p1, Zone.Exile)
                    && core.ZoneManager.IsCardInZone(land, p1, Zone.Exile)
+                   && !CardCore.Attribute.DeathArchive.HasRecord(mine)
+                   && !CardCore.Attribute.DeathArchive.HasRecord(mineEnchant)
+                   && !CardCore.Attribute.DeathArchive.HasRecord(land)
                    && !core.ZoneManager.GetCards(p1, Zone.ElementPool).Contains(land)
                    && !core.ElementPool.GetPool(p1).PooledCards.Any(pc => pc.SourceCard == land),
-                   "牺牲：目标卡全部规则送除外区（生物/建筑/地牌先出池——非死亡路径）");
-            Assert(sacDestroyEvents == 0, "牺牲非死亡：全批不发 CardDestroyEvent（死亡时点/消灭替代/击杀统计不触发）");
+                   "牺牲后生物、建筑、地牌均直接除外，地牌离开元素池");
+            Assert(sacDestroyEvents == 0, $"牺牲不应发死亡事件，实际 {sacDestroyEvents} 条");
             Assert(core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) == anyP1 + 3,
-                   $"牺牲入账：每送入除外区一张 +1 临时灰元素（D1 前为彩；3 张 = +3；实际 {core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) - anyP1}）");
+                   "牺牲每张卡产生一点临时灰");
 
-            // ---- 3b. 不灭无从拦（非死亡路径）：己方不灭单位照样规则送除外区 ----
+            // 不灭仅拦截消灭和摧毁。
             var indestructible = Spawn(p1, 3, 3, Attribute.KeywordRules.Indestructible);
             var sacCtx2 = new EffectExecutionContext
             {
@@ -726,12 +729,13 @@ namespace CardCore.Editor
             };
             int anyP1b = core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1);
             Assert(CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(atom, sacCtx2), "牺牲原子执行（目标=己方不灭单位）");
-            Assert(!indestructible.IsAlive && core.ZoneManager.IsCardInZone(indestructible, p1, Zone.Exile),
-                   "牺牲：不灭无从拦——规则送除外区非死亡，不灭/复生不拦");
+            Assert(!indestructible.IsAlive && core.ZoneManager.IsCardInZone(indestructible, p1, Zone.Exile)
+                   && !CardCore.Attribute.DeathArchive.HasRecord(indestructible),
+                   "不灭不能阻止牺牲直接除外");
             Assert(core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) == anyP1b + 1,
                    "牺牲不灭入账：送入除外区同计 +1 临时灰元素（D1 前为彩）");
 
-            // ---- 3c. 多目标：数量档由解析层选定，handler 逐目标送除外区（Value 不再驱动自选）----
+            // ---- 3c. 多目标：数量档由解析层选定，handler 逐目标直接除外（Value 不再驱动自选）----
             var u1 = Spawn(p1, 1, 1);
             var u2 = Spawn(p1, 1, 1);
             var multiCtx = new EffectExecutionContext
@@ -748,8 +752,9 @@ namespace CardCore.Editor
                    "牺牲原子多目标执行（value=2·目标 2 个单位）");
             Assert(!u1.IsAlive && !u2.IsAlive
                    && core.ZoneManager.IsCardInZone(u1, p1, Zone.Exile)
-                   && core.ZoneManager.IsCardInZone(u2, p1, Zone.Exile),
-                   "牺牲多目标：逐目标全部送除外区（落点由解析层选定，handler 不再自收集候选）");
+                   && core.ZoneManager.IsCardInZone(u2, p1, Zone.Exile)
+                   && !CardCore.Attribute.DeathArchive.HasRecord(u1) && !CardCore.Attribute.DeathArchive.HasRecord(u2),
+                   "牺牲多目标逐张除外，不记档");
             Assert(core.ElementPool.GetAvailableManaCount(ManaType.Gray, p1) == anyP1c + 2,
                    "牺牲多目标入账：2 个单位 = +2 临时灰元素（D1 前为彩）");
 
@@ -1167,9 +1172,9 @@ namespace CardCore.Editor
                 },
             };
 
-            // ---- 1. 一回合多次档：生物/建筑都可挂（生物触发横置、建筑扣耐久）；奇迹拒 ----
+            // ---- 1. 一回合多次档：生物/建筑都可挂（生物触发耗体、建筑扣耐久）；奇迹拒 ----
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, multiDef) == null,
-                   "P9-1 一回合多次时机（抽牌）挂生物：过（每次触发横置，横置即限频）");
+                   "P9-1 一回合多次时机（抽牌）挂生物：过（每次触发耗体，体力限频）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, multiDef) == null,
                    "P9-1b 一回合多次时机挂建筑：过（每次触发扣固定表值耐久，默认 1，耐久归零销毁）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Spell, multiDef) != null,
@@ -1184,10 +1189,10 @@ namespace CardCore.Editor
                 },
             };
             Assert(SynergyUI.CardComposerScreen.HostRejectReason(Cardtype.Creature, repeatGraph) == null,
-                   "P9-1d 合成器候选分区谓词：一回合多次图可进生物候选（2026-12-03 生物横置限频）");
+                   "P9-1d 合成器候选分区谓词：一回合多次图可进生物候选（2026-12-03 生物体力限频）");
             // 生物动作族（攻击/守卫/横置/重置）：一回合一次档，只有生物可挂
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, tapDef) == null,
-                   "P9-1e 攻击（生物动作族）挂生物：过（一回合一次 ×1，横置限频）");
+                   "P9-1e 攻击（生物动作族）挂生物：过（一回合一次 ×1，体力限频）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, tapDef) != null,
                    "P9-1e2 攻击（生物动作族）挂建筑：拒（建筑不横置、不宣言攻击）");
             Assert(CardCore.EffectEligibility.HostCanTakeTiming(Cardtype.Creature, TriggerTiming.OnAttack)
@@ -1197,7 +1202,7 @@ namespace CardCore.Editor
             // 引擎载荷（2026-12-03）：生物/建筑都可挂——生物按自动效果横置、建筑按耐久支付
             var engineReject = CardCore.EffectEligibility.RejectReason(Cardtype.Creature, engineDef);
             Assert(engineReject == null,
-                   $"P9-1f 引擎载荷挂生物：过（每次奖励触发横置——实际 {engineReject ?? "过"}）");
+                   $"P9-1f 引擎载荷挂生物：过（每次奖励触发耗体——实际 {engineReject ?? "过"}）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, engineDef) == null,
                    "P9-1f2 引擎载荷挂建筑：过（耐久买次数）");
             // ---- 1b. 档位制：双宿主 / 稀有档 / 一回合一次高频锚点 / OnTurnStart 解禁 ----
@@ -1225,13 +1230,13 @@ namespace CardCore.Editor
                    && CardCore.EffectEligibility.HostCanTakeTiming(Cardtype.Enchantment, TriggerTiming.OnTurnStart),
                    "P9-1j OnTurnStart 一回合一次：生物/建筑可挂、奇迹拒（2026-11-14 解禁——与准备阶段并列）");
 
-            // ---- 2. 一次性触发（登场=施放即结算的一次性形态）三种卡型都通过 ----
+            // 登场是永久物触发，奇迹只挂主动效果。
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, onceDef) == null
                    && CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, onceDef) == null
-                   && CardCore.EffectEligibility.RejectReason(Cardtype.Spell, onceDef) == null,
-                   "P9-2 一次性触发（登场）挂生物/建筑/奇迹三卡型都通过");
+                   && CardCore.EffectEligibility.RejectReason(Cardtype.Spell, onceDef) != null,
+                   "P9-2 登场触发只可挂生物或建筑");
 
-            // ---- 3. 关键词挂奇迹 → 拒（生物/建筑印刷位不受影响）----
+            // 印刷关键词与效果主干分离，三种宿主的效果均不可授予关键词。
             var kwRow = CardCore.Attribute.AtomicEffectTable.GetAll()
                 .FirstOrDefault(r => CardCore.ComposerCatalog.HasMountBit(r, CardCore.MountKind.Keyword));
             CardCore.AtomicEffectType kwType = CardCore.AtomicEffectType.DrawCard;
@@ -1250,7 +1255,7 @@ namespace CardCore.Editor
                    && CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, kwDef) != null,
                    "P9-3b 关键词挂生物/建筑：同样拒（2026-12-03 只允许卡面本体/连接光环）");
 
-            // ---- 3c. 范围光环开放生物载体（2026-12-03 用户定案）+ 构筑限量同口 ----
+            // ---- 3c. 范围与连接光环只可挂建筑 ----
             // 表 EffectType 列尚未全量翻新（2026-12-03 实测仍=ModifyGameRule，str 承载规则短名）——
             // 取任一 RuleAura 行，夹具按旧共享型 + str=规则短名构造（与合成器过渡口径一致）。
             var fieldAuraRow = CardCore.Attribute.AtomicEffectTable.GetAll()
@@ -1262,22 +1267,20 @@ namespace CardCore.Editor
                                        fieldAuraRow.EnumName, out fieldAuraType);
             Assert(fieldAuraParsed, "P9-11 前置：范围光环行 EnumName 可解析");
             var fieldAuraDef = Def(TriggerTiming.OnPlay, fieldAuraType);
-            Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, fieldAuraDef) == null,
-                   "P9-11 范围光环挂生物：过（2026-12-03 开放生物载体；载体离场/被无效即失效）");
+            Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, fieldAuraDef) != null,
+                   "P9-11 范围光环挂生物：拒");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, fieldAuraDef) == null,
                    "P9-11b 范围光环挂建筑：过（原载体）");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Spell, fieldAuraDef) != null,
                    "P9-11c 范围光环挂奇迹：拒（奇迹不驻场）");
-            // 连接光环 2026-12-13 开放生物载体（用户定案「光环可放生物和建筑上」）：auraShape=true 且无
-            // 规则光环原子 → 生物/建筑都过；奇迹仍拒
             var linkAuraProbe = Def(TriggerTiming.OnPlay, CardCore.AtomicEffectType.DealDamage);
-            Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, linkAuraProbe, auraShape: true) == null,
-                   "P9-11d 连接光环挂生物：过（2026-12-13 连接光环开放生物载体——旧「专属建筑」口径作废）");
+            Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Creature, linkAuraProbe, auraShape: true) != null,
+                   "P9-11d 连接光环挂生物：拒");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Enchantment, linkAuraProbe, auraShape: true) == null,
                    "P9-11e 对照：连接光环挂建筑：过");
             Assert(CardCore.EffectEligibility.RejectReason(Cardtype.Spell, linkAuraProbe, auraShape: true) != null,
-                   "P9-11e2 对照：连接光环挂奇迹：拒（奇迹不驻场——光环开放只到生物/建筑）");
-            // 合成器候选分区谓词（HostRejectReason）：连接光环图可进生物候选、仍挡在奇迹候选外
+                   "P9-11e2 对照：连接光环挂奇迹：拒（奇迹不驻场）");
+            // 合成器候选分区谓词（HostRejectReason）：生物和奇迹都不可选光环图
             var linkAuraGraph = new SynergyUI.EffectGraphData("P9连接光环")
             {
                 header = new CardEffectData
@@ -1288,8 +1291,8 @@ namespace CardCore.Editor
                     LinkAuras = new List<LinkAuraData> { new LinkAuraData { stat = "Power", value = 2 } },
                 },
             };
-            Assert(SynergyUI.CardComposerScreen.HostRejectReason(Cardtype.Creature, linkAuraGraph) == null,
-                   "P9-11f 合成器候选分区谓词：连接光环图可进生物候选（2026-12-13——旧口径被挡进隐藏段）");
+            Assert(SynergyUI.CardComposerScreen.HostRejectReason(Cardtype.Creature, linkAuraGraph) != null,
+                   "P9-11f 合成器候选分区谓词：连接光环图不可进生物候选");
             Assert(SynergyUI.CardComposerScreen.HostRejectReason(Cardtype.Spell, linkAuraGraph) != null,
                    "P9-11g 合成器候选分区谓词：连接光环图仍挡在奇迹候选外");
             // 卡组构筑限量：生物/建筑载体同光环同键（与「唯一」门共用 DeckUniqueSlots 检测法）
@@ -1323,8 +1326,7 @@ namespace CardCore.Editor
                    "P9-12b 生物/建筑同名范围光环同键——卡组构建用该键发添加警告（不再是硬限；与唯一门同口）");
             Assert(creatureSlots.Count == 1 && CardCore.ComposerCatalog.IsAuraSlot(creatureSlots[0].Key),
                    "P9-12c 范围光环键被 IsAuraSlot 识别——保存/联机提交按警告制放行");
-            // 范围光环属性降低条目（LinkAuras.scope>0）与连接光环条目（scope=0）生物都可挂
-            //（连接光环 2026-12-13 开放——旧「scope=0 仍拒」断言翻转），且都照常计价
+            // 生物不能挂范围或连接光环。保留旧数据的独立计价断言，便于修订旧卡。
             var fieldStatCreature = new CardData
             {
                 ID = "VERIFY_P9_AURA_STAT", CardName = "范围光环属性降低生物夹具",
@@ -1334,8 +1336,8 @@ namespace CardCore.Editor
                     new LinkAuraData { stat = "Power", value = -1, scope = 3 },
                 },
             };
-            Assert(SynergyUI.DeckCompositionValidator.CheckShape(fieldStatCreature).Count == 0,
-                   "P9-13 生物范围光环属性降低条目（scope=3）：形状校验过");
+            Assert(SynergyUI.DeckCompositionValidator.CheckShape(fieldStatCreature).Any(e => e.Contains("生物不可挂光环")),
+                   "P9-13 生物范围光环属性降低条目（scope=3）：构筑拒绝");
             Assert(CardCore.CardCostService.LinkAuraPriceOf(fieldStatCreature) > 0f,
                    "P9-13a 生物范围光环属性降低条目：照常计价（不因生物宿主白送）");
             var linkAuraCreature = new CardData
@@ -1348,8 +1350,8 @@ namespace CardCore.Editor
                     new LinkAuraData { stat = "Power", value = 2, scope = 0 },
                 },
             };
-            Assert(SynergyUI.DeckCompositionValidator.CheckShape(linkAuraCreature).Count == 0,
-                   "P9-13b 生物连接光环条目（scope=0）：形状校验过（2026-12-13 连接光环开放生物载体——旧「仍拒」断言翻转）");
+            Assert(SynergyUI.DeckCompositionValidator.CheckShape(linkAuraCreature).Any(e => e.Contains("生物不可挂光环")),
+                   "P9-13b 生物连接光环条目（scope=0）：构筑拒绝");
             Assert(CardCore.CardCostService.LinkAuraPriceOf(linkAuraCreature) > 0f,
                    "P9-13c 生物连接光环条目：照常计价（不因生物宿主白送——旧「生物跳过箭头档」口径作废）");
             // 同条目生物/建筑同价：计价链不看载体卡型
@@ -1472,7 +1474,7 @@ namespace CardCore.Editor
                    && System.Math.Abs(MountOf(TimingDef(TriggerTiming.OnBlockDeclare), Cardtype.Creature) - 1f) < 1e-4f
                    && System.Math.Abs(MountOf(TimingDef(TriggerTiming.OnTap), Cardtype.Creature) - 1f) < 1e-4f
                    && System.Math.Abs(MountOf(TimingDef(TriggerTiming.OnUntap), Cardtype.Creature) - 1f) < 1e-4f,
-                   "P9-5b 生物动作族（攻/守/横置/重置）全部 f=1（一回合一次档，2026-11-14）");
+                   "P9-5b 生物动作族（攻/守/耗体/恢复体力）全部 f=1（一回合一次档，2026-11-14）");
 
             // ---- 6. 历史次数档 limit=2/3/-1 无运行时限流（同回合全部入栈）----
             // 宿主=建筑（2026-12-03）：建筑耐久买次数，2 发/档 × 3 档取 12 点耐久；
@@ -1518,7 +1520,7 @@ namespace CardCore.Editor
             GameActions.DrainStack(core);
             queue.AddPendingEffect(MakeAutoTrigger(creatureDef, creature, p1));
             core.StackEngine.ProcessTriggeredEffects();
-            Assert(core.StackEngine.StackSize == 0, "P9-6b3 已横置：新事件被挡（横置即限频）");
+            Assert(core.StackEngine.StackSize == 0, "P9-6b3 已横置：新事件被挡（体力限频）");
             creature.Untap();
             queue.AddPendingEffect(MakeAutoTrigger(creatureDef, creature, p1));
             core.StackEngine.ProcessTriggeredEffects();
@@ -1539,9 +1541,9 @@ namespace CardCore.Editor
         }
 
         /// <summary>内容审计（**2026-12-03 大改**）：教学/预组+训练全表——
-        /// 生物可挂全部触发时机（含一回合多次/引擎载荷，触发即横置限频）；
-        /// 唯一宿主闸=建筑 + 生物动作族（攻/守/横置/重置 4 值）→ Error。
-        /// 与装载期 CardLoader.ValidateCreatureShape / ValidateEnchantShape 同口径，命中点名。
+        /// 生物可挂全部触发时机（含一回合多次/引擎载荷，触发即体力限频）；
+        /// 唯一宿主闸=建筑 + 生物动作族（攻/守/耗体/恢复体力 4 值）→ Error。
+        /// 与装载期 EffectEligibility.CardShapeErrors 同口径，命中点名。
         /// 附「时机×生物/建筑可挂」矩阵打印（CreatureCanTakeTiming / IsTapAnchoredTiming 单源）。</summary>
         private static void AssertHostTimingAudit()
         {
@@ -1572,11 +1574,11 @@ namespace CardCore.Editor
                         if (t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
                             || t == (int)TriggerTiming.Activate_Response)
                             continue;
-                        // 2026-12-03：生物触发时机全开（横置限频）——不再有「生物+一回合多次」违规面。
+                        // 2026-12-03：生物触发时机全开（体力限频）——不再有「生物+一回合多次」违规面。
                         // 建筑 + 生物动作族 4 值
                         if (enchant && CardCore.EffectEligibility.IsTapAnchoredTiming((TriggerTiming)t))
                             hits.Add($"{label} {(string)c["cardName"]}({(string)c["id"]}) 效果 {id} timing={(TriggerTiming)t}"
-                                     + "——建筑+生物动作族（攻/守/横置/重置）");
+                                     + "——建筑+生物动作族（攻/守/耗体/恢复体力）");
                     }
                 }
             }
@@ -1591,7 +1593,7 @@ namespace CardCore.Editor
 
             // ---- 「时机×宿主」可挂矩阵（CreatureCanTakeTiming / 建筑=!生物动作族 单源） ----
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine("[P9-7b 时机×宿主矩阵]（2026-12-03：生物=全部触发时机 ✓〔触发横置〕；"
+            sb.AppendLine("[P9-7b 时机×宿主矩阵]（2026-12-03：生物=全部触发时机 ✓〔触发耗体〕；"
                           + "建筑=非生物动作族；主动三档不经本闸；每回合≈=Expected 留档值）");
             foreach (TriggerTiming t in System.Enum.GetValues(typeof(TriggerTiming)))
             {

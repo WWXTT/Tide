@@ -293,20 +293,16 @@ namespace CardCore.Network
 
         /// <summary>
         /// 向自身回环发起一个 NetClientBrain 客户端（独立线程）：JoinRoom 任意空位 →
-        /// 卡组=本地卡表前 30 张非重复（与 NetClientHost.Main 同口径）→ 锁步打到终局。
+        /// 卡组=本地卡表中合规的最低张数非重复（与 NetClientHost.Main 同口径）→ 锁步打到终局。
         /// 对房间而言它就是一个普通 TCP 客户端，走完整握手与校验。
         /// </summary>
         private void SpawnAiFiller(string nickname)
         {
-            // 2026-10-22 三套主题卡组迁教学：玩家池（LoadPlayPool）可为空（主题卡全带 tags=教学）——
-            // 空时回落全池前 30 张（教学卡已并入全池）。本类在 TideServer 共享编译（CardCore 目录），
-            // 不得引用 UI 层 DeckCatalog。
-            var pool = SynergyUI.CardCatalog.LoadPlayPool();
-            if (pool.Count == 0) pool = SynergyUI.CardCatalog.LoadAll();
-            var deckIds = pool.Select(c => c.ID).Distinct().Take(40).ToArray(); // 2026-12-25 定稿版：卡组下限 40
-            if (deckIds.Length == 0)
+            // 回环对手也必须满足最低张数、卡池合法性及整组唯一性。
+            var deckIds = CardCore.Network.NetPresetDecks.FallbackDeck();
+            if (deckIds == null)
             {
-                _log?.Invoke("[NetLobby] AI 填位失败：本地卡表为空");
+                _log?.Invoke("[NetLobby] AI 填位失败：没有通过校验的备用卡组");
                 return;
             }
             var name = string.IsNullOrEmpty(nickname) ? $"AI-{++_aiCounter}" : nickname;

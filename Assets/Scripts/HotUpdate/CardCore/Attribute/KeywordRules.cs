@@ -62,25 +62,11 @@ namespace CardCore.Attribute
         ///（战斗伤害照常结算，实际落定 &gt;0 且目标为生物 → DeathRules.TryKill 消灭口径，不灭可拦；
         /// 对角色照常落血）。表行 20c06d52（原 Poison 原子行）改挂 GrantVenom。</summary>
         public const string Venom = "Venom";
-        /// <summary>重甲（原巨构；2026-12-26 更名并收窄；运行时 id 仍 Spellban、原子表行 6c38edaa ID 冻结沿用）：
-        /// 持有者受到的**普通攻击**（战斗伤害且非重型攻击）固定变为 1；重型攻击（重击）与效果伤害不受影响
-        ///（amount&gt;1 才触发；钳口=ApplyDamage 守护改写之后、延时保护/易损/防护层之前）。
-        /// 关键词目录=GrantSpellban；效果层赋予通道已删（只走卡面本体）。</summary>
+        /// <summary>重甲。非重击战斗正伤害至多 1。重击穿透，对重甲按一倍计。建筑固有，生物按最大生命预算。</summary>
         public const string Spellban = "Spellban";
-        /// <summary>无实体（2026-12-03 新增，绿8 关键词表行 78d75f5e·GrantIncorporeal）：
-        /// 持有者受到的**战斗伤害**为 0（效果伤害照常结算）。改写口=ApplyDamage 守护改写之后
-        ///（先于巨构钳 1——战斗路径先清零，双持有按 0 收口）、延时保护/防护层之前；全免提前
-        /// 出管线（击杀/吸血/系命/报复/剧毒全链不触发）。授予口=GrantIncorporeal（Specs）。</summary>
+        /// <summary>无实体免疫战斗伤害。印刷价和属性档位待配置。</summary>
         public const string Incorporeal = "Incorporeal";
-        /// <summary>绝缘体（2026-10-31，绿3 表行 764236ed）：持有单位不受指示物的效果影响——
-        /// 2026-11-09 用户定案全量口径「能加，但效果无效」：①层照常落账（毒素/冻结/沉默/护甲/
-        /// 圣盾/保护/失效/沉睡… UI 可见、铭刻同沾、事件报真实增量），效果判定走效果口径读数
-        /// EntityEffectExtensions.GetEffectiveCounterCount（绝缘体单位=0）；②失效/沉睡=死层：
-        /// 层照常落账并正常倒数，但不耗体、不拦恢复体力、不压自动/主动（SuppressRules.IsAutoSuppressed
-        /// 对绝缘体恒 false，正反序一致——先失效后获绝缘同样作废）；③StatKind 属性类（攻/血/±1，
-        /// 加时回写式）添加即清零=属性变化不发生（回写账目不漂移）；④System 指示物豁免；
-        /// ⑤压制面限战场单位（手牌卡不拦费用指示物）；⑥生效判定=InsulatorRules.IsActive
-        ///（只读本体关键词，不读压制读数——防 GetEffectiveCounterCount↔HasKeyword 递归）。</summary>
+        /// <summary>绝缘拒绝游戏指示物，保留系统状态、直接伤害与维修。建筑固有。</summary>
         public const string Insulator = "Insulator";
         /// <summary>病原体（2026-10-31 复活改版，绿5 表行「病原体」）：持有者**实际受到伤害**时
         /// 对伤害来源附加 1 层毒素指示物（CounterRules.ToxinCounter——来源回合末发作：
@@ -102,16 +88,11 @@ namespace CardCore.Attribute
         public const string Lifelink = "Lifelink";
         // 警戒（Vigilance）、突袭（Rush）、强袭（Assault）、不可指定（Untargetable）已于 2026-12-26
         // 随关键词表删行清除（常量/枚举/Grant 映射/色表/战斗分支同批移除）。
-        /// <summary>重型蓄力系（2026-12-26：重击/横扫/贯穿，需蓄力 1 回合锁格预警发动）：
-        /// 重击=锁定格单体，无视重甲减伤；横扫=锁定格及其相邻左右4格；贯穿=锁定格及其后方1格。
-        /// 行为口=ChargeSystem（主阶段耗体宣言→下回合己方准备阶段自动结算）。</summary>
+        /// <summary>旧卡识别键。重击、横扫、穿刺由 AttackStyle 表示，命中格由 ChargeSystem 计算。</summary>
         public const string Siege = "Siege";
         public const string Sweep = "Sweep";
         public const string Pierce = "Pierce";
-        /// <summary>重型装甲（**2026-12-26 三改**·用户定案：原「建筑减伤」关键词更名；「建筑」是卡的类型名）：
-        /// **所有战场建筑固定拥有**（不占效果槽、不写入 `_keywords`、不设属性门槛、不在原子表另立 Grant 行）——
-        /// 常规生物的即时普通攻击对其单次伤害钳制为 1；蓄力重击与效果伤害不受影响。
-        /// 定价=建筑固定成本 `CardCompositionCost.BuildingArmorCost`（2.5 灰，+ 最低 1 耐久 0.5 灰 = 3 灰底盘用光）。</summary>
+        /// <summary>旧重型装甲名称，读取时映射为重甲。</summary>
         public const string HeavyArmor = "HeavyArmor";
         // 潜行关键词 id "Stealth" 已删（2026-10-08 指示物化）：改走 CounterRules.StealthCounter
         //（GrantStealthHandler 挂层；指定口单源 IsHiddenFromTargeting；2026-11-02 改版后
@@ -125,8 +106,7 @@ namespace CardCore.Attribute
         /// 运行时 id 仍为 Taunt（更名只改中文文案，同辟邪→扰魔先例）。</summary>
         public const string Taunt = "Taunt";
         public const string FirstStrike = "FirstStrike";
-        /// <summary>连击（2026-12-25 定稿版改义）：每回合可主动宣攻 2 次（CombatSystem.MaxAttacksPerTurn）。
-        /// 旧「一次攻击两段伤害」作废。</summary>
+        /// <summary>只用于识别旧卡连击冲突。连续轻击由体力决定。</summary>
         public const string DoubleStrike = "DoubleStrike";
         public const string Disarm = "Disarm";
         public const string Overwhelm = "Overwhelm";
@@ -149,15 +129,8 @@ namespace CardCore.Attribute
         // 已删，Grant 映射/散射改写/战报播报同批注释）：
         // public const string BattleMage = "BattleMage";
 
-        /// <summary>狩猎（2026-11-01 新增，绿3 表行 6eaa0d3f；2026-11-14 重做；2026-11-15 改目标）：
-        /// 回合结束时，持有单位**不管体力态**（有体力闸已删——体力的也强行出击），**自动攻击防守方
-        /// 生命值最少的目标**（生物与角色一起按当前生命取最低——同血角色优先，生物同血取战场序最左；
-        /// 建筑等无生命耐久体不参与，CanAttackTarget 口径）；本次战斗击杀防守方任一单位（直杀/溅射/
-        /// 碾压同认，击杀角色不算）则恢复体力自身（恢复体力）。攻击不吃体力代价（出击不改变自身体力态），
-        /// 战斗计算/事件链与普通攻击同口径。
-        /// 触发口=CombatSystem.ResolveHuntAttacks（GameCore.OnTurnEnded 系统区首位显式调，
-        /// 同步结算无守卫响应窗口——同毒素回合末伤害先例，不入栈）。</summary>
-        public const string Hunt = "Hunt";
+        // 狩猎关键词 id "Hunt" 已删（2026-12-26 用户定案全链清理：表行 a81e2068、GrantHunt 枚举、
+        // 映射、色表、CombatSystem.ResolveHuntAttacks、GameCore.OnTurnEnded 调用、AI 分支同批删除）。
 
         // ---- 一次性关键词概念已彻底删除（2026-09-08 定案：错误设计）----
         // 关键词都是持续性特征，无「一次性生效后消失/重新入场刷新」的说法：

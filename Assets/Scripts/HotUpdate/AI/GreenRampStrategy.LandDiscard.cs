@@ -151,7 +151,7 @@ namespace CardCore.AI
             }
             // 启动后（tScale ≥5）：手牌铺地停在 11（LandTarget）；沃土抽牌拉进池的可以继续涨到 16。
             if (TurnScale(core, me) >= 5 && TotalLands(core, me) >= LandTarget) return false;
-            // 2026-11-30：T4 回收后留 1 张阿格洛斯在手里给 T5（不铺成地；铺成地会被 T5 的牺牲送墓，
+            // 2026-11-30：T4 回收后留 1 张阿格洛斯在手里给 T5（不铺成地；铺成地会被 T5 的牺牲直接除外，
             // 反而要再等一张归根才能捞回）。
             if (T4KeepAgros && TurnScale(core, me) == 3 && name == NamePanther) return false;
             // §4.3 阶段B（2026-11-16）：T1 第一块地优先「非 key 未知地=阿格洛斯」——单张也铺：

@@ -226,12 +226,7 @@ namespace CardCore
         /// </summary>
         private void OnTurnEnded(TurnEndEvent e)
         {
-            // 狩猎（2026-11-01 新增关键词·绿3）：回合方战场可行动单位自动对防守方生命值最少的
-            // 单位发起一次攻击（2026-11-15 改：取代旧「随机」；无合法单位则攻击角色）——
-            // 系统区首位（组合根显式调，同归土惯例）：①直到回合结束的力量加成仍在
-            //（DurationTracker 尚未清）②Temp 轨授予的狩猎常驻（2026-11-09 换区清除口径，回合末不再清）
-            // ③狩猎击杀对手由随后的 CheckGameOver 兜住。同步结算，无守卫响应窗口。
-            this.CombatSystem.ResolveHuntAttacks(e.TurnPlayer);
+            Effects.ChargeSystem.EndDefense(e.TurnPlayer);
 
             // 2026-10-11 现取现用定案：临时钱包清空（任一回合结束，效果授予元素即逝）；
             // 旧「未横置地牌自动横置产色+耗尽清理」已随指示物退役（先于台账封行）
@@ -263,7 +258,7 @@ namespace CardCore
             // 授予的关键词跨回合保留，只在该卡离开战场换区时经 KeywordRules.ClearZoneKeywords
             //（Zones.cs 换区钩子）清除。回合末不再清双方战场 Temp 授予——教学段11「赋予 vs 印刷」
             // 需要赋予档活到被驱散。魔法 Setting 轨与光环本来就不经此口，口径不变。
-            // 注意：狩猎等「回合末触发」关键词被赋予后同样跨回合常驻，属新口径的预期后果。
+            // 注意：自动触发型关键词被赋予后同样跨回合常驻，属新口径的预期后果。
 
             // 临时卡（2026-10-10 指示物化）：PurgeTemporaryHandCards 退役——回合末口统一为
             // CounterRules.OnTurnEnd ②临时例程（全区域扫描，见上方调用）——不在战场的挂标卡
@@ -414,7 +409,7 @@ namespace CardCore
             int restoredUnits = 0;
             foreach (var card in ZoneManager.GetCards(player, Zone.Battlefield))
             {
-                // 攻击台账清零（2026-12-25 定稿版：每回合最多主动宣攻 1 次的硬闸计数——连击 2 次）
+                // 回合宣攻统计清零。宣攻次数由体力决定。
                 card.AttacksThisTurn = 0;
 
                 // 再生（2026-09-13 定案；2026-10-26 文案定稿「己方准备阶段恢复自身全部生命值」；
@@ -452,7 +447,9 @@ namespace CardCore
             });
 
             // 蓄力结算（2026-12-25 定稿版「蓄力预警」）：上一回合宣言的蓄力至本准备阶段自动向锁定格结算
-            // 重型攻击——抽牌前、到点重检（被杀/冻结/沉睡/位移/攻跌破门槛=中断）；同狩猎回合末先例不入栈。
+            // 重型攻击——抽牌前、到点重检（被杀/冻结/沉睡/位移/失去或压制重型关键词=中断；减攻不打断，D6）；
+            // 同步结算不入栈
+            //（同毒素回合末伤害先例）。
             Effects.ChargeSystem.ResolvePending(this, player);
 
             // 回合抽牌（2026-12-26 改版：地牌槽自然增长期间抽 2、增长结束后抽 1——按全局回合号取数，
@@ -841,6 +838,7 @@ namespace CardCore
             // 回合开始重置拦截（SleepFreezeUntapBlockRule）已随 2026-12-25 定稿版体力规则删除——
             // 冻结/沉睡改在 StaminaRules.CanAct 消耗口设闸
             Effects.ChargeSystem.Reset(); // 蓄力记录跨局不残留（2026-12-25 定稿版）
+            Attribute.DeathArchive.ResetForNewGame(); // 阵亡档案展示序号跨局清零（2026-12-26 D7；只影响按格展示排序）
 
             // 动态分支引擎（2026-09-13 分支体系正规化：倒计时/运势/拼抢）——组合根登记（幂等）
             BranchEngines.EnsureRegistered();
@@ -921,7 +919,7 @@ namespace CardCore
                         EventManager.Instance.PublishDynamic(finalEvent);
                         BranchEngines.OnRoutedEvent(finalEvent);
                         TriggerEngine.OnEvent(finalEvent);
-                        if (Effects.ChargeSystem.HasPending) Effects.ChargeSystem.ValidatePending(this); // 蓄力即时打断（2026-12-26）
+                        Effects.ChargeSystem.ValidatePending(this); // 蓄力即时打断（2026-12-26）
                         LayerEngine?.OnEvent(finalEvent);
                         return;
                     }
@@ -938,9 +936,9 @@ namespace CardCore
                 Attribute.CounterRules.OnTurnEnd(tee.TurnPlayer, ZoneManager,
                     ReferenceEquals(tee.TurnPlayer, Player1) ? Player2 : Player1);
             LayerEngine?.OnEvent(e);
-            // 蓄力即时打断（2026-12-26 改版：攻击看当前攻击力→攻跌破门槛立即中断蓄力，恢复也不补发）：
+            // 蓄力即时打断（2026-12-26 D6：关键词无局内门槛休眠，减攻不打断；仅死亡/冻结/沉睡/位移/失去关键词等）：
             // 任何状态事件派发后到点重检全部待结算蓄力（无蓄力时零开销）
-            if (Effects.ChargeSystem.HasPending) Effects.ChargeSystem.ValidatePending(this);
+            Effects.ChargeSystem.ValidatePending(this);
         }
 
         #endregion

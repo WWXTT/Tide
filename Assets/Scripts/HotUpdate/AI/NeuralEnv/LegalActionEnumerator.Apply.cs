@@ -45,10 +45,16 @@ namespace CardCore.AI.NeuralEnv
                 case TideActionType.RespondActivate:
                     return ActivateWithTargets(core, me, a.Effect, a.Card, a.Targets, a.DynamicCounts,
                         a.Type == TideActionType.RespondActivate, a.Interaction);
+                case TideActionType.MoveUnit:
+                    return GameActions.MoveUnit(core, me, a.Card, a.CellX, a.CellZ);
+                case TideActionType.DeclareCharge:
+                    return GameActions.DeclareCharge(core, me, a.Card, a.CellX, a.CellZ);
+                case TideActionType.TakeStance:
+                    return GameActions.TakeStance(core, me, a.Card, out _);
+                case TideActionType.ReserveAssist:
+                    return GameActions.ReserveAssist(core, me, a.Card, a.Charger, a.Target, out _);
                 case TideActionType.Attack:
-                    return a.HeroAttacker
-                        ? GameActions.DeclareAttack(core, me, me, a.Target) // 角色=攻击者（弹药即攻击力）
-                        : GameActions.DeclareAttack(core, me, a.Card, a.Target);
+                    return GameActions.DeclareAttack(core, me, a.Card, a.Target);
                 case TideActionType.EndTurn:
                     return GameActions.EndTurn(core, me);
                 // case TideActionType.HeroSkill 已随 2026-12-25 定稿版移除角色技能系统删除

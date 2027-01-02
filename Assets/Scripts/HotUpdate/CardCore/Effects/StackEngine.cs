@@ -31,7 +31,11 @@ namespace CardCore
         private bool _isResolving = false;
     /// <summary>2026-12-26 三改（连锁修订）：本连锁已结算的真实条目数（含结算期间插入 / 结算窗内新入栈的条目）——
     /// StackEmptyEvent.WasChain 判定同源（旧「仅按开始处理时的条目数」把嵌套链误判为「非连锁」）。</summary>
-    private int _chainRealResolvedCount;
+        private int _chainRealResolvedCount;
+        private readonly List<EffectInstance> _processingStack = new List<EffectInstance>();
+
+        /// <summary>已弹出、尚未执行完的条目，外层到内层；只供快照读取，不是可响应的栈顶。</summary>
+        internal IReadOnlyList<EffectInstance> ProcessingStack => _processingStack;
 
         // ---- 结算窗（2026-12-23 P3 效果无效=结算时连锁）----
         /// <summary>结算中嵌套响应窗在途（结算前给「效果无效」开的窗口，含窗口内新入栈条目的普通发动窗）：
@@ -139,6 +143,10 @@ namespace CardCore
         {
             if (entry == null) return;
             entry.RespondedEntry = _stack.Count > 0 ? _stack.Peek() : null;
+            if (entry.Targets != null)
+                foreach (var c in entry.Targets.OfType<Card>())
+                    if (DeathArchive.HasRecord(c))
+                        (entry.DeathTargets ??= new Dictionary<Card,int>())[c] = DeathArchive.CurrentId(c);
             _stack.Push(entry);
         }
         public Player CurrentPriorityHolder => _priorityHolder;
@@ -184,22 +192,13 @@ namespace CardCore
         private static bool IsEntranceTiming(TriggerTiming t)
             => t == TriggerTiming.OnPlay || t == TriggerTiming.OnSummon;
 
-        /// <summary>2026-12-25 定稿版·生物自动效果耗体判定（单源；原 2026-12-03 横置判定改义）：
-        /// 卡面挂的触发式（非关键词 KW_*、非连接光环授予）且来源是战场上的活体生物 → 触发结算耗体；
-        /// 体力不足（力竭/冻结/沉睡）则不入栈；入栈后在结算期按 max(1, 格距) 扣体（EffectExecutor）。
-        /// **不是「每回合 1 次」硬闸**——体力余额即次数池，准备阶段恢复后可继续触发。关键词触发不耗体。</summary>
+        /// <summary>生物自动效果入栈时扣 1 体，固有关键词不扣，光环授予的自动效果照常扣。</summary>
         private static bool IsCreatureAutoTrigger(PendingEffect next, out Card source)
         {
             source = null;
-            if (next?.Effect == null || next.FromKeyword || next.FromAuraGrant) return false;
+            if (next?.Effect == null || next.FromKeyword) return false;
             if (next.Source is not Card card) return false;
             if (!card.IsLivingUnit() || card.GetZone() != Zone.Battlefield) return false;
-            // 攻/守宣言：动作本身在结算期耗体，不再额外扣（否则结算重检会把刚触发的攻击/拦截判掉）；
-            // OnTap（体力消耗时点）：事件本身就是触发条件，不再重复扣体（否则自触发成环）。
-            var timing = next.Effect.TriggerTiming;
-            if (timing == TriggerTiming.OnAttack || timing == TriggerTiming.OnBlockDeclare
-                || timing == TriggerTiming.OnTap || timing == TriggerTiming.OnUntap)
-                return false;
             source = card;
             return true;
         }
@@ -210,28 +209,35 @@ namespace CardCore
         /// </summary>
         public void ProcessTriggeredEffects()
         {
-            // 2026-12-25 定稿版：生物自动效果耗体——入栈期只闸「≥1 体力」（力竭/冻结/沉睡不入栈），
-            // 结算期按 max(1, 格距) 扣体（EffectExecutor）；旧「结算耗体」退役。
+            // 自动效果限自身、无目标或相邻格，确认入栈时才扣体或耐久。
             while (true)
             {
                 var next = _pendingQueue.GetNextEffect();
                 if (next == null) break;
-                if (next.Effect == null) continue; // 无定义条目丢弃（防记账空引用；旧闸门同口径兜底）
+                if (next.Effect == null) continue;
+                // 有指定受体的自动效果先筛合法格，再计触发次数和费用。结算时还会复查。
+                if (!next.FromKeyword && next.Source is Card source && GameBoard.MoveUnitRules.Current != null)
+                {
+                    var probe = new EffectExecutionContext
+                    {
+                        Source = source, Controller = next.Controller, ResolvingEffect = next.Effect,
+                        TriggeringEvent = next.TriggeringEvent, ZoneManager = GameCore.Instance?.ZoneManager,
+                        ElementPool = GameCore.Instance?.ElementPool
+                    };
+                    if (next.SelectedTargets?.Count > 0)
+                    {
+                        next.SelectedTargets.RemoveAll(t => !StaminaRules.InEffectRange(probe, t));
+                        if (next.SelectedTargets.Count == 0) continue;
+                    }
+                    else if (!TargetDomainService.HasCandidates(next.Effect, probe)) continue;
+                } // 无定义条目丢弃（防记账空引用；旧闸门同口径兜底）
 
-                // 体力不足的来源不再触发（来源=生物自己卡面挂的触发式，非关键词、非光环授予）。
+                // 体力不足的来源不再触发（来源=生物自己卡面挂的触发式，不含固有关键词，包含光环授予的自动效果）。
                 // 这是「体力即限频」：准备阶段恢复后本闸重新放行，不是按回合计数。
                 bool creatureAutoTrigger = IsCreatureAutoTrigger(next, out var autoTriggerSource);
-                if (creatureAutoTrigger && !autoTriggerSource.CanSpendStamina(StaminaRules.AttackCost))
+                if (creatureAutoTrigger && (Effects.ChargeSystem.Charging(autoTriggerSource)
+                    || !autoTriggerSource.CanSpendStamina(StaminaRules.AttackCost)))
                     continue;
-                // 2026-12-26 三改（核对建议·K6 预付 1）：触发式生物自动效果的体力**入栈即预付 1 点**（与主动声明期预付同口径）——
-                // 效果即使被「效果无效」也照付（声明成本），结算期只补格距差（EffectExecutionEngine：due = max(1,格距) − 1）。
-                // 旧「入栈只闸 / 结算期全额扣 → 被无效时不扣体」口径作废。
-                if (creatureAutoTrigger)
-                {
-                    autoTriggerSource.SpendStamina(StaminaRules.AttackCost, "触发式预付");
-                    next.StaminaPaidAtDeclaration = true;
-                }
-
                 // 自馈闸门（2026-10-30）：同一效果每回合超 30 次视为自循环，静默丢弃。
                 // 不是「一回合一次」限制——常规触发远低于上限；引擎/耐久另有天然上限。
                 if (_executor.TriggerLoopGuardReached(next.Effect, next.Source))
@@ -253,6 +259,12 @@ namespace CardCore
 
                 // 触发式无每回合生效次数上限（2026-10-30 定案）：满足时点的每次触发都入栈。
                 // 自由分支引擎奖励 2026-11-13 起无每回合上限（频率由建筑耐久/生物体力/挂载价付费），不在此闸。
+                // 实际入栈即预付，被效果无效也不退。循环保护/过载丢弃的条目不扣体。
+                if (creatureAutoTrigger)
+                {
+                    if (!autoTriggerSource.SpendStamina(StaminaRules.AttackCost, "自动效果")) continue;
+                    next.StaminaPaidAtDeclaration = true;
+                }
                 var instance = EffectInstance.FromPendingEffect(next);
                 PushWithResponse(instance);
                 next.IsOnStack = true;
@@ -276,7 +288,7 @@ namespace CardCore
                     && next.Source is Card trigCard
                     && Attribute.CounterRules.UsesDurabilityEconomy(trigCard)
                     && trigCard.GetZone() == Zone.Battlefield
-                    && !IsEntranceTiming(next.Effect.TriggerTiming))
+                    && !next.FromKeyword)
                 {
                     int durCost = Attribute.CounterRules.AutoEffectDurabilityCost;
                     Attribute.CounterRules.ConsumeTriggerDurability(
@@ -306,6 +318,8 @@ namespace CardCore
             bool gate;
             if (pending.ActivationType != EffectActivationType.Voluntary)
                 gate = true; // 条件发动：不参与速度比较（原 CanActivate 首位口径，含结算中——触发批有自己的排水口）
+            else if (PeekStack()?.IsAutomaticEntry == true && !ResolutionMode)
+                gate = false; // 自动插入不开放普通响应
             else if (_nestedWindowActive)
                 gate = pending.ActivationSpeed >= 1 && pending.ActivationSpeed >= _speedCounter.DeclaredSpeed; // 结算窗内（2026-12-23 P3）：同速可接口径，结算中闸放行
             else if (_speedCounter.IsResolving)
@@ -318,7 +332,8 @@ namespace CardCore
             if (!gate)
                 return false;
 
-            _speedCounter.RaiseTo(pending.ActivationSpeed); // ★ 记速器：更高才抬升
+            if (pending.ActivationType == EffectActivationType.Voluntary)
+                _speedCounter.RaiseTo(pending.ActivationSpeed); // 自动条目的排序哨兵不参与记速
 
             var instance = EffectInstance.FromPendingEffect(pending);
             PushWithResponse(instance);
@@ -341,16 +356,16 @@ namespace CardCore
         /// <summary>
         /// 整卡施放入栈（使用时点声明）：打出的卡已移入发动区，本对象代表「此卡被使用」，
         /// 对手获得优先权——响应窗口内可经 GameActions.PlayCardInResponse 打出 发动无效/效果无效 等。
-        /// 2026-10-18 定案：整卡施放同为速度发动——速度=卡面声明（效果 BaseSpeed 最大值，缺省 0）；
-        /// 门槛=全严格大于（同速连锁一律禁止，连锁对象无关归属），空栈首动（主阶段出牌）免门槛，
-        /// 0 速卡无法在对手回合响应打出。
+        /// 起手可为 0 速，跟进须至少 1 速且不低于当前声明速度。SBA 顶的非回合方须更快。
+        /// 自动条目只在处理前开放效果无效窗，手工构造的超速奇迹也不能入栈。
         /// 结算消费点见 GameActions.ResolveCardCastAsync（Option Y：扣费在响应窗口之后）。
         /// </summary>
         public bool PushCardCast(Card card, Player controller, List<Entity> targets, int modeIndex = 0,
             List<Entity> references = null, IReadOnlyList<int> dynamicCounts = null,
             InteractionParams interaction = null)
         {
-            if (card == null || controller == null) return false;
+            if (card == null || controller == null || EffectEligibility.HasInvalidSpellSpeed(card)) return false;
+            if (PeekStack()?.IsAutomaticEntry == true && !ResolutionMode) return false;
             if (_isResolving && !_nestedWindowActive) return false; // 结算中不可声明（与 SpeedCounter.CanActivate 同口径；结算窗内放行——2026-12-23 P3）
             SyncActivePlayerFromTurn();
             int castSpeed = SpeedCalculator.GetCardCastSpeed(card);
@@ -602,7 +617,8 @@ namespace CardCore
                 Controller = controller,
                 ActivationSpeed = speed, // 基速0——攻击宣言不抬计数器（无 RaiseTo 调用）
                 Targets = new List<Entity> { target },
-                OriginalAttackTarget = target, // 原目标存档（2026-10-16 碾压改版：守卫改写后溅射枢轴仍取原目标）
+                OriginalAttackTarget = target,
+                AttackDistance = Math.Max(1, StaminaRules.StepDistance(attacker, target)),
             };
 
             PushWithResponse(instance);
@@ -639,49 +655,12 @@ namespace CardCore
             if (guarder == null || attackInstance == null || controller == null) { reason = "内部错误：空参数"; return false; }
             if (!_stack.Contains(attackInstance))
             { reason = "该攻击宣言已不在栈上（响应窗口已关闭？）"; return false; } // 拦截对象须在栈上
-            // 资格闸（2026-09-16；2026-11-06 opt-in）：守卫资格（未声明 GuardAbility 不能拦）/存活/体力 ≥1——体力支付在结算期，
-            // 此处拦的是"力竭/冻结/沉睡不能再宣"（2026-12-25 定稿版体力规则）。角色（玩家）守卫（2026-10-16 定案）：无守卫关键词、
-            // 无体力概念——资格=有攻击弹药（弹药即攻击力）；守卫=把攻击改写为打角色，
-            // 反伤/弹药烧除走既有 Player 目标路径（ResolvePair 反伤步全烧——与被打同口径）
-            bool guardOk;
-            if (guarder is Card guardCard)
-            guardOk = guardCard.HasGuardAbility() && guardCard.IsAlive && guardCard.CanSpendStamina(StaminaRules.GuardCost);
-            else if (guarder is Player heroGuard)
-                guardOk = heroGuard.IsAlive && heroGuard.GetPower() > 0
-                          && !RuleAuraSystem.ScopeHits(RuleAuraComponents.NoGuardAura, heroGuard);
-            else
-                guardOk = false;
-            if (!guardOk)
-            {
-                if (guarder is Card gc)
-                {
-                    if (!gc.IsAlive) reason = "该单位已死亡";
-            else if (!gc.CanSpendStamina(StaminaRules.GuardCost)) reason = gc.IsExhausted() ? "该单位力竭（守卫须有体力）" : "该单位冻结/沉睡（无法守卫）";
-                    else reason = RuleAuraSystem.ScopeHits(RuleAuraComponents.NoGuardAura, gc.GetController())
-                        ? "禁守令生效——守卫能力失效"
-                        : "该单位不具备守卫能力";
-                }
-                else if (guarder is Player hp)
-                {
-                    reason = hp.GetPower() <= 0
-                        ? "角色无弹药（攻击力 0）——不能守卫"
-                        : "禁守令生效——角色不能守卫";
-                }
-                else reason = "守卫者无效";
-                return false;
-            }
+            if (!attackInstance.IsAttackDeclaration || attackInstance.GuardBlocker != null
+                || !(guarder is Card gc) || gc.GetController() != controller
+                || _stack.Any(s => s.InterceptedAttack == attackInstance)
+                || !CombatSystem.CanAssist(gc, attackInstance.OriginalAttackTarget))
+            { reason = "须由相邻且可行动的己方防御生物援护"; return false; }
             SyncActivePlayerFromTurn();
-            // 2026-12-26 收紧：守卫（生物/角色）须与**原受击目标**相邻 1 格——含受击目标=角色（角色格 CharacterCell）。
-            // 例外：角色守卫自身就是受击目标（攻击本就打该角色，无需格距）；生物不能给自己当守卫（同格=无效拦截）。
-            var guardProtect = attackInstance.OriginalAttackTarget ?? (attackInstance.Targets != null && attackInstance.Targets.Count > 0 ? attackInstance.Targets[0] : null);
-            if (guardProtect != null)
-            {
-                bool guardAdjOk = ReferenceEquals(guarder, guardProtect)
-                    ? guarder is Player
-                    : StaminaRules.AreAdjacent(guarder, guardProtect);
-                if (!guardAdjOk)
-                { reason = "守卫须与受击目标相邻 1 格（按原受击目标判定，不是按攻击者）"; return false; }
-            }
             if (!_speedCounter.CanActivate(GuardStackSpeed, EffectActivationType.Voluntary, _stack.Count == 0))
             { reason = "守卫速度门拒绝（记速器已高于守卫速度）"; return false; }
 
@@ -690,7 +669,7 @@ namespace CardCore
             if (guarder is Card guardBudget && !CardEffectBudget.Instance.CanCommit(guardBudget, out var guardOverload))
             { reason = guardOverload; return false; }
 
-            _speedCounter.RaiseTo(GuardStackSpeed); // ★ 记速器抬到 1：攻方须 >1 连锁、守方 1 速不能再响应
+            _speedCounter.RaiseTo(GuardStackSpeed); // 守卫不叠加；后续普通奇迹按声明速度门判定
 
             var instance = new EffectInstance
             {

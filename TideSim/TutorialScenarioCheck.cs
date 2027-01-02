@@ -219,7 +219,8 @@ namespace TideSim
                         Assert(In(core, p1, Zone.Exile, "血偿") != null, "① 血偿没浪费在小怪上（进了除外区=打脸）");
                         Assert(p2.Life == 25, $"① 5 伤打脸（30→25，实际 {p2.Life}）");
                         Assert(_trace.Any(t => t.Kind == "play" && t.Detail == "火苗"), "① 出牌循环照常运转（火苗已打出）");
-                        Assert(In(core, p1, Zone.Exile, "火苗") != null, "① 火苗作为血偿代价被消灭（唯一候选，进除外区）");
+                        Assert(In(core, p1, Zone.Graveyard, "火苗") != null && In(core, p1, Zone.Exile, "火苗") == null,
+                            "① 火苗作为血偿代价被消灭（唯一候选；2026-12-26 D7：普通死亡入阵亡档案、不进除外区）");
                         break;
 
                     case "blood-hit-7hp":
@@ -234,8 +235,9 @@ namespace TideSim
                         Assert(p2.Life <= 0, $"⑦ 战后收尾完成斩杀（P2 生命 {p2.Life}）");
                         Assert(In(core, p1, Zone.Exile, "血偿") != null, "⑦ 收尾血偿已结算（进除外区）");
                         Assert(core.ElementPool.GetPool(p1).PooledCards.Count == 4, "⑦ 元素池 4 张（多余血偿已当第 4 地）");
-                        Assert(Unit(core, p1, "火苗") == null && In(core, p1, Zone.Exile, "火苗") != null,
-                            "⑦ 火苗作为血偿代价被消灭（不在场、进除外区）");
+                        Assert(Unit(core, p1, "火苗") == null && In(core, p1, Zone.Graveyard, "火苗") != null
+                               && In(core, p1, Zone.Exile, "火苗") == null,
+                            "⑦ 火苗作为血偿代价被消灭（不在场、入阵亡档案、不进除外区）");
                         {
                             int seqAttack = FirstSeq("attack");
                             int seqLand = _trace.Where(t => t.Kind == "land" && t.Detail == "血偿").Select(t => t.Seq).FirstOrDefault();

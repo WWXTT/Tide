@@ -24,7 +24,11 @@ namespace CardCore
         TriggeredAbility,
         Spell,
         Effect,
-        AttackDeclaration
+        AttackDeclaration,
+        // v23 在末尾追加专用声明与系统条目，既有线值不变。
+        GuardDeclaration,
+        PhaseWindow,
+        StateAction
     }
 
     #endregion
@@ -183,6 +187,9 @@ namespace CardCore
         /// 调用方赋值（同 SelectedTargets 先例）；FromPendingEffect 复制进 EffectInstance。</summary>
         public InteractionParams Interaction { get; set; }
 
+        /// <summary>声明时选定的参照，与实际受体分开传入结算上下文。</summary>
+        public List<Entity> SelectedReferences { get; set; }
+
         public int PaidSpeedBoost { get; set; }
         public bool IsOnStack { get; set; }
 
@@ -200,8 +207,7 @@ namespace CardCore
         /// 创建待发效果
         /// 条件发动 speed=Max 绕过速度检查
         /// 速度发动 = BaseSpeed + paidBoost（2026-09-13：无基础速度；疾风场上加成 2026-10-31 整链删除）。
-        /// 技能栏奇迹源（英雄技能）基速恒 0（2026-10-18 深夜修订：技能可反复发动，不吃奇迹槽位
-        /// 盈余——转换器烘焙进 BaseSpeed 的加成整体不取；付费提速照常叠加）。
+        /// 当前联机单位声明不接受客户端自报的提速值。
         /// </summary>
         public static PendingEffect Create(
             EffectDefinition effect,

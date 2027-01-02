@@ -19,9 +19,10 @@ namespace CardCore
         Battlefield,
 
         /// <summary>
-        /// 墓地——**墓碑**（2026-12-25 定稿版「彻底移除墓地」：卡组是可能，手牌是选择，战场是现实，
-        /// 除外是消散——弃牌/被无效的牌/结算完毕的奇迹/死亡单位统一进 Exile）。枚举位保留（int 序列化
-        /// 约束，删位会错位旧档与快照）；不再有任何生产代码写入本区，读侧一律改读 Exile。
+        /// 阵亡档案（2026-12-26 D7 重新启用；容器=持有者）。普通死亡（战斗致死/效果消灭/耐久归零/
+        /// 摧毁/牺牲）的卡落本区并按卡记录原格（<see cref="Attribute.DeathArchive"/>）；不占格——
+        /// BoardState 只映射战场/元素池。仅湮灭死亡进 <see cref="Exile"/> 且不记档；抹除直接删卡不进区；
+        /// 弃牌/被无效的牌/结算完毕的奇迹仍进 Exile（不进档案）。枚举位延续旧值（int 序列化约束）。
         /// </summary>
         Graveyard,
 
@@ -111,7 +112,7 @@ namespace CardCore
         Annihilated,
 
         /// <summary>
-        /// 摧毁（作用于无生命值单位：地牌/建筑——不经死亡决策表，直送墓地）
+        /// 摧毁（作用于无生命值单位：地牌/建筑——不经死亡决策表；2026-12-26 D7 起普通死亡入阵亡档案）
         /// </summary>
         Smashed,
 
@@ -599,6 +600,11 @@ namespace CardCore
             {
                 CardCore.Attribute.DeathRules.OnZoneChanged(card);
             }
+
+            // 阵亡档案（2026-12-26 D7）：从档案离档且不是回战场（复活回战场由 BoardState.AssignCells
+            // 落位后清档）→ 清掉档案身份（如档案卡被取回手牌/牌库/除外，或抹除直删走 Remove）。
+            if (from == Zone.Graveyard && to != Zone.Graveyard && to != Zone.Battlefield)
+                CardCore.Attribute.DeathArchive.ClearRecord(card);
         }
 
         /// <summary>

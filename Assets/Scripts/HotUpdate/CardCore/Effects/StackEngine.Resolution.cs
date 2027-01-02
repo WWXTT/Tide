@@ -89,6 +89,7 @@ namespace CardCore
             if (GameActions.CrumbEnabled)
                 GameActions.Crumb($"CF-res-begin stack={_stack.Count} items={string.Join(",", _stack.Select(DescribeStackObject))}");
             _speedCounter.BeginResolution();
+            _speedCounter.SetProcessingSpeed(PeekStack()?.ProcessingSpeed ?? 0);
             _waitingForPlayer = false;
 
             // 真连锁判定（2026-11-04 连锁日志定案）：结算开始时栈上真实对象 ≥2 =有人跟了连锁。
@@ -107,12 +108,8 @@ namespace CardCore
 
         /// <summary>
         /// 结算栈（LIFO）
-        /// 结算中不轮询，不插入任何效果——**唯一例外=结算窗（2026-12-23 P3）**：每个真实栈对象弹栈前，
-        /// 若任一方持有可打的「效果无效」，先开结算窗（GameActions.SettleNegateWindowAsync：结算模式只收
-        /// 效果无效、窗内入栈后转普通发动窗；双方让过关窗）再弹栈结算；窗口内新入栈的条目按 LIFO 先结算
-        /// （回到本循环顶重判——它们各自的结算窗照开）。旧「结算中禁止一切入栈」口径随之收缩为「结算窗外禁止」。
-        /// 结算期间产生的新条件触发效果存入延迟队列（触发式仍不走结算窗——不走速度、恒可入栈，但**不可被效果无效
-        /// 以外的方式在结算中反制**；强制桶照旧受效果无效管制）。
+        /// 每个可反制的栈顶处理前仅向对方询问效果无效；新声明可继续连锁。
+        /// 原子执行后排入自动效果并嵌套结算，暂停条目在执行记录中保留到恢复。
         /// 原子效果异步执行：交互效果可 await UI，期间 IsResolving=true 阻止主循环重入。
         /// </summary>
         private async UniTask ResolveStack(int realCountAtStart)
@@ -124,55 +121,8 @@ namespace CardCore
                 bool resolvedRealItems = false; // 本次结算是否含真实栈对象（2026-11-03 连锁日志——纯阶段窗排干不出「连锁结束」行）
                 while (_stack.Count > 0)
                 {
-                    var top = _stack.Peek();
-                    _speedCounter.SetProcessingSpeed(ProcessingSpeedOf(top)); // 2026-12-26 三改：逐条目处理速度 = max(0, 发动速度 − 1)（自动=0）
-                    // 结算窗（2026-12-23 P3）：真实效果条目（cast/普通效果，非 SBA/阶段窗/攻守宣言）且未被无效 →
-                    // 有人能打「效果无效」才开窗（零候选=零开销，无头/无反制卡局行为与旧版逐位一致）。
-                    if (IsNegatableForResolution(top) && GameActions.HasNegateEffectCandidate(GameCore.Instance, top))
-                    {
-                        await GameActions.SettleNegateWindowAsync(GameCore.Instance, top);
-                        if (_stack.Count == 0) break;
-                        if (!ReferenceEquals(_stack.Peek(), top)) continue; // 窗内新入栈：新栈顶先走自己的结算窗（LIFO）
-                    }
-                    top = _stack.Pop();
-                    GameActions.Crumb($"resolve top #{guardResolve} cast={top.IsCardCast} sba={top.IsSBA} id={top.Definition?.Id ?? (top.Source as Card)?.ID ?? "?"}");
                     if (++guardResolve > 200) { GameActions.Crumb("resolve GUARD-200 break"); break; }
-            if (!top.IsPhaseWindow) { resolvedRealItems = true; _chainRealResolvedCount++; } // 阶段窗伪对象=窗口折返非连锁；真实条目计数（WasChain）
-                    // SBA 伪对象：到点重查执行（必须先于执行器拦截——Definition=null 会 throw）；
-                    // 攻击/守卫宣言走战斗结算（2026-09-16 战斗接入栈机器：死亡处理由栈机器 SBA 轮
-                    // 统一接管——战斗死亡与效果致死同口径，救场窗口自然覆盖）；
-                    // 整卡施放对象走 cast 结算（付费→无效裁决→效果→离区），普通对象走执行器
-                    if (top.IsSBA)
-                    {
-                        var sbaCore = GameCore.Instance;
-                        if (sbaCore != null)
-                        {
-                            sbaCore.SBAEngine.ExecuteAll(); // 到点重查：窗口内被救回的 checker 不再收集
-                            sbaCore.CheckLifeGameOver();    // 判负（ExecuteZeroLife 内含幂等守卫）
-                        }
-                    }
-                    else if (top.IsPhaseWindow)
-                    {
-                        // 0 速阶段窗伪对象（2026-11-01）：到点自动消失——不结算、不重查、不发事件。
-                        // 窗口本身（双方 Pass 让路）已在上面的双 Pass 流程完成；阶段推进在窗口外
-                        //（窗①=GameActions.EndTurn 续链、窗②=帧泵/驱动器折返口）。
-                        GameActions.Crumb("CF-phase-window-vanish");
-                    }
-                    else if (top.IsGuardDeclaration)
-                        GameCore.Instance?.CombatSystem?.ResolveGuardDeclaration(top);
-                    else if (top.IsAttackDeclaration)
-                        GameCore.Instance?.CombatSystem?.ResolveAttackDeclaration(top);
-                    else if (top.IsCardCast)
-                        await GameActions.ResolveCardCastAsync(top);
-                    else
-                        await _executor.ExecuteAsync(top);
-                    // 2026-09-13 定案：记速器=本连锁最高速度，逐个结算不递减——归 0 统一在 FinishResolution
-
-                    EventManager.Instance.Publish(new StackResolutionEndEvent
-                    {
-                        StackSize = _stack.Count,
-                        ResolvedItem = top // 2026-10-19 逆结算步进：表现层按步回放的步载荷
-                    });
+                    if (await ResolveTopAsync()) resolvedRealItems = true;
                 }
 
                 await FinishResolution(resolvedRealItems, realCountAtStart);
@@ -188,93 +138,74 @@ namespace CardCore
             }
         }
 
-        /// <summary>2026-12-26 三改（连锁修订）：条目处理速度 = max(0, 发动速度 − 1)（设计表：0→0、1→0、2→1）；
-    /// 自动触发（ActivationSpeed=排序哨兵 int.MaxValue）不比较主动速度 → 0；SBA/阶段窗/攻守宣言按 0。</summary>
-    private static int ProcessingSpeedOf(EffectInstance e)
-    {
-        if (e == null || e.IsSBA || e.IsPhaseWindow || e.IsAttackDeclaration || e.IsGuardDeclaration) return 0;
-        if (e.ActivationSpeed <= 0 || e.ActivationSpeed >= 1000) return 0;
-        return Math.Max(0, e.ActivationSpeed - 1);
-    }
-
-    /// <summary>
-    /// 2026-12-26 三改（连锁修订 · 核对建议 1）：**原子之间的自动效果插入**。
-    /// 设计：处理过程中每当一个原子产生事件，满足触发条件的自动效果立即插入（不比较主动速度）；若又触发新效果继续插入；
-    /// 新插入的效果处理完再回到被打断的位置（已付款/已执行原子不重复）。C/D 只在各自执行前可被「效果无效」响应（不开普通发动窗）。
-    /// 由 EffectExecutor 在**每个原子执行后**调用：把待发自动条目入栈（ProcessTriggeredEffects：体力预付/过载/预算/耐久等入栈口校验同旧路径），
-    /// 然后逐项结算到插入前栈深（LIFO；窗内新入栈的「效果无效」等也在此块内先结算）。外层被打断条目的执行仍挂在调用栈上，返回后继续剩余原子。
-    /// </summary>
-    internal async UniTask ResolveInsertedTriggersAsync()
-    {
-        var core = GameCore.Instance;
-        if (core == null) return;
-        int savedProcessing = _speedCounter.ProcessingSpeed; // 被打断条目的处理速度：插入块结束后恢复（读该条目自身值）
-        try
+        /// <summary>常规和插入条目共用：询问效果无效、执行一次、发布完成事件。
+        /// 窗内追加声明时先让新栈顶处理；暂停的外层条目只留在执行记录里，不重复入栈或付费。</summary>
+        private async UniTask<bool> ResolveTopAsync()
         {
-        for (int guard = 0; guard < 64; guard++)
-        {
-            if (!_pendingQueue.HasAutoEffects) return;
-            int baseCount = _stack.Count;
-            ProcessTriggeredEffects(); // 待发自动条目入栈（含体力预付 1 / 过载 / 触发预算 / 建筑耐久等入栈口校验）
-            if (_stack.Count <= baseCount) return; // 全部被闸掉
-            GameActions.Crumb($"CF-insert size={_stack.Count - baseCount} base={baseCount}");
-            while (_stack.Count > baseCount)
+            var top = _stack.Peek();
+            _speedCounter.SetProcessingSpeed(top.ProcessingSpeed);
+            var core = GameCore.Instance;
+            if (IsNegatableForResolution(top) && GameActions.HasNegateEffectCandidate(core, top))
             {
-                var top = _stack.Peek();
-                _speedCounter.SetProcessingSpeed(ProcessingSpeedOf(top));
-                // 效果无效窗（仅「效果无效」；与主循环同口）——插入条目的处理前窗口
-                if (IsNegatableForResolution(top) && GameActions.HasNegateEffectCandidate(core, top))
-                {
-                    await GameActions.SettleNegateWindowAsync(core, top);
-                    if (_stack.Count == 0) break;
-                    if (!ReferenceEquals(_stack.Peek(), top)) continue; // 窗内新入栈（效果无效/发动无效）先结算
-                }
-                top = _stack.Pop();
-                if (++guard > 256) { GameActions.Crumb("CF-insert GUARD break"); break; }
-                GameActions.Crumb($"CF-insert-resolve cast={top.IsCardCast} sba={top.IsSBA} id={top.Definition?.Id ?? (top.Source as Card)?.ID ?? "?"}");
+                await GameActions.SettleNegateWindowAsync(core, top);
+                if (!ReferenceEquals(PeekStack(), top)) return false;
+            }
+            _stack.Pop();
+            if (!top.IsPhaseWindow) _chainRealResolvedCount++;
+            _processingStack.Add(top);
+            try
+            {
+                GameActions.Crumb($"resolve top {DescribeStackObject(top)}");
                 if (top.IsSBA)
                 {
-                    core.SBAEngine.ExecuteAll();
-                    core.CheckLifeGameOver();
+                    core?.SBAEngine.ExecuteAll();
+                    core?.CheckLifeGameOver();
                 }
-                else if (top.IsPhaseWindow) { }
-                else if (top.IsGuardDeclaration) core.CombatSystem?.ResolveGuardDeclaration(top);
-                else if (top.IsAttackDeclaration) core.CombatSystem?.ResolveAttackDeclaration(top);
+                else if (top.IsPhaseWindow) GameActions.Crumb("CF-phase-window-vanish");
+                else if (top.IsGuardDeclaration) core?.CombatSystem?.ResolveGuardDeclaration(top);
+                else if (top.IsAttackDeclaration) core?.CombatSystem?.ResolveAttackDeclaration(top);
                 else if (top.IsCardCast) await GameActions.ResolveCardCastAsync(top);
                 else await _executor.ExecuteAsync(top);
-
-                EventManager.Instance.Publish(new StackResolutionEndEvent
-                {
-                    StackSize = _stack.Count,
-                    ResolvedItem = top
-                });
-                if (core.IsGameOver) break;
             }
-            if (core.IsGameOver) return;
-        }
-        }
-        finally { _speedCounter.SetProcessingSpeed(savedProcessing); }
-    }
+            finally { _processingStack.RemoveAt(_processingStack.Count - 1); }
 
-    /// <summary>结算窗适用对象（2026-12-23 P3）：整卡施放 / 普通效果条目（含强制桶——效果无效同管强制桶），
-        /// 排除 SBA/阶段窗/攻守宣言（规则动作、无效果可无效）；已被无效的条目不再开窗（不可双重无效）。</summary>
-        private static bool IsNegatableForResolution(EffectInstance e)
+            EventManager.Instance.Publish(new StackResolutionEndEvent { StackSize = _stack.Count, ResolvedItem = top });
+            return !top.IsPhaseWindow;
+        }
+
+        /// <summary>逐原子排入新触发的自动效果，按 LIFO 处理到插入前的深度。
+        /// 中断点保存在外层调用栈，恢复时同时还原外层的处理速度。</summary>
+        internal async UniTask ResolveInsertedTriggersAsync()
+        {
+            var core = GameCore.Instance;
+            if (core == null) return;
+            int savedProcessing = _speedCounter.ProcessingSpeed;
+            try
+            {
+                for (int guard = 0; guard < 64 && _pendingQueue.HasAutoEffects; guard++)
+                {
+                    int baseCount = _stack.Count;
+                    ProcessTriggeredEffects();
+                    if (_stack.Count <= baseCount) return;
+                    GameActions.Crumb($"CF-insert size={_stack.Count - baseCount} base={baseCount}");
+                    while (_stack.Count > baseCount)
+                    {
+                        if (++guard > 256) { GameActions.Crumb("CF-insert GUARD break"); break; }
+                        await ResolveTopAsync();
+                        if (core.IsGameOver) return;
+                    }
+                }
+            }
+            finally { _speedCounter.SetProcessingSpeed(savedProcessing); }
+        }
+
+        internal static bool IsNegatableForResolution(EffectInstance e)
             => e != null && !e.IsSBA && !e.IsPhaseWindow && !e.IsAttackDeclaration && !e.IsGuardDeclaration
-               && (e.IsCardCast || e.Definition != null)
+               && (e.IsCardCast || (e.Definition != null && !Attribute.InsulatorRules.IsActive(e.Source)))
                && !e.IsActivationNegated && !e.IsEffectNegated;
 
-        /// <summary>
-        /// 结算完成 — 自发连锁处理（用户定案模型）：
-        /// 单次连锁结算完成后，① 结算期间累积的条件触发先上栈，分两类批（2026-09-16 拆轮定案）：
-        /// 开窗批（批内含自动桶效果）照旧开响应窗口等双 Pass；强制批（纯强制桶）合成双方 Pass
-        /// 直接进 BeginResolution 结算——复用 PlayerPass/ResolveStack/执行器/Crumb/触发上限全套
-        /// 机器，不写第二条结算路径（AI/headless 的 DrainStack 本来就是这个行为）；
-        /// ② 关键 SBA（尸体送墓/判负）作为速度1栈对象入栈、开响应窗口（2026-09-15 定案：
-        /// 记速器抬到 1——回合方 ≥1、非回合方 ≥2 可连锁救场；到点重查，被救回则空转）；
-        /// ③ SBA 结算产生的事件（死亡/送墓/抽卡…）经路由喂触发引擎 → 若有待发效果再开新一轮。
-        /// 循环直到稳定。顺序敏感：关键 SBA 检查必须先于 CheckLifeGameOver（后者直查
-        /// Life≤0 即终局，排前会让 0 血绕过响应窗口）。
-        /// </summary>
+        /// <summary>链尾触发批直接进入处理，仅逐条询问效果无效。
+        /// 状态检查直接执行，死亡、施放结清等新事件产生的条目继续排入，直至稳定。</summary>
         private async UniTask FinishResolution(bool resolvedRealItems, int realCountAtStart)
         {
             _speedCounter.Reset();
@@ -284,7 +215,7 @@ namespace CardCore
             {
                 LastPriorityHolder = _priorityHolder,
                 HadRealItems = resolvedRealItems, // 2026-11-03 连锁日志：纯阶段窗排干不出「连锁结束」行
-            WasChain = realCountAtStart >= 2 || _chainRealResolvedCount >= 2 // 2026-12-26 三改：含结算期间插入/窗内新入栈的真实条目（旧·只按开始处理时的条目数 → 嵌套链误判）
+                WasChain = realCountAtStart >= 2 || _chainRealResolvedCount >= 2 // 2026-12-26 三改：含结算期间插入/窗内新入栈的真实条目（旧·只按开始处理时的条目数 → 嵌套链误判）
             });
 
             for (int guard = 0; guard < 16; guard++)
@@ -296,23 +227,12 @@ namespace CardCore
 
                 if (_pendingQueue.HasAutoEffects)
                 {
-                    // 批分类探针：须在排水前取——排水即清空，取晚恒 false
-                    bool opensWindow = _pendingQueue.HasAutomaticEffects;
                     ProcessTriggeredEffects();
                     if (_stack.Count > 0)
                     {
-                        _priorityHolder = _activePlayer; // 自发轮统一：回合方先响应（与 SBA 轮同口径）
+                        // 自动与强制均不开普通发动窗，沿用双让过驱动的结算流程。
+                        _priorityHolder = _activePlayer;
                         _consecutivePassCount = 0;
-                        if (opensWindow)
-                        {
-                            _waitingForPlayer = true;
-                            return; // 开窗批（含自动桶）：双 Pass → BeginResolution → 结算完再回到这里
-                        }
-
-                        // 强制批（纯强制桶）：合成双方 Pass 直接结算——与 DrainStack 同路径
-                        //（PlayerPass×2：事件/计数器状态与真实双 Pass 全同），全程不开响应窗口
-                        //（_waitingForPlayer 恒 false，UI 天然不显示窗口）；后续轮次由嵌套链
-                        //（BeginResolution→ResolveStack→FinishResolution）接管
                         await PlayerPass(_priorityHolder);
                         await PlayerPass(_priorityHolder);
                         return;
@@ -322,26 +242,17 @@ namespace CardCore
                 var core = GameCore.Instance;
                 if (core == null) break;
 
-                // SBA 即栈对象（2026-09-15）：检出关键 SBA（送墓/判负）→ 速度1伪对象入栈开响应窗口；
-                // 到点（ResolveStack 的 IsSBA 分支）重查执行——窗口内 ≥2 速响应可救回（治疗解标死）。
-                // 无人响应（双 Pass）则照旧送墓/判负，亡语走触发式新一轮（计数器已归 0）。
-                // 取证探针（2026-11-05 SBA 全灭排查）：本行只在「本轮走到 SBA 检查点」时出现在
-                // Logs/EngineCrumb.txt——文件里没有 `[SBA] check` = 循环在更早的分支 return 了；
-                // 有行但 crit=False = checker 没产出 ZeroToughness/ZeroLife 记录。
+                // 关键状态检查不开放响应窗口，先处理死亡再检查终局。
                 bool sbaCritical = core.SBAEngine.HasCriticalPendingAfterCheck();
                 GameActions.Crumb($"[SBA] check crit={sbaCritical} stack={_stack.Count}");
                 if (sbaCritical)
-        {
-            // 2026-12-26 三改（核对建议）：去掉速度 1 的「状态检查」伪条目——状态检查不是两种无效的对象、也不开响应窗；
-            // 直接执行关键 SBA（送墓/判负等）→ 判负 → 回到循环顶部再查触发式/SBA（亡语等新待发）。
-            // 旧「PushStateAction 伪栈对象 → 双 Pass → 到点重查」路径退役（保留 ExecuteAll / 死亡事件 / CheckLifeGameOver；复生 2026-12-26 已删）。
-            GameActions.Crumb("[SBA] critical pending → 直接执行（2026-12-26 三改：无伪条目）");
-            core.SBAEngine.ClearCriticalPending();
-            core.SBAEngine.ExecuteAll();
-            core.CheckLifeGameOver();
-            if (core.IsGameOver) return;
-            continue;
-        }
+                {
+                    core.SBAEngine.ClearCriticalPending();
+                    core.SBAEngine.ExecuteAll();
+                    core.CheckLifeGameOver();
+                    if (core.IsGameOver) return;
+                    continue;
+                }
 
                 core.SBAEngine.ExecuteAll();   // 无关键 SBA：记账型照旧自发执行（ZoneChange 事件补发等）
                 core.CheckLifeGameOver();      // 兜底（关键判负已走 SBA 轮；幂等）
@@ -375,6 +286,7 @@ namespace CardCore
         public void Clear()
         {
             _stack.Clear();
+            _chainRealResolvedCount = 0;
             _speedCounter.Reset();
             _pendingQueue.Clear();
             _waitingForPlayer = false;

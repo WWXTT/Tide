@@ -28,7 +28,12 @@ namespace SynergyUI
             _card.Illustration = src.Illustration;
             _card.Power = src.Power;
             _card.Life = src.Life;
+            // 体力（2026-12-26 D1）：拷贝源卡体力；非生物不填（null）。null=未填——输入框回显缺省 1，保存闸按 1 落值。
+            _card.Stamina = src.Supertype == Cardtype.Creature ? src.Stamina : null;
             _card.Durability = src.Durability;
+            // 缺失的引用无法由表单还原，必须提示并阻止覆盖原稿。
+            _card.ImportErrors.Clear();
+            _card.ImportErrors.AddRange(src.ImportErrors);
             _card.Keywords = src.Keywords != null ? new List<string>(src.Keywords) : new List<string>();
             _card.Tags = src.Tags != null ? new List<string>(src.Tags) : new List<string>();
             _card.Effects = src.Effects != null ? new List<CardEffectData>(src.Effects) : new List<CardEffectData>();
@@ -36,9 +41,11 @@ namespace SynergyUI
             //（卡级 PayloadCost 已随 2026-11-08 代价效果级化整删——代价随效果 Costs 走效果数据）
             _card.ArrowDirections = src.ArrowDirections;
             _card.LinkAuras = src.LinkAuras != null ? new List<LinkAuraData>(src.LinkAuras) : null;
-            // 系统动作资格位（2026-11-06 opt-in）：攻/守仅生物带入（脏数据不带入——装载端同降级口径）
-            _card.AttackAbility = src.AttackAbility && src.Supertype == Cardtype.Creature;
-            _card.GuardAbility = src.GuardAbility && src.Supertype == Cardtype.Creature;
+            // 打开旧卡保留单独权限，不代选缺失的方式。
+            _card.AttackAbility = src.AttackAbility;
+            _card.GuardAbility = src.GuardAbility;
+            _card.AttackStyle = src.AttackStyle;
+            _card.DefenseStyle = src.DefenseStyle;
             _card.SpeedBonus = src.SpeedBonus;
             _card.ResetCache();
             _card.AggregateEffectAuras(true);
@@ -53,8 +60,10 @@ namespace SynergyUI
             if (purgedKeywords) _card.Keywords = new List<string>();
             if (_kind == CardKind.Creature)
             {
-                _card.Power = _card.Power ?? 0;
-                _card.Life = _card.Life ?? 0;
+                // D1 最低身材：攻击最低 0、生命最低 1、体力最低 1（旧卡 null/0 归一；输入框留空仍按未填拦保存）
+                _card.Power = Math.Max(0, _card.Power ?? 0);
+                _card.Life = Math.Max(MinCreatureLife, _card.Life ?? MinCreatureLife);
+                if (_card.Stamina.HasValue) _card.Stamina = Math.Max(MinCreatureStamina, _card.Stamina.Value);
             }
 
             SyncNameInput();
@@ -72,8 +81,10 @@ namespace SynergyUI
             _card.Supertype = Cardtype.Creature;
             _card.Illustration = null; // 立绘复位（画廊高亮随 RefreshCardFace 对账）
             _card.Power = 0;
-            _card.Life = 0;
+            _card.Life = MinCreatureLife;          // 2026-12-26 D1 最低身材：生命缺省 1
+            _card.Stamina = MinCreatureStamina;    // 2026-12-26 D1 体力输入：缺省 1
             _card.Durability = 0;
+            _card.ImportErrors.Clear();
             _card.Keywords = new List<string>();
             _card.Tags = new List<string>();
             _card.Effects = new List<CardEffectData>();
@@ -81,7 +92,9 @@ namespace SynergyUI
             //（卡级 PayloadCost 已随 2026-11-08 代价效果级化整删）
             _card.ArrowDirections = default;
             _card.LinkAuras = null;
-            _card.AttackAbility = _card.GuardAbility = false; // 资格位复位（2026-11-06 opt-in：新建默认不带）
+            _card.AttackAbility = _card.GuardAbility = false;
+            _card.AttackStyle = AttackStyle.None;
+            _card.DefenseStyle = DefenseStyle.None;
             _card.SpeedBonus = 0;
             _card.ResetCache();
             _editingOriginalId = null;
@@ -106,6 +119,7 @@ namespace SynergyUI
         {
             SyncZoneVisibility();
             SyncBasicAbility();
+            SyncAttributeInputs(); // 2026-12-26 D1：载入/新建/切型后属性区显隐 + 第三行「体力/耐久」文案与图标对账
             BuildArtGallery(); // 画廊高亮随载入/新建对账（类型换源后的统一收口）
             RefreshSlots();
             SetAttrTexts(); // 攻/血留空口径：新建空、载入回显
@@ -218,7 +232,13 @@ namespace SynergyUI
             {
                 case CardKind.Creature:
                     _card.Supertype = Cardtype.Creature;
-                    _card.AttackAbility = _card.GuardAbility = true; // 2026-12-14 攻/守固有（计价固定占 1 点底盘）
+                    _card.AttackAbility = _card.GuardAbility = false;
+                    _card.AttackStyle = AttackStyle.None;
+                    _card.DefenseStyle = DefenseStyle.None;
+                    // 最低身材（D1）：攻击最低 0、生命最低 1、体力最低 1（从非生物切回时 null 归一到缺省值）
+                    _card.Power = Math.Max(0, _card.Power ?? 0);
+                    _card.Life = Math.Max(MinCreatureLife, _card.Life ?? MinCreatureLife);
+                    _card.Stamina = Math.Max(MinCreatureStamina, _card.Stamina ?? MinCreatureStamina);
                     _card.Durability = 0; // 耐久是建筑专属
                     _card.SpeedBonus = 0; // 字段已退役（2026-10-15 改版：速度动态算不落字段）
                     if (_card.Illustration == "Title") _card.Illustration = null; // Title=奇迹/建筑默认图，生物清回占位
@@ -232,8 +252,11 @@ namespace SynergyUI
                     _card.Supertype = Cardtype.Spell;
                     _card.Power = null;
                     _card.Life = null;
+                    _card.Stamina = null; // 体力=生物专属（D1）；非生物不填
                     _card.Durability = 0;
-                    _card.AttackAbility = _card.GuardAbility = false; // 攻/守=生物固有（2026-12-14），非生物恒关
+                    _card.AttackAbility = _card.GuardAbility = false;
+                    _card.AttackStyle = AttackStyle.None;
+                    _card.DefenseStyle = DefenseStyle.None;
                     _card.SpeedBonus = 0;
                     _card.Illustration = "Title"; // 2026-11-06 默认图定案：奇迹自动选 Title（占位项可清空）
                     _card.LinkAuras = new List<LinkAuraData>(); // 奇迹只挂主动效果
@@ -242,9 +265,13 @@ namespace SynergyUI
                     break;
                 case CardKind.Enchantment:
                     _card.Supertype = Cardtype.Enchantment;
+                    _card.Durability = System.Math.Max(1, _card.Durability); // 建筑最低耐久，切卡型即同步表单
                     _card.Power = null;
                     _card.Life = null; // 建筑=耐久体（2026-09-24 定案），不用攻/血
-                    _card.AttackAbility = _card.GuardAbility = false; // 攻/守=生物固有（2026-12-14），非生物恒关
+                    _card.Stamina = null; // 体力=生物专属（D1）；非生物不填
+                    _card.AttackAbility = _card.GuardAbility = false;
+                    _card.AttackStyle = AttackStyle.None;
+                    _card.DefenseStyle = DefenseStyle.None;
                     _card.SpeedBonus = 0; // 速度通道退役（2026-10-15 改版：建筑禁主动，免费点全投耐久）
                     _card.Illustration = "Title"; // 2026-11-06 默认图定案：建筑自动选 Title（占位项可清空）
                     _card.Keywords = new List<string>(); // 关键词=生物专属（2026-10-16 槽位化）
@@ -352,6 +379,7 @@ namespace SynergyUI
             BuildSlots(ZoneId.Passives);
             BuildSlots(ZoneId.Keys);
             SyncAddSlotButtons();
+            if (_selType == ZoneId.Keys) RefreshLibrary();
             RefreshPreview(); // 卡面效果行随槽内容同拍（多数路径随后还有 Recalculate 兜底）
         }
 
@@ -470,6 +498,11 @@ namespace SynergyUI
                 body = KeywordZh(_card.Keywords[dataIndex]);
                 var costZh = KeywordThreshold.Describe(_card.Keywords[dataIndex]);
                 if (!string.IsNullOrEmpty(costZh)) body = $"[{costZh}] {body}";
+                KeywordThreshold.UsedPoints(_card.Keywords, out int attack, out int life);
+                if (!KeywordThreshold.TryGet(_card.Keywords[dataIndex], out _, out char stat, out _))
+                    body = "[缺少档位] " + body;
+                else if (stat == 'L' ? life > (_card.Life ?? 0) : attack > (_card.Power ?? 0))
+                    body = "[超支] " + body;
             }
             else
             {
@@ -534,7 +567,7 @@ namespace SynergyUI
         {
             if (index < 0 || index >= _card.Effects.Count) return;
             _card.Effects.RemoveAt(index);
-            // 光环随效果回收：移除效果后按剩余效果重算卡面箭头+光环
+            // 光环随效果回收：移除效果后按剩余效果重算卡面光环
             _card.AggregateEffectAuras(true);
             _card.ResetCache();
             if ((_selType == ZoneId.Effect || _selType == ZoneId.Passives) && _selIndex == index) DeselectSlot();
@@ -562,7 +595,7 @@ namespace SynergyUI
         // ======================================== 关键词（keys 行；生物专属；2026-12-26 无槽位数量上限，按属性点预算） ========================================
 
         // 关键词区并入统一槽行渲染（克隆 keys 模板），删除走槽行 delete，添加走 addkeys 进入关键词目录。
-        // 2026-12-26 关键词系统改版：不再有「关键词槽位费/至多3个」——可加数量由 KeywordThreshold 档位属性点预算决定。
+        // 2026-12-26 D3：印刷关键词不占效果槽、不计槽位费（生物效果槽 1 灰/槽只按效果条数计）；数量由 KeywordThreshold 档位属性点预算决定。
 
         /// <summary>右栏关键词候选行点击 → 填入关键词列表（选中已填关键词=替换；未选=追加；
         /// 去重+档位属性点预算闸；保存时以 effectIds 直接引用原子 refId）。</summary>

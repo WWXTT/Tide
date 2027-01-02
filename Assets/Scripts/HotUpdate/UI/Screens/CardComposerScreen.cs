@@ -42,11 +42,7 @@ namespace SynergyUI
     ///   （text 标题＋des 内容＋delete 删除钮），效果全文写进 des；tpl-slot / tpl-kwchip 模板已随 prefab 消失；
     /// · add-slot 四钮（addcost/addeffect/addpassives/addkeys）＝新建空槽：容量按型闸（add 按钮禁用/隐藏），
     ///   新建即选中该空槽（右栏自动切效果库并按槽类型过滤）；点槽行＝选中/取消，右栏候选点击填入对应槽；
-    /// · 容量按型（2026-12-26 关键词系统改版；槽位费退役，槽位只作数量限制）：
-    ///   生物=主动1+自动1（**不可光环**）+关键词（生物专属、无槽位上限、按档位属性点预算）；
-    ///   建筑=自动或光环二选一·固定 1 个（禁主动；重甲/重型装甲固定关键词不计）；奇迹=主动1~3（3 槽，速度=3−槽数）。
-    /// · basicability 区（具备攻击/具备守卫 Toggle）：**正向绑定资格位，默认不带**
-    ///   （2026-11-06 opt-in 改版——攻/守两系统动作统一「添加了才有」；ac/dc 生物专属；旧 NoAttack/NoGuard 反相绑定退役）；
+    /// 生物两项权限独立选择。攻击四选一、防御二选一，均可带一自动，无权限时还可带一主动。建筑三种能力恰选其一。控件绑定 CardUI 预制体。
     /// · 名称可缺省——留空保存=用生成的卡 ID 当卡名；生物属性必填（输入框留空=未填拦保存）；
     /// · type 区 ID 钮：仅在保存过卡后出现（num 显卡 ID，点击复制——方便衍生物填 ID）；
     /// · type 区 "CostSquares " 文本节点＝卡费文字公式（方格退役，口径参考效果组合界面费用公式）；
@@ -131,18 +127,23 @@ namespace SynergyUI
         };
 
         /// <summary>生物基础属性上限（2026-11-01 定案 9；2026-11-03 放宽 12；2026-11-14 用户定案放宽 99）：
-        /// 攻/血至多 99——输入即时钳制回写，保存闸兜底拦「载入旧卡>99 未触碰」的直存
+        /// 攻/血/体力至多 99——输入即时钳制回写，保存闸兜底拦「载入旧卡>99 未触碰」的直存
         ///（编辑触碰即被输入钳制收口）。上限只为挡误输，不再当平衡闸。</summary>
         private const int MaxCreatureStat = 99;
+
+        /// <summary>生物最低身材（2026-12-26 D1）：生命最低 1（0.5 灰）、体力最低 1（1 灰）、攻击最低 0；
+        /// 保存闸与装载（CardLoader）同口径，费用推导按 Math.Max(1, …) 计。</summary>
+        private const int MinCreatureLife = 1;
+        /// <summary>生物体力输入缺省/下限（2026-12-26 D1）：缺省 1，最低 1，上限 MaxCreatureStat(99)。</summary>
+        private const int MinCreatureStamina = 1;
 
         private readonly CardData _card = new CardData
         {
             CardName = null, // 名称可缺省（2026-10-16 槽位化）：留空保存=用生成的卡 ID 当卡名
             Supertype = Cardtype.Creature,
             Power = 0,
-            Life = 0,
-            AttackAbility = true,   // 2026-12-14 攻/守是生物固有属性：恒带、不可配置
-            GuardAbility = true,
+            Life = MinCreatureLife,          // 2026-12-26 D1 最低身材：生命缺省 1
+            Stamina = MinCreatureStamina,    // 2026-12-26 D1 体力输入：缺省 1
         };
 
         /// <summary>覆盖替换（2026-09-24 定案）：正在编辑的旧卡 ID；null=新建。效果合成器往返期间保留。</summary>
@@ -184,6 +185,11 @@ namespace SynergyUI
         private RectTransform _attributeZone, _effectZone, _passivesZone, _keysZone;
         private TMP_Text _typeCostText;   // fields/cost-row "CostSquares " 文本节点：卡费文字公式（名带尾空格）
         private UInputField _nameInput, _attackInput, _lifeInput, _durabilityInput;
+        // ---- 2026-12-26 D1：烘焙「耐久」属性行复用为生物「体力」输入（建筑时仍是耐久）；不新建任何节点 ----
+        private UInputField _staminaInput;          // = _durabilityInput（同一烘焙输入框，按卡型路由）
+        private TMP_Text _spareAttrLabel, _spareAttrPlaceholder; // 该行烘焙 label / Placeholder（按卡型改文案）
+        private Image _spareAttrIcon;               // 该行烘焙 icon（生物=借用生命行图标；建筑=原耐久图标）
+        private Sprite _spareAttrIconOriginal, _staminaIconSprite;
         private readonly Dictionary<CardKind, UnityEngine.UI.Button> _kindButtons = new Dictionary<CardKind, UnityEngine.UI.Button>();
         private readonly Dictionary<CardKind, Color> _kindBtnBase = new Dictionary<CardKind, Color>(); // v2：chip 原底色（选中换 ChipActiveBg/还原）
 
@@ -278,10 +284,9 @@ namespace SynergyUI
         private readonly Dictionary<ZoneId, UnityEngine.UI.Button> _addButtons = new Dictionary<ZoneId, UnityEngine.UI.Button>(); // add-slot 四钮
         //（_costParamValue 已随 2026-11-08 代价效果级化整删——代价槽退役）
 
-        // ---- basicability 区（2026-11-06 opt-in 改版：prefab ac/dc 两 Toggle「具备攻击/具备守卫」
-        //      → AttackAbility/GuardAbility 正向绑定，默认关=不带；仅生物） ----
+        // 六个预制开关，前四项攻击、后两项防御，组内可取消且互斥。
         private RectTransform _basicAbilityZone;
-        private Toggle _attackToggle, _guardToggle;
+        private readonly Dictionary<string, Toggle> _combatStyles = new Dictionary<string, Toggle>();
 
         // ======================================== 装配 ========================================
 
@@ -487,9 +492,9 @@ namespace SynergyUI
                 if (btn == null) continue;
                 Describe(btn, captured switch
                 {
-                CardKind.Creature => "生物：有攻击/生命可参战，主动≤1、自动≤1（不可光环）；关键词按档位占属性点",
+                CardKind.Creature => "生物可以移动。攻击和防御各选一种方式，各占 0.75 灰。无攻守时可装一个主动效果，所有生物均可装一个自动效果",
                 CardKind.Spell => "奇迹：挂 1~3 个主动效果（施放时择一发动），速度=3−槽数动态算",
-                _ => "建筑：耐久体，固定挂 1 个自动效果或 1 个光环效果（二选一，禁主动）",
+                _ => "建筑自带重甲与绝缘，必须选择自动效果、局部光环或全局光环之一",
                 });
                 _kindButtons[captured] = btn;
             }

@@ -683,13 +683,6 @@ namespace CardCore
             return false;
         }
 
-        /// <summary>生物侧可赋予行：表行 TargetFilter 含 "NoRole"（仅生物）——
-        /// 消费方：关键词面板资格（KeywordCatalog，另叠加关键词位门槛）。
-        /// （2026-10-05 自 MountKinds 位5 迁移；2026-10-07 回响改普通效果后 Spell token 退役，
-        /// 奇迹侧可赋予行判定 IsSpellGrantRow 随之删除。）</summary>
-        public static bool IsCreatureGrantRow(Attribute.AtomicEffectConfig row)
-            => HasFilterToken(row, "NoRole");
-
         /// <summary>行级「可否作连接光环条目」统一判定（2026-10-07 深夜终版：光环库/装载拦截/保存校验共用）：
         /// 位 7 不可作为连接光环（消耗型黑名单）一票否决 → 位 1 指示物硬拒（永不可无例外——防误标；
         /// 坚韧 2026-10-08 指示物化即经此位退出光环族）→ 位 0 关键词默认可 → 其余看位 3 可以作为连接光环

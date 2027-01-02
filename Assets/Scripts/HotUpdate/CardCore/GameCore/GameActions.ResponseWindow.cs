@@ -29,6 +29,7 @@ namespace CardCore
             // 结算窗模式（2026-12-23 P3 效果无效=结算时连锁）：栈顶即将结算，候选**只收「效果无效」**——
             // 守卫/自愿桶/其它主动能力与手牌一律不列（本过滤在收集口单源，UI/AI/headless/LAE 全部同口径）。
             bool resolutionMode = engine.ResolutionMode;
+            if (!resolutionMode && engine.PeekStack()?.IsAutomaticEntry == true) return options;
 
             // ① 守卫能力（速度1响应）：栈上有对方的攻击宣言 → 己方有体力守卫生物
             if (!resolutionMode)
@@ -42,33 +43,16 @@ namespace CardCore
                 var guardProtectTarget = obj.OriginalAttackTarget ?? (obj.Targets != null && obj.Targets.Count > 0 ? obj.Targets[0] : null);
                 foreach (var g in core.ZoneManager.GetCards(p, Zone.Battlefield) ?? new List<Card>())
                 {
-                    if (g == null || !g.IsAlive || !CardCore.Attribute.StaminaRules.CanSpendStamina(g, CardCore.Attribute.StaminaRules.GuardCost) || !g.HasGuardAbility()) continue;
-                    if (guardProtectTarget != null && !CardCore.Attribute.StaminaRules.AreAdjacent(g, guardProtectTarget)) continue; // 2026-12-26 收紧：含角色目标（角色格）
+                    if (obj.GuardBlocker != null || !CombatSystem.CanAssist(g, guardProtectTarget)) continue;
                     options.Add(new ResponseOption
                     {
                         Kind = ResponseOption.ResponseKind.GuardAbility,
                         SourceCard = g,
                         AttackInstance = obj,
-                        Label = $"{EffectText.Name(g)} 守卫拦截（速度1·结算期耗体 1）",
+                        Label = $"{EffectText.Name(g)} 援护（代受时消耗 1 体力）",
                         CostSummary = "体力 1",
                     });
                 }
-                // 角色（玩家）守卫候选（2026-10-16 战场UI三键改版定案：角色有攻击弹药时可攻可守）：
-                // 守卫=把攻击目标改写为角色，双向结算吃战斗并反伤（反伤力=弹药层数）；
-                // 反伤步结算后弹药全烧（ResolvePair 既有 Player 目标路径，与被打同口径）
-                // 禁守令（2026-10-29）：受禁守光环影响的一方角色不进守卫候选
-                // 2026-12-26 收紧：角色守卫也锁相邻——须与受击目标相邻 1 格（角色格）；攻击本就打该角色（自身=受击目标）免格距。
-                bool heroGuardAdjacent = guardProtectTarget == null || ReferenceEquals(p, guardProtectTarget)
-                    || CardCore.Attribute.StaminaRules.AreAdjacent(p, guardProtectTarget);
-                if (heroGuardAdjacent && p.GetPower() > 0 && !RuleAuraSystem.ScopeHits(RuleAuraComponents.NoGuardAura, p))
-                    options.Add(new ResponseOption
-                    {
-                        Kind = ResponseOption.ResponseKind.GuardAbility,
-                        SourcePlayer = p,
-                        AttackInstance = obj,
-                        Label = $"{p.Name} 角色守卫（反伤 {p.GetPower()}）",
-                        CostSummary = "承受战斗",
-                    });
                 break; // 响应最先宣言的攻击（LIFO 顶层由后续窗口轮次覆盖）
             }
 
@@ -155,11 +139,11 @@ namespace CardCore
             {
                 foreach (var c in core.ZoneManager.GetCards(p, Zone.Hand) ?? new List<Card>())
                 {
-                    if (c == null || !RuleHooks.CanPlay(core, p, c, Zone.Hand)) continue;
+                    if (c == null || EffectEligibility.HasInvalidSpellSpeed(c) || !RuleHooks.CanPlay(core, p, c, Zone.Hand)) continue;
                     if (RuleAuraSystem.BlocksDuplicatePlay(c)) continue;
                     if (GetPayloadGateReject(core, p, c) != null) continue;
                     // 2026-12-26 三改（核对建议 3）：已在栈上施放中的同名卡不进候选（旧口「pending」把待结算的同一张还列出来）
-                    if (engine.GetPendingCastCards(p).Contains(c)) continue;
+                    if (engine.IsPendingCast(c)) continue;
                     // 本轮窗口撤销记忆（2026-10-20 定案）：连锁内取消过声明期目标选择的卡
                     // 不再进候选——本次连锁不再询问该卡是否发动（防取消→重弹循环）
                     if (ResponseWindowService.IsDeclined(c)) continue;
@@ -180,34 +164,25 @@ namespace CardCore
                     int modes = data?.Supertype == Cardtype.Spell
                         ? Math.Max(1, data.Effects?.Count ?? 1) : 1; // 抉择模式数=奇迹效果数（ModeCount 同口径）
                     // 2026-12-26 三改（核对建议 3）：**模式级**候选过滤——按当前窗口 + 响应条目 + 所选模式统一裁决：
-                    //  · 结算窗只列「效果无效」模式；普通发动窗不列「效果无效」模式（只列发动无效/普通模式）；
+                    //  · 结算窗只列「效果无效」模式；普通发动窗不列「效果无效」模式（只列发动无效；普通模式分支仅兼容旧数据）；
                     //  · 「无效」模式只能指向**对方**的条目（栈顶控制者≠自己）；
                     //  · 首个可行模式一票（同旧）。
                     var topEntry = engine.PeekStack();
-                    bool topIsOpponent = topEntry != null && topEntry.Controller != p;
                     for (int m = 0; m < modes; m++)
                     {
-                    bool mAct = GameActions.ModeHasAtom(c, m, AtomicEffectType.NegateActivation);
-                    bool mEff = GameActions.ModeHasAtom(c, m, AtomicEffectType.NegateEffect);
-                    if (resolutionMode)
-                    {
-                    if (!mEff || !topIsOpponent) continue;
-                    }
-                    else if (mEff && !mAct)
-                    {
-                    continue; // 「效果无效」只能结算窗
-                    }
-                    if ((mAct || mEff) && !topIsOpponent) continue; // 不能无效自己的条目
-                    if (!CanAffordCast(core, p, c, m)) continue;
-                    if (!TargetDomainService.HasPlayableTargets(core, p, c, m)) continue;
-                    options.Add(new ResponseOption
-                    {
-                    Kind = ResponseOption.ResponseKind.HandCard,
-                    SourceCard = c,
-                    ModeIndex = m,
-                    Label = $"打出 {EffectText.Name(c)}（速度{castSpeed}）",
-                    });
-                    break; // 每卡一票（首个可行模式）；多模式细选留后续
+                        bool mAct = ModeHasAtom(c, m, AtomicEffectType.NegateActivation);
+                        bool mEff = ModeHasAtom(c, m, AtomicEffectType.NegateEffect);
+                        if (ResponseModeRejectReason(topEntry, p, resolutionMode, mAct, mEff) != null) continue;
+                        if (!CanAffordCast(core, p, c, m)) continue;
+                        if (!TargetDomainService.HasPlayableTargets(core, p, c, m)) continue;
+                        options.Add(new ResponseOption
+                        {
+                            Kind = ResponseOption.ResponseKind.HandCard,
+                            SourceCard = c,
+                            ModeIndex = m,
+                            Label = $"打出 {EffectText.Name(c)}（速度{castSpeed}）",
+                        });
+                        break; // 每卡一票，保留首个合法模式
                     }
                 }
             }
@@ -297,7 +272,7 @@ namespace CardCore
         }
 
         /// <summary>单轮响应询问（2026-12-23 P3 从响应窗泵抽出，供结算窗泵复用）：有候选才询问——
-        /// AI 座走 AiAsyncResponder（模型座停靠）→ DecideAiResponse；人类座走 HumanResponder（含声明期目标
+        /// AI 座走 AiAsyncResponder（模型座停靠）→ DecideAiResponse；人类座走联机单选反问或本地 HumanResponder（含声明期目标
         /// 预选，取消=本轮让过+declined）；均未注册（无头/训练）→ null 自动 Pass。返回 (所选, 是否询问过)。</summary>
         private static async Cysharp.Threading.Tasks.UniTask<(ResponseOption choice, bool inquired)> InquireResponseAsync(
             GameCore core, Player holder, List<ResponseOption> options)
@@ -318,9 +293,18 @@ namespace CardCore
                 else
                     choice = DecideAiResponse(core, holder, options);
             }
-            else if (ResponseWindowService.HumanResponder != null)
+            else if (TargetSelectionService.Current is Network.NetworkTargetSelector || ResponseWindowService.HumanResponder != null)
             {
-                choice = await ResponseWindowService.HumanResponder(holder, options);
+                if (TargetSelectionService.Current is Network.NetworkTargetSelector)
+                {
+                    // 只向当前座位发候选，索引 0 固定让过，超时或无效应答不能代打手牌。
+                    var labels = new List<string> { ResponseWindowService.PassOption.Label };
+                    labels.AddRange(options.Select(o => o.Label));
+                    int picked = await TargetSelectionService.RequestOneIndexAsync(holder, labels,
+                        core.StackEngine.ResolutionMode ? "效果即将结算" : "选择响应");
+                    if (picked > 0 && picked <= options.Count) choice = options[picked - 1];
+                }
+                else choice = await ResponseWindowService.HumanResponder(holder, options);
                 // 人类响应决策探针（连锁/让过都算——respond 引导步骤完成信号，2026-10-19）
                 RuleHooks.OnTutorialHumanResponded?.Invoke(holder);
 
@@ -331,7 +315,7 @@ namespace CardCore
                     && choice.SourceCard != null && choice.SourceCard.IsSpellCard())
                 {
                     var pre = await CollectSpellDeclarationTargetsAsync(choice.SourceCard, holder, choice.ModeIndex);
-                    if (pre == null)
+                    if (pre == null || pre.Blocked)
                     {
                         ResponseWindowService.DeclineForThisWindow(choice.SourceCard);
                         Crumb($"CF-declined card={(choice.SourceCard as IHasName)?.CardName}（声明期目标选择取消——本轮窗口不再询问）");
@@ -376,12 +360,12 @@ namespace CardCore
             {
                 if (p == null) continue;
                 if (core.TurnEngine?.IsCurrentTurnLocked == true && core.TurnEngine.TurnPlayer == p) continue;
-            if (target != null && target.Controller == p) continue; // 2026-12-26 三改：只能无效对方条目
+                if (target != null && target.Controller == p) continue; // 2026-12-26 三改：只能无效对方条目
                 int ctr = engine.SpeedCounter.DeclaredSpeed;
                 foreach (var c in core.ZoneManager.GetCards(p, Zone.Hand) ?? new List<Card>())
                 {
-                    if (c == null || !IsNegateEffectCard(c)) continue;
-            if (engine.GetPendingCastCards(p).Contains(c)) continue;
+                    if (c == null || !IsNegateEffectCard(c) || EffectEligibility.HasInvalidSpellSpeed(c)) continue;
+                    if (engine.IsPendingCast(c)) continue;
                     if (!RuleHooks.CanPlay(core, p, c, Zone.Hand)) continue;
                     if (RuleAuraSystem.BlocksDuplicatePlay(c)) continue;
                     if (GetPayloadGateReject(core, p, c) != null) continue;

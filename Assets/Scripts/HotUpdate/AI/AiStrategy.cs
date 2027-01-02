@@ -13,8 +13,8 @@ namespace CardCore.AI
     /// 三主题策略只覆写分化点：
     /// · 红快攻（RedAggroStrategy）——铺场优先、激励/加攻指向攻击力最高己方生物；正收益解场照做，
     ///   不赚的换子改打脸（快攻的时间成本最低）；
-    /// · 绿慢速（GreenRampStrategy）——成长最优先、永久属性集中喂獠牙（狩猎载体）、地≥7 回收不断、
-    ///   生命≤7 才上守卫保命；攻击只做正收益解场/打脸，狩猎单位不主动攻击（留着回合末白嫖）；
+    /// · 绿慢速（GreenRampStrategy）——成长最优先、永久属性集中喂獠牙、地≥7 回收不断、
+    ///   生命≤7 才上守卫保命；攻击只做正收益解场/打脸（狩猎 2026-12-26 已删，不再有回合末白嫖）；
     /// · 蓝控制（BlueControlStrategy）——指示物/解场优先、抽牌续资源；不赚的换子「看情况」
     ///   （威胁压制时接受，见 AcceptBadTrade），其余打脸磨血。
     /// 解场估值（2026-11-01 用户定案）：单位价值 =（攻击力 + 生命值）/ 2，一次主动攻击按 1 费计——
@@ -269,7 +269,7 @@ namespace CardCore.AI
             if (!(e is Card c) || !c.IsAlive) return -1f;
             float v = UnitValue(core, c);
             if (c.GetLife() <= value)
-                return 3000f + v * 10f + (c.HasKeyword(KeywordRules.DoubleStrike) ? 2000f : 0f); // 打得死：贵子/连击载体先杀
+                return 3000f + v * 10f; // 可击杀时优先高价值单位
             return v * 2f; // 打不死：蹭价值最高的
         }
 
@@ -302,8 +302,7 @@ namespace CardCore.AI
         }
 
         /// <summary>
-        /// 预估 unit 攻击 enemy 的收益（近似模型：只建模缴械/先攻/连击/剧毒）。
-        /// 2026-12-25 体力规则：力竭（原横置）仍反击，原「横置者只能挨打、警戒例外」分支删除。
+        /// 估算即时攻击的交换收益，含攻防姿态、护甲、缴械与剧毒。
         /// 2026-12-01 起价值取场塑形值（内容价）；2026-12-03 B 口径：耗体 −0.5 进 Φ、
         /// 攻击/守卫 +0.5 行为奖励删除——净机会成本仍是 0.5（「塑形收益要盖过 0.5 才值得动」），
         /// 旧 (攻+血)/2 与 1 费成本示例已废。
@@ -319,24 +318,17 @@ namespace CardCore.AI
             int enemyLife = enemy.GetLife() + enemy.GetEffectiveCounterCount(KeywordRules.ArmorCounter)
                             + enemy.GetEffectiveCounterCount(KeywordRules.TempArmorCounter);
 
-            // 反击资格（镜像 CombatSystem.ResolvePair）：2026-12-25 体力规则下力竭仍反击（受击常规反击保留），
-            // 原「横置者只能挨打 / 警戒例外」分支删除；缴械压制目标反击。
-            bool canCounter = !unit.HasKeyword(KeywordRules.Disarm);
-            bool myFirst = unit.HasKeyword(KeywordRules.FirstStrike) || unit.HasKeyword(KeywordRules.DoubleStrike);
-            bool enemyFirst = enemy.HasKeyword(KeywordRules.FirstStrike) || enemy.HasKeyword(KeywordRules.DoubleStrike);
-            int myDamage = myPower * (unit.HasKeyword(KeywordRules.DoubleStrike) ? 2 : 1);
-            int counterDamage = enemyPower * (enemy.HasKeyword(KeywordRules.DoubleStrike) ? 2 : 1);
-
-            // 击杀：名义伤害够，或剧毒（任意战斗伤害即消灭）。
-            bool venomKills = myPower > 0 && unit.HasKeyword(KeywordRules.Venom);
-            bool firstHitKills = myPower >= enemyLife || venomKills; // 先攻首段即击杀
-            bool kills = myDamage >= enemyLife || venomKills;
-            // 敌方先攻且首段就打死我：我的伤害落不下 → 击杀不成立。
-            if (canCounter && enemyFirst && !myFirst && enemyPower >= myLife) kills = false;
-            // 阵亡：要挨反击且反击总量够；我先攻且对方无先攻时首段先杀 → 对方来不及反击。
-            bool dies = canCounter && counterDamage >= myLife
-                        && !(myFirst && !enemyFirst && firstHitKills);
-
+            // 估算一次即时攻击。反击要求实伤、相邻和显式姿态，致死的一击也可触发。
+            bool stance = enemy.HasGuardAbility() && enemyPower > 1 && enemy.CanSpendStamina(1);
+            int myDamage = stance && enemy.Stance == DefenseStyle.Parry ? Math.Max(0, myPower - enemyPower) : myPower;
+            if (enemy.HasKeyword(KeywordRules.Spellban)) myDamage = Math.Min(1, myDamage);
+            if (enemy.HasKeyword(KeywordRules.Incorporeal)) myDamage = 0;
+            bool hit = myDamage > enemyLife - enemy.GetLife();
+            bool kills = myDamage >= enemyLife || (hit && unit.HasKeyword(KeywordRules.Venom));
+            bool canCounter = hit && stance && enemy.Stance == DefenseStyle.Counter
+                && StaminaRules.AreAdjacent(unit, enemy) && !unit.HasKeyword(KeywordRules.Disarm);
+            int counterDamage = unit.HasKeyword(KeywordRules.Spellban) ? Math.Min(1, enemyPower) : enemyPower;
+            bool dies = canCounter && !unit.HasKeyword(KeywordRules.Incorporeal) && counterDamage >= myLife;
             float gain = (kills ? UnitValue(core, enemy) : 0f)
                          - (dies ? UnitValue(core, unit) : 0f)
                          - (dies ? 0f : AttackTempoCost); // 阵亡不付耗体状态价（Φ 里卡已移除；2026-12-03 B 口径）

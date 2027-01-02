@@ -2,18 +2,7 @@ using System;
 
 namespace GameBoard
 {
-    /// <summary>
-    /// 玩家半场地形数据（玩家自编辑、可存档、开战时拼合成整场）。
-    ///
-    /// 半场 = 7×3 = 21 格（玩家自身视角，非旋转；2026-10-29 P11 盘面重塑 7×7：半场覆盖整幅盘宽，
-    /// 含无 tile 的缺口槽位——地形值对缺口/特殊格无玩法影响）：
-    /// ly0 = 远端（近中线）/ ly2 = 贴己方边缘；lx0 = 自己左手边。
-    /// 每格两个 int：Elevation（落差，战棋距离预留）+ TerrainIndex（地形类型，增益预留）。
-    ///
-    /// P2P 平面规则下地形纯观赏（编辑的战略价值在故事模式）。
-    /// 存档随地形编辑器（Phase B）落地——本类形状先行（[Serializable] 公共字段，
-    /// 兼容 JsonUtility；仿 CardCore.ElementUnlockManager 的 persistentDataPath 模式）。
-    /// </summary>
+    /// <summary>每方两排作战区和一排资源区。</summary>
     [Serializable]
     public class HalfFieldData
     {
@@ -39,21 +28,14 @@ namespace GameBoard
             Terrains[i] = terrain;
         }
 
-        /// <summary>
-        /// 半场本地坐标 → 整场坐标（2026-10-14 中线加行后修正：半场只覆盖各自 3 行，中线行不落地形）。
-        /// player 0（P1，下半场）：原样平移 (lx, 4+ly)——z4/5/6；
-        /// player 1（P2，上半场）：自身视角旋转 180° 拼入 (7−lx, 2−ly)——z2/1/0。
-        /// </summary>
+        /// <summary>本地行 0 为前排，另一座位按棋盘旋转。</summary>
         public static (int x, int z) ToBoard(int player, int lx, int ly)
         {
-            return player == 0 ? (lx, 4 + ly) : (BoardMath.Width - 1 - lx, 2 - ly);
+            return player == 0 ? (lx, BoardLayout.P1UnitFarZ - ly)
+                : BoardLayout.MirrorSeat(lx, BoardLayout.P1UnitFarZ - ly);
         }
     }
-
-    /// <summary>
-    /// 双方半场拼合后的整场地形（49 格位，row-major；2026-10-29 P11 盘面重塑 7×7）。
-    /// 双方半场各覆盖各自 3 行（P1=z4-6、P2=z0-2，7×3×2=42 格），中线行 z3 恒 0
-    /// （状态行无玩法，地形值无意义）——地形值对特殊格/缺口槽位同样无玩法影响。
+    /// <summary>两方半场直接相接。</summary>
     /// </summary>
     public class ComposedField
     {

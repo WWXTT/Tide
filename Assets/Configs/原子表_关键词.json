@@ -9,7 +9,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "1档",
+    "Tags": "1档,生命预算",
     "ManaList": [
       0,
       0,
@@ -27,7 +27,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "2档",
+    "Tags": "2档,攻击预算",
     "ManaList": [
       0,
       0,
@@ -45,7 +45,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "2档",
+    "Tags": "2档,生命预算",
     "ManaList": [
       0,
       0,
@@ -63,7 +63,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "2档",
+    "Tags": "2档,攻击预算",
     "ManaList": [
       0,
       2,
@@ -81,7 +81,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "3档",
+    "Tags": "3档,攻击预算",
     "ManaList": [
       0,
       5,
@@ -99,7 +99,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "2档",
+    "Tags": "待配置",
     "ManaList": [
       0,
       2,
@@ -117,7 +117,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "3档",
+    "Tags": "3档,生命预算",
     "ManaList": [
       0,
       0,
@@ -135,7 +135,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "1档",
+    "Tags": "1档,生命预算",
     "ManaList": [
       0,
       0,
@@ -153,7 +153,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "2档",
+    "Tags": "2档,生命预算",
     "ManaList": [
       0,
       0,
@@ -171,7 +171,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "3档",
+    "Tags": "3档,攻击预算",
     "ManaList": [
       0,
       0,
@@ -189,29 +189,11 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "2档",
+    "Tags": "2档,攻击预算",
     "ManaList": [
       0,
       0,
       2,
-      0
-    ]
-  },
-  {
-    "ID": "8c988c18",
-    "TextHash": "29b82b21",
-    "EnumName": "连击",
-    "DisplayName": "赋予{target}连击：先额外造成一次战斗伤害，再进行正常的战斗结算",
-    "EffectType": "GrantDoubleStrike",
-    "Domain": "己方战场:生物",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "关键词",
-    "Tags": "3档",
-    "ManaList": [
-      0,
-      3,
-      0,
       0
     ]
   },
@@ -225,7 +207,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "1档",
+    "Tags": "1档,攻击预算",
     "ManaList": [
       0,
       1,
@@ -236,15 +218,15 @@
   },
   {
     "ID": "764236ed",
-    "TextHash": "05aea4f5",
-    "EnumName": "绝缘体",
-    "DisplayName": "赋予{target}绝缘体：不受指示物的效果影响",
+    "TextHash": "167a61ee",
+    "EnumName": "绝缘",
+    "DisplayName": "赋予{target}绝缘：不能获得游戏指示物",
     "EffectType": "GrantInsulator",
     "Domain": "己方战场:生物",
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "3档",
+    "Tags": "3档,生命预算",
     "ManaList": [
       6,
       0,
@@ -263,32 +245,13 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "3档",
+    "Tags": "3档,攻击预算",
     "ManaList": [
       0,
       3,
       0,
       0
     ]
-  },
-  {
-    "ID": "a81e2068",
-    "TextHash": "775f1e3f",
-    "EnumName": "狩猎",
-    "DisplayName": "赋予{target}狩猎：回合结束时，攻击对手生命值最低的单位",
-    "EffectType": "GrantHunt",
-    "Domain": "己方战场:生物",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "关键词",
-    "Tags": "2档",
-    "ManaList": [
-      0,
-      2,
-      0,
-      0
-    ],
-    "特殊裁定": "狩猎不看横置态（横置也强行出击），攻击不吃横置代价；目标=对手战场单位中当前生命最低者（同生命取防护层更少者）；不再具有击杀后重置能力；按正常战斗结算并触发其他效果；回合末同步结算，无守卫响应窗口"
   },
   {
     "ID": "f44a982e",
@@ -300,7 +263,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "3档",
+    "Tags": "3档,攻击预算",
     "ManaList": [
       0,
       5,
@@ -310,15 +273,15 @@
   },
   {
     "ID": "6c38edaa",
-    "TextHash": "5c178619",
+    "TextHash": "ab24a6e4",
     "EnumName": "重甲",
-    "DisplayName": "赋予{target}重甲：受到的普通攻击，伤害限制到1",
+    "DisplayName": "赋予{target}重甲：除重击外，每次受到的战斗伤害至多为1",
     "EffectType": "GrantSpellban",
     "Domain": "己方战场:生物",
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "3档",
+    "Tags": "3档,生命预算",
     "ManaList": [
       0,
       0,
@@ -337,67 +300,7 @@
     "TargetFilter": null,
     "Polarity": 1,
     "MountKinds": "关键词",
-    "Tags": "3档",
-    "ManaList": [
-      0,
-      0,
-      0,
-      3
-    ],
+    "Tags": "待配置",
     "特殊裁定": "只免战斗伤害（效果伤害照常结算）；全免提前出管线——击杀/吸血/系命/报复/剧毒全链不触发"
-  },
-  {
-    "ID": "56a67952",
-    "TextHash": "21407ec8",
-    "EnumName": "重击",
-    "DisplayName": "赋予{target}重击：蓄力1回合后向锁定格发动重型攻击（重型攻击无视重甲减伤造成全额伤害）",
-    "EffectType": "GrantSiege",
-    "Domain": "己方战场:生物",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "关键词",
-    "Tags": "3档",
-    "ManaList": [
-      0,
-      1,
-      0,
-      0
-    ]
-  },
-  {
-    "ID": "0b6cef4c",
-    "TextHash": "68149521",
-    "EnumName": "贯穿",
-    "DisplayName": "赋予{target}贯穿：蓄力1回合后向锁定格，及其后方1格发动重型攻击",
-    "EffectType": "GrantPierce",
-    "Domain": "己方战场:生物",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "关键词",
-    "Tags": "3档",
-    "ManaList": [
-      0,
-      2,
-      0,
-      0
-    ]
-  },
-  {
-    "ID": "352693d1",
-    "TextHash": "93b927d1",
-    "EnumName": "横扫",
-    "DisplayName": "赋予{target}横扫：蓄力1回合后向锁定格，及其相邻左右4格发动重型攻击",
-    "EffectType": "GrantSweep",
-    "Domain": "己方战场:生物",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "关键词",
-    "Tags": "3档",
-    "ManaList": [
-      0,
-      3,
-      0,
-      0
-    ]
   }
 ]

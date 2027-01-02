@@ -10,13 +10,17 @@ namespace CardCore.Damage
     //
     // 层序（§2.1，规则契约而非实现细节）：
     //   100 Target（ITargetValidator，非注册 Stage）→ 200 Replace（替代引擎）→
-    //   300 Redirect（守护改写，单跳）→ 400 Amplify（无实体清零/巨构钳/暴击，防护层之前）→
+    //   300 Redirect（守护改写，单跳）→ 400 Amplify（无实体清零/重甲钳，防护层之前。重甲=Spellban
+    //   （原巨构，2026-12-26 更名收窄），建筑「重型装甲」读取时映射为重甲：非重击的单次正战斗
+    //   伤害钳 1、重击击穿、效果伤害不受影响；暴击关键词已于 2026-12-26 删除，旧「巨构钳/暴击」
+    //   口径作废）→
     //   500 Prevent（免疫/减半/圣盾/临时护甲/护甲/坚韧——2026-12-03 起临时护甲先于护甲）→
     //   600 FinalModify（易损，防护层之后、
     //   全挡跳过）→ 700 Apply（落血/耐久/生命锁/致死锁存）。
     //
     // 与 Legacy（KeywordRules.ApplyDamageLegacy）的两处已裁决差异（§2.4/§7.4，记录在案）：
-    //   ① 暴击（Amplify）先于减半护盾（Prevent）：Legacy 是减半→暴击，取整结果不同；
+    //   ① Amplify 数值改写先于减半护盾（Prevent）——原判例为暴击：Legacy 是减半→暴击，取整结果
+    //     不同（暴击已删除，该排序结论对其余 Amplify 改写继续适用）；
     //   ② 守护改写后不重跑替代（RedirectPolicy.ReapplyReplacements=false）：
     //      Legacy 的守护递归会整段重入（含替代复查）。
     // 其余段的算法/事件文案均逐行平移 Legacy。
@@ -397,37 +401,6 @@ namespace CardCore.Damage
         }
     }
 
-    /// <summary>重型装甲（2026-12-26 三改：原「建筑减伤」关键词更名；所有战场建筑固定拥有的关键词——免费不占槽、不设门槛；
-    /// Amplify 400 层——重甲钳之后、暴击之前；判定 `target.HasKeyword(KeywordRules.HeavyArmor)`）：
-    /// 常规生物的即时普通攻击（Kind=Combat ∧ 来源为活体生物 ∧ 非蓄力重击）对建筑单次伤害钳制为 1；
-    /// 蓄力重击（IsHeavy / Tags.Heavy / KeywordRules.InHeavyAttackScope）击穿；效果伤害不受影响。
-    /// 与 Legacy 段 ClampByBuildingReduction 同口径双写（golden 对拍）。</summary>
-    public sealed class BuildingClampModifier : IDamageModifier
-    {
-        public int Stage => DamageStageOrder.Amplify;
-        public int Priority => 15;
-
-        public static bool AppliesTo(DamageRequest req, Entity target)
-            => req != null && req.Kind == DamageKind.Combat
-               && !(req.IsHeavy || (req.Tags & DamageTags.Heavy) != 0 || KeywordRules.InHeavyAttackScope)
-               && req.Source is Card src && src.IsLivingUnit()
-               && target is Card building && building.HasKeyword(KeywordRules.HeavyArmor); // 固定建筑关键词「重型装甲」
-
-        public bool Applies(DamageContext ctx)
-            => ctx.Amount > 1 && AppliesTo(ctx.Request, ctx.Target);
-
-        public void Apply(DamageContext ctx)
-        {
-            ctx.Amount = 1;
-            EventManager.Instance.Publish(new KeywordAppliedEvent
-            {
-                Target = ctx.Target,
-                Keyword = KeywordRules.HeavyArmor,
-                Detail = "重型装甲：常规生物普通攻击对建筑单次伤害钳制为 1",
-                Source = ctx.Source,
-            });
-        }
-    }
 
     /// <summary>易损（FinalModify）：剩余量 +层数放大、生效后全部移除（2026-11-09 双改版口径平移）。</summary>
     public sealed class VulnerableModifier : IDamageModifier
@@ -498,7 +471,7 @@ namespace CardCore.Damage
             => ctx.Target.GetEffectiveCounterCount(CounterRules.NullShieldCounter) > 0 ? 0 : amount;
     }
 
-    /// <summary>减半护盾（HalveShield）：ceil(amount/2)。层序注意：在暴击之后（§2.4 已裁决差异）。</summary>
+    /// <summary>减半护盾（HalveShield）：ceil(amount/2)。层序注意：在 Amplify 数值改写之后（§2.4 已裁决差异；原判例为暴击，暴击关键词已删除）。</summary>
     public sealed class HalveShieldLayer : IPreventionLayer
     {
         public int Priority => 20;
@@ -755,7 +728,7 @@ namespace CardCore.Damage
             var pipeline = new DamagePipeline(new DefaultTargetValidator());
             pipeline.Register(new ReplaceStage(new IDamageReplacement[] { new ReplacementEngineAdapter() }));
             pipeline.Register(new RedirectStage(new IDamageRedirect[] { new GuardianRedirect() }, new RedirectPolicy()));
-            pipeline.Register(new AmplifyStage(new IDamageModifier[] { new IncorporealZeroModifier(), new SpellbanClampModifier(), new BuildingClampModifier() }));
+            pipeline.Register(new AmplifyStage(new IDamageModifier[] { new IncorporealZeroModifier(), new SpellbanClampModifier() }));
             pipeline.Register(new PreventStage(new IPreventionLayer[]
             {
                 new NullShieldLayer(), new HalveShieldLayer(), new DivineShieldLayer(),

@@ -289,6 +289,7 @@ namespace CardCore
             var context = new EffectExecutionContext
             {
                 Source = instance.Source,
+                DeathTargets = instance.DeathTargets,
                 Controller = instance.Controller,
                 Targets = instance.Targets,
                 TriggeringEvent = instance.TriggeringEvent,
@@ -411,12 +412,11 @@ namespace CardCore
                 return;
             }
 
-            // 体力结算（2026-12-25 定稿版体力规则）：战场生物**自己挂的效果**（非关键词被动触发、
-            // 非连接光环授予）按 max(1, 六边形格距) 耗体——主动效果声明期已预付 1 点，此处按目标格距补差；
-            // 触发式全额在此扣（入栈口只闸「≥1」）。付不出 → 效果空转不回滚（沿用「余额不足=结算期
-            // 空转不回滚」先例）；力竭/冻结/沉睡中同样空转（CanSpendStamina 行动许可）。
+            // 自动效果按近距筛选，已在触发时支付，不追加体力。保留无目标和自身效果。
+            if (instance.IsAutomaticEntry && context.Targets != null)
+                context.Targets.RemoveAll(t => !StaminaRules.InEffectRange(context, t));
             if (instance.Source is Card staminaSrc && staminaSrc.IsLivingUnit()
-                && staminaSrc.GetZone() == Zone.Battlefield
+                && staminaSrc.GetZone() == Zone.Battlefield && effect.IsActivatedEffect
                 && !instance.FromKeyword && !instance.FromAuraGrant)
             {
                 int staminaCost = StaminaRules.EffectStaminaCost(staminaSrc, context.Targets ?? instance.Targets);

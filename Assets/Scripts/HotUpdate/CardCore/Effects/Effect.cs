@@ -112,6 +112,10 @@ namespace CardCore
     /// </summary>
     public class EffectInstance : IStackObject
     {
+        /// <summary>轻击、远程以宣言时原目标的距离为准，援护不变更费用。</summary>
+        public int AttackDistance { get; set; }
+        // 声明选中某次死亡后，即使同一对象又死在同一格也不能更换记录。
+        internal Dictionary<Card, int> DeathTargets;
         /// <summary>
         /// 效果定义（用于基于 EffectDefinition 的效果）
         /// </summary>
@@ -188,7 +192,7 @@ namespace CardCore
         public bool IsEffectNegated { get; set; }
 
         /// <summary>发动方式（FromPendingEffect 透传）：两层无效的管制面判定——
-        /// 强制桶不受发动无效管制、受效果无效管制。</summary>
+        /// 自动与强制桶仅受效果无效管制。</summary>
         public EffectActivationType ActivationType { get; set; }
 
         /// <summary>
@@ -219,7 +223,7 @@ namespace CardCore
         /// （尸体送墓/判负），由 StackEngine.PushStateAction 创建、ResolveStack 的 IsSBA 分支消费
         /// （SBAEngine.ExecuteAll 到点重查——窗口内被救回的不再执行），
         /// 不走 EffectExecutor（Definition=null 会 throw EffectResolutionException）。
-        /// Source/Controller/Definition 恒 null；Type 报告 StackObjectType.Effect；
+        /// Source/Controller/Definition 恒 null；Type 报告 StackObjectType.StateAction；
         /// GetPendingCastCosts 按 IsCardCast=false 跳过、网络快照按 null 安全回落。
         /// </summary>
         public bool IsSBA { get; set; }
@@ -232,7 +236,7 @@ namespace CardCore
         /// 由 StackEngine.PushPhaseWindow 创建、ResolveStack 的 IsPhaseWindow 分支消费（到点自动
         /// 消失——不结算、不重查、不发事件）。0 速不抬记速器：窗口内响应门槛=速≥1 且 速≥0
         /// （1 速手牌/主动效果可入，同空栈基线）。Source/Definition 恒 null（Controller=优先权
-        /// 起点，仅供描述层）；Type 报告 StackObjectType.Effect；网络快照按 null 安全回落（同 SBA）。
+        /// 起点，仅供描述层）；Type 报告 StackObjectType.PhaseWindow；网络快照按 null 安全回落（同 SBA）。
         /// </summary>
         public bool IsPhaseWindow { get; set; }
 
@@ -299,6 +303,17 @@ namespace CardCore
         /// </summary>
         public int ActivationSpeed { get; set; }
 
+        /// <summary>自动、强制条目不开放普通发动响应。施放和攻守等专用声明不按默认桶判定。</summary>
+        public bool IsAutomaticEntry => !IsCardCast && Definition != null
+            && ActivationType != EffectActivationType.Voluntary;
+
+        /// <summary>可观察的发动速度。自动条目的入队排序值不属于游戏速度。</summary>
+        public int DeclaredSpeed => IsAutomaticEntry || ActivationSpeed == int.MaxValue ? 0 : Math.Max(0, ActivationSpeed);
+
+        /// <summary>本条目的处理速度与整链最高声明速度相互独立。</summary>
+        public int ProcessingSpeed => IsSBA || IsPhaseWindow || IsAttackDeclaration || IsGuardDeclaration
+            ? 0 : Math.Max(0, DeclaredSpeed - 1);
+
         /// <summary>
         /// 触发事件
         /// </summary>
@@ -323,6 +338,10 @@ namespace CardCore
         {
             get
             {
+                if (IsAttackDeclaration) return StackObjectType.AttackDeclaration;
+                if (IsGuardDeclaration) return StackObjectType.GuardDeclaration;
+                if (IsPhaseWindow) return StackObjectType.PhaseWindow;
+                if (IsSBA) return StackObjectType.StateAction;
                 if (IsCardCast) return StackObjectType.Spell;
                 if (Definition != null)
                     return Definition.IsTriggeredEffect
@@ -361,6 +380,7 @@ namespace CardCore
                 ActivationSpeed = pending.ActivationSpeed,
                 ActivationType = pending.ActivationType, // 两层无效管制面判定（2026-10-04）
                 Targets = new List<Entity>(pending.SelectedTargets),
+                Refs = pending.SelectedReferences == null ? null : new List<Entity>(pending.SelectedReferences),
                 Interaction = pending.Interaction, // 声明期交互参数（P1 2026-11-19 v0.3）：随实例入栈
                 TriggeringEvent = pending.TriggeringEvent,
                 TimestampInfo = pending.TimestampInfo,

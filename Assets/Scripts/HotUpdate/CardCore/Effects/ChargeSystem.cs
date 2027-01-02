@@ -18,7 +18,7 @@ namespace CardCore.Effects
         public Player Controller { get; set; }
     }
 
-    /// <summary>蓄力中断事件（到点重检未过：被击杀/冻结/沉睡/强制位移/攻跌破门槛）。</summary>
+    /// <summary>蓄力取消事件。离场、强制位移、冻结、沉睡、攻击资格丢失、降至 1 攻及直接打断都不退款。</summary>
     public class ChargeInterruptedEvent : GameEventBase
     {
         public Card Charger { get; set; }
@@ -36,32 +36,13 @@ namespace CardCore.Effects
         public int Hits { get; set; }
     }
 
-    /// <summary>
-    /// 蓄力预警系统（2026-12-25 定稿版「生物行动、移动、蓄力与残骸」§2，取代旧战场横置的重型攻击口径）。
-    /// <list type="bullet">
-    /// <item><b>触发前提</b>：生物必须先挂载对应重型关键词（重击 Siege / 横扫 Sweep / 贯穿 Pierce）方可宣言蓄力
-    ///   （2026-12-26 关键词系统改版：旧 6 档攻≥6 与局内休眠闸退役，档位只作构筑期属性点预算）。</item>
-    /// <item><b>锁格预警与释放</b>：己方主阶段消耗 <see cref="StaminaCost"/> 点体力宣言蓄力（不入效果栈），
-    ///   棋盘锁定受击六边形格并高亮预警（锁格不锁人）；对手拥有完整 1 回合通过 1 体力移动躲避或反制；
-    ///   至<b>下一回合己方准备阶段</b>自动向锁定格结算重型攻击（GameCore.RunStandbyAutomation 抽牌前）。</item>
-    /// <item><b>物理打断</b>：蓄力期间蓄力者被击杀、冻结/沉睡、强制位移（格位变动），或攻击力跌破关键词门槛
-    ///   → 本次蓄力直接中断失效（到点重检口径，同 SBA「窗口内可救」哲学；2026-12-26 起不再因减攻门槛休眠中断）。</item>
-    /// <item><b>重型攻击形态</b>：重击=锁定格单体，无视重甲减伤（并击穿建筑重型装甲）；横扫=锁定格及其相邻左右4格；
-    ///   贯穿=锁定格及其后方1格。伤害=蓄力者当前攻击力的战斗伤害（重击 isHeavy：击穿减伤；
-    ///   吸血/剧毒等战斗后果照常）。只打对方控制者一侧的单位与角色（不误伤己方）。</item>
-    /// <item><b>范围</b>：<see cref="ChargeRange"/>=2 步距（含跨中线）——对手 1 步可躲出单体重击格，但可能仍在横扫域内。</item>
-    /// </list>
-    /// 运行时状态（每蓄力者至多一条）为引擎内存态；联机经事件流（ChargeDeclared/Interrupted/Resolved）下行，
-    /// 快照锁格字段见 NetSnapshotBuilder.ChargeLocks。
-    /// </summary>
+    /// <summary>锁定相邻主格、起点与命中格。体力只在宣言扣除，下一己方准备回体后按当时占位释放。</summary>
     public static class ChargeSystem
     {
-        /// <summary>蓄力宣言的体力单价（2026-12-25 定稿版：与普攻同价——「消耗对应体力」）。</summary>
         public const int StaminaCost = 1;
-        /// <summary>锁格范围（步距，中线透明）：锁定格与蓄力者的 StepDistance ≤ 本值。</summary>
-        public const int ChargeRange = 2;
+        public const int ChargeRange = 1;
 
-        /// <summary>蓄力记录：蓄力者 → 锁定格 + 宣言时格位（位移检测）+ 承载关键词。</summary>
+        /// <summary>预警及逐受击者的援护预约。</summary>
         public sealed class ChargeRecord
         {
             public Card Charger;
@@ -70,6 +51,8 @@ namespace CardCore.Effects
             public int DeclaredTurn;
             public Player Controller;
             public List<string> Keywords = new List<string>();
+            public List<(int x,int z)> Cells = new List<(int,int)>();
+            public readonly Dictionary<Entity,Card> Assists = new Dictionary<Entity,Card>();
         }
 
         private static readonly List<ChargeRecord> _pending = new List<ChargeRecord>();
@@ -80,17 +63,70 @@ namespace CardCore.Effects
         [ThreadStatic] private static bool _validating;
 
         /// <summary>局重置回收（GameCore.Reset）。</summary>
-        public static void Reset() => _pending.Clear();
+        private static readonly HashSet<Card> _defenders = new HashSet<Card>();
+        public static void Reset()
+        {
+            _pending.Clear();
+            foreach (var card in _defenders) card.Stance = DefenseStyle.None;
+            _defenders.Clear();
+        }
 
-        /// <summary>该生物当前可承载蓄力的重型关键词（HasKeyword 含门槛休眠闸）。</summary>
+        public static AttackStyle Style(Card card) => (card as CardWrapper)?.GetData()?.AttackStyle ?? AttackStyle.None;
+        public static bool Charging(Card card) => _pending.Any(r => r.Charger == card);
+        public static bool ActionLocked(Card card) => card != null && (Charging(card) || card.Stance != DefenseStyle.None);
+        public static bool Reserved(Card card) => _pending.Any(r => r.Assists.ContainsValue(card));
+
         public static List<string> HeavyKeywordsOf(Entity entity)
         {
-            var list = new List<string>();
-            if (entity == null) return list;
-            if (entity.HasKeyword(Attribute.KeywordRules.Siege)) list.Add(Attribute.KeywordRules.Siege);
-            if (entity.HasKeyword(Attribute.KeywordRules.Sweep)) list.Add(Attribute.KeywordRules.Sweep);
-            if (entity.HasKeyword(Attribute.KeywordRules.Pierce)) list.Add(Attribute.KeywordRules.Pierce);
-            return list;
+            var card = entity as Card;
+            var style = Style(card);
+            if (card != null && card.HasAttackAbility() && (style == AttackStyle.Siege || style == AttackStyle.Sweep || style == AttackStyle.Pierce))
+                return new List<string> { style.ToString() };
+            return new List<string>();
+        }
+
+        private static bool CanMaintain(Card card) => card != null && card.GetZone() == Zone.Battlefield
+            && card.HasGuardAbility() && card.GetPower() > 1 && card.CanSpendStamina(1);
+
+        public static bool CanTakeStance(Card card) => CanMaintain(card) && !ActionLocked(card) && !Reserved(card)
+            && (card as CardWrapper)?.GetData()?.DefenseStyle is DefenseStyle.Parry or DefenseStyle.Counter;
+
+        public static void ClearStance(Card card)
+        {
+            _defenders.Remove(card);
+            card.Stance = DefenseStyle.None;
+        }
+
+        public static void EndDefense(Player turnPlayer)
+        {
+            foreach (var card in _defenders.ToArray())
+                if (card.GetController() != turnPlayer) ClearStance(card);
+        }
+
+        internal static void TakeStance(Card card)
+        {
+            card.Stance = ((CardWrapper)card).GetData().DefenseStyle;
+            _defenders.Add(card);
+        }
+
+        /// <summary>预约只关联这一格当前的受击者。离开后即解除，不能转移给新占位者。</summary>
+        public static bool CanReserve(ChargeRecord rec, Card guard, Entity victim)
+        {
+            var pos = StaminaRules.CellOf(victim);
+            return rec != null && pos.HasValue && rec.Cells.Contains(pos.Value)
+                && rec.Controller.Opponent == guard?.GetController() && !rec.Assists.ContainsKey(victim)
+                && CombatSystem.CanAssist(guard, victim);
+        }
+
+        public static void OnDisplaced(GameCore core, Card card)
+        {
+            Interrupt(core, card, "蓄力者被位移");
+            foreach (var rec in _pending)
+            {
+                rec.Assists.Remove(card);
+                foreach (var key in rec.Assists.Where(p => p.Value == card).Select(p => p.Key).ToList())
+                    rec.Assists.Remove(key);
+            }
         }
 
         /// <summary>能否向 (x,z) 宣言蓄力（带原因版；锁格不锁人——空格也可锁）。</summary>
@@ -105,14 +141,16 @@ namespace CardCore.Effects
             if (!core.ZoneManager.IsCardInZone(charger, player, Zone.Battlefield) || charger.GetController() != player)
             { reason = "只能以己方战场单位蓄力"; return false; }
             var keywords = HeavyKeywordsOf(charger);
-            if (keywords.Count == 0) { reason = "该单位未挂载重型蓄力关键词（重击/横扫/贯穿）"; return false; }
-            if (_pending.Any(r => ReferenceEquals(r.Charger, charger))) { reason = "该单位已在蓄力中"; return false; }
+            if (keywords.Count == 0 || charger.GetPower() <= 1) { reason = "蓄力需要固定蓄力方式且攻击力大于 1"; return false; }
+            if (ActionLocked(charger) || SuppressRules.IsOverloaded(charger)
+                || RuleAuraSystem.ScopeHits(RuleAuraComponents.NoAttackAura, player))
+            { reason = "当前无法蓄力"; return false; }
             if (!charger.CanSpendStamina(StaminaCost)) { reason = charger.IsExhausted() ? "力竭：体力不足" : "冻结/沉睡：无法蓄力"; return false; }
             if (GameBoard.LinkAuraSystem.TryGetCellOf == null) { reason = "未装配棋盘"; return false; }
             var cell = Attribute.StaminaRules.CellOf(charger);
             if (cell == null) { reason = "蓄力者未落格"; return false; }
             int dist = GameBoard.BoardMath.StepDistance(cell.Value.x, cell.Value.z, x, z);
-            if (dist < 0 || dist > ChargeRange) { reason = $"锁定格须在 {ChargeRange} 步以内"; return false; }
+            if (dist != ChargeRange) { reason = "只能锁定相邻格"; return false; }
             return true;
         }
 
@@ -130,8 +168,10 @@ namespace CardCore.Effects
                 Controller = player,
                 Keywords = HeavyKeywordsOf(charger),
             };
-            charger.SpendStamina(StaminaCost, "蓄力");
+            rec.Cells = HitCells(rec.FromX, rec.FromZ, x, z, Style(charger));
             _pending.Add(rec);
+            if (!charger.SpendStamina(StaminaCost, "蓄力")) { _pending.Remove(rec); reason = "无法支付体力"; return false; }
+            CardEffectBudget.Instance.Commit(charger, CardEffectCommitKind.Attack, out _);
             core.PublishEvent(new ChargeDeclaredEvent
             {
                 Charger = charger, CellX = x, CellZ = z,
@@ -149,16 +189,15 @@ namespace CardCore.Effects
             core?.PublishEvent(new ChargeInterruptedEvent { Charger = charger, Reason = reason });
         }
 
-        /// <summary>即时打断（2026-12-26 改版「攻击看当前攻击力…攻击力降到 5 会使关键词休眠并立即打断这次蓄力」）：
-        /// 每次状态事件派发后到点重检全部待结算蓄力——失去/压制重型关键词（或死亡/冻结/沉睡/离场/位移）
-        /// 立即中断并清记录；之后即使恢复也不会补发，须重新宣言。2026-12-26 起不再因攻击力下降触发休眠中断。
-        /// 由 GameCore.PublishEventRouted 尾部调用（`_validating` 防重入）。</summary>
+        /// <summary>重查姿态和蓄力。普通受伤及降攻后仍大于 1 时保留预警。</summary>
         public static void ValidatePending(GameCore core)
         {
-            if (_validating || core == null || _pending.Count == 0) return;
+            if (_validating || core == null || (_pending.Count == 0 && _defenders.Count == 0)) return;
             _validating = true;
             try
             {
+                foreach (var defender in _defenders.ToArray())
+                    if (!CanMaintain(defender)) ClearStance(defender);
                 foreach (var rec in _pending.ToList())
                 {
                     if (Recheck(core, rec, out var reason)) continue;
@@ -176,7 +215,7 @@ namespace CardCore.Effects
             var due = _pending.Where(r => ReferenceEquals(r.Controller, turnPlayer)).ToList();
             foreach (var rec in due)
             {
-                _pending.Remove(rec);
+                if (!_pending.Remove(rec)) continue;
                 string interrupt;
                 if (!Recheck(core, rec, out interrupt))
                 {
@@ -205,91 +244,48 @@ namespace CardCore.Effects
             if (c.GetEffectiveCounterCount(Attribute.KeywordRules.SleepCounter) > 0) { reason = "蓄力者沉睡"; return false; }
             var cell = Attribute.StaminaRules.CellOf(c);
             if (cell == null || cell.Value.x != rec.FromX || cell.Value.z != rec.FromZ) { reason = "蓄力者被位移"; return false; }
-            if (rec.Keywords.Any(k => !c.HasKeyword(k))) { reason = "失去重型关键词（被清除或压制）"; return false; }
+            if (!c.CanAct() || c.GetController() != rec.Controller || c.GetPower() <= 1
+                || !HeavyKeywordsOf(c).SequenceEqual(rec.Keywords)
+                || RuleAuraSystem.ScopeHits(RuleAuraComponents.NoAttackAura, rec.Controller))
+            { reason = "攻击资格失效或攻击力不足"; return false; }
             return true;
         }
 
-        /// <summary>按关键词形态结算重型攻击（isHeavy 击穿建筑减伤）；返回命中目标数。</summary>
-        private static int ResolveHeavyAttack(GameCore core, ChargeRecord rec, string keyword, int power)
+        private static int ResolveHeavyAttack(GameCore core, ChargeRecord rec, string style, int power)
         {
-            if (power <= 0) return 0;
-            var cells = HeavyAttackCells(rec, keyword);
             int hits = 0;
-            var opponent = rec.Controller?.Opponent;
-            if (opponent == null) return 0;
-            // 2026-12-26：**只有「重击」为击穿减伤的重型攻击**——横扫/贯穿是范围/直线战斗攻击，
-            // 仍受建筑重型装甲与重甲关键词减伤（单次钳 1）；旧「所有重击共用 isHeavy → 横扫/贯穿也穿甲」口径作废。
-            bool pierceBuilding = keyword == Attribute.KeywordRules.Siege;
-            if (pierceBuilding) Attribute.KeywordRules.BeginHeavyAttack();
-            try
+            foreach (var cell in rec.Cells)
             {
-                foreach (var (x, z) in cells)
-                {
-                    // 角色格命中：对方角色格在域内→直伤角色
-                    var oppIdx = GameBoard.LinkAuraSystem.PlayerIndexOf?.Invoke(opponent) ?? -1;
-                    if (oppIdx >= 0)
-                    {
-                        var cc = GameBoard.BoardLayout.CharacterCell(oppIdx);
-                        if (cc.x == x && cc.z == z && opponent.IsAlive)
-                        {
-                            Attribute.KeywordRules.ApplyDamage(rec.Charger, opponent, power, isCombat: true);
-                            hits++;
-                        }
-                    }
-                    var occupant = GameBoard.MoveUnitRules.Current?.CardAt(x, z);
-                    if (occupant == null || !occupant.IsAlive || ReferenceEquals(occupant, rec.Charger)) continue;
-                    if (occupant.GetController() == rec.Controller) continue; // 不误伤己方
-                    Attribute.KeywordRules.ApplyDamage(rec.Charger, occupant, power, isCombat: true);
-                    hits++;
-                }
-            }
-            finally
-            {
-                if (pierceBuilding) Attribute.KeywordRules.EndHeavyAttack();
+                Entity victim = MoveUnitRules.Current?.CardAt(cell.x, cell.z);
+                var enemy = rec.Controller.Opponent;
+                if (StaminaRules.CellOf(enemy) == cell) victim = enemy;
+                if (victim == null || !victim.IsAlive || (victim is Card unit && unit.GetController() != enemy)) continue;
+                rec.Assists.TryGetValue(victim, out var protector);
+                CombatSystem.ResolveHit(rec.Charger, victim, protector, power, style);
+                hits++;
             }
             return hits;
         }
 
-        /// <summary>重型攻击覆盖格（2026-12-26 用户表文）：重击=锁定格；横扫=锁定格及其相邻左右4格
-        /// （以蓄力者→锁定格方向为朝向，取锁定格除正前/正后外的4邻格；锁定自身格时无朝向，保守取六邻格）；
-        /// 贯穿=锁定格及其后方1格（沿同一朝向继续1步）。</summary>
-        private static List<(int x, int z)> HeavyAttackCells(ChargeRecord rec, string keyword)
+        /// <summary>主格加共同邻格，或沿原朝向继续一步。只裁切盘外和不可受击格。</summary>
+        public static List<(int x,int z)> HitCells(int ax, int az, int bx, int bz, AttackStyle style)
         {
-            var cells = new List<(int x, int z)> { (rec.CellX, rec.CellZ) };
-            BoardDirection? facing = FacingOf(rec);
-            if (keyword == Attribute.KeywordRules.Sweep)
+            var cells = new List<(int x,int z)>();
+            if (BoardMath.StepDistance(ax, az, bx, bz) != 1) return cells;
+            void Add((int x,int z) p)
             {
-                foreach (BoardDirection dir in Enum.GetValues(typeof(BoardDirection)))
-                {
-                    if (facing.HasValue && (dir == facing.Value
-                        || dir == GameBoard.BoardMath.Opposite(facing.Value))) continue;
-                    var (nx, nz) = GameBoard.BoardMath.Neighbor(rec.CellX, rec.CellZ, dir);
-                    if (GameBoard.BoardMath.InBounds(nx, nz) && !cells.Contains((nx, nz))) cells.Add((nx, nz));
-                }
+                if (!BoardMath.InBounds(p.x, p.z)) return;
+                var role = BoardLayout.RoleOf(p.x, p.z);
+                if (role == CellRole.Unit || role == CellRole.Character) cells.Add(p);
             }
-            else if (keyword == Attribute.KeywordRules.Pierce)
-            {
-                if (facing.HasValue)
-                {
-                    var (bx, bz) = GameBoard.BoardMath.Neighbor(rec.CellX, rec.CellZ, facing.Value);
-                    if (GameBoard.BoardMath.InBounds(bx, bz) && !cells.Contains((bx, bz))) cells.Add((bx, bz));
-                }
-            }
-            return cells;
-        }
-
-        /// <summary>蓄力者→锁定格的六向朝向（距 1 或 2 步可识别；锁自身格返回 null）。</summary>
-        private static BoardDirection? FacingOf(ChargeRecord rec)
-        {
-            if (rec.FromX == rec.CellX && rec.FromZ == rec.CellZ) return null;
+            Add((bx,bz));
             foreach (BoardDirection dir in Enum.GetValues(typeof(BoardDirection)))
             {
-                var (x1, z1) = GameBoard.BoardMath.Neighbor(rec.FromX, rec.FromZ, dir);
-                if (x1 == rec.CellX && z1 == rec.CellZ) return dir;
-                var (x2, z2) = GameBoard.BoardMath.Neighbor(x1, z1, dir);
-                if (x2 == rec.CellX && z2 == rec.CellZ) return dir;
+                var n = BoardMath.Neighbor(ax, az, dir);
+                if (style == AttackStyle.Sweep && BoardMath.StepDistance(n.x,n.z,bx,bz) == 1) Add(n);
+                if (style == AttackStyle.Pierce && n == (bx,bz)) Add(BoardMath.Neighbor(bx,bz,dir));
             }
-            return null;
+            return cells;
         }
     }
 }

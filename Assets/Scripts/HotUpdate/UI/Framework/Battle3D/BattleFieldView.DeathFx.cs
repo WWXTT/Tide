@@ -16,14 +16,16 @@ namespace SynergyUI
 
         /// <summary>死亡退场演出（战斗编舞与通用死亡同路径；2026-10-17 定案：砍掉滚墓与墓上
         /// 自旋段，退场原地收——墓地格已于 2026-12-25 整删）：生物=倒地（非人形=碎裂散落【部件抛物线散落】；人形=死亡片段，
-        /// 2026-12-09）后驻留 IUnitAnimator.DeathHoldSeconds 即收；无 rig 单位（建筑等）暂无碎裂，
+        /// 2026-12-09）后驻留 IUnitAnimator.DeathHoldSeconds；无 rig 单位（建筑等）暂无碎裂，
         /// 整身原地沉降入板面消失。人形的死亡片段按**最后一击的来向**选（2026-12-13 定向倒地：
         /// IUnitAnimator.PlayHitFrom 记下来向，DeathBlowMemorySeconds 内倒地沿用；没挨过击/隔太久=随机）。
-        /// 中途复活
-        /// （v.Dead 翻回）/拆屏即中止并释放 hold（体型朝向与站位复原交还对账）；退场完
-        /// RetireUnit 自清。2026-10-17 可忽略表演定案：**纯装饰不占视觉在途门**——逻辑上卡早已
-        /// 入除外区（SBA 结算即完成；2026-12-25 墓地移除），退场动画期间玩家/AI 照常行动（立即发动
-        /// 除外区相关效果在除外区找得到目标）；调用方 fire-and-forget。</summary>
+        /// 中途复活（v.Dead 翻回）/拆屏即中止并释放 hold（体型朝向与站位复原交还对账）。
+        /// 2026-12-26 D7 残骸驻留：普通死亡（阵亡档案有原格记录）→ 倒地/沉降后**不 RetireUnit**，按
+        /// _remnantIds（=BattleViewData.DeadUnits）驻留原地作残骸；原格被活体占住/被复活/被抹除后
+        /// 集合不再含该 id，下次对账 RemoveStale 回收（复活=同 id 视觉翻回活体）。
+        /// 仅湮灭/抹除（不进阵亡档案、不在 _remnantIds）走旧退场并 RetireUnit 自清。
+        /// 2026-10-17 可忽略表演定案：**纯装饰不占视觉在途门**——逻辑上卡已入阵亡档案/除外区
+        /// （SBA 结算即完成），退场动画期间玩家/AI 照常行动；调用方 fire-and-forget。</summary>
         public async UniTask PlayDeathExitAsync(uint id, int owner)
         {
             // 可忽略表演：不 BeginVisual——不阻塞 AI 节奏等待/结束回合守卫（战斗主序列/受击等
@@ -34,12 +36,18 @@ namespace SynergyUI
 
             // 格面读数同帧消失（中途复活由对账分支恢复显示；2026-10-26 迁格——原头顶数值同款时序）
             v.SetStatsVisible(false);
+            bool keepRemnant = _remnantIds.Contains(id); // 普通死亡残骸驻留（D7）
             bool finished;
             if (v.Anim != null)
             {
                 // 生物：倒地（非人形碎裂散落 / 人形死亡片段），驻留时长由驱动自报（先 Play 再读：取本次死亡片段时长）
                 v.Anim.Play(MonsterAction.FallDown);
                 finished = await DeadHoldAsync(v, v.Anim.DeathHoldSeconds);
+            }
+            else if (keepRemnant)
+            {
+                // 无 rig 单位的残骸：不下沉、原地保留（倒地/沉降只用于真正退场的旧路径）
+                finished = v.Wrapper != null && v.Dead;
             }
             else
             {
@@ -48,8 +56,16 @@ namespace SynergyUI
             }
             if (finished)
             {
-                Debug.Log($"[BattleField] 单位 {id % 10000} 死亡退场完成（owner={owner}）");
-                RetireUnit(id);
+                if (keepRemnant)
+                {
+                    Debug.Log($"[BattleField] 单位 {id % 10000} 普通死亡：残骸驻留原地（owner={owner}）");
+                    ReleaseUnit(id); // 不 RetireUnit：驻留残骸；后续由对账按 DeadUnits/复活回收
+                }
+                else
+                {
+                    Debug.Log($"[BattleField] 单位 {id % 10000} 死亡退场完成（owner={owner}）");
+                    RetireUnit(id);
+                }
             }
             else ReleaseUnit(id);
             // 可忽略表演：无门配对/无 try 包装——异常自然上抛由调用方 Forget 吞记

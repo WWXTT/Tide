@@ -34,23 +34,6 @@
     ]
   },
   {
-    "ID": "cf64a958",
-    "TextHash": "cf64a958",
-    "EnumName": "丰盈仪典",
-    "DisplayName": "回复生命的溢出转化为生命上限+1",
-    "EffectType": "ModifyGameRule",
-    "TargetFilter": null,
-    "Polarity": 0,
-    "MountKinds": "范围光环",
-    "Tags": null,
-    "ManaList": [
-      2,
-      0,
-      0,
-      0
-    ]
-  },
-  {
     "ID": "c752bd98",
     "TextHash": "c752bd98",
     "EnumName": "离散仪典",

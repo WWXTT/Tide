@@ -31,7 +31,8 @@ namespace CardCore
         /// 教学二重做为主动效果分类课）：basics 之后、conditional_branching 之前的脚本化教学局
         /// （TutorialConfig2.json 条目）——四段：①生物主动效果（扣费/体力/激励恢复体力后再次发动）
         /// ②奇迹速度（对手 2 速卡 → 寒冬连锁 → 冻结地导致支付失败）③奇迹抉择（教学奇迹·14
-        /// 三模式）④总结（completeOnConfirm 收尾）。原 17 关键词课已归档至
+        /// 三模式）④总结（completeOnConfirm 收尾）。原关键词课（现归档夹具 10 段 / 16 关键词；
+        /// 2026-12-26 删狩猎段，原 17 关键词）已归档至
         /// TideSim/Fixtures/TutorialConfigKeywordLegacy.json（不随 TutorialLibrary 装载，仅回归）。
         /// 进 CourseOrder 后已通关老档 IsTutorialDone 翻回 false（教学按钮重现/联机重新门禁）——
         /// 补完本课即恢复，设计使然。2026-12-15 进度标识由 basics_plus 改为 effect_category，旧档残留

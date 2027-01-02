@@ -23,9 +23,7 @@ namespace CardCore.Network
     /// 决策阶梯（每次机会取第一个可行动作）：
     ///   ①反问应答（不受锁步限制——服务器在等）→ ②栈上让行（优先权在我 → Pass；
     ///   **先于行动方判断**——响应窗口的持有者常非 ActiveSeat，门错位即互相等待死锁）
-    ///   → ③Standby 跳过 → ④Main：体力下一张有体力地（产色=剩余指示物首色）→ 放地
-    ///   （每回合 1 张，本地卡表判生物资格——地牌资格=卡组正式生物）→ 出牌（手牌快照序，
-    ///   付不起由服务器 Error 拒+本回合拉黑）→ 攻击（首个有体力且本回合未宣战过的己方
+    ///   付不起由服务器拒绝并跳过）→ 预约援护、按体力攻防、向对方角色靠近 → EndTurn。
     ///   战场生物 → 对方角色）→ EndTurn。
     /// 卡表查本地 CardCatalog（与客户端本地渲染同源——"线上只传 ID"定案）。
     /// </summary>
@@ -50,7 +48,9 @@ namespace CardCore.Network
         // ---- 回合内状态（快照 CurrentTurn 变化时重置）----
         private int _turnStamp = -1;
         private bool _landDropped;
-        private readonly HashSet<uint> _attackedThisTurn = new HashSet<uint>();
+        private readonly HashSet<(uint,int)> _attackedThisTurn = new HashSet<(uint,int)>();
+        // 错误帧允许重新决策，须按动作、来源和格去重，避免同一条被拒意图循环发送。
+        private readonly HashSet<(uint unit, int stamina, int cell, NetworkMessageType type)> _triedBoard = new();
         private readonly HashSet<uint> _triedPlayThisTurn = new HashSet<uint>();
 
         public NetClientBrain()
@@ -113,6 +113,9 @@ namespace CardCore.Network
 
             var snap = Snapshot;
 
+            // 服务器反问时只用 SelectResponse 回答，旁观方也须等新快照，防止抢发 Pass/出牌。
+            if (snap.WaitingForPlayer || snap.IsResolving) return;
+
             // ③ 栈上让行——**先于行动方判断**：我的施放在栈上等对手响应时，对手不是
             // ActiveSeat 但持有优先权——此时不让行 = 双方互等死锁（M3 首跑实锤）。
             if (snap.PrioritySeat == MyEngineSeat && snap.StackV2 != null && snap.StackV2.Length > 0)
@@ -129,6 +132,7 @@ namespace CardCore.Network
                 _turnStamp = snap.CurrentTurn;
                 _landDropped = false;
                 _attackedThisTurn.Clear();
+                _triedBoard.Clear();
                 _triedPlayThisTurn.Clear();
             }
 
@@ -144,18 +148,17 @@ namespace CardCore.Network
 
             if (phase != PhaseType.Main) return;
 
-            // ④-1 体力产色已删（2026-10-11 现取现用：付费时服务器自动体力，bot 无此意图）
-            // ④-2 放地（每回合 1 张）：手牌首张生物（地牌资格=卡组正式生物）；锁色走缺省主色
+            // 优先落第一张可锁色的合法地牌。纯灰生物不能锁色，不能占用本回合的尝试。
             var hand = ZoneCards(snap, MyEngineSeat, Zone.Hand);
             if (!_landDropped)
             {
-                var creature = hand.FirstOrDefault(IsCreature);
-                if (creature != null)
+                var land = hand.FirstOrDefault(CanPlaceAsLand);
+                if (land != null)
                 {
                     MarkActed();
                     _landDropped = true;
                     channel.Send(NetworkMessageType.IntentAddToElementPool,
-                        new MsgIntentAddToElementPool { CardRuntimeId = creature.RuntimeId, ModeIndex = -1 }); // 2026-12-26 修正：ModeIndex 复用为锁色（-1=缺省主色；旧缺省 0=灰 自 D1 灰不可锁地起被拒）
+                        new MsgIntentAddToElementPool { CardRuntimeId = land.RuntimeId, ModeIndex = -1 }); // 2026-12-26 修正：ModeIndex 复用为锁色（-1=缺省主色；旧缺省 0=灰 自 D1 灰不可锁地起被拒）
                     return;
                 }
             }
@@ -178,27 +181,110 @@ namespace CardCore.Network
                 return;
             }
 
-            // ④-4 攻击：首个有体力、力量>0、本回合未宣战过的己方战场生物 → 对方角色
-            var attacker = ZoneCards(snap, MyEngineSeat, Zone.Battlefield)
-                    .FirstOrDefault(c => c.Stamina > 0 && c.Power > 0 && !_attackedThisTurn.Contains(c.RuntimeId));
-            if (attacker != null)
+            // 用绝对格与已公开的预警决策。保护者留下体力，不再派去进攻。
+            var allies = ZoneCards(snap, MyEngineSeat, Zone.Battlefield);
+            var enemies = ZoneCards(snap, 1 - MyEngineSeat, Zone.Battlefield);
+            var locks = snap.ChargeLocks ?? Array.Empty<NetChargeLock>();
+            bool Ready(SerializableRuntimeCardState c) => c.Stance == 0 && !c.IsFrozen && !c.IsNullified
+                && c.Stamina > 0 && c.CellX >= 0 && !locks.Any(r => r.Charger?.RuntimeId == c.RuntimeId
+                    || r.Protectors?.Any(p => p.RuntimeId == c.RuntimeId) == true);
+            NetEntityRef UnitRef(SerializableRuntimeCardState c) =>
+                new NetEntityRef { Seat = MyEngineSeat, RuntimeId = c.RuntimeId, CardId = c.ID };
+            bool TryOnce(SerializableRuntimeCardState c, int x, int z, NetworkMessageType type)
+                => _triedBoard.Add((c.RuntimeId,c.Stamina,GameBoard.BoardMath.Index(x,z),type));
+            foreach (var warning in locks)
             {
+                if (warning.Charger == null || warning.Charger.Seat == MyEngineSeat || warning.HitCells == null) continue;
+                foreach (var cell in warning.HitCells)
+                {
+                    var home = GameBoard.BoardLayout.CharacterCell(MyEngineSeat);
+                    var target = allies.FirstOrDefault(c => GameBoard.BoardMath.Index(c.CellX,c.CellZ) == cell);
+                    if (target == null && GameBoard.BoardMath.Index(home.x,home.z) != cell) continue;
+                    var victim = target == null ? new NetEntityRef { IsPlayer = true, Seat = MyEngineSeat } : UnitRef(target);
+                    if (warning.Protected?.Any(v => victim.IsPlayer ? v.IsPlayer : v.RuntimeId == victim.RuntimeId) == true) continue;
+                    int x = target?.CellX ?? home.x, z = target?.CellZ ?? home.z;
+                    var guard = allies.FirstOrDefault(c => Ready(c) && c.DefenseStyle != 0
+                        && GameBoard.BoardMath.StepDistance(c.CellX,c.CellZ,x,z) == 1
+                        && TryOnce(c,x,z,NetworkMessageType.IntentDefense));
+                    if (guard == null) continue;
+                    MarkActed();
+                    channel.Send(NetworkMessageType.IntentDefense, new MsgIntentDefense
+                        { Unit = UnitRef(guard), Charger = warning.Charger, Victim = victim });
+                    return;
+                }
+            }
+
+            // 只在合法射程内出手。体力变化后可以再次选择同一生物。
+            foreach (var attacker in allies)
+            {
+                if (!Ready(attacker) || attacker.AttackStyle == 0 || attacker.Power <= 0
+                    || _attackedThisTurn.Contains((attacker.RuntimeId, attacker.Stamina))) continue;
+                var from = (attacker.CellX, attacker.CellZ);
+                bool Reach((int x,int z) to)
+                {
+                    int d = GameBoard.BoardMath.StepDistance(from.CellX, from.CellZ, to.x, to.z);
+                    return d == 1 || (d > 1 && attacker.AttackStyle == (int)AttackStyle.Ranged && d <= attacker.Stamina
+                        && !enemies.Any(e => GameBoard.BoardMath.EntersCell(from, to, (e.CellX, e.CellZ)))
+                        && !GameBoard.BoardMath.EntersCell(from, to, GameBoard.BoardLayout.CharacterCell(1 - MyEngineSeat)));
+                }
+                var victim = new NetEntityRef { Seat = 1 - MyEngineSeat, IsPlayer = true };
+                if (!Reach(GameBoard.BoardLayout.CharacterCell(victim.Seat)))
+                {
+                    var enemy = enemies.FirstOrDefault(c => c.CellX >= 0 && Reach((c.CellX, c.CellZ)));
+                    if (enemy == null) continue;
+                    victim.IsPlayer = false;
+                    victim.RuntimeId = enemy.RuntimeId;
+                    victim.CardId = enemy.ID;
+                }
                 MarkActed();
-                _attackedThisTurn.Add(attacker.RuntimeId);
+                // 最后一点体力对相邻单位蓄力，直接打角色和远程射击仍走即时攻击。
+                if (!victim.IsPlayer && attacker.Stamina == 1 && attacker.Power > 1
+                    && attacker.AttackStyle != (int)AttackStyle.Ranged)
+                {
+                    var locked = enemies.First(c => c.RuntimeId == victim.RuntimeId);
+                    if (TryOnce(attacker,locked.CellX,locked.CellZ,NetworkMessageType.IntentDeclareCharge))
+                    {
+                        channel.Send(NetworkMessageType.IntentDeclareCharge, new MsgIntentDeclareCharge
+                            { Charger = UnitRef(attacker), CellX = locked.CellX, CellZ = locked.CellZ });
+                        return;
+                    }
+                }
+                _attackedThisTurn.Add((attacker.RuntimeId, attacker.Stamina));
                 channel.Send(NetworkMessageType.IntentDeclareAttack, new MsgIntentDeclareAttack
                 {
-                    Attacker = new NetEntityRef
-                    {
-                        RuntimeId = attacker.RuntimeId,
-                        Seat = MyEngineSeat,
-                        IsPlayer = false,
-                        CardId = attacker.ID,
-                    },
-                    Target = new NetEntityRef { Seat = 1 - MyEngineSeat, IsPlayer = true },
+                    Attacker = new NetEntityRef { RuntimeId = attacker.RuntimeId, Seat = MyEngineSeat, CardId = attacker.ID },
+                    Target = victim,
                 });
                 return;
             }
 
+            // 向敌方角色移动时只取缩短距离的一步。不能推进时可用余体防御。
+            var goal = GameBoard.BoardLayout.CharacterCell(1 - MyEngineSeat);
+            foreach (var unit in allies.Where(Ready))
+            {
+                if (unit.AttackStyle != 0 && unit.Power > 0)
+                {
+                    int distance = GameBoard.BoardMath.StepDistance(unit.CellX,unit.CellZ,goal.x,goal.z);
+                    foreach (GameBoard.BoardDirection dir in Enum.GetValues(typeof(GameBoard.BoardDirection)))
+                    {
+                        var next = GameBoard.BoardMath.Neighbor(unit.CellX,unit.CellZ,dir);
+                        if (GameBoard.BoardLayout.RoleOf(next.x,next.z) != GameBoard.CellRole.Unit
+                            || GameBoard.BoardMath.StepDistance(next.x,next.z,goal.x,goal.z) >= distance
+                            || allies.Concat(enemies).Any(c => c.CellX == next.x && c.CellZ == next.z)
+                            || !TryOnce(unit,next.x,next.z,NetworkMessageType.IntentMoveUnit)) continue;
+                        MarkActed();
+                        channel.Send(NetworkMessageType.IntentMoveUnit, new MsgIntentMoveUnit
+                            { Unit = UnitRef(unit), CellX = next.x, CellZ = next.z });
+                        return;
+                    }
+                }
+                if (unit.DefenseStyle != 0 && unit.Power > 1 && TryOnce(unit,unit.CellX,unit.CellZ,NetworkMessageType.IntentDefense))
+                {
+                    MarkActed();
+                    channel.Send(NetworkMessageType.IntentDefense, new MsgIntentDefense { Unit = UnitRef(unit) });
+                    return;
+                }
+            }
             // ④-5 EndTurn
             MarkActed();
             channel.Send<object>(NetworkMessageType.IntentEndTurn, null);
@@ -214,7 +300,7 @@ namespace CardCore.Network
             => snap.ZoneCards.FirstOrDefault(z => z.Seat == seat && (Zone)z.Zone == zone)?.Cards
                ?? Array.Empty<SerializableRuntimeCardState>();
 
-        private bool IsCreature(SerializableRuntimeCardState card)
-            => _cardById.TryGetValue(card.ID, out var data) && data.Supertype == Cardtype.Creature;
+        private bool CanPlaceAsLand(SerializableRuntimeCardState card)
+            => _cardById.TryGetValue(card.ID, out var data) && ElementPoolSystem.CanPlaceAsLand(data);
     }
 }

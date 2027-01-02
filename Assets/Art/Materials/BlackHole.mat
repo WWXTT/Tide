@@ -28,18 +28,18 @@ Material:
     m_Floats:
     - _BinaryPeriod: 120
     - _BinaryPhase: 0
-    - _BinarySeparation: 10.81
+    - _BinarySeparation: 12
     - _BudgetCut: 1
-    - _DiskBrightness: 7.9
+    - _DiskBrightness: 6
     - _DiskDetail: 1
-    - _DiskFalloff: 3
-    - _DiskInnerRadius: 1.79
-    - _DiskOuterRadius: 5
+    - _DiskFalloff: 1
+    - _DiskInnerRadius: 2
+    - _DiskOuterRadius: 12
     - _DiskRotationSpeed: 1
     - _DopplerStrength: 0
-    - _HorizonScale: 0.0067
+    - _HorizonScale: 0.02
     - _ParticleIntensity: 0
-    - _ParticleThreshold: 0
+    - _ParticleThreshold: 0.95
     - _SecondaryDiskScale: 1
     - _SecondaryDiskTilt: -0.02
     - _SecondaryHorizonScale: 1

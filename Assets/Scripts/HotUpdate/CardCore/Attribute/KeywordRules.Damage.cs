@@ -35,7 +35,7 @@ namespace CardCore.Attribute
         /// <summary>
         /// Legacy 管线单次结算的上下文（值类型，栈上传递、零分配）：各步骤方法共用的一份可变状态。
         /// Source 入口后不改写；Target 只在替代引擎段可被改写；Amount 逐段被改写
-        /// （替代/巨构钳/延时保护/暴击/防护层/易损），落血之后不再读取；
+        /// （替代/重甲钳（原巨构）/延时保护/防护层/易损；暴击已于 2026-12-26 删除），落血之后不再读取；
         /// Dealt 在落血段产生——之后各段的事件链/反噬统一按它结算。
         /// </summary>
         private struct DamageFlow
@@ -97,7 +97,6 @@ namespace CardCore.Attribute
             if (ConvertCombatToVulnerable(in flow)) return 0;
 
             ClampBySpellban(ref flow); // 巨构：伤害固定钳 1
-            ClampByBuildingReduction(ref flow); // 建筑减伤（2026-12-25 定稿版）：常规生物即时普攻对建筑钳 1，蓄力重击击穿
             if (!ApplyDelayedProtection(ref flow)) return 0; // 延时保护：护盾层改写，全免出管线
             ApplyPreventionLayers(flow.Source, flow.Target, ref flow.Amount);
             if (flow.Amount <= 0) return 0;
@@ -220,7 +219,7 @@ namespace CardCore.Attribute
         /// 持有期间受到的**普通攻击**（战斗伤害且非重型攻击）固定变为 1；效果伤害与重型攻击（重击）不受影响。
         /// 守护改写**之后**生效：伤害真正落到持有者头上才钳 1（守护者承受的仍是原额，不沾持有者减免）；
         /// 替代引擎之后（伤害封顶类替代件先算，本口后钳）。关键词全轨取代不叠加；沉睡/失效期间 HasKeyword 读假=不生效。
-        /// 钳后照走延时保护/暴击翻倍/防护层/易损放大/落血（易损在防护层后放大剩余量，可把 1 抬回——
+        /// 钳后照走延时保护/防护层/易损放大/落血（暴击翻倍已随暴击关键词删除；易损在防护层后放大剩余量，可把 1 抬回——
         /// 层效果照计；护甲/圣盾照常吸收钳后余量）。</summary>
         private static void ClampBySpellban(ref DamageFlow flow)
         {
@@ -233,7 +232,7 @@ namespace CardCore.Attribute
 
         /// <summary>
         /// 延时保护（2026-10-30 指示物化，GrantProtection 原子族——读护盾指示物层改写）：
-        /// 守护改写之后、暴击翻倍/防护层之前——HalveShield=ceil(amount/2)、NullShield=0（全免提前出管线：
+        /// 守护改写之后、防护层之前（暴击翻倍已删除）——HalveShield=ceil(amount/2)、NullShield=0（全免提前出管线：
         /// 击杀/吸血/系命/报复/剧毒全链不触发）。
         /// LifeFloor（生命锁）不在此口——落血位钳（LandDamage 与 LifeLossHandler 同口）。
         /// 返回 false=已全免（出管线）。</summary>
@@ -319,26 +318,6 @@ namespace CardCore.Attribute
             flow.Dealt = Math.Max(0, durBefore - card.GetCounterCount(CounterRules.DurabilityCounter));
         }
 
-        /// <summary>
-        /// 建筑减伤（2026-12-25 定稿版：所有战场建筑固有免费内置特性，DamagePipeline 400 层 Amplify——
-        /// Legacy 同位段=巨构钳之后、延时保护/暴击之前）：**常规生物的即时普通攻击**对建筑造成的单次伤害
-        /// 钳制为 1；**蓄力重击**（破建筑关键词，IsHeavy）击穿此钳制造成全额伤害；奇迹与效果伤害
-        ///（非战斗路径）不受影响，照常全额扣耐久。无生命单位=耐久经济体（UsesDurabilityEconomy）。
-        /// </summary>
-        private static void ClampByBuildingReduction(ref DamageFlow flow)
-        {
-            if (!flow.IsCombat || flow.IsHeavy || flow.Amount <= 1) return;
-            if (!(flow.Target is Card building) || !building.HasKeyword(HeavyArmor)) return; // 固定建筑关键词「重型装甲」
-            if (!(flow.Source is Card src) || !src.IsLivingUnit()) return; // 只钳「常规生物」普攻——角色攻击/ retaliates 不在此
-            flow.Amount = 1;
-            EventManager.Instance.Publish(new KeywordAppliedEvent
-            {
-                Target = building,
-                Keyword = HeavyArmor,
-                Detail = "重型装甲：常规生物普通攻击对建筑单次伤害钳制为 1",
-                Source = flow.Source,
-            });
-        }
 
         /// <summary>
         /// 单位落血：扣生命 → 生命锁（2026-10-29 阶段3b Floor 档）同口钳——生命不低于 1

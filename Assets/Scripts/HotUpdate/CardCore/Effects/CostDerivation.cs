@@ -1380,10 +1380,11 @@ namespace CardCore
 
         /// <summary>
         /// 效果槽位数：每个效果 1 槽（Choice 分支计槽已随 kind==2 退役）。
-        /// 2026-12-26 关键词系统改版：**槽位费退役**——本口只服务「槽位数量」口径（奇迹速度 3−槽数、
-        /// 卡型槽容量/保存闸可数效果条数），不再进入 CardCompositionCost 计费；
-        /// **印刷关键词不占效果槽**（旧 2026-11-28「关键词也占一个效果槽/底盘预算」口径作废），
-        /// 关键词数量改由 KeywordThreshold 的档位属性点预算约束。代价行仍不计槽。
+        /// 2026-12-26 D3：**生物每个效果槽 1 灰**（CardCompositionCost.CreatureSlotCost；主动/自动合计，
+        /// 进 S 灰桶、从 3 灰底盘抵扣；仅生物，建筑/奇迹不收槽位费）；本口同时服务奇迹速度 3−槽数
+        /// （KindSpeedBonusOf）、生物槽位费与卡型/UI 槽位计数；
+        /// **印刷关键词不占效果槽、不收费**（旧 2026-11-28「关键词也占一个效果槽/底盘预算」口径作废），
+        /// 关键词数量由 KeywordThreshold 的档位属性点预算约束。代价行仍不计槽。
         /// </summary>
         public static int CountEffectSlots(CardData card)
         {
@@ -1400,7 +1401,8 @@ namespace CardCore
                     slots += 1; // 每效果 1 槽（Choice 分支计槽已随 kind==2 退役删除）
                 }
             }
-            return slots;
+            // 兼容卡级光环。效果聚合回卡级的条目不可二次收费。
+            return slots == 0 && card.Supertype == Cardtype.Enchantment && card.LinkAuras?.Count > 0 ? 1 : slots;
         }
 
         /// <summary>数据级主动判定（镜像 CardEffectConverter.ConvertOne 的时机解析：Activate_* 三档时机，

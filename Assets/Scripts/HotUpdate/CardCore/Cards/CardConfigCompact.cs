@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 
@@ -9,7 +10,7 @@ namespace CardCore
     /// 缺字段落字段初始值（ParseCost(null)=全0费 / ParseCardtype 默认生物 / ParseFlags 默认
     /// None / linkAuras 与 payload 均有 null 守卫），旧全量文件共存互读。
     /// 发射器居 CardCore=TideServer 共享源编译（TideServer.csproj Include CardCore\**），无头往返可测。
-    ///
+    /// 生物恒写独立攻防布尔值和已选择的方式。关闭状态也保留。
     /// 发射口径：身份三件（id/cardName/supertype）恒写；illustration 非空必写——立绘名即
     /// 3D 模型检索键（MonsterModelResolver 同源：illustration=模型目录名精确命中档），
     /// 压缩不得丢失。payload/linkAuras 与 EffectSlim.EmitAtom/EmitLinkAura 同源共用
@@ -61,7 +62,7 @@ namespace CardCore
             if (c.landColors != null && c.landColors.Count > 0) o["landColors"] = new JArray(c.landColors);
             if (c.effects != null && c.effects.Count > 0)
                 o["effects"] = JArray.Parse(TideJson.ToJson(c.effects)); // 内嵌 PascalCase 全量（TestDecks 夹具 legacy 通道）
-            if (!string.IsNullOrEmpty(c.arrows) && c.arrows != nameof(HexDirection.None)) o["arrows"] = c.arrows;
+            // 旧箭头只读不写，局部光环固定覆盖六个相邻格。
             if (c.effectIds != null && c.effectIds.Count > 0) o["effectIds"] = new JArray(c.effectIds);
             if (c.linkAuras != null && c.linkAuras.Count > 0)
             {
@@ -73,9 +74,17 @@ namespace CardCore
                 }
                 if (auras.Count > 0) o["linkAuras"] = auras;
             }
-            // 系统动作资格位（2026-11-06 opt-in 改版）：正向列，只在声明时写（false 省略=不带）
-            if (c.attackAbility) o["attackAbility"] = true;
-            if (c.guardAbility) o["guardAbility"] = true;
+            // 两项布尔值分别持久化，方式只在选择后写入。
+            bool isCreature = string.IsNullOrEmpty(c.supertype)
+                              || !Enum.TryParse<Cardtype>(c.supertype, out var st)
+                              || st == Cardtype.Creature;
+            if (isCreature)
+            {
+                o["attackAbility"] = c.attackAbility ?? false;
+                o["guardAbility"] = c.guardAbility ?? false;
+                if (!string.IsNullOrEmpty(c.attackStyle)) o["attackStyle"] = c.attackStyle;
+                if (!string.IsNullOrEmpty(c.defenseStyle)) o["defenseStyle"] = c.defenseStyle;
+            }
             if (c.speedBonus != 0) o["speedBonus"] = c.speedBonus;
             if (c.durability != 0) o["durability"] = c.durability;
             //（场地标记 isField 已随 2026-12-03 场地概念移除：不再发射/读取）

@@ -6,7 +6,7 @@ namespace CardCore.Attribute.Handlers
 {
     // 2026-10-31 晚改定（用户）：指示物一次发动按原子 value 给层（≤0 或未填兜底 1）——
     // 原子表_指示物文案已回 {value}层 口径；系统指示物（CounterClass.System）恒 1 层不叠加
-    //（CounterRules.ResolveLayers 单源）。例外：弹药原子 AddHeroAttack 层数照读 Value。
+    //（CounterRules.ResolveLayers 单源）。
     /// <summary>
     /// 护甲原子（生效自减类）：为目标添加 {value} 层护甲指示物（KeywordRules.ArmorCounter，Entity 级——
     /// 角色可持有）。伤害结算时先逐点吸收护甲（每层 1 点，吸收即消耗），再走坚韧指示物减免、最后扣生命。
@@ -415,43 +415,6 @@ namespace CardCore.Attribute.Handlers
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.AddPowerUp;
         protected override string CounterId => CounterRules.PowerUpCounter;
         protected override string DescribeTemplate(AtomicEffectInstance effect) => "添加一层攻击力增加指示物";
-    }
-
-    /// <summary>
-    /// 角色攻击力增加（2026-10-07 角色参战定案·弹药原子，Entity 级，生效自减类）：给己方角色附加 {value} 层
-    /// 角色攻击指示物（HeroAttackCounter）——角色攻击力读数=层数（GetPower(Player) 直读），
-    /// **攻击或反击结算后全部移除**（CounterRules.RemoveHeroAttackAmmo：攻击与反击共用同一份
-    /// 弹药，烧完即止——弹药即闸门）。一般效果原子（任意时机挂载，"回合开始"是示例挂载）；
-    /// 计价=指示物统一口径：基础费用×层数（2026-10-08 层改造定案）。
-    /// 非 Player 目标跳过（表行 TargetFilter "Player" 收敛候选，此处防御双保险）。
-    /// </summary>
-    public class AddHeroAttackHandler : AtomicEffectHandlerBase
-    {
-        protected override AtomicEffectType DefaultEffectType => AtomicEffectType.AddHeroAttack;
-
-        public override void Execute(AtomicEffectInstance effect, EffectExecutionContext context)
-        {
-            // 弹药原子不在指示物一族（表行仍带 {value}）：层数照读 Value
-            int stacks = context.GetValueAfterModifiers(effect.Value);
-            if (stacks <= 0) stacks = 1;
-
-            foreach (var target in context.Targets)
-            {
-                if (!(target is Player role) || !role.IsAlive) continue;
-                int actualDelta = role.AddCounters(CounterRules.HeroAttackCounter, stacks, context.Source);
-                PublishEvent(new CounterChangedEvent
-                {
-                    Target = role,
-                    CounterType = CounterRules.HeroAttackCounter,
-                    Amount = actualDelta,
-                    Source = context.Source,
-                    EffectTint = effect.AnchorTint(), // 赋予粒子（2026-11-01）：表现层以非 null 识别「赋予」并按极性×颜色播爆发
-                });
-            }
-        }
-
-        protected override string DescribeTemplate(AtomicEffectInstance effect)
-            => $"给角色附加{effect.Value}点攻击力（攻击或反击后移除）";
     }
 
     /// <summary>

@@ -215,10 +215,15 @@ namespace CardCore
                     return new Line($"{EntityName(ci.Charger, isSelf)} 蓄力中断：{ci.Reason}", "log-line--system");
                 case ChargeResolvedEvent cr:
                     return new Line($"{EntityName(cr.Charger, isSelf)} 重型攻击〔{cr.Keyword}〕落向 ({cr.CellX},{cr.CellZ})——命中 {cr.Hits}", "log-line--combat");
-                case StaminaSpentEvent spent when spent.Amount > 0 && spent.Remaining <= 0:
-                    return new Line($"{EntityName(spent.TappedEntity, isSelf)} {spent.Reason}——力竭（体力 0）", "");
-                case StaminaSpentEvent:
-                    return Empty; // 非力竭的常规耗体不出逐行（移动/攻击已有专门行；准备阶段由账目行汇总）
+                case CombatHitEvent hit:
+                    var mode = hit.Style switch { "Siege" => "重击", "Pierce" => "穿刺", "Sweep" => "横扫",
+                        "Counter" => "反击", "Ranged" => "远程", _ => "轻击" };
+                    var assist = hit.Recipient == hit.Original ? "" : $"，{EntityName(hit.Recipient, isSelf)} 援护";
+                    return new Line($"{EntityName(hit.Source, isSelf)} {mode}命中 ({hit.CellX},{hit.CellZ}) "
+                        + $"{EntityName(hit.Original, isSelf)}{assist}，伤害 {hit.Dealt}（×{hit.Multiplier}）", "log-line--combat");
+                case StaminaSpentEvent spent when spent.Amount > 0:
+                    return new Line($"{EntityName(spent.TappedEntity, isSelf)} {spent.Reason}消耗 {spent.Amount} 点体力，"
+                        + (spent.Remaining == 0 ? "力竭" : $"剩余 {spent.Remaining}"), "log-line--combat");
                 case StaminaRestoredEvent restored when restored.IsTurnStartReset:
                     return Empty; // 准备阶段批量恢复：逐单位行由 StandbyResetEvent 汇总（2026-10-26 防与账目行双记）
                 case StaminaRestoredEvent restored:
@@ -251,7 +256,7 @@ namespace CardCore
                     return new Line($"〔攻击〕{EntityName(atk.Attacker, isSelf)} → {EntityName(atk.Target, isSelf)}",
                         "log-line--combat");
                 case BlockDeclarationEvent blk:
-                    return new Line($"〔守卫〕{EntityName(blk.Blocker, isSelf)} 拦截 {EntityName(blk.Attacker, isSelf)}",
+                    return new Line($"〔援护〕{EntityName(blk.Blocker, isSelf)} 准备代受 {EntityName(blk.Attacker, isSelf)} 的攻击",
                         "log-line--combat");
                 case CombatCancelledEvent cc:
                     return new Line($"〔攻击取消〕{EntityName(cc.Attacker, isSelf)} 的攻击被取消", "log-line--combat");
@@ -481,10 +486,11 @@ namespace CardCore
         /// <summary>
         /// 销毁行（2026-11-04 口径修正——旧文案「X 死亡（Smashed）」把三种落点糊成一句，
         /// 玩家会把「元素池里的地牌被毁」读成「场上同名生物被打死」）：
-        /// ① 元素池地牌 →「地牌「X」被摧毁（送入除外区）」——地牌可为任意卡面的卡（生物/奇迹/建筑都能放地），
+        /// ① 元素池地牌 →「地牌「X」被摧毁（送入阵亡档案）」——地牌可为任意卡面的卡（生物/奇迹/建筑都能放地），
         ///   名字与场上生物同名是常态，必须标出「地牌」；
-        /// ② 战场无生命单位 →「建筑「X」被摧毁（送入除外区）」；
+        /// ② 战场无生命单位 →「建筑「X」被摧毁（送入阵亡档案）」；
         /// ③ 有生命单位 →「X 死亡（原因）」。
+        /// 2026-12-26 D7：普通死亡与损毁记档，牺牲直接除外，湮灭不留记录。
         /// 另：代价（CostType.Payload）触发的销毁标「作为代价」——费用与效果同一执行口，
         /// 不标则玩家分不清是自己付的代价还是对手的效果。
         /// </summary>
@@ -496,26 +502,29 @@ namespace CardCore
             string name = Name(card);
             bool nonLiving = card is IHasSupertype ht && ht.Supertype != Cardtype.Creature;
 
-            // 区域判定优先用事件时点定格（FromZone）：战报为延迟渲染，此刻卡已在除外区
-            //（2026-12-25 定稿版墓地移除），现读 GetZone() 恒除外。旧事件（FromZone=null）按卡型兜底——Smashed=摧毁口径
+            // 区域判定优先用事件时点定格（FromZone）：战报为延迟渲染，此刻卡已入阵亡档案（或除外区），
+            // 现读 GetZone() 不可靠。旧事件（FromZone=null）按卡型兜底——Smashed=摧毁口径
             // 只作用于地牌/无生命单位，故非无生命者即地牌。
             bool land = k.FromZone == Zone.ElementPool
                         || (k.FromZone == null && k.Reason == DestroyReason.Smashed && !nonLiving);
 
             string whose = OwnerPrefix(card, isSelf);
             string asCost = k.IsCost ? "作为代价" : "";
+            // 兼容旧战报的牺牲事件。新事件直接走除外记录。
+            if (k.Cause == CardCore.Attribute.DeathCause.Sacrifice)
+                return new Line($"{whose}{name}{asCost}被牺牲（直接除外）", "log-line--combat");
 
             if (land)
-                return new Line($"{whose}地牌「{name}」{asCost}被摧毁（送入除外区）", "log-line--card");
+                return new Line($"{whose}地牌「{name}」{asCost}被摧毁（送入阵亡档案）", "log-line--card");
 
             if (nonLiving)
             {
                 // 2026-12-03 场地概念移除：无生命单位只有建筑（不再有场地卡分支）。
-                return new Line($"{whose}建筑「{name}」{asCost}被摧毁（送入除外区）", "log-line--card");
+                return new Line($"{whose}建筑「{name}」{asCost}被摧毁（送入阵亡档案）", "log-line--card");
             }
 
             if (k.Reason == DestroyReason.Annihilated)
-                return new Line($"{whose}{name}{asCost}被湮灭（移出本局）", "log-line--combat");
+                return new Line($"{whose}{name}{asCost}被湮灭（送入除外区）", "log-line--combat");
 
             // 死因取细分档（Cause）：DestroyReason 把「伤害致死/生命流失/防御归零」全归成 Combat，
             // 直接翻成「战斗」会把效果伤害打死写成战死——战报里玩家会问「我明明没被打」。
@@ -532,6 +541,7 @@ namespace CardCore
             CardCore.Attribute.DeathCause.ZeroToughness => "防御归零",
             CardCore.Attribute.DeathCause.DestroyEffect => "效果消灭",
             CardCore.Attribute.DeathCause.Annihilate => "湮灭",
+            CardCore.Attribute.DeathCause.Sacrifice => "牺牲",
             _ => DestroyReasonZh(reason),
         };
 
@@ -560,7 +570,7 @@ namespace CardCore
         {
             EnterSource.CastPlayed => "经发动区打出",
             EnterSource.SummonedByEffect => "效果召唤",
-            EnterSource.Revived => "（已退役：墓地复活）", // 2026-12-25 墓地区移除——不再产生
+            EnterSource.Revived => "从阵亡档案复活", // 2026-12-26 D7：绿5 复活原子入场来源
             EnterSource.TokenSpawned => "衍生物生成",
             EnterSource.ControlChange => "控制权变更",
             _ => null, // None：不写来源（衍生物/未指定）
@@ -685,7 +695,7 @@ namespace CardCore
         {
             Zone.Hand => "手牌",
             Zone.Deck => "牌库",
-            Zone.Graveyard => "（已退役：墓地）", // 墓碑位，不再有卡落入
+            Zone.Graveyard => "阵亡档案", // 2026-12-26 D7：普通死亡档案容器（不占格）
             Zone.Exile => "除外区",
             Zone.Battlefield => "战场",
             Zone.ElementPool => "元素池",

@@ -101,6 +101,10 @@ namespace TideSim
             if (args.Length > 0 && args[0] == "--erase-all-probe")
                 return EraseAllProbe.Run();
 
+            // D7 死亡档案/绿5复活探针（2026-12-26）：普通死亡归档/点格查询/复活原子/湮灭·抹除·牺牲·摧毁边界
+            if (args.Length > 0 && args[0] == "--death-revive-probe")
+                return DeathReviveProbe.Run();
+
             // 查重/门预算/颜色锚数据层探针（2026-11-30 临时，验完删）
             if (args.Length > 0 && args[0] == "--dedupe-color-gate-probe")
                 return DedupeColorGateProbe.Run();
@@ -176,7 +180,8 @@ namespace TideSim
             }
 
             // 旧关键词课归档回归（2026-11-09 建·2026-12-15 原教学二关键词课归档为 keyword_legacy）：
-            // TutorialConfigKeywordLegacy.json 配置结构 + 11 段引擎断言（不随教学二装载）。
+            // TutorialConfigKeywordLegacy.json 配置结构 + 10 段引擎断言（不随教学二装载；
+            // 2026-12-26 删狩猎段后由 11 段→10 段）。
             // 独立参数（不并入 --tutorial-scenario 聚合）——段2 碾压「结界主目标直毁→
             // 邻格溅射落空」为已知引擎×文本不符（见 docs/教学一进阶·引擎不符清单.md），两条红
             // 待引擎补齐后转绿再并入聚合口。
@@ -199,11 +204,6 @@ namespace TideSim
             //（startTurn=1、firstPlayer=P1、guide 含 dealOpening）。
             if (args.Length > 0 && args[0] == "--tutorial-deferred-start")
                 return TutorialDeferredStartCheck.Run();
-
-            // 狩猎探针（2026-11-14 删未横置闸+击杀重置；2026-11-15 目标改「生物∪角色比生命」）：
-            // 横置强击/角色兜底/重置幂等/最低生命择敌/耐久体排除/角色参与比大小 六场景。
-            if (args.Length > 0 && args[0] == "--hunt-reset")
-                return HuntResetProbe.Run();
 
             // 冻地探针（2026-11-16 冻结扩展到地牌验收）：产轴收窄/候选解析/冻地执行/
             // 冻地不产色（付费规划跳过）/回合钩子（层>0 不恢复·回合末−1·归零恢复）
@@ -231,11 +231,10 @@ namespace TideSim
             Console.WriteLine("  TideSim --green-general-survival 绿=通用 general vs 红=RedAggro 生存实验（只测绿存活回合 Tx）");
             Console.WriteLine("  TideSim --blue-winter-check   蓝策略闸（2026-11-30 v4：5 地/5 费硬门槛判定断言；潮落回收窗已随删卡退役）");
             Console.WriteLine("  TideSim --tutorial-scenario   教学式固定盘面回归（红快攻7场景 + 蓝充盈9场景 + 自由分支10场景）");
-            Console.WriteLine("  TideSim --keyword-scenario    旧关键词课归档回归（keyword_legacy 结构 + 11 段引擎断言）");
+            Console.WriteLine("  TideSim --keyword-scenario    旧关键词课归档回归（keyword_legacy 结构 + 10 段引擎断言）");
             Console.WriteLine("  TideSim --aura-scenario       光环课回归（auto_effects 结构 + 连接光环/全局光环引擎断言；配置保留）");
             Console.WriteLine("  TideSim --tutorial-guide-audit 教学表现层审计（四档 guide mask/highlight/pause 静态校验）");
             Console.WriteLine("  TideSim --tutorial-deferred-start 教学一延迟起跳回归（掷币前无回合·deferStart 契约+配置守护）");
-            Console.WriteLine("  TideSim --hunt-reset          狩猎探针（生物∪角色比生命择敌 + 横置强击 + 击杀重置 + 幂等）");
             Console.WriteLine("  TideSim --wallet-clamp-probe  临时元素持有钳探针（每类型余额≤地牌上限·超发即弃·上限成长放行）");
             Console.WriteLine("  TideSim --chain-cast          连锁直伤探针（代价失败=效果无效 / 参照发动时快照 / 两张各付一次代价）");
             Console.WriteLine("  TideSim --deck-rule           卡组校验探针（代价×门奖励互斥；活体炸弹改版回归）");
@@ -243,6 +242,7 @@ namespace TideSim
             // --hand-overflow-probe / --a0-discard-probe 已删（2026-12-25 定稿版彻底取消手牌上限）
             Console.WriteLine("  TideSim --double-ko-probe     双杀=平局探针（SBA 双 ZeroLife/兜底双亡→Draw；单杀照旧判负）");
             Console.WriteLine("  TideSim --negate-window-probe 两层无效探针（发动无效=发动窗/效果无效=结算窗；两者都费用照付；结算窗内可被反制）");
+            Console.WriteLine("  TideSim --death-revive-probe  D7 死亡档案/绿5复活探针（普通死亡归档 + 点格查询 + 复活回原格 + 湮灭/抹除/牺牲/建筑边界）");
             Console.WriteLine();
             Console.WriteLine("口径：");
             Console.WriteLine("  · 策略显式绑定：赤红→RedAggro / 翠绿→GreenRamp / 深蓝→BlueControl");

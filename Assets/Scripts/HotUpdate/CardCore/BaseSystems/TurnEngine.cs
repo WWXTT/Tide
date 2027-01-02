@@ -396,7 +396,7 @@ namespace CardCore
 
         /// <summary>
         /// 结束阶段延发收口补发（2026-11-18，与 EndTurnWithEndWindow 配对）：窗①排干后由
-        /// GameActions 续链调用——发 TurnEndEvent（结束阶段系统行为链：狩猎/持续到期/延迟死亡/
+        /// GameActions 续链调用——发 TurnEndEvent（结束阶段系统行为链：持续到期/延迟死亡/
         /// 归土/指示物倒数/手牌上限弃牌）+ 终局检查。非延发态调用为 no-op（幂等防重发）。
         /// </summary>
         public void CompleteEndPhase()

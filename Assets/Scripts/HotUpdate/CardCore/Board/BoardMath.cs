@@ -12,22 +12,11 @@ namespace GameBoard
         W,
         NW,
     }
-
-    /// <summary>
-    /// 对战棋盘的六边形数学（7×7·2026-10-29 P11 盘形 6765676，纯 C#，无 Unity 依赖）。
-    ///
-    /// 【奇偶约定（odd-r，钉死不改）】尖顶六边形、水平行排列、奇数行向右偏移半格
-    /// ——（单一事实源）cell 世界坐标 x = (offsetX + z*0.5 - z/2) × 内径×2，奇数行 +0.5；
-    /// 邻居规则同 HexBoundary.NeighborOffset）。Phase B 渲染层若六邻接对不上，先查这里。
-    ///
-    /// 方向换算：CardCore.HexDirection（链接箭头 Flags）→ BoardDirection 已于 2026-09-09 定死
-    /// （MapArrow + Opposite，见下方链接箭头方向映射区；对手视角镜像=绝对方向取 Opposite）。
-    /// </summary>
+    /// <summary>odd-r 偏移坐标，距离、形状及射线均使用同一格心几何。</summary>
     public static class BoardMath
     {
         public const int Width = 7;   // 2026-10-29 P11 盘面重塑 6-7-6 定案：8→7（行格数 6/7/6 每半场，
-                                      // 中线 5 格居中——全盘 6765676 共 43 格）
-        public const int Height = 7;  // 2026-10-14 中线加行定案：6→7（z3 中线状态行）
+        public const int Height = 6;
 
         /// <summary>row-major 一维索引（row-major 惯例：index = z * Width + x）</summary>
         public static int Index(int x, int z) => z * Width + x;
@@ -113,18 +102,27 @@ namespace GameBoard
             int ds = -dq - dr;
             return Math.Max(Math.Abs(dq), Math.Max(Math.Abs(dr), Math.Abs(ds)));
         }
+        /// <summary>实际六边形步距，跨部署边界也不作修正。</summary>
+        public static int StepDistance(int x1, int z1, int x2, int z2) => HexDistance(x1, z1, x2, z2);
 
-        /// <summary>步距（2026-12-25 定稿版·体力规则的格距口径）：六边形距离，**中线透明**——
-        /// 中线行（z3，HUD 状态行）不驻留单位、不可占格，但相邻/耗体计算视其为「可直接跨过」：
-        /// 分属两侧（P1 z≤2 / P2 z≥4）的两格距离按 HexDistance − 1 计（双方近中线行 z2/z4 的镜像配对格
-        /// HexDistance=2 → 步距 1 = 相邻，可互攻、可跨线移动 1 格）。同侧两格 = HexDistance。</summary>
-        public static int StepDistance(int x1, int z1, int x2, int z2)
+        /// <summary>在轴坐标中将格心线段裁剪到三个开带。仅共边或只交一点时没有开区间。</summary>
+        public static bool EntersCell((int x,int z) from, (int x,int z) to, (int x,int z) cell)
         {
-            int d = HexDistance(x1, z1, x2, z2);
-            if (d <= 0) return d;
-            bool sideA = z1 <= BoardLayout.P1UnitFarZ; // P1 侧（z0..z2）
-            bool sideB = z2 <= BoardLayout.P1UnitFarZ;
-            return sideA == sideB ? d : Math.Max(1, d - 1);
+            if (cell == from || cell == to) return false;
+            var a = ToAxial(from.x, from.z);
+            var b = ToAxial(to.x, to.z);
+            var c = ToAxial(cell.x, cell.z);
+            int q = a.q - c.q, r = a.r - c.r, dq = b.q - a.q, dr = b.r - a.r;
+            double lo = 0, hi = 1;
+            bool Clip(int start, int delta)
+            {
+                if (delta == 0) return start == 0;
+                double t0 = (-1d - start) / delta, t1 = (1d - start) / delta;
+                lo = Math.Max(lo, Math.Min(t0, t1));
+                hi = Math.Min(hi, Math.Max(t0, t1));
+                return lo < hi;
+            }
+            return Clip(2*q+r, 2*dq+dr) && Clip(q+2*r, dq+2*dr) && Clip(q-r, dq-dr);
         }
     }
 }

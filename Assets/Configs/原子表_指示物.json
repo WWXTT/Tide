@@ -1,23 +1,5 @@
 [
   {
-    "ID": "743c1175",
-    "TextHash": "743c1175",
-    "Domain": "己方角色",
-    "EnumName": "角色攻击力增加",
-    "DisplayName": "为角色附加{value}点攻击力（攻击或反击后移除）",
-    "EffectType": "AddHeroAttack",
-    "TargetFilter": null,
-    "Polarity": 1,
-    "MountKinds": "",
-    "Tags": "生效自减型",
-    "ManaList": [
-      1,
-      0,
-      0,
-      0
-    ]
-  },
-  {
     "ID": "a2116019",
     "TextHash": "a2116019",
     "Domain": "双方战场:生物; 双方角色",

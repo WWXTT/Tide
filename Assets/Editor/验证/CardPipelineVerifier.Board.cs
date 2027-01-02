@@ -55,8 +55,8 @@ namespace CardCore.Editor
                 core.SBAEngine.CheckAndExecute();
                 Assert(killEvt != null && ReferenceEquals(killEvt.Source, p1) && !(killEvt.Source is Card),
                        "来源归因②：奇迹伤害致死归因到施法玩家（Source=角色，非奇迹卡）");
-                Assert(!victim.IsAlive && core.ZoneManager.GetCards(p2, Zone.Exile).Contains(victim),
-                       "来源归因②：目标死亡入除外区（伤害链完整）");
+                Assert(!victim.IsAlive && core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(victim),
+                       "来源归因②：目标死亡入阵亡档案（D7；伤害链完整）");
                 Assert(p1.Life == p1LifeBefore, "奇迹伤害不触发吸血/系命（来源非生物无从回复）");
             }
             finally
@@ -259,8 +259,8 @@ namespace CardCore.Editor
                 DataOf(lethalSrc).LinkAuras.Add(new LinkAuraData { stat = "Life", value = -4 });
                 GameBoard.LinkAuraSystem.InvalidateCache();
                 core.SBAEngine.CheckAndExecute();
-                Assert(!lethalBen.IsAlive && core.ZoneManager.GetCards(p1, Zone.Exile).Contains(lethalBen),
-                       "负生命光环 −4 压满血 4/4 到 0：经 SBA 收尸入除外区");
+                Assert(!lethalBen.IsAlive && core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(lethalBen),
+                       "负生命光环 −4 压满血 4/4 到 0：经 SBA 收尸入阵亡档案（D7）");
                 core.ZoneManager.MoveCard(lethalSrc, p1, Zone.Battlefield, Zone.Exile);
                 GameBoard.LinkAuraSystem.InvalidateCache();
 

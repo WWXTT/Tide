@@ -394,9 +394,7 @@ namespace CardCore.AI.NeuralEnv
         // ② 英雄技能成功发动 +1/次（_bonusSkillStep）已随 2026-12-25 定稿版移除角色技能系统删除
         //（无事件源；behavioral 基底恒 0，只剩发动/法术两档，见 Step 奖励段）。
         // 2026-12-07 用户口径：**衍生物召唤不再单列 +1**——效果各有各的赚点（衍生物按内容价进 Φ）。
-        // 2026-11-23 考察项：模型侧攻击目标分类（原 safe=打已横置且无警戒的单位→不吃反击；
-        // risky=未横置或有警戒→吃反击；face=打角色）。2026-12-25 体力规则下**力竭仍反击**，
-        // safe/risky 退化为「目标是否力竭」的行为分布读数，不再等价于安全伤害/挨反伤。
+        // 统计攻击目标的体力分布与角色目标，不预测反击。
         private int _mAtkSafe, _mAtkRisky, _mAtkFace;
         /// <summary>攻击宣言事件全量计数（排查用：0=事件没发/没订阅上；&gt;0 但另三项=0 → 归属判定问题）。</summary>
         private int _mAtkAny;
@@ -521,7 +519,7 @@ namespace CardCore.AI.NeuralEnv
             // 2026-12-01：战斗伤害记账订阅已随「0.5 修正」删除（Φ 自身即权威价，不再另设修正）。
             // 2026-12-01 行为项：英雄技能成功 +1 的订阅（OnBonusHeroSkill）已随 2026-12-25 移除角色技能系统删除。
             // 2026-11-23 考察项（用户口径）：原统计「与已横置单位战斗不吃反击」（旧规则「普通横置不反击」）；
-            // 2026-12-25 体力规则下力竭仍反击，本项保留为「目标是否力竭」的行为分布读数（见 OnAttackDeclared）。
+            // 此处仅按目标体力分组，是否反击由 CombatSystem 按姿态、距离和实伤决定。
             EventManager.Instance.Subscribe<AttackDeclarationEvent>(OnAttackDeclared);
             // S3-3（2026-11-26 二期 §5）：链进度里程碑闩位——事件层按座位记账（含脚本回合；
             // λ=0 时闩位照常，info.chainBits 免费仪表）。
@@ -532,7 +530,7 @@ namespace CardCore.AI.NeuralEnv
         }
 
         /// <summary>2026-11-23：攻击宣言记账（**先记全量**再分流，便于排查"事件到底有没有发"）。
-        /// safe = 目标力竭且无警戒（2026-12-25 前为「已横置」；体力规则下力竭仍反击，仅作行为分布读数）；
+        /// safe 表示受击目标已力竭。反击需有效姿态、实伤及相邻，统计只描述宣言时体力。
         /// risky = 其余单位目标；face = 打角色。
         /// 归属判定用 `Attacker.GetController()`（比 AttackingPlayer 引用更稳，2026-11-23 实测后者恒 0）。</summary>
         private void OnAttackDeclared(AttackDeclarationEvent e)
@@ -1312,7 +1310,7 @@ namespace CardCore.AI.NeuralEnv
                 {
                     LatchChain(seat, 1);
                     // 2026-12-04 B 阶段：归根从手牌打出 = Setup 完成 → 尾段 option（重铺+大哥）可出。
-                    // 不用「墓地〔2026-12-25 起除外区〕有归根」判——原牺牲把池里的归根副本送墓也会命中（牺牲已退役），尾段会提前到 pre-return 状态。
+            // 不以除外区出现归根副本判定。牺牲地牌也可能将副本直接除外。
                     // 2026-12-05：同批记回合号——引导第二段要判「本回合是否已归根」（Player 是本局标志）。
                     if (e.FromZone == Zone.Hand)
                     {

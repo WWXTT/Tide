@@ -278,8 +278,7 @@ namespace SynergyUI
 
         private void Recalculate()
         {
-            // 2026-11-14 免费属性自由分配定案：属性不再有「免费底托底」——属性输入只钳上限，
-            // 免费点数在计价侧合并抵扣（白拿的点不用完作废，不下压属性）。
+            // 表单只校验输入。预览和保存均按实际权限、属性及能力槽推导。
             var result = CardCostCalculator.Calculate(_card);
 
             // 自动算费直写（2026-10-16 定案：手动声明/采纳/建议标签全退役）——费用恒=内容推导分布。
@@ -302,19 +301,14 @@ namespace SynergyUI
             ApplyTextLists();
             EnsureCardLists();
 
-            // 不可组合原子 → 独立奇迹（2026-12-26 用户定案）：不可与别的效果并列，固定一个槽、2 速。
-            // 与 CardLoader/DeckCompositionValidator/对局速度读取同一谓词，保存期先拦。
-            string uncombinableReason = EffectEligibility.UncombinableMiracleRejectReason(_card);
-            if (uncombinableReason != null)
+            // 与装载、组牌及联机同一规则。制卡专用的输入框检查在下方执行。
+            var shapeErrors = DeckCompositionValidator.CheckShape(_card);
+            if (shapeErrors.Count > 0)
             {
-                ShowToast(uncombinableReason);
+                ShowToast(shapeErrors[0]);
                 return;
             }
 
-            // 减费三选一保存闸（2026-11-02 定案·单源=EffectComposerScreen.DiscountConflictOf）：
-            // ① 同一效果只能三选一（有限分支/自由分支/代价）；② 并列两效果禁代价；
-            // ③ 光环类（生物/建筑载体的范围光环/连接光环/仪典行）禁代价；④ 代价行全价 ≤3
-            //（2026-11-03 收回——当日放宽 4 作废）。
             string discountConflict = EffectComposerScreen.DiscountConflictOf(_card);
             if (discountConflict != null)
             {
@@ -341,72 +335,9 @@ namespace SynergyUI
                 return;
             }
 
-            // 形状拦截（2026-10-15 深夜三类卡改版）：
-            // 奇迹=主动 1~3（总效果数 ≤4）；建筑=主动全拒。
-            if (_kind == CardKind.Spell)
-            {
-                int count = _card.Effects?.Count ?? 0;
-                int activeCount = 0;
-                foreach (var e in _card.Effects ?? new List<CardEffectData>())
-                {
-                    int t = e?.TriggerTiming ?? -1;
-                    if (t != (int)TriggerTiming.Activate_Active && t != (int)TriggerTiming.Activate_Instant)
-                    {
-                        ShowToast($"奇迹效果「{e.DisplayName ?? e.Id}」须为主动效果（奇迹只挂主动，自动/触发/响应式不收）");
-                        return;
-                    }
-                    activeCount++;
-                }
-                if (count < 1 || count > 4 || activeCount < 1 || activeCount > 3)
-                {
-                    ShowToast($"奇迹须挂 1~3 个主动效果（现 {activeCount}——施放时择一发动）");
-                    return;
-                }
-            }
-            else if (_kind == CardKind.Enchantment)
-            {
-                foreach (var e in _card.Effects ?? new List<CardEffectData>())
-                {
-                    int t = e?.TriggerTiming ?? -1;
-                    if (t == (int)TriggerTiming.Activate_Active || t == (int)TriggerTiming.Activate_Instant
-                        || t == (int)TriggerTiming.Activate_Response)
-                    {
-                        ShowToast($"建筑效果「{e.DisplayName ?? e.Id}」为主动效果——建筑只挂自动/光环（2026-12-03 用户确认）");
-                        return;
-                    }
-                }
-            }
-
-            // 奇迹禁挂光环（2026-10-15 定案；2026-12-26：生物同样禁挂——只有建筑可挂光环）。
-            bool hasConnectionAura = _card.ArrowDirections != HexDirection.None
-                || (_card.LinkAuras != null && _card.LinkAuras.Any(a => a != null && a.scope <= 0));
-            if (_kind == CardKind.Spell && (hasConnectionAura || AuraEffectCount > 0))
-            {
-                ShowToast("奇迹只挂主动效果——移除光环后保存");
-                return;
-            }
-
-            // 2026-12-26 关键词系统改版容量闸：槽位只作数量限制（槽位费已退役）；
-            // 生物 主动≤1 / 自动≤1 / 不可光环 / 关键词按档位属性点预算；
-            // 建筑 自动或光环二选一·固定1个（禁主动）；奇迹仍 1~3 个主动槽。
+            // 生物保留编辑器的必填项、范围与体力缺省值检查。
             if (_kind == CardKind.Creature)
             {
-                if (AuraEffectCount > 0 || _card.ArrowDirections != HexDirection.None
-                    || (_card.LinkAuras != null && _card.LinkAuras.Count > 0))
-                {
-                    ShowToast($"生物不可挂光环效果（当前光环 {Math.Max(AuraEffectCount, 1)} 个）——删除光环/箭头后保存");
-                    return;
-                }
-                if (ActiveEffectCount > 1)
-                {
-                    ShowToast($"生物主动效果至多 1 个（现 {ActiveEffectCount} 个）——删除多余主动效果后保存");
-                    return;
-                }
-                if (AutoEffectCount > 1)
-                {
-                    ShowToast($"生物自动效果至多 1 个（现 {AutoEffectCount} 个）——删除多余自动效果后保存");
-                    return;
-                }
                 if (string.IsNullOrWhiteSpace(_attackInput?.text) || string.IsNullOrWhiteSpace(_lifeInput?.text))
                 {
                     ShowToast("生物必填项：攻击/生命（留空=未填）");
@@ -417,38 +348,33 @@ namespace SynergyUI
                     ShowToast($"生物基础属性上限 {MaxCreatureStat}——攻/血至多 {MaxCreatureStat}，调整后保存");
                     return;
                 }
-                var keywordBudget = KeywordThreshold.BudgetError(_card);
-                if (keywordBudget != null)
+                // 最低身材（2026-12-26 D1）：生命最低 1（0.5 灰）、攻击最低 0；体力最低 1（保存闸见下）
+                if ((_card.Power ?? 0) < 0)
                 {
-                    ShowToast(keywordBudget + "——按关键词档位占用攻击/最大生命属性点，删关键词或调高属性后保存");
+                    ShowToast("生物攻击最低 0——调整后保存");
                     return;
                 }
-                // 2026-11-14 免费属性自由分配定案：**取消属性下限闸**——免费点数改成池子
-                //（底盘剩余×2，攻/血任意分配，未用完作废），不再强制攻/血各 ≥n。
-            }
-            else if (_kind == CardKind.Enchantment)
-            {
-                if (ActiveEffectCount > 0)
+                if ((_card.Life ?? 0) < MinCreatureLife)
                 {
-                    ShowToast($"建筑禁主动（现 {ActiveEffectCount} 个主动效果）——删除后保存");
+                    ShowToast($"生物生命最低 {MinCreatureLife}（生命最低 1 = 0.5 灰）——调整后保存");
                     return;
                 }
-                int passiveCount = AuraEffectCount + AutoEffectCount;
-                if (passiveCount != 1)
+                // 体力保存闸（2026-12-26 D1）：缺省 1、最低 1、上限 99——空串/非法按缺省 1 收口，越界钳制回写并落值；
+                // 落值后重算费用（卡面/哈希/建卡同口径）。
+                int stamina = MinCreatureStamina;
+                if (!string.IsNullOrWhiteSpace(_staminaInput?.text)
+                    && int.TryParse(_staminaInput.text.Trim(), out var parsedStamina))
+                    stamina = parsedStamina;
+                stamina = Math.Clamp(stamina, MinCreatureStamina, MaxCreatureStat);
+                if (_card.Stamina != stamina)
                 {
-                    ShowToast($"建筑固定只能有 1 个自动效果或 1 个光环效果（现 {passiveCount} 个）——二选一后保存");
-                    return;
+                    _card.Stamina = stamina;
+                    _card.ResetCache();
+                    Recalculate();
                 }
-            }
-            if (_kind != CardKind.Creature && _card.Keywords != null && _card.Keywords.Count > 0)
-            {
-                ShowToast("关键词为生物专属——清空关键词或切换为生物后保存");
-                return;
+                _staminaInput?.SetTextWithoutNotify(stamina.ToString());
             }
 
-            // 参数列 CardRef 选择闸（2026-10-31 阶段C）：变形/模拟/召唤衍生物等引用卡原子未选卡
-            // → 拦截保存——与装载期 ValidateAtomParams 同口径（引擎主干行带 then 载荷豁免：
-            // 附加诅咒/附加祝福的载荷通道=branch.then，不收 str）。
             string missing = CardRefMissingMessage();
             if (missing != null)
             {

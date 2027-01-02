@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CardCore;
+using CardCore.Attribute;
 using SynergyUI;
 
 namespace TideSim
@@ -11,6 +12,7 @@ namespace TideSim
     /// 与代价三选一）、两种分支不能叠加、奖励不能再嵌分支。DeckCompositionValidator.CheckEffectLegality
     /// 是消费口；本检查既跑真实卡（活体炸弹已删首卡奖励、必须合规），也跑一棵合成违规树
     /// （代价 + 首卡门奖励 = 改版前的活体炸弹形状，必须被点名）。
+    /// 同时校验印刷关键词目录、替换预算、生物槽数与紧凑卡表往返。
     /// 用法：dotnet run --project TideSim -- --deck-rule
     /// </summary>
     internal static class DeckRuleCheck
@@ -48,6 +50,67 @@ namespace TideSim
             var bothErrs = DeckCompositionValidator.CheckEffectLegality(both);
             Assert(bothErrs.Any(e => e.Contains("两种分支") || e.Contains("有限分支") || e.Contains("自由分支")),
                 "自由分支+有限分支并存被点名" + (bothErrs.Count > 0 ? "——" + bothErrs[0] : "（未命中）"));
+
+            var words = KeywordCatalog.LoadAll();
+            Assert(words.Count == 15 && !words.Any(k => k.Id == "Incorporeal" || k.Id == "FirstStrike") && words.Select(k => k.Id).Distinct().Count() == words.Count
+                && words.All(k => k.Tier > 0 && k.AttributeCost > 0),
+                $"印刷关键词目录与 15 个有效档位一致（实际 {words.Count}）");
+            var card = new CardData { ID = "D4", Supertype = Cardtype.Creature, Power = 0, Life = 1 };
+            var word = words.First(k => k.AttributeStat == 'P');
+            Assert(!KeywordThreshold.CanConfigure(card, word.Id, -1, out _)
+                && !KeywordThreshold.CanConfigure(card, "MissingTier", -1, out _), "攻击不足或没有档位时不可添加");
+            card.Power = word.AttributeCost;
+            Assert(KeywordThreshold.CanConfigure(card, word.Id, -1, out _), "刚好够预算可以添加");
+            card.Keywords.Add(word.Id);
+            Assert(!KeywordThreshold.CanConfigure(card, word.Id, -1, out _)
+                && KeywordThreshold.CanConfigure(card, word.Id, 0, out _), "追加重复被拒，原位替换不重复收费");
+            for (int i = 0; i < 4; i++) card.Effects.Add(new CardEffectData
+            {
+                Id = "D4_auto" + i, TriggerTiming = (int)TriggerTiming.OnDraw,
+                ActivationType = (int)EffectActivationType.Automatic,
+            });
+            Assert(DeckCompositionValidator.CheckShape(card).Count > 0, "生物最多一个自动槽");
+
+            var entry = new CardConfigEntry { id = "D1", cardName = "攻守", supertype = "Creature",
+                life = 1, stamina = 4, attackAbility = false, guardAbility = false };
+            string Json() => CardConfigCompact.EmitCompact(new List<CardConfigEntry> { entry });
+            var loaded = CardLoader.LoadCardsFromText(Json()).Single();
+            Assert(!loaded.CombatAbility && loaded.Stamina == 4, "紧凑保存保留两列 false 和体力");
+            entry.guardAbility = true;
+            loaded = CardLoader.LoadCardsFromText(Json()).Single();
+            Assert(!loaded.AttackAbility && loaded.GuardAbility
+                && DeckCompositionValidator.CheckShape(loaded).Count > 0, "独立权限被保留，缺防御方式不能入组");
+            // v3 固定攻防方式的紧凑存档往返。旧箭头不允许再次写入。
+            entry.attackAbility = true;
+            entry.arrows = "Up";
+            foreach (string attack in new[] { "Siege", "Pierce", "Sweep", "Ranged" })
+            foreach (string defense in new[] { "Parry", "Counter" })
+            {
+                entry.attackStyle = attack;
+                entry.defenseStyle = defense;
+                string saved = Json();
+                loaded = CardLoader.LoadCardsFromText(saved).Single();
+                Assert(!saved.Contains("arrows") && loaded.AttackStyle.ToString()==attack
+                    && loaded.DefenseStyle.ToString()==defense && !DeckCompositionValidator.CheckShape(loaded).Any(),
+                    $"C01/C02 紧凑保存 {attack}/{defense}");
+            }
+            entry.attackStyle = "Pierce,Sweep";
+            Assert(DeckCompositionValidator.CheckShape(CardLoader.LoadCardsFromText(Json()).Single()).Any(),
+                "C08 多个蓄力方式不可保存");
+            entry.attackStyle = null;
+            entry.effectIds = new List<string> { "0b6cef4c" };
+            loaded = CardLoader.LoadCardsFromText(Json()).Single();
+            Assert(loaded.AttackStyle == AttackStyle.Pierce && !DeckCompositionValidator.CheckShape(loaded).Any(),
+                "C08 单一贯穿等价迁移为穿刺");
+            foreach (string old in new[] { "56a67952", "8c988c18", "799fb440" })
+            {
+                entry.effectIds = new List<string> { "0b6cef4c", old };
+                loaded = CardLoader.LoadCardsFromText(Json()).Single();
+                Assert(DeckCompositionValidator.CheckShape(loaded).Any(), $"C08/E07 拦截旧引用 {old}");
+            }
+            entry.attackAbility = null;
+            Assert(CardLoader.LoadCardsFromText(TideJson.ToJson(
+                new { cards = new[] { entry } })).Count == 0, "装载时缺少攻守任一列的生物被丢弃");
 
             Console.WriteLine(_fail == 0 ? "卡组校验回归：通过" : $"卡组校验回归：失败 {_fail} 项");
             return _fail == 0 ? 0 : 1;

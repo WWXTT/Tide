@@ -26,7 +26,7 @@ namespace SynergyUI
         // ======================================== 效果名自动构成 ========================================
 
         /// <summary>自动名（2026-10-05 两槽定案）：并列=逐槽 AtomText.RenderAtomEntry+BranchSuffix 拼接
-        ///（空槽不占位）；光环=条目列表×箭头数；规则级光环=仪典名（双方生效·全局唯一，无箭头）。
+        ///（空槽不占位）；光环按条目及覆盖范围；规则级光环=仪典名（双方生效·全局唯一，无箭头）。
         /// FreeBranch/OutcomeGate 专属文案分支已随形态删除。</summary>
         private string AutoName()
         {
@@ -34,7 +34,7 @@ namespace SynergyUI
             if (IsAuraMode(_mode))
             {
                 // 投放步（仪典/改写，2026-10-07 定案句式）：仪典=「规则光环：【范围】描述」
-                //（表 Description 已带「规则光环：」前缀——剥离后插范围）；改写（降级连接光环）
+                //（表 Description 已带「规则光环：」前缀——剥离后插范围）；改写（降级局部光环）
                 //=「【范围】受光环影响的…」（表文案原样）。
                 var ruleParts = new List<string>();
                 foreach (var s in _graph.steps ?? new List<EffectStepData>())
@@ -46,41 +46,39 @@ namespace SynergyUI
                     if (IsRuleAuraRow(rc))
                     {
                         var desc = rc.Description ?? "";
-                        const string Prefix = "范围光环：";
+                        const string Prefix = "全局光环：";
                         if (desc.StartsWith(Prefix)) desc = desc.Substring(Prefix.Length);
-                        ruleParts.Add($"范围光环：【{scopeZh}】{desc}");
+                        ruleParts.Add($"全局光环：【{scopeZh}】{desc}");
                     }
                     else ruleParts.Add($"【{scopeZh}】{rc.Description}");
                 }
                 if (ruleParts.Count > 0) return string.Join("；", ruleParts);
 
-                // 连接条目（2026-10-07 句式；2026-10-12 改稿）：作用面条目=【范围】前缀+「受光环影响的…」
-                //（关键词条目含角色尾注）；连接方向档=「×N箭头，箭头指向的…」——箭头数前置，主语换成指向者
+                // 局部描述明确阵营，全局使用作用域前缀。
                 var scopedParts = new List<string>();
-                var arrowParts = new List<string>();
+                var localParts = new List<string>();
                 foreach (var a in h.LinkAuras ?? new List<LinkAuraData>())
                 {
                     if (a == null) continue;
-                    string subject = a.scope > 0 ? "受光环影响的" : "箭头指向的";
+                    string subject = a.scope > 0 ? "受光环影响的" : a.value < 0 ? "敌方" : "己方";
                     string body;
                     if (!string.IsNullOrEmpty(a.stat))
                         body = $"{subject}生物{StatZhOf(a.stat)}{a.value:+0;-0}";
                     else if (!string.IsNullOrEmpty(a.effectRef))
                         body = $"{subject}单位获得效果「{EffectsLibrary.Get(a.effectRef)?.name ?? a.effectRef}」";
                     else if (!string.IsNullOrEmpty(a.keyword))
-                        body = $"{subject}单位获得{KeywordZh(a.keyword)}"; // 关键词条目恒含角色（2026-10-09 裁定）
+                        body = $"{subject}单位获得{KeywordZh(a.keyword)}";
                     else continue;
                     if (a.scope > 0)
                         scopedParts.Add($"【{LinkScopeZh(a.scope)}】{body}");
-                    else arrowParts.Add(body);
+                    else localParts.Add(body);
                 }
-                if (scopedParts.Count > 0 || arrowParts.Count > 0)
+                if (scopedParts.Count > 0 || localParts.Count > 0)
                 {
                     var all = new List<string>(scopedParts);
-                    if (arrowParts.Count > 0)
+                    if (localParts.Count > 0)
                     {
-                        int n = CountArrowBits((HexDirection)h.ArrowDirections);
-                        all.Add(n > 0 ? $"×{n}箭头，{string.Join("，", arrowParts)}" : string.Join("，", arrowParts));
+                        all.Add("相邻一格，" + string.Join("，", localParts));
                     }
                     return string.Join("；", all);
                 }
@@ -115,9 +113,9 @@ namespace SynergyUI
         private static string StatZhOf(string stat)
             => stat.Equals("Life", StringComparison.OrdinalIgnoreCase) ? "生命"
              : stat.Equals("Both", StringComparison.OrdinalIgnoreCase) ? "属性" : "攻击";
-        /// <summary>条目级作用范围短名（2026-10-08 actuating-range：0=连接方向/1己/2双/3对）。</summary>
+        /// <summary>条目级作用范围短名（2026-10-08 actuating-range：0=局部/1己/2双/3对）。</summary>
         private static string LinkScopeZh(int scope)
-            => scope == 1 ? "己方" : scope == 2 ? "双方" : scope == 3 ? "对方" : "连接方向";
+            => scope == 1 ? "己方" : scope == 2 ? "双方" : scope == 3 ? "对方" : "局部";
         /// <summary>顶栏效果名=完整效果描述（2026-10-03 定案：不再简写组合名——空效果回落自动名占位）；
         /// 光环形态（2026-10-07）改走 AutoName 三段句式（仪典/改写/条目——范围前置、描述取表行）。
         /// 2026-10-09 单源化：顶栏预览与保存（graph.name/header.DisplayName）同取此串——
@@ -155,7 +153,7 @@ namespace SynergyUI
         /// 并列=主干段（参数合规才显示：效果锚价完整构成——逐原子贡献＋合计＋黑白获得）
         /// ＋分支段（2026-10-09 定案：只声明「分支（奖励免费）」——奖励锚价/上限不随段列出，
         /// 超上限提示由槽区校验红框承载、保存已禁；分支段独立于主干校验恒显——超限时主干段隐藏，
-        /// 分支段在案提示）；光环=条目平价直列（2026-10-12：箭头费入条目价、预览卡携带预选箭头，
+        /// 分支段在案提示）；光环=条目平价直列（2026-10-12：范围系数计入条目价，
         /// 无「费用（光环条目）：」冠语）；主干校验违规/转换失败/推导异常→对应段空串。
         /// 2026-11-29：最终费用不可知（动态数量/模拟·变形/召唤衍生物）→ 主干段显「费用：？」+原因，
         /// 不再给确定数字（与徽标「?」同口径）。</summary>
@@ -589,7 +587,7 @@ namespace SynergyUI
         }
         /// <summary>光环模式顶栏费用：条目平价（Stage A 明细，AuraPreviewCard 同源——
         /// 2026-10-07 面板 aura-cost 行退役后顶栏独占；2026-10-12 删「费用（光环条目）：」
-        /// 冠语——行首直入条目公式；箭头费已入条目价，预览卡携带预选箭头同计）。</summary>
+        /// 冠语——行首直入条目公式；预览与构筑共用范围系数）。</summary>
         private string AuraTopCostText()
         {
             var lines = CardCore.CardCostService.Derive(AuraPreviewCard()).Breakdown

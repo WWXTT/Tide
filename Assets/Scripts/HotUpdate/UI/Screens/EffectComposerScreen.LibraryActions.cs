@@ -120,12 +120,11 @@ namespace SynergyUI
             MakeModeChip(ComposeMode.LimitedBranch,
                 "有限分支：一颗主干原子加一个局面门槛，当前局面达标时发放 Then 奖励——不达标不奖励也不惩罚（奖励免费）");
             MakeModeChip(ComposeMode.LinkAura,
-                "连接光环：只放增益条目（属性/关键词），效果挂在连接箭头指向的单位上——箭头必选（至少一支），在光环槽底部选；"
-                + "载体可为生物/建筑（2026-12-13）");
+                "局部光环持续作用于相邻的己方生物。可选择属性、关键词或触发效果");
             MakeModeChip(ComposeMode.RangeAura,
-                "范围光环：挂一条仪典或属性降低条目持续生效——卡组可带多张同名（添加仅弹窗警告），"
+                "全局光环：挂一条仪典或属性降低条目持续生效——卡组可带多张同名（添加仅弹窗警告），"
                 + "场上同名光环生效时双方都无法使用带该光环的卡；"
-                + "载体可为生物/建筑（2026-12-03）；作用面随极性钉死（增益仅己方、减益仅对方），属性降低双方可叠加");
+                + "建筑离场后光环失效");
 
             // 卡编辑模式提示（常驻节点按名绑定——非编辑时隐藏；新建才定宽，烘焙宽以节点为准）
             bool tagExisted = _modeBar.Find("editing-tag") != null;
@@ -166,8 +165,8 @@ namespace SynergyUI
         /// →并列：保留前 2 原子，拆分支载荷（奖励随之丢弃）；
         /// →自由分支：保留首个引擎行（无则清空提示先选引擎主干），奖励随载荷保留；
         /// →有限分支：保留首个非引擎原子，门槛/奖励保留（引擎载荷不跟普通原子）；
-        /// →连接光环：清 steps（仪典步不入）、箭头重选（光环字段只在光环形态存续）；
-        /// →规则光环（2026-10-30 起名「范围光环」）：箭头清空、增益·关键词条目清空，保留仪典步与负属性条目。
+        /// →局部光环：清 steps（仪典步不入）、箭头重选（光环字段只在光环形态存续）；
+        /// →规则光环（2026-10-30 起名「全局光环」）：箭头清空、增益·关键词条目清空，保留仪典步与负属性条目。
         ///（旧「切换后收起展开卡」已随 2026-12-09 卡头展开逻辑移除而废弃——可编辑项常显，无展开态可收。）
         /// 2026-12-13 结构重排（行为零漂移）：本方法只留早退与分派，五形态的数据搬运各自成方法——
         /// <see cref="SwitchToParallel"/> / <see cref="SwitchToFreeBranch"/> /
@@ -281,25 +280,23 @@ namespace SynergyUI
             }
             else ShowToast("有限分支主干=普通原子——无可保留主干，先到右侧选一颗原子");
         }
-        /// <summary>切到连接光环（SwitchMode 的 LinkAura 分支）：清 steps、箭头重选，只留增益/关键词条目。</summary>
+        /// <summary>切到局部光环（SwitchMode 的 LinkAura 分支）：清 steps、箭头重选，只留增益/关键词条目。</summary>
         private void SwitchToLinkAura(CardEffectData h)
         {
-            // 连接光环（效果层定案）＝箭头+增益条目随效果合成；仪典步不入（切范围光环再配）；
-            // 属性降低条目属范围光环（2026-10-30 挪入）——切入即清，只留增益/关键词条目
-            h.AtomicEffects = null;
-            h.ArrowDirections = 0; // 切入箭头恒 0——连接方向的光环在光环槽底部选箭头
+            // 局部光环没有方向选择，覆盖建筑六邻格。
+            h.ArrowDirections = 0;
             _graph.steps.Clear();
             if (h.LinkAuras != null)
                 h.LinkAuras = h.LinkAuras.Where(a => a != null
                     && (string.IsNullOrEmpty(a.stat) || a.value > 0)).ToList();
-            ShowToast("连接光环：只放增益条目（属性/关键词）——右侧光环库点击换选（新选即替换上一个）；箭头在光环槽底部必选");
+            ShowToast("选择一个增益，作用于相邻的己方生物");
         }
-        /// <summary>切到范围光环（SwitchMode 的 RangeAura 分支）：箭头清空、增益·关键词条目清空，仪典步与
+        /// <summary>切到全局光环（SwitchMode 的 RangeAura 分支）：箭头清空、增益·关键词条目清空，仪典步与
         /// 负属性条目保留。</summary>
         private void SwitchToRangeAura(CardEffectData h)
         {
-            // 范围光环＝仪典步/属性降低条目专用面：箭头清空、增益·关键词条目清空（属连接光环），
-            // 仪典步与负属性条目保留（2026-10-30 属性降低入范围光环）
+            // 全局光环＝仪典步/属性降低条目专用面：箭头清空、增益·关键词条目清空（属局部光环），
+            // 仪典步与负属性条目保留（2026-10-30 属性降低入全局光环）
             h.AtomicEffects = null;
             h.ArrowDirections = 0;
             if (h.LinkAuras != null)
@@ -307,7 +304,7 @@ namespace SynergyUI
                     && !string.IsNullOrEmpty(a.stat) && a.value < 0).ToList();
             _graph.steps.RemoveAll(s => s == null || s.kind != 0 || s.atomic == null
                 || !IsRuleAuraRow(AtomicEffectTable.GetByHashId(s.atomic.refId)));
-            ShowToast("范围光环：右侧仪典库/属性降低条目点击选择（新选即替换；属性降低双方可叠加）");
+            ShowToast("全局光环：右侧仪典库/属性降低条目点击选择（新选即替换；属性降低双方可叠加）");
         }
 
         private AtomicEffectEntry FirstKind0Atom()

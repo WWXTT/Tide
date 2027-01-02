@@ -816,7 +816,7 @@ namespace CardCore.Editor
 
             // 2026-11-29：预热卡缓存——下面清档重写效果表时，EffectLibrarySerializer.Save → DeriveAnchorCost
             // 会经 CardCatalog.GetById 重入卡装载；若缓存冷，卡装载会按**半写/空效果表**解析 effectIds，
-            // 于是每张奇迹都临时 0 效果，ValidateSpellShape 刷「奇迹须挂 1~4 个主动效果（现 0 个）」假报错。
+            // 于是每张奇迹都临时 0 效果，EffectEligibility.CardShapeErrors 刷「奇迹须挂 1~3 个主动效果（现 0 个）」假报错。
             // 预热后 GetById 走旧卡缓存（效果表完整），不重入装载；卡表重写后缓存自然过期，下次按新效果重载。
             SynergyUI.CardCatalog.LoadAll();
 

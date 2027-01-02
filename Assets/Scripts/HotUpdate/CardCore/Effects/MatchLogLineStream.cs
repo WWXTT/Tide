@@ -53,7 +53,7 @@ namespace CardCore
         private readonly bool _redactEffectSummary;  // R2：效果摘要只出短名（联机座位 true / 本地·观战 false）
         private readonly bool _redactHidden;         // R1：隐藏区入手遮蔽（E3 修订：联机座位 true；本地木桩/观战/导出 false）
         private readonly bool _richValues;           // D7（2026-11-13 P4）：行内数值 token 染色（本地 UI/服务端座位/观战 true；导出/控制台 false）
-        private bool _armed;                          // 建局静默（首个回合头行前不入史）
+        private bool _armed, _finished;
         private readonly List<MatchLogLine> _standby = new List<MatchLogLine>(2); // 挂起的回合自然抽
         private MatchLogLineFlags _pendingFlags;      // 空行事件旗标前递兜底（现役旗标判据均必搭产出行，防御位）
         private readonly MatchLogDetailFold _fold;    // 效果明细折叠（观侧口径与本流一致）
@@ -78,7 +78,10 @@ namespace CardCore
         /// <summary>喂一条日志条目，产出 0..n 行追加到 sink（含挂起放行/旗标前递/明细折叠冲账）。</summary>
         public void Append(MatchLogEntry entry, List<MatchLogLine> sink)
         {
+            // 终局是本场行流的最后一项，排干中的让过事件不得继续写入服务端历史。
+            if (_finished) return;
             var e = entry.Event;
+            if (e is GameOverEvent) _finished = true;
             if (e is TurnStartEvent)
             {
                 _armed = true;

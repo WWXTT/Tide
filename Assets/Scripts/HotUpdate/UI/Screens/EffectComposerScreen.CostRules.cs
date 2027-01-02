@@ -194,7 +194,7 @@ namespace SynergyUI
             if (IsBranchEffect(fx))
                 return $"{who}：已挂代价，不能再选分支——同一效果只能三选一（有限分支/自由分支/代价）";
             if (IsAuraEffectData(fx))
-                return $"{who}：光环类（生物/建筑载体的范围光环/连接光环/仪典行）不允许挂代价";
+                return $"{who}：建筑光环不能附加代价";
             return null;
         }
 

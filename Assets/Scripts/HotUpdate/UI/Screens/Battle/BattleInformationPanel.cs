@@ -14,7 +14,8 @@ namespace SynergyUI
 {
     /// <summary>
     /// Information 区域卡查阅窗（2026-11-03 战场UI改版；2026-12-15 Select 浏览面板删除后统一承接
-    /// 全部区域查阅——除外/牌组/手牌、地牌格与发动中栈源；墓地入口 2026-12-25 随墓地区移除）：BattleUI.prefab 的 Information 节点
+    /// 全部区域查阅——除外/牌组/手牌、地牌格与发动中栈源；2026-12-26 D7 恢复「阵亡格」入口——
+    /// 点有阵亡记录的空格列该格双方阵亡记录全卡面（复用 ACard 模板/ACardView；不运行时拼 UI））：BattleUI.prefab 的 Information 节点
     /// （btn-hide + viewport/content/ACard 模板——用户烘焙，与 Select 同位同尺寸）。点除外/
     /// 有地牌的元素格列出该区域卡（非交互全卡面，BattleFaceScale 战场尺寸）：
     /// - btn-hide=整窗关闭（区别于 Select 的 btn-hide 收 viewport 不关窗）；
@@ -27,6 +28,7 @@ namespace SynergyUI
     {
         private readonly Func<GameCore> _core;                     // 区域卡重拉（除外/牌组/手牌）
         private readonly Func<int, List<BattleCardView>> _landsOf; // ownerIdx→该方场上地牌（地牌格查阅）
+        private readonly Func<int, int, List<BattleCardView>> _deathsAt; // (x,z)→该格阵亡残骸视图（D7 阵亡格查阅；本地/网络同源=_view.DeadUnits）
         private readonly List<ACardView> _pool = new List<ACardView>();
 
         // 主动产色（2026-11-15 地牌主动横置）：Func 现取——教学/联机/时点态在窗开着时也会变
@@ -47,17 +49,21 @@ namespace SynergyUI
         private int _landOwnerIdx = -1, _landX, _landZ;
         private Player _activationOwner; // 发动中（栈上待结算条目的源卡）
         private bool _activationActive;
+        private bool _deathsActive;      // 阵亡格查阅（2026-12-26 D7）：_deathX/_deathZ 为被点原格
+        private int _deathX = -1, _deathZ = -1;
         private bool _ownerIsOpp;
 
         public bool IsOpen => _node != null && _node.gameObject.activeSelf;
 
         public BattleInformationPanel(Func<GameCore> core, Func<int, List<BattleCardView>> landsOf,
-            Func<bool> canGenerateLand = null, Action<int, int> generateLand = null)
+            Func<bool> canGenerateLand = null, Action<int, int> generateLand = null,
+            Func<int, int, List<BattleCardView>> deathsAt = null)
         {
             _core = core;
             _landsOf = landsOf;
             _canGenerateLand = canGenerateLand;
             _generateLand = generateLand;
+            _deathsAt = deathsAt;
         }
 
         /// <summary>装配（prefab 用户节点：btn-hide/viewport/content/ACard 模板）。默认隐藏。</summary>
@@ -102,6 +108,7 @@ namespace SynergyUI
             if (_node == null || _content == null) return;
             _zone = zone; _zoneOwner = owner; _ownerIsOpp = ownerIsOpp; _landOwnerIdx = -1;
             _activationActive = false; _activationOwner = null;
+            _deathsActive = false; _deathX = _deathZ = -1;
             _node.gameObject.SetActive(true);
             ResetScroll();
             Refresh();
@@ -114,6 +121,7 @@ namespace SynergyUI
             if (_node == null || _content == null) return;
             _zone = null; _zoneOwner = null; _landOwnerIdx = ownerIdx; _landX = x; _landZ = z; _ownerIsOpp = ownerIsOpp;
             _activationActive = false; _activationOwner = null;
+            _deathsActive = false; _deathX = _deathZ = -1;
             _node.gameObject.SetActive(true);
             ResetScroll();
             Refresh();
@@ -126,6 +134,21 @@ namespace SynergyUI
             if (_node == null || _content == null || owner == null) return;
             _zone = null; _zoneOwner = null; _landOwnerIdx = -1;
             _activationOwner = owner; _activationActive = true; _ownerIsOpp = ownerIsOpp;
+            _deathsActive = false; _deathX = _deathZ = -1;
+            _node.gameObject.SetActive(true);
+            ResetScroll();
+            Refresh();
+            RefreshGenerateButton();
+        }
+
+        /// <summary>开阵亡格（2026-12-26 D7）：列该原格双方阵亡记录的全卡面（BattleViewData.DeadUnits 同源；
+        /// 原格被活体/地牌占用时点击走活体/地牌优先级，不会进本入口）。刷新对账随屏侧 Refresh 重拉（复活/抹除即消失）。</summary>
+        public void OpenDeaths(int x, int z)
+        {
+            if (_node == null || _content == null) return;
+            _zone = null; _zoneOwner = null; _landOwnerIdx = -1;
+            _activationActive = false; _activationOwner = null;
+            _deathsActive = true; _deathX = x; _deathZ = z;
             _node.gameObject.SetActive(true);
             ResetScroll();
             Refresh();
@@ -139,6 +162,7 @@ namespace SynergyUI
             _node.gameObject.SetActive(false);
             _zone = null; _zoneOwner = null; _landOwnerIdx = -1;
             _activationActive = false; _activationOwner = null;
+            _deathsActive = false; _deathX = _deathZ = -1;
             RefreshGenerateButton(); // _node 已关=IsOpen false 必隐藏（显式置隐防下次开残留）
         }
 
@@ -196,6 +220,27 @@ namespace SynergyUI
                 foreach (var l in lands.Where(c => c.X == _landX && c.Z == _landZ && c.Runtime != null))
                     items.Add((CardOverlayItem.FromHand(l), true));
             }
+            else if (_deathsActive)
+            {
+                // 阵亡格（2026-12-26 D7）：该格双方阵亡记录全卡面（DeadUnits 已滤「原格为空」）——
+                // 与场视图残骸同源；复活/抹除后不在此列，Refresh 对账自动更新。
+                what = $"阵亡格({_deathX},{_deathZ})";
+                var deadList = _deathsAt != null ? _deathsAt(_deathX, _deathZ) : null;
+                if (deadList == null && _core != null)
+                {
+                    // 兜底（未注入视图提供者）：直接从 Core 阵亡档案按格重拉
+                    deadList = new List<BattleCardView>();
+                    var core = _core();
+                    foreach (var c in DeathArchive.RecordsAt(core, _deathX, _deathZ))
+                    {
+                        if (c == null) continue;
+                        bool opp = !ReferenceEquals(c.GetOwner() ?? c.GetController(), core?.Player1);
+                        deadList.Add(BattleView.FromRuntime(SerializableRuntimeCardState.FromCard(c), c, opp));
+                    }
+                }
+                foreach (var d in deadList ?? new List<BattleCardView>())
+                    if (d != null) items.Add((CardOverlayItem.FromHand(d), true));
+            }
             else return;
             Fill(items);
             if (_labelTitle != null) _labelTitle.text = $"{what} · {items.Count} 张"; // 标题=区域名+当前张数（Refresh 随对账更新）
@@ -209,7 +254,7 @@ namespace SynergyUI
         {
             if (_btnGenerate == null) return;
             bool show = IsOpen && _canGenerateLand != null && _canGenerateLand()
-                        && !_zone.HasValue && !_activationActive && _landOwnerIdx == 0;
+                        && !_zone.HasValue && !_activationActive && !_deathsActive && _landOwnerIdx == 0;
             if (_btnGenerate.gameObject.activeSelf != show) _btnGenerate.gameObject.SetActive(show);
         }
 

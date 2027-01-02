@@ -24,11 +24,7 @@ namespace TideSim
     ///   目标必须由决策方在**声明期**显式给出——结算期对无域原子是「有预选透传 / 无预选空列表」，
     ///   旧「结算期无头代选取首」口径作废（旧探针无预选发动 → 结算拿到空表 → 只横置不祭）。
     ///   A/B 改走 ScriptedAi 同款：CollectSpecPlan 取计划候选 → 预选目标 + 动态数量表 → ActivateEffect。
-    /// · 落点：墓地已移除（定稿版），牺牲/弃牌一律进 **Zone.Exile**（除外区）。
-    ///
-    /// 场景：
-    /// · A 双候选（生物+地牌）：声明期取首=战场生物 → 教学生物·2 进除外区、+1 灰、地牌留池；
-    /// · B 同盘面 池内地牌排首：声明期选地牌 → 地牌出池进除外区、+1 灰、教学生物·2 留场存活；
+    /// · A 选择生物，B 选择地牌。牺牲直接除外，各获得 1 临时灰。
     ///   （B 即人类声明窗里选地牌的结算路径——域含「己方元素池:卡」段的直接证据）
     /// · 附带：发动后教学生物·2 消耗体力（2026-12-25 体力系统取代横置：原「发动后横置」）。
     /// 用法：dotnet run --project TideSim -- --sacrifice-probe
@@ -166,7 +162,8 @@ namespace TideSim
                 Assert(ok, $"A 发动成功（被拒：{reason ?? "无"}）");
 
                 Assert(OnField(core, p1, UnitId) == null, "A 教学生物·2 进除外区（声明期取首=战场生物）");
-                Assert(InExile(core, p1, UnitId) != null, "A 教学生物·2 在除外区（非效果死亡，规则放逐）");
+                Assert(InGraveyard(core, p1, UnitId) == null && InExile(core, p1, UnitId) != null,
+                    "R05 牺牲直送除外且不记档");
                 Assert(TempGray(core, p1) == 1, $"A +1 临时灰元素（D1 前为彩；实际 {TempGray(core, p1)}）");
                 Assert(PooledOf(core, p1, LandId) != null, "A 地牌留池（未被殃及）");
             }
@@ -197,7 +194,8 @@ namespace TideSim
                 Assert(ok, $"B 发动成功（被拒：{reason ?? "无"}）");
 
                 Assert(PooledOf(core, p1, LandId) == null, "B 地牌出池（元素池:卡 候选段生效）");
-                Assert(InExile(core, p1, LandId) != null, "B 地牌进除外区（余量写回后规则放逐）");
+                Assert(InGraveyard(core, p1, LandId) == null && InExile(core, p1, LandId) != null,
+                    "R05 牺牲直送除外且不记档");
                 Assert(TempGray(core, p1) == 1, $"B +1 临时灰元素（D1 前为彩；实际 {TempGray(core, p1)}）");
                 var unitAfter = OnField(core, p1, UnitId);
                 Assert(unitAfter != null && unitAfter.IsAlive, "B 教学生物·2 留场存活");
@@ -403,6 +401,9 @@ namespace TideSim
             def = null;
             var unit = OnField(core, p, UnitId);
             if (unit == null) { reason = "教学生物·2 不在场"; return false; }
+            // 仅修订本次探针的实例，教学资源保持原样。
+            var data = ((CardWrapper)unit).GetWritableData();
+            data.AttackAbility = data.GuardAbility = false;
             def = FindSacrificeDef(unit);
             if (def == null) { reason = "效果定义缺失（装载回落？）"; return false; }
             var counts = BuildDynamicCounts(def, declared?.Count ?? 0);
@@ -462,6 +463,10 @@ namespace TideSim
 
         private static Card InExile(GameCore core, Player p, string id)
             => (core.ZoneManager.GetCards(p, Zone.Exile) ?? new List<Card>())
+                .FirstOrDefault(c => c.ID == id);
+
+        private static Card InGraveyard(GameCore core, Player p, string id)
+            => (core.ZoneManager.GetCards(p, Zone.Graveyard) ?? new List<Card>())
                 .FirstOrDefault(c => c.ID == id);
 
         private static PooledCard PooledOf(GameCore core, Player p, string id)

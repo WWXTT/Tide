@@ -88,6 +88,23 @@ namespace CardCore
         }
     }
 
+    /// <summary>可复活筛选器（token "Revivable"，2026-12-26 D7 绿5 复活原子启用）：仅阵亡档案内、
+    /// 带原格记录、且原格当前为空的卡（复活回原格的前提）。域侧「己方墓地:生物」已限己方阵亡生物；
+    /// 本滤器只判「档案 + 原格为空」——handler 仍做完整校验（业主/卡型/原格单位格/占格）。</summary>
+    public class RevivableFilter : ITargetFilter
+    {
+        public string DisplayName => "可复活（阵亡原格为空）";
+
+        public List<Entity> Filter(List<Entity> candidates, EffectExecutionContext context)
+        {
+            var core = GameCore.Instance;
+            var board = core != null ? GameBoard.BoardState.FindForGame(core) : null;
+            if (board == null) board = GameBoard.MoveUnitRules.Current;
+            return candidates.Where(e => e is Card c
+                && DeathArchive.IsRevivable(c, context?.Controller, core, board, out _, out _, out _)).ToList();
+        }
+    }
+
     /// <summary>属性比较筛选器（攻击力/生命值大于/小于/等于阈值）</summary>
     public class StatComparisonFilter : ITargetFilter
     {
@@ -185,10 +202,7 @@ namespace CardCore
         public string DisplayName => "已受伤";
         public List<Entity> Filter(List<Entity> candidates, EffectExecutionContext context)
         {
-            // 满血豁免（跨极性，单源 RuleAuraComponents.IsHealMeaningfulAtFullHp，2026-11-02 补丰盈支）：
-            // ① 反疗改写（2026-10-09 放血仪典+反疗指示物）——治疗将改写为等量伤害，常态满血的
-            //    目标（如敌方角色）也可选为"治疗"目标；
-            // ② 丰盈溢出——满血回复溢出转生命上限+1/当前+1，治疗恒有实得。
+            // 单次溢出转一层生命上限。绝缘挡住该层，反疗仍可命中满血目标。
             // Damaged token 仅 Heal 行消费，无外溢。
             return candidates.Where(e => e.GetLife() < e.GetMaxLife()
                                          || RuleAuraComponents.IsHealMeaningfulAtFullHp(e)).ToList();
@@ -432,7 +446,7 @@ namespace CardCore
                 switch (token.Trim())
                 {
                     case "Hand": return Zone.Hand;
-                    case "Graveyard": return Zone.Exile; // 墓碑 token：墓地区 2026-12-25 移除，旧数据串改读除外区
+                    case "Graveyard": return Zone.Exile; // 旧分区串历史映射（→除外区）；新墓地目标走 Domain「己方墓地:生物」（2026-12-26 D7）
                     case "Deck": return Zone.Deck;
                     case "Exile": return Zone.Exile;
                     case "Battlefield": return Zone.Battlefield;
@@ -493,7 +507,7 @@ namespace CardCore
                     // "Untargetable"（仅扰魔持有者）token 已删（2026-10-13 扰魔整体退役；
                     // 旧数据串残留走 default 静默忽略）
                     case "Hand":
-                    case "Graveyard": // 墓碑 token（墓地区已移除）：分区语义由 Domain 承载，此处仅免告警
+                    case "Graveyard": // 旧分区串（历史映射→除外区）；新墓地区由 Domain 承载（2026-12-26 D7），此处仅免告警
                     case "Deck":
                     case "Exile":
                     case "Battlefield":
@@ -517,6 +531,9 @@ namespace CardCore
                         // 护甲**或**临时护甲指示物 ≥1——参照侧属性条件（RefFilter 专用：RefDomain 域文法
                         // 只表结构不表状态，「具有护甲的」取件口挂滤器；受体侧同样可用）
                         filters.Add(new ArmoredFilter());
+                        break;
+                    case "Revivable": // 2026-12-26 D7 复活：阵亡档案内且原格当前为空（绿5 复活原子专用）
+                        filters.Add(new RevivableFilter());
                         break;
                     case "Friendly":
                         filters.Add(new FriendlyFilter());

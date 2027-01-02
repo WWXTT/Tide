@@ -1,4 +1,4 @@
-{
+﻿{
   "cards": [
     {
       "id": "C_895AC28D",
@@ -234,10 +234,10 @@
       "power": 3,
       "life": 3,
       "costList": [
-        4.0,
-        0.0,
-        0.0,
-        3.0
+         3,
+         0,
+         0,
+         3
       ],
       "keywords": [
         "Indestructible"
@@ -257,10 +257,10 @@
       "power": 2,
       "life": 2,
       "costList": [
-        3.0,
-        0.0,
-        0.0,
-        0.0
+         2,
+         0,
+         0,
+         0
       ],
       "keywords": [
         "Stealth"
@@ -496,10 +496,10 @@
       "power": 2,
       "life": 7,
       "costList": [
-        5.0,
-        0.0,
-        0.0,
-        2.0
+         4,
+         0,
+         0,
+         2
       ],
       "tags": [
         "教学"
@@ -723,10 +723,10 @@
       "durability": 2,
       "illustration": "SM_Prop_Statue_01_Knights",
       "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
+         1,
+         0,
+         0,
+         0
       ],
       "tags": [
         "教学"
@@ -841,10 +841,10 @@
       "power": 1,
       "life": 1,
       "costList": [
-        3.0,
-        1.0,
-        2.0,
-        0.0
+         2,
+         1,
+         1,
+         0
       ],
       "tags": [
         "教学"
@@ -859,10 +859,10 @@
       "cardName": "预组·17",
       "supertype": "Enchantment",
       "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
+         1,
+         0,
+         0,
+         0
       ],
       "tags": [
         "ThemeBlueSurplus",
@@ -880,10 +880,10 @@
       "cardName": "预组·18",
       "supertype": "Enchantment",
       "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
+         1,
+         0,
+         0,
+         0
       ],
       "tags": [
         "ThemeBlueSurplus",
@@ -901,10 +901,10 @@
       "cardName": "预组·19",
       "supertype": "Enchantment",
       "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
+         1,
+         0,
+         0,
+         0
       ],
       "tags": [
         "ThemeBlueSurplus",
@@ -922,10 +922,10 @@
       "cardName": "预组·20",
       "supertype": "Enchantment",
       "costList": [
-        2.0,
-        0.0,
-        0.0,
-        0.0
+         1,
+         0,
+         0,
+         0
       ],
       "tags": [
         "ThemeBlueSurplus",
@@ -1133,10 +1133,10 @@
       "attackAbility": true,
       "guardAbility": true,
       "costList": [
-        3.0,
-        0.0,
-        0.0,
-        2.0
+         2,
+         0,
+         0,
+         2
       ],
       "tags": [
         "ThemeGreenCountdown",
@@ -1157,10 +1157,10 @@
       "attackAbility": true,
       "guardAbility": true,
       "costList": [
-        6.0,
-        0.0,
-        0.0,
-        4.0
+         4,
+         0,
+         0,
+         4
       ],
       "tags": [
         "ThemeGreenCountdown",
@@ -1231,10 +1231,10 @@
         "教学"
       ],
       "costList": [
-        5.0,
-        0.0,
-        0.0,
-        2.0
+         4,
+         0,
+         0,
+         2
       ],
       "hash": "C4A9FF45"
     },
@@ -1411,10 +1411,10 @@
       "cardName": "窥手碑",
       "supertype": "Enchantment",
       "costList": [
-        3.0,
-        0.0,
-        0.0,
-        0.0
+         2,
+         0,
+         0,
+         0
       ],
       "tags": [
         "ThemeBlueSurplus",
@@ -1432,10 +1432,10 @@
       "cardName": "汲涌碑",
       "supertype": "Enchantment",
       "costList": [
-        3.0,
-        0.0,
-        0.0,
-        0.0
+         2,
+         0,
+         0,
+         0
       ],
       "tags": [
         "ThemeBlueSurplus",
@@ -1453,10 +1453,10 @@
       "cardName": "回春碑",
       "supertype": "Enchantment",
       "costList": [
-        3.0,
-        0.0,
-        0.0,
-        0.0
+         2,
+         0,
+         0,
+         0
       ],
       "tags": [
         "ThemeBlueSurplus",
@@ -1474,10 +1474,10 @@
       "cardName": "霜降碑",
       "supertype": "Enchantment",
       "costList": [
-        3.0,
-        0.0,
-        0.0,
-        0.0
+         2,
+         0,
+         0,
+         0
       ],
       "tags": [
         "ThemeBlueSurplus",
@@ -1576,10 +1576,10 @@
       "power": 0,
       "life": 6,
       "costList": [
-        4.0,
-        0.0,
-        0.0,
-        2.0
+         3,
+         0,
+         0,
+         2
       ],
       "tags": [
         "ThemeBlueSurplus",
@@ -1633,10 +1633,10 @@
       "cardName": "潮痕碑",
       "supertype": "Enchantment",
       "costList": [
-        3.0,
-        0.0,
-        0.0,
-        0.0
+         2,
+         0,
+         0,
+         0
       ],
       "tags": [
         "ThemeBlueSurplus",
@@ -1655,10 +1655,10 @@
       "cardName": "深潭碑",
       "supertype": "Enchantment",
       "costList": [
-        3.0,
-        0.0,
-        0.0,
-        0.0
+         2,
+         0,
+         0,
+         0
       ],
       "tags": [
         "ThemeBlueSurplus",
@@ -1827,10 +1827,10 @@
       "power": 4,
       "life": 2,
       "costList": [
-        4.0,
-        2.0,
-        0.0,
-        0.0
+         3,
+         2,
+         0,
+         0
       ],
       "keywords": [
         "FirstStrike"
@@ -1850,10 +1850,10 @@
       "power": 4,
       "life": 2,
       "costList": [
-        4.0,
-        3.0,
-        0.0,
-        0.0
+         3,
+         3,
+         0,
+         0
       ],
       "keywords": [
         "DoubleStrike"
@@ -1893,10 +1893,10 @@
       "power": 6,
       "life": 2,
       "costList": [
-        5.0,
-        2.0,
-        0.0,
-        0.0
+         4,
+         2,
+         0,
+         0
       ],
       "keywords": [
         "Overwhelm"
@@ -1916,10 +1916,10 @@
       "power": 6,
       "life": 3,
       "costList": [
-        5.0,
-        5.0,
-        0.0,
-        0.0
+         4,
+         5,
+         0,
+         0
       ],
       "keywords": [
         "Splash"
@@ -1976,10 +1976,10 @@
       "power": 3,
       "life": 3,
       "costList": [
-        4.0,
-        0.0,
-        6.0,
-        0.0
+         3,
+         0,
+         6,
+         0
       ],
       "keywords": [
         "Disarm"
@@ -1999,10 +1999,10 @@
       "power": 4,
       "life": 4,
       "costList": [
-        5.0,
-        0.0,
-        1.0,
-        0.0
+         4,
+         0,
+         0,
+         0
       ],
       "tags": [
         "教学"
@@ -2019,10 +2019,10 @@
       "power": 4,
       "life": 8,
       "costList": [
-        7.0,
-        2.0,
-        0.0,
-        0.0
+         6,
+         2,
+         0,
+         0
       ],
       "keywords": [
         "FirstStrike"
@@ -2042,10 +2042,10 @@
       "power": 2,
       "life": 8,
       "costList": [
-        6.0,
-        3.0,
-        0.0,
-        0.0
+         5,
+         3,
+         0,
+         0
       ],
       "keywords": [
         "DoubleStrike"
@@ -2065,10 +2065,10 @@
       "power": 2,
       "life": 2,
       "costList": [
-        3.0,
-        0.0,
-        2.0,
-        0.0
+         2,
+         0,
+         2,
+         0
       ],
       "keywords": [
         "Concealed"
@@ -2088,10 +2088,10 @@
       "power": 2,
       "life": 7,
       "costList": [
-        5.0,
-        0.0,
-        2.0,
-        0.0
+         4,
+         0,
+         2,
+         0
       ],
       "keywords": [
         "Taunt"
@@ -2111,10 +2111,10 @@
       "power": 3,
       "life": 3,
       "costList": [
-        4.0,
-        0.0,
-        0.0,
-        1.0
+         3,
+         0,
+         0,
+         1
       ],
       "keywords": [
         "Lifesteal"
@@ -2134,10 +2134,10 @@
       "power": 3,
       "life": 3,
       "costList": [
-        4.0,
-        0.0,
-        0.0,
-        1.0
+         3,
+         0,
+         0,
+         1
       ],
       "keywords": [
         "Lifelink"
@@ -2177,10 +2177,10 @@
       "power": 2,
       "life": 2,
       "costList": [
-        3.0,
-        1.0,
-        0.0,
-        0.0
+         2,
+         1,
+         0,
+         0
       ],
       "keywords": [
         "Venom"
@@ -2200,10 +2200,10 @@
       "power": 8,
       "life": 8,
       "costList": [
-        9.0,
-        0.0,
-        0.0,
-        3.0
+         8,
+         0,
+         0,
+         3
       ],
       "keywords": [
         "Indestructible"
@@ -2223,10 +2223,10 @@
       "power": 3,
       "life": 5,
       "costList": [
-        5.0,
-        0.0,
-        0.0,
-        2.0
+         4,
+         0,
+         0,
+         2
       ],
       "keywords": [
         "Regeneration"
@@ -2246,10 +2246,10 @@
       "power": 2,
       "life": 7,
       "costList": [
-        5.0,
-        0.0,
-        0.0,
-        2.0
+         4,
+         0,
+         0,
+         2
       ],
       "keywords": [
         "Guardian"
@@ -2258,53 +2258,6 @@
         "教学"
       ],
       "hash": "E73AEE6F"
-    },
-    {
-      "id": "C_030E8991",
-      "cardName": "教学·狩猎",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "illustration": "SM_Chr_Grunt_02_Black",
-      "power": 4,
-      "life": 2,
-      "costList": [
-        4.0,
-        2.0,
-        0.0,
-        0.0
-      ],
-      "keywords": [
-        "Hunt"
-      ],
-      "tags": [
-        "教学"
-      ],
-      "hash": "030E8991"
-    },
-    {
-      "id": "C_59A3BB05",
-      "cardName": "教学·狩猎吸血",
-      "supertype": "Creature",
-      "attackAbility": true,
-      "guardAbility": true,
-      "illustration": "SM_Chr_Grunt_01_Black",
-      "power": 4,
-      "life": 2,
-      "costList": [
-        5.0,
-        2.0,
-        0.0,
-        1.0
-      ],
-      "keywords": [
-        "Hunt",
-        "Lifesteal"
-      ],
-      "tags": [
-        "教学"
-      ],
-      "hash": "59A3BB05"
     },
     {
       "id": "C_6454E497",
@@ -2316,10 +2269,10 @@
       "power": 2,
       "life": 4,
       "costList": [
-        4.0,
-        3.0,
-        0.0,
-        0.0
+         3,
+         3,
+         0,
+         0
       ],
       "keywords": [
         "Pathogen"
@@ -2339,10 +2292,10 @@
       "power": 1,
       "life": 3,
       "costList": [
-        3.0,
-        3.0,
-        0.0,
-        0.0
+         2,
+         3,
+         0,
+         0
       ],
       "keywords": [
         "DoubleStrike"
@@ -2380,10 +2333,10 @@
       "power": 4,
       "life": 4,
       "costList": [
-        11.0,
-        0.0,
-        0.0,
-        0.0
+         10,
+         0,
+         0,
+         0
       ],
       "keywords": [
         "Insulator"
@@ -2623,10 +2576,10 @@
       ],
       "effectIds": [],
       "costList": [
-        7.0,
-        0.0,
-        2.0,
-        2.0
+         5,
+         0,
+         2,
+         2
       ],
       "hash": "26428440"
     },
@@ -2640,8 +2593,7 @@
       "power": 12,
       "life": 8,
       "keywords": [
-        "Lifelink",
-        "Hunt"
+        "Lifelink"
       ],
       "tags": [
         "ThemeGreenCountdown",
@@ -2649,8 +2601,8 @@
       ],
       "effectIds": [],
       "costList": [
-        12.0,
-        2.0,
+        10.0,
+        0.0,
         0.0,
         1.0
       ],
@@ -2782,10 +2734,10 @@
       "power": 1,
       "life": 1,
       "costList": [
-        2.0,
-        0.0,
-        0.0,
-        1.0
+         1,
+         0,
+         0,
+         1
       ],
       "tags": [
         "ThemeGreenCountdown",
@@ -2928,10 +2880,10 @@
       ],
       "effectIds": [],
       "costList": [
-        7.0,
-        0.0,
-        2.0,
-        2.0
+         5,
+         0,
+         2,
+         2
       ],
       "hash": "6DD75E8A"
     },
@@ -3141,10 +3093,10 @@
         "192F85E9"
       ],
       "costList": [
-        9.0,
-        0.0,
-        0.0,
-        0.0
+         8,
+         0,
+         0,
+         0
       ],
       "tags": [
         "教学"

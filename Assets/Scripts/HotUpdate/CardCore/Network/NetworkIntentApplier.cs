@@ -62,7 +62,7 @@ namespace CardCore.Network
 
                     // ModeIndex 字段复用为锁色选择（2026-10-11：-1=缺省主色，否则=ManaType 枚举值）
                     var colorChoice = intent.ModeIndex >= 0 ? (ManaType?)intent.ModeIndex : null;
-                    return Ok(GameActions.AddToElementPool(core, player, card, colorChoice), out error);
+                    return GameActions.AddToElementPool(core, player, card, colorChoice, out error);
                 }
 
                 case NetworkMessageType.IntentSkipStandby:
@@ -125,6 +125,19 @@ namespace CardCore.Network
                     return charged;
                 }
 
+                case NetworkMessageType.IntentDefense:
+                {
+                    var intent = MemoryPackSerializer.Deserialize<MsgIntentDefense>(msg.Payload);
+                    if (intent?.Unit == null) { error = "缺少防御生物"; return false; }
+                    var unit = NetEntityDirectory.Resolve(core, intent.Unit) as Card;
+                    if (intent.Charger == null && intent.Victim == null)
+                        return GameActions.TakeStance(core, player, unit, out error);
+                    if (intent.Charger == null || intent.Victim == null) { error = "援护目标不完整"; return false; }
+                    return GameActions.ReserveAssist(core, player, unit,
+                        NetEntityDirectory.Resolve(core, intent.Charger) as Card,
+                        NetEntityDirectory.Resolve(core, intent.Victim), out error);
+                }
+
                 case NetworkMessageType.IntentActivateEffect:
                 {
                     var intent = MemoryPackSerializer.Deserialize<MsgIntentActivateEffect>(msg.Payload);
@@ -138,18 +151,28 @@ namespace CardCore.Network
                         .FirstOrDefault(def => def.Id == intent.EffectId);
                     if (effect == null) { error = $"源卡无该效果 EffectId={intent.EffectId}"; return false; }
 
+                    // 声明只能来自自己的在场主动能力，预选目标不能绕过来源与时机检查。
+                    if (!effect.IsActivatedEffect || source.GetController() != player
+                        || !core.ZoneManager.IsCardInZone(source, player, Zone.Battlefield))
+                    { error = "只能发动己方在场单位的主动效果"; return false; }
+
                     // 动态数量（2026-11-14）+ 无域可声明原子（2026-11-20）：单位主动效果的联机声明期
                     // 预选尚未接（客户端 UI 不发该 intent 的 targets，服务端也没有反问通道）；
                     // 直接放行会按 base×1 少收 / 无域原子拿空目标只扣费空转——显式拒绝，待接线后开放。
                     if (CostDerivationService.HasDynamicAtom(effect)
                         || Attribute.EffectHandlerRegistry.HasNoDomainDeclarable(effect))
-                    { error = "该效果须在发动前选目标（动态数量/牺牲/蛰伏），联机单位效果暂不支持——请改用英雄技能或奇迹"; return false; }
+                    { error = "该效果须在发动前选目标（动态数量/牺牲/蛰伏），联机单位效果暂不支持"; return false; }
 
                     if (!NetEntityDirectory.TryResolveAll(core, intent.Targets, out var targets))
                     { error = "目标解析失败"; return false; }
 
-                    // 注意：ActivateEffect 的 targets 经由 PendingEffect 携带（LegalActionEnumerator.Apply 同款口径）
-                    return Ok(ActivateWithTargets(core, player, effect, source, targets, intent.PaidBoost, out var effectReason),
+                    // 单位主动基速为 0，当前协议没有可核算的提速支付，不采信客户端自报。
+                    if (intent.PaidBoost != 0) { error = "单位主动效果不能额外提速"; return false; }
+                    if (!NetEntityDirectory.TryResolveAll(core, intent.References, out var references))
+                    { error = "参照解析失败"; return false; }
+
+                    // 预选与无目标走同一引擎入口，统一主阶段、费用、体力预付与过载计数。
+                    return Ok(GameActions.ActivateEffect(core, player, effect, source, targets, null, 0, null, references, out var effectReason),
                         effectReason, out error); // 2026-11-03 失败提示细化：拒绝文案直读引擎闸门
                 }
 
@@ -205,42 +228,6 @@ namespace CardCore.Network
         {
             error = accepted ? null : reason ?? "引擎拒绝（GameActions 校验未通过：时点/优先权/费用/目标等门禁）";
             return accepted;
-        }
-
-        /// <summary>
-        /// 带目标的主动激活。ActivateEffect 公共入口无 targets 参数（目标由效果配置自动解析）；
-        /// 网络侧与 LegalActionEnumerator.Apply 同款：经 PendingEffect.Create 携带预选目标。
-        /// 动态数量（2026-11-14）在联机单位主动效果上暂未接预选，入口处已显式拒绝——
-        /// 本口只承担「预选目标随待发入栈」的旧职责，不改动既有门禁顺序。
-        /// </summary>
-        private static bool ActivateWithTargets(GameCore core, Player player, EffectDefinition effect,
-            Card source, List<Entity> targets, int paidBoost, out string reason)
-        {
-            reason = null;
-            if (targets == null || targets.Count == 0)
-                return GameActions.ActivateEffect(core, player, effect, source, paidBoost, out reason);
-
-            // 预选目标路径同样预检发动代价（2026-12-25 定稿版：建筑禁主动；生物体力 ≥ max(1, 格距)）。
-            if (effect.IsActivatedEffect && !Attribute.CounterRules.CanPayActivationCost(
-                    source, Attribute.StaminaRules.EffectStaminaCost(source, targets), out reason))
-                return false;
-
-            // 有预选目标：走 PendingEffect 路径（与 RL 侧 Apply 的带目标激活口径一致）
-            var pending = PendingEffect.Create(
-                effect, source, player,
-                core.TurnEngine.TurnPlayer,
-                core.TurnEngine.CurrentPhase?.Phase ?? PhaseType.Standby,
-                paidBoost: paidBoost);
-            pending.SelectedTargets = targets;
-            // 体力预付（与 GameActions.ActivateEffect 同口径）：声明期扣 1，结算期补差；入栈被拒退还
-            bool prepaidStamina = effect.IsActivatedEffect && source != null
-                                   && core.ZoneManager.IsCardInZone(source, source.GetController(), Zone.Battlefield)
-                                   && source.SpendStamina(1, "发动效果");
-            pending.StaminaPaidAtDeclaration = prepaidStamina;
-            var activated = core.StackEngine.PlayerActivateVoluntary(pending);
-            if (!activated) reason = "发动入栈被拒（速度门/栈结算中）";
-            if (!activated && prepaidStamina) source.RestoreStamina(1, "入栈被拒退还");
-            return activated;
         }
 
         // ======================================== 声明期动态数量预选（2026-11-14） ========================================

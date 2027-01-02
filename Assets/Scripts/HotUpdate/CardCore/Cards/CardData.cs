@@ -4,6 +4,11 @@ using System.Linq;
 
 namespace CardCore
 {
+    /// <summary>攻击权限另附一种固定方式。None 表示未选择。</summary>
+    public enum AttackStyle { None, Siege, Pierce, Sweep, Ranged }
+    /// <summary>防御权限另附一种固定姿态。</summary>
+    public enum DefenseStyle { None, Parry, Counter }
+
     /// <summary>
     /// 卡牌数据类 - 可序列化的卡牌实体
     /// 通过实现多个接口来组合不同的卡牌属性
@@ -84,12 +89,7 @@ namespace CardCore
             set => _power = value;
         }
 
-        /// <summary>
-        /// 体力（2026-12-25 定稿版新增基础属性，与攻击力/生命值并列）：生物卡面下限 1，非生物不填。
-        /// 唤醒：移动/普攻/守卫各耗 1 点、主动/自动效果按 max(1, 六边形格距) 耗体，己方准备阶段恢复满额。
-        /// 计价（2026-12-26 二改）：属性按各自单价推导——攻 0.5 灰/点、血 0.5 灰/点、体力 1 灰/点（暂定）；
-/// 3 灰底盘先扣攻守底盘 1 + 效果槽后为免费属性额度（白板 = 2 灰）：超额 = max(0, 攻×0.5 + 血×0.5 + 体×体力单价 − 2)（CardCostService.ComputeStatValue）。
-        /// </summary>
+        /// <summary>体力参与身材计费，己方准备回满。攻防权限及效果槽按实际选择分别收费。</summary>
         [TideSerialized]
         private int? _stamina;
         public int? Stamina
@@ -220,18 +220,19 @@ namespace CardCore
         ///（不进牌库不会被抽到），SummonToken 按模板 id 另行实例化。</summary>
         public bool IsTokenTemplate => Tags != null && Tags.Contains("衍生物");
 
-        /// <summary>
-        /// 关键词列表（如冲锋、飞行、圣盾等自身被动效果）
-        /// </summary>
+        // 读卡时保留不可还原的引用，构筑、联机和保存共用形状校验，不把缺失效果当作空槽。
+        internal readonly List<string> ImportErrors = new List<string>();
+
         [TideSerialized]
         private List<string> _keywords;
+        /// <summary>印刷关键词，构筑时累计预算，局内逐词检查对应属性。</summary>
         public List<string> Keywords
         {
             get => _keywords ??= new List<string>();
             set => _keywords = value;
         }
 
-        /// <summary>连接箭头方向（连接光环/指向用），Flags 组合。</summary>
+        /// <summary>旧档兼容字段。方向不参与局部或全局光环。</summary>
         [TideSerialized]
         private HexDirection _arrowDirections = HexDirection.None;
         public HexDirection ArrowDirections
@@ -240,9 +241,7 @@ namespace CardCore
             set => _arrowDirections = value;
         }
 
-        /// <summary>光环方向档（2026-10-07 连接光环方向化）：0=箭头模式（未选方向，走箭头几何）；
-        /// 1=己方 / 2=双方 / 3=对方（受光环面=该侧全体生物，不经箭头——选方向即不设箭头）。
-        /// 并集自各效果（多效果取末个非零）；计价=按 4 箭头、作用双方减半=2 箭头档（CardCostService）。</summary>
+        /// <summary>光环范围兼容字段。零为局部，正值区分全局阵营。</summary>
         [TideSerialized]
         private int _auraScope;
         public int AuraScope
@@ -251,13 +250,7 @@ namespace CardCore
             set => _auraScope = value;
         }
 
-        /// <summary>
-        /// 连接光环声明（三轨制定案 2026-09-09）：箭头指向格的当前占据者享受的持续效果——
-        /// 属性修正（stat="Power"|"Life" + value）或关键词（keyword=id），与 stat 二选一。
-        /// 光环=live-query（LinkAuraSystem 实时计算）：断链/来源离场/来源被无效即失效；
-        /// 受益者身上的净化/沉默/无效不能干扰光环（只有「无效」作用于来源能压制）。
-        /// 计价按单回合指示物档（来源须持续在场的折价）。
-        /// </summary>
+        /// <summary>建筑的光环声明。局部覆盖所有合法相邻格，全局按作用域。</summary>
         [TideSerialized]
         private List<LinkAuraData> _linkAuras;
         public List<LinkAuraData> LinkAuras
@@ -266,23 +259,19 @@ namespace CardCore
             set => _linkAuras = value;
         }
 
-        // ---- 战斗底盘（2026-09-10 攻/守效果化；2026-12-14 固有化）----
-        // 攻/守 = 生物**固有**的两系统动作资格：装载端按卡型强制 true（CardLoader），
-        // 组合界面不再提供开关（basicability ac/dc 已退役）。字段保留 = 序列化兼容 +
-        // 引擎资格闸（EntityEffectExtensions）仍按标志判定，非生物恒 false。
-        // 计价（2026-12-26 五改最终口径）：攻能/守能各 0.75 灰按项计入身材（CardCompositionCost.AbilityUnitCost），
-        // 生物最低基准 攻能0.75+守能0.75+1体1灰+1血0.5灰=3 灰；槽位费已退役，不再占结构项。
-        // 资格见 EntityEffectExtensions / CombatSystem / EffectExecutionEngine。
-        [TideSerialized]
-        private bool _attackAbility;
-        /// <summary>攻击资格：速度0主动效果（结算期体力支付）。2026-12-14 起生物固有（装载端强制 true），
-        /// 非生物恒 false；保留 setter 供只读夹具/验算还原。</summary>
+        // 战斗方式不属于关键词，也不占主动效果槽（Tide_v2.md 2026-12-30 基线）。未选方式的旧卡可打开修订，不能入组。
+        [TideSerialized] private bool _attackAbility;
+        [TideSerialized] private bool _guardAbility;
+        [TideSerialized] private AttackStyle _attackStyle;
+        [TideSerialized] private DefenseStyle _defenseStyle;
         public bool AttackAbility { get => _attackAbility; set => _attackAbility = value; }
-
-        [TideSerialized]
-        private bool _guardAbility;
-        /// <summary>守卫资格：速度1响应拦截。2026-12-14 起生物固有（装载端强制 true），非生物恒 false。</summary>
         public bool GuardAbility { get => _guardAbility; set => _guardAbility = value; }
+        public AttackStyle AttackStyle { get => _attackStyle; set => _attackStyle = value; }
+        public DefenseStyle DefenseStyle { get => _defenseStyle; set => _defenseStyle = value; }
+
+        /// <summary>是否占用任一战斗权限。仅供互斥检查，行动资格须分别读取。</summary>
+        public bool CombatAbility => AttackAbility || GuardAbility;
+        public int PermissionCount => (AttackAbility ? 1 : 0) + (GuardAbility ? 1 : 0);
 
         // ===== 装备系统（2026-09-13 第二十一批：万智神器×炉石武器——箭头佩带+驱动）=====
         [TideSerialized]
@@ -431,13 +420,7 @@ namespace CardCore
         /// （整列表赋值），不得就地改共享集合。</summary>
         internal CardData ShallowClone() => (CardData)MemberwiseClone();
 
-        /// <summary>效果层光环聚合（2026-09-23 定案：箭头/光环随效果合成，卡面=聚合缓存）——
-        /// 把各效果携带的 ArrowDirections/LinkAuras 并集入卡面（多光环取并集）。
-        /// recompute=false 与卡面已有值并集（装载期：兼容旧卡面直书数据）；
-        /// true 以效果声明为准重算（编辑期：移除效果后箭头同步回收）。
-        /// 2026-10-08 条目级作用面：范围随 LinkAuraData.scope 走（每条目独立）；
-        /// 旧数据效果级 fx.AuraScope 迁移盖戳到 scope==0 的条目（此后卡级 _auraScope 不再权威，
-        /// 运行时/计价只读条目）。须在 CardCostService.EnsureCost 前调用（光环费/作用面累乘进计价）。</summary>
+        /// <summary>效果携带的光环聚合到卡面，旧方向字段不进入判定。</summary>
         public void AggregateEffectAuras(bool recompute)
         {
             if (recompute)
@@ -450,8 +433,6 @@ namespace CardCore
             foreach (var fx in _effects)
             {
                 if (fx == null) continue;
-                if (fx.ArrowDirections != 0)
-                    _arrowDirections |= (HexDirection)fx.ArrowDirections;
                 if (fx.AuraScope != 0 && fx.LinkAuras != null)
                 {
                     // 旧→新迁移（2026-10-08）：效果级方向档盖戳到未声明条目；新合成器恒写 0 不触发
@@ -643,11 +624,7 @@ namespace CardCore
         public List<EffectChoiceData> choices;
     }
 
-    /// <summary>
-    /// 连接光环声明条目（三轨制定案 2026-09-09）：箭头指向格的占据者享受的持续效果。
-    /// stat（"Power"|"Life"）+value、keyword、effectRef 三选一；三者全空 = 无效条目（加载时忽略）。
-    /// 光环轨 live-query（LinkAuraSystem），断链/离场/来源被无效即失效。
-    /// </summary>
+    /// <summary>建筑的一项光环能力，包含属性、关键词或效果引用之一。</summary>
     [Serializable]
     public class LinkAuraData
     {
@@ -663,9 +640,7 @@ namespace CardCore
         /// 资格过滤（非主动∧生物臂可挂（一回合一次/稀有；一回合多次不可授予）∧非Voluntary∧
         /// 无代价∧非引擎主干）见装载校验与组合器单源。</summary>
         public string effectRef;
-        /// <summary>条目级作用范围（2026-10-08 actuating-range 定案）：0=连接方向（随卡面箭头几何）；
-        /// 1=己方/2=双方/3=对方（作用面档，不经箭头）。旧数据 0=未声明——效果级 header.AuraScope
-        /// 由 AggregateEffectAuras 迁移盖戳。</summary>
+        /// <summary>零为局部六邻格。全局阵营为 1 己方、2 双方、3 敌方。</summary>
         public int scope;
         // 逐条目「是否包含角色」已退役（2026-10-09 裁定）：关键词光环一律可作用角色——不能用光环
         // 表达的行（守护/再生/绝缘体等）由表「不可作为连接光环」位拉黑；属性条目仍恒仅生物。
@@ -705,11 +680,7 @@ namespace CardCore
         // 动态分支引擎头字段（EngineKind/EngineParam）已随 2026-10-05 两槽定案载荷化退役——
         // 引擎条件挂槽级原子 branch 载荷（BranchEntryData.engine/engineParam）。
 
-        // 光环上移效果层（2026-09-23 定案）：光环形态效果自带连接箭头+光环条目——
-        // 效果挂到卡上时并集入卡面（多光环取并集，CardData.AggregateEffectAuras）；
-        // 卡编辑界面不再编辑箭头（组合只发生在效果合成界面第四形态，任意会话可用）。
-        // 运行时/计价照旧读卡面聚合值（CardLoader 装载聚合，LinkAuraSystem 零改动）。
-        // AuraScope（2026-10-07 方向档）：选方向=不设箭头——效果层选方向时 ArrowDirections 已清零。
+        // 历史方向字段仅为兼容，局部光环不读取方向。
         public int ArrowDirections;          // HexDirection Flags（int 序列化——JsonUtility 枚举同 int）
         public List<LinkAuraData> LinkAuras; // 光环条目（stat+value / keyword 二选一；非光环效果恒 null）
         public int AuraScope;                // 光环方向档（0=箭头模式；1=己方/2=双方/3=对方——2026-10-07）
@@ -814,7 +785,7 @@ namespace CardCore
 
         bool IHasKeywords.HasKeyword(string keywordId)
         {
-            return _keywords.Contains(keywordId);
+            return EntityEffectExtensions.HasKeyword(this, keywordId);
         }
 
         /// <summary>

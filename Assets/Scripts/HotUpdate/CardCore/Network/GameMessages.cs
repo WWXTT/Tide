@@ -51,6 +51,24 @@ namespace CardCore.Network
         [MemoryPackOrder(TagTable.MGSS_StackV2)]
         public StackItemDTO[] StackV2;
 
+        /// <summary>v23 声明门槛与当前处理速度。处理结束后均归零。</summary>
+        [MemoryPackOrder(TagTable.MGSS_DeclaredSpeed)]
+        public int DeclaredSpeed;
+        [MemoryPackOrder(TagTable.MGSS_ProcessingSpeed)]
+        public int ProcessingSpeed;
+
+        /// <summary>结算中仍可等待玩家。ResolutionMode 仅表示效果无效窗，嵌套普通发动窗为 false。</summary>
+        [MemoryPackOrder(TagTable.MGSS_IsResolving)]
+        public bool IsResolving;
+        [MemoryPackOrder(TagTable.MGSS_ResolutionMode)]
+        public bool ResolutionMode;
+        [MemoryPackOrder(TagTable.MGSS_WaitingForPlayer)]
+        public bool WaitingForPlayer;
+
+        /// <summary>已弹出尚未执行完的条目（外到内，外层暂停）。处理前询问的对象仍在 StackV2 栈顶。</summary>
+        [MemoryPackOrder(TagTable.MGSS_ProcessingStack)]
+        public StackItemDTO[] ProcessingStack;
+
         [MemoryPackOrder(TagTable.MGSS_RevealedZoneCards)]
         public NetZoneCards[] RevealedZoneCards; // 展示卡（信息轴 2026-10-02）：隐藏区中被展示的卡——恒全量下发（双方可见），空区省略
 
@@ -64,6 +82,8 @@ namespace CardCore.Network
         /// 高亮预警（红环，锁格不锁人）。空数组=无蓄力。</summary>
         [MemoryPackOrder(TagTable.MGSS_ChargeLocks)]
         public NetChargeLock[] ChargeLocks;
+        [MemoryPackOrder(TagTable.MGSS_DeathHistory)]
+        public NetDeathRecord[] DeathHistory;
     }
 
     /// <summary>蓄力锁格条目（快照）：蓄力者、锁定格、承载的重型关键词（逗号分隔）。</summary>
@@ -81,6 +101,38 @@ namespace CardCore.Network
 
         [MemoryPackOrder(TagTable.NCL_Keywords)]
         public string Keywords;
+
+        // 绝对格编码 z * BoardMath.Width + x。两组援护引用按相同下标配对。
+        [MemoryPackOrder(TagTable.NCL_FromX)]
+        public int FromX;
+        [MemoryPackOrder(TagTable.NCL_FromZ)]
+        public int FromZ;
+        [MemoryPackOrder(TagTable.NCL_HitCells)]
+        public int[] HitCells;
+        [MemoryPackOrder(TagTable.NCL_Protected)]
+        public NetEntityRef[] Protected;
+        [MemoryPackOrder(TagTable.NCL_Protectors)]
+        public NetEntityRef[] Protectors;
+    }
+
+    /// <summary>双端公开的格历史，只含死亡时的印刷身份和公开信息。</summary>
+    [MemoryPackable]
+    public partial class NetDeathRecord
+    {
+        [MemoryPackOrder(TagTable.NetDeathRecord_Id)]
+        public int Id;
+        [MemoryPackOrder(TagTable.NetDeathRecord_X)]
+        public int X;
+        [MemoryPackOrder(TagTable.NetDeathRecord_Z)]
+        public int Z;
+        [MemoryPackOrder(TagTable.NetDeathRecord_CardId)]
+        public string CardId;
+        [MemoryPackOrder(TagTable.NetDeathRecord_OwnerSeat)]
+        public int OwnerSeat;
+        [MemoryPackOrder(TagTable.NetDeathRecord_Consumed)]
+        public bool Consumed;
+        [MemoryPackOrder(TagTable.NetDeathRecord_Creature)]
+        public bool Creature;
     }
 
     /// <summary>玩家状态（公开面 + 己方私密面经 Hands 单独承载）。</summary>
@@ -121,6 +173,7 @@ namespace CardCore.Network
 
         // 代价抵消用量三字段已删（2026-09-14 抵消系统退役；MemoryPackOrder 为显式标签，其余字段序不漂移）
 
+        /// <summary>阵亡档案张数（2026-12-26 D7 复义：Zone.Graveyard 普通死亡档案实数；原 2026-12-25「墓碑恒 0」口径作废）。</summary>
         [MemoryPackOrder(TagTable.PS_GraveyardCount)]
         public int GraveyardCount;
 
@@ -163,8 +216,17 @@ namespace CardCore.Network
         [MemoryPackOrder(TagTable.SID_References)]
         public NetEntityRef[] References;
 
+        /// <summary>条目发动速度。自动与强制为 0，不传内部排序值。</summary>
         [MemoryPackOrder(TagTable.SID_ActivationSpeed)]
         public int ActivationSpeed;
+
+        /// <summary>本条目的处理速度，独立于其他条目。</summary>
+        [MemoryPackOrder(TagTable.SID_ProcessingSpeed)]
+        public int ProcessingSpeed;
+
+        /// <summary>条目控制者的绝对座位，无控制者为 -1。</summary>
+        [MemoryPackOrder(TagTable.SID_ControllerSeat)]
+        public int ControllerSeat;
 
         /// <summary>IStackObject.Type（StackObjectType 枚举 int）。</summary>
         [MemoryPackOrder(TagTable.SID_StackObjectType)]

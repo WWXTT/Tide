@@ -31,6 +31,7 @@ namespace CardCore.Network
         TextResponse = 114,          // 文本反问应答（MsgTextResponse——2026-10-31 阶段C：卡名宣言开放集输入）
         RankedAck = 134,             // 上行：排位接受应答（MsgRankedAck——S8 排位：椅子位各自上报，双 true 服务器开局；上行段尾追加）
         IntentMoveUnit = 138,        // 上行：移动（MsgIntentMoveUnit——2026-12-25 定稿版体力规则：消耗 1 点体力向相邻 1 格空位移动）
+        IntentDefense = 140,        // 印刷姿态或预警援护
         IntentDeclareCharge = 139,   // 上行：蓄力宣言（MsgIntentDeclareCharge——2026-12-25 定稿版「蓄力预警」：锁定格、下回合准备阶段结算）
 
         // ---- 下行（服务器→客户端）----
@@ -136,7 +137,8 @@ namespace CardCore.Network
         public static bool IsIntent(NetworkMessageType type)
             => (type >= NetworkMessageType.IntentPlayCard && type <= NetworkMessageType.IntentConcede)
                || type == NetworkMessageType.IntentMoveUnit
-               || type == NetworkMessageType.IntentDeclareCharge;
+               || type == NetworkMessageType.IntentDeclareCharge
+               || type == NetworkMessageType.IntentDefense;
 
         public static bool IsRoom(NetworkMessageType type) => Of(type) == NetworkChannel.Room;
         public static bool IsBattle(NetworkMessageType type) => Of(type) == NetworkChannel.Battle;
@@ -211,10 +213,12 @@ namespace CardCore.Network
     /// v22（2026-12-25 定稿版）：移除角色技能系统——MsgIntentActivateHeroSkill(112) / MsgDeckSubmit.SkillCardId+SkillEffectIndex /
     /// MsgMatchStart.OpponentSkillCardId+OpponentSkillEffectIndex / PlayerState.HeroSkillEffectIndex 删除；
     /// 墓地移除（PublicZones 无 Graveyard、GraveyardCount 恒 0）；彩元素移除（BuildPaid/钱包数组 5 位→4 位）。
-    /// 布局变更，新旧端互拒（无兼容层）。</summary>
+    /// v24：四排作战区、固定方式、姿态、援护、死亡历史及消费状态。
+    /// v23：公开阵亡档案与原格；新增战斗能力、栈条目控制座位与处理速度、双速和处理状态。
+    /// ContentSig 覆盖卡行为封印。布局及摘要变更，新旧端互拒。</summary>
     public static class NetworkProtocol
     {
-        public const ushort Version = 22;
+        public const ushort Version = 24;
 
         /// <summary>接收侧版本闸（v8 起）：信封版本与本端不符 = 新旧端互拒（无兼容层）。
         /// 0=legacy 草稿期数据，同样失配。</summary>

@@ -1006,13 +1006,14 @@ namespace CardCore.Editor
             Assert(CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(stealAtom, stealCtx), "改写持有者原子执行");
             Assert(stealTgt.GetController() == p1 && stealTgt.GetOwner() == p1, "改写持有者：控制权与 owner 均换到新主");
             CardCore.Attribute.DeathRules.TryKill(stealTgt, CardCore.Attribute.DeathCause.DestroyEffect, p1, core.ZoneManager);
-            Assert(core.ZoneManager.GetCards(p1, Zone.Exile).Contains(stealTgt)
-                   && !core.ZoneManager.GetCards(p2, Zone.Exile).Contains(stealTgt),
-                   "归属路由：改写后死亡进**新主**除外区");
+            Assert(core.ZoneManager.GetCards(p1, Zone.Graveyard).Contains(stealTgt)
+                   && !core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(stealTgt)
+                   && !core.ZoneManager.GetCards(p1, Zone.Exile).Contains(stealTgt),
+                   "归属路由：改写后死亡进**新主**阵亡档案（D7：普通死亡入档案、不进除外区）");
 
             // 原「改写后弹回进新主手牌」断言已随 2026-12-26 第 1 组删除回手/弹回族移除。
 
-            // 对照：临时控制（非改写）死亡回原主除外区
+            // 对照：临时控制（非改写）死亡回原主阵亡档案（D7）
             var tempTgt = SpawnTier(core, p2, 2, 3);
             var tempAtom = new CardCore.AtomicEffectInstance { Type = AtomicEffectType.GainControl, Value = 1 };
             var tempCtx = new EffectExecutionContext
@@ -1023,8 +1024,9 @@ namespace CardCore.Editor
             };
             CardCore.Attribute.EffectHandlerRegistry.ExecuteEffect(tempAtom, tempCtx);
             CardCore.Attribute.DeathRules.TryKill(tempTgt, CardCore.Attribute.DeathCause.DestroyEffect, p1, core.ZoneManager);
-            Assert(core.ZoneManager.GetCards(p2, Zone.Exile).Contains(tempTgt),
-                   "归属对照：临时控制（未改写 owner）死亡回**原主**除外区");
+            Assert(core.ZoneManager.GetCards(p2, Zone.Graveyard).Contains(tempTgt)
+                   && !core.ZoneManager.GetCards(p2, Zone.Exile).Contains(tempTgt),
+                   "归属对照：临时控制（未改写 owner）死亡回**原主**阵亡档案（D7）");
 
             // 2026-10-09 清理：Grant 四档/费用修改两档（Duration 档计价）随上段一并删除——
             // 关键词统一计价=行锚×max(1,层数)（2026-10-08 关键词不叠加定案），不再按持续档分梯

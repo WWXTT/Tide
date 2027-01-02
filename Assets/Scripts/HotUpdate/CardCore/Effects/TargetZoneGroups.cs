@@ -57,14 +57,16 @@ namespace CardCore
             return groups;
         }
 
-        /// <summary>区域组序（规格 §4.2）：同归属内 角色→战场→元素池→手牌→牌库→除外→
-        /// 技能栏→发动区→其他；None/Extra 等未知落「其他」末组（标签由 ZoneZh 直出）。</summary>
+        /// <summary>区域组序（规格 §4.2）：同归属内 角色→战场→元素池→手牌→墓地(阵亡档案)→牌库→除外→
+        /// 技能栏→发动区→其他；None/Extra 等未知落「其他」末组（标签由 ZoneZh 直出）。
+        /// 墓地 2026-12-26 D7 恢复为阵亡档案容器（ZoneRank=4，标签「己方阵亡档案」——ZoneZh 单源）。</summary>
         public static int ZoneRankOf(Zone zone)
             => zone switch
             {
                 Zone.Battlefield => 1,
                 Zone.ElementPool => 2,
                 Zone.Hand => 3,
+                Zone.Graveyard => 4,
                 Zone.Deck => 5,
                 Zone.Exile => 6,
                 Zone.FieldZone => 7,

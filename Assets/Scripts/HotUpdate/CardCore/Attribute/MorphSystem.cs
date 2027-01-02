@@ -26,7 +26,9 @@ namespace CardCore.Attribute
         public List<CardEffectData> Effects;
         /// <summary>原连接光环与箭头（2026-10-13 定案：临摹/变形复制箭头类光环——非规则光环全量复制）</summary>
         public List<LinkAuraData> LinkAuras;
-        public HexDirection ArrowDirections;
+        public bool AttackAbility, GuardAbility;
+        public AttackStyle AttackStyle;
+        public DefenseStyle DefenseStyle;
         // WasTapped（变形前横置态）已随 2026-12-25 定稿版体力规则删除——体力余额随变形保留
         /// <summary>发动补价（2026-10-23 开放元素限制——灰档，任意颜色可垫付；D1 起彩退役）：max(0, 变形后声明费总点 − 变形前声明费总点)——
         /// 被变形卡发动主动效果时并入该次元素账单的**灰档**（灰档支付链=灰→黑→白→红→蓝→绿，六色皆可垫付），
@@ -102,7 +104,8 @@ namespace CardCore.Attribute
                 }).ToList(),
                 Effects = data.Effects,
                 LinkAuras = data.LinkAuras,
-                ArrowDirections = data.ArrowDirections,
+                AttackAbility = data.AttackAbility, GuardAbility = data.GuardAbility,
+                AttackStyle = data.AttackStyle, DefenseStyle = data.DefenseStyle,
                 Surcharge = surcharge,
             };
 
@@ -133,7 +136,10 @@ namespace CardCore.Attribute
             data.LinkAuras = clone.LinkAuras != null
                 ? new List<LinkAuraData>(clone.LinkAuras.Select(a => new LinkAuraData { stat = a.stat, value = a.value, keyword = a.keyword, scope = a.scope, effectRef = a.effectRef }))
                 : new List<LinkAuraData>();
-            data.ArrowDirections = clone.ArrowDirections;
+            data.AttackAbility = clone.AttackAbility;
+            data.GuardAbility = clone.GuardAbility;
+            data.AttackStyle = clone.AttackStyle;
+            data.DefenseStyle = clone.DefenseStyle;
             GameBoard.LinkAuraSystem.InvalidateCache(); // 光环 live-query 缓存失效重算（TransferEquipment 同惯例）
 
             // 变为建筑形态：按入场同口径初始化耐久层（体力余额随卡保留，建筑不耗体）
@@ -147,7 +153,7 @@ namespace CardCore.Attribute
             }
 
             // 变形指示物（中性 Resident，层恒 1）：解除口=换区/净化清（ClearCounters 钩子）
-            int actualDelta = self.AddCounters(CounterRules.MorphStateCounter, 1, source);
+            int actualDelta = self.AddCounters(CounterRules.MorphStateCounter, 1, source, CounterGrantKind.Init);
             EventManager.Instance.Publish(new CounterChangedEvent
             {
                 Target = self,
@@ -205,7 +211,10 @@ namespace CardCore.Attribute
             {
                 data.Effects = snap.Effects;
                 data.LinkAuras = snap.LinkAuras;
-                data.ArrowDirections = snap.ArrowDirections;
+                data.AttackAbility = snap.AttackAbility;
+                data.GuardAbility = snap.GuardAbility;
+                data.AttackStyle = snap.AttackStyle;
+                data.DefenseStyle = snap.DefenseStyle;
                 GameBoard.LinkAuraSystem.InvalidateCache();
             }
 

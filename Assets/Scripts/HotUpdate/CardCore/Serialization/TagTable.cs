@@ -73,6 +73,28 @@ namespace CardCore.Serialization
         public const int CostEntryDTO_Value = 1598529736;
 
         // ---- RuntimeCardState ----
+        // v24 固定战斗方式、姿态、预警援护与格历史
+        public const int RCS_AttackStyle = 52681458;
+        public const int RCS_DefenseStyle = 1062529872;
+        public const int RCS_Stance = 622105531;
+        public const int RCS_DeathRecordId = 59907569;
+        public const int NCL_FromX = 1088405456;
+        public const int NCL_FromZ = 2114335989;
+        public const int NCL_HitCells = 24287148;
+        public const int NCL_Protected = 865933454;
+        public const int NCL_Protectors = 601124722;
+        public const int MsgIntentDefense_Unit = 1815772032;
+        public const int MsgIntentDefense_Charger = 1311143564;
+        public const int MsgIntentDefense_Victim = 343781902;
+        public const int MGSS_DeathHistory = 520463531;
+        public const int NetDeathRecord_Id = 1372788099;
+        public const int NetDeathRecord_X = 491641680;
+        public const int NetDeathRecord_Z = 771142733;
+        public const int NetDeathRecord_CardId = 1314611897;
+        public const int NetDeathRecord_OwnerSeat = 613545464;
+        public const int NetDeathRecord_Consumed = 1886567903;
+        public const int NetDeathRecord_Creature = 879929759;
+        public const int RCS_CombatAbility = 1340107183; // v23
         public const int RCS_ID = 244684840;
         public const int RCS_Power = 976050218;
         public const int RCS_Life = 1969295376;
@@ -168,6 +190,12 @@ namespace CardCore.Serialization
         public const int MAE_TargetIDs = 502958227;
 
         // ---- MsgGameStateSync ----
+        public const int MGSS_DeclaredSpeed = 1575266767; // v23
+        public const int MGSS_ProcessingSpeed = 15740341; // v23
+        public const int MGSS_IsResolving = 1370850645; // v23
+        public const int MGSS_ResolutionMode = 277414764; // v23
+        public const int MGSS_WaitingForPlayer = 431021358; // v23
+        public const int MGSS_ProcessingStack = 275159799; // v23
         public const int MGSS_CurrentTurn = 2035353205;
         public const int MGSS_CurrentPhase = 1337617274;
         public const int MGSS_Players = 1169411298;
@@ -230,6 +258,8 @@ namespace CardCore.Serialization
         public const int NCL_Keywords = 1607957543;
 
         // ---- StackItemDTO ----
+        public const int SID_ControllerSeat = 1571633562; // v23
+        public const int SID_ProcessingSpeed = 1632213422; // v23
         public const int SID_Source = 887547856;
         public const int SID_IsCardCast = 6974238;
         public const int SID_EffectId = 1282903965;

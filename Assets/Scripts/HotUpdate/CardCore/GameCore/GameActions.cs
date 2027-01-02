@@ -119,7 +119,7 @@ namespace CardCore
             if (core.TurnEngine.TurnPlayer != player) return false;
             if (RejectIfTurnLocked(core, player, out _)) return false; // 操控回合锁闸（2026-11-30）
             if (core.TurnEngine.CurrentPhase?.Phase != PhaseType.Main) return false;
-            if (!CardCore.Attribute.StaminaRules.CanSpendStamina(creature, CardCore.Attribute.StaminaRules.AttackCost)) return false; // 行动许可 ∧ 体力 ≥1
+            if (Effects.ChargeSystem.ActionLocked(creature) || !CardCore.Attribute.StaminaRules.CanSpendStamina(creature, 1)) return false;
             if (!creature.HasKeyword(Attribute.KeywordRules.LandTrait)) return false;
             if (creature.GetController() != player) return false;
 
@@ -164,46 +164,7 @@ namespace CardCore
         // 主动横置地牌产元素（2026-11-15）已按用户要求回退删除：地牌只能在付费时由系统自动横置
         //（现取现用），不再有玩家自行横置地牌的口子；生物「地牌特性」产色（TapCreatureForElement）保留。
 
-        // 武器主动攻击（AttackWithWeapon）已随武器系统退役删除（2026-10-07）——
-        // 角色主动攻击改走标准攻击宣言栈（GameActions.DeclareAttack，Player 攻击者），
-        // 攻击力=HeroAttackCounter 弹药读数（攻击/反击结算后烧除，弹药即闸门）。
-
-        /// <summary>
-        /// 主阶段：转移装备（2026-09-13 装备系统定案——移到己方空位+修改箭头方向，耐久-1）。
-        /// newDirection 为新的箭头 Flags（可多支）；转移后 LinkAuraSystem 缓存失效重算。
-        /// </summary>
-        public static bool TransferEquipment(GameCore core, Player player, Card equipment,
-            CardCore.HexDirection newDirection, int newCellX, int newCellZ)
-        {
-            if (core == null || player == null || equipment == null) return false;
-            if (core.TurnEngine.TurnPlayer != player) return false;
-            if (RejectIfTurnLocked(core, player, out _)) return false; // 操控回合锁闸（2026-11-30）
-            if (core.TurnEngine.CurrentPhase?.Phase != PhaseType.Main) return false;
-            if (!core.ZoneManager.IsCardInZone(equipment, player, Zone.Battlefield)) return false;
-            if (!(equipment is CardWrapper w) || !EquipRules.IsEquipment(equipment)) return false;
-
-            // 目标格须为己方战场空位
-            if (!GameBoard.LinkAuraSystem.Enabled) return false;
-            var occupant = GameBoard.LinkAuraSystem.CardAt?.Invoke(newCellX, newCellZ);
-            if (occupant != null) return false; // 须空位
-
-            // 移动（棋盘层）：直接改 CardAt 映射——经 BoardState 的 Resync 或直接操作
-            // 简化做法：装备仍在 Zone.Battlefield，棋盘层的格位由 BoardState 自动按容器顺序派生——
-            // 真正的"指定格"需要 BoardState.PlaceCard(card, x, z) 类 API；当前用箭头方向修改 + InvalidateCache 近似。
-            var data = w.GetData();
-            data.ArrowDirections = newDirection;
-            GameBoard.LinkAuraSystem.InvalidateCache();
-
-            EquipRules.LoseDurability(core, equipment, 1, "转移");
-            core.PublishEvent(new KeywordAppliedEvent
-            {
-                Target = equipment,
-                Keyword = "装备转移",
-                Detail = $"转移至 ({newCellX},{newCellZ}) 并修改箭头方向——耐久 -1",
-                Source = player,
-            });
-            return true;
-        }
+        // 角色没有攻防权限。建筑固定在部署格，不提供转移装备或修改方向的动作。
 
         /// <summary>
         /// 准备阶段推进（**已退役的兼容口**，2026-09-24 回合口径定案）：准备→主阶段由

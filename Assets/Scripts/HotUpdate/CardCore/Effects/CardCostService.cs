@@ -35,6 +35,8 @@ namespace CardCore
 
         /// <summary>身材费 S（灰桶）。</summary>
         public int S;
+        /// <summary>底盘扣抵后、与其他灰色内容合并及进位前的基础灰费。</summary>
+        public float BaseGray;
 
         /// <summary>关键词费 K（Grant 原子固定费合计）。</summary>
         public int K;
@@ -83,7 +85,8 @@ namespace CardCore
     ///   锚价（即时价，奇迹定价）= CostDerivationService.DeriveElementCosts（原样复用，含持续折扣）。
     ///   身材费 S(灰)  = (攻+血) / StatUnit（StatUnit=2：1费=2属性）。
     ///   关键词费 K    = Σ 关键词对应 Grant 原子的 BaseCost（固定费，颜色=原子亲和）。
-    ///   卡层组合费用  = CardCompositionCost（底盘预算：超槽加价 / 剩余抵价，不参与锚价）。
+    ///   卡层组合费用  = CardCompositionCost（3 灰底盘：生物抵扣「战斗能力+属性+效果槽」、超出差额入灰；
+    ///   建筑抵扣重型装甲+最低耐久；其余卡型抵价；不参与锚价）。
     ///   D(Ĉ) = S灰 + 挂载包 + 卡层调整（减免发生在组合层：E/K 合计一次取整、最大余数法分色；
     ///   卡费在代价抵扣前**逐色向上取整**——2026-11-09 定案，与支付终点 NormalizeBill 同 ε 同规则）；D 只算一次，不迭代。
     ///   档位 Ĉ = 实际卡费总额（逐色进位后）钳档帽（2026-10-22 恒推导定案：不读存档 costList，
@@ -91,8 +94,8 @@ namespace CardCore
     ///   （EnsureCost 装载时刷新，与推导不一致仅告警）。
     ///   **阶梯减价/延迟折已整删（2026-10-31 用户定案：f=d(Ĉ) 退役——无前中后期卡组概念，
     ///   所有卡组开局即榨取整体能力上限，高费卡不再按额度打折，S+E+K 全额计价）。**
-    ///   抵扣需求 Req = max(0, D_total − Ĉ)（2026-12-26 槽位费退役：无结构加价项；
-    ///   Req>0 只可能来自取整漂移，规则一巡检兜底用）。
+    ///   抵扣需求 Req = max(0, D_total − Ĉ)（2026-12-26 D1/D3：生物效果槽费 1 灰/槽已并入 S 灰桶，
+    ///   D 全额计价后再与底盘额度比较；Req>0 只可能来自取整漂移，规则一巡检兜底用）。
     /// </summary>
     public static class CardCostService
     {
@@ -143,7 +146,7 @@ namespace CardCore
             float keywordTotal;
             var kwBuckets = ComputeKeywordBuckets(card, result.Breakdown, out keywordTotal);
 
-            // ---- 2b) 连接光环费 A（三轨制 2026-09-09；2026-10-12 持续折算退役：光环默认存在
+            // ---- 2b) 局部光环费 A（三轨制 2026-09-09；2026-10-12 持续折算退役：光环默认存在
             //即持续——不在这里收持续费），并入关键词桶同级参与取整 ----
             float auraTotal;
             var auraBuckets = ComputeLinkAuraBuckets(card, result.Breakdown, out auraTotal);
@@ -156,8 +159,8 @@ namespace CardCore
 
             // ---- 3) 效果锚价 E（经 CardEffectConverter，与运行时执行同口径）----
             // 主动能力（Activate_*，2026-09-08 定案）：构筑期不占卡费——元素锚价运行时现付
-            // （发动 = 体力 + 扣锚价 + 选目标），不进 E 桶；但仍占技能挂载口（效果槽照常计——
-            // 2026-10-02 用户定案维持：效果槽是 AI 侧每卡最大原子数限制的可见性锚，不可免）。
+            // （发动 = 体力 + 扣锚价 + 选目标），不进 E 桶；但仍占效果槽：2026-12-26 D3 起生物每个效果槽
+            // 1 灰（主动/自动合计，进 S 灰桶，见 ComputeStatValue/StatBucketsOf 的 CreatureSlotCost）。
             float effectTotal = 0f;
             var effBuckets = new Dictionary<ManaType, float>();
             var effectDefs = CardEffectConverter.ConvertAllCached(card);
@@ -208,20 +211,17 @@ namespace CardCore
             // 池侧 14 硬顶 2026-10-15 已退役，此处是最后一处残留；成长效果加槽无上限，不影响本显示钳）。
             float rawTotal = statValue + keywordTotal + effectTotal;
 
-            // ---- 5) L2 组合：E/K 汇桶 + S 入单灰桶（2026-11-14 基础属性归灰：攻/血/耐久同锚），E/K 总额一次取整、最大余数法分色（无延迟折）；
+            // ---- 5) L2 组合：E/K 汇桶 + S 入单灰桶（2026-11-14 基础属性归灰：攻/血/耐久/效果槽同锚），E/K 总额一次取整、最大余数法分色（无延迟折）；
             // 卡费出口的逐色向上取整见 5b ----
-            // 2026-12-26 五改：**槽位费退役**——不再按效果槽/印刷关键词槽收灰、无「超槽加价」。
-            // 免费点按卡型：生物→属性（灰桶 S）、建筑→重型装甲+耐久底、地牌等→全额抵价（先灰后最高色）；
-            // 奇迹速度另走 3−效果槽数（速度规则未退役），不进费用。
+            // 生物和建筑的实际槽费计入 S 桶，底盘只抵扣一次。奇迹按所选模式收费。
             if (card.Supertype == Cardtype.Creature || card.Supertype == Cardtype.Enchantment)
             {
                 int freeBase = CardCompositionCost.SurplusOf(card);
                 if (freeBase > 0)
                     result.Breakdown.Add(new CostBreakdownLine("C",
-                        $"免费额度 {freeBase} 灰（槽位费已退役：3 灰底盘全额留作身材额度；"
-                        + (card.Supertype == Cardtype.Creature
-                            ? "攻守能力各 0.75 灰计入身材，生物最低基准 0攻/1血/1体+攻守=3 灰用光"
-                            : "建筑固定「重型装甲」2.5 + 1 耐久 0.5 = 3 灰用光") + "）", 0f));
+                        card.Supertype == Cardtype.Creature
+                            ? $"{freeBase} 灰底盘抵扣属性、攻防权限和效果槽。攻防各 0.75 灰，每槽 1 灰"
+                            : $"{freeBase} 灰底盘抵扣固有重甲与绝缘 2.5 灰、每点耐久 0.5 灰和能力槽 1 灰", 0f));
             }
             else
             {
@@ -231,7 +231,7 @@ namespace CardCore
                     if (card.Supertype == Cardtype.Spell)
                     {
                         result.Breakdown.Add(new CostBreakdownLine("C",
-                            $"发动速度 {surplus}（3 − 效果槽数 {CostDerivationService.CountEffectSlots(card)}；无抵价）",
+                            $"发动速度 {surplus}（3 − 效果槽数 {CostDerivationService.CountEffectSlots(card)}；技能槽/速度照旧、不收槽位费；无抵价）",
                             0f));
                     }
                     else
@@ -276,6 +276,7 @@ namespace CardCore
                 result.DerivedCost[kv.Key] = kv.Value;
                 result.Breakdown.Add(new CostBreakdownLine("D", $"推导费 {kv.Key} ×{kv.Value}", kv.Value, kv.Key));
             }
+            result.BaseGray = statValue;
             result.S = (int)Math.Round(statValue, MidpointRounding.AwayFromZero);
             result.K = (int)Math.Round(keywordTotal, MidpointRounding.AwayFromZero);
             result.EAnchor = (int)Math.Round(effectTotal, MidpointRounding.AwayFromZero);
@@ -285,8 +286,9 @@ namespace CardCore
             result.DerivedTier = result.DerivedTotal > 0
                 ? Math.Clamp(result.DerivedTotal, 1, (int)cfg.GameRulesConfig.LandCurveCap) : 0;
 
-            // ---- 6) 规则一：D ≤ Ĉ 直判（2026-12-26 槽位费退役：无结构加价项）----
-            // 延迟折已删，D = ceil(内容真值) − 底盘抵价 − 代价抵扣；Req>0 只可能来自取整漂移——巡检兜底用。
+            // ---- 6) 规则一：D ≤ Ĉ 直判 ----
+            // 延迟折已删，D = ceil(内容真值) − 底盘抵价 − 代价抵扣；生物与建筑槽费同属性在 S 桶内汇总后
+            // 一次扣 3 灰底盘（2026-12-26 D3）；Req>0 只可能来自取整漂移——巡检兜底用。
             // 代价抵扣（5c）先于本判——净费参与。对照值 Ĉ₁=max(1, ceil(S+E+K)) 上不钳档帽
             //（2026-10-29）：若照钳后档判，rawTotal>档帽的卡 Ĉ 恒钉上限而 D 随内容增长，
             // D≤Ĉ 结构性不可满足（教学三 Boss 末日降临 rawTotal34→档14/D26 即此——时值旧帽14）；下钳 1 与档位口径一致。
@@ -307,7 +309,7 @@ namespace CardCore
         // ======================================== 衍生物内容全价（2026-10-10 无底盘定案） ========================================
 
         /// <summary>卡面「光环条目部分」的价格合计（与 Derive/ContentPrice 同一计价链；2026-12-13 起
-        /// 生物宿主的全部条目——连接光环 scope<=0 与范围光环 scope>0——都与建筑同链计价）。
+        /// 生物宿主的全部条目——局部光环 scope<=0 与全局光环 scope>0——都与建筑同链计价）。
         /// Φ 用（2026-12-01 Q5）：光环/连接源卡只把**光环部分**记 0，其价格改由受益卡按实际作用数承担。</summary>
         public static float LinkAuraPriceOf(CardData card)
         {
@@ -317,10 +319,10 @@ namespace CardCore
         }
 
         /// <summary>
-        /// 衍生物内容全价（总量）：S（含耐久）+ K + E 逐色口径全额（2026-12-26 五改：无槽位结构费）。
+        /// 衍生物内容全价（总量）：S（含战斗能力+属性+效果槽，无底盘）+ K + E 逐色口径全额。
         /// 衍生物没走「入组 1 + 抽牌 2」通道，吃不到底盘，SummonToken 单价 = 本值（CostDerivation 消费）。
-        /// 口径与 Derive 同源：主动不进 E 桶（运行时现付）；**槽位费已退役，不再另加结构费**；
-        /// 取整同法（一次 AwayFromZero + 最大余数分色）。
+        /// 口径与 Derive 同源：主动不进 E 桶（运行时现付），但**照常占效果槽、计 1 灰/槽**（2026-12-26 D3，
+        /// StatBucketsOf applyFreeBase=false 全额计入）；取整同法（一次 AwayFromZero + 最大余数分色）。
         /// </summary>
         public static int ContentPriceOf(CardData card)
         {
@@ -330,7 +332,7 @@ namespace CardCore
             return total;
         }
 
-        /// <summary>衍生物内容全价（逐色分布；SummonToken 分色计价同构成）。白板模板 = 灰（S 身材费，无槽位结构费）。</summary>
+        /// <summary>生物模板计实际攻防权限、属性和效果槽。</summary>
         public static Dictionary<ManaType, float> ContentPriceByColor(CardData card)
         {
             var empty = new Dictionary<ManaType, float>();
@@ -361,7 +363,7 @@ namespace CardCore
                 }
             }
 
-            // 全额计价——不走 ApplyChassis（衍生物无底盘，无剩余可支配）；槽位费已退役，不再加结构费。
+            // 全额计价——不走 ApplyChassis（衍生物无底盘，无剩余可支配）；战斗能力+属性+效果槽已在 StatBucketsOf 全额计入。
             var mounted = ApportionMounted(effBuckets, kwBuckets, StatBucketsOf(card, cc));
             return mounted;
         }
@@ -473,7 +475,7 @@ namespace CardCore
             float keywordTotal;
             var kwBuckets = ComputeKeywordBuckets(card, null, out keywordTotal);
 
-            // 连接光环费并入关键词桶（与 Derive 的 2b 同口径）
+            // 局部光环费并入关键词桶（与 Derive 的 2b 同口径）
             float auraTotal;
             foreach (var kv in ComputeLinkAuraBuckets(card, null, out auraTotal))
             {
@@ -521,14 +523,14 @@ namespace CardCore
                 TideLog.Warn($"[CardCostService] 抉择卡 {card.ID} 模式0非最高消耗（{rawTotals[0]} < {tierMax}）——违反数据契约（编辑界面应把最高消耗放在序号0）");
 
             // 卡层组合费用：抉择价差溢价已废（2026-09-21）——身材费入单灰桶（2026-11-14 基础属性归灰）；
-            // 2026-12-26 五改：槽位费退役——效果槽/关键词槽不再计费，各模式只按自身内容计价。
+            // 2026-12-26 D3：生物效果槽 1 灰/槽已随 StatBucketsOf 入单灰桶（各模式共用同一份槽数）；关键词不占槽。
 
             // ---- 第二遍：L2 组合 + 逐色进位（与 Derive 的 ApportionMounted/5b 同口径）----
             // 支付按所选模式（延迟折已删，各模式费随各自总额全额，不读存档 costList）。
             for (int m = 0; m < modeCount; m++)
             {
                 var mounted = ApportionMounted(modeBuckets[m], kwBuckets, statBuckets);
-                ApplyChassis(card, mounted); // 底盘（2026-10-10 可支配）：超槽加价入灰 / 剩余抵价（先灰后最高色）
+                ApplyChassis(card, mounted); // 底盘（2026-12-26 D3）：生物 3 灰底盘已在桶内抵扣；其余卡型按 PriceOffsetOf 抵价
                 CeilBucketsInPlace(mounted); // 逐色进位（2026-11-09 定案，与 Derive 5b 同口径）——进位后 prePayloadOut 即整数快照
                 if (prePayloadOut != null) prePayloadOut.Add(ToElementCost(mounted)); // P7：抵扣前留影
                 // 代价抵扣（2026-10-31 色锁定案+指向化）：抉择卡逐模式吃同一笔施放期代价
@@ -1008,58 +1010,57 @@ namespace CardCore
 
         // —— 模式无关的三块（Derive 与 DeriveModeCosts 共用，防口径漂移；breakdown 传 null 则不记行）——
 
-        /// <summary>身材费 S（**2026-12-26 三改**——属性按各自单价 + 攻守能力按项计价 + 建筑固定「重型装甲」）：
-        /// · 生物：body = 攻能×0.75 + 守能×0.75（`AbilityUnitCost`）+ 攻×0.5 + 血×0.5 + 体×StaminaUnitCost(暂定 1 灰)；
-        ///   **2026-12-26 五改槽位费退役：免费额度恒为 3 灰底盘（`SurplusOf`）→ 身材费 = max(0, body − 额度)。**
-        ///   最低基准 0 攻/1 血/1 体（带攻守）= 0.75+0.75+0.5+1.0 = 3.0 灰 → **底盘用光 = 0 费**；
-        ///   +1 攻 或 0/2 各 +0.5 灰；+1 体力 +1 灰。
-        /// · 建筑：body = 重型装甲 2.5（`BuildingArmorCost`）+ 耐久（≥1）×0.5；超额 = max(0, body − 3 灰)。
-        ///   1 耐久 = 2.5+0.5 = 3 → 0 费；额外耐久 0.5/点；2026-12-26 五改后不再每槽 +1 灰。
-        /// · 其他带耐久（装备等）：耐久 ×0.5。与 StatBucketsOf 同基（桶与标量两侧口径一致，规则一 D≤Ĉ 才闭合）。</summary>
-        private static float ComputeStatValue(CardData card, CardCostConfig cc, List<CostBreakdownLine> breakdown)
+        /// <summary>生物按印刷属性、每项攻防权限 0.75 灰及每槽 1 灰合计。建筑按固有双词 2.5 灰、每点耐久 0.5 灰及必选一槽合计。统一抵扣底盘后保留小数。</summary>
+        private static float ComputeStatValue(CardData card, CardCostConfig cc, List<CostBreakdownLine> breakdown, bool applyFreeBase = true)
         {
             float unit = Math.Max(1f, cc.StatUnit);
             float staminaUnit = Math.Max(0f, cc.StaminaUnitCost);
-            float freeGray = (card.Supertype == Cardtype.Creature || card.Supertype == Cardtype.Enchantment)
-                ? CardCompositionCost.SurplusOf(card) : 0f; // 2026-12-26 五改：恒 3 灰（槽位费退役）
+            float freeGray = applyFreeBase && (card.Supertype == Cardtype.Creature || card.Supertype == Cardtype.Enchantment)
+                ? CardCompositionCost.SurplusOf(card) : 0f; // 2026-12-26 D3：恒 3 灰底盘
             float statValue = 0f;
 
             if (card.Supertype == Cardtype.Creature)
             {
                 int power = card.Power ?? 0;
-                int life = card.Life ?? 0;
+                int life = Math.Max(1, card.Life ?? 0); // 2026-12-26 D1 最低身材：生命最低 1（0.5 灰），攻击最低 0
                 int stamina = Math.Max(1, card.Stamina ?? 1); // 生物未填=卡面下限 1
-                float ability = (card.AttackAbility ? CardCompositionCost.AbilityUnitCost : 0f)
-                              + (card.GuardAbility ? CardCompositionCost.AbilityUnitCost : 0f);
-                float bodyCost = ability + Math.Max(0, power) / unit + Math.Max(0, life) / unit + stamina * staminaUnit;
+                int slotCount = CostDerivationService.CountEffectSlots(card);
+                float ability = card.PermissionCount * CardCompositionCost.AbilityUnitCost;
+                float lifeCost = life / unit; // D1 最低 1 生命（0.5 灰）
+                float slotCost = slotCount * CardCompositionCost.CreatureSlotCost;            // 每个效果槽 1 灰
+                float bodyCost = ability + Math.Max(0, power) / unit + lifeCost
+                                 + stamina * staminaUnit + slotCost;
                 float freeUsed = Math.Min(freeGray, bodyCost);
                 statValue = Math.Max(0f, bodyCost - freeGray);
                 if (ability > 0f)
                     breakdown?.Add(new CostBreakdownLine("S",
-                        $"攻守能力 (攻{(card.AttackAbility ? "能" : "无")}+守{(card.GuardAbility ? "能" : "无")}×{CardCompositionCost.AbilityUnitCost:0.##}灰)",
+                        $"战斗权限 ({card.PermissionCount}×{CardCompositionCost.AbilityUnitCost:0.##}灰)",
                         ability, ManaType.Gray));
                 breakdown?.Add(new CostBreakdownLine("S", $"身材费·攻 (攻{power})", power / unit, ManaType.Gray));
-                breakdown?.Add(new CostBreakdownLine("S", $"身材费·血 (血{life})", life / unit, ManaType.Gray));
+                breakdown?.Add(new CostBreakdownLine("S", $"身材费·血 (血{life})", lifeCost, ManaType.Gray));
                 breakdown?.Add(new CostBreakdownLine("S", $"身材费·体 (体{stamina}×{staminaUnit:0.##}灰)", stamina * staminaUnit, ManaType.Gray));
+                if (slotCost > 0f)
+                    breakdown?.Add(new CostBreakdownLine("S",
+                        $"效果槽费 ({slotCount} 槽×{CardCompositionCost.CreatureSlotCost:0.##}灰)", slotCost, ManaType.Gray));
                 if (freeUsed > 0)
                     breakdown?.Add(new CostBreakdownLine("S",
-                        $"免费额度 −{freeUsed:0.##} 灰（3 灰底盘，槽位费已退役 = {freeGray} 灰；"
-                        + "攻守能力×0.75 + 攻×0.5 + 血×0.5 + 体×1 合计后一次扣减）",
+                        $"免费额度 −{freeUsed:0.##} 灰（属性、权限与效果槽共用 {freeGray} 灰）",
                         -freeUsed, ManaType.Gray));
             }
             else if (card.Supertype == Cardtype.Enchantment)
             {
                 int dur = Math.Max(1, card.Durability); // 建筑最低 1 耐久
-                float bodyCost = CardCompositionCost.BuildingArmorCost + dur * cc.DurabilityUnitCost;
+                float slotCost = CostDerivationService.CountEffectSlots(card) * CardCompositionCost.CreatureSlotCost;
+                float bodyCost = CardCompositionCost.BuildingArmorCost + dur * cc.DurabilityUnitCost + slotCost;
                 float freeUsed = Math.Min(freeGray, bodyCost);
                 statValue = Math.Max(0f, bodyCost - freeGray);
                 breakdown?.Add(new CostBreakdownLine("S",
-                    $"固定关键词·重型装甲 ({CardCompositionCost.BuildingArmorCost:0.##}灰)", CardCompositionCost.BuildingArmorCost, ManaType.Gray));
+                    $"建筑固有·重甲和绝缘 ({CardCompositionCost.BuildingArmorCost:0.##}灰)", CardCompositionCost.BuildingArmorCost, ManaType.Gray));
+                breakdown?.Add(new CostBreakdownLine("S", "建筑能力槽", slotCost, ManaType.Gray));
                 breakdown?.Add(new CostBreakdownLine("S", $"耐久费 (耐久{dur})", dur * cc.DurabilityUnitCost, ManaType.Gray));
                 if (freeUsed > 0)
                     breakdown?.Add(new CostBreakdownLine("S",
-                        $"免费额度 −{freeUsed:0.##} 灰（3 灰底盘，槽位费已退役 = {freeGray} 灰；"
-                        + "重型装甲 2.5 + 1 耐久 0.5 = 3 灰底盘用光；额外耐久 0.5/点；槽位不另计费）",
+                    $"免费额度 −{freeUsed:0.##} 灰（固有关键词、耐久与能力槽共用 {freeGray} 灰）",
                         -freeUsed, ManaType.Gray));
             }
             else if (card.Durability > 0)
@@ -1071,35 +1072,12 @@ namespace CardCore
             return statValue;
         }
 
-        /// <summary>身材费分桶（**2026-12-26 三改**）：生物（攻能/守能 0.75 各 + 攻/血/体）与建筑（重型装甲 2.5 + 耐久）
-        /// 的身材总价 **同入单灰桶** = max(0, body − 3 灰底盘额度)；其他带耐久卡 = 耐久 ×0.5。2026-12-26 五改槽位费退役后额度恒 3。
-        /// applyFreeBase（Derive/DeriveModeCosts 传 true）才扣 3 灰底盘；衍生物内容全价（ContentPriceByColor）传 false。
-        /// 消费口：Derive / ContentPriceByColor / DeriveModeCosts 三处的 ApportionMounted statAdd。</summary>
+        /// <summary>身材、权限和槽费用同一灰桶。构筑扣底盘，内容全价保留原值。</summary>
         public static Dictionary<ManaType, float> StatBucketsOf(CardData card, CardCostConfig cc, bool applyFreeBase = false)
         {
             var buckets = new Dictionary<ManaType, float>();
             if (card == null) return buckets;
-            float unit = Math.Max(1f, cc.StatUnit);
-            float staminaUnit = Math.Max(0f, cc.StaminaUnitCost);
-            float freeGray = applyFreeBase ? CardCompositionCost.SurplusOf(card) : 0f;
-            float statAdd = 0f;
-            if (card.Supertype == Cardtype.Creature)
-            {
-                float ability = (card.AttackAbility ? CardCompositionCost.AbilityUnitCost : 0f)
-                              + (card.GuardAbility ? CardCompositionCost.AbilityUnitCost : 0f);
-                int stamina = Math.Max(1, card.Stamina ?? 1);
-                float body = ability + Math.Max(0, card.Power ?? 0) / unit + Math.Max(0, card.Life ?? 0) / unit + stamina * staminaUnit;
-                statAdd = Math.Max(0f, body - freeGray);
-            }
-            else if (card.Supertype == Cardtype.Enchantment)
-            {
-                float body = CardCompositionCost.BuildingArmorCost + Math.Max(1, card.Durability) * cc.DurabilityUnitCost;
-                statAdd = Math.Max(0f, body - freeGray);
-            }
-            else if (card.Durability > 0)
-            {
-                statAdd = card.Durability * cc.DurabilityUnitCost;
-            }
+            float statAdd = ComputeStatValue(card, cc, null, applyFreeBase);
             if (statAdd > 0f) buckets[ManaType.Gray] = statAdd;
             return buckets;
         }
@@ -1148,36 +1126,7 @@ namespace CardCore
             return kwBuckets;
         }
 
-        /// <summary>箭头位数（CardData.ArrowDirections 六向 Flags 计位；连接光环箭头档按单位数计价用）。</summary>
-        private static int CountArrowBits(HexDirection arrows)
-        {
-            int n = 0;
-            if ((arrows & HexDirection.Up) != 0) n++;
-            if ((arrows & HexDirection.UpperRight) != 0) n++;
-            if ((arrows & HexDirection.LowerRight) != 0) n++;
-            if ((arrows & HexDirection.Down) != 0) n++;
-            if ((arrows & HexDirection.LowerLeft) != 0) n++;
-            if ((arrows & HexDirection.UpperLeft) != 0) n++;
-            return n;
-        }
-
-        /// <summary>箭头计价数（2026-12-03 用户定案）：**1..4 支**——一个单位相邻生物最多 4 个，
-        /// 第 5 支在合成器里自动顶掉最早选的一支；0 支=无效光环，按 1 支兜底防误乘「全部」档。</summary>
-        private static int ArrowPriceCount(HexDirection arrows)
-            => System.Math.Max(1, System.Math.Min(4, CountArrowBits(arrows)));
-
-        /// <summary>
-        /// 光环条目费 A（三轨制定案 2026-09-09）：卡面 linkAuras 声明按**恒持续**计价——
-        /// 2026-10-12 定案：光环默认存在就是持续，不在这里收持续费（单回合折算 ×0.6 退役）。
-        /// 2026-12-26 关键词系统改版：只有建筑可挂光环（生物/奇迹均禁），本计价链实际只服务建筑宿主；
-        /// 旧 12-03/12-13「生物可挂光环」口径作废（计价公式不变）。
-        /// stat 条目按 stat 走专用行（攻击力增/减＝红1、生命值增/减＝绿1，Both＝属性增/减 白2/黑2）
-        /// ×max(1,|value|)；keyword 行经关键词目录反查 Grant 原子固定费。
-        /// 箭头费（条目级作用面）累乘在条目（明细显示为 目标系数【×N】）：选择己方/对方=4 目标档（×3）、
-        /// 全体=2 目标档（×1.5）、关键词条目恒含角色=5 目标档（×3）；箭头档=卡面箭头位数
-        /// （1/1.5/2/3 数量档，上限 4 支）。
-        /// 返回桶并入关键词桶（Derive 2b / DeriveModeCosts），参与组合层取整。
-        /// </summary>
+        /// <summary>光环按内容及覆盖范围推导。局部固定六邻格，与旧方向无关。</summary>
         private static Dictionary<ManaType, float> ComputeLinkAuraBuckets(CardData card,
             List<CostBreakdownLine> breakdown, out float auraTotal)
         {
@@ -1196,7 +1145,7 @@ namespace CardCore
                 string label;
                 if (!string.IsNullOrEmpty(aura.stat))
                 {
-                    // 属性光环=位3「可以作为连接光环」表行的光环化（2026-10-07 深夜定案；2026-10-12
+                    // 属性光环=位3「可以作为局部光环」表行的光环化（2026-10-07 深夜定案；2026-10-12
                     // 裁决按 stat 细分光源行——此前无脑走属性增加/减少是错行）：Power 走攻击力专用行
                     //（+→攻击力增加 39a3106c 红1 / −→攻击力减少 d00b4a7d 红1）、Life 走生命值专用行
                     //（7a97f666/d3d792bb 绿1）；Both（±1/±1 双轨）2026-11-02 属性±行删除后不再有
@@ -1218,7 +1167,7 @@ namespace CardCore
                     if (def == null || string.IsNullOrEmpty(def.atomicEffect)
                         || !System.Enum.TryParse<AtomicEffectType>(def.atomicEffect, out rep))
                     {
-                        breakdown?.Add(new CostBreakdownLine("A", $"连接光环 {aura.keyword}（未登记 Grant 原子，计 0）", 0f));
+                        breakdown?.Add(new CostBreakdownLine("A", $"局部光环 {aura.keyword}（未登记 Grant 原子，计 0）", 0f));
                         continue;
                     }
                     // 明细 label 用表中文短名（def.nameZh——2026-10-09 与合成器文案同口径；空回落 id）
@@ -1228,11 +1177,7 @@ namespace CardCore
                 }
                 else if (!string.IsNullOrEmpty(aura.effectRef))
                 {
-                    // 效果光环条目（2026-11-05 定案）：费用=引用效果锚价（钉死行直读 cost 列、
-                    // 其余实时推导——与效果库存库 DeriveAnchorCost 同口径）×作用面系数
-                    //（箭头档=位数、作用面档=目标数量档 1/1.5/2/3，上限 4 支）；次数乘数恒 1
-                    //（拍板：平衡杠杆=载体可被拆除，触发不另收元素费）。悬空/推导失败计 0 价注明
-                    //（资格与悬空的拦截在装载闸与编辑器校验口，此处不重复）。
+                    // 授予效果按引用锚价与范围系数计费，局部按六邻格，全局按目标域。
                     var dto = EffectsLibrary.Get(aura.effectRef);
                     if (dto == null)
                     {
@@ -1256,7 +1201,7 @@ namespace CardCore
                     {
                         anchor = new ElementCost(); // 推导失败不阻断计价（费用预览显示 0——同库存库容错）
                     }
-                    int fxLadder = aura.scope > 0 ? 5 : ArrowPriceCount(card.ArrowDirections);
+                    int fxLadder = aura.scope > 0 ? 5 : 6;
                     float fxSurface = CostDerivationService.TargetQuantityFactor(fxLadder);
                     float fxFirst = 0f, fxFirstRaw = 0f;
                     ManaType fxFirstColor = ManaType.Gray;
@@ -1286,14 +1231,9 @@ namespace CardCore
                 // 无限次数档乘数 countFactor 已删（2026-10-08 坚韧指示物化）：唯一适用对象是坚韧光环，
                 // 坚韧退出关键词/光环族后无值语义条目——光环关键词恒按单次档（一回合一次）计（守护已先行退出光环族）。
                 const float countFactor = 1f;
-                // 条目级箭头费（2026-10-08 actuating-range 定案，取代旧卡级箭头块；2026-12-03 改
-                // 目标数量档）：选择己方/对方=4 目标档（×3）、全体（双方）=2 目标档（×1.5）；关键词条目
-                // 恒含角色（2026-10-09 裁定：不可作光环的行已拉黑、通道无条件开放）=5 目标档（×3）；
-                // 箭头档（scope=0）=卡面箭头位数（1/1.5/2/3、上限 4 支；预览卡预选箭头同样计费）。
+                // 局部覆盖六邻格，全局沿用作用域系数。
                 bool roleUnits = string.IsNullOrEmpty(aura.stat);
-                int ladder = aura.scope > 0
-                    ? (roleUnits ? 5 : (aura.scope == 2 ? 2 : 4))
-                    : ArrowPriceCount(card.ArrowDirections);
+                int ladder = aura.scope > 0 ? (roleUnits ? 5 : (aura.scope == 2 ? 2 : 4)) : 6;
                 float surface = CostDerivationService.TargetQuantityFactor(ladder);
                 // ManaList 分色（2026-09-14；2026-10-04 位置数组化）：光环费逐色入桶（首色承担明细则行）
                 float firstAmount = 0f;
@@ -1332,10 +1272,7 @@ namespace CardCore
                         if (firstAmount == 0f) { firstAmount = amount; firstRaw = atomCost[color]; firstColor = color; }
                     }
                 }
-                // 明细句式（2026-10-12）：「条目 费用基准【锚价×量级】目标系数【×N】」——
-                // 不再冠「连接光环」前缀、不列持续档（光环恒持续）；箭头/作用面累乘只报系数值
-                //（用途=随目标数放大——箭头档=箭头位数（1/1.5/2/3，上限 4）、己/对方=4、全体=2、含角色=5 均按数量档 1/1.5/2/3），
-                // 系数=1 不列（同 AtomCostFormula 口径）
+                // 明细显示作用范围和系数，分色费用只累计一次。
                 string baseZh = $"{firstRaw:0.##}{ColorZh(firstColor)}";
                 if (mult > 1f) baseZh += $"×{mult:0.##}";
                 if (magnitude > 1) baseZh += $"×{magnitude}";
@@ -1363,8 +1300,8 @@ namespace CardCore
         // OffsetProvided 已删（2026-09-11 规则一简化：代价当量抵扣下线，D≤C 直判；
         // 当量表转由 CostCompensationService 消费——付代价=得黑/白元素）。
 
-        /// <summary>底盘落位（2026-12-26 五改：槽位费退役，无超槽加价）：生物**无抵扣步**
-        /// （3 灰免费属性额度已在 StatBucketsOf 桶内免除）；其余卡型 → 地牌等按 PriceOffsetOf 抵价
+        /// <summary>底盘落位（2026-12-26 D3）：生物**无抵扣步**——3 灰底盘已在 StatBucketsOf 桶内一次抵扣
+        /// 「战斗能力+属性+效果槽」，超出差额已入灰；其余卡型 → 地牌等按 PriceOffsetOf 抵价
         /// （奇迹/建筑/生物 0；ReduceBuckets 先灰后最高色）。与 Derive/DeriveModeCosts 两处共用。</summary>
         private static void ApplyChassis(CardData card, Dictionary<ManaType, float> mounted)
         {
@@ -1398,8 +1335,8 @@ namespace CardCore
         /// 再并列按枚举序）；**身材桶（statAdd）不再参与取整**——属性费真实小数直通
         ///（0.5/点，与效果锚价同款真实小数路线；显示 0.## 直显）。卡层出口由
         /// CeilBucketsInPlace 逐色向上取整（2026-11-09 定案），支付终点 NormalizeBill 同规则（幂等）。
-        /// statAdd：身材费单灰桶（攻/血/耐久同锚，StatBucketsOf 单源；槽位费已退役、抵价由
-        /// ApplyChassis 在取整后另行落位）。返回 float 桶（≤1e-5 剔除）。
+        /// statAdd：身材费单灰桶（战斗能力/攻/血/耐久/生物效果槽同锚，StatBucketsOf 单源；3 灰底盘已在桶内抵扣，
+        /// 其余卡型抵价由 ApplyChassis 在取整后另行落位）。返回 float 桶（≤1e-5 剔除）。
         /// </summary>
         private static Dictionary<ManaType, float> ApportionMounted(Dictionary<ManaType, float> effBuckets,
             Dictionary<ManaType, float> kwBuckets, Dictionary<ManaType, float> statAdd)

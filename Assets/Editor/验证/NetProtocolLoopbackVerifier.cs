@@ -325,7 +325,7 @@ namespace CardCore.Editor
                     && ps.DeckCount == core.ZoneManager.GetCards(player, Zone.Deck).Count
                     && ps.HandCount == core.ZoneManager.GetCards(player, Zone.Hand).Count
                     && ps.FatigueCount == player.FatigueCount
-                    && ps.GraveyardCount == 0 // 墓碑字段（2026-12-25 墓地移除）：tag 位保留恒 0
+                    && ps.GraveyardCount == core.ZoneManager.GetCards(player, Zone.Graveyard).Count // 2026-12-26 D7：阵亡档案实数
                     && ps.ExileCount == core.ZoneManager.GetCards(player, Zone.Exile).Count
                     && ps.LandCap == core.ElementPool.GetLandCap(player)
                     && ps.IsAI == player.IsAI,

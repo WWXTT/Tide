@@ -122,7 +122,10 @@ namespace CardCore.Attribute.Handlers
         protected override string DescribeTemplate(AtomicEffectInstance effect) => $"对手从手牌中自选弃掉 {effect.Value} 张牌";
     }
 
-    /// <summary>除外（将目标移入流放区）</summary>
+    /// <summary>湮灭（原子表行 63a5dc1a「湮灭」EffectType=Exile；2026-12-26 D7）：将目标从场上消灭并
+    /// 送入持有者除外区——**唯一进除外区的死因**，不记阵亡档案（DeathCause.Annihilate 走
+    /// DeathRules.TryKill：延迟死亡改写/CardDestroyEvent/归属路由统一；湮灭不受不灭拦）。
+    /// CardExileEvent 照旧在移区后发布（OnExile 时点保持）。非战场卡（保底）直接除外且不记档。</summary>
     public class ExileHandler : AtomicEffectHandlerBase
     {
         protected override AtomicEffectType DefaultEffectType => AtomicEffectType.Exile;
@@ -131,18 +134,32 @@ namespace CardCore.Attribute.Handlers
         {
             foreach (var target in context.Targets)
             {
-                if (target is Card card)
+                if (!(target is Card card)) continue;
+                var fromZone = card.GetZone();
+                if (fromZone == Zone.Battlefield && card.IsAlive)
                 {
-                    var fromZone = card.GetZone();
-                    var controller = card.GetController();
-                    if (context.ZoneManager != null && controller != null)
-                        context.ZoneManager.GetZoneContainer(controller).Move(card, fromZone, Zone.Exile);
-                    PublishEvent(new CardExileEvent { Card = card, Source = context.Source, FromZone = fromZone });
+                    // 湮灭=死亡（DeathCause.Annihilate）：TryKill 内先清档再送持有者除外区。
+                    bool died = DeathRules.TryKill(card, DeathCause.Annihilate, context.Source, context.ZoneManager,
+                        effect.AnchorTint(), context.IsCostPayload);
+                    if (!died)
+                    {
+                        // 延迟死亡改写：本次不死（卡仍在场），到点仍以 Annihilate 死因入除外区——不发除外事件。
+                        if (card.GetZone() == Zone.Battlefield) continue;
+                    }
                 }
+                else
+                {
+                    // 非战场/已死卡：直接移入持有者除外区，清档案身份（不进档案）。
+                    DeathArchive.ClearRecord(card);
+                    var owner = card.GetOwner() ?? card.GetController();
+                    if (context.ZoneManager != null && owner != null && fromZone != Zone.Exile)
+                        context.ZoneManager.GetZoneContainer(owner).Move(card, fromZone, Zone.Exile);
+                }
+                PublishEvent(new CardExileEvent { Card = card, Source = context.Source, FromZone = fromZone });
             }
         }
 
-        protected override string DescribeTemplate(AtomicEffectInstance effect) => "将目标除外";
+        protected override string DescribeTemplate(AtomicEffectInstance effect) => "消灭目标并除外（不记阵亡档案）";
     }
 
     // ShuffleIntoDeckHandler（洗回）已于 2026-12-26 第 1 组整链删除：

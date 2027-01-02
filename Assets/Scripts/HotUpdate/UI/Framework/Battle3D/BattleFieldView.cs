@@ -58,6 +58,10 @@ namespace SynergyUI
         /// 快照对账只枚举 Battlefield，效果致死卡已入除外区（2026-12-25 墓地移除）=不进快照，RemoveStale 会抢先销毁 wrapper
         /// 致碎裂退场永不播（战斗击杀有编舞器持有兜底）。持票防抢，回放步放出时开演并弃票。</summary>
         private readonly HashSet<uint> _effectDeathHeld = new HashSet<uint>();
+        /// <summary>普通死亡残骸驻留集合（2026-12-26 D7）：= BattleViewData.DeadUnits 的 RuntimeId
+        /// （阵亡档案里持原格且原格当前为空的记录）。死亡退场演出播完倒地后不 RetireUnit、驻留残骸；
+        /// 复活/原格被占/抹除后不再入列 → 下次对账 RemoveStale 回收（复活时同 id 视觉翻回活体）。</summary>
+        private readonly HashSet<uint> _remnantIds = new HashSet<uint>();
         /// <summary>生物箭头留存条目（2026-10-18 性能差量对账）：位次/朝向/方向集未变则整帧零操作。</summary>
         private sealed class ArrowEntry
         {
@@ -169,6 +173,7 @@ namespace SynergyUI
                 Debug.LogWarning($"[BattleField] Dispose 时仍有 {_heldUnits.Count} 个演出 hold 未释放（正常应在编舞 finally 清空）——随 Dispose 一并丢弃");
             _heldUnits.Clear();
             _effectDeathHeld.Clear();
+            _remnantIds.Clear();
             foreach (var a in _creatureArrows.Values)
                 if (a != null && a.Inst != null)
                 {
@@ -254,10 +259,18 @@ namespace SynergyUI
             var seenUnits = new HashSet<uint>();
             int createdU = 0, movedU = 0, removedU = 0;
             string lastModel = "";
+            // 阵亡残骸（D7）：先刷新本轮残骸集合，再随单位对账一并处理（同一 RuntimeId 复活即翻回活体）。
+            _remnantIds.Clear();
+            if (d.DeadUnits != null)
+                foreach (var dc in d.DeadUnits)
+                    if (dc != null) _remnantIds.Add(dc.RuntimeId);
             if (!BattleRevealDirector.SuppressUnits)
             {
                 foreach (var card in d.SelfUnits) ReconcileUnit(card, owner: 0, seenUnits, ref createdU, ref movedU, ref lastModel);
                 foreach (var card in d.OppUnits) ReconcileUnit(card, owner: 1, seenUnits, ref createdU, ref movedU, ref lastModel);
+                if (d.DeadUnits != null)
+                    foreach (var dc in d.DeadUnits)
+                        if (dc != null) ReconcileUnit(dc, dc.OwnerIsOpponent ? 1 : 0, seenUnits, ref createdU, ref movedU, ref lastModel);
             }
             removedU = RemoveStale(_units, seenUnits, _heldUnits);
 
